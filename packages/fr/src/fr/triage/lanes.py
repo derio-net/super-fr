@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from fr.gatebackfill.trackers import pass_command
+from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.gates import GateInstance
 from fr.labels import (
     awaiting_ops_pre,
@@ -98,8 +99,8 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
         # Review p2-r4: with an environment in play the pass order is R3's (unscoped devops,
         # unscoped tester, then devops before tester per environment). The board reads no
         # spec, so environments are grouped by name: within one environment the lane never
-        # leads with a tester instance its devops instance still blocks.
-        gates = sorted(held, key=lambda i: (i.env is not None, i.env or "", i.gate != "devops"))
+        # leads with a tester instance its ops-post instance still blocks.
+        gates = sorted(held, key=lambda i: (i.env is not None, i.env or "", i.gate != OPS))
     if not gates:
         bad = malformed_holds(pr.labels)
         if not bad:

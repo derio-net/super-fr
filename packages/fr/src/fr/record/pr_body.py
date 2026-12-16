@@ -1431,7 +1431,7 @@ def _manual_operations(repo_root: Path, state: RunState) -> str:
     ]
     lines.append(
         f"\nThe DevOps stage owns these (`fr ops gate --run {state.run}`): the PR holds on "
-        "`gate:devops` until it passes, and `deliver` does not wait for them."
+        "`gate:ops-pre` and `gate:ops-post` until they pass, and `deliver` does not wait for them."
     )
     return "\n".join(lines)
 

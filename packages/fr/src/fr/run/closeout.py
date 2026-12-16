@@ -696,22 +696,20 @@ def tester_gated(repo_root: Path, state: RunState) -> bool:
 
 
 def devops_gated(repo_root: Path, state: RunState) -> bool:
-    """Whether the run's effective gates include a devops instance (spec 2026-10-22-fr-ops
-    R13; tester-gate-walker R5): its
+    """Whether the run's effective gates include an ops gate, `ops-pre` or an ops-post
+    instance (spec 2026-10-22-fr-ops R13; tester-gate-walker R5; gates-and-queue R29a): its
     spec declares it, or its plan carries ops. An exit that cannot be read is not known to
-    be devops-gated by its spec, but a plan with ops still is (the promotion needs no
+    be ops-gated by its spec, but a plan with ops still is (the promotion needs no
     matrix), so a broken matrix never hides the stage."""
     from fr.acceptance.model import AcceptanceError
-    from fr.gates import GateInstance, is_instance
+    from fr.gates import POST_MERGE_OPS_GATE, PRE_MERGE_GATE, gate_of
     from fr.ops.load import OpsLoadError, plan_has_ops
     from fr.verification.exit import run_exit, run_plan_dir
     from fr.verification.spec_section import SectionError
 
     try:
-        return any(
-            is_instance(g) and GateInstance.parse(g).gate == "devops"
-            for g in run_exit(repo_root, state).gates
-        )
+        ops_gates = {PRE_MERGE_GATE, POST_MERGE_OPS_GATE}
+        return any(gate_of(g) in ops_gates for g in run_exit(repo_root, state).gates)
     except AcceptanceError, OpsLoadError, SectionError, OSError:
         try:
             plan_dir = run_plan_dir(repo_root, state)
@@ -732,7 +730,7 @@ def _devops_stage_finished(repo_root: Path, run_id: str) -> bool:
 
 def devops_brief(repo_root: Path, state: RunState) -> str:
     """The DevOps brief `fr pickup --run` prints instead of the close-out brief for a run
-    whose effective gates include `devops` (R16). The stage owns the merge check and the
+    whose effective gates include `ops-post` (R16). The stage owns the merge check and the
     archive, so this brief has no verify-merge, STOP or archive line: one command."""
     deliver = state.steps.get("deliver")
     if deliver is None or deliver.state != "done":
@@ -793,9 +791,10 @@ def devops_brief(repo_root: Path, state: RunState) -> str:
             lines.append(f"{name}: {value}")
     lines += [
         "",
-        "This run's effective gates include `devops`, so its DevOps stage replaces the",
-        "close-out: the stage owns the pre-merge ops, the merge, the post-merge ops, the",
-        "devops Test Plan steps, the gate pass, the tester hand-off and the archive. It",
+        "This run's effective gates include an ops gate (`ops-pre`, `ops-post`), so its",
+        "DevOps stage replaces the close-out: the stage owns the pre-merge ops, the merge,",
+        "the post-merge ops, the ops-post Test Plan steps, the gate pass, the tester",
+        "hand-off and the archive. It",
         "runs before or after the PR merges and resumes where it stopped. While a tester",
         "gate instance is still held, stage 8 only pushes the ops branch: once the last",
         "one has passed (`fr tester gate`, or by hand), run it again and it archives.",

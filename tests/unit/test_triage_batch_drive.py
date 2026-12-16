@@ -1508,11 +1508,12 @@ def test_p3_r9_the_queue_never_takes_a_pr_held_by_gate_devops() -> None:
     b = _dispatched("x", 1)
     snap0 = _snap([b], {"x": "pr-open"})
     entry = snap0.queue[0]
-    live = {"x": _live(entry.pr.number, entry.pr.head_oid, labels=("gate:devops",))}
+    # spec 2026-12-09-gates-and-queue R29a: the pre-merge hold is `ops-pre` now
+    live = {"x": _live(entry.pr.number, entry.pr.head_oid, labels=("gate:ops-pre",))}
     plan = drive_pass(_snap([b], {"x": "pr-open"}, live=live))
     assert not [a for q in plan.queues for a in q.actions if a.kind == "queue-open"]
     (held,) = [a for a in plan.actions if a.kind == "held"]
-    assert "awaiting DevOps" in held.detail and "gate:devops-passed" in held.detail
+    assert "awaiting DevOps" in held.detail and "gate:ops-pre-passed" in held.detail
 
 
 def test_checks_verdict_reads_a_cancelled_required_check_as_pending() -> None:

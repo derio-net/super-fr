@@ -715,7 +715,7 @@ def stub(
     except (StubError, OpsLoadError, ValueError, OSError, TestPlanHeadingError) as e:
         _refuse(str(e), "stub")
     if not new_ops:
-        typer.echo("fr ops stub: no devops command step without an op pointer")
+        typer.echo("fr ops stub: no ops-post command step without an op pointer")
         return
     ops_path = plan_dir / OPS_FILE
     try:

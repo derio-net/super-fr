@@ -34,6 +34,7 @@ from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
+from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.git_policy.writer import RemoteWrite, RemoteWriteGate
 from fr.labels import gate_held
 from fr.settle.managed import MANAGED_SENTENCE
@@ -277,13 +278,13 @@ def member_steps(m: Member, default: str) -> tuple[Step, ...]:
 
 def ran_steps(m: Member) -> list[int]:
     """The missing steps the close-out records as run (R7): every one whose effective gate
-    (its tag, else the unscoped devops instance when devops passed, else tester's, as
+    (its tag, else the unscoped ops-post instance when devops passed, else tester's, as
     `fr.ops.testplan.effective_step_gate`) is not a gate whose walks are owed."""
     owed = {g for g, _ in m.owed}
     if not owed:
         return list(m.missing)
     tags = dict(m.step_gates)
-    fallback = next((g for g in ("devops", "tester") if g in m.passed), None)
+    fallback = next((g for g in (OPS, "tester") if g in m.passed), None)
     return [n for n in m.missing if tags.get(n, fallback) not in owed]
 
 

@@ -992,12 +992,12 @@ def _gated_forge(**kw: Any) -> FakeForge:
 
 
 def test_collect_keeps_gate_labelled_merged_prs_once_each() -> None:
-    both = _gated_pr(1, ["gate:tester", "gate:devops"])
+    both = _gated_pr(1, ["gate:tester", "gate:ops-post"])
     forge = _gated_forge(
         gated={
             GATED_REPO: [
                 both,
-                _gated_pr(2, ["gate:devops"]),
+                _gated_pr(2, ["gate:ops-post"]),
                 _gated_pr(3, ["gate:tester", "gate:tester-passed"]),  # settled
             ]
         }
@@ -1005,10 +1005,11 @@ def test_collect_keeps_gate_labelled_merged_prs_once_each() -> None:
     facts = collect_facts(forge, GATED_SCOPE, now=NOW)
     assert [(p.repo, p.number) for p in facts.gated_prs] == [(GATED_REPO, 1), (GATED_REPO, 2)]
     assert facts.gated_prs[0].state == "MERGED"
-    assert facts.gated_prs[0].labels == ["gate:tester", "gate:devops"]
+    assert facts.gated_prs[0].labels == ["gate:tester", "gate:ops-post"]
     assert facts.gated_unread == []
     labels = sorted(kw["label"] for kw in forge.called("list_merged_prs_by_label"))
-    assert labels == ["gate:devops", "gate:tester"]
+    # the old name is still listed (spec 2026-12-09-gates-and-queue R29b)
+    assert labels == ["gate:dev" + "ops", "gate:ops-post", "gate:tester"]
 
 
 def test_a_gated_list_returning_its_limit_is_a_truncation() -> None:

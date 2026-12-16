@@ -294,7 +294,7 @@ class QueueSnapshot:
     refused_entries: tuple[OtherEntry, ...] = ()
     warned: frozenset[str] = frozenset()  # report keys said already
     # R26: the entries whose `fr-queue:release` label is settled to a `queue_release` at the
-    # patch-id they have now. A `gate:devops` entry is ready only then.
+    # patch-id they have now. A `gate:ops-pre` entry is ready only then.
     released: frozenset[str] = frozenset()
     runs: Mapping[str, str] = field(default_factory=dict)  # entry key -> its run id, for the Need
     scope_args: tuple[str, ...] = ()  # the drive's own scope arguments, for pasted commands
@@ -477,7 +477,7 @@ def queue_held_reason(qs: QueueSnapshot) -> str:
 
 def barrier_keys(records: Sequence[QueueRecord]) -> frozenset[str]:
     """R26: every entry the DevOps stage released to the queue whose release is live (its
-    last `queue_release` in any record of the scope is not a void): a gate:devops entry,
+    last `queue_release` in any record of the scope is not a void): a gate:ops-pre entry,
     which lands as the last entry of its push."""
     last: dict[str, QueueReleaseEvent] = {}
     for r in records:
@@ -1070,7 +1070,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
     waiting_on = barrier_open(mine)
     if waiting_on:  # R26: nothing lands behind a landed barrier until its post-merge ops are done
         green = 0
-    else:  # a released gate:devops entry is the last entry of its push
+    else:  # a released gate:ops-pre entry is the last entry of its push
         stop = next((i for i in range(green) if _is_barrier(entries[i], qs)), None)
         green = green if stop is None else stop + 1
     if green:

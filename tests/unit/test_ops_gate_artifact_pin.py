@@ -220,7 +220,7 @@ def test_stage_1_records_no_pin_under_repo(ops_root: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("devops", "touched", "pinned"),
+    ("ops-post", "touched", "pinned"),
     [(False, False, True), (True, False, False), (False, True, False)],
     ids=["archive-walk-records", "ops-stage-owns-it", "walked-before-any-pin"],
 )
@@ -350,7 +350,7 @@ def test_a_step_outcome_the_pin_carries_is_still_owed(
 
     gate, tree, _ = pinned
     FakeTree(ops_root).fr(["closeout", "outcome", "--run", "run-1", "--step", "1", "--ran"])
-    owed = gate_mod._owed_items(gate, tree, "devops")  # type: ignore[arg-type]
+    owed = gate_mod._owed_items(gate, tree, "ops-post")  # type: ignore[arg-type]
     assert any("step 1" in i.line for i in owed), [i.line for i in owed]
 
 
@@ -364,7 +364,7 @@ def test_a_step_outcome_after_the_pin_discharges_it(
     _quiet(gate, checkout)
     gate.state.set_artifact_pin(_head(checkout))
     FakeTree(ops_root).fr(["closeout", "outcome", "--run", "run-1", "--step", "1", "--ran"])
-    owed = gate_mod._owed_items(gate, tree, "devops")
+    owed = gate_mod._owed_items(gate, tree, "ops-post")
     assert not any("step 1" in i.line for i in owed), [i.line for i in owed]
 
 

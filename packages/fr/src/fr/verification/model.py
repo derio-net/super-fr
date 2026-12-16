@@ -23,7 +23,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from fr.gates import PostMergeGate
+from fr.gates import PostMergeGate, read_old_gate
 
 SUPPORTED_SCHEMAS = (1, 2)
 """Schema 2 adds `gate:` (spec 2026-10-14 exit-gates R3); schema 1 stays valid."""
@@ -75,6 +75,12 @@ class StrategyManifest(BaseModel):
     notes: str = ""
     # The strategy's default gate (spec 2026-10-14 R3) — schema 2 only.
     gate: Literal["none", PostMergeGate] = "none"
+
+    @field_validator("gate", mode="before")
+    @classmethod
+    def _old_gate_name(cls, v: object) -> object:
+        """An old gate name reads as its new one (spec 2026-12-09-gates-and-queue R29b)."""
+        return read_old_gate(v) if isinstance(v, str) else v
 
     @model_validator(mode="after")
     def _gate_needs_schema_2(self) -> StrategyManifest:

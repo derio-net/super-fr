@@ -26,6 +26,7 @@ from fr import real_ghclient
 from fr.artifacts.paths import KIND_DIRS
 from fr.checkstate import verdict_of
 from fr.config.space import forge_ref, rel
+from fr.gates import OLD_GATE_NAMES, POST_MERGE_OPS_GATE
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import FR_CLAIMED, FR_IN_PROGRESS, gate_held
@@ -1102,7 +1103,11 @@ def collect_facts_counted(
     )
 
 
-GATE_LABELS = ("gate:tester", "gate:devops")
+GATE_LABELS = (
+    "gate:tester",
+    f"gate:{POST_MERGE_OPS_GATE}",
+    *(f"gate:{old}" for old in OLD_GATE_NAMES),  # R29b: a PR labelled before the split
+)
 
 
 def _gate_label_names(forge: Forge, repo: str) -> list[str]:
@@ -1110,7 +1115,7 @@ def _gate_label_names(forge: Forge, repo: str) -> list[str]:
     spec 2026-11-29-tester-gate-walker R5): the forge matches a label name exactly, so a PR
     held only by an env instance is found by that instance's own label. A `-passed` label
     and a name that is no gate instance are not read."""
-    from fr.gates import GateInstance
+    from fr.gates import GateInstance, read_old_gate
 
     scoped: list[str] = []
     for name in forge.list_label_names(repo=repo, prefix="gate:"):
@@ -1118,7 +1123,7 @@ def _gate_label_names(forge: Forge, repo: str) -> list[str]:
         if "@" not in text or text.endswith("-passed"):
             continue
         try:
-            GateInstance.parse(text)
+            GateInstance.parse(read_old_gate(text))  # an old label is read too (R29b)
         except ValueError:
             continue
         scoped.append(name)

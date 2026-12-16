@@ -36,6 +36,7 @@ from fr.artifacts.layout import (
     repo_rel,
 )
 from fr.artifacts.paths import KIND_DIRS, REPO
+from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.journal.model import JOURNALS_REL, SCOPE_DIRS
 from fr.run.model import RUNS_REL
 from fr.settings import SettingsError
@@ -956,7 +957,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
     except ValueError as e:
         out.holds.append(Hold(f"the gate passes of {fid} cannot be read: {e}"))
         return out
-    fallback = next((g for g in ("devops", "tester") if g in passed), "tester")
+    fallback = next((g for g in (OPS, "tester") if g in passed), "tester")
     cursors = {
         name: text
         for name, text in view.files("run", branch=branch).items()

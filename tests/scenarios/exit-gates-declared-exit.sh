@@ -48,10 +48,10 @@ expect_grep 'gated: yes' "$out" "a tester gate makes the run gated"
 
 # A spec gate line wins over the manifest default.
 write_spec "strategy: candidate
-gate: row-live=devops
+gate: row-live=ops-post
 - row-live: live — needs the released build"
 run_fr out verification exit --spec "$SPEC";    require_exit 0 "$out"
-expect_grep 'gated: row-live \(devops\)' "$out" "the row gate line beats the manifest default"
+expect_grep 'gated: row-live \(ops-post\)' "$out" "the row gate line beats the manifest default"
 
 # The repo's remap of a kind: a candidate tested by hand is a tester gate.
 write_spec "strategy: candidate"

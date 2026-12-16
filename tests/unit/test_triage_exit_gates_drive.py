@@ -1,6 +1,6 @@
 """The driver's gate routing (spec 2026-10-14-exit-gates R13, R14, §D `drive_pass` step 2).
 
-A landed batch whose merged PR carries an unpassed `gate:tester` / `gate:devops` label
+A landed batch whose merged PR carries an unpassed `gate:tester` / `gate:ops-post` label
 is gated: the driver never closes it out. The first pass that sees it labels the issues
 its gated rows cite `fr:awaiting-live`, and once every row a gate gates reads `walked`
 in the default branch's matrix it plans the gate pass (label swap + comment). The pass
@@ -63,7 +63,7 @@ def _landed(**kw: Any) -> Any:
 
 
 def test_held_gates_are_the_unpassed_post_merge_gates() -> None:
-    assert held_gates({"gate:tester", "gate:devops-passed", "gate:devops"}) == {"tester"}
+    assert held_gates({"gate:tester", "gate:ops-post-passed", "gate:ops-post"}) == {"tester"}
     assert held_gates({"gate:tester", "gate:tester-passed"}) == frozenset()
     assert held_gates({"gate:owner", "verification:live"}) == frozenset()  # not post-merge
 
@@ -108,9 +108,9 @@ def test_every_gated_row_walked_plans_the_gate_pass() -> None:
     rows = (
         GatedRow("row-a", "tester", walked=True, issues=(ISSUE,)),
         GatedRow("row-b", "tester", walked=True),
-        GatedRow("row-c", "devops", walked=False),
+        GatedRow("row-c", "ops-post", walked=False),
     )
-    plan = drive_pass(_landed(ledgers=_ledger("gate:tester", "gate:devops", rows=rows)))
+    plan = drive_pass(_landed(ledgers=_ledger("gate:tester", "gate:ops-post", rows=rows)))
 
     (passing,) = [a for a in plan.actions if a.kind == "gate-pass"]
     assert (passing.batch, passing.gate, passing.pr) == ("b1", "tester", 101)
@@ -119,8 +119,8 @@ def test_every_gated_row_walked_plans_the_gate_pass() -> None:
 
 
 def test_a_gate_with_no_row_passes_only_explicitly() -> None:
-    """R14: a run-level `gate: devops` has no row to walk: `fr gate pass` is its route."""
-    plan = drive_pass(_landed(ledgers=_ledger("gate:devops", rows=())))
+    """R14: a run-level `gate: ops-post` has no row to walk: `fr gate pass` is its route."""
+    plan = drive_pass(_landed(ledgers=_ledger("gate:ops-post", rows=())))
     assert [a for a in plan.actions if a.kind == "gate-pass"] == []
 
 
@@ -670,19 +670,19 @@ def test_p3_r2_the_ledger_reads_the_plan_and_says_whether_ops_promoted(
 
 
 def test_p3_r2_a_devops_gate_ops_promoted_is_never_passed_by_walked_rows() -> None:
-    rows = (GatedRow("row-d", "devops", walked=True),)
-    ledger = {"b1": GateLedger(pr=101, labels=frozenset({"gate:devops"}), rows=rows,
+    rows = (GatedRow("row-d", "ops-post", walked=True),)
+    ledger = {"b1": GateLedger(pr=101, labels=frozenset({"gate:ops-post"}), rows=rows,
                                run_gate="developer", ops_promoted=True)}  # fmt: skip
     plan = drive_pass(_landed(ledgers=ledger))
     assert [a for a in plan.actions if a.kind == "gate-pass"] == []
 
 
 def test_p3_r2_a_devops_gate_with_no_ops_still_passes_by_walked_rows() -> None:
-    rows = (GatedRow("row-d", "devops", walked=True),)
-    ledger = {"b1": GateLedger(pr=101, labels=frozenset({"gate:devops"}), rows=rows,
+    rows = (GatedRow("row-d", "ops-post", walked=True),)
+    ledger = {"b1": GateLedger(pr=101, labels=frozenset({"gate:ops-post"}), rows=rows,
                                run_gate="developer", blockers=NO_BLOCKERS)}  # fmt: skip
     (passing,) = [a for a in drive_pass(_landed(ledgers=ledger)).actions if a.kind == "gate-pass"]
-    assert passing.gate == "devops"
+    assert passing.gate == "ops-post"
 
 
 def test_p2_r1_a_settings_refusal_in_the_exit_read_is_a_triage_error(

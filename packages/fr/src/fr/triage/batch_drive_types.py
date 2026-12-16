@@ -88,7 +88,7 @@ class LivePr:
     # The branch the PR merges into, as the forge says now; "" when not read. An archive
     # PR is merged only into the default branch.
     base: str = ""
-    # Its labels as read now; None when not read. `gate:devops` without `-passed` holds
+    # Its labels as read now; None when not read. `gate:ops-pre` without `-passed` holds
     # the merge (fr-ops R14): the planner plans no merge or enqueue for it.
     labels: tuple[str, ...] | None = None
     # GitHub's `mergeable` (MERGEABLE | CONFLICTING | UNKNOWN) and `mergeStateStatus`, ""
@@ -184,11 +184,11 @@ class GateLedger:
     # inherits is never passed by walked rows, only by `fr gate pass`.
     run_gate: str = "none"
     run_gate_inherited: bool = False
-    # fr-ops R13: `devops` holds because the run's plan has ops, so walked rows never pass it.
+    # fr-ops R13: `ops-post` holds because the run's plan has ops, so walked rows never pass it.
     ops_promoted: bool = False
-    # The devops instances the ops promote (tester-gate-walker R2a): never passed by rows.
+    # The ops-post instances the ops promote (tester-gate-walker R2a): never passed by rows.
     promoted: frozenset[str] = frozenset()
-    # The plan's ops could not be read (l-errors-r4): no devops instance passes by rows.
+    # The plan's ops could not be read (l-errors-r4): no ops-post instance passes by rows.
     promotion_unknown: bool = False
     run: str | None = None  # the run id, for a refused pass's walker command
     # The run's spec's environment order (tester-gate-walker R6a); None: no run read.

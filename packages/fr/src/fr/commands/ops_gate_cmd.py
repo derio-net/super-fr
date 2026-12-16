@@ -465,8 +465,8 @@ def gate(
 
     The stages are pre-merge ops, the release to the merge queue, post-merge ops, the devops
     Test Plan steps, the gate pass, the tester hand-off and the archive. The post-merge ops,
-    the devops steps and the gate pass run once per devops gate instance, the hand-off once
-    per tester instance; a held tester instance before the next devops instance stops the
+    the ops-post steps and the gate pass run once per ops-post gate instance, the hand-off once
+    per tester instance; a held tester instance before the next ops-post instance stops the
     stage with exit 0, naming `fr tester gate --run <id>`.
 
     Runs on the harness host at a terminal; previews without --yes. The release asks its

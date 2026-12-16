@@ -278,7 +278,7 @@ def test_p2_r8_replacing_one_post_merge_gate_with_another_needs_the_operator(
     tmp_path: Path,
 ) -> None:
     root = _at(tmp_path, past_review=True)
-    out = _set(root, "--strategy", "live", "--gate", "devops")
+    out = _set(root, "--strategy", "live", "--gate", "ops-post")
     assert out.exit_code == 2 and "--answered-by operator" in out.output
 
 

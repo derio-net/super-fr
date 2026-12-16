@@ -112,11 +112,11 @@ def _owed(product: Product, gate: str, *, run: str = "a", branch: str | None = N
 def test_the_label_asked_for_is_the_gate_the_spec_declares(quiet: Product) -> None:
     sha = _merged_a(quiet, f"gate: {ROW}=devops")
     _walk(quiet)
-    held = _fold(quiet.root, _forge(quiet, sha, "gate:devops"))
+    held = _fold(quiet.root, _forge(quiet, sha, "gate:ops-post"))
     assert _st(held) == "not-implemented"
-    assert any(ROW in n and "gate:devops-passed" in n for n in held.notices), held.notices
-    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
-    other = _fold(quiet.root, _forge(quiet, sha, "gate:devops", "gate:tester-passed"))
+    assert any(ROW in n and "gate:ops-post-passed" in n for n in held.notices), held.notices
+    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:ops-post-passed"))) == "walked"
+    other = _fold(quiet.root, _forge(quiet, sha, "gate:ops-post", "gate:tester-passed"))
     assert _st(other) == "not-implemented", "another gate's label vouches for nothing"
 
 
@@ -132,7 +132,7 @@ def test_a_gate_line_changed_after_the_merge_moves_no_gate(quiet: Product) -> No
 def test_a_spec_whose_section_cannot_be_read_fails_closed(quiet: Product) -> None:
     sha = _merged_a(quiet, "gate: nonsense", "gate: tester")
     _walk(quiet)
-    labels = ("gate:tester-passed", "gate:devops-passed")
+    labels = ("gate:tester-passed", "gate:ops-post-passed")
     folded = _fold(quiet.root, _forge(quiet, sha, *labels))
     assert _st(folded) == "not-implemented"
     assert any(ROW in n and "`## Verification`" in n for n in folded.notices), folded.notices
@@ -141,7 +141,7 @@ def test_a_spec_whose_section_cannot_be_read_fails_closed(quiet: Product) -> Non
 # --- a gate's own check counts the walk that waits only for its own label ---------------
 
 
-@pytest.mark.parametrize("gate", ["devops", "tester"])
+@pytest.mark.parametrize("gate", ["ops-post", "tester"])
 def test_a_walk_waiting_only_for_this_gates_label_discharges_its_row(
     quiet: Product, gate: str
 ) -> None:
@@ -155,20 +155,20 @@ def test_a_walk_waiting_only_for_this_gates_label_discharges_its_row(
 def test_a_failed_walk_waiting_for_the_label_discharges_nothing(quiet: Product) -> None:
     _merged_a(quiet, f"gate: {ROW}=devops")
     _ledger_write(quiet, "a", [_set(ROW, 0, "walked", walk={**WALK, "outcome": "fail"})])
-    assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
+    assert _owed(quiet, "ops-post") == [f"row {ROW} (ops-post)"]
 
 
 def test_a_walk_taken_back_discharges_nothing(quiet: Product) -> None:
     _merged_a(quiet, f"gate: {ROW}=devops")
     _walk(quiet)
     _ledger_write(quiet, "a", [_set(ROW, 1, "walk-owed")])
-    assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
+    assert _owed(quiet, "ops-post") == [f"row {ROW} (ops-post)"]
 
 
 def test_a_walk_that_also_moves_the_strategy_discharges_nothing(quiet: Product) -> None:
     _merged_a(quiet, f"gate: {ROW}=devops")
     _walk(quiet, verify="none")
-    assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
+    assert _owed(quiet, "ops-post") == [f"row {ROW} (ops-post)"]
 
 
 def test_a_run_cannot_vouch_for_a_row_another_pr_owns(quiet: Product) -> None:
@@ -180,7 +180,7 @@ def test_a_run_cannot_vouch_for_a_row_another_pr_owns(quiet: Product) -> None:
     quiet.fr_commit("b")
     quiet.merge("b")
     _walk(quiet, "b")
-    assert _owed(quiet, "devops", run="b") == [f"row {ROW} (devops)"]
+    assert _owed(quiet, "ops-post", run="b") == [f"row {ROW} (ops-post)"]
 
 
 def test_an_environments_gate_counts_only_its_own_rows_walks(quiet: Product) -> None:
@@ -269,16 +269,16 @@ def _commit_moved(product: Product, root: Path, sha: str) -> None:
 def test_a_moved_rows_label_is_read_from_its_runs_pr(quiet: Product) -> None:
     sha = _moved(quiet, "a")["a"]
     _walk(quiet)
-    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
-    held = _fold(quiet.root, _forge(quiet, sha, "gate:devops"))
+    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:ops-post-passed"))) == "walked"
+    held = _fold(quiet.root, _forge(quiet, sha, "gate:ops-post"))
     assert _st(held) == "not-implemented"
-    assert any("feat/a" in n and "gate:devops-passed" in n for n in held.notices), held.notices
+    assert any("feat/a" in n and "gate:ops-post-passed" in n for n in held.notices), held.notices
 
 
 def test_a_moved_row_discharges_its_runs_own_gate(quiet: Product) -> None:
     _moved(quiet, "a")
     _walk(quiet)
-    assert _owed(quiet, "devops") == []
+    assert _owed(quiet, "ops-post") == []
 
 
 @pytest.mark.parametrize(
@@ -292,7 +292,7 @@ def test_a_moved_row_with_no_single_run_never_counts(
 ) -> None:
     sha = _moved(quiet, *runs, spec=spec)["a"]
     _walk(quiet)
-    folded = _fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))
+    folded = _fold(quiet.root, _forge(quiet, sha, "gate:ops-post-passed"))
     assert _st(folded) == "not-implemented"
     assert any(ROW in n and why in n for n in folded.notices), folded.notices
 
@@ -321,7 +321,7 @@ def test_a_run_written_after_the_merge_claims_no_moved_row(quiet: Product) -> No
     _walk(quiet)
     _cursor(quiet, "a", spec=SPEC)
     quiet.fr_commit("a", "chore(fr): a cursor rewritten after the merge")
-    folded = _fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))
+    folded = _fold(quiet.root, _forge(quiet, sha, "gate:ops-post-passed"))
     assert _st(folded) == "not-implemented"
 
 
@@ -346,13 +346,13 @@ def test_closing_a_run_out_keeps_its_moved_rows_walk(quiet: Product, record: str
     sha = _moved(quiet, "a")["a"]
     _walk(quiet)
     _record(quiet, "a", _sha_head(quiet, "a", sha) + record)
-    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
+    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:ops-post-passed"))) == "walked"
 
 
 def test_a_closed_out_run_still_makes_the_owner_ambiguous(quiet: Product) -> None:
     shas = _moved(quiet, "a", "b", closed=("a",))
     _walk(quiet)
-    folded = _fold(quiet.root, _forge(quiet, shas["b"], "gate:devops-passed", name="b"))
+    folded = _fold(quiet.root, _forge(quiet, shas["b"], "gate:ops-post-passed", name="b"))
     assert _st(folded) == "not-implemented", "b's PR vouched for a row a may own"
 
 
@@ -365,12 +365,12 @@ def test_a_run_merged_after_the_moved_feature_owns_none_of_its_rows(quiet: Produ
     later = quiet.merge("c")
     _record(quiet, "c", _sha_head(quiet, "c", later) + "  moved: true\n")
     _walk(quiet)
-    forge = _forge(quiet, later, "gate:devops-passed", name="c")
+    forge = _forge(quiet, later, "gate:ops-post-passed", name="c")
     assert sha != later
     # a conversion joins a spec with the run that emitted it whenever that merged (spec
     # 2026-12-12-fr-branch-layout §D rule 3), and the row is then that feature's (R24)
     assert _st(_fold(quiet.root, forge)) == "walked"
-    assert _st(_fold(quiet.root, _forge(quiet, later, "gate:devops", name="c"))) == (
+    assert _st(_fold(quiet.root, _forge(quiet, later, "gate:ops-post", name="c"))) == (
         "not-implemented"
     )
 
@@ -389,7 +389,7 @@ def test_a_walk_undone_by_a_withheld_amendment_discharges_nothing(
     _merged_a(quiet, f"gate: {ROW}=devops")
     _walk(quiet)
     _ledger_write(quiet, "a", [undo])
-    assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
+    assert _owed(quiet, "ops-post") == [f"row {ROW} (ops-post)"]
 
 
 @pytest.mark.parametrize("gate", ["none", "reviewer"])
@@ -448,11 +448,11 @@ def test_a_walk_in_the_ledger_before_the_stage_started_discharges_nothing(
     def owed() -> list[str]:
         clear_fold_cache()
         git(quiet.root, "checkout", "-q", "feat/a")
-        items = gate_items(quiet.root, state, "devops", exclude_walks=at_pin)
+        items = gate_items(quiet.root, state, "ops-post", exclude_walks=at_pin)
         git(quiet.root, "checkout", "-q", quiet.home)
         return [i.what for i in items if i.what.startswith("row ") and not i.discharged]
 
-    assert owed() == [f"row {ROW} (devops)"]
+    assert owed() == [f"row {ROW} (ops-post)"]
     again = {**WALK, "at": "2026-12-12T11:00:00Z", "evidence": "walked by the stage"}
     _ledger_write(quiet, "a", [_set(ROW, 1, "walked", walk=again)])
     assert owed() == []
@@ -462,7 +462,7 @@ def test_a_spec_merged_before_its_run_is_still_owned_by_that_run(quiet: Product)
     """29 specs of this repo merged before the run that built them: merge order hid it."""
     sha = _moved(quiet, "a", spec_first=True)["a"]
     _walk(quiet)
-    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
+    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:ops-post-passed"))) == "walked"
 
 
 @pytest.mark.parametrize("status", ["walk-owed", "failing", "unwired"])
@@ -476,7 +476,7 @@ def test_a_walk_taken_back_inside_a_stage_discharges_nothing(quiet: Product, sta
     _ledger_write(quiet, "a", [_set(ROW, 1, status)])
     state = parse_run_state(_cursor(quiet, "a"))
     git(quiet.root, "checkout", "-q", "feat/a")
-    items = gate_items(quiet.root, state, "devops", exclude_walks={})
+    items = gate_items(quiet.root, state, "ops-post", exclude_walks={})
     assert [i.discharged for i in items if i.what.startswith("row ")] == [False]
 
 
@@ -497,10 +497,10 @@ def test_a_rows_own_gate_line_holds_it_whatever_its_strategy(quiet: Product) -> 
     # the run names no spec, so no shape's default strategy can hold the row instead
     sha = _merged_plain(quiet, f"gate: {ROW}=devops", ("spec: ", "plan: "))
     _walk(quiet)
-    held = _fold(quiet.root, _forge(quiet, sha, "gate:devops"))
+    held = _fold(quiet.root, _forge(quiet, sha, "gate:ops-post"))
     assert _st(held) == "not-implemented"
-    assert any("gate:devops-passed" in n for n in held.notices), held.notices
-    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
+    assert any("gate:ops-post-passed" in n for n in held.notices), held.notices
+    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:ops-post-passed"))) == "walked"
 
 
 @pytest.mark.parametrize(
@@ -568,7 +568,7 @@ def test_a_root_born_merged_after_the_move_owns_nothing(quiet: Product) -> None:
     (quiet.feature_root("late") / "merged.yaml").write_text(_sha_head(quiet, "a", sha))
     quiet.fr_commit("late")
     # a conversion cannot tell the two runs apart: whose pull request it is is unknown
-    converted = _fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))
+    converted = _fold(quiet.root, _forge(quiet, sha, "gate:ops-post-passed"))
     assert _st(converted) == "not-implemented"
 
 
@@ -585,7 +585,7 @@ def test_one_odd_push_is_named_and_disables_no_row_silently(quiet: Product, odd:
         (late / name).parent.mkdir(parents=True, exist_ok=True)
         (late / name).write_text(text)
     quiet.wt_commit(late, "chore(fr): late")
-    got = _fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))
+    got = _fold(quiet.root, _forge(quiet, sha, "gate:ops-post-passed"))
     if odd == "feature.yaml":
         assert _st(got) != "walked" and "features/2026-12/late" in str(got), got
     else:
@@ -646,7 +646,7 @@ def test_another_spec_the_row_cites_gates_it_too(quiet: Product, first: str) -> 
         return FakeForge({
             f"feat/{n}": [MergedPr(
                 k, git(quiet.root, "rev-parse", f"feat/{n}").strip(), sha[n],
-                labels=("gate:devops-passed",) if n == labelled else (),
+                labels=("gate:ops-post-passed",) if n == labelled else (),
             )]
             for k, n in ((7, "a"), (8, "b"))
         })  # fmt: skip
@@ -654,7 +654,7 @@ def test_another_spec_the_row_cites_gates_it_too(quiet: Product, first: str) -> 
     for labelled in (None, "b"):
         held = _fold(quiet.root, forge(labelled))
         assert _st(held) == "not-implemented", labelled
-        assert any("feat/a" in n and "gate:devops-passed" in n for n in held.notices)
+        assert any("feat/a" in n and "gate:ops-post-passed" in n for n in held.notices)
     assert _st(_fold(quiet.root, forge("a"))) == "walked"
 
 
@@ -673,10 +673,10 @@ def test_a_walk_recorded_after_one_was_taken_back_counts(quiet: Product) -> None
     _merged_a(quiet, f"gate: {ROW}=devops")
     _walk(quiet)
     _ledger_write(quiet, "a", [_set(ROW, 1, "walk-owed", verify="none")])
-    assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
+    assert _owed(quiet, "ops-post") == [f"row {ROW} (ops-post)"]
     again = {**WALK, "at": "2026-12-12T12:00:00Z", "evidence": "walked again"}
     _ledger_write(quiet, "a", [_set(ROW, 1, "walked", walk=again)])
-    assert _owed(quiet, "devops") == []
+    assert _owed(quiet, "ops-post") == []
 
 
 def test_walks_in_two_ledgers_lock_neither_gate(quiet: Product) -> None:
@@ -687,7 +687,7 @@ def test_walks_in_two_ledgers_lock_neither_gate(quiet: Product) -> None:
     quiet.merge("b")
     _walk(quiet, "a", base=1)
     _walk(quiet, "b", base=1)
-    assert _owed(quiet, "devops") == []
+    assert _owed(quiet, "ops-post") == []
 
 
 @pytest.mark.parametrize(
@@ -717,7 +717,7 @@ def test_a_merged_features_own_fragment_passes_no_gate(quiet: Product) -> None:
     _merged_a(quiet, f"gate: {ROW}=devops")
     quiet.write_fragment("a", _rows(), [_set(ROW, 0, "walked", walk=WALK)])
     quiet.fr_commit("a", "chore(fr): a walk in the frozen root")
-    assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
+    assert _owed(quiet, "ops-post") == [f"row {ROW} (ops-post)"]
 
 
 def test_a_reused_branchs_label_is_read_from_the_pr_that_merged_the_feature(
@@ -726,8 +726,8 @@ def test_a_reused_branchs_label_is_read_from_the_pr_that_merged_the_feature(
     sha = _merged_a(quiet, f"gate: {ROW}=devops")
     _walk(quiet)
     head = git(quiet.root, "rev-parse", "feat/a").strip()
-    other = MergedPr(6, head, "0" * 40, labels=("gate:devops-passed",))
-    mine = MergedPr(7, head, sha, labels=("gate:devops",))
+    other = MergedPr(6, head, "0" * 40, labels=("gate:ops-post-passed",))
+    mine = MergedPr(7, head, sha, labels=("gate:ops-post",))
     for prs in ([other, mine], [mine, other]):
         assert _st(_fold(quiet.root, FakeForge({"feat/a": prs}))) == "not-implemented"
 
@@ -739,20 +739,20 @@ def test_a_walk_that_waits_for_the_label_says_so(quiet: Product) -> None:
     _walk(quiet)
     state = parse_run_state(_cursor(quiet, "a"))
     git(quiet.root, "checkout", "-q", "feat/a")
-    (item,) = [i for i in gate_items(quiet.root, state, "devops") if i.what.startswith("row ")]
+    (item,) = [i for i in gate_items(quiet.root, state, "ops-post") if i.what.startswith("row ")]
     assert item.discharged
-    assert "once gate:devops-passed is on the PR" in item.why
+    assert "once gate:ops-post-passed is on the PR" in item.why
 
 
 def test_a_run_whose_spec_is_gone_never_reads_as_owing_no_step(quiet: Product) -> None:
     from fr.acceptance.model import AcceptanceError
     from fr.ops.holds import gated_steps
 
-    _merged_a(quiet, "gate: devops")
+    _merged_a(quiet, "gate: ops-post")
     state = parse_run_state(_cursor(quiet, "a", spec="gone"))
     git(quiet.root, "checkout", "-q", "feat/a")
     with pytest.raises(AcceptanceError, match="gone"):
-        gated_steps(quiet.root, state, "devops")
+        gated_steps(quiet.root, state, "ops-post")
 
 
 @pytest.mark.parametrize("before", ["taken back", "failed"])
@@ -766,7 +766,7 @@ def test_a_walk_in_the_frozen_root_revives_nothing(quiet: Product, before: str) 
     later = {**WALK, "at": "2026-12-12T13:00:00Z"}
     quiet.write_fragment("a", _rows(), [_set(ROW, 1, "walked", walk=later)])
     quiet.fr_commit("a", "chore(fr): a walk in the frozen root")
-    assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
+    assert _owed(quiet, "ops-post") == [f"row {ROW} (ops-post)"]
 
 
 def test_a_missing_spec_is_an_unknown_gate_even_when_another_spec_gates(quiet: Product) -> None:
@@ -776,7 +776,7 @@ def test_a_missing_spec_is_an_unknown_gate_even_when_another_spec_gates(quiet: P
     quiet.fr_commit("a")
     sha = quiet.merge("a")
     _walk(quiet)
-    folded = _fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))
+    folded = _fold(quiet.root, _forge(quiet, sha, "gate:ops-post-passed"))
     assert _st(folded) == "not-implemented"
     assert any("spec gone" in n for n in folded.notices), folded.notices
 
@@ -807,7 +807,7 @@ def test_a_moved_runs_steps_are_read_where_the_move_left_its_spec(quiet: Product
 
     _moved(quiet, "a")
     assert _steps(quiet, "tester", at=at) == [(1, None)]
-    assert run_exit(quiet.root, parse_run_state(_cursor(quiet, "a"))).row_gates == {ROW: "devops"}
+    assert run_exit(quiet.root, parse_run_state(_cursor(quiet, "a"))).row_gates == {ROW: "ops-post"}
     _outcome(quiet, quiet.feature_root("a").with_name("moved__a"))
     assert _steps(quiet, "tester", at=at) == [(1, "discovery")]
 
@@ -835,7 +835,7 @@ def test_the_devops_stage_reports_a_missing_spec_as_a_refusal(
     import fr.ops.gate as stage
     from fr.ops.holds import gated_steps
 
-    _merged_a(quiet, "gate: devops")
+    _merged_a(quiet, "gate: ops-post")
     run = parse_run_state(_cursor(quiet, "a", spec="gone"))
     git(quiet.root, "checkout", "-q", "feat/a")
     said: list[str] = []
@@ -849,7 +849,7 @@ def test_the_devops_stage_reports_a_missing_spec_as_a_refusal(
     assert "gone-design.md" in " ".join(said)
 
     monkeypatch.setattr(stage.ops_placement, "artifact_checkout", lambda _g: None)
-    act: Any = SimpleNamespace(number=5, act=lambda _g: gated_steps(quiet.root, run, "devops"))
+    act: Any = SimpleNamespace(number=5, act=lambda _g: gated_steps(quiet.root, run, "ops-post"))
     with pytest.raises(stage.StageFailed, match="gone"):
         stage._act(gate, act)
 
@@ -907,17 +907,17 @@ def test_an_open_op_holds_the_gate_wherever_the_plan_is(
     from fr.ops.holds import gate_items
     from fr.verification.exit import run_exit
 
-    _merged_a(quiet, "gate: devops")
+    _merged_a(quiet, "gate: ops-post")
     own = quiet.feature_root("a")
     home = own.with_name("moved__a") if moved else own
     run = _with_op(quiet, home)
     git(quiet.root, "checkout", "-q", at)
 
     def op() -> list[bool]:
-        items = gate_items(quiet.root, run, "devops")
+        items = gate_items(quiet.root, run, "ops-post")
         return [i.discharged for i in items if i.what.startswith("op rotate-key")]
 
-    assert "devops" in run_exit(quiet.root, run).gates
+    assert "ops-post" in run_exit(quiet.root, run).gates
     assert op() == [False]
     _op_done(home)
     assert op() == [True]
@@ -927,25 +927,25 @@ def test_a_plan_no_feature_holds_is_never_a_plan_with_no_op(quiet: Product) -> N
     from fr.acceptance.model import AcceptanceError
     from fr.ops.holds import gate_items
 
-    _merged_a(quiet, "gate: devops")
+    _merged_a(quiet, "gate: ops-post")
     run = _with_op(quiet, quiet.feature_root("a"))
     shutil.rmtree(quiet.feature_root("a") / PLAN)
     git(quiet.root, "checkout", "-q", "feat/a")
     with pytest.raises(AcceptanceError, match="/p"):
-        gate_items(quiet.root, run, "devops")
+        gate_items(quiet.root, run, "ops-post")
 
 
 def test_an_op_is_closed_by_what_was_recorded_after_the_merge(quiet: Product) -> None:
     """Once the feature has merged, an op is recorded in `after-merge/`."""
     from fr.ops.holds import gate_items
 
-    _merged_a(quiet, "gate: devops")
+    _merged_a(quiet, "gate: ops-post")
     own = quiet.feature_root("a")
     run = _with_op(quiet, own)
     _op_done(own.parent.parent / "ledger" / own.name)
     git(quiet.root, "checkout", "-q", "feat/a")
     for pin in (None, lambda _op: set()):
-        items = gate_items(quiet.root, run, "devops", exclude_op_entries=pin)
+        items = gate_items(quiet.root, run, "ops-post", exclude_op_entries=pin)
         assert [i.discharged for i in items if i.what.startswith("op ")] == [True]
 
 
@@ -973,7 +973,7 @@ def test_an_amender_vouches_only_when_its_own_spec_gates_the_row(
         return _st(_fold(quiet.root, FakeForge({
             f"feat/{n}": [MergedPr(
                 k, git(quiet.root, "rev-parse", f"feat/{n}").strip(), sha,
-                labels=("gate:devops-passed",) if n == labelled else (),
+                labels=("gate:ops-post-passed",) if n == labelled else (),
             )]
             for k, (n, sha) in enumerate(shas.items(), 7)
         })))  # fmt: skip
@@ -997,7 +997,7 @@ def test_an_open_owed_entry_is_listed_wherever_the_journal_is(
     from fr.run import dod
 
     monkeypatch.setattr(dod, "_manual_phases", lambda *_: [])
-    _merged_a(quiet, "gate: devops")
+    _merged_a(quiet, "gate: ops-post")
     own = quiet.feature_root("a")
     home = own.with_name("moved__a") if moved else own
     run = _with_op(quiet, home)
@@ -1022,7 +1022,7 @@ def test_an_open_owed_entry_is_listed_wherever_the_journal_is(
 def test_the_owed_list_refuses_a_recorded_spec_that_is_nowhere(quiet: Product) -> None:
     from fr.run.dod import DodError, _owed
 
-    _merged_a(quiet, "gate: devops")
+    _merged_a(quiet, "gate: ops-post")
     own = quiet.feature_root("a")
     (own / KIND_DIRS["spec"] / f"{SPEC}-design.md").unlink()
     run = parse_run_state(_cursor(quiet, "a"))
@@ -1045,4 +1045,4 @@ def test_an_unreadable_second_spec_never_breaks_the_fold_for_an_amender(quiet: P
     quiet.fr_commit("d")
     quiet.merge("d")
     _ledger_write(quiet, "d", [_set(ROW, 1, "walked", walk=WALK)])
-    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
+    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:ops-post-passed"))) == "walked"

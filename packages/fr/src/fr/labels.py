@@ -295,12 +295,12 @@ def _gate_instances(names: Iterable[object] | None, *, old_pre: bool = True) -> 
         if rest in PRE_MERGE_HOLD_GATES:
             pre_into.add(rest)
             continue
-        if old_pre and gate_of(rest) in OLD_GATE_NAMES and "@" not in rest:
+        # GitHub compares label names without case (d-r3): `gate:DevOps` is the old hold too
+        if old_pre and rest.lower() in OLD_GATE_NAMES:  # unscoped: a pre-merge op takes no env
             pre_into.add(PRE_MERGE_GATE)
         try:
             into.add(str(GateInstance.parse(read_old_gate(rest))))
         except ValueError:
-            # GitHub compares label names without case (d-r3)
             base = read_old_gate(gate_of(rest).lower())
             if base not in POST_MERGE_GATES | PRE_MERGE_HOLD_GATES:
                 continue

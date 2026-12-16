@@ -482,12 +482,12 @@ def _owed_member(walks_owed: bool) -> Member:
     from fr.triage.batch_drive_types import GatedRow
 
     return Member(
-        batch="o", branch="feat/batch-o", run="r-o", passed=("devops", "tester"),
+        batch="o", branch="feat/batch-o", run="r-o", passed=("ops-post", "tester"),
         evidence=EVIDENCE, missing=(1, 2, 3, 4),
-        step_gates=((1, "tester"), (2, "tester"), (3, "devops")),
+        step_gates=((1, "tester"), (2, "tester"), (3, "ops-post")),
         owed=(("tester", "derio-net/example#7"),) if walks_owed else (),
         rows=(GatedRow("r-walk", "tester", False, (f"{REPO}#3",)),
-              GatedRow("r-ops", "devops", True)),
+              GatedRow("r-ops", "ops-post", True)),
         feature="s",
     )  # fmt: skip
 
@@ -536,13 +536,13 @@ def test_the_gate_pass_read_returns_the_comment_url_and_each_parsed_pass() -> No
         {"id": 11, "body": "unrelated"},
         {"id": 12, "body": gate_pass_comment("tester", "n", walks="owed",
                                              tracker="derio-net/example#7")},
-        {"id": 13, "body": gate_pass_comment("devops", "n")},
+        {"id": 13, "body": gate_pass_comment("ops-post", "n")},
     ]  # fmt: skip
     for c in fake.issue_comments[(REPO, 9)]:
         c["author"] = fake.comment_author
-    url, passes = gate_pass_read(fake, "github.com", REPO, 9, ("devops", "tester"), _facts())
+    url, passes = gate_pass_read(fake, "github.com", REPO, 9, ("ops-post", "tester"), _facts())
     assert url == f"https://github.com/{REPO}/pull/9#issuecomment-12"
-    assert passes == (GatePass("tester", "owed", "derio-net/example#7"), GatePass("devops"))
+    assert passes == (GatePass("tester", "owed", "derio-net/example#7"), GatePass("ops-post"))
     none_url, none = gate_pass_read(fake, "github.com", REPO, 9, ("tester@prod",), _facts())
     assert (none_url, none) == (f"https://github.com/{REPO}/pull/9", ())
 
@@ -585,11 +585,11 @@ def test_p4_r4_a_strangers_gate_pass_marker_sets_neither_evidence_nor_walks() ->
         {"id": 12, "author": fake.comment_author,
          "body": gate_pass_comment("tester", "n", walks="owed", tracker="derio-net/example#7")},
         {"id": 13, "author": "maintainer", "association": "MEMBER",
-         "body": gate_pass_comment("devops", "n")},
+         "body": gate_pass_comment("ops-post", "n")},
     ]  # fmt: skip
-    url, passes = gate_pass_read(fake, "github.com", REPO, 9, ("devops", "tester"), _facts())
+    url, passes = gate_pass_read(fake, "github.com", REPO, 9, ("ops-post", "tester"), _facts())
     assert url == f"https://github.com/{REPO}/pull/9#issuecomment-12"
-    assert passes == (GatePass("tester", "owed", "derio-net/example#7"), GatePass("devops"))
+    assert passes == (GatePass("tester", "owed", "derio-net/example#7"), GatePass("ops-post"))
 
 
 def test_p4_r9_owed_comes_from_the_latest_comment_or_the_ledger_record() -> None:
@@ -600,8 +600,8 @@ def test_p4_r9_owed_comes_from_the_latest_comment_or_the_ledger_record() -> None
     assert owed_gates([owed, GatePass("tester")]) == ()  # a later pass ran its walks
     assert owed_gates([GatePass("tester"), owed]) == (("tester", "derio-net/example#7"),)
     # forge.comments off: no comment at all, the ledger record says owed
-    assert owed_gates([], [("devops", "derio-net/example#9")]) == (
-        ("devops", "derio-net/example#9"),
+    assert owed_gates([], [("ops-post", "derio-net/example#9")]) == (
+        ("ops-post", "derio-net/example#9"),
     )
 
 
@@ -620,8 +620,8 @@ def test_p4_r9_the_closeout_read_takes_owed_walks_from_what_was_recorded_after_t
     assert owed(
         "schema_version: 1\npasses:\n"
         "  - {gate: tester, walks: owed, tracker: derio-net/example#7, at: x, pr: 5}\n"
-        "  - {gate: devops, walks: owed, tracker: derio-net/example#8, at: x, pr: 5}\n"
-        "  - {gate: devops, walks: ran, at: y, pr: 5}\n"
+        "  - {gate: ops-post, walks: owed, tracker: derio-net/example#8, at: x, pr: 5}\n"
+        "  - {gate: ops-post, walks: ran, at: y, pr: 5}\n"
     ) == (("tester", "derio-net/example#7"),)
     with pytest.raises(Exception, match="cannot be read"):
         owed("passes: nope\n")

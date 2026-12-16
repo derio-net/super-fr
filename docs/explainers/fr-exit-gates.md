@@ -16,7 +16,7 @@ covers:
   - docs/verification-strategies.md
   - docs/exit-gates-release-walk.md
   - docs/gate-backfill.md
-reviewed: 2026-12-15 still true; the gate backfill guide only gained a reviewed stamp (clean-layout-run-id); 2026-12-15 still true; the quiet ops-gap check folds the pinned feature root over every merged feature's rows, so an amendment of another feature's row no longer refuses stage 1 (fix ops-gap-quiet-cross-feature-rows); 2026-12-13 still true; one module now says where each of fr's files is, and no file moved (fr-branch-layout); 2026-12-12 the driver reads what was recorded after the merge (walks-after-merge); 2026-12-12 under quiet the driver holds a gate whose walk was recorded after the merge, and the gate's own command counts that walk (gate-after-move-to-quiet); 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-08 metadata-off-product-branch phase 5, deliver records n/a for a Test Plan step no gate owns that starts with the words Nothing to walk (R10, review p5-r2); 2026-12-08 `fr gate pass` finds the run of another feature through the artifact view, still true; 2026-12-01 gate-blockers-shared, the driver passes a gate only when its recorded steps, ops and rows all close it, else reports gate-held (R1-R5); 2026-11-30 gate instances - `environments:`, `[gate@env]` tags, `gate:<instance>` labels, the gate order and the refusal in `fr gate pass --gate <instance>`, and `fr tester gate` (tester-gate-walker R1-R6, R9); 2026-11-28 still true; the strategy guide now says the per-kind variable stops in fr 9.2, which this page does not mention; 2026-11-28 tester-gate-auto-pass, the driver also passes a walked gate on a merged pull request outside every batch; 2026-11-28 the Definition of Done, derived from the gates, manual phases and owed entries, `fr run dod` and the pickup briefs and the DevOps stage's final line that read it (ops-gate-truth R17-R20); 2026-11-28 `fr gate pass` refuses on the rows and steps a gate owns, for both gates, and a row counts as walked only when its latest walk passed (ops-gate-truth R10, R11); 2026-11-27 still true; docs/verification-strategies.md changed only its reviewed stamp (run-verdict,; 2026-12-05 a mistyped gate label (gate:devops@Prod) now holds its gate and the board names it; fr gate pass without --run is no longer refused by an archived cursor of an older shape (batch gate-truth-2); 2026-12-01 gate-blockers-shared, the driver passes a gate only when its recorded steps, ops and rows all close it, else reports gate-held (R1-R5); 2026-11-30 gate instances - `environments:`, `[gate@env]` tags, `gate:<instance>` labels, the gate order and the refusal in `fr gate pass --gate <instance>`, and `fr tester gate` (tester-gate-walker R1-R6, R9); 2026-11-28 still true; the strategy guide now says the per-kind variable stops in fr 9.2, which this page does not mention; 2026-11-28 tester-gate-auto-pass, the driver also passes a walked gate on a merged pull request outside every batch; 2026-11-28 the Definition of Done, derived from the gates, manual phases and owed entries, `fr run dod` and the pickup briefs and the DevOps stage's final line that read it (ops-gate-truth R17-R20); 2026-11-28 `fr gate pass` refuses on the rows and steps a gate owns, for both gates, and a row counts as walked only when its latest walk passed (ops-gate-truth R10, R11); 2026-11-27 still true; docs/verification-strategies.md changed only its reviewed stamp (run-verdict,
+reviewed: 2026-12-16 the devops gate is two gates, ops-pre and ops-post; the old name is read, never written; an environment name has at most 29 characters (gates-and-queue R29a, R29b); 2026-12-15 still true; the gate backfill guide only gained a reviewed stamp (clean-layout-run-id); 2026-12-15 still true; the quiet ops-gap check folds the pinned feature root over every merged feature's rows, so an amendment of another feature's row no longer refuses stage 1 (fix ops-gap-quiet-cross-feature-rows); 2026-12-13 still true; one module now says where each of fr's files is, and no file moved (fr-branch-layout); 2026-12-12 the driver reads what was recorded after the merge (walks-after-merge); 2026-12-12 under quiet the driver holds a gate whose walk was recorded after the merge, and the gate's own command counts that walk (gate-after-move-to-quiet); 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-08 metadata-off-product-branch phase 5, deliver records n/a for a Test Plan step no gate owns that starts with the words Nothing to walk (R10, review p5-r2); 2026-12-08 `fr gate pass` finds the run of another feature through the artifact view, still true; 2026-12-01 gate-blockers-shared, the driver passes a gate only when its recorded steps, ops and rows all close it, else reports gate-held (R1-R5); 2026-11-30 gate instances - `environments:`, `[gate@env]` tags, `gate:<instance>` labels, the gate order and the refusal in `fr gate pass --gate <instance>`, and `fr tester gate` (tester-gate-walker R1-R6, R9); 2026-11-28 still true; the strategy guide now says the per-kind variable stops in fr 9.2, which this page does not mention; 2026-11-28 tester-gate-auto-pass, the driver also passes a walked gate on a merged pull request outside every batch; 2026-11-28 the Definition of Done, derived from the gates, manual phases and owed entries, `fr run dod` and the pickup briefs and the DevOps stage's final line that read it (ops-gate-truth R17-R20); 2026-11-28 `fr gate pass` refuses on the rows and steps a gate owns, for both gates, and a row counts as walked only when its latest walk passed (ops-gate-truth R10, R11); 2026-11-27 still true; docs/verification-strategies.md changed only its reviewed stamp (run-verdict,; 2026-12-05 a mistyped gate label (gate:devops@Prod) now holds its gate and the board names it; fr gate pass without --run is no longer refused by an archived cursor of an older shape (batch gate-truth-2); 2026-12-01 gate-blockers-shared, the driver passes a gate only when its recorded steps, ops and rows all close it, else reports gate-held (R1-R5); 2026-11-30 gate instances - `environments:`, `[gate@env]` tags, `gate:<instance>` labels, the gate order and the refusal in `fr gate pass --gate <instance>`, and `fr tester gate` (tester-gate-walker R1-R6, R9); 2026-11-28 still true; the strategy guide now says the per-kind variable stops in fr 9.2, which this page does not mention; 2026-11-28 tester-gate-auto-pass, the driver also passes a walked gate on a merged pull request outside every batch; 2026-11-28 the Definition of Done, derived from the gates, manual phases and owed entries, `fr run dod` and the pickup briefs and the DevOps stage's final line that read it (ops-gate-truth R17-R20); 2026-11-28 `fr gate pass` refuses on the rows and steps a gate owns, for both gates, and a row counts as walked only when its latest walk passed (ops-gate-truth R10, R11); 2026-11-27 still true; docs/verification-strategies.md changed only its reviewed stamp (run-verdict,
 ---
 
 ## What work cannot finish in the pull request?
@@ -33,25 +33,35 @@ lists it, the run's close-out waits, and the project does not publish a final re
 
 <!-- site:figure gate-ledger -->
 
-## What are the six gates?
+## What are the seven gates?
 
-A gate names a role. There are six: `developer`, `reviewer`, `tester`, `devops`, `owner` and
-`security`. Only two of them hold anything after the merge:
+A gate names a role. There are seven: `developer`, `reviewer`, `tester`, `ops-pre`,
+`ops-post`, `owner` and `security`. Three of them hold something:
 
 | Gate | What it holds |
 |---|---|
+| `ops-pre` | the merge itself: the queue lands the pull request only after the DevOps stage released it |
+| `ops-post` | the merge's close-out, and the final release |
 | `tester` | the merge's close-out, and the final release |
-| `devops` | the same, and the merge itself: the queue lands the pull request only after the DevOps stage released it, and holds later entries until its post-merge work is done |
 | the other four | nothing: they are recorded, never enforced |
 
-`devops` is the stricter of the two, because of the work it guards: a key that must exist,
-or a service to restart. That work often has to happen before or around the merge, not only
-after it. The triage merge queue lands a pull request that holds `gate:devops` only after
-the DevOps stage released it (the label `fr-queue:release`, with a marker comment from the
-stage). It then holds every later entry until the stage has finished the post-merge work
-(`fr-queue:postmerge-done`, with its own marker comment). `gate:devops-passed` still holds
-the close-out. Nothing blocks a merge you make by hand in the forge's own UI, which is why
-the label is the ledger and not a lock.
+The two ops gates guard manual work, such as a key that must exist or a service to restart.
+Some of that work must happen before the merge, and some after it. So a run gets `ops-pre`
+only when its plan has an operation with `phase: pre-merge`, and `ops-post` when its plan
+has an operation with `phase: post-merge`. A plan whose operations fr cannot read gets both.
+A pull request with no pre-merge operation is therefore not held before its merge.
+
+The triage merge queue lands a pull request that holds `gate:ops-pre` only after the DevOps
+stage released it (the label `fr-queue:release`, with a marker comment from the stage).
+`gate:ops-post-passed` releases the close-out. Nothing blocks a merge you make by hand in the
+forge's own UI, which is why the label is the ledger and not a lock. A pull request that
+merged while its `ops-pre` was not passed holds the final release, and `fr release status`
+names it.
+
+These two gates replace the one `devops` gate of earlier versions. fr still reads that old
+name everywhere it was written, as `ops-post`: in a spec, a journal, a strategy, a label, a
+marker comment. On an open pull request, the old `gate:devops` label also holds the merge as
+`ops-pre`. fr no longer writes the old name.
 
 ## Which gate does a run get?
 
@@ -65,8 +75,9 @@ You do not choose a gate at the end. fr decides it from the spec, and the first 
    says `tester`; see [verification strategies](../verification-strategies.md));
 4. `none`.
 
-On top of that, a run whose plan carries manual operations gets `devops` added, whatever the
-spec says. `fr verification exit --run <id>` prints the kinds and gates the rules give. A
+On top of that, a run whose plan carries manual operations gets its ops gates added
+(`ops-pre`, `ops-post`, as above), whatever the spec says. A spec cannot name `ops-pre`: it
+comes from the plan's operations alone. `fr verification exit --run <id>` prints the kinds and gates the rules give. A
 repo can switch the whole thing off with `artifacts.gates: off`; then fr computes, labels and
 holds no gate.
 
@@ -74,13 +85,16 @@ holds no gate.
 
 A spec can declare environments in order with `environments: staging, prod` in its
 `## Verification` section. Each post-merge gate then exists once for each environment, as
-an **instance**: `devops@staging`, `tester@staging`, `devops@prod`, `tester@prod`. A Test
+an **instance**: `ops-post@staging`, `tester@staging`, `ops-post@prod`, `tester@prod`.
+`ops-pre` has no instances. A Test
 Plan step says which instance it belongs to with a tag such as `[tester@prod]`, and a
 `gate:` line may name an instance too. A spec with no `environments:` keeps the plain
-`tester` and `devops` gates, and nothing else changes.
+`tester` and `ops-post` gates, and nothing else changes. An environment name has at most 29
+characters, so that the longest label, `gate:ops-post@<env>-passed`, fits the forge's limit of
+50.
 
 The instances have a fixed order: the unscoped ones first, then each environment in the
-order the spec declares it, its devops instance before its tester instance. fr passes them
+order the spec declares it, its ops-post instance before its tester instance. fr passes them
 in that order only. `fr gate pass` refuses an instance while an earlier one is still held,
 and names the command that walks the earlier one.
 
@@ -91,7 +105,7 @@ for each post-merge gate on the pull request. With environments, there is one la
 instance, such as `gate:tester@prod`. A gate is **held** while the pull request has
 `gate:<g>` and no `gate:<g>-passed`; an instance is held the same way, and a held instance
 holds the release as the plain gate does. The passed label is the record of a pass, and nothing
-removes it. A label that names a gate but has a mistake in it, such as `gate:devops@Prod`
+removes it. A label that names a gate but has a mistake in it, such as `gate:ops-post@Prod`
 (an environment name starts with a lower-case letter), still holds its gate, and no passed label
 releases it: change the label to a correct one. The board names such a label. Nothing about a gate lives in a file in the repo, so passing one needs no commit.
 
@@ -102,11 +116,11 @@ A person passes a gate, or a record shows that the work the gate guards is done.
 - **Tester.** When the gate has acceptance rows and every one of them is walked on the
   default branch and nothing recorded still holds the gate, the triage driver passes the gate
   itself. It makes the check `fr gate pass` makes. A tester instance needs the recorded
-  outcome of each Test Plan step it owns, and each of its rows must be walked. A devops
+  outcome of each Test Plan step it owns, and each of its rows must be walked. An ops-post
   instance that the operations do not take over also needs the evidence of each operation.
   When the rows are walked and something is still open, the driver passes nothing and says
   `gate-held`, once. The line names each open item and the command that records it:
-  `fr tester gate --run <id>` for a tester gate, `fr ops gate --run <id>` for a devops gate. A row is walked when its status
+  `fr tester gate --run <id>` for a tester gate, `fr ops gate --run <id>` for an ops gate. A row is walked when its status
   is `walked` and its latest walk passed: a later failing walk opens it again. Under the quiet
   placement the driver also reads the walks and the Test Plan outcomes recorded after the
   merge, once they are pushed. The driver only adds to the run's own rows: only a
@@ -116,7 +130,7 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   itself, not a fork. It needs exactly one run on its branch (the run's live and archived
   cursors count as one), and that run must not name a different pull request. When the run
   check fails, the driver says so once and passes nothing. It never passes a run-level gate
-  that no row inherits, nor a `devops` gate added because the plan has operations: those
+  that no row inherits, nor an ops gate added because the plan has operations: those
   need an explicit pass. Otherwise you walk the steps and rows with `fr tester gate --run <id>`
   ([the tester gate](../tester-gate.md)), walk the rows
   ([fr-acceptance](fr-acceptance.md)) or record the pass by hand:
@@ -124,8 +138,8 @@ A person passes a gate, or a record shows that the work the gate guards is done.
         fr gate pass --pr 123 --gate tester --notes "walked the install on a clean machine" --yes
 
 - **DevOps.** The stage that does the operations, runs the probes and then passes the gate is
-  its own command; [the DevOps gate](fr-devops-gate.md) covers it. `fr gate pass --gate devops`
-  refuses while any recorded operation, devops test step or devops row is still open.
+  its own command; [the DevOps gate](fr-devops-gate.md) covers it. `fr gate pass --gate ops-post`
+  refuses while any recorded operation, ops-post test step or ops-post row is still open.
 
 `fr gate pass --gate <instance>` takes an instance such as `tester@prod`; it also refuses
 while an earlier instance is held. It reads the run's records for both gates. The run is `--run <id>`, else the run

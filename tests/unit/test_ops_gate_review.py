@@ -219,7 +219,7 @@ def test_an_owed_step_then_a_ran_outcome_closes_it(ops_root: Path) -> None:
 
     _outcome(ops_root, "test-plan-step-1", "owed")
     _outcome(ops_root, "test-plan-step-1-2", "discovery")
-    steps = gated_steps(ops_root, _state_with_ops(), "devops")
+    steps = gated_steps(ops_root, _state_with_ops(), "ops-post")
     assert [k for _, k in steps] == ["discovery"]
 
 
@@ -229,7 +229,7 @@ def test_an_owed_step_resolved_fixed_closes_it(ops_root: Path) -> None:
     _outcome(ops_root, "test-plan-step-1", "owed")
     _outcome(ops_root, "test-plan-step-1-fixed", "finding", resolves="test-plan-step-1",
              state="fixed")  # fmt: skip
-    assert [k for _, k in gated_steps(ops_root, _state_with_ops(), "devops")] == ["discovery"]
+    assert [k for _, k in gated_steps(ops_root, _state_with_ops(), "ops-post")] == ["discovery"]
 
 
 def _state_with_ops() -> RunState:
@@ -260,7 +260,7 @@ def test_closeout_outcome_supersedes_an_owed_step(tmp_path: Path, monkeypatch) -
 
     root = tmp_path / "r"
     (root / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
-    (root / SPEC).write_text("# S\n\n## Test Plan\n\n- [devops] walk it\n")
+    (root / SPEC).write_text("# S\n\n## Test Plan\n\n- [ops-post] walk it\n")
     steps = {"brainstorm": StepRecord(state="done", emitted={"spec": SPEC})}
     save_run_state(root, RunState(run="r1", workflow="fr-goal@1", branch="feat/x",
                    started="2026-10-22T00:00:00+00:00", cursor="deliver",

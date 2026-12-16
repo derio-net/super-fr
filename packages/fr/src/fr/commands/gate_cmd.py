@@ -1,7 +1,7 @@
 """`fr gate` — the post-merge gate ledger's explicit route (spec 2026-10-14-exit-gates R14,
 §D).
 
-A post-merge gate (`tester`, `devops`) passes in one of two ways, and both do the same
+A post-merge gate (`tester`, `ops-post`) passes in one of two ways, and both do the same
 thing: comment what passed it on the PR, then swap its `gate:<g>` label for
 `gate:<g>-passed`. The driver does it when every row the gate gates reads `walked` on
 the default branch and nothing recorded still holds it; `fr gate pass` is the route for a
@@ -30,9 +30,10 @@ from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 import typer
 
 from fr.gates import GATES, POST_MERGE_GATES, GateInstance
+from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
-from fr.labels import gate_label, held_gates
+from fr.labels import gate_label, held_gates, passed_gates
 from fr.run.cursors import (  # re-exported: gate_cmd's callers and tests name them here
     RunLookupError as RunLookupError,
 )
@@ -81,7 +82,7 @@ def _cursor_label(feature: str, run_id: str) -> str:
 
 
 def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:
-    """The run whose devops evidence the pass folds: `--run` (live or archived), else the
+    """The run whose ops-post evidence the pass folds: `--run` (live or archived), else the
     one run whose `branch` is the PR's head ref; `None` when none is. Several matches, or
     a cursor that cannot be read, are refusals: an unreadable cursor may be the run.
 
@@ -147,7 +148,7 @@ def _devops_evidence(
     run: str | None, head_ref: str, gate: str, *, no_run_evidence: bool, walks: str = "ran"
 ) -> tuple[bool, RunState | None]:
     """R14: refuse (exit 2, listing them) while recorded evidence leaves anything open for
-    the devops instance *gate*, and whenever no run resolves unless `--no-run-evidence` says
+    the ops-post instance *gate*, and whenever no run resolves unless `--no-run-evidence` says
     the gate is row-only. Returns whether the escape was used, for the pass comment, and the
     run."""
     if no_run_evidence and run is not None:
@@ -156,16 +157,16 @@ def _devops_evidence(
     if root is None:
         _refuse(
             "not inside a checkout, so no run's op evidence can be folded: run this from the "
-            f"repo with --run <id> (or {NO_RUN_EVIDENCE} for a row-only devops gate)"
+            f"repo with --run <id> (or {NO_RUN_EVIDENCE} for a row-only ops-post gate)"
         )
     state = _run_for(root, run, head_ref)
     if state is None:
         if no_run_evidence:
-            typer.echo(f"{NO_RUN_EVIDENCE}: no run's op evidence folded (a row-only devops gate)")
+            typer.echo(f"{NO_RUN_EVIDENCE}: no run's op evidence folded (a row-only ops-post gate)")
             return True, None
         _refuse(
             f"no run here names the PR's head ref {head_ref or '(none)'!r}: pass --run <id> "
-            f"(or {NO_RUN_EVIDENCE} for a row-only devops gate on a repo with no run)"
+            f"(or {NO_RUN_EVIDENCE} for a row-only ops-post gate on a repo with no run)"
         )
     if no_run_evidence:
         _refuse(
@@ -201,7 +202,7 @@ def _refuse_on_blockers(root: Path, state: RunState, gate: str, walks: str = "ra
         _refuse(f"run {state.run}: {exc}")
     except (SectionError, AcceptanceError, SettingsError, OSError) as exc:  # l-errors-r6
         _refuse(f"run {state.run}: its exit cannot be read: {exc}")
-    devops = GateInstance.parse(gate).gate == "devops"
+    devops = GateInstance.parse(gate).gate == OPS
     if blockers:
         lines = "\n".join(f"  {b}" for b in blockers)
         where = (
@@ -214,7 +215,9 @@ def _refuse_on_blockers(root: Path, state: RunState, gate: str, walks: str = "ra
             f"(nothing was probed):\n{lines}\nclose them {where}, then pass again"
         )
     owns = (
-        "every op, devops step and devops row" if devops else ("every tester step and tester row")
+        "every op, ops-post step and ops-post row"
+        if devops
+        else ("every tester step and tester row")
     )
     typer.echo(f"run {state.run}: {owns} is recorded closed")
 
@@ -432,7 +435,7 @@ def pass_command(
     gate: Annotated[
         str,
         typer.Option(
-            "--gate", help="The post-merge gate instance: tester | devops, or <gate>@<env>."
+            "--gate", help="The post-merge gate instance: tester | ops-post, or <gate>@<env>."
         ),
     ],
     notes: Annotated[str, typer.Option("--notes", help="What passed it (the PR comment).")],
@@ -448,7 +451,7 @@ def pass_command(
         str | None,
         typer.Option(
             "--run",
-            help="The run whose recorded evidence must be closed: devops ops, steps and "
+            help="The run whose recorded evidence must be closed: ops-post ops, steps and "
             "rows; tester steps and rows (default: the run whose branch is the PR's head ref).",
         ),
     ] = None,
@@ -456,7 +459,7 @@ def pass_command(
         bool,
         typer.Option(
             NO_RUN_EVIDENCE,
-            help="devops: pass a row-only gate on a repo with no run (recorded in the comment).",
+            help="ops-post: pass a row-only gate on a repo with no run (recorded in the comment).",
         ),
     ] = False,
     keep: Annotated[
@@ -486,8 +489,9 @@ def pass_command(
     if yes:
         _refuse_under_stealth("`fr gate pass --yes`")
     kept = list(dict.fromkeys(keep or []))
-    from fr.gates import gate_of
+    from fr.gates import gate_of, read_old_gate
 
+    gate = read_old_gate(gate)  # R29b: the old name passes the instance it now names
     base = gate_of(gate)  # an instance, `tester@staging` (tester-gate-walker R6)
     if base not in GATES:
         _refuse(f"unknown gate {gate!r}: one of {', '.join(sorted(GATES))}")
@@ -529,7 +533,9 @@ def pass_command(
     if state != "MERGED":
         _refuse(f"PR #{pr} of {repo} is {state}, not merged: a post-merge gate passes on a merge")
     labels = {str(n) for n in view.get("labels") or []}
-    if held not in labels and passed in labels:
+    # R29b: an old hold and a new pass cancel; an old label is the instance it now names
+    is_held, is_passed = gate in held_gates(labels), gate in passed_gates(labels)
+    if not is_held and is_passed:
         # R12's retry: the gate already passed, so only the tracker close is owed. But only
         # when fr passed it (p3-r3): a label set by hand proves nothing was recorded.
         # Under forge.comments off no pass leaves a comment, so there is none to ask for.
@@ -544,7 +550,7 @@ def pass_command(
         elif report.errors:
             raise typer.Exit(code=1)
         return
-    if held not in labels:
+    if not is_held:
         have = ", ".join(sorted(n for n in labels if n.startswith("gate:"))) or "no gate label"
         _refuse(f"PR #{pr} of {repo} does not carry {held} ({have}): nothing to pass")
     head_ref = str(view.get("head_ref") or "")
@@ -554,7 +560,7 @@ def pass_command(
             "quiet placement records the pass otherwise (`after-merge/gate-passes.yaml`): here "
             "nothing would say the walks are owed, so close-out would record them as run"
         )
-    if base == "devops":
+    if base == OPS:
         escaped, pr_run = _devops_evidence(
             run, head_ref, gate, no_run_evidence=no_run_evidence, walks=walks
         )

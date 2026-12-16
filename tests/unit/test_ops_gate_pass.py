@@ -410,3 +410,37 @@ def test_gh1880_a_step_naming_an_undeclared_environment_is_a_refusal_not_a_trace
     assert res.exit_code == 2, res.output
     assert res.exception is None or isinstance(res.exception, SystemExit)
     assert "'prod'" in res.output and "run-1" in res.output
+
+
+@pytest.mark.parametrize(
+    ("labels", "gate"),
+    [
+        (["gate:ops-post"], "ops-post"),
+        (["gate:devops"], "ops-post"),  # a PR labelled before the split (R29b)
+        (["gate:devops"], "devops"),  # the old name given by hand
+    ],
+)
+def test_an_open_post_merge_op_holds_ops_post_under_either_name(
+    repo: Path, forge: Any, labels: list[str], gate: str
+) -> None:
+    """Spec 2026-12-09-gates-and-queue R29a/R29b (review finding on phase 1): the gate's
+    readers compare against `ops-post`, so an open op still holds it, whatever the label."""
+    _outcome(repo, 1)
+    record_op(repo, "p", op="checked", result="done", phase="pre-merge")
+    fake = forge(labels)
+    res = _pass("--gate", gate, "--run", "run-1", "--yes")
+    assert res.exit_code == 2, res.output
+    assert "op by-hand" in res.output and "op checked" not in res.output
+    assert not any(c[0] == "edit_pr_labels" for c in fake.calls)
+
+
+def test_ops_post_passes_an_old_label_once_closed_and_writes_the_new_name(
+    repo: Path, forge: Any
+) -> None:
+    _all_recorded(repo)
+    fake = forge(["gate:devops"])
+    res = _pass("--gate", "ops-post", "--run", "run-1", "--yes")
+    assert res.exit_code == 0, res.output
+    edits = [c for c in fake.calls if c[0] == "edit_pr_labels"]
+    assert edits and "gate:ops-post-passed" in repr(edits[-1])
+    assert "devops" not in repr(edits[-1])

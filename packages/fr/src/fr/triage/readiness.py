@@ -205,7 +205,7 @@ def _admission(batch: Batch, pr: LivePr, qs: QueueSnapshot, approved: bool) -> b
 
 
 def gated(batch: Batch, pr: LivePr, qs: QueueSnapshot) -> bool:
-    """R26: a gate:devops entry waits for the DevOps stage's release. The driver holds an
+    """R26: a gate:ops-pre entry waits for the DevOps stage's release. The driver holds an
     approved PR for DevOps by this test itself, whatever its verdict (CI, the queue)."""
     return bool(pre_merge_held(pr.labels)) and batch.id not in qs.released
 

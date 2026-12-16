@@ -43,9 +43,28 @@ def test_it_says_what_the_released_fr_said(tmp_path: Path) -> None:
     assert released["gates"]["r-a.yaml"].keys() == {"devops", "tester"}
     assert released["gate_passes"]["feat__a"] == [{"devops": "o/p#8"}, ["devops", "tester"]]
     assert released["gate_passes"][f"moved__{old_answers.B}"] == [{}, ["tester"]]
-    for question, answer in released.items():
+    # what the released fr named `devops` this fr reads as `ops-post` (spec
+    # 2026-12-09-gates-and-queue R29b): the same answer under the gate's new name
+    renamed = _renamed(released)
+    for question, answer in renamed.items():
         assert said[question] == answer, question
     assert said.keys() == released.keys()
+
+
+def _renamed(value: object) -> object:
+    """*value* with every gate name in it, as a key, a value or an item label's `(<gate>)`,
+    read through `fr.gates.read_old_gate`."""
+    from fr.gates import OLD_GATE_NAMES, read_old_gate
+
+    if isinstance(value, dict):
+        return {_renamed(k): _renamed(v) for k, v in value.items()}  # type: ignore[misc]
+    if isinstance(value, list):
+        return [_renamed(v) for v in value]
+    if isinstance(value, str):
+        for old, new in OLD_GATE_NAMES.items():
+            value = value.replace(f"({old})", f"({new})").replace(f"({old}@", f"({new}@")
+        return read_old_gate(value)
+    return value
 
 
 def test_one_thing_changed_in_the_branch_is_another_answer(tmp_path: Path) -> None:

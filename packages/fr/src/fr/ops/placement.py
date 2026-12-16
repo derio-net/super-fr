@@ -839,8 +839,8 @@ def _fix(gate: Gate) -> str:
 
 
 def _own_walk(gate: Gate) -> bool:
-    """A tester walk on its own evidence branch (a run with no devops gate)."""
-    return getattr(gate, "devops", True) is False
+    """A tester walk on its own evidence branch (a run with no ops-post gate)."""
+    return getattr(gate, "ops_post", True) is False
 
 
 def _own_walk_fix(gate: Gate) -> str:
@@ -851,7 +851,7 @@ def _own_walk_fix(gate: Gate) -> str:
     run = gate.target.run.run
     path = getattr(getattr(gate, "tester", None), "path", "its host state")
     return (
-        "a run with no devops gate records the pin when its tester walk starts with nothing "
+        "a run with no ops-post gate records the pin when its tester walk starts with nothing "
         f"recorded, and this walk started before; remove the walk's host state ({path}), then "
         f"run `fr tester gate --run {run} --yes`: it pins the artifact branch's tip and walks "
         "again (outcomes recorded before that pin count for nothing)"
@@ -863,7 +863,7 @@ def _no_pin_fix(gate: Gate) -> str:
     stage's evidence, so DevOps stage 1 records it (review p4-r5); a tester-only walk
     records its own."""
     run = gate.target.run.run
-    if getattr(gate, "devops", False):
+    if getattr(gate, "ops_post", False):
         sha = _known_pin(gate)
         when = (
             f" (stage 1 already ran: `fr ops gate --run {run} --artifact-pin {sha}`)"
@@ -1068,7 +1068,7 @@ def record_pin(gate: Gate, sha: str) -> None:
         )
     if _own_walk(gate):  # l-docs-accuracy-r1: no ledger entry to judge a hand-given pin by
         raise _refusal(
-            f"`--artifact-pin` applies to a run with a devops gate only; {_own_walk_fix(gate)}"
+            f"`--artifact-pin` applies to a run with an ops-post gate only; {_own_walk_fix(gate)}"
         )
     sha = valid_sha(sha, "the artifact pin")
     recorded = gate.state.artifact_pin()

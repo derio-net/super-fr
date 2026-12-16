@@ -88,5 +88,5 @@ def test_a_probe_pointer_without_a_probes_file_is_an_error(tmp_path: Path) -> No
 
 
 def test_a_probe_pointer_on_a_devops_step_is_an_error(tmp_path: Path) -> None:
-    errors = _errors(tmp_path, test_plan="1. [devops] (probe: health) look\n", probes=PROBES)
-    assert any("step 1" in e and "devops step" in e for e in errors), errors
+    errors = _errors(tmp_path, test_plan="1. [ops-post] (probe: health) look\n", probes=PROBES)
+    assert any("step 1" in e and "ops-post step" in e for e in errors), errors

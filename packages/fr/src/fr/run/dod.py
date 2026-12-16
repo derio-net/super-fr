@@ -3,7 +3,8 @@
 Nothing here is authored and nothing is stored: the Definition of Done is what the run's
 spec, plan and journals already declare, read the way the gates read them. Each post-merge
 gate instance in the run's effective gates contributes its `gate_items`, in the one
-instance order (spec 2026-11-29-tester-gate-walker R3, R5); the plan contributes its
+instance order (spec 2026-11-29-tester-gate-walker R3, R5), after an `ops-pre` group of the
+pre-merge ops no other group lists (spec 2026-12-09-gates-and-queue R29a); the plan contributes its
 `[manual]` phases; the run's spec and plan journals contribute their open `owed` entries,
 less those another group already reports (a Test Plan step's outcome, a manual phase that
 `fr archive` wrote back). No probe runs: it states what was recorded.
@@ -141,7 +142,8 @@ def _derive(
     exclude_manual_ticks: Set[int],
     exclude_op_entries: Callable[[str], Set[str]] | None,
 ) -> DefinitionOfDone:
-    from fr.ops.holds import gate_items
+    from fr.gates import PRE_MERGE_GATE
+    from fr.ops.holds import gate_items, pre_merge_op_items
     from fr.verification.exit import run_exit, run_plan_dir
 
     groups: list[DodGroup] = []
@@ -159,6 +161,11 @@ def _derive(
         steps |= {i.step for i in items if i.step is not None}
         dod_items = tuple(DodItem(i.what, i.discharged, i.why) for i in items)
         groups.append(DodGroup(f"gate:{gate}", dod_items))
+    if PRE_MERGE_GATE in exit_.gates:  # gates-and-queue R29a: its ops, once in the whole
+        listed = {i.what for g in groups for i in g.items}
+        pre = pre_merge_op_items(repo_root, run, exclude_op_entries=exclude_op_entries)
+        pre_items = tuple(DodItem(i.what, i.discharged, i.why) for i in pre if i.what not in listed)
+        groups.insert(0, DodGroup(f"gate:{PRE_MERGE_GATE}", pre_items))
     plan_dir = run_plan_dir(repo_root, run)
     recorded = _recorded_plan(run)
     if recorded is not None and plan_dir is None:

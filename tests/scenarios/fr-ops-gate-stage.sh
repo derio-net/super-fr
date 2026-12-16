@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Row fr-ops-gate-stage: `fr ops gate --run <id>` carries a delivered run through the
 # DevOps stage's eight stages (spec 2026-10-22-fr-ops R15, §J): a resume after an
-# interrupted stage 4, a refusal at stage 6 while a [devops] step is only owed, and its
+# interrupted stage 4, a refusal at stage 6 while a [ops-post] step is only owed, and its
 # recovery (a later outcome recorded in the ops workspace supersedes the owed one).
 #
 # Credential free and forge free. The forge is a fake inside a small driver that runs the
@@ -48,7 +48,7 @@ require_exit 0 "$out"
 git add -A && git commit -qm base && git push -q origin main || fail "seed main"
 git remote set-head origin main || fail "origin/HEAD"
 
-# --- the delivered feature: two runs, each with its plan, ops and a [devops] step ----
+# --- the delivered feature: two runs, each with its plan, ops and a [ops-post] step ----
 git switch -q -c feat/x
 for slug in p q; do
   mkdir -p "${ART}/plans/$slug"
@@ -62,7 +62,7 @@ gate: developer
 
 ## Test Plan
 
-- [devops] walk the stage
+- [ops-post] walk the stage
 - [tester] click the page
 MD
   # A real v2 plan: the stage's last line reads the Definition of Done from it, and a
@@ -258,8 +258,8 @@ if result.exception and not isinstance(result.exception, SystemExit):
 sys.exit(result.exit_code)
 PY
 cat > "$work/forge.json" <<JSON
-{"5": {"state": "OPEN", "head_oid": "$HEAD_SHA", "head_ref": "feat/x", "base_ref": "main", "labels": ["gate:devops", "gate:tester"]},
- "6": {"state": "OPEN", "head_oid": "$HEAD_SHA", "head_ref": "feat/x", "base_ref": "main", "labels": ["gate:devops", "gate:tester"]}}
+{"5": {"state": "OPEN", "head_oid": "$HEAD_SHA", "head_ref": "feat/x", "base_ref": "main", "labels": ["gate:ops-post", "gate:tester"]},
+ "6": {"state": "OPEN", "head_oid": "$HEAD_SHA", "head_ref": "feat/x", "base_ref": "main", "labels": ["gate:ops-post", "gate:tester"]}}
 JSON
 export WORK="$work" ORIGIN
 gate() { local __out; __out="$(unset CI; "$py" "$work/drive.py" "$@" 2>&1)"; RC=$?; OUT="$__out"; }
@@ -288,13 +288,13 @@ require_exit 0 "$OUT"
 refuse_grep 'stage [123] \(' "$OUT" "a resume re-ran a recorded stage"
 refuse_grep 'PROMPT RELEASE' "$OUT" "a resume asked to release again"
 expect_grep 'stage 4 \(post-merge ops\): done' "$OUT" "stage 4 resumes"
-expect_grep 'ASK Test Plan step 1 \(devops\)' "$OUT" "stage 5 asks for the devops step"
+expect_grep 'ASK Test Plan step 1 \(ops-post\)' "$OUT" "stage 5 asks for the devops step"
 expect_grep 'stage 6 \(gate pass\): done' "$OUT" "stage 6 passes the gate"
 expect_grep 'Tester gate owns: step 2' "$OUT" "the pass comment lists the tester step"
 expect_grep 'gate:tester stays' "$OUT" "stage 7 keeps gate:tester"
 refuse_grep 'FAKE-FORGE pr_create' "$OUT" "stage 8 opened the housekeeping PR while gate:tester is held"
 expect_grep 'next: fr tester gate --run run-p' "$OUT" "the stage hands the held tester instance off"
-grep -q '"gate:devops-passed"' "$work/forge.json" || fail "gate:devops was not passed"
+grep -q '"gate:ops-post-passed"' "$work/forge.json" || fail "gate:ops-post was not passed"
 grep -q '"gate:tester"' "$work/forge.json" || fail "gate:tester was dropped"
 [ "$(grep -o merged "$work/forge.json" | wc -l | tr -d ' ')" = 1 ] || fail "the PR merged more than once"
 git --git-dir "$ORIGIN" rev-parse -q --verify refs/heads/chore/ops-p >/dev/null || fail "the ops branch was not pushed"

@@ -1,7 +1,7 @@
 """A Test Plan step's effective gate (spec 2026-10-22-fr-ops R12, §G).
 
-A step's literal tag (`[devops]`/`[tester]`, parsed by `fr.spec.test_plan_steps`)
-wins. An untagged step takes `devops` when the run's effective gates (its `Exit`,
+A step's literal tag (`[ops-post]`/`[tester]`, parsed by `fr.spec.test_plan_steps`)
+wins. An untagged step takes `ops-post` when the run's effective gates (its `Exit`,
 with the R13 promotion) include it, else `tester` when they include that, else it
 stays ungated and is handled exactly as before.
 
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Set
 
+from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.gates import GateInstance
 from fr.spec import Step
 
@@ -26,12 +27,12 @@ class TestPlanInstanceError(ValueError):
 
 def effective_step_gate(step: Step, exit_gates: Set[str]) -> str | None:
     """The gate instance that owns `step` under a run whose effective gates are
-    `exit_gates`: its tag's, else the unscoped devops instance when the exit holds it,
+    `exit_gates`: its tag's, else the unscoped ops-post instance when the exit holds it,
     else the unscoped tester instance when it holds that, else `None`."""
     if step.gate is not None:
         return step.gate
-    if "devops" in exit_gates:
-        return "devops"
+    if OPS in exit_gates:
+        return OPS
     if "tester" in exit_gates:
         return "tester"
     return None

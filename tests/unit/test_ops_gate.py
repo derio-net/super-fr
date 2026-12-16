@@ -86,7 +86,7 @@ def ops_root(tmp_path: Path) -> Path:
     (root / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
     (root / SPEC).write_text(
         "# S\n\n## Verification\n\nstrategy: none\ngate: developer\n\n## Test Plan\n\n"
-        "- [devops] walk the stage\n- [tester] click the page\n"
+        "- [ops-post] walk the stage\n- [tester] click the page\n"
     )
     write_matrix(root, [row(SPEC, rid="r1")])
     (root / PLAN).mkdir(parents=True)
@@ -412,7 +412,7 @@ class FakeForge:
         # forge, so one run goes on to stage 3; False leaves it to `land()` between two runs.
         self.queue_lands = queue_lands
         self.pr = {"state": state, "head_oid": HEAD, "head_ref": "feat/x", "base_ref": "main",
-                   "labels": ["gate:devops", "gate:tester"]}  # fmt: skip
+                   "labels": ["gate:ops-post", "gate:tester"]}  # fmt: skip
         self.required: list[dict[str, Any]] = [{"name": "ci", "bucket": "pass"}]
         self.calls: list[tuple[str, Any]] = []
         self.unsupported = unsupported
@@ -654,7 +654,7 @@ def test_a_full_run_walks_every_stage_in_order(ops_root: Path) -> None:
     # 2026-11-29-tester-gate-walker R8)
     tree_args = [a for k, (a, _) in ((k, v) for k, v in tree.calls if k == "fr")]
     gp = next(a for a in tree_args if a[:2] == ["gate", "pass"])
-    assert gp[gp.index("--gate") + 1] == "devops" and gp[gp.index("--run") + 1] == "run-1"
+    assert gp[gp.index("--gate") + 1] == "ops-post" and gp[gp.index("--run") + 1] == "run-1"
     assert not [a for a in tree_args if a[:1] == ["archive"]]
     assert not [c for c in forge.calls if c[0] == "pr_create"]
     assert ("push", "chore/ops-p") in tree.calls
@@ -1284,7 +1284,7 @@ def test_host_state_lives_outside_every_checkout(monkeypatch, tmp_path: Path) ->
 def _gapped(ops_root: Path, ops_yaml: str | None = None) -> None:
     """A devops-gated spec with a command step, and a plan with no op."""
     (ops_root / SPEC).write_text(
-        "# S\n\n## Verification\n\nstrategy: none\ngate: devops\n\n## Test Plan\n\n"
+        "# S\n\n## Verification\n\nstrategy: none\ngate: ops-post\n\n## Test Plan\n\n"
         "- run `pulumi up` on the stack\n- [tester] click the page\n"
     )
     (ops_root / PLAN / "ops.yaml").unlink()
@@ -1416,7 +1416,7 @@ def _row(op: str, state: str, how: str | None = None, **kw: Any) -> dict[str, An
 
 def _point(ops_root: Path, op: str = "post") -> None:
     spec = ops_root / SPEC
-    spec.write_text(spec.read_text().replace("[devops] walk", f"[devops] (op: {op}) walk"))
+    spec.write_text(spec.read_text().replace("[ops-post] walk", f"[ops-post] (op: {op}) walk"))
 
 
 def _probe(ops_root: Path, script: list[tuple[int, Any]], answers: list[str] | None = None):
@@ -1576,8 +1576,8 @@ def test_gh1293_an_op_already_done_live_is_recorded_not_skipped(ops_root: Path) 
 def _devops_only_spec(ops_root: Path, rows: str = "") -> None:
     """A spec whose every Test Plan step is devops-gated (gh#1275's run)."""
     (ops_root / SPEC).write_text(
-        f"# S\n\n## Verification\n\nstrategy: none\ngate: devops\n{rows}\n## Test Plan\n\n"
-        "- [devops] walk the stage\n"
+        f"# S\n\n## Verification\n\nstrategy: none\ngate: ops-post\n{rows}\n## Test Plan\n\n"
+        "- [ops-post] walk the stage\n"
     )
 
 
@@ -1614,7 +1614,7 @@ def test_gh1275_stage_7_keeps_gate_tester_for_an_unwalked_tester_row(ops_root: P
 def test_gh1275_stage_7_passes_nothing_when_the_pr_has_no_gate_tester(ops_root: Path) -> None:
     _devops_only_spec(ops_root)
     forge = FakeForge(state="MERGED")
-    forge.pr["labels"] = ["gate:devops-passed"]
+    forge.pr["labels"] = ["gate:ops-post-passed"]
     gate, host, tree, *_ = _gate(ops_root, up=True, forge=forge)
 
     gate_mod.stage_7(gate)
@@ -1998,7 +1998,7 @@ def _close_pre_merge(ops_root: Path) -> None:
 
 
 def _passed_label(gate: Gate) -> None:
-    gate.forge.pr["labels"] = [*gate.forge.pr["labels"], "gate:devops-passed"]  # type: ignore[attr-defined]
+    gate.forge.pr["labels"] = [*gate.forge.pr["labels"], "gate:ops-post-passed"]  # type: ignore[attr-defined]
 
 
 def test_after_a_restart_an_existing_pass_holds_when_nothing_blocks_it(ops_root: Path) -> None:
@@ -2014,7 +2014,7 @@ def test_after_a_restart_an_existing_pass_holds_when_nothing_blocks_it(ops_root:
     assert result.ok, result.why
     assert result.ran == (4, 5, 6, 7, 8)
     assert any("the existing pass still holds after the refresh" in line for line in said)
-    assert not [a for a in _gate_passes(tree) if a[a.index("--gate") + 1] == "devops"]
+    assert not [a for a in _gate_passes(tree) if a[a.index("--gate") + 1] == "ops-post"]
 
 
 def test_after_a_restart_an_existing_pass_with_a_blocker_fails_stage_6(ops_root: Path) -> None:
@@ -2025,7 +2025,7 @@ def test_after_a_restart_an_existing_pass_with_a_blocker_fails_stage_6(ops_root:
     result = run(gate)
     assert not result.ok and result.failed == 6
     assert "op pre" in result.why and "predates the refresh" in result.why
-    assert "gate:devops-passed" in gate.forge.pr["labels"]  # type: ignore[attr-defined]
+    assert "gate:ops-post-passed" in gate.forge.pr["labels"]  # type: ignore[attr-defined]
     assert not [c for c in gate.forge.calls if c[0] == "labels" and c[1][2]]  # type: ignore[attr-defined]
 
 
@@ -2095,7 +2095,7 @@ def test_an_ops_refresh_at_stage_6_or_7_goes_back_to_stage_4(ops_root: Path, at:
 
 ROW_SPEC = (
     "# S\n\n## Verification\n\nstrategy: none\ngate: developer\n"
-    "- rd: live — the devops stage walks it\ngate: rd=devops\n\n## Test Plan\n\n"
+    "- rd: live — the devops stage walks it\ngate: rd=ops-post\n\n## Test Plan\n\n"
     "{step}\n- [tester] click the page\n"
 )
 FRAGMENT = f"docs/acceptance/features/{SPEC_SLUG}.yaml"
@@ -2103,7 +2103,7 @@ A_WALK = {"strategy": "live", "harness": "operator", "model": "human", "outcome"
           "at": "2026-10-22T09:00:00Z", "evidence": "e"}  # fmt: skip
 
 
-def _row_spec(ops_root: Path, step: str = "- [devops] walk the stage", **rd: Any) -> None:
+def _row_spec(ops_root: Path, step: str = "- [ops-post] walk the stage", **rd: Any) -> None:
     (ops_root / SPEC).write_text(ROW_SPEC.format(step=step))
     write_matrix(ops_root, [{**row(SPEC, rid="rd", status="walk-owed"), **rd}])
 
@@ -2122,7 +2122,7 @@ def _stage5(ops_root: Path, answers: list[str]) -> tuple[FakeTree, FakePrompt, l
 
 
 def test_a_passing_probe_on_a_step_naming_rows_records_the_probe_identity(ops_root: Path) -> None:
-    _row_spec(ops_root, "- [devops] (op: post) (rows: rd) walk the stage")
+    _row_spec(ops_root, "- [ops-post] (op: post) (rows: rd) walk the stage")
     _record_stages(ops_root, 1, 2, 3, 4)
     gate, host, tree, *_ = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
     host.by_id["post"] = [(0, [_row("post", "DONE", "checked", evidence="ok")])]
@@ -2160,14 +2160,14 @@ def test_an_owed_row_answer_sets_walk_owed_with_the_reason(ops_root: Path) -> No
 
 
 def test_a_row_whose_only_step_was_na_is_asked_about(ops_root: Path) -> None:
-    _row_spec(ops_root, "- [devops] (rows: rd) walk the stage")
+    _row_spec(ops_root, "- [ops-post] (rows: rd) walk the stage")
     tree, prompt, _ = _stage5(ops_root, ["na not this time", "owed later"])
 
     assert len(_fr_calls(tree, "acceptance", "set-status")) == 1
 
 
 def test_a_row_a_ran_step_names_is_not_asked_about(ops_root: Path) -> None:
-    _row_spec(ops_root, "- [devops] (rows: rd) walk the stage")
+    _row_spec(ops_root, "- [ops-post] (rows: rd) walk the stage")
     tree, prompt, _ = _stage5(ops_root, ["ran walked it"])
 
     assert _fr_calls(tree, "acceptance", "set-status") == []
@@ -2209,7 +2209,7 @@ def test_stage_6_lists_what_the_devops_gate_owes_and_the_row_recovery(ops_root: 
     with pytest.raises(gate_mod.StageFailed) as failed:
         gate_mod.stage_6(gate)
 
-    assert any("row rd (devops)" in line for line in said)
+    assert any("row rd (ops-post)" in line for line in said)
     why = str(failed.value)
     assert "acceptance set-status --id rd --status walked --walk" in why
     assert f"--feature {SPEC_SLUG}" in why and "--strategy live" in why
@@ -2224,7 +2224,7 @@ def test_stage_7_reports_the_tester_gates_rows_and_steps(ops_root: Path) -> None
     (ops_root / SPEC).write_text(
         (ops_root / SPEC)
         .read_text()
-        .replace("gate: rd=devops\n", "gate: rd=devops\n- rt: live — the tester walks it\n")
+        .replace("gate: rd=ops-post\n", "gate: rd=ops-post\n- rt: live — the tester walks it\n")
     )
     gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
 
@@ -2308,7 +2308,7 @@ def test_p2_r2_a_row_walked_only_by_the_head_is_asked_and_blocks_stage_6(
 ) -> None:
     """A row walked only by the PR head, named by an owed outcome later resolved fixed:
     stage 5 asks about it, and stage 6 refuses without running `fr gate pass`."""
-    _row_spec(ops_root, "- [devops] (rows: rd) walk the stage", status="walked", walks=[A_WALK])
+    _row_spec(ops_root, "- [ops-post] (rows: rd) walk the stage", status="walked", walks=[A_WALK])
     jp = journal_path(ops_root, "spec", SPEC_SLUG)
     for e in (
         JournalEntry(kind="owed", scope="spec", id="test-plan-step-1",
@@ -2335,7 +2335,7 @@ def test_p2_r2_a_row_walked_only_by_the_head_is_asked_and_blocks_stage_6(
     with pytest.raises(gate_mod.StageFailed) as failed:
         gate_mod.stage_6(gate)
     assert _gate_passes(tree) == []
-    assert "row rd (devops)" in str(failed.value)
+    assert "row rd (ops-post)" in str(failed.value)
     assert "acceptance set-status --id rd" in str(failed.value)
 
 
@@ -2461,8 +2461,8 @@ def test_r20_a_rerun_with_owed_items_lists_them_and_never_says_complete(ops_root
     assert result.ok and result.ran == ()
     assert "the DevOps stage is complete" not in said
     assert "every stage ran; still owed:" in said, said
-    assert any(line.startswith("  gate:devops: Test Plan step 1 (devops)") for line in said)
-    assert any(line.startswith("  gate:devops: op post [post-merge]") for line in said)
+    assert any(line.startswith("  gate:ops-post: Test Plan step 1 (ops-post)") for line in said)
+    assert any(line.startswith("  gate:ops-post: op post [post-merge]") for line in said)
 
 
 def test_r20_a_held_archive_leaves_its_manual_phase_owed_on_the_ran_path(ops_root: Path) -> None:
@@ -2596,13 +2596,13 @@ def test_l_security_r1_an_existing_pass_is_rejudged_head_free(ops_root: Path) ->
     gate, host, tree, forge, _ = _stage_6_ready(ops_root)
     tree.fr(["closeout", "outcome", "--run", "run-1", "--step", "1", "--ran"])
     _head_carries(tree, ops_root, "spec", SPEC_SLUG)  # the only outcome is the head's own
-    forge.pr["labels"] = ["gate:devops-passed"]
+    forge.pr["labels"] = ["gate:ops-post-passed"]
 
     with pytest.raises(gate_mod.StageFailed) as failed:
         gate_mod.stage_6(gate)
 
     assert "has not recorded stage 6" in failed.value.why
-    assert "Test Plan step 1 (devops)" in failed.value.why
+    assert "Test Plan step 1 (ops-post)" in failed.value.why
 
 
 def test_l_docs_accuracy_r2_the_recovery_names_a_step_closed_only_on_the_head(
@@ -2642,7 +2642,7 @@ def test_l_security_r3_a_head_carried_op_closure_never_makes_the_stage_complete(
     run(gate)
 
     assert "the DevOps stage is complete" not in said
-    assert any(line.startswith("  gate:devops: op post [post-merge]") for line in said), said
+    assert any(line.startswith("  gate:ops-post: op post [post-merge]") for line in said), said
 
 
 def test_l_security_r4_head_walks_reads_a_fragment_only_the_head_carries(ops_root: Path) -> None:
@@ -2824,7 +2824,7 @@ def test_l_tests_r4_the_refresh_reads_a_runbook_outside_the_head_paths(ops_root:
 
 def test_r6_a_pass_label_alone_never_marks_stage_6_done(ops_root: Path) -> None:
     gate, *_ = _gate(ops_root)
-    gate.forge.pr["labels"] = ["gate:devops-passed"]  # type: ignore[attr-defined]
+    gate.forge.pr["labels"] = ["gate:ops-post-passed"]  # type: ignore[attr-defined]
     assert not gate_mod._passed(gate, {1, 2, 3, 4, 5})
     assert gate_mod._passed(gate, {1, 2, 3, 4, 5, 6})
 
@@ -2833,18 +2833,18 @@ def test_r6_a_label_with_a_step_owed_runs_stage_6_and_names_the_owed_step(
     ops_root: Path,
 ) -> None:
     gate, host, tree, forge, _ = _stage_6_ready(ops_root)
-    forge.pr["labels"] = ["gate:devops-passed"]
+    forge.pr["labels"] = ["gate:ops-post-passed"]
     result = run(gate)
     assert not result.ok and result.failed == 6 and result.code == 1
     assert "is on the PR but this host has not recorded stage 6" in result.why
-    assert "Test Plan step 1 (devops)" in result.why
+    assert "Test Plan step 1 (ops-post)" in result.why
     assert "predates the refresh" not in result.why
 
 
 def test_r6_a_label_with_nothing_owed_records_stage_6(ops_root: Path) -> None:
     gate, host, tree, forge, said = _stage_6_ready(ops_root)
     tree.fr(["closeout", "outcome", "--run", "run-1", "--step", "1", "--ran"])
-    forge.pr["labels"] = ["gate:devops-passed"]
+    forge.pr["labels"] = ["gate:ops-post-passed"]
     gate_mod.stage_6(gate)
     assert 6 in _host(ops_root).stages()
     assert any("the existing pass still holds" in line for line in said)
@@ -2955,7 +2955,7 @@ def test_r10_the_held_read_names_what_it_could_not_read_on_one_line(
     gate.say = said.append
     result = run(gate)
     assert result.why.startswith(
-        "every stage ran; whether a tester instance is still held after the last devops "
+        "every stage ran; whether a tester instance is still held after the last ops-post "
         "instance cannot be read: RuntimeError: line one line two"
     )
     assert "\n" not in result.why and said[-1] == result.why

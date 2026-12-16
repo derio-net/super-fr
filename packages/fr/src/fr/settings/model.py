@@ -142,7 +142,7 @@ class Artifacts(_Closed):
     gates: OnOffType = _choice(
         "on",
         ON_OFF,
-        description="Default: tester and devops exit gates hold a merged PR's release.\n"
+        description="Default: tester and ops-post exit gates hold a merged PR's release.\n"
         "Off: no gate labels are applied; manual operations in a live plan are then "
         "refused, as nothing would hold them.",
     )

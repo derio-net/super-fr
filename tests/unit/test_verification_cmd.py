@@ -190,7 +190,7 @@ def _exit_repo(tmp_path: Path) -> Path:
 
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs/spec.md").write_text(
-        "# Spec\n\n## Verification\n\nstrategy: candidate\ngate: r-live=devops\n"
+        "# Spec\n\n## Verification\n\nstrategy: candidate\ngate: r-live=ops-post\n"
         "- r-live: live — needs the release\n- r-other: none — covered\n"
     )
     write_matrix(
@@ -207,8 +207,8 @@ def test_exit_by_spec_prints_kinds_gates_and_gated_rows(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     assert "kinds: candidate, live, none" in result.output
-    assert "gates: devops" in result.output
-    assert "gated: r-live (devops)" in result.output
+    assert "gates: ops-post" in result.output
+    assert "gated: r-live (ops-post)" in result.output
     assert "gated: yes" in result.output
 
 
@@ -221,9 +221,9 @@ def test_exit_json_is_machine_readable(tmp_path: Path) -> None:
 
     data = json.loads(result.stdout)
     assert data["kinds"] == ["candidate", "live", "none"]
-    assert data["gates"] == ["devops"]
+    assert data["gates"] == ["ops-post"]
     assert data["gated"] is True
-    assert data["gated_rows"] == [{"id": "r-live", "gate": "devops"}]
+    assert data["gated_rows"] == [{"id": "r-live", "gate": "ops-post"}]
 
 
 def test_exit_needs_exactly_one_of_run_and_spec(tmp_path: Path) -> None:

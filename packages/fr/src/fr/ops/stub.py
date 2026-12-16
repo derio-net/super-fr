@@ -12,7 +12,7 @@ import re
 from collections.abc import Collection, Set
 from dataclasses import dataclass
 
-from fr.gates import TAG_ALTERNATION
+from fr.gates import READ_TAG_ALTERNATION, read_old_gate
 from fr.ops.gap import command_steps, step_apply_parts
 from fr.ops.model import TODO_CHECK
 from fr.spec import _step, test_plan_steps
@@ -22,7 +22,7 @@ SUMMARY_MAX = 80
 
 _LEAD_RE = re.compile(
     r"^(?P<lead>\s*(?:\d+[.)]|[-*])\s+"
-    rf"(?:\[(?:{TAG_ALTERNATION})\](?:\s+|$))?)(?P<rest>.*)$"
+    rf"(?:\[(?P<tag>{READ_TAG_ALTERNATION})\](?:\s+|$))?)(?P<rest>.*)$"
 )
 _ITEM_PREFIX = re.compile(r"^\s*(?:\d+[.)]|[-*])\s+")
 
@@ -81,6 +81,8 @@ def propose(
             }
         )
         lead, rest = m["lead"], m["rest"]
+        if m["tag"]:  # R29b: a line the stub rewrites carries the new name
+            lead = lead.replace(f"[{m['tag']}]", f"[{read_old_gate(m['tag'])}]", 1)
         new = f"{lead.rstrip()} (op: {op_id})" + (f" {rest}" if rest else "")
         edits.append(SpecEdit(cs.n, op_id, first, new, step.line))
     return ops, edits

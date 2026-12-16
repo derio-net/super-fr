@@ -16,7 +16,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.gatebackfill.close import CloseReport, close_gate_trackers
-from fr.gates import PRE_MERGE_HOLD_GATES, GateInstance, instance_order, is_instance
+from fr.gates import (
+    PRE_MERGE_HOLD_GATES,
+    GateInstance,
+    instance_order,
+    is_instance,
+    read_old_gate,
+)
 from fr.ghclient import GhClient, HostRefusedError, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.labels import (
@@ -230,7 +236,8 @@ def parse_gate_pass(body: str) -> GatePass | None:
     owed pass names its tracker. Any other first line, or a field fr never writes, is None."""
     first = (body or "").lstrip().split("\n", 1)[0].rstrip()
     m = _GATE_PASS_RE.fullmatch(first)
-    if m is None or not is_instance(m["gate"]):
+    gate = read_old_gate(m["gate"]) if m is not None else ""  # R29b: an old marker reads too
+    if m is None or not is_instance(gate):
         return None
     walks = m["walks"] or "ran"
     tracker = m["tracker"]
@@ -238,7 +245,7 @@ def parse_gate_pass(body: str) -> GatePass | None:
         return None
     if (walks == "owed") != (tracker is not None):
         return None
-    return GatePass(m["gate"], walks, tracker)
+    return GatePass(gate, walks, tracker)
 
 
 class GateOrderRefused(Exception):  # noqa: N818 — a refusal, not a fault
@@ -325,6 +332,7 @@ def pass_gate(
     carrying this gate's marker (a pass whose swap failed) is not posted twice.
     With *comment* False (`forge.comments: off`, R9) only the labels move.
     """
+    gate = read_old_gate(gate)  # R29b: nothing writes the old name
     if labels is None:
         read = client.pr_view(repo, pr).get("labels")
         if read is None:  # unread, never "no labels" (review p2-r1): the order is unknown

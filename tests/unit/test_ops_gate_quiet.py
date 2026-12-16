@@ -629,7 +629,7 @@ def test_a_tester_walker_before_the_last_instance_does_not_close_out(
 
     from tests.unit.test_ops_gate_quiet_writes import _tester_quiet
 
-    gate, tree, forge = _tester_quiet(ops_root, ["gate:tester-passed", "gate:devops"])
+    gate, tree, forge = _tester_quiet(ops_root, ["gate:tester-passed", "gate:ops-post"])
     calls = _closes(gate)
     tg._publish(gate, tree, "tester")
     assert calls == [] and _closeout_calls(tree) == [] and _archive_calls(tree) == []

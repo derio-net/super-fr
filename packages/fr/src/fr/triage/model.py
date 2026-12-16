@@ -33,7 +33,7 @@ from pydantic import (
 )
 
 from fr.config.space import PRODUCT_TRIAGE_STATE
-from fr.gates import Gate
+from fr.gates import Gate, read_old_gate
 from fr.isolation.types import _home
 from fr.triage.errors import NewerStateSchema, TriageError
 from fr.triage.stage import Stage, derive_stage
@@ -655,6 +655,14 @@ class ExitBlock(_Strict):
 
     gates: dict[str, Literal["none", Gate]] = {}
 
+    @field_validator("gates", mode="before")
+    @classmethod
+    def _old_gate_names(cls, v: object) -> object:
+        """An old gate name reads as its new one (spec 2026-12-09-gates-and-queue R29b)."""
+        if not isinstance(v, dict):
+            return v
+        return {k: read_old_gate(g) if isinstance(g, str) else g for k, g in v.items()}
+
 
 class QueueBlock(_Strict):
     """`.fr/triage.yaml`'s `queue:` (spec 2026-11-19-wave-merge-queue § Config): the repo's
@@ -845,7 +853,7 @@ class Facts(_Strict):
     # OWNER/REPO -> the top-level `.fr/triage.yaml` keys a lenient read dropped (R4,
     # schema 9; the skew banner reads it).
     config_ignored: dict[str, list[str]] = {}
-    # Merged PRs of a collected repo still holding `gate:tester` or `gate:devops` (read by
+    # Merged PRs of a collected repo still holding `gate:tester` or `gate:ops-post` (read by
     # label, so a PR outside every batch is found), and the repos that read failed for
     # (gate-backfill §I, schema 13).
     gated_prs: list[PullRequest] = []
@@ -1438,7 +1446,7 @@ class QueueRetryEvent(_Strict):
 
 
 class QueueReleaseEvent(_Strict):
-    """The DevOps stage released `gate:devops`-held *entry* (its `fr-queue:release` label)
+    """The DevOps stage released `gate:ops-post`-held *entry* (its `fr-queue:release` label)
     at *head* and *patch_id* (spec 2026-11-19-wave-merge-queue R24, R26). *voided* records
     that the release was voided (its diff moved after it; the label was removed): *patch_id*
     is then the one it pinned. An empty *patch_id* is a real release at an empty diff.

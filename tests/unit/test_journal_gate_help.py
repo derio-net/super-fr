@@ -1,4 +1,5 @@
-"""R6: `fr journal add --gate` help is built from `fr.gates.Gate`, byte-identical to before."""
+"""R6: `fr journal add --gate` help is built from `fr.gates.Gate`, byte-identical to before
+(the devops gate is `ops-pre` and `ops-post` since spec 2026-12-09-gates-and-queue R29a)."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ from fr.gates import GATES
 
 _TODAY = (
     "--kind decision only: the gate role that owns it "
-    "(developer|reviewer|tester|devops|owner|security)."
+    "(developer|reviewer|tester|ops-pre|ops-post|owner|security)."
 )
 
 

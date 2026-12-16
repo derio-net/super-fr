@@ -325,7 +325,7 @@ def _closeout_handoff_lines(repo_root: Path, state: RunState, *, committed: bool
         devops = False  # pickup line stays right: `fr pickup` routes to the DevOps brief
     if devops:
         closeout = [
-            "closeout: this run is devops-gated — the DevOps stage owns its pre-merge ops "
+            "closeout: this run is ops-gated — the DevOps stage owns its pre-merge ops "
             f"and the merge; at a terminal on the harness host, in {base}, run",
             f"  fr ops gate --run {run_id}",
         ]

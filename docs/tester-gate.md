@@ -9,7 +9,7 @@ covers:
   - packages/fr/src/fr/tester/**
   - packages/fr/src/fr/commands/tester_cmd.py
   - packages/fr/src/fr/gates.py
-reviewed: 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 under quiet and stealth a workspace cut before the removal of fr's files takes the files of the default branch first (quiet-gate-ops); 2026-12-08 metadata-off-product-branch review p8-r1, p8-r3, after the merge outcomes and walks go to the ledger root, and a held close-out names each step and its command; 2026-12-08 metadata-off-product-branch R8, R8a, R9 phase 8, under quiet and stealth the last walker runs `fr closeout feature` after it pushes its evidence, and a held close-out leaves the walk to run again; 2026-12-01 lens l-docs-accuracy-r1, the gate asks before its first write whose setting asks (under git.pr ask alone, the housekeeping PR after the pushes); 2026-12-01 under git.push or git.pr ask the walker asks once before its first push (push-settings-gate R7); 2026-12-01 --artifact-pin applies on the ops branch only; a tester-only walk pins itself (lens l-docs-accuracy-r1); 2026-12-01 quiet gate workspaces may be devcontainers, stealth ones never; the lock limit across a container boundary stated (review p5b-r2); 2026-12-01 a gate workspace may be a devcontainer that mounts the artifact checkout at its host path (R13a); 2026-12-01 under quiet and stealth the walker acts - evidence and archive through the artifact branch, no housekeeping PR, the pin's limit stated (gate-blockers-shared R8, R14); 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
+reviewed: 2026-12-16 the devops gate is now ops-post in instances, tags and examples; an environment name has at most 29 characters (gates-and-queue R29a, R29b); 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 under quiet and stealth a workspace cut before the removal of fr's files takes the files of the default branch first (quiet-gate-ops); 2026-12-08 metadata-off-product-branch review p8-r1, p8-r3, after the merge outcomes and walks go to the ledger root, and a held close-out names each step and its command; 2026-12-08 metadata-off-product-branch R8, R8a, R9 phase 8, under quiet and stealth the last walker runs `fr closeout feature` after it pushes its evidence, and a held close-out leaves the walk to run again; 2026-12-01 lens l-docs-accuracy-r1, the gate asks before its first write whose setting asks (under git.pr ask alone, the housekeeping PR after the pushes); 2026-12-01 under git.push or git.pr ask the walker asks once before its first push (push-settings-gate R7); 2026-12-01 --artifact-pin applies on the ops branch only; a tester-only walk pins itself (lens l-docs-accuracy-r1); 2026-12-01 quiet gate workspaces may be devcontainers, stealth ones never; the lock limit across a container boundary stated (review p5b-r2); 2026-12-01 a gate workspace may be a devcontainer that mounts the artifact checkout at its host path (R13a); 2026-12-01 under quiet and stealth the walker acts - evidence and archive through the artifact branch, no housekeeping PR, the pin's limit stated (gate-blockers-shared R8, R14); 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
 ---
 
 # `fr tester gate`: walk a merged run's tester steps
@@ -54,7 +54,7 @@ of git still guard each git operation. It records
 the artifact pin before it reads evidence, as DevOps stage 1 does (on the ops branch, stage 1
 records it). Evidence that the pin holds counts for nothing in the walk. On the ops branch,
 record a missing pin with `fr tester gate --run <id> --artifact-pin <sha>`. A run with no
-devops gate records its pin when the walk starts with nothing recorded, and it does not take
+ops-post gate records its pin when the walk starts with nothing recorded, and it does not take
 `--artifact-pin`. If such a walk started before the pin existed, remove the walk's host state
 that the refusal names, then run `fr tester gate --run <id> --yes` again. The artifact branch has no author
 separation: the pin does not stop a writer of that branch who forges a stage ledger entry.
@@ -185,7 +185,7 @@ A probe may also set `timeout`, in seconds. The default is 60. A probe that runs
 killed and reads "does not confirm: timed out after <n> s".
 
 `fr plan self-review` refuses a pointer that names a probe the plan does not declare. It
-also refuses a probe pointer on a devops step. A `probes.yaml` with an unknown key is
+also refuses a probe pointer on an ops-post step. A `probes.yaml` with an unknown key is
 refused by name. A `run`, `snapshot` or `compare` command that holds a control character or
 a bidirectional override is refused too. Tab and newline are allowed. The trust prompt then
 shows each command as it runs, and the walker strips the same characters from each step it
@@ -229,12 +229,13 @@ committed code tree, with the same fingerprint as `fr ops trust` for ops.
 
 A spec can declare environments in order, in its `## Verification` section:
 `environments: staging, prod`. Each post-merge gate then exists once per environment, as an
-instance such as `devops@staging` or `tester@prod`. A Test Plan step names its instance with
-a tag: `[devops@staging]`, `[tester@prod]`. A post-merge op takes `env: <name>`. A spec with
-no environments keeps the plain `devops` and `tester` gates.
+instance such as `ops-post@staging` or `tester@prod`. A Test Plan step names its instance with
+a tag: `[ops-post@staging]`, `[tester@prod]`. A post-merge op takes `env: <name>`. A spec with
+no environments keeps the plain `ops-post` and `tester` gates. An environment name has at
+most 29 characters.
 
 The instances pass in one fixed order. The unscoped instances come first. Then each
-environment follows in the order the spec declares it. Its devops instance comes before its
+environment follows in the order the spec declares it. Its ops-post instance comes before its
 tester instance.
 `fr gate pass --gate <instance>` refuses an instance while an earlier one is still held. It
 names the command that walks the earlier one.
@@ -248,20 +249,20 @@ environments: staging, prod
 gate: tester@prod
 
 ## Test Plan
-1. [devops@staging] (op: deploy-staging) the staging deploy is live
+1. [ops-post@staging] (op: deploy-staging) the staging deploy is live
 2. [tester@staging] (probe: deployed, printed) print a 30252 label, landscape
-3. [devops@prod] (op: deploy-prod) the production deploy is live
+3. [ops-post@prod] (op: deploy-prod) the production deploy is live
 4. [tester@prod] (probe: printed) print the same label on production
 ```
 
 You walk it with the two walkers in turn:
 
-1. `fr ops gate --run <id> --yes` runs stages 1, 2 and 3, then 4 to 6 for `devops@staging`.
+1. `fr ops gate --run <id> --yes` runs stages 1, 2 and 3, then 4 to 6 for `ops-post@staging`.
    Then it runs stage 7 for `tester@staging`, which keeps `gate:tester@staging` because step 2
    is not walked. It stops and prints `next: fr tester gate --run <id>`.
 2. `fr tester gate --run <id> --yes` walks step 2 and passes `tester@staging`. It prints
    `next: fr ops gate --run <id>`.
-3. `fr ops gate --run <id> --yes` walks `devops@prod` and runs stage 7 for `tester@prod`. At
+3. `fr ops gate --run <id> --yes` walks `ops-post@prod` and runs stage 7 for `tester@prod`. At
    stage 8 it only pushes the ops branch. Then it hands off again.
 4. `fr tester gate --run <id> --yes` walks step 4 and passes `tester@prod`. It is the last held
    instance, so it archives the run and opens the housekeeping PR.
@@ -273,7 +274,7 @@ A hand-off is not a failure: both commands exit 0 when they hand off.
 All evidence goes on one **evidence branch** for the run, never on the PR head and never on
 the default branch:
 
-- When the run has a devops instance, the branch is the DevOps stage's ops branch,
+- When the run has an ops-post instance, the branch is the DevOps stage's ops branch,
   `chore/ops-<slug>`. The tester walker needs that workspace up: run `fr ops gate` first.
 - Otherwise, the branch is `chore/archive-<plan-slug>`. The walker brings it up from the
   default branch.

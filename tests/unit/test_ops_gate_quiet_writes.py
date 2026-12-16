@@ -296,7 +296,7 @@ def test_the_tester_walkers_publish_before_the_last_pushes_only_the_placement(
 ) -> None:
     from fr.tester import gate as tg
 
-    gate, tree, forge = _tester_quiet(ops_root, ["gate:tester-passed", "gate:devops"])
+    gate, tree, forge = _tester_quiet(ops_root, ["gate:tester-passed", "gate:ops-post"])
     tg._publish(gate, tree, "tester")
     assert _product_writes(tree) == []
     assert not [c for c in tree.calls if c[0] == "fr" and c[1][0][:1] == ["archive"]]
@@ -691,7 +691,7 @@ def test_stage_6_pass_notes_name_the_artifact_branch_under_quiet(
     for name, value in (("_refresh", None), ("_pass_labelled", False), ("_say_owed", [])):
         monkeypatch.setattr(gate_mod, name, lambda *a, _v=value, **k: _v)
     monkeypatch.setattr(gate_mod, "tester_steps", lambda *a, **k: [])
-    gate.instance = "devops"
+    gate.instance = "ops-post"
     tree.gate_pass_code = 0  # the pass succeeds: its argv is the point
     gate_mod.stage_6(gate)
     (args,) = [c[1][0] for c in tree.calls if c[0] == "fr" and c[1][0][:2] == ["gate", "pass"]]
@@ -705,7 +705,7 @@ def test_the_tester_walkers_messages_name_the_artifact_branch_under_quiet(
 ) -> None:
     from fr.tester import gate as tg
 
-    gate, tree, forge = _tester_quiet(ops_root, ["gate:tester-passed", "gate:devops"])
+    gate, tree, forge = _tester_quiet(ops_root, ["gate:tester-passed", "gate:ops-post"])
     said: list[str] = []
     gate.say = said.append
     tg._publish(gate, tree, "tester")

@@ -42,8 +42,9 @@ POST_MERGE_OPS_GATE = "ops-post"
 
 OLD_GATE_NAMES: Mapping[str, str] = {"devops": POST_MERGE_OPS_GATE}
 """The old gate names and the gate each reads as (R29b). Nothing writes a key of it."""
-OLD_TAG_ALTERNATION = "|".join(OLD_GATE_NAMES)
-"""The regex alternation of the old names: a reader's pattern takes them beside the new."""
+READ_TAG_ALTERNATION = "|".join((*get_args(PostMergeGate), *OLD_GATE_NAMES))
+"""The post-merge gate names and the old ones, as a regex alternation: what a reader of a
+step tag accepts, each then read through `read_old_gate` (R29b)."""
 
 
 def read_old_gate(text: str) -> str:
@@ -56,10 +57,16 @@ def read_old_gate(text: str) -> str:
     return text if new is None else f"{new}{sep}{env}"
 
 
-ENV_RE = re.compile(r"[a-z][a-z0-9-]{0,30}")
-"""An environment name: at most 31 characters, so `gate:devops@<env>-passed` fits
-GitHub's 50-character label limit (R1). A name ending in `-passed` is refused too
-(`is_env`): `gate:tester@x-passed` would read as `tester@x`'s passed label."""
+ENV_MAX = 29
+ENV_RE = re.compile(rf"[a-z][a-z0-9-]{{0,{ENV_MAX - 1}}}")
+ENV_LIMIT = (
+    f"at most {ENV_MAX} characters, so that `gate:ops-post@<env>-passed` fits the forge's "
+    "label limit of 50"
+)
+"""An environment name: at most 29 characters, so `gate:ops-post@<env>-passed` fits
+GitHub's 50-character label limit (R1; gates-and-queue R29a), for every gate. A name
+ending in `-passed` is refused too (`is_env`): `gate:tester@x-passed` would read as
+`tester@x`'s passed label."""
 
 
 def is_env(name: str) -> bool:
@@ -81,8 +88,8 @@ class GateInstance:
         if gate not in POST_MERGE_GATES or (sep and not is_env(env)):
             raise ValueError(
                 f"{text!r} is not a gate instance: expected `<gate>` or `<gate>@<env>` with a "
-                f"gate of {sorted(POST_MERGE_GATES)} and an env matching `{ENV_RE.pattern}`, "
-                "not ending in `-passed`"
+                f"gate of {sorted(POST_MERGE_GATES)} and an env matching `{ENV_RE.pattern}` "
+                f"({ENV_LIMIT}), not ending in `-passed`"
             )
         return cls(cast(PostMergeGate, gate), env if sep else None)
 
@@ -123,8 +130,8 @@ def parse_envs(value: str) -> tuple[str, ...]:
     for name in names:
         if not is_env(name):
             raise ValueError(
-                f"{name!r} is not an environment name (`{ENV_RE.pattern}`, at most 31 "
-                "characters, not ending in `-passed`)"
+                f"{name!r} is not an environment name (`{ENV_RE.pattern}`, {ENV_LIMIT}; not "
+                "ending in `-passed`)"
             )
         if name in seen:
             raise ValueError(f"environment {name!r} is named more than once")

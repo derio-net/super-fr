@@ -76,3 +76,64 @@ def test_a_plan_whose_ops_cannot_be_read_carries_both(tmp_path: Path) -> None:
     instances, unknown = plan_op_promotion(root, root / PLAN)
     assert (instances, unknown) == (frozenset({"ops-pre", "ops-post"}), True)
     assert _held_before_merge(instances) == frozenset({"ops-pre"})
+
+
+# --- the environment limit (R29a) ----------------------------------------------------
+
+ENV_29 = "e" + "x" * 28
+ENV_30 = "e" + "x" * 29
+
+
+def test_the_environment_limit_is_29_so_the_longest_label_fits_50() -> None:
+    from fr.gates import is_env
+
+    assert len(f"gate:ops-post@{ENV_29}-passed") == 50
+    assert is_env(ENV_29) and not is_env(ENV_30)
+
+
+def test_a_30_character_environment_is_refused_on_a_spec_line() -> None:
+    import pytest
+    from fr.verification.spec_section import SectionError, parse_section
+
+    text = "# S\n\n## Verification\n\nstrategy: candidate\nenvironments: {}\n"
+    assert parse_section(text.format(ENV_29)) is not None
+    with pytest.raises(SectionError, match=r"29 characters.*50"):
+        parse_section(text.format(ENV_30))
+
+
+def test_a_30_character_environment_is_refused_on_an_op() -> None:
+    import pytest
+    from fr.ops.model import Op
+    from pydantic import ValidationError
+
+    base = {"id": "o", "summary": "s", "phase": "post-merge"}
+    assert Op.model_validate({**base, "env": ENV_29}).env == ENV_29
+    with pytest.raises(ValidationError, match=r"29 characters.*50"):
+        Op.model_validate({**base, "env": ENV_30})
+
+
+def test_a_30_character_environment_is_refused_by_gate_pass(
+    tmp_path: Path, monkeypatch: object
+) -> None:
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    monkeypatch.chdir(tmp_path)  # type: ignore[attr-defined]
+
+    res = CliRunner().invoke(
+        app,
+        [
+            "gate",
+            "pass",
+            "--repo",
+            "o/r",
+            "--pr",
+            "5",
+            "--notes",
+            "n",
+            "--gate",
+            f"tester@{ENV_30}",
+        ],
+    )
+    assert res.exit_code == 2, res.output
+    assert "29 characters" in res.output and "50" in res.output

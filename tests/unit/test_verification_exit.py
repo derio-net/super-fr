@@ -45,7 +45,7 @@ def test_the_run_gate_follows_section_then_remap_then_manifest_then_none(tmp_pat
     assert _exit(_repo(tmp_path, "strategy: candidate", [])).run_gate == "none"
     # remap beats the manifest
     remap = "exit:\n  gates:\n    live: devops\n    candidate: tester\n"
-    assert _exit(_repo(tmp_path, "strategy: live", [], remap)).run_gate == "devops"
+    assert _exit(_repo(tmp_path, "strategy: live", [], remap)).run_gate == "ops-post"
     assert _exit(_repo(tmp_path, "strategy: candidate", [], remap)).run_gate == "tester"
     # the section's own gate line beats the remap
     assert _exit(_repo(tmp_path, "strategy: live\ngate: owner", [], remap)).run_gate == "owner"
@@ -54,7 +54,7 @@ def test_the_run_gate_follows_section_then_remap_then_manifest_then_none(tmp_pat
 def test_a_row_gate_follows_row_line_run_gate_remap_manifest_none(tmp_path: Path) -> None:
     section = (
         "strategy: candidate\ngate: security\n"
-        "gate: r-line=devops\n"
+        "gate: r-line=ops-post\n"
         "- r-live: live — needs the release\n"
         "- r-line: live — also\n"
         "- r-none: none — covered elsewhere\n"
@@ -63,13 +63,13 @@ def test_a_row_gate_follows_row_line_run_gate_remap_manifest_none(tmp_path: Path
     ex = _exit(_repo(tmp_path, section, rows))
 
     gates = {r.id: ex.row_gates[r.id] for r in ex.rows}
-    assert gates["r-line"] == "devops"  # its own line
+    assert gates["r-line"] == "ops-post"  # its own line
     assert gates["r-run"] == "security"  # on the run's strategy: the run gate
     assert gates["r-live"] == "tester"  # manifest of live
     assert gates["r-none"] == "none"  # no strategy: no gate
     remap = "exit:\n  gates:\n    live: devops\n"
     ex = _exit(_repo(tmp_path, section, rows, remap))
-    assert ex.row_gates["r-live"] == "devops"  # the remap beats the manifest
+    assert ex.row_gates["r-live"] == "ops-post"  # the remap beats the manifest
 
 
 def test_kinds_include_none_for_a_row_with_no_strategy(tmp_path: Path) -> None:
@@ -99,7 +99,7 @@ def test_is_gated_only_for_a_post_merge_gate(tmp_path: Path) -> None:
     assert ex.gates == {"owner"}
     assert not ex.is_gated
 
-    ex = _exit(_repo(tmp_path, "strategy: candidate\ngate: row-x=devops", [_row("row-x")]))
+    ex = _exit(_repo(tmp_path, "strategy: candidate\ngate: row-x=ops-post", [_row("row-x")]))
     assert ex.is_gated
     assert [r.id for r in ex.gated_rows] == ["row-x"]
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Rows tgw-walker, tgw-handoffs and tgw-ops-gate-per-env: one run with two environments
 # walked through BOTH walkers in the order the spec's four-gate example gives (spec
-# 2026-11-29-tester-gate-walker R7-R22). `fr ops gate` carries devops@staging and hands off,
+# 2026-11-29-tester-gate-walker R7-R22). `fr ops gate` carries ops-post@staging and hands off,
 # `fr tester gate` walks tester@staging (a `since` probe, under a trust grant that fr's own
-# function wrote), `fr ops gate` carries devops@prod, and `fr tester gate` walks tester@prod
+# function wrote), `fr ops gate` carries ops-post@prod, and `fr tester gate` walks tester@prod
 # (a snapshot/compare probe whose changed probe set is asked again, a `stop`, and the rerun
 # that resumes at the stopped step). Asserted: the order of the hand-offs, that the outcomes
 # land on the evidence branch and never on main, that `fr gate pass` refuses tester@prod
-# while devops@prod is held, and that `fr release status --from-json` holds on an env
+# while ops-post@prod is held, and that `fr release status --from-json` holds on an env
 # instance.
 #
 # Credential free and forge free, in the style of tests/scenarios/fr-ops-gate-stage.sh: a
@@ -65,9 +65,9 @@ gate: developer
 
 ## Test Plan
 
-- [devops@staging] the staging deploy is live
+- [ops-post@staging] the staging deploy is live
 - [tester@staging] (probe: printed) print on staging
-- [devops@prod] the production deploy is live
+- [ops-post@prod] the production deploy is live
 - [tester@prod] (probe: history) print on production
 MD
 cat > ${ART}/plans/p/_meta.yaml <<'YAML'
@@ -283,7 +283,7 @@ if result.exception and not isinstance(result.exception, SystemExit):
 sys.exit(result.exit_code)
 PY
 cat > "$work/forge.json" <<JSON
-{"5": {"state": "OPEN", "head_oid": "$HEAD_SHA", "head_ref": "feat/x", "base_ref": "main", "labels": ["gate:devops@staging", "gate:tester@staging", "gate:devops@prod", "gate:tester@prod"]}}
+{"5": {"state": "OPEN", "head_oid": "$HEAD_SHA", "head_ref": "feat/x", "base_ref": "main", "labels": ["gate:ops-post@staging", "gate:tester@staging", "gate:ops-post@prod", "gate:tester@prod"]}}
 JSON
 export WORK="$work" ORIGIN
 # walk <walker> <answers…>: OUT is the walker's output, RC its exit code.
@@ -291,21 +291,21 @@ walk() { local __out; __out="$(unset CI; "$py" "$work/drive.py" "$@" 2>&1)"; RC=
 
 forge_labels() { "$py" -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["5"]["labels"]))' "$work/forge.json"; }
 
-# --- 1. fr ops gate: devops@staging, then the hand-off to the tester walker ------------
+# --- 1. fr ops gate: ops-post@staging, then the hand-off to the tester walker ------------
 walk ops y y "ran staged it"
 require_exit 0 "$OUT"
-expect_grep 'stage 4 \(post-merge ops, devops@staging\)' "$OUT" "stages 4-6 run for devops@staging"
-expect_grep 'gate:devops@staging -> gate:devops@staging-passed' "$OUT" "devops@staging passes"
-refuse_grep 'devops@prod\) …' "$OUT" "the stage went on to devops@prod before the tester instance"
+expect_grep 'stage 4 \(post-merge ops, ops-post@staging\)' "$OUT" "stages 4-6 run for ops-post@staging"
+expect_grep 'gate:ops-post@staging -> gate:ops-post@staging-passed' "$OUT" "ops-post@staging passes"
+refuse_grep 'ops-post@prod\) …' "$OUT" "the stage went on to ops-post@prod before the tester instance"
 expect_grep 'next: fr tester gate --run run-p' "$OUT" "the stage hands tester@staging to the tester walker"
 refuse_grep 'FAKE-FORGE pr_create' "$OUT" "housekeeping PR opened with instances held"
-[ -f "$MARKS/post-staging" ] && [ ! -f "$MARKS/post-prod" ] || fail "the ops applied are not devops@staging's alone"
+[ -f "$MARKS/post-staging" ] && [ ! -f "$MARKS/post-prod" ] || fail "the ops applied are not ops-post@staging's alone"
 
 # --- 3. the release gate holds on an env instance ---------------------------------------
 cat > "$work/facts.json" <<JSON
 {"repo": "derio-net/fixture", "last_final": null, "since": null,
  "prs": [{"number": 5, "title": "t", "url": "u", "mergedAt": "2026-11-30T09:00:00Z",
-          "headRefName": "feat/x", "labels": ["gate:devops@staging-passed", "gate:tester@staging", "gate:devops@prod", "gate:tester@prod"]}]}
+          "headRefName": "feat/x", "labels": ["gate:ops-post@staging-passed", "gate:tester@staging", "gate:ops-post@prod", "gate:tester@prod"]}]}
 JSON
 run_fr out release status --from-json "$work/facts.json" --json
 expect_grep 'tester@staging' "$out" "the release status names the held env instance"
@@ -318,10 +318,10 @@ expect_grep 'Test Plan step 2 \(tester@staging\)' "$OUT" "the walker names the i
 expect_grep 'probe printed supports' "$OUT" "the since probe ran and supports"
 refuse_grep 'Trust these probes' "$OUT" "a standing grant was asked again"
 expect_grep 'gate:tester@staging -> gate:tester@staging-passed' "$OUT" "tester@staging passes"
-expect_grep 'next: fr ops gate --run run-p' "$OUT" "the walker hands devops@prod back to the ops walker"
+expect_grep 'next: fr ops gate --run run-p' "$OUT" "the walker hands ops-post@prod back to the ops walker"
 refuse_grep 'FAKE-FORGE pr_create' "$OUT" "housekeeping PR opened with instances held"
 
-# --- 4b. the order: tester@prod cannot pass while devops@prod is held --------------------
+# --- 4b. the order: tester@prod cannot pass while ops-post@prod is held --------------------
 # Step 4 is recorded by hand on the feature branch (a shortcut an operator could take), so the
 # evidence is closed and the refusal is the order's alone.
 (unset CI; fr closeout outcome --run run-p --step 4 --ran --evidence "by hand" --pr-head "$HEAD_SHA") >/dev/null 2>&1 \
@@ -329,14 +329,14 @@ refuse_grep 'FAKE-FORGE pr_create' "$OUT" "housekeeping PR opened with instances
 walk pass tester@prod
 git reset -q --hard "$HEAD_SHA" && git clean -fdq   # the hand-recorded outcome is no evidence of the walk
 require_exit 2 "$OUT"
-expect_grep 'devops@prod' "$OUT" "the order refusal names the earlier instance"
+expect_grep 'ops-post@prod' "$OUT" "the order refusal names the earlier instance"
 refuse_grep 'gate:tester@prod-passed' "$(forge_labels)" "tester@prod passed out of order"
 
-# --- 5. fr ops gate again: devops@prod, handing off to tester@prod -----------------------
+# --- 5. fr ops gate again: ops-post@prod, handing off to tester@prod -----------------------
 walk ops y "ran prod deployed"
 require_exit 0 "$OUT"
-expect_grep 'stage 4 \(post-merge ops, devops@prod\)' "$OUT" "stages 4-6 run for devops@prod"
-refuse_grep 'devops@staging\) …' "$OUT" "the ops walker redid devops@staging"
+expect_grep 'stage 4 \(post-merge ops, ops-post@prod\)' "$OUT" "stages 4-6 run for ops-post@prod"
+refuse_grep 'ops-post@staging\) …' "$OUT" "the ops walker redid ops-post@staging"
 expect_grep 'next: fr tester gate --run run-p' "$OUT" "the stage hands tester@prod to the tester walker"
 
 # --- 6. tester@prod: a changed probe set is asked again; `stop` records nothing ----------

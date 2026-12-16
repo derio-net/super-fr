@@ -1,7 +1,7 @@
 """Every reader of the gate ledger reads gate instances (spec 2026-11-29-tester-gate-walker R5).
 
 A merged PR's `gate:<instance>` labels are the ledger. A label scoped to an environment
-(`gate:tester@prod`, `gate:devops@staging`) holds its gate as the unscoped label does: the
+(`gate:tester@prod`, `gate:ops-post@staging`) holds its gate as the unscoped label does: the
 kind readers test the base gate, the equality readers compare instances.
 """
 
@@ -19,14 +19,15 @@ from tests.unit.test_triage_batch_drive_cmd import REPO, World, _batch, _dispatc
 from tests.unit.triage_board_fixtures import NO_BLOCKERS
 
 PROD = "gate:tester@prod"
-STAGING = "gate:devops@staging"
+STAGING = "gate:ops-post@staging"
 
 
 def test_the_label_readers_read_instances() -> None:
-    assert held_gates({PROD, STAGING}) == {"tester@prod", "devops@staging"}
+    assert held_gates({PROD, STAGING}) == {"tester@prod", "ops-post@staging"}
     assert held_gates({PROD, f"{PROD}-passed"}) == frozenset()
-    assert passed_gates({f"{STAGING}-passed"}) == {"devops@staging"}
-    assert pre_merge_held({STAGING}) == {"devops"}
+    assert passed_gates({f"{STAGING}-passed"}) == {"ops-post@staging"}
+    assert pre_merge_held({STAGING}) == set()  # gates-and-queue R29a: ops-post is after
+    assert pre_merge_held({"gate:ops-pre"}) == {"ops-pre"}
 
 
 # -- release status (release_status.py:196) ------------------------------------------------
@@ -112,7 +113,7 @@ def test_collect_keeps_a_merged_pr_an_env_instance_still_holds() -> None:
 
     repo = "example-org/alpha"
     held = _gated_pr(1, ["gate:tester", "gate:tester-passed", PROD])
-    settled = _gated_pr(2, ["gate:devops", "gate:devops-passed", STAGING, f"{STAGING}-passed"])
+    settled = _gated_pr(2, ["gate:ops-post", "gate:ops-post-passed", STAGING, f"{STAGING}-passed"])
     forge = _gated_forge(gated={repo: [held, settled]})
     facts = collect_facts(forge, GATED_SCOPE, now=COLLECT_NOW)
     assert [p.number for p in facts.gated_prs] == [1]
@@ -152,14 +153,16 @@ def test_the_lanes_read_an_env_instance_by_its_base_gate() -> None:
     assert "--gate tester@prod" in tester.reason
     devops = gated_pr_lane(_gated_pr_of(2, [STAGING]))
     assert devops is not None and devops.lane == "needs-devops"
-    assert "--gate devops@staging" in devops.reason
+    assert "--gate ops-post@staging" in devops.reason
     assert gated_pr_lane(_gated_pr_of(3, [PROD, f"{PROD}-passed"])) is None
 
 
 # -- readiness (readiness.py:208) and the wave queue (wave_queue.py:926) --------------------
 
 
-def test_readiness_and_the_queue_barrier_hold_a_devops_env_instance() -> None:
+def test_readiness_holds_ops_pre_and_the_queue_barrier_an_ops_post_env_instance() -> None:
+    """gates-and-queue R29a: `ops-pre` holds the merge; an `ops-post` instance does not, and
+    still makes a released entry a barrier until it passes."""
     from fr.triage.readiness import gated
     from fr.triage.wave_queue import _is_barrier
 
@@ -169,7 +172,10 @@ def test_readiness_and_the_queue_barrier_hold_a_devops_env_instance() -> None:
     d = qbatch("d", 2)
     live = {"d": _live(101, "head-d", labels=(STAGING,))}
     qs = _qs([d], {"d": "pr-open"}, live=live, numbers={"d": 101})
-    assert gated(d, live["d"], qs)
+    assert not gated(d, live["d"], qs)
+    pre = {"d": _live(101, "head-d", labels=("gate:ops-pre", STAGING))}
+    assert gated(d, pre["d"], _qs([d], {"d": "pr-open"}, live=pre, numbers={"d": 101}))
+    live = pre
     released = _qs([d], {"d": "pr-open"}, live=live, numbers={"d": 101}, released=frozenset({"d"}))
     assert not gated(d, live["d"], released)
     assert _is_barrier(d.id, released)
@@ -190,13 +196,13 @@ environments: staging
 - rs: live — the tester walks it at staging
 - rd: live — the devops stage walks it at staging
 gate: rs=tester@staging
-gate: rd=devops@staging
+gate: rd=ops-post@staging
 """
 ENV_TEST_PLAN = """## Test Plan
 
 - [tester] (rows: rt) click the page
 - [tester@staging] (rows: rs) click the staging page
-- [devops@staging] (rows: rd) walk the staging stage
+- [ops-post@staging] (rows: rd) walk the staging stage
 """
 ENV_OPS = """schema_version: 3
 ops:
@@ -250,13 +256,13 @@ def test_gate_items_filters_by_instance(tmp_path: Path) -> None:
     from fr.verification.exit import run_exit
 
     root, state = _env_repo(tmp_path), _env_state()
-    staging = [i.what for i in gate_items(root, state, "devops@staging")]
+    staging = [i.what for i in gate_items(root, state, "ops-post@staging")]
     assert staging == [
         "op ks [post-merge]",
-        "Test Plan step 3 (devops@staging)",
-        "row rd (devops@staging)",
+        "Test Plan step 3 (ops-post@staging)",
+        "row rd (ops-post@staging)",
     ]
-    assert [i.what for i in gate_items(root, state, "devops")] == ["op k [post-merge]"]
+    assert [i.what for i in gate_items(root, state, "ops-post")] == ["op k [post-merge]"]
     tester = [i.what for i in gate_items(root, state, "tester@staging")]
     assert tester == ["Test Plan step 2 (tester@staging)", "row rs (tester@staging)"]
     assert [i.what for i in gate_items(root, state, "tester")] == [
@@ -274,7 +280,7 @@ def test_dod_holds_on_an_env_instance(tmp_path: Path) -> None:
     state = state.model_copy(update={"steps": {"brainstorm": state.steps["brainstorm"]}})
     dod = definition_of_done(_env_repo(tmp_path), state)
     names = [g.name for g in dod.groups if g.name.startswith("gate:")]
-    assert names == ["gate:tester", "gate:devops@staging", "gate:tester@staging"]  # R3 order
+    assert names == ["gate:tester", "gate:ops-post@staging", "gate:tester@staging"]  # R3 order
     staging = next(g for g in dod.groups if g.name == "gate:tester@staging")
     assert [i.what for i in staging.items] == [
         "Test Plan step 2 (tester@staging)",
@@ -326,15 +332,15 @@ def test_pr_gates_actions_per_instance() -> None:
     rows = (
         GatedRow("rs", "tester@staging", walked=True),
         GatedRow("rt", "tester", walked=False),
-        GatedRow("rd", "devops@staging", walked=True),
+        GatedRow("rd", "ops-post@staging", walked=True),
     )
-    labels = frozenset({"gate:tester", "gate:tester@staging", "gate:devops@staging"})
+    labels = frozenset({"gate:tester", "gate:tester@staging", "gate:ops-post@staging"})
     ledger = GateLedger(pr=7, labels=labels, rows=rows, ops_promoted=True, blockers=NO_BLOCKERS)
     passes = [a.gate for a in gate_actions("b1", REPO, ledger, (), set()) if a.kind == "gate-pass"]
-    assert passes == ["tester@staging"]  # devops@staging is the ops' to pass (R13), by base
+    assert passes == ["tester@staging"]  # ops-post@staging is the ops' to pass (R13), by base
     unpromoted = GateLedger(pr=7, labels=labels, rows=rows, blockers=NO_BLOCKERS)
     got = [a.gate for a in gate_actions("b1", REPO, unpromoted, (), set()) if a.kind == "gate-pass"]
-    assert got == ["devops@staging", "tester@staging"]
+    assert got == ["ops-post@staging", "tester@staging"]
 
 
 def test_backfill_tracker_markers_round_trip_an_instance() -> None:
@@ -344,19 +350,19 @@ def test_backfill_tracker_markers_round_trip_an_instance() -> None:
     assert t.fr_gate_marker(body) == ("tester@staging", 41)
     passed = f"x\n{t.passed_marker('tester@staging', 41)}\n<!-- fr-owed:row:r-1 -->"
     assert t.fr_passed_marker(passed) == ("tester@staging", 41)
-    adopt = t.adopt_marker("row:r-1", "devops@prod", 41)
-    assert "gate:devops@prod" in adopt
+    adopt = t.adopt_marker("row:r-1", "ops-post@prod", 41)
+    assert "gate:ops-post@prod" in adopt
 
 
 def test_backfill_candidates_read_a_devops_instance() -> None:
     from fr.gatebackfill.candidates import gate_for
     from fr.gatebackfill.model import _post_merge
 
-    assert gate_for("spec:s", spec_run_gate="devops@prod") == "devops@prod"
+    assert gate_for("spec:s", spec_run_gate="ops-post@prod") == "ops-post@prod"
     assert gate_for("spec:s", spec_run_gate="tester@prod") == "tester@prod"
-    assert gate_for("spec:s", spec_run_gate="devops") == "devops"
+    assert gate_for("spec:s", spec_run_gate="ops-post") == "ops-post"
     assert gate_for("spec:s", spec_run_gate="owner") == "tester"
-    assert _post_merge("devops@prod") == "devops@prod"
+    assert _post_merge("ops-post@prod") == "ops-post@prod"
 
 
 def test_backfill_close_is_keyed_by_instance() -> None:
@@ -379,10 +385,10 @@ def test_label_sync_writes_one_gate_label_per_instance() -> None:
     from fr.verification.labels import desired_labels
 
     names = [d.name for d in desired_labels(frozenset({"live"}), frozenset(
-        {"developer", "tester", "tester@staging", "devops@staging"}))]  # fmt: skip
+        {"developer", "tester", "tester@staging", "ops-post@staging"}))]  # fmt: skip
     assert names == [
         "verification:live",
-        "gate:devops@staging",
+        "gate:ops-post@staging",
         "gate:tester",
         "gate:tester@staging",
     ]
@@ -394,7 +400,7 @@ def test_a_run_gated_only_by_a_devops_instance_is_devops_gated(tmp_path: Path) -
     state = _env_state()
     state = state.model_copy(update={"steps": {"brainstorm": state.steps["brainstorm"]}})
     root = _env_repo(tmp_path)
-    assert devops_gated(root, state)  # rd's devops@staging, with no plan ops at all
+    assert devops_gated(root, state)  # rd's ops-post@staging, with no plan ops at all
 
 
 def test_collect_finds_a_pr_held_only_by_an_env_instance_label() -> None:
@@ -430,25 +436,25 @@ def test_rest_client_lists_label_names_by_prefix() -> None:
 
 
 def test_an_unreadable_ops_carrier_passes_no_devops_instance_on_rows() -> None:
-    """l-errors-r4: the ops could not be read, so devops@<env> may be one they promote:
+    """l-errors-r4: the ops could not be read, so ops-post@<env> may be one they promote:
     walked rows pass no devops instance, scoped or not; tester instances still pass."""
     from fr.triage.batch_drive_types import GatedRow, GateLedger
     from fr.triage.pr_gates import gate_actions
 
     rows = (
         GatedRow("rs", "tester@prod", walked=True),
-        GatedRow("rd", "devops@prod", walked=True),
+        GatedRow("rd", "ops-post@prod", walked=True),
     )
-    labels = frozenset({"gate:devops", "gate:devops@prod", "gate:tester@prod"})
+    labels = frozenset({"gate:ops-post", "gate:ops-post@prod", "gate:tester@prod"})
     ledger = GateLedger(pr=7, labels=labels, rows=rows, ops_promoted=True,
-                        promoted=frozenset({"devops"}), promotion_unknown=True,
+                        promoted=frozenset({"ops-post"}), promotion_unknown=True,
                         blockers=NO_BLOCKERS)  # fmt: skip
     passes = [a.gate for a in gate_actions("b1", REPO, ledger, (), set()) if a.kind == "gate-pass"]
     assert passes == ["tester@prod"]
     known = GateLedger(pr=7, labels=labels, rows=rows, ops_promoted=True,
-                       promoted=frozenset({"devops"}), blockers=NO_BLOCKERS)  # fmt: skip
+                       promoted=frozenset({"ops-post"}), blockers=NO_BLOCKERS)  # fmt: skip
     passes = [a.gate for a in gate_actions("b1", REPO, known, (), set()) if a.kind == "gate-pass"]
-    assert passes == ["devops@prod", "tester@prod"]  # read: only the unscoped one is the ops'
+    assert passes == ["ops-post@prod", "tester@prod"]  # read: only the unscoped one is the ops'
 
 
 def test_gh1833_the_lane_names_a_malformed_gate_label() -> None:
@@ -456,39 +462,39 @@ def test_gh1833_the_lane_names_a_malformed_gate_label() -> None:
 
     from tests.unit.test_triage_board_lanes import _gated_pr_of
 
-    alone = gated_pr_lane(_gated_pr_of(4, ["gate:devops@Prod"]))
+    alone = gated_pr_lane(_gated_pr_of(4, ["gate:ops-post@Prod"]))
     assert alone is not None and alone.lane == "needs-devops"
-    assert "malformed" in alone.reason and "gate:devops@Prod" in alone.reason
+    assert "malformed" in alone.reason and "gate:ops-post@Prod" in alone.reason
     assert "--gate" not in alone.reason  # no pass command for a label that is no instance
-    beside = gated_pr_lane(_gated_pr_of(5, [PROD, "gate:devops@Prod"]))
+    beside = gated_pr_lane(_gated_pr_of(5, [PROD, "gate:ops-post@Prod"]))
     assert beside is not None and "gate:tester@prod" in beside.reason
-    assert "gate:devops@Prod" in beside.reason
+    assert "gate:ops-post@Prod" in beside.reason
 
 
 def test_gh1833_d_r1_the_driver_never_passes_a_gate_for_a_mistyped_hold() -> None:
     """Review d-r1: a mistyped hold is no instance, so the driver plans no `gate-pass` for
-    it (a pass would add `gate:devops-passed`, close trackers and repeat every pass), nor
+    it (a pass would add `gate:ops-post-passed`, close trackers and repeat every pass), nor
     for any instance beside it, whose order check it refuses: one `gate-held` report names
     the label until it is relabelled."""
     from fr.triage.batch_drive_types import GatedRow, GateLedger
     from fr.triage.pr_gates import gate_actions
 
-    rows = (GatedRow("rd", "devops", walked=True),)
-    for labels in ({"gate:devops@Prod"}, {"gate:devops", "gate:devops@Prod"}):
+    rows = (GatedRow("rd", "ops-post", walked=True),)
+    for labels in ({"gate:ops-post@Prod"}, {"gate:ops-post", "gate:ops-post@Prod"}):
         ledger = GateLedger(pr=7, labels=frozenset(labels), rows=rows, blockers=NO_BLOCKERS)
         acts = gate_actions("b1", REPO, ledger, (), set())
         assert [a.kind for a in acts] == ["gate-held"], acts
-        assert "gate:devops@Prod" in acts[0].detail
+        assert "gate:ops-post@Prod" in acts[0].detail
 
 
 def test_gh1833_the_order_check_refuses_every_pass_beside_a_mistyped_hold() -> None:
-    """Security review: a mistyped hold may be an earlier instance (`gate:devops@Prod` for
-    devops@prod), so no instance passes while it is on the PR."""
+    """Security review: a mistyped hold may be an earlier instance (`gate:ops-post@Prod` for
+    ops-post@prod), so no instance passes while it is on the PR."""
     from fr.verification.labels import order_refusal
 
-    labels = {"gate:tester@prod", "gate:devops@Prod"}
+    labels = {"gate:tester@prod", "gate:ops-post@Prod"}
     refused = order_refusal(labels, ("prod",), "tester@prod")
-    assert refused is not None and "gate:devops@Prod" in refused
+    assert refused is not None and "gate:ops-post@Prod" in refused
     assert order_refusal({"gate:tester@prod"}, ("prod",), "tester@prod") is None
 
 

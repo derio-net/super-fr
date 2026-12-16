@@ -22,6 +22,7 @@ from fr.gatebackfill import features
 from fr.gatebackfill.forge import OPEN_ISSUE_LIMIT, BackfillForge, Git
 from fr.gatebackfill.model import BackfillError, Manifest, ManifestItem, PlanEntry, PlanFile, PrHit
 from fr.gatebackfill.trackers import fr_gate_marker, fr_passed_marker, is_ours
+from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.gates import is_instance
 from fr.triage.debt import has_marker
 
@@ -122,11 +123,11 @@ def gate_for(
     if manifest is not None:
         if manifest.gate is not None:
             return manifest.gate
-        return {"op": "devops", "walk": "tester", "closed-issue": "tester"}.get(manifest.kind or "")
+        return {"op": OPS, "walk": "tester", "closed-issue": "tester"}.get(manifest.kind or "")
     if kind == "row":
         return "tester"
     if kind == "plan":
-        return "devops" if manual_phase else None
+        return OPS if manual_phase else None
     if kind == "spec":
         if spec_run_gate is None:
             return None

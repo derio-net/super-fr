@@ -43,7 +43,7 @@ fr_schema: 3
 
 ## Test Plan
 
-1. [devops] Look at the page.
+1. [ops-post] Look at the page.
 
 ## Verification
 
@@ -224,7 +224,7 @@ def test_the_gate_backfill_prints_only_a_run_id_its_cursor_holds(converted: Clea
     converted.write("a", {"runs/a/run.yaml": forged})
     git(converted.root, "checkout", "-q", "main")
     assert run_for_head(converted.root, "feat/a") is None
-    assert pass_command("devops", 7, run_id="a b").endswith("--run 'a b'")
+    assert pass_command("ops-post", 7, run_id="a b").endswith("--run 'a b'")
 
 
 # --- a rename reopens nothing --------------------------------------------------------------
@@ -281,13 +281,13 @@ def test_what_was_recorded_for_a_plan_counts_after_its_directory_is_renamed(
     fid = quiet.feature_id("a")
     _recorded(quiet)
     before = find_run(quiet.root, fid)
-    assert [i.line for i in gate_items(quiet.root, before, "devops") if not i.discharged] == []
+    assert [i.line for i in gate_items(quiet.root, before, "ops-post") if not i.discharged] == []
     pin = git(quiet.wt, "rev-parse", "HEAD").strip()
 
     _rename(quiet)
 
     state = find_run(quiet.root, fid)
-    items = gate_items(quiet.root, state, "devops")
+    items = gate_items(quiet.root, state, "ops-post")
     assert len(items) >= 3, [i.line for i in items]  # the two ops and the step or the row
     assert [i.line for i in items if not i.discharged] == []
     _grant(quiet.root, quiet.feature_root("a") / "plans/better", f"{fid}--better")

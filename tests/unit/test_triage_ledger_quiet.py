@@ -108,7 +108,7 @@ def test_with_blockers_the_plan_and_its_ops_are_read_from_the_fr_branch(
 
     assert held.blockers_unknown == {}
     assert dict(held.blockers) == {
-        "devops": ("op k [post-merge]: never checked",),
+        "ops-post": ("op k [post-merge]: never checked",),
         "tester": ("row r-live (tester): no walk (status walk-owed)",),
     }
     assert ledger.gated_rows_at(checkout, "origin/main", BRANCH).blockers == {}

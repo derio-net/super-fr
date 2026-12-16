@@ -39,8 +39,9 @@ class GatePassEntry(BaseModel):
     @field_validator("gate")
     @classmethod
     def _an_instance(cls, v: str) -> str:
-        from fr.gates import is_instance
+        from fr.gates import is_instance, read_old_gate
 
+        v = read_old_gate(v)  # R29b: a record written under the old name
         if not is_instance(v):
             raise ValueError(f"{v!r} is not a post-merge gate instance")
         return v

@@ -42,18 +42,18 @@ def test_a_malformed_or_repeated_environment_is_refused_with_its_line() -> None:
 
 def test_gate_line_takes_an_instance() -> None:
     s = parse_section(
-        _spec("gate: tester@staging", "gate: r1=devops@prod", "environments: staging, prod")
+        _spec("gate: tester@staging", "gate: r1=ops-post@prod", "environments: staging, prod")
     )
     assert s is not None
     assert s.gate == "tester@staging"
-    assert s.row_gates == {"r1": "devops@prod"}
+    assert s.row_gates == {"r1": "ops-post@prod"}
 
 
 def test_an_undeclared_env_is_refused() -> None:
     with pytest.raises(SectionError, match=r"line 6: .*'qa'.*not declared"):
         parse_section(_spec("environments: staging", "gate: tester@qa"))
     with pytest.raises(SectionError, match=r"line 5: .*not declared"):
-        parse_section(_spec("gate: r1=devops@prod"))
+        parse_section(_spec("gate: r1=ops-post@prod"))
 
 
 def test_an_env_on_a_pre_merge_gate_is_refused() -> None:

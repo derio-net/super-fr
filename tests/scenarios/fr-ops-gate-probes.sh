@@ -58,7 +58,7 @@ cat > ${ART}/specs/2026-11-01-g-design.md <<'MD'
 ## Verification
 
 strategy: none
-gate: devops
+gate: ops-post
 
 ## Test Plan
 
@@ -218,7 +218,7 @@ if result.exception and not isinstance(result.exception, SystemExit):
 sys.exit(result.exit_code)
 PY
 forge_at() {  # forge_at <head sha>: the fake PR #7, open, at that head
-  printf '{"7": {"state": "OPEN", "head_oid": "%s", "head_ref": "feat/x", "base_ref": "main", "labels": ["gate:devops"]}}\n' "$1" > "$work/forge.json"
+  printf '{"7": {"state": "OPEN", "head_oid": "%s", "head_ref": "feat/x", "base_ref": "main", "labels": ["gate:ops-post"]}}\n' "$1" > "$work/forge.json"
 }
 export WORK="$work" ORIGIN
 gate() { local __out; __out="$(unset CI; "$py" "$work/drive.py" "$@" 2>&1)"; RC=$?; OUT="$__out"; }
@@ -257,9 +257,9 @@ gate: developer
 
 ## Test Plan
 
-- [devops] (op: good) converge the stack
-- [devops] look at the dashboard
-- [devops] (op: bad) confirm nothing drifted
+- [ops-post] (op: good) converge the stack
+- [ops-post] look at the dashboard
+- [ops-post] (op: bad) confirm nothing drifted
 MD
 cat > ${ART}/plans/h/ops.yaml <<'YAML'
 schema_version: 2
@@ -301,13 +301,13 @@ fp = fingerprint(ops, load_ops_config(root), root, code_tree=tree_digest(tree))
 grant_trust(root, "h", fp, tree=tree)
 PY
 git reset -q --hard "$HEAD_H" && git clean -fdq
-printf '{"8": {"state": "OPEN", "head_oid": "%s", "head_ref": "feat/x", "base_ref": "main", "labels": ["gate:devops"]}}\n' "$HEAD_H" > "$work/forge.json"
+printf '{"8": {"state": "OPEN", "head_oid": "%s", "head_ref": "feat/x", "base_ref": "main", "labels": ["gate:ops-post"]}}\n' "$HEAD_H" > "$work/forge.json"
 # stages 1-4 run unprompted but for the merge; stage 5: the pointed `good` step is probed
 # (no question), the dashboard step is answered `ran` (re-prompted) then `ran: walked`, the
 # world drifts while it is walked, and the pointed `bad` step is answered `owed`.
 DRIFT_ON_ASK=1 gate run-h y y y "ran" "ran: walked" "owed drift to chase"
 expect_grep 'stage 4 \(post-merge ops\): done' "$OUT" "stage 4 closes the post-merge ops"
-expect_grep 'stage 5 \(devops steps\): done' "$OUT" "stage 5 completes"
+expect_grep 'stage 5 \(ops-post steps\): done' "$OUT" "stage 5 completes"
 refuse_grep 'ASK Test Plan step 1' "$OUT" "the passing pointed step was asked about"
 expect_grep 'converged 3 of 3' "$OUT" "the probe's output is shown"
 # R8/R9 end to end: the committed `ran` evidence is the probe's status lines, never its
