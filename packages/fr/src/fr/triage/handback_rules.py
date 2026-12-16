@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Literal
 
 from fr.triage.model import (
@@ -183,6 +184,30 @@ def conflict_at(batch: Batch, head: str) -> ConflictEvent | None:
         if isinstance(event, ConflictEvent) and event.head == head:
             return event
     return None
+
+
+OWN_HEAD_GRACE: timedelta = timedelta(minutes=30)
+"""How long a batch session has to fix its PR's own red or conflicting head before the PR is
+a Need (gates-and-queue R32, review p5-r4): one bound for both, the same as an owed
+eject hand-back's (`views.HANDBACK_OWED_AFTER`)."""
+
+
+def own_head_overdue(
+    events: Sequence[object], head: str, now: datetime
+) -> RedHandbackEvent | ConflictEvent | None:
+    """The first hand-back of the PR's own head *head* to a session (a red one, or a conflict
+    delivered to a session or a fresh one) when it is older than `OWN_HEAD_GRACE`, else None.
+    The first one starts the clock, so a second hand-back at the same head never restarts it;
+    a new head does. A `held` conflict is `held_conflict`'s Need, not this one's. Pure."""
+    first: RedHandbackEvent | ConflictEvent | None = None
+    for event in events:
+        if isinstance(event, DispatchEvent):
+            first = None  # a new dispatch is a new session with its own time
+        elif isinstance(event, RedHandbackEvent) and event.head == head:
+            first = first or (event if event.delivered == "session" else None)
+        elif isinstance(event, ConflictEvent) and event.head == head:
+            first = first or (event if event.delivered in ("session", "fresh") else None)
+    return first if first is not None and now - first.at > OWN_HEAD_GRACE else None
 
 
 def fresh_conflicts(batch: Batch, *, since_dispatch: bool) -> int:

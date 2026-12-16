@@ -70,10 +70,12 @@ from fr.triage.driver_record import DriverRecord, stopped, stopped_line
 from fr.triage.errors import TriageError
 from fr.triage.handback_plan import run_owns_red
 from fr.triage.handback_rules import (
+    OWN_HEAD_GRACE,
     conflict_at,
     held_archive_conflict,
     held_conflict,
     owed_handback,
+    own_head_overdue,
 )
 from fr.triage.intake import rejected_by_batch
 from fr.triage.lanes import gated_pr_lane, lane_of, live_stops, unlisted_gated_prs
@@ -264,6 +266,7 @@ def fact_approvals(queue: Iterable[QueueEntry]) -> dict[str, ApprovalVerdict]:
 
 
 HANDBACK_OWED_AFTER = timedelta(minutes=30)
+OWN_HEAD_GRACE_MINUTES = int(OWN_HEAD_GRACE.total_seconds() // 60)
 """How long an eject hand-back may stay owed before it is a Need (batch-driver-truth R10a)."""
 
 
@@ -513,6 +516,22 @@ def needs_you(
                  "hand-backs are spent: resolve it, or dispatch or cancel the batch",
                  f"#batch-{b.id}")
         )  # fmt: skip
+
+    said = {(n.ref, n.kind) for n in out}
+    for b in judgements.batches:  # gates-and-queue R32, p5-r4: its own head, past the grace
+        live_pr = snap.live.get(b.id)
+        if live_pr is None or live_pr.state != "OPEN":
+            continue
+        late = own_head_overdue(b.events, live_pr.head, snap.now)
+        kind = "red-pr" if isinstance(late, RedHandbackEvent) else "merge-conflict"
+        if late is None or (b.id, kind) in said:
+            continue
+        what = (f"is red at {live_pr.head[:12]} ({', '.join(late.checks) or 'checks failing'})"
+                if isinstance(late, RedHandbackEvent)
+                else f"conflicts at {live_pr.head[:12]} in {', '.join(late.paths)}")  # fmt: skip
+        out.append(Need(kind, b.id, f"PR #{live_pr.number} {what}: handed back to its session "
+                        f"{late.at.isoformat()}, and the head has not moved in "
+                        f"{OWN_HEAD_GRACE_MINUTES} minutes", f"#batch-{b.id}"))  # fmt: skip
 
     for b in judgements.batches:  # batch-driver-truth R10a: an eject hand-back owed too long
         live_pr = snap.live.get(b.id)

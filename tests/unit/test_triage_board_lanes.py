@@ -507,9 +507,12 @@ def test_p4_r1_the_board_page_shows_unread_repos_and_gated_truncations() -> None
 # ------------------------------------- batch-train-truth R18: never approve a conflicting PR
 
 
-def _conflict_at(head: str, delivered: str) -> dict[str, Any]:
-    return {"kind": "conflict", "at": "2026-10-01T12:00:00Z", "head": head,
+def _conflict_at(head: str, delivered: str, at: str = "2026-10-01T12:00:00Z") -> dict[str, Any]:
+    return {"kind": "conflict", "at": at, "head": head,
             "paths": ["src/a.py"], "delivered": delivered}  # fmt: skip
+
+
+FRESH = "2026-10-02T11:55:00Z"  # five minutes before the board's clock: within R32's grace
 
 
 def _green(*events: Any, **kw: Any) -> Any:
@@ -528,10 +531,12 @@ def test_r18_a_green_pr_with_no_conflict_is_asked_for_approval() -> None:
 
 
 def test_r18_a_delivered_conflict_at_the_head_is_no_approval_and_a_card_hint() -> None:
-    f, jd = _green(_conflict_at("sha-11", "session"))
+    f, jd = _green(_conflict_at("sha-11", "session", FRESH))
     assert _kinds(f, jd) == []
     assert build_board(f, jd, {}).card("a").hint == CONFLICT_HANDED_BACK_HINT
     assert CONFLICT_HANDED_BACK_HINT == "conflicting — handed back"
+    # gates-and-queue R32 (p5-r4): past the grace with its head unchanged, it is a Need
+    assert _kinds(*_green(_conflict_at("sha-11", "session"))) == ["merge-conflict"]
 
 
 def test_r18_a_held_conflict_at_the_head_is_exactly_one_row() -> None:
