@@ -167,3 +167,8 @@ t8's item 9, its first option. On a rejection the pusher fetches, vets the commi
 ### d-t8-paths · decision · Per-feature paths are empty while the feature is not there; the configuration keys stay
 
 t8's item 5. A feature is there when the index holds it with a valid feature.yaml, never because a directory exists. FR_FEATURE, FR_FEATURE_DIR, FR_SPEC_FILE and the plan, run and debug directories are empty until then, and the stderr note names fr run start. Variant: FR_ARTIFACT_ROOT, the epic root and the configuration keys are still named on a fresh host: they are not per-feature, and hooks and validate-plans.sh read them. The four skills' shared paragraph now says what an empty answer means.
+
+<!-- fr:journal kind=decision scope=debug id=d-t8-set-aside created=2026-12-16T16:02:18+00:00 decided_by=agent -->
+### d-t8-set-aside · decision · fr push --set-aside <sha> parks a commit and rebuilds fr without it; it pushes nothing
+
+t8's item 6. Under the fr worktree lock: fetch, park the commit at refs/fr/quarantine/<sha> and the old tip at refs/fr/quarantine-was/<sha> (nothing becomes unreachable), rebuild the commits after it onto its parent, then move fr. Refused with nothing changed when a later commit does not apply without it, or when the worktree has uncommitted changes in a path the rebuild changes. Each refusal of the push names the command with every refused sha.
