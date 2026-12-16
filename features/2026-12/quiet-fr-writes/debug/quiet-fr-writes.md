@@ -20,3 +20,8 @@ paths_answers always computes the space with create=False and never calls layout
 ### repro-2057 · repro · A push of fr publishes every commit above origin/fr in the shared worktree, a hand commit to a merged feature's frozen files included
 
 tests/unit/test_quiet_push_vouches.py: in a quiet repo over a local bare origin, a trailer-less hand commit to a merged feature's spec.md, one spanning two features, one outside every feature and a hand-made merge commit are each pushed by an unrelated fr write's atomic_push (fr.git_policy.push._atomic_push pushes refs/heads/fr whole whenever fr_pending). Live evidence: 6d2fce8a1 (#2045's data fix to features/2026-11/claude-vigilant-hopper-sfd7vk-2/runs/.../run.yaml) reached origin/fr through another session's write.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2057 created=2026-12-16T14:21:20+00:00 -->
+### rc-2057 · root-cause · Every quiet push of fr goes through _atomic_push, which pushes the whole local branch and never looks at what it carries
+
+fr's own committers (fr.artifacts.commit.commit_paths: one feature's path, _refuse_frozen) guard what fr commits, but a hand commit in the shared worktree bypasses them, and the push (the only gate on an unreviewed branch) did not look. It also judged 'pending' against origin/fr as last fetched. Staging is not at fault: commit_paths stages and commits by exact pathspec (add -- <paths>; commit -- <paths>), so other runs' modified, deleted, untracked and staged files are never swept in (pinned by test_a_write_never_stages_another_runs_uncommitted_files); the only add -A/--all sites run in fresh private checkouts (triage gitseam) or are pathspec-scoped (epic root).
