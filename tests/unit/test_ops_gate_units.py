@@ -363,3 +363,14 @@ def test_a_skip_less_pass_file_at_1_is_current_and_a_spliced_one_is_stale(tmp_pa
         "schema_version: 1\nskips:\n  - {gate: ops-post, before: 1, why: w, at: x}\n"
     )
     assert kind.read_stamp(spliced) == 1
+
+
+def test_a_gate_without_an_environment_serves_every_environment_of_it() -> None:
+    """p3-r9: `gates: [ops-post]` serves `ops-post@prod`; `ops-post@prod` serves only prod."""
+    from fr.ops.profile import unserved
+
+    assert unserved({"p": {"gates": ["ops-post"]}}, "p", "ops-post@prod") is None
+    assert unserved({"p": {"gates": ["ops-post"]}}, "p", "ops-post") is None
+    assert unserved({"p": {"gates": ["ops-post@prod"]}}, "p", "ops-post@staging") is not None
+    assert unserved({"p": {"gates": ["ops-post@prod"]}}, "p", "ops-post") is not None
+    assert unserved({"p": {"gates": ["ops-post"]}}, "p", "ops-pre") is not None

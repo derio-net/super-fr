@@ -9,7 +9,7 @@ for tests.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 from fr.artifacts.layout import repo_rel
@@ -55,16 +55,27 @@ def gates_problem(entry: object) -> str | None:
     return None
 
 
+def serves(gates: Iterable[object], gate: str) -> bool:
+    """Whether a profile's *gates* serve *gate* (review p3-r9): a gate named without an
+    environment serves every environment of it (`ops-post` serves `ops-post@prod`); a named
+    instance serves only itself."""
+    from fr.gates import gate_of
+
+    named = {str(g) for g in gates}
+    return gate in named or gate_of(gate) in named
+
+
 def unserved(profiles: Mapping[str, object], name: str, gate: str) -> str | None:
     """Why the ops profile *name* may not run *gate*'s ops (R29f), or None. A profile with no
     `gates:` serves every gate (today's meaning); one with `gates:` serves only those it
-    names; a malformed `gates:` serves none."""
+    names (an unscoped name serving every environment of its gate, `serves`); a malformed
+    `gates:` serves none."""
     entry = profiles.get(name)
     if not isinstance(entry, dict) or "gates" not in entry:
         return None
     if (why := gates_problem(entry)) is not None:
         return f"ops profile {name!r}: {why}"
-    if gate in entry["gates"]:
+    if serves(entry["gates"], gate):
         return None
     return (
         f"ops profile {name!r} serves {', '.join(map(str, entry['gates']))}, not {gate}; "

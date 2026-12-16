@@ -341,8 +341,9 @@ That records the skip in the feature's `after-merge/gate-passes.yaml` and closes
 PR `<n>`. `--before` needs `--why`.
 
 **Profile scoping.** An ops profile may carry `gates: [ops-post@prod]`. A unit refuses to
-run its gate's ops in a profile that names other gates. A profile with no `gates:` serves
-every gate.
+run its gate's ops in a profile that names other gates. A gate named without an
+environment serves every environment of it: `gates: [ops-post]` serves `ops-post@prod`, and
+`gates: [ops-post@prod]` serves only `prod`. A profile with no `gates:` serves every gate.
 
 It runs on the harness host at a terminal. It does not run in a non-interactive context (no
 terminal, or `CI` set). That keeps out the agent that delivered the work. Run it from a
