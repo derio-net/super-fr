@@ -1,0 +1,27 @@
+schema_version: 13
+run: 2026-12-gates-and-queue
+step: implement-phase
+item: phase/2
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T1.S3]
+refactor:
+  P2.T1: "the three rewrites share one match-and-replace helper (_new/_replace) and one heading reader in gate_names.py, written that way in green; the skill and doc passes were the step's own refactor, and no other module grew"
+journal:
+  - kind: discovery
+    phase: 2
+    title: "fr migrate artifacts --yes touched three files of this feature and committed none of them"
+    body: "It migrated features/2026-12/gates-and-queue/spec.md (fr_schema 3 -> 4; gate: queue-continuous-live=devops -> ops-post), spec-journal.md and plans/gates-and-queue/journal.md (journal-schema 5 -> 6, stamp only: neither carries a gate= token or an exit baseline yet). It left them uncommitted in the shared fr worktree, so they were committed by name in f0360b3c29. It also said the epic root was not migrated because the fr branch holds other sessions' unpushed commits; the epic journals carry no gate name, so the hop there is stamp only and the next fr run on a pushed tip does it. Every other feature's stale spec and journal is listed as another feature's and left for its own fr (a merged root stays frozen and is rewritten in memory by migrate_text). The op install-release follows the merge, so a session on the released fr reads these new stamps as current."
+  - kind: decision
+    phase: 2
+    title: "the spec hop's refusal of a long environment also runs in memory, so a merged spec with one would be a per-file read failure"
+    body: "R29a says the migration refuses a live artifact with an environment name over 29 characters. The hop raises in fn, and migrate_text runs the same fn over a merged root, so a merged spec with a 30- or 31-character environment would fail to read across features (a per-file problem the view names, not a crash). No spec on the fr branch has one (the only environments: lines are staging, prod and one inside a fence), so the refusal stays a single code path rather than a flag that skips it in memory."
+  - kind: decision
+    phase: 2
+    title: "a write that raises a journal's stamp rewrites its old gate names in the same write"
+    body: "appended_journal_text raises a lower stamp to the current one when it appends an owed, op, lens or epic entry, without migrating (an archived journal is never migrated). At journal 6 that would certify a body that still says gate=devops, which the validator now refuses, so _at_current_stamp runs fr.artifacts.gate_names.rewrite_journal first. Pinned by tests/unit/test_migration_gate_names.py::test_a_write_that_raises_a_journal_stamp_rewrites_its_old_names."
+  - kind: discovery
+    phase: 2
+    title: "fr-devops-gate's SKILL.md was 121 lines after phase 1, over the 120-line skill limit"
+    body: "tests/unit/test_skill_validation.py::TestSkillValidation::test_under_120_lines[fr-devops-gate] failed on the branch before this phase; the two-gate paragraph was reflowed to three lines (now 120) while it gained the migrate sentence. The agents name no gate, so the agents kind needed no hop."
+resolves: []
+evidence: {}
