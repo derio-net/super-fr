@@ -137,7 +137,12 @@ def read_cursors(
     """Every live and archived run cursor at *ref* (gh#1399: the close-out archives a run
     before its post-merge gate passes, and the rows it gates still owe). A caller reading
     many branches at one ref reads them once (spec 2026-11-28-tester-gate-auto-pass); one
-    reading a single branch names it, and only that feature's cursors are read."""
+    reading a single branch names it, and only that feature's cursors are read.
+
+    A cursor's `run` in the parsed document is its checked id (`fr.run.cursors.checked_run_id`,
+    #2052): its own field where the layout files that id at the cursor's path, else the name the
+    layout serves it by. A cursor that names another run (two features of one branch, #2045) is
+    never read as that run, so no reader dedupes it into one."""
     texts: Cursors = []
     view = view_of(checkout, view)
     commit = commit_for(view, ref)
@@ -145,11 +150,12 @@ def read_cursors(
         for kind in ("run", "run-archived"):
             if branch is None:
                 problems: list[FileProblem] = []
-                found = {
-                    name: text
-                    for files in view.every(kind, commit=commit, problems=problems).values()
-                    for name, text in files.items()
-                }
+                owners: dict[str, str | None] = {}
+                found = {}
+                for fid, files in view.every(kind, commit=commit, problems=problems).items():
+                    for name, text in files.items():
+                        found[name] = text
+                        owners[name] = fid
                 for p in problems:  # R4: a malformed cursor fails every ledger read at its ref
                     if p.key.endswith(".yaml"):
                         raise TriageError(
@@ -157,6 +163,8 @@ def read_cursors(
                         )
             else:
                 found = view.files(kind, branch=branch, commit=commit)
+                holders = [f.id for f in view.features(commit=commit) if f.branch == branch]
+                owners = dict.fromkeys(found, holders[0] if len(holders) == 1 else None)
             for name, text in found.items():
                 if not name.endswith(".yaml"):
                     continue
@@ -170,8 +178,29 @@ def read_cursors(
                         f"run cursor {where} at {ref} cannot be read: "
                         f"not a mapping ({type(doc).__name__})"
                     )
+                _check_run(view, owners.get(name), name, doc, commit)
                 texts.append((text, doc))
     return texts
+
+
+def _check_run(
+    view: ArtifactView, fid: str | None, name: str, doc: dict[str, object], commit: str | None
+) -> None:
+    """Replace *doc*'s `run` with the checked id of the cursor *view* serves as *name* in the
+    feature *fid* (None: not known, so only its served name counts)."""
+    from fr.run.cursors import checked_run_id
+
+    field = doc.get("run")
+    if not isinstance(field, str) or "/" in name:
+        return
+    served = name.removesuffix(".yaml")
+    doc["run"] = checked_run_id(
+        served,
+        field,
+        lambda f: (
+            f == served if fid is None else view.names_run(served, f, feature=fid, commit=commit)
+        ),
+    )
 
 
 def _run_text(

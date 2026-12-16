@@ -163,3 +163,44 @@ def test_find_runs_refusal_names_the_file_as_the_placement_branch_has_it(
     said = str(caught.value)
     assert "(features/" in said, said
     assert "fr-artifacts-" not in said and str(tmp_path) not in said, said
+
+
+def test_the_triage_ledger_reads_a_misnamed_cursor_under_its_own_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2052 (high): the wave driver's ledger reads every cursor at a ref. x's cursor carries
+    y's id; read, it is x's run by the name the layout gives it, so y's id names y's cursor
+    alone."""
+    from fr.triage import ledger
+    from fr.triage.gitseam import Checkout
+
+    repo = _converted_product(tmp_path, monkeypatch, x_run=RUN_Y)
+
+    docs = [doc for _, doc in ledger.read_cursors(Checkout(repo), "origin/main")]
+    runs = [doc["run"] for doc in docs if isinstance(doc, dict)]
+    assert runs.count(RUN_Y) == 1, runs
+    x_doc = next(d for d in docs if isinstance(d, dict) and d["branch"] == "feat/x")
+    assert x_doc["run"] != RUN_Y, x_doc
+    (y_doc,) = [d for d in docs if isinstance(d, dict) and d["branch"] == "feat/y"]
+    assert y_doc["run"] == RUN_Y
+
+
+def test_the_tester_auto_pass_refuses_two_features_one_branch_one_borrowed_run_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2052 (high), the hopper shape: two features' cursors name ONE branch, and one carries
+    the other's run id. The auto-pass read (`_run_text` with *pr*) deduped them by that raw id
+    into one run and read whichever came last; it must see two runs and refuse."""
+    from fr.triage import ledger
+    from fr.triage.errors import TriageError
+    from fr.triage.gitseam import Checkout
+
+    repo = _converted_product(tmp_path, monkeypatch, x_run=RUN_Y)
+    read = ledger.read_cursors(Checkout(repo), "origin/main")
+    one_branch = [  # y's cursor as if its feature named x's branch, as the hopper pair do
+        (text, {**doc, "branch": "feat/x"}) if isinstance(doc, dict) else (text, doc)
+        for text, doc in read
+    ]
+
+    with pytest.raises(TriageError, match="more than one run cursor names branch feat/x"):
+        ledger._run_text(Checkout(repo), "origin/main", "feat/x", pr=7, texts=one_branch)
