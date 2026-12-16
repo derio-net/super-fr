@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:f329135ed61a376346e4aa3dac0a9b3bf4fcc623e885a90b0643a28360ec351a body:fd77b5d8e07cabaebd8ba82fc3ee51eaceb5a4bf6faac90fe1fdd3c571072957
+// fr-omp-extension sha256:a0f1bc37694447eb7838de2ceb2c7be5a24f5546f44c04c4fe1e23e5bdc80c77 body:72fddca99d2d4399dcbf7c3e5489d4649f861c5ac072b2f1a2e3265a66761a6e
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -2165,6 +2165,17 @@ function createExtension(options = {}) {
       }
       writePipelineSentinel(sid, skill, cwd, root);
     };
+    const spawnWorkspace = async (sid) => {
+      const own = boundWorktree(sid);
+      if (own)
+        return own;
+      for (const ancestor of (await ancestry(sid)).ancestors) {
+        const bound = boundWorktree(ancestor);
+        if (bound)
+          return bound;
+      }
+      return;
+    };
     const refreshStatus = (ctx, cwd) => {
       bounded(readStatus(cwd), budgetMs, "").then((text) => setStatus(ctx, text));
     };
@@ -2342,8 +2353,11 @@ function createExtension(options = {}) {
     });
     pi.on("before_subagent_spawn", async (event, ctx) => {
       try {
-        note(ctx);
-        const model = await bounded(spawnModelFor(event?.agent, cwdOr(ctx), askModel), budgetMs, undefined);
+        const sid = note(ctx);
+        const where = sid ? await spawnWorkspace(sid) : undefined;
+        if (!where)
+          return;
+        const model = await bounded(spawnModelFor(event?.agent, where, askModel), budgetMs, undefined);
         return model ? { model } : undefined;
       } catch {
         return;
