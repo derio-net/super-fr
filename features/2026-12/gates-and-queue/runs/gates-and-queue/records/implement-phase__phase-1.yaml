@@ -46,14 +46,5 @@ journal:
     phase: 1
     title: "the held modules stayed within budget: run_cmd.py and batch_drive.py line-neutral, triage_batch_cmd.py untouched"
     body: "awaiting_devops became awaiting_ops_pre in batch_drive.py on the same line, and run_cmd.py's one wording change kept its line count. An environment name is now at most 29 characters (ENV_MAX), so gate:ops-post@<env>-passed fits 50."
-acceptance:
-  - id: devops-gate-split
-    status: unwired
-    notes: "phase 1 of gates-and-queue: the two gates, the one reader of the old name and the 29-character environment are unit-tested; the scenario walk (tests/scenarios/ops-gate-split.sh) and the units come in phase 3, when it moves to ci"
-    levels:
-      unit:
-        - "derio-net/super-fr:tests/unit/test_gate_split.py#test_a_plan_with_only_a_post_merge_op_carries_ops_post_and_no_ops_pre"
-        - "derio-net/super-fr:tests/unit/test_gate_vocabulary.py#test_every_carrier_reads_the_old_name_as_the_new"
-        - "derio-net/super-fr:tests/unit/test_ops_gate_pass.py#test_an_open_post_merge_op_holds_ops_post_under_either_name"
 resolves: []
 evidence: {}
