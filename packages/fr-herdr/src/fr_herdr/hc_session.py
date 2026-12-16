@@ -83,11 +83,12 @@ def launch_argv(
 ) -> list[str]:
     """The argv fr starts a harness with: its own session id, on the batch's model.
 
-    *brief* rides the command line as the harness's first prompt (spec R3): Claude's
+    *brief*, when given, is the harness's first prompt in the argv (spec R3): Claude's
     positional prompt (run as typed, a leading slash command included), OpenCode's
     `--prompt` (fills the input box; fr presses enter once it shows) and omp's positional
     message. An `hc send` into a running harness arrives wrapped in `<hc from=...>`, so it
-    cannot carry a slash command.
+    cannot carry a slash command. A line given to a shell never holds the brief itself:
+    `launch_line` reads it from a private file into that same place.
     """
     if harness == "claude":
         argv = ["claude", "--model", model, "--resume" if resume else "--session-id", session]
