@@ -475,18 +475,31 @@ class HerdrCoreRunner:
             hc_session.submit(address, text, if_status="idle" if status == "idle" else None)
 
     def close(self, item: WorkItem) -> CloseOutcome:
-        """Kill and remove the item's terminal, unless it is working or blocked (R6)."""
+        """Kill and remove the item's terminal, unless it is working or blocked (R6).
+
+        A terminal that finished or was removed between the read and the kill or rm is closed
+        (review t8-r7). One whose own state fr cannot tell (neither live nor finished) raises:
+        it is neither closed nor absent."""
         info = find_terminal(item.id)
         if info is None:
             return "absent"
-        if info.get("state") == "live" and (
+        state = info.get("state")
+        if state not in ("live", "finished"):
+            raise hc_session.SessionError(
+                f"terminal {info.get('address')} of {item.id} reports state {state!r}, neither "
+                "live nor finished: nothing was closed; inspect it with `hc get`"
+            )
+        if state == "live" and (
             status_of(info) in _BUSY or hc_session.status_state(info) == "error"
         ):
             return "busy"
         address = str(info["address"])
-        if info.get("state") == "live":
-            _hc._run_hc(["kill", address])
-        _hc._run_hc(["rm", address])
+        for verb in ("kill", "rm") if state == "live" else ("rm",):
+            try:
+                _hc._run_hc([verb, address])
+            except _hc.HcError as exc:
+                if exc.kind not in ("finished", "not_found"):
+                    raise
         return "closed"
 
     def replacement_session(self, request: ReplacementRequest) -> ReplacementOperation:

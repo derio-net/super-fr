@@ -1079,6 +1079,36 @@ def test_close_contract_and_close_outcomes(hc: FakeHc) -> None:
     assert runner.close(idle) == "absent"
 
 
+@pytest.mark.parametrize(
+    ("verb", "kind"),
+    [("kill", "finished"), ("kill", "not_found"), ("rm", "not_found"), ("rm", "finished")],
+)
+def test_a_terminal_that_ends_or_goes_while_it_is_closed_is_closed(
+    hc: FakeHc, verb: str, kind: str
+) -> None:
+    """Review t8-r7: the terminal finished, or hc removed it, between the read and the kill or
+    rm: it is closed, never an error."""
+    item = _item(run_id="batch-idle")
+    address = _put(hc, item, "claude-ready.json")
+    hc.fail_verbs = {verb: kind}
+    assert HerdrCoreRunner().close(item) == "closed"
+    if verb == "kill" and kind == "finished":
+        assert ["rm", address] in hc.calls  # a finished terminal is still removed
+
+
+def test_close_of_a_terminal_in_a_state_fr_cannot_tell_raises(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review t8-r2, t8-r7: a terminal whose own state is missing is neither closed nor
+    absent: close says so and sends nothing."""
+    item = _item(run_id="batch-odd")
+    address = _put(hc, item, "claude-ready.json")
+    del hc.terminals[address]["state"]
+    with pytest.raises(hc_session.SessionError, match="state"):
+        HerdrCoreRunner().close(item)
+    assert not hc.argvs("kill") and not hc.argvs("rm")
+
+
 def test_adopt_contract_and_adopt_sets_the_item_label(hc: FakeHc) -> None:
     runner = HerdrCoreRunner()
     check_adopt_contract(runner, unknown_tab="t9999")
