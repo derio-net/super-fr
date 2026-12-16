@@ -267,3 +267,8 @@ Pre-existing (t8 F5): with no answer from fr and a configuration branch present,
 ### t8b-F5-resolved · finding [deferred → derio-net/super-fr#2071] · resolves t8b-F5: validate-plans.sh falls back to the product's docs/fr/plans when the placement is unknown
 
 Deferred by t8, the orchestrator, in its hc review message of #2064 (F5: pre-existing, leave it, file it): #2071, Part of #1934.
+
+<!-- fr:journal kind=finding scope=debug id=ci-6 created=2026-12-16T18:38:12+00:00 state=fixed -->
+### ci-6 · finding [fixed] · the head read for made_since shadowed commit_paths' index snapshot, so a failed commit stopped restoring the index
+
+Fixed in 1bc6bd87c1: the variable is fr_tip in all four committers. test_records_commit (21) and test_quiet_push_vouches (37) pass locally.
