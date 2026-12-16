@@ -54,7 +54,7 @@ YAML
 }
 spec_of() {   # <slug> <row status>
   mkdir -p "$ART/specs" "$acc"
-  printf -- '---\nfr_schema: 3\n---\n# %s\n' "$1" > "$ART/specs/$1-design.md"
+  printf -- '---\nfr_schema: 4\n---\n# %s\n' "$1" > "$ART/specs/$1-design.md"
   cat > "$acc/$1.yaml" <<YAML
 schema_version: 2
 feature: $1

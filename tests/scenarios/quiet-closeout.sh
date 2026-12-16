@@ -88,7 +88,7 @@ require_exit 0 "$out"
 run_fr out settings paths --shell
 require_exit 0 "$out"
 eval "$out"
-printf -- '---\nfr_schema: 3\n---\n# A\n' > "$FR_SPEC_FILE" && git -C "$FR_FEATURE_DIR" add -- spec.md \
+printf -- '---\nfr_schema: 4\n---\n# A\n' > "$FR_SPEC_FILE" && git -C "$FR_FEATURE_DIR" add -- spec.md \
   && git -C "$FR_FEATURE_DIR" commit -qm "chore(fr): spec" -- spec.md || fail "spec of q-row"
 run_fr out push
 require_exit 0 "$out"
