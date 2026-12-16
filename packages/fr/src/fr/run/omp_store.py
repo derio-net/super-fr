@@ -655,6 +655,30 @@ class UsageEntry:
     tools: tuple[ToolItem, ...]
 
 
+def ran_model(file: OmpFile) -> str | None:
+    """The model the session's last real assistant message was served by, as omp names a
+    model in `model_change` and `session_init.resolvedModel` (and as a tier binding is
+    written): `<provider>/<model>`, or the bare `model` when the message names no provider.
+    `None` when no message names a real one: a placeholder (`<...>`) served nothing
+    (`fr.run.telemetry._is_real_model`'s rule). The counterpart, for an omp child, of what
+    `fr.run.telemetry.subagent_model` reads from a Claude Code subagent (gh#637,
+    super-fr#2041 walk3)."""
+    found: str | None = None
+    for record in file.records:
+        message = record.get("message")
+        if record.get("type") != "message" or not isinstance(message, Mapping):
+            continue
+        model = message.get("model")
+        if message.get("role") != "assistant" or not isinstance(model, str):
+            continue
+        if not model or model.startswith("<"):
+            continue
+        provider = message.get("provider")
+        named = isinstance(provider, str) and provider and "/" not in model
+        found = f"{provider}/{model}" if named else model
+    return found
+
+
 def usage_entries(file: OmpFile) -> list[UsageEntry]:
     """Every model call of the file that recorded a `usage` block, in order."""
     items = {i.call_id: i for i in file.tool_items()}
