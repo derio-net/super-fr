@@ -1103,3 +1103,9 @@ amendments:
       git.push and git.pr help text names which commands ask and how.
     why: fr triage batch closeout is removed with the collected close-out (gates-and-queue
       review p5-r5)
+  - row: push-gate-terminal-writers
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_batch_closeout_push_gate.py
+    why: the verb it tested is removed (p5-r5)
