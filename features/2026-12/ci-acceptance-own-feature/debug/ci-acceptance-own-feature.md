@@ -20,3 +20,13 @@ On a quiet repo's Actions pull_request checkout (detached, no fr worktree), `fr.
 ### d-r1 · finding [open] (reviewer: in scope) · No test for a PR whose branch has no feature yet, a push event file, or a GITHUB_WORKSPACE mismatch
 
 Reviewer: every PR test uses feat/b, which already has a feature.yaml; the common case (feature_for_branch mints an id absent from the index, then acceptance check/summary run on the snapshot) is untested, as are a push event file on a detached checkout and GITHUB_WORKSPACE naming another checkout.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-16T07:58:04+00:00 -->
+### review-1 · review · One reviewer over 4f4f9cb25: fix correct, one in-scope test gap (d-r1)
+
+An independent reviewer read the fix against push, schedule, merge_group, pull_request_target, local detached checkouts and stealth with a given root; fail-closed paths; fork handling against feature.yaml's `fork` and `_lookup`; `feature_for_branch` minting an id in a snapshot; the `_READ` key. It found the behaviour correct and raised d-r1 (in): no test for a PR whose branch has no feature yet, a push event file, or a GITHUB_WORKSPACE mismatch.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-16T07:58:04+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: No test for a PR whose branch has no feature yet, a push event file, or a GITHUB_WORKSPACE mismatch
+
+Added tests/unit/test_ci_quiet_reads.py::test_a_pr_whose_branch_has_no_feature_yet_reads_the_merged_rows_and_passes (fails without the fix: the snapshot names no feature) and ::test_a_push_event_or_another_checkouts_event_names_no_feature[push-event|another-workspace].
