@@ -50,3 +50,74 @@ the split is a vocabulary change in fr.gates plus one phase test in plan_op_prom
 ### no-refactor-p1-t2 · discovery · no-refactor-because P1.T2 (phase 1)
 
 the one cleanup the task needed was made during it: gate_items' op loop moved into ops/holds.py's _op_items, which the new pre_merge_op_items shares; every reader now calls read_old_gate, so nothing is left to fold
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-16T12:28:37+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · gate-ledger figures, AGENTS.md and the ops/holds.py docstring still wrote gate:devops (phase 1)
+
+The redrawn figure is embedded in fr-exit-gates.md and index.md beside text saying fr no longer writes the old name.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-16T12:28:37+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · the triage exit: remap (ExitBlock) accepted ops-pre (phase 1)
+
+R29b: ops-pre is never written by hand as a gate line; a remap to it held every run of a kind before merge with no pre-merge op.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-16T12:28:37+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · an old gate:devops-passed (any case) also passed ops-pre (phase 1)
+
+R29b maps it to the matching ops-post instance only; R29c makes ops-pre-passed count only with a marker and a write-access actor.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-16T12:28:37+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · no reader told pre_merge_held that an open PR's plan has no pre-merge op (phase 1)
+
+lanes, readiness and the queue barrier held an in-flight gate:devops PR with only post-merge ops before merge, against R29a/R29b.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-16T12:28:37+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · the 29-character environment limit was applied on read (phase 1)
+
+Old gate:devops@<30-31 chars> labels and their -passed became permanent malformed holds that could not be passed again; frozen merged environments: lines stopped reading.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-16T12:28:37+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · the old-name tripwire was case-sensitive, allowed a bare devops in two role modules and scanned only the fr package (phase 1)
+
+A comparison spelled DevOps, or a gate comparison in triage/model.py or waits.py, or one in another package, passed it.
+
+<!-- fr:journal kind=lens scope=plan id=lens-errors-1 created=2026-12-16T12:28:37+00:00 phase=1 lens=errors step=review-phase -->
+### lens-errors-1 · lens · several readers choose between failing open and closed on old data (old_pre, old-length environments, old pass labels) (phase 1)
+
+<!-- fr:journal kind=lens scope=plan id=lens-docs-accuracy-1 created=2026-12-16T12:28:37+00:00 phase=1 lens=docs-accuracy step=review-phase -->
+### lens-docs-accuracy-1 · lens · the gate rename touches ~25 pages and two figures; one figure was missed in phase 1 (phase 1)
+
+<!-- fr:journal kind=review scope=plan id=p1-review-1 created=2026-12-16T12:28:37+00:00 phase=1 -->
+### p1-review-1 · review · phase 1 reviewed: six findings, all in scope, all fixed with tests (phase 1)
+
+Independent reviewer over spec R29a/R29b, plan 01.yaml and 4a2ea23e1e..8762001137: p1-r1..p1-r6 raised, all in scope. Fixed in d54a859865, 21b751126d, b646fe5a52, 306cc921cc, 0a313c5758, 0ac1932f63, f204c652d6 and 8676656fc1. The reviewer confirmed the two earlier security findings (literal devops comparisons failing open; gate:DevOps skipping the pre-merge hold) are fixed with tests. A follow-up security scan of the p1-r4 fix (first emitted plan only, unpinned plan read, unchecked plan folder name) was fixed in 8676656fc1. Dependency noted: phase 1 writes no gate:ops-pre-passed; phase 3 adds that writer and must land in the same PR.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-16T12:28:37+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: gate-ledger figures, AGENTS.md and the ops/holds.py docstring still wrote gate:devops (phase 1)
+
+b646fe5a52 redraws both figures and fixes AGENTS.md and holds.py; tests/unit/test_gate_vocabulary.py::test_no_site_figure_draws_the_old_gate.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-16T12:28:37+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: the triage exit: remap (ExitBlock) accepted ops-pre (phase 1)
+
+21b751126d refuses ops-pre in ExitBlock with spec_section's message (fr.gates.PRE_MERGE_NOT_WRITTEN); test_gate_vocabulary.py::test_ops_pre_in_a_triage_exit_remap_is_refused_naming_the_op_phase.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-16T12:28:37+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: an old gate:devops-passed (any case) also passed ops-pre (phase 1)
+
+d54a859865: an old -passed label passes the matching ops-post alone; test_gate_vocabulary.py::TestOldLabels::test_an_old_passed_label_never_passes_ops_pre and ::test_old_passed_labels_pass_the_matching_ops_post_instance.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-16T12:28:37+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: no reader told pre_merge_held that an open PR's plan has no pre-merge op (phase 1)
+
+0ac1932f63 carries the plan's verdict as CursorPosition.pre_ops (default True, facts schema 24) to lanes, readiness and the queue barrier; 8676656fc1 reads every emitted plan the run owns at one pinned commit and holds on any error or odd name. tests/unit/test_gate_split.py (board, readiness/barrier, every-plan, not-own-plan, hostile names, error holds, pinned commit) and test_triage_ledger_quiet.py.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-16T12:28:37+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: the 29-character environment limit was applied on read (phase 1)
+
+0a313c5758 reads up to 31 characters and writes at most 29; f204c652d6 docs. test_gate_split.py::test_a_31_character_environment_still_reads_on_a_spec_line_and_an_op, ::test_a_30_character_environment_is_refused_where_it_is_written, ::test_an_old_long_environment_label_reads_and_passes_in_its_own_spelling, ::test_a_new_label_of_a_30_character_environment_is_never_written.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-16T12:28:37+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: the old-name tripwire was case-sensitive, allowed a bare devops in two role modules and scanned only the fr package (phase 1)
+
+306cc921cc: case-insensitive, every packages/*/src, the role only as the Role literal or a lanes tuple; planted-literal tests in test_gate_vocabulary.py for each gap; two real literals now derive from Role.
