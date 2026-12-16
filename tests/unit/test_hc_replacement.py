@@ -863,3 +863,38 @@ def test_a_recovery_that_shows_another_session_is_no_target(
     target, _ = _launched(rworld)
     d = managed.load(target.address, "hc")
     assert d is not None and d.checkpoint == "submission-uncertain"
+
+
+# --- a classic descriptor fr cannot read is no absent one (review l-errors-r7) ----------------
+
+
+def test_an_unreadable_classic_descriptor_refuses_instead_of_offering_source_gone(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch, no_classic_reads: None
+) -> None:
+    _stub_herdr(rworld.tmp, monkeypatch, running=False)
+    d = _classic(rworld, monkeypatch, socket=rworld.tmp / "gone.sock", session=SESSION)
+    broken = managed.cache_dir() / ("a" * 64 + ".json")
+    broken.write_text("{not json")
+    (managed.cache_dir() / "notes.json").write_text("{not json")  # no descriptor name: ignored
+    for request in (_cross(d), _cross(d, pane="p7", source_gone=True)):
+        op = hc_replacement.operation(request)
+        with op.ownership(), pytest.raises(managed.ManagedError) as caught:
+            op.inspect()
+        assert str(broken) in str(caught.value) and "--source-gone" not in str(caught.value)
+        assert "notes.json" not in str(caught.value)
+    assert not [c for c in rworld.calls if c[0] == "run"]
+    broken.unlink()
+    assert hc_replacement.classic_source(d.item, d.pane, _cross(d)) == d
+
+
+def test_a_classic_descriptor_whose_tie_cannot_be_told_refuses(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch, no_classic_reads: None
+) -> None:
+    _stub_herdr(rworld.tmp, monkeypatch, running=False)
+    d = _classic(rworld, monkeypatch, socket=rworld.tmp / "gone.sock", session="ses_x")
+    d = d.model_copy(update={"harness": "opencode"})
+    _classic_path(d).write_text(d.model_dump_json())
+    with pytest.raises(managed.ManagedError, match="dispatch time 'yesterday' is unreadable"):
+        hc_replacement.classic_source(d.item, d.pane, _cross(d, dispatched_at="yesterday"))
+    with pytest.raises(managed.ManagedError, match="dispatch time None is unreadable"):
+        hc_replacement.classic_source(d.item, d.pane, _cross(d, dispatched_at=None))
