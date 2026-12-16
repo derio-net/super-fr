@@ -750,3 +750,69 @@ amendments:
     ref: super-fr:tests/unit/test_wave_queue_planner.py#test_an_operator_entry_is_built_at_once_whatever_waves_are_unfinished
     why: 'gates-and-queue R29: the operator''s PR, the one other entry, is built at
       once'
+  - row: queue-continuous
+    op: set-status
+    base: 9
+    status: ci
+    notes: 'gates-and-queue phases 4-5: one continuous queue per repo with no open,
+      drain or hold (R28), the operator''s PR the one entry beside a batch''s under
+      one admission rule (R29), a repo-placement repo refused (R30); unit-tested and
+      walked on the installed fr by the queue-trains scenario in CI'
+    why: 'gates-and-queue phases 4-5: one continuous queue per repo with no open, drain
+      or hold (R28), the operator''s PR the one entry beside a batch''s under one admission
+      rule (R29), a repo-placement repo refused (R30); unit-tested and walked on the
+      installed fr by the queue-trains scenario in CI'
+  - row: queue-continuous
+    op: add-level
+    base: 10
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_the_other_entry_is_the_operators_pr_alone
+    why: 'gates-and-queue phases 4-5: one continuous queue per repo with no open, drain
+      or hold (R28), the operator''s PR the one entry beside a batch''s under one admission
+      rule (R29), a repo-placement repo refused (R30); unit-tested and walked on the
+      installed fr by the queue-trains scenario in CI'
+  - row: queue-continuous
+    op: add-level
+    base: 11
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_an_operator_entry_needs_an_open_green_unconflicted_pr
+    why: 'gates-and-queue phases 4-5: one continuous queue per repo with no open, drain
+      or hold (R28), the operator''s PR the one entry beside a batch''s under one admission
+      rule (R29), a repo-placement repo refused (R30); unit-tested and walked on the
+      installed fr by the queue-trains scenario in CI'
+  - row: queue-continuous
+    op: add-level
+    base: 12
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_a_legacy_entry_standing_in_a_slot_is_never_planned_or_landed
+    why: 'gates-and-queue phases 4-5: one continuous queue per repo with no open, drain
+      or hold (R28), the operator''s PR the one entry beside a batch''s under one admission
+      rule (R29), a repo-placement repo refused (R30); unit-tested and walked on the
+      installed fr by the queue-trains scenario in CI'
+  - row: queue-continuous
+    op: add-level
+    base: 13
+    level: unit
+    ref: super-fr:tests/unit/test_triage_readiness_queue.py#test_an_operator_entry_is_admitted_by_the_one_rule
+    why: 'gates-and-queue phases 4-5: one continuous queue per repo with no open, drain
+      or hold (R28), the operator''s PR the one entry beside a batch''s under one admission
+      rule (R29), a repo-placement repo refused (R30); unit-tested and walked on the
+      installed fr by the queue-trains scenario in CI'
+  - row: queue-continuous
+    op: add-level
+    base: 14
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_schema17.py#test_a_schema_16_file_with_a_removed_kind_loads_as_legacy
+    why: 'gates-and-queue phases 4-5: one continuous queue per repo with no open, drain
+      or hold (R28), the operator''s PR the one entry beside a batch''s under one admission
+      rule (R29), a repo-placement repo refused (R30); unit-tested and walked on the
+      installed fr by the queue-trains scenario in CI'
+  - row: queue-continuous
+    op: add-level
+    base: 15
+    level: int
+    ref: super-fr:tests/integration/test_scenarios.py#test_queue_trains
+    why: 'gates-and-queue phases 4-5: one continuous queue per repo with no open, drain
+      or hold (R28), the operator''s PR the one entry beside a batch''s under one admission
+      rule (R29), a repo-placement repo refused (R30); unit-tested and walked on the
+      installed fr by the queue-trains scenario in CI'
