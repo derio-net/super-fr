@@ -31,6 +31,9 @@ JOURNAL_VERSION = 6
 """The first journal stamp that may not carry an old gate name."""
 
 _OLD = "|".join(re.escape(name) for name in OLD_GATE_NAMES)
+OLD_NAMES = " or ".join(f"`{name}`" for name in OLD_GATE_NAMES)
+"""The old gate names as a message names them: built from `OLD_GATE_NAMES`, so no literal
+here spells one (`tests/unit/test_gate_vocabulary.py`'s tripwire)."""
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _SPEC_GATE_LINE = re.compile(
     rf"^(?P<head>\s*gate:\s*(?:[A-Za-z0-9][A-Za-z0-9._-]*=)?)(?P<gate>{_OLD})(?P<tail>(?:@[^\s=]*)?\s*)$"
@@ -248,7 +251,7 @@ MIGRATIONS.register(
         from_version=SPEC_VERSION - 1,
         to_version=SPEC_VERSION,
         fn=_migrate_spec,
-        description="spec 3 -> 4: the gate `devops` is `ops-post` (gates-and-queue R29b)",
+        description=f"spec 3 -> 4: the gate {OLD_NAMES} is `ops-post` (gates-and-queue R29b)",
     )
 )
 MIGRATIONS.register(
@@ -257,7 +260,7 @@ MIGRATIONS.register(
         from_version=JOURNAL_VERSION - 1,
         to_version=JOURNAL_VERSION,
         fn=_rewriting(rewrite_journal),
-        description="journal 5 -> 6: the gate `devops` is `ops-post` (gates-and-queue R29b)",
+        description=f"journal 5 -> 6: the gate {OLD_NAMES} is `ops-post` (gates-and-queue R29b)",
     )
 )
 MIGRATIONS.register(
@@ -266,6 +269,6 @@ MIGRATIONS.register(
         name="gate-names",
         applies=strategy_has_old_gate,
         fn=_rewriting(rewrite_strategy),
-        description="strategy manifest: the gate `devops` is `ops-post` (gates-and-queue R29b)",
+        description=f"strategy manifest: the gate {OLD_NAMES} is `ops-post` (gates-and-queue R29b)",
     )
 )

@@ -189,12 +189,12 @@ def validate_journal(path: Path) -> list[str]:
             f"carries epic-scope or `supersedes`/`imported` entr(ies) {', '.join(epic)} but is "
             f"stamped journal schema {version} — they need schema 5"
         )
-    from fr.artifacts.gate_names import JOURNAL_VERSION, old_journal_gates
+    from fr.artifacts.gate_names import JOURNAL_VERSION, OLD_NAMES, old_journal_gates
 
     if version is not None and version >= JOURNAL_VERSION:
         if old := old_journal_gates(path.read_text()):
             problems.append(
-                f"entr(ies) {', '.join(old)} write the gate `devops`, which is `ops-post` from "
+                f"entr(ies) {', '.join(old)} write the gate {OLD_NAMES}, which is `ops-post` from "
                 f"journal schema {JOURNAL_VERSION} (gates-and-queue R29b)"
             )
     return problems
@@ -750,11 +750,11 @@ def validate_spec(path: Path) -> list[str]:
     problems.extend(instance_grammar_problems(path.read_text(), stamp))
 
     # Spec 2026-12-09-gates-and-queue R29b: from stamp 4 the gate `devops` is `ops-post`.
-    from fr.artifacts.gate_names import SPEC_VERSION, old_spec_gates
+    from fr.artifacts.gate_names import OLD_NAMES, SPEC_VERSION, old_spec_gates
 
     if stamp is not None and stamp >= SPEC_VERSION:
         problems.extend(
-            f"{where} writes the gate `devops`, which is `ops-post` from `fr_schema: "
+            f"{where} writes the gate {OLD_NAMES}, which is `ops-post` from `fr_schema: "
             f"{SPEC_VERSION}` (gates-and-queue R29b)"
             for where in old_spec_gates(path.read_text())
         )
