@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 import uuid
 from typing import TYPE_CHECKING, Any
 
@@ -69,7 +70,14 @@ def where_for(item_id: str, group: str | None) -> str | None:
         if own:
             try:
                 mine = str(_labels(hc_session.get(own)).get("where") or "")
-            except _hc.HcError:
+            except _hc.HcError as exc:
+                if exc.kind != "not_found":
+                    raise
+                print(
+                    f"warning: hc has no terminal {own} (HC_TERMINAL_ID), so {item_id}'s "
+                    "terminal gets no `where` label",
+                    file=sys.stderr,
+                )
                 mine = ""
             space = mine.split(" / ", 1)[0] or None
     if space is None:
@@ -133,13 +141,61 @@ _APPS = hc_session.APPS
 _working_records = hc_session.working_records
 
 
-def _remove(address: str) -> None:
-    """Best-effort kill and remove of a terminal this dispatch opened; never masks the error."""
+def _remove(address: str, item_id: str, exc: BaseException) -> None:
+    """Kill and remove a terminal this dispatch opened; never masks *exc*. A cleanup step hc
+    refuses is attached to *exc* as a note naming the terminal, its label and the command that
+    removes it, since a labelled terminal left behind reads as a live dispatch."""
     for verb in ("kill", "rm"):
         try:
             _hc._run_hc([verb, address])
-        except _hc.HcError:
-            pass
+        except _hc.HcError as err:
+            if err.kind == "not_found" or (verb == "kill" and err.kind == "finished"):
+                continue
+            exc.add_note(
+                f"cleanup: `hc {verb} {address}` failed ({err}); terminal {address} "
+                f"(label fr_item={item_id}) may still be there: run `hc kill {address}` and "
+                f"`hc rm {address}` before dispatching {item_id} again"
+            )
+
+
+def _open(item_id: str, name: str, checkout: str, where: str | None) -> str:
+    """`hc run` the item's terminal and return its address.
+
+    A call that fails (a timeout included) or answers no address may still have opened the
+    terminal: one this dispatch opened (live, labelled `fr_item=<item id>`, named *name*) is
+    found by its label and removed, and the SessionError names hc's answer and the label."""
+    label = f"fr_item={item_id}"
+    cause: BaseException | None = None
+    try:
+        reply = _hc._run_hc(run_args(name, checkout, item_id, where))
+    except _hc.HcError as exc:
+        reply, cause = {}, exc
+    address = reply.get("address")
+    if cause is None and isinstance(address, str) and address:
+        return address
+    what = f"hc run failed ({cause})" if cause else f"hc run answered no address ({reply!r})"
+    error = hc_session.SessionError(f"{what}; the terminal it may have opened is labelled {label}")
+    try:
+        found = [
+            str(e["address"])
+            for e in _hc._run_hc(["ls", "--label", label]).get("terminals", [])
+            if isinstance(e, dict)
+            and e.get("state") == "live"
+            and e.get("address")
+            and e.get("name") == name
+        ]
+    except _hc.HcError as exc:
+        error.add_note(f"`hc ls --label {label}` failed ({exc}): look for that terminal by hand")
+        found = []
+    else:
+        if not found:
+            error.add_note(f"no live terminal is labelled {label}: nothing was left behind")
+    for opened in found:
+        error.add_note(f"removed terminal {opened}, which this dispatch opened")
+        _remove(opened, item_id, error)
+    if cause is not None:
+        raise error from cause
+    raise error
 
 
 class HerdrCoreRunner:
@@ -182,8 +238,10 @@ class HerdrCoreRunner:
         return found
 
     def dispatch(self, item: WorkItem) -> str:
-        """Open the terminal, start the harness on a session fr chose with the brief on its
-        launch command (R3).
+        """Open the terminal, start the harness on a session fr chose with the brief as its
+        first prompt (R3). The brief is read by the shell from a private file (0600) that is
+        removed once the harness took it; the line sent holds only the file's path, so the
+        brief never reaches the shell's history.
 
         Returns the terminal's address once hc reports the turn started. A failure after
         the terminal exists kills and removes it before the error is raised: a labelled
@@ -200,7 +258,7 @@ class HerdrCoreRunner:
         checkout = stable_checkout(str(payload.get("checkout") or os.getcwd()))
         name = agent_name(item.id)
         server = managed.server_identity("hc")
-        address = str(_hc._run_hc(run_args(name, checkout, item.id, where_label(item)))["address"])
+        address = _open(item.id, name, checkout, where_label(item))
         try:
             session = (
                 opencode.create_session(model, checkout)
@@ -231,24 +289,22 @@ class HerdrCoreRunner:
                 # The launch send carries the brief, so the intent is saved before it.
                 d = d.model_copy(update={"checkpoint": "submission-started"})
                 managed.save(d)
-                _hc._run_hc(
-                    [
-                        "send",
-                        address,
-                        hc_session.quote(
-                            hc_session.launch_argv(harness, session, model, brief=brief)
-                        ),
-                    ]
-                )
+                # The brief is read from a private file, never sent on the line (history).
+                line = hc_session.launch_line(address, harness, session, model, brief)
+                _hc._run_hc(["send", address, line])
                 if harness == "opencode":
                     # --prompt fills the box; enter runs it once OpenCode reads ready.
                     hc_session.wait_ready(address, harness, session, prefilled=True)
+                    hc_session.drop_brief(address)
                     hc_session.press_enter(address)
                 hc_session.wait_turn_started(address, harness, session)
+                hc_session.drop_brief(address)
                 managed.save(d.model_copy(update={"checkpoint": "active"}))
-        except BaseException:
-            _remove(address)
+        except BaseException as exc:
+            _remove(address, item.id, exc)
             raise
+        finally:
+            hc_session.drop_brief(address)
         return address
 
     def restart_idle(self, *, exclude: Sequence[str] = ()) -> RestartSummary:

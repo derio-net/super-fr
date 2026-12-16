@@ -133,7 +133,9 @@ def _before_brief(argv: list[Any]) -> list[Any]:
     return argv[: argv.index("--")] if "--" in argv else argv
 
 
-def _session_file(d: managed.Descriptor, cwd: str) -> bool:
+def has_session_file(d: managed.Descriptor, cwd: str) -> bool:
+    """The harness's own file for *d*'s recorded session exists (R4): Claude's transcript, omp's
+    session file. OpenCode keeps its sessions on its server, so there is none to check."""
     if d.harness == "claude":
         return transcript_path(cwd, str(d.session)).is_file()
     if d.harness == "omp":
@@ -149,7 +151,7 @@ def _inputs(info: dict[str, Any], d: managed.Descriptor | None, grace: float) ->
     return {
         "age": age,
         "grace": grace,
-        "session_file": bool(d and d.session and _session_file(d, cwd)),
+        "session_file": bool(d and d.session and has_session_file(d, cwd)),
     }
 
 
@@ -209,18 +211,9 @@ def exit_to_shell(address: str, d: managed.Descriptor) -> dict[str, Any]:
     return shell
 
 
-def brief_file(address: str) -> Path:
-    return managed.path_for(address, "hc").with_suffix(".brief")
-
-
-def _write_brief(address: str, text: str) -> Path:
-    path = brief_file(address)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.unlink(missing_ok=True)  # an old file would keep its old mode
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w") as handle:
-        handle.write(text)
-    return path
+brief_file = hc_session.brief_file
+_write_brief = hc_session.write_brief
+brief_line = hc_session.brief_line
 
 
 def opencode_line(d: managed.Descriptor, session: str, brief: Path, cd: bool) -> str:
@@ -229,17 +222,6 @@ def opencode_line(d: managed.Descriptor, session: str, brief: Path, cd: bool) ->
     failed cd or brief read launches nothing."""
     return brief_line(
         d.checkout, ["opencode", *opencode.launch_args(session)], "--prompt", brief, cd
-    )
-
-
-def brief_line(checkout: str, argv: list[str], flag: str, brief: Path, cd: bool) -> str:
-    """`[cd <checkout> &&] p=$(<brief) && <argv> <flag> "$p"`: the brief reaches the harness as
-    one word read by the shell (OpenCode's `--prompt`, the positional prompt after `--` for
-    Claude and omp); none of it is typed."""
-    head = f"cd {hc_session.shell_word(checkout)} && " if cd else ""
-    return (
-        f"{head}p=$(<{hc_session.shell_word(str(brief))}) && "
-        f'{hc_session.shell_line(argv)} {flag} "$p"'
     )
 
 

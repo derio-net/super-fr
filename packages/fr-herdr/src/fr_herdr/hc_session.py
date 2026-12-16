@@ -13,17 +13,20 @@ Measured on hc 0.1.23 (tests/fixtures/hc/README.md):
   (`started: null`); after one has reported, a send to the shell is wrapped in an
   `<hc from=...>` note. So fr types a launch command with `hc send` only into a terminal
   it has just opened (dispatch, recovery) and never into a shell that ran a harness.
+- The brief never rides a line the shell is given (it would land in the shell's history):
+  it is written to a private file in fr's cache, and the line reads it (`p=$(<file)`).
 """
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from fr_herdr import _hc, omp, opencode
+from fr_herdr import _hc, managed, omp, opencode
 from fr_herdr._herdr import poll
 
 if TYPE_CHECKING:
@@ -58,12 +61,13 @@ def _control(text: str) -> str | None:
 
 
 def check_launch_text(harness: str, model: str, brief: str) -> None:
-    """Refuse, before any terminal opens, text that must not be pasted into a shell line.
+    """Refuse, before any terminal opens, text a harness must not be started with.
 
-    The launch line is typed into an interactive shell, so a C0/C1 control character other
-    than newline and tab (ESC, hence a bracketed-paste end `ESC[201~`; `^C`; ...) could end
-    the paste or act as a key. A brief that starts with `-` would be read as an option, and
-    omp reads a leading `@` as a file to attach."""
+    The model is part of the line the shell is given, so a C0/C1 control character other than
+    newline and tab (ESC, hence a bracketed-paste end `ESC[201~`; `^C`; ...) could end the
+    paste or act as a key; the brief reaches the harness from a file, and is held to the same
+    rule because a harness's input box may read one as a key. A brief that starts with `-`
+    would be read as an option, and omp reads a leading `@` as a file to attach."""
     for what, text in (("model", model), ("brief", brief)):
         bad = _control(text)
         if bad:
@@ -93,6 +97,49 @@ def launch_argv(
         return ["omp", *args, *(["--", brief] if brief else [])]
     argv = ["opencode", *opencode.launch_args(session)]
     return [*argv, "--prompt", brief] if brief else argv
+
+
+def brief_file(address: str) -> Path:
+    """The private file a launch line reads the brief from, beside the terminal's descriptor."""
+    return managed.path_for(address, "hc").with_suffix(".brief")
+
+
+def write_brief(address: str, text: str) -> Path:
+    """Write *text* to the terminal's brief file, readable by the user alone (0600)."""
+    path = brief_file(address)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)  # an old file would keep its old mode
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write(text)
+    return path
+
+
+def drop_brief(address: str) -> None:
+    """Remove the terminal's brief file: once the harness took the brief, or on a failure."""
+    brief_file(address).unlink(missing_ok=True)
+
+
+def brief_line(checkout: str, argv: list[str], flag: str, brief: Path, cd: bool) -> str:
+    """`[cd <checkout> &&] p=$(<brief) && <argv> <flag> "$p"`: the brief reaches the harness as
+    one word read by the shell (OpenCode's `--prompt`, the positional prompt after `--` for
+    Claude and omp); none of it is on the line, so none of it reaches the shell's history.
+    Every step is chained with `&&`, so a failed cd or brief read launches nothing. The shell
+    drops the brief's trailing newlines, as every command substitution does."""
+    head = f"cd {shell_word(checkout)} && " if cd else ""
+    return f'{head}p=$(<{shell_word(str(brief))}) && {shell_line(argv)} {flag} "$p"'
+
+
+def launch_line(
+    address: str, harness: str, session: str, model: str, brief: str, *, resume: bool = False
+) -> str:
+    """The line a fresh terminal's shell is sent to start the harness (dispatch, recovery):
+    with a brief, the brief is written to the terminal's brief file and the line reads it."""
+    argv = launch_argv(harness, session, model, resume=resume)
+    if not brief:
+        return shell_line(argv)
+    flag = "--prompt" if harness == "opencode" else "--"
+    return brief_line("", argv, flag, write_brief(address, brief), cd=False)
 
 
 def get(address: str) -> dict[str, Any]:

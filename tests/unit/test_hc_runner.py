@@ -2,13 +2,18 @@
 2026-12-herdr-core-runner R1-R6, R12).
 
 hc is faked at `fr_herdr._hc._run_hc`, the one subprocess seam; its answers are the
-live captures under `tests/fixtures/hc/` (see the README there). No hc is driven.
+live captures under `tests/fixtures/hc/` (see the README there). No hc is driven. A line
+sent to a fresh terminal's shell runs through a REAL zsh or bash, with stub `claude`,
+`opencode` and `omp` programs that record their argv, so the launch line is tested as a shell
+reads it.
 """
 
 from __future__ import annotations
 
 import json
-import shlex
+import os
+import stat
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -38,11 +43,30 @@ def _fixture(name: str) -> Any:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
+STUB = """#!/bin/sh
+printf '%s\\0' "$(basename "$0")" "$@" > "$STUB_OUT"
+"""
+
+
 class FakeHc:
     """Answers `_run_hc` from the captures: a terminal starts as the captured shell and
-    becomes the captured ready harness once the launch command is sent."""
+    becomes the captured ready harness once a line sent to that shell, run through a real
+    *shell*, started a stub harness (whose argv is recorded in `launches`)."""
 
-    def __init__(self) -> None:
+    def __init__(self, tmp: Path, shell: str = "zsh") -> None:
+        self.tmp = tmp
+        self.shell = shell
+        self.stubs = tmp / "hc-stubs"
+        self.stubs.mkdir(exist_ok=True)
+        for program in ("claude", "omp", "opencode"):
+            path = self.stubs / program
+            path.write_text(STUB)
+            path.chmod(path.stat().st_mode | stat.S_IEXEC)
+        self.launches: list[list[str]] = []
+        self.run_error: _hc.HcError | None = None  # `hc run` opens the terminal, then fails
+        self.run_reply: dict[str, Any] | None = None  # `hc run` opens it, answers this
+        self.fail_verbs: dict[str, str] = {}  # verb -> hc error kind (cleanup failures)
+        self.foreign_session: str | None = None  # the harness in front runs another session
         self.calls: list[list[str]] = []
         self.terminals: dict[str, dict[str, Any]] = {}
         self.sent: list[str] = []
@@ -75,12 +99,16 @@ class FakeHc:
         else:
             kind = "working"
         fixture = _fixture(f"{harness}-{kind}.json")
+        argv = state["argv"]
+        if self.foreign_session:
+            # the same harness, the same flags, another session id than the one fr chose
+            argv = [self.foreign_session if a == _session_of(argv) else a for a in argv]
         return {
             **fixture,
             "address": address,
             "name": base["name"],
             "labels": base["labels"],
-            "foreground": {**fixture["foreground"], "argv": state["argv"]},
+            "foreground": {**fixture["foreground"], "argv": argv},
         }
 
     def __call__(self, args: list[str], *, timeout: float = 60) -> dict[str, Any]:
@@ -88,6 +116,8 @@ class FakeHc:
         verb = args[0]
         if self.fail_on == verb:
             raise _hc.HcError(f"hc {verb} failed", "boom")
+        if verb in self.fail_verbs:
+            raise _hc.HcError(f"hc {verb} refused", self.fail_verbs[verb])
         if verb == "server":
             return {"core": {"id": CORE, "name": "machine"}}
         if verb == "run":
@@ -107,6 +137,10 @@ class FakeHc:
             }
             self.terminals[address] = info
             self.created.append(address)
+            if self.run_error is not None:
+                raise self.run_error
+            if self.run_reply is not None:
+                return self.run_reply
             return {"address": address, "name": name, "state": "live"}
         if verb == "get":
             ref = args[1]
@@ -145,15 +179,18 @@ class FakeHc:
             address, text = args[1], args[2]
             self.sent.append(text)
             self.send_args.append(list(args))
-            if text.startswith(("claude ", "opencode ", "omp ")):
-                argv = shlex.split(text)
-                self.launched[address] = {
-                    "harness": argv[0],
-                    "argv": argv,
-                    "wait": self.warmup,
-                    "entered": False,
-                    "ready_seen": False,
-                }
+            term = self.terminals.get(address)
+            if term is not None and address not in self.launched and not term.get("status"):
+                argv = self._run_in_shell(text)
+                if argv is not None:
+                    self.launches.append(argv)
+                    self.launched[address] = {
+                        "harness": argv[0],
+                        "argv": argv,
+                        "wait": self.warmup,
+                        "entered": False,
+                        "ready_seen": False,
+                    }
                 return {"started": None, "status": None, "turn": 0}
             return self.reply
         if verb == "keys":
@@ -187,13 +224,38 @@ class FakeHc:
             return {}
         raise AssertionError(f"unexpected hc call {args}")
 
+    def _run_in_shell(self, line: str) -> list[str] | None:
+        """Run *line* as the terminal's fresh login shell would: through a real zsh or bash,
+        with the stub harnesses first on PATH (in the test's own directory: the checkouts the
+        items name do not exist). The argv the stub was started with, else None."""
+        out = self.tmp / f"launch-{len(self.launches)}"
+        env = {**os.environ, "PATH": f"{self.stubs}:{os.environ['PATH']}", "STUB_OUT": str(out)}
+        flags = ["-f"] if self.shell == "zsh" else []
+        subprocess.run(
+            [self.shell, *flags, "-c", line],
+            cwd=self.tmp,
+            env=env,
+            capture_output=True,
+            check=False,
+        )
+        if not out.exists():
+            return None
+        return out.read_bytes().decode().split("\0")[:-1]
+
     def argvs(self, verb: str) -> list[list[str]]:
         return [c for c in self.calls if c[0] == verb]
 
 
+def _session_of(argv: list[str]) -> str:
+    """The session id in a launch argv: after `--session-id`, `--resume`, `--restore` or
+    `--session`."""
+    flags = ("--session-id", "--resume", "--restore", "--session")
+    return next(argv[i + 1] for i, a in enumerate(argv) if a in flags)
+
+
 @pytest.fixture
-def hc(monkeypatch: pytest.MonkeyPatch, native_herdr_cache: Path) -> FakeHc:
-    fake = FakeHc()
+def hc(monkeypatch: pytest.MonkeyPatch, native_herdr_cache: Path, tmp_path: Path) -> FakeHc:
+    fake = FakeHc(tmp_path)
     monkeypatch.setattr(_hc, "_run_hc", fake)
     monkeypatch.setattr(hcr, "stable_checkout", lambda path: path)
     monkeypatch.setattr(hcr.opencode, "create_session", lambda model, checkout: "ses_test")
@@ -211,7 +273,9 @@ def _item(**kw: Any) -> Any:
 
 def test_the_contract_passes_and_brief_and_model_reach_hc(hc: FakeHc) -> None:
     item = _item(checkout="/work/alpha")
-    check_run_unit_contract(HerdrCoreRunner(), item, sent=lambda: " ".join(hc.sent))
+    check_run_unit_contract(
+        HerdrCoreRunner(), item, sent=lambda: " ".join(" ".join(a) for a in hc.launches)
+    )
 
 
 def test_hc_run_argv_carries_flags_labels_and_the_callers_space(hc: FakeHc) -> None:
@@ -250,7 +314,7 @@ def test_the_launch_command_per_harness_carries_fr_session_id(
 ) -> None:
     item = _item(checkout="/work/alpha", harness=harness, model=model)
     HerdrCoreRunner().dispatch(item)
-    argv = shlex.split(hc.sent[0])
+    (argv,) = hc.launches
     assert argv[0] == harness
     for token in needle:
         assert token in argv
@@ -265,14 +329,14 @@ def test_the_launch_command_per_harness_carries_fr_session_id(
 def test_a_model_with_spaces_and_quotes_stays_one_argument(hc: FakeHc) -> None:
     item = _item(checkout="/work/alpha", model='odd model\'s "name" $HOME')
     HerdrCoreRunner().dispatch(item)
-    argv = shlex.split(hc.sent[0])
+    (argv,) = hc.launches
     assert argv[argv.index("--model") + 1] == 'odd model\'s "name" $HOME'
 
 
 def test_the_brief_rides_the_launch_command_and_no_separate_send_follows(hc: FakeHc) -> None:
     HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
     assert len(hc.sent) == 1
-    argv = shlex.split(hc.sent[0])
+    (argv,) = hc.launches
     assert argv[-1] == "/fr-goal contract brief"
     assert argv[:2] == ["claude", "--model"]
 
@@ -291,7 +355,7 @@ def test_the_brief_is_one_quoted_argument_in_each_harness_form(
     brief = '/fr-goal x\nit\'s a "test" with $HOME and `ticks`'
     item = _item(checkout="/work/alpha", harness=harness, model=model, brief=brief)
     HerdrCoreRunner().dispatch(item)
-    argv = shlex.split(hc.sent[0])
+    (argv,) = hc.launches
     assert argv[-1] == brief
     for token in tail:
         assert token in argv
@@ -302,7 +366,7 @@ def test_the_brief_is_one_quoted_argument_in_each_harness_form(
 @pytest.mark.parametrize("harness", ["claude", "omp"])
 def test_a_double_dash_keeps_the_brief_a_positional_argument(hc: FakeHc, harness: str) -> None:
     HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness=harness, model="p/m"))
-    argv = shlex.split(hc.sent[0])
+    (argv,) = hc.launches
     assert argv[-2:] == ["--", "/fr-goal contract brief"]
 
 
@@ -331,7 +395,7 @@ def test_an_option_looking_brief_is_refused(hc: FakeHc, harness: str, brief: str
 
 def test_newline_and_tab_are_allowed_in_a_brief(hc: FakeHc) -> None:
     HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", brief="/fr-goal a\n\tb"))
-    assert shlex.split(hc.sent[0])[-1] == "/fr-goal a\n\tb"
+    assert hc.launches[0][-1] == "/fr-goal a\n\tb"
 
 
 @pytest.mark.parametrize("harness", ["claude", "omp"])
@@ -404,8 +468,8 @@ def test_the_checkpoints_are_saved_in_order_around_the_launch_send(
 @pytest.mark.parametrize("verb", ["send", "get"])
 def test_each_failure_after_the_terminal_exists_kills_and_removes_it(hc: FakeHc, verb: str) -> None:
     hc.fail_on = verb
-    with pytest.raises(_hc.HcError):
-        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    with pytest.raises(_hc.HcError):  # a group: the caller's own terminal is not read
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", group="g"))
     (run,) = hc.argvs("run")
     (address,) = hc.created
     assert ["kill", address] in hc.calls
@@ -418,6 +482,187 @@ def test_a_blocked_harness_fails_the_dispatch_and_removes_the_terminal(hc: FakeH
     with pytest.raises(hc_session.SessionError, match="blocked"):
         HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
     assert hc.argvs("kill")
+
+
+# --- the brief reaches the harness from a private file (review l-security-r1, r2) ----------
+
+NASTY = '/fr-goal x\nline two !bang $HOME `uname` it\'s\ta "q" \\ ${PATH} *'
+
+
+@pytest.mark.parametrize("shell", ["zsh", "bash"])
+@pytest.mark.parametrize(
+    ("harness", "model"), [("claude", "haiku"), ("omp", "p/m"), ("opencode", "p/m")]
+)
+def test_the_brief_arrives_byte_for_byte_through_a_real_shell(
+    hc: FakeHc, shell: str, harness: str, model: str
+) -> None:
+    """Review l-tests-r4, l-security-r2: the line sent to the fresh shell is run by a real zsh
+    and bash; a brief with a newline, `!`, `$HOME`, backticks, quotes and a TAB reaches the
+    harness as one argument, unchanged, and none of it is on the line the shell is given."""
+    hc.shell = shell
+    HerdrCoreRunner().dispatch(
+        _item(checkout="/work/alpha", harness=harness, model=model, brief=NASTY)
+    )
+    (argv,) = hc.launches
+    assert argv[-1] == NASTY
+    assert argv[-2] == ("--prompt" if harness == "opencode" else "--")
+    (line,) = hc.sent
+    assert "fr-goal" not in line and "\t" not in line and "\n" not in line
+    assert line.startswith("p=$(<")
+
+
+@pytest.mark.parametrize("harness", ["claude", "omp", "opencode"])
+def test_the_brief_file_is_private_and_gone_once_the_harness_took_it(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch, harness: str
+) -> None:
+    """Review l-security-r1: the launch line holds the brief file's path, never the brief, so
+    nothing of it reaches the shell's history; the file is 0600 and removed after the turn
+    started (OpenCode: once its box holds the brief, before enter)."""
+    written: list[tuple[Path, int]] = []
+    real = hc_session.write_brief
+
+    def spy(address: str, text: str) -> Path:
+        path = real(address, text)
+        written.append((path, stat.S_IMODE(path.stat().st_mode)))
+        return path
+
+    monkeypatch.setattr(hc_session, "write_brief", spy)
+    gone_before_enter: list[bool] = []
+    real_enter = hc_session.press_enter
+    monkeypatch.setattr(
+        hc_session,
+        "press_enter",
+        lambda a: (gone_before_enter.append(not written[0][0].exists()), real_enter(a))[1],
+    )
+    HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness=harness, model="p/m"))
+    ((path, mode),) = written
+    assert mode == 0o600
+    assert hc.sent[0].startswith(f"p=$(<{hc_session.shell_word(str(path))}) && ")
+    assert not path.exists()
+    assert gone_before_enter == ([True] if harness == "opencode" else [])
+
+
+def test_a_failed_dispatch_leaves_no_brief_file(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths: list[Path] = []
+    real = hc_session.write_brief
+    monkeypatch.setattr(
+        hc_session, "write_brief", lambda a, t: (paths.append(real(a, t)), paths[-1])[1]
+    )
+    hc.never_works = True
+    with pytest.raises(hc_session.SessionError):
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    assert paths and not paths[0].exists()
+
+
+# --- dispatch's failures name what is left (review l-errors-r1, r2, r8) -----------------------
+
+
+def test_a_cleanup_failure_is_attached_to_the_error_with_the_hand_commands(hc: FakeHc) -> None:
+    hc.never_works = True
+    hc.fail_verbs = {"kill": "boom"}
+    item = _item(checkout="/work/alpha")
+    with pytest.raises(hc_session.SessionError, match="did not start a turn") as caught:
+        HerdrCoreRunner().dispatch(item)
+    (address,) = hc.created
+    notes = "\n".join(getattr(caught.value, "__notes__", []))
+    assert f"`hc kill {address}` failed" in notes
+    assert f"fr_item={item.id}" in notes and f"run `hc kill {address}`" in notes
+    assert ["rm", address] in hc.calls  # the rm is still tried
+
+
+@pytest.mark.parametrize(
+    "how", ["timeout", "not-json", "nothing-opened"], ids=["timeout", "not-json", "none"]
+)
+def test_a_failed_or_unreadable_hc_run_removes_the_terminal_it_opened(hc: FakeHc, how: str) -> None:
+    item = _item(checkout="/work/alpha")
+    label = f"fr_item={item.id}"
+    if how == "timeout":
+        hc.run_error = _hc.HcError("hc run --bg timed out; inspect before retry")
+    elif how == "not-json":
+        hc.run_reply = {"raw": "garbled reply"}
+    else:
+        hc.fail_on = "run"
+    with pytest.raises(hc_session.SessionError) as caught:
+        HerdrCoreRunner().dispatch(item)
+    text = str(caught.value) + "\n".join(getattr(caught.value, "__notes__", []))
+    assert label in text
+    assert ["ls", "--label", label] in hc.calls
+    assert not hc.sent  # nothing was launched
+    if how == "nothing-opened":
+        assert "nothing was left behind" in text
+        return
+    (address,) = hc.created
+    assert ["kill", address] in hc.calls and ["rm", address] in hc.calls
+    assert address not in hc.terminals
+    assert f"removed terminal {address}" in text
+    if how == "not-json":
+        assert "garbled reply" in text
+    else:
+        assert "timed out" in text
+
+
+def test_the_callers_own_terminal_not_found_warns_and_places_nothing(
+    hc: FakeHc, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hc.get_errors["t-own"] = "not_found"
+    HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    (run,) = hc.argvs("run")
+    assert not [a for a in run if a.startswith("where=")]
+    assert "hc has no terminal t-own" in capsys.readouterr().err
+
+
+def test_any_other_error_reading_the_callers_own_terminal_stops_the_dispatch(hc: FakeHc) -> None:
+    hc.get_errors["t-own"] = "internal"
+    with pytest.raises(_hc.HcError):
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    assert not hc.argvs("run")
+
+
+# --- identity: the harness fr launched, on its session (review l-tests-r1) -------------------
+
+
+@pytest.mark.parametrize(
+    ("fixture", "harness"),
+    [
+        ("claude-ready.json", "claude"),
+        ("claude-resumed.json", "claude"),
+        ("omp-ready.json", "omp"),
+        ("opencode-ready.json", "opencode"),
+    ],
+)
+def test_harness_in_foreground_on_the_captures(fixture: str, harness: str) -> None:
+    info = _fixture(fixture)
+    session = _session_of(info["foreground"]["argv"])
+    assert hc_session.harness_in_foreground(info, harness, session)
+    assert hc_session.harness_in_foreground(info, harness)
+    assert not hc_session.harness_in_foreground(info, harness, "another-session-id")
+    other = "omp" if harness != "omp" else "claude"
+    assert not hc_session.harness_in_foreground(info, other, session)
+    # the shell itself in front (its pid is the terminal's) is never the harness
+    in_shell = {**info, "foreground": {**info["foreground"], "pid": info["pid"]}}
+    assert not hc_session.harness_in_foreground(in_shell, harness, session)
+
+
+def test_the_captured_shell_is_no_harness() -> None:
+    shell = _fixture("shell.json")
+    assert shell["foreground"]["pid"] == shell["pid"]
+    for harness in ("claude", "omp", "opencode"):
+        assert not hc_session.harness_in_foreground(shell, harness)
+    assert hc_session.shell_in_front(shell)
+
+
+@pytest.mark.parametrize("harness", ["claude", "omp", "opencode"])
+def test_another_session_in_front_after_the_launch_is_no_handle(hc: FakeHc, harness: str) -> None:
+    """The terminal shows the harness working, but on a session id fr did not choose: the
+    dispatch returns no handle, and the terminal is killed and removed."""
+    hc.foreign_session = "0ther-5e55-1d"
+    with pytest.raises(hc_session.SessionError, match="did not"):
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness=harness, model="p/m"))
+    (address,) = hc.created
+    assert ["kill", address] in hc.calls and ["rm", address] in hc.calls
+    assert address not in hc.terminals
 
 
 def test_preflight_names_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:

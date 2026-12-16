@@ -9,6 +9,7 @@ terminal, and a brief on the launch line starts its turn.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -380,13 +381,20 @@ def rworld(
     monkeypatch.setenv("HC_TERMINAL_ID", "t-own")
     monkeypatch.delenv("HERDR_ENV", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
     return w
 
 
-def _gone(world: RecoverWorld, harness: str, how: str = "removed") -> Term:
+def _gone(world: RecoverWorld, harness: str, how: str = "removed", files: bool = True) -> Term:
+    """A batch terminal that is gone; with *files*, its recorded session left the harness's
+    own file (Claude's transcript, omp's session file), as a session that ran a turn does."""
     term = world.add(harness)
     term.d = term.d.model_copy(update={"name": agent_name(term.d.item)})
     managed.save(term.d)
+    if files and harness == "claude":
+        _transcript(term, world.tmp)
+    if files and harness == "omp":
+        _omp_file(term, world.tmp)
     (world.removed if how == "removed" else world.finished).add(term.address)
     return term
 
@@ -428,12 +436,19 @@ def test_each_harness_is_recovered_into_a_new_labelled_terminal(
     ]  # one `hc send` into a fresh shell, nothing typed key by key
     if harness == "claude":
         assert argv[:5] == ["claude", "--model", "sonnet", "--resume", SESSION]
-        assert argv[-2:] == ["--", BRIEF]
+        assert argv[-2:] == ["--", BRIEF.rstrip("\n")]
     elif harness == "omp":
         assert argv[:5] == ["omp", "--restore", OMP_SESSION, "--model", "p/new"]
-        assert argv[-2:] == ["--", BRIEF]
+        assert argv[-2:] == ["--", BRIEF.rstrip("\n")]
     else:
-        assert argv == ["opencode", "--session", "ses_new_1", "--auto", "--prompt", BRIEF]
+        assert argv == [
+            "opencode",
+            "--session",
+            "ses_new_1",
+            "--auto",
+            "--prompt",
+            BRIEF.rstrip("\n"),
+        ]
     d = managed.load(target.address, "hc")
     assert d is not None and d.checkpoint == "active" and d.recovery_hold
     assert d.source_pane == source.address
@@ -447,7 +462,7 @@ def test_claude_with_no_recorded_session_starts_fresh_from_the_brief(rworld: Rec
     result = _run(hc_replacement.operation(_recover(source, "claude")))
     assert result.ok, result
     _, argv = _launched(rworld)
-    assert argv[3] == "--session-id" and argv[4] != SESSION and argv[-1] == BRIEF
+    assert argv[3] == "--session-id" and argv[4] != SESSION and argv[-1] == BRIEF.rstrip("\n")
 
 
 def test_omp_without_a_recorded_session_is_refused(rworld: RecoverWorld) -> None:
@@ -551,6 +566,10 @@ def _classic(
     )
     managed.save(d)
     monkeypatch.delenv("HERDR_SOCKET_PATH")
+    if session:  # the classic session ran a turn: its transcript is there to resume
+        folder = world.tmp / "claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", d.checkout)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{session}.jsonl").write_text("{}\n")
     return d
 
 
@@ -653,7 +672,7 @@ def test_with_no_classic_descriptor_source_gone_is_required(
     result = _run(hc_replacement.operation(_cross(d, source_gone=True)))
     assert result.ok, result
     _, argv = _launched(rworld)
-    assert argv[3] == "--session-id" and argv[-1] == BRIEF  # fresh from the HOLD brief
+    assert argv[3] == "--session-id" and argv[-1] == BRIEF.rstrip("\n")  # fresh from the HOLD brief
 
 
 def test_source_gone_still_needs_the_default_server_not_running(
@@ -754,3 +773,93 @@ def test_a_classic_claude_descriptor_no_replacement_since_the_dispatch_named_is_
         op.inspect()
     assert hc_replacement.classic_source(d.item, d.pane, _cross(d, replaced_sessions=())) is None
     assert hc_replacement.classic_source(d.item, d.pane, _cross(d)) == d
+
+
+# --- R4's session file and the private brief file (review l-tests-r3, l-security-r1) -----------
+
+
+@pytest.mark.parametrize(
+    ("harness", "why"), [("claude", "no-transcript"), ("omp", "no-session-file")]
+)
+def test_in_place_replacement_refuses_a_session_with_no_file_before_any_key(
+    world: World, harness: str, why: str
+) -> None:
+    term = world.add(harness)
+    term.d = term.d.model_copy(update={"name": agent_name(term.d.item)})
+    managed.save(term.d)  # no transcript, no omp session file
+    op = hc_replacement.Operation(_request(term))
+    with op.ownership(), pytest.raises(managed.ManagedError, match=why):
+        op.inspect()
+    assert world.key_calls == []
+    d = managed.load(term.address, "hc")
+    assert d is not None and d.checkpoint == "active"
+
+
+def test_a_claude_recovery_whose_session_has_no_transcript_starts_fresh(
+    rworld: RecoverWorld,
+) -> None:
+    source = _gone(rworld, "claude", files=False)
+    result = _run(hc_replacement.operation(_recover(source, "claude")))
+    assert result.ok, result
+    _, argv = _launched(rworld)
+    assert argv[3] == "--session-id" and argv[4] != SESSION
+    assert argv[-1] == BRIEF.rstrip("\n")
+
+
+def test_an_omp_recovery_whose_session_has_no_file_is_refused(rworld: RecoverWorld) -> None:
+    source = _gone(rworld, "omp", files=False)
+    op = hc_replacement.operation(_recover(source, "omp"))
+    with op.ownership(), pytest.raises(managed.ManagedError, match="no-session-file"):
+        op.inspect()
+    assert not [c for c in rworld.calls if c[0] == "run"]
+
+
+@pytest.mark.parametrize("harness", ["claude", "opencode", "omp"])
+def test_a_recovery_sends_no_brief_and_leaves_no_brief_file(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch, harness: str
+) -> None:
+    import stat
+
+    modes: list[tuple[Path, int]] = []
+    real = hc_session.write_brief
+
+    def spy(address: str, text: str) -> Path:
+        path = real(address, text)
+        modes.append((path, stat.S_IMODE(path.stat().st_mode)))
+        return path
+
+    monkeypatch.setattr(hc_session, "write_brief", spy)
+    source = _gone(rworld, harness)
+    assert _run(hc_replacement.operation(_recover(source, harness))).ok
+    (send,) = [c for c in rworld.calls if c[0] == "send"]
+    assert "Replace" not in send[2] and "second line" not in send[2]
+    ((path, mode),) = modes
+    assert mode == 0o600 and not path.exists()
+
+
+@pytest.mark.parametrize(("harness", "session"), [("claude", SESSION), ("omp", OMP_SESSION)])
+def test_a_recovery_that_shows_another_session_is_no_target(
+    rworld: RecoverWorld, harness: str, session: str
+) -> None:
+    """Review l-tests-r1: the new terminal's harness runs a session fr did not reopen: the
+    recovery fails, and repair never takes that terminal as the batch's target."""
+    real_enter = rworld._enter
+
+    def enter(term: Term) -> None:
+        real_enter(term)
+        if term.fg:
+            term.fg = {**term.fg, "argv": ["0ther" if a == session else a for a in term.fg["argv"]]}
+
+    rworld._enter = enter  # type: ignore[method-assign]
+    source = _gone(rworld, harness)
+    op = hc_replacement.operation(_recover(source, harness))
+    with op.ownership():
+        op.inspect()
+        op.prepare()
+        result = op.execute()
+        assert not result.ok and result.phase == "submission-uncertain", result
+        with pytest.raises(managed.ManagedError, match="unknown observation"):
+            op.reconcile()
+    target, _ = _launched(rworld)
+    d = managed.load(target.address, "hc")
+    assert d is not None and d.checkpoint == "submission-uncertain"

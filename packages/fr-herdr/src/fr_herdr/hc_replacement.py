@@ -12,8 +12,9 @@ hc_restart's building blocks:
   reconstructed brief, which the shell reads from a file in fr's cache; omp is replaced only
   by omp and restores its recorded session, with no brief.
 - **Recovery (R10).** A positively absent source is recovered into a NEW terminal, labelled as
-  dispatch labels one, whose launch line (the recovery HOLD brief included) is sent with one
-  `hc send`, as dispatch sends it: a fresh terminal's shell takes a send plain.
+  dispatch labels one, whose launch line is sent with one `hc send`, as dispatch sends it: a
+  fresh terminal's shell takes a send plain. The recovery HOLD brief is read by that line
+  from a private file, never sent on it.
 - **Cross-host recovery (R11).** `CrossHostRecovery` moves a classic herdr batch whose server
   is gone onto hc. Absence is proved from the classic descriptor's server, never from
   herdr's rosters; the classic intent store, `HERDR_WORKSPACE_ID` and herdr's omp integration
@@ -218,6 +219,13 @@ class Operation:
         if not d.session:
             raise managed.ManagedError("no recorded session id")
         self.source = self.source.model_copy(update={"session": d.session})
+        # R4: the recorded session is confirmed by the harness's own file, before any key.
+        if not hc_restart.has_session_file(self.source, self.source.checkout):
+            raise managed.ManagedError(
+                ("no-transcript" if d.harness == "claude" else "no-session-file")
+                + f": {d.harness} has no file for the recorded session {d.session}; inspect "
+                f"terminal {d.pane}"
+            )
         if self.target.harness == "omp":
             self.target = self.target.model_copy(update={"session": d.session})
         self.before = source_eligible(self.source)
@@ -332,11 +340,13 @@ class Operation:
                 self._checkpoint("submission-started")
             try:
                 if prefilled:
+                    hc_session.drop_brief(t.pane)  # the box holds the brief: the file is spent
                     hc_session.press_enter(t.pane)
                 hc_session.wait_turn_started(t.pane, t.harness, t.session)
             except Exception:
                 self._checkpoint("submission-uncertain")
                 raise
+        hc_session.drop_brief(t.pane)
         self._checkpoint("uptake-confirmed")
 
     def _restored_source(self) -> managed.Descriptor | None:
@@ -544,11 +554,22 @@ class Recovery(Operation):
         self._no_live_item()
 
     def _adopt_session(self, previous: managed.Descriptor | None) -> None:
+        """The session the target reopens (R10): the recorded one, where fr recorded one for
+        the same harness AND the harness's own file for it exists (R4); else Claude starts
+        fresh and omp, which can only be restored, is refused."""
         same = previous if previous and previous.harness == self.target.harness else None
+        checkout = self.target.checkout
         if self.target.harness == "omp":
             session: str | None = omp.require_session(same, self.request.pane)
+            if same and not hc_restart.has_session_file(same, checkout):
+                raise managed.ManagedError(
+                    f"no-session-file: omp has no file for the recorded session {session} "
+                    f"under {checkout}; --restore needs it, and omp cannot start fresh here"
+                )
         else:
             session = same.session if same and self.target.harness == "claude" else None
+            if same and session and not hc_restart.has_session_file(same, checkout):
+                session = None  # no transcript to resume: a fresh session from the brief
         self.resume = session is not None
         self.target = self.target.model_copy(update={"session": session})
 
@@ -672,12 +693,13 @@ class Recovery(Operation):
             self._checkpoint("launch-started")
             in_line = t.harness != "opencode"
             if in_line:
-                self._checkpoint("submission-started")  # the HOLD brief rides the line
-            argv = hc_session.launch_argv(
-                t.harness, str(t.session), t.model, resume=self.resume, brief=self.brief
+                self._checkpoint("submission-started")  # the HOLD brief rides the launch
+            # A fresh terminal's shell takes a send plain, as dispatch sends its launch; the
+            # brief is read from a private file, never sent on the line (shell history).
+            line = hc_session.launch_line(
+                t.pane, t.harness, str(t.session), t.model, self.brief, resume=self.resume
             )
-            # A fresh terminal's shell takes a send plain, as dispatch sends its launch.
-            _hc._run_hc(["send", t.pane, hc_session.quote(argv)])
+            _hc._run_hc(["send", t.pane, line])
             self._take(prefilled=not in_line, in_line=in_line)
         except Exception as exc:  # noqa: BLE001 - the checkpoint is the reconciliation point
             return ReplacementResult(
@@ -688,6 +710,8 @@ class Recovery(Operation):
                 pane=self.target.pane,
                 session=self.target.session,
             )
+        finally:
+            hc_session.drop_brief(self.target.pane)
         return ReplacementResult(
             True, "uptake-confirmed", "target", pane=self.target.pane, session=self.target.session
         )

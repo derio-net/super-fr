@@ -56,8 +56,9 @@ def test_the_cli_dispatches_to_herdr_core_and_writes_the_runner_and_handle(
     assert event.runner == "herdr-core"
     (address,) = hc.created
     assert event.handle == address
-    # the brief is the launch command's last argument, and no second send followed
-    assert len(hc.sent) == 1 and "fr-goal" in hc.sent[0]
+    # the brief is the launch command's last argument, read from a file: one send, no brief
+    assert len(hc.sent) == 1 and "fr-goal" not in hc.sent[0]
+    assert "fr-goal" in hc.launches[0][-1]
     # the terminal carries the item the CLI built; status, message and close read it
     item = run_item(REPO, "batch-lifecycle")
     assert hc.terminals[address]["labels"]["fr_item"] == item.id
