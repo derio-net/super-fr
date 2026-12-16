@@ -149,7 +149,9 @@ def plan_rename(repo_root: Path, worktree: Path, old: str, new: str) -> RenamePl
     if head not in (old, new):
         raise IsolationError(f"{wt} is not on {old} (HEAD is {head}): refusing to rename")
 
-    runs = layout_over(wt, "repo").path("run")  # refused under quiet before this
+    # The product tree's cursors: under `repo` they live here. Under quiet and stealth only a
+    # same-name rename gets this far (a real one is refused above), which rewrites nothing.
+    runs = layout_over(wt, "repo").path("run")
     cursors: list[Path] = []
     uncommitted: list[Path] = []
     for f in sorted(runs.glob("*.yaml")) if runs.is_dir() else ():
