@@ -1,0 +1,3 @@
+schema_version: 1
+bump: major
+summary: The devops gate is two gates, ops-pre and ops-post (the old name is still read); the merge queue is continuous and works in trains; a repo on the repo placement is refused by the batch engine.
