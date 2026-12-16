@@ -956,3 +956,11 @@ amendments:
     ref: super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_quiet_an_unreadable_placement_starts_nothing_and_says_why
     why: 'review p5-r5: the repo placement''s collected close-out was removed (R30);
       its quiet tests moved unchanged to test_triage_quiet_closeout_drive.py'
+  - row: archive-leaves-epics
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_closeout_leaves_epics.py#test_branch_artifacts_never_yields_an_epic_or_its_journal
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30; the archive''s own read
+      (fr.closeout.branch_artifacts) still never yields an epic'
