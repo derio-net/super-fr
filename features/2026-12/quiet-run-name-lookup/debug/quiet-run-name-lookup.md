@@ -70,3 +70,8 @@ True and predates this branch: these readers match cursors by branch or plan, no
 ### fix-2045-reopened · finding [open] · Reverted: the data fix edited a merged feature's frozen files
 
 6d2fce8a1 changed run.yaml and usage.yaml of features/2026-11/claude-vigilant-hopper-sfd7vk-2, a merged feature: every file outside after-merge/ is frozen (fr.placement.frozen), so validate-artifacts and test_this_repos_own_artifacts_are_structurally_valid failed on every PR. Reverted at t8's request by 3f73eea57 (fast-forward, no force); the own-artifacts test passes again. A data fix the validator accepts is proposed to t8 before anything else is pushed to fr.
+
+<!-- fr:journal kind=decision scope=debug id=t8-2045-c created=2026-12-16T08:14:44+00:00 -->
+### t8-2045-c · decision · #2045: no data change; the cursor stays as it is and is held correctly (option C, chosen by t8)
+
+t8 (the coordinating session, via hc) chose C over A (readers rename a mismatched cursor to its layout id) and B (a new after-merge correction kind). The run is finished (closed out at #1423), nothing reads it by the suffixed id, and the #2046 guard now refuses it by name. The PR says Refs #2045; t8 closes #2045 after the merge.
