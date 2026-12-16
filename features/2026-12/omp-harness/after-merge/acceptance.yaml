@@ -42,3 +42,12 @@ amendments:
       (no isolated, no model) ran on the mechanical tier''s anthropic/claude-haiku-4-5
       per its own transcript under an opus-5-5 session (#2062 fix); fr run status records
       the observed model; rules reached the executor; nested layout as walk3'
+  - row: herdr-omp-live
+    op: reword
+    base: 0
+    acceptance: Inside a live herdr-core (hc), an omp batch is dispatched, restarted,
+      replaced on a new model and recovered after its terminal is killed, and its run
+      carries on each time
+    why: 'Classic herdr is retired on the operator''s host; herdr-core (hc) replaced
+      it as the batch runner (#2049, merged in #2059). The omp lifecycle is now proven
+      on herdr-core, by the same walk as herdr-core-live''s omp leg.'
