@@ -94,9 +94,22 @@ def _held(
 
 
 def _quiet(root: Path, run_id: str) -> Located:
-    from fr.placement.quiet import worktree_path
+    """The run in the `fr` worktree, made from `origin/fr` when this clone has none yet: the
+    post-merge unit runs on a host with none of the pre-merge unit's state (gates-and-queue
+    R29f), and a fresh clone is that host."""
+    from fr.placement.quiet import ensure_worktree, worktree_path
+    from fr.run.cursors import RunLookupError
+    from fr.settings import SettingsError
 
     fr_root = worktree_path(root)
+    if not fr_root.exists():
+        try:
+            fr_root = ensure_worktree(root)
+        except (SettingsError, OSError) as exc:
+            raise RunLookupError(
+                f"run {run_id!r} cannot be looked for: the `fr` worktree {fr_root} is not there "
+                f"and cannot be made from origin/fr ({exc})"
+            ) from exc
     return _held(root, fr_root, paths.QUIET, run_id, None, f"the `fr` worktree {fr_root}")
 
 

@@ -652,3 +652,26 @@ def test_a_held_close_out_leaves_the_tester_instance_unfinished(
     assert "closed out" not in (result.why or "")
     assert "tester" not in gate.tester.finished()
     assert not forge.open_prs
+
+
+def test_quiet_finds_the_run_from_a_clone_with_no_fr_worktree_yet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Gates-and-queue R29f (found by the walk of finding 94e8da04ce0a): the post-merge unit
+    runs on a host with none of the pre-merge unit's state, so a fresh clone, whose `fr`
+    worktree does not exist yet, finds the run on `origin/fr` (the worktree is made from it)."""
+    root, fr_wt = quiet_base(tmp_path)
+    _put(fr_wt, "x", _state(), "feat/x")
+    git(fr_wt, "add", "-A")
+    git(fr_wt, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "run")
+    git(fr_wt, "push", "-q", "origin", "fr")
+    origin = git(root, "remote", "get-url", "origin").strip()
+    clone = tmp_path / "second"
+    git(tmp_path, "clone", "-q", origin, str(clone))
+    monkeypatch.setenv("HOME", str(tmp_path / "home-2"))
+    (tmp_path / "home-2").mkdir()
+    assert not quiet.worktree_path(clone).exists()
+
+    found = ops_placement.locate_run(clone, "run-1", None)
+    assert (found.placement, found.feature_branch) == ("quiet", "feat/x")
+    assert found.path.is_file()
