@@ -60,3 +60,8 @@ shown_name catches paths.AmbiguousArtifactError beside SettingsError (e5e4c2a46)
 ### d-r3-resolved · finding [fixed] · resolves d-r3: no test that ledger_of refuses or ignores another feature's old name (cursor/formerly naming B's spec or plan)
 
 Two converted features in the fixture (e5e4c2a46): test_a_feature_reads_no_other_features_after_merge_journal_by_its_old_name (fails when ledger_of is mutated to resolve through find, across features) and test_a_converted_cursor_naming_another_features_spec_does_not_close_on_its_outcome.
+
+<!-- fr:journal kind=finding scope=debug id=after-merge-unread-holds created=2026-12-16T05:31:14+00:00 state=open review_scope=out -->
+### after-merge-unread-holds · finding [open] (reviewer: out of scope) · an after-merge plan journal that no cursor name resolves is read as empty, so a finding deferred there would be filed again
+
+closeout._after_merge_journal reads through ledger_of, which returns None when PlacementView._artifact cannot resolve the plan-journal name (view.py _artifact/ledger_of). A finding deferred after the merge then reads as still out of scope, and _filing files a second issue. That is a write, not a hold. Raised by the operator's independent review of #2047. No failing case exists after #2047, because the frozen and after-merge parts share one resolver. Still, an after-merge journal file that nothing reads should hold.
