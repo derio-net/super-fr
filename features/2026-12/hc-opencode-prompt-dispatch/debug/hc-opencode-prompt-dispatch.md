@@ -81,3 +81,8 @@ t8's review R4: leave it, it is safe (the restart fails with a pending checkpoin
 ### t8-r1-resolved · finding [fixed] · resolves t8-r1: wait_prompt_taken's fill-only enter can double-submit an OpenCode that shows its --prompt idle for over a second while loading, then runs it itself
 
 0dfbc73d50: enter only once the box is full, OpenCode idle and status_ms unmoved for SETTLED_SECONDS=5 of fr's reads; a missing status_ms never settles; branch marked UNMEASURED. Tests first: test_an_opencode_that_shows_its_prompt_for_three_seconds_then_runs_it_gets_no_enter (t8's probe through the runner), test_a_fill_only_enter_waits_for_five_settled_seconds_of_a_full_box, test_a_full_box_whose_status_keeps_moving_gets_no_enter.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r2-resolved created=2026-12-16T21:44:01+00:00 state=fixed resolves=t8-r2 -->
+### t8-r2-resolved · finding [fixed] · resolves t8-r2: The Ctrl-C keep note names only fr-herdr repair, not the batch dispatch --repair that records the dispatch event
+
+0dfbc73d50: the interrupt note names fr-herdr repair <addr> --yes, then fr triage batch dispatch <id> --repair --yes --handle <addr> [--reserved-version <v> from the item's payload]. Tests first: test_an_interrupted_dispatch_keeps_a_session_that_took_the_brief (extended), test_the_interrupt_note_names_the_reserved_version_when_the_repo_reserves_one.
