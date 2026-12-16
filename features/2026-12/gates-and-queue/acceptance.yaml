@@ -716,3 +716,10 @@ amendments:
       queue no longer revives or adopts one (closeout_revive.py is removed); under repo
       it is a closeout-needs-review Need'
     why: gates-and-queue R29 removes the revive path this row tested
+  - row: batch-readiness-other-entries
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_readiness_others.py#test_a_refused_candidate_reads_its_refusal_and_is_never_admitted
+    why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
+      entries are removed, and this test with them'
