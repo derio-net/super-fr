@@ -107,6 +107,10 @@ most are these.
   or `propose`. These commands belong to omp and start no `fr`. After a staged preview, omp
   accepts only `resolve` or `reject`, with nothing before it. A pinned command does not match,
   so the session cannot go on.
+- **What stays unpinned.** The command must be one of those names, then plain words or simply
+  quoted words. It must not hold `$`, a backtick, a backslash, `;` or any other shell operator. If the
+  model wrote a pin in front of such a command, the extension removes that pin. Any other
+  command keeps its pin.
 - **Pipeline sentinel.** The extension arms it when a skill load starts, not when it ends. No
   live omp pipeline has shown it yet.
 - **Operator gate.** omp's `ask` tool works only in an interactive session. Its record was
@@ -127,6 +131,10 @@ path on its own merits, even when it cannot place the parent. A parent that quot
 passes an option, or uses `$`, `time` or a pipe is no problem when every path is absolute. The
 extension blocks the call when it cannot place the parent and one path is relative or starts
 with `~`.
+
+There is a known limit. The extension checks an absolute path before omp writes the file. A
+parent shell can start a loop in the background. That loop can change a link inside the path
+between the check and the write. The same race exists for a top-level write.
 
 A scope of more than 20,000 entries is refused. Set `FR_BASE_OK=1` to run one such
 command on purpose. The plan journal gives the reason for the allowlist, in decision
