@@ -459,12 +459,13 @@ def _clean_answers(
 
 def _not_started(toplevel: Path, fid: str) -> str:
     """The note for a branch whose feature is not there yet (gh#2056, review d-r1): the
-    directory does not exist, and a file written there by hand would be in no feature."""
+    directory does not exist, and a file written there by hand would be in no feature. A shell
+    comment, so a caller that evaluates stdout and stderr together runs nothing of it."""
     from fr.placement.quiet import branch_of
 
     branch = branch_of(toplevel) or "<branch>"
     return (
-        f"fr settings paths: {branch!r} has no feature on the placement branch yet, so these "
+        f"# fr settings paths: {branch!r} has no feature on the placement branch yet, so these "
         f"paths ({fid}) do not exist; nothing was created. Its first fr write makes them: run "
         f"`fr run start <workflow> --branch {branch}` before writing a file there by hand"
     )

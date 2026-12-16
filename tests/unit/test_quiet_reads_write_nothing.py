@@ -114,6 +114,7 @@ def test_paths_prints_where_the_feature_would_go_and_says_it_is_not_there(
     said = " ".join(result.stderr.split())
     assert "no feature" in said and "fr run start" in said and "feat/q" in said
     assert "do not exist" in said and "isolation up" not in said
+    assert result.stderr.startswith("# ")  # a comment: `eval` of stdout and stderr runs nothing
     quiet_form = runner.invoke(app, ["settings", "paths", "--json", "--no-create"])
     assert quiet_form.exit_code == 0 and quiet_form.stderr == ""  # the hooks' form says nothing
 

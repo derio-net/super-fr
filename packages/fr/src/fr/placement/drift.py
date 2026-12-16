@@ -578,6 +578,7 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
     The placement is recorded only once nothing is left unpushed (review p7-r2)."""
     from fr.git_policy.product import push_product_branch
     from fr.git_policy.push import PushRefusedError, atomic_push, fr_pending
+    from fr.git_policy.templates import fr_message
     from fr.placement import quiet
     from fr.placement.move import record_placement
 
@@ -622,9 +623,10 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
                     f"off `fr`: run `{COMMAND}` again"
                 )
             _run(frwt, "rm", "-r", "-q", "--", prefix)
-            _run(frwt, "commit", "-q", "--no-verify", "-m",
-                 f"chore(fr): {fid} migrated to placement repo (R28)",
-                 "--", prefix)  # fmt: skip
+            # fr's own commit, so it carries fr's trailer: the push vouches for it (gh#2057)
+            message = fr_message(root, f"chore(fr): {fid} migrated to placement repo (R28)",
+                                 of_run=False)  # fmt: skip
+            _run(frwt, "commit", "-q", "--no-verify", "-m", message, "--", prefix)
         moved = len(files)
     code = moved > 0 or _migration_pending(root, branch, remote)
     fr_side = (frwt / ".git").exists() and fr_pending(root, remote)
