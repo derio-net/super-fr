@@ -126,6 +126,16 @@ def test_herdr_omp(installed: Path, tmp_path: Path) -> None:
     _scenario("herdr-omp", installed, tmp_path)
 
 
+def test_herdr_core_dispatch(installed: Path, tmp_path: Path) -> None:
+    """herdr-core: the installed runner dispatches a Claude batch into an hc terminal."""
+    _scenario("herdr-core-dispatch", installed, tmp_path)
+
+
+def test_herdr_core_sessions(installed: Path, tmp_path: Path) -> None:
+    """herdr-core: status, notes, message, adopt --list and close against a stub hc."""
+    _scenario("herdr-core-sessions", installed, tmp_path)
+
+
 def test_triage_closed_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-closed-recovery", installed, tmp_path)
 
