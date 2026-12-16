@@ -604,6 +604,37 @@ def test_a_failed_dispatch_leaves_no_brief_file(
     assert paths and not paths[0].exists()
 
 
+@pytest.mark.parametrize("harness", ["claude", "omp", "opencode"])
+def test_a_dispatch_that_fails_after_the_launch_leaves_no_descriptor(
+    hc: FakeHc, harness: str
+) -> None:
+    """Review t8-r6: the descriptor is saved at `submission-started` before the launch; when
+    the turn never starts and the terminal is removed, the descriptor goes too, so no status,
+    restart or recovery reads a pending operation for a terminal that is gone."""
+    hc.never_works = True
+    with pytest.raises(hc_session.SessionError, match="did not"):
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness=harness, model="p/m"))
+    (address,) = hc.created
+    assert address not in hc.terminals
+    assert not managed.path_for(address, "hc").exists()
+
+
+def test_a_terminal_that_could_not_be_stopped_keeps_its_descriptor_and_says_so(
+    hc: FakeHc,
+) -> None:
+    """Review t8-r6: a terminal hc would neither kill nor remove may still run the harness; its
+    descriptor stays, and the error names it."""
+    hc.never_works = True
+    hc.fail_verbs = {"kill": "boom", "rm": "boom"}
+    with pytest.raises(hc_session.SessionError) as caught:
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    (address,) = hc.created
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "submission-started"
+    notes = "\n".join(getattr(caught.value, "__notes__", []))
+    assert str(managed.path_for(address, "hc")) in notes
+
+
 # --- dispatch's failures name what is left (review l-errors-r1, r2, r8) -----------------------
 
 

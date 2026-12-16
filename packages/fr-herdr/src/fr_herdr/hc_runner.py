@@ -150,21 +150,29 @@ _APPS = hc_session.APPS
 _working_records = hc_session.working_records
 
 
-def _remove(address: str, item_id: str, exc: BaseException) -> None:
+def _remove(address: str, item_id: str, exc: BaseException) -> bool:
     """Kill and remove a terminal this dispatch opened; never masks *exc*. A cleanup step hc
     refuses is attached to *exc* as a note naming the terminal, its label and the command that
-    removes it, since a labelled terminal left behind reads as a live dispatch."""
+    removes it, since a labelled terminal left behind reads as a live dispatch.
+
+    True when the terminal no longer runs anything: hc killed it, removed it, or has no such
+    terminal."""
+    stopped = False
     for verb in ("kill", "rm"):
         try:
             _hc._run_hc([verb, address])
         except _hc.HcError as err:
             if err.kind == "not_found" or (verb == "kill" and err.kind == "finished"):
+                stopped = True
                 continue
             exc.add_note(
                 f"cleanup: `hc {verb} {address}` failed ({err}); terminal {address} "
                 f"(label fr_item={item_id}) may still be there: run `hc kill {address}` and "
                 f"`hc rm {address}` before dispatching {item_id} again"
             )
+        else:
+            stopped = True
+    return stopped
 
 
 def _open(item_id: str, name: str, checkout: str, where: str | None) -> str:
@@ -358,7 +366,16 @@ class HerdrCoreRunner:
                 hc_session.drop_brief(address)
                 managed.save(d.model_copy(update={"checkpoint": "active"}))
         except BaseException as exc:
-            _remove(address, item.id, exc)
+            if _remove(address, item.id, exc):
+                # The terminal no longer runs the harness: a descriptor left at a pending
+                # checkpoint would read as an operation to repair (review t8-r6).
+                managed.path_for(address, "hc").unlink(missing_ok=True)
+            elif managed.path_for(address, "hc").exists():
+                exc.add_note(
+                    f"the descriptor {managed.path_for(address, 'hc')} is kept, since terminal "
+                    f"{address} may still run the harness; `fr-herdr repair {address} --yes` "
+                    "reconciles it once you have looked at the terminal"
+                )
             raise
         finally:
             hc_session.drop_brief(address)
