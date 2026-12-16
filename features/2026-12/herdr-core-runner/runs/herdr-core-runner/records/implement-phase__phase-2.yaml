@@ -1,0 +1,51 @@
+schema_version: 13
+run: 2026-12-herdr-core-runner
+step: implement-phase
+item: phase/2
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2, P2.T2.S3, P2.T3.S1, P2.T3.S2]
+refactor:
+  P2.T1: "one new int field, one line function and one report branch beside the existing age_unreadable ones; nothing existing to clean"
+  P2.T3: "cli.py gained a host branch and one renamed flag with its old spelling as an alias; the classic path is unchanged"
+journal:
+  - kind: discovery
+    id: hc-d10
+    phase: 2
+    title: "D10 hc keys types NO `$`, `(`, `)`, `<`, `\"`, `_` (hc-d9 was wrong about `$`); the relaunch is typed as eval of a backtick printf of octal escapes"
+    body: |
+      Measured on hc 0.1.23, every printable ASCII character sent as one key
+      (`hc keys <t> -- <c>`): typable are letters, digits and `' , - . / ; = [ \ ] ` ` plus
+      the key name `space`. Refused (`unknown key`): ``! " # $ % & ( ) * + : < > ? @ ^ _ { | } ~``.
+      `shift+4` is accepted and types `4`, not `$`; no key name (`dollar`, `underscore`) exists.
+      hc-d9's claim that `$` types is false, so R8's `$'...'` words cannot be typed. What can
+      be typed is `eval ` + a backtick, `printf`, a single-quoted run of `\NNN` octal escapes
+      (every byte of the line) and a backtick: the shell expands it to any line at all, `"`,
+      `$`, `(`, `<` and `_` included. Unquoted, the substitution is word-split and re-joined
+      by eval, so the evaluated line holds no run of spaces and no glob character: each
+      argument is a bare `[A-Za-z0-9/.-]+` word or a `$'\xNN...'` word (spec R8's own words),
+      which survive that. Round-tripped through real bash and zsh in
+      tests/unit/test_hc_restart.py, and typed through real hc into real zsh with Claude
+      (`--resume`) and OpenCode (`--prompt "$p"`, brief from a file holding `"`, `$`, backtick,
+      `(`, `<`, `_`, `;` and a newline: arrived as one argument, byte for byte).
+      OpenCode's brief needs none of the keys the spec listed (`=`, `(`, `<`, `)`, `;`, `.`)
+      typed: `p=$(<file);opencode ... --prompt "$p"` is inside the octal layer. The spec's
+      R8 wording ("one `$'...'` word per argument ... typed") should say the line is typed as
+      the octal `eval` form.
+  - kind: discovery
+    id: hc-d11
+    phase: 2
+    title: "D11 `_run_hc` put `--json` after the key separator, where hc reads it as a key; and a live restart under hc, measured"
+    body: |
+      `hc keys <t> -- a b --json` fails (`unknown key "--json"`); `hc keys <t> --json -- a b`
+      works. `_run_hc` appended `--json` last, so every typed relaunch would have failed live;
+      it now inserts it before `--` (tests/unit/test_hc_seam.py). The unit fake sees the args
+      before the flag is added; the scenario's stub hc (which sees the real argv) caught it.
+      Live, with real Claude (claude-haiku-5-5) and OpenCode (github-copilot/claude-haiku-5.5)
+      in terminals this run started and removed: `hc_restart.restart_idle(discard_drafts=True)`
+      pressed `ctrl+c ctrl+c` (Claude) / one `ctrl+c` (OpenCode, box empty), typed the
+      relaunch, and the same address came back ready: Claude on `--resume <same id>` with its
+      earlier turn kept (turn 1); OpenCode on a new `ses_...` id with the prompt filled from
+      the file, enter pressed once, turn taken. Without the acknowledgement nothing was pressed.
+      A zsh test harness must run `zsh -f -c`: `~/.zshenv` rebuilds PATH and hides a stub.
+resolves: []
+evidence: {}
