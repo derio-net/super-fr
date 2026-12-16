@@ -1033,3 +1033,11 @@ amendments:
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30; the wave''s one collected
       close-out it tested is gone'
+  - row: driver-refetches-origin-each-pass
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_a_held_repo_spends_no_close_out_hand_back
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30; the close-out hand-back
+      it tested is gone'
