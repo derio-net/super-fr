@@ -692,6 +692,9 @@ class Gate:
     # `record_skip(instance, n, why)` in this feature's `after-merge/` first.
     skip: tuple[int, str] | None = None
     record_skip: Callable[[str, int, str], None] | None = field(default=None, repr=False)
+    # The PRs an instance was already recorded going ahead of (review p3-r7); None reads the
+    # feature's `after-merge/gate-passes.yaml` (`placement_writes.recorded_order_skips`).
+    skipped: Callable[[str], set[int]] | None = field(default=None, repr=False)
     # Why the ops profile may not run a unit (R29f, `fr.ops.profile.unserved`), asked by the
     # whole-stage run before each unit's first stage (review p3-r1): `(gate, any_env)`; None
     # asks nothing (the one-unit runs refuse before the engine starts).
@@ -2974,7 +2977,18 @@ def _landing_order(gate: Gate, instance: str) -> str | None:
         earlier = list(gate.order(instance))
     except Exception as exc:  # noqa: BLE001 — unreadable is never "nothing earlier"
         return f"the landing order of {instance} cannot be read ({exc}); nothing ran"
-    if gate.skip is not None:
+    try:  # review p3-r7: a skip recorded before is read back, never recorded twice
+        done = set(
+            gate.skipped(instance)
+            if gate.skipped is not None
+            else placement_writes.recorded_order_skips(gate, instance)
+        )
+    except StageFailed as exc:
+        return exc.why
+    earlier = [(n, i) for n, i in earlier if n not in done]
+    if gate.skip is not None and gate.skip[0] in done:
+        gate.say(f"{instance} going ahead of PR #{gate.skip[0]} is already recorded")
+    elif gate.skip is not None:
         before, why = gate.skip
         if before not in [n for n, _ in earlier]:
             return (

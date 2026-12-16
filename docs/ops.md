@@ -345,7 +345,9 @@ not hold it. A PR the log does not name refuses, because its place cannot be tol
 ahead of one earlier PR, run
 `fr ops gate --run <run-id> --yes --gate ops-post@prod --before <n> --why "<reason>"`.
 That records the skip in the feature's `after-merge/gate-passes.yaml` and closes nothing of
-PR `<n>`. `--before` needs `--why`.
+PR `<n>`. `--before` needs `--why`. A recorded skip is read back: the next run of that
+instance goes ahead of PR `<n>` with no `--before`, and `--before <n>` again records nothing
+new.
 
 **Profile scoping.** An ops profile may carry `gates: [ops-post@prod]`. A unit refuses to
 run its gate's ops in a profile that names other gates. A gate named without an

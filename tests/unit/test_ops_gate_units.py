@@ -426,3 +426,36 @@ def test_the_whole_stage_run_runs_only_the_units_its_profile_serves(ops_root: Pa
     profiles["ops"]["gates"] = ["ops-post@prod"]
     assert unserved(profiles, "ops", "ops-post", any_env=True) is None  # stage 3 serves prod
     assert unserved(profiles, "ops", "ops-post", any_env=False) is not None
+
+
+def test_a_recorded_skip_is_read_back_and_lets_the_instance_start(ops_root: Path) -> None:
+    """p3-r7: a skip recorded by an earlier `--before` (in `after-merge/gate-passes.yaml`) is
+    read back, so a later run of the same instance does not wait for that PR again."""
+    gate, said, recorded = _ordered(ops_root, [(10, ("ops-post",))])
+    gate.skipped = lambda instance: {10} if instance == "ops-post" else set()
+    result = run(gate, "ops-post")
+    assert result.ok and result.ran == (3, 4, 5, 6), said
+    assert recorded == []
+
+
+def test_a_rerun_with_before_does_not_record_the_skip_twice(ops_root: Path) -> None:
+    """p3-r7: `--before 10` again, when the skip of PR 10 is already recorded, appends no
+    second entry."""
+    gate, said, recorded = _ordered(ops_root, [(10, ("ops-post",))], skip=(10, "again"))
+    gate.skipped = lambda instance: {10}
+    result = run(gate, "ops-post")
+    assert result.ok, said
+    assert recorded == []
+    assert any("already recorded" in line for line in said)
+
+
+def test_recorded_skips_are_read_from_the_feature_after_merge_file(tmp_path: Path) -> None:
+    """p3-r7: the reader keeps only this instance's skips."""
+    from fr.ops.placement_writes import skips_in
+    from fr.verification.gate_passes import OrderSkip, appended
+
+    text = appended(None, OrderSkip(gate="ops-post@prod", before=10, why="w", at="x"))
+    text = appended(text, OrderSkip(gate="ops-post", before=11, why="w", at="x"))
+    assert skips_in(text, "ops-post@prod") == {10}
+    assert skips_in(text, "ops-post") == {11}
+    assert skips_in(None, "ops-post") == set()
