@@ -808,3 +808,8 @@ Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t
 ### ci-zsh-resolved · finding [fixed] · resolves ci-zsh: tests and the herdr-core scenario stub start zsh unconditionally; CI's runners have none, so 159 tests failed there
 
 df0d15e989: tests/unit/hc_shells.py; zsh cases skip without zsh, FakeHc, World and the scenario stub fall back to a real bash; scenarios pass with and without zsh
+
+<!-- fr:journal kind=finding scope=plan id=t8-r1-resolved created=2026-12-16T14:51:12+00:00 state=fixed resolves=t8-r1 -->
+### t8-r1-resolved · finding [fixed] · resolves t8-r1: hc_runner._open: on a failed hc run (e.g. --name taken by the item's live terminal) cleanup kills and removes the batch's working session; only remove a terminal this call created
+
+58881c5c5b: _open removes nothing on name_taken and only a terminal created at or after the call; FakeHc keeps live names unique (live capture error-name-taken.json); test_hc_refusing_a_taken_name_removes_nothing, test_a_failed_hc_run_never_removes_a_terminal_older_than_the_call
