@@ -5,10 +5,11 @@ file and answers `server status`, `run`, `get`, `ls`, `send`, `read`, `label`, `
 `rm` from the live captures of the harness each terminal runs (`shell.json`,
 `<harness>-ready.json`, `<harness>-working.json`, the done captures, the OpenCode screens,
 `send-*.json`, the error envelopes), with only the address, name, labels, argv and the core id
-put in. A line sent to a fresh shell, and one typed with `hc keys`, runs through a real zsh
-with stub `claude`, `opencode` and `omp` programs that record their argv. The scenarios then
-drive the INSTALLED fr: the `herdr-core` runner dispatches a Claude and an OpenCode batch,
-reads status and notes, hands a message, adopts and closes. No real hc, harness or forge runs.
+put in. A line sent to a fresh shell, and one typed with `hc keys`, runs through a real zsh (bash
+where zsh is not installed) with stub `claude`, `opencode` and `omp` programs that record their
+argv. The scenarios then drive the INSTALLED fr: the `herdr-core` runner dispatches a Claude
+and an OpenCode batch, reads status and notes, hands a message, adopts and closes. No real
+hc, harness or forge runs.
 """
 
 from __future__ import annotations
@@ -64,14 +65,18 @@ def _stub_bin() -> str:
 
 
 def _run_line(term: dict, line: str) -> list[str] | None:
-    """Run *line* in the terminal's shell (a real zsh, the stub harnesses first on PATH); the
-    argv of the harness it started, else None."""
+    """Run *line* in the terminal's shell (a real zsh, else bash; the stub harnesses first on
+    PATH); the argv of the harness it started, else None."""
     import subprocess
 
     out = Path(os.environ["HC_STUB_LOG"] + ".launch")
     out.unlink(missing_ok=True)
     env = {**os.environ, "STUB_OUT": str(out), "PATH": f"{_stub_bin()}:{os.environ['PATH']}"}
-    subprocess.run(["zsh", "-f", "-c", line], cwd=term["cwd"], env=env, check=False)
+    import shutil
+
+    # A real shell: zsh where it is installed, else bash (CI's runners have no zsh).
+    shell = ["zsh", "-f"] if shutil.which("zsh") else ["bash"]
+    subprocess.run([*shell, "-c", line], cwd=term["cwd"], env=env, check=False)
     return out.read_bytes().decode().split("\0")[:-1] if out.exists() else None
 
 

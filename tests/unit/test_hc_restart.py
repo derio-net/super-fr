@@ -22,6 +22,8 @@ from fr_dispatch.protocols import RestartSummary
 from fr_herdr import _hc, hc_restart, hc_session, managed
 from fr_herdr.hc_runner import HerdrCoreRunner
 
+from tests.unit.hc_shells import DEFAULT_SHELL, SHELLS, shell_argv
+
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "hc"
 CORE = "540fb6ee4af4e72d3f3e19c2c3977705"
 SESSION = "93b3cfff-ea14-410a-b541-59c12d8edc8d"
@@ -49,7 +51,7 @@ class Term:
         self.records: dict[str, Any] = {}
         self.state = "idle"
         self.ignores_ctrl_c = False
-        self.shell = "zsh"
+        self.shell = DEFAULT_SHELL
         self.shell_cwd = d.checkout
         self.pid = 4242
         self.fg: dict[str, Any] | None = None
@@ -225,7 +227,7 @@ class World:
         out = self.tmp / f"out-{len(term.launches)}"
         env = {**os.environ, "PATH": f"{self.stubs}:{os.environ['PATH']}", "STUB_OUT": str(out)}
         subprocess.run(
-            [term.shell, *(["-f"] if term.shell == "zsh" else []), "-c", line],
+            shell_argv(term.shell, line),
             cwd=term.shell_cwd,
             env=env,
             capture_output=True,
@@ -446,25 +448,25 @@ def test_opencode_gets_a_second_ctrl_c_only_while_still_the_foreground(
     assert [c for c in world.key_calls if "ctrl+c" in c] == [[clean.address, "ctrl+c"]]
 
 
+@pytest.mark.parametrize("shell", SHELLS)
 def test_every_typed_key_is_one_hc_types_and_the_relaunch_survives_a_shell(
-    world: World, monkeypatch: pytest.MonkeyPatch
+    world: World, monkeypatch: pytest.MonkeyPatch, shell: str
 ) -> None:
     """hc keys refuses `"` and `_` (hc-d9) and `$ ( ) <` too (hc-d10): the fake refuses the same,
     so this passes only with the printf form; the shell then runs it, quoting included."""
     monkeypatch.setattr(managed, "reconstruct", lambda d: BRIEF)
     monkeypatch.setattr(hc_restart.opencode, "create_session", lambda m, c: "ses_x_y")
     term = world.add("opencode", model='prov/mod "x" y_z#hi')
-    for shell in ("bash", "zsh"):
-        term.shell = shell
-        now = managed.load(term.address, "hc")
-        assert now is not None
-        term.fg = world._harness_fg(term, now, World._start_argv(now))
-        term.state, term.draft = "idle", False
-        assert _lines(_restart(world))[0][1] == "ok", shell
-        assert set(_typed_keys(world)) - {"space"} <= TYPABLE
-        ran = [ln for ln in term.launches if ln.get("ran")][-1]["argv"]
-        assert ran[1:5] == ["--session", "ses_x_y", "--auto", "--prompt"]
-        assert ran[5] == BRIEF.rstrip("\n")
+    term.shell = shell
+    now = managed.load(term.address, "hc")
+    assert now is not None
+    term.fg = world._harness_fg(term, now, World._start_argv(now))
+    term.state, term.draft = "idle", False
+    assert _lines(_restart(world))[0][1] == "ok", shell
+    assert set(_typed_keys(world)) - {"space"} <= TYPABLE
+    ran = [ln for ln in term.launches if ln.get("ran")][-1]["argv"]
+    assert ran[1:5] == ["--session", "ses_x_y", "--auto", "--prompt"]
+    assert ran[5] == BRIEF.rstrip("\n")
 
 
 def test_a_claude_model_with_quotes_and_underscores_is_one_argument(world: World) -> None:
@@ -694,7 +696,7 @@ def _opencode_world(world: World, monkeypatch: pytest.MonkeyPatch) -> Term:
 
 def _run_line(line: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["zsh", "-f", "-c", line], cwd=cwd, capture_output=True, text=True, check=False
+        shell_argv("zsh", line), cwd=cwd, capture_output=True, text=True, check=False
     )
 
 

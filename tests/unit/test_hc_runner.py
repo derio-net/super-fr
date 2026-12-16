@@ -24,6 +24,8 @@ from fr_herdr import _hc, hc_session, managed
 from fr_herdr import hc_runner as hcr
 from fr_herdr.hc_runner import HerdrCoreRunner
 
+from tests.unit.hc_shells import DEFAULT_SHELL, SHELLS, shell_argv
+
 
 def test_herdr_core_is_a_registered_runner() -> None:
     from fr_herdr.hc_runner import HerdrCoreRunner
@@ -53,7 +55,7 @@ class FakeHc:
     becomes the captured ready harness once a line sent to that shell, run through a real
     *shell*, started a stub harness (whose argv is recorded in `launches`)."""
 
-    def __init__(self, tmp: Path, shell: str = "zsh") -> None:
+    def __init__(self, tmp: Path, shell: str = DEFAULT_SHELL) -> None:
         self.tmp = tmp
         self.shell = shell
         self.stubs = tmp / "hc-stubs"
@@ -230,9 +232,8 @@ class FakeHc:
         items name do not exist). The argv the stub was started with, else None."""
         out = self.tmp / f"launch-{len(self.launches)}"
         env = {**os.environ, "PATH": f"{self.stubs}:{os.environ['PATH']}", "STUB_OUT": str(out)}
-        flags = ["-f"] if self.shell == "zsh" else []
         subprocess.run(
-            [self.shell, *flags, "-c", line],
+            shell_argv(self.shell, line),
             cwd=self.tmp,
             env=env,
             capture_output=True,
@@ -527,7 +528,7 @@ def test_the_captured_listing_is_read_by_address_and_state(
 NASTY = '/fr-goal x\nline two !bang $HOME `uname` it\'s\ta "q" \\ ${PATH} *'
 
 
-@pytest.mark.parametrize("shell", ["zsh", "bash"])
+@pytest.mark.parametrize("shell", SHELLS)
 @pytest.mark.parametrize(
     ("harness", "model"), [("claude", "haiku"), ("omp", "p/m"), ("opencode", "p/m")]
 )
