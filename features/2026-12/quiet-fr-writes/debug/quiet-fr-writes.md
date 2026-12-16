@@ -222,3 +222,8 @@ e5a9f0c9a6: the reads pass a real run id and require exit 0 or 1, on a host with
 ### ci-3 · finding [fixed] · push_cmd's --set-aside default was typer's OptionInfo when called directly, and one quiet paths test still expected the would-be feature id
 
 Caught by the bounded fast tier after e5a9f0c9a6: test_placement_drift.py::test_fr_push_refuses_a_drifted_branch and test_placement_quiet.py::test_settings_paths_prints_the_quiet_answers. Fixed with an Annotated option and the test's expectation; the five quiet push/paths files (120 tests) and the 8 scenarios that call settings paths pass locally.
+
+<!-- fr:journal kind=finding scope=debug id=ci-4 created=2026-12-16T17:04:59+00:00 state=fixed -->
+### ci-4 · finding [fixed] · CI after round 2: migrate-branch's carry commit was not recorded as fr's, and an empty FR_PLANS_DIR sent validate-plans.sh to the product's docs/fr/plans
+
+Fixed in 9a07c43957: drift._carry records the sha it fast-forwards to; validate-plans.sh reads no plans directory under quiet or stealth when the answer is empty (test_under_quiet_the_validator_creates_no_fr_branch_or_worktree now plants a broken plan at the literal path and requires it unread). test_closeout_quiet's retry test records the commit it stands in for. Local: the four placement/closeout/vouch files (138) and the validator tests (35) pass.
