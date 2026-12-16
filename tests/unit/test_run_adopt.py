@@ -105,7 +105,10 @@ def _as_linked_worktree(repo: Path) -> Path:
 def _write_spec(repo: Path, rel: str = SPEC_REL) -> str:
     path = repo / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("---\nfr_schema: 3\n---\n# Thermosiphon rebuild\n\nStatus: design\n")
+    from fr.artifacts.registry import ARTIFACT_KINDS
+
+    stamp = ARTIFACT_KINDS["spec"].current_version  # current: no migration names it
+    path.write_text(f"---\nfr_schema: {stamp}\n---\n# Thermosiphon rebuild\n\nStatus: design\n")
     return rel
 
 
