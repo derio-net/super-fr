@@ -11,8 +11,6 @@ from pathlib import Path
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 
-from tests.unit.settings_repo import feature_path
-
 pytestmark = pytest.mark.own_artifacts
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "validate-plans.sh"
