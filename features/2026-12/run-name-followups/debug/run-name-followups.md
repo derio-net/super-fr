@@ -41,3 +41,8 @@ t8's adversarial review of #2063 at 3b3ca8b9; probe test_a_scan_that_read_both_l
 ### adv-2 · finding [open] (reviewer: in scope) · _READ_AS keyed by bare run id leaks across repos, tests and driver passes; a refused load still records
 
 probe test_a_read_in_one_repo_blocks_a_save_in_another.
+
+<!-- fr:journal kind=finding scope=debug id=adv-3 created=2026-12-16T15:13:52+00:00 state=open review_scope=in -->
+### adv-3 · finding [open] (reviewer: in scope) · load_run_state builds the read-only layout per load when run: differs from the served id (0.84-1.67 s vs 0.05 s)
+
+all 215 live cursors took 3 min 47 s.
