@@ -110,7 +110,9 @@ socket. The session id comes from the descriptor. When fr has no descriptor, it 
 the server. Then the default herdr server must answer `server_not_running`, and you must add
 `--source-gone`. fr does not read herdr's panes, `HERDR_WORKSPACE_ID` or herdr's omp
 integration. When the recovery succeeds, fr records a replacement and then a new dispatch on
-herdr-core. Every later read, restart and replacement of the batch uses herdr-core. An
+herdr-core. Every later read, restart and replacement of the batch uses herdr-core. The new
+dispatch is not a new start of the work. The batch keeps its hand-back count, a held conflict,
+its PRs, its idle age and its one running mark on the board. An
 in-place replacement never changes the runner.
 
 ## omp sessions

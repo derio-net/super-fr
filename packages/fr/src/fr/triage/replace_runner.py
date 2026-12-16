@@ -95,6 +95,15 @@ def is_move(audit: object, dispatch: DispatchEvent) -> bool:
     )
 
 
+def continues_move(events: Sequence[object], i: int) -> bool:
+    """Whether `events[i]` is a move's own dispatch: the dispatch `moved` wrote right after its
+    moving success. It names the runner and handle every later read uses, but the batch's work
+    goes on: its hand-back budget, a held conflict, its PRs, its age and its running mark carry
+    over, as across an in-place replacement (review p3-r6)."""
+    event = events[i]
+    return isinstance(event, DispatchEvent) and i > 0 and is_move(events[i - 1], event)
+
+
 def continued_move(
     events: Sequence[BatchEvent], dispatch: DispatchEvent, pending: Attempted | None, to: str | None
 ) -> tuple[ReplacementEvent, DispatchEvent, str, str] | None:
