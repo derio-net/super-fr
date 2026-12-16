@@ -19,9 +19,17 @@ rows:
     - spec:2026-12-herdr-core-runner#R3
     - spec:2026-12-herdr-core-runner#R4
     - spec:2026-12-herdr-core-runner#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hc_runner.py#test_the_contract_passes_and_brief_and_model_reach_hc
+      - super-fr:tests/unit/test_hc_runner.py#test_hc_run_argv_carries_flags_labels_and_the_callers_space
+      - super-fr:tests/unit/test_hc_runner.py#test_the_brief_arrives_byte_for_byte_through_a_real_shell
+      - super-fr:tests/unit/test_hc_dispatch_cli.py#test_the_cli_dispatches_to_herdr_core_and_writes_the_runner_and_handle
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_core_dispatch
+    status: ci
+    notes: unit tests of the hc runner and the candidate scenario run in CI; walked
+      on the candidate 2026-12-16
     verify: candidate
     scenario: tests/scenarios/herdr-core-dispatch.sh
   - id: herdr-core-sessions
