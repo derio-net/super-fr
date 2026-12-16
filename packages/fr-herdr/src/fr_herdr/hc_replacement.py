@@ -213,7 +213,12 @@ class Operation:
                 f"terminal {self.target.pane} has no hc descriptor: fr did not launch its session"
             )
         if d.checkpoint not in {"active", "aborted"}:
-            raise managed.ManagedError(f"pending checkpoint {d.checkpoint}; repair owed")
+            how = (
+                f": `fr-herdr repair {d.pane} --yes` once the harness is back"
+                if d.attempt is None and not d.recovery_hold
+                else ""
+            )
+            raise managed.ManagedError(f"pending checkpoint {d.checkpoint}; repair owed{how}")
         if any(getattr(d, key) != getattr(self.source, key) for key in _IDENTITY):
             raise managed.ManagedError("managed source identity mismatch")
         if not d.session:

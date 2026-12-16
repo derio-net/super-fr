@@ -581,8 +581,8 @@ def test_a_session_that_turns_busy_before_the_lock_is_not_touched(world: World) 
 
 
 def test_the_foreground_is_read_again_before_the_exit_keys(world: World) -> None:
-    """A foreground that changes after the lock was taken leaves a repair checkpoint and
-    nothing is pressed."""
+    """A foreground that changes after the lock was taken is refused and nothing is pressed;
+    the descriptor is active again, so nothing is left to repair (review l-errors-r3)."""
     term = _ready(world, "claude")
 
     def swapped() -> None:
@@ -593,13 +593,14 @@ def test_the_foreground_is_read_again_before_the_exit_keys(world: World) -> None
     report = _restart(world)
     assert report.lines[0].verdict == "fail"
     assert "foreground-mismatch" in report.lines[0].detail
+    assert "nothing was pressed" in report.lines[0].detail
     assert [c for c in world.key_calls if "ctrl+c" in c] == []
     d = managed.load(term.address, "hc")
-    assert d is not None and d.checkpoint == "prepared"
+    assert d is not None and d.checkpoint == "active"
 
 
 @pytest.mark.parametrize("shell", ["fish", "sh"])
-def test_a_shell_other_than_bash_or_zsh_leaves_a_repair_checkpoint(
+def test_a_shell_other_than_bash_or_zsh_is_refused_and_left_active(
     world: World, shell: str
 ) -> None:
     term = _ready(world, "claude")
@@ -609,7 +610,9 @@ def test_a_shell_other_than_bash_or_zsh_leaves_a_repair_checkpoint(
     assert "not bash or zsh" in report.lines[0].detail
     assert world.key_calls == []
     d = managed.load(term.address, "hc")
-    assert d is not None and d.checkpoint == "prepared"
+    assert d is not None and d.checkpoint == "active"
+    term.state = "idle"  # a later restart is not blocked by a checkpoint nothing pressed
+    assert "pending" not in _lines(_restart(world))[0][2]
 
 
 def test_a_harness_that_does_not_exit_leaves_a_repair_checkpoint_and_types_nothing(
@@ -767,7 +770,7 @@ def test_a_session_that_cannot_be_created_presses_no_key(
     assert line[1] == "fail" and "no server" in line[2]
     assert world.key_calls == []
     d = managed.load(term.address, "hc")
-    assert d is not None and d.checkpoint == "prepared" and d.session == "ses_abc"
+    assert d is not None and d.checkpoint == "active" and d.session == "ses_abc"
 
 
 def test_nothing_is_typed_when_the_shell_is_no_longer_in_front(
@@ -796,3 +799,156 @@ def test_nothing_is_typed_when_the_shell_is_no_longer_in_front(
     assert _typed_keys(world) == []
     d = managed.load(term.address, "hc")
     assert d is not None and d.checkpoint != "active"
+
+
+# --- a failure after a key has a repair path (review l-errors-r3) -----------------------------
+
+
+def test_a_failure_after_a_key_names_the_repair_and_repair_makes_it_active(world: World) -> None:
+    term = _ready(world, "claude")
+    world.blocked_after_launch = True
+    line = _restart(world).lines[0]
+    assert line.verdict == "fail"
+    assert f"`fr-herdr repair {term.address} --yes`" in line.detail
+    d = managed.load(term.address, "hc")
+    assert d is not None and d.checkpoint == "launch-started"
+    # still at the dialog: repair refuses and changes nothing
+    with pytest.raises(managed.ManagedError, match="blocked"):
+        hc_restart.repair(term.address, yes=True)
+    term.state = "idle"  # the operator answered the dialog
+    assert "would make launch-started active" in hc_restart.repair(term.address, yes=False)
+    assert managed.load(term.address, "hc").checkpoint == "launch-started"  # type: ignore[union-attr]
+    assert hc_restart.repair(term.address, yes=True).endswith("launch-started -> active")
+    assert managed.load(term.address, "hc").checkpoint == "active"  # type: ignore[union-attr]
+    assert "pending" not in _lines(_restart(world))[0][2]
+
+
+def test_repair_refuses_while_the_shell_or_another_session_is_in_front(world: World) -> None:
+    term = _ready(world, "claude")
+    term.ignores_ctrl_c = False
+    managed.save(term.d.model_copy(update={"checkpoint": "source-exited"}))
+    term.fg = None  # the shell is in front: the harness never came back
+    with pytest.raises(managed.ManagedError, match="not in front") as caught:
+        hc_restart.repair(term.address, yes=True)
+    assert "claude --model haiku --resume" in str(caught.value)
+    term.fg = {"argv": ["claude", "--resume", "other"], "cwd": term.d.checkout, "pid": 9}
+    with pytest.raises(managed.ManagedError, match="not in front"):
+        hc_restart.repair(term.address, yes=True)
+    assert managed.load(term.address, "hc").checkpoint == "source-exited"  # type: ignore[union-attr]
+
+
+def test_repair_leaves_a_replacement_checkpoint_to_batch_replace(world: World) -> None:
+    term = _ready(world, "claude")
+    managed.save(term.d.model_copy(update={"checkpoint": "prepared", "attempt": "a1"}))
+    with pytest.raises(managed.ManagedError, match="batch replace"):
+        hc_restart.repair(term.address, yes=True)
+
+
+def test_the_repair_command_runs_from_an_hc_terminal(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from fr_herdr import cli
+
+    term = _ready(world, "claude")
+    managed.save(term.d.model_copy(update={"checkpoint": "launch-started"}))
+    monkeypatch.setattr("fr_herdr.hc_runner.shutil.which", lambda name: "/bin/hc")
+    assert cli.main(["repair", term.address]) == 0
+    assert "would make" in capsys.readouterr().out
+    assert cli.main(["repair", term.address, "--yes"]) == 0
+    assert managed.load(term.address, "hc").checkpoint == "active"  # type: ignore[union-attr]
+    assert cli.main(["repair", "t-nothing", "--yes"]) == 2
+
+
+# --- the driver names what needs the operator (review l-errors-r4) ----------------------------
+
+
+def test_the_driver_reports_unreadable_and_pending_terminals_by_address(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage.fresh_sessions import restart_lines
+
+    fine, pending, unreadable = (
+        _ready(world, "claude"),
+        _ready(world, "omp"),
+        _ready(world, "claude"),
+    )
+    managed.save(pending.d.model_copy(update={"checkpoint": "launch-started"}))
+    real_get = hc_session.get
+
+    def get(address: str) -> dict[str, Any]:
+        if address == unreadable.address:
+            raise _hc.HcError("hc get failed: boom", "internal")
+        return real_get(address)
+
+    monkeypatch.setattr(hc_session, "get", get)
+    summary = HerdrCoreRunner().restart_idle()
+    failed = dict(summary.failed)
+    assert set(failed) == {pending.address, unreadable.address}
+    assert failed[unreadable.address].startswith("unreadable: hc get failed: boom")
+    assert f"fr-herdr repair {pending.address} --yes" in failed[pending.address]
+    assert (summary.skipped, summary.drafts_unknown) == (1, 1)  # only `fine` is counted
+    lines = restart_lines(summary.ok, summary.skipped, summary.failed, summary.unnamed)
+    assert lines[0] == "restart: 0 ok, 1 skipped, 2 failed"
+    assert f"restart failed {unreadable.address}: unreadable: hc get failed: boom" in lines
+    assert any(ln.startswith(f"restart failed {pending.address}: pending") for ln in lines)
+    assert fine.address not in failed
+
+
+def test_a_listing_hc_refuses_is_one_failed_entry(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(args: list[str], *, timeout: float = 60) -> dict[str, Any]:
+        raise _hc.HcError("hc ls failed: core down", "internal")
+
+    monkeypatch.setattr(_hc, "_run_hc", refuse)
+    summary = HerdrCoreRunner().restart_idle()
+    assert summary.failed == (("hc ls", "unreadable: hc ls failed: core down"),)
+    assert summary.skipped == 0
+
+
+# --- a typed line hc stops part-way (review l-errors-r5) --------------------------------------
+
+
+@pytest.mark.parametrize("shell_in_front", [True, False])
+def test_a_chunk_refused_after_the_first_clears_the_partial_line_and_says_so(
+    world: World, monkeypatch: pytest.MonkeyPatch, shell_in_front: bool
+) -> None:
+    term = _ready(world, "claude")
+    term.fg = None if shell_in_front else term.fg
+    real = world.__call__
+    chunks = {"n": 0}
+
+    def call(args: list[str], *, timeout: float = 60) -> dict[str, Any]:
+        if args[0] == "keys" and "--" in args:
+            chunks["n"] += 1
+            if chunks["n"] == 2:
+                raise _hc.HcError("hc keys failed: core went away", "internal")
+        return real(args, timeout=timeout)
+
+    monkeypatch.setattr(_hc, "_run_hc", call)
+    line = "x" * (hc_session.KEY_CHUNK * 2)
+    with pytest.raises(_hc.HcError, match="a partial line may remain") as caught:
+        hc_session.type_line(term.address, line)
+    assert caught.value.kind == "internal"
+    plain = [c for c in world.key_calls if c[1:2] != ["--"]]
+    assert ["enter"] not in [c[1:] for c in plain]  # never run a partial line
+    if shell_in_front:
+        assert plain == [[term.address, "ctrl+u"]]
+        assert "ctrl+u was pressed" in str(caught.value)
+    else:
+        assert plain == []
+        assert "nothing was cleared" in str(caught.value)
+
+
+def test_a_first_chunk_refused_is_raised_as_hc_said_it(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    term = _ready(world, "claude")
+
+    def call(args: list[str], *, timeout: float = 60) -> dict[str, Any]:
+        raise _hc.HcError('unknown key "_"', "invalid_params")
+
+    monkeypatch.setattr(_hc, "_run_hc", call)
+    with pytest.raises(_hc.HcError) as caught:
+        hc_session.type_line(term.address, "ls")
+    assert str(caught.value) == 'unknown key "_"'

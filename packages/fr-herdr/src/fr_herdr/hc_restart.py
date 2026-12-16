@@ -15,8 +15,10 @@ that has run a harness is wrapped in `<hc from=...>`; hc_session explains the ty
 - **Relaunch.** Claude `--resume <id>` and omp `--restore <id>` carry on the same session.
   OpenCode starts a fresh model-pinned session with the reconstructed brief, which a file in
   fr's cache hands to `--prompt` (read by the shell, never typed).
-- Each step writes the descriptor checkpoint the classic restarts write; a failed one leaves a
-  non-active checkpoint, which every later restart skips until repaired.
+- Each step writes the descriptor checkpoint the classic restarts write. A refusal before any
+  key puts the descriptor back to `active`: nothing happened. A failure after a key leaves its
+  checkpoint, which every later restart, message and replacement skips until `repair` (`fr-herdr
+  repair <address> --yes`) finds the harness fr recorded back in front and makes it active.
 """
 
 from __future__ import annotations
@@ -253,11 +255,20 @@ def _restart(
             d = d.model_copy(update={"checkpoint": state})
             managed.save(d)
 
+        pressed = False
+
         def fail(exc: object) -> PaneLine:
             assert d is not None
-            where = f"inspect terminal {address} before acting"
+            if not pressed:
+                # Refused before any key: the session is as it was, so nothing is left to repair.
+                checkpoint("active")
+                return PaneLine(address, tab, "fail", f"{exc}; nothing was pressed", hand)
+            where = (
+                f"inspect terminal {address} before acting; once the harness fr launched is "
+                f"back in front, `fr-herdr repair {address} --yes` makes it active again"
+            )
             if d.harness == "opencode":
-                where += "; recover with `fr triage batch replace --recover`"
+                where += "; or recover with `fr triage batch replace --recover`"
             return PaneLine(address, tab, "fail", f"{d.checkpoint}: {exc}; {where}", hand)
 
         checkpoint("prepared")
@@ -277,6 +288,7 @@ def _restart(
             # Everything that can refuse comes before any key. The new OpenCode session is made
             # here; a restart that then stops leaves it unused, which costs nothing.
             new_session = opencode.create_session(d.model, d.checkout) if is_oc else None
+            pressed = True
             shell = exit_to_shell(address, d)
             checkpoint("source-exited")
             shell_fg = hc_session.foreground(shell) or {}
@@ -361,3 +373,69 @@ def restart_idle(
             except Exception as exc:  # noqa: BLE001 - lock losers, unknown state: nothing sent
                 report.lines.append(PaneLine(address, tab, "skip", str(exc)))
     return report
+
+
+REPAIRABLE = frozenset(
+    {
+        "prepared",
+        "source-exited",
+        "launch-started",
+        "target-ready",
+        "submission-started",
+        "submission-uncertain",
+        "uptake-confirmed",
+    }
+)
+"""The checkpoints a restart (or a dispatch) leaves when it stops after a key."""
+
+
+def repair(address: str, *, yes: bool) -> str:
+    """Make a restart's checkpoint `active` again once the terminal shows, from what hc reports,
+    the harness fr recorded: in front, with the argv fr launched it with, on its recorded
+    session, whose own file exists (R4), and not at a dialog. Raises `ManagedError` naming what
+    is missing; a replacement's or a recovery's checkpoint is `batch replace --repair`'s. Without
+    *yes* it only says what it would do."""
+    with managed.pane_lock(address, "hc"):
+        d = managed.load(address, "hc")
+        if d is None:
+            raise managed.ManagedError(f"terminal {address} has no hc descriptor")
+        if d.checkpoint == "active":
+            return f"{address}: already active"
+        if d.attempt is not None or d.recovery_hold or d.checkpoint not in REPAIRABLE:
+            raise managed.ManagedError(
+                f"{address} holds a replacement or recovery checkpoint ({d.checkpoint}): use "
+                "`fr triage batch replace <id> --repair`"
+            )
+        info = hc_session.get(address)
+        state = hc_session.status_state(info)
+        fg = hc_session.foreground(info) or {}
+        if not hc_session.harness_in_foreground(info, d.harness, d.session) or not argv_is_ours(
+            info, d
+        ):
+            raise managed.ManagedError(
+                f"the harness fr recorded ({d.harness}, session {d.session}) is not in front of "
+                f"{address}; relaunch it there first" + _by_hand(d)
+            )
+        if d.session and not has_session_file(d, str(fg.get("cwd") or d.checkout)):
+            raise managed.ManagedError(f"{d.harness} has no file for session {d.session}")
+        if state in ("blocked", "error"):
+            raise managed.ManagedError(f"{d.harness} in {address} is {state}: answer it first")
+        if not yes:
+            return f"{address}: would make {d.checkpoint} active (pass --yes)"
+        managed.save(d.model_copy(update={"checkpoint": "active"}))
+        return f"{address}: {d.checkpoint} -> active"
+
+
+def _by_hand(d: managed.Descriptor) -> str:
+    """`; by hand: <command>` that reopens *d*'s session, else "" (OpenCode: a fresh session
+    needs its brief, which `batch replace --recover` gives)."""
+    import shlex
+
+    session = str(d.session)
+    if d.harness == "claude":
+        argv = ["claude", "--model", d.model, "--resume", session]
+    elif d.harness == "omp":
+        argv = ["omp", *omp.restore_args(session, d.model)]
+    else:
+        return "; for OpenCode use `fr triage batch replace <id> --recover`"
+    return f" (by hand: cd {shlex.quote(d.checkout)} && {shlex.join(argv)})"

@@ -198,6 +198,20 @@ def _open(item_id: str, name: str, checkout: str, where: str | None) -> str:
     raise error
 
 
+_OPERATOR_SKIPS = ("unreadable:", "pending managed operation")
+"""Skips that are no judgement on an idle session: the terminal could not be read, or a failed
+operation left its checkpoint. The driver reports each by address (review l-errors-r4)."""
+
+
+def _needs_operator(address: str, detail: str) -> str:
+    if detail.startswith("pending managed operation"):
+        return (
+            f"{detail}: `fr-herdr repair {address} --yes` for a restart, "
+            "`fr triage batch replace <id> --repair` for a replacement"
+        )
+    return detail
+
+
 class HerdrCoreRunner:
     """The herdr-core runner: takes `unit="run"` items for claude, opencode and omp."""
 
@@ -311,21 +325,32 @@ class HerdrCoreRunner:
         """The driver's restart: no hc session is restarted (R7). hc cannot show a draft in an
         input box and every exit key discards one, so each eligible session is counted in
         `drafts_unknown` for the driver to report; `fr-herdr restart-idle --discard-drafts`
-        and `batch replace --discard-drafts` carry the operator's acknowledgement."""
+        and `batch replace --discard-drafts` carry the operator's acknowledgement.
+
+        A terminal fr could not read, and one a failed operation left pending, is reported
+        in `failed` with its address and reason, never folded into a count: each needs the
+        operator. A listing hc refuses is one `failed` entry naming `hc ls`."""
         from fr_dispatch.protocols import RestartSummary
 
         from fr_herdr import hc_restart
 
-        lines = hc_restart.restart_idle(yes=True, exclude=exclude).lines
+        try:
+            lines = hc_restart.restart_idle(yes=True, exclude=exclude).lines
+        except _hc.HcError as exc:
+            return RestartSummary(ok=0, skipped=0, failed=(("hc ls", f"unreadable: {exc}"),))
+        failed = tuple(
+            (ln.pane_id, _needs_operator(ln.pane_id, ln.detail))
+            for ln in lines
+            if ln.verdict == "fail" or ln.detail.startswith(_OPERATOR_SKIPS)
+        )
+        skipped = [ln for ln in lines if ln.verdict == "skip" and ln.pane_id not in dict(failed)]
         return RestartSummary(
             ok=0,
-            skipped=sum(1 for ln in lines if ln.verdict == "skip"),
-            failed=(),
-            age_unreadable=sum(
-                1 for ln in lines if ln.verdict == "skip" and ln.detail == "age unreadable"
-            ),
+            skipped=len(skipped),
+            failed=failed,
+            age_unreadable=sum(1 for ln in skipped if ln.detail == "age unreadable"),
             drafts_unknown=sum(
-                1 for ln in lines if ln.detail.startswith(hc_restart.DRAFTS_UNKNOWN)
+                1 for ln in skipped if ln.detail.startswith(hc_restart.DRAFTS_UNKNOWN)
             ),
         )
 

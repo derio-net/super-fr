@@ -376,11 +376,35 @@ def typable(line: str) -> list[str]:
 
 def type_line(address: str, line: str) -> None:
     """Type *line* into the terminal's shell and press enter. Only for a shell that is the
-    foreground (the caller has checked): into a harness the same keys would be a message."""
+    foreground (the caller has checked): into a harness the same keys would be a message.
+
+    The keys go in chunks of `KEY_CHUNK`. A chunk hc refuses after the first leaves part of the
+    line typed: while the shell is still in front, `ctrl+u` clears it, and the error says a
+    partial line may remain either way. Enter is never pressed on a partial line."""
     keys = typable(line)
     for start in range(0, len(keys), KEY_CHUNK):
-        _hc._run_hc(["keys", address, "--", *keys[start : start + KEY_CHUNK]])
+        try:
+            _hc._run_hc(["keys", address, "--", *keys[start : start + KEY_CHUNK]])
+        except _hc.HcError as exc:
+            if start == 0:
+                raise
+            raise _hc.HcError(
+                f"{exc}; typing stopped after {start} of {len(keys)} keys, so a partial line "
+                f"may remain in {address}'s shell" + _clear_partial(address),
+                exc.kind,
+            ) from exc
     press_enter(address)
+
+
+def _clear_partial(address: str) -> str:
+    """Press `ctrl+u` if the terminal's shell is in front; say what was done (never raises)."""
+    try:
+        if not shell_in_front(get(address)):
+            return " (the shell is not in front: nothing was cleared; inspect it)"
+        _hc._run_hc(["keys", address, "ctrl+u"])
+    except _hc.HcError as err:
+        return f" (clearing it with ctrl+u failed: {err}; inspect it)"
+    return " (ctrl+u was pressed to clear it; inspect it before retrying)"
 
 
 def omp_session_dir(cwd: str) -> Path:

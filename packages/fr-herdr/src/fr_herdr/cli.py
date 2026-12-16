@@ -1,12 +1,14 @@
 """`fr-herdr` — the herdr adapter's console script (spec 2026-10-06 §A, R1/R4/R5).
 
-One subcommand, `restart-idle`: resume idle Claude or freshly recover managed OpenCode,
-so the sessions pick up the plugins `post_merge` just installed. It acts on the host the
-environment names (herdr, or hc: herdr-core), or on the one `--host` names. argparse, no
-Typer: `fr-herdr` depends only on `fr` and `fr-dispatch`.
+`restart-idle` resumes idle Claude or freshly recovers managed OpenCode, so the sessions
+pick up the plugins `post_merge` just installed. It acts on the host the environment names
+(herdr, or hc: herdr-core), or on the one `--host` names. `repair <address>` makes an hc
+restart's checkpoint active again once the harness fr recorded is back in that terminal.
+argparse, no Typer: `fr-herdr` depends only on `fr` and `fr-dispatch`.
 
 Exit codes (R4): 0 when no pane failed, 1 when any pane failed, 2 on a refusal (no host, outside
-a herdr or hc terminal, or the host could not be asked).
+a herdr or hc terminal, or the host could not be asked; for `repair`, a terminal it cannot
+repair).
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ import sys
 
 from fr.session_age import FRESH_SESSION_GRACE
 
-from fr_herdr import _hc, hc_restart, restart
+from fr_herdr import _hc, hc_restart, managed, restart
 from fr_herdr._herdr import HerdrError
 from fr_herdr.hc_runner import HerdrCoreRunner
 from fr_herdr.host import host_from_env
@@ -68,11 +70,33 @@ def _parser() -> argparse.ArgumentParser:
         help="restart sessions whose input box may hold a draft, discarding it (fr cannot see "
         "one under hc, nor in an omp pane); without it every hc and omp session is skipped",
     )
+    fix = sub.add_parser(
+        "repair",
+        help="make an hc restart's checkpoint active once its harness is back (dry run without "
+        "--yes)",
+    )
+    fix.add_argument("address", help="the hc terminal the failed restart named")
+    fix.add_argument("--yes", action="store_true", help="repair; without it, say what would change")
     return parser
+
+
+def _repair(args: argparse.Namespace) -> int:
+    refusal = HerdrCoreRunner().preflight([])
+    if refusal:
+        print(f"fr-herdr: {refusal}", file=sys.stderr)
+        return 2
+    try:
+        print(hc_restart.repair(args.address, yes=args.yes))
+    except (managed.ManagedError, _hc.HcError) as exc:
+        print(f"fr-herdr: {exc}", file=sys.stderr)
+        return 2
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "repair":
+        return _repair(args)
     host = args.host or host_from_env()
     if host is None:
         print(
