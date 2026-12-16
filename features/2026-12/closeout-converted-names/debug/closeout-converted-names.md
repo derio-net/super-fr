@@ -70,3 +70,8 @@ closeout._after_merge_journal reads through ledger_of, which returns None when P
 ### after-merge-unread-holds-resolved · finding [out-of-scope] · resolves after-merge-unread-holds: an after-merge plan journal that no cursor name resolves is read as empty, so a finding deferred there would be filed again
 
 Not caused by #2047 and not fixed here, by the operator's decision (message from session t8): no case fails after this change, and the missing check (hold on an after-merge journal file nothing read) is a separate change.
+
+<!-- fr:journal kind=finding scope=debug id=after-merge-unread-holds-resolved-2 created=2026-12-16T05:32:13+00:00 state=open resolves=after-merge-unread-holds tracked_by=derio-net/super-fr#2048 -->
+### after-merge-unread-holds-resolved-2 · finding [deferred → derio-net/super-fr#2048] · resolves after-merge-unread-holds: an after-merge plan journal that no cursor name resolves is read as empty, so a finding deferred there would be filed again
+
+Filed as derio-net/super-fr#2048 (Part of #1934), at the operator's request (t8).
