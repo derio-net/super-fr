@@ -36,6 +36,14 @@ steps:
           reviewer: a5219b574e4c23582
           findings: omp-finalize-unpinned
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-16T07:57:16+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-16T07:57:16+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: b8f5d22c-b119-4929-83c3-133493915a78
 fr_version: 9.4.1
 pr: https://github.com/derio-net/super-fr/pull/2050
