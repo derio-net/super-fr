@@ -66,3 +66,8 @@ t8's review (should-fix): also name fr triage batch dispatch <id> --repair --yes
 ### t8-r3 · finding [open] · A Claude blocked on a permission prompt inside its first turn reads like the trust dialog and is killed
 
 t8's review (nit, fix): tell them apart by has_session_file: an existing transcript means it took the brief.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r5 created=2026-12-16T21:38:47+00:00 state=open -->
+### t8-r5 · finding [open] · The post-failure re-read judges 'took nothing' on a single hc get error
+
+t8's review (nit, fix): retry the re-read once on an hc get error before judging.
