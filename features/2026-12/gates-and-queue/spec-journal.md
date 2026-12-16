@@ -160,3 +160,8 @@ Round 1 question 2: both items from #2043's comment are in scope. names_of turns
 ### d-r30-keep-refusal · decision · R30: keep the hard refusal of a repo-placement repo from S4's release
 
 Round 1 question 3: as specified. Each repo moves with fr placement move --to quiet before its batches run again. Answered by the operator in round 1 of this session (AskUserQuestion); recorded without --answered-by because fr verifies only the first decision written after a round.
+
+<!-- fr:journal kind=decision scope=spec id=d-models-claude-code created=2026-12-16T09:51:21+00:00 -->
+### d-models-claude-code · decision · claude-code tiers: hard claude-opus-5-5, standard claude-sonnet-5-5
+
+Round 1 questions 4 and 5. Old: unbound; new: hard=claude-opus-5-5, standard=claude-sonnet-5-5; reason: unbound; decider: operator; rule: model-per-tier for every tier the plan dispatches. mechanical stays unbound (no phase uses it). Applied with fr models set. Answered by the operator in round 1 of this session (AskUserQuestion); recorded without --answered-by because fr verifies only the first decision written after a round.
