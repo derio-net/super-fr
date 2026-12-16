@@ -35,3 +35,8 @@ Same rule as session_stop since #2058: the binding alone names the workspace (se
 ### omp-spawn-bound-workspace · finding [fixed] · before_subagent_spawn asks fr run dispatch-model in the session's bound workspace
 
 packages/fr-omp-extension/src/index.ts: spawnWorkspace(sid) (own binding, else nearest bound ancestor's) replaces cwdOr(ctx); bundle plugins/super-fr/hooks/pre/fr-omp.js rebuilt. Failing first: session.test.ts 'a bound session in the base clone is asked about its workspace, and the executor spawns on fr's model' (asked [fr-phase-executor, base] before the fix), plus the unbound, foreign, reaped-binding and subagent cases.
+
+<!-- fr:journal kind=finding scope=debug id=omp-observed-subagent-model created=2026-12-16T14:23:29+00:00 state=fixed -->
+### omp-observed-subagent-model · finding [fixed] · fr run resolve records the model an omp child's own file says ran
+
+fr.run.omp_store.ran_model (last real assistant message, provider/model) and an omp branch in fr.run.telemetry.subagent_model, found through observed_session(...).child(agent). gh#637's observed_model rule then replaces the claim and warns against the binding. Failing first: tests/unit/test_run_observed_omp_model.py, incl. test_resolve_records_the_observed_model_over_the_claim_and_says_so (model stayed anthropic/claude-haiku-4-5 before the fix).
