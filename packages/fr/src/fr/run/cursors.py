@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from fr.artifacts.layout import Layout
     from fr.artifacts.view import ArtifactView
     from fr.run.model import RunState
 
@@ -121,9 +122,10 @@ def find_run(root: Path, run: str) -> RunState:
     """Run *run*'s cursor, live or archived (archived runs count), under quiet and stealth
     whichever feature holds it and whatever it was called before; `RunNotFoundError` when it is
     absent, `RunLookupError` naming why when it cannot be read, or when its `run:` names another
-    run than *run* (#2046: the branch is unreviewed, and a cursor that calls itself another
-    run's is that run's to no reader). `fr gate pass`, `fr ops gate` and `fr tester gate` read
-    it."""
+    run than *run* (`refuse_misnamed`, #2046). `fr gate pass` reads it, and under `repo` `fr ops
+    gate` and `fr tester gate` too; under quiet and stealth those two find the run through
+    `fr.ops.placement.locate_run`, which applies the same check."""
+    from fr.artifacts.layout import layout_for
     from fr.run.model import RunStateError, parse_run_state
 
     for path in _named(root, run):
@@ -132,22 +134,30 @@ def find_run(root: Path, run: str) -> RunState:
                 state = parse_run_state(path.read_text())
             except (RunStateError, OSError) as exc:
                 raise RunLookupError(f"cannot read run {run!r} ({path}): {exc}") from exc
-            if not _answers_to(root, run, state.run):
-                raise RunLookupError(
-                    f"the cursor of run {run!r} ({path}) says it is run {state.run!r}, which "
-                    "is not a name of that file: correct its `run:` on the placement branch"
-                )
+            refuse_misnamed(layout_for(root, read_only=True), run, path, state.run, feature=None)
             return state
     raise RunNotFoundError(f"no run {run!r} in this checkout (live or archived)")
 
 
-def _answers_to(root: Path, run: str, field: str) -> bool:
-    """Whether the cursor `_named(root, run)` found may carry `run: <field>`: *field* names the
-    same file as *run* does (`fr.artifacts.layout.names_run`; under `repo`, the same name)."""
-    from fr.artifacts.layout import layout_for, names_run
+def refuse_misnamed(
+    layout: Layout, run: str, path: Path, field: str, *, feature: str | None
+) -> None:
+    """`RunLookupError` when the cursor at *path*, which *layout* found as run *run* (in
+    *feature*, or wherever it holds it), carries a `run:` *field* that is no name of that file
+    (`fr.artifacts.layout.names_run`; under `repo`, the same name): a cursor that names another
+    run is no run to a lookup (#2046). The file is named as the placement branch has it, never by
+    the temporary directory a reader may have built."""
+    from fr.artifacts.layout import names_run
 
     if field == run:
-        return True
-    return checked_run_id(run, field, lambda f: names_run(
-        layout_for(root, read_only=True), run, f, feature=None
-    )) == field  # fmt: skip
+        return
+    if checked_run_id(run, field, lambda f: names_run(layout, run, f, feature=feature)) == field:
+        return
+    try:
+        shown = layout.name_of(path)
+    except ValueError:
+        shown = str(path)
+    raise RunLookupError(
+        f"the cursor of run {run!r} ({shown}) says it is run {field!r}, which is not a name of "
+        "that file: fr reads it as neither run"
+    )

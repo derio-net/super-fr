@@ -114,3 +114,52 @@ def test_the_repo_layouts_listing_names_a_cursor_by_its_file(tmp_path: Path) -> 
     (runs_dir / "c.yaml").write_text(f"run: c\n{cursor}")
 
     assert sorted(r.id for r in preserve.branch_runs(tmp_path, "fix/b")) == ["b", "c"]
+
+
+def test_the_quiet_gate_lookup_refuses_a_cursor_whose_run_names_another_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Under quiet, `fr ops gate` and `fr tester gate` find a run through
+    `fr.ops.placement.locate_run`, not `find_run`. Asked for x's run, it must not hand back x's
+    cursor as y's run (t8's review of #2053): it refuses, naming the file as the placement branch
+    has it, and the refusal is not "absent"."""
+    from fr.ops.placement import locate_run
+    from fr.placement import quiet
+
+    repo = _converted_product(tmp_path, monkeypatch, x_run=RUN_Y)
+    quiet.ensure_worktree(repo)
+
+    with pytest.raises(RunLookupError) as caught:
+        locate_run(repo, RUN, None)
+    assert not isinstance(caught.value, RunNotFoundError)
+    said = str(caught.value)
+    assert RUN in said and RUN_Y in said, said
+    assert "features/" in said and "/runs/" in said, said
+    assert locate_run(repo, RUN_Y, None).state.run == RUN_Y
+
+
+def test_the_quiet_gate_lookup_finds_an_honest_converted_cursor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The control: a converted cursor whose `run:` is its own old id is found by that id."""
+    from fr.ops.placement import locate_run
+    from fr.placement import quiet
+
+    repo = _converted_product(tmp_path, monkeypatch)
+    quiet.ensure_worktree(repo)
+
+    assert locate_run(repo, RUN, None).state.run == RUN
+
+
+def test_find_runs_refusal_names_the_file_as_the_placement_branch_has_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8's review, item 4: the refusal names `features/<YYYY-MM>/<name>/runs/.../run.yaml`,
+    never a temporary snapshot directory the reader built."""
+    repo = _converted_product(tmp_path, monkeypatch, x_run=RUN_Y)
+
+    with pytest.raises(RunLookupError) as caught:
+        find_run(repo, RUN)
+    said = str(caught.value)
+    assert "(features/" in said, said
+    assert "fr-artifacts-" not in said and str(tmp_path) not in said, said
