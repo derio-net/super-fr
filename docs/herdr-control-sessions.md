@@ -207,8 +207,10 @@ At dispatch, fr chooses a session id (a lowercase UUID), starts
 `omp --session-id <uuid> --model <provider/model>` and records the id in the pane's local
 managed state. A restart, a replacement and a recovery all reopen that session with
 `omp --restore <uuid> --model <model>`, so the run's turn and its subagents continue. A
-restart and a replacement send no brief. A recovery sends the HOLD brief (see below) after
-the restore, with the same submission checkpoints as Claude and OpenCode. A restored session
+restart sends no brief. A replacement sends none either, unless the session is a recovered
+one: then it sends the HOLD again. A recovery sends the HOLD brief (see below) after the
+restore, with the same submission checkpoints as Claude and OpenCode. Under herdr-core, fr
+sends it with `hc send --if idle`. A restored session
 can continue its turn. fr accepts that as a restore and waits up to 5 minutes for the turn
 to end. Then fr sends the HOLD. When the session does not take input in that time, fr records
 `submission-uncertain` and sends nothing.

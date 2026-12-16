@@ -855,7 +855,9 @@ class Recovery(Operation):
         """Kill and remove the terminal an aborted recovery opened (#2077), once fr reads it
         again as the item's (its `fr_item` label) with only its shell in front: left live, it
         holds the item's label and every later `--recover` reads the source as not absent.
-        The abort is recorded first; a removal hc refuses raises, naming the commands."""
+        The abort is recorded first; a removal hc refuses raises, naming the commands. A
+        terminal an earlier try killed reads `finished` with its label: only `hc rm` is owed,
+        as `HerdrCoreRunner.close` does (review d-r1)."""
         pane, item = self.target.pane, self.request.item
         try:
             info = hc_session.get(pane)
@@ -864,14 +866,15 @@ class Recovery(Operation):
                 return
             raise managed.ManagedError(f"aborted target {pane} is unreadable: {exc}") from exc
         labels = info.get("labels")
+        finished = info.get("state") == "finished"  # killed by an earlier try: rm is owed
         if (labels.get("fr_item") if isinstance(labels, dict) else None) != item or not (
-            hc_session.shell_in_front(info)
+            finished or hc_session.shell_in_front(info)
         ):
             raise managed.ManagedError(
                 f"aborted target {pane} is no longer {item}'s shell; it was left in place: "
                 "inspect it"
             )
-        for verb in ("kill", "rm"):
+        for verb in ("rm",) if finished else ("kill", "rm"):
             try:
                 _hc._run_hc([verb, pane])
             except _hc.HcError as exc:

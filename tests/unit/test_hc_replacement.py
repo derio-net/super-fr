@@ -831,6 +831,44 @@ def test_the_state_the_old_omp_recovery_left_is_repaired_then_recovered(
     assert d is not None and d.checkpoint == "active" and d.session == OMP_SESSION
 
 
+def test_an_abort_whose_removal_hc_refuses_names_it_and_a_new_recovery_still_runs(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r1: `hc kill` took the aborted target but `hc rm` failed. The abort is recorded
+    and the error names the command; the killed terminal reads `finished`, which no longer
+    holds the item, so a new --recover runs."""
+    from fr_herdr import _hc
+
+    rworld.new_shell = "fish"  # the recovery stops at `prepared`; repair aborts it
+    source = _gone(rworld, "claude")
+    op = hc_replacement.operation(_recover(source, "claude"))
+    with op.ownership():
+        op.inspect()
+        op.prepare()
+        op.execute()
+    rworld.new_shell = None
+    held = rworld.terminals["t91"]
+    real = rworld.__call__
+
+    def refuse_rm(args: list[str], *, timeout: float = 60) -> dict[str, Any]:
+        if args[:2] == ["rm", held.address]:
+            raise _hc.HcError("busy", "internal")
+        return real(args, timeout=timeout)
+
+    monkeypatch.setattr(_hc, "_run_hc", refuse_rm)
+    pending = HerdrCoreRunner().replacement_pending(source.d.item, source.address)
+    assert pending is not None
+    repair = hc_replacement.operation(pending)
+    with repair.ownership(), pytest.raises(managed.ManagedError, match=f"hc rm {held.address}"):
+        repair.activate(success=False)
+    intent = recovery.load_intent(source.d.item, source.address, "hc")
+    assert intent is not None and intent.checkpoint == "aborted"
+    assert held.address in rworld.finished
+    monkeypatch.setattr(_hc, "_run_hc", rworld)
+    result = _run(hc_replacement.operation(_recover(source, "claude", attempt="a2")))
+    assert result.ok, result
+
+
 # --- cross-host recovery from classic herdr (R11; Test Plan 7) -----------------------------
 
 NOT_RUNNING = (
