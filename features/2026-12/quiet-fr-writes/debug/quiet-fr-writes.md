@@ -177,3 +177,8 @@ t8's item 6. Under the fr worktree lock: fetch, park the commit at refs/fr/quara
 ### t8-7-resolved · finding [fixed] · resolves t8-7: The protection holds only once every fr on the host has it, and nothing said so
 
 The change fragment and the PR body say the protection holds only once every fr on the host is this version; so does vouch.py's docstring.
+
+<!-- fr:journal kind=finding scope=debug id=t8-1-resolved created=2026-12-16T16:21:11+00:00 state=fixed resolves=t8-1 -->
+### t8-1-resolved · finding [fixed] · resolves t8-1: A hand commit deleting a whole merged feature was pushed
+
+e5a9f0c9a6: vouch._why judges names with tree_of(QUIET) against merged features read from git (origin/fr and the tip); a deletion of any part of a merged feature is refused. Green: damage case p1.
