@@ -15,3 +15,8 @@ Evidence walk1/06 and walk2/03: round 1 of a brainstorm gate was asked with omp'
 ### repro-doc · repro · docs/omp.md: a pin before resolve is not stripped, omp refuses the call first
 
 Evidence walk1/02 call 6: `export FR_HARNESS_FR=... FR_HARNESS=omp; resolve ...` written by the model is refused by omp's pending-preview check ('does not finalize the pending ast_edit preview') before the extension's tool_call rewrite runs. The preview stays pending; a plain resend of `resolve ...` applies it.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-idle created=2026-12-16T10:38:42+00:00 -->
+### rc-idle · root-cause · session_stop asks fr in the session's cwd, which on omp is the base clone; the session's binding is never read
+
+packages/fr-omp-extension/src/index.ts session_stop calls idleNudgeFor(checkIdle, cwdOr(ctx), ...). omp's bash never moves the session directory and fr's shell gate forbids working in the base clone, so cwd is the base clone on main and `fr run check --idle` (no run id) reads only main's runs: no-run. The Claude Code Stop hook reads ~/.cache/fr/sessions/<session-id>.json's `worktree` instead (NOT the payload cwd: 'an orchestrator sits in the base clone'). The walk session's binding file existed and named the workspace, so the hook's rule would have found the run.
