@@ -427,3 +427,10 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_wave_queue_planner.py#test_an_other_entry_is_built_at_once_whatever_waves_are_unfinished
     why: 'gates-and-queue R28: a non-batch entry is built like any other'
+  - row: queue-release-stated
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_a_drained_hold_with_unstated_release_is_a_need_at_once
+    why: 'gates-and-queue R28: no drained hold, so the planner''s Need is gone; triage
+      check still reports an unstated release'
