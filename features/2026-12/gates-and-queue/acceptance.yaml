@@ -646,3 +646,10 @@ amendments:
     notes: 'gates-and-queue R29g removed the queue''s devops barrier: a landed PR''s
       post-merge ops hold no later landing (row ops-post-owed proves it)'
     why: R29g removed the behaviour (p4-r2)
+  - row: wave-queue-closeout-migrates
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_r16_a_migration_commit_of_files_the_archive_moves_is_admitted
+    why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
+      entries are removed, and this test with them'
