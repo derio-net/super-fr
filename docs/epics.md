@@ -9,7 +9,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/epic/**
   - packages/fr/src/fr/commands/epic_cmd.py
-reviewed: 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 epics under quiet and stealth, the epic root, edit and save, the closed record, the move
+reviewed: 2026-12-16 still true; the epic root records the sha of each commit it makes on fr so a push of fr vouches for it (fix/quiet-fr-writes), a detail the page does not describe; 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 epics under quiet and stealth, the epic root, edit and save, the closed record, the move
 ---
 
 # Epics: chart a big design before you build it

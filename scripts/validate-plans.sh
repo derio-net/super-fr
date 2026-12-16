@@ -129,6 +129,12 @@ if [ ! -f "$FR_PLAN_CONFIG_FILE" ] && [ -f "$_fr_old_plan_config" ]; then
     esac
   fi
 fi
+# Under quiet and stealth an empty plans answer means the branch has no feature yet, so it has
+# no plans: never fall back to the product checkout's literal directory (gh#2056, t8-5).
+_fr_no_plans=""
+case "$FR_PLACEMENT_SEEN" in
+  quiet|stealth) [ -n "${FR_PLANS_DIR:-}" ] || _fr_no_plans=1 ;;
+esac
 : "${FR_PLANS_DIR:=$REPO_ROOT/$_fr_art/plans}"
 : "${FR_ARCHIVED_PLANS_DIR:=$REPO_ROOT/$_fr_art/implemented/plans}"
 : "${FR_LEGACY_ARCHIVED_PLANS_DIR:=$REPO_ROOT/$_fr_art/archived-plans}"
@@ -248,8 +254,12 @@ else
   # Canonical archive (2026-06-05 spec) + legacy fallback for unmigrated repos.
   IMPLEMENTED_DIR="$FR_ARCHIVED_PLANS_DIR"
   LEGACY_ARCHIVE_DIR="$FR_LEGACY_ARCHIVED_PLANS_DIR"
-  for f in "$PLANS_DIR"/*.md "$IMPLEMENTED_DIR"/*.md "$LEGACY_ARCHIVE_DIR"/*.md; do
-    [ -e "$f" ] && validate_file "$f"
+  _fr_dirs=("$IMPLEMENTED_DIR" "$LEGACY_ARCHIVE_DIR")
+  [ -n "$_fr_no_plans" ] || _fr_dirs=("$PLANS_DIR" "${_fr_dirs[@]}")
+  for _fr_dir in "${_fr_dirs[@]}"; do
+    for f in "$_fr_dir"/*.md; do
+      [ -e "$f" ] && validate_file "$f"
+    done
   done
 fi
 

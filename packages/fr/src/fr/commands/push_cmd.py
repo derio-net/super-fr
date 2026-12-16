@@ -13,7 +13,7 @@ renders itself.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 from rich.console import Console
@@ -195,8 +195,21 @@ def _code_pending(rng: object) -> bool:
     return bool(getattr(rng, "commits", ())) or getattr(rng, "remote_sha", None) is None
 
 
-def push_cmd() -> None:
+def push_cmd(
+    set_aside: Annotated[
+        str | None,
+        typer.Option(
+            "--set-aside",
+            metavar="SHA",
+            help="Under quiet: park a commit fr will not publish (refs/fr/quarantine/SHA) and "
+            "rebuild the local fr branch without it; nothing is pushed.",
+        ),
+    ] = None,
+) -> None:
     """Push this run's feature branch, under the repo's git policy (`git.*`)."""
+    if set_aside is not None:
+        _set_aside(set_aside)
+        return
     from fr.artifacts.commit import on_default_branch
     from fr.artifacts.paths import STEALTH, outside_repo
     from fr.git_policy.ask import AskRefusedError, consume, require_approval
@@ -266,3 +279,30 @@ def push_cmd() -> None:
         hint = workflow_permission_hint(str(e)) if isinstance(e, PushRefusedError) else None
         raise _fail(f"fr push: {e}" + (f"\n{hint}" if hint else "")) from e
     console.print(f"pushed {' and '.join(pushed) or 'nothing'} to {remote}", soft_wrap=True)
+
+
+def _set_aside(sha: str) -> None:
+    """`fr push --set-aside <sha>` (gh#2057, t8-6): the way out of a push that a commit fr did
+    not make refuses for every session on the host. The operator runs it; it pushes nothing."""
+    from fr.artifacts.paths import QUIET, outside_repo
+    from fr.git_policy.push import PushRefusedError
+    from fr.git_policy.vouch import QUARANTINE, set_aside
+    from fr.placement.quiet import ensure_worktree
+    from fr.settings import SettingsError
+
+    repo_root = resolve_repo_root()
+    try:
+        if outside_repo(repo_root) != QUIET:
+            raise PushRefusedError("--set-aside is for the quiet placement's shared `fr` branch")
+        fr_root = ensure_worktree(repo_root)
+        tip = set_aside(fr_root, "origin", sha)
+    except (PushRefusedError, SettingsError) as e:
+        _say(f"refused: {e}")
+        raise typer.Exit(2) from e
+    console.print(
+        escape(
+            f"set {sha} aside at {QUARANTINE}{sha}; the local `fr` is now {tip[:12]}. Nothing was "
+            "pushed: `fr push` publishes the rest"
+        ),
+        soft_wrap=True,
+    )
