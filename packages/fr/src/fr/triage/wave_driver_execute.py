@@ -40,7 +40,12 @@ from fr.triage.claims import held_line
 from fr.triage.components import page
 from fr.triage.drive_errors import DriverRefusal
 from fr.triage.errors import TriageError
-from fr.triage.fresh_sessions import age_unreadable_line, restart_exclude, restart_lines
+from fr.triage.fresh_sessions import (
+    age_unreadable_line,
+    drafts_unknown_line,
+    restart_exclude,
+    restart_lines,
+)
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.ledger import forget_folds
 from fr.triage.merge_stops import MergeStop, record_stop
@@ -402,6 +407,10 @@ class ExecuteMixin(DriverState):
             if result.age_unreadable:
                 self._report_once(
                     f"restart-age\0{name}", age_unreadable_line(result.age_unreadable)
+                )
+            if result.drafts_unknown:
+                self._report_once(
+                    f"restart-drafts\0{name}", drafts_unknown_line(result.drafts_unknown)
                 )
 
     def _write_board(self) -> None:
