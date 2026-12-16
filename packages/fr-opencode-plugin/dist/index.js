@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:bb39fb0591728aef81b62aba7a6c39140b1c42d64fc8b638ab686dc0340984b7 body:666a51fc879ace424253e68d229e0d9cf63fca753dd1f5a85334b58a224ab040
+// fr-opencode-plugin sha256:4f281c239c85cc57ccf4e3736959077ad9b35ebeeebe449da75bfde2f578036b body:666a51fc879ace424253e68d229e0d9cf63fca753dd1f5a85334b58a224ab040
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
 import { dirname as dirname5, isAbsolute as isAbsolute7, join as join10 } from "path";
