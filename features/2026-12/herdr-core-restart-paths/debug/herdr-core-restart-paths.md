@@ -20,3 +20,8 @@ recovery.Intent has no host field: an intent's host is its KEY (sha256 of the hc
 ### rc-2074 · root-cause · #2074: restart_admission reads a recovered descriptor's intent as classic herdr
 
 `hc_restart.judge` calls `managed.restart_admission(d)`, which for `d.recovery_hold` (exactly what an hc recovery leaves on its target) calls `recovery.load_intent(d.item, d.source_pane)` with no host: the default `"herdr"` keys the path by `server_identity("herdr")`, which raises `HERDR_SOCKET_PATH is missing` in an hc terminal. Before the recovery the descriptor had no recovery_hold, so admission returned early: why t3r restarted and t3t does not.
+
+<!-- fr:journal kind=ruled-out scope=debug id=h-2073-regex created=2026-12-16T21:13:08+00:00 -->
+### h-2073-regex · ruled-out · #2073: keeping '.' in the regex is not enough
+
+The session headers under ~/.omp/agent/sessions pair each folder with its start cwd: `~/.cache/fr/walk/x` -> `-.cache-fr-walk-x` (dot kept); `/tmp/<...>/m` -> `--private-tmp-<...>-m--` (symlinks resolved first); `$TMPDIR/omp-walks/fixture` -> `-tmp-omp-walks-fixture` (a third, temp-dir form). Nothing on this host shows how omp names `_` or a space, and fr worktrees hold `__` (`fix__<slug>`). hc-d8 measured only `-Docs-projects-super-fr`; the test rows `a_b.c/d e`, `/tmp/x` and `/opt/my_repo` were never measured, and two contradict the data.
