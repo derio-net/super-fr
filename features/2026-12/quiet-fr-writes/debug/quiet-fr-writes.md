@@ -97,3 +97,8 @@ placement/drift.py _into_repo now builds that message with fr_message(of_run=Fal
 ### ci-2 · finding [fixed] · the quiet-closeout scenario started a feature by asking for its paths; and a caller that evals paths' stdout and stderr together would run the note
 
 The scenario's start() now calls the layout's starter (the first fr write's), and the note is a shell comment ('# fr settings paths: ...'), pinned in test_paths_prints_where_the_feature_would_go_and_says_it_is_not_there.
+
+<!-- fr:journal kind=finding scope=debug id=t8-1 created=2026-12-16T15:49:00+00:00 state=open -->
+### t8-1 · finding [open] · A hand commit deleting a whole merged feature was pushed
+
+t8's independent review of #2064 at 6bc98c654b, P1: frozen.refuse asked only about features in the index read at the local tip, after the deletion. Red: test_damage_to_a_merged_feature_is_never_published[p1-delete-merged-feature].
