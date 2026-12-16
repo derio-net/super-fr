@@ -1,0 +1,51 @@
+schema_version: 13
+run: 2026-12-gates-and-queue
+workflow: fr-goal@1
+branch: feat/gates-and-queue
+started: '2026-12-16T07:44:44+00:00'
+cursor: implement
+steps:
+  brainstorm:
+    state: done
+    emitted:
+      spec: spec.md
+  spec-review:
+    state: done
+  plan:
+    state: done
+    emitted:
+      plan: plans/gates-and-queue
+  plan-review:
+    state: done
+  implement:
+    state: pending
+    members:
+    - implement-phase
+    - review-phase
+    units:
+      phase/1/implement-phase:
+        state: pending
+      phase/2/implement-phase:
+        state: pending
+      phase/3/implement-phase:
+        state: pending
+      phase/4/implement-phase:
+        state: pending
+      phase/5/implement-phase:
+        state: pending
+      phase/6/implement-phase:
+        state: pending
+      phase/7/implement-phase:
+        state: pending
+      phase/8/implement-phase:
+        state: pending
+      phase/9/implement-phase:
+        state: pending
+      phase/10/implement-phase:
+        state: pending
+  journal-check:
+    state: pending
+  lens-review:
+    state: pending
+  deliver:
+    state: pending
