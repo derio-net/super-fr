@@ -14,9 +14,9 @@ from typing import Any
 from fr.triage.batch import save_queues
 from fr.triage.batch_dispatch import ForgeReadError
 from fr.triage.errors import TriageError
-from fr.triage.model import QueueDrainEvent, QueueHaltEvent, QueueRecord, load_judgements
+from fr.triage.model import QueueHaltEvent, QueueRecord, load_judgements
 from fr.triage.queue_exec import QueueWriter
-from fr.triage.wave_queue import halted_queue
+from fr.triage.wave_queue import halted_queue, latest_record
 
 
 def queue_writer(target: Path, repo: str, scope: str) -> QueueWriter:
@@ -30,7 +30,7 @@ def queue_writer(target: Path, repo: str, scope: str) -> QueueWriter:
         judgements = load_judgements(target / "judgements.yaml")
         queues = list(judgements.queues)
         mine = [i for i, q in enumerate(queues) if q.repo == repo and q.scope == scope]
-        if mine and any(isinstance(e, QueueDrainEvent) for e in queues[mine[-1]].events):
+        if latest_record(queues, scope, repo) is None:  # none, or drained: the shared rule
             mine = []
         if not mine and base:
             queues.append(QueueRecord(repo=repo, wave=wave, scope=scope, base=base,
@@ -55,8 +55,12 @@ def halted(
 ) -> dict[str, QueueHaltEvent]:
     """Each repo (*repo* alone, when named) whose latest record of *scope* is halted and not
     retried since, with the halt."""
-    latest: dict[str, QueueRecord] = {}
-    for record in records:
-        if record.scope == scope and (repo is None or record.repo == repo):
-            latest[record.repo] = record
-    return {r: halt for r, q in sorted(latest.items()) if (halt := halted_queue(q)) is not None}
+    names = sorted(
+        {r.repo for r in records if r.scope == scope and (repo is None or r.repo == repo)}
+    )
+    current = {name: latest_record(records, scope, name) for name in names}  # the drain rule
+    return {
+        r: halt
+        for r, q in current.items()
+        if q is not None and (halt := halted_queue(q)) is not None
+    }

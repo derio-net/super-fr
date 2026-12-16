@@ -128,3 +128,35 @@ def test_an_old_hold_write_halt_is_nothing_to_retry(tmp_path: Path) -> None:
     _state(tmp_path, [{**QUEUE_OPEN, "events": [*QUEUE_OPEN["events"], held]}])
     code, out = _run(tmp_path, "retry", "--yes", group="queue")
     assert code == 1 and "no halted merge queue" in out
+
+
+def test_a_halt_an_older_fr_drained_since_is_nothing_to_retry(tmp_path: Path) -> None:
+    """p4-r7: the drain rule of `wave_queue.current_record` holds for retry too: a record an
+    older fr drained after an unretried halt is no queue, so retry refuses by name and never
+    raises from the writer."""
+    drain = {"kind": "queue_drain", "at": "2026-11-20T10:10:00Z"}
+    _state(tmp_path, [{**QUEUE_OPEN, "events": [*QUEUE_OPEN["events"], HALT, drain]}])
+    before = (tmp_path / "judgements.yaml").read_bytes()
+    code, out = _run(tmp_path, "retry", "--yes", group="queue")
+    assert code == 1 and "no halted merge queue" in out, out
+    assert "Traceback" not in out
+    assert (tmp_path / "judgements.yaml").read_bytes() == before
+
+
+def test_a_retry_the_writer_refuses_is_a_named_refusal(tmp_path: Path, monkeypatch: Any) -> None:
+    """p4-r7: a writer that cannot append (another writer drained or moved the record
+    meanwhile) is a refusal naming why, never a traceback."""
+    from fr.triage import queue_record
+    from fr.triage.errors import TriageError
+
+    _state(tmp_path, [{**QUEUE_OPEN, "events": [*QUEUE_OPEN["events"], HALT]}])
+
+    def refusing(*_a: Any, **_k: Any) -> Any:
+        def write(*_e: Any, **_kw: Any) -> None:
+            raise TriageError("no queue record of x in scope y to append to")
+
+        return write
+
+    monkeypatch.setattr(queue_record, "queue_writer", refusing)
+    code, out = _run(tmp_path, "retry", "--yes", group="queue")
+    assert code == 2 and "no queue record" in out, out

@@ -368,13 +368,21 @@ def _by_readiness(
 # ------------------------------------------------------------------ planning
 
 
-def current_record(qs: QueueSnapshot) -> QueueRecord | None:
-    """This scope's queue record for the repo: its latest, unless an older fr drained that one
-    (a `queue_drain`), which ends it; None then, and with none (gates-and-queue R28)."""
-    mine = [r for r in qs.records if r.scope == qs.scope]
+def latest_record(
+    records: Sequence[QueueRecord], scope: str, repo: str | None = None
+) -> QueueRecord | None:
+    """The one rule for *scope*'s current queue record (of *repo*, when named): its latest,
+    unless an older fr drained that one (a `queue_drain`), which ends it; None then, and with
+    none (gates-and-queue R28). The planner, the writer and `fr triage queue retry` read it."""
+    mine = [r for r in records if r.scope == scope and (repo is None or r.repo == repo)]
     if not mine or any(isinstance(e, QueueDrainEvent) for e in mine[-1].events):
         return None
     return mine[-1]
+
+
+def current_record(qs: QueueSnapshot) -> QueueRecord | None:
+    """This scope's queue record for the repo (`latest_record`)."""
+    return latest_record(qs.records, qs.scope)
 
 
 def entry_key(ref: QueueEntryRef) -> str:

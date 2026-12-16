@@ -298,7 +298,10 @@ def queue_retry_command(
         console.print("nothing written; re-run with --yes to act", markup=False)
         return
     for name in stopped:
-        queue_writer(target, name, sid)(
-            QueueRetryEvent(kind="queue_retry", at=datetime.now(UTC), detail="operator")
-        )
+        try:  # p4-r7: a record another writer ended or moved meanwhile is a named refusal
+            queue_writer(target, name, sid)(
+                QueueRetryEvent(kind="queue_retry", at=datetime.now(UTC), detail="operator")
+            )
+        except TriageError as exc:
+            fail(f"cannot retry {name}'s merge queue: {exc}", code=2)
     console.print(f"retried {len(stopped)} halted queue(s)", markup=False)
