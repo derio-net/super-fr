@@ -283,12 +283,23 @@ def _transcript(term: Term, tmp: Path) -> None:
     (path / f"{term.d.session}.jsonl").write_text("{}\n")
 
 
+def omp_session(folder: Path, session: str, cwd: str) -> Path:
+    """An omp session file as omp 19.7.0 writes it (measured in ~/.omp/agent/sessions, #2073):
+    `<folder>/<time>_<id>.jsonl`, a title line, then the session header naming the id and the
+    directory omp was started in, as it was given (`/tmp/...`, not `/private/tmp/...`)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"2026-12-16T10-00-00-000Z_{session}.jsonl"
+    title = {"type": "title", "v": 1, "title": "t", "updatedAt": "x", "pad": " " * 64}
+    header = {"type": "session", "version": 3, "id": session, "timestamp": "x", "cwd": cwd}
+    path.write_text(json.dumps(title) + "\n" + json.dumps(header) + "\n")
+    return path
+
+
 def _omp_file(term: Term, tmp: Path) -> None:
     """omp's session file, at the literal place hc-d8 measured for a checkout below home."""
     assert term.d.checkout == str(tmp / "home" / "work" / "checkout")
     folder = tmp / "home" / ".omp" / "agent" / "sessions" / "-work-checkout"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"2026-12-16T10-00-00_{term.d.session}.jsonl").write_text("{}\n")
+    omp_session(folder, str(term.d.session), term.d.checkout)
 
 
 def _ready(world: World, harness: str) -> Term:
@@ -1037,33 +1048,139 @@ def test_a_first_chunk_refused_is_raised_as_hc_said_it(
     assert str(caught.value) == 'unknown key "_"'
 
 
-# --- omp's session folder, pinned to hc-d8's measurements (review l-tests-r2) -----------------
+# --- omp's session file (hc-d8; #2073) -------------------------------------------------------
+#
+# omp names a session's folder by a private rule fr does not copy. Measured on this host
+# (omp 19.7.0, ~/.omp/agent/sessions, each folder against the cwd its session header records):
+#
+#   <home>/Docs/projects/super-fr           -> -Docs-projects-super-fr
+#   <home>/.cache/fr/walk/<fixture>         -> -.cache-fr-walk-<fixture>      (the dot kept)
+#   /tmp/<...>/scratchpad/m                 -> --private-tmp-<...>-scratchpad-m--  (resolved)
+#   $TMPDIR/omp-walks/fixture               -> -tmp-omp-walks-fixture          (temp-dir form)
+#
+# How it spells `_` or a space was not observable. So fr finds `*_<id>.jsonl` in any folder
+# and takes the one whose header names the id and a cwd that resolves to the checkout.
 
 
 @pytest.mark.parametrize(
-    ("cwd", "folder"),
+    ("below_home", "folder"),
     [
-        ("/home/user/Docs/projects/super-fr", "-Docs-projects-super-fr"),
-        ("/home/user/a_b.c/d e", "-a-b-c-d-e"),
-        ("/tmp/x", "--tmp-x--"),
-        ("/opt/my_repo", "--opt-my-repo--"),
+        ("Docs/projects/super-fr", "-Docs-projects-super-fr"),
+        (".cache/fr/walk/fr-walk-herdr-core", "-.cache-fr-walk-fr-walk-herdr-core"),
     ],
 )
-def test_omp_session_dir_matches_the_measured_folders(
-    monkeypatch: pytest.MonkeyPatch, cwd: str, folder: str
+def test_omp_session_file_is_found_in_the_measured_folders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, below_home: str, folder: str
 ) -> None:
-    monkeypatch.setenv("HOME", "/home/user")
-    assert hc_session.omp_session_dir(cwd) == Path(f"/home/user/.omp/agent/sessions/{folder}")
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    cwd = str(home / below_home)
+    path = omp_session(home / ".omp/agent/sessions" / folder, OMP_SESSION, cwd)
+    omp_session(home / ".omp/agent/sessions" / folder, "another", cwd)
+    assert hc_session.omp_session_file(cwd, OMP_SESSION) == path
+    assert hc_session.omp_session_file(cwd, "nope") is None
 
 
-def test_omp_session_file_finds_the_timestamped_file(
+def test_omp_session_file_takes_a_header_cwd_through_a_symlink(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path))
-    folder = tmp_path / ".omp" / "agent" / "sessions" / "-Docs-projects-super-fr"
-    folder.mkdir(parents=True)
-    (folder / f"2026-12-16T10-39-10-000Z_{OMP_SESSION}.jsonl").write_text("{}\n")
-    (folder / "2026-12-16T10-39-10-000Z_another.jsonl").write_text("{}\n")
-    found = hc_session.omp_session_file(str(tmp_path / "Docs/projects/super-fr"), OMP_SESSION)
-    assert found is not None and found.name.endswith(f"_{OMP_SESSION}.jsonl")
-    assert hc_session.omp_session_file(str(tmp_path / "Docs/projects/super-fr"), "nope") is None
+    """omp records the cwd as given (`/tmp/...`) and files it under the resolved path
+    (`--private-tmp-...--`): the two must name the same directory."""
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    real = tmp_path / "private" / "tmp" / "m"
+    real.mkdir(parents=True)
+    link = tmp_path / "tmp"
+    link.symlink_to(tmp_path / "private" / "tmp")
+    folder = home / ".omp/agent/sessions" / "--private-tmp-m--"
+    path = omp_session(folder, OMP_SESSION, str(link / "m"))
+    assert hc_session.omp_session_file(str(real), OMP_SESSION) == path
+    assert hc_session.omp_session_file(str(link / "m"), OMP_SESSION) == path
+
+
+def test_omp_session_file_is_none_for_a_file_that_names_another_session_or_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    sessions = home / ".omp/agent/sessions"
+    here, there = home / "here", home / "there"
+    omp_session(sessions / "-there", OMP_SESSION, str(there))  # the id, another directory
+    wrong = omp_session(sessions / "-here", OMP_SESSION, str(here))
+    wrong.write_text(wrong.read_text().replace(OMP_SESSION, "someone-else"))  # header disagrees
+    (sessions / "-here" / f"x_{OMP_SESSION}.jsonl").write_text("not json\n")
+    nul = {"type": "session", "id": OMP_SESSION, "cwd": str(here) + "\x00"}
+    (sessions / "-here" / f"y_{OMP_SESSION}.jsonl").write_text(json.dumps(nul) + "\n")
+    assert hc_session.omp_session_file(str(here), OMP_SESSION) is None
+    assert hc_session.omp_session_file(str(there), OMP_SESSION) is not None
+
+
+def test_an_omp_batch_below_a_dotted_directory_is_restarted(world: World, tmp_path: Path) -> None:
+    """#2073: fr's own worktrees and the walk's fixture live below `~/.cache`; omp keeps the dot
+    in its folder name, and restart-idle must find the session there."""
+    world.checkout = tmp_path / "home" / ".cache" / "fr" / "worktrees" / "x"
+    term = world.add("omp")
+    folder = tmp_path / "home" / ".omp/agent/sessions" / "-.cache-fr-worktrees-x"
+    omp_session(folder, OMP_SESSION, term.d.checkout)
+    assert _lines(_restart(world)) == [(term.address, "ok", "")]
+    assert term.launches[-1]["argv"] == ["omp", "--restore", OMP_SESSION, "--model", "p/m"]
+
+
+def test_omp_session_file_is_looked_for_only_once_the_cheap_checks_pass(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r1: a busy or fresh omp terminal is judged without reading omp's session folders."""
+    busy, fresh = _ready(world, "omp"), _ready(world, "omp")
+    busy.state = "working"
+    monkeypatch.setattr(hc_restart, "process_age", lambda pid: 1.0)
+    asked: list[str] = []
+    real = hc_session.omp_session_file
+    monkeypatch.setattr(
+        hc_session, "omp_session_file", lambda cwd, s: (asked.append(s), real(cwd, s))[1]
+    )
+    lines = {ln.pane_id: ln.detail for ln in hc_restart.restart_idle(yes=True).lines}
+    assert (lines[busy.address], lines[fresh.address]) == ("status working", "fresh")
+    assert asked == []
+
+
+def test_omp_session_file_reads_the_derived_folder_before_any_other(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r1: the folder omp's rule gives below home is read first; other folders are scanned
+    only when it misses, and the header still decides."""
+    term = _ready(world, "omp")  # its file sits in -work-checkout
+    sessions = tmp_path / "home" / ".omp/agent/sessions"
+    decoy = omp_session(sessions / "-a-elsewhere", OMP_SESSION, str(tmp_path / "elsewhere"))
+    read: list[Path] = []
+    real = hc_session._omp_header
+    monkeypatch.setattr(hc_session, "_omp_header", lambda p: (read.append(p), real(p))[1])
+    found = hc_session.omp_session_file(term.d.checkout, OMP_SESSION)
+    assert found is not None and found.parent.name == "-work-checkout"
+    assert decoy not in read
+    found.unlink()  # a miss in the derived folder falls back to the scan, which the header judges
+    assert hc_session.omp_session_file(term.d.checkout, OMP_SESSION) is None
+    assert decoy in read
+
+
+def test_a_relative_header_cwd_is_no_match(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """t8-r2: a relative cwd would resolve against fr's own working directory."""
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    checkout = home / "ck"
+    checkout.mkdir(parents=True)
+    omp_session(home / ".omp/agent/sessions" / "-x", OMP_SESSION, ".")
+    monkeypatch.chdir(checkout)
+    assert hc_session.omp_session_file(str(checkout), OMP_SESSION) is None
+
+
+def test_a_torn_title_line_does_not_hide_the_header(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r3: omp rewrites its title line in place; one that does not parse is skipped."""
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    checkout = home / "ck"
+    path = omp_session(home / ".omp/agent/sessions" / "-ck", OMP_SESSION, str(checkout))
+    first, rest = path.read_text().split("\n", 1)
+    path.write_text(first[:20] + "\n" + rest)
+    assert hc_session.omp_session_file(str(checkout), OMP_SESSION) == path

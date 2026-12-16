@@ -479,6 +479,29 @@ def test_each_harness_is_recovered_into_a_new_labelled_terminal(
     assert intent is not None and intent.checkpoint == "active"
 
 
+@pytest.mark.parametrize("harness", ["claude", "omp"])
+def test_a_terminal_hc_recovered_is_then_restarted_in_place(
+    rworld: RecoverWorld, harness: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2074: a recovery leaves its target `recovery_hold`, so a restart's admission reads the
+    recovery intent. That intent is keyed by the hc core, never by herdr's socket, which an hc
+    terminal does not have."""
+    monkeypatch.delenv("HERDR_SOCKET_PATH", raising=False)
+    source = _gone(rworld, harness)
+    result = _run(HerdrCoreRunner().replacement_session(_recover(source, harness)))
+    assert result.ok, result
+    target, _ = _launched(rworld)
+    target.state = "idle"  # the HOLD brief's turn ended
+    report = hc_restart.restart_idle(yes=True, discard_drafts=True, grace=0)
+    assert [(ln.verdict, ln.detail) for ln in report.lines if ln.pane_id == target.address] == [
+        ("ok", "")
+    ]
+    relaunch = target.launches[-1]["argv"]
+    assert relaunch[0] == harness and result.session in relaunch
+    d = managed.load(target.address, "hc")
+    assert d is not None and d.checkpoint == "active" and d.recovery_hold
+
+
 def test_opencode_is_recovered_when_its_prompt_is_submitted_at_launch(
     rworld: RecoverWorld,
 ) -> None:

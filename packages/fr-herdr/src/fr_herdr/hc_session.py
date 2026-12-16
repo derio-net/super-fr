@@ -19,6 +19,8 @@ Measured on hc 0.1.23 (tests/fixtures/hc/README.md):
 
 from __future__ import annotations
 
+import glob
+import json
 import os
 import re
 import shlex
@@ -519,17 +521,78 @@ def _clear_partial(address: str) -> str:
     return " (ctrl+u was pressed to clear it; inspect it before retrying)"
 
 
-def omp_session_dir(cwd: str) -> Path:
-    """omp's folder for sessions started in *cwd* (D8): under the home directory it is
-    `-<path below home, non-alphanumerics as ->`, elsewhere `--<path>--` the same way."""
-    base = Path.home() / ".omp" / "agent" / "sessions"
-    here, home = Path(cwd), Path.home()
-    if here.is_relative_to(home) and here != home:
-        return base / ("-" + re.sub(r"[^A-Za-z0-9]", "-", str(here.relative_to(home))))
-    return base / ("--" + re.sub(r"[^A-Za-z0-9]", "-", cwd).strip("-") + "--")
+OMP_HEADER_LINES = 4
+"""Lines of an omp session file read for its `session` header (omp 19.7.0 writes it second,
+after a title line)."""
+
+
+def omp_sessions() -> Path:
+    return Path.home() / ".omp" / "agent" / "sessions"
+
+
+def _omp_header(path: Path) -> dict[str, Any] | None:
+    """The `{"type": "session", "id": ..., "cwd": ...}` line near the top of an omp session file,
+    else None (unreadable, or no such line where omp writes it). A line that does not parse (omp
+    rewrites its title line in place, so a read can catch it torn) is skipped, not fatal."""
+    try:
+        with path.open(encoding="utf-8") as handle:
+            for _ in range(OMP_HEADER_LINES):
+                line = handle.readline()
+                if not line:
+                    return None
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(entry, dict) and entry.get("type") == "session":
+                    return entry
+    except OSError, ValueError:  # ValueError: bytes that are not UTF-8
+        return None
+    return None
+
+
+def omp_folders(cwd: str) -> list[str]:
+    """The folders omp's measured rule gives *cwd*, as given and resolved (#2073): below home
+    `-<path below home, '/' as ->`, elsewhere `--<path, '/' as ->--`. Only where to look first:
+    the header still decides, and a miss falls back to every folder."""
+    home, names = Path.home(), []
+    for here in dict.fromkeys((Path(cwd), Path(cwd).resolve())):
+        if here.is_relative_to(home) and here != home:
+            names.append("-" + str(here.relative_to(home)).replace("/", "-"))
+        else:
+            names.append("--" + str(here).strip("/").replace("/", "-") + "--")
+    return list(dict.fromkeys(names))
+
+
+def _omp_match(path: Path, session: str, want: Path) -> bool:
+    """*path*'s header names *session* and an absolute cwd that resolves to *want*."""
+    header = _omp_header(path)
+    where = header.get("cwd") if header else None
+    if not header or header.get("id") != session or not isinstance(where, str):
+        return False
+    if not Path(where).is_absolute():  # it would resolve against fr's own working directory
+        return False
+    try:
+        return Path(where).resolve() == want
+    except OSError, ValueError:  # a corrupt header cwd (a NUL byte) is no match
+        return False
 
 
 def omp_session_file(cwd: str, session: str) -> Path | None:
-    """omp's session file for *session*: `<sessions>/<folder>/<time>_<id>.jsonl`."""
-    found = sorted(omp_session_dir(cwd).glob(f"*_{session}.jsonl"))
-    return found[0] if found else None
+    """omp's session file for *session* started in *cwd* (D8): `<sessions>/<folder>/<time>_<id>
+    .jsonl` whose header names *session* and a cwd that is *cwd* once both are resolved.
+
+    omp's rule for `<folder>` is its own (it keeps `.`, resolves symlinks first and has a
+    separate form for the temp directory, #2073). So the folders its measured rule gives are read
+    first, then, only on a miss, every folder; the header decides either way."""
+    want = Path(cwd).resolve()
+    name = f"*_{glob.escape(session)}.jsonl"
+    base = omp_sessions()
+    first = [p for f in omp_folders(cwd) for p in sorted((base / f).glob(name))]
+    for path in first:
+        if _omp_match(path, session, want):
+            return path
+    for path in sorted(base.glob(f"*/{name}")):
+        if path not in first and _omp_match(path, session, want):
+            return path
+    return None
