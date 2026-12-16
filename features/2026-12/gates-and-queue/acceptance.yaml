@@ -547,3 +547,10 @@ amendments:
     ref: super-fr:tests/unit/test_wave_queue_drive.py#test_later_waves_waiting_prs_take_no_in_flight_slot_while_the_queue_is_open
     why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
       test renamed or replaced with what proves the row now (p4-r1)
+  - row: wave-queue-speculative-land
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_drive.py#test_every_pr_in_flight_holds_its_slot_and_dispatch_goes_lowest_wave_first
+    why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
+      test renamed or replaced with what proves the row now (p4-r1)
