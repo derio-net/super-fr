@@ -160,3 +160,78 @@ def test_a_repair_may_finish_a_move_and_nothing_else_moves_a_batch():
     for args in (("herdr-core", "herdr", True), ("fake", None, False)):
         with pytest.raises(ValueError):
             runners_for(*args)
+
+
+def _move(env, *extra):
+    return invoke(
+        env,
+        "--recover",
+        "--to",
+        "herdr-core",
+        "--harness",
+        "claude",
+        "--model",
+        "sonnet",
+        "--reason",
+        "server gone",
+        *extra,
+    )
+
+
+def test_a_failed_move_prints_a_repair_line_that_names_the_new_runner(env, monkeypatch):
+    """Review p3-r2 (a): a repair of a move goes through the new runner, so its line says so."""
+    from fr.commands import triage_batch_cmd as cmd
+
+    monkeypatch.setattr(cmd, "load_runner", lambda name: env[2])
+    env[3].result = ReplacementResult(False, "launch", "source", "no pane")
+    result = _move(env, "--yes")
+    assert result.exit_code == 1, result.output
+    assert "--repair" in result.output and "--to herdr-core" in result.output
+
+
+def test_a_move_whose_activation_failed_is_repaired_with_one_success_event(env, monkeypatch):
+    """Review p3-r2 (b): the move's success and dispatch events were written, then activation
+    failed. The repair takes the committed success, writes no second one, and asks the move's
+    runner with the batch's original runner as `from_runner`."""
+    from dataclasses import replace
+
+    from fr.commands import triage_batch_cmd as cmd
+
+    loaded: list[str] = []
+    runner, op = env[2], env[3]
+    monkeypatch.setattr(cmd, "load_runner", lambda name: (loaded.append(name), runner)[1])
+    op.result = ReplacementResult(True, "uptake-confirmed", "target", pane="t7", session="s-1")
+
+    def fail(*, success):
+        raise OSError("descriptor write")
+
+    monkeypatch.setattr(op, "activate", fail)
+    first = _move(env, "--yes")
+    assert first.exit_code == 1, first.output
+    assert "--to herdr-core" in first.output
+    path = env[0] / "judgements.yaml"
+    batch = load_judgements(path).batches[0]
+    *_, move, redispatch = batch.events
+    assert isinstance(move, ReplacementEvent) and move.result == "success"
+    assert isinstance(redispatch, DispatchEvent) and redispatch.runner == "herdr-core"
+    pending = replace(runner.request, target_pane="t7")
+    monkeypatch.setattr(runner, "replacement_pending", lambda item, pane: pending)
+
+    # without --to, the refusal names the runner to pass
+    bare = invoke(env, "--repair", "--reason", "inspected", "--yes")
+    assert bare.exit_code == 2, bare.output
+    assert "--to herdr-core" in bare.output
+
+    activated: list[bool] = []
+    monkeypatch.setattr(op, "activate", lambda *, success: activated.append(success))
+    before = path.read_bytes()
+    loaded.clear()
+    fixed = invoke(env, "--repair", "--to", "herdr-core", "--reason", "inspected", "--yes")
+    assert fixed.exit_code == 0, fixed.output
+    assert path.read_bytes() == before  # no second success event, no second dispatch
+    events = load_judgements(path).batches[0].events
+    assert sum(isinstance(e, ReplacementEvent) and e.result == "success" for e in events) == 1
+    assert activated == [True] and op.calls.count("execute") == 1
+    assert loaded == ["herdr-core"]
+    request = runner.request
+    assert (request.from_runner, request.attempt, request.pane) == ("herdr", move.attempt, "p1")

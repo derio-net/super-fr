@@ -235,7 +235,7 @@ from fr.triage.queue_exec import (
 )
 from fr.triage.readiness import merge_refusal
 from fr.triage.render import plural
-from fr.triage.replace_runner import moved, runners_for
+from fr.triage.replace_runner import continued_move, moved, runners_for
 from fr.triage.scope_config import load_durable, load_scope_config, scope_id
 from fr.triage.wave_driver import WaveDriver
 from fr.triage.wave_driver_ports import (
@@ -1332,6 +1332,8 @@ def _replacement_transaction(
         if harness is not None or model is not None:
             _fail("--repair uses the persisted target; do not supply --harness/--model")
         pending = runner.replacement_pending(batch_item_id(repo, batch.id), source_pane)
+        if m := continued_move(batch.events, original, pending, to):
+            latest, original, old_runner, new_runner = m
         if pending and (latest is None or pending.attempt != latest.attempt):
             if pending.branch != original.branch or pending.checkout != str(
                 checkout.main_worktree()
@@ -1367,7 +1369,7 @@ def _replacement_transaction(
             _fail("replacement is a no-op")
         attempt = uuid.uuid4().hex
     if old.runner != original.runner or new.runner != new_runner:
-        _fail(f"the replacement's runners are {old.runner} → {new.runner}; pass --to")
+        _fail(f"the replacement's runners are {old.runner} → {new.runner}; pass --to {new.runner}")
     if new.harness not in {"claude", "opencode", "omp"} or not new.model or not new.model.strip():
         _fail("unsupported harness or empty model")
     validate_model(str(new.harness), new.model)
@@ -1399,6 +1401,7 @@ def _replacement_transaction(
         f"fr triage batch replace {batch.id} --repair --reason <inspection> --yes "
         f"--dir {shlex.quote(str(target))} "
         f"--checkout {shlex.quote(str(checkout.path))} --repo {repo}"
+        + (f" --to {new_runner}" if new_runner != original.runner else "")
     )
     # Serialise recovery against a newly starting local driver as well as scope/panes.
     with (

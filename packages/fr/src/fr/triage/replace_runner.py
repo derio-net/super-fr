@@ -8,7 +8,9 @@ a replacement event followed by a dispatch event, as adoption records one.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
+from typing import Protocol
 
 from fr.triage.model import BatchEvent, DispatchEvent, ReplacementEvent
 
@@ -71,3 +73,49 @@ def moved(
             reserved_version=original.reserved_version,
         ),
     ]
+
+
+class Attempted(Protocol):
+    """A runner's pending replacement request, as far as triage reads it."""
+
+    @property
+    def attempt(self) -> str: ...
+
+
+def is_move(audit: object, dispatch: DispatchEvent) -> bool:
+    """Whether *dispatch* is the second of the two events `moved` wrote for *audit*: a
+    runner-changing success, at the same instant, onto the same runner and handle (R11)."""
+    return (
+        isinstance(audit, ReplacementEvent)
+        and audit.result == "success"
+        and audit.old.runner != audit.new.runner
+        and audit.new.runner == dispatch.runner
+        and audit.target_pane == dispatch.handle
+        and audit.at == dispatch.at
+    )
+
+
+def continued_move(
+    events: Sequence[BatchEvent], dispatch: DispatchEvent, pending: Attempted | None, to: str | None
+) -> tuple[ReplacementEvent, DispatchEvent, str, str] | None:
+    """A repair's view of a committed move whose activation failed (R11): the move's success
+    event, the dispatch it moved the batch from, and the repair's `(old, new)` runners, when
+    *dispatch* is the move's own dispatch, nothing was replaced since, and the *pending*
+    request is the move's attempt. None otherwise. Repaired from these, the move is never
+    given a second success event, and its request names the runner it moved from."""
+    i = list(events).index(dispatch)
+    audit = events[i - 1] if i else None
+    if (
+        pending is None
+        or not isinstance(audit, ReplacementEvent)
+        or audit.attempt != pending.attempt
+        or not is_move(audit, dispatch)
+        or any(isinstance(e, ReplacementEvent) for e in events[i + 1 :])
+    ):
+        return None
+    prior = next((e for e in reversed(events[: i - 1]) if isinstance(e, DispatchEvent)), None)
+    if prior is None:
+        return None
+    # The first `runners_for` admitted *to* from the moved-onto runner, so it is that runner
+    # or None, and this call cannot refuse; None leaves the repair to ask for `--to`.
+    return (audit, prior, *runners_for(prior.runner, to, False, True))
