@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'omp: the idle guard asks fr in the workspace the session is bound to (not the base clone, where it found no run), and an operator round answered through omp''s `ask` tool counts as an answered round (a declined or cancelled one does not)'
