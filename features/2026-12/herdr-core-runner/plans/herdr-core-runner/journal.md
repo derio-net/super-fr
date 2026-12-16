@@ -410,3 +410,96 @@ Reviewer-tagged out: phase 2's restart inherits the launch-line form phase 1's d
 ### p2-r8-resolved · finding [out-of-scope] · resolves p2-r8: R8's --prompt "$p" puts the OpenCode brief in its process argv (phase 2)
 
 Reviewer-tagged out: a spec-level choice (R8), the same exposure classic OpenCode relaunch has; the brief holds batch text already in the triage state on this host.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-fixture-commit-from-red-run created=2026-12-16T12:13:40+00:00 phase=3 -->
+### p3-fixture-commit-from-red-run · discovery · The fixture guard's red run left a fourth empty `fixture` commit on the branch (phase 3)
+
+Running the new guard test against the OLD `_checkout` (the RED step) executed `git commit
+--allow-empty -m fixture` in the test's cwd, which for the refusal test was still the
+worktree: commit f77a0f762b, on top of the three earlier ones (11e327aaeb, 06f77df464,
+adf7abdc96). History was not rewritten; the orchestrator removes all four. The test now
+chdirs into its own temp repo first, so it cannot reach the suite's checkout against
+either version of the code. `_checkout` now `git init`s a fresh temp dir (local
+user.name/email, GIT_* stripped), refuses a toplevel other than that dir, commits only
+there and chdirs into it; tests/unit/test_herdr_core_fixture_checkout.py proves a run
+inside a checkout leaves its HEAD unchanged.
+
+<!-- fr:journal kind=decision scope=plan id=p3-hc-replacement-shape created=2026-12-16T12:13:40+00:00 phase=3 -->
+### p3-hc-replacement-shape · decision · hc replacement: Claude and OpenCode start fresh, omp restores; the brief rides the typed line from a file (phase 3)
+
+In-place replacement under hc follows classic replacement: Claude gets a fresh session id
+(`--session-id <new uuid>`) and OpenCode a fresh API session, each on the reconstructed
+brief; omp restores its recorded session on the new model with no brief unless HOLD. The
+brief is never typed: `hc_restart.brief_line` types `p=$(<file) && <argv> -- "$p"`
+(`--prompt` for OpenCode) as R8's `eval printf` line, the file in fr's cache, removed in
+`finally`. Checkpoints: prepared, source-exited, launch-started, then for a brief on the
+line submission-started and uptake-confirmed (OpenCode: target-ready, submission-started,
+enter, uptake-confirmed), then batch-committed, active. The shell (bash/zsh), the
+foreground argv, status and records are checked at inspect, so an ineligible source is
+refused before prepare writes anything.
+
+<!-- fr:journal kind=decision scope=plan id=p3-hc-recovery-sessions created=2026-12-16T12:13:40+00:00 phase=3 -->
+### p3-hc-recovery-sessions · decision · hc recovery reopens a recorded Claude or omp session; OpenCode starts fresh (phase 3)
+
+R10's "reopens the recorded session id where fr recorded one" is applied to Claude
+(`--resume <id>`) and omp (`--restore <id>`) when the source descriptor's harness equals
+the target's; OpenCode starts fresh, as R8 and classic recovery do. A Claude source with no
+recorded id (or another harness) starts fresh on a new uuid with the HOLD brief. The
+launch line, HOLD brief included, goes by one `hc send` into the new terminal's fresh
+shell, as dispatch sends it.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-cross-host-request-fields created=2026-12-16T12:13:40+00:00 phase=3 -->
+### p3-cross-host-request-fields · discovery · ReplacementRequest gains from_runner and source_gone; the verb's runner choice lives in fr/triage/replace_runner.py (phase 3)
+
+Cross-host recovery needs the source runner and the operator's --source-gone to reach the
+runner, so `ReplacementRequest` gained `from_runner: str | None` and `source_gone: bool`
+(defaults keep every existing caller). `HerdrCoreRunner.replacement_session` routes on
+them (`hc_replacement.operation`). The verb's runner rules (in place keeps the latest
+dispatch's runner; only --recover or --repair may move herdr -> herdr-core; --source-gone
+only with that move; --recover --harness claude only onto herdr-core) are pure functions
+in `fr/triage/replace_runner.py`. triage_batch_cmd.py still grew 18 lines (new options,
+the two-event write), so its module budget moved 2972 -> 2995 with the reason in
+tests/unit/test_tripwire_module_budget.py; the PR should say so.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-herdr-server-not-running-capture created=2026-12-16T12:13:40+00:00 phase=3 -->
+### p3-herdr-server-not-running-capture · discovery · herdr 0.9.5 answers `server_not_running` on stderr, exit 1, for a socket with no server (phase 3)
+
+Captured live from `herdr pane list` with HERDR_SOCKET_PATH at a path with no server, and
+with it unset (the default socket): `{"id":"cli:pane:list","error":{"code":
+"server_not_running","message":"no herdr server is running at <socket>; ..."}}` on
+stderr, exit 1. Saved redacted as tests/fixtures/herdr/server-not-running.json; the
+unit tests' and the scenario's stub herdr replay it. CrossHostRecovery asks herdr only
+when the classic descriptor's socket path still exists (or for the default server under
+--source-gone), and never reads herdr's rosters.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-docs-currency created=2026-12-16T12:13:40+00:00 phase=3 -->
+### p3-docs-currency · discovery · Phase 3 docs: the herdr-core section plus stamps on every page the branch made stale (phase 3)
+
+docs/herdr-control-sessions.md gained a herdr-core section (choosing it, labels, the brief
+on the launch line, the draft rule and flags, restart-idle --host, replacement, recovery,
+cross-host recovery) and packages/fr-herdr/README.md a herdr-core paragraph. fr docs check
+also named fr-dispatch, fr-triage, fr-wave-driver, omp, cli, components and
+dispatch-lifecycle for the branch's earlier phases: fr-dispatch, components, fr-wave-driver
+and omp were edited (a fourth adapter, the driver restarting no hc session, the renamed
+draft flags), the rest stamped. scripts/check-writing-standards.sh against the pinned
+blog-craft passes (WRITING STANDARD OK).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-16T12:13:40+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+a field and flag rename across its readers; the only shape left to clean was the refusal text, which now names --discard-drafts beside its alias
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-12-16T12:13:40+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+hc_restart's OpenCode line became brief_line, shared by restart and replacement, in the same commit; hc_runner's run argv became run_args for recovery to reuse
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-12-16T12:13:40+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+recovery reuses Operation's _take, _checkpoint and _pending and hc_runner.run_args/where_for; nothing duplicated remained after green
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t5 created=2026-12-16T12:13:40+00:00 phase=3 -->
+### no-refactor-p3-t5 · discovery · no-refactor-because P3.T5 (phase 3)
+
+a scenario and two docs; no code to clean
