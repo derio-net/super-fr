@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'herdr-core: an OpenCode batch is dispatched, restarted and replaced on an OpenCode that runs --prompt at launch (v2.4.4), and a dispatch that fails after the session took its brief keeps that session and records the dispatch instead of killing it'
