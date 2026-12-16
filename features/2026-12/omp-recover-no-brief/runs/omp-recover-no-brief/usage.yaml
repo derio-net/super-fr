@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-omp-recover-no-brief
+captures:
+- host: h-e30148a1
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-16T23:38:21+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 88d82ae4-8405-4760-a828-f0322aa9e78f
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 82
+        cache_write: 250822
+        cache_read: 8664608
+        output: 39961
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 28
+      other:
+        usd: null
+        turns: 7
+      paperwork:
+        usd: null
+        turns: 6
+    steps:
+      (outside run):
+        usd: null
+        turns: 1
+        input: 2
+        cache_write: 110172
+        cache_read: 21527
+        output: 245
+      debug:
+        usd: null
+        turns: 40
+        input: 80
+        cache_write: 140650
+        cache_read: 8643081
+        output: 39716
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 1
+          input: 2
+          cache_write: 110172
+          cache_read: 21527
+          output: 245
+        debug:
+          usd: null
+          turns: 40
+          input: 80
+          cache_write: 140650
+          cache_read: 8643081
+          output: 39716
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 1
+          input: 2
+          cache_write: 1817
+          cache_read: 270532
+          output: 415
