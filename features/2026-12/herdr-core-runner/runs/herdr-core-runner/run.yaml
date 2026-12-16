@@ -3,7 +3,7 @@ run: 2026-12-herdr-core-runner
 workflow: fr-goal@1
 branch: feat/herdr-core-runner
 started: '2026-12-16T07:38:33+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -32,8 +32,10 @@ steps:
           reviewer: a3e71366e19c890af
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13
   plan:
-    state: running
-    at: '2026-12-16T09:59:51+00:00'
+    state: done
+    at: '2026-12-16T10:04:09+00:00'
+    emitted:
+      plan: plans/herdr-core-runner
     units:
       step/plan:
         attempts:
@@ -41,6 +43,8 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 9208e823-3b5f-453b-86cb-5c3201e560eb
+          returned: '2026-12-16T10:04:09+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
