@@ -798,3 +798,8 @@ Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t
 ### t8-r7 · finding [open] (reviewer: in scope) · close() should treat finished/not_found during kill/rm as already closed, not raise
 
 Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). close() should treat finished/not_found during kill/rm as already closed, not raise
+
+<!-- fr:journal kind=finding scope=plan id=ci-zsh created=2026-12-16T14:26:08+00:00 state=open review_scope=in -->
+### ci-zsh · finding [open] (reviewer: in scope) · tests and the herdr-core scenario stub start zsh unconditionally; CI's runners have none, so 159 tests failed there
+
+Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). tests and the herdr-core scenario stub start zsh unconditionally; CI's runners have none, so 159 tests failed there
