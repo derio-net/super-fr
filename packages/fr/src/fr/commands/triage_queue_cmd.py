@@ -264,7 +264,9 @@ def _head_note(
     never abort the add, which is already written."""
     try:
         state = _own_head(client, repo, number, view, facts, judgements)
-    except (*FORGE_ERRORS, UnsupportedForgeOperation) as exc:
+    except FORGE_ERRORS as exc:
+        return f"was added, but fr could not read its checks ({exc}): it says nothing of its state"
+    except UnsupportedForgeOperation as exc:
         return f"was added, but fr could not read its checks ({exc}): it says nothing of its state"
     if state is None:
         return ("was added, but its head moved while fr read its checks: it says nothing of "
