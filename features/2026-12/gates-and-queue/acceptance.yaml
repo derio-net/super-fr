@@ -681,3 +681,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_batch_drive.py#test_an_attributed_ready_green_archive_pr_is_merged
     why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
       entries are removed, and this test with them'
+  - row: wave-queue-one-path
+    op: drop-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_a_green_mergeable_recorded_pr_is_readied_and_merged_at_the_recorded_head
+    why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
+      entries are removed, and this test with them'
