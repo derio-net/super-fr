@@ -30,7 +30,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     records folds to exactly what it did before `resolve` existed. fr-goal &
     fr-debugging write it as they run. The matrix's counterpart verb is
     `fr acceptance set-status` (in-place, beside `add`): a registry of CURRENT
-    state, deliberately not a log. The `journal` kind is at version 5: `owed` (2),
+    state, deliberately not a log. The `journal` kind is at version 6: `owed` (2),
     `op` (3) and `lens` (4, spec `2026-11-12-review-lenses` §3.B) are entry kinds a
     lower stamp cannot hold, so the write that appends one stamps the journal. A
     `lens` entry (`lens=<id>`, `step=<step>` when a step record added it, title = the
@@ -40,7 +40,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     two header tokens valid only on an epic-scope `decision`: `supersedes=<entry id>`
     (the decision it replaces) and `imported=<scope>:<slug>#<entry id>` (the entry it
     was copied from); `input` is valid on an epic-scope `discovery` too. An epic-scope
-    entry, or one carrying either token, stamps the journal 5 on write.
+    entry, or one carrying either token, stamps the journal at the current version on write.
+    Version 6 (spec `2026-12-09-gates-and-queue` R29b, R57) writes the gate `ops-post` where
+    5 wrote `devops`, in a `gate=` token and the `exit-baseline` block; its hop
+    (`fr.artifacts.gate_names`) rewrites them, and a write that raises a lower stamp rewrites
+    them in the same write.
   - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
     (`docs/fr/epics/<slug>.md`, stamp `fr_schema` in the front matter, born
     at 1): `model.py` (`parse_epic`, `Epic`, the three tables, `needs_cycle`), its
@@ -103,7 +107,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
   - **Gate names** (`fr/gates.py`, 2026-11-16 spec `architecture-review-sweep`): `Gate` is the
     vocabulary and `PostMergeGate` (`tester`, `ops-post`) the post-merge subset; `ops-pre` holds
     a merge and is never written by hand, and the old name `devops` reads as `ops-post` through
-    `read_old_gate` alone (spec `2026-12-09-gates-and-queue` R29a, R29b). The step tag of a Test
+    `read_old_gate` alone (spec `2026-12-09-gates-and-queue` R29a, R29b). `fr migrate artifacts`
+    rewrites it in the live carriers (`fr.artifacts.gate_names`, R57: spec 3 -> 4, journal 5 -> 6,
+    a strategy manifest by a `Repair`); a merged feature's frozen root keeps it on disk and is
+    rewritten in memory when read across features. The step tag of a Test
     Plan line (`fr.spec.StepGate`, `_TAG_RE`), the ops stub's leading tag, a strategy manifest's `gate:`
     and a triage `exit:` remap value all derive from them (`tests/unit/test_gate_vocabulary.py`).
   - **`fr/verification`** (2026-10-06 spec, `verification-strategies`) — how a change

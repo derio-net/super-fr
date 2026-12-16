@@ -88,7 +88,7 @@ So, when a change removes or moves a field:
 5. **Assert every hop of the chain**, not just its endpoint
    (`test_the_run_kind_is_reachable_all_the_way_from_version_one_to_eleven`; for the record
    kind `test_record_lens.py::test_the_record_chain_from_one_reaches_twelve_hop_by_hop`, for the
-   journal kind `test_journal_epic_scope.py::test_the_journal_chain_from_one_reaches_five_hop_by_hop`).
+   journal kind `test_migration_gate_names.py::test_the_journal_chain_from_one_reaches_six_hop_by_hop`).
    It is this repo's only guard against two branches allocating
    the same version number, which has now happened twice.
 

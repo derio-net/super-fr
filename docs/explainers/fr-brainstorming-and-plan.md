@@ -121,7 +121,7 @@ It adds five things to a plain brainstorm:
 - **A `## Requirements` section** before `## Design`: a two-column table, `| ID | Requirement |`,
   one row per requirement (`| R1 | ... |`), so it renders as rows in any Markdown previewer.
   A literal `|` in the text is written `\|`, and the spec starts with front matter
-  `fr_schema: 3`. An id is `R1`, `R2`, ...; a letter after the number (`R9a`) inserts a
+  `fr_schema: 4`. An id is `R1`, `R2`, ...; a letter after the number (`R9a`) inserts a
   requirement without renumbering the rest. Plans and acceptance rows cite these ids. An older spec's `R1. ...` list
   is rewritten into the table by `fr migrate artifacts --yes`. A requirement that runs to
   several paragraphs or a list keeps all of it: each paragraph, list item and quote line goes
