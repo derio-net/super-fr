@@ -88,6 +88,15 @@ class FakeHc:
         self.get_errors: dict[str, str] = {}  # ref -> hc error kind
         self.after_get: dict[int, Any] = {}  # nth get -> callable run once it was answered
         self._gets = 0
+        # OpenCode as measured on v2.4.4 (fixtures opencode-prompt-*.json): `--prompt` submits
+        # the brief at launch, so hc reads it working for `submit_working_reads` gets, then idle
+        # at turn 1 with an empty box; enter is never needed. False: the fill-only OpenCode the
+        # runner was first written for (the box holds the brief until enter).
+        self.opencode_submits = False
+        self.submit_working_reads = 1
+        self.fail_gets_after_send = 0  # gets after the launch send that fail once each
+        # a fill-only OpenCode that runs the brief itself after this many reads of its full box
+        self.self_submit_after_reads: int | None = None
 
     def _harness_info(self, address: str, base: dict[str, Any]) -> dict[str, Any]:
         state = self.launched[address]
@@ -95,6 +104,19 @@ class FakeHc:
             state["wait"] -= 1
             return base
         harness = state["harness"]
+        if harness == "opencode" and self.opencode_submits:
+            if state["working_reads"] > 0:
+                state["working_reads"] -= 1
+                fixture = _fixture("opencode-prompt-working.json")
+            else:
+                fixture = _fixture("opencode-prompt-done.json")
+            return {
+                **fixture,
+                "address": address,
+                "name": base["name"],
+                "labels": base["labels"],
+                "foreground": {**fixture["foreground"], "argv": state["argv"]},
+            }
         if harness == "opencode" and not state["entered"]:
             state["ready_seen"] = True
             kind = "ready"
@@ -157,6 +179,9 @@ class FakeHc:
             ref = args[1]
             if ref in self.get_errors:
                 raise _hc.HcError(f'hc get failed: "{ref}"', self.get_errors[ref])
+            if self.fail_gets_after_send and self.sent:
+                self.fail_gets_after_send -= 1
+                raise _hc.HcError("hc get timed out; inspect before retry")
             for address, info in self.terminals.items():
                 if ref in (address, info["name"]):
                     got = (
@@ -201,6 +226,7 @@ class FakeHc:
                         "wait": self.warmup,
                         "entered": False,
                         "ready_seen": False,
+                        "working_reads": self.submit_working_reads,
                     }
                 return {"started": None, "status": None, "turn": 0}
             return self.reply
@@ -215,6 +241,9 @@ class FakeHc:
             if address in self.launched:
                 state = self.launched[address]
                 if state["harness"] == "opencode" and state["ready_seen"] and not state["entered"]:
+                    state["draft_reads"] = state.get("draft_reads", 0) + 1
+                    if state["draft_reads"] == self.self_submit_after_reads:
+                        state["entered"] = True  # it starts its turn on its own
                     return {"complete": True, "how": "screen", "text": self.draft_text}
                 if state["wait"] > 0:
                     return {"complete": True, "how": "screen", "text": "zsh prompt %"}
@@ -274,7 +303,15 @@ def hc(monkeypatch: pytest.MonkeyPatch, native_herdr_cache: Path, tmp_path: Path
     monkeypatch.setattr(hc_session, "_clock", lambda: float(next(ticks)))
     monkeypatch.setenv("HC_TERMINAL_ID", "t-own")
     monkeypatch.delenv("HERDR_ENV", raising=False)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))  # transcripts (R4)
     return fake
+
+
+def _seconds_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A clock that moves only when fr sleeps, one second a poll, as a real one would."""
+    now = [0.0]
+    monkeypatch.setattr(hc_session, "_clock", lambda: now[0])
+    monkeypatch.setattr(hc_session, "_sleep", lambda s: now.__setitem__(0, now[0] + s))
 
 
 def _item(**kw: Any) -> Any:
@@ -430,9 +467,11 @@ def test_opencode_enter_is_pressed_only_after_the_box_holds_the_brief(hc: FakeHc
 
 
 def test_opencode_waits_for_the_prefilled_brief_not_an_empty_box(hc: FakeHc) -> None:
+    """An OpenCode whose box stays empty and that never starts a turn took nothing: no enter
+    (it would submit nothing), and the dispatch fails naming the turn it waited for."""
     hc.draft_text = (FIXTURES / "opencode-ready.txt").read_text()  # the box never fills
     item = _item(checkout="/work/alpha", harness="opencode", model="p/m")
-    with pytest.raises(hc_session.SessionError, match="did not report ready"):
+    with pytest.raises(hc_session.SessionError, match="did not start a turn"):
         HerdrCoreRunner().dispatch(item)
     assert not hc.argvs("keys")
 
@@ -633,6 +672,248 @@ def test_a_terminal_that_could_not_be_stopped_keeps_its_descriptor_and_says_so(
     assert d is not None and d.checkpoint == "submission-started"
     notes = "\n".join(getattr(caught.value, "__notes__", []))
     assert str(managed.path_for(address, "hc")) in notes
+
+
+# --- OpenCode's --prompt submits at launch (gh#2072) ----------------------------------------
+
+
+@pytest.mark.parametrize("working_reads", [0, 1, 3])
+def test_an_opencode_that_submits_its_prompt_at_launch_is_dispatched_with_no_key(
+    hc: FakeHc, working_reads: int
+) -> None:
+    """gh#2072, measured on OpenCode v2.4.4 (fixtures opencode-prompt-*.json): `--prompt` runs
+    the brief at launch, so hc reads it working, then idle at turn 1 with an empty box; the box
+    never holds the brief. With no working read at all (a turn that ended before the first
+    poll, as in the walk) the dispatch still returns, presses no key and leaves the session."""
+    hc.opencode_submits = True
+    hc.submit_working_reads = working_reads
+    hc.warmup = 2
+    address = HerdrCoreRunner().dispatch(
+        _item(checkout="/work/alpha", harness="opencode", model="p/m")
+    )
+    assert not hc.argvs("keys")
+    assert not hc.argvs("kill") and not hc.argvs("rm")
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "active"
+    assert not hc_session.brief_file(address).exists()
+
+
+def test_a_fill_only_opencode_gets_enter_only_after_two_reads_of_the_filled_box(
+    hc: FakeHc,
+) -> None:
+    """An OpenCode that only fills its box with `--prompt` still runs: enter is pressed once, and
+    only after the box read full twice (one read could catch a submitting OpenCode mid-way)."""
+    hc.warmup = 1
+    HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness="opencode", model="p/m"))
+    (keys,) = hc.argvs("keys")  # exactly one enter
+    reads_before = [c for c in hc.calls[: hc.calls.index(keys)] if c[0] == "read"]
+    assert len(reads_before) >= 2
+
+
+def test_a_fill_only_enter_waits_for_five_settled_seconds_of_a_full_box(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r1: enter only once the box is full and hc's status_ms has stood still for 5 s."""
+    _seconds_clock(monkeypatch)
+    HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness="opencode", model="p/m"))
+    (keys,) = hc.argvs("keys")
+    reads_before = [c for c in hc.calls[: hc.calls.index(keys)] if c[0] == "read"]
+    assert len(reads_before) >= 6  # the first full read, then five seconds of them
+
+
+def test_an_opencode_that_shows_its_prompt_for_three_seconds_then_runs_it_gets_no_enter(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r1, the reviewer's probe through the runner: an OpenCode slow to start shows its
+    --prompt idle in a full box for three one-second reads, then runs it on its own. Three
+    reads are not five settled seconds: no enter, so the brief is never submitted twice."""
+    _seconds_clock(monkeypatch)
+    hc.self_submit_after_reads = 3
+    address = HerdrCoreRunner().dispatch(
+        _item(checkout="/work/alpha", harness="opencode", model="p/m")
+    )
+    assert not hc.argvs("keys")
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "active"
+
+
+def test_a_full_box_whose_status_keeps_moving_gets_no_enter(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r1: a box that reads full while hc's status_ms moves is no settled OpenCode."""
+    _seconds_clock(monkeypatch)
+    real = hc._harness_info
+    bump = iter(range(10**6))
+
+    def moving(address: str, base: dict[str, Any]) -> dict[str, Any]:
+        info = real(address, base)
+        return {**info, "status_ms": int(info.get("status_ms") or 0) + next(bump)}
+
+    monkeypatch.setattr(hc, "_harness_info", moving)
+    with pytest.raises(hc_session.SessionError, match="did not start a turn"):
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness="opencode", model="p/m"))
+    assert not hc.argvs("keys")
+
+
+def test_one_read_of_a_full_box_presses_no_enter_when_opencode_then_starts_on_its_own(
+    hc: FakeHc,
+) -> None:
+    """Review d-r2: one read can catch an OpenCode that shows its brief an instant before it
+    runs it. A single full read is no reason for enter; the turn that follows is the dispatch."""
+    hc.self_submit_after_reads = 1
+    address = HerdrCoreRunner().dispatch(
+        _item(checkout="/work/alpha", harness="opencode", model="p/m")
+    )
+    assert not hc.argvs("keys")
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "active"
+
+
+def test_a_failed_save_of_a_kept_session_keeps_the_original_error_and_names_the_repair(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r1: when recording a session that took its brief cannot be saved, the original
+    error goes on, the terminal stays, and the note names `fr-herdr repair`."""
+    hc.opencode_submits = True
+    hc.submit_working_reads = 5
+    hc.fail_gets_after_send = 1
+    real = managed.save
+
+    def save(d: managed.Descriptor) -> None:
+        if d.checkpoint == "active":
+            raise OSError("disk full")
+        real(d)
+
+    monkeypatch.setattr(managed, "save", save)
+    with pytest.raises(_hc.HcError, match="timed out") as caught:
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness="opencode", model="p/m"))
+    (address,) = hc.created
+    assert not hc.argvs("kill") and address in hc.terminals
+    notes = "\n".join(getattr(caught.value, "__notes__", []))
+    assert "disk full" in notes and f"fr-herdr repair {address} --yes" in notes
+
+
+# --- a failed wait after the session took the brief (gh#2072) --------------------------------
+
+
+@pytest.mark.parametrize(("harness", "model"), [("claude", "haiku"), ("opencode", "p/m")])
+def test_a_session_that_took_the_brief_is_dispatched_though_the_wait_failed(
+    hc: FakeHc, harness: str, model: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The wait for the turn fails (an `hc get` times out) while the session is already working on
+    the brief: the runner reads the terminal again, sees the harness it launched has taken the
+    brief, and records the dispatch instead of killing the batch's session."""
+    hc.opencode_submits = True
+    hc.submit_working_reads = 5
+    hc.fail_gets_after_send = 1
+    address = HerdrCoreRunner().dispatch(
+        _item(checkout="/work/alpha", harness=harness, model=model)
+    )
+    assert not hc.argvs("kill") and not hc.argvs("rm")
+    assert address in hc.terminals
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "active"
+    err = capsys.readouterr().err
+    assert "timed out" in err and address in err and "dispatched" in err
+
+
+def test_an_opencode_blocked_inside_its_first_turn_is_kept_as_dispatched(hc: FakeHc) -> None:
+    """OpenCode asks a question mid-turn (blocked, its session record working): it took the
+    brief, so the dispatch stands and the driver reads `blocked` with its note; nothing is
+    killed. A harness blocked before the brief (Claude's trust dialog) is still removed."""
+    hc.opencode_submits = True
+    hc.submit_working_reads = 5
+    hc.status_override = {"app": "opencode", "state": "blocked", "kind": "question", "msg": "?"}
+    address = HerdrCoreRunner().dispatch(
+        _item(checkout="/work/alpha", harness="opencode", model="p/m")
+    )
+    assert not hc.argvs("kill")
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "active"
+
+
+def test_an_interrupted_dispatch_keeps_a_session_that_took_the_brief(hc: FakeHc) -> None:
+    """Ctrl-C during the wait, after the session started on the brief: the interrupt goes on, but
+    the terminal and its descriptor are kept and the note says how to reconcile them."""
+    hc.opencode_submits = True
+    hc.submit_working_reads = 5
+    hc.warmup = 1
+
+    def interrupt() -> None:
+        raise KeyboardInterrupt
+
+    hc.after_get = {3: interrupt}
+    with pytest.raises(KeyboardInterrupt) as caught:
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness="opencode", model="p/m"))
+    (address,) = hc.created
+    assert not hc.argvs("kill") and address in hc.terminals
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "submission-started"
+    notes = "\n".join(getattr(caught.value, "__notes__", []))
+    assert "took the brief" in notes and f"fr-herdr repair {address} --yes" in notes
+    # t8-r2: and the command that records the dispatch event
+    assert f"fr triage batch dispatch contract --repair --yes --handle {address}" in notes
+    assert "--reserved-version" not in notes
+
+
+def test_the_interrupt_note_names_the_reserved_version_when_the_repo_reserves_one(
+    hc: FakeHc,
+) -> None:
+    """t8-r2: a repo that reserves versions refuses `--repair` without --reserved-version."""
+    hc.opencode_submits = True
+    hc.submit_working_reads = 5
+    hc.warmup = 1
+
+    def interrupt() -> None:
+        raise KeyboardInterrupt
+
+    hc.after_get = {3: interrupt}
+    item = _item(checkout="/work/alpha", harness="opencode", model="p/m", reserved_version="9.6.0")
+    with pytest.raises(KeyboardInterrupt) as caught:
+        HerdrCoreRunner().dispatch(item)
+    (address,) = hc.created
+    notes = "\n".join(getattr(caught.value, "__notes__", []))
+    assert (
+        f"fr triage batch dispatch contract --repair --yes --handle {address} "
+        "--reserved-version 9.6.0"
+    ) in notes
+
+
+def test_a_claude_blocked_in_its_first_turn_with_a_transcript_is_kept(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r3: Claude asking for a permission inside its first turn reads blocked at turn 0,
+    like the trust dialog; its transcript for fr's session id says it took the brief, so the
+    session is kept and the dispatch recorded. (Without one it is removed: the test above.)"""
+    from fr_herdr.restart import transcript_path
+
+    def transcript() -> None:
+        argv = hc.launches[-1]
+        session = argv[argv.index("--session-id") + 1]
+        path = transcript_path("/work/alpha", session)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}\n")
+
+    hc.after_get = {2: transcript}  # the first read after the launch
+    hc.status_override = _fixture("claude-blocked-trust.json")["status"]
+    address = HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    assert not hc.argvs("kill")
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "active"
+
+
+def test_one_failed_re_read_is_tried_again_before_the_session_is_judged(hc: FakeHc) -> None:
+    """t8-r5: the wait's `hc get` fails and so does the first re-read; the second re-read sees
+    the session working on the brief, so it is kept, not killed."""
+    hc.opencode_submits = True
+    hc.submit_working_reads = 5
+    hc.fail_gets_after_send = 2
+    address = HerdrCoreRunner().dispatch(
+        _item(checkout="/work/alpha", harness="opencode", model="p/m")
+    )
+    assert not hc.argvs("kill")
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "active"
 
 
 # --- dispatch's failures name what is left (review l-errors-r1, r2, r8) -----------------------

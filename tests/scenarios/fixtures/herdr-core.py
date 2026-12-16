@@ -82,12 +82,15 @@ def _run_line(term: dict, line: str) -> list[str] | None:
 
 def _launched(term: dict, argv: list[str]) -> None:
     """The harness *argv* started takes the terminal: Claude and omp with a brief after `--`
-    start their turn; OpenCode with `--prompt` shows the brief in its box (`prefilled`)."""
+    start their turn; OpenCode with `--prompt` shows the brief in its box (`prefilled`), or,
+    with `HC_STUB_OPENCODE=submits`, runs it at launch as OpenCode v2.4.4 does (gh#2072): hc
+    reads it idle a turn later, its box empty (`prompt-done`, the capture)."""
     harness = argv[0]
     if harness in ("claude", "omp") and "--" in argv:
         phase = "working"
     elif harness == "opencode" and "--prompt" in argv:
-        phase = "prefilled"
+        submits = os.environ.get("HC_STUB_OPENCODE") == "submits"
+        phase = "prompt-done" if submits else "prefilled"
     else:
         phase = "idle"
     term.update(phase=phase, argv=argv, harness=harness)
@@ -102,6 +105,7 @@ def _info(term: dict) -> dict:
         "shell": "shell.json",
         "idle": f"{harness}-ready.json",
         "prefilled": "opencode-ready.json",
+        "prompt-done": "opencode-prompt-done.json",
         "working": f"{harness}-working.json",
         "done": DONE[harness],
         "blocked": "claude-blocked-trust.json",
@@ -230,7 +234,7 @@ def hc(args: list[str]) -> str:
     if verb == "read":
         term = find(args[1]) or {}
         screen = {"prefilled": "opencode-draft.txt"}.get(term.get("phase", ""))
-        if term.get("harness") == "opencode" and term.get("phase") == "idle":
+        if term.get("harness") == "opencode" and term.get("phase") in ("idle", "prompt-done"):
             screen = "opencode-ready.txt"
         text = (HC / screen).read_text() if screen else ""
         return json.dumps({"complete": True, "how": "screen", "text": text})
@@ -370,6 +374,34 @@ def opencode_dispatch(runner) -> None:  # type: ignore[no-untyped-def]
     d = managed.load(address, "hc")
     assert d is not None and d.harness == "opencode" and d.session == "ses_scenario", d
     assert d.checkpoint == "active", d
+    opencode_submits_dispatch(runner)
+
+
+def opencode_submits_dispatch(runner) -> None:  # type: ignore[no-untyped-def]
+    """gh#2072: an OpenCode that runs `--prompt` at launch (v2.4.4, measured) is dispatched once
+    hc reads its turn, with no key pressed and the terminal kept."""
+    from fr_dispatch.testing import run_item
+    from fr_herdr import managed
+
+    os.environ["HC_STUB_OPENCODE"] = "submits"
+    try:
+        item = run_item(
+            REPO,
+            "batch-opencode-submits",
+            harness="opencode",
+            model="anthropic/claude-haiku-4-5",
+            brief="/fr-goal core scenario",
+            branch="feat/opencode-submits",
+            checkout=_checkout_path(),
+        )
+        address = runner.dispatch(item)
+    finally:
+        del os.environ["HC_STUB_OPENCODE"]
+    calls = [[x for x in a if x != "--json"] for a in _log()]
+    assert not [a for a in calls if a[:2] in (["keys", address], ["kill", address])], calls
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "active", d
+    assert runner.existing_dispatches([item]) == {item.id}
 
 
 def sessions() -> None:

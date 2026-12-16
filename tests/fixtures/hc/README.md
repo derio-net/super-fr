@@ -27,6 +27,8 @@ unchanged from the capture (the redaction above applies); only whitespace is not
 | `opencode-draft.txt` | OpenCode with a draft typed: the text sits on a `┃` row |
 | `opencode-working.json` | OpenCode working: `records` keyed by the OpenCode session id |
 | `opencode-done.json` | OpenCode after a turn: status `idle` (OpenCode never reports `done`), `turn: 1` |
+| `opencode-prompt-working.json` | OpenCode v2.4.4 launched with `--prompt <brief>` (taken 2026-12-16 for gh#2072, `frhc-m-prompt`): working at `turn: 0` within a second of the launch, its `records` working; `--prompt` runs the brief at launch, never only fills the box |
+| `opencode-prompt-done.json` | the same terminal once that turn ended: status `idle`, `turn: 1`, the box empty |
 | `omp-ready.json` / `.txt` | omp ready |
 | `omp-working.json` | omp working (no `records`) |
 | `omp-done.json` | omp after a turn: status `done` |
@@ -38,6 +40,10 @@ unchanged from the capture (the redaction above applies); only whitespace is not
 | `error-finished.json` | the error envelope for a send to a finished terminal (exit 11) |
 | `error-name-taken.json` | the error envelope for an `hc run --name` that a live terminal already holds (exit 1); taken 2026-12-16 from a terminal the fix run started (`frhc-op-1`), stderr as hc printed it |
 | `ls.json` | `hc ls --json` shape (one terminal) |
+
+hc's `turn` is the terminal's count, not the harness's: a harness relaunched in the same
+terminal carries it on (measured 2026-12-16 for gh#2072: `turn: 1`, exit, relaunch with
+`--prompt`, working at `turn: 1`, idle at `turn: 2`).
 
 `send-while-working.json` (the reply to a send while the harness works) was dropped: fr never
 sends to a working session (R6), so no test read it. Every other file here is read by a unit

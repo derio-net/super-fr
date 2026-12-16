@@ -56,6 +56,11 @@ class Term:
         self.pid = 4242
         self.fg: dict[str, Any] | None = None
         self.launches: list[dict[str, Any]] = []
+        # hc's turn count is the terminal's, not the harness's: it carries over a relaunch
+        # (measured, hc 0.1.23: turn 1, relaunch, working at turn 1, idle at turn 2).
+        self.turn = 1
+        # hc's status_ms: when the reported status last changed (it moves with each launch)
+        self.status_ms = 1797416006744
 
 
 class World:
@@ -80,6 +85,9 @@ class World:
         self.on_get: dict[int, Any] = {}
         self._gets = 0
         self.blocked_after_launch = False
+        # OpenCode as measured on v2.4.4: `--prompt` submits the brief at launch (working, then
+        # idle one turn later, the box empty). False: an OpenCode that only fills its box.
+        self.opencode_submits = False
 
     # -- terminals ---------------------------------------------------------------------
     def add(self, harness: str, *, session: str | None = None, **over: Any) -> Term:
@@ -141,9 +149,11 @@ class World:
             "pid": term.pid,
             "labels": {"fr_item": term.d.item},
             "foreground": term.fg or shell_fg,
+            "turn": term.turn,
         }
         if term.fg:
             info["status"] = {"app": app, "state": term.state}
+            info["status_ms"] = term.status_ms
             info["reported"] = True
         if term.records:
             info["records"] = term.records
@@ -240,9 +250,13 @@ class World:
         argv = out.read_bytes().decode().split("\0")[:-1]
         cwd = Path(str(out) + ".cwd").read_text().strip()
         term.launches.append({"typed": line, "ran": True, "argv": argv, "cwd": cwd})
-        term.draft = "--prompt" in argv  # OpenCode fills its box with the prompt
+        submits = self.opencode_submits and "--prompt" in argv
+        term.draft = "--prompt" in argv and not submits  # a fill-only OpenCode's box
         term.fg = {"argv": argv, "cwd": cwd, "name": argv[0], "pid": term.pid + 10}
         term.state = "blocked" if self.blocked_after_launch else "idle"
+        term.status_ms += 1000
+        if submits and not self.blocked_after_launch:
+            term.turn += 1  # the turn ran before fr's first read, as in gh#2072's walk
         if self.blocked_after_launch:
             term.fg = {**term.fg}
 
@@ -511,10 +525,49 @@ def test_opencode_checkpoints_include_the_submission(
         "prepared",
         "source-exited",
         "launch-started",
-        "target-ready",
+        "submission-started",  # the brief rides the relaunch line (--prompt)
+        "uptake-confirmed",
+        "active",
+    ]
+
+
+def test_an_opencode_that_submits_its_prompt_at_launch_restarts_with_no_enter(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gh#2072: OpenCode v2.4.4 runs `--prompt` at launch, so the relaunch line is the
+    submission; its box is never filled, no enter is pressed, and the checkpoints say the brief
+    rode the line."""
+    term = _ready(world, "opencode")
+    world.opencode_submits = True
+    monkeypatch.setattr(managed, "reconstruct", lambda d: "b")
+    monkeypatch.setattr(hc_restart.opencode, "create_session", lambda m, c: "ses_new")
+    seen: list[str] = []
+    real = managed.save
+    monkeypatch.setattr(managed, "save", lambda d: (seen.append(d.checkpoint), real(d))[1])
+    assert _lines(_restart(world)) == [(term.address, "ok", "")]
+    assert not [ln for ln in term.launches if ln.get("enter_into_harness")]
+    assert [s for i, s in enumerate(seen) if i == 0 or s != seen[i - 1]] == [
+        "prepared",
+        "source-exited",
+        "launch-started",
         "submission-started",
         "uptake-confirmed",
         "active",
+    ]
+
+
+def test_a_reused_terminals_turn_count_is_no_sign_the_new_opencode_started(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """hc's turn count carries over a relaunch: a terminal whose last session ran turns reads
+    turn > 0 before the new OpenCode did anything. A fill-only OpenCode still gets its enter."""
+    term = _ready(world, "opencode")
+    term.turn = 3
+    monkeypatch.setattr(managed, "reconstruct", lambda d: "b")
+    monkeypatch.setattr(hc_restart.opencode, "create_session", lambda m, c: "ses_new")
+    assert _lines(_restart(world)) == [(term.address, "ok", "")]
+    assert [ln for ln in term.launches if ln.get("enter_into_harness")] == [
+        {"enter_into_harness": True}
     ]
 
 

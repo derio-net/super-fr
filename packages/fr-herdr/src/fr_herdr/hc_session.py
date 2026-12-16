@@ -97,10 +97,11 @@ def launch_argv(
 
     *brief*, when given, is the harness's first prompt in the argv (spec R3): Claude's
     positional prompt (run as typed, a leading slash command included), OpenCode's
-    `--prompt` (fills the input box; fr presses enter once it shows) and omp's positional
-    message. An `hc send` into a running harness arrives wrapped in `<hc from=...>`, so it
-    cannot carry a slash command. A line given to a shell never holds the brief itself:
-    `launch_line` reads it from a private file into that same place.
+    `--prompt` (run at launch on OpenCode v2.4.4, measured; `wait_prompt_taken` also serves an
+    OpenCode that only fills its box with it) and omp's positional message. An `hc send` into
+    a running harness arrives wrapped in `<hc from=...>`, so it cannot carry a slash command.
+    A line given to a shell never holds the brief itself: `launch_line` reads it from a
+    private file into that same place.
     """
     if harness == "claude":
         argv = ["claude", "--model", model, "--resume" if resume else "--session-id", session]
@@ -246,30 +247,22 @@ def wait_ready(
     timeout: float = READY_TIMEOUT,
     sleep: Callable[[float], None] | None = None,
     clock: Callable[[], float] | None = None,
-    prefilled: bool = False,
 ) -> dict[str, Any]:
     """Wait for the harness to be the foreground and report ready; raise on a dialog.
 
-    OpenCode must also show its input box: empty, or with *prefilled* holding the text a
-    `--prompt` put there."""
-    want_empty = not prefilled
+    OpenCode must also show its input box, empty. (A launch with `--prompt` waits with
+    `wait_prompt_taken` instead.)"""
     seen: dict[str, Any] = {}
 
     def check() -> dict[str, Any] | None:
         info = get(address)
         seen.clear()
         seen.update(info)
-        state = status_state(info)
-        if state in ("blocked", "error"):
-            status = info.get("status") or {}
-            raise SessionError(
-                f"{harness} in {address} is {state} ({status.get('kind') or ''} "
-                f"{status.get('msg') or ''}); answer it, then retry".replace("  ", " ")
-            )
+        _refuse_blocked(info, harness, address)
         if (
-            state in READY
+            status_state(info) in READY
             and harness_in_foreground(info, harness, session)
-            and (harness != "opencode" or opencode_input_empty(read_text(address)) is want_empty)
+            and (harness != "opencode" or opencode_input_empty(read_text(address)) is True)
         ):
             return info
         return None
@@ -293,10 +286,36 @@ def _tail(address: str, lines: int = 12) -> str:
     return "\n".join(text.rstrip().splitlines()[-lines:])
 
 
-def turn_started(info: dict[str, Any]) -> bool:
-    """hc reports the turn started: status working, or a turn count above 0."""
+def turn_count(info: dict[str, Any]) -> int:
+    """hc's turn count for the terminal (0 when it gives none). It is the terminal's, not the
+    harness's: a relaunched harness carries the count on (measured, hc 0.1.23)."""
     turn = info.get("turn")
-    return status_state(info) == "working" or (isinstance(turn, int) and turn > 0)
+    return turn if isinstance(turn, int) and not isinstance(turn, bool) else 0
+
+
+def turn_started(info: dict[str, Any], after: int = 0) -> bool:
+    """hc reports the turn started: status working, or a turn count above *after*, the count
+    the terminal had before the harness was launched (0 for a fresh terminal)."""
+    return status_state(info) == "working" or turn_count(info) > after
+
+
+def took_brief(info: dict[str, Any], harness: str, session: str | None, after: int = 0) -> bool:
+    """The harness fr launched (in front, on *session*) has started on its brief: a turn
+    started (`turn_started`), or a session record of it is working (OpenCode asking a question
+    mid-turn reads `blocked` while its record works)."""
+    return harness_in_foreground(info, harness, session) and (
+        turn_started(info, after) or working_records(info)
+    )
+
+
+def _refuse_blocked(info: dict[str, Any], harness: str, address: str) -> None:
+    state = status_state(info)
+    if state in ("blocked", "error"):
+        status = info.get("status") or {}
+        raise SessionError(
+            f"{harness} in {address} is {state} ({status.get('kind') or ''} "
+            f"{status.get('msg') or ''}); answer it, then retry".replace("  ", " ")
+        )
 
 
 def press_enter(address: str) -> None:
@@ -311,24 +330,19 @@ def wait_turn_started(
     timeout: float = READY_TIMEOUT,
     sleep: Callable[[float], None] | None = None,
     clock: Callable[[], float] | None = None,
+    after: int = 0,
 ) -> dict[str, Any]:
     """Wait for the brief's first turn (R3): the harness is the foreground and hc reports it
-    working or a turn above 0. A dialog raises; a stall puts the terminal's last lines in
-    the error and is never retried."""
+    working or a turn above *after* (the terminal's count before the launch). A dialog raises;
+    a stall puts the terminal's last lines in the error and is never retried."""
     seen: dict[str, Any] = {}
 
     def check() -> dict[str, Any] | None:
         info = get(address)
         seen.clear()
         seen.update(info)
-        state = status_state(info)
-        if state in ("blocked", "error"):
-            status = info.get("status") or {}
-            raise SessionError(
-                f"{harness} in {address} is {state} ({status.get('kind') or ''} "
-                f"{status.get('msg') or ''}); answer it, then retry".replace("  ", " ")
-            )
-        if turn_started(info) and harness_in_foreground(info, harness, session):
+        _refuse_blocked(info, harness, address)
+        if turn_started(info, after) and harness_in_foreground(info, harness, session):
             return info
         return None
 
@@ -343,6 +357,78 @@ def wait_turn_started(
             + (f"; its last lines:\n{tail}" if tail else "")
         )
     return started
+
+
+SETTLED_SECONDS = 5.0
+"""How long a full box must stand with hc's `status_ms` unmoved before enter (t8-r1)."""
+
+
+def wait_prompt_taken(
+    address: str,
+    session: str | None,
+    *,
+    after: int = 0,
+    on_enter: Callable[[], None] | None = None,
+    timeout: float = READY_TIMEOUT,
+    sleep: Callable[[float], None] | None = None,
+    clock: Callable[[], float] | None = None,
+) -> dict[str, Any]:
+    """Wait until an OpenCode launched with `--prompt` took the brief (gh#2072).
+
+    OpenCode v2.4.4 runs `--prompt` at launch (measured: hc reads it working within a second,
+    then idle a turn later with an empty box), so the launch is the submission and the wait is
+    for the turn: working, or a turn count above *after* (the terminal's count before the
+    launch).
+
+    UNMEASURED: an OpenCode that only fills its box with the prompt. No such version was ever
+    observed; the branch is kept so one would still run. Enter would submit the brief a second
+    time if OpenCode runs it itself, so it is pressed only once the box is full, OpenCode idle
+    and hc's `status_ms` unmoved for `SETTLED_SECONDS` of fr's own reads (settled, never a
+    count of reads); a missing `status_ms` never settles. Then *on_enter* runs, enter is
+    pressed once and the turn is awaited. A dialog raises; a stall puts the last lines in the
+    error."""
+    seen: dict[str, Any] = {}
+    now = clock or _clock
+    settled: dict[str, Any] = {}  # the status_ms seen with a full box, and since when
+
+    def check() -> tuple[str, dict[str, Any]] | None:
+        info = get(address)
+        seen.clear()
+        seen.update(info)
+        _refuse_blocked(info, "opencode", address)
+        if not harness_in_foreground(info, "opencode", session):
+            settled.clear()
+            return None
+        if turn_started(info, after):
+            return "started", info
+        mark = info.get("status_ms")
+        full = status_state(info) in READY and opencode_input_empty(read_text(address)) is False
+        if not full or not isinstance(mark, int) or isinstance(mark, bool):
+            settled.clear()
+            return None
+        if settled.get("mark") != mark:
+            settled.update(mark=mark, since=now())
+            return None
+        return ("filled", info) if now() - settled["since"] >= SETTLED_SECONDS else None
+
+    found = poll(check, timeout=timeout, clock=now, sleep=sleep or _sleep, interval=1.0)
+    if found is None:
+        tail = _tail(address)
+        raise SessionError(
+            f"opencode in {address} did not start a turn within {timeout:.0f}s "
+            f"(status {status_state(seen)!r}, turn {turn_count(seen)}, before the launch "
+            f"{after}); the terminal is not retried blindly"
+            + (f"; its last lines:\n{tail}" if tail else "")
+        )
+    how, info = found
+    if how == "started":
+        return info
+    if on_enter is not None:
+        on_enter()
+    press_enter(address)
+    return wait_turn_started(
+        address, "opencode", session, timeout=timeout, sleep=sleep, clock=clock, after=after
+    )
 
 
 def submit(address: str, text: str, *, if_status: str | None = None) -> None:
