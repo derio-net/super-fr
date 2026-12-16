@@ -463,3 +463,153 @@ the refactor was the removal itself: queue-open/drain/hold, the phase and the ho
 ### ff11816e4b09 · finding [open] (reviewer: out of scope) · batch adopt cannot rename a branch under quiet or stealth: the quiet rename needs its own design (phase 4)
 
 After R30 the batch engine serves only quiet and stealth, where a branch name is the feature's path below the placement's root; fr.isolation.rename.plan_rename refuses a real rename there (a same-name one goes through), so batch adopt now refuses a session on another branch before any forge call (p4-r5). Adopting such a session needs a designed rename of the feature id: the fr branch's feature directory, its feature.yaml branch, run cursors and the isolation record.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-12-16T20:29:08+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · phase 4 deleted or renamed tests cited by rows without amending them (phase 4)
+
+Raised by the phase 4 reviewer; evidence in p4-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2 created=2026-12-16T20:29:08+00:00 phase=4 state=open review_scope=in -->
+### p4-r2 · finding [open] (reviewer: in scope) · rows fr-ops-deliver-section, fr-ops-devops-gate-hold, wave-queue-devops-barrier, queue-trust-label-adder-write lost their tests in phases 1-3 of this run (phase 4)
+
+Raised by the phase 4 reviewer; evidence in p4-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3 created=2026-12-16T20:29:08+00:00 phase=4 state=open review_scope=in -->
+### p4-r3 · finding [open] (reviewer: in scope) · the spec 3->4 (and journal 5->6) bumps broke scenarios writing old-stamp fixtures; phase 3's R29c/R29d broke the ops gate fakes (phase 4)
+
+Raised by the phase 4 reviewer; evidence in p4-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4 created=2026-12-16T20:29:08+00:00 phase=4 state=open review_scope=in -->
+### p4-r4 · finding [open] (reviewer: in scope) · fr-branch-convert-real-copy compared released vs candidate gates that R29a changes (phase 4)
+
+Raised by the phase 4 reviewer; evidence in p4-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5 created=2026-12-16T20:29:08+00:00 phase=4 state=open review_scope=in -->
+### p4-r5 · finding [open] (reviewer: in scope) · batch adopt with a real rename became impossible on every placement, refused late (phase 4)
+
+Raised by the phase 4 reviewer; evidence in p4-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6 created=2026-12-16T20:29:08+00:00 phase=4 state=open review_scope=in -->
+### p4-r6 · finding [open] (reviewer: in scope) · fr docs check failed: fr-isolation.md covers isolation/rename.py (phase 4)
+
+Raised by the phase 4 reviewer; evidence in p4-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7 created=2026-12-16T20:29:08+00:00 phase=4 state=open review_scope=in -->
+### p4-r7 · finding [open] (reviewer: in scope) · queue retry's halted() ignored the drain rule; --yes could raise an uncaught TriageError (phase 4)
+
+Raised by the phase 4 reviewer; evidence in p4-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r8 created=2026-12-16T20:29:08+00:00 phase=4 state=open review_scope=in -->
+### p4-r8 · finding [open] (reviewer: in scope) · queue_trust.trust_since fell back only to queue_open events, never written now (phase 4)
+
+Raised by the phase 4 reviewer; evidence in p4-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9 created=2026-12-16T20:29:08+00:00 phase=4 state=open review_scope=in -->
+### p4-r9 · finding [open] (reviewer: in scope) · fr triage queue add refused unless run from a clone of the PR's repo (phase 4)
+
+Raised by the phase 4 reviewer; evidence in p4-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10 created=2026-12-16T20:29:08+00:00 phase=4 state=open review_scope=in -->
+### p4-r10 · finding [open] (reviewer: in scope) · queue-trains.sh proved R30 through Python internals only (phase 4)
+
+Raised by the phase 4 reviewer; evidence in p4-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r11 created=2026-12-16T20:29:08+00:00 phase=4 state=open review_scope=in -->
+### p4-r11 · finding [open] (reviewer: in scope) · batch replace had no R30 placement gate (phase 4)
+
+Raised by the phase 4 reviewer; evidence in p4-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r12 created=2026-12-16T20:29:08+00:00 phase=4 state=open review_scope=in -->
+### p4-r12 · finding [open] (reviewer: in scope) · fr triage check advised a release workflow on pushes to fr-hold/** (phase 4)
+
+Raised by the phase 4 reviewer; evidence in p4-review-1.
+
+<!-- fr:journal kind=review scope=plan id=p4-review-1 created=2026-12-16T20:29:08+00:00 phase=4 -->
+### p4-review-1 · review · phase 4 reviewed: twelve findings, all in scope, all fixed (phase 4)
+
+Independent reviewer over spec R28/R30, plan 04.yaml and 0ac8c58b81..5a9ea4cb65. R28 and R30 code judged sound (no hold reader or writer left in packages/*/src; old events still parse; removed verbs refuse naming their replacement; every entry point refuses repo and unread placements). It re-judged the executor's four notes: ef5d0948c529 -> p4-r2 and 326a7af8c86f -> p4-r5 are this run's (in), aa63cf9f34f7 -> p4-r3, d1db4af1e115 -> p4-r4. scripts/release.py's hold read is phase 9's; the herdr-core acceptance errors are #2059's tests on main, not this run's.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: phase 4 deleted or renamed tests cited by rows without amending them (phase 4)
+
+Rows wave-queue-operator-entry, wave-queue-visible, wave-queue-speculative-land, wave-queue-post-merge and ops-post-owed re-pointed with drop-level/add-level --feature 2026-12-gates-and-queue (fr worktree amendments); fr acceptance check --no-fetch lists no error outside the herdr rows #2059 owns.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=p4-r2 -->
+### p4-r2-resolved · finding [fixed] · resolves p4-r2: rows fr-ops-deliver-section, fr-ops-devops-gate-hold, wave-queue-devops-barrier, queue-trust-label-adder-write lost their tests in phases 1-3 of this run (phase 4)
+
+Re-pointed by amendment; wave-queue-devops-barrier retired (R29g, fr commit 01d7876da1). fr acceptance check --no-fetch: no error outside the herdr rows.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=p4-r3 -->
+### p4-r3-resolved · finding [fixed] · resolves p4-r3: the spec 3->4 (and journal 5->6) bumps broke scenarios writing old-stamp fixtures; phase 3's R29c/R29d broke the ops gate fakes (phase 4)
+
+01d69fad78, 3cf97b5b72, 1448a6734d, b5580c50a3: fresh fixtures stamped 4/6 (the frozen implemented/ spec keeps 3), batch replace fixtures on a quiet clone, ops gate fakes pass ops-pre and land by a named merge. Whole scenario tier: 124 passed in 1069 s.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=p4-r4 -->
+### p4-r4-resolved · finding [fixed] · resolves p4-r4: fr-branch-convert-real-copy compared released vs candidate gates that R29a changes (phase 4)
+
+6215d04541: _fr_branch_says.py compares gates under one rule, leaving out the ops gates R29a re-derives; every other gate must still match. Passes in the tier.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=p4-r5 -->
+### p4-r5-resolved · finding [fixed] · resolves p4-r5: batch adopt with a real rename became impossible on every placement, refused late (phase 4)
+
+9240085ec0: adopt refuses a real rename off the repo placement before any forge or runner call; da9dab842d fixes the pages. test_triage_batch_adopt.py::test_a_real_rename_off_the_repo_placement_is_refused_before_any_forge_or_runner_call. The quiet rename design itself is ff11816e4b09.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=p4-r6 -->
+### p4-r6-resolved · finding [fixed] · resolves p4-r6: fr docs check failed: fr-isolation.md covers isolation/rename.py (phase 4)
+
+da9dab842d updates the page; fr docs check: 36 pages current.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=p4-r7 -->
+### p4-r7-resolved · finding [fixed] · resolves p4-r7: queue retry's halted() ignored the drain rule; --yes could raise an uncaught TriageError (phase 4)
+
+9919ddc106: shares the planner's drain rule, refuses by name. ::test_a_halt_an_older_fr_drained_since_is_nothing_to_retry, ::test_a_retry_the_writer_refuses_is_a_named_refusal.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r8-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=p4-r8 -->
+### p4-r8-resolved · finding [fixed] · resolves p4-r8: queue_trust.trust_since fell back only to queue_open events, never written now (phase 4)
+
+5609e9f42c: falls back to the record's first event at its base. ::test_a_record_with_no_open_trusts_from_its_first_event_on_its_base.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=p4-r9 -->
+### p4-r9-resolved · finding [fixed] · resolves p4-r9: fr triage queue add refused unless run from a clone of the PR's repo (phase 4)
+
+75267d937f (+ c8786fdf3d identity read via Checkout.origin_repo): reads the placement at the repo's clone named by --checkout REPO=PATH. test_triage_queue_placement.py.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=p4-r10 -->
+### p4-r10-resolved · finding [fixed] · resolves p4-r10: queue-trains.sh proved R30 through Python internals only (phase 4)
+
+c8786fdf3d: section D runs the installed batch dispatch, batch merge and queue add on a repo-placement clone; each exits 2 naming fr placement move --to quiet, no gh call, judgements unchanged.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r11-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=p4-r11 -->
+### p4-r11-resolved · finding [fixed] · resolves p4-r11: batch replace had no R30 placement gate (phase 4)
+
+bd331f94b3: placement_gate.refuse_checkout; triage_batch_cmd stays line-neutral. ::test_replace_refuses_a_repo_the_engine_does_not_serve_before_any_session_call.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r12-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=p4-r12 -->
+### p4-r12-resolved · finding [fixed] · resolves p4-r12: fr triage check advised a release workflow on pushes to fr-hold/** (phase 4)
+
+5843e748cd rewords it. ::test_check_lists_a_repo_whose_queue_leaves_release_unstated.
+
+<!-- fr:journal kind=finding scope=plan id=aa63cf9f34f7-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=aa63cf9f34f7 -->
+### aa63cf9f34f7-resolved · finding [fixed] · resolves aa63cf9f34f7: scenario wave-queue-quiet-closeout fails: a second clone's merged feature root holds a spec stamped 3 while fr writes 4 (phase 4)
+
+Fixed as p4-r3; whole scenario tier green.
+
+<!-- fr:journal kind=finding scope=plan id=d1db4af1e115-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=d1db4af1e115 -->
+### d1db4af1e115-resolved · finding [fixed] · resolves d1db4af1e115: scenario fr-branch-convert-real-copy fails: the gates it compares before and after the conversion differ for the cutover and fr-branch-layout runs ({} -> ops-post) (phase 4)
+
+Fixed as p4-r4 (6215d04541).
+
+<!-- fr:journal kind=finding scope=plan id=ef5d0948c529-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=ef5d0948c529 -->
+### ef5d0948c529-resolved · finding [fixed] · resolves ef5d0948c529: fr acceptance check reports four rows whose level refs no longer resolve: fr-ops-deliver-section, fr-ops-devops-gate-hold, wave-queue-devops-barrier, queue-trust-label-adder-write (phase 4)
+
+The reviewer re-judged it in scope (p4-r2): phases 1-3 removed the tests. Fixed by the amendments listed under p4-r2.
+
+<!-- fr:journal kind=finding scope=plan id=326a7af8c86f-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=fixed resolves=326a7af8c86f -->
+### 326a7af8c86f-resolved · finding [fixed] · resolves 326a7af8c86f: batch adopt cannot rename a branch under quiet or stealth, and R30 now leaves it no other placement (phase 4)
+
+The reviewer re-judged it in scope (p4-r5): R30 is this run's. Fixed by 9240085ec0 and da9dab842d; the quiet rename design is ff11816e4b09.
+
+<!-- fr:journal kind=finding scope=plan id=ff11816e4b09-resolved created=2026-12-16T20:29:08+00:00 phase=4 state=open resolves=ff11816e4b09 out_of_scope=true -->
+### ff11816e4b09-resolved · finding [out-of-scope] · resolves ff11816e4b09: batch adopt cannot rename a branch under quiet or stealth: the quiet rename needs its own design (phase 4)
+
+Not caused by this change: plan_rename refused a rename under quiet and stealth before this run (rename.py:128); a quiet rename needs its own design. Filed as a follow-up at deliver.
