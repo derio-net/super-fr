@@ -181,6 +181,11 @@ def test_under_quiet_the_validator_creates_no_fr_branch_or_worktree(
     root = make_repo(tmp_path)
     push_quiet_switch(root, QUIET)
     git(root, "checkout", "-q", "-b", "feat/q")
+    # a plan the validator would refuse, at the repo layout's literal directory: under quiet
+    # an empty answer must not send the validator back to the product checkout (t8-5)
+    stray = root / "docs" / "fr" / "plans"
+    stray.mkdir(parents=True)
+    (stray / "broken.md").write_text("not a plan\n")
     fr_bin = Path(sys.executable).parent / "fr"
     assert fr_bin.is_file()
     answer, code = tmp_path / "answer", tmp_path / "code"
@@ -205,8 +210,10 @@ def test_under_quiet_the_validator_creates_no_fr_branch_or_worktree(
     said = answer.read_text().splitlines()
     assert "FR_PLACEMENT=quiet" in said, said
     plans = next(ln for ln in said if ln.startswith("FR_PLANS_DIR="))
-    # quiet's directory, not the repo literal
-    assert plans.endswith(f"/fr/{feature_path('q')}/plans"), plans
+    # the branch has no feature yet, so fr names no plans directory (t8-5), and the
+    # validator reads none: not the repo literal, where the broken plan sits
+    assert plans == "FR_PLANS_DIR=''", plans
+    assert "broken.md" not in res.stderr + res.stdout
     branches = git(root, "branch", "--list", "fr").strip()
     assert branches == ""
     assert not (home / ".cache" / "fr" / "worktrees").exists()

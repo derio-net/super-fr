@@ -410,6 +410,9 @@ def _carry(
             # only forward, and only from the commit it was made on: the lock is held, and git
             # refuses where somebody's uncommitted work is in the way
             _run(shared, "merge", "--ff-only", "--quiet", sha)
+            from fr.git_policy.vouch import made
+
+            made(shared, sha)  # fr's own commit: the push vouches for it by its sha (gh#2057)
     unconverted.clear()
     return True
 
