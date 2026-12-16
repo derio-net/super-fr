@@ -50,7 +50,7 @@ state:
     P1.T1.S1: {state: "$2", ticked_at: null, note: null}
   completion: {at: $3, note: null, observed_prs: []}
 YAML
-  printf '<!-- fr:journal-schema=5 -->\n# Journal: %s\n' "$1" > "$ART/journals/plans/$1.md"
+  printf '<!-- fr:journal-schema=6 -->\n# Journal: %s\n' "$1" > "$ART/journals/plans/$1.md"
 }
 spec_of() {   # <slug> <row status>
   mkdir -p "$ART/specs" "$acc"

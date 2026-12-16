@@ -109,8 +109,8 @@ slug=2026-11-02-gadget
 mkdir -p src "${ART}/specs" "${ART}/plans/$slug" "${ART}/journals/plans" "${ART}/journals/specs" \
   docs/acceptance/evidence docs/triage .changes .fr
 printf -- '---\nfr_schema: 4\n---\n# Gadget\n' > "${ART}/specs/$slug-design.md"
-printf '<!-- fr:journal-schema=5 -->\n# Journal: %s\n' "$slug" > "${ART}/journals/specs/$slug.md"
-printf '<!-- fr:journal-schema=5 -->\n# Journal: %s\n' "$slug" > "${ART}/journals/plans/$slug.md"
+printf '<!-- fr:journal-schema=6 -->\n# Journal: %s\n' "$slug" > "${ART}/journals/specs/$slug.md"
+printf '<!-- fr:journal-schema=6 -->\n# Journal: %s\n' "$slug" > "${ART}/journals/plans/$slug.md"
 cat > "${ART}/plans/$slug/_meta.yaml" <<YAML
 schema_version: 2
 plan: $slug
@@ -151,7 +151,7 @@ YAML
 later=2026-11-03-later
 mkdir -p "${ART}/plans/$later"
 printf -- '---\nfr_schema: 4\n---\n# Later\n' > "${ART}/specs/$later-design.md"
-printf '<!-- fr:journal-schema=5 -->\n# Journal: %s\n' "$later" > "${ART}/journals/plans/$later.md"
+printf '<!-- fr:journal-schema=6 -->\n# Journal: %s\n' "$later" > "${ART}/journals/plans/$later.md"
 sed "s/$slug/$later/" "${ART}/plans/$slug/_meta.yaml" > "${ART}/plans/$later/_meta.yaml"
 cp "${ART}/plans/$slug/01.yaml" "${ART}/plans/$later/01.yaml"
 printf 'evidence\n' > docs/acceptance/evidence/e.txt

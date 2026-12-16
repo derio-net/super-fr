@@ -41,7 +41,7 @@ run_fr out epic create demo --title "Demo"
 require_exit 0 "$out"
 on_fr "${pfx}epics/demo/epic.md" | grep -q '^fr_schema:' \
   || fail "the placement branch holds no epic below epics/: $out"
-on_fr "${pfx}epics/demo/journal.md" | head -1 | grep -q 'fr:journal-schema=5' \
+on_fr "${pfx}epics/demo/journal.md" | head -1 | grep -q 'fr:journal-schema=6' \
   || fail "the placement branch holds no stamped epic journal"
 git --git-dir="$bare" log -1 --format=%s "$ref" | grep -q 'chore(epic): create demo' \
   || fail "the create commit is not the placement branch's tip"

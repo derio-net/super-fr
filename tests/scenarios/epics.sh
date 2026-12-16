@@ -18,8 +18,8 @@ git switch -qc feat/x || fail "branch"
 run_fr out epic create demo --title "Demo"
 require_exit 0 "$out"
 [ -f ${ART}/epics/demo.md ] || fail "create wrote no epic file"
-head -1 ${ART}/journals/epics/demo.md | grep -q 'fr:journal-schema=5' \
-  || fail "the journal was not stamped at schema 5"
+head -1 ${ART}/journals/epics/demo.md | grep -q 'fr:journal-schema=6' \
+  || fail "the journal was not stamped at schema 6 (the journal kind's current version)"
 run_fr out epic create demo
 require_exit 2 "$out"
 expect_grep 'already exists' "$out" "a second create of the slug is refused"
