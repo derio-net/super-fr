@@ -259,3 +259,8 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-herdr-core-runner-p3 created=2026-12-16T10:02:35+00:00 -->
 ### tier-herdr-core-runner-p3 · decision · hard: phase 3 changes the replacement and recovery checkpoint paths every replace/recover caller relies on, and adds a cross-host ownership proof
+
+<!-- fr:journal kind=decision scope=spec id=spec-amend-hc-measurements created=2026-12-16T10:43:07+00:00 -->
+### spec-amend-hc-measurements · decision · Spec amended after phase 1's measurements: restart exits with exit keys (no clear step), relaunches with hc keys in a $'..' typable form, and keys hc descriptors by core.id
+
+hc-d3: hc send into a shell that has run a harness is wrapped in <hc from=…> and fails to parse, so R8/R9 type with hc keys. hc-d9: hc keys refuses " and _, so arguments holding other characters are typed as $'…' with \xNN escapes, in bash or zsh only. hc-d5: every clear key exits a harness on an empty box, so there is no separate clear step; the acknowledged exit keys discard the draft (OpenCode gets a second ctrl+c only while still foreground). hc-d6: HC_SCOPE differs per terminal; the server identity is hc:<core.id>. Changed: R4, R8, R9, Design A, B, C, Design shape, Test Plan 4.
