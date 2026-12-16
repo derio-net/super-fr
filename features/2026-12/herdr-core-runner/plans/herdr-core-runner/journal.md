@@ -783,3 +783,8 @@ Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t
 ### t8-r4 · finding [open] (reviewer: in scope) · Recovery._absent takes a finished source and later hc rm's it without checking labels.fr_item == item
 
 Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). Recovery._absent takes a finished source and later hc rm's it without checking labels.fr_item == item
+
+<!-- fr:journal kind=finding scope=plan id=t8-r5 created=2026-12-16T14:19:47+00:00 state=open review_scope=in -->
+### t8-r5 · finding [open] (reviewer: in scope) · the brief also sits in the hc descriptor (0644) and in the harness argv; store it privately or not at all, say exactly what is private in the docs, refuse an oversized brief by name
+
+Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). the brief also sits in the hc descriptor (0644) and in the harness argv; store it privately or not at all, say exactly what is private in the docs, refuse an oversized brief by name
