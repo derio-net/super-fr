@@ -23,3 +23,22 @@ amendments:
       evidence: /private/tmp/claude-502/s/566131598251/scratchpad/walk/evidence/claude-leg-summary.md
     why: 'client-live walk on real hc 2026-12-16: claude passed dispatch, status, restart,
       replace, recover; opencode failed at dispatch (#2072); omp pending'
+  - row: herdr-core-live
+    op: set-status
+    base: 1
+    status: walk-owed
+    notes: 'client-live walk on real hc: claude passed dispatch, status, restart, replace,
+      recover (fr 9.5.0rc2, restart of an hc-recovered terminal re-walked on rc4); opencode
+      passed all five on rc4; omp passed dispatch, status, restart, replace on rc4,
+      recover pending #2077'
+    walk:
+      strategy: client-live
+      harness: opencode
+      model: github-copilot/gpt-6-luna
+      outcome: pass
+      at: '2026-12-16T23:36:08Z'
+      evidence: /private/tmp/claude-502/s/566131598251/scratchpad/walk/evidence/opencode-leg-summary.md
+    why: 'client-live walk on real hc: claude passed dispatch, status, restart, replace,
+      recover (fr 9.5.0rc2, restart of an hc-recovered terminal re-walked on rc4); opencode
+      passed all five on rc4; omp passed dispatch, status, restart, replace on rc4,
+      recover pending #2077'
