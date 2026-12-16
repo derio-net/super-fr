@@ -80,8 +80,9 @@ def checked_run_id(served: str, field: object, names: Callable[[object], bool]) 
     """The id of a run cursor served as *served* whose `run:` is *field*: the field when *names*
     says the layout files that id at the same path and it is a run id (the layout also reads
     `<month>/<name>`, which names the file and is no run id), else *served*: a cursor that names
-    another run is never that run (#2046). `every_cursor`, `find_run` and the isolation preserve
-    listing apply it; `fr.archive.find_run_for_plan` and the triage cursor readers do not yet."""
+    another run is never that run (#2046). `every_cursor`, `find_run`, the quiet gates' lookup
+    (`fr.ops.placement`), the isolation preserve listing, `fr.archive.find_run_for_plan` and the
+    triage cursor readers (`check_cursor_run`) apply it (#2052)."""
     if not isinstance(field, str) or not names(field):
         return served
     from fr.run.model import RunStateError, validate_run_id
