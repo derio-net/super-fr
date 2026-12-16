@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'The wave driver reads a branch''s run by the layout''s rule (a merged feature that once named the branch no longer holds the close-out), drift re-homes with the checked run id, and fr run never loads or saves a cursor whose run: names another run.'
