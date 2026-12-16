@@ -81,3 +81,8 @@ bbffa2a2dd: a SettingsError (ViewUnreachable is one) from the name check becomes
 ### adv-5-resolved · finding [fixed] · resolves adv-5: tests: pin the served name for a misnamed cursor in drift, and load an honest converted cursor by its served id
 
 bbffa2a2dd: test_adv5_drift_names_a_misnamed_cursor_by_the_name_it_is_served_by and test_adv5_an_honest_converted_cursor_loads_by_its_served_id_and_saves_in_place pin both (they pass: the behaviour was right, now pinned).
+
+<!-- fr:journal kind=finding scope=debug id=ci-1 created=2026-12-16T15:40:30+00:00 state=fixed -->
+### ci-1 · finding [fixed] · the read origin broke RunState equality and refused a copy deliberately given a new run id (CI red on d692ee5)
+
+a34076716b: __eq__/__hash__ over fields only; the origin is (path, run as read) and the save refuses only while state.run is still that run. test_run_target, test_run_adopt, test_run_adopt_supersede pass with test_run_name_followups (129 passed).
