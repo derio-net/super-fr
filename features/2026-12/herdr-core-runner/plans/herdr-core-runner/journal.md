@@ -813,3 +813,8 @@ df0d15e989: tests/unit/hc_shells.py; zsh cases skip without zsh, FakeHc, World a
 ### t8-r1-resolved · finding [fixed] · resolves t8-r1: hc_runner._open: on a failed hc run (e.g. --name taken by the item's live terminal) cleanup kills and removes the batch's working session; only remove a terminal this call created
 
 58881c5c5b: _open removes nothing on name_taken and only a terminal created at or after the call; FakeHc keeps live names unique (live capture error-name-taken.json); test_hc_refusing_a_taken_name_removes_nothing, test_a_failed_hc_run_never_removes_a_terminal_older_than_the_call
+
+<!-- fr:journal kind=finding scope=plan id=t8-r2-resolved created=2026-12-16T14:51:35+00:00 state=fixed resolves=t8-r2 -->
+### t8-r2-resolved · finding [fixed] · resolves t8-r2: non-JSON hc output and a missing state read as absent, so find_terminal sees none and the driver starts a second session; only explicit not_found/finished mean absent
+
+e21b336896: non-JSON output raises HcError(unreadable); _hc.terminals() for every hc ls; only no terminal or finished reads absent, a missing or unknown state reads unknown and counts as existing; four tests
