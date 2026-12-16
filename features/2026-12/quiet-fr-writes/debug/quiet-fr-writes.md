@@ -162,3 +162,8 @@ t8's item 4. _atomic_push pushes <vetted sha>:refs/heads/fr. Variant: no --force
 ### d-t8-replay · decision · Vet against the freshly fetched origin before any replay; the replay builds objects first
 
 t8's item 9, its first option. On a rejection the pusher fetches, vets the commits it would carry against the new origin/fr, and only then replays; a refusal leaves the branch exactly as it was. The replay now builds the commits with merge-tree and commit-tree (nothing moves when one does not apply), moves fr by compare-and-swap and read-tree -m -u, and keeps fr's made-records. It refuses only over uncommitted changes in paths it changes (git rebase refused over any).
+
+<!-- fr:journal kind=decision scope=debug id=d-t8-paths created=2026-12-16T16:01:54+00:00 decided_by=agent -->
+### d-t8-paths · decision · Per-feature paths are empty while the feature is not there; the configuration keys stay
+
+t8's item 5. A feature is there when the index holds it with a valid feature.yaml, never because a directory exists. FR_FEATURE, FR_FEATURE_DIR, FR_SPEC_FILE and the plan, run and debug directories are empty until then, and the stderr note names fr run start. Variant: FR_ARTIFACT_ROOT, the epic root and the configuration keys are still named on a fresh host: they are not per-feature, and hooks and validate-plans.sh read them. The four skills' shared paragraph now says what an empty answer means.
