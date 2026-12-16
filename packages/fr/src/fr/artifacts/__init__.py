@@ -91,6 +91,7 @@ from fr.artifacts import spec_requirements_table as _spec_requirements_table  # 
 from fr.artifacts import spec_instances as _spec_instances  # noqa: F401  (isort: skip)
 from fr.artifacts import fragment_design_name as _fragment_design_name  # noqa: F401  (isort: skip)
 from fr.artifacts import config_migration as _config_migration  # noqa: F401  (isort: skip)
+from fr.artifacts import gate_names as _gate_names  # noqa: F401  (isort: skip)
 
 __all__ = [
     "ARTIFACT_KINDS",

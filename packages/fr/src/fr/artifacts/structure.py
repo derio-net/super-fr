@@ -189,6 +189,14 @@ def validate_journal(path: Path) -> list[str]:
             f"carries epic-scope or `supersedes`/`imported` entr(ies) {', '.join(epic)} but is "
             f"stamped journal schema {version} — they need schema 5"
         )
+    from fr.artifacts.gate_names import JOURNAL_VERSION, old_journal_gates
+
+    if version is not None and version >= JOURNAL_VERSION:
+        if old := old_journal_gates(path.read_text()):
+            problems.append(
+                f"entr(ies) {', '.join(old)} write the gate `devops`, which is `ops-post` from "
+                f"journal schema {JOURNAL_VERSION} (gates-and-queue R29b)"
+            )
     return problems
 
 
@@ -740,6 +748,16 @@ def validate_spec(path: Path) -> list[str]:
     from fr.artifacts.spec_instances import instance_grammar_problems
 
     problems.extend(instance_grammar_problems(path.read_text(), stamp))
+
+    # Spec 2026-12-09-gates-and-queue R29b: from stamp 4 the gate `devops` is `ops-post`.
+    from fr.artifacts.gate_names import SPEC_VERSION, old_spec_gates
+
+    if stamp is not None and stamp >= SPEC_VERSION:
+        problems.extend(
+            f"{where} writes the gate `devops`, which is `ops-post` from `fr_schema: "
+            f"{SPEC_VERSION}` (gates-and-queue R29b)"
+            for where in old_spec_gates(path.read_text())
+        )
 
     # Spec 2026-11-04-repo-feature-settings R7, R8: a spec the repo's policy forbids.
     root = _checkout_of(path)

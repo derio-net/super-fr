@@ -36,16 +36,17 @@ def _spec(tmp_path: Path, text: str) -> Path:
 
 
 def test_the_spec_chain_reaches_three_hop_by_hop() -> None:
-    assert ARTIFACT_KINDS["spec"].current_version == 3
+    assert ARTIFACT_KINDS["spec"].current_version == 4  # 3 -> 4: test_migration_gate_names.py
     chain = MIGRATIONS.chain("spec", 1)
-    assert [(m.from_version, m.to_version) for m in chain] == [(1, 2), (2, 3)]
+    assert [(m.from_version, m.to_version) for m in chain] == [(1, 2), (2, 3), (3, 4)]
 
 
 def test_a_version_two_spec_migrates_stamp_only(tmp_path: Path) -> None:
     path = _spec(tmp_path, V2)
     report = run_migrations(tmp_path, dry_run=False)
     assert report.ok, report.failed
-    assert path.read_text() == V2.replace("fr_schema: 2", "fr_schema: 3", 1)
+    # and on through 3 -> 4, which finds no old gate name to rewrite
+    assert path.read_text() == V2.replace("fr_schema: 2", "fr_schema: 4", 1)
 
 
 def test_a_spec_stamped_two_may_not_carry_the_instance_grammar(tmp_path) -> None:

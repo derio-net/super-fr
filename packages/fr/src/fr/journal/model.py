@@ -1158,8 +1158,18 @@ def _at_current_stamp(text: str) -> str:
     if m is not None:
         if int(m.group(1)) >= current:
             return text
+        text = _gate_names_rewritten(text)
         return text[: m.start()] + _journal_stamp_line(current) + text[m.end() :]
-    return _journal_stamp_line(current) + "\n" + text
+    return _journal_stamp_line(current) + "\n" + _gate_names_rewritten(text)
+
+
+def _gate_names_rewritten(text: str) -> str:
+    """*text* with the old gate name rewritten (gates-and-queue R29b): raising the stamp
+    past 6 certifies a body with none. The rewrite keeps every other byte, so the stamp
+    match taken before it still spans the same characters."""
+    from fr.artifacts.gate_names import rewrite_journal
+
+    return rewrite_journal(text)
 
 
 def journal_header(slug: str) -> str:

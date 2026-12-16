@@ -586,7 +586,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 5: the `epic` scope and its `supersedes`/`imported` decision tokens (spec
             # `2026-11-29-epics-architect-design` R5), migration
             # `fr.artifacts.journal_epic_scope` — stamp-only.
-            current_version=5,
+            # 6: the gate `devops` is `ops-post` in a `gate=` token and the exit baseline
+            # (spec `2026-12-09-gates-and-queue` R29b, R57), migration
+            # `fr.artifacts.gate_names`, a text rewrite inside the file.
+            current_version=6,
             locator=repo_glob("journal", "**/*.md"),
             clean=("journal-specs", "journal-plans", "journal-debug", "journal-epics"),
             stamp="`<!-- fr:journal-schema=N -->` header comment",
@@ -725,7 +728,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # Test Plan tag may name a gate instance (spec
             # `2026-11-29-tester-gate-walker-design`), migration
             # `fr.artifacts.spec_instances`, stamp only.
-            current_version=3,
+            # 3 -> 4: the gate `devops` is `ops-post` in a `gate:` line and a Test Plan tag
+            # (spec `2026-12-09-gates-and-queue` R29b, R57), migration
+            # `fr.artifacts.gate_names`, a text rewrite inside the file.
+            current_version=4,
             locator=repo_glob("spec", "*.md"),
             clean=("spec",),
             stamp="`fr_schema:` in the front matter",
