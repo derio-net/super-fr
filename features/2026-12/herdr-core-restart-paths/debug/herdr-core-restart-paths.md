@@ -46,3 +46,8 @@ f226dc6c32. Failing first: test_a_terminal_hc_recovered_is_then_restarted_in_pla
 
 An independent reviewer (read-only) read the diff and fr_herdr's hc and classic modules. It confirmed both root causes and both fixes. Every other hc-path intent and descriptor call already passes "hc"; the default-host load_intent calls left are classic recovery.Operation's, which hc does not use; classic behaviour is unchanged. No other code assumes omp's folder naming; every caller goes through hc_restart.has_session_file. The tests drive a real recovery and then restart_idle, and each fails without its fix. Returned `none`.
 Below its threshold it noted that a header cwd with a NUL byte made Path.resolve raise outside the read's guard. Closed anyway in 059d1bc9ce (no match instead of an error, with a test).
+
+<!-- fr:journal kind=finding scope=debug id=t8-r1 created=2026-12-16T22:18:43+00:00 state=fixed -->
+### t8-r1 · finding [fixed] · t8-r1: omp_session_file scanned every session folder for every omp terminal on every restart-idle pass
+
+a91eeb95bb: judge asks session_file (a callable) only after the cheap checks; omp_folders' derived folders are read first, the scan only on a miss; the header decides either way. Failing first: test_omp_session_file_is_looked_for_only_once_the_cheap_checks_pass, test_omp_session_file_reads_the_derived_folder_before_any_other. The replace/recover callers take the fast path too.
