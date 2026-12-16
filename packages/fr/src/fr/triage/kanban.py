@@ -44,7 +44,6 @@ from fr.triage.batch_drive import (
     drive_pass,
     finished_waves,
     idle_session,
-    queue_snapshot,
 )
 from fr.triage.batch_drive_types import CONFLICTING, Action, LivePr
 from fr.triage.claims import expired, from_issue_claim, held_line, held_map
@@ -64,7 +63,7 @@ from fr.triage.model import (
     QueueRecord,
     RedHandbackEvent,
 )
-from fr.triage.readiness import Readiness, Refused, other_readiness, snapshot_readiness
+from fr.triage.readiness import Readiness, snapshot_readiness
 from fr.triage.stage import Stage
 from fr.triage.views import batch_stages, drive_snapshot, queue_unconfigured
 from fr.triage.waits import Wait, wait_of
@@ -160,8 +159,6 @@ _ACTION_PHRASES: Mapping[str, str] = {
     "closeout-stuck": "close-out PR stuck",
     "closeout-unrecorded": "close-out pushed, nothing recorded",
     "closeout-reopened": "close-out PR reopened: needs approval",
-    "closeout-adopt": "close-out PR opened late: adopted",
-    "closeout-duplicate": "duplicate close-out PRs: close one",
     "closeout-merged": "close-out PR merged",
     "closeout-pr-closed": "close-out PR closed unmerged",
     "closeout-needs-review": "close-out PR needs review",
@@ -506,32 +503,14 @@ def _default_plan(
 
 
 def _others_of(plan: Pass) -> dict[str, tuple[Readiness, ...]]:
-    """The plan's verdicts for non-batch entries (R8), by the batch each is about ("" for
-    one about no batch: an export or housekeeping PR)."""
+    """The plan's verdicts for its operator entries (gates-and-queue R29), under "": an
+    operator's PR is about no batch."""
     grouped: dict[str, list[Readiness]] = {}
     for q in plan.queues:
         for r in q.readiness.values():
             if r.entry is not None:
-                grouped.setdefault(r.entry.batch, []).append(r)
+                grouped.setdefault("", []).append(r)
     return {k: tuple(v) for k, v in grouped.items()}
-
-
-def _archive_view(
-    batch: Batch, repo: str, p: LivePr, snapshot: Snapshot, known: Collection[str]
-) -> Readiness | None:
-    """R8 for the batch's attributed open archive PR on a board that names no default branch
-    or PR base: the plan has no entry for it, so the verdict says what the facts cannot
-    judge (checks, a conflict, or that the driver reads the base live)."""
-    if f"archive#{p.number}" in known:
-        return None
-    if p.mergeable == CONFLICTING:
-        why = "conflicts with the default branch"
-    elif p.checks != "green":
-        why = f"checks {p.checks}"
-    else:
-        why = "its base branch is not in the collected facts: the driver reads it live"
-    refused = Refused("archive", repo, p, why, batch.id)
-    return other_readiness(refused.key, queue_snapshot(snapshot, repo, refused=[refused]))
 
 
 def _first_actions(plan: Pass) -> dict[str, Action]:
@@ -729,11 +708,6 @@ def _card(
     idle = _idle_of(batch, facts, repo, status, closeout_status, now, archives)
     held_archive = _held_archive(batch, archives)
     more = list((others or {}).get(batch.id, ()))
-    open_archive = _open_archive(batch, archives)
-    if open_archive is not None and snapshot is not None:
-        known = {r.entry.key for r in more if r.entry is not None}
-        if (view := _archive_view(batch, repo or "", open_archive, snapshot, known)) is not None:
-            more.append(view)
     first = actions.get(batch.id)
     red = (
         (_red_phrase(batch, first) or action_phrase(first))

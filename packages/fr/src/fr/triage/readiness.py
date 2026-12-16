@@ -23,16 +23,16 @@ pair tests of `tests/unit/test_triage_readiness.py` pin each adjacent pair):
 4. `gate-held`: Not ready: held by a pre-merge gate
 5. `other-base`: Not ready: based on <branch>, not <default>
 6. `approval-voided`: Approval voided by a push at <sha>: re-label once Ready for approval
-7. `conflicting`: Not ready: conflicting: <paths> (unapproved only: an approved entry's
-   conflict is the queue's to find and eject)
+7. `conflicting`: Not ready: conflicting: <paths> (approved or not: a PR whose own head
+   conflicts is no entry, spec 2026-12-09-gates-and-queue R29)
 8. `ready-for-approval`: Ready for approval (no valid approval)
 9. `merges-next` / `queued-behind`: Approved, merges next / Approved, queued behind <entry>
    (`in_queue_order`, from the plan's own entry order); `not-queued` when the plan did not
    place it: ejected at its live head (it re-enters once the head moves), or not placed
    this pass
 
-Merge state (clean, behind, conflicting) never changes `admits`. A batch with no open PR
-reads `not-open`, outside R5's list, and is never admitted.
+A conflicting PR is not admitted (gates-and-queue R29); behind or clean changes nothing. A
+batch with no open PR reads `not-open`, outside R5's list, and is never admitted.
 
 Pure: no git, no forge, no clock read (the time is `QueueSnapshot.now`).
 """
@@ -62,7 +62,7 @@ from fr.triage.batch_drive import (
     Snapshot,
     queue_snapshot,
 )
-from fr.triage.batch_drive_types import Action, Admitted, LivePr
+from fr.triage.batch_drive_types import LivePr
 from fr.triage.handback_rules import takes_message
 from fr.triage.mergeability import conflicting
 from fr.triage.model import (
@@ -77,6 +77,7 @@ from fr.triage.wave_queue import (
     OtherEntry,
     QueueSnapshot,
     base_refusal,
+    entry_key,
     old_pre,
     queue_held_reason,
 )
@@ -97,7 +98,6 @@ VerdictKind = Literal[
     "queued-behind",
     "not-queued",
     "not-open",
-    "refused",
 ]
 _LINES: dict[VerdictKind, str] = {
     "queue-held": "Not ready: queue held: {r}",
@@ -114,7 +114,6 @@ _LINES: dict[VerdictKind, str] = {
     "queued-behind": "Approved, queued behind {r}",
     "not-queued": "Approved, {r}",
     "not-open": "Not ready: no open PR",
-    "refused": "Not ready: {r}",
 }
 
 NO_CURSOR_ACTION = "merge it by hand after review, or deliver it through a run"
@@ -200,23 +199,23 @@ def _admission(batch: Batch, pr: LivePr, qs: QueueSnapshot, approved: bool) -> b
         return False
     if qs.eligible is not None and batch.id not in qs.eligible:
         return False
-    return approved and not gated(batch, pr, qs) and not base_refusal(pr, qs) \
-        and pr.checks == "green"  # fmt: skip
+    return approved and not gated(batch.id, pr, qs) and not base_refusal(pr, qs) \
+        and pr.checks == "green" and not conflicting(pr.mergeable, pr.merge_state)  # fmt: skip
 
 
 GATED_WHY = "gate:ops-pre is not passed (`fr ops gate --run <id> --gate ops-pre`)"
 """The reason a gated entry is not admitted (R29c), as the readiness verdict carries it."""
 
 
-def gated(batch: Batch, pr: LivePr, qs: QueueSnapshot) -> bool:
+def gated(key: str, pr: LivePr, qs: QueueSnapshot) -> bool:
     """R29c: a gate:ops-pre entry waits for the pass of the pre-merge unit, as the driver
     settled it (`qs.released`: a write-access adder, the unit's marker, the same diff). A
     `gate:ops-pre-passed` label on the PR is never the pass by itself, so the hold is read
     without it. The driver holds an approved PR for DevOps by this test itself, whatever its
     verdict (CI, the queue)."""
     labels = [n for n in pr.labels or () if str(n) != OPS_PRE_PASSED.name]
-    held = pre_merge_held(labels, old_pre=old_pre(qs, batch.id, pr))  # R29b: by the plan
-    return bool(held) and batch.id not in qs.released
+    held = pre_merge_held(labels, old_pre=old_pre(qs, key, pr))  # R29b: by the plan
+    return bool(held) and key not in qs.released
 
 
 def _voided_sha(batch: Batch, pr: LivePr, verdict: ApprovalVerdict | None) -> str | None:
@@ -236,12 +235,15 @@ def _voided_sha(batch: Batch, pr: LivePr, verdict: ApprovalVerdict | None) -> st
     return last[-1].voided_at if last else None
 
 
-def _conflict_paths(batch: Batch, pr: LivePr, qs: QueueSnapshot) -> tuple[str, ...]:
-    """The paths a conflict at the PR's live head names: the executor's, else the probe's."""
-    met = qs.conflicts.get(batch.id)
+def _conflict_paths(
+    key: str, events: Sequence[object], pr: LivePr, qs: QueueSnapshot
+) -> tuple[str, ...]:
+    """The paths a conflict at the PR's live head names: the executor's, else the probe's
+    (a batch's `conflict` *events*)."""
+    met = qs.conflicts.get(key)
     if met is not None and met.head == pr.head:
         return met.paths
-    for event in reversed(batch.events):
+    for event in reversed(events):
         if isinstance(event, ConflictEvent) and event.head == pr.head:
             return tuple(event.paths)
     return ()
@@ -256,7 +258,7 @@ def _ci_fact(pr: LivePr) -> str:
 
 def _merge_fact(batch: Batch, pr: LivePr, qs: QueueSnapshot) -> str:
     if conflicting(pr.mergeable, pr.merge_state):
-        paths = _conflict_paths(batch, pr, qs)
+        paths = _conflict_paths(batch.id, batch.events, pr, qs)
         return f"conflicting: {', '.join(paths)}" if paths else "conflicting"
     if pr.merge_state == "BEHIND":
         return "behind"
@@ -359,15 +361,16 @@ def _decide(batch: Batch, pr: LivePr, qs: QueueSnapshot, d: Delivered,
         return "ci-red", ", ".join(pr.failing) or "checks failing"
     if pr.checks != "green":
         return "ci-running", ""
-    if gated(batch, pr, qs):
+    if gated(batch.id, pr, qs):
         return "gate-held", GATED_WHY
     refused = base_refusal(pr, qs)
     if refused:
         return "other-base", refused.removeprefix("is ")
     if voided is not None:
         return "approval-voided", _short(voided)
-    if not approved and conflicting(pr.mergeable, pr.merge_state):
-        return "conflicting", ", ".join(_conflict_paths(batch, pr, qs)) or "paths unknown"
+    if conflicting(pr.mergeable, pr.merge_state):  # gates-and-queue R29: approved or not
+        paths = _conflict_paths(batch.id, batch.events, pr, qs)
+        return "conflicting", ", ".join(paths) or "paths unknown"
     return ("merges-next", "") if approved else ("ready-for-approval", "")
 
 
@@ -428,7 +431,7 @@ def _ejected(key: str, qs: QueueSnapshot | None) -> str | None:
     if qs is None or pr is None:
         return None
     events = [e for rec in qs.records for e in rec.events if isinstance(e, QueueEjectEvent)]
-    last = next((e for e in reversed(events) if e.entry.batch == key), None)
+    last = next((e for e in reversed(events) if entry_key(e.entry) == key), None)
     if last is None or last.head != pr.head:
         return None
     why = f"{last.reason}: {last.detail}" if last.detail else last.reason
@@ -471,102 +474,51 @@ def merge_refusal(names: Sequence[str], plan: Pass) -> str:
     return f"not ready: {'; '.join(lines)}" if lines else ""
 
 
-@dataclass(frozen=True)
-class Refused:
-    """A non-batch PR a trust rule refused (R8): what `Admitted` is for an admitted one, with
-    the rule's *reason*. It is never a queue entry; the page shows it."""
-
-    kind: Literal["closeout", "archive", "housekeeping"]
-    repo: str
-    pr: LivePr
-    reason: str
-    batch: str = ""
-
-    @property
-    def key(self) -> str:
-        return f"{self.kind}#{self.pr.number}"
-
-
-_REFUSING = frozenset({
-    "closeout-needs-review", "closeout-stuck", "closeout-handback", "closeout-pr-closed",
-    "blocked", "warn", "archive-conflict",
-})  # fmt: skip
-
-
-def refused_others(
-    snap: Snapshot, actions: Iterable[Action], admitted: Iterable[Admitted]
-) -> tuple[Refused, ...]:
-    """R8: the close-out and archive PRs a trust rule held back this pass, each with
-    the reason the rule's own action carries. A candidate is told apart by which of the
-    pass's PR sets holds its number, never by its text; one admitted is not refused."""
-    taken = {(a.repo, a.pr.number) for a in admitted}
-    pool: dict[tuple[str, int], tuple[Literal["closeout", "archive"], LivePr]] = {}
-    for marker in snap.closeouts:
-        if (p := snap.collected_prs.get(marker.item)) is not None:
-            pool[marker.repo, p.number] = ("closeout", p)
-    for repo, prs in snap.archives.items():
-        pool.update({(repo, p.number): ("archive", p) for p in prs})
-    out: dict[tuple[str, int], Refused] = {}
-    for a in actions:
-        # an action names a batch, or the repo itself: only a batch is "about" one; the
-        # rest are the board's own (R8)
-        repo = snap.repos.get(a.batch, a.batch)
-        if a.pr is None or a.kind not in _REFUSING:
-            continue
-        at = (repo, a.pr)
-        if at in taken or at in out or at not in pool:
-            continue
-        kind, pr = pool[at]
-        out[at] = Refused(kind, repo, pr, a.detail, a.batch if a.batch in snap.repos else "")
-    return tuple(out.values())
-
-
-def other_readiness(key: str, qs: QueueSnapshot) -> Readiness:
-    """The verdict of a non-batch entry (R8): its trust rule takes the place of Delivered,
-    "admitted" or the reason the rule refused it. `admits` is the queue's own test for it
-    (listed by the rule, open, its own head green, on the default branch), and the verdict
-    follows R5's CI, base and place-in-the-queue lines. A key that is no entry is `not-open`."""
-    entry = next((o for o in (*qs.others, *qs.refused_entries) if o.key == key), None)
+def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:
+    """The verdict of an operator entry (spec 2026-12-09-gates-and-queue R29): the one rule a
+    batch's PR meets too, less delivered, which only a batch's run can be. It is listed (its
+    `approved-fr` was recorded at its head), open, its own head green, not conflicting, on the
+    default branch and not held by `gate:ops-pre`. A key that is no entry is `not-open`."""
+    entry = next((o for o in qs.others if o.key == key), None)
     pr = qs.live.get(key)
     if entry is None or pr is None or pr.state != "OPEN":
         facts = ReadinessFacts("unknown", "unknown", "unknown", "none", "the driver", "", "")
         return Readiness("not-open", _LINES["not-open"], "", facts, False,
                          Delivered("unread", "no open PR"), entry=entry)  # fmt: skip
-    why = qs.refused.get(key, "")
-    admitted = not why and any(o.key == key for o in qs.others)
     refused = base_refusal(pr, qs)
     kind: VerdictKind
-    if not admitted:
-        kind, reason = "refused", why or "its trust rule did not admit it"
-    elif held := queue_held_reason(qs):
+    if held := queue_held_reason(qs):
         kind, reason = "queue-held", held
     elif pr.checks == "failing":
         kind, reason = "ci-red", ", ".join(pr.failing) or "checks failing"
     elif pr.checks != "green":
         kind, reason = "ci-running", ""
+    elif gated(key, pr, qs):
+        kind, reason = "gate-held", GATED_WHY
     elif refused:
         kind, reason = "other-base", refused.removeprefix("is ")
+    elif conflicting(pr.mergeable, pr.merge_state):
+        kind, reason = "conflicting", ", ".join(_conflict_paths(key, (), pr, qs)) or "paths unknown"
     else:
         kind, reason = "merges-next", ""
     mover: Mover = "driver" if kind in ("ci-running", "merges-next", "queue-held") else "operator"
     action = {
-        "refused": "look at the PR: its trust rule refused it",
         "ci-red": "fix the failing checks",
         "ci-running": "wait for CI",
+        "gate-held": "pass the DevOps stage",
         "other-base": "retarget the PR",
+        "conflicting": "resolve the conflict on its branch",
     }.get(kind, "none: the queue merges it")
     link = f"{pr.url}/checks" if pr.url and kind in ("ci-red", "ci-running") else pr.url
     facts = ReadinessFacts(
-        delivered="admitted" if admitted else reason,
+        delivered="not a batch: the operator added it",
         ci=_ci_fact(pr),
         merge="conflicting" if conflicting(pr.mergeable, pr.merge_state) else "clean",
-        approval="not required: its trust rule decides",
+        approval="recorded",
         whose_move="the driver" if mover == "driver" else "the operator",
         next_action=action,
         link=link,
     )
-    ok = admitted and pr.checks == "green" and not refused
-    line = _LINES[kind].format(r=reason).replace("Approved", "Admitted", 1)
-    return Readiness(kind, line, reason, facts, ok,
-                     Delivered("delivered" if admitted else "unread", "" if admitted else reason),
-                     entry=entry)  # fmt: skip
+    line = _LINES[kind].format(r=reason)
+    return Readiness(kind, line, reason, facts, kind == "merges-next",
+                     Delivered("delivered", ""), approved=True, entry=entry)  # fmt: skip

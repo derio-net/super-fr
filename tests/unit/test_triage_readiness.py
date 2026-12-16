@@ -124,7 +124,7 @@ CASES: list[tuple[str, QueueSnapshot, str, str, bool]] = [
                                     pr=_live(mergeable="CONFLICTING")),
      "conflicting", "Not ready: conflicting: a.py, b.py", False),
     ("conflicting, approved", _qs(_batch(CONFLICT), pr=_live(mergeable="CONFLICTING")),
-     "merges-next", "Approved, merges next", True),
+     "conflicting", "Not ready: conflicting: a.py, b.py", False),  # gates-and-queue R29
     ("ready for approval", _qs(B, approved=None), "ready-for-approval", "Ready for approval",
      False),
     ("held approval reads unapproved", _qs(B, approved=Held("a" * 40, "git failed")),
@@ -175,8 +175,8 @@ PAIRS: list[tuple[str, QueueSnapshot, str]] = [
      "approval-voided"),
     ("conflicting over ready for approval",
      _qs(_batch(CONFLICT), approved=None, pr=_live(mergeable="CONFLICTING")), "conflicting"),
-    ("an approved conflict is the queue's: merges next",
-     _qs(_batch(CONFLICT), pr=_live(mergeable="CONFLICTING")), "merges-next"),
+    ("an approved conflict is no entry (gates-and-queue R29)",
+     _qs(_batch(CONFLICT), pr=_live(mergeable="CONFLICTING")), "conflicting"),
 ]  # fmt: skip
 
 
@@ -227,9 +227,12 @@ def test_whose_move_is_the_sessions_for_red_ci_and_a_conflict(qs: QueueSnapshot)
     assert got.facts.whose_move == "the session, working"
 
 
-def test_merge_state_never_changes_admits() -> None:
-    for state in ({"mergeable": "CONFLICTING"}, {"merge_state": "BEHIND"}, {"mergeable": ""}):
+def test_only_a_conflict_changes_admits() -> None:
+    """gates-and-queue R29: not conflicting is part of the one rule; behind or unread is not."""
+    for state in ({"merge_state": "BEHIND"}, {"mergeable": ""}):
         assert batch_readiness(B, _qs(B, pr=_live(**state))).admits
+    for state in ({"mergeable": "CONFLICTING"}, {"merge_state": "DIRTY"}):
+        assert not batch_readiness(B, _qs(B, pr=_live(**state))).admits
 
 
 def test_admission_keeps_the_queues_own_conditions() -> None:

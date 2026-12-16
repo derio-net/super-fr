@@ -10,7 +10,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.kanban import _default_plan, build_board
 from fr.triage.readiness import snapshot_readiness
 from fr.triage.scope_config import scope_id
@@ -117,47 +116,27 @@ def _closing(archive: dict[str, Any]) -> Any:
     return f, jd
 
 
-def test_an_archive_pr_on_a_card_carries_its_verdict() -> None:
-    """R8: the board's facts name no default branch, so the card says what it cannot judge."""
-    archive = pr(30, "chore/archive-m", files=[f"{ARTIFACT_ROOT}/runs/r-m.yaml"])
-    f, jd = _closing(archive)
-    card = build_board(f, jd, {}).card("m")
-    (other,) = card.others
-    assert other.entry is not None and other.entry.key == "archive#30"
-    assert not other.admits
-    assert other.verdict.startswith("Not ready: ")
-    assert other.facts.delivered == other.reason
-
-
-def test_a_conflicting_archive_pr_reads_conflicting() -> None:
-    archive = pr(30, "chore/archive-m", files=[f"{ARTIFACT_ROOT}/runs/r-m.yaml"],
-                 mergeable="CONFLICTING")  # fmt: skip
-    f, jd = _closing(archive)
-    (other,) = build_board(f, jd, {}).card("m").others
-    assert other.verdict == "Not ready: conflicts with the default branch"
-
-
 def test_plan_entries_with_no_batch_are_the_boards_not_a_cards() -> None:
     from dataclasses import replace
 
     from fr.triage.batch_drive import LivePr
     from fr.triage.kanban import _others_of
-    from fr.triage.readiness import other_readiness
+    from fr.triage.readiness import operator_readiness
     from fr.triage.wave_queue import OtherEntry
 
     snapshot, plan = _default_plan(*_world())
     live = LivePr(7, "OPEN", False, "h7", "green", base="main")
-    export = OtherEntry("export#7", "export", 7)
+    entry = OtherEntry("operator#7", 7)
     qs = replace(
         __import__("fr.triage.batch_drive", fromlist=["queue_snapshot"]).queue_snapshot(
             snapshot, REPO
         ),
-        others=(export,),
+        others=(entry,),
     )
-    qs = replace(qs, live={**qs.live, "export#7": live})
-    queue = replace(plan.queues[0], readiness={"export#7": other_readiness("export#7", qs)})
+    qs = replace(qs, live={**qs.live, "operator#7": live})
+    queue = replace(plan.queues[0], readiness={"operator#7": operator_readiness("operator#7", qs)})
     grouped = _others_of(replace(plan, queues=(queue,)))
-    assert [r.entry.key for r in grouped[""] if r.entry] == ["export#7"]
+    assert [r.entry.key for r in grouped[""] if r.entry] == ["operator#7"]
 
 
 def test_a_repo_with_no_queue_block_still_leads_its_card_with_a_verdict() -> None:

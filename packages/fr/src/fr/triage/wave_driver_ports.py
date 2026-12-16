@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from fr.ghclient import BaseRules, GhClient
     from fr.git_policy.writer import RemoteWriteGate
     from fr.settings.remote import RepoPolicy
-    from fr.triage.approval import ApprovalVerdict, EventWriter, PatchIdOf
+    from fr.triage.approval import EventWriter, PatchIdOf
     from fr.triage.batch import BatchStage
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot
     from fr.triage.batch_drive_types import Action, Admitted, LivePr, LooseLedger
@@ -296,10 +296,6 @@ class DriverState(Protocol):
         self, facts: Facts, closing: list[Batch], repos: dict[str, str], *, soft: bool = False
     ) -> tuple[frozenset[str], frozenset[str]]: ...
 
-    def _closeout_approval(
-        self, facts: Facts, judgements: Judgements, repo: str, number: int, view: dict[str, Any]
-    ) -> ApprovalVerdict: ...
-
     def _closeout_waits(self, due: Sequence[Batch], repos: Mapping[str, str]) -> dict[str, str]: ...
 
     def _sessions(
@@ -339,10 +335,6 @@ class DriverState(Protocol):
         live: Mapping[str, LivePr],
         skip: Iterable[str],
     ) -> frozenset[str]: ...
-
-    def _housekeeping_reads(
-        self, facts: Facts, judgements: Judgements, repos: Mapping[str, str], skip: Iterable[str]
-    ) -> dict[str, tuple[tuple[LivePr, datetime | None], ...]]: ...
 
     def _stopped_line(
         self, batch: Batch, action: Action, exc: MergeStopError | GitError, *, failed: bool = True

@@ -1330,42 +1330,6 @@ def test_an_archived_batch_is_recorded_once_and_never_probed_again(
     ]
 
 
-def test_a_hand_opened_closeout_pr_is_adopted_then_merged(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """gh#912: #895 was a close-out started by hand and left open. Naming its batch
-    must not start a second close-out: the driver records the open PR as the
-    close-out under way, and the archive step then merges it."""
-    journal = f"{ARTIFACT_ROOT}/journals/debug/2026-10-01-b1.md"
-    _merged(world, tmp_path)
-    world.prs[101]["merge_commit"] = "m101"
-    checkout.added["m101"] = (journal,)
-    checkout.live.add(journal)  # the archive PR has not merged: still live on main
-    checkout.released = True
-    world.pr(895, "chore/closeout-feat-batch-b1", [], files=[journal])
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")))
-    code, out = _drive(tmp_path, "--once", "--yes", "b1")
-    assert runner.dispatched == [], out
-    assert _lines(out, "adopt") == [
-        "adopt b1: close-out PR #895 (chore/closeout-feat-batch-b1) is open"
-    ]
-    event = load_judgements(tmp_path / "judgements.yaml").batches[0].events[-1]
-    assert (event.kind, event.runner, event.handle, event.archive, event.archived) == (  # type: ignore[union-attr]
-        "closeout",
-        "hand",
-        "PR #895",
-        "chore/closeout-feat-batch-b1",
-        None,
-    )
-    code, out = _drive(tmp_path, "--once", "--yes", "b1")
-    assert code == 0, out
-    assert runner.dispatched == [] and _queued(world) == ["archive#895"]  # R32: a queue entry
-    world.prs[895].update(state="MERGED", merged_at=NOW.isoformat())  # the queue landed it
-    code, out = _drive(tmp_path, "--once", "--yes", "b1")
-    event = load_judgements(tmp_path / "judgements.yaml").batches[0].events[-1]
-    assert event.archived == 895  # type: ignore[union-attr]
-
-
 def test_a_merged_hand_opened_closeout_pr_finishes_the_batch(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
@@ -1501,26 +1465,6 @@ def test_an_existing_closeout_tab_is_recorded_not_redispatched(
 # ---------------------------------------------------------------- archive
 
 
-def test_the_attributed_archive_pr_is_merged_and_the_batch_finishes(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    closeout = (
-        "      - {kind: closeout, at: 2026-10-02T11:59:00Z, runner: fake, handle: h, "
-        "run: r1, archive: chore/archive-p1}\n"
-    )
-    _merged(world, tmp_path, events=closeout)
-    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
-    world.pr(202, "chore/archive-someone-else", [])
-    world.pr(203, "chore/archive-p1-lookalike", [])  # no run file: never attributed
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    # R32: the attributed archive PR is a queue entry, never merged here;
-    # the lookalikes are no entry
-    assert _queued(world) == ["archive#201"] and world.merged == []
-    assert not [c for c in world.calls if c.startswith("pr_merge")]
-
-
 def test_an_archive_pr_merged_by_hand_is_recorded_so_batch_list_reads_archived(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
@@ -1619,35 +1563,6 @@ def test_plan_mode_with_an_unreadable_clone_says_so_and_plans_no_closeout(
     assert (tmp_path / "judgements.yaml").read_text() == before
 
 
-def test_an_archive_pr_retargeted_off_the_default_branch_is_reported_and_never_merged(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """gh#1004: the archive merge never read the PR's base, so a PR retargeted off
-    the default branch would have merged into its new base. It is read fresh, as
-    the export path reads it (p4-r15)."""
-    closeout = (
-        "      - {kind: closeout, at: 2026-10-02T11:59:00Z, runner: fake, handle: h, "
-        "run: r1, archive: chore/archive-p1}\n"
-    )
-    _merged(world, tmp_path, events=closeout)
-    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"],
-             base="release")  # fmt: skip
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert world.merged == [], out
-    assert _lines(out, "blocked") == [
-        "blocked b1: archive PR #201 (chore/archive-p1) is based on release, not main; "
-        "it is never merged"
-    ], out
-    code, out = _drive(tmp_path, "--yes")  # the loop names the batch it stops on
-    assert code == 3 and world.merged == [], out
-    assert "only blocked batches remain (b1)" in out, out
-    world.prs[201]["base"] = "main"  # retargeted back by the operator
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert _queued(world) == ["archive#201"]
-
-
 _CLOSEOUT_R1 = (
     "      - {kind: closeout, at: 2026-10-02T11:59:00Z, runner: fake, handle: h, "
     "run: r1, archive: chore/archive-p1}\n"
@@ -1660,21 +1575,6 @@ def _closing(world: World, tmp_path: Path, events: str = "") -> None:
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1 + events))
 
 
-def test_head_found_open_archive_pr_gets_live_checks_not_pending(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """merge-truth R7: an archive PR opened after the last full collect is found by
-    its head alone. Its checks are read live, never assumed `pending`."""
-    _closing(world, tmp_path)
-    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
-    world.hidden.add(201)
-    world.checks[201] = [{"name": "test", "bucket": "pass"}]
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1))
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert _queued(world) == ["archive#201"], out
-
-
 def test_head_found_open_archive_pr_with_red_live_checks_is_not_merged(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
@@ -1685,20 +1585,6 @@ def test_head_found_open_archive_pr_with_red_live_checks_is_not_merged(
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1))
     code, out = _drive(tmp_path, "--once", "--yes")
     assert world.merged == [], out
-
-
-def test_linked_archive_pr_in_issue_prs_gets_the_facts_verdict(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """merge-truth R7: an archive PR that closes an issue sits in `issue.prs`, never
-    `facts.prs`. Path 1 scans both, so a head the close-out did not name is found."""
-    _closing(world, tmp_path)
-    world.issues[9] = "open"
-    world.pr(201, "chore/closeout-r1", [9], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1))
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert _queued(world) == ["archive#201"], out
 
 
 def test_plan_mode_never_marks_a_draft_archive_ready(
@@ -2088,32 +1974,6 @@ def test_ci_none_is_read_from_the_default_branch_not_the_working_tree(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert _opened(world)
-
-
-def test_an_archive_merged_by_file_attribution_finishes_the_batch(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """rg-6: the archive PR's head is neither the close-out's own nor the recorded
-    archive branch, so only its files attribute it; once the driver merged it, the
-    next pass sees the batch archived and `--once` exits 0."""
-    closeout = (
-        "      - {kind: closeout, at: 2026-10-02T11:59:00Z, runner: fake, handle: h, "
-        "run: r1, archive: chore/archive-p1}\n"
-    )
-    _merged(world, tmp_path, events=closeout)
-    world.pr(201, "chore/archive-renamed", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert _queued(world) == ["archive#201"]  # attributed by its files alone, then queued
-    RecordingQueue.script[201] = "land"  # the queue lands it: the landing records what it owes
-    code, out = _drive(tmp_path, "--once", "--yes")
-    world.prs[201].update(state="MERGED", merged_at=NOW.isoformat())  # the forge reads it merged
-    code, out = _drive(tmp_path, "--once", "--yes")
-    batch = load_judgements(tmp_path / "judgements.yaml").batches[0]
-    assert [e for e in batch.events if e.kind == "closeout"][-1].archived == 201  # type: ignore[union-attr]
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert out.rstrip().splitlines()[-1] == "in flight 0, merged 1, pending 0, closing 0"
 
 
 def test_an_unparsable_lock_is_held_for_its_grace_period(
@@ -3644,7 +3504,7 @@ def test_a_conflict_is_messaged_to_the_idle_batch_session(
     assert messenger.dispatched == []
     (line,) = _lines(out, "queue-eject")
     assert "ejected; stopped: PR #101" in line and "handed back to its session" in line
-    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 16
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 17
 
 
 @pytest.mark.parametrize("status", ["idle", "absent", "working"])
@@ -5877,7 +5737,7 @@ def test_the_driver_records_queue_trusted_once_under_yes_and_never_in_plan_mode(
         1, SLOT_SHA, MERGE_REF, "sha-101", FETCHED_MAIN)  # fmt: skip
     assert (event.tree, event.since, event.checks) == ("t" * 40, NOW, ["test"])
     assert f"merge ref {MERGE_REF[:12]}" in out
-    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 16
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 17
 
     # a later pass proves the slot again: still green, and the event is not written twice
     code, out = _drive(tmp_path, "--once", "--yes")

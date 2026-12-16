@@ -7,12 +7,11 @@ import re
 from dataclasses import replace
 from datetime import UTC, datetime
 
-from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.kanban import Board, Card, build_board
 from fr.triage.kanban_render import CSS, render_board
 from fr.triage.readiness import Readiness, ReadinessFacts
 
-from tests.unit.test_triage_board_readiness import _closing, _world
+from tests.unit.test_triage_board_readiness import _world
 from tests.unit.triage_kanban_fixtures import HOSTILE
 
 AT = datetime(2026, 10, 5, 21, 30, tzinfo=UTC)
@@ -82,17 +81,6 @@ def test_a_card_with_no_verdict_renders_none() -> None:
     f, jd = _world()
     page = _page(_swap(build_board(f, jd, {}), "a", readiness=None))
     assert 'class="verdict' not in page and 'class="readiness"' not in page
-
-
-def test_a_close_out_archive_pr_line_renders_on_its_card() -> None:
-    from tests.unit.triage_board_fixtures import pr
-
-    f, jd = _closing(pr(30, "chore/archive-m", files=[f"{ARTIFACT_ROOT}/runs/r-m.yaml"]))
-    board = build_board(f, jd, {})
-    (other,) = board.card("m").others
-    card = _card_html(_page(board), "m")
-    assert f'<li class="other-pr"><span class="mono">archive#30</span>: {other.verdict}' in card
-    assert "<dt>Trust rule</dt>" in card
 
 
 def test_an_export_pr_line_renders_in_the_queue_section() -> None:

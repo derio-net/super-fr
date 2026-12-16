@@ -188,13 +188,12 @@ def test_an_admitted_entry_takes_its_carry_by_the_head_it_is_built_at() -> None:
     other = LivePr(number=8, state="OPEN", draft=False, head="unread", checks="green")
     snap = SimpleNamespace(queue_carries={REPO: {"b": ()}},
                            queue_head_carries={REPO: {"head-hk": (OLD,)}})  # fmt: skip
-    got = _carries(snap, REPO, [Admitted("housekeeping", REPO, hk),  # type: ignore[arg-type]
-                                Admitted("export", REPO, other)])  # fmt: skip
+    got = _carries(snap, REPO, [Admitted(REPO, hk), Admitted(REPO, other)])  # type: ignore[arg-type]
     # l-errors-r3: an admitted head the read did not reach is unknown (None: held, R5), never
     # read as carrying nothing
-    assert got == {"b": (), "housekeeping#7": (OLD,), "export#8": None}
+    assert got == {"b": (), "operator#7": (OLD,), "operator#8": None}
     unread_repo = SimpleNamespace(queue_carries={}, queue_head_carries={})
-    assert _carries(unread_repo, REPO, [Admitted("export", REPO, other)]) == {}  # type: ignore[arg-type]
+    assert _carries(unread_repo, REPO, [Admitted(REPO, other)]) == {}  # type: ignore[arg-type]
 
 
 # ------------------------------------------------------------ lens review (errors, tests)
@@ -219,10 +218,9 @@ def test_an_admitted_entrys_live_head_is_read_even_when_facts_hold_another() -> 
     driver = Driver([_record(_built(1, S1, "a"))])
     driver.clone.carry["head-op-live"] = (OLD,)
     op = LivePr(number=9, state="OPEN", draft=False, head="head-op-live", checks="green")
-    hk = LivePr(number=7, state="OPEN", draft=False, head="head-hk-live", checks="green")
-    reads = {"queue_operator": {REPO: ((op, None),)}, "queue_housekeeping": {REPO: ((hk, None),)}}
+    reads = {"queue_operator": {REPO: ((op, None),)}}
     out = lineage_reads(driver, _facts((9, "head-op-collected")), _judgements(), {"b": REPO},
                         LIVE, {REPO: MAIN}, (), reads=reads)  # fmt: skip
     heads = out["queue_head_carries"][REPO]
-    assert heads["head-op-live"] == (OLD,) and heads["head-hk-live"] == ()
+    assert heads["head-op-live"] == (OLD,)
     assert "head-op-collected" in heads

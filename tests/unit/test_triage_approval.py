@@ -431,7 +431,7 @@ def test_a_housekeeping_pr_with_the_label_is_recorded_as_a_queue_approval_then_h
     from fr.triage.model import QueueApprovalEvent, QueueEntryRef
 
     monkeypatch.setattr("fr.triage.approval._labels_off", lambda *a: None)
-    ref = QueueEntryRef(pr=41, kind="housekeeping")
+    ref = QueueEntryRef(pr=41, kind="operator")
     recorded: list[QueueApprovalEvent] = []
     now = datetime(2026, 11, 20, 12, tzinfo=UTC)
     verdict, at = settle_entry_approval(
@@ -439,7 +439,7 @@ def test_a_housekeeping_pr_with_the_label_is_recorded_as_a_queue_approval_then_h
         now=now, patch_id_of=lambda pr, head, fresh=False: "pid-1")  # fmt: skip
     assert isinstance(verdict, Approved) and at == now
     (event,) = recorded
-    assert (event.head, event.patch_id, event.entry.kind) == ("h1", "pid-1", "housekeeping")
+    assert (event.head, event.patch_id, event.entry.kind) == ("h1", "pid-1", "operator")
     # a later pass, the head moved by a push that kept the diff: still approved
     again, when = settle_entry_approval(
         _EntryClient(), recorded.append, "o/r", ref, recorded, _entry_view("h2"),
@@ -456,7 +456,7 @@ def test_a_housekeeping_approval_is_voided_when_the_diff_changes_and_the_label_i
     from fr.triage.model import QueueApprovalEvent, QueueEntryRef
 
     monkeypatch.setattr("fr.triage.approval._labels_off", lambda *a: None)
-    ref = QueueEntryRef(pr=41, kind="housekeeping")
+    ref = QueueEntryRef(pr=41, kind="operator")
     now = datetime(2026, 11, 20, 12, tzinfo=UTC)
     first = QueueApprovalEvent(kind="approval", at=now, entry=ref, head="h1", patch_id="pid-1")
     recorded: list[QueueApprovalEvent] = []
@@ -478,7 +478,7 @@ def test_a_dry_run_records_and_removes_nothing() -> None:
     said: list[str] = []
     verdict, at = settle_entry_approval(
         _EntryClient(), lambda e: pytest.fail("wrote"), "o/r",
-        QueueEntryRef(pr=41, kind="housekeeping"), [], _entry_view("h1"), said.append,
+        QueueEntryRef(pr=41, kind="operator"), [], _entry_view("h1"), said.append,
         now=datetime(2026, 11, 20, tzinfo=UTC), dry_run=True)  # fmt: skip
     assert isinstance(verdict, First) and at is None and "would record" in said[0]
 
@@ -574,7 +574,7 @@ def test_an_entry_approval_whose_label_is_gone_is_ended() -> None:
     from fr.triage.approval import settle_entry_approval
     from fr.triage.model import QueueApprovalEvent, QueueEntryRef
 
-    ref = QueueEntryRef(pr=41, kind="housekeeping")
+    ref = QueueEntryRef(pr=41, kind="operator")
     first = QueueApprovalEvent(kind="approval", at=NOW, entry=ref, head="h1", patch_id="p1")
     recorded: list[QueueApprovalEvent] = []
     said: list[str] = []
@@ -697,7 +697,7 @@ def test_an_entry_approval_never_waits() -> None:
 
     view = {**_entry_view("H"), "mergeable": "CONFLICTING", "merge_state": "DIRTY"}
     verdict, _ = settle_entry_approval(
-        _Lifecycle({}), lambda e: None, REPO, QueueEntryRef(pr=41, kind="housekeeping"), [],
+        _Lifecycle({}), lambda e: None, REPO, QueueEntryRef(pr=41, kind="operator"), [],
         view, lambda s: None, now=NOW)  # fmt: skip
     assert isinstance(verdict, Approved)
 
@@ -800,7 +800,7 @@ def test_an_entry_void_says_why_on_the_pr_once() -> None:
     from fr.triage.approval import settle_entry_approval
     from fr.triage.model import QueueApprovalEvent, QueueEntryRef
 
-    ref = QueueEntryRef(pr=41, kind="housekeeping")
+    ref = QueueEntryRef(pr=41, kind="operator")
     first = QueueApprovalEvent(kind="approval", at=NOW, entry=ref, head="h1", patch_id="p1")
     for comments, posts in (([], 1), ([_marker("h2")], 0)):
         client = _Lifecycle({}, comments)
@@ -870,7 +870,7 @@ def test_an_entry_approval_by_a_read_adder_records_nothing() -> None:
     client.perm, client.adder = "read", "tri"
     said: list[str] = []
     verdict, at = settle_entry_approval(
-        client, lambda e: pytest.fail("recorded"), REPO, QueueEntryRef(pr=41, kind="housekeeping"),
+        client, lambda e: pytest.fail("recorded"), REPO, QueueEntryRef(pr=41, kind="operator"),
         [], _entry_view("h1"), said.append, now=NOW,
         patch_id_of=lambda pr, head, fresh=False: "p1")  # fmt: skip
     assert verdict == Unlabelled() and at is None

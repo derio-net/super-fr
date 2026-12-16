@@ -8,7 +8,7 @@ import pytest
 from fr.triage.kanban import COLUMN_TITLES, COLUMNS, build_board, column_of
 from fr.triage.lanes import lane_of
 from fr.triage.merge_stops import MergeStop
-from fr.triage.mergeability import CONFLICT_HANDED_BACK_HINT, CONFLICT_HINT, conflicting
+from fr.triage.mergeability import CONFLICT_HANDED_BACK_HINT, conflicting
 from fr.triage.views import needs_you
 
 from tests.unit.triage_board_fixtures import (
@@ -71,12 +71,13 @@ def test_conflicting_is_true_for_conflicting_or_dirty_only(
 
 
 def test_a_conflicting_pr_never_reads_merge_ready() -> None:
+    """gates-and-queue R29, R32: an approved PR whose own head conflicts is no queue entry;
+    the pass probes the conflict to hand it back, and the card says so."""
     f, jd = _open(
         _cursor("deliver-done", "deliver"), labels=["approved-fr"], mergeable="CONFLICTING"
     )
     card = build_board(f, jd, {}).card("a")
-    assert card.hint == CONFLICT_HINT
-    assert CONFLICT_HINT == "conflicting — the queue ejects it and hands it back to its session"
+    assert card.hint == "conflicting; the drive trial-merges it"
 
 
 def test_a_blocked_pr_still_reads_merge_ready() -> None:
@@ -86,14 +87,16 @@ def test_a_blocked_pr_still_reads_merge_ready() -> None:
     assert card.readiness is not None and card.readiness.verdict == "Approved, merges next"
 
 
-def test_the_pass_still_counts_a_conflicting_pr_ready_for_the_queue() -> None:
+def test_the_pass_never_counts_a_conflicting_pr_ready_for_the_queue() -> None:
+    """gates-and-queue R29: not conflicting is part of the one admission rule."""
     from fr.triage.kanban import _default_plan
 
     f, jd = _open(
         _cursor("deliver-done", "deliver"), labels=["approved-fr"], mergeable="CONFLICTING"
     )
     _, plan = _default_plan(f, jd)
-    assert "a" in plan.ready  # the queue meets the conflict at build and hands it back (R6)
+    assert "a" not in plan.ready
+    assert any(a.kind == "conflict-probe" and a.batch == "a" for a in plan.actions)
 
 
 # ----------------------------------------------------------------- R17 columns
@@ -271,7 +274,8 @@ def test_p5_r7_the_conflicting_hint_replaces_merge_ready() -> None:
     f, jd = _open(
         _cursor("deliver-done", "deliver"), labels=["approved-fr"], mergeable="CONFLICTING"
     )
-    assert build_board(f, jd, {}).card("a").hint == CONFLICT_HINT
+    hint = build_board(f, jd, {}).card("a").hint
+    assert hint.startswith("conflicting") and "merges next" not in hint
 
 
 # ------------------------------------------- fr-ops R14 (p3-r9): the devops pre-merge hold

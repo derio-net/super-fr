@@ -40,8 +40,6 @@ ActionKind = Literal[
     "closeout-stuck",
     "closeout-unrecorded",
     "closeout-reopened",
-    "closeout-adopt",
-    "closeout-duplicate",
     "closeout-merged",
     "closeout-pr-closed",
     "closeout-needs-review",
@@ -104,23 +102,18 @@ class LivePr:
 
 @dataclass(frozen=True)
 class Admitted:
-    """A non-batch PR its own trust rule admitted to its repo's queue (R32): a collected
-    close-out (`review_reasons` empty), an attributed archive PR (`archive_allowed`) or a
-    housekeeping PR with `approved-fr`
-    recorded on the queue's events. *pr* is the PR at the head the rule judged, which is the
-    head the queue builds; *batch* is the batch it is about, *wave* the wave whose queue it
-    joins (None: between waves) and *at* when it was admitted, which orders it."""
+    """An operator entry whose `approved-fr` the driver recorded on the queue's events
+    (spec 2026-12-09-gates-and-queue R29: the one non-batch entry). *pr* is the PR at the head
+    the approval was settled at, which is the head the queue builds; *at* is when it was
+    approved, which orders it."""
 
-    kind: Literal["closeout", "archive", "housekeeping", "operator"]
     repo: str
     pr: LivePr
-    batch: str = ""
-    wave: int | None = None
     at: datetime | None = None
 
     @property
     def key(self) -> str:
-        return f"{self.kind}#{self.pr.number}"
+        return f"operator#{self.pr.number}"
 
 
 @dataclass(frozen=True)

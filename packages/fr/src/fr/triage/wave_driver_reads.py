@@ -15,7 +15,7 @@ from rich.markup import escape
 
 from fr.ghclient import GhClient
 from fr.triage import batch_closeout as collected
-from fr.triage.approval import ApprovalVerdict, PatchIdOf, settle_entry_approval
+from fr.triage.approval import PatchIdOf
 from fr.triage.batch import (
     BatchStage,
     allowed_authors,
@@ -49,12 +49,8 @@ from fr.triage.model import (
     Batch,
     CloseoutEvent,
     Facts,
-    Judgements,
     Launch,
-    QueueApprovalEvent,
-    QueueEntryRef,
 )
-from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import ForgeReadError
 
@@ -430,30 +426,6 @@ class ReadsMixin(DriverState):
             found |= runner.existing_dispatches(probes)
             asked.update(p.id for p in probes)
         return frozenset(found), frozenset(asked)
-
-    def _closeout_approval(
-        self, facts: Facts, judgements: Judgements, repo: str, number: int, view: dict[str, Any]
-    ) -> ApprovalVerdict:
-        """gh#1497: a collected close-out PR's `approved-fr`, settled on the queue's own events
-        as a `closeout` entry's, as `_housekeeping_reads` settles a housekeeping PR's (R32,
-        R12): recorded at its head and patch-id, voided (label off) by a push that changes its
-        diff. Nothing is written without --yes, so a first label is then only `First`."""
-        scope = scope_id(self.scope)
-        events = [e for q in judgements.queues if q.repo == repo and q.scope == scope
-                  for e in q.events if isinstance(e, QueueApprovalEvent)]  # fmt: skip
-
-        def record(event: QueueApprovalEvent) -> None:
-            checkout = self._fetched_reader(repo)
-            base = checkout.rev_parse(f"origin/{checkout.default_branch()}")
-            self.ports.queue_writer(self.target, repo, scope)(event, base=base)
-            events.append(event)
-
-        verdict, _ = settle_entry_approval(
-            self.client(facts, repo), record, repo, QueueEntryRef(pr=number, kind="closeout"),
-            events, view, self.ports.say, now=self.ports.now(), dry_run=not self.yes,
-            patch_id_of=self._patch_id_of(facts, repo), trust=self.trust(facts, repo),
-        )  # fmt: skip
-        return verdict
 
     def _closeout_waits(self, due: Sequence[Batch], repos: Mapping[str, str]) -> dict[str, str]:
         """gh#1569: per repo with a close-out due, the first stale artifact on its fetched

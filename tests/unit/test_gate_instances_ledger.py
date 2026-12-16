@@ -171,12 +171,12 @@ def test_readiness_holds_ops_pre_and_never_an_ops_post_env_instance() -> None:
     d = qbatch("d", 2)
     live = {"d": _live(101, "head-d", labels=(STAGING,))}
     qs = _qs([d], {"d": "pr-open"}, live=live, numbers={"d": 101})
-    assert not gated(d, live["d"], qs)
+    assert not gated(d.id, live["d"], qs)
     pre = {"d": _live(101, "head-d", labels=("gate:ops-pre", STAGING))}
-    assert gated(d, pre["d"], _qs([d], {"d": "pr-open"}, live=pre, numbers={"d": 101}))
+    assert gated(d.id, pre["d"], _qs([d], {"d": "pr-open"}, live=pre, numbers={"d": 101}))
     live = pre
     released = _qs([d], {"d": "pr-open"}, live=live, numbers={"d": 101}, released=frozenset({"d"}))
-    assert not gated(d, live["d"], released)
+    assert not gated(d.id, live["d"], released)
 
 
 # == the instance readers (Task 2) ===========================================================

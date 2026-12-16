@@ -36,7 +36,6 @@ from tests.unit.test_triage_batch_drive_cmd import (
     World,
     _drive,
     _lines,
-    _queued,
     _sandbox,  # noqa: F401 - the drive tests' autouse sandbox
     checkout_fixture,  # noqa: F401 - registered as `checkout`
     clone_policy_from_forge,
@@ -200,14 +199,6 @@ def _kinds_of(snap: Any) -> list[str]:
     return [k for k, _ in _kinds(plan.actions)] + ["admitted" for _ in plan.admitted]
 
 
-def test_a_green_mergeable_recorded_pr_is_readied_and_merged_at_the_recorded_head() -> None:
-    plan = drive_pass(_under_way(_shared(draft=True), "a", "b", "c"))
-    (entry,) = plan.admitted.values()
-    assert (entry.kind, entry.pr.number, entry.pr.head, entry.pr.draft, entry.batch) == (
-        "closeout", 900, "h900", True, "a")  # fmt: skip
-    assert not [a for a in plan.actions if a.kind in ("closeout-handback", "closeout-stuck")]
-
-
 def test_a_collected_pr_not_yet_known_mergeable_waits() -> None:
     plan = drive_pass(_under_way(_shared(mergeable="UNKNOWN"), "a"))
     assert plan.admitted == {} and not [a for a in plan.actions if a.kind == "closeout-handback"]
@@ -286,10 +277,6 @@ def _migrated(changed: Any, commits: tuple[str, ...] = ("h900", "m0")) -> Any:
                       collected_migration={ITEM: changed})  # fmt: skip
 
 
-def test_r16_a_migration_commit_of_files_the_archive_moves_is_admitted() -> None:
-    assert "admitted" in _kinds_of(_migrated(frozenset({MOVED})))
-
-
 @pytest.mark.parametrize("changed", [
     frozenset({MOVED, "M\tpackages/fr/src/fr/backdoor.py"}),  # a file the archive does not move
     frozenset({f"A\t{ARTIFACT_ROOT}/runs/r.yaml"}),  # it adds rather than modifies
@@ -327,12 +314,6 @@ def test_p6b_r5_a_body_closing_anything_but_the_recorded_issues_is_never_auto_me
                       collected_body_closes={ITEM: frozenset(body)},
                       collected_narrowed={ITEM: narrowed})  # fmt: skip
     assert "admitted" not in _kinds_of(snap) and "closeout-needs-review" in _kinds_of(snap)
-
-
-def test_p6b_r5_the_recorded_closes_merge() -> None:
-    snap = _under_way(_shared(), "a", marker=_anchored(("a",), closes=[f"{REPO}#7"]),
-                      collected_body_closes={ITEM: frozenset({f"{REPO}#7"})})  # fmt: skip
-    assert "admitted" in _kinds_of(snap)
 
 
 def test_a_conflicting_collected_pr_is_handed_back_once_to_its_session() -> None:
@@ -441,7 +422,7 @@ def test_the_closeout_hand_back_budget_is_its_own_and_conflict_decisions_is_unch
 def test_the_closeout_events_move_the_judgements_schema() -> None:
     from fr.triage.model import JUDGEMENTS_READS, JUDGEMENTS_SCHEMA, Judgements
 
-    assert JUDGEMENTS_SCHEMA == 16 and 10 in JUDGEMENTS_READS
+    assert JUDGEMENTS_SCHEMA == 17 and 10 in JUDGEMENTS_READS
     judged = {"tiers": [{"n": 1, "title": "Now"}], "issues": {"super-fr#1": {"tier": 1}}}
     batch = {"id": "a", "title": "a", "ids": ["super-fr#1"],
              "events": [*_recorded(), _handback("h900"), _hold()]}  # fmt: skip
@@ -515,25 +496,6 @@ def _started(world: World, tmp_path: Path, *bids: str, checkout: Any = None,
                            sort_keys=False)  # fmt: skip
     path.write_text(path.read_text("utf-8").replace("schema: 3\n", "schema: 10\n", 1) + block)
     return target
-
-
-def test_p6_r8_the_collected_pr_is_a_queue_entry_and_once_landed_unlabels_what_it_closed(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    _started(world, tmp_path, "b1", "b2", checkout=checkout, draft=True)
-
-    code, out = _drive(tmp_path, "--once", "--yes")
-
-    assert code == 0, out
-    assert _queued(world) == ["closeout#900"]  # R32: an entry, between waves; never merged here
-    assert "pr_merge 900" not in world.calls and "label 7" not in world.calls
-    world.prs[900].update(state="MERGED", merged_at=NOW.isoformat())  # the queue landed it
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert "label 7" in world.calls  # fr:awaiting-live off the issue its body Closes
-    judgements = load_judgements(tmp_path / "judgements.yaml")
-    assert {b.id: closeout_event(b).archived for b in judgements.batches} == {  # type: ignore[union-attr]
-        "b1": 900, "b2": 900}  # fmt: skip
-    assert judgements.closeouts[0].merged
 
 
 def test_p3_r2_labels_off_leaves_a_landed_collected_prs_closes_labelled(
@@ -686,103 +648,6 @@ def test_gh1494_a_held_planned_batch_keeps_the_collected_session() -> None:
 # ------------- gh#1497: approved-fr admits a closeout-needs-review PR to the queue
 
 
-def test_gh1497_an_approved_held_closeout_pr_is_admitted_at_its_live_head() -> None:
-    from fr.triage.approval import Approved
-
-    snap = _under_way(_shared(head="h999"), "a", "b",
-                      collected_approvals={ITEM: Approved("h999")})  # fmt: skip
-    plan = drive_pass(snap)
-    assert "closeout-needs-review" not in [a.kind for a in plan.actions]
-    (entry,) = plan.admitted.values()
-    assert (entry.kind, entry.pr.number, entry.pr.head, entry.batch) == (
-        "closeout", 900, "h999", "a")  # fmt: skip
-
-
-@pytest.mark.parametrize("verdict", ["none", "unlabelled", "void", "first"])
-def test_gh1497_a_held_closeout_pr_without_a_recorded_approval_stays_held(verdict: str) -> None:
-    """`First` too: a label no `--yes` pass recorded never admits a held PR."""
-    from fr.triage.approval import First, Unlabelled, Void
-
-    approvals = {"none": {}, "unlabelled": {ITEM: Unlabelled()}, "void": {ITEM: Void("h900")},
-                 "first": {ITEM: First("h999")}}  # fmt: skip
-    snap = _under_way(_shared(head="h999"), "a", collected_approvals=approvals[verdict])
-    kinds = _kinds_of(snap)
-    assert "closeout-needs-review" in kinds and "admitted" not in kinds
-
-
-def test_gh1497_an_approved_closeout_pr_still_waits_for_green_and_mergeable() -> None:
-    from fr.triage.approval import Approved
-
-    snap = _under_way(_shared(head="h999", mergeable="UNKNOWN"), "a",
-                      collected_approvals={ITEM: Approved("h999")})  # fmt: skip
-    kinds = _kinds_of(snap)
-    assert "admitted" not in kinds and "closeout-needs-review" not in kinds
-
-
-def test_gh1497_an_approval_never_admits_a_body_closing_other_issues() -> None:
-    from fr.triage.approval import Approved
-
-    snap = _under_way(_shared(head="h999"), "a", marker=_anchored(("a",), closes=[f"{REPO}#7"]),
-                      collected_body_closes={ITEM: frozenset({f"{REPO}#7", f"{REPO}#99"})},
-                      collected_approvals={ITEM: Approved("h999")})  # fmt: skip
-    kinds = _kinds_of(snap)
-    assert "closeout-needs-review" in kinds and "admitted" not in kinds
-
-
-def test_gh1497_an_approval_never_admits_a_closes_set_it_could_not_check() -> None:
-    from fr.triage.approval import Approved
-
-    snap = _under_way(_shared(head="h999"), "a", collected_narrowed={ITEM: None},
-                      collected_approvals={ITEM: Approved("h999")})  # fmt: skip
-    kinds = _kinds_of(snap)
-    assert "closeout-needs-review" in kinds and "admitted" not in kinds
-
-
-def test_gh1497_the_driver_records_the_approval_on_the_queue_and_queues_the_held_pr(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """End to end: the session's push moved the head past the recorded one (gh#1496's
-    state); the operator's approved-fr is recorded on the queue's events at the live head
-    and the PR becomes a queue entry there; the driver merges nothing itself."""
-    from tests.unit.test_triage_batch_drive_cmd import _queued
-
-    target = _started(world, tmp_path, "b1", "b2", checkout=checkout, head_oid="sha-901")
-    checkout.status["sha-901"] = frozenset(FILES)
-    checkout.patch_ids = {"sha-901": "p1"}
-
-    code, out = _drive(tmp_path, "--once", "--yes")
-
-    assert code == 0, out
-    assert "approval of closeout PR #900 recorded at sha-901" in out
-    assert _queued(world) == ["closeout#900"] and "pr_merge 900" not in world.calls
-    judgements = load_judgements(target / "judgements.yaml")
-    events = [e for q in judgements.queues for e in q.events if e.kind == "approval"]
-    assert [(e.entry.pr, e.entry.kind, e.head) for e in events] == [(900, "closeout", "sha-901")]
-
-
-def test_gh1497_a_push_that_changes_the_diff_voids_the_approval_and_the_pr_stays_held(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    from tests.unit.test_triage_batch_drive_cmd import _queued
-
-    target = _started(world, tmp_path, "b1", checkout=checkout, head_oid="sha-901",
-                      mergeable="UNKNOWN")  # fmt: skip
-    checkout.status["sha-901"] = frozenset(FILES)
-    checkout.patch_ids = {"sha-901": "p1", "sha-902": "p2"}
-    code, out = _drive(tmp_path, "--once", "--yes")  # recorded at sha-901, not yet mergeable
-    assert "approval of closeout PR #900 recorded at sha-901" in out
-    world.prs[900].update(head_oid="sha-902", mergeable="MERGEABLE")  # a push changing the diff
-    checkout.status["sha-902"] = frozenset(FILES)
-    world.queue_plans.clear()
-
-    code, out = _drive(tmp_path, "--once", "--yes")
-
-    assert "approval of closeout PR #900 at sha-901 voided" in out
-    assert _queued(world) == [] and "pr_merge 900" not in world.calls
-    assert _lines(out, "closeout-needs-review")
-    assert load_judgements(target / "judgements.yaml").closeouts[0].merged is False
-
-
 # ------------------ gh#1569: a release-pending migration is a wait, never a hold
 
 
@@ -836,29 +701,6 @@ def test_gh1569_the_driver_reports_the_wait_and_starts_no_session(
 # ---------------- a revived close-out (spec 2026-12-01-restart-fresh-sessions R7-R9)
 
 
-def test_a_revived_closeout_is_adopted_and_its_repo_starts_no_new_one() -> None:
-    revived = _marker(planned=["a"], closed=True)
-    snap = _landed(
-        "a", closeouts=(revived,), collected_revived={ITEM: replace(_shared(), number=901)}
-    )
-    kinds = _kinds_of(snap)
-    assert "closeout-adopt" in kinds and "closeout" not in kinds
-    # the same abandoned marker with no late PR: its batches are owed a fresh close-out
-    assert "closeout" in _kinds_of(_landed("a", closeouts=(revived,)))
-
-
-def test_a_duplicate_closeout_need_is_raised_once() -> None:
-    revived = _marker(planned=["a"], closed=True)
-    other = _marker(planned=["a"]).model_copy(
-        update={"item": f"{REPO}/run/closeout-{DAY}-2", "branch": f"chore/closeout-{DAY}-2"}
-    )
-    snap = _landed("a", closeouts=(revived, other),
-                   collected_revived={ITEM: replace(_shared(), number=901)})  # fmt: skip
-    (dup,) = [a for a in drive_pass(snap).actions if a.kind == "closeout-duplicate"]
-    said = replace(snap, warned=frozenset({dup.head}))
-    assert [a for a in drive_pass(said).actions if a.kind == "closeout-duplicate"] == []
-
-
 def _revived_on_disk(world: World, tmp_path: Path, checkout: Any, **pr: Any) -> Path:
     """b1 landed; its close-out's marker was ended with no PR (abandoned), and PR #900 is
     open on its branch: the session kept working and pushed later."""
@@ -874,92 +716,6 @@ def _revived_on_disk(world: World, tmp_path: Path, checkout: Any, **pr: Any) -> 
                            sort_keys=False)  # fmt: skip
     path.write_text(text[: text.index("closeouts:")] + block)
     return target
-
-
-def test_the_driver_reopens_a_revived_marker_and_names_the_verb(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    _revived_on_disk(world, tmp_path, checkout)
-    checkout.released = True
-
-    code, out = _drive(tmp_path, "--once", "--yes")
-
-    (line,) = _lines(out, "closeout-adopt")
-    assert "#900" in line and f"fr triage batch closeout --branch {CMD_BRANCH} --yes" in line
-    (marker,) = load_judgements(tmp_path / "judgements.yaml").closeouts
-    assert marker.closed is False and marker.pr is None
-    assert runner.dispatched == []  # no second close-out for the same batch
-
-
-def test_the_snapshot_reads_a_revived_marker_only_for_an_open_trusted_pr(
-    tmp_path: Path, world: World, checkout: DriveCheckout
-) -> None:
-    from fr.commands import triage_batch_cmd
-
-    from tests.unit.triage_driver_helpers import make_driver
-
-    state = _revived_on_disk(world, tmp_path, checkout)
-    driver = make_driver(triage_batch_cmd._scope(REPO, None), state, named=None,
-                         checkouts={REPO.lower(): None}, max_inflight=4, yes=False)  # fmt: skip
-    judgements = load_judgements(state / "judgements.yaml")
-    snap = driver.snapshot(world.facts(), judgements, NOW)
-    assert snap.collected_revived[CMD_ITEM].number == 900
-    assert snap.collected_reopened == {}
-    # a closed marker that recorded its PR is never revived (it may be reopened instead)
-    recorded = judgements.model_copy(
-        update={"closeouts": [judgements.closeouts[0].model_copy(update={"pr": 899})]}
-    )
-    assert driver.snapshot(world.facts(), recorded, NOW).collected_revived == {}
-    # an untrusted PR on the branch is never adopted
-    world.prs[900]["author"] = "stranger"
-    assert driver.snapshot(world.facts(), judgements, NOW).collected_revived == {}
-
-
-def test_a_revived_marker_with_several_open_prs_names_the_extras_in_the_adopt_text() -> None:
-    revived = _marker(planned=["a"], closed=True)
-    snap = _landed(
-        "a", closeouts=(revived,),
-        collected_revived={ITEM: replace(_shared(), number=905)},
-        collected_revived_extra={ITEM: (903, 901)},
-    )  # fmt: skip
-    (adopt,) = [a for a in drive_pass(snap).actions if a.kind == "closeout-adopt"]
-    assert f"also open on {revived.branch}: #903, #901; close the extras" in adopt.detail
-
-
-def test_the_snapshot_keeps_the_newest_revived_pr_and_carries_the_others(
-    tmp_path: Path, world: World, checkout: DriveCheckout
-) -> None:
-    from fr.commands import triage_batch_cmd
-
-    from tests.unit.triage_driver_helpers import make_driver
-
-    state = _revived_on_disk(world, tmp_path, checkout)
-    older = dict(world.prs[900])
-    world.prs[899] = {**older, "number": 899}
-    driver = make_driver(triage_batch_cmd._scope(REPO, None), state, named=None,
-                         checkouts={REPO.lower(): None}, max_inflight=4, yes=False)  # fmt: skip
-    snap = driver.snapshot(world.facts(), load_judgements(state / "judgements.yaml"), NOW)
-    assert snap.collected_revived[CMD_ITEM].number == 900
-    assert snap.collected_revived_extra[CMD_ITEM] == (899,)
-
-
-def test_a_missed_marker_on_closeout_adopt_says_so_and_reopens_nothing(
-    tmp_path: Path, world: World, checkout: DriveCheckout
-) -> None:
-    from fr.triage.batch_drive_types import Action
-
-    state = _revived_on_disk(world, tmp_path, checkout)
-    from fr.commands import triage_batch_cmd
-
-    from tests.unit.triage_driver_helpers import make_driver
-
-    driver = make_driver(triage_batch_cmd._scope(REPO, None), state, named=None,
-                         checkouts={REPO.lower(): None}, max_inflight=4, yes=True)  # fmt: skip
-    action = Action("closeout-adopt", "b1", "reopened: record it", pr=900, key="no/such/item")
-    line, did, _ = driver._act(action, world.facts(), 0)
-    assert did is False and "reopened:" not in line
-    assert "not found" in line and "nothing reopened" in line
-    assert load_judgements(state / "judgements.yaml").closeouts[0].closed is True
 
 
 # ------------------------- quiet and stealth: an in-process close-out (spec 2026-12-03 R8, R9)

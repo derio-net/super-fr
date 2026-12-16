@@ -153,21 +153,20 @@ class BuildConflict:
 
 @dataclass(frozen=True)
 class OtherEntry:
-    """A queue entry that is no batch (R32): a collected close-out, a legacy archive PR or a
-    DevOps housekeeping PR. The command admits it under its own
-    trust rule (`review_reasons`, `attributed` and `archive_allowed`,
-    or `approved-fr` recorded on the queue's events) and lists it here only then; its PR is
-    in `QueueSnapshot.live` under *key* (`entry_key`: `<kind>#<pr>`), at the head the rule
-    judged. *wave* is the wave whose queue it joins (None: between waves, R2); *at* is when
-    it was admitted, which orders it among the entries (R3); *batch* is the batch it is
-    about (a close-out's first member), for the Needs."""
+    """The one queue entry that is no batch (spec 2026-12-09-gates-and-queue R29): a PR the
+    operator added with `fr triage queue add`, whose `approved-fr` the driver recorded on the
+    queue's events. Its PR is in `QueueSnapshot.live` under *key* (`entry_key`:
+    `operator#<pr>`), at the head the approval was settled at; *at* is when it was approved,
+    which orders it among the entries (R3). No close-out, archive, export or housekeeping PR
+    is an entry: an older record's are read as `legacy` and never planned."""
 
     key: str
-    kind: QueueEntryKind
     pr: int
-    wave: int | None = None
     at: datetime | None = None
-    batch: str = ""
+
+    @property
+    def kind(self) -> QueueEntryKind:
+        return "operator"
 
 
 @dataclass(frozen=True)
@@ -194,11 +193,7 @@ class QueueSnapshot:
     eligible: frozenset[str] | None = None
     sessions: Mapping[str, str] = field(default_factory=dict)  # batch id -> session status
     head_changed: Mapping[str, datetime] = field(default_factory=dict)  # batch id -> when
-    others: tuple[OtherEntry, ...] = ()  # the non-batch entries admitted this pass (R32)
-    # The candidates a trust rule refused (batch-merge-readiness R8): never entries, only
-    # verdicts. `refused` is key -> the rule's reason; `refused_entries` says what each is.
-    refused: Mapping[str, str] = field(default_factory=dict)
-    refused_entries: tuple[OtherEntry, ...] = ()
+    others: tuple[OtherEntry, ...] = ()  # the operator entries approved this pass (R29)
     warned: frozenset[str] = frozenset()  # report keys said already
     # R29c: the entries whose `gate:ops-pre-passed` (or old `fr-queue:release`) label is
     # settled to a `queue_release` at the patch-id they have now. A `gate:ops-pre` entry is
@@ -292,9 +287,8 @@ def _ready_at(batch: Batch, pr: LivePr) -> datetime | None:
 
 def base_refusal(pr: LivePr, qs: QueueSnapshot) -> str:
     """Why *pr* is no entry of this queue for its base branch, "" when it is one. The queue
-    lands only onto the default branch; an unread default admits anything, and a PR whose
-    base was not read (an archive or close-out PR: the executor reads it) is not judged
-    here."""
+    lands only onto the default branch; an unread default, or a PR whose base was not read,
+    is not judged here (the executor reads it)."""
     if not qs.default or not pr.base or pr.base == qs.default:
         return ""
     return f"is based on {pr.base}, not {qs.default}"
@@ -326,21 +320,20 @@ class _Cand:
     key: str
     at: datetime | None
     order: int | None = None
-    last: bool = False  # R15: a close-out is built behind the batches
 
 
-def _other_ready(o: OtherEntry, qs: QueueSnapshot) -> bool:
-    """R3, R32: its trust rule admitted it (it is listed), its PR is open and its own
-    head's checks are green. Decided by `fr.triage.readiness.other_readiness` alone."""
-    from fr.triage.readiness import other_readiness
+def _operator_ready(o: OtherEntry, qs: QueueSnapshot) -> bool:
+    """R29's one rule for an operator entry. Decided by `fr.triage.readiness.operator_readiness`
+    alone."""
+    from fr.triage.readiness import operator_readiness
 
-    return other_readiness(o.key, qs).admits
+    return operator_readiness(o.key, qs).admits
 
 
 def _cands(qs: QueueSnapshot) -> list[_Cand]:
-    """Every ready entry, batch or other, whatever its batch's wave (gates-and-queue R28)."""
+    """Every ready entry, batch or operator, whatever its batch's wave (gates-and-queue R28)."""
     out = [_Cand(b.id, _ready_at(b, qs.live[b.id]), b.order) for b in qs.batches if _ready(b, qs)]
-    out += [_Cand(o.key, o.at, last=o.kind == "closeout") for o in qs.others if _other_ready(o, qs)]
+    out += [_Cand(o.key, o.at) for o in qs.others if _operator_ready(o, qs)]
     return out
 
 
@@ -352,14 +345,14 @@ def _by_readiness(
     """*cands* in the order they became ready (R3): the latest approval, or a later
     ejection (*since*) it re-entered after; unknown last, then by batch order. Those
     *behind* (queue-overlap-authority R3: sharing a file with an entry ahead) come after the
-    rest, the close-out last of all."""
+    rest."""
 
-    def key(c: _Cand) -> tuple[bool, bool, bool, datetime | str, int, int, str]:
+    def key(c: _Cand) -> tuple[bool, bool, datetime | str, int, int, str]:
         at = c.at
         floor = (since or {}).get(c.key)
         if floor is not None and (at is None or floor > at):
             at = floor
-        return (c.last, c.key in behind, at is None, at or "", c.order is None, c.order or 0,
+        return (c.key in behind, at is None, at or "", c.order is None, c.order or 0,
                 c.key)  # fmt: skip
 
     return sorted(cands, key=key)
@@ -840,7 +833,7 @@ def _tail(
 
 
 def _ejected_other_needs(record: QueueRecord, rep: Replay, qs: QueueSnapshot) -> list[QueueAction]:
-    """R32: a non-batch entry ejected at the head it still has has no session to hand it
+    """R32: an operator entry ejected at the head it still has has no session to hand it
     back to, so it is a Need until its head moves or it is closed."""
     out: list[QueueAction] = []
     target = aimed(qs, rep, tuple(rep.combos.values()))
@@ -855,7 +848,7 @@ def _ejected_other_needs(record: QueueRecord, rep: Replay, qs: QueueSnapshot) ->
             "queue-need", qs.repo, f"{o.kind} PR #{o.pr} was ejected from {qs.repo}'s merge "
             f"queue at {head[:12]} (it conflicts or its combination failed): the queue holds "
             f"it out until its head moves; fix it on its branch, or close it{merge}",
-            wave=record.wave, batch=o.batch))  # fmt: skip
+            wave=record.wave, entries=(o.key,)))  # fmt: skip
     return out
 
 
@@ -864,7 +857,7 @@ def _base_needs(qs: QueueSnapshot) -> tuple[QueueAction, ...]:
     and nothing else would say so."""
     out = []
     for key, pr in sorted(qs.live.items()):
-        why = base_refusal(pr, qs) if pr.state == "OPEN" and key not in qs.refused else ""
+        why = base_refusal(pr, qs) if pr.state == "OPEN" else ""
         if why:
             out.append(QueueAction("queue-need", qs.repo,
                                    f"PR #{pr.number} ({key}) {why}; the queue never merges it",
@@ -884,12 +877,11 @@ def plan_queue(qs: QueueSnapshot) -> QueuePlan:
 def _readiness(plan: QueuePlan, qs: QueueSnapshot) -> dict[str, Readiness]:
     """batch-merge-readiness R4, R5: every open batch PR's verdict, an approved one placed in
     the plan's own entry order."""
-    from fr.triage.readiness import batch_readiness, in_queue_order, other_readiness
+    from fr.triage.readiness import batch_readiness, in_queue_order, operator_readiness
 
     order = (*plan.entries, *(k for k in plan.waiting if k not in plan.entries))
     out: dict[str, Readiness] = {
-        o.key: in_queue_order(other_readiness(o.key, qs), o.key, order, qs)
-        for o in (*qs.others, *qs.refused_entries)
+        o.key: in_queue_order(operator_readiness(o.key, qs), o.key, order, qs) for o in qs.others
     }
     for b in qs.batches:
         pr = qs.live.get(b.id)

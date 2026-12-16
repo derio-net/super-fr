@@ -527,16 +527,6 @@ def _archive(n: int, head_ref: str, **kw: Any) -> LivePr:
                  base=kw.pop("base", "main"), **kw)  # fmt: skip
 
 
-def test_an_attributed_ready_green_archive_pr_is_merged() -> None:
-    b = _closed("x", 1, archive="chore/archive-2026-10-01-x", run="r-x")
-    pr = _archive(7, "chore/archive-2026-10-01-x", files=(f"{ARTIFACT_ROOT}/runs/r-x.yaml",))
-    got = drive_pass(_snap([b], {"x": "merged"}, archives={REPO: (pr,)}))
-    assert got.actions == ()  # R32: no merge action; the PR is a queue entry between waves
-    (entry,) = got.admitted.values()
-    assert (entry.kind, entry.pr.number, entry.pr.head, entry.batch) == ("archive", 7, "h7", "x")
-    assert entry.wave is None
-
-
 @pytest.mark.parametrize("kw", [dict(checks="pending"), dict(checks="failing")])
 def test_an_archive_pr_not_ready_and_green_waits(kw: dict[str, Any]) -> None:
     b = _closed("x", 1, archive="chore/archive-p", run="r-x")
@@ -573,19 +563,6 @@ def test_wrong_base_gets_only_the_blocked_line_no_warn() -> None:
     pr = _archive(7, "chore/archive-p", files=(f"{RUNS}/r-x.yaml",), base="release")
     got = drive_pass(_snap([b], {"x": "merged"}, archives={REPO: (pr,)}))
     assert [a.kind for a in got.actions] == ["blocked"]
-
-
-def test_green_draft_archive_pr_is_admitted_to_the_queue_as_a_draft() -> None:
-    """merge-truth R11, R32: a close-out session that left its archive PR a draft no longer
-    strands it: it is a queue entry, readied when the queue builds it."""
-    b = _closed("x", 1, archive="chore/archive-p", run="r-x")
-    pr = _archive(7, "chore/archive-p", files=(f"{RUNS}/r-x.yaml",), draft=True)
-    got = drive_pass(_snap([b], {"x": "merged"}, archives={REPO: (pr,)}))
-    (entry,) = got.admitted.values()
-    assert (entry.kind, entry.pr.number, entry.pr.draft) == ("archive", 7, True)
-    plain = _archive(7, "chore/archive-p", files=(f"{RUNS}/r-x.yaml",))
-    (entry,) = drive_pass(_snap([b], {"x": "merged"}, archives={REPO: (plain,)})).admitted.values()
-    assert (entry.kind, entry.pr.draft) == ("archive", False)
 
 
 def test_conflicting_archive_pr_gets_archive_conflict_never_archive() -> None:
@@ -1093,28 +1070,6 @@ def test_two_waves_finishing_together_report_in_numeric_order() -> None:
     lines = [a.detail for a in drive_pass(snap).actions if a.kind == "dedupe"]
 
     assert [("wave 9 " in d, "wave 10 " in d) for d in lines] == [(True, False), (False, True)]
-
-
-def test_an_archive_pr_retargeted_off_the_default_branch_is_never_merged() -> None:
-    """gh#1004: the archive merge reads the PR's base as the export does (p4-r15). A
-    PR based anywhere but the default branch is never merged; only the operator can
-    retarget it, so the batch is blocked (named every pass), not closing."""
-    from dataclasses import replace
-
-    b = _merged("x", 1, events=[_CLOSEOUT])
-    pr = _live(5, "h5", head_ref="chore/closeout-feat-batch-x", trusted=True, base="release")
-    snap = _snap([b], {"x": "merged"}, archives={REPO: (pr,)}, default_branch={REPO: "main"})
-    got = drive_pass(snap)
-    assert [(a.kind, a.batch, a.pr) for a in got.actions] == [("blocked", "x", 5)]
-    assert "is based on release, not main" in got.actions[0].detail
-    assert (got.summary.closing, got.summary.blocked) == (0, 1)
-    assert got.summary.waiting_on_operator
-    # a default the clone could not give proves nothing: no merge, no blame, it waits
-    unknown = drive_pass(replace(snap, default_branch={}))
-    assert unknown.actions == () and (unknown.summary.closing, unknown.summary.blocked) == (1, 0)
-    on_main = drive_pass(replace(snap, archives={REPO: (replace(pr, base="main"),)}))
-    assert on_main.actions == ()  # the right base: admitted to the queue, never merged here
-    assert [(a.kind, a.pr.number) for a in on_main.admitted.values()] == [("archive", 5)]
 
 
 # ------------------------------------------------- claims (triage-claims R3, R6, R8, R10, R11)

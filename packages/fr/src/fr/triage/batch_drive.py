@@ -34,7 +34,7 @@ from fr.artifacts.paths import KIND_DIRS
 from fr.checkstate import bucket_verdict
 from fr.labels import awaiting_ops_pre, gate_held
 from fr.settle.managed import MANAGED_SENTENCE
-from fr.triage.approval import ApprovalVerdict, Approved
+from fr.triage.approval import ApprovalVerdict
 from fr.triage.batch import (
     UNSATISFIABLE,
     BatchStage,
@@ -65,7 +65,6 @@ from fr.triage.batch_drive_types import (
     GateLedger as GateLedger,
 )
 from fr.triage.claims import Claim, held_line, held_members
-from fr.triage.closeout_revive import revived_actions
 from fr.triage.handback_plan import owed_actions, red_actions, red_session, rerun_actions
 from fr.triage.handback_rules import (  # noqa: F401 - re-exported, wave-queue-gaps §E
     ARCHIVE_HANDBACKS_PER_CLOSEOUT,
@@ -106,7 +105,6 @@ from fr.triage.model import (
 from fr.triage.pr_gates import gate_actions
 
 if TYPE_CHECKING:  # `fr.triage.readiness` imports this module; both read at run time lazily
-    from fr.triage.readiness import Refused
     from fr.triage.wave_queue import (
         BuildConflict,
         QueueConfig,
@@ -348,10 +346,6 @@ class Snapshot:
     collected_narrowed: Mapping[str, frozenset[str] | None] = field(default_factory=dict)
     collected_pushed: frozenset[str] = frozenset()
     collected_reopened: Mapping[str, LivePr] = field(default_factory=dict)
-    # a closed marker with no recorded PR: an open trusted PR on its branch (R7, #1843)
-    collected_revived: Mapping[str, LivePr] = field(default_factory=dict)
-    # the other open trusted PR numbers on a revived marker's branch (newest first)
-    collected_revived_extra: Mapping[str, tuple[int, ...]] = field(default_factory=dict)
     # The wave merge queue (spec 2026-11-19-wave-merge-queue §A): repo -> its `queue:`
     # config for every repo the queue drives (all of them: the one merge path, R22), the
     # queue records,
@@ -367,11 +361,6 @@ class Snapshot:
     queue_conflicts: Mapping[str, BuildConflict] = field(default_factory=dict)
     queue_trials: Mapping[tuple[str, str, str], tuple[str, ...]] = field(default_factory=dict)
     queue_closeouts: Mapping[str, bool] = field(default_factory=dict)
-    # repo -> its open housekeeping PRs (a DevOps stage's ops branch) whose `approved-fr` is
-    # recorded and valid on the queue's events, with the time it was recorded (R32).
-    queue_housekeeping: Mapping[str, tuple[tuple[LivePr, datetime | None], ...]] = field(
-        default_factory=dict
-    )
     # wave-queue-gaps R12-R15 (`operator_entries.operator_reads`): repo -> the admitted
     # operator entries, the pending ones (key -> add time), the refused ones (key -> why) and
     # the removed keys
@@ -401,9 +390,6 @@ class Snapshot:
     )
     cursor_details: Mapping[str, str] = field(default_factory=dict)  # an unread read's cause
 
-    # marker item -> its open PR's approval verdict (gh#1497), settled as a `closeout`
-    # queue entry's (R32): what admits a PR `review_reasons` holds. None is never approved.
-    collected_approvals: Mapping[str, ApprovalVerdict] = field(default_factory=dict)
     # repo -> an artifact on its default branch a migration has yet to move and the
     # close-out's own R16 migration does not (gh#1569): `fr archive` would be refused, so
     # none starts until then.
@@ -887,9 +873,7 @@ def _migration_reasons(marker: CollectedCloseout, snap: Snapshot) -> list[str]:
     return []
 
 
-def _collected_step(
-    marker: CollectedCloseout, snap: Snapshot
-) -> tuple[Action | Admitted | None, str]:
+def _collected_step(marker: CollectedCloseout, snap: Snapshot) -> tuple[Action | None, str]:
     """§D step 3 for one unfinished collected close-out, keyed on its start marker, and how
     the summary counts it (`closing` | `blocked` | ""). Membership is what the verb
     recorded on the marker, never a PR body. Its PR is admitted to the repo's queue with no
@@ -960,31 +944,12 @@ def _collected_step(
         return Action("closeout-handback", first, f"close-out PR #{pr.number} {what}; hand "
                       f"it back to {marker.item}", pr=pr.number, head=pr.head, items=members,
                       key=marker.item, checks=checks), "closing"  # fmt: skip
-    if why := review_reasons(marker, pr, snap):
-        # gh#1497: the operator's approved-fr admits it to the queue. Only a RECORDED
-        # approval (`Approved`, which a `--yes` pass settles) does: a `First` nobody
-        # recorded never admits a held PR.
-        # The queue entry's own rule (R12) binds it: pinned to the patch-id, voided by a push
-        # that changes the diff; the queue builds the live head it judged.
-        verdict = snap.collected_approvals.get(marker.item)
-        approved = isinstance(verdict, Approved) and bool(pr.head)
-        # what it closes stays the verb's record even when approved: a body edited after
-        # the approval would otherwise close any issue at merge
-        unchecked = ("its body's Closes lines", "its members' narrowing decisions")
-        if any(w.startswith(unchecked) for w in why):  # a Closes set not proven the record
-            approved = False
-        if not approved:
-            moved = pr.head != marker.head  # gh#1496: its session can re-record the head
-            again = (f"; or re-record its head: `fr triage batch closeout --branch "
-                     f"{marker.branch} --yes`") if moved else ""  # fmt: skip
-            return Action("closeout-needs-review", first, f"close-out PR #{pr.number} is "
-                          f"never merged without approved-fr: {'; '.join(why)}{again}",
-                          pr=pr.number, items=members, key=marker.item), "blocked"  # fmt: skip
-    if pr.checks == "green" and pr.mergeable == "MERGEABLE":
-        lead = next((b for b in snap.batches if b.id == first), None)
-        wave = lead.wave if lead is not None else None
-        return Admitted("closeout", repo, pr, batch=first, wave=wave, at=marker.at), "closing"
-    return None, "closing"
+    why = review_reasons(marker, pr, snap)
+    said = f": {'; '.join(why)}" if why else ""
+    return Action("closeout-needs-review", first, f"close-out PR #{pr.number} is no merge queue "
+                  "entry (gates-and-queue R29): review and merge it by hand, or move the repo "
+                  f"off the `repo` placement (`fr placement move --to quiet`){said}",
+                  pr=pr.number, items=members, key=marker.item), "blocked"  # fmt: skip
 
 
 def attributed(pr: LivePr, batch: Batch, event: CloseoutEvent) -> bool:
@@ -1124,7 +1089,7 @@ def _member_reports(
             ready.append(bid)
         elif not r.approved:
             awaiting.extend(() if pr.draft else (bid,))
-        elif not r.delivered.ok or gated(entry.batch, pr, qs):
+        elif not r.delivered.ok or gated(entry.batch.id, pr, qs):
             awaiting.append(bid)
             why = awaiting_ops_pre(pr.number) if r.delivered.ok else (
                 f"approved, not delivered: {r.delivered.reason}")  # fmt: skip
@@ -1253,12 +1218,11 @@ def queue_snapshot(
     repo: str,
     held: Iterable[str] = (),
     admitted: Iterable[Admitted] = (),
-    refused: Iterable[Refused] = (),
 ) -> QueueSnapshot:
     """*repo*'s slice of the pass's snapshot, for `fr.triage.wave_queue.plan_queue`: every
     batch of it, as entries only the selected ones that no other scope's claim holds
-    (*held*), and the non-batch PRs its own trust rules *admitted* (R32), none of them one a
-    queue already landed."""
+    (*held*), and the operator entries whose approval was recorded (*admitted*,
+    gates-and-queue R29), none of them one a queue already landed."""
     from fr.triage.wave_queue import OtherEntry, QueueConfig, QueueSnapshot, landed_keys
 
     batches = tuple(b for b in snap.batches if snap.repos.get(b.id) == repo)
@@ -1270,28 +1234,18 @@ def queue_snapshot(
     records = tuple(r for r in snap.queue_records if r.repo == repo)
     landed = landed_keys(records)
     mine = [a for a in admitted if a.repo == repo and a.key not in landed]
-    refused = [r for r in refused if r.repo == repo and r.key not in landed]
-    if snap.placements.get(repo, "repo") != "repo":
-        # R15: the repo keeps no fr artifacts on its default branch, so the queue holds batch
-        # PRs only: no close-out, archive, export or housekeeping entry. (Only such a repo has a
-        # queue at all, gates-and-queue R30; the kinds themselves go with R29.)
-        refused = []  # refused: close-out/archive/export/housekeeping only
-        mine = [a for a in mine if a.kind == "operator"]  # no fr artifact
     return QueueSnapshot(
         repo=repo, scope=snap.scope_id or snap.me, now=snap.now, cursors=snap.cursors,
         config=snap.wave_queues.get(repo) or QueueConfig(ci=None),
         batches=batches, stages=snap.stages,
-        live={**snap.live, **{a.key: a.pr for a in mine}, **{r.key: r.pr for r in refused}},
+        live={**snap.live, **{a.key: a.pr for a in mine}},
         approvals=snap.approvals, records=records, cursor_details=snap.cursor_details,
         base=snap.bases.get(repo, ""),
         slots=snap.queue_slots, default=snap.queue_defaults.get(repo, ""),
         conflicts=snap.queue_conflicts, trials=snap.queue_trials, eligible=eligible,
         sessions=snap.session_status,
         head_changed=snap.head_changed,
-        others=tuple(OtherEntry(a.key, a.kind, a.pr.number, a.wave, a.at, a.batch) for a in mine),
-        refused={r.key: r.reason for r in refused},
-        refused_entries=tuple(OtherEntry(r.key, r.kind, r.pr.number, batch=r.batch)
-                              for r in refused),
+        others=tuple(OtherEntry(a.key, a.pr.number, a.at) for a in mine),
         warned=snap.warned, scope_args=snap.scope_args,
         released=snap.queue_released,
         method=snap.queue_methods.get(repo, ""), leads=snap.queue_leads.get(repo, {}),
@@ -1319,7 +1273,6 @@ def _queue_plans(
     snap: Snapshot,
     held: Iterable[str],
     admitted: Sequence[Admitted] = (),
-    refused: Sequence[Refused] = (),
 ) -> list[QueuePlan]:
     """One wave-queue plan per repo the queue drives, in repo order."""
     if not snap.wave_queues:
@@ -1328,7 +1281,7 @@ def _queue_plans(
     from fr.triage.wave_queue import plan_queue
 
     held, off = tuple(held), refused_repos(snap)  # R30: a refused repo's queue is not planned
-    return [plan_queue(queue_snapshot(snap, repo, held, admitted, refused))
+    return [plan_queue(queue_snapshot(snap, repo, held, admitted))
             for repo in sorted(snap.wave_queues) if repo not in off]  # fmt: skip
 
 
@@ -1525,10 +1478,7 @@ def drive_pass(snap: Snapshot) -> Pass:
         )
     # R15: one collected close-out per wave, at most one per repo, none while one is under way.
     started: set[str] = set()
-    revived, adopting = revived_actions(snap)  # #1843: a late PR is adopted, never doubled
     for repo, group in sorted(collecting, key=lambda k: (k[0], k[1] is None, k[1] or 0)):
-        if repo in adopting:
-            continue
         if blockers := blocking.get((repo, group)):
             said = ", ".join(f"{bid} ({why})" for bid, why in blockers)
             actions.append(Action("held", blockers[0][0], f"the wave's close-out waits for {said}"))
@@ -1560,7 +1510,6 @@ def drive_pass(snap: Snapshot) -> Pass:
         )  # fmt: skip
 
     # 3. Archive.
-    actions.extend(revived)
     archives_blocked = 0
     for marker in snap.closeouts:  # R15: one step per collected close-out, never per member
         reopened = snap.collected_reopened.get(marker.item)
@@ -1575,9 +1524,7 @@ def drive_pass(snap: Snapshot) -> Pass:
         if marker.merged or marker.closed:
             continue
         step, count = _collected_step(marker, snap)
-        if isinstance(step, Admitted):
-            admitted.append(step)
-        elif step is not None:
+        if step is not None:
             actions.append(step)
         if count == "blocked":
             archives_blocked += 1
@@ -1632,10 +1579,7 @@ def drive_pass(snap: Snapshot) -> Pass:
                        "conflicts and its hand-backs are spent; resolve it", pr=p.number)
             )  # fmt: skip
             continue
-        closing += 1
-        if good is not None:  # R32: admitted to the repo's queue, never merged here
-            admitted.append(Admitted("archive", snap.repos.get(batch.id, ""), good,
-                                     batch=batch.id, at=event.at))  # fmt: skip
+        closing += 1  # gates-and-queue R29: an archive PR is no queue entry; it is not merged
         for p in conflicting:
             actions.append(
                 Action("archive-conflict", batch.id, f"{ARCHIVE_WAIT} #{p.number} "
@@ -1656,20 +1600,15 @@ def drive_pass(snap: Snapshot) -> Pass:
 
     # 3b. (The per-wave state export is gone: a scope's state is its branch, R16.)
 
-    # 3c. A housekeeping PR with `approved-fr` recorded on the queue's events (R32).
-    for repo in sorted(snap.queue_housekeeping):
-        admitted.extend(Admitted("housekeeping", repo, pr, at=at)
-                        for pr, at in snap.queue_housekeeping[repo])  # fmt: skip
-    for repo in sorted(snap.queue_operator):  # wave-queue-gaps R12: `fr triage queue add`
-        admitted.extend(
-            Admitted("operator", repo, pr, at=at) for pr, at in snap.queue_operator[repo]
-        )
+    # 3c. The one non-batch entry (gates-and-queue R29): a PR `fr triage queue add` put in,
+    # its `approved-fr` recorded on the queue's events (wave-queue-gaps R12).
+    for repo in sorted(snap.queue_operator):
+        admitted.extend(Admitted(repo, pr, at=at) for pr, at in snap.queue_operator[repo])
 
     # 3d. The wave merge queue: every merge the driver makes is an entry of it (R22, R32).
     from fr.triage.queue_reports import queue_reports
-    from fr.triage.readiness import refused_others
 
-    queues = _queue_plans(snap, held_ids, admitted, refused_others(snap, actions, admitted))
+    queues = _queue_plans(snap, held_ids, admitted)
     for qplan in queues:
         actions.extend(queue_reports(qplan))
     slotted = frozenset(k for q in queues for k in q.entries)

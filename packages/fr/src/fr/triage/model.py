@@ -121,7 +121,10 @@ from fr.triage.stage import Stage, derive_stage
 # its merge until the next collect, fail closed.
 FACTS_SCHEMA: Final[int] = 24
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
-# The version this fr WRITES: every engine write stamps 16 (the `queue_trusted` event,
+# The version this fr WRITES: every engine write stamps 17 (2026-12-09-gates-and-queue R29: a
+# queue entry is a batch or an operator's PR; the close-out, archive, export and housekeeping
+# kinds of a file stamped 16 or lower are read through `fr.triage.legacy` as `legacy`; 16 was
+# the `queue_trusted` event,
 # 2026-11-30-queue-followups-2 R10; 15 was the `handback_owed` event,
 # 2026-11-30-batch-driver-truth R8; 14 was the `conflict` event's `onto`
 # and `reissue`, 2026-11-24-wave-queue-gaps R16; 13 was the wave merge queue's
@@ -138,8 +141,8 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[16] = 16
-JUDGEMENTS_READS: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
+JUDGEMENTS_SCHEMA: Literal[17] = 17
+JUDGEMENTS_READS: tuple[int, ...] = tuple(range(1, JUDGEMENTS_SCHEMA + 1))
 
 ScopeKind = Literal["repo", "org", "group"]
 SCOPE_NAME_LIMIT = 80
@@ -1327,16 +1330,21 @@ class RequeuedEvent(_Strict):
     wave: int | None = None
 
 
-QueueEntryKind = Literal["closeout", "export", "archive", "housekeeping", "operator"]
+QueueEntryKind = Literal["operator", "legacy"]
+"""Schema 17 (spec 2026-12-09-gates-and-queue R29): a PR the operator added, or `legacy`, an
+entry of a kind R29 removed, read from an older file (`fr.triage.legacy`) and never planned."""
+LegacyEntryKind = Literal["closeout", "export", "archive", "housekeeping"]
 
 
 class QueueEntryRef(_Strict):
-    """One queue entry (spec 2026-11-19-wave-merge-queue R24, R32): a batch, by its id, or
-    any other PR by its number and *kind*. Exactly one of the two forms."""
+    """One queue entry (spec 2026-11-19-wave-merge-queue R24, R32; gates-and-queue R29): a
+    batch, by its id, or any other PR by its number and *kind*. Exactly one of the two forms.
+    A `legacy` entry names the kind it was (*was*), and only it does."""
 
     batch: str | None = None
     pr: int | None = None
     kind: QueueEntryKind | None = None
+    was: LegacyEntryKind | None = None
 
     @model_validator(mode="after")
     def _a_batch_or_a_pr_and_its_kind(self) -> QueueEntryRef:
@@ -1345,6 +1353,8 @@ class QueueEntryRef(_Strict):
             raise ValueError("a queue entry names a batch id, or a PR number and its kind")
         if as_pr and (self.pr is None or self.kind is None):
             raise ValueError("a queue entry's PR needs both `pr` and `kind`")
+        if (self.kind == "legacy") != (self.was is not None):
+            raise ValueError("a `legacy` queue entry names the kind it `was`, and only it does")
         return self
 
 
@@ -1620,6 +1630,11 @@ SCHEMA_15_EVENTS = frozenset({"handback_owed"})
 SCHEMA_16_EVENTS = frozenset({"queue_trusted"})
 """The event kinds only a schema 16 `judgements.yaml` may carry (queue-followups-2 R10)."""
 
+SCHEMA_17_EVENTS: frozenset[str] = frozenset()
+"""The event kinds only a schema 17 `judgements.yaml` may carry (gates-and-queue): none yet;
+17's own shape is the entry kinds (R29), and the later phases of that spec add their events
+here while 17 is unreleased."""
+
 SCHEMA_3_EVENTS = frozenset({"closeout", "post_merge"})
 """The event kinds only a schema 3 `judgements.yaml` may carry (wave-driver §A)."""
 SCHEMA_5_EVENTS = frozenset({"conflict"})
@@ -1649,6 +1664,7 @@ _EVENT_SCHEMAS: tuple[tuple[int, frozenset[str]], ...] = (
     (13, SCHEMA_13_EVENTS),
     (15, SCHEMA_15_EVENTS),
     (16, SCHEMA_16_EVENTS),
+    (17, SCHEMA_17_EVENTS),
 )
 
 
@@ -1772,7 +1788,7 @@ class Export(_Strict):
 class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
-    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] = Field(
+    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] = Field(
         1, alias="schema"
     )
     ranked_at: date | None = None
@@ -1785,6 +1801,20 @@ class Judgements(_Strict):
     closeouts: list[CollectedCloseout] = []  # collected close-out start markers; schema 10
     queues: list[QueueRecord] = []  # the wave merge queues (wave-merge-queue R24); schema 13
     queue_requests: list[QueueRequest] = []  # operator entries (wave-queue-gaps R11); 14
+
+    @model_validator(mode="before")
+    @classmethod
+    def _old_queues_through_the_frozen_reader(cls, data: object) -> object:
+        """A file stamped 16 or lower reads its `queues:` through `fr.triage.legacy` (gates-and-
+        queue R29, R57): an entry of a removed kind comes out `legacy`."""
+        if not isinstance(data, dict) or "queues" not in data:
+            return data
+        stamp = data.get("schema", data.get("schema_", 1))
+        if type(stamp) is int and stamp < 17:
+            from fr.triage.legacy import upgrade_queues
+
+            return {**data, "queues": upgrade_queues(data["queues"])}
+        return data
 
     @field_validator("issues", mode="before")
     @classmethod

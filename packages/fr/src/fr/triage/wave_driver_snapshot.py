@@ -276,9 +276,6 @@ class SnapshotMixin(DriverState):
                     stale.append(b)
             self._queue_needs, self._queue_live = {}, live
             queue_reads = self._wave_queue_reads(facts, judgements, qrepos, {*unread, *carried})
-            queue_reads["queue_housekeeping"] = self._housekeeping_reads(
-                facts, judgements, qrepos, {*unread, *carried}
-            )
             queue_reads.update(operator_reads(self, facts, judgements, qrepos, {*unread, *carried}))
             queue_reads["queue_released"] = self._ops_pre_reads(
                 facts, judgements, qrepos, queue, live, {*unread, *carried}
@@ -457,9 +454,6 @@ class SnapshotMixin(DriverState):
         narrowed: dict[str, frozenset[str] | None] = {}
         pushed: set[str] = set()
         reopened: dict[str, LivePr] = {}
-        revived: dict[str, LivePr] = {}
-        revived_extra: dict[str, tuple[int, ...]] = {}
-        approvals: dict[str, ApprovalVerdict] = {}
         asked: set[str] = set()
         probes: dict[str, list[Any]] = {}
         by_id = {b.id: b for b in judgements.batches}
@@ -512,12 +506,6 @@ class SnapshotMixin(DriverState):
                                   and p.number == m.pr), None)  # fmt: skip
                     if again is not None:
                         reopened[m.item] = again
-                    late = sorted((p for p in found if p.state == "OPEN" and p.trusted),
-                                  key=lambda p: -p.number)  # fmt: skip
-                    if m.pr is None and late:  # R7: ended with no PR, its session pushed later
-                        revived[m.item] = late[0]
-                        if len(late) > 1:
-                            revived_extra[m.item] = tuple(p.number for p in late[1:])
                     continue
                 mine = [p for p in found if p.trusted]
                 pick = next(
@@ -539,9 +527,6 @@ class SnapshotMixin(DriverState):
                 head = str(view.get("head_oid") or pick.head)
                 pick = replace(pick, head=head)
                 if pick.state == "OPEN":
-                    if pick.number == m.pr:  # gh#1497: settled as a `closeout` queue entry
-                        approvals[m.item] = self._closeout_approval(facts, judgements, m.repo,
-                                                                    pick.number, view)  # fmt: skip
                     key = (m.repo, pick.number)
                     fact = facts.find_pr(*key)
                     # p6b-r2: only results for the head that will merge; none is pending
@@ -582,8 +567,6 @@ class SnapshotMixin(DriverState):
             "collected_migration": migration,
             "collected_body_closes": body_closes, "collected_narrowed": narrowed,
             "collected_pushed": frozenset(pushed), "collected_reopened": reopened,
-            "collected_revived": revived, "collected_revived_extra": revived_extra,
-            "collected_approvals": approvals,
             "live": frozenset(live), "asked": frozenset(asked),
         }  # fmt: skip
 

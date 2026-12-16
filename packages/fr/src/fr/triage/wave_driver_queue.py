@@ -7,9 +7,8 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
-from datetime import datetime
 from functools import partial
 from typing import Any
 
@@ -46,8 +45,6 @@ from fr.triage.drive_errors import (
 )
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import GitError
-from fr.triage.handback_rules import closeout_handback_decision
-from fr.triage.merge_stops import archive_stop_key, clear_stop
 from fr.triage.model import (
     Batch,
     CloseoutEvent,
@@ -63,13 +60,12 @@ from fr.triage.model import (
     QueueReleaseEvent,
     load_judgements,
 )
-from fr.triage.operator_entries import carry_hand_back, housekeeping_reads
+from fr.triage.operator_entries import carry_hand_back
 from fr.triage.queue_comment import CommentBook
 from fr.triage.queue_comment import sync as queue_comments_sync
 from fr.triage.queue_exec import (
     REBASE_WARNING,
     EntryInput,
-    Landing,
     QueueExecutor,
     QueuePorts,
     forge_refusal,
@@ -119,7 +115,6 @@ class QueueMixin(DriverState):
             if runs_post_merge else None,
             hand_back=lambda action: self._queue_hand_back(action, facts, repo),
             owe=lambda action: self._owe(action, facts, repo),
-            landed=lambda landings: self._queue_landed(facts, repo, landings),
             mirrors=tuple(tuple(m) for m in config.mirrors), generated=tuple(config.generated),
             trial=trial_port(self.checkout(repo), ctx.version, generated=tuple(config.generated),
                              mirrors=bool(config.mirrors), warn=lambda w: self._report_once(w, w))
@@ -156,16 +151,15 @@ class QueueMixin(DriverState):
         return next((b for b in judgements.batches if b.id == key), None)
 
     def _queue_entry(self, facts: Facts, key: str, repo: str = "") -> EntryInput | None:
-        """Entry *key* as it is built now: its batch's PR, or another entry's (R32: a
-        close-out, archive or housekeeping PR, named `<kind>#<pr>`), at the head
-        this pass read."""
+        """Entry *key* as it is built now: its batch's PR, or an operator entry's (`operator#<pr>`,
+        gates-and-queue R29), at the head this pass read."""
         live = self._queue_live.get(key)
         if live is None:
             return None
         batch = self._queue_batch(key)
         if batch is None:
             kind, _, _ = key.partition("#")
-            if kind not in ("closeout", "archive", "housekeeping", "operator"):
+            if kind != "operator":
                 return None
             try:
                 client = self.client(facts, repo)
@@ -243,28 +237,6 @@ class QueueMixin(DriverState):
             return None
         return line
 
-    def _queue_landed(self, facts: Facts, repo: str, landings: Sequence[Landing]) -> None:
-        """R32: what a landing of non-batch entries owes the judgements. An attributed archive
-        PR is recorded on its batch's `closeout` event as `archived`, as the merge did: it is
-        no open PR once landed, so nothing could attribute it again (rg-6)."""
-        judgements = load_judgements(self.target / "judgements.yaml")
-        written = list(judgements.batches)
-        for landing in landings:
-            admitted = self._queue_admitted.get(landing.key)
-            if admitted is None or admitted.kind != "archive":
-                continue
-            member = _find(self.ports, written, admitted.batch)
-            event = closeout_event(member)
-            if event is not None and event.archived is None:
-                done = event.model_copy(
-                    update={"at": self.ports.now_after(member), "archived": landing.pr}
-                )
-                written = _replace(written, member.model_copy(
-                    update={"events": [*member.events, done]}))  # fmt: skip
-                clear_stop(self.target, archive_stop_key(member.id))  # its stop is over (R12)
-        if written != judgements.batches:
-            self.ports.write(self.target, written, facts, read=judgements.batches, read_errors=True)
-
     def _owe(self, action: QueueAction, facts: Facts, repo: str) -> None:
         """R8: record that the eject of *action*'s batch owes its session a hand-back, before
         `queue_eject` is written, so a message that fails is retried by the next pass (R9). A
@@ -326,37 +298,8 @@ class QueueMixin(DriverState):
     def _queue_hand_back_other(
         self, action: QueueAction, facts: Facts, judgements: Judgements, repo: str, live: LivePr
     ) -> str:
-        """R6, R13: an ejected `closeout#N` goes to the collected close-out's session (R27's
-        one `closeout_handback`, budget included) and an `archive#N` to the close-out session
-        of the archive's batch (merge-truth R12). Any other entry, or one with no session to
-        take it, is the operator's: said so."""
-        kind, _, _ = action.batch.partition("#")
-        conflict = action.reason == "conflict"
-        checks = ("merge conflict",) if conflict else action.checks
-        if kind == "closeout":
-            marker = next((c for c in judgements.closeouts if c.pr == live.number), None)
-            known = {b.id for b in judgements.batches}
-            members = tuple(m for m in (marker.members if marker else ()) if m in known)
-            if marker is None or not members:
-                return f"no close-out session to hand {action.batch} back to"
-            events = [e for b in judgements.batches if b.id in members for e in b.events]
-            decision = closeout_handback_decision(events, marker.item, action.head, marker.handed)
-            if decision != "handback":
-                return (f"{action.batch}'s one hand-back is spent or taken at "
-                        f"{action.head[:12]}: the operator's")  # fmt: skip
-            back = Action("closeout-handback", members[0], action.detail, pr=live.number,
-                          head=action.head, items=members, key=marker.item,
-                          checks=checks)  # fmt: skip
-            line, _ = self._closeout_hand_back(back, facts, judgements, repo)
-            return line
-        admitted = self._queue_admitted.get(action.batch)
-        if kind == "archive" and conflict and admitted is not None and admitted.batch:
-            owner = next((b for b in judgements.batches if b.id == admitted.batch), None)
-            if owner is not None:
-                back = Action("archive-conflict", owner.id, action.detail, pr=live.number,
-                              head=action.head, branch=live.head_ref)  # fmt: skip
-                line, _ = self._archive_conflict(back, facts, judgements, owner, repo)
-                return line
+        """R6, R13: an ejected operator entry has no session to take it: the operator's
+        (gates-and-queue R29)."""
         return f"no session to hand {action.batch} back to: the operator's"
 
     def _queue_records(self, judgements: Judgements, repo: str) -> list[QueueRecord]:
@@ -587,11 +530,6 @@ class QueueMixin(DriverState):
             ):  # fmt: skip
                 released.add(e.batch.id)
         return frozenset(released)
-
-    def _housekeeping_reads(
-        self, facts: Facts, judgements: Judgements, repos: Mapping[str, str], skip: Iterable[str]
-    ) -> dict[str, tuple[tuple[LivePr, datetime | None], ...]]:
-        return housekeeping_reads(self, facts, judgements, repos, skip)
 
     def _queue_gate(self, qplan: QueuePlan, facts: Facts) -> QueuePlan:
         """The pass's own word on a queue plan: a repo that cannot run the queue is held

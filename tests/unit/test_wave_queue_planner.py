@@ -672,80 +672,117 @@ def test_a_conflict_with_a_reason_names_it_in_the_ejection() -> None:
     assert why in eject.detail and eject.reason == "conflict"
 
 
-# ------------------------------------------- other entries: close-out, archive, export (R32)
+# ------------------------ the one other entry: a PR the operator added (gates-and-queue R29)
 
 
-def _other(kind: str, n: int, *, wave: int | None = None, at: str = AT, batch: str = "") -> Any:
+def _other(n: int, *, at: str = AT) -> Any:
     from fr.triage.wave_queue import OtherEntry
 
     when = datetime.fromisoformat(at.replace("Z", "+00:00"))
-    return OtherEntry(key=f"{kind}#{n}", kind=kind, pr=n, wave=wave, at=when,  # type: ignore[arg-type]
-                      batch=batch)  # fmt: skip
+    return OtherEntry(key=f"operator#{n}", pr=n, at=when)
 
 
-def _o(kind: str, n: int, **kw: Any) -> tuple[Any, dict[str, LivePr]]:
-    return _other(kind, n, **kw), {f"{kind}#{n}": _live(n, f"head-{kind}-{n}")}
+def _o(n: int, **kw: Any) -> tuple[Any, dict[str, LivePr]]:
+    live = {f"operator#{n}": _live(n, f"head-operator-{n}", **kw.pop("live", {}))}
+    return _other(n, **kw), live
 
 
-def test_an_other_entry_is_built_at_once_whatever_waves_are_unfinished() -> None:
-    """R28: no between-waves queue: a ready non-batch entry is built like any other."""
-    entry, live = _o("archive", 8)
+def test_an_operator_entry_is_built_at_once_whatever_waves_are_unfinished() -> None:
+    """R28: no between-waves queue: a ready operator entry is built like any other."""
+    entry, live = _o(8)
     for batches, stages in (([], {}), ([_batch("w2", 1, wave=2)], {"w2": "dispatched"})):
         plan = plan_queue(_qs(batches, stages, live=live, others=(entry,)))
-        assert _one(plan, "queue-build").entries == ("archive#8",) and plan.waiting == ()
+        assert _one(plan, "queue-build").entries == ("operator#8",) and plan.waiting == ()
 
 
-def test_a_closeout_joins_the_queue_and_builds_behind_the_batches() -> None:
-    batches = [_batch("a", 1), _batch("b", 2)]
-    entry, live = _o("closeout", 9, wave=1, batch="a", at="2026-11-20T11:00:00Z")
-    live |= {"b": _live(101, "head-b")}
-    rec = _record(_built(1, "s1", "a"), _land("s1", "a"))
-    plan = plan_queue(_qs(batches, {"a": "merged", "b": "pr-open"}, records=(rec,),
-                          base="s1", live=live, others=(entry,)))  # fmt: skip
-    build = _one(plan, "queue-build")
-    assert build.entries == ("b", "closeout#9")
+def test_the_other_entry_is_the_operators_pr_alone() -> None:
+    """R29: no close-out, archive, export or housekeeping entry is planned, admitted or
+    trusted: the entry type has no kind to name one, and the snapshot no refused list."""
+    import dataclasses
+
+    from fr.triage.batch_drive_types import Admitted
+    from fr.triage.wave_queue import OtherEntry
+
+    assert [f.name for f in dataclasses.fields(OtherEntry)] == ["key", "pr", "at"]
+    assert OtherEntry("operator#1", 1).kind == "operator"
+    assert "kind" not in {f.name for f in dataclasses.fields(Admitted)}
+    names = {f.name for f in dataclasses.fields(QueueSnapshot)}
+    assert not names & {"refused", "refused_entries"}
+    import fr.triage.readiness as readiness
+
+    for gone in ("other_readiness", "refused_others", "Refused"):
+        assert not hasattr(readiness, gone)
 
 
-def test_a_non_batch_entry_needs_an_open_pr_and_green_checks_whatever_its_rule_admitted() -> None:
-    red, live_red = _o("export", 7)
-    live_red[red.key] = _live(7, "head-export-7", checks="pending")
-    assert plan_queue(_qs([], {}, live=live_red, others=(red,))).actions == ()
-    closed, live_closed = _o("archive", 8)
-    live_closed[closed.key] = _live(8, "head-archive-8", state="MERGED")
-    assert plan_queue(_qs([], {}, live=live_closed, others=(closed,))).actions == ()
+def test_an_operator_entry_needs_an_open_green_unconflicted_pr() -> None:
+    for live in ({"checks": "pending"}, {"state": "MERGED"}, {"mergeable": "CONFLICTING"},
+                 {"checks": "failing", "failing": ("lint",)}):  # fmt: skip
+        entry, pr = _o(7, live=live)
+        assert _kinds(plan_queue(_qs([], {}, live=pr, others=(entry,)))) == [], live
 
 
-def test_ready_other_entries_are_built_oldest_first_whatever_their_kind() -> None:
-    old, live = _o("archive", 8, at="2026-11-20T09:00:00Z")
-    new, live2 = _o("export", 7, at="2026-11-20T10:00:00Z")
+def test_an_operator_entry_held_by_ops_pre_waits_until_its_pass_is_settled() -> None:
+    entry, live = _o(7, live={"labels": ("gate:ops-pre",)})
+    assert _kinds(plan_queue(_qs([], {}, live=live, others=(entry,)))) == []
+    plan = plan_queue(_qs([], {}, live=live, others=(entry,), released=frozenset({entry.key})))
+    assert _one(plan, "queue-build").entries == ("operator#7",)
+
+
+def test_ready_operator_entries_are_built_oldest_first() -> None:
+    old, live = _o(8, at="2026-11-20T09:00:00Z")
+    new, live2 = _o(7, at="2026-11-20T10:00:00Z")
     plan = plan_queue(_qs([], {}, live={**live, **live2}, others=(new, old)))
-    assert _one(plan, "queue-build").entries == ("archive#8", "export#7")
+    assert _one(plan, "queue-build").entries == ("operator#8", "operator#7")
 
 
-def test_an_other_entry_lands_when_its_combination_is_green() -> None:
-    entry, live = _o("export", 7)
-    rec = _record(_built(1, "s1", "export#7", head="head-export-7") | {
-        "entry": {"pr": 7, "kind": "export"}}, wave=None)  # fmt: skip
+def test_an_operator_entry_lands_when_its_combination_is_green() -> None:
+    entry, live = _o(7)
+    rec = _record(_built(1, "s1", "operator#7", head="head-operator-7") | {
+        "entry": {"pr": 7, "kind": "operator"}}, wave=None)  # fmt: skip
     plan = plan_queue(_qs([], {}, live=live, others=(entry,), records=(rec,),
                           slots={"s1": SlotCheck("green")}))  # fmt: skip
     land = _one(plan, "queue-land")
-    assert land.entries == ("export#7",) and land.sha == "s1"
+    assert land.entries == ("operator#7",) and land.sha == "s1"
 
 
-def test_an_other_entry_ejected_at_its_head_is_a_need_and_stays_out_until_its_head_moves() -> None:
-    entry, live = _o("closeout", 9, wave=1, batch="a")
-    eject = {"kind": "queue_eject", "at": AT, "entry": {"pr": 9, "kind": "closeout"},
-             "reason": "conflict", "head": "head-closeout-9"}  # fmt: skip
-    snap = _qs([_batch("a", 1)], {"a": "merged"}, records=(_record(eject),), live=live,
-               others=(entry,))  # fmt: skip
+def test_a_legacy_entry_standing_in_a_slot_is_never_planned_or_landed() -> None:
+    """R29: a close-out an older fr built is read as `legacy`: never an entry, never landed,
+    whatever its combination's checks say."""
+    built = _built(1, "s1", "x", head="head-9") | {
+        "entry": {"pr": 9, "kind": "legacy", "was": "closeout"}}  # fmt: skip
+    rec = QueueRecord.model_validate({"repo": REPO, "wave": None, "scope": ME, "base": MAIN,
+                                      "events": [built]})  # fmt: skip
+    entry, live = _o(7)
+    plan = plan_queue(
+        _qs(
+            [],
+            {},
+            live={**live, "legacy#9": _live(9, "head-9")},
+            others=(entry,),
+            records=(rec,),
+            slots={"s1": SlotCheck("green")},
+        )
+    )
+    assert "legacy#9" not in plan.entries
+    assert "queue-land" not in _kinds(plan)
+    assert _one(plan, "queue-build").entries == ("operator#7",)
+
+
+def test_an_operator_entry_ejected_at_its_head_is_a_need_and_stays_out_until_its_head_moves() -> (
+    None
+):
+    entry, live = _o(9)
+    eject = {"kind": "queue_eject", "at": AT, "entry": {"pr": 9, "kind": "operator"},
+             "reason": "conflict", "head": "head-operator-9"}  # fmt: skip
+    snap = _qs([], {}, records=(_record(eject),), live=live, others=(entry,))
     plan = plan_queue(snap)
     assert plan.entries == ()
     need = _one(plan, "queue-need")
-    assert "closeout PR #9" in need.detail and need.batch == "a"
+    assert "PR #9" in need.detail
     from dataclasses import replace
 
     moved = replace(snap, live={entry.key: _live(9, "head-new")})
-    assert _one(plan_queue(moved), "queue-build").entries == ("closeout#9",)
+    assert _one(plan_queue(moved), "queue-build").entries == ("operator#9",)
 
 
 # ------------------------------- overlap-aware order (2026-11-29-queue-overlap-authority R3, R4)
@@ -777,16 +814,6 @@ def test_a_built_entry_is_never_moved_and_an_unbuilt_one_sharing_with_it_goes_be
     assert plan.entries == ("a", "b", "c")  # b shares with a, but it is built: it stays
     plan = plan_queue(_files(_abc(_built(1, "s1", "a")), a=["x.py"], b=["x.py"], c=["z.py"]))
     assert plan.entries == ("a", "c", "b")
-
-
-def test_the_closeout_stays_last_though_it_shares_nothing_while_another_entry_shares() -> None:
-    entry, live = _o("closeout", 9, wave=1, batch="a", at="2026-11-20T09:05:00Z")
-    snap = _abc(stages={"a": "pr-open", "b": "pr-open", "c": "dispatched"})
-    from dataclasses import replace
-
-    snap = replace(snap, live={**snap.live, **live}, others=(entry,))
-    plan = plan_queue(_files(snap, a=["x.py"], b=["x.py"], **{"closeout#9": ["notes.md"]}))
-    assert plan.entries == ("a", "b", "closeout#9")
 
 
 def test_an_entry_whose_files_are_unread_overlaps_nothing() -> None:

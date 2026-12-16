@@ -148,3 +148,65 @@ def test_the_driver_holds_a_gated_approved_pr_for_devops_whatever_its_ci() -> No
         assert "a" in got.awaiting and "a" not in got.ready, checks
         (action,) = [a for a in got.actions if a.kind == "held" and a.batch == "a"]
         assert action.detail == awaiting_ops_pre(pr.number)
+
+
+# ------------------------------------- gates-and-queue R29: one entry kind, one admission rule
+
+
+def _op_qs(**pr_kw: Any) -> Any:
+    """REPO's queue snapshot holding one admitted operator entry, PR #7."""
+    from fr.triage.batch_drive import LivePr
+    from fr.triage.wave_queue import OtherEntry
+
+    pr = LivePr(**{"number": 7, "state": "OPEN", "draft": False, "head": "h7", "checks": "green",
+                   "head_ref": "fix/x", "base": "", **pr_kw})  # fmt: skip
+    qs = _qs([], {})
+    return replace(qs, live={"operator#7": pr}, others=(OtherEntry("operator#7", 7),))
+
+
+OP_CASES = [
+    ("open, green, unconflicted", {}, True, "merges-next"),
+    ("checks running", {"checks": "pending"}, False, "ci-running"),
+    ("checks red", {"checks": "failing", "failing": ("lint",)}, False, "ci-red"),
+    ("conflicting", {"mergeable": "CONFLICTING"}, False, "conflicting"),
+    ("held by ops-pre", {"labels": ("gate:ops-pre",)}, False, "gate-held"),
+    ("a bare ops-pre pass label", {"labels": ("gate:ops-pre", "gate:ops-pre-passed")}, False,
+     "gate-held"),
+    ("closed", {"state": "CLOSED"}, False, "not-open"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("case", "kw", "admits", "kind"), OP_CASES, ids=[c[0] for c in OP_CASES])
+def test_an_operator_entry_is_admitted_by_the_one_rule(
+    case: str, kw: dict[str, Any], admits: bool, kind: str
+) -> None:
+    from fr.triage.readiness import operator_readiness
+
+    r = operator_readiness("operator#7", _op_qs(**kw))
+    assert (r.admits, r.kind) == (admits, kind), case
+    planned = "queue-build" in _kinds(plan_queue(_op_qs(**kw)))
+    assert planned == admits, case
+
+
+def test_a_settled_ops_pre_pass_admits_the_operator_entry() -> None:
+    from fr.triage.readiness import operator_readiness
+
+    qs = replace(_op_qs(labels=("gate:ops-pre",)), released=frozenset({"operator#7"}))
+    assert operator_readiness("operator#7", qs).admits
+
+
+def test_drive_pass_admits_no_closeout_archive_or_housekeeping_pr() -> None:
+    """R29: an attributed, green archive PR is no queue entry, and the snapshot has no
+    housekeeping read: only a batch's PR or one the operator added is planned."""
+    from fr.triage.batch_drive import Snapshot
+
+    from tests.unit.test_triage_batch_drive import RUNS, _archive, _closed
+
+    assert "queue_housekeeping" not in Snapshot.__dataclass_fields__
+    b = _closed("x", 1, archive="chore/archive-p", run="r-x")
+    pr = _archive(7, "chore/archive-p", files=(f"{RUNS}/r-x.yaml",))
+    got = drive_pass(_snap([b], {"x": "merged"}, archives={DRIVE_REPO: (pr,)},
+                           wave_queues={DRIVE_REPO: QueueConfig()}))  # fmt: skip
+    assert got.admitted == {}
+    assert all("archive#7" not in q.entries and "archive#7" not in q.readiness
+               for q in got.queues)  # fmt: skip

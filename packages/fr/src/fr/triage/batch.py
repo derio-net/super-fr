@@ -634,6 +634,10 @@ def _rewrite(
     if not unchanged(current):
         raise TriageError(f"{path}: judgements.yaml changed since it was read; re-run")
     text = _replace_top_level(text, "schema", f"schema: {JUDGEMENTS_SCHEMA}\n", prepend=True)
+    if current.schema_ < 17 and current.queues and key != "queues":
+        # gates-and-queue R29: the queues an older file holds were read through the frozen
+        # reader; stamped 17, they are written as 17 reads them (a removed kind as `legacy`)
+        text = _replace_top_level(text, "queues", _dump_queues(current.queues), prepend=False)
     text = _replace_top_level(text, key, block, prepend=False)
     try:
         data = _check_schema(path, yaml.safe_load(text), JUDGEMENTS_READS)
@@ -710,9 +714,14 @@ def save_queues(
 ) -> Judgements:
     """Write *queues* as `path`'s `queues:` section (spec 2026-11-19-wave-merge-queue R24):
     the sibling of `save_closeouts`, under the same refuse-or-write discipline."""
-    docs = [q.model_dump(mode="json", exclude_defaults=True) for q in queues]
-    block = yaml.safe_dump({"queues": docs}, sort_keys=False, allow_unicode=True, width=100)
+    block = _dump_queues(queues)
     return _rewrite(path, "queues", block, unchanged=lambda now: list(now.queues) == list(read))
+
+
+def _dump_queues(queues: Iterable[QueueRecord]) -> str:
+    """The `queues:` block, storing only what was set."""
+    docs = [q.model_dump(mode="json", exclude_defaults=True) for q in queues]
+    return yaml.safe_dump({"queues": docs}, sort_keys=False, allow_unicode=True, width=100)
 
 
 def save_queue_requests(
