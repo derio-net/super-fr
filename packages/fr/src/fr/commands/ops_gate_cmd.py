@@ -339,6 +339,14 @@ class HostCheckout:
         except GitError:
             return None
 
+    def clean_succession(self, verified: str, head: str) -> bool:
+        from fr.triage.gitseam import Checkout, GitError
+
+        try:
+            return Checkout.at(self.primary).clean_succession(verified, head)
+        except GitError:
+            return False
+
     def queue_configured(self, default: str) -> bool:
         """Three answers (l-errors-r5): True (`queue:` declared), False (`.fr/triage.yaml` is
         absent from the freshly fetched default branch, or has no block), and a read that
@@ -460,6 +468,14 @@ def gate(
             "run's artifact pin and exit; for a run whose stage 1 ran before it had one.",
         ),
     ] = None,
+    gate_unit: Annotated[
+        str | None,
+        typer.Option(
+            "--gate",
+            help="Run one unit: ops-pre (stages 1-2, before the merge) or ops-post[@<env>] "
+            "(stage 3 and that instance's stages 4-6, after it). Default: every stage.",
+        ),
+    ] = None,
 ) -> None:
     """The DevOps stage, in 8 recorded stages.
 
@@ -490,6 +506,7 @@ def gate(
     located = locate(root, run, stealth, _refuse)
     if artifact_pin is not None and yes:
         _refuse("--artifact-pin records the pin and exits; it takes no --yes")
+    unit = _gate_unit(gate_unit) if gate_unit is not None else None
     state = located.state
     emitted = {k: v for r in state.steps.values() for k, v in (r.emitted or {}).items()}
     pr = engine.pr_number(emitted.get("pr"))
@@ -532,5 +549,22 @@ def gate(
         for line in lines:
             typer.echo(line)
         return
-    result = engine.run(g)
+    result = engine.run(g) if unit is None else engine.run(g, unit)
     raise typer.Exit(code=result.code)
+
+
+def _gate_unit(text: str) -> str:
+    """`--gate`'s value: `ops-pre`, or an `ops-post[@<env>]` instance (gates-and-queue R29c,
+    R29f). An old `devops[@<env>]` is read as `ops-post` (R29b); anything else is refused."""
+    from fr.gates import POST_MERGE_OPS_GATE, PRE_MERGE_GATE, GateInstance, gate_of, read_old_gate
+
+    name = read_old_gate(text.strip())
+    if name == PRE_MERGE_GATE:
+        return name
+    try:
+        GateInstance.parse(name)
+    except ValueError:
+        _refuse(f"--gate {text}: not ops-pre or ops-post[@<env>]")
+    if gate_of(name) != POST_MERGE_OPS_GATE:
+        _refuse(f"--gate {text}: not ops-pre or ops-post[@<env>]")
+    return name

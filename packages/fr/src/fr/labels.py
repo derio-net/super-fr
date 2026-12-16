@@ -136,20 +136,19 @@ APPROVED_FR = LabelDef(
     "Operator approval: fr may merge this PR at its approved head",
 )
 
-# The DevOps stage's two words to the wave merge queue (spec 2026-11-19-wave-merge-queue R26).
-# Stage 2 adds `fr-queue:release` (the operator confirmed the merge; the queue lands the PR as
-# the last entry of its push), stage 4 adds `fr-queue:postmerge-done` (the post-merge ops
-# closed; the queue lands on). Each comes with a marker comment from the stage, and the driver
-# settles the pair into a queue event, as it settles `approved-fr`.
+# The DevOps stage's old words to the wave merge queue (spec 2026-11-19-wave-merge-queue R26),
+# read only (gates-and-queue R29c, R29g): fr writes neither. An old `fr-queue:release` with its
+# marker comment is read as the pass of `ops-pre` (`OPS_PRE_PASSED`, below); a recorded
+# `fr-queue:postmerge-done` holds nothing.
 QUEUE_RELEASE = LabelDef(
     "fr-queue:release",
     "0E8A16",
-    "DevOps stage: the queue may land this PR, as the last entry of its push, at its head",
+    "DevOps stage (old): the queue may land this PR at its head",
 )
 QUEUE_POSTMERGE_DONE = LabelDef(
     "fr-queue:postmerge-done",
     "0E8A16",
-    "DevOps stage: the post-merge ops closed; the queue may land on",
+    "DevOps stage (old): the post-merge ops closed",
 )
 
 # The operator's admission of an outside author's issue (spec 2026-11-17-triage-intake R8):
@@ -240,6 +239,20 @@ def gate_label(gate: str, *, passed: bool = False) -> LabelDef:
             f"The {gate} gate passed",
         )
     return LabelDef(f"{GATE_PREFIX}{gate}", GATE_LABEL_COLOR, f"Held by the {gate} gate")
+
+
+def _ops_pre_passed() -> LabelDef:
+    from fr.gates import PRE_MERGE_GATE
+
+    return gate_label(PRE_MERGE_GATE, passed=True)
+
+
+# The pre-merge unit's pass (gates-and-queue R29c): `fr ops gate --gate ops-pre` adds it with a
+# marker comment naming the verified head and patch-id; the driver counts it only when a
+# write-access account added it and wrote the marker, and voids it when the diff moved.
+OPS_PRE_PASSED = _ops_pre_passed()
+PRE_PASS_LABELS = (OPS_PRE_PASSED.name, QUEUE_RELEASE.name)
+"""The labels read as the pass of `ops-pre`, the new one first."""
 
 
 def pass_spelling(gate: str, labels: Iterable[object]) -> tuple[str, str]:

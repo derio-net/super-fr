@@ -28,7 +28,7 @@ class TrustAnswers:
 
     trust_adder = "operator"
     trust_perms: dict[str, str] = {}  # noqa: RUF012 — read-only default; a test assigns
-    TRUST_LABELS = ("approved-fr", "fr-queue:release", "fr-queue:postmerge-done")
+    TRUST_LABELS = ("approved-fr", "gate:ops-pre-passed", "fr-queue:release")
 
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
         return [{"event": "labeled", "label": x, "actor": self.trust_adder,

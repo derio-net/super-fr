@@ -259,9 +259,8 @@ def test_a_rerun_after_the_tester_pass_resumes_at_stage_4_of_the_next_instance(
     assert ("push", "chore/ops-p") in tree.calls
 
 
-def test_postmerge_done_is_written_once_on_the_first_devops_instance(ops_root: Path) -> None:
-    from fr.triage.approval import postmerge_marker
-
+def test_no_instance_says_anything_to_the_queue(ops_root: Path) -> None:
+    """R29g: no ops-post instance writes `fr-queue:postmerge-done` or its marker."""
     _env_root(ops_root, ("[ops-post@staging] deploy staging", "[ops-post@prod] deploy prod"))
     gate, host, tree, forge, said = _env_gate(
         ops_root, labels=["gate:ops-post@staging", "gate:ops-post@prod"]
@@ -269,11 +268,7 @@ def test_postmerge_done_is_written_once_on_the_first_devops_instance(ops_root: P
     result = run(gate)
     assert result.ok, said
     assert _passed_instances(tree) == ["ops-post@staging", "ops-post@prod"]
-    assert forge.calls.count(("comment", postmerge_marker(HEAD))) == 1
-    assert not [c for c in forge.calls if c[0] == "edit_comment"]
-    assert [c for c in forge.calls if c[0] == "labels"] == [
-        ("labels", (5, ["fr-queue:postmerge-done"], []))
-    ]
+    assert not any("postmerge-done" in str(c[1]) for c in forge.calls)
 
 
 def test_stage_7_auto_passes_each_tester_instance_that_owns_nothing(ops_root: Path) -> None:

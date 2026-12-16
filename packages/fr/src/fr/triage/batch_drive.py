@@ -227,6 +227,9 @@ class Snapshot:
     max_inflight: int = DEFAULT_MAX_INFLIGHT
     merged_at: Mapping[str, datetime] = field(default_factory=dict)
     released: frozenset[str] = frozenset()  # merged batches whose release commit landed
+    # merged batch id -> its PR's labels, None unread (gates-and-queue R29e: `after` waits
+    # for `ops-post`); a batch absent here is judged as carrying no gate
+    dep_labels: Mapping[str, tuple[str, ...] | None] = field(default_factory=dict)
     archives: Mapping[str, tuple[LivePr, ...]] = field(default_factory=dict)  # repo -> PRs
     existing: frozenset[str] = frozenset()  # runner item ids live now
     # What was reported already: a head sha whose CI failed, or a `ForeignPr.key`.
@@ -379,10 +382,9 @@ class Snapshot:
     queue_pending: Mapping[str, Mapping[str, datetime]] = field(default_factory=dict)
     queue_refused: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     queue_removed: Mapping[str, frozenset[str]] = field(default_factory=dict)
-    # R26: the batches whose DevOps `fr-queue:release` is settled at the patch-id they have
-    # now, and the run id of each landed barrier still open (for its Need)
+    # R29c: the batches whose `gate:ops-pre-passed` (or old `fr-queue:release`) is settled at
+    # the patch-id they have now
     queue_released: frozenset[str] = frozenset()
-    queue_runs: Mapping[str, str] = field(default_factory=dict)
     # wave-queue-gaps §A: repo -> its merge method, and repo -> entry -> its hand-back's
     # lineage: whether its `onto` still leads, the dead combinations its head carries
     queue_methods: Mapping[str, str] = field(default_factory=dict)
@@ -1301,7 +1303,7 @@ def queue_snapshot(
         refused_entries=tuple(OtherEntry(r.key, r.kind, r.pr.number, batch=r.batch)
                               for r in refused),
         warned=snap.warned, scope_args=snap.scope_args,
-        released=snap.queue_released, runs=snap.queue_runs,
+        released=snap.queue_released,
         method=snap.queue_methods.get(repo, ""), leads=snap.queue_leads.get(repo, {}),
         carries=_carries(snap, repo, mine), pending_operator=snap.queue_pending.get(repo, {}),
         removed=snap.queue_removed.get(repo, frozenset()),
@@ -1723,7 +1725,10 @@ def drive_pass(snap: Snapshot) -> Pass:
             blocked += 1
             actions.append(Action("blocked", batch.id, f"waits on {'; '.join(dead)}"))
             continue
-        if any(not meets_dependency(stages.get(d)) for d in batch.after):
+        if any(
+            not meets_dependency(stages.get(d), labels=snap.dep_labels.get(d, ()))
+            for d in batch.after
+        ):
             pending += 1
             continue
         if batch.id in snap.refused:

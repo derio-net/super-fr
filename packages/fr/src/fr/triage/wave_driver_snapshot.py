@@ -31,6 +31,7 @@ from fr.triage.batch import (
     derive_batch_stage,
     foreign_batch_prs,
     lifecycle_events,
+    merged_labels,
     pr_open_queue,
     recorded_branch,
 )
@@ -279,10 +280,9 @@ class SnapshotMixin(DriverState):
                 facts, judgements, qrepos, {*unread, *carried}
             )
             queue_reads.update(operator_reads(self, facts, judgements, qrepos, {*unread, *carried}))
-            gated_in, gated_runs = self._barrier_reads(
+            queue_reads["queue_released"] = self._ops_pre_reads(
                 facts, judgements, qrepos, queue, live, {*unread, *carried}
             )
-            queue_reads["queue_released"], queue_reads["queue_runs"] = gated_in, gated_runs
             queue_reads.update(lineage_reads(
                 self, facts, judgements, qrepos, live, queue_reads["bases"], {*unread, *carried},
                 reads=queue_reads,
@@ -334,6 +334,7 @@ class SnapshotMixin(DriverState):
             now=now,
             max_inflight=self.max_inflight,
             merged_at=merged_at,
+            dep_labels=merged_labels(judgements.batches, stages, facts),
             released=frozenset(released),
             archives=archives,
             existing=existing | live_items,

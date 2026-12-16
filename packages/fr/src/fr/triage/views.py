@@ -38,10 +38,12 @@ from fr.triage.batch import (
     batch_item_id,
     batch_pr,
     batch_repo,
+    dependency_why,
     derive_batch_stage,
     foreign_batch_prs,
     is_open,
     meets_dependency,
+    merged_labels,
     pr_open_queue,
 )
 from fr.triage.batch_drive import (
@@ -217,6 +219,7 @@ def drive_snapshot(
         now=collected(facts),
         max_inflight=max_inflight,
         merged_at=merged_at,
+        dep_labels=merged_labels(batches, stages, facts),
         foreign={b.id: found for b in batches if (found := tuple(foreign_batch_prs(b, facts)))},
         awaiting=frozenset(b.id for b in batches if batch_awaits_live(b, facts)),
         rejected=rejected_by_batch(batches, facts),
@@ -686,9 +689,15 @@ def next_up(
     for b in sorted(judgements.batches, key=dispatch_key):
         if snap.stages.get(b.id) != "proposed" or b.id in started or b.id in skipped:
             continue
-        unmerged = [d for d in b.after if not meets_dependency(snap.stages.get(d))]
+        labels = snap.dep_labels
+        unmerged = [
+            d for d in b.after if not meets_dependency(snap.stages.get(d), labels=labels.get(d, ()))
+        ]
         if unmerged:
-            reason = f"waits for {', '.join(unmerged)} to merge"
+            owed = [
+                w for d in unmerged if (w := dependency_why(snap.stages.get(d), labels.get(d, ())))
+            ]
+            reason = f"waits for {', '.join(unmerged)} to merge" + "".join(f" ({w})" for w in owed)
         else:
             reason = f"the in-flight cap holds it ({in_flight} of {max_inflight} in flight)"
         rows.append(row(b, reason, True))

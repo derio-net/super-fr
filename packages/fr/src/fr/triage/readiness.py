@@ -44,7 +44,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from fr.labels import APPROVED_FR, pre_merge_held
+from fr.labels import APPROVED_FR, OPS_PRE_PASSED, pre_merge_held
 from fr.triage.approval import (
     ApprovalVerdict,
     Approved,
@@ -205,10 +205,18 @@ def _admission(batch: Batch, pr: LivePr, qs: QueueSnapshot, approved: bool) -> b
         and pr.checks == "green"  # fmt: skip
 
 
+GATED_WHY = "gate:ops-pre is not passed (`fr ops gate --run <id> --gate ops-pre`)"
+"""The reason a gated entry is not admitted (R29c), as the readiness verdict carries it."""
+
+
 def gated(batch: Batch, pr: LivePr, qs: QueueSnapshot) -> bool:
-    """R26: a gate:ops-pre entry waits for the DevOps stage's release. The driver holds an
-    approved PR for DevOps by this test itself, whatever its verdict (CI, the queue)."""
-    held = pre_merge_held(pr.labels, old_pre=old_pre(qs, batch.id, pr))  # R29b: by the plan
+    """R29c: a gate:ops-pre entry waits for the pass of the pre-merge unit, as the driver
+    settled it (`qs.released`: a write-access adder, the unit's marker, the same diff). A
+    `gate:ops-pre-passed` label on the PR is never the pass by itself, so the hold is read
+    without it. The driver holds an approved PR for DevOps by this test itself, whatever its
+    verdict (CI, the queue)."""
+    labels = [n for n in pr.labels or () if str(n) != OPS_PRE_PASSED.name]
+    held = pre_merge_held(labels, old_pre=old_pre(qs, batch.id, pr))  # R29b: by the plan
     return bool(held) and batch.id not in qs.released
 
 
@@ -353,7 +361,7 @@ def _decide(batch: Batch, pr: LivePr, qs: QueueSnapshot, d: Delivered,
     if pr.checks != "green":
         return "ci-running", ""
     if gated(batch, pr, qs):
-        return "gate-held", ""
+        return "gate-held", GATED_WHY
     refused = base_refusal(pr, qs)
     if refused:
         return "other-base", refused.removeprefix("is ")

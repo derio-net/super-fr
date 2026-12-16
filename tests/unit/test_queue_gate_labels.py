@@ -1,7 +1,7 @@
-"""The DevOps stage's two labels settled on the queue's events (spec
-2026-11-19-wave-merge-queue R26): `fr-queue:release` into `queue_release` at the head and
-patch-id, void (label off) when the diff moved after it, and `fr-queue:postmerge-done` into
-`queue_postmerge_done`."""
+"""The pre-merge unit's pass settled on the queue's events (spec 2026-12-09-gates-and-queue
+R29c; 2026-11-19-wave-merge-queue R26): `gate:ops-pre-passed`, or an old `fr-queue:release`,
+into `queue_release` at the head and patch-id, void (label off) when the diff moved after
+it. `fr-queue:postmerge-done` is no longer settled (R29g)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from fr.triage.approval import settle_postmerge_done, settle_release
-from fr.triage.model import QueueEntryRef, QueuePostmergeDoneEvent, QueueReleaseEvent
+from fr.triage.approval import settle_release
+from fr.triage.model import QueueEntryRef, QueueReleaseEvent
 
 from tests.unit.fakes import TrustAnswers
 
@@ -117,12 +117,28 @@ def test_an_unreadable_patch_id_keeps_a_release_only_at_its_recorded_head() -> N
     assert not ok and got == [] and client.edits == []
 
 
-def test_a_push_between_stage_2_and_the_driver_is_not_released() -> None:
-    """p6-r2: the marker names what stage 2 verified; a live diff that differs is no release."""
-    ok, got, client, said = _settle([], _view("fr-queue:release", head="h2"), "p2",
+def test_a_push_between_stage_2_and_the_driver_is_not_released_and_the_label_goes() -> None:
+    """p6-r2, R29c: the marker names what the unit verified; a live diff that differs voids
+    the pass: no release, and the label is removed."""
+    ok, got, client, said = _settle([], _view("gate:ops-pre-passed", head="h2"), "p2",
                                     marker=("h1", "p1"))  # fmt: skip
-    assert not ok and got == [] and client.edits == []
-    assert any("fr ops gate" in line for line in said)
+    assert not ok and got == []
+    assert client.edits == [(7, frozenset(), frozenset({"gate:ops-pre-passed"}))]
+    assert any("gate:ops-pre" in line and "fr ops gate" in line for line in said)
+
+
+def test_the_new_label_with_its_marker_is_the_pass() -> None:
+    ok, got, _, _ = _settle([], _view("gate:ops-pre", "gate:ops-pre-passed"), "p1")
+    assert ok and got[0].patch_id == "p1"
+
+
+def test_an_old_release_label_and_marker_are_read_as_the_pass() -> None:
+    from fr.triage.approval import read_release_marker
+
+    old = "<!-- fr-queue:release head=" + "a" * 40 + " patch-id=b1 -->"
+    assert read_release_marker([{"association": "OWNER", "body": old}], _writer) == ("a" * 40, "b1")
+    ok, got, _, _ = _settle([], _view("fr-queue:release"), "b1", marker=("a" * 40, "b1"))
+    assert ok
 
 
 def test_a_matching_marker_is_released_at_the_live_head() -> None:
@@ -173,57 +189,13 @@ def test_a_dry_run_writes_nothing() -> None:
     assert ok and got == [] and "would record" in said[0]
 
 
-def test_the_postmerge_done_label_alone_lifts_nothing() -> None:
-    from fr.triage.approval import postmerge_marker
-
-    got: list[QueuePostmergeDoneEvent] = []
-    said: list[str] = []
-    label = _view("fr-queue:postmerge-done")
-    assert not settle_postmerge_done(
-        got.append, ENTRY, _view("gate:devops"), said.append, now=NOW, trust=_trust(), number=7
-    )
-    assert not settle_postmerge_done(
-        got.append, ENTRY, label, said.append, now=NOW, trust=_trust(), number=7
-    )
-    assert not settle_postmerge_done(
-        got.append, ENTRY, label, said.append, now=NOW, trust=_trust(), number=7, comments=[]
-    )
-    stranger = [{"association": "NONE", "body": postmerge_marker("a" * 40)}]
-    assert not settle_postmerge_done(got.append, ENTRY, label, said.append, now=NOW,
-                                     trust=_trust(), number=7, comments=stranger)  # fmt: skip
-    assert got == [] and any("no marker comment" in s for s in said)
-
-
-def test_the_postmerge_done_label_with_a_trusted_marker_is_recorded_once() -> None:
-    from fr.triage.approval import postmerge_marker
-
-    got: list[QueuePostmergeDoneEvent] = []
-    said: list[str] = []
-    marked = [{"association": "OWNER", "author": "operator", "body": postmerge_marker("a" * 40)}]
-    assert settle_postmerge_done(got.append, ENTRY, _view("fr-queue:postmerge-done"),
-                                 said.append, now=NOW, trust=_trust(), number=7,
-                                 comments=marked)  # fmt: skip
-    assert [e.kind for e in got] == ["queue_postmerge_done"]
-    assert settle_postmerge_done(lambda e: got.append(e), ENTRY,
-                                 _view("fr-queue:postmerge-done"), said.append, now=NOW,
-                                 trust=_trust(), number=7, dry_run=True,
-                                 comments=marked)  # fmt: skip
-    assert len(got) == 1
-
-
 def test_a_marker_only_counts_at_the_start_of_a_trusted_comment() -> None:
-    from fr.triage.approval import has_postmerge_marker, postmerge_marker, release_marker
+    from fr.triage.approval import release_marker
 
     quoted = f"> quoting\n{release_marker('a' * 40, 'b' * 8)}"
     assert read_release(quoted) is None
     assert read_release(f"  \n{release_marker('a' * 40, 'b' * 8)}") == ("a" * 40, "b" * 8)
-    assert not has_postmerge_marker(
-        [{"association": "OWNER", "body": "see " + postmerge_marker("a")}], _writer
-    )
-    assert has_postmerge_marker([{"association": "MEMBER", "body": postmerge_marker("a")}], _writer)
-    assert not has_postmerge_marker(
-        [{"association": "CONTRIBUTOR", "body": postmerge_marker("a")}], _writer
-    )
+    assert release_marker("a", "b") == "<!-- fr:gate-pass ops-pre head=a patch-id=b -->"
 
 
 def read_release(body: str) -> tuple[str, str] | None:

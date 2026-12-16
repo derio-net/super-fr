@@ -224,10 +224,9 @@ def test_the_board_holds_an_old_label_only_while_the_plan_has_a_pre_merge_op() -
     assert _col(*pre) == "needs-" + "dev" + "ops"
 
 
-def test_readiness_and_the_barrier_read_the_old_label_by_the_cursor_at_the_live_head() -> None:
+def test_readiness_reads_the_old_label_by_the_cursor_at_the_live_head() -> None:
     from fr.triage.model import CursorPosition
     from fr.triage.readiness import gated
-    from fr.triage.wave_queue import _is_barrier
 
     from tests.unit.test_wave_queue_planner import _batch, _live, _qs
 
@@ -243,9 +242,7 @@ def test_readiness_and_the_barrier_read_the_old_label_by_the_cursor_at_the_live_
     assert not gated(d, live["d"], qs(False))  # type: ignore[arg-type]
     assert gated(d, live["d"], qs(False, head="older"))  # type: ignore[arg-type]
     assert gated(d, live["d"], qs(False, read="unread"))  # type: ignore[arg-type]
-    released = frozenset({"d"})
-    assert _is_barrier("d", qs(True, released=released))  # type: ignore[arg-type]
-    assert not _is_barrier("d", qs(False, released=released))  # type: ignore[arg-type]
+    assert not gated(d, live["d"], qs(True, released=frozenset({"d"})))  # type: ignore[arg-type]
 
 
 class _PlanView:

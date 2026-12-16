@@ -1,0 +1,79 @@
+"""A batch's `after` on a batch whose PR carries `ops-post` waits for that gate (spec
+2026-12-09-gates-and-queue R29e): met only once every instance passed, never at the merge
+alone, and not met while the dependency's labels cannot be read."""
+
+from __future__ import annotations
+
+import pytest
+from fr.triage.batch import meets_dependency
+
+
+def test_a_merged_dependency_with_no_ops_post_is_met_at_the_merge() -> None:
+    assert meets_dependency("merged", labels=())
+    assert meets_dependency("merged", labels=("gate:tester",))
+    assert meets_dependency("merged")  # no labels given: as before
+
+
+def test_a_held_ops_post_instance_keeps_the_dependency_unmet() -> None:
+    assert not meets_dependency("merged", labels=("gate:ops-post",))
+    assert not meets_dependency(
+        "merged", labels=("gate:ops-post@prod", "gate:ops-post", "gate:ops-post-passed")
+    )
+
+
+def test_every_instance_passed_meets_it() -> None:
+    held = ("gate:ops-post", "gate:ops-post@prod")
+    passed = ("gate:ops-post-passed", "gate:ops-post@prod-passed")
+    assert meets_dependency("merged", labels=(*held, *passed))
+
+
+def test_an_old_devops_hold_is_an_ops_post_hold() -> None:
+    assert not meets_dependency("merged", labels=("gate:devops",))
+    assert meets_dependency("merged", labels=("gate:devops", "gate:devops-passed"))
+
+
+def test_a_malformed_ops_post_hold_keeps_it_unmet() -> None:
+    assert not meets_dependency("merged", labels=("gate:ops-post@Prod",))
+
+
+def test_unread_labels_are_not_met() -> None:
+    assert not meets_dependency("merged", labels=None)
+
+
+def test_an_unmerged_dependency_is_not_met_whatever_its_labels() -> None:
+    assert not meets_dependency("pr-open", labels=())
+    assert meets_dependency("obsolete", labels=None)  # no work left: nothing to wait for
+
+
+def test_dependency_state_says_why_it_waits() -> None:
+    from fr.triage.batch import dependency_why
+
+    assert "gate:ops-post@prod" in dependency_why("merged", ("gate:ops-post@prod",))
+    assert "cannot be read" in dependency_why("merged", None)
+    assert dependency_why("merged", ()) == ""
+
+
+def test_a_merged_pr_never_read_is_told_by_the_gated_prs_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A finished batch's merged PR carries no labels in facts: `gated_prs` says whether it
+    still holds a gate, and a failed read of it is unknown."""
+    from types import SimpleNamespace
+
+    from fr.triage import batch as batch_mod
+    from fr.triage.model import GatedUnread, PullRequest
+
+    repo = "derio-net/super-fr"
+    pr = PullRequest(repo=repo, number=7, title="t", state="MERGED", is_draft=False,
+                     url="u", head_ref="feat/batch-b", head_oid="h")  # fmt: skip
+    monkeypatch.setattr(batch_mod, "batch_pr", lambda _b, _f: pr)
+
+    def facts(**kw: object) -> object:
+        return SimpleNamespace(**{"gated_prs": [], "gated_unread": [], **kw})
+
+    assert batch_mod.dependency_labels(None, facts()) == []  # type: ignore[arg-type]
+    gated = pr.model_copy(update={"labels": ["gate:ops-post"]})
+    got = batch_mod.dependency_labels(None, facts(gated_prs=[gated]))  # type: ignore[arg-type]
+    assert got == ["gate:ops-post"]
+    unread = GatedUnread(repo=repo, why="HTTP 502")
+    assert batch_mod.dependency_labels(None, facts(gated_unread=[unread])) is None  # type: ignore[arg-type]

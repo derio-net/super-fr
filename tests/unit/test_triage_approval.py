@@ -49,7 +49,7 @@ def _batch(*events: BatchEvent) -> Batch:
     )  # fmt: skip
 
 
-TRUST_LABELS = (LABEL, "fr-queue:release", "fr-queue:postmerge-done")
+TRUST_LABELS = (LABEL, "fr-queue:release", "gate:ops-pre-passed")
 
 
 class _Trusting:
@@ -906,37 +906,27 @@ def test_a_release_by_a_read_adder_is_not_recorded_even_with_a_valid_marker() ->
     ) and len(got) == 1  # fmt: skip
 
 
-def test_a_postmerge_lift_by_a_read_adder_is_not_recorded() -> None:
-    from fr.triage.approval import postmerge_marker, settle_postmerge_done
+def test_the_new_pass_label_by_a_read_adder_is_not_recorded() -> None:
+    """R29c: `gate:ops-pre-passed` counts only from a write-access adder, as the old label."""
+    from fr.triage.approval import settle_release
     from fr.triage.label_trust import TrustReader
     from fr.triage.model import QueueEntryRef
 
-    comments = [{"body": postmerge_marker("abc1"), "author": "operator", "association": "OWNER"}]
-    view = {"labels": ["fr-queue:postmerge-done"]}
-    got: list[Any] = []
+    forge = _first_label_forge()
+    view = {"labels": ["gate:ops-pre", "gate:ops-pre-passed"], "head_oid": "h1"}
     said: list[str] = []
-
-    class _Split(_Trusting):
-        """The marker's author holds admin; the label's adder holds read."""
-
-        adder = "tri"
-
-        def repo_permission(self, repo: str, login: str) -> str:
-            return "admin" if login == "operator" else "read"
-
-    reader = TrustReader(_Split(), REPO)
-    assert not settle_postmerge_done(got.append, QueueEntryRef(batch="a"), view, said.append,
-                                     now=NOW, comments=comments, trust=reader,
-                                     number=7)  # fmt: skip
-    assert got == [] and any("tri" in s and "read" in s for s in said)
-    trusted = TrustReader(_Trusting(), REPO)
-    assert settle_postmerge_done(got.append, QueueEntryRef(batch="a"), view, said.append,
-                                 now=NOW, comments=comments, trust=trusted, number=7)  # fmt: skip
-    assert len(got) == 1
+    got: list[Any] = []
+    ok = settle_release(
+        forge, got.append, REPO, QueueEntryRef(batch="a"), 7, [], view, said.append, now=NOW,
+        patch_id_of=lambda pr, head, fresh=False: "p1", marker=("h1", "p1"),
+        trust=TrustReader(forge, REPO),
+    )  # fmt: skip
+    assert not ok and got == []
+    assert any("read" in s and "gate:ops-pre" in s for s in said), said
 
 
 def test_a_marker_by_a_read_collaborator_is_ignored_and_a_write_one_honoured() -> None:
-    from fr.triage.approval import has_postmerge_marker, postmerge_marker, read_release_marker
+    from fr.triage.approval import read_release_marker
     from fr.triage.label_trust import TrustReader, author_trusted
 
     class _Perms(_Trusting):
@@ -950,9 +940,6 @@ def test_a_marker_by_a_read_collaborator_is_ignored_and_a_write_one_honoured() -
 
     assert read_release_marker([_release_marker_comment("tri")], writer) is None
     assert read_release_marker([_release_marker_comment("alice")], writer) == ("abc1", "def2")
-    pm = {"body": postmerge_marker("abc1"), "association": "COLLABORATOR"}
-    assert not has_postmerge_marker([{**pm, "author": "tri"}], writer)
-    assert has_postmerge_marker([{**pm, "author": "alice"}], writer)
 
 
 def test_the_void_comment_dedup_reads_no_permission() -> None:

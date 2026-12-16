@@ -56,7 +56,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
 
-from fr.labels import APPROVED_FR, QUEUE_POSTMERGE_DONE, QUEUE_RELEASE, READY_FR
+from fr.labels import APPROVED_FR, OPS_PRE_PASSED, PRE_PASS_LABELS, READY_FR
 from fr.triage.label_trust import (
     Trust,
     Trusted,
@@ -75,7 +75,6 @@ from fr.triage.model import (
     PullRequest,
     QueueApprovalEvent,
     QueueEntryRef,
-    QueuePostmergeDoneEvent,
     QueueReleaseEvent,
     UpdateEvent,
 )
@@ -527,27 +526,21 @@ def settle_entry_approval(
     return verdict, live.at if live is not None else None
 
 
-RELEASE_MARKER_PREFIX = "<!-- fr-queue:release"
+RELEASE_MARKER_PREFIX = "<!-- fr:gate-pass ops-pre"
+OLD_RELEASE_MARKER_PREFIX = "<!-- fr-queue:release"
 _RELEASE_MARKER = re.compile(
-    r"<!-- fr-queue:release head=(?P<head>[0-9a-f]+) patch-id=(?P<patch>[0-9a-f]*) -->"
+    r"<!-- (?:fr:gate-pass ops-pre|fr-queue:release) head=(?P<head>[0-9a-f]+) "
+    r"patch-id=(?P<patch>[0-9a-f]*) -->"
 )
 VOID_MARKER_PREFIX = "<!-- fr-queue:approval-voided"
 _VOID_MARKER = re.compile(r"<!-- fr-queue:approval-voided head=(?P<head>\S+) -->")
-POSTMERGE_MARKER_PREFIX = "<!-- fr-queue:postmerge-done"
-_POSTMERGE_MARKER = re.compile(r"<!-- fr-queue:postmerge-done head=(?P<head>[0-9a-f]*) -->")
 
 
 def release_marker(head: str, patch_id: str) -> str:
-    """The comment the DevOps stage's stage 2 writes on the PR it releases (R26): the head
-    and patch-id it verified, which the driver records the release at (never a live head)."""
+    """The comment the pre-merge unit writes on the PR whose `ops-pre` it passes (R29c): the
+    head and patch-id it verified, which the driver records the pass at (never a live head).
+    An old `<!-- fr-queue:release head=… patch-id=… -->` is read as the same marker."""
     return f"{RELEASE_MARKER_PREFIX} head={head} patch-id={patch_id} -->"
-
-
-def postmerge_marker(head: str) -> str:
-    """The comment stage 4 writes on the merged PR (R26, l-security-r2): the label
-    `fr-queue:postmerge-done` alone lifts nothing, the driver records the barrier lifted only
-    with this marker from a trusted author beside it."""
-    return f"{POSTMERGE_MARKER_PREFIX} head={head} -->"
 
 
 Writer = Callable[[str], Trust]
@@ -646,21 +639,18 @@ def void_comment(
 def read_release_marker(
     comments: Sequence[dict[str, Any]], writer: Writer, ignored: Ignored | None = None
 ) -> tuple[str, str] | None:
-    """The `(head, patch_id)` of the last `fr-queue:release` marker comment written by a
-    repo owner, member or collaborator who holds write permission (*writer*), at the start
-    of its body, or None."""
-    found = _trusted_markers(comments, _RELEASE_MARKER, writer, ignored, QUEUE_RELEASE.name)
+    """The `(head, patch_id)` of the last `ops-pre` pass marker comment (or an old
+    `fr-queue:release` one) written by a repo owner, member or collaborator who holds write
+    permission (*writer*), at the start of its body, or None."""
+    found = _trusted_markers(comments, _RELEASE_MARKER, writer, ignored, OPS_PRE_PASSED.name)
     return (found[-1]["head"], found[-1]["patch"]) if found else None
 
 
-def has_postmerge_marker(
-    comments: Sequence[dict[str, Any]], writer: Writer, ignored: Ignored | None = None
-) -> bool:
-    """Whether a trusted comment, by a write-permission author (*writer*), carries stage
-    4's `fr-queue:postmerge-done` marker."""
-    return bool(
-        _trusted_markers(comments, _POSTMERGE_MARKER, writer, ignored, QUEUE_POSTMERGE_DONE.name)
-    )
+def _pass_label(view: Mapping[str, Any]) -> str | None:
+    """The `ops-pre` pass label on the PR in *view*, the new one before an old
+    `fr-queue:release`; None when it carries neither."""
+    names = {str(n) for n in view.get("labels") or ()}
+    return next((n for n in PRE_PASS_LABELS if n in names), None)
 
 
 def settle_release(
@@ -679,10 +669,11 @@ def settle_release(
     marker: tuple[str, str] | None = None,
     trust: TrustReader | None = None,
 ) -> bool:
-    """Settle the DevOps stage's `fr-queue:release` label on the open PR in *view* into a
-    `queue_release` (R26, as `approved-fr` is settled): whether the entry (whose PR is
-    *number*) is released now. *events* are this entry's `queue_release` events, in order;
-    *marker* is `(head, patch_id)` of the stage's marker comment (`read_release_marker`).
+    """Settle the pre-merge unit's `gate:ops-pre-passed` label (or an old `fr-queue:release`)
+    on the open PR in *view* into a `queue_release` (R29c, as `approved-fr` is settled):
+    whether the entry (whose PR is *number*) has passed `ops-pre` now. *events* are this
+    entry's `queue_release` events, in order; *marker* is `(head, patch_id)` of the unit's
+    marker comment (`read_release_marker`).
 
     A label with no live event (none, or the last one voided) is a new release only at what
     stage 2 verified: the marker's patch-id must equal the live one (an unreadable live
@@ -690,12 +681,14 @@ def settle_release(
     that patch-id. A label with no marker, or a marker for another diff, is no release: the
     stage must run again. A label whose live event pinned another patch-id is stale: the
     PR's diff moved after the release, so the label is removed (R9: only while labels are
-    on) and a void is recorded (`voided`), and the stage must run again. An unreadable
+    on) and a void is recorded (`voided`), and the unit must run again; so is a label whose
+    marker names another diff. An unreadable
     patch-id keeps a recorded release only at the head it was recorded at. A new release is
     recorded only when *trust* (default: a reader over *client*) reads the label's adder as
     holding write permission (release-app-hardening-2 R1). Nothing is written under
     *dry_run*."""
-    if QUEUE_RELEASE.name not in {str(n) for n in view.get("labels") or ()}:
+    label = _pass_label(view)
+    if label is None:
         return False
     head = str(view.get("head_oid") or "")
     patch_id = patch_id_of(number, head) if patch_id_of is not None else None
@@ -711,22 +704,22 @@ def settle_release(
         if patch_id_fresh == live.patch_id:
             return True
         if dry_run:
-            say(f"would void the release of {entry_key(entry)}: its diff changed after it")
+            say(f"would void the ops-pre pass of {entry_key(entry)}: its diff changed after it")
         elif (off := _labels_off(client, repo)) is not None:
-            say(f"release of {entry_key(entry)} not voided: {off}")
+            say(f"ops-pre pass of {entry_key(entry)} not voided: {off}")
             return False
         else:
-            client.edit_issue_labels(
-                repo, number, add=frozenset(), remove=frozenset({QUEUE_RELEASE.name})
-            )
+            client.edit_issue_labels(repo, number, add=frozenset(), remove=frozenset({label}))
             record(QueueReleaseEvent(kind="queue_release", at=now, entry=entry, head=head,
                                      patch_id=live.patch_id, voided=True))  # fmt: skip
-            say(f"release of {entry_key(entry)} voided: its diff changed after the DevOps "
-                f"stage released it; run `fr ops gate` again")  # fmt: skip
+            say(f"ops-pre pass of {entry_key(entry)} voided: its diff changed after the "
+                "pre-merge unit passed it; gate:ops-pre holds it until `fr ops gate --gate "
+                "ops-pre` runs again")  # fmt: skip
         return False
     if marker is None:
-        say(f"{entry_key(entry)} carries {QUEUE_RELEASE.name} but no release marker from the "
-            "DevOps stage: not released; run `fr ops gate` for its run")  # fmt: skip
+        say(f"{entry_key(entry)} carries {label} but no marker from the pre-merge unit by a "
+            "write-access author: gate:ops-pre still holds it; run `fr ops gate --gate ops-pre` "
+            "for its run")  # fmt: skip
         return False
     m_head, m_patch = marker
     if patch_id is None:
@@ -736,12 +729,18 @@ def settle_release(
         if not verified and patch_id_of is not None:
             verified = patch_id_of(number, head, fresh=True) == m_patch
     if not verified:
-        say(f"{entry_key(entry)} was pushed to after the DevOps stage verified it at "
-            f"{m_head[:12]}: not released; run `fr ops gate` again")  # fmt: skip
+        if dry_run:
+            say(f"would remove {label} from {entry_key(entry)}: its diff moved after the "
+                f"pre-merge unit verified it at {m_head[:12]}")  # fmt: skip
+        elif (off := _labels_off(client, repo)) is None:
+            client.edit_issue_labels(repo, number, add=frozenset(), remove=frozenset({label}))
+        say(f"{entry_key(entry)} was pushed to after the pre-merge unit verified it at "
+            f"{m_head[:12]}: its {label} is void and gate:ops-pre holds it; run `fr ops gate "
+            "--gate ops-pre` again")  # fmt: skip
         return False
     trust = TrustReader(client, repo) if trust is None else trust
-    if (why := untrusted_label(trust, number, QUEUE_RELEASE.name)) is not None:
-        say(f"release of {entry_key(entry)} not recorded: {why}")
+    if (why := untrusted_label(trust, number, label)) is not None:
+        say(f"ops-pre pass of {entry_key(entry)} not recorded: {why}; gate:ops-pre holds it")
         return False
     if dry_run:
         say(f"would record the release of {entry_key(entry)} at {head[:12]}")
@@ -749,48 +748,6 @@ def settle_release(
     record(QueueReleaseEvent(kind="queue_release", at=now, entry=entry, head=head,
                              patch_id=m_patch))  # fmt: skip
     say(f"release of {entry_key(entry)} recorded at {head[:12]}")
-    return True
-
-
-def settle_postmerge_done(
-    record: Callable[[QueuePostmergeDoneEvent], None],
-    entry: QueueEntryRef,
-    view: dict[str, Any],
-    say: Callable[[str], None],
-    *,
-    trust: TrustReader,
-    number: int,
-    now: datetime,
-    dry_run: bool = False,
-    comments: Sequence[dict[str, Any]] | None = None,
-    ignored: Ignored | None = None,
-) -> bool:
-    """Settle `fr-queue:postmerge-done` on a landed *entry*'s merged PR (*number*) into a
-    `queue_postmerge_done` (R26): whether the barrier is lifted. It needs the label AND
-    stage 4's marker comment from a trusted author in *comments* (l-security-r2: a label
-    anyone with triage rights can add is not the stage's word); None *comments* (unread)
-    lifts nothing. A marker dropped for its author is told to *ignored* (default *say*;
-    the driver passes one that says it once, lens l-errors-r1). Both the marker's author and
-    the label's adder must hold write
-    permission, as *trust* reads it (release-app-hardening-2 R1, R2). Recorded once; the
-    caller asks only for entries with none."""
-    if QUEUE_POSTMERGE_DONE.name not in {str(n) for n in view.get("labels") or ()}:
-        return False
-    if comments is None or not has_postmerge_marker(
-        comments, marker_writer(trust), say if ignored is None else ignored
-    ):
-        say(f"{entry_key(entry)} carries {QUEUE_POSTMERGE_DONE.name} but no marker comment "
-            "from the DevOps stage by a write-permission author: the barrier stays; run "
-            "`fr ops gate` for its run")  # fmt: skip
-        return False
-    if (why := untrusted_label(trust, number, QUEUE_POSTMERGE_DONE.name)) is not None:
-        say(f"post-merge ops of {entry_key(entry)} not recorded as done: {why}")
-        return False
-    if dry_run:
-        say(f"would record the post-merge ops of {entry_key(entry)} as done")
-        return True
-    record(QueuePostmergeDoneEvent(kind="queue_postmerge_done", at=now, entry=entry))
-    say(f"post-merge ops of {entry_key(entry)} recorded as done: the barrier lifts")
     return True
 
 

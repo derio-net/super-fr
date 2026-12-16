@@ -14,12 +14,11 @@ from functools import partial
 from typing import Any
 
 from fr.hostclient import FORGE_ERRORS
-from fr.labels import FR_AWAITING_LIVE, QUEUE_POSTMERGE_DONE, QUEUE_RELEASE
+from fr.labels import FR_AWAITING_LIVE, PRE_PASS_LABELS
 from fr.triage import batch_closeout as collected
 from fr.triage.approval import (
     marker_writer,
     read_release_marker,
-    settle_postmerge_done,
     settle_release,
 )
 from fr.triage.batch import (
@@ -89,7 +88,7 @@ from fr.triage.queue_handback import handback_onto
 from fr.triage.queue_trial import trial_port
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_execute import _GATE_WRITE_FAILURES
-from fr.triage.wave_driver_items import _batch_run, _closeout_item, _collected_item, _run_found
+from fr.triage.wave_driver_items import _closeout_item, _collected_item, _run_found
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError, _fresh_config
 from fr.triage.wave_driver_snapshot import _find, _replace
@@ -97,7 +96,6 @@ from fr.triage.wave_queue import (
     Hold,
     QueueAction,
     QueuePlan,
-    barrier_open,
     effective_wave,
     is_deferred,
 )
@@ -568,7 +566,7 @@ class QueueMixin(DriverState):
         self._placement_memo = {}
         return {repo: self._placement_of(repo) for repo in sorted(set(repos.values()) - set(skip))}
 
-    def _barrier_reads(
+    def _ops_pre_reads(
         self,
         facts: Facts,
         judgements: Judgements,
@@ -576,20 +574,15 @@ class QueueMixin(DriverState):
         queue: Iterable[Any],
         live: Mapping[str, LivePr],
         skip: Iterable[str],
-    ) -> tuple[frozenset[str], dict[str, str]]:
-        """R26: the DevOps stage's two labels, settled on the queue's own events as
-        `approved-fr` is. A batch PR carrying `fr-queue:release` is recorded as a
-        `queue_release` at the patch-id its stage 2 verified (its marker comment; voided, label
-        off, when its diff moved after it); the entries that are released now are returned. A
-        landed barrier's merged PR carrying `fr-queue:postmerge-done` is recorded as a
-        `queue_postmerge_done`, and each still open is mapped to its run id for the Need
-        that names `fr ops gate`.
-        Nothing is written without --yes."""
+    ) -> frozenset[str]:
+        """R29c: the pre-merge unit's pass, settled on the queue's own events as `approved-fr`
+        is. A batch PR carrying `gate:ops-pre-passed` (or an old `fr-queue:release`) is
+        recorded as a `queue_release` at the patch-id the unit verified (its marker comment;
+        voided, label off, when its diff moved after it); the entries whose pass stands now
+        are returned. Nothing is written without --yes."""
         skipped = set(skip)
         scope = scope_id(self.scope)
         released: set[str] = set()
-        runs: dict[str, str] = {}
-        by_id = {b.id: b for b in judgements.batches}
 
         def events_of(repo: str) -> list[Any]:
             return [e for q in judgements.queues if q.repo == repo and q.scope == scope
@@ -605,14 +598,14 @@ class QueueMixin(DriverState):
             pr = live.get(e.batch.id)
             if where is None or where in skipped or pr is None or pr.state != "OPEN":
                 continue
-            if QUEUE_RELEASE.name not in (pr.labels or ()):
+            if not set(PRE_PASS_LABELS) & set(pr.labels or ()):
                 continue
             ref = QueueEntryRef(batch=e.batch.id)
             mine = [x for x in events_of(where)
                     if isinstance(x, QueueReleaseEvent) and x.entry == ref]  # fmt: skip
             view = {"labels": list(pr.labels or ()), "head_oid": pr.head}
             client = self.client(facts, where)
-            # the stage's marker names what it verified (R26); an unreadable comment list is a
+            # the unit's marker names what it verified (R29c); an unreadable comment list is a
             # failed forge read (l-errors-r6), never "no marker"
             trust = self.trust(facts, where)
             marker = read_release_marker(
@@ -625,32 +618,7 @@ class QueueMixin(DriverState):
                 patch_id_of=self._patch_id_of(facts, where), marker=marker, trust=trust,
             ):  # fmt: skip
                 released.add(e.batch.id)
-        for repo in sorted(set(repos.values()) - skipped):
-            records = [q for q in judgements.queues if q.repo == repo and q.scope == scope]
-            for key in barrier_open(records):
-                batch = by_id.get(key)
-                pr_row = batch_pr(batch, facts) if batch is not None else None
-                if batch is None or pr_row is None:
-                    continue
-                client = self.client(facts, repo)
-                view = client.pr_view(repo, pr_row.number)
-                comments: list[dict[str, Any]] | None = None
-                if QUEUE_POSTMERGE_DONE.name in {str(n) for n in view.get("labels") or ()}:
-                    comments = self.ports.read_comments(client, repo, pr_row.number)
-                if settle_postmerge_done(
-                    partial(writer, repo), QueueEntryRef(batch=key), view, self.ports.say,
-                    trust=self.trust(facts, repo), number=pr_row.number, now=self.ports.now(),
-                    dry_run=not self.yes, comments=comments,
-                    ignored=self._marker_ignored(repo, pr_row.number),
-                ):  # fmt: skip
-                    continue
-                found, why = _batch_run(partial(self.view_of_repo, repo), batch)
-                if why:
-                    self._report_once(f"cursors\0{repo}\0{why}", f"{repo}: {why}")
-                    continue
-                if found:
-                    runs[key] = found[0]
-        return frozenset(released), runs
+        return frozenset(released)
 
     def _housekeeping_reads(
         self, facts: Facts, judgements: Judgements, repos: Mapping[str, str], skip: Iterable[str]

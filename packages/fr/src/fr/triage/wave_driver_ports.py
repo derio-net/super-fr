@@ -330,7 +330,7 @@ class DriverState(Protocol):
 
     def _placements(self, repos: Mapping[str, str], skip: Iterable[str]) -> dict[str, str]: ...
 
-    def _barrier_reads(
+    def _ops_pre_reads(
         self,
         facts: Facts,
         judgements: Judgements,
@@ -338,7 +338,7 @@ class DriverState(Protocol):
         queue: Iterable[Any],
         live: Mapping[str, LivePr],
         skip: Iterable[str],
-    ) -> tuple[frozenset[str], dict[str, str]]: ...
+    ) -> frozenset[str]: ...
 
     def _housekeeping_reads(
         self, facts: Facts, judgements: Judgements, repos: Mapping[str, str], skip: Iterable[str]

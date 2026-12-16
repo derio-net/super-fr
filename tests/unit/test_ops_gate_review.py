@@ -149,7 +149,7 @@ def test_the_merge_confirmation_shows_the_live_state(ops_root: Path) -> None:
     gate, host, tree, forge, prompt, _ = _gate(ops_root, up=True, live_closed=True)
     host.how["mut"] = "checked"
     run(gate)
-    release_q = next(a for a in prompt.asked if a.startswith("RELEASE"))
+    release_q = next(a for a in prompt.asked if a.startswith("PASS ops-pre"))
     assert "pre: DONE" in release_q and "mut: DONE" in release_q
 
 

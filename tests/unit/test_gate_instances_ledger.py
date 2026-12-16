@@ -160,11 +160,10 @@ def test_the_lanes_read_an_env_instance_by_its_base_gate() -> None:
 # -- readiness (readiness.py:208) and the wave queue (wave_queue.py:926) --------------------
 
 
-def test_readiness_holds_ops_pre_and_the_queue_barrier_an_ops_post_env_instance() -> None:
-    """gates-and-queue R29a: `ops-pre` holds the merge; an `ops-post` instance does not, and
-    still makes a released entry a barrier until it passes."""
+def test_readiness_holds_ops_pre_and_never_an_ops_post_env_instance() -> None:
+    """gates-and-queue R29a, R29g: `ops-pre` holds the merge; an `ops-post` instance does not,
+    and no released entry is a barrier."""
     from fr.triage.readiness import gated
-    from fr.triage.wave_queue import _is_barrier
 
     from tests.unit.test_wave_queue_planner import _batch as qbatch
     from tests.unit.test_wave_queue_planner import _live, _qs
@@ -178,9 +177,6 @@ def test_readiness_holds_ops_pre_and_the_queue_barrier_an_ops_post_env_instance(
     live = pre
     released = _qs([d], {"d": "pr-open"}, live=live, numbers={"d": 101}, released=frozenset({"d"}))
     assert not gated(d, live["d"], released)
-    assert _is_barrier(d.id, released)
-    passed = {"d": _live(101, "head-d", labels=(STAGING, f"{STAGING}-passed"))}
-    assert not _is_barrier(d.id, _qs([d], {"d": "pr-open"}, live=passed, released=frozenset({"d"})))
 
 
 # == the instance readers (Task 2) ===========================================================
