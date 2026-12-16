@@ -235,6 +235,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
     here = {
         "omp-parity",
         "herdr-omp",
+        "herdr-core-dispatch",
+        "herdr-core-sessions",
         "omp-stamps",
         "omp-extension",
         "omp-install",
