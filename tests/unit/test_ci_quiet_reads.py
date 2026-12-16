@@ -288,3 +288,112 @@ def test_an_unreadable_origin_fr_tree_refuses_rather_than_reading_no_artifacts(
     monkeypatch.setattr(quiet_mod, "_git", failing)
     problem = quiet_mod.unfetched_configuration(clone)
     assert problem is not None and "bad object" in str(problem)
+
+
+def _pr_event(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    clone: Path,
+    home: Path,
+    branch: str,
+    *,
+    fork: str | None = None,
+    login: str | None = "someone",
+) -> None:
+    """The environment of an Actions `pull_request` run on *clone*: its event file names *branch*
+    as the head, in the base repository or, with *fork*, in that owner's fork."""
+    base = {"full_name": "acme/widgets"}
+    head_repo = {"full_name": f"{fork}/widgets"} if fork else base
+    head: dict[str, object] = {"ref": branch, "repo": head_repo}
+    if login is not None:
+        head["user"] = {"login": fork or "acme"}
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {"head": head, "base": {"repo": base}}}))
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.setenv("GITHUB_HEAD_REF", branch)
+    monkeypatch.setenv("GITHUB_WORKSPACE", str(clone))
+
+
+def _in_flight_amendment(quiet: Product, clone: Path) -> None:
+    """Feature b, not merged, amends the merged row ROW in its own fragment (#2042)."""
+    from tests.unit.placement_product import _amend
+
+    quiet.feature("b", amendments=[_amend(ROW, 0, "unwired")])
+    git(quiet.root, "checkout", "-q", "feat/a")
+    git(clone, "fetch", "-q", "origin")
+
+
+def test_a_pull_requests_ci_folds_its_own_unmerged_feature(
+    ci: tuple[Path, Path, Path], quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2042: on a detached CI checkout the snapshot of origin/fr had no feature of its own, so
+    a PR's own amendments were never folded and CI judged the rows as merged alone."""
+    from fr.acceptance.fold import clear_fold_cache, effective
+    from fr.artifacts import paths
+
+    _, clone, home = ci
+    _in_flight_amendment(quiet, clone)
+    _pr_event(tmp_path, monkeypatch, clone, home, "feat/b")
+    clear_fold_cache()
+    space = paths.read_space(clone)
+    assert paths.is_snapshot(space)
+    assert space.feature == quiet.feature_id("b")  # type: ignore[attr-defined]
+    rows = {r.id: r for r in effective(clone).matrix.rows}
+    assert rows[ROW].status == "unwired"
+    code, out = _run(clone, home, ["acceptance", "check"])  # the CI job's gate
+    assert code == 0 and "{'unwired': 1}" in out, out
+    code, out = _run(clone, home, ["acceptance", "summary"])
+    assert code == 0 and "<code>alpha-spins</code> [unwired]" in out, out
+
+
+def test_a_ci_run_that_is_no_pull_request_folds_merged_features_alone(
+    ci: tuple[Path, Path, Path], quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.acceptance.fold import clear_fold_cache, effective
+    from fr.artifacts import paths
+
+    _, clone, home = ci
+    _in_flight_amendment(quiet, clone)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CI", "true")
+    for name in ("GITHUB_EVENT_PATH", "GITHUB_HEAD_REF", "GITHUB_WORKSPACE"):
+        monkeypatch.delenv(name, raising=False)
+    clear_fold_cache()
+    assert paths.read_space(clone).feature is None  # type: ignore[attr-defined]
+    rows = {r.id: r for r in effective(clone).matrix.rows}
+    assert rows[ROW].status == "not-implemented"
+
+
+def test_a_fork_pr_with_the_same_branch_name_is_not_given_that_feature(
+    ci: tuple[Path, Path, Path], quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fork's `feat/b` is not this repo's `feat/b`: its own amendments are not folded."""
+    from fr.acceptance.fold import clear_fold_cache, effective
+    from fr.artifacts import paths
+
+    _, clone, home = ci
+    _in_flight_amendment(quiet, clone)
+    _pr_event(tmp_path, monkeypatch, clone, home, "feat/b", fork="mallory")
+    clear_fold_cache()
+    assert paths.read_space(clone).feature != quiet.feature_id("b")  # type: ignore[attr-defined]
+    rows = {r.id: r for r in effective(clone).matrix.rows}
+    assert rows[ROW].status == "not-implemented"
+
+
+def test_a_pr_whose_head_cannot_be_told_refuses_rather_than_folding_merged_alone(
+    ci: tuple[Path, Path, Path], quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fail closed (#2042): a pull_request event whose fork owner cannot be read names no
+    feature, and the reader says so instead of reading the merged features as the PR's view."""
+    from fr.artifacts import paths
+    from fr.settings import SettingsError
+
+    _, clone, home = ci
+    _in_flight_amendment(quiet, clone)
+    _pr_event(tmp_path, monkeypatch, clone, home, "feat/b", fork="mallory", login=None)
+    with pytest.raises(SettingsError, match="head"):
+        paths.read_space(clone)

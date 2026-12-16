@@ -343,16 +343,16 @@ def _clean_part(repo: Path, base: str, files: str, pushed: str) -> str:
 _LAYOUTS: dict[tuple[str, ...], Path] = {}
 """(repository, commit, directory, pushed commit) -> the copy made of it in this process."""
 
-_READ: dict[tuple[Path, Path, str | None], CleanLayout] = {}
-"""(a copy, the product checkout, its branch) -> the layout over it. A copy never changes, so
-neither do the features read from it."""
+_READ: dict[tuple[Path, Path, str | None, str | None], CleanLayout] = {}
+"""(a copy, the product checkout, its branch, the fork owner) -> the layout over it. A copy
+never changes, so neither do the features read from it."""
 
 
 def product_of(path: Path) -> tuple[Path, Path] | None:
     """The copy *path* is in and the product checkout that reads it; None for a path in no copy
     of this process, and for a copy that two checkouts read, which names neither."""
     path = Path(path).resolve()
-    found = {(top, root) for top, root, _ in _READ if path.is_relative_to(top.resolve())}
+    found = {(top, root) for top, root, *_ in _READ if path.is_relative_to(top.resolve())}
     return found.pop() if len(found) == 1 else None
 
 
@@ -460,14 +460,32 @@ def reader_layout(product: Path, placement: str, root: Path | None = None) -> Cl
     # named as the pushed ones are, for the two are compared by name
     like = history if pushed and pushed not in (history, files) else ""
     here = converted(files, like) if files else ""
-    branch = _branch_for(product) if space is not None and root is None else None
+    branch, fork = (
+        (_branch_for(product), None) if space is not None else _ci_head(product)
+    ) if root is None else (None, None)  # fmt: skip
     if space is not None and here == files == disk and history == pushed:
         return _layout(space.root, placement, product, branch, converted=False)
     top = _copy(repo, here, base, history)
-    key = (top, product, branch)
+    key = (top, product, branch, fork)
     if key not in _READ:
-        _READ[key] = _layout(top, placement, product, branch, converted=here != files)
+        _READ[key] = _layout(top, placement, product, branch, converted=here != files, fork=fork)
     return _READ[key]
+
+
+def _ci_head(product: Path) -> tuple[str | None, str | None]:
+    """The (branch, fork owner) whose feature a CI checkout of a pull request reads as its own
+    (#2042): no `fr` worktree is there and HEAD is detached, so only the forge's event names
+    it. (None, None) where the run is no pull request's; a head it cannot tell refuses."""
+    from fr.git import CiHeadUnknownError, ci_pull_request_head
+    from fr.settings import SettingsError
+
+    try:
+        found = ci_pull_request_head(product)
+    except CiHeadUnknownError as e:
+        raise SettingsError(
+            f"which feature this pull request's CI reads as its own cannot be told: {e}"
+        ) from e
+    return found if found is not None else (None, None)
 
 
 def _branch_for(product: Path) -> str | None:
@@ -481,16 +499,24 @@ def _branch_for(product: Path) -> str | None:
 
 
 def _layout(
-    top: Path, placement: str, product: Path, branch: str | None, *, converted: bool
+    top: Path,
+    placement: str,
+    product: Path,
+    branch: str | None,
+    *,
+    converted: bool,
+    fork: str | None = None,
 ) -> CleanLayout:
-    """The layout over *top* for a checkout of *branch*, whose feature is its own."""
+    """The layout over *top* for a checkout of *branch* (of *fork*'s owner, for a fork's pull
+    request), whose feature is its own."""
     layout = clean_over(top, placement, product=product)
     if branch is None or paths.unsafe_branch(branch) is not None:
         return layout
-    own = layout.feature_of_branch(branch)
-    if own is None and converted:
+    own = layout.feature_of_branch(branch, fork=fork)
+    if own is None and converted and fork is None:
         own = _of_directory(layout, paths.feature_id(branch))
-    return clean_over(top, placement, own or layout.feature_for_branch(branch), product=product)
+    own = own or layout.feature_for_branch(branch, fork=fork)
+    return clean_over(top, placement, own, product=product)
 
 
 __all__ = [
