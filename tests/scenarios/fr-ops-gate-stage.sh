@@ -143,6 +143,19 @@ class Forge:
     def _pr(self, n):
         return prs[str(n)]
 
+    # The landing order's reads (R29d): every PR of this fake forge is a candidate.
+    def _numbered(self):
+        return {k: p for k, p in prs.items() if k.isdigit()}
+
+    def list_label_names(self, repo, prefix):
+        return sorted({n for p in self._numbered().values() for n in p["labels"]
+                       if n.startswith(prefix)})
+
+    def list_merged_prs_by_label(self, repo, label, limit):
+        return [{"number": int(k), "labels": list(p["labels"])}
+                for k, p in self._numbered().items()
+                if p["state"] == "MERGED" and label in p["labels"]]
+
     def pr_view(self, repo, n):
         p = self._pr(n)
         return {**p, "draft": False, "mergeable": "MERGEABLE", "title": "t", "body": "b"}
@@ -160,12 +173,22 @@ class Forge:
         raise AssertionError("the DevOps stage calls no pr_merge: the merge queue lands the PR")
 
     def _queue_lands(self, n):
-        """What the wave merge queue does once the stage released the PR (R26)."""
+        """What the wave merge queue does once the stage passed ops-pre on the PR (R26, R29c)."""
         p = self._pr(n)
-        subprocess.run(["git", "--git-dir", os.environ["ORIGIN"], "update-ref",
-                        "refs/heads/main", p["head_oid"]], check=True)
+        # A merge commit that names the PR, as a landing does: the landing order (R29d)
+        # reads each PR's place from the default branch's first-parent log.
+        git = ["git", "--git-dir", os.environ["ORIGIN"]]
+        main = subprocess.run([*git, "rev-parse", "refs/heads/main"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+        who = {"GIT_AUTHOR_NAME": "queue", "GIT_AUTHOR_EMAIL": "queue@example.invalid",
+               "GIT_COMMITTER_NAME": "queue", "GIT_COMMITTER_EMAIL": "queue@example.invalid"}
+        merge = subprocess.run(
+            [*git, "commit-tree", f"{p['head_oid']}^{{tree}}", "-p", main, "-p", p["head_oid"],
+             "-m", f"Merge pull request #{n} from o/{p['head_ref']}"],
+            check=True, capture_output=True, text=True, env={**os.environ, **who}).stdout.strip()
+        subprocess.run([*git, "update-ref", "refs/heads/main", merge], check=True)
         p["state"] = "MERGED"
-        p.setdefault("events", []).append("merged")
+        p.setdefault("events", []).append("merged")  # counted: a PR lands once
         print(f"FAKE-QUEUE landed #{n}")
 
     def open_pr_for_head(self, repo, branch):
@@ -190,7 +213,10 @@ class Forge:
     def edit_pr_labels(self, repo, n, *, add, remove):
         p = self._pr(n)
         p["labels"] = sorted((set(p["labels"]) | set(add)) - set(remove))
-        if "fr-queue:release" in add:
+        p.setdefault("label_events", []).extend(
+            {"event": "labeled", "label": name, "actor": "fr-bot",
+             "created_at": "2026-12-16T10:00:00Z"} for name in add)
+        if "gate:ops-pre-passed" in add:  # the pass that lets the queue land it (R29c)
             self._queue_lands(n)
         save()
 
@@ -204,6 +230,14 @@ class Forge:
                     c["body"] = body
         save()
 
+    # An ops-pre pass counts once its label was added by a writer (p3-r4): the events of
+    # each label this fake adds, by fr-bot, which holds admin here.
+    def label_events(self, repo, n):
+        return list(self._pr(n).get("label_events", []))
+
+    def repo_permission(self, repo, login):
+        return "admin" if login == "fr-bot" else "read"
+
     def ensure_labels(self, repo, labels):
         pass
 
@@ -211,7 +245,8 @@ class Forge:
         print(f"FAKE-FORGE comment #{n}: {body}")
         p = self._pr(n)
         comments = p.setdefault("comments", [])
-        comments.append({"association": "OWNER", "id": len(comments) + 1, "body": body})
+        comments.append({"association": "OWNER", "author": "fr-bot", "id": len(comments) + 1,
+                         "body": body, "created_at": "2026-12-16T10:00:00Z"})
         save()
 
 
@@ -273,12 +308,13 @@ expect_grep 'terminal' "$out" "a non-interactive context is refused"
 gate run-p y y y
 require_exit 1 "$OUT"
 expect_grep 'stage 1 \(pre-merge ops\): done' "$OUT" "stage 1 completes"
-expect_grep 'PROMPT RELEASE PR #5' "$OUT" "the release asks its own confirmation"
-expect_grep 'FAKE-QUEUE landed #5' "$OUT" "the queue lands the released PR, not the stage"
+expect_grep 'PROMPT PASS ops-pre for PR #5' "$OUT" "the ops-pre pass asks its own confirmation (R29c)"
+expect_grep 'FAKE-QUEUE landed #5' "$OUT" "the queue lands the passed PR, not the stage"
 expect_grep 'stage 3 \(verify-merge, rebase, ready\): done' "$OUT" "stage 3 verifies and rebases"
 expect_grep 'stage 4 \(post-merge ops\) failed' "$OUT" "stage 4 stops, naming the stage"
 [ -f "$MARKS/pre-p" ] || fail "the pre-merge op was not applied"
-[ "$(git --git-dir "$ORIGIN" rev-parse main)" = "$HEAD_SHA" ] || fail "main is not the merged head"
+# the fake queue lands a merge commit whose second parent is the PR's head
+[ "$(git --git-dir "$ORIGIN" rev-parse 'main^2')" = "$HEAD_SHA" ] || fail "main is not the merged head"
 [ "$(git rev-parse feat/x)" = "$HEAD_SHA" ] || fail "evidence reached the PR head"
 
 # --- resume: stage 4 onward, no second merge -----------------------------------------
@@ -286,7 +322,7 @@ touch "$MARKS/allow-p"
 gate run-p y "ran walked it"
 require_exit 0 "$OUT"
 refuse_grep 'stage [123] \(' "$OUT" "a resume re-ran a recorded stage"
-refuse_grep 'PROMPT RELEASE' "$OUT" "a resume asked to release again"
+refuse_grep 'PROMPT PASS ops-pre' "$OUT" "a resume asked to pass ops-pre again"
 expect_grep 'stage 4 \(post-merge ops\): done' "$OUT" "stage 4 resumes"
 expect_grep 'ASK Test Plan step 1 \(ops-post\)' "$OUT" "stage 5 asks for the devops step"
 expect_grep 'stage 6 \(gate pass\): done' "$OUT" "stage 6 passes the gate"
@@ -306,11 +342,9 @@ expect_grep 'next: fr tester gate --run run-p' "$OUT" "a rerun hands the held te
 
 # --- run-q: an owed devops step is refused at stage 6 --------------------------------
 touch "$MARKS/allow-q"
-"$py" - "$work/forge.json" <<'PY' || fail "mark the fake PR merged by hand"
-import json, sys
-d = json.load(open(sys.argv[1])); d["6"]["state"] = "MERGED"; json.dump(d, open(sys.argv[1], "w"))
-PY
-gate run-q y y "owed later"
+# PR #6 lands through stage 2 like #5: its plan has a pre-merge op, so a merge by hand
+# without the ops-pre pass is refused at stage 3 (R29c) and never reaches stage 6.
+gate run-q y y y "owed later"
 require_exit 1 "$OUT"
 expect_grep 'stage 6 \(gate pass\) failed' "$OUT" "an owed devops step stops stage 6"
 expect_grep 'owed' "$OUT" "the refusal names the owed step"

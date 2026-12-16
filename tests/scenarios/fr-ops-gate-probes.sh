@@ -107,6 +107,19 @@ class Forge:
     def _pr(self, n):
         return prs[str(n)]
 
+    # The landing order's reads (R29d): every PR of this fake forge is a candidate.
+    def _numbered(self):
+        return {k: p for k, p in prs.items() if k.isdigit()}
+
+    def list_label_names(self, repo, prefix):
+        return sorted({n for p in self._numbered().values() for n in p["labels"]
+                       if n.startswith(prefix)})
+
+    def list_merged_prs_by_label(self, repo, label, limit):
+        return [{"number": int(k), "labels": list(p["labels"])}
+                for k, p in self._numbered().items()
+                if p["state"] == "MERGED" and label in p["labels"]]
+
     def pr_view(self, repo, n):
         p = self._pr(n)
         return {**p, "draft": False, "mergeable": "MERGEABLE", "title": "t", "body": "b"}
@@ -124,12 +137,22 @@ class Forge:
         raise AssertionError("the DevOps stage calls no pr_merge: the merge queue lands the PR")
 
     def _queue_lands(self, n):
-        """What the wave merge queue does once the stage released the PR (R26)."""
+        """What the wave merge queue does once the stage passed ops-pre on the PR (R26, R29c)."""
         p = self._pr(n)
-        subprocess.run(["git", "--git-dir", os.environ["ORIGIN"], "update-ref",
-                        "refs/heads/main", p["head_oid"]], check=True)
+        # A merge commit that names the PR, as a landing does: the landing order (R29d)
+        # reads each PR's place from the default branch's first-parent log.
+        git = ["git", "--git-dir", os.environ["ORIGIN"]]
+        main = subprocess.run([*git, "rev-parse", "refs/heads/main"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+        who = {"GIT_AUTHOR_NAME": "queue", "GIT_AUTHOR_EMAIL": "queue@example.invalid",
+               "GIT_COMMITTER_NAME": "queue", "GIT_COMMITTER_EMAIL": "queue@example.invalid"}
+        merge = subprocess.run(
+            [*git, "commit-tree", f"{p['head_oid']}^{{tree}}", "-p", main, "-p", p["head_oid"],
+             "-m", f"Merge pull request #{n} from o/{p['head_ref']}"],
+            check=True, capture_output=True, text=True, env={**os.environ, **who}).stdout.strip()
+        subprocess.run([*git, "update-ref", "refs/heads/main", merge], check=True)
         p["state"] = "MERGED"
-        p.setdefault("events", []).append("merged")
+        p.setdefault("events", []).append("merged")  # counted: a PR lands once
         print(f"FAKE-QUEUE landed #{n}")
 
     def open_pr_for_head(self, repo, branch):
@@ -148,7 +171,10 @@ class Forge:
     def edit_pr_labels(self, repo, n, *, add, remove):
         p = self._pr(n)
         p["labels"] = sorted((set(p["labels"]) | set(add)) - set(remove))
-        if "fr-queue:release" in add:
+        p.setdefault("label_events", []).extend(
+            {"event": "labeled", "label": name, "actor": "fr-bot",
+             "created_at": "2026-12-16T10:00:00Z"} for name in add)
+        if "gate:ops-pre-passed" in add:  # the pass that lets the queue land it (R29c)
             self._queue_lands(n)
         save()
 
@@ -162,6 +188,14 @@ class Forge:
                     c["body"] = body
         save()
 
+    # An ops-pre pass counts once its label was added by a writer (p3-r4): the events of
+    # each label this fake adds, by fr-bot, which holds admin here.
+    def label_events(self, repo, n):
+        return list(self._pr(n).get("label_events", []))
+
+    def repo_permission(self, repo, login):
+        return "admin" if login == "fr-bot" else "read"
+
     def ensure_labels(self, repo, labels):
         pass
 
@@ -169,7 +203,8 @@ class Forge:
         print(f"FAKE-FORGE comment #{n}: {body}")
         p = self._pr(n)
         comments = p.setdefault("comments", [])
-        comments.append({"association": "OWNER", "id": len(comments) + 1, "body": body})
+        comments.append({"association": "OWNER", "author": "fr-bot", "id": len(comments) + 1,
+                         "body": body, "created_at": "2026-12-16T10:00:00Z"})
         save()
 
 
