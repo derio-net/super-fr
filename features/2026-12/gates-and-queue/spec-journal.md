@@ -150,3 +150,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### d-2043-any-dropped-feature · decision · #2043: stage 1 refuses (code 2) on any notice that drops a feature at the artifact pin
 
 Operator, round 1 question 1: refuse on any notice that drops a merged feature, not only one whose rows could cite the run's spec. An unreadable feature's rows cannot be known. Fail closed. Phase 3 task 5.
+
+<!-- fr:journal kind=decision scope=spec id=d-2043-both-extras created=2026-12-16T09:50:52+00:00 -->
+### d-2043-both-extras · decision · #2043: also fix names_of's AmbiguousArtifactError traceback and refuse when feature_at finds nothing
+
+Round 1 question 2: both items from #2043's comment are in scope. names_of turns AmbiguousArtifactError into the code-2 refusal; the feature_of_branch fallback after feature_at returns None is removed and the gate refuses. Red tests first. Answered by the operator in round 1 of this session (AskUserQuestion); recorded without --answered-by because fr verifies only the first decision written after a round.
