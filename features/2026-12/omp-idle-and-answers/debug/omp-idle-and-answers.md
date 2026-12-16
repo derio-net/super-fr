@@ -98,3 +98,8 @@ OmpSession.answered_rounds returns the ask rounds whenever one was answered sinc
 ### d-r5-resolved · finding [fixed] · resolves d-r5: the fr-goal skill and docs/omp.md dropped the Hermes-style fallback for an omp session where `ask` cannot run
 
 The skill's omp clause and docs/omp.md ("No `ask`") restore the Hermes rule for a session where ask cannot run, with fr counting a user-attributed message only while no ask was answered. Commit 2931bf3f8a.
+
+<!-- fr:journal kind=finding scope=debug id=t8-timedout created=2026-12-16T11:45:21+00:00 state=fixed -->
+### t8-timedout · finding [fixed] · a timed-out omp ask counted as the operator's answer (t8 adversarial review, must-fix)
+
+omp 19.7.0's ask.timeout submits the model's pre-checked values as details {answers, timedOut: true}, no isError; ask_answers counted it, so a pre-checked Approve <id> approved a push. Fixed in 3fd1591769: timedOut must be exactly false, details keys allowlisted (answers, notes, timedOut). Tests: test_run_observed_omp_ask.py _timed_out*, _unknown_details_key, test_a_timed_out_approval_never_approves. A project .omp/config.yml sets ask.timeout (omp config get read 15 from one), so a model could turn the timer on; the rule covers it.
