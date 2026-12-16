@@ -63,9 +63,16 @@ rows:
     origin:
     - spec:2026-12-herdr-core-runner#R7
     - spec:2026-12-herdr-core-runner#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hc_restart.py#test_restart_idle_restarts_nothing_and_counts_each_eligible_session
+      - super-fr:tests/unit/test_hc_replacement.py#test_without_the_acknowledgement_each_harness_is_refused_naming_the_flag
+      - super-fr:tests/unit/test_triage_batch_drive_restart.py#test_unknown_drafts_are_said_once_per_process_with_the_reason
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_core_restart
+    status: ci
+    notes: the driver's restart counts and restarts nothing on hc, and replace refuses
+      without the acknowledgement; tests and the restart scenario run in CI
     verify: candidate
     scenario: tests/scenarios/herdr-core-restart.sh
   - id: herdr-core-restart-replace
