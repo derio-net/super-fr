@@ -1,0 +1,35 @@
+# hc captures (phase 1 of herdr-core-runner)
+
+Every file here is a LIVE capture, taken 2026-12-16 from `hc` 0.1.23 (herdr-core) on
+macOS, from terminals the measuring run started itself (`frhc-m-<n>`) with real
+`claude` 2.1.x (model haiku), `opencode` 2.x and `omp` 19.7.0 started from the
+terminal's login shell. Nothing is constructed. Redactions: the operator's home
+directory and user name are replaced by `/home/user`; `ls.json` keeps only the
+measuring terminal's own entry and drops the machine list (other machines of the host).
+
+| File | What it is |
+|---|---|
+| `shell.json` | `hc get --json` of a terminal started with no program: login shell, no status, `reported: false` |
+| `claude-blocked-trust.json` / `.txt` | Claude at the trust-folder dialog: status `blocked`, kind `permission`; its screen |
+| `claude-ready.json` | Claude ready: status `idle` |
+| `claude-working.json` | Claude working a shell command |
+| `claude-done-or-idle.json` | Claude after a turn: status `done`, `turn: 1` |
+| `claude-working-subagent.json` | Claude working with a live `records` entry (a background subagent) |
+| `claude-idle-after-subagent.json` | the same terminal when the subagent ended |
+| `claude-draft.txt` | Claude's screen with an unfinished draft (`xyz`) |
+| `claude-resumed.json` | Claude relaunched with `--resume <id>`: the same id in the argv, one transcript |
+| `opencode-ready.json` / `.txt` | OpenCode ready (status `idle`); its plain-text screen: empty input rows between `┃` bars |
+| `opencode-draft.txt` | OpenCode with a draft typed: the text sits on a `┃` row |
+| `opencode-working.json` | OpenCode working: `records` keyed by the OpenCode session id |
+| `opencode-done.json` | OpenCode after a turn: status `idle` (OpenCode never reports `done`), `turn: 1` |
+| `omp-ready.json` / `.txt` | omp ready |
+| `omp-working.json` | omp working (no `records`) |
+| `omp-done.json` | omp after a turn: status `done` |
+| `omp-draft.txt` | omp screen with a draft |
+| `send-plain-shell.json` | `hc send` reply to a never-reported shell: `started: null` |
+| `send-started.json`, `send-started-opencode.json`, `send-started-omp.json` | `hc send` reply when a turn starts: `started: true` |
+| `send-while-working.json` | `hc send` reply while the harness works: `started: true` (queued) |
+| `finished.json` | `hc get --json` of a finished terminal: `state: finished`, `exit_code`, `reason: exited` |
+| `error-not-found.json` | the error envelope for an unknown terminal (exit 3) |
+| `error-finished.json` | the error envelope for a send to a finished terminal (exit 11) |
+| `ls.json` | `hc ls --json` shape (one terminal) |

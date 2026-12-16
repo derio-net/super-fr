@@ -1,0 +1,6 @@
+❯ xyz
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Haiku 5.5 (1M context) | ctx:16% of 1M | 7d:70%
+  no branch | /private/tmp/claude-502/s/566131598251/scratchpad/m
+  no fr-isolation
+  ⏵⏵ auto mode on (shift+tab to cycle) · /tasks to see subagents
