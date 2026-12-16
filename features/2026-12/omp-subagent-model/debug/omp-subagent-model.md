@@ -15,3 +15,8 @@ packages/fr-omp-extension/src/index.ts before_subagent_spawn calls spawnModelFor
 ### 85a7ba6e38ec · discovery · omp 19.7.0 honours {model} from before_subagent_spawn, as a provider/id pattern
 
 Read from omp's own bundled source (the 19.7.0 binary's embedded JS): ExtensionRunner.emitBeforeSubagentSpawn keeps the last handler answer whose model is not undefined ({model, note}); the task preflight then does modelOverride = na(answer.model, settings), where na splits on commas and ga resolves each pattern: a pattern that is no role alias returns as itself. So 'anthropic/claude-haiku-4-5' becomes modelOverride ['anthropic/claude-haiku-4-5'] and wins over the agent's own model. A {block, reason} answer refuses the spawn; nothing returned keeps omp's choice.
+
+<!-- fr:journal kind=root-cause scope=debug id=8752176d8f60 created=2026-12-16T14:03:40+00:00 -->
+### 8752176d8f60 · root-cause · subagent_model observes only Claude Code, so an omp attempt keeps the claimed model
+
+fr.run.brief.observed_model (resolve) replaces an attempt's model with what the child's transcript shows, warning when it differs from the binding (gh#637). Its reader fr.run.telemetry.subagent_model returns None for every harness but Claude Code, so on omp the claim's --model (the tier's) stays as the attempt's model and fr run status shows a model that never ran. fr already finds an omp child's own file (fr.run.observed.OmpSession.child -> OmpFile.child_file).
