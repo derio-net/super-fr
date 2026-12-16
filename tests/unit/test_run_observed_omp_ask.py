@@ -200,6 +200,36 @@ def _answers_not_a_list(records: list[dict[str, Any]]) -> None:
     _result(records)["details"]["answers"] = {"api": "sub"}
 
 
+def _timed_out(records: list[dict[str, Any]]) -> None:
+    """omp 19.7.0's `ask.timeout` (t8's review of #2058): the form is submitted with the
+    model's pre-checked values, `details: {answers, timedOut: true}`, and no `isError`."""
+    result = _result(records)
+    result["details"]["timedOut"] = True
+    result["content"] = [
+        {"type": "text", "text": "the form timed out and submitted its preselected values"}
+    ]
+
+
+def _timed_out_not_a_bool(records: list[dict[str, Any]]) -> None:
+    _result(records)["details"]["timedOut"] = "yes"
+
+
+def _timed_out_null(records: list[dict[str, Any]]) -> None:
+    _result(records)["details"]["timedOut"] = None
+
+
+def _unknown_details_key(records: list[dict[str, Any]]) -> None:
+    """A key fr does not know may change what the answers mean: fail closed."""
+    _result(records)["details"]["defaulted"] = True
+
+
+def _cancelled_as_an_error(records: list[dict[str, Any]]) -> None:
+    """A cancel or an interrupt reaches the record as an error result."""
+    result = _result(records)
+    result["isError"] = True
+    result["content"] = [{"type": "text", "text": "Ask was cancelled"}]
+
+
 def _still_pending(records: list[dict[str, Any]]) -> None:
     del records[2]
 
@@ -213,6 +243,11 @@ def _still_pending(records: list[dict[str, Any]]) -> None:
         _blank_answers,
         _answers_not_a_list,
         _still_pending,
+        _timed_out,
+        _timed_out_not_a_bool,
+        _timed_out_null,
+        _unknown_details_key,
+        _cancelled_as_an_error,
     ],
 )
 def test_an_ask_with_no_answer_is_no_answered_round(
@@ -345,3 +380,69 @@ def test_the_store_reads_an_ask_items_answers(tmp_path: Path) -> None:
 
     assert item.tool == omp.ASK_TOOL
     assert [q for q, _ in omp.ask_answers(item)] == LEGENDS
+
+
+# --- answers that do count -------------------------------------------------------
+
+
+def test_timed_out_false_and_notes_are_known_keys(tmp_path: Path) -> None:
+    records = copy.deepcopy(_captured())
+    _result(records)["details"]["timedOut"] = False
+    _result(records)["details"]["notes"] = "operator note"
+    env = _env(tmp_path, records)
+
+    rounds = answered_rounds_since(env, GATE)
+
+    assert rounds is not None and len(rounds) == 1
+
+
+def test_a_timed_out_approval_never_approves(tmp_path: Path) -> None:
+    """t8's worst case: `Approve <id>` pre-checked, the timer fires."""
+    request = "push-abc123"
+    records = copy.deepcopy(_captured())
+    answer = _result(records)["details"]["answers"][0]
+    answer["question"] = f"Push feat/x? (request {request})"
+    answer["answer"] = f"Approve {request}"
+    _result(records)["details"]["timedOut"] = True
+    env = _env(tmp_path, records)
+
+    rounds = answered_rounds_since(env, GATE)
+
+    assert rounds == []
+    assert operator_answered_since(env, GATE) is False
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "sub(a, b) returns a - b, subtract(a, b) returns a - b",  # a multi-select, ', '-joined
+        "Other: call it minus(a, b)",  # free text
+        "Yes",  # a yes/no card
+        "No",
+    ],
+)
+def test_other_answer_forms_are_answers_carried_verbatim(tmp_path: Path, answer: str) -> None:
+    records = copy.deepcopy(_captured())
+    _result(records)["details"]["answers"][0]["answer"] = answer
+    env = _env(tmp_path, records)
+
+    rounds = answered_rounds_since(env, GATE)
+
+    assert rounds is not None and len(rounds) == 1
+    assert rounds[0].answer_pairs is not None
+    assert rounds[0].answer_pairs[0] == (LEGENDS[0], answer)
+
+
+def test_a_no_to_an_approval_is_an_answer_that_does_not_approve(tmp_path: Path) -> None:
+    request = "push-abc123"
+    records = copy.deepcopy(_captured())
+    answer = _result(records)["details"]["answers"][0]
+    answer["question"] = f"Push feat/x? (request {request})"
+    answer["answer"] = "No"
+    env = _env(tmp_path, records)
+
+    rounds = answered_rounds_since(env, GATE)
+
+    assert rounds is not None and len(rounds) == 1
+    said = answers_to(rounds[0], request)
+    assert said == ["No"] and not approves(said, request)

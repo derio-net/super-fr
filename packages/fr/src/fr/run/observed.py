@@ -569,10 +569,12 @@ OMP_OPERATOR_ROUND_NOTE = (
     "an operator answer on omp is an `ask` call issued after the gate opened whose result "
     "carries a non-blank answer (`details.answers[]`, captured on omp 19.7.0), or a message "
     "omp attributes to the user (`attribution: user`) after the gate opened when no `ask` "
-    "was answered since then; a failed, pending or blank `ask` is no answer, and omp's "
-    "records of a declined or cancelled `ask` were not captured. The question text is "
-    "each answered `question` "
-    "(the form's `<legend>`), never the form's HTML; the labels a form offered are not read"
+    "was answered since then. No answer: a failed (a cancel or an interrupt), pending or "
+    "blank `ask`, one that timed out (`details.timedOut` anything but `false`: omp submits "
+    "the model's pre-checked values) and one whose `details` holds a key fr does not know. "
+    "The question text is each answered `question` as omp reports it (the form's "
+    "`<legend>`, else other text of the form); the labels a form offered are not read, so "
+    "an answer-reopened-scope second round is always taken as claimed"
 )
 
 OMP_ROUND_NEUTRAL_TOOLS = frozenset({"todo"})

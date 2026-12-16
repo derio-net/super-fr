@@ -55,6 +55,9 @@ READ_TOOL: Final = "read"
 DISPATCH_TOOL: Final = "task"
 ASK_TOOL: Final = "ask"
 """omp's operator-question tool (interactive sessions only)."""
+ASK_DETAILS_KEYS: Final = frozenset({"answers", "notes", "timedOut"})
+"""The `details` keys of an `ask` result fr knows. Any other key may change what the
+answers mean, so a result carrying one is no answer (fail closed)."""
 
 _ROOT_HOPS: Final = 32
 _SCAN_LIMIT: Final = 5000
@@ -587,12 +590,21 @@ def bash_command(item: ToolItem) -> str | None:
 
 def ask_answers(item: ToolItem) -> tuple[tuple[str, str], ...]:
     """(question, answer) for each question the operator ANSWERED in one `ask` call: an
-    allowlist. Only an `ask` result that is not an error and holds `details.answers` as a
-    list counts, and of it only the entries whose `question` is a string and whose `answer`
-    is a non-blank string. Everything else (a pending call, an error, a result with no
-    `details`, every answer blank) is no answer: omp's record of a declined or cancelled
-    `ask` was not captured, so no other shape is guessed to be one."""
+    allowlist. Only an `ask` result that is not an error, whose `details` holds no key
+    outside `ASK_DETAILS_KEYS`, whose `timedOut` (when present) is exactly `false`, and
+    which holds `details.answers` as a list counts; of it only the entries whose `question`
+    is a string and whose `answer` is a non-blank string.
+
+    A timed-out form (omp's `ask.timeout`) is submitted with the values the MODEL
+    pre-checked, with no error: those are not the operator's (t8's review of #2058). Every
+    other shape (a pending call, an error such as a cancel, no `details`, every answer
+    blank) is no answer either: omp's record of a declined `ask` was not captured, so no
+    other shape is guessed to be one."""
     if item.tool != ASK_TOOL or item.status != "completed" or item.details is None:
+        return ()
+    if not set(item.details) <= ASK_DETAILS_KEYS:
+        return ()
+    if "timedOut" in item.details and item.details["timedOut"] is not False:
         return ()
     answers = item.details.get("answers")
     if not isinstance(answers, list):
@@ -608,11 +620,13 @@ def ask_answers(item: ToolItem) -> tuple[tuple[str, str], ...]:
 
 
 def ask_question_texts(item: ToolItem) -> list[str]:
-    """The question text of one `ask` call: the `question` of each answer it holds, the
-    form's `<legend>` text as omp reports it. Never the form's HTML: an element the
-    operator is not shown (hidden, a comment, a script) would read as asked, and a
-    second-round announcement or a request id must be one the operator saw. What a request
-    id or an announcement is looked for in; never what decides whether it was answered."""
+    """The question text of one `ask` call: the `question` of each answer it holds, as omp
+    reports it. fr parses no HTML itself. omp takes that text from the question's
+    `<legend>`; lacking one, from its label, the text block before it, the section title,
+    a lone option label or the field's `name` (t8's review of #2058). So a question with a
+    legend reads as the operator saw it; one without may read text from elsewhere in the
+    form. What a request id or an announcement is looked for in; never what decides whether
+    it was answered."""
     return [question for question, _answer in ask_answers(item)]
 
 

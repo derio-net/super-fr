@@ -435,11 +435,16 @@ surfaces:
           the gate opened whose result is no error and carries a non-blank answer
           (`details.answers[]`, captured on omp 19.7.0 in the gh2041 walk) is an answered round,
           by the shared round rule (`todo` does not split one); its question text is each answered
-          `question` (the form's `<legend>`), never the form's HTML, its answers are paired with
-          their questions, and the labels the form offered are not read. A failed, pending or blank `ask`
-          is no answer; omp's record of a declined or cancelled `ask` was not captured, so the rule
-          is an allowlist and the fr-goal skill tells the agent to pre-check no option of an
-          approving question. A message omp attributes to the user after the gate opened is an
+          `question` as omp reports it (the form's `<legend>`, else other text of the form), its
+          answers are paired with their questions, and the labels the form offered are not read,
+          so an `answer-reopened-scope` second round is always taken as claimed. No answer: a
+          failed (cancel, interrupt), pending or blank `ask`; one that timed out (omp's
+          `ask.timeout`, which a project `.omp/config.yml` can set, submits the model's
+          pre-checked values with `details.timedOut: true`), refused unless `timedOut` is exactly
+          `false`; and one whose `details` holds a key other than `answers`, `notes` and
+          `timedOut`. omp's record of a declined `ask` was not captured, so the rule is an
+          allowlist, and the fr-goal skill tells the agent to pre-check no option of an approving
+          question. A message omp attributes to the user after the gate opened is an
           answered round only while no `ask` was answered since then
           (tests/unit/test_run_observed_omp.py, test_run_observed_omp_ask.py over captured JSONL).
           An unreadable store is recorded unverified with a warning. Stays `partial` until a live
@@ -482,8 +487,10 @@ surfaces:
           the same omp session reader as operator-gate: an answered `ask` after the decision opened
           counts as the answer, with each answer paired with its question, so the git ask policy
           (`fr.git_policy` ask) and the leftovers and over-budget asks find the request id in the
-          question (test_run_observed_omp_ask.py); a failed, pending or blank `ask` does not, and a
-          declined or cancelled one was not captured. A user-attributed message after the decision
+          question (test_run_observed_omp_ask.py); a failed, pending, blank or timed-out `ask`, or one
+          with an unknown `details` key, does not (a timed-out form holds the model's pre-checked
+          values, so a pre-checked `Approve <id>` never approves), and a declined one was not
+          captured. A user-attributed message after the decision
           opened counts as an answered round only while no `ask` was answered, and carries no
           question text. An unreadable store is advisory. Whether extension-sent messages or
           skill expansions are attributed `user` was not captured.

@@ -119,11 +119,19 @@ most are these.
   live omp pipeline has shown it yet.
 - **Operator gate.** omp's `ask` tool works only in an interactive session. Ask the questions
   with it. An `ask` that has an answer and no error, after the gate opened, counts as an answered
-  round. Then fr reads each question with its answer. The text of a question is its `<legend>`
-  only, so put its label there, and any note that a second round may follow. So a request id in a
-  question, such as the one for the git ask policy, is found. The options that a form offered
-  are not read. The record of a declined or cancelled `ask` was not captured. So do not mark an
-  option as chosen in advance when the answer approves something, such as `Approve <request-id>`.
+  round. Then fr reads each question with its answer. The text of a question comes from its
+  `<legend>`. Without a legend, omp takes other text of the form. So put the label in the legend,
+  with any note that a second round may follow. Then a request id in a question, such as the one
+  for the git ask policy, is found.
+- **What is no answer.** An `ask` with an error, such as a cancel, is no answer. An `ask` that
+  timed out is no answer. The `ask.timeout` setting of omp sends the form with the options that the
+  model chose in advance, and fr refuses those. A project `.omp/config.yml` can set that timer. An
+  `ask` whose `details` hold a key that fr does not know is no answer. The record of a declined
+  `ask` was not captured. So do not mark an option as chosen in advance when the answer approves
+  something, such as `Approve <request-id>`.
+- **Options.** The options that a form offered are not read. So a second round with the reason
+  `answer-reopened-scope` is always taken as claimed on omp. fr cannot check which answer was
+  free text.
 - **No `ask`.** A session that is not interactive cannot use `ask`. Then follow the Hermes rule:
   label each question in the reply, and end the turn. A message that omp attributes to you, sent
   after the gate opened, counts as the answer. It counts only when no `ask` has an answer since
