@@ -1,0 +1,43 @@
+{
+  "ev": "before_agent_start",
+  "pid": 11369,
+  "agent": {
+    "kind": "main",
+    "id": "Main",
+    "name": "main",
+    "depth": 0
+  },
+  "sid": "01a2787b-c04b-71a6-a3fb-d8ab0c307d5c",
+  "event": {
+    "type": "before_agent_start",
+    "reason": "prompt",
+    "prompt": "[IMPORTANT: User invoked the \"fr-progress\" skill; follow its instructions. Full skill below.]\n\n# fr-progress\n\nIn v2 there is no dedicated progress subcommand surface — queries decompose into one of three primitives:\n\n| Operator says | Command |\n|---|---|\n| \"audit drift on this plan\" | `fr apply <plan-dir>` (default dry-run lists what gh would change) |\n| \"status of this spec\" | `fr spec status <spec-path>` |\n| \"status of every spec\" | `fr spec status --all` |\n| \"mark step done\" | `fr plan edit <plan-dir> --tick P<n>.T<n>.S<n>` |\n| \"mark phase done\" | `fr plan edit <plan-dir> --complete-phase N [--note ...]` |\n\n**Announce at start:** \"I'm using fr-progress for [capability].\"\n\n## Repo-state preflight (run before touching fr artifacts by hand)\n\nFirst time in a repo with fr artifacts or fr config: **never**\nmanually create, move, or archive files under it (#378). Run in order —\n`fr repair` and `fr migrate v1-to-v2` preview by default and apply only with `--yes`; `fr status` only reads and has no `--yes`:\n\n```bash\neval \"$(fr settings paths --shell)\"   # FR_PLANS_DIR and the other artifact directories, whatever the placement\nfr --help                       # confirm fr is installed / repo is fr-managed\nfr status                       # repo-wide sweep: four buckets, judged against origin/<default>\nfr acceptance check             # matrix gate; exit 2 on failing rows\nfr repair                       # preview stale-ref rewrites\nls \"$FR_PLANS_DIR\"/*.md 2>/dev/null || true   # hits = legacy v1 plans (v2 is folders)\nfr migrate v1-to-v2             # if the ls above found hits\nfr spec status --all            # per-spec rollup before deciding what's \"done\"\nfr archive \"$FR_PLANS_DIR/<name>\"   # only now, one per plan the sweep printed it for\n```\n\nThe sweep fetches, then calls a plan merged only when every agentic phase is\ncomplete on `origin/<default>`; local ticks never count. Buckets: **merged but\nnot archived** (each with its own `fr archive <plan-dir>` line: run those, one\nper plan, never `--all`), **merged, manual phases still open** (tick them\nfirst), **complete locally, not yet on origin/<default>** (waiting for merge,\nno command), **in progress**. `merge state unknown` = no remote-tracking\ndefault ref (try `git fetch` / `git remote set-head origin -a`).\n\n`.md.v1-archive` files (from `fr migrate v1-to-v2`) are pre-migration originals\nkept for git-history; leave them (`fr archive` does not move them, a known gap).\n\n## How it works (no separate state store)\n\nThe plan files (`_meta.yaml` + `NN.yaml`) are the source of truth; every\nprojection (Issue body / labels / state, spec row) is computed on demand, and\n`fr apply` diffs it against observed gh state. There is nothing to \"sync\".\n\n## Audit drift on a plan\n\n```bash\nfr apply <plan-dir>             # default: dry-run; prints what would change\nfr apply <plan-dir> --yes       # apply the changes\nfr apply --all                  # walk every plan in $FR_PLANS_DIR\nfr apply <plan-dir> --format json   # machine-readable; empty diff = in sync\n```\n\n## Spec rollup\n\n```bash\nfr spec status <spec-path>      # one spec\nfr spec status --all            # every spec in $FR_SPECS_DIR\n```\n\nOutput is markdown: per-plan state (Not Started / In Progress / Complete /\nMissing / Unreachable), step + phase counts, and an aggregate. Cross-repo\nplans resolve via the gh contents API; with `--no-gh` (or offline) they\ndegrade to `Unreachable`.\n\n`fr status <plan-dir>` is the read-only single-plan report: per-phase table,\ncompletion-guard refusals, drift warnings, archive nudge. Safe to allowlist:\nit never mutates the repo or gh (it may `git fetch` remote-tracking refs).\n\n## Acceptance debt\n\n`fr acceptance status` — counts by status + open debt (`unwired` / `walk-owed`\n/ `not-implemented` / `failing`) rows (oldest first); `--brief` is the session-start form. `fr status <plan-dir>`\nappends the same summary when a matrix exists. Under `artifacts.acceptance: off` (`fr settings show --json`) every acceptance surface says \"disabled by repo setting\": no debt to report. See `fr-acceptance`.\n\n## Tick / complete phases\n\n```bash\nfr plan edit <plan-dir> --tick P<n>.T<n>.S<n> --state x\nfr plan edit <plan-dir> --tick P<n>.T<n>.S<n> --state - --note \"<reason>\"\nfr plan edit <plan-dir> --complete-phase N\nfr plan edit <plan-dir> --complete-phase N --note \"ran <runbook ref>\"  # required for manual phases\n```\n\n`--tick` is idempotent; `--complete-phase` refuses agentic phases with\nunticked steps (use rework for deferred items — see `fr-plan`).\n\n## Archive-on-complete\n\nWhen a plan is finished **and merged** (`fr status` lists it as merged but not\narchived), archive it with the verb it printed, never a hand-rolled mv:\n\n```bash\nfr archive <plan-dir>     # gate-checked git mv to the archive ($FR_ARCHIVED_PLANS_DIR)\n```\n\nThe gate requires every phase complete: a dispatched phase by gh evidence, an\nundispatched agentic one fully ticked AND on `origin/<default>`, a manual one\nticked locally. `--force` overrides for a single plan. The owning spec\nmoves to `implemented/specs/` once all its rows resolve as implemented. The\nmoves are staged `git mv`s: you commit them. Never fires without intent.\n\nRows reported Unreachable/Missing mean stale refs — normalize with\n`fr repair --yes` (see preflight above). Legacy `archived-plans/` layouts\nhard-stop every verb until `fr migrate dirs --yes` runs.\n\n---\n\n[Skill directory: /home/user/work/super-fr/plugins/super-fr/skills/fr-progress]\nResolve relative paths in this skill (e.g. `scripts/foo.js`, `templates/config.yaml`) against this absolute directory; read referenced assets and templates; run scripts with the terminal tool when skill instructions call for it.",
+    "systemPromptParts": [
+      {
+        "len": 27568,
+        "sha256": "c30a685025f8a800",
+        "head": "You are omp's trusted coding assistant.\n\n# Engineering\n- Correctness, then maintainability. Delete deadweight; prefer boring, but do not specialize endlessly ei"
+      },
+      {
+        "len": 917,
+        "sha256": "28859633a3d281e5",
+        "head": "# Browser user sessions\n\n- Relay and CDP actions operate on real user sessions.\n- `target` borrows the user's own tab or Tern block: NEVER navigate it (`url`, `"
+      },
+      {
+        "len": 348,
+        "sha256": "f27070395556ae0a",
+        "head": "When committing, use the eval `commit` namespace (`d = await commit.draft()`, then `await d.commit(\"subject\", [\"- body\"])`) rather than `git add`/`git commit`: "
+      },
+      {
+        "len": 460,
+        "sha256": "b97cc35a9234c3a8",
+        "head": "Binary analysis lives in eval's `dsm` namespace; read `help://eval/dsm` before use. Bare executable reads show metadata only.\n\nSharing a database with a child: "
+      },
+      {
+        "len": 671,
+        "sha256": "be14fb188fb1c1cc",
+        "head": "<project-context>\n<workstation>\n- OS: darwin 27.2.0\n- Arch: arm64\n- Model: anthropic/claude-haiku-4-5\n</workstation>\n</project-context>\n\n<critical>\n- Each respo"
+      }
+    ]
+  }
+}

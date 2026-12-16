@@ -56,6 +56,7 @@ _BINDING_TO_HARNESS: Mapping[str, str] = {
     "unknown": "claude-code",
     "opencode": "opencode",
     "hermes": "hermes",
+    "omp": "omp",
 }
 """A workspace binding's harness word -> the reader key. `unknown` is Claude
 Code's, as in `fr.run.telemetry._BINDING_HARNESSES`."""

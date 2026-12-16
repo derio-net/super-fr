@@ -72,7 +72,7 @@ YAML
 run_of() {    # <run id> <branch> <slug>
   mkdir -p "$ART/runs" "$ART/usage"
   cat > "$ART/runs/$1.yaml" <<YAML
-schema_version: 12
+schema_version: 13
 run: $1
 workflow: fr-goal@1
 branch: $2

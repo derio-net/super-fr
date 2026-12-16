@@ -14,7 +14,7 @@ It is for people who already use an AI coding agent and want its output to be so
 can merge: planned before it is built, tested as it is built, and reviewed before you see it.
 super-fr is two [Claude Code](https://claude.com/claude-code) plugins plus a command-line
 tool, `fr`. They build on [superpowers](https://github.com/obra/superpowers) and also run on
-OpenCode 2.x and Hermes Agent.
+OpenCode 2.x, Hermes Agent and omp.
 
 Full documentation: **https://derio-net.github.io/super-fr/**
 
@@ -24,7 +24,7 @@ Full documentation: **https://derio-net.github.io/super-fr/**
 curl -fsSL https://raw.githubusercontent.com/derio-net/super-fr/main/scripts/bootstrap.sh | bash
 ```
 
-This installs the `fr` CLI, enables the Claude Code plugins and, if OpenCode or Hermes is
+This installs the `fr` CLI, enables the Claude Code plugins and, if OpenCode, Hermes or omp is
 present, installs for those too. Running it again updates. You also need `git`, `jq` and
 `rsync` (the installer names any that is missing),
 [superpowers](https://github.com/obra/superpowers), [uv](https://docs.astral.sh/uv/), and
@@ -147,6 +147,7 @@ The site: **https://derio-net.github.io/super-fr/**
   [manual operations](https://derio-net.github.io/super-fr/guides/ops.html),
   [cloud setup](https://derio-net.github.io/super-fr/guides/cloud-setup.html),
   [herdr control sessions](https://derio-net.github.io/super-fr/guides/herdr-control-sessions.html),
+  [omp](https://derio-net.github.io/super-fr/guides/omp.html),
   [merge protection](https://derio-net.github.io/super-fr/guides/merge-protection.html),
   [gate backfill](https://derio-net.github.io/super-fr/guides/gate-backfill.html),
   [the release walk](https://derio-net.github.io/super-fr/guides/exit-gates-release-walk.html).

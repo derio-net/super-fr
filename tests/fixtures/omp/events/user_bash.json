@@ -1,0 +1,17 @@
+{
+  "ev": "user_bash",
+  "pid": 88969,
+  "agent": {
+    "kind": "main",
+    "id": "Main",
+    "name": "main",
+    "depth": 0
+  },
+  "sid": "01a27878-948e-72ec-823a-e423e9afc470",
+  "event": {
+    "type": "user_bash",
+    "command": "echo from-user-bash",
+    "excludeFromContext": false,
+    "cwd": "/home/user/work/fixture-repo"
+  }
+}

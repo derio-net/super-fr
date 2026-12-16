@@ -120,6 +120,17 @@ def _already_v11(text: str, data: object) -> bool:
     return _already_v7(text, data)
 
 
+def _already_v12(text: str, data: object) -> bool:
+    """Does `text` read as a v12 cursor? Asked by the 12 -> 13 migration
+    (`fr.artifacts.run_omp_harness`).
+
+    The live-model question once more, correct while 12 -> 13 only WIDENS a vocabulary
+    (`Attempt.harness` may name `omp`) and removes nothing. A body that already records
+    `omp` is wholly v13 (the crash window) and reads here too, so the runner finishes the
+    stamp."""
+    return _already_v7(text, data)
+
+
 def split_usage(data: dict[str, Any]) -> tuple[dict[str, Any], list[Any]]:
     """`(v7 body, usage session entries)` — pure: no I/O, no clock.
 

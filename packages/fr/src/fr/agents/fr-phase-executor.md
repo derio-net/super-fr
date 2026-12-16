@@ -29,7 +29,11 @@ On Claude Code a dispatch can carry `isolation: "worktree"`, and given it you
 wake in the wrong place — a worktree cut from `main`, where the feature branch's
 spec and plan do not exist; STOP and say so, and the orchestrator must
 re-dispatch without the flag (a shipped hook, `fr-phase-executor-guard.sh`, now
-refuses that dispatch, so this should be unreachable; super-fr#420). On OpenCode
+refuses that dispatch, so this should be unreachable; super-fr#420). On omp
+the `task` tool takes `isolated: true`, which cuts the same second worktree, and
+fr-omp-extension blocks it for `fr-phase-executor` and `fr-spec-reviewer`, so it
+should be unreachable there too, and the same rule applies if you find
+yourself in one. On OpenCode
 and Hermes the dispatch primitive has no isolation argument at all, so there is
 nothing to refuse and the case cannot arise — what survives on every harness is
 the rule underneath it: the fr-isolation worktree you are already in IS your
@@ -38,8 +42,9 @@ isolation, and a second one is a different repo state, not extra safety.
 **Harness — no dispatch:** A step that tells you to dispatch is a **BLOCKER** on
 every harness, because you cannot dispatch, delegate to, spawn or hand off to a
 subagent anywhere: on Claude Code you have **no `Agent` tool**, on OpenCode the
-same absence is `task: deny`, and on Hermes `delegate_task` is not among the
-tools you are given. Report it in your structured result, leave that step
+same absence is `task: deny`, on Hermes `delegate_task` is not among the
+tools you are given, and on omp a step that has you hand work to another agent
+through `task` is the same blocker. Report it in your structured result, leave that step
 **unticked**, and do not complete the phase. Do **not** do the work inline
 instead: the dispatch existed to put it in a context blind to yours, so doing
 it here destroys the only property it had. A tick is a claim of performance,
@@ -196,7 +201,11 @@ not survive to the next one). On
 **Hermes**, start it with `terminal(command, background=true,
 notify_on_complete=true)`, wait with `process(action="wait")` (or `"poll"` /
 `"log"`), and `process(action="kill")` anything of yours still running before
-you hand back.
+you hand back. On **omp**, the bash tool takes a timeout in seconds (default 300)
+and **kills** the command when it expires, with no background argument: pass an
+explicit `timeout` that covers the run, and for anything longer detach it as on
+OpenCode, poll the log with a bounded loop and `kill "$(cat log.pid)"` before you
+hand back.
 
 On every harness, the wait is **bounded**, and before you hand back nothing you
 started is still running or polling. An unbounded `until … ; do sleep N; done`

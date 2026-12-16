@@ -57,6 +57,8 @@ def why_tests_unobservable() -> str:
         return f"tests= provenance is unsupported on hermes (parity row {TESTS_PROVENANCE_SURFACE})"
     if harness == "opencode":
         return "the OpenCode session database could not be read"
+    if harness == "omp":
+        return "the omp session file could not be read"
     return why_unobservable("commands")
 
 

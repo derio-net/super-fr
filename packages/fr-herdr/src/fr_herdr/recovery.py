@@ -1,6 +1,9 @@
 """Absent-source mode of the optional replacement operation, not initial dispatch.
 
 Global captured pane/tab joins include shells. Unknown reads never mean absence.
+An omp source is recovered by reopening its recorded session with `--restore` in the new
+pane (the target's session is the source's, never a fresh one), then sent the HOLD brief once
+it takes input; OpenCode's is fresh. Recovery needs no draft acknowledgement: the pane is gone.
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ from fr.git import git_answer
 from fr_dispatch.protocols import ReplacementInspection, ReplacementRequest, ReplacementResult
 from pydantic import BaseModel, ConfigDict
 
-from fr_herdr import managed, replacement
+from fr_herdr import managed, omp, replacement
 from fr_herdr._herdr import _run_herdr
 from fr_herdr.runner import agent_name, stable_checkout
 
@@ -131,11 +134,11 @@ class Operation(replacement.Operation):
         super().__init__(request)
         if (
             not request.recover
-            or request.harness != "opencode"
+            or request.harness not in {"opencode", "omp"}
             or self.name != agent_name(request.item)
         ):
             raise managed.ManagedError(
-                "recovery requires explicit OpenCode and canonical item identity"
+                "recovery requires explicit OpenCode or omp and canonical item identity"
             )
         # Resolve the stable primary checkout; never create another workspace.
         stable_checkout(request.checkout)
@@ -186,6 +189,12 @@ class Operation(replacement.Operation):
         if pending(self.request.item, self.request.pane):
             raise managed.ManagedError("pending recovery; explicit repair owed")
         previous = managed.load(self.request.pane)
+        if self.request.harness == "omp":
+            # Refused by name before any herdr call; then herdr must see omp truthfully.
+            session = omp.require_session(previous, self.request.pane)
+            omp.require_integration(_run_herdr, managed.ManagedError)
+            self.source = self.source.model_copy(update={"session": session})
+            self.target = self.target.model_copy(update={"session": session})
         if previous and previous.checkpoint not in {"active", "aborted"}:
             raise managed.ManagedError("pending source operation; explicit repair owed")
         if previous and any(
@@ -209,7 +218,12 @@ class Operation(replacement.Operation):
     def prepare(self) -> None:
         self._owner()
         self.inspect()  # Fresh absent-source and cursor recheck under both scope/source ownership.
-        self.brief = managed.reconstruct(self.target)
+        # A restored omp session carries on its own turn; the recovery HOLD still overrides it.
+        self.brief = (
+            omp.brief(self.target)
+            if self.target.harness == "omp"
+            else managed.reconstruct(self.target)
+        )
         previous = load_intent(self.request.item, self.request.pane)
         if previous:
             path = intent_path(self.request.item, self.request.pane)
@@ -328,6 +342,18 @@ class Operation(replacement.Operation):
         return True
 
     def _target_identity(self) -> None:
+        if self.target.harness == "omp":
+            agent = replacement.observe(self.target, safe=False)
+            source = managed.load(self.request.pane)
+            reported = omp.session_of(agent)
+            if (
+                not source
+                or not reported
+                or reported != source.session
+                or (reported != self.target.session)
+            ):
+                raise managed.ManagedError("restored omp session is not the source's recorded one")
+            return
         agent = replacement.observe(self.target, safe=False)
         session = agent.get("agent_session")
         value = (

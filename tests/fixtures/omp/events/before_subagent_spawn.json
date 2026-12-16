@@ -1,0 +1,22 @@
+{
+  "ev": "before_subagent_spawn",
+  "pid": 2274,
+  "agent": {
+    "kind": "main",
+    "id": "Main",
+    "name": "main",
+    "depth": 0
+  },
+  "sid": "01a2787a-7b4f-7057-9ca5-e87b17fd9fe3",
+  "event": {
+    "type": "before_subagent_spawn",
+    "agent": "task",
+    "invocationKind": "task",
+    "patterns": [
+      "anthropic/claude-haiku-4-5"
+    ],
+    "spawnKey": "NecessaryRattlesnake",
+    "parentToolCallId": "toolu_011LFeCRVrt1ygx4rcVkDhGv",
+    "itemIndex": 0
+  }
+}

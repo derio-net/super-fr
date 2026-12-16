@@ -78,7 +78,7 @@ def test_the_transition_errors_are_settings_errors() -> None:
 
 REPO = Path(__file__).resolve().parents[2]
 SHELL_LIB = REPO / "plugins" / "super-fr" / "hooks" / "lib" / "fr-isolation-decision.sh"
-MARKER_TS = REPO / "packages" / "fr-opencode-plugin" / "src" / "marker.ts"
+MARKER_TS = REPO / "packages" / "fr-harness-core" / "src" / "marker.ts"
 S1_FRAGMENT = REPO / ".changes" / "feat-event-driven-a-la-carte.yaml"
 
 

@@ -32,6 +32,15 @@ LONG_COMMAND_RULES: dict[str, str] = {
         "last line is exit=N and print that line (fr's deliver tests= gate reads "
         'it as the suite\'s end), and kill "$(cat log.pid)" before you hand back.'
     ),
+    "omp": (
+        "A command that may run past ~2 minutes (the full test suite, a build): "
+        "omp's bash tool takes a timeout in seconds (default 300) and kills the "
+        "command when it expires, so pass an explicit timeout covering the run. "
+        'For anything longer, detach it yourself — (cmd; echo "exit=$?") > log '
+        "2>&1 & echo $! > log.pid — poll the log with a bounded loop until its "
+        "last line is exit=N and print that line (fr's deliver tests= gate reads "
+        'it as the suite\'s end), and kill "$(cat log.pid)" before you hand back.'
+    ),
     "hermes": (
         "A command that may run past ~2 minutes (the full test suite, a build): "
         "start it with terminal(command, background=true, "

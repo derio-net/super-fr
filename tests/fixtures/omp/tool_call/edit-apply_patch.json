@@ -1,0 +1,8 @@
+{
+  "type": "tool_call",
+  "toolName": "edit",
+  "toolCallId": "toolu_016S1aajCf9R4siQQhdX4wAC",
+  "input": {
+    "input": "*** Begin Patch\n*** Update File: hello.txt\n@@ Line 1\n-hello\n+goodbye\n world\n*** End Patch\n"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "type": "tool_call",
+  "toolName": "edit",
+  "toolCallId": "toolu_016Tbn9dAf3i55Tz9ZpjY7oL",
+  "input": {
+    "input": "*** Begin Patch\n*** Add File: new.txt\n+n\n*** Delete File: data.json\n*** Update File: hello.txt\n*** Move to: moved.txt\n*** End Patch\n"
+  }
+}

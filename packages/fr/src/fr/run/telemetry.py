@@ -95,9 +95,16 @@ OPENCODE_SESSION_ID_ENV = "FR_OPENCODE_SESSION_ID"
 plugin exported it (spec 2026-10-02-opencode-observe-2 §B); 2.x does not, and
 does not need to."""
 
+OMP_SESSION_ID_ENV = "PI_SESSION_ID"
+"""omp sets it on every command its `bash` tool runs, to the id of the session that issued
+the command (a `task` subagent's own id inside the subagent), measured on omp 19.6.1
+(plan journal omp-h4). Pi sets the same variable, so it never identifies omp by itself:
+only `FR_HARNESS=omp` selects this entry."""
+
 SESSION_ID_ENVS: Mapping[str, tuple[str, ...]] = {
     "claude-code": (SESSION_ID_ENV,),
     "opencode": (OPENCODE_SESSION_ID_ENV, OPENCODE_NATIVE_SESSION_ID_ENV),
+    "omp": (OMP_SESSION_ID_ENV,),
 }
 """The keys each harness's session id arrives under, by `detect_harness` key,
 in the order they are read. A harness absent here has no session fr can
@@ -458,7 +465,9 @@ def run_session(env: Mapping[str, str]) -> str | None:
     """The RUN's session id — the one fr records on an attempt, binds a
     workspace to, captures usage from and compares windows against (review
     p1-r6). Claude Code's key already names the orchestrator's session from
-    inside a subagent, so there it is `current_session`. OpenCode's plugin
+    inside a subagent, so there it is `current_session`. omp's `PI_SESSION_ID` is the
+    calling session's own, a subagent's inside one: walked to its root through the
+    session file's `parentSession`. OpenCode's plugin
     exports the CALLING session, a child's when a subagent runs the command,
     so there it is walked up `parent_id` to the top-level session in the
     database — the raw id when the database cannot say."""
@@ -469,6 +478,10 @@ def run_session(env: Mapping[str, str]) -> str | None:
     session = _session_under(env, harness)
     if session is None:
         return None
+    if harness == "omp":
+        from fr.run.omp_store import root_session_id
+
+        return root_session_id(env, session)
     if harness != OpenCodeReader.harness:
         return session
     from fr.run.observed import opencode_root

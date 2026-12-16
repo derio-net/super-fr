@@ -1,0 +1,33 @@
+{
+  "id": "cli:pane:process_info",
+  "result": {
+    "process_info": {
+      "foreground_process_group_id": 56934,
+      "foreground_processes": [
+        {
+          "argv": [
+            "omp",
+            "--restore",
+            "d4a90f1f-9e57-417c-afee-cdf9c1958761",
+            "--model",
+            "apple/on-device",
+            "--tools",
+            "bash",
+            "--no-skills",
+            "--no-rules",
+            "--no-context-files",
+            "--no-lsp"
+          ],
+          "argv0": "omp",
+          "cmdline": "omp --restore d4a90f1f-9e57-417c-afee-cdf9c1958761 --model apple/on-device --tools bash --no-skills --no-rules --no-context-files --no-lsp",
+          "cwd": "/home/user/work/fixture-repo",
+          "name": "omp",
+          "pid": 56934
+        }
+      ],
+      "pane_id": "w1:p1",
+      "shell_pid": 19854
+    },
+    "type": "pane_process_info"
+  }
+}

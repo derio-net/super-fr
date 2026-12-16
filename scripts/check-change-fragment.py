@@ -129,7 +129,9 @@ def read_diff(repo: Path, base_ref: str) -> Diff:
     return Diff(repo, base, status)
 
 
-def surfaces_at(repo: Path, ref: str) -> dict[tuple[str, str], str]:
+def surfaces_at(
+    repo: Path, ref: str, *, tolerate_missing: bool = False
+) -> dict[tuple[str, str], str]:
     """`version_surfaces()` at `ref`: its surface files materialised into a temp dir."""
     names = _git(repo, "ls-tree", "-r", "--name-only", ref).splitlines()
     with tempfile.TemporaryDirectory(prefix="fr-surfaces-") as tmp:
@@ -140,7 +142,10 @@ def surfaces_at(repo: Path, ref: str) -> dict[tuple[str, str], str]:
                 if text is not None:
                     (root / name).parent.mkdir(parents=True, exist_ok=True)
                     (root / name).write_text(text)
-        return {(s.file, s.locator): s.value for s in vs.version_surfaces(root)}
+        return {
+            (s.file, s.locator): s.value
+            for s in vs.version_surfaces(root, tolerate_missing=tolerate_missing)
+        }
 
 
 def base_version(surfaces: dict[tuple[str, str], str]) -> str:
@@ -405,7 +410,7 @@ def check(repo: Path, base_ref: str) -> list[str]:
         errors, added = check_quiet_fragment(diff, read_feature_fragment(repo))
     else:
         errors, added = check_fragments(diff)
-    base_surfaces = surfaces_at(repo, diff.base)
+    base_surfaces = surfaces_at(repo, diff.base, tolerate_missing=True)
     errors += check_versions(base_surfaces, surfaces_at(repo, "HEAD"))
     base = base_version(base_surfaces)
     predicted = changes.bumped(base, changes.aggregate(added))

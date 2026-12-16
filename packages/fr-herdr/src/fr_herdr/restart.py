@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Any
 
 from fr.session_age import FRESH_SESSION_GRACE
 
-from fr_herdr import managed, opencode
+from fr_herdr import managed, omp, opencode
 from fr_herdr._herdr import (
     HerdrError,
     _run_herdr,
@@ -651,11 +651,14 @@ def restart_idle(
     yes: bool,
     exclude: Collection[str] = (),
     grace: float = FRESH_SESSION_GRACE.total_seconds(),
+    omp_discard_drafts: bool = False,
 ) -> RestartReport:
     """List every claude pane, classify each, and restart the eligible ones serially
     (R1-R4). A dry run (`yes=False`) sends no key. One pane's failure never stops the next;
     the caller's own pane is `HERDR_PANE_ID`. A claude process younger than *grace* seconds
-    is left alone; `0` turns the age check off."""
+    is left alone; `0` turns the age check off. An omp pane is skipped unless
+    *omp_discard_drafts*: fr cannot see a draft in its input box, and its exit clears one
+    (spec 2026-12-15-omp-harness R18); the driver's restart never passes it."""
     agents = _run_herdr(["agent", "list"]).get("result", {}).get("agents", [])
     tabs = {
         t.get("tab_id"): str(t.get("label", ""))
@@ -664,11 +667,22 @@ def restart_idle(
     self_pane = os.environ.get("HERDR_PANE_ID") or None
     report = RestartReport(dry_run=not yes)
     for listed in agents:
-        if listed.get("agent") == "opencode":
-            pane = str(listed["pane_id"])
-            oc_verdict, detail, recovery = opencode.restart_pane(
-                pane, yes=yes, exclude=set(exclude)
+        if listed.get("agent") == "omp" and not omp_discard_drafts:
+            report.lines.append(
+                PaneLine(
+                    str(listed["pane_id"]),
+                    tabs.get(listed.get("tab_id"), ""),
+                    "skip",
+                    f"{omp.DRAFT_SKIP}; --omp-discard-drafts restarts it anyway",
+                )
             )
+            continue
+        if listed.get("agent") in ("opencode", "omp"):
+            pane = str(listed["pane_id"])
+            managed_restart = (
+                omp.restart_pane if listed.get("agent") == "omp" else opencode.restart_pane
+            )
+            oc_verdict, detail, recovery = managed_restart(pane, yes=yes, exclude=set(exclude))
             report.lines.append(
                 PaneLine(pane, tabs.get(listed.get("tab_id"), ""), oc_verdict, detail, recovery)
             )

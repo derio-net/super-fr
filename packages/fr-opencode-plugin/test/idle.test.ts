@@ -22,7 +22,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
-import { createIdleHandler, SHARED_ACTED_ON, type FrAnswer } from "../src/idle";
+import type { FrAnswer } from "@derio-net/fr-harness-core/src/idle";
+import { createIdleHandler, SHARED_ACTED_ON } from "../src/idle";
 import { load } from "./fake";
 
 const IDLE = {

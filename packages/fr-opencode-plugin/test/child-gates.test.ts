@@ -6,10 +6,10 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { sharedAnnounced } from "../src/sentinel";
+import { sharedAnnounced } from "@derio-net/fr-harness-core/src/sentinel";
 import { sharedSessionDirectories, sharedSessionParents } from "../src/session";
 import { load } from "./fake";
-import { ARTIFACT_ROOT } from "./artifact-root";
+import { ARTIFACT_ROOT } from "../../fr-harness-core/test/artifact-root";
 
 let root: string;
 let repoA: string;

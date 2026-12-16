@@ -1,0 +1,21 @@
+{
+  "ev": "session_stop",
+  "pid": 2274,
+  "agent": {
+    "kind": "main",
+    "id": "Main",
+    "name": "main",
+    "depth": 0
+  },
+  "sid": "01a2787a-7b4f-7057-9ca5-e87b17fd9fe3",
+  "event": {
+    "type": "session_stop",
+    "messages": "<omitted>",
+    "turn_id": 0,
+    "last_assistant_message": "<omitted>",
+    "session_id": "01a2787a-7b4f-7057-9ca5-e87b17fd9fe3",
+    "session_file": "/home/user/.omp/agent/sessions/2026-12-15T06-53-42-607Z_01a2787a-7b4f-7057-9ca5-e87b17fd9fe3.jsonl",
+    "stop_hook_active": false,
+    "signal": {}
+  }
+}

@@ -745,7 +745,7 @@ FALLBACK_LINES: dict[str, list[str]] = {
         '[ -d "$1/docs/superpowers/implemented/plans" ] && return 0  # fr-paths-fallback',
         '[ -d "$1/docs/superpowers/archived-plans" ] && return 0  # fr-paths-fallback',
     ],
-    "packages/fr-opencode-plugin/src/marker.ts": [
+    "packages/fr-harness-core/src/marker.ts": [
         "if (isDir(`${toplevel}/docs/fr/plans`)) return true; // fr-paths-fallback",
         "if (isDir(`${toplevel}/docs/fr/implemented/plans`)) return true; // fr-paths-fallback",  # noqa: E501
         "if (isDir(`${toplevel}/docs/fr/archived-plans`)) return true; // fr-paths-fallback",  # noqa: E501
@@ -753,7 +753,7 @@ FALLBACK_LINES: dict[str, list[str]] = {
         "if (isDir(`${toplevel}/docs/superpowers/implemented/plans`)) return true; // fr-paths-fallback",  # noqa: E501
         "if (isDir(`${toplevel}/docs/superpowers/archived-plans`)) return true; // fr-paths-fallback",  # noqa: E501
     ],
-    "packages/fr-opencode-plugin/src/nag.ts": [
+    "packages/fr-harness-core/src/nag.ts": [
         'return join(root, "docs", "acceptance"); // fr-paths-fallback',
     ],
 }
@@ -854,8 +854,18 @@ def _hook_scripts() -> list[Path]:
     return sorted((REPO_ROOT / "plugins" / "super-fr" / "hooks").rglob("*.sh"))
 
 
+# Every TypeScript package fr ships (spec 2026-12-15-omp-harness §B): the OpenCode plugin,
+# the harness-neutral core both adapters import, and the omp extension. A missing package
+# contributes nothing; the OpenCode plugin and the core always exist.
+TS_SOURCE_DIRS = ("fr-opencode-plugin", "fr-harness-core", "fr-omp-extension")
+
+
 def _plugin_sources() -> list[Path]:
-    return sorted((REPO_ROOT / "packages" / "fr-opencode-plugin" / "src").rglob("*.ts"))
+    return sorted(
+        path
+        for package in TS_SOURCE_DIRS
+        for path in (REPO_ROOT / "packages" / package / "src").rglob("*.ts")
+    )
 
 
 def test_no_hook_spells_an_artifact_path_outside_the_fallback() -> None:

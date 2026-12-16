@@ -3,7 +3,7 @@
 `tests/fixtures/isolation-decision-cases.json` holds cases both engines must decide
 identically: the switch's fallback order and blob compare, which file wins, the stealth
 `-config` naming, the configuration-tree shape and the allowlist's self-protection. This
-file drives the bash library with them; `packages/fr-opencode-plugin/test/
+file drives the bash library with them; `packages/fr-harness-core/test/
 decision-cases.test.ts` drives marker.ts with the same file. A logic edit to one engine
 alone fails one of the two suites, where a test pinning strings alone would stay green.
 

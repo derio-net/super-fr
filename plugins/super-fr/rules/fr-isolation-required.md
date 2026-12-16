@@ -22,6 +22,11 @@ a `pre_tool_call` hook on `write_file` / `patch`, merged into
 `~/.hermes/config.yaml` by `fr hermes install` — **not** on `terminal` /
 `execute_code`, whose writes only the sibling `fr-isolation-guard.sh` sees, and
 it catches git/gh mutations alone: make your edits with `write_file` / `patch`.
+On omp, fr-omp-extension runs the same edit decision from its `tool_call` handler on
+`write`, every `edit` mode and `ast_edit` (also when nested in a `bash` call), and judges
+`bash` and the operator's own shell command with the shell guard's decision; `eval`, which
+names no path, is refused in a base clone while a pipeline is live. It fails closed on a
+target it cannot read.
 
 A repo is **fr-enabled** when it has a `.devcontainer/<profile>/` profile, a
 `plans/` directory, or a plan archive (`implemented/plans/` or the legacy
@@ -243,7 +248,9 @@ which reviews the feature branch's spec and would find none in a worktree cut
 from `main`. OpenCode's `subagent` tool and
 Hermes' `delegate_task` take no isolation argument at all, so the poisoned
 shape cannot be expressed there and no hook is needed: dispatch the executor
-as you would any subagent, and it runs in the workspace it was sent into.
+as you would any subagent, and it runs in the workspace it was sent into. omp's
+`task` tool does take `isolated: true`: dispatch the executor without it, and
+fr-omp-extension blocks the call (for `fr-spec-reviewer` too) if you do not.
 
 fr-goal §2's cross-repo agents are a different case: each needs a workspace in a
 **different** repo, which no dispatch argument gives it — the Claude Code flag

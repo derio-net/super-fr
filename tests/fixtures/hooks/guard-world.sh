@@ -5,7 +5,7 @@
 #
 # ONE builder for both engines: the Python loader (tests/unit/test_hooks_guard.py)
 # runs the bash guard in it, and the TypeScript loader
-# (packages/fr-opencode-plugin/test/guard-verdicts.test.ts) runs the port in it.
+# (packages/fr-harness-core/test/guard-verdicts.test.ts) runs the port in it.
 # Two builders could drift into two worlds, and a table that passes in two
 # different worlds proves nothing about parity.
 #

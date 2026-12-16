@@ -1,0 +1,14 @@
+{
+  "type": "tool_call",
+  "toolName": "edit",
+  "toolCallId": "toolu_01WThNoaHf7ofufN2awqvPZa",
+  "input": {
+    "path": "hello.txt",
+    "edits": [
+      {
+        "op": "update",
+        "diff": "@@\n-hello\n+goodbye\n"
+      }
+    ]
+  }
+}

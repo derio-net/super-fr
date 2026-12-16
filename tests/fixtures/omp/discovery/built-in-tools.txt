@@ -1,0 +1,37 @@
+Built-in Tools (names accepted by --tools):
+  # Enabled by default
+  read          - Read files, directories, URLs, archives, and databases
+  edit          - Edit files in place
+  write         - Create or overwrite files
+  bash          - Execute shell commands
+  grep          - Search file contents by regex
+  glob          - Find files by glob pattern
+  find          - Find code by describing what it does (when a native judge model is available)
+  eval          - Run Python/JS cells with browser, computer, and binary-analysis helpers
+  task          - Launch subagents for parallel work
+  wait          - Wait for background jobs
+  todo          - Track a todo list
+  ask           - Ask the user questions (interactive mode only)
+  web_search    - Search the web
+  lsp           - Language server queries (code intelligence)
+  ast_edit      - Rewrite code with AST patterns
+  debug         - Debug a running process over DAP
+
+  # Optional (off by default; enable in settings)
+  ast_grep      - Search code with AST patterns
+  github        - Query and act on GitHub repositories, issues, and PRs
+  gitlab        - Query and act on GitLab projects, issues, MRs, and CI pipelines
+  checkpoint    - Mark a conversation checkpoint before exploratory work
+  rewind        - Rewind to a saved checkpoint
+  context_notes - Read or replace the session's persistent context notes
+  new_context   - Request a fresh context window after the current turn
+  retain        - Store facts in long-term memory
+  recall        - Search long-term memory
+  reflect       - Synthesize an answer from long-term memory
+  memory_edit   - Edit or forget long-term memories
+  learn         - Capture reusable lessons in long-term memory
+  manage_skill  - Create, update, or delete managed skills
+  security_scan - Run security scans
+
+  Browser and computer use run inside eval: toggle with the browser.enabled
+  (default on) and computer.enabled (default off) settings.

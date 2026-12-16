@@ -1,0 +1,231 @@
+[
+  {
+    "ev": "session_start",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": null
+  },
+  {
+    "ev": "before_agent_start",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": null
+  },
+  {
+    "ev": "agent_start",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": null
+  },
+  {
+    "ev": "tool_call",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": "bash"
+  },
+  {
+    "ev": "tool_result",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": "bash"
+  },
+  {
+    "ev": "tool_call",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": "task"
+  },
+  {
+    "ev": "tool_result",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": "task"
+  },
+  {
+    "ev": "before_subagent_spawn",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": null
+  },
+  {
+    "ev": "session_start",
+    "agent": {
+      "kind": "sub",
+      "id": "NecessaryRattlesnake",
+      "name": "task",
+      "depth": 1,
+      "parentId": "Main"
+    },
+    "tool": null
+  },
+  {
+    "ev": "before_agent_start",
+    "agent": {
+      "kind": "sub",
+      "id": "NecessaryRattlesnake",
+      "name": "task",
+      "depth": 1,
+      "parentId": "Main"
+    },
+    "tool": null
+  },
+  {
+    "ev": "agent_start",
+    "agent": {
+      "kind": "sub",
+      "id": "NecessaryRattlesnake",
+      "name": "task",
+      "depth": 1,
+      "parentId": "Main"
+    },
+    "tool": null
+  },
+  {
+    "ev": "tool_call",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": "wait"
+  },
+  {
+    "ev": "tool_call",
+    "agent": {
+      "kind": "sub",
+      "id": "NecessaryRattlesnake",
+      "name": "task",
+      "depth": 1,
+      "parentId": "Main"
+    },
+    "tool": "bash"
+  },
+  {
+    "ev": "tool_call",
+    "agent": {
+      "kind": "sub",
+      "id": "NecessaryRattlesnake",
+      "name": "task",
+      "depth": 1,
+      "parentId": "Main"
+    },
+    "tool": "write"
+  },
+  {
+    "ev": "tool_result",
+    "agent": {
+      "kind": "sub",
+      "id": "NecessaryRattlesnake",
+      "name": "task",
+      "depth": 1,
+      "parentId": "Main"
+    },
+    "tool": "bash"
+  },
+  {
+    "ev": "tool_result",
+    "agent": {
+      "kind": "sub",
+      "id": "NecessaryRattlesnake",
+      "name": "task",
+      "depth": 1,
+      "parentId": "Main"
+    },
+    "tool": "write"
+  },
+  {
+    "ev": "agent_end",
+    "agent": {
+      "kind": "sub",
+      "id": "NecessaryRattlesnake",
+      "name": "task",
+      "depth": 1,
+      "parentId": "Main"
+    },
+    "tool": null
+  },
+  {
+    "ev": "tool_result",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": "wait"
+  },
+  {
+    "ev": "session_stop",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": null
+  },
+  {
+    "ev": "agent_end",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": null
+  },
+  {
+    "ev": "session_shutdown",
+    "agent": {
+      "kind": "sub",
+      "id": "NecessaryRattlesnake",
+      "name": "task",
+      "depth": 1,
+      "parentId": "Main"
+    },
+    "tool": null
+  },
+  {
+    "ev": "session_shutdown",
+    "agent": {
+      "kind": "main",
+      "id": "Main",
+      "name": "main",
+      "depth": 0
+    },
+    "tool": null
+  }
+]

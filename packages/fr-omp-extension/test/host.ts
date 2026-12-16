@@ -1,0 +1,94 @@
+// A fake omp ExtensionAPI: it records every `pi.on(<event>, handler)` registration and
+// dispatches events to them the way omp 19.6.1 does (one handler call per registration,
+// `(event, ctx)`), returning what the handlers return. The events are the captures under
+// tests/fixtures/omp/ (spec 2026-12-15-omp-harness §H); a capture of the
+// `{ev, agent, sid, event}` form carries its own ctx, and a bare `tool_call` capture takes the
+// ctx a test gives it.
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+import type { ExtensionAPI, OmpContext } from "../src/omp";
+
+export const FIXTURES = resolve(import.meta.dir, "..", "..", "..", "tests", "fixtures", "omp");
+
+type Handler = (event: unknown, ctx: OmpContext) => unknown;
+
+export type FakeHost = {
+  api: ExtensionAPI;
+  events: () => string[];
+  /** Every handler registered for `event`, called in order; the results of those that
+   * returned something. */
+  dispatch: (event: string, payload: unknown, ctx: OmpContext) => Promise<unknown[]>;
+  /** The one handler's answer (the extension registers each event once). */
+  answer: (event: string, payload: unknown, ctx: OmpContext) => Promise<unknown>;
+};
+
+export function fakeHost(): FakeHost {
+  const handlers = new Map<string, Handler[]>();
+  const api: ExtensionAPI = {
+    on(event: string, handler: Handler) {
+      const list = handlers.get(event) ?? [];
+      list.push(handler);
+      handlers.set(event, list);
+    },
+  };
+  const dispatch = async (event: string, payload: unknown, ctx: OmpContext) => {
+    const out: unknown[] = [];
+    for (const handler of handlers.get(event) ?? []) {
+      const answer = await handler(payload, ctx);
+      if (answer !== undefined) out.push(answer);
+    }
+    return out;
+  };
+  return {
+    api,
+    events: () => [...handlers.keys()].sort(),
+    dispatch,
+    answer: async (event, payload, ctx) => (await dispatch(event, payload, ctx))[0],
+  };
+}
+
+export type Agent = { kind: "main" | "sub"; id: string; parentId?: string };
+export const MAIN: Agent = { kind: "main", id: "Main" };
+
+/** A ctx as omp passes it: the session's cwd, agent, session id and a status recorder. */
+export function ctxFor(
+  cwd: string,
+  sid = "sid-main",
+  agent: Agent = MAIN,
+  statuses?: Array<[string, string | undefined]>
+): OmpContext {
+  return {
+    cwd,
+    agent,
+    sessionManager: { getSessionId: () => sid },
+    ui: {
+      setStatus: (key: string, text: string | undefined) => {
+        statuses?.push([key, text]);
+      },
+    },
+  };
+}
+
+/** A fixture file, parsed. */
+export function fixture(rel: string): Record<string, unknown> {
+  return JSON.parse(readFileSync(join(FIXTURES, rel), "utf-8")) as Record<string, unknown>;
+}
+
+/** A `tool_call` capture as the event a handler receives. */
+export function toolCall(rel: string): { toolName: string; toolCallId: string; input: Record<string, unknown> } {
+  return fixture(join("tool_call", rel)) as never;
+}
+
+/** An `{ev, agent, sid, event}` capture: the event (a redacted `systemPromptParts` becomes the
+ * `systemPrompt: string[]` omp sends, each part's head standing for the part) and its agent
+ * and session id. */
+export function captured(rel: string): { name: string; event: Record<string, unknown>; agent: Agent; sid: string } {
+  const raw = fixture(join("events", rel)) as { ev: string; agent: Agent; sid: string; event: Record<string, unknown> };
+  const event = { ...raw.event };
+  if (Array.isArray(event.systemPromptParts)) {
+    event.systemPrompt = (event.systemPromptParts as Array<{ head: string }>).map((p) => p.head);
+    delete event.systemPromptParts;
+  }
+  return { name: raw.ev, event, agent: raw.agent, sid: raw.sid };
+}

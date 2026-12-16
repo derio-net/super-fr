@@ -2282,6 +2282,7 @@ def test_the_operator_guard_owns_a_parity_row_and_its_notice_quotes_it(
         "claude-code": "enforced",
         "opencode": "partial",
         "hermes": "advisory",
+        "omp": "partial",
         "codex": "unsupported",
         "copilot-cli": "unsupported",
     }

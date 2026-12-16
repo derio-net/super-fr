@@ -10,7 +10,9 @@ exactly one list. A surface is a (file, locator, value) triple:
 - every Claude Code `plugin.json`         -> locator `version`
 - each `.claude-plugin/marketplace.json` plugin entry
                                           -> locator `plugins[<i>].version`
-- `packages/fr-opencode-plugin/package.json` -> locator `version`
+- `packages/fr-opencode-plugin/package.json`,
+  `packages/fr-harness-core/package.json` and
+  `packages/fr-omp-extension/package.json` -> locator `version`
 - each `uv.lock` `[[package]]` that is a workspace member (its `source` is
   `editable` or `virtual`; registry packages are not ours)
                                           -> locator `package[<name>].version`
@@ -35,10 +37,14 @@ from versions import Version  # noqa: E402
 ROOT_PYPROJECT = "pyproject.toml"
 MARKETPLACE_JSON = ".claude-plugin/marketplace.json"
 OPENCODE_PACKAGE_JSON = "packages/fr-opencode-plugin/package.json"
+HARNESS_CORE_PACKAGE_JSON = "packages/fr-harness-core/package.json"
+OMP_EXTENSION_PACKAGE_JSON = "packages/fr-omp-extension/package.json"
+# The TypeScript packages, each a single-instance surface (spec 2026-12-15-omp-harness §B).
+TS_PACKAGE_JSONS = (OPENCODE_PACKAGE_JSON, HARNESS_CORE_PACKAGE_JSON, OMP_EXTENSION_PACKAGE_JSON)
 UV_LOCK = "uv.lock"
 
 # JSON indent each manifest is written with (preserves the committed layout).
-_JSON_INDENT = {OPENCODE_PACKAGE_JSON: 2}
+_JSON_INDENT = dict.fromkeys(TS_PACKAGE_JSONS, 2)
 _TOML_VERSION_RE = re.compile(r'^(version\s*=\s*")([^"]+)(")', re.M)
 # The spellings TOML allows for `[project].version` (gh#681): the table header,
 # with optional inner whitespace and a trailing comment, or a dotted key in the
@@ -103,18 +109,24 @@ def _required(path: Path) -> Path:
     return path
 
 
-def version_surfaces(repo: Path) -> list[Surface]:
-    """Every (file, locator, value) the workspace version is written to."""
+def version_surfaces(repo: Path, *, tolerate_missing: bool = False) -> list[Surface]:
+    """Every (file, locator, value) the workspace version is written to.
+
+    `tolerate_missing` skips a TypeScript package manifest that is absent: the change-fragment
+    gate reads the merge-base tree with it, where a package this PR adds does not exist yet.
+    Everything else, and every read of HEAD, stays strict.
+    """
     repo = Path(repo)
     out: list[Surface] = []
     for toml in [repo / ROOT_PYPROJECT, *member_pyprojects(repo)]:
         out.append(Surface(_rel(repo, toml), "project.version", _toml_version(toml)))
     for pj in plugin_jsons(repo):
         out.append(Surface(_rel(repo, pj), "version", json.loads(pj.read_text())["version"]))
-    opencode = _required(repo / OPENCODE_PACKAGE_JSON)
-    out.append(
-        Surface(OPENCODE_PACKAGE_JSON, "version", json.loads(opencode.read_text())["version"])
-    )
+    for rel in TS_PACKAGE_JSONS:
+        if tolerate_missing and not (repo / rel).exists():
+            continue
+        package = _required(repo / rel)
+        out.append(Surface(rel, "version", json.loads(package.read_text())["version"]))
     market = _required(repo / MARKETPLACE_JSON)
     for i, plugin in enumerate(json.loads(market.read_text())["plugins"]):
         out.append(Surface(MARKETPLACE_JSON, f"plugins[{i}].version", plugin["version"]))

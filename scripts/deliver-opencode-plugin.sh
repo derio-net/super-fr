@@ -10,10 +10,17 @@
 # loads `<dir>/server` or else `<dir>/index`, the TUI loads `<dir>/tui`. So the
 # delivered shape is ONE directory and nothing at the top level:
 #
-#   <plugins>/fr-opencode-plugin/index.ts      the server plugin (+ its modules)
-#   <plugins>/fr-opencode-plugin/tui/index.tsx the status line (TUI only)
-#   <plugins>/fr-opencode-plugin/rules/*.md    the shipped rules (injected by rules.ts)
-#   <plugins>/fr-opencode-plugin/VERSION       package.json's version (read by marker.ts)
+#   <plugins>/fr-opencode-plugin/index.js       the server plugin, one bundle with the core
+#   <plugins>/fr-opencode-plugin/tui/index.tsx  the status line (TUI only)
+#   <plugins>/fr-opencode-plugin/tui/segment.js its one module, bundled with the core
+#   <plugins>/fr-opencode-plugin/rules/*.md     the shipped rules (injected by rules.ts)
+#   <plugins>/fr-opencode-plugin/VERSION        package.json's version (the release the
+#                                               S1 transition gate reads, src/release.ts)
+#
+# The code is the committed build, never src/ (spec 2026-12-15-omp-harness §C): the plugin
+# imports packages/fr-harness-core, which a copy of src/ would leave behind. The bundles in
+# packages/fr-opencode-plugin/dist/ are made by scripts/build-ts.sh on the pinned bun and
+# committed, so this copies them and never runs bun: a consumer install needs no bun.
 #
 # The 1.x shape also wrote a top-level loader, `<plugins>/fr-opencode-plugin.ts`,
 # beside the directory. On 2.x that loads the plugin TWICE (plan finding
@@ -47,7 +54,7 @@ action="${1:?$usage}"
 plugins="${2:?$usage}"
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-src="$root/packages/fr-opencode-plugin/src"
+dist="$root/packages/fr-opencode-plugin/dist"
 segment="$root/plugins/super-fr/scripts/fr-statusline-segment.sh"
 name="fr-opencode-plugin"
 instructions="$root/.opencode/instructions"
@@ -121,7 +128,9 @@ unregister() {
 
 case "$action" in
   install)
-    [ -d "$src" ] || { echo "deliver-opencode-plugin: no plugin sources at $src" >&2; exit 1; }
+    for built in index.js tui/index.tsx tui/segment.js; do
+      [ -f "$dist/$built" ] || { echo "deliver-opencode-plugin: no committed bundle $dist/$built (run scripts/build-ts.sh opencode); nothing was written" >&2; exit 1; }
+    done
     [ -f "$segment" ] || { echo "deliver-opencode-plugin: no status-line segment at $segment" >&2; exit 1; }
     command -v jq >/dev/null 2>&1 || { echo "deliver-opencode-plugin: jq is required" >&2; exit 1; }
     validate_cli_json
@@ -135,11 +144,10 @@ case "$action" in
     done
     mkdir -p "$plugins"
     rm -rf "${plugins:?}/$name" "${plugins:?}/$name.ts"
-    mkdir -p "$plugins/$name/tui"
-    cp "$src"/*.ts "$plugins/$name/"
-    cp "$src"/tui/*.ts "$src"/tui/*.tsx "$plugins/$name/tui/"
+    mkdir -p "$plugins/$name"
+    cp -R "$dist/." "$plugins/$name/"
     cp "$segment" "$plugins/$name/tui/"
-    # marker.ts reads its release from VERSION beside itself, to know whether S1's
+    # The plugin reads its release from VERSION beside its bundle, to know whether S1's
     # transition has ended (spec 2026-11-28-s1-followups R7).
     jq -r .version "$root/packages/fr-opencode-plugin/package.json" >"$plugins/$name/VERSION"
     if [ "${#rules[@]}" -gt 0 ]; then

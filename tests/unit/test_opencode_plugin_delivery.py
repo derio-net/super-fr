@@ -22,6 +22,7 @@ drift guards that install.sh actually calls it. The live half — the real
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -33,29 +34,53 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "deliver-opencode-plugin.sh"
 PLUGIN_SRC = REPO_ROOT / "packages" / "fr-opencode-plugin" / "src"
 SEGMENT = REPO_ROOT / "plugins" / "super-fr" / "scripts" / "fr-statusline-segment.sh"
+DIST = REPO_ROOT / "packages" / "fr-opencode-plugin" / "dist"
 
 
-def _run(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True, check=False)
+def _run(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(SCRIPT), *args], capture_output=True, text=True, check=False, env=env
+    )
 
 
-def test_install_writes_one_plugin_directory_with_every_source(tmp_path: Path) -> None:
+def _files(root: Path) -> list[str]:
+    return sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
+
+
+def test_install_writes_one_plugin_directory_of_built_entries(tmp_path: Path) -> None:
+    """The delivered code is the committed build, not a copy of src/ (spec
+    2026-12-15-omp-harness §C): the server bundle, the TUI entry and its bundled module,
+    each byte-equal to `packages/fr-opencode-plugin/dist/`, plus VERSION and the
+    status-line script. Its currency is test_tripwire_opencode_bundle.py's."""
     plugins = tmp_path / "plugins"
     result = _run("install", str(plugins))
     assert result.returncode == 0, result.stderr
 
     plugin = plugins / "fr-opencode-plugin"
-    sources = sorted(p.name for p in PLUGIN_SRC.glob("*.ts"))
-    assert "index.ts" in sources, (
-        "no plugin sources found — did packages/fr-opencode-plugin/src move?"
-    )
-    assert sorted(p.name for p in plugin.glob("*.ts")) == sources
-    for name in sources:
-        assert (plugin / name).read_bytes() == (PLUGIN_SRC / name).read_bytes()
-
-    tui = sorted(p.name for p in (plugin / "tui").iterdir())
-    assert tui == ["fr-statusline-segment.sh", "index.tsx", "segment.ts"]
+    built = _files(DIST)
+    assert built == ["index.js", "tui/index.tsx", "tui/segment.js"]
+    assert _files(plugin) == sorted([*built, "VERSION", "tui/fr-statusline-segment.sh"])
+    for name in built:
+        assert (plugin / name).read_bytes() == (DIST / name).read_bytes(), name
     assert (plugin / "tui" / "fr-statusline-segment.sh").read_bytes() == SEGMENT.read_bytes()
+
+
+def test_install_needs_no_bun(tmp_path: Path) -> None:
+    """A consumer machine has no bun, or another version: delivery never runs it (p2-r1)."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "bun-calls"
+    bun = bin_dir / "bun"
+    bun.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\necho 0.0.1\nexit 1\n')
+    bun.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    plugins = tmp_path / "plugins"
+    result = _run("install", str(plugins), env=env)
+    assert result.returncode == 0, result.stderr
+    assert not log.exists(), "delivery ran bun"
+    assert (plugins / "fr-opencode-plugin" / "index.js").read_bytes() == (
+        DIST / "index.js"
+    ).read_bytes()
 
 
 def test_nothing_is_delivered_at_the_top_level(tmp_path: Path) -> None:
@@ -84,7 +109,7 @@ def test_reinstall_replaces_the_source_dir_wholesale(tmp_path: Path) -> None:
     """A source file removed upstream must not linger on the consumer."""
     plugins = tmp_path / "plugins"
     assert _run("install", str(plugins)).returncode == 0
-    stale = plugins / "fr-opencode-plugin" / "tui" / "removed-upstream.ts"
+    stale = plugins / "fr-opencode-plugin" / "tui" / "removed-upstream.js"
     stale.write_text("export const x = 1;\n")
     assert _run("install", str(plugins)).returncode == 0
     assert not stale.exists()
@@ -280,4 +305,4 @@ def test_install_writes_the_package_version_beside_the_modules(tmp_path: Path) -
     package = json.loads((PLUGIN_SRC.parent / "package.json").read_text())
     version = plugins / "fr-opencode-plugin" / "VERSION"
     assert version.read_text().strip() == package["version"]
-    assert (plugins / "fr-opencode-plugin" / "marker.ts").is_file()
+    assert (plugins / "fr-opencode-plugin" / "index.js").is_file()

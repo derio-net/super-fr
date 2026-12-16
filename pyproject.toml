@@ -3,14 +3,14 @@
 # both plugin manifests; the version-sync CI job checks the set.
 [project]
 name = "super-fr-workspace"
-version = "9.3.1"
+version = "9.4.0"
 description = "super-fr workspace root (fr / fr-dispatch / fr-cncd / fr-herdr / fr-claude-cloud)"
 requires-python = ">=3.14"
 dependencies = ["fr", "fr-dispatch", "fr-cncd", "fr-herdr", "fr-claude-cloud"]
 
 [tool.uv.workspace]
 members = ["packages/*"]
-exclude = ["packages/fr-opencode-plugin"]
+exclude = ["packages/fr-opencode-plugin", "packages/fr-harness-core", "packages/fr-omp-extension"]
 
 [tool.uv.sources]
 fr = { workspace = true }

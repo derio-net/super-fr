@@ -1,0 +1,8 @@
+{
+  "type": "tool_call",
+  "toolName": "bash",
+  "toolCallId": "toolu_01GA6PTsLqQSgrW7dRayBCd2",
+  "input": {
+    "command": "echo hi > out.txt && cat out.txt"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "type": "tool_call",
+  "toolName": "edit",
+  "toolCallId": "toolu_01FMsg642ZeU3ES1rfWWqdva",
+  "input": {
+    "input": "@@:open hello.txt\n@@:find\nhello\n@@:rep\ngoodbye"
+  }
+}
