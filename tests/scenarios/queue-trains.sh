@@ -16,6 +16,11 @@
 #   E. (row queue-entry-states, R31, R32) a batch PR whose own head is red is no entry: the
 #      queue line shows it `red at <sha>: <checks>` beside a `ready` one, and the pass hands
 #      it back to its session.
+#   F. (the same row, on the installed CLI) `fr triage queue add` on the quiet clone adds a PR
+#      whose own head is red, and one the forge reads as conflicting, each with a note naming
+#      its checks or `conflicts`; `fr triage queue list` then prints every PR the queue knows,
+#      both added PRs included though nothing built them, each with one state, and writes
+#      nothing. A fake `gh` serves the reads `queue add` makes.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -214,5 +219,90 @@ PY
 expect_grep '^queue o/quiet: .*ok (ready|in train)' "$out" "the green PR is ready or in a train"
 expect_grep "^queue o/quiet: .*red red at bbbbbbbbbbbb: lint, test" "$out" "the red PR is red at its head"
 expect_grep '^action: warn red red ' "$out" "the red PR is handed back"
+
+# F. `queue add` names a red or conflicting head; `queue list` prints every known PR.
+git clone -q --bare "$HOME/quiet.git" "$srv/quiet.git" || fail "serve o/quiet"
+git -C "$HOME/quiet" remote set-url origin "file://localhost$srv/quiet.git" \
+  && git -C "$HOME/quiet" fetch -q origin && git -C "$HOME/quiet" remote set-head origin main \
+  >/dev/null || fail "point quiet at o/quiet"
+# a repo that declares CI, so its checks count (a `ci none` repo is green on non-draft alone)
+mkdir -p "$HOME/quiet/.github/workflows" && printf 'on: push\njobs: {}\n' \
+  > "$HOME/quiet/.github/workflows/ci.yml" && git -C "$HOME/quiet" add -A \
+  && git -C "$HOME/quiet" commit -qm ci && git -C "$HOME/quiet" push -q origin main \
+  && git -C "$HOME/quiet" fetch -q origin || fail "declare CI on o/quiet"
+fgh="$(mktemp -d)"
+cat > "$fgh/gh" <<'GH'
+#!/usr/bin/env bash
+# serves `queue add`'s reads from $FGH_DATA: pr view, pr checks, api repos/<r>, api user
+printf '%s\n' "$*" >> "$FGH_DATA/gh.log"
+case "$1 $2" in
+  "pr view") cat "$FGH_DATA/view-$3.json"; exit 0 ;;
+  "pr checks")
+    case " $* " in *" --required "*) echo '[]' ;; *) cat "$FGH_DATA/checks-$3.json" ;; esac
+    exit 0 ;;
+  "api repos/o/quiet") echo '{"default_branch": "main"}'; exit 0 ;;
+  "api user") echo operator; exit 0 ;;
+esac
+echo "fake gh: not served ($*)" >&2; exit 1
+GH
+chmod +x "$fgh/gh"
+export PATH="$fgh:$PATH" FGH_DATA="$fgh"
+# view <n> <head> <mergeable> <mergeStateStatus>: the forge's answer to `pr view <n>`
+view() {
+  printf '{"state":"OPEN","isDraft":false,"headRefOid":"%s","headRefName":"fix/pr-%s",' "$2" "$1" \
+    > "$fgh/view-$1.json"
+  printf '"baseRefName":"main","mergeable":"%s","mergeStateStatus":"%s","title":"pr %s",' \
+    "$3" "$4" "$1" >> "$fgh/view-$1.json"
+  printf '"body":"","labels":[],"headRepository":{"name":"quiet"},' >> "$fgh/view-$1.json"
+  printf '"headRepositoryOwner":{"login":"o"}}' >> "$fgh/view-$1.json"
+}
+view 9 cccccccccccccccccccccccccccccccccccccccc MERGEABLE CLEAN
+echo '[{"name":"lint","bucket":"fail","state":"FAILURE"},{"name":"test","bucket":"pass","state":"SUCCESS"}]' \
+  > "$fgh/checks-9.json"
+view 10 dddddddddddddddddddddddddddddddddddddddd CONFLICTING DIRTY
+echo '[{"name":"test","bucket":"pass","state":"SUCCESS"}]' > "$fgh/checks-10.json"
+qstate="$HOME/qstate"
+mkdir -p "$qstate"
+"$(candidate_python)" -P - "$qstate" <<'PY' || fail "the quiet triage state"
+import json
+import sys
+from pathlib import Path
+
+from fr.triage.model import Facts, Issue, PullRequest
+
+state, repo = Path(sys.argv[1]), "o/quiet"
+prs = [PullRequest(repo=repo, number=n, title=f"pr {n}", state="OPEN", is_draft=False,
+                   created_at="2026-12-16T10:00:00Z", url=f"https://github.com/{repo}/pull/{n}",
+                   head_ref=f"fix/pr-{n}", head_oid=h * 40, author="operator", cross_repo=False)
+       for n, h in ((9, "c"), (10, "d"))]
+issue = Issue(repo=repo, number=1, title="issue 1", state="open",
+              url=f"https://github.com/{repo}/issues/1", author_association="OWNER")
+facts = Facts(viewer="operator", schema=3, scope="o--quiet", kind="repo",
+              collected_at="2026-12-16T12:00:00+00:00", repos=[repo], issues=[issue], prs=prs,
+              config={repo: {"queue": {"ci": "push"}}})
+(state / "facts.json").write_text(json.dumps(facts.to_json()), "utf-8")
+(state / "judgements.yaml").write_text(
+    "schema: 16\ntiers: [{n: 1, title: Now}]\nissues:\n  quiet#1: {tier: 1}\n", "utf-8")
+PY
+cd "$HOME/quiet" || fail "cd quiet"
+run_fr out triage queue add --pr 9 --checkout "o/quiet=$HOME/quiet" --repo o/quiet --dir "$qstate"
+[ "$RC" -eq 0 ] || fail "queue add #9: $out"
+expect_grep 'added o/quiet#9 as operator' "$out" "queue add adds the red PR"
+expect_grep 'note: o/quiet#9 is red at cccccccccccc: lint' "$out" "queue add names the red head and its check"
+run_fr out triage queue add --pr 10 --checkout "o/quiet=$HOME/quiet" --repo o/quiet --dir "$qstate"
+[ "$RC" -eq 0 ] || fail "queue add #10: $out"
+expect_grep 'note: o/quiet#10 is conflicts: ' "$out" "queue add names the conflicting head"
+before="$(cat "$qstate/judgements.yaml")"
+: > "$fgh/gh.log"
+run_fr out triage queue list --repo o/quiet --dir "$qstate"
+[ "$RC" -eq 0 ] || fail "queue list: $out"
+expect_grep '^queue o/quiet: ' "$out" "queue list names the queue"
+states='(unapproved|ready|red at |conflicts: |gated: |waiting: |in train |landed |legacy)'
+for n in 9 10; do
+  expect_grep "^  operator#$n  $states" "$out" "queue list prints the added, unbuilt PR #$n with one state"
+  [ "$(printf '%s\n' "$out" | grep -c "#$n ")" -le 1 ] || fail "PR #$n has two lines: $out"
+done
+[ ! -s "$fgh/gh.log" ] || fail "queue list asked the forge: $(cat "$fgh/gh.log")"
+[ "$(cat "$qstate/judgements.yaml")" = "$before" ] || fail "queue list wrote state"
 
 echo "ok: queue-trains"
