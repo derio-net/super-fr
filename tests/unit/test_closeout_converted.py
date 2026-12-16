@@ -98,6 +98,7 @@ def _converted_product(
     x_run: str = RUN,
     stray_plan: str | None = None,
     x_has: frozenset[str] = frozenset({"cursor", "plan journal"}),
+    x_spec: str = SPEC_TEXT,
 ) -> Path:
     """A quiet product whose `main` merged `feat/x` on day 5 (and `feat/y` on day 6) and whose
     placement branch, written in the old layout, was converted and pushed: feature `feat/x`'s
@@ -143,7 +144,7 @@ def _converted_product(
         own = f"{top}/{FR}"
         out = {
             **bookkeeping(top, f"feat/{name}", facts[f"feat/{name}"]),
-            f"{own}/specs/{spec}-design.md": SPEC_TEXT,
+            f"{own}/specs/{spec}-design.md": x_spec if name == "x" else SPEC_TEXT,
             f"{own}/journals/specs/{spec}.md": _text(
                 tmp, spec, [_entry("seed", "seed", scope="spec"), *((outcome,) * own_outcome)]
             ),
@@ -408,3 +409,42 @@ def test_an_after_merge_journal_unread_for_another_reason_holds_saying_why(
     (hold,) = [h.reason for h in out.holds if "after-merge/plan-journal-" in h.reason]
     assert said in hold, hold
     assert "no run of" not in hold, hold
+
+
+def test_a_plan_journal_a_held_run_names_is_not_said_to_be_named_by_no_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8's review, item 2: x's run holds at its spec (a near-miss Test Plan heading) before its
+    plan journal is read. The after-merge plan journal it names is then unread, and the hold
+    must say so, never that no run names it."""
+    from fr.closeout import close_out
+
+    near_miss = SPEC_TEXT.replace("## Test Plan", "## Test plan")
+    repo = _converted_product(tmp_path, monkeypatch, outcome_after=False, x_spec=near_miss)
+    forge = FakeForge()
+
+    out = close_out(repo, feature="feat/x", forge=forge)
+
+    assert out.state == "held", out
+    assert forge.gh.writes() == [], forge.gh.writes()
+    unread = [h.reason for h in out.holds if "after-merge/plan-journal-" in h.reason]
+    assert len(unread) == 1, [h.reason for h in out.holds]
+    assert "no run of" not in unread[0], unread[0]
+    assert f"run {RUN} names that journal" in unread[0], unread[0]
+
+
+def test_an_unread_after_merge_journals_hold_names_where_its_entries_belong(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8's review, item 3: no fr command edits a cursor's `emitted`, and a merged feature's
+    cursor is frozen. The hold names the after-merge journal x's run does name, the one place
+    its entries can go, and tells no one to name it from the run."""
+    from fr.closeout import close_out
+
+    repo = _converted_product(tmp_path, monkeypatch, outcome_after=False, stray_plan=STRAY)
+
+    out = close_out(repo, feature="feat/x", forge=FakeForge())
+
+    (hold,) = [h.reason for h in out.holds if "after-merge/plan-journal-r.md" in h.reason]
+    assert "name it from the run" not in hold, hold
+    assert "after-merge/plan-journal-p.md" in hold, hold
