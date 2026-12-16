@@ -400,3 +400,29 @@ def test_the_command_reads_the_landing_log_to_its_end() -> None:
 
     source = inspect.getsource(ops_gate_cmd._landing_order)
     assert "--max-count" not in source and "-n" not in source.split("git(")[1].split(")")[0]
+
+
+def test_the_whole_stage_run_keeps_the_landing_order(ops_root: Path) -> None:
+    """p3-r1: with no `--gate`, the post-merge stages keep R29d's order too: an earlier
+    landed PR that holds the instance refuses, naming it, before stage 4."""
+    gate, said, recorded = _ordered(ops_root, [(10, ("ops-post",))])
+    result = run(gate)
+    assert not result.ok and result.code == 2 and result.failed == 4, said
+    assert "PR #10" in result.why and 4 not in _host(ops_root).stages()
+
+
+def test_the_whole_stage_run_runs_only_the_units_its_profile_serves(ops_root: Path) -> None:
+    """p3-r1: with no `--gate`, profile scoping applies to every unit the run reaches: a
+    profile serving `ops-pre` alone stops at the first post-merge stage, naming the gate."""
+    from fr.ops.profile import unserved
+
+    gate, said, recorded = _ordered(ops_root, [])
+    profiles = {"ops": {"ops": True, "gates": ["ops-pre"]}}
+    gate.serves = lambda unit, any_env: unserved(profiles, "ops", unit, any_env=any_env)
+    result = run(gate)
+    assert not result.ok and result.code == 2 and result.failed == 3, said
+    assert "serves ops-pre, not ops-post" in result.why
+    assert 3 not in _host(ops_root).stages()
+    profiles["ops"]["gates"] = ["ops-post@prod"]
+    assert unserved(profiles, "ops", "ops-post", any_env=True) is None  # stage 3 serves prod
+    assert unserved(profiles, "ops", "ops-post", any_env=False) is not None

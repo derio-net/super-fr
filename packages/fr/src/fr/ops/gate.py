@@ -681,9 +681,10 @@ class Gate:
     close_out: Callable[[Path, str], Any] = field(
         default_factory=lambda: placement_writes.close_out_in_process, repr=False
     )
-    # The post-merge unit's landing order (gates-and-queue R29d): the earlier PRs whose
-    # held instances order against the given one (`fr.ops.order.earlier_open`); None reads
-    # no order (the whole-stage run and a test that is not about it).
+    # The landing order (gates-and-queue R29d): the earlier PRs whose held instances order
+    # against the given one (`fr.ops.order.earlier_open`), read before an ops-post instance's
+    # stage 4 by the post-merge unit and the whole-stage run alike (review p3-r1); None reads
+    # no order (a test that is not about it).
     order: Callable[[str], Sequence[tuple[int, tuple[str, ...]]]] | None = field(
         default=None, repr=False
     )
@@ -691,6 +692,10 @@ class Gate:
     # `record_skip(instance, n, why)` in this feature's `after-merge/` first.
     skip: tuple[int, str] | None = None
     record_skip: Callable[[str, int, str], None] | None = field(default=None, repr=False)
+    # Why the ops profile may not run a unit (R29f, `fr.ops.profile.unserved`), asked by the
+    # whole-stage run before each unit's first stage (review p3-r1): `(gate, any_env)`; None
+    # asks nothing (the one-unit runs refuse before the engine starts).
+    serves: Callable[[str, bool], str | None] | None = field(default=None, repr=False)
     _view: dict[str, Any] | None = field(default=None, repr=False)
     _default: str | None = field(default=None, repr=False)
 
@@ -2770,8 +2775,29 @@ class _Progress:
     restarts: int = 0
 
 
+def _unit_unserved(gate: Gate, s: Stage, inst: str | None) -> str | None:
+    """Why the profile may not run stage *s* of *inst* (R29f, review p3-r1), or None: stage 2
+    is `ops-pre`'s, stages 4-6 their instance's, stages 3 and 8 every ops-post instance's.
+    Stage 1 (the workspace) and stage 7 (the tester walk) belong to no ops gate."""
+    from fr.gates import PRE_MERGE_GATE
+
+    if gate.serves is None:
+        return None
+    if s.number == 2:
+        return gate.serves(PRE_MERGE_GATE, False)
+    if s.number in (4, 5, 6) and inst:
+        return gate.serves(inst, False)
+    if s.number in (3, 8):
+        return gate.serves(OPS, True)
+    return None
+
+
 def _run_units(
-    gate: Gate, units: Sequence[tuple[Stage, str | None]], progress: _Progress
+    gate: Gate,
+    units: Sequence[tuple[Stage, str | None]],
+    progress: _Progress,
+    *,
+    order: bool = False,
 ) -> GateResult | None:
     """Each of *units* not yet done, in order. The result that stops the run (a failure,
     stage 2's wait for the merge, the hand-off to the tester walker), or None when every unit
@@ -2781,6 +2807,14 @@ def _run_units(
         gate.instance = inst
         try:
             if not s.done(gate, gate.state.stages(inst)):
+                if (why := _unit_unserved(gate, s, inst)) is not None:
+                    why = f"stage {s.number} ({s.name}) refused: {why}; nothing ran"
+                    gate.say(why)
+                    return GateResult(False, tuple(progress.ran), s.number, why, 2)
+                if order and s.number == 4 and inst:  # R29d for the whole-stage run (p3-r1)
+                    if (waits := _landing_order(gate, inst)) is not None:
+                        gate.say(waits)
+                        return GateResult(False, tuple(progress.ran), 4, waits, 2)
                 of = f", {inst}" if _scoped(inst) else ""
                 gate.say(f"stage {s.number} ({s.name}{of}) …")
                 try:
@@ -2955,7 +2989,8 @@ def run(gate: Gate, unit: str | None = None) -> GateResult:
                 why = f"the gate instances to walk cannot be read: {why}"
                 gate.say(why)
                 return GateResult(False, tuple(progress.ran), 4, why, 2)
-            if (stopped := _run_units(gate, _units(gate.walk), progress)) is not None:
+            units = _units(gate.walk)
+            if (stopped := _run_units(gate, units, progress, order=True)) is not None:
                 return stopped
             break
         except Restart:

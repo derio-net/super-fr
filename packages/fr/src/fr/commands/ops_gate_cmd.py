@@ -534,6 +534,7 @@ def gate(
     chosen = _profile(root, profile)
     if unit is not None:
         _refuse_unserved(root, chosen, unit)
+    profiles = _ops_profiles(root)
     target = engine.GateTarget(
         run=state,
         repo=repo,
@@ -559,9 +560,11 @@ def gate(
     if artifact_pin is not None:
         record_artifact_pin(g, artifact_pin, _refuse)
         return
-    if unit is not None and unit != "ops-pre":
+    if unit != "ops-pre":  # the post-merge unit and the whole-stage run (review p3-r1)
         g.order = _landing_order(g)
         g.skip = (before, why or "") if before is not None else None
+    if unit is None:  # every unit the whole-stage run reaches is one the profile serves
+        g.serves = _served_by(profiles, chosen)
     if not yes:
         try:
             lines = engine.preview(g)
@@ -593,17 +596,29 @@ def _landing_order(g: Any) -> Callable[[str], list[tuple[int, tuple[str, ...]]]]
     return read
 
 
-def _refuse_unserved(root: Path, profile: str, unit: str) -> None:
-    """Refuse a unit the ops profile's `gates:` does not name (gates-and-queue R29f)."""
+def _ops_profiles(root: Path) -> dict[str, Any]:
+    """The declared profiles; unreadable refuses, never "serves every gate"."""
     from fr.isolation.types import profiles_config
-    from fr.ops.profile import unserved
 
     try:
-        profiles = (profiles_config(root) or {}).get("profiles") or {}
-    except Exception as exc:  # noqa: BLE001 — unreadable: never "serves every gate"
+        return dict((profiles_config(root) or {}).get("profiles") or {})
+    except Exception as exc:  # noqa: BLE001
         _refuse(f"the ops profiles cannot be read ({exc}); nothing done")
-    if (why := unserved(profiles, profile, unit)) is not None:
+
+
+def _refuse_unserved(root: Path, profile: str, unit: str) -> None:
+    """Refuse a unit the ops profile's `gates:` does not name (gates-and-queue R29f)."""
+    from fr.ops.profile import unserved
+
+    if (why := unserved(_ops_profiles(root), profile, unit)) is not None:
         _refuse(f"{why}; nothing done")
+
+
+def _served_by(profiles: dict[str, Any], profile: str) -> Callable[[str, bool], str | None]:
+    """The whole-stage run's per-unit question (R29f, review p3-r1)."""
+    from fr.ops.profile import unserved
+
+    return lambda unit, any_env: unserved(profiles, profile, unit, any_env=any_env)
 
 
 def _gate_unit(text: str) -> str:

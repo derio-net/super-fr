@@ -322,7 +322,10 @@ The stage is two units, and each can run alone:
 | Pre-merge | `fr ops gate --run <run-id> --yes --gate ops-pre` | Stages 1 and 2: the pre-merge ops, then the pass of `gate:ops-pre`. It does not wait for the merge. A plan with no pre-merge op passes nothing, because `gate:ops-pre` holds nothing there, and it exits 0. |
 | Post-merge | `fr ops gate --run <run-id> --yes --gate ops-post[@<env>]` | Stage 1 (the workspace, cut from the default branch), stage 3, then stages 4 to 6 of that one instance. No tester walk and no close-out. |
 
-With no `--gate`, the command runs every stage that is due, as before. The post-merge
+With no `--gate`, the command runs every stage that is due, as before, under the same two
+rules as the units: each ops-post instance keeps the landing order below before its stage 4,
+and the profile must serve each unit it reaches (stage 2 is `ops-pre`'s, stages 4 to 6 their
+instance's, stages 3 and 8 those of any `ops-post` instance). The post-merge
 unit needs no state from the host that ran the pre-merge unit. It reads the merged PR, its
 labels and the pass's marker from the forge. It refuses a PR that is not merged. It refuses a
 PR whose plan has a pre-merge op (or that holds `gate:ops-pre`) and that has no pass. It
@@ -332,10 +335,12 @@ merged head must also be the head stage 1 verified, or follow it in the same way
 never waive either check.
 
 **Landing order.** Post-merge ops run in the order the PRs landed on the default branch
-(its first-parent log). The post-merge unit of a PR stops, exit 2, while a PR that landed
+(its first-parent log, read to its end). The post-merge unit of a PR, and a run with no
+`--gate`, stops, exit 2, while a PR that landed
 earlier still holds an `ops-post` instance that orders against its own: the same
 instance, or either one unscoped. A passed instance, or one at another environment, does
-not hold it. To go ahead of one earlier PR, run
+not hold it. A PR the log does not name refuses, because its place cannot be told. To go
+ahead of one earlier PR, run
 `fr ops gate --run <run-id> --yes --gate ops-post@prod --before <n> --why "<reason>"`.
 That records the skip in the feature's `after-merge/gate-passes.yaml` and closes nothing of
 PR `<n>`. `--before` needs `--why`.

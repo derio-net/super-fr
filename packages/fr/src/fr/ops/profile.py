@@ -65,17 +65,22 @@ def serves(gates: Iterable[object], gate: str) -> bool:
     return gate in named or gate_of(gate) in named
 
 
-def unserved(profiles: Mapping[str, object], name: str, gate: str) -> str | None:
+def unserved(
+    profiles: Mapping[str, object], name: str, gate: str, *, any_env: bool = False
+) -> str | None:
     """Why the ops profile *name* may not run *gate*'s ops (R29f), or None. A profile with no
     `gates:` serves every gate (today's meaning); one with `gates:` serves only those it
     names (an unscoped name serving every environment of its gate, `serves`); a malformed
-    `gates:` serves none."""
+    `gates:` serves none. *any_env*: *gate* is a gate's stage that every instance shares
+    (the whole-stage run's stages 3 and 8), served by a profile naming any instance of it."""
     entry = profiles.get(name)
     if not isinstance(entry, dict) or "gates" not in entry:
         return None
     if (why := gates_problem(entry)) is not None:
         return f"ops profile {name!r}: {why}"
     if serves(entry["gates"], gate):
+        return None
+    if any_env and any(str(g).partition("@")[0] == gate for g in entry["gates"]):
         return None
     return (
         f"ops profile {name!r} serves {', '.join(map(str, entry['gates']))}, not {gate}; "
