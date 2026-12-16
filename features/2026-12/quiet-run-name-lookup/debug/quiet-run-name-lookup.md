@@ -100,3 +100,8 @@ Folded in from #2052 (was d-r2, out of scope). The tester-gate auto-pass ledger 
 ### t8-2 · finding [fixed] · an unread after-merge journal of a run that held was said to be named by no run
 
 t8's review, should-fix 2. The close-out notes each run's named journals before anything about the run can hold, and the hold says which run named the journal and that it held. Test: test_a_plan_journal_a_held_run_names_is_not_said_to_be_named_by_no_run.
+
+<!-- fr:journal kind=finding scope=debug id=t8-3 created=2026-12-16T09:15:44+00:00 state=fixed -->
+### t8-3 · finding [fixed] · the hold advised naming the journal from a frozen cursor
+
+t8's review, should-fix 3. No fr command edits a cursor's emitted, and a merged feature's cursor is frozen. The hold now names the after-merge journal the feature's runs do name as where the entries go. Test: test_an_unread_after_merge_journals_hold_names_where_its_entries_belong.
