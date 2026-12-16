@@ -365,6 +365,7 @@ recover --to herdr-core (batch on herdr)
 ## Verification
 
 strategy: candidate
+gate: herdr-core-live=tester
 - herdr-core-live: client-live — only a real hc shows a batch dispatched, its status read, restarted, replaced on a new model and recovered after its terminal is lost, for each harness
 - herdr-classic-intact: none — the unchanged `fr_herdr` unit tests and the existing `herdr-*` scenarios, run in CI, verify that classic herdr behaves as before
 - herdr-core-docs: none — `fr docs check` (CI `docs-check`) and the `docs-accuracy` lens verify the pages
