@@ -87,3 +87,8 @@ The refusal no longer says the writer's own commit stays local; it says nothing 
 ### d-r4-resolved · finding [fixed] · resolves d-r4: no test covers atomic_push with root == fr_root (ops Recording.send, placement_writes)
 
 test_a_push_from_the_fr_worktree_itself_vets_too: atomic_push(fr_root, fr_root, ...) refuses a frozen hand commit with nothing pushed, and publishes a vouchable one.
+
+<!-- fr:journal kind=finding scope=debug id=ci-1 created=2026-12-16T15:09:46+00:00 state=fixed -->
+### ci-1 · finding [fixed] · fr placement migrate-branch committed its own removal on fr without the Fr-Commit trailer, so the push vetted it as a hand commit and refused
+
+placement/drift.py _into_repo now builds that message with fr_message(of_run=False), as _carry already did; 5 drift/move tests that pushed it pass. test_placement_branch_names' 'chore: there' fixture stood for another clone's change to a shared file but left it local; it now pushes it, as that clone would.
