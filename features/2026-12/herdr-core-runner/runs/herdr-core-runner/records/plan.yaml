@@ -1,9 +1,0 @@
-schema_version: 13
-run: 2026-12-herdr-core-runner
-step: plan
-outcome: done
-journal: []
-resolves: []
-emitted:
-  plan: /Users/idermitzakis/.cache/fr/worktrees/super-fr/fr/features/2026-12/herdr-core-runner/plans/herdr-core-runner
-evidence: {}

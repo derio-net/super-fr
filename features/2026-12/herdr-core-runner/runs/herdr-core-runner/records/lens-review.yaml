@@ -1,0 +1,185 @@
+schema_version: 13
+run: 2026-12-herdr-core-runner
+step: lens-review
+outcome: done
+journal:
+- kind: finding
+  id: l-docs-accuracy-r1
+  review_scope: in
+  global: true
+  title: host rule read as choosing the runner; it picks the host only for restart-idle, adopt --list and the classic refusal
+  body: host rule read as choosing the runner; it picks the host only for restart-idle, adopt --list and the classic refusal
+- kind: finding
+  id: l-docs-accuracy-r2
+  review_scope: in
+  global: true
+  title: tldr named classic herdr only
+  body: tldr named classic herdr only
+- kind: finding
+  id: l-docs-accuracy-r3
+  review_scope: in
+  global: true
+  title: shape file left out changed docs and modules
+  body: shape file left out changed docs and modules
+- kind: finding
+  id: l-errors-r1
+  review_scope: in
+  global: true
+  title: dispatch cleanup hid a terminal it could not remove
+  body: dispatch cleanup hid a terminal it could not remove
+- kind: finding
+  id: l-errors-r2
+  review_scope: in
+  global: true
+  title: 'hc run outside cleanup: timeout left a labelled terminal, non-JSON reply a bare KeyError'
+  body: 'hc run outside cleanup: timeout left a labelled terminal, non-JSON reply a bare KeyError'
+- kind: finding
+  id: l-errors-r3
+  review_scope: in
+  global: true
+  title: restart wrote prepared before no-key refusals and nothing could repair it
+  body: restart wrote prepared before no-key refusals and nothing could repair it
+- kind: finding
+  id: l-errors-r4
+  review_scope: in
+  global: true
+  title: restart_idle collapsed unreadable and pending terminals into a count
+  body: restart_idle collapsed unreadable and pending terminals into a count
+- kind: finding
+  id: l-errors-r5
+  review_scope: in
+  global: true
+  title: a failed chunk left a half-typed line
+  body: a failed chunk left a half-typed line
+- kind: finding
+  id: l-errors-r6
+  review_scope: in
+  global: true
+  title: HcError dropped hc's hint
+  body: HcError dropped hc's hint
+- kind: finding
+  id: l-errors-r7
+  review_scope: in
+  global: true
+  title: unreadable classic descriptors read as absent and offered --source-gone
+  body: unreadable classic descriptors read as absent and offered --source-gone
+- kind: finding
+  id: l-errors-r8
+  review_scope: in
+  global: true
+  title: where_for swallowed errors reading the caller's terminal
+  body: where_for swallowed errors reading the caller's terminal
+- kind: finding
+  id: l-security-r1
+  review_scope: in
+  global: true
+  title: dispatch and recovery typed the brief into the shell, keeping it in shell history
+  body: dispatch and recovery typed the brief into the shell, keeping it in shell history
+- kind: finding
+  id: l-security-r2
+  review_scope: in
+  global: true
+  title: a TAB in a typed brief triggers completion
+  body: a TAB in a typed brief triggers completion
+- kind: finding
+  id: l-tests-r1
+  review_scope: in
+  global: true
+  title: session-id half of harness_in_foreground untested
+  body: session-id half of harness_in_foreground untested
+- kind: finding
+  id: l-tests-r2
+  review_scope: in
+  global: true
+  title: omp session folder computed by the code under test
+  body: omp session folder computed by the code under test
+- kind: finding
+  id: l-tests-r3
+  review_scope: in
+  global: true
+  title: session-file check only in restart
+  body: session-file check only in restart
+- kind: finding
+  id: l-tests-r4
+  review_scope: in
+  global: true
+  title: dispatch quoting never through a real shell
+  body: dispatch quoting never through a real shell
+- kind: finding
+  id: l-tests-r5
+  review_scope: in
+  global: true
+  title: only Claude captures replayed
+  body: only Claude captures replayed
+- kind: finding
+  id: l-tests-r6
+  review_scope: in
+  global: true
+  title: _run_hc timeout and non-JSON paths untested
+  body: _run_hc timeout and non-JSON paths untested
+- kind: review
+  id: lens-review-1
+  global: true
+  title: 'lens review: docs-accuracy 3, errors 8, security 2, tests 6; all in scope, all fixed'
+  body: 'One reviewer per lens over 4a2ea23e1e..HEAD. All 19 findings fixed with tests (9fd8f6b665..b5466cd9d8). Scenarios -k herdr: 12 passed; fr docs check: 36 current; fast tier 1872 passed.'
+resolves:
+- id: l-docs-accuracy-r1
+  state: fixed
+  body: '83822344c0: both pages say dispatch and drive use launch.runner or --to'
+- id: l-docs-accuracy-r2
+  state: fixed
+  body: '83822344c0: tldr names herdr-core (hc) and the herdr-core runner'
+- id: l-docs-accuracy-r3
+  state: fixed
+  body: 'fr worktree a11c773fb2 and this commit: the shape names every changed doc and module'
+- id: l-errors-r1
+  state: fixed
+  body: '183f7a23cf: each refused cleanup step is a note naming address, fr_item and hc kill/rm; test_a_cleanup_failure_is_attached_to_the_error_with_the_hand_commands'
+- id: l-errors-r2
+  state: fixed
+  body: '183f7a23cf: _open finds and removes the labelled terminal or raises naming the reply; test_a_failed_or_unreadable_hc_run_removes_the_terminal_it_opened'
+- id: l-errors-r3
+  state: fixed
+  body: '0b43dcab71: a refusal before any key restores active; after a key `fr-herdr repair <address>` (named in the failure, the replace refusal and the docs); four repair tests in test_hc_restart.py'
+- id: l-errors-r4
+  state: fixed
+  body: '0b43dcab71: reported in RestartSummary.failed with address and reason, hc ls failure caught; two tests'
+- id: l-errors-r5
+  state: fixed
+  body: '0b43dcab71: ctrl+u when the shell is in front, and the error says a partial line may remain; test parametrized'
+- id: l-errors-r6
+  state: fixed
+  body: '9fd8f6b665: HcError.hint appended; test_run_hc_keeps_the_envelopes_hint'
+- id: l-errors-r7
+  state: fixed
+  body: '559b168951: refuses naming the files; two tests'
+- id: l-errors-r8
+  state: fixed
+  body: '183f7a23cf: non-not_found errors propagate, not_found warns; two tests'
+- id: l-security-r1
+  state: fixed
+  body: '183f7a23cf, 83822344c0, b5466cd9d8: 0600 brief file read by `p=$(<file)`, removed once the turn starts and in finally; three tests'
+- id: l-security-r2
+  state: fixed
+  body: '183f7a23cf: the brief is no longer typed; test_the_brief_arrives_byte_for_byte_through_a_real_shell sends TAB and newline'
+- id: l-tests-r1
+  state: fixed
+  body: '183f7a23cf: tests on the real captures, dispatch with another session in front gives no handle; recovery holds at submission-uncertain for --repair by design'
+- id: l-tests-r2
+  state: fixed
+  body: '64f73f4f80: pinned to hc-d8''s literal folders; the omp 19.6.1 fixtures used --session-dir, so no contradiction'
+- id: l-tests-r3
+  state: fixed
+  body: '183f7a23cf: in-place inspect refuses before any key; Claude recovery starts fresh, omp refused; recover scenario creates transcripts; three tests'
+- id: l-tests-r4
+  state: fixed
+  body: '183f7a23cf: FakeHc runs fresh-shell lines through zsh -f and bash, parametrized over harnesses'
+- id: l-tests-r5
+  state: fixed
+  body: '64f73f4f80: status/message parametrized over omp and OpenCode, claude-resumed used, scenario stub per harness with an OpenCode dispatch; unused capture dropped'
+- id: l-tests-r6
+  state: fixed
+  body: '9fd8f6b665: three tests in test_hc_seam.py'
+evidence:
+  review: lens-review-1
+  reviewer: docs-accuracy=af03e710f7c79918c,errors=a9fb382a958f1de55,security=a79add84c2ef72c0b,tests=a2b452378651b12d0

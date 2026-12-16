@@ -7,16 +7,17 @@ packages/fr-herdr/src/fr_herdr/
   hc_session.py     NEW  launch argv (brief on the launch line, `--`, control chars refused),
                          readiness, identity from foreground argv + session file,
                          typable(): `eval \`printf '\NNN…'\`` for hc keys
+                         brief file (0600) + brief_line: `p=$(<file) && <harness> … -- "$p"`
   hc_runner.py      NEW  HerdrCoreRunner ("herdr-core"): dispatch, status, notes, activity,
                          message (--if idle), close, adopt, restart_idle -> drafts_unknown
   hc_restart.py     NEW  acknowledged restart in place: exit keys, shell check, typed relaunch,
-                         OpenCode brief file (0600, removed in finally), checkpoints
+                         checkpoints; no-key refusals leave it active; repair() for after a key
   hc_replacement.py NEW  in-place replacement, recovery into a new terminal,
                          CrossHostRecovery (classic descriptor tied to the current dispatch)
   managed.py        ~    Descriptor.host (omitted when herdr: classic bytes unchanged),
                          hc key sha256("hc:<core.id>\0<address>"), core id cached
   recovery.py       ~    host-keyed intents, keep_history shared, old discard_omp_draft key read
-  runner.py / cli.py~    classic refusal names herdr-core on hc; restart-idle --host,
+  runner.py / cli.py~    classic refusal names herdr-core on hc; `fr-herdr repair`; restart-idle --host,
                          --discard-drafts (alias --omp-discard-drafts)
   omp.py            ~    the draft refusal names --discard-drafts
   replacement.py    ~    ReplacementRequest.discard_draft (the classic replacement reads it)
@@ -46,7 +47,7 @@ tests/  unit tests per module, tests/fixtures/hc (live captures),
 dispatch(item)                              restart / in-place replace (--discard-drafts)
   hc run --bg login shell, labels             re-read foreground (else repair, stop)
   descriptor prepared, submission-started     exit keys (drop draft) -> shell in front
-  hc send "<harness> … -- <brief>" (fresh)    re-check shell; hc keys eval `printf '\NNN…'`
+  brief -> 0600 file; hc send "p=$(<f) && <harness> … -- \"$p\"" (fresh)    re-check shell; hc keys eval `printf '\NNN…'`
   OpenCode: wait box holds brief, enter       wait ready; argv + session file match
   wait working | turn > 0 -> active, tNN      descriptor: active, same tNN
 
