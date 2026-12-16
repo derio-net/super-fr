@@ -568,8 +568,10 @@ def opencode_unscoped(env: Mapping[str, str]) -> OpenCodeUnscoped:
 OMP_OPERATOR_ROUND_NOTE = (
     "an operator answer on omp is an `ask` call issued after the gate opened whose result "
     "carries a non-blank answer (`details.answers[]`, captured on omp 19.7.0), or a message "
-    "omp attributes to the user (`attribution: user`) after the gate opened; a declined, "
-    "cancelled or failed `ask` is no answer. The question text is each answered `question` "
+    "omp attributes to the user (`attribution: user`) after the gate opened when no `ask` "
+    "was answered since then; a failed, pending or blank `ask` is no answer, and omp's "
+    "records of a declined or cancelled `ask` were not captured. The question text is "
+    "each answered `question` "
     "(the form's `<legend>`), never the form's HTML; the labels a form offered are not read"
 )
 
@@ -598,10 +600,13 @@ class OmpSession:
         return [i for i in file.tool_items() if i.began is not None and i.began >= since]
 
     def answered_rounds(self, since: _dt.datetime) -> list[Round] | None:
-        """The answered rounds at or after `since`, in the order they began
-        (`OMP_OPERATOR_ROUND_NOTE`): the `ask` calls by the shared round rule
-        (`telemetry.question_rounds_at`, answered only per `omp_store.ask_answers`),
-        and each run of typed operator messages with no tool call between them."""
+        """The answered rounds at or after `since` (`OMP_OPERATOR_ROUND_NOTE`): the
+        `ask` calls by the shared round rule (`telemetry.question_rounds_at`, answered
+        only per `omp_store.ask_answers`). Only when no `ask` was answered since `since`
+        is each run of typed operator messages with no tool call between them a round
+        instead: the fallback of a session where `ask` cannot run. A session that asked
+        through the tool asked there, so the operator's chat beside it is no round of its
+        own, as on Claude Code and OpenCode (review d-r4)."""
         from fr.run.telemetry import Round, question_rounds_at
 
         file = self._file()
@@ -617,6 +622,8 @@ class OmpSession:
             answers=lambda: {i.call_id: [a for _q, a in omp.ask_answers(i)] for i in items},
             pairs=lambda: {i.call_id: list(omp.ask_answers(i)) for i in items},
         )
+        if asked:
+            return [found for _began, found in asked]
         typed: list[tuple[_dt.datetime, Round]] = []
         last_calls: int | None = None
         for message in file.user_messages():
@@ -634,7 +641,7 @@ class OmpSession:
             else:
                 typed.append((message.at, Round(question_texts=(), answer_texts=(message.text,))))
             last_calls = message.after_calls
-        return [found for _began, found in sorted(asked + typed, key=lambda pair: pair[0])]
+        return [found for _began, found in typed]
 
     def dispatches(self, since: _dt.datetime) -> list[ChildDispatch] | None:
         file = self._file()

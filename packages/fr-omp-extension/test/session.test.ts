@@ -187,6 +187,8 @@ describe("session_stop: the idle guard (R10)", () => {
     const first = (await host.answer("session_stop", event, ctxFor(repos.base))) as { decision?: string; reason?: string };
     expect(first?.decision).toBe("block");
     expect(first?.reason).toContain("fr run advance r1");
+    // The session sits in the base clone, so the nudge says where to run it (review d-r1).
+    expect(first?.reason).toContain(`now, in ${repos.workspace},`);
     expect(asked).toEqual([repos.workspace]);
     expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
   });
@@ -214,13 +216,13 @@ describe("session_stop: the idle guard (R10)", () => {
     expect(calls.idle).toBe(0);
   });
 
-  test("an unbound session whose own directory is a valid workspace is asked there", async () => {
-    const asked: string[] = [];
-    const { host } = load({ idleCheck: idleIn(asked) });
+  test("an unbound session is never asked, even in a workspace: the binding alone names it", async () => {
+    // As fr-run-idle-guard.sh: no git call on this path, so the handler stays in its budget
+    // (review d-r3); session_start binds a session that starts in a workspace.
+    const { host, calls } = load();
     const { event } = captured("session_stop-main.json");
-    const answer = (await host.answer("session_stop", event, ctxFor(repos.workspace))) as { decision?: string };
-    expect(answer?.decision).toBe("block");
-    expect(asked).toEqual([repos.workspace]);
+    expect(await host.answer("session_stop", event, ctxFor(repos.workspace))).toBeUndefined();
+    expect(calls.idle).toBe(0);
   });
 
   test("nothing while stop_hook_active", async () => {

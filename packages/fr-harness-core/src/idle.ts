@@ -67,11 +67,14 @@ export function firstAtPosition(actedOn: Map<string, string>, sessionID: string,
   return true;
 }
 
-/** The nudge a session is sent for an idle run. */
-export function idleNudge(verdict: IdleVerdict): string {
+/** The nudge a session is sent for an idle run. `where` names the directory to run the next
+ * command in, for an adapter whose session sits elsewhere (omp's sits in the base clone, as
+ * the Claude Code hook's orchestrator does; super-fr#2041). */
+export function idleNudge(verdict: IdleVerdict, where?: string): string {
+  const place = where ? `, in ${where},` : "";
   return (
     `fr run ${verdict.run} is idle — ${verdict.detail} (gh#518). Nothing is ` +
-    `blocking it: run \`${verdict.nextCommand}\` now and act on what it prints — ` +
+    `blocking it: run \`${verdict.nextCommand}\` now${place} and act on what it prints — ` +
     "a dispatch brief means dispatch that unit, then report. If you stopped on " +
     "purpose (the operator asked, or you are waiting on something fr cannot " +
     "see), say so and stop: this nudge is sent once per run position."
@@ -79,14 +82,16 @@ export function idleNudge(verdict: IdleVerdict): string {
 }
 
 /** One turn end in `cwd`: the nudge to send, or undefined (not idle, or already nudged at
- * this position). Asks fr exactly once. */
+ * this position). Asks fr exactly once. With `nameDirectory`, the nudge says to run the next
+ * command in `cwd`. */
 export async function idleNudgeFor(
   check: IdleCheck,
   cwd: string,
   actedOn: Map<string, string>,
-  sessionID: string
+  sessionID: string,
+  nameDirectory = false
 ): Promise<string | undefined> {
   const verdict = parseIdleVerdict(await check(cwd));
   if (!verdict || !firstAtPosition(actedOn, sessionID, verdict.position)) return undefined;
-  return idleNudge(verdict);
+  return idleNudge(verdict, nameDirectory ? cwd : undefined);
 }

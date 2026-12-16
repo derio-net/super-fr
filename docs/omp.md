@@ -118,17 +118,21 @@ most are these.
 - **Pipeline sentinel.** The extension arms it when a skill load starts, not when it ends. No
   live omp pipeline has shown it yet.
 - **Operator gate.** omp's `ask` tool works only in an interactive session. Ask the questions
-  with it. An `ask` that you answered after the gate opened counts as an answered round. Then fr
-  reads each question with its answer. The text of a question is its `<legend>` only, so put its
-  label there, and any note that a second round may follow. So a request id in a question,
-  such as the one for the git ask policy, is found. An `ask` that you declined or cancelled is no
-  answer. fr does not read the options that a form offered. A message that omp attributes to you,
-  sent after the gate opened, also counts as an answered round.
+  with it. An `ask` that has an answer and no error, after the gate opened, counts as an answered
+  round. Then fr reads each question with its answer. The text of a question is its `<legend>`
+  only, so put its label there, and any note that a second round may follow. So a request id in a
+  question, such as the one for the git ask policy, is found. The options that a form offered
+  are not read. The record of a declined or cancelled `ask` was not captured. So do not mark an
+  option as chosen in advance when the answer approves something, such as `Approve <request-id>`.
+- **No `ask`.** A session that is not interactive cannot use `ask`. Then follow the Hermes rule:
+  label each question in the reply, and end the turn. A message that omp attributes to you, sent
+  after the gate opened, counts as the answer. It counts only when no `ask` has an answer since
+  then.
 - **Idle guard.** omp keeps each session in the base clone. On the default branch there, fr finds
   no run. So the extension asks `fr run check --idle` in the workspace that the session is bound
   to, as the Claude Code hook does. The binding is the file `~/.cache/fr/sessions/<session-id>.json`.
-  A session with no binding is asked in its own directory only when that directory is an fr
-  workspace. Otherwise the extension asks nothing, and the session stops.
+  The nudge names that workspace, so the model runs the next command there. A session with no
+  binding is not asked, and it stops. A session that starts in a workspace is bound at its start.
 
 ### A nested `ast_edit`
 

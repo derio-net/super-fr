@@ -273,17 +273,50 @@ def test_any_other_tool_between_two_asks_closes_the_round(tmp_path: Path) -> Non
     assert rounds is not None and len(rounds) == 2
 
 
-def test_a_typed_answer_and_an_ask_answer_are_rounds_in_the_order_they_came(
-    tmp_path: Path,
-) -> None:
-    """The main fixture's operator message (2026-12-15) still counts, before the ask."""
+def _typed(stamp: str, text: str) -> list[dict[str, Any]]:
+    """An operator message at `stamp`, in the main fixture's captured shape."""
+    return [
+        {
+            "type": "message",
+            "timestamp": stamp,
+            "message": {
+                "role": "user",
+                "attribution": "user",
+                "content": [{"type": "text", "text": text}],
+            },
+        }
+    ]
+
+
+def test_a_typed_message_before_an_answered_ask_is_no_round_of_its_own(tmp_path: Path) -> None:
+    """The main fixture's operator message (2026-12-15) precedes the ask: the session asked
+    through the tool, so only the ask is a round (review d-r4)."""
     env = _env(tmp_path, _captured())
 
     rounds = answered_rounds_since(env, BEFORE_ALL)
 
-    assert rounds is not None and len(rounds) == 2
-    assert rounds[0].answer_pairs is None and rounds[0].question_texts == ()
-    assert rounds[1].answer_pairs is not None and len(rounds[1].answer_pairs) == 5
+    assert rounds is not None and len(rounds) == 1
+    assert rounds[0].question_texts == tuple(LEGENDS)
+
+
+def test_chat_after_an_answered_ask_is_no_second_round(tmp_path: Path) -> None:
+    env = _env(tmp_path, _captured(), _typed("2026-12-16T09:55:00.000Z", "looks good"))
+
+    rounds = answered_rounds_since(env, GATE)
+
+    assert rounds is not None and len(rounds) == 1
+
+
+def test_with_no_answered_ask_a_typed_message_is_still_the_answer(tmp_path: Path) -> None:
+    """The fallback of a session where `ask` cannot run (the Hermes rule)."""
+    records = copy.deepcopy(_captured())
+    _no_answers(records)
+    env = _env(tmp_path, records, _typed("2026-12-16T09:55:00.000Z", "api: sub"))
+
+    rounds = answered_rounds_since(env, GATE)
+
+    assert rounds is not None and len(rounds) == 1
+    assert rounds[0].answer_texts == ("api: sub",)
 
 
 def test_an_ask_naming_a_request_id_serves_the_git_ask_policy(tmp_path: Path) -> None:

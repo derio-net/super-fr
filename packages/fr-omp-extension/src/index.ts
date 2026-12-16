@@ -107,17 +107,6 @@ function cwdOr(ctx: OmpContext): string {
   return cwdOf(ctx) ?? process.cwd();
 }
 
-/** Where the idle guard asks `fr run check --idle` for session `sid` (super-fr#2041): the
- * workspace the session is bound to, read as fr-run-idle-guard.sh reads it; else the session's
- * own directory only when that is itself a valid fr workspace; else nowhere. Never the base
- * clone: omp keeps every session there (its bash never moves the session directory), and on
- * the default branch fr finds no run, so asking there let every idle run through. */
-export function idleDirectory(sid: string, cwd: string | undefined): string | undefined {
-  const bound = boundWorktree(sid);
-  if (bound) return bound;
-  return cwd !== undefined && markerValid(cwd) ? cwd : undefined;
-}
-
 /** Why the write, shell and code gates refuse a call with no readable cwd (p3-r3). */
 const NO_CWD =
   "fr-isolation: omp gave this call no readable working directory, so the gate cannot tell " +
@@ -580,9 +569,14 @@ export function createExtension(options: ExtensionOptions = {}) {
       try {
         const sid = note(ctx);
         if (event?.stop_hook_active === true || isSub(ctx) || !sid) return undefined;
-        const where = idleDirectory(sid, cwdOf(ctx));
-        if (!where) return undefined; // no workspace of this session's: nothing to ask about
-        const nudge = await bounded(idleNudgeFor(checkIdle, where, actedOn, sid), budgetMs, undefined);
+        // Where the session's binding points, read as fr-run-idle-guard.sh reads it; never the
+        // session's own directory (super-fr#2041): omp keeps every session in the base clone
+        // (its bash never moves the session directory), where the default branch holds no run.
+        // A session that starts in a workspace is bound by session_start. No binding, no ask:
+        // reading one file costs no git call, so the handler stays inside its budget.
+        const where = boundWorktree(sid);
+        if (!where) return undefined;
+        const nudge = await bounded(idleNudgeFor(checkIdle, where, actedOn, sid, true), budgetMs, undefined);
         return nudge ? { decision: "block", reason: nudge } : undefined;
       } catch {
         return undefined; // a failed check lets the session stop

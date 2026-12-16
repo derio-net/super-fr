@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:aef50758c52b2515d1c0437219fec79705784cc90c9409c2eb72d5afe5341654 body:0e35ecdc6ff06ffb7017851159f570c6c199b7e0683cc481c6bab09c632be5e9
+// fr-omp-extension sha256:f329135ed61a376346e4aa3dac0a9b3bf4fcc623e885a90b0643a28360ec351a body:fd77b5d8e07cabaebd8ba82fc3ee51eaceb5a4bf6faac90fe1fdd3c571072957
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1328,14 +1328,15 @@ function firstAtPosition(actedOn, sessionID, position) {
   actedOn.set(sessionID, position);
   return true;
 }
-function idleNudge(verdict) {
-  return `fr run ${verdict.run} is idle \u2014 ${verdict.detail} (gh#518). Nothing is ` + `blocking it: run \`${verdict.nextCommand}\` now and act on what it prints \u2014 ` + "a dispatch brief means dispatch that unit, then report. If you stopped on " + "purpose (the operator asked, or you are waiting on something fr cannot " + "see), say so and stop: this nudge is sent once per run position.";
+function idleNudge(verdict, where) {
+  const place = where ? `, in ${where},` : "";
+  return `fr run ${verdict.run} is idle \u2014 ${verdict.detail} (gh#518). Nothing is ` + `blocking it: run \`${verdict.nextCommand}\` now${place} and act on what it prints \u2014 ` + "a dispatch brief means dispatch that unit, then report. If you stopped on " + "purpose (the operator asked, or you are waiting on something fr cannot " + "see), say so and stop: this nudge is sent once per run position.";
 }
-async function idleNudgeFor(check, cwd, actedOn, sessionID) {
+async function idleNudgeFor(check, cwd, actedOn, sessionID, nameDirectory = false) {
   const verdict = parseIdleVerdict(await check(cwd));
   if (!verdict || !firstAtPosition(actedOn, sessionID, verdict.position))
     return;
-  return idleNudge(verdict);
+  return idleNudge(verdict, nameDirectory ? cwd : undefined);
 }
 
 // packages/fr-harness-core/src/nag.ts
@@ -1982,12 +1983,6 @@ function cwdOf(ctx) {
 function cwdOr(ctx) {
   return cwdOf(ctx) ?? process.cwd();
 }
-function idleDirectory(sid, cwd) {
-  const bound = boundWorktree(sid);
-  if (bound)
-    return bound;
-  return cwd !== undefined && markerValid(cwd) ? cwd : undefined;
-}
 var NO_CWD = "fr-isolation: omp gave this call no readable working directory, so the gate cannot tell " + "where it runs; the call is refused (fail closed). See plugins/super-fr/rules/fr-isolation-required.md.";
 function sessionOf(ctx) {
   try {
@@ -2336,10 +2331,10 @@ function createExtension(options = {}) {
         const sid = note(ctx);
         if (event?.stop_hook_active === true || isSub(ctx) || !sid)
           return;
-        const where = idleDirectory(sid, cwdOf(ctx));
+        const where = boundWorktree(sid);
         if (!where)
           return;
-        const nudge = await bounded(idleNudgeFor(checkIdle, where, actedOn, sid), budgetMs, undefined);
+        const nudge = await bounded(idleNudgeFor(checkIdle, where, actedOn, sid, true), budgetMs, undefined);
         return nudge ? { decision: "block", reason: nudge } : undefined;
       } catch {
         return;
@@ -2358,7 +2353,6 @@ function createExtension(options = {}) {
 }
 var src_default = createExtension();
 export {
-  idleDirectory,
   src_default as default,
   createExtension,
   UNREADABLE_WRITE,

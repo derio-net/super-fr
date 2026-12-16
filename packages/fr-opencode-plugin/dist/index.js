@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:4f281c239c85cc57ccf4e3736959077ad9b35ebeeebe449da75bfde2f578036b body:666a51fc879ace424253e68d229e0d9cf63fca753dd1f5a85334b58a224ab040
+// fr-opencode-plugin sha256:30c77fc57729573ca367dc7860c9f577e79cd69bded11f1d24413ffd7c144999 body:62a7d4a991184f8cd26efa5b9d19046593bf263ebbc904199d45e722f0a2650c
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
 import { dirname as dirname5, isAbsolute as isAbsolute7, join as join10 } from "path";
@@ -1507,14 +1507,15 @@ function firstAtPosition(actedOn, sessionID, position) {
   actedOn.set(sessionID, position);
   return true;
 }
-function idleNudge(verdict) {
-  return `fr run ${verdict.run} is idle \u2014 ${verdict.detail} (gh#518). Nothing is ` + `blocking it: run \`${verdict.nextCommand}\` now and act on what it prints \u2014 ` + "a dispatch brief means dispatch that unit, then report. If you stopped on " + "purpose (the operator asked, or you are waiting on something fr cannot " + "see), say so and stop: this nudge is sent once per run position.";
+function idleNudge(verdict, where) {
+  const place = where ? `, in ${where},` : "";
+  return `fr run ${verdict.run} is idle \u2014 ${verdict.detail} (gh#518). Nothing is ` + `blocking it: run \`${verdict.nextCommand}\` now${place} and act on what it prints \u2014 ` + "a dispatch brief means dispatch that unit, then report. If you stopped on " + "purpose (the operator asked, or you are waiting on something fr cannot " + "see), say so and stop: this nudge is sent once per run position.";
 }
-async function idleNudgeFor(check, cwd, actedOn, sessionID) {
+async function idleNudgeFor(check, cwd, actedOn, sessionID, nameDirectory = false) {
   const verdict = parseIdleVerdict(await check(cwd));
   if (!verdict || !firstAtPosition(actedOn, sessionID, verdict.position))
     return;
-  return idleNudge(verdict);
+  return idleNudge(verdict, nameDirectory ? cwd : undefined);
 }
 
 // packages/fr-opencode-plugin/src/idle.ts
