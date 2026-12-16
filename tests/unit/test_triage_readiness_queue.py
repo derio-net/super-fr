@@ -136,7 +136,7 @@ def test_the_drive_never_readies_or_merges_an_approved_draft_until_it_delivered(
 def test_the_driver_holds_a_gated_approved_pr_for_devops_whatever_its_ci() -> None:
     """p1-r2: a `gate:devops` PR, approved and delivered, is held for DevOps with CI still
     running, as it is when green: the gate is tested directly, not through the verdict."""
-    from fr.labels import awaiting_devops
+    from fr.labels import awaiting_ops_pre
 
     from tests.unit.test_triage_batch_drive import _live as drive_live
 
@@ -148,4 +148,4 @@ def test_the_driver_holds_a_gated_approved_pr_for_devops_whatever_its_ci() -> No
         got = drive_pass(replace(snap, live=live))
         assert "a" in got.awaiting and "a" not in got.ready, checks
         (action,) = [a for a in got.actions if a.kind == "held" and a.batch == "a"]
-        assert action.detail == awaiting_devops(pr.number)
+        assert action.detail == awaiting_ops_pre(pr.number)

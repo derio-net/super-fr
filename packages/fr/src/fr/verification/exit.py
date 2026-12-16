@@ -32,7 +32,7 @@ IMPLEMENTED_PLANS_REL = Path(repo_rel("plan-archived"))
 
 
 def is_post_merge_gate(gate: str) -> bool:
-    """Whether `gate` names a post-merge gate instance (`tester`, `devops@prod`): the
+    """Whether `gate` names a post-merge gate instance (`tester`, `ops-post@prod`): the
     base gate decides (spec 2026-11-29-tester-gate-walker R2, R5)."""
     return is_instance(gate)
 
@@ -64,14 +64,15 @@ class Exit:
     run_kind: str
     remap_problem: str | None = None
     ops_promoted: bool = False
-    """`devops` was added because the run's plan carries ops (spec 2026-10-22-fr-ops R13)."""
+    """Ops gates were added because the run's plan carries ops (spec 2026-10-22-fr-ops R13)."""
     promoted: frozenset[str] = frozenset()
-    """The devops instances the plan's ops promoted (spec 2026-11-29-tester-gate-walker
-    R2a): only these pass by the ops' evidence; any other devops instance passes by rows."""
+    """The ops gates the plan's ops promoted (`ops-pre`, `ops-post[@<env>]`; spec
+    2026-12-09-gates-and-queue R29a, 2026-11-29-tester-gate-walker R2a): only these pass by
+    the ops' evidence; any other ops-post instance passes by rows."""
     envs: tuple[str, ...] = ()
     """The spec's declared environments, in order (spec 2026-11-29-tester-gate-walker R1)."""
     promotion_unknown: bool = False
-    """The plan's ops carrier cannot be read: which devops instances its ops promote is
+    """The plan's ops carrier cannot be read: which ops-post instances its ops promote is
     unknown, so none passes on walked rows alone (fail closed, l-errors-r4)."""
     awaiting: Mapping[str, Row] = field(default_factory=dict)
     """Row id -> the row with the walks recorded after the merge that wait ONLY for this
@@ -171,9 +172,10 @@ def run_plan_dir(repo_root: Path, state: RunState, *, layout: Layout | None = No
 
 
 def _promote(exit_: Exit, repo_root: Path, state: RunState, layout: Layout | None = None) -> Exit:
-    """R13: a devops instance beside the declared gates whenever the run's plan has any
-    op: `devops@<env>` per op environment, the unscoped `devops` for an op with none
-    (spec 2026-11-29-tester-gate-walker R2a)."""
+    """R13: the ops gates beside the declared gates whenever the run's plan has any op:
+    `ops-pre` for a pre-merge op, and for a post-merge op `ops-post@<env>` per environment,
+    the unscoped `ops-post` for one with none (spec 2026-12-09-gates-and-queue R29a,
+    2026-11-29-tester-gate-walker R2a)."""
     from fr.ops.load import plan_op_promotion
     from fr.settings import disabled
 
@@ -202,7 +204,7 @@ def run_exit(
     layout: Layout | None = None,
 ) -> Exit:
     """The exit of a run: its spec's section bound to the shape's default, and
-    the rows citing that spec, plus `devops` when its plan has ops (R13). A run
+    the rows citing that spec, plus the ops gates when its plan has ops (R13). A run
     with no spec has the empty exit, still promoted when its plan has ops. *rows*: the
     acceptance fold, when *repo_root* is a copy that cannot give it. *layout*: where the
     artifacts are (default: the checkout's own)."""

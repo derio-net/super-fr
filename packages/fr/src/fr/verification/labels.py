@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.gatebackfill.close import CloseReport, close_gate_trackers
-from fr.gates import GateInstance, instance_order, is_instance
+from fr.gates import PRE_MERGE_HOLD_GATES, GateInstance, instance_order, is_instance
 from fr.ghclient import GhClient, HostRefusedError, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.labels import (
@@ -83,9 +83,10 @@ class SyncOutcome:
 
 
 def desired_labels(kinds: frozenset[str], gates: frozenset[str]) -> list[LabelDef]:
-    """The labels a PR with this exit carries: every kind, and one `gate:<instance>` per
-    post-merge gate instance (spec 2026-11-29-tester-gate-walker R5)."""
-    held = sorted(g for g in gates if is_instance(g))
+    """The labels a PR with this exit carries: every kind, one `gate:<instance>` per
+    post-merge gate instance (spec 2026-11-29-tester-gate-walker R5) and `gate:ops-pre` when
+    the gates hold the merge (spec 2026-12-09-gates-and-queue R29a)."""
+    held = sorted(g for g in gates if is_instance(g) or g in PRE_MERGE_HOLD_GATES)
     return [verification_label(k) for k in sorted(kinds)] + [gate_label(g) for g in held]
 
 
@@ -246,7 +247,7 @@ class GateOrderRefused(Exception):  # noqa: N818 — a refusal, not a fault
 
 def walker_command(instance: str, run: str | None = None) -> str:
     """The command that walks *instance* (spec 2026-11-29-tester-gate-walker R6, R22)."""
-    walker = "ops" if GateInstance.parse(instance).gate == "devops" else "tester"
+    walker = "tester" if GateInstance.parse(instance).gate == "tester" else "ops"
     return f"fr {walker} gate --run {run or '<id>'}"
 
 

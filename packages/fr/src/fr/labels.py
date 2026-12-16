@@ -245,26 +245,43 @@ def gate_label(gate: str, *, passed: bool = False) -> LabelDef:
 @dataclass(frozen=True)
 class _GateLabels:
     """What a PR's gate labels say: the instances held (`gate:<i>`) and passed
-    (`gate:<i>-passed`), and the malformed labels, with the base gate of each one that is a
-    hold (`label -> gate`)."""
+    (`gate:<i>-passed`), the pre-merge gates held and passed (`gate:ops-pre`), and the
+    malformed labels, with the base gate of each one that is a hold (`label -> gate`)."""
 
     held: frozenset[str]
     passed: frozenset[str]
     malformed_holds: Mapping[str, str]
     malformed: tuple[str, ...]
+    pre_held: frozenset[str] = frozenset()
+    pre_passed: frozenset[str] = frozenset()
 
 
-def _gate_instances(names: Iterable[object] | None) -> _GateLabels:
+def _gate_instances(names: Iterable[object] | None, *, old_pre: bool = True) -> _GateLabels:
     """The gate instances a PR's label *names* carry as `gate:<i>` and as `gate:<i>-passed`
-    (spec 2026-11-29-tester-gate-walker R4). A label naming no post-merge gate (`gate:owner`)
-    is not a gate label. One that names a post-merge gate, in any case, but does not parse
-    (`gate:devops@Prod`, `gate:Devops`) is malformed (super-fr#1833): it is no instance, so
-    nothing acts on it as one, but as a hold it keeps `gate_held` and `pre_merge_held` true,
-    and as a pass it passes nothing, so a hand-written typo fails closed, never open."""
-    from fr.gates import POST_MERGE_GATES, GateInstance, gate_of
+    (spec 2026-11-29-tester-gate-walker R4), and the pre-merge gates (`gate:ops-pre`, spec
+    2026-12-09-gates-and-queue R29a). A label naming no such gate (`gate:owner`) is not a
+    gate label. An old name reads through `read_old_gate` (R29b): `gate:devops` is
+    `ops-post`, and also `ops-pre` when *old_pre* says so (an open PR whose plan has a
+    pre-merge op or cannot be read; the default fails closed), and its `-passed` label passes
+    the same gates, so an old hold and a new pass cancel. One that names such a gate, in any
+    case, but does not parse (`gate:ops-post@Prod`, `gate:Ops-Post`, `gate:ops-pre@x`) is
+    malformed (super-fr#1833): it is no instance, so nothing acts on it as one, but as a
+    hold it keeps `gate_held` and `pre_merge_held` true, and as a pass it passes nothing, so
+    a hand-written typo fails closed, never open."""
+    from fr.gates import (
+        OLD_GATE_NAMES,
+        POST_MERGE_GATES,
+        PRE_MERGE_GATE,
+        PRE_MERGE_HOLD_GATES,
+        GateInstance,
+        gate_of,
+        read_old_gate,
+    )
 
     held: set[str] = set()
     passed: set[str] = set()
+    pre_held: set[str] = set()
+    pre_passed: set[str] = set()
     malformed_holds: dict[str, str] = {}
     malformed: list[str] = []
     for raw in names or ():
@@ -272,69 +289,96 @@ def _gate_instances(names: Iterable[object] | None) -> _GateLabels:
         if not name.startswith(GATE_PREFIX):
             continue
         rest = name.removeprefix(GATE_PREFIX)
-        into = held
+        into, pre_into = held, pre_held
         if rest.endswith(PASSED_SUFFIX):  # always the suffix, never part of an env name
-            rest, into = rest.removesuffix(PASSED_SUFFIX), passed
+            rest, into, pre_into = rest.removesuffix(PASSED_SUFFIX), passed, pre_passed
+        if rest in PRE_MERGE_HOLD_GATES:
+            pre_into.add(rest)
+            continue
+        if old_pre and gate_of(rest) in OLD_GATE_NAMES and "@" not in rest:
+            pre_into.add(PRE_MERGE_GATE)
         try:
-            into.add(str(GateInstance.parse(rest)))
+            into.add(str(GateInstance.parse(read_old_gate(rest))))
         except ValueError:
-            base = gate_of(rest).lower()  # GitHub compares label names without case (d-r3)
-            if base not in POST_MERGE_GATES:
+            # GitHub compares label names without case (d-r3)
+            base = read_old_gate(gate_of(rest).lower())
+            if base not in POST_MERGE_GATES | PRE_MERGE_HOLD_GATES:
                 continue
             malformed.append(name)
             if into is held:
                 malformed_holds[name] = base
     return _GateLabels(
-        frozenset(held), frozenset(passed), malformed_holds, tuple(sorted(malformed))
+        frozenset(held),
+        frozenset(passed),
+        malformed_holds,
+        tuple(sorted(malformed)),
+        frozenset(pre_held),
+        frozenset(pre_passed),
     )
 
 
 def malformed_gate_labels(labels: Iterable[object] | None) -> tuple[str, ...]:
-    """The labels of *labels* that name a post-merge gate but do not parse as a gate
-    instance (`gate:devops@Prod`), sorted: each must be relabelled `gate:<gate>` or
+    """The labels of *labels* that name a gate but do not parse as a gate instance
+    (`gate:ops-post@Prod`), sorted: each must be relabelled `gate:<gate>` or
     `gate:<gate>@<env>` (super-fr#1833)."""
     return _gate_instances(labels).malformed
 
 
 def malformed_holds(labels: Iterable[object] | None) -> dict[str, str]:
-    """Each malformed label of *labels* that is a hold (not `-passed`), with the post-merge
-    gate it names: what keeps `gate_held` true until it is relabelled (super-fr#1833)."""
+    """Each malformed label of *labels* that is a hold (not `-passed`), with the gate it
+    names: what keeps `gate_held` true until it is relabelled (super-fr#1833)."""
     return dict(sorted(_gate_instances(labels).malformed_holds.items()))
 
 
 def held_gates(labels: Iterable[str]) -> frozenset[str]:
     """The post-merge gate instances a PR's *labels* hold unpassed: `gate:<i>` with no
-    `gate:<i>-passed` beside it (exit-gates R13, R14; tester-gate-walker R4). Only
-    well-formed instances, which a caller may act on (pass, walk, name); whether the PR is
-    held at all is `gate_held`, which a malformed hold also makes true."""
+    `gate:<i>-passed` beside it (exit-gates R13, R14; tester-gate-walker R4), an old name
+    read as its new one (R29b). Only well-formed instances, which a caller may act on
+    (pass, walk, name); whether the PR is held at all is `gate_held`, which a malformed
+    hold also makes true."""
     read = _gate_instances(labels)
     return read.held - read.passed
 
 
 def gate_held(labels: Iterable[object] | None) -> bool:
     """Whether *labels* hold the PR on any post-merge gate: an unpassed instance, or a
-    malformed hold (`malformed_holds`), which no pass releases (super-fr#1833). The one
-    predicate a reader asks that only needs to know whether the gates settled."""
-    read = _gate_instances(labels)
-    return bool(read.held - read.passed) or bool(read.malformed_holds)
-
-
-def pre_merge_held(labels: Iterable[object] | None) -> frozenset[str]:
-    """The `PRE_MERGE_HOLD_GATES` a PR's *labels* hold unpassed (fr-ops R14): any instance
-    of the gate labelled `gate:<i>` with no `gate:<i>-passed`, returned as the base gate
-    (tester-gate-walker R5), and the gate a malformed hold names (super-fr#1833). The one
-    predicate the merge path, the planner and the board read."""
-    from fr.gates import PRE_MERGE_HOLD_GATES, gate_of
+    malformed hold (`malformed_holds`) of a post-merge gate, which no pass releases
+    (super-fr#1833). The one predicate a reader asks that only needs to know whether the
+    gates settled."""
+    from fr.gates import POST_MERGE_GATES
 
     read = _gate_instances(labels)
-    bases = {gate_of(i) for i in read.held - read.passed} | set(read.malformed_holds.values())
+    malformed = {g for g in read.malformed_holds.values() if g in POST_MERGE_GATES}
+    return bool(read.held - read.passed) or bool(malformed)
+
+
+def pre_merge_held(labels: Iterable[object] | None, *, old_pre: bool = True) -> frozenset[str]:
+    """The `PRE_MERGE_HOLD_GATES` a PR's *labels* hold unpassed (fr-ops R14,
+    gates-and-queue R29a): `gate:ops-pre` with no `gate:ops-pre-passed`, and the gate a
+    malformed hold names (super-fr#1833). An old `gate:devops` holds it too unless
+    *old_pre* is False, which only a caller that read the PR's plan and found no pre-merge
+    op may pass (R29b). The one predicate the merge path, the planner and the board read."""
+    from fr.gates import PRE_MERGE_HOLD_GATES
+
+    read = _gate_instances(labels, old_pre=old_pre)
+    bases = (read.pre_held - read.pre_passed) | set(read.malformed_holds.values())
     return frozenset(b for b in bases if b in PRE_MERGE_HOLD_GATES)
 
 
-def awaiting_devops(number: int) -> str:
-    """The one line the planner, the board and the merge path say for a PR the devops
-    gate holds before merge (fr-ops R14)."""
-    held, passed = gate_label("devops").name, gate_label("devops", passed=True).name
+def pre_merge_passed(labels: Iterable[object] | None, *, old_pre: bool = True) -> frozenset[str]:
+    """The `PRE_MERGE_HOLD_GATES` a PR's *labels* record as passed (`gate:ops-pre-passed`,
+    or an old `gate:devops-passed` while *old_pre*): what `fr release status` reads of a
+    merged PR (R29a)."""
+    return _gate_instances(labels, old_pre=old_pre).pre_passed
+
+
+def awaiting_ops_pre(number: int) -> str:
+    """The one line the planner, the board and the merge path say for a PR the ops-pre
+    gate holds before merge (fr-ops R14, gates-and-queue R29a)."""
+    from fr.gates import PRE_MERGE_GATE
+
+    held = gate_label(PRE_MERGE_GATE).name
+    passed = gate_label(PRE_MERGE_GATE, passed=True).name
     return (
         f"PR #{number} is awaiting DevOps: {held} holds its merge until {passed} "
         "(the queue lands it once the DevOps stage released it: `fr ops gate --run <id>`)"

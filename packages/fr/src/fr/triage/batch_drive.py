@@ -32,7 +32,7 @@ from fr.artifacts.emitted import emitted_in
 from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.checkstate import bucket_verdict
-from fr.labels import awaiting_devops, gate_held
+from fr.labels import awaiting_ops_pre, gate_held
 from fr.settle.managed import MANAGED_SENTENCE
 from fr.triage.approval import ApprovalVerdict, Approved
 from fr.triage.batch import (
@@ -1127,7 +1127,7 @@ def _member_reports(
             awaiting.extend(() if pr.draft else (bid,))
         elif not r.delivered.ok or gated(entry.batch, pr, qs):
             awaiting.append(bid)
-            why = awaiting_devops(pr.number) if r.delivered.ok else (
+            why = awaiting_ops_pre(pr.number) if r.delivered.ok else (
                 f"approved, not delivered: {r.delivered.reason}")  # fmt: skip
             actions.append(Action("held", bid, why, pr=pr.number))
     return actions, awaiting, ready

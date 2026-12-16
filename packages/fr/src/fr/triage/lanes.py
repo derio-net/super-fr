@@ -16,7 +16,7 @@ from typing import Literal
 from fr.gatebackfill.trackers import pass_command
 from fr.gates import GateInstance
 from fr.labels import (
-    awaiting_devops,
+    awaiting_ops_pre,
     held_gates,
     malformed_gate_labels,
     malformed_holds,
@@ -58,7 +58,7 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
         if stop is not None:
             return LaneVerdict("needs-reviewer", f"merge stopped: {stop.reason}")
         if pre_merge_held(pr.labels):  # fr-ops R14: the DevOps stage owns the merge
-            return LaneVerdict("needs-devops", awaiting_devops(pr.number) + malformed_note(pr))
+            return LaneVerdict("needs-devops", awaiting_ops_pre(pr.number) + malformed_note(pr))
         if cursor is not None and cursor.kind == "deliver-done":
             waits = conflict_waits(batch.events, pr.head_oid, pr.mergeable, pr.merge_state)
             verdict = approval_verdict(batch.events, pr.number, pr.head_oid, pr.labels, waits=waits)

@@ -381,7 +381,7 @@ def plan_has_ops(repo_root: Path, plan_dir: Path) -> bool:
     """Whether the plan carries any op, of either phase, in either plan carrier
     (`ops.yaml`, a `# manual-operation` step block); never the runbook. An ops
     carrier that cannot be read counts as ops: the R13 promotion then holds the
-    run rather than silently dropping its `devops` gate."""
+    run rather than silently dropping its ops gates."""
     plan_dir = plan_dir if plan_dir.is_absolute() else repo_root / plan_dir
     if not plan_dir.is_dir():
         return False
@@ -392,25 +392,35 @@ def plan_has_ops(repo_root: Path, plan_dir: Path) -> bool:
 
 
 def plan_op_promotion(repo_root: Path, plan_dir: Path) -> tuple[frozenset[str], bool]:
-    """`(instances, unknown)`: the devops instances the plan's ops promote (spec
-    2026-11-29-tester-gate-walker R2a), `devops@<env>` per op with an `env` and the
-    unscoped `devops` for any op without one, empty for a plan with no op; and whether the
-    promotion is unknown. A carrier that cannot be read promotes the unscoped devops
-    instance, as `plan_has_ops` counts it as ops, and is unknown: which environments its
-    ops promote cannot be told, so no devops instance may pass on walked rows alone."""
+    """`(gates, unknown)`: the ops gates the plan's ops promote (spec
+    2026-12-09-gates-and-queue R29a; 2026-11-29-tester-gate-walker R2a): `ops-pre` for any
+    op of `phase: pre-merge`, and for each op of `phase: post-merge` `ops-post@<env>` when
+    it has an `env`, the unscoped `ops-post` when it has none; empty for a plan with no op.
+    `unknown` says the promotion cannot be told: a carrier that cannot be read promotes
+    both `ops-pre` and the unscoped `ops-post`, as `plan_has_ops` counts it as ops, and no
+    ops-post instance may then pass on walked rows alone."""
+    from fr.gates import POST_MERGE_OPS_GATE, PRE_MERGE_GATE
+
     plan_dir = plan_dir if plan_dir.is_absolute() else repo_root / plan_dir
     if not plan_dir.is_dir():
         return frozenset(), False
     try:
         ops = _ops_yaml(plan_dir) + _step_blocks(plan_dir)
     except OpsLoadError:
-        return frozenset({"devops"}), True
-    instances = frozenset("devops" if lo.op.env is None else f"devops@{lo.op.env}" for lo in ops)
-    return instances, False
+        return frozenset({PRE_MERGE_GATE, POST_MERGE_OPS_GATE}), True
+    gates = {
+        PRE_MERGE_GATE
+        if lo.op.phase == "pre-merge"
+        else POST_MERGE_OPS_GATE
+        if lo.op.env is None
+        else f"{POST_MERGE_OPS_GATE}@{lo.op.env}"
+        for lo in ops
+    }
+    return frozenset(gates), False
 
 
 def plan_op_instances(repo_root: Path, plan_dir: Path) -> frozenset[str]:
-    """The devops instances `plan_op_promotion` names."""
+    """The ops gates `plan_op_promotion` names (`ops-pre`, `ops-post[@<env>]`)."""
     return plan_op_promotion(repo_root, plan_dir)[0]
 
 
