@@ -227,3 +227,8 @@ Caught by the bounded fast tier after e5a9f0c9a6: test_placement_drift.py::test_
 ### ci-4 · finding [fixed] · CI after round 2: migrate-branch's carry commit was not recorded as fr's, and an empty FR_PLANS_DIR sent validate-plans.sh to the product's docs/fr/plans
 
 Fixed in 9a07c43957: drift._carry records the sha it fast-forwards to; validate-plans.sh reads no plans directory under quiet or stealth when the answer is empty (test_under_quiet_the_validator_creates_no_fr_branch_or_worktree now plants a broken plan at the literal path and requires it unread). test_closeout_quiet's retry test records the commit it stands in for. Local: the four placement/closeout/vouch files (138) and the validator tests (35) pass.
+
+<!-- fr:journal kind=finding scope=debug id=ci-5 created=2026-12-16T17:21:35+00:00 state=fixed -->
+### ci-5 · finding [fixed] · CI: the bundled validator copy drifted, the validator test spelled docs/fr, dispatch-lifecycle.md needed its stamp
+
+Fixed in 251bb34d95: packages/fr/src/fr/data/validate-plans.sh copied from scripts/, the test names ARTIFACT_ROOT, the page stamped (still true). test_closeout_run_clean, test_validate_plans_paths_read and the artifact-path tripwire pass locally.
