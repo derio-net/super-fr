@@ -14,6 +14,7 @@ import json
 import os
 import stat
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -124,6 +125,10 @@ class FakeHc:
             return {"core": {"id": CORE, "name": "machine"}}
         if verb == "run":
             name = args[args.index("--name") + 1]
+            if any(i["name"] == name and i["state"] == "live" for i in self.terminals.values()):
+                # hc keeps a name unique among live terminals (the capture, error-name-taken)
+                envelope = _fixture("error-name-taken.json")["error"]
+                raise _hc.HcError(envelope["message"], envelope["kind"], envelope["hint"])
             address = f"t{len(self.terminals) + 100}"
             labels = {
                 a.split("=", 1)[0]: a.split("=", 1)[1]
@@ -136,6 +141,7 @@ class FakeHc:
                 "name": name,
                 "labels": labels,
                 "cwd": args[args.index("--cwd") + 1],
+                "created_ms": int(time.time() * 1000),
             }
             self.terminals[address] = info
             self.created.append(address)
@@ -640,6 +646,33 @@ def test_a_failed_or_unreadable_hc_run_removes_the_terminal_it_opened(hc: FakeHc
         assert "garbled reply" in text
     else:
         assert "timed out" in text
+
+
+def test_hc_refusing_a_taken_name_removes_nothing(hc: FakeHc) -> None:
+    """Review t8-r1: hc refuses `hc run` when the item's live terminal holds the name; that
+    terminal is the batch's working session, so nothing is killed or removed."""
+    item = _item(checkout="/work/alpha")
+    live = _put(hc, item, "claude-working.json")
+    with pytest.raises(hc_session.SessionError, match="already named") as caught:
+        HerdrCoreRunner().dispatch(item)
+    assert not hc.argvs("kill") and not hc.argvs("rm")
+    assert hc.terminals[live]["state"] == "live"
+    text = str(caught.value) + "\n".join(getattr(caught.value, "__notes__", []))
+    assert "nothing was opened" in text
+
+
+def test_a_failed_hc_run_never_removes_a_terminal_older_than_the_call(hc: FakeHc) -> None:
+    """Review t8-r1 (the reviewer's probe): a failed `hc run` removes only a terminal this call
+    created; the item's live terminal, labelled and named alike but created before, stays."""
+    item = _item(checkout="/work/alpha")
+    live = _put(hc, item, "claude-working.json")
+    hc.fail_on = "run"
+    with pytest.raises(hc_session.SessionError) as caught:
+        HerdrCoreRunner().dispatch(item)
+    assert ["kill", live] not in hc.calls and ["rm", live] not in hc.calls
+    assert hc.terminals[live]["state"] == "live"
+    text = str(caught.value) + "\n".join(getattr(caught.value, "__notes__", []))
+    assert f"{live}" in text and "left alone" in text
 
 
 def test_the_callers_own_terminal_not_found_warns_and_places_nothing(

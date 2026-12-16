@@ -26,6 +26,7 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+import time
 import uuid
 from typing import TYPE_CHECKING, Any
 
@@ -162,13 +163,22 @@ def _open(item_id: str, name: str, checkout: str, where: str | None) -> str:
     """`hc run` the item's terminal and return its address.
 
     A call that fails (a timeout included) or answers no address may still have opened the
-    terminal: one this dispatch opened (live, labelled `fr_item=<item id>`, named *name*) is
-    found by its label and removed, and the SessionError names hc's answer and the label."""
+    terminal. Only a terminal THIS call created is removed: live, labelled `fr_item=<item id>`,
+    named *name*, and created (`created_ms`) at or after the call began. One created before is
+    another dispatch's, possibly the batch's working session, and is left alone. When hc refuses
+    the name (`name_taken`: a live terminal holds it), the call opened nothing and nothing is
+    removed. The SessionError names hc's answer and the label."""
     label = f"fr_item={item_id}"
+    began_ms = int(time.time() * 1000)
     cause: BaseException | None = None
     try:
         reply = _hc._run_hc(run_args(name, checkout, item_id, where))
     except _hc.HcError as exc:
+        if exc.kind == "name_taken":
+            raise hc_session.SessionError(
+                f"hc run refused: {exc}; a live terminal is already named {name}, possibly "
+                f"{item_id}'s session: nothing was opened and nothing was removed"
+            ) from exc
         reply, cause = {}, exc
     address = reply.get("address")
     if cause is None and isinstance(address, str) and address:
@@ -190,12 +200,34 @@ def _open(item_id: str, name: str, checkout: str, where: str | None) -> str:
     else:
         if not found:
             error.add_note(f"no live terminal is labelled {label}: nothing was left behind")
-    for opened in found:
-        error.add_note(f"removed terminal {opened}, which this dispatch opened")
-        _remove(opened, item_id, error)
+    for candidate in found:
+        created = _created_ms(candidate, error)
+        if created is None:
+            continue
+        if created < began_ms:
+            error.add_note(
+                f"terminal {candidate} (label {label}) was created before this dispatch: left alone"
+            )
+            continue
+        error.add_note(f"removed terminal {candidate}, which this dispatch opened")
+        _remove(candidate, item_id, error)
     if cause is not None:
         raise error from cause
     raise error
+
+
+def _created_ms(address: str, error: BaseException) -> int | None:
+    """When hc created terminal *address* (`created_ms`); None, with a note on *error* naming
+    the terminal, when hc cannot say: such a terminal is never removed."""
+    try:
+        created = hc_session.get(address).get("created_ms")
+    except _hc.HcError as exc:
+        error.add_note(f"`hc get {address}` failed ({exc}): terminal {address} was left alone")
+        return None
+    if isinstance(created, int) and not isinstance(created, bool):
+        return created
+    error.add_note(f"hc gives terminal {address} no creation time: it was left alone")
+    return None
 
 
 _OPERATOR_SKIPS = ("unreadable:", "pending managed operation")

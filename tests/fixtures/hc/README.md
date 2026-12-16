@@ -36,6 +36,7 @@ unchanged from the capture (the redaction above applies); only whitespace is not
 | `finished.json` | `hc get --json` of a finished terminal: `state: finished`, `exit_code`, `reason: exited` |
 | `error-not-found.json` | the error envelope for an unknown terminal (exit 3) |
 | `error-finished.json` | the error envelope for a send to a finished terminal (exit 11) |
+| `error-name-taken.json` | the error envelope for an `hc run --name` that a live terminal already holds (exit 1); taken 2026-12-16 from a terminal the fix run started (`frhc-op-1`), stderr as hc printed it |
 | `ls.json` | `hc ls --json` shape (one terminal) |
 
 `send-while-working.json` (the reply to a send while the harness works) was dropped: fr never
