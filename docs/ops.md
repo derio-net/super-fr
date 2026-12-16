@@ -319,7 +319,7 @@ The stage is two units, and each can run alone:
 
 | Unit | Command | Runs |
 |---|---|---|
-| Pre-merge | `fr ops gate --run <run-id> --yes --gate ops-pre` | Stages 1 and 2: the pre-merge ops, then the pass of `gate:ops-pre`. It does not wait for the merge. A plan with no pre-merge op passes nothing, because `gate:ops-pre` holds nothing there, and it exits 0. |
+| Pre-merge | `fr ops gate --run <run-id> --yes --gate ops-pre` | Stages 1 and 2: the pre-merge ops, then the pass of `gate:ops-pre`. It does not wait for the merge. A plan with no pre-merge op passes nothing, because `gate:ops-pre` holds nothing there, and it exits 0. If the PR carries `gate:ops-pre` all the same, stage 2 passes it like any pass, with nothing to run. |
 | Post-merge | `fr ops gate --run <run-id> --yes --gate ops-post[@<env>]` | Stage 1 (the workspace, cut from the default branch), stage 3, then stages 4 to 6 of that one instance. No tester walk and no close-out. |
 
 With no `--gate`, the command runs every stage that is due, as before, under the same two

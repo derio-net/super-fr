@@ -2891,8 +2891,9 @@ def _run_units(
 def run_pre_unit(gate: Gate) -> GateResult:
     """The pre-merge unit, `--gate ops-pre` (gates-and-queue R29c): stage 1, then, when the
     plan has a pre-merge op, stage 2's pass. It never waits for the merge: the queue lands the
-    PR, and the post-merge unit runs after it. A plan with no pre-merge op passes nothing:
-    `gate:ops-pre` holds nothing there."""
+    PR, and the post-merge unit runs after it. A plan with no pre-merge op passes nothing,
+    unless the PR carries `gate:ops-pre` anyway: that hold is passed by stage 2 like any other,
+    with nothing to run (review p3-r8)."""
     progress = _Progress()
     gate.instance = None
     try:
@@ -2906,8 +2907,23 @@ def run_pre_unit(gate: Gate) -> GateResult:
         gate.say(exc.why)
         return GateResult(False, tuple(progress.ran), 2, exc.why, exc.code)
     if not pre:
-        gate.say("no pre-merge op: gate:ops-pre holds nothing, so nothing is passed")
-        return GateResult(True, tuple(progress.ran))
+        from fr.labels import PRE_PASS_LABELS, pre_merge_held
+
+        try:
+            names = gate.labels(fresh=True)  # unread is a refusal, never "no hold"
+        except StageFailed as exc:
+            gate.say(exc.why)
+            return GateResult(False, tuple(progress.ran), 2, exc.why, 2)
+        if not pre_merge_held([n for n in names if n not in PRE_PASS_LABELS]):
+            gate.say("no pre-merge op: gate:ops-pre holds nothing, so nothing is passed")
+            return GateResult(True, tuple(progress.ran))
+        # review p3-r8: the label holds the PR though the plan has no pre-merge op; R29c's
+        # pass (none open, the operator confirms, the marker, a write-access label) is given
+        # with nothing to run, or the PR could never be admitted
+        gate.say(
+            "no pre-merge op, but gate:ops-pre is on the PR: the pass has nothing to run, and "
+            "is given as any pass is"
+        )
     s = PRE_UNIT[1]
     if s.done(gate, gate.recorded()):
         gate.say("the PR is merged; the pre-merge unit has nothing left to do")

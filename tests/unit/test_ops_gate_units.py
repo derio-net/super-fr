@@ -459,3 +459,32 @@ def test_recorded_skips_are_read_from_the_feature_after_merge_file(tmp_path: Pat
     assert skips_in(text, "ops-post@prod") == {10}
     assert skips_in(text, "ops-post") == {11}
     assert skips_in(None, "ops-post") == set()
+
+
+def test_a_held_ops_pre_with_no_pre_merge_op_is_passed_with_nothing_to_run(ops_root: Path) -> None:
+    """p3-r8, decision: a PR that carries `gate:ops-pre` while its plan has no pre-merge op
+    would otherwise never pass (the board and the queue hold it on the label). The pre-merge
+    unit passes it as R29c passes any (no pre-merge op open, the operator confirms, the
+    marker, a write-access label), saying there was nothing to run."""
+    (ops_root / PLAN / "ops.yaml").write_text(
+        "schema_version: 1\nops:\n  - {id: post, summary: after, phase: post-merge}\n"
+    )
+    forge = FakeForge(queue_lands=False)
+    forge.pr["labels"] = [*forge.pr["labels"], "gate:ops-pre"]
+    gate, host, tree, forge, prompt, said = _gate(ops_root, forge=forge)
+    result = run(gate, "ops-pre")
+    assert result.ok and result.ran == (1, 2), said
+    assert _labelled(forge, "gate:ops-pre-passed")
+    assert any("nothing to run" in line for line in said)
+
+
+def test_with_no_pre_merge_op_an_unread_label_set_refuses(ops_root: Path) -> None:
+    """p3-r8: whether `gate:ops-pre` holds the PR is read from its labels; unread refuses."""
+    (ops_root / PLAN / "ops.yaml").write_text(
+        "schema_version: 1\nops:\n  - {id: post, summary: after, phase: post-merge}\n"
+    )
+    forge = FakeForge(queue_lands=False)
+    forge.pr["labels"] = None
+    gate, host, tree, forge, prompt, said = _gate(ops_root, forge=forge)
+    result = run(gate, "ops-pre")
+    assert not result.ok and result.code == 2 and "labels could not be read" in result.why
