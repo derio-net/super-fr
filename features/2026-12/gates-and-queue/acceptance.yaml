@@ -964,3 +964,11 @@ amendments:
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30; the archive''s own read
       (fr.closeout.branch_artifacts) still never yields an epic'
+  - row: archive-leaves-epics
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_closeout_leaves_epics.py#test_the_archive_moves_the_feature_and_leaves_the_epic_live
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30; Worktree.archive_moves
+      served only it'
