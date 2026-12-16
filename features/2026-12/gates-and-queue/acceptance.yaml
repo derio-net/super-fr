@@ -468,3 +468,19 @@ amendments:
     why: 'phase 4: the planner builds any ready entry with no open, drain or hold, and
       the batch engine refuses a repo on the repo placement (and an unread one); ci
       once the scenario runs in CI (phase 5)'
+  - row: queue-continuous
+    op: add-level
+    base: 7
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_placement.py#test_a_repo_repo_dispatches_nothing_plans_no_queue_and_is_one_need
+    why: 'phase 4: the planner builds any ready entry with no open, drain or hold, and
+      the batch engine refuses a repo on the repo placement (and an unread one); ci
+      once the scenario runs in CI (phase 5)'
+  - row: queue-continuous
+    op: drop-level
+    base: 8
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_placement.py#test_drive_pass_holds_a_repo_placement_repo_with_a_need_naming_the_move
+    why: 'phase 4: the planner builds any ready entry with no open, drain or hold, and
+      the batch engine refuses a repo on the repo placement (and an unread one); ci
+      once the scenario runs in CI (phase 5)'
