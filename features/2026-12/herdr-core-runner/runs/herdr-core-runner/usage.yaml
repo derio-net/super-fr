@@ -1,0 +1,80 @@
+schema_version: 2
+run: 2026-12-herdr-core-runner
+captures:
+- host: h-96c64cf3
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-16T09:51:10+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 9208e823-3b5f-453b-86cb-5c3201e560eb
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 148
+        cache_write: 662020
+        cache_read: 11805408
+        output: 66362
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 40
+      other:
+        usd: null
+        turns: 27
+      paperwork:
+        usd: null
+        turns: 5
+    steps:
+      (outside run):
+        usd: null
+        turns: 1
+        input: 2
+        cache_write: 128262
+        cache_read: 19200
+        output: 330
+      brainstorm:
+        usd: null
+        turns: 71
+        input: 146
+        cache_write: 533758
+        cache_read: 11786208
+        output: 66032
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 1
+          input: 2
+          cache_write: 128262
+          cache_read: 19200
+          output: 330
+        brainstorm:
+          usd: null
+          turns: 40
+          input: 84
+          cache_write: 376057
+          cache_read: 8502208
+          output: 43650
+      subagent:
+        brainstorm:
+          usd: null
+          turns: 31
+          input: 62
+          cache_write: 157701
+          cache_read: 3284000
+          output: 22382
+    units:
+      (unattributed):
+        subagent:
+          usd: null
+          turns: 31
+          input: 62
+          cache_write: 157701
+          cache_read: 3284000
+          output: 22382
+    briefs:
+      a4bd18f0b54a084e6: 3761

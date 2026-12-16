@@ -1,0 +1,118 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-herdr-core-runner
+repo: derio-net/super-fr
+rows:
+  - id: herdr-core-dispatch
+    capability: fr dispatches a batch into herdr-core
+    acceptance: With herdr-core as the batch's runner, fr opens one labelled hc terminal
+      in the batch's group space, starts Claude, OpenCode or omp there on the batch's
+      model with a session id fr chose, submits the brief, and reports the dispatch
+      only once the session took it up; outside hc it refuses and says what is missing
+    origin:
+    - spec:2026-12-herdr-core-runner#R1
+    - spec:2026-12-herdr-core-runner#R2
+    - spec:2026-12-herdr-core-runner#R3
+    - spec:2026-12-herdr-core-runner#R4
+    - spec:2026-12-herdr-core-runner#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/herdr-core-dispatch.sh
+  - id: herdr-core-sessions
+    capability: fr reads and steers herdr-core batch sessions
+    acceptance: For a herdr-core batch, the board and driver show whether its session
+      is working, blocked (and why), idle, idle with subagents running, or gone; a conflict
+      hand-back reaches an idle session; a finished batch's terminal is closed unless
+      it is still working; an operator can adopt a live hc terminal as a batch's session
+      and list them
+    origin:
+    - spec:2026-12-herdr-core-runner#R6
+    - spec:2026-12-herdr-core-runner#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/herdr-core-sessions.sh
+  - id: herdr-core-draft-guard
+    capability: No hc session loses a draft without the operator's consent
+    acceptance: The driver's automatic restart never exits an hc session, and an operator
+      restart or replacement of one refuses unless the operator acknowledges that a
+      draft in its input box would be discarded
+    origin:
+    - spec:2026-12-herdr-core-runner#R7
+    - spec:2026-12-herdr-core-runner#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/herdr-core-restart.sh
+  - id: herdr-core-restart-replace
+    capability: herdr-core sessions restart and change model in place
+    acceptance: An acknowledged restart of an idle herdr-core session reopens the same
+      Claude or omp session (OpenCode fresh from durable state) in the same terminal,
+      and a replacement moves it to another model or harness in that terminal, each
+      recoverable with --repair after a partial failure
+    origin:
+    - spec:2026-12-herdr-core-runner#R8
+    - spec:2026-12-herdr-core-runner#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/herdr-core-restart.sh
+  - id: herdr-core-recover
+    capability: A lost herdr-core session, or a herdr batch stranded by a stopped herdr
+      server, is recovered into hc
+    acceptance: A batch whose terminal is positively gone is recovered into a new hc
+      terminal under a recovery HOLD, reopening its recorded session where there is
+      one; a batch dispatched under classic herdr whose server is down can be recovered
+      onto herdr-core, and only through recovery
+    origin:
+    - spec:2026-12-herdr-core-runner#R10
+    - spec:2026-12-herdr-core-runner#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/herdr-core-recover.sh
+  - id: herdr-classic-intact
+    capability: Classic herdr batches behave as before
+    acceptance: Dispatch, status, restart, replacement and recovery under the classic
+      herdr runner behave exactly as before herdr-core was added
+    origin:
+    - spec:2026-12-herdr-core-runner#R1
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: herdr-core-live
+    capability: herdr-core batches work on a real hc
+    acceptance: On a real herdr-core, a batch of each harness is dispatched, its status
+      read, restarted with the acknowledgement, replaced on a new model and recovered
+      after its terminal is killed, without losing the run
+    origin:
+    - spec:2026-12-herdr-core-runner#R3
+    - spec:2026-12-herdr-core-runner#R6
+    - spec:2026-12-herdr-core-runner#R8
+    - spec:2026-12-herdr-core-runner#R9
+    - spec:2026-12-herdr-core-runner#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: client-live
+  - id: herdr-core-docs
+    capability: Operators can find how to run batches on herdr-core
+    acceptance: The fr-herdr README and the control-sessions guide say how to choose
+      herdr-core, which labels its terminals carry, the draft rule and cross-host recovery
+    origin:
+    - spec:2026-12-herdr-core-runner#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
