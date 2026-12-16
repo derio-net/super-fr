@@ -15,3 +15,8 @@ Classic `replacement.Operation._target_execution`: launch `--restore` with no br
 ### 87d7dd131d6c · root-cause · hc omp restore paths put the HOLD on --restore's argv, which omp 19.7.0 refuses
 
 Recovery.execute (launch_line with the brief, resume=True) and Operation._launch (brief_line for a recovery_hold omp) both launch `omp --restore <id> --model m -- "$p"`. omp exits with `--restore takes no prompt`, the shell returns, and wait_turn_started times out: submission-uncertain, --repair owed. Reproduced in test_hc_replacement.py once the fake omp refuses a prompt on --restore as omp 19.7.0 does (9 tests red with the walk's exact error).
+
+<!-- fr:journal kind=discovery scope=debug id=ba3bed082452 created=2026-12-16T23:34:41+00:00 -->
+### ba3bed082452 · discovery · repair aborts the held state, but the aborted target terminal blocks the next --recover
+
+With the old launch, replacement_pending finds the intent (allocated); reconcile sees a shell in front; activate(success=False) aborts target and intent and sends nothing. But the new terminal stays live with label fr_item=<item>, so the next Recovery._no_live_item refuses (`the source is not positively absent`). Same for the wrong-shell refusal path. Fix: the abort removes the terminal fr opened once it re-reads it as a shell in front under the item label.
