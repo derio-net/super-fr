@@ -828,3 +828,8 @@ e21b336896: non-JSON output raises HcError(unreadable); _hc.terminals() for ever
 ### t8-r4-resolved · finding [fixed] · resolves t8-r4: Recovery._absent takes a finished source and later hc rm's it without checking labels.fr_item == item
 
 8fd673489b: Recovery._absent refuses a finished source labelled another item and never hc rm's one whose labels hc does not show; three tests
+
+<!-- fr:journal kind=finding scope=plan id=t8-r5-resolved created=2026-12-16T14:52:49+00:00 state=fixed resolves=t8-r5 -->
+### t8-r5-resolved · finding [fixed] · resolves t8-r5: the brief also sits in the hc descriptor (0644) and in the harness argv; store it privately or not at all, say exactly what is private in the docs, refuse an oversized brief by name
+
+727090e5e0: the descriptor is read back (pickup, handback, recovery), so it is written 0600 in a 0700 directory; a brief over 131072 bytes with its NUL is refused by name before any terminal; docs say what is private and what argv exposes; two tests
