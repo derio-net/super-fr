@@ -182,3 +182,8 @@ The change fragment and the PR body say the protection holds only once every fr 
 ### t8-1-resolved · finding [fixed] · resolves t8-1: A hand commit deleting a whole merged feature was pushed
 
 e5a9f0c9a6: vouch._why judges names with tree_of(QUIET) against merged features read from git (origin/fr and the tip); a deletion of any part of a merged feature is refused. Green: damage case p1.
+
+<!-- fr:journal kind=finding scope=debug id=t8-2-resolved created=2026-12-16T16:21:27+00:00 state=fixed resolves=t8-2 -->
+### t8-2-resolved · finding [fixed] · resolves t8-2: Frozen was judged from the local tip and the shared worktree's files, not origin/fr
+
+e5a9f0c9a6: merge records come from read_git at origin/fr and the tip, never the worktree; any change to a merge record is refused (d-t8-frozen). Green: damage cases p2, p3, p6, p7, record-removed; test_another_sessions_uncommitted_files_do_not_unfreeze_a_feature.
