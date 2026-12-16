@@ -403,3 +403,9 @@ amendments:
     notes: 'retired: the queue has no waves to leave; batch defer and requeue are gone,
       an old deferred or requeued event moves nothing (gates-and-queue R28)'
     why: gates-and-queue R28 removes waves from the queue
+  - row: wave-queue-wave-exclusive
+    op: retire
+    base: 1
+    notes: 'retired: one continuous queue per repo admits a ready entry whatever its
+      wave (gates-and-queue R28; row queue-continuous)'
+    why: gates-and-queue R28 replaces the wave-exclusive queue
