@@ -373,6 +373,18 @@ export function createExtension(options: ExtensionOptions = {}) {
       }
       writePipelineSentinel(sid, skill, cwd, root);
     };
+    /** The workspace a spawn from `sid` is dispatched for: `sid`'s binding, else its nearest
+     * bound ancestor's (a child dispatches for its top-level session's run). Reads binding files
+     * only, never git, so the handler stays inside its budget. */
+    const spawnWorkspace = async (sid: string): Promise<string | undefined> => {
+      const own = boundWorktree(sid);
+      if (own) return own;
+      for (const ancestor of (await ancestry(sid)).ancestors) {
+        const bound = boundWorktree(ancestor);
+        if (bound) return bound;
+      }
+      return undefined;
+    };
     const refreshStatus = (ctx: OmpContext, cwd: string): void => {
       void bounded(readStatus(cwd), budgetMs, "").then((text) => setStatus(ctx, text));
     };
@@ -585,8 +597,15 @@ export function createExtension(options: ExtensionOptions = {}) {
 
     pi.on("before_subagent_spawn", async (event: { agent?: unknown }, ctx: OmpContext) => {
       try {
-        note(ctx);
-        const model = await bounded(spawnModelFor(event?.agent, cwdOr(ctx), askModel), budgetMs, undefined);
+        const sid = note(ctx);
+        // Asked where the session's binding points, as session_stop asks (super-fr#2041 walk3):
+        // the session's own directory is the base clone on the default branch, where no run is
+        // open, so fr answered no model there and the executor ran on the session's model. A
+        // subagent that spawns is asked about its nearest bound ancestor's workspace. An unbound
+        // session is never asked: omp keeps its own model, as on any answer naming none.
+        const where = sid ? await spawnWorkspace(sid) : undefined;
+        if (!where) return undefined;
+        const model = await bounded(spawnModelFor(event?.agent, where, askModel), budgetMs, undefined);
         return model ? { model } : undefined;
       } catch {
         return undefined; // omp keeps its own choice
