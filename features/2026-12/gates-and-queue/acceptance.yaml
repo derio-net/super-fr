@@ -1093,3 +1093,13 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_triage_batch_drive_restart.py#test_two_closeouts_in_one_pass_restart_once_after_both_started
     why: 'renamed: no close-out session starts (p5-r5)'
+  - row: push-gate-terminal-writers
+    op: reword
+    base: 0
+    acceptance: Under ask, fr placement migrate-branch, fr triage batch adopt --yes,
+      fr debt archive-pr --yes, fr ops gate and fr tester gate write nothing to the
+      remote until the operator confirms on the terminal, once per invocation; the unattended
+      debt sweep skips with a notice and exits 0; under auto none of them asks; the
+      git.push and git.pr help text names which commands ask and how.
+    why: fr triage batch closeout is removed with the collected close-out (gates-and-queue
+      review p5-r5)
