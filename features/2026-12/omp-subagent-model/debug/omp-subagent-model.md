@@ -30,3 +30,8 @@ isolation_cmd.down passes root = the resolved --repo (default: the cwd) to clear
 ### 9feca0b17453 · decision · An unbound omp session is not asked for a subagent's model: omp keeps its own
 
 Same rule as session_stop since #2058: the binding alone names the workspace (session_start binds a session that starts in one), an unbound session's directory holds no run fr dispatched from, and reading a binding file costs no git call, so the handler stays inside its budget. A subagent that spawns uses its nearest bound ancestor's binding. Pinned by packages/fr-omp-extension/test/session.test.ts 'an unbound session is never asked, in the base clone or in a workspace'.
+
+<!-- fr:journal kind=finding scope=debug id=omp-spawn-bound-workspace created=2026-12-16T14:21:26+00:00 state=fixed -->
+### omp-spawn-bound-workspace · finding [fixed] · before_subagent_spawn asks fr run dispatch-model in the session's bound workspace
+
+packages/fr-omp-extension/src/index.ts: spawnWorkspace(sid) (own binding, else nearest bound ancestor's) replaces cwdOr(ctx); bundle plugins/super-fr/hooks/pre/fr-omp.js rebuilt. Failing first: session.test.ts 'a bound session in the base clone is asked about its workspace, and the executor spawns on fr's model' (asked [fr-phase-executor, base] before the fix), plus the unbound, foreign, reaped-binding and subagent cases.
