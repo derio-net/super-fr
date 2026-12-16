@@ -653,3 +653,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_r16_a_migration_commit_of_files_the_archive_moves_is_admitted
     why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
       entries are removed, and this test with them'
+  - row: triage-archive-pr-visible
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_head_found_open_archive_pr_gets_live_checks_not_pending
+    why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
+      entries are removed, and this test with them'
