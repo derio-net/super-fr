@@ -442,8 +442,8 @@ surfaces:
           `ask.timeout`, which a project `.omp/config.yml` can set, submits the model's
           pre-checked values with `details.timedOut: true`), refused unless `timedOut` is exactly
           `false`; and one whose `details` holds a key other than `answers`, `notes` and
-          `timedOut`. omp's record of a declined `ask` was not captured, so the rule is an
-          allowlist, and the fr-goal skill tells the agent to pre-check no option of an approving
+          `timedOut`. A cancelled `ask` (Esc; captured in gh2041 walk3, an error result with an
+          empty `details`) is no answer. The rule stays an allowlist, and the fr-goal skill tells the agent to pre-check no option of an approving
           question. A message omp attributes to the user after the gate opened is an
           answered round only while no `ask` was answered since then
           (tests/unit/test_run_observed_omp.py, test_run_observed_omp_ask.py over captured JSONL).
@@ -662,8 +662,12 @@ surfaces:
         scope_note: >-
           omp hands a phase to a subagent through its `task` tool: one item, the brief as the
           task, never `isolated: true` (fr-omp-extension blocks it, see fr-phase-executor-guard).
-          The extension sets the child's model from `fr run dispatch-model` in
-          `before_subagent_spawn`, and sets none when fr names none. Live walk owed (omp-live-subagents).
+          The extension sets the child's model in `before_subagent_spawn` from `fr run
+          dispatch-model`, asked in the workspace the session is bound to (the session's own
+          directory is the base clone, where no run is open: gh2041 walk3), and sets none for an
+          unbound session or when fr names none; omp 19.7.0 takes the `provider/id` as the
+          task's model override. `fr run resolve` records the model the child's own file shows
+          ran. Live walk owed (omp-live-subagents).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -711,8 +715,8 @@ surfaces:
         scope_note: >-
           the holder is the child's AgentId named in `task`'s `Spawned agent` result; a child is
           open until the parent's `job_result` records it finished (omp-h5), since `task` returns
-          at once. `fr run dispatch-model` gives `before_subagent_spawn` the bound model. Live
-          walk owed (omp-live-subagents).
+          at once. `fr run dispatch-model`, asked in the session's bound workspace, gives
+          `before_subagent_spawn` the bound model. Live walk owed (omp-live-subagents).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
