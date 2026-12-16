@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: under quiet and stealth, a pull request's CI reads its own unmerged feature (named by the Actions event's head branch, and fork owner) as its own, so `fr acceptance check` folds the PR's own amendments; a pull request whose head the event does not name refuses
