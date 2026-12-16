@@ -264,3 +264,8 @@ run_kind: candidate
 ### spec-amend-hc-measurements · decision · Spec amended after phase 1's measurements: restart exits with exit keys (no clear step), relaunches with hc keys in a $'..' typable form, and keys hc descriptors by core.id
 
 hc-d3: hc send into a shell that has run a harness is wrapped in <hc from=…> and fails to parse, so R8/R9 type with hc keys. hc-d9: hc keys refuses " and _, so arguments holding other characters are typed as $'…' with \xNN escapes, in bash or zsh only. hc-d5: every clear key exits a harness on an empty box, so there is no separate clear step; the acknowledged exit keys discard the draft (OpenCode gets a second ctrl+c only while still foreground). hc-d6: HC_SCOPE differs per terminal; the server identity is hc:<core.id>. Changed: R4, R8, R9, Design A, B, C, Design shape, Test Plan 4.
+
+<!-- fr:journal kind=decision scope=spec id=spec-amend-hc-keys-octal created=2026-12-16T11:33:33+00:00 -->
+### spec-amend-hc-keys-octal · decision · R8 amended after hc-d10: hc keys cannot type $ ( ) < > so the relaunch is typed as eval `printf '\NNN…'` of the whole line
+
+Phase 2 measured hc 0.1.23's hc keys: only letters, digits, space and ' , - . / ; = [ \ ] ` type. hc-d9's $ was wrong, so the $'…' words could not be typed; printf's octal form carries every byte. Verified live in bash and zsh, with Claude and OpenCode.
