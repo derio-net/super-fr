@@ -816,3 +816,87 @@ amendments:
       or hold (R28), the operator''s PR the one entry beside a batch''s under one admission
       rule (R29), a repo-placement repo refused (R30); unit-tested and walked on the
       installed fr by the queue-trains scenario in CI'
+  - row: queue-entry-states
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'gates-and-queue phase 5: wave_queue.states gives every PR the queue knows
+      exactly one state of STATE_KINDS (property-tested), read by the queue line, the
+      board, the PR comment and fr triage queue list; a red or conflicting own head
+      is handed back (batch) or a Need at once (operator), and queue add says so; the
+      queue-trains scenario walks a red PR on the installed fr'
+    why: 'gates-and-queue phase 5: wave_queue.states gives every PR the queue knows
+      exactly one state of STATE_KINDS (property-tested), read by the queue line, the
+      board, the PR comment and fr triage queue list; a red or conflicting own head
+      is handed back (batch) or a Need at once (operator), and queue add says so; the
+      queue-trains scenario walks a red PR on the installed fr'
+  - row: queue-entry-states
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_states.py#test_every_known_pr_has_exactly_one_state_from_the_set
+    why: 'gates-and-queue phase 5: wave_queue.states gives every PR the queue knows
+      exactly one state of STATE_KINDS (property-tested), read by the queue line, the
+      board, the PR comment and fr triage queue list; a red or conflicting own head
+      is handed back (batch) or a Need at once (operator), and queue add says so; the
+      queue-trains scenario walks a red PR on the installed fr'
+  - row: queue-entry-states
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_states.py#test_the_queue_line_prints_the_same_states
+    why: 'gates-and-queue phase 5: wave_queue.states gives every PR the queue knows
+      exactly one state of STATE_KINDS (property-tested), read by the queue line, the
+      board, the PR comment and fr triage queue list; a red or conflicting own head
+      is handed back (batch) or a Need at once (operator), and queue add says so; the
+      queue-trains scenario walks a red PR on the installed fr'
+  - row: queue-entry-states
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_states.py#test_an_operator_entry_whose_own_head_is_red_or_conflicting_is_a_need
+    why: 'gates-and-queue phase 5: wave_queue.states gives every PR the queue knows
+      exactly one state of STATE_KINDS (property-tested), read by the queue line, the
+      board, the PR comment and fr triage queue list; a red or conflicting own head
+      is handed back (batch) or a Need at once (operator), and queue add says so; the
+      queue-trains scenario walks a red PR on the installed fr'
+  - row: queue-entry-states
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_states.py#test_a_batch_whose_own_head_is_red_is_handed_back_by_the_pass
+    why: 'gates-and-queue phase 5: wave_queue.states gives every PR the queue knows
+      exactly one state of STATE_KINDS (property-tested), read by the queue line, the
+      board, the PR comment and fr triage queue list; a red or conflicting own head
+      is handed back (batch) or a Need at once (operator), and queue add says so; the
+      queue-trains scenario walks a red PR on the installed fr'
+  - row: queue-entry-states
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_cmd.py#test_list_prints_each_known_pr_with_its_one_state
+    why: 'gates-and-queue phase 5: wave_queue.states gives every PR the queue knows
+      exactly one state of STATE_KINDS (property-tested), read by the queue line, the
+      board, the PR comment and fr triage queue list; a red or conflicting own head
+      is handed back (batch) or a Need at once (operator), and queue add says so; the
+      queue-trains scenario walks a red PR on the installed fr'
+  - row: queue-entry-states
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_cmd.py#test_add_on_a_red_pr_adds_it_and_names_the_checks
+    why: 'gates-and-queue phase 5: wave_queue.states gives every PR the queue knows
+      exactly one state of STATE_KINDS (property-tested), read by the queue line, the
+      board, the PR comment and fr triage queue list; a red or conflicting own head
+      is handed back (batch) or a Need at once (operator), and queue add says so; the
+      queue-trains scenario walks a red PR on the installed fr'
+  - row: queue-entry-states
+    op: add-level
+    base: 7
+    level: int
+    ref: super-fr:tests/integration/test_scenarios.py#test_queue_trains
+    why: 'gates-and-queue phase 5: wave_queue.states gives every PR the queue knows
+      exactly one state of STATE_KINDS (property-tested), read by the queue line, the
+      board, the PR comment and fr triage queue list; a red or conflicting own head
+      is handed back (batch) or a Need at once (operator), and queue add says so; the
+      queue-trains scenario walks a red PR on the installed fr'
