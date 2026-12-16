@@ -35,3 +35,8 @@ Added tests/unit/test_ci_quiet_reads.py::test_a_pr_whose_branch_has_no_feature_y
 ### pr2051-mint · finding [fixed] · CI minted a feature id for a PR head that names none, so an unnameable branch failed the check
 
 From t8's review of #2051. `_layout` now takes `mint`; the CI snapshot path passes False and keeps no own feature when the head names none. Pinned by tests/unit/test_ci_quiet_reads.py::test_a_pr_whose_branch_has_no_feature_and_no_name_left_folds_merged_alone (red: NamingError on '___'). Fixed in 7617362b5.
+
+<!-- fr:journal kind=finding scope=debug id=pr2051-unset-event created=2026-12-16T08:56:38+00:00 state=fixed -->
+### pr2051-unset-event · finding [fixed] · A pull_request run with no GITHUB_EVENT_PATH read as no pull request
+
+From t8's review of #2051. `ci_pull_request_head` refuses when GITHUB_EVENT_NAME is a pull_request-family event and no event file is named. Pinned by ::test_a_pull_request_run_whose_event_cannot_be_read_refuses[unset-path]; missing/malformed files and a fork-claimed feature are pinned beside it. Fixed in 7617362b5.
