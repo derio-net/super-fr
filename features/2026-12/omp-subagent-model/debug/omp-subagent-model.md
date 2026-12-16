@@ -20,3 +20,8 @@ Read from omp's own bundled source (the 19.7.0 binary's embedded JS): ExtensionR
 ### 8752176d8f60 · root-cause · subagent_model observes only Claude Code, so an omp attempt keeps the claimed model
 
 fr.run.brief.observed_model (resolve) replaces an attempt's model with what the child's transcript shows, warning when it differs from the binding (gh#637). Its reader fr.run.telemetry.subagent_model returns None for every harness but Claude Code, so on omp the claim's --model (the tier's) stays as the attempt's model and fr run status shows a model that never ran. fr already finds an omp child's own file (fr.run.observed.OmpSession.child -> OmpFile.child_file).
+
+<!-- fr:journal kind=ruled-out scope=debug id=d37913558679 created=2026-12-16T14:04:29+00:00 -->
+### d37913558679 · ruled-out · isolation down leaving the sentinel is not omp-specific
+
+isolation_cmd.down passes root = the resolved --repo (default: the cwd) to clear_workspace_sentinels, which compares it with the sentinel's repo_root (the base clone toplevel). Run from inside the workspace, root is the worktree path, so no sentinel matches and none is cleared. Reproduced with a scratch copy of test_sentinel_liveness::test_down_through_the_real_cli_retires_the_sentinel run with cwd=worktree and no --repo: the sentinel survives. Every harness hits it, so it is filed as its own issue, not fixed here.
