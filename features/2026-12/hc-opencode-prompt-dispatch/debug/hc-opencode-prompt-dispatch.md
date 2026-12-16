@@ -33,3 +33,6 @@ hc_runner.dispatch: once the launch line was sent, any failure reads the termina
 
 <!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-16T21:13:27+00:00 state=open review_scope=in -->
 ### d-r1 · finding [open] (reviewer: in scope) · hc_runner._keep_taken: the unguarded managed.save of the active descriptor can raise and replace the original error, leaving a kept terminal at submission-started with no repair note
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-16T21:13:42+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · test_a_fill_only_opencode_gets_enter_only_after_two_reads_of_the_filled_box asserts only >=2 reads before the keys call, not exactly one enter or no enter after a single filled read
