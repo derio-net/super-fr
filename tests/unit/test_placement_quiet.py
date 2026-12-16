@@ -185,11 +185,10 @@ def test_settings_paths_prints_the_quiet_answers(
     assert answers["FR_FEATURE_DIR"] == str(feature)
     assert answers["FR_SPEC_FILE"] == str(feature / "spec.md")
     assert answers["FR_PLANS_DIR"] == str(feature / "plans")
-    # the worktree was created on demand from origin/fr, on a local `fr` branch, and the
-    # feature's directory with it, so that a tool may write there
-    assert (fr_root / "settings.yaml").is_file()
-    assert git(fr_root, "symbolic-ref", "--short", "HEAD").strip() == "fr"
-    assert (feature / "feature.yaml").is_file()
+    # a read creates nothing (gh#2056): neither the worktree nor the feature's directory;
+    # the commands that start work make them
+    assert not fr_root.exists()
+    assert not feature.exists()
 
 
 def test_a_same_named_repo_never_reuses_another_repos_fr_worktree(tmp_path: Path) -> None:

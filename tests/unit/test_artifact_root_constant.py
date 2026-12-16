@@ -33,7 +33,7 @@ def test_every_directory_settings_paths_prints_for_an_artifact_kind_starts_with_
     import subprocess
 
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    answers = paths_answers(tmp_path, create=False)
+    answers = paths_answers(tmp_path)
     root = answers["FR_ARTIFACT_ROOT"]
     for kind, rel in paths.KIND_DIRS.items():
         if kind in paths.CONFIG_KINDS or "acceptance" in kind:

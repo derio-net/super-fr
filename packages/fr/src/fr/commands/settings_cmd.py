@@ -386,18 +386,26 @@ def _toplevel() -> Path | None:
     return Path(top).resolve() if done.returncode == 0 and top else None
 
 
-def paths_answers(toplevel: Path | None, *, create: bool = True) -> dict[str, str]:
+def paths_answers(
+    toplevel: Path | None, *, refuse: bool = True, notes: list[str] | None = None
+) -> dict[str, str]:
     """The resolver's answers as `FR_*` variables: the placement, its root, the feature,
     whether S1's transition has ended, then one per `fr.artifacts.paths.KIND_DIRS` entry.
     `FR_PLACEMENT=none` alone outside a git repo. Raises `SettingsError` for a placement
-    this fr cannot serve."""
+    this fr cannot serve.
+
+    A read, so it writes nothing (gh#2056): the space is only computed (no fr worktree, branch
+    or feature is created, nothing is moved, synced or pushed). A branch whose feature is not
+    there yet is answered with the paths that feature would take, and *notes* gets a line
+    saying so. *refuse*: raise when the placement refuses this checkout (`--no-create`, the
+    hooks' form, answers the configuration alone instead)."""
     from fr.artifacts.layout import layout_of
     from fr.artifacts.paths import KIND_DIRS, REPO, shell_name, space_for
     from fr.config import transition
 
     if toplevel is None:
         return {"FR_PLACEMENT": "none"}
-    space = space_for(toplevel, create=create)
+    space = space_for(toplevel, create=False)
     out = {
         "FR_PLACEMENT": space.placement,
         "FR_ARTIFACT_ROOT": str(space.root),
@@ -410,7 +418,7 @@ def paths_answers(toplevel: Path | None, *, create: bool = True) -> dict[str, st
     if space.placement == REPO:
         layout = layout_of(space, toplevel)
         return out | {shell_name(kind): str(layout.path(kind)) for kind in KIND_DIRS}
-    return out | _clean_answers(toplevel, space, create=create)
+    return out | _clean_answers(toplevel, space, refuse=refuse, notes=notes)
 
 
 _CLEAN_DIRS = ("plan", "run", "journal-debug")
@@ -418,18 +426,20 @@ _CLEAN_DIRS = ("plan", "run", "journal-debug")
 (`FR_SPECS_DIR`, the archive ones) name a directory that is not there, so they are omitted."""
 
 
-def _clean_answers(toplevel: Path, space: ArtifactSpace, *, create: bool) -> dict[str, str]:
+def _clean_answers(
+    toplevel: Path, space: ArtifactSpace, *, refuse: bool, notes: list[str] | None
+) -> dict[str, str]:
     """What `paths_answers` adds under quiet and stealth (spec 2026-12-12-fr-branch-layout B).
-    With *create* the feature's directory is there when this returns, so that what is written to
-    `FR_SPEC_FILE` is in the directory of this branch. The default branch and a detached
-    checkout write no feature, and on a branch in the old layout there is none to name:
-    nothing but the configuration is answered then."""
+    The feature's paths are where it is, or where it would go: its directory is made by the
+    command that starts work (`fr run start`, `fr isolation up`), never here. The default
+    branch and a detached checkout write no feature, and on a branch in the old layout there
+    is none to name: nothing but the configuration is answered then."""
     from fr.artifacts.layout import layout_of
     from fr.artifacts.paths import CONFIG_KINDS, config_kind_path, shell_name
     from fr.placement.own import writes_none
 
     out = {shell_name(kind): str(config_kind_path(toplevel, kind)) for kind in CONFIG_KINDS}
-    if create and space.refused is not None:
+    if refuse and space.refused is not None:
         space.usable()
     if space.refused is not None:
         return out | {"FR_FEATURE": ""}
@@ -438,15 +448,25 @@ def _clean_answers(toplevel: Path, space: ArtifactSpace, *, create: bool) -> dic
     if space.feature is None or writes_none(toplevel):
         return out | {"FR_FEATURE": ""}
     fid = space.feature
-    if create:
-        from fr.artifacts.layout import layout_for
-
-        layout = layout_for(toplevel)
-        fid = layout.start()
     out["FR_FEATURE"] = fid
     out["FR_FEATURE_DIR"] = str(layout.emitted("", feature=fid))
     out["FR_SPEC_FILE"] = str(layout.path("spec", fid))
-    return out | {shell_name(k): str(layout.path(k, feature=fid)) for k in _CLEAN_DIRS}
+    out |= {shell_name(k): str(layout.path(k, feature=fid)) for k in _CLEAN_DIRS}
+    if notes is not None and not Path(out["FR_FEATURE_DIR"]).is_dir():
+        notes.append(_not_started(toplevel, fid))
+    return out
+
+
+def _not_started(toplevel: Path, fid: str) -> str:
+    """The note for a branch whose feature is not there yet (gh#2056)."""
+    from fr.placement.quiet import branch_of
+
+    branch = branch_of(toplevel) or "<branch>"
+    return (
+        f"fr settings paths: {branch!r} has no feature on the placement branch yet; these are "
+        f"the paths {fid} would take. Nothing was created: `fr run start <workflow> --branch "
+        f"{branch}` or `fr isolation up --branch {branch}` creates it"
+    )
 
 
 PATHS_REFUSAL_PREFIX = "fr settings paths: refused: "
@@ -462,19 +482,22 @@ def paths_cmd(
     no_create: bool = typer.Option(
         False,
         "--no-create",
-        help="Compute the paths only: never create the quiet fr branch or worktree, "
-        "nor ask a stealth tracking repo (what hooks and plugins call).",
+        help="What hooks and plugins call: answer the configuration alone, exit 0, where the "
+        "placement refuses this checkout (no command here creates anything).",
     ),
 ) -> None:
     """Print the artifact path resolver's answers, for hooks and plugins (R1, R3)."""
     if shell == as_json:
         typer.echo("pass exactly one of --shell or --json", err=True)
         raise typer.Exit(2)
+    notes: list[str] = []
     try:
-        answers = paths_answers(_toplevel(), create=not no_create)
+        answers = paths_answers(_toplevel(), refuse=not no_create, notes=notes)
     except SettingsError as e:
         typer.echo(f"{PATHS_REFUSAL_PREFIX}{e}", err=True)
         raise typer.Exit(2) from e
+    for note in notes:
+        typer.echo(note, err=True)
     if as_json:
         typer.echo(json.dumps(answers))
         return

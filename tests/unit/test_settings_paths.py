@@ -109,8 +109,8 @@ def test_no_create_resolves_a_quiet_repo_without_creating_anything(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Review p6-r4: the hooks and the plugin ask `--no-create`, which computes the quiet
-    paths without creating the local `fr` branch or the fr worktree (plain `paths`, which
-    an fr command's own resolution matches, still creates them on demand)."""
+    paths without creating the local `fr` branch or the fr worktree. Plain `paths` is a read
+    too and creates neither (gh#2056): the commands that start work make them."""
     from fr.placement.quiet import worktree_path
 
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -145,9 +145,11 @@ def test_no_create_resolves_a_quiet_repo_without_creating_anything(
         json.loads(runner.invoke(app, ["settings", "paths", "--json", "--no-create"]).output) == got
     )
     assert not wt.exists() and not local_fr()
-    # the creating form, for contrast
-    assert runner.invoke(app, ["settings", "paths", "--shell"]).exit_code == 0
-    assert (wt / ".git").exists() and local_fr()
+    # the plain form computes the same answers, and creates nothing either
+    plain = runner.invoke(app, ["settings", "paths", "--shell"])
+    assert plain.exit_code == 0, plain.output
+    assert _lines(plain.stdout) == got
+    assert not wt.exists() and not local_fr()
 
 
 @pytest.mark.parametrize(("ended", "expected"), [(False, "0"), (True, "1")])

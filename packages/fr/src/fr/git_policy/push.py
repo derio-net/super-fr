@@ -493,8 +493,17 @@ def _take_back(fr_root: Path, subject: str, cause: BaseException) -> None:
 
 
 def _atomic_push(root: Path, fr_root: Path, remote: str, branch: str, *, code: bool) -> list[str]:
+    from fr.git_policy import vouch
+
+    # gh#2057: what `fr` carries is judged against origin/fr as it is now, and every commit
+    # above it must be one fr can vouch for (`vouch`), before anything is pushed.
+    if _sha(root, f"refs/heads/{QUIET_BRANCH}") is not None:
+        vouch.fetch(root, remote)
     for _ in range(MAX_PUSH_ATTEMPTS):
-        refs = ([branch] if code else []) + ([QUIET_BRANCH] if fr_pending(root, remote) else [])
+        pending = fr_pending(root, remote)
+        if pending:
+            vouch.vet(root, fr_root, remote)
+        refs = ([branch] if code else []) + ([QUIET_BRANCH] if pending else [])
         if not refs:
             return []
         argv = (
