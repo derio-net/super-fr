@@ -5,3 +5,8 @@
 ### repro-2073 · repro · #2073: omp batch under a dotted checkout is skipped no-session-file
 
 Walk 2026-12-16 (hc 0.1.23, omp 19.7.0): `fr-herdr restart-idle --host hc --discard-drafts` printed `skip no-session-file` for an omp batch whose checkout is `~/.cache/fr/walk/<fixture>`. omp filed its session at `~/.omp/agent/sessions/-.cache-fr-walk-<fixture>/<time>_<id>.jsonl`; `hc_session.omp_session_dir` looks in `--cache-fr-walk-<fixture>`. Same refusal in batch replace (hc_replacement inspect) and --recover (`_adopt_session`).
+
+<!-- fr:journal kind=repro scope=debug id=repro-2074 created=2026-12-16T21:12:12+00:00 -->
+### repro-2074 · repro · #2074: restart-idle skips an hc-recovered terminal: HERDR_SOCKET_PATH is missing
+
+Walk 2026-12-16: after `hc kill <src>` and `fr triage batch replace <id> --recover --harness claude`, the new terminal is skipped by `fr-herdr restart-idle --host hc` with `HERDR_SOCKET_PATH is missing; server identity is unknown`. The same batch restarted fine before the recovery.
