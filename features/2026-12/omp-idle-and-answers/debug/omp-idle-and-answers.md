@@ -5,3 +5,8 @@
 ### repro-idle · repro · omp: an idle run is not held at stop
 
 gh2041 walk 2026-12-16 (omp 19.7.0, fr 9.4.2), evidence walk1/07: a probe run idle at spec-review (`fr run check --idle` in its worktree exits 3), the main session's turn ends, no fr nudge arrives, the stop goes through. In the base clone on main the same check answers {"idle": false, "reason": "no-run"}.
+
+<!-- fr:journal kind=repro scope=debug id=repro-ask created=2026-12-16T10:37:33+00:00 -->
+### repro-ask · repro · omp: an answer given through omp's ask tool is not an answered round
+
+Evidence walk1/06 and walk2/03: round 1 of a brainstorm gate was asked with omp's `ask` and answered at 09:50:30Z; `fr run resolve --step brainstorm` refuses with 'no answered question in this session's transcript since the gate blocked'. The session's only `attribution: user` message is the opening prompt, before the gate.
