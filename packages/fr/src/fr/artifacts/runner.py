@@ -75,6 +75,12 @@ MIGRATING_ROOT: ContextVar[Path | None] = ContextVar("MIGRATING_ROOT", default=N
 sit in it (S1's `settings-location`: the old switch lives in the `fr` worktree, and the
 configuration space it creates carries the PRODUCT checkout's files)."""
 
+IN_MEMORY: ContextVar[bool] = ContextVar("IN_MEMORY", default=False)
+"""True while `migrate_text` runs the hops over a scratch copy of a file read across
+features (a merged root, frozen at its stamp). A hop that refuses a LIVE artifact for what
+it must not write any more (gates-and-queue R29a: an environment over 29 characters) reads
+it here instead: the file is not being written, and it must stay readable."""
+
 
 def describe(e: BaseException) -> str:
     """The one text the runner reports for a raised exception (spec
@@ -1166,12 +1172,22 @@ def migrate_text(
     this on what it read instead of migrating the root. A hop that does not stay inside the
     file (it retires or relocates it, or writes a companion) has no in-memory meaning and
     is refused, naming the kind and the hop. A stamp NEWER than this fr's is returned as it
-    is: `text_version` tells a caller that it is newer.
+    is: `text_version` tells a caller that it is newer. `IN_MEMORY` is set while it runs.
     """
-    import tempfile
-
     reg = registry or MIGRATIONS
     spec = reg.kind(kind)
+    token = IN_MEMORY.set(True)
+    try:
+        return _migrate_text(kind, text, suffix, reg, spec)
+    finally:
+        IN_MEMORY.reset(token)
+
+
+def _migrate_text(
+    kind: str, text: str, suffix: str, reg: MigrationRegistry, spec: ArtifactKind
+) -> str:
+    import tempfile
+
     with tempfile.TemporaryDirectory(prefix="fr-text-") as tmp:
         path = Path(tmp) / f"artifact{suffix}"
         path.write_text(text, encoding="utf-8", newline="")

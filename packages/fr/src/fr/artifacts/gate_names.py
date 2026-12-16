@@ -22,7 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.runner import MIGRATIONS, Repair, SchemaMigration
+from fr.artifacts.runner import IN_MEMORY, MIGRATIONS, Repair, SchemaMigration
 from fr.gates import ENV_LIMIT, ENV_MAX, OLD_GATE_NAMES, read_old_gate
 
 SPEC_VERSION = 4
@@ -35,12 +35,6 @@ OLD_NAMES = " or ".join(f"`{name}`" for name in OLD_GATE_NAMES)
 """The old gate names as a message names them: built from `OLD_GATE_NAMES`, so no literal
 here spells one (`tests/unit/test_gate_vocabulary.py`'s tripwire)."""
 _FENCE = re.compile(r"^\s*(```|~~~)")
-_SPEC_GATE_LINE = re.compile(
-    rf"^(?P<head>\s*gate:\s*(?:[A-Za-z0-9][A-Za-z0-9._-]*=)?)(?P<gate>{_OLD})(?P<tail>(?:@[^\s=]*)?\s*)$"
-)
-_SPEC_TAG = re.compile(
-    rf"^(?P<head>(?:\d+[.)]|[-*])\s+\[)(?P<gate>{_OLD})(?P<tail>(?:@[^\]\s]*)?\])"
-)
 _JOURNAL_HEADER = "<!-- fr:journal "
 _JOURNAL_TOKEN = re.compile(rf"(?P<head>\sgate=)(?P<gate>{_OLD})(?=\s)")
 _BASELINE_HEADER = re.compile(r"\sid=exit-baseline(?=\s)")
@@ -64,13 +58,6 @@ def _replace(raw: str, m: re.Match[str]) -> str:
     return body[: m.start()] + _new(m) + body[m.end() :] + end
 
 
-def _heading(text: str) -> str | None:
-    """The title of a `#` or `##` heading, or None for any other line."""
-    if text.startswith(("# ", "## ")):
-        return text.lstrip("#").strip()
-    return None
-
-
 def _line(raw: str) -> tuple[str, str]:
     """*raw* split into its text and its line ending, so a rewrite keeps the ending."""
     body = raw.rstrip("\r\n")
@@ -80,51 +67,68 @@ def _line(raw: str) -> tuple[str, str]:
 # --- spec ------------------------------------------------------------------------------
 
 
-def _spec_sites(lines: list[str]) -> dict[int, re.Match[str]]:
-    """Line index -> the old-name match on it: a `gate:` line in `## Verification` and a
-    top-level Test Plan item's leading tag, outside fences."""
-    sites: dict[int, re.Match[str]] = {}
-    section: str | None = None
-    fenced = False
-    for i, raw in enumerate(lines):
-        text, _ = _line(raw)
-        if _FENCE.match(text):
-            fenced = not fenced
+Span = tuple[int, int]
+"""Where, in a line's text, an old gate name (or instance) sits: what the rewrite replaces."""
+
+
+def _verification_sites(text: str) -> dict[int, Span]:
+    """Each `gate:` line of `## Verification` naming an old gate, read as
+    `fr.verification.spec_section` reads it: its section span (fenced code skipped, ended
+    only by a `##` heading) and its `_GATE_LINE` over the stripped line."""
+    from fr.verification.spec_section import _GATE_LINE, _section_span
+
+    span = _section_span(text)
+    sites: dict[int, Span] = {}
+    for n, raw in span[1] if span is not None else ():
+        stripped = raw.strip()
+        if not stripped.startswith("gate:") or (m := _GATE_LINE.match(stripped)) is None:
             continue
-        if fenced:
-            continue
-        if (title := _heading(text)) is not None:
-            section = title if title in ("Verification", "Test Plan") else None
-            continue
-        if section == "Verification":
-            m = _SPEC_GATE_LINE.match(text)
-        elif section == "Test Plan":
-            m = _SPEC_TAG.match(text)
-        else:
-            m = None
-        if m is not None:
-            sites[i] = m
+        if m["gate"].partition("@")[0] in OLD_GATE_NAMES:
+            indent = len(raw) - len(raw.lstrip())
+            sites[n - 1] = (indent + m.start("gate"), indent + m.end("gate"))
     return sites
 
 
-def _long_environments(lines: list[str]) -> list[str]:
-    """The environment names longer than `ENV_MAX` on `## Verification`'s
-    `environments:` line, outside fences."""
+def _test_plan_sites(text: str, lines: list[str]) -> dict[int, Span]:
+    """Each Test Plan step whose leading tag names an old gate, read as `fr.spec` reads it
+    (`test_plan_steps`, then `_TAG_RE` over the item's text): a tag with no whitespace and
+    text after it is prose, and stays. A Test Plan the reader refuses has none."""
+    from fr.spec import _ITEM_RE, _TAG_RE, TestPlanHeadingError, test_plan_steps
+
+    try:
+        steps = test_plan_steps(text)
+    except TestPlanHeadingError, ValueError:
+        return {}
+    sites: dict[int, Span] = {}
+    for step in steps:
+        if step.line is None:
+            continue
+        body, _ = _line(lines[step.line])
+        item = _ITEM_RE.match(body)
+        tag = _TAG_RE.match(item.group(1)) if item is not None else None
+        if item is None or tag is None or tag[1].partition("@")[0] not in OLD_GATE_NAMES:
+            continue
+        at = item.start(1)
+        sites[step.line] = (at + tag.start(1), at + tag.end(1))
+    return sites
+
+
+def _spec_sites(text: str) -> dict[int, Span]:
+    lines = text.splitlines(keepends=True)
+    return {**_verification_sites(text), **_test_plan_sites(text, lines)}
+
+
+def _long_environments(text: str) -> list[str]:
+    """The environment names longer than `ENV_MAX` on `## Verification`'s `environments:`
+    lines, stripped as `spec_section._envs` strips them."""
+    from fr.verification.spec_section import _section_span
+
+    span = _section_span(text)
     out: list[str] = []
-    in_section = False
-    fenced = False
-    for raw in lines:
-        text, _ = _line(raw)
-        if _FENCE.match(text):
-            fenced = not fenced
-            continue
-        if fenced:
-            continue
-        if (title := _heading(text)) is not None:
-            in_section = title == "Verification"
-            continue
-        if in_section and text.startswith("environments:"):
-            names = (n.strip() for n in text.removeprefix("environments:").split(","))
+    for _, raw in span[1] if span is not None else ():
+        line = raw.strip()
+        if line.startswith("environments:"):
+            names = (n.strip() for n in line.removeprefix("environments:").split(","))
             out.extend(n for n in names if len(n) > ENV_MAX)
     return out
 
@@ -132,21 +136,24 @@ def _long_environments(lines: list[str]) -> list[str]:
 def rewrite_spec(text: str) -> str:
     """*text* with every old gate name of a `gate:` line and a Test Plan tag rewritten."""
     lines = text.splitlines(keepends=True)
-    for i, m in _spec_sites(lines).items():
-        lines[i] = _replace(lines[i], m)
+    for i, (start, end) in _spec_sites(text).items():
+        body, ending = _line(lines[i])
+        lines[i] = body[:start] + read_old_gate(body[start:end]) + body[end:] + ending
     return "".join(lines)
 
 
 def old_spec_gates(text: str) -> list[str]:
     """`line <n>: <line>` for each old gate name a spec still writes (the validator)."""
     lines = text.splitlines(keepends=True)
-    return [f"line {i + 1}: {_line(lines[i])[0].strip()!r}" for i in _spec_sites(lines)]
+    return [f"line {i + 1}: {_line(lines[i])[0].strip()!r}" for i in sorted(_spec_sites(text))]
 
 
 def _migrate_spec(path: Path) -> None:
+    """The 3 -> 4 hop. On disk it refuses a spec naming an environment over `ENV_MAX`
+    (R29a); in memory (`runner.IN_MEMORY`: a merged root read across features) it does
+    not, since that file is never written and fr reads such a name (`ENV_READ_MAX`)."""
     text = path.read_text(encoding="utf-8")
-    lines = text.splitlines(keepends=True)
-    if long := _long_environments(lines):
+    if not IN_MEMORY.get() and (long := _long_environments(text)):
         raise ValueError(
             f"{path.name}: environment(s) {', '.join(repr(n) for n in long)} in "
             f"`environments:` — an environment name has {ENV_LIMIT}; rename it and run "

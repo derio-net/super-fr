@@ -261,3 +261,64 @@ def test_a_write_that_raises_a_journal_stamp_rewrites_its_old_names(tmp_path: Pa
     text = path.read_text()
     assert text.startswith(JOURNAL_V6)
     assert "gate=devops" not in text
+
+
+# --- review p2-r1..p2-r3 -------------------------------------------------------------------
+
+LONG_ENV = "e" + "x" * 30  # 31 characters: what fr wrote before R29a, read, never written
+
+
+def test_a_merged_spec_with_a_long_environment_still_reads_in_memory() -> None:
+    """p2-r1: the refusal is the on-disk migration's; a merged root read across features is
+    migrated in memory and must stay readable."""
+    text = SPEC_V3.replace("environments: staging, prod", f"environments: staging, {LONG_ENV}")
+    out = migrate_text("spec", text, suffix=".md")
+    assert "fr_schema: 4" in out and "gate: ops-post\n" in out and LONG_ENV in out
+
+
+def test_an_indented_environments_line_is_checked_as_the_reader_reads_it(repo: Path) -> None:
+    """p2-r2 (c): `_envs` strips the line, so the refusal does too."""
+    text = SPEC_V3.replace("environments: staging, prod", f"  environments: staging, {LONG_ENV}")
+    path = _spec(repo, text)
+    report = run_migrations(repo, dry_run=False)
+    assert path.read_text() == text
+    assert any(LONG_ENV in f.error for f in report.failed if f.path == path), report.failed
+
+
+def test_a_level_one_heading_does_not_end_the_verification_section() -> None:
+    """p2-r2 (a): `spec_section` ends the section only at a `##` heading."""
+    from fr.artifacts.gate_names import old_spec_gates, rewrite_spec
+
+    text = "# S\n\n## Verification\n\nstrategy: candidate\n\n# note\ngate: devops\n"
+    assert rewrite_spec(text) == text.replace("gate: devops", "gate: ops-post")
+    assert old_spec_gates(text)
+
+
+@pytest.mark.parametrize("item", ["1. [devops]Apply it.", "1. [devops]"])
+def test_a_tag_the_readers_take_as_prose_is_left_as_prose(item: str, tmp_path: Path) -> None:
+    """p2-r2 (b): `fr.spec._TAG_RE` needs whitespace and text after the tag; without them
+    the item is prose, so the hop leaves it and the validator at 4 accepts it."""
+    from fr.artifacts.gate_names import rewrite_spec
+    from fr.artifacts.structure import validate_spec
+
+    text = f"---\nfr_schema: 4\n---\n# S\n\n## Test Plan\n\n{item}\n"
+    assert rewrite_spec(text) == text
+    assert not any("ops-post" in p for p in validate_spec(_write(tmp_path, "s.md", text)))
+
+
+def test_a_decision_with_an_owner_gate_raises_the_journal_stamp(tmp_path: Path) -> None:
+    """p2-r3: a released fr reads `gate=ops-post` as no owner gate, so the write that adds
+    one stamps the journal past what that fr reads."""
+    from fr.journal.model import JournalEntry, append_journal_entry
+
+    path = _write(tmp_path, "j.md", "<!-- fr:journal-schema=5 -->\n# Journal: x\n")
+    entry = JournalEntry(
+        kind="decision",
+        scope="spec",
+        id="d2",
+        created="2026-12-16T00:00:00+00:00",
+        title="t",
+        gate="ops-post",
+    )
+    append_journal_entry(path, "x", entry)
+    assert path.read_text().startswith("<!-- fr:journal-schema=6 -->\n")
