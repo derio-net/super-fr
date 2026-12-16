@@ -493,6 +493,17 @@ def test_ops_pre_on_a_spec_gate_line_is_refused_naming_the_op_phase() -> None:
             parse_section(_spec_section(line))
 
 
+def test_ops_pre_in_a_triage_exit_remap_is_refused_naming_the_op_phase() -> None:
+    """p1-r2: `ops-pre` is never written as a gate by hand, in a triage `exit:` remap either
+    (R29b), and the refusal says what a spec line's does."""
+    import pydantic
+    from fr.triage.model import ExitBlock
+
+    with pytest.raises(pydantic.ValidationError, match="phase: pre-merge"):
+        ExitBlock.model_validate({"gates": {"live": "ops-pre"}})
+    assert ExitBlock.model_validate({"gates": {"live": "ops-post"}}).gates == {"live": "ops-post"}
+
+
 # --- the source tripwire ----------------------------------------------------------------
 
 _LANE_MODULES = frozenset(

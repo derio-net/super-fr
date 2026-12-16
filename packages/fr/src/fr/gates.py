@@ -39,6 +39,12 @@ without `gate:<g>-passed` (fr-ops R14, gates-and-queue R29a). A forge-UI merge i
 blocked. Such a gate takes no environment."""
 PRE_MERGE_GATE = "ops-pre"
 POST_MERGE_OPS_GATE = "ops-post"
+PRE_MERGE_NOT_WRITTEN = (
+    f"{PRE_MERGE_GATE}, which no spec or config declares: it comes from the plan's ops alone, "
+    "from an op of `phase: pre-merge`"
+)
+"""Why `ops-pre` is refused where a gate is written by hand (spec 2026-12-09-gates-and-queue
+R29b): a spec's `gate:` line and a triage `exit:` remap."""
 
 OLD_GATE_NAMES: Mapping[str, str] = {"devops": POST_MERGE_OPS_GATE}
 """The old gate names and the gate each reads as (R29b). Nothing writes a key of it."""

@@ -33,7 +33,7 @@ from pydantic import (
 )
 
 from fr.config.space import PRODUCT_TRIAGE_STATE
-from fr.gates import Gate, read_old_gate
+from fr.gates import PRE_MERGE_GATE, PRE_MERGE_NOT_WRITTEN, Gate, read_old_gate
 from fr.isolation.types import _home
 from fr.triage.errors import NewerStateSchema, TriageError
 from fr.triage.stage import Stage, derive_stage
@@ -658,10 +658,15 @@ class ExitBlock(_Strict):
     @field_validator("gates", mode="before")
     @classmethod
     def _old_gate_names(cls, v: object) -> object:
-        """An old gate name reads as its new one (spec 2026-12-09-gates-and-queue R29b)."""
+        """An old gate name reads as its new one, and `ops-pre` is refused: it is never
+        written by hand (spec 2026-12-09-gates-and-queue R29b)."""
         if not isinstance(v, dict):
             return v
-        return {k: read_old_gate(g) if isinstance(g, str) else g for k, g in v.items()}
+        read = {k: read_old_gate(g) if isinstance(g, str) else g for k, g in v.items()}
+        for k, g in read.items():
+            if g == PRE_MERGE_GATE:
+                raise ValueError(f"`exit:` remaps {k!r} to {PRE_MERGE_NOT_WRITTEN}")
+        return read
 
 
 class QueueBlock(_Strict):

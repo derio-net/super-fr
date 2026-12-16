@@ -43,7 +43,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from fr.gates import GATES, PRE_MERGE_GATE, GateInstance, parse_envs, read_old_gate
+from fr.gates import (
+    GATES,
+    PRE_MERGE_GATE,
+    PRE_MERGE_NOT_WRITTEN,
+    GateInstance,
+    parse_envs,
+    read_old_gate,
+)
 
 _HEADING = re.compile(r"^##\s+Verification\s*$")
 _ANY_H2 = re.compile(r"^##\s")
@@ -174,10 +181,7 @@ def _gate_value(n: int, raw: str, gate: str, envs: tuple[str, ...]) -> str:
     environment the section declares (R2). An old name reads as its new one (R29b)."""
     gate = read_old_gate(gate)
     if gate.partition("@")[0] == PRE_MERGE_GATE:
-        raise SectionError(
-            f"line {n}: `gate:` line {raw!r} names {PRE_MERGE_GATE}, which no spec declares: "
-            "it comes from the plan's ops alone, from an op of `phase: pre-merge`"
-        )
+        raise SectionError(f"line {n}: `gate:` line {raw!r} names {PRE_MERGE_NOT_WRITTEN}")
     if "@" not in gate:
         if gate not in GATE_NAMES:
             raise SectionError(
