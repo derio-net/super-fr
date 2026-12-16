@@ -95,26 +95,29 @@ class Intent(BaseModel):
     target: managed.Descriptor | None = None
 
 
-def intent_path(item: str, pane: str) -> Path:
-    key = hashlib.sha256(f"{managed.server_identity()}\0{item}\0{pane}".encode()).hexdigest()
+def intent_path(item: str, pane: str, host: managed.Host = "herdr") -> Path:
+    key = hashlib.sha256(f"{managed.server_identity(host)}\0{item}\0{pane}".encode()).hexdigest()
     return managed.cache_dir() / f"{key}.recovery.json"
 
 
-def save_intent(intent: Intent) -> None:
-    path = intent_path(intent.request.item, intent.request.pane)
+def save_intent(intent: Intent, host: managed.Host = "herdr") -> None:
+    path = intent_path(intent.request.item, intent.request.pane, host)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(path, intent.model_dump_json(indent=2) + "\n")
 
 
-def load_intent(item: str, pane: str) -> Intent | None:
-    path = intent_path(item, pane)
+def load_intent(item: str, pane: str, host: managed.Host = "herdr") -> Intent | None:
+    path = intent_path(item, pane, host)
     try:
         intent = Intent.model_validate_json(path.read_text())
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as exc:
         raise managed.ManagedError(f"unreadable recovery intent {path}") from exc
-    if intent.server != managed.server_identity() or (intent.request.item, intent.request.pane) != (
+    if intent.server != managed.server_identity(host) or (
+        intent.request.item,
+        intent.request.pane,
+    ) != (
         item,
         pane,
     ):

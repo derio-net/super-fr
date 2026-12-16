@@ -34,6 +34,7 @@ class ManagedError(Exception):
 class Descriptor(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     server: str
+    host: Literal["herdr", "hc"] = "herdr"
     pane: str
     name: str
     item: str
@@ -65,7 +66,24 @@ class Descriptor(BaseModel):
     ] = "active"
 
 
-def server_identity() -> str:
+Host = Literal["herdr", "hc"]
+
+
+def server_identity(host: Host = "herdr") -> str:
+    """The server a descriptor belongs to. Classic herdr: `HERDR_SOCKET_PATH`, resolved.
+    hc: `hc:` plus the core's id (`hc server status`), which is the same for every terminal of
+    one core (`HC_SCOPE` differs per terminal) and cannot equal a classic path."""
+    if host == "hc":
+        from fr_herdr import _hc
+
+        try:
+            core = _hc._run_hc(["server", "status"]).get("core")
+        except _hc.HcError as exc:
+            raise ManagedError(f"hc core identity is unknown: {exc}") from exc
+        ident = core.get("id") if isinstance(core, dict) else None
+        if not ident:
+            raise ManagedError("hc core identity is unknown: `hc server status` names no core")
+        return f"hc:{ident}"
     socket = os.environ.get("HERDR_SOCKET_PATH")
     if not socket:
         raise ManagedError("HERDR_SOCKET_PATH is missing; server identity is unknown")
@@ -76,28 +94,28 @@ def cache_dir() -> Path:
     return Path(os.environ.get("FR_HERDR_CACHE_DIR", Path.home() / ".cache/fr/herdr"))
 
 
-def _key(pane: str) -> str:
-    return hashlib.sha256(f"{server_identity()}\0{pane}".encode()).hexdigest()
+def _key(pane: str, host: Host = "herdr") -> str:
+    return hashlib.sha256(f"{server_identity(host)}\0{pane}".encode()).hexdigest()
 
 
-def path_for(pane: str) -> Path:
-    return cache_dir() / f"{_key(pane)}.json"
+def path_for(pane: str, host: Host = "herdr") -> Path:
+    return cache_dir() / f"{_key(pane, host)}.json"
 
 
 def save(d: Descriptor) -> None:
-    if d.server != server_identity() or not all(
+    if d.server != server_identity(d.host) or not all(
         (d.pane, d.name, d.item, d.branch, d.checkout, d.model)
     ):
         raise ManagedError("invalid managed descriptor identity")
     if not Path(d.checkout).is_absolute():
         raise ManagedError("managed checkout must be absolute")
-    path = path_for(d.pane)
+    path = path_for(d.pane, d.host)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(path, d.model_dump_json(indent=2) + "\n")
 
 
-def load(pane: str) -> Descriptor | None:
-    path = path_for(pane)
+def load(pane: str, host: Host = "herdr") -> Descriptor | None:
+    path = path_for(pane, host)
     try:
         raw = json.loads(path.read_text())
         if not isinstance(raw, dict) or "checkpoint" not in raw:
@@ -108,7 +126,8 @@ def load(pane: str) -> Descriptor | None:
     except (OSError, ValueError, ValidationError) as exc:
         raise ManagedError(f"unreadable managed descriptor: {path}") from exc
     if (
-        d.server != server_identity()
+        d.server != server_identity(host)
+        or d.host != host
         or d.pane != pane
         or not all((d.name, d.item, d.branch, d.checkout, d.model))
         or not Path(d.checkout).is_absolute()
@@ -118,9 +137,9 @@ def load(pane: str) -> Descriptor | None:
 
 
 @contextmanager
-def pane_lock(pane: str) -> Iterator[None]:
+def pane_lock(pane: str, host: Host = "herdr") -> Iterator[None]:
     """Shared restart/replacement lock. A loser sends/writes nothing, never waits."""
-    path = cache_dir() / f"{_key(pane)}.lock"
+    path = cache_dir() / f"{_key(pane, host)}.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as handle:
         try:
