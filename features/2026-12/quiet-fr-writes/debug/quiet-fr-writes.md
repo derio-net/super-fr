@@ -55,3 +55,6 @@ The existing quiet push tests (replay, conflict, bounded retries, lock, head rec
 
 <!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-16T14:44:38+00:00 state=open review_scope=in -->
 ### d-r3 · finding [open] (reviewer: in scope) · the refusal says the writer's own commit stays local, but atomic_push's _take_back drops a record-callback commit
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-16T14:45:14+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · no test covers atomic_push with root == fr_root (ops Recording.send, placement_writes)
