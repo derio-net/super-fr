@@ -10,3 +10,8 @@ On a quiet repo's Actions pull_request checkout (detached, no fr worktree), `fr.
 ### e6ae253aad87 · root-cause · reader_layout names a branch only when the placement worktree is here
 
 `fr.placement.unconverted.reader_layout` sets `branch = _branch_for(product) if space is not None ...`: with no fr worktree (CI) `space` is None, so the snapshot layout is built with no branch and therefore no own feature. Even if asked, `branch_of` reads a detached HEAD or a marker, neither of which a CI checkout has; the PR's head is known only from the Actions event (`pull_request.head.ref`, plus the fork owner when the head repo is not the base).
+
+<!-- fr:journal kind=finding scope=debug id=fix-2042 created=2026-12-16T07:52:23+00:00 state=fixed -->
+### fix-2042 · finding [fixed] · The CI snapshot names the PR's feature from the Actions event
+
+`fr.git.ci_pull_request_head` (head ref plus fork owner from GITHUB_EVENT_PATH, only for the checkout at GITHUB_WORKSPACE) feeds `fr.placement.unconverted.reader_layout` when no fr worktree is there; `_layout` now passes `fork` to `feature_of_branch`/`feature_for_branch`. A pull_request event without head or fork owner raises SettingsError (fail closed). Tests: `tests/unit/test_ci_quiet_reads.py::test_a_pull_requests_ci_folds_its_own_unmerged_feature` (red before: snapshot feature None; now `acceptance check`/`summary` fold the amendment), `::test_a_ci_run_that_is_no_pull_request_folds_merged_features_alone`, `::test_a_fork_pr_with_the_same_branch_name_is_not_given_that_feature`, `::test_a_pr_whose_head_cannot_be_told_refuses_rather_than_folding_merged_alone`.
