@@ -57,7 +57,7 @@ def test_the_wave_driver_still_reads_the_other_features_cursors(
 
     got = _cursors(view_mod.view_for(one_bad.root))
 
-    assert [d["run"] for d in got if isinstance(d, dict)] == [A]
+    assert [d["run"] for _, d in got if isinstance(d, dict)] == [A]
     _named(capsys.readouterr().err)
 
 
