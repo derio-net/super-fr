@@ -51,3 +51,8 @@ _keep_taken saves under try: a failed save re-raises the dispatch's own error wi
 ### d-r2-resolved · finding [fixed] · resolves d-r2: test_a_fill_only_opencode_gets_enter_only_after_two_reads_of_the_filled_box asserts only >=2 reads before the keys call, not exactly one enter or no enter after a single filled read
 
 The fill-only test now unpacks exactly one keys call; new test_one_read_of_a_full_box_presses_no_enter_when_opencode_then_starts_on_its_own (a FakeHc OpenCode that starts on its own after one full-box read) pins that one read is no enter; the old prefilled wait pressed enter after one read, so it fails there.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r1 created=2026-12-16T21:37:47+00:00 state=open -->
+### t8-r1 · finding [open] · wait_prompt_taken's fill-only enter can double-submit an OpenCode that shows its --prompt idle for over a second while loading, then runs it itself
+
+t8's review of #2075 (should-fix). Decision (t8): press enter only once the box is full AND hc's status_ms has not moved for at least 5 s, never on read count alone; say in the code that the fill-only branch is unmeasured.
