@@ -187,3 +187,8 @@ e5a9f0c9a6: vouch._why judges names with tree_of(QUIET) against merged features 
 ### t8-2-resolved · finding [fixed] · resolves t8-2: Frozen was judged from the local tip and the shared worktree's files, not origin/fr
 
 e5a9f0c9a6: merge records come from read_git at origin/fr and the tip, never the worktree; any change to a merge record is refused (d-t8-frozen). Green: damage cases p2, p3, p6, p7, record-removed; test_another_sessions_uncommitted_files_do_not_unfreeze_a_feature.
+
+<!-- fr:journal kind=finding scope=debug id=t8-3-resolved created=2026-12-16T16:21:46+00:00 state=fixed resolves=t8-3 -->
+### t8-3-resolved · finding [fixed] · resolves t8-3: The Fr-Commit trailer is self-declared: amend, --trailer, -C and cherry-pick keep it
+
+e5a9f0c9a6: fr vouches by refs/fr/made/<sha>, recorded after commit_paths, the change fragment, migrate-branch and the epic root commit, carried through replays and set-aside (d-t8-made). Green: p5-amended-fr-commit, p5-forged-trailer, test_a_commit_fr_made_is_published_whatever_it_touches.
