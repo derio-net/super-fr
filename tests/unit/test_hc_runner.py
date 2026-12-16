@@ -675,6 +675,63 @@ def test_a_failed_hc_run_never_removes_a_terminal_older_than_the_call(hc: FakeHc
     assert f"{live}" in text and "left alone" in text
 
 
+def test_unreadable_hc_output_is_an_error_never_an_absent_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review t8-r2 (the reviewer's probe): hc printing something other than JSON is no
+    terminal fr can judge; the status read raises instead of answering `absent`, so the
+    driver never starts a second session over a live one."""
+    import subprocess as sp
+
+    def garbled(argv: list[str], **kwargs: Any) -> Any:
+        return sp.CompletedProcess(argv, 0, "Warning: something\n{...}\n", "")
+
+    monkeypatch.setattr(_hc.subprocess, "run", garbled)
+    item = _item()
+    with pytest.raises(_hc.HcError, match="not a JSON object"):
+        HerdrCoreRunner().session_statuses([item])
+    with pytest.raises(_hc.HcError, match="not a JSON object"):
+        HerdrCoreRunner().existing_dispatches([item])
+
+
+@pytest.mark.parametrize("state", [None, "starting"])
+def test_a_terminal_hc_gives_no_known_state_is_unknown_never_absent(
+    monkeypatch: pytest.MonkeyPatch, state: str | None
+) -> None:
+    """Review t8-r2: only no terminal, `not_found` or `finished` is absent; a terminal whose
+    state is missing or one fr does not know is `unknown`, and counts as a dispatch."""
+    item = _item()
+
+    def fake(args: list[str], **_k: Any) -> dict[str, Any]:
+        if args[0] == "get":
+            info: dict[str, Any] = {
+                "address": "t1",
+                "labels": {"fr_item": item.id},
+                "status": {"state": "working"},
+            }
+            if state is not None:
+                info["state"] = state
+            return info
+        return {"terminals": []}
+
+    monkeypatch.setattr(_hc, "_run_hc", fake)
+    assert HerdrCoreRunner().session_statuses([item]) == {item.id: "unknown"}
+    assert HerdrCoreRunner().existing_dispatches([item]) == {item.id}
+
+
+def test_a_listing_without_terminals_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review t8-r2: an `hc ls` answer with no `terminals` list is unreadable, not empty."""
+
+    def fake(args: list[str], **_k: Any) -> dict[str, Any]:
+        if args[0] == "get":
+            raise _hc.HcError("no terminal", "not_found")
+        return {"something": "else"}
+
+    monkeypatch.setattr(_hc, "_run_hc", fake)
+    with pytest.raises(_hc.HcError, match="terminals"):
+        HerdrCoreRunner().session_statuses([_item()])
+
+
 def test_the_callers_own_terminal_not_found_warns_and_places_nothing(
     hc: FakeHc, capsys: pytest.CaptureFixture[str]
 ) -> None:

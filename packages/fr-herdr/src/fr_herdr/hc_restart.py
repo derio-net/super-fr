@@ -340,8 +340,8 @@ def restart_idle(
     Without it an eligible session is counted, never touched. A dry run presses nothing."""
     report = RestartReport(dry_run=not yes)
     self_address = os.environ.get("HC_TERMINAL_ID") or None
-    for entry in _hc._run_hc(["ls"]).get("terminals", []):
-        if not isinstance(entry, dict) or entry.get("state") != "live" or not entry.get("address"):
+    for entry in _hc.terminals(_hc._run_hc(["ls"])):
+        if entry.get("state") != "live" or not entry.get("address"):
             continue
         address = str(entry["address"])
         try:

@@ -97,12 +97,17 @@ def test_run_hc_a_timeout_says_inspect_before_retry(monkeypatch: pytest.MonkeyPa
     assert "hc run --bg timed out; inspect before retry" in str(caught.value)
 
 
-@pytest.mark.parametrize(("out", "want"), [("not json", "not json"), ("[1, 2]", "[1, 2]")])
-def test_run_hc_keeps_output_that_is_not_a_json_object_raw(
-    monkeypatch: pytest.MonkeyPatch, out: str, want: str
+@pytest.mark.parametrize("out", ["not json", "[1, 2]", "Warning: something\n{...}"])
+def test_run_hc_output_that_is_not_a_json_object_is_an_error(
+    monkeypatch: pytest.MonkeyPatch, out: str
 ) -> None:
+    """Review t8-r2: an answer fr cannot read is an error with its own kind, never an empty
+    answer a caller could read as "no terminal"."""
     monkeypatch.setattr(_hc.subprocess, "run", _done(out + "\n"))
-    assert _hc._run_hc(["ls"]) == {"raw": want}
+    with pytest.raises(_hc.HcError) as caught:
+        _hc._run_hc(["ls"])
+    assert caught.value.kind == "unreadable"
+    assert out.splitlines()[0] in str(caught.value)
 
 
 def test_run_hc_empty_output_is_an_empty_answer(monkeypatch: pytest.MonkeyPatch) -> None:

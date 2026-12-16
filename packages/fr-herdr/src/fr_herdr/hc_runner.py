@@ -18,7 +18,8 @@ started.
   placement, never identity.
 - **Status** maps hc's own report (R6): no terminal, `not_found` or `finished` is
   `absent`; `idle`/`working`/`done`/`blocked` map to themselves, `error` is `blocked`, a
-  live terminal with no status or an unknown one is `unknown`.
+  live terminal with no status or an unknown one is `unknown`, and so is a terminal whose
+  own state is missing or unknown. An answer fr cannot read raises; it is never `absent`.
 """
 
 from __future__ import annotations
@@ -97,7 +98,8 @@ def run_args(name: str, checkout: str, item_id: str, where: str | None) -> list[
 def find_terminal(item_id: str) -> dict[str, Any] | None:
     """The item's terminal (`hc get` JSON, live or finished), else None (R5): by name,
     confirmed by the `fr_item` label, else one `hc ls --label fr_item=<id>` and one `hc get`
-    of its match. A `finished` or `not_found` answer is no terminal by that name."""
+    of each match that is not `finished`. A `finished` or `not_found` answer is no terminal by
+    that name; any other error, and a listing fr cannot read, raises."""
     try:
         info = hc_session.get(agent_name(item_id))
     except _hc.HcError as exc:
@@ -106,9 +108,11 @@ def find_terminal(item_id: str) -> dict[str, Any] | None:
     else:
         if _labels(info).get("fr_item") == item_id:
             return info
-    for entry in _hc._run_hc(["ls", "--label", f"fr_item={item_id}"]).get("terminals", []):
-        if not isinstance(entry, dict) or entry.get("state") != "live" or not entry.get("address"):
+    for entry in _hc.terminals(_hc._run_hc(["ls", "--label", f"fr_item={item_id}"])):
+        if entry.get("state") == "finished":
             continue
+        if not entry.get("address"):
+            raise _hc.HcError(f"hc ls lists a terminal with no address: {entry!r}", "unreadable")
         try:
             info = hc_session.get(str(entry["address"]))
         except _hc.HcError as exc:
@@ -121,9 +125,13 @@ def find_terminal(item_id: str) -> dict[str, Any] | None:
 
 
 def status_of(info: dict[str, Any] | None) -> SessionStatus:
-    """hc's answer as a `SessionStatus` (R6)."""
-    if info is None or info.get("state") != "live":
+    """hc's answer as a `SessionStatus` (R6). Only no terminal or a `finished` one is
+    `absent`; a terminal whose state is missing or one fr does not know is `unknown`, never
+    `absent` (review t8-r2): the driver would start a second session beside it."""
+    if info is None or info.get("state") == "finished":
         return "absent"
+    if info.get("state") != "live":
+        return "unknown"
     state = hc_session.status_state(info)
     if state == "idle":
         return "idle"
@@ -188,7 +196,7 @@ def _open(item_id: str, name: str, checkout: str, where: str | None) -> str:
     try:
         found = [
             str(e["address"])
-            for e in _hc._run_hc(["ls", "--label", label]).get("terminals", [])
+            for e in _hc.terminals(_hc._run_hc(["ls", "--label", label]))
             if isinstance(e, dict)
             and e.get("state") == "live"
             and e.get("address")
@@ -279,7 +287,7 @@ class HerdrCoreRunner:
         found = set()
         for item in items:
             info = find_terminal(item.id)
-            if info is not None and info.get("state") == "live":
+            if status_of(info) != "absent":  # live, or a state fr cannot tell
                 found.add(item.id)
         return found
 
@@ -485,8 +493,8 @@ class HerdrCoreRunner:
 
     def list_sessions(self) -> list[AdoptTarget]:
         out = []
-        for entry in _hc._run_hc(["ls"]).get("terminals", []):
-            if isinstance(entry, dict) and entry.get("state") == "live" and entry.get("address"):
+        for entry in _hc.terminals(_hc._run_hc(["ls"])):
+            if entry.get("state") == "live" and entry.get("address"):
                 target = self.describe(str(entry["address"]))
                 if target is not None:
                     out.append(target)

@@ -1,7 +1,8 @@
 """The one hc (herdr-core) subprocess seam, beside `_herdr` for classic herdr.
 
 `_run_hc` runs `hc <args> --json` and parses its JSON; hc's own error envelope
-`{error: {kind, message, hint}}` (stderr, non-zero exit) becomes `HcError(kind=..., hint=...)`.
+`{error: {kind, message, hint}}` (stderr, non-zero exit) becomes `HcError(kind=..., hint=...)`;
+output that is not a JSON object is `HcError(kind="unreadable")`, never an empty answer.
 Tests replace `_run_hc`; its answers are the captures under `tests/fixtures/hc/`.
 """
 
@@ -14,7 +15,8 @@ from typing import Any
 
 class HcError(Exception):
     """An hc call failed: *kind* is the envelope's `error.kind` (`not_found`, `finished`,
-    `blocked`, `status_mismatch`, ...) when hc printed one, and *hint* the envelope's `hint`
+    `blocked`, `status_mismatch`, ...) when hc printed one, `unreadable` when fr could not read
+    hc's answer, and *hint* the envelope's `hint`
     (what hc says to do next), which the message also ends with."""
 
     def __init__(self, message: str, kind: str | None = None, hint: str | None = None) -> None:
@@ -63,5 +65,20 @@ def _run_hc(args: list[str], *, timeout: float = 60) -> dict[str, Any]:
     try:
         parsed = json.loads(out)
     except ValueError:
-        return {"raw": out}
-    return parsed if isinstance(parsed, dict) else {"raw": out}
+        parsed = None
+    if not isinstance(parsed, dict):
+        # Never an empty answer: a caller would read it as "no terminal" (review t8-r2).
+        raise HcError(
+            f"hc {' '.join(args[:2])} printed output that is not a JSON object: {out[:200]!r}",
+            "unreadable",
+        )
+    return parsed
+
+
+def terminals(reply: dict[str, Any]) -> list[dict[str, Any]]:
+    """The `terminals` list of an `hc ls` answer. An answer without one is unreadable, never an
+    empty listing (review t8-r2); an entry that is not an object is skipped."""
+    listed = reply.get("terminals")
+    if not isinstance(listed, list):
+        raise HcError(f"hc ls answered no terminals list: {str(reply)[:200]!r}", "unreadable")
+    return [e for e in listed if isinstance(e, dict)]

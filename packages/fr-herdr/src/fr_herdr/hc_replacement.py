@@ -520,11 +520,11 @@ class Recovery(Operation):
     def _no_live_item(self) -> None:
         """No live terminal carries the item's `fr_item` label or its name (R10)."""
         item = self.request.item
-        for entry in _hc._run_hc(["ls", "--label", f"fr_item={item}"]).get("terminals", []):
-            if isinstance(entry, dict) and entry.get("state") == "live":
+        for entry in _hc.terminals(_hc._run_hc(["ls", "--label", f"fr_item={item}"])):
+            if entry.get("state") != "finished":  # live, or a state fr cannot tell (t8-r2)
                 raise managed.ManagedError(
-                    f"terminal {entry.get('address')} is labelled {item}; the source is not "
-                    "positively absent"
+                    f"terminal {entry.get('address')} is labelled {item} and "
+                    f"{entry.get('state') or 'has no state'}; the source is not positively absent"
                 )
         try:
             info = hc_session.get(self.name)
@@ -532,9 +532,10 @@ class Recovery(Operation):
             if exc.kind not in ("not_found", "finished"):
                 raise managed.ManagedError(f"terminal {self.name} is unreadable: {exc}") from exc
         else:
-            if info.get("state") == "live":
+            if info.get("state") != "finished":  # live, or a state fr cannot tell (t8-r2)
                 raise managed.ManagedError(
-                    f"a live terminal is named {self.name}; the source is not positively absent"
+                    f"a terminal that is {info.get('state') or 'of no state'} is named "
+                    f"{self.name}; the source is not positively absent"
                 )
 
     def _absent(self) -> None:
@@ -648,10 +649,8 @@ class Recovery(Operation):
         intent = self._intent()
         live = [
             e
-            for e in _hc._run_hc(["ls", "--label", f"fr_item={self.request.item}"]).get(
-                "terminals", []
-            )
-            if isinstance(e, dict) and e.get("state") == "live" and e.get("address")
+            for e in _hc.terminals(_hc._run_hc(["ls", "--label", f"fr_item={self.request.item}"]))
+            if e.get("state") == "live" and e.get("address")
         ]
         if not live:
             if intent.target:
