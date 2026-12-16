@@ -269,3 +269,16 @@ hc-d3: hc send into a shell that has run a harness is wrapped in <hc from=…> a
 ### spec-amend-hc-keys-octal · decision · R8 amended after hc-d10: hc keys cannot type $ ( ) < > so the relaunch is typed as eval `printf '\NNN…'` of the whole line
 
 Phase 2 measured hc 0.1.23's hc keys: only letters, digits, space and ' , - . / ; = [ \ ] ` type. hc-d9's $ was wrong, so the $'…' words could not be typed; printf's octal form carries every byte. Verified live in bash and zsh, with Claude and OpenCode.
+
+<!-- fr:journal kind=decision scope=spec id=exit-change-1 created=2026-12-16T15:28:53+00:00 -->
+### exit-change-1 · decision · exit change: row herdr-core-live -> gate tester
+
+only a real hc shows each harness dispatched, restarted, replaced and recovered; the operator chose client-live for it (question 6)
+
+before: kinds ['candidate', 'client-live', 'none'], gates ['none']
+after: kinds ['candidate', 'client-live', 'none'], gates ['tester']
+
+```yaml
+answered_by: none
+lowered: []
+```
