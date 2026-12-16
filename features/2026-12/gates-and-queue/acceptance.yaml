@@ -197,9 +197,17 @@ rows:
       branch's newest feature
     origin:
     - spec:2026-12-gates-and-queue#R29h
-    levels: {}
-    status: not-implemented
-    notes: 'R29h, #2043: phase 3 task 5 adds the tests'
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_gap_quiet_fold.py#test_a_dropped_feature_that_holds_the_only_ops_post_row_refuses
+      - super-fr:tests/unit/test_ops_gap_quiet_fold.py#test_any_dropped_feature_refuses_whatever_its_rows
+      - super-fr:tests/unit/test_ops_gap_quiet_fold.py#test_an_unreadable_after_merge_fragment_refuses
+      - super-fr:tests/unit/test_ops_gap_quiet_fold.py#test_an_ambiguous_spec_name_at_the_pin_refuses
+      - super-fr:tests/unit/test_ops_gap_quiet_fold.py#test_no_feature_of_the_run_at_the_pin_refuses
+    status: ci
+    notes: 'R29h, #2043: unit tests fold a merged feature the pin cannot read, an unreadable
+      after-merge fragment, an ambiguous spec name and a missing feature at the pin;
+      stage 1''s ops-gap check refuses each with code 2'
 amendments:
   - row: devops-gate-split
     op: set-status
