@@ -248,7 +248,8 @@ def _created_ms(address: str, error: BaseException) -> int | None:
 
 def _took_brief(address: str, harness: str, session: str) -> dict[str, Any] | None:
     """hc's answer for *address* when the harness fr launched there has taken the brief, else
-    None (also when hc cannot be read: the caller then cleans up as before)."""
+    None (also when hc cannot be read: the caller then cleans up as before). For a terminal
+    dispatch just opened only: its turn count started at 0, so no `after` is passed."""
     try:
         info = hc_session.get(address)
     except _hc.HcError:
@@ -264,15 +265,20 @@ def _keep_taken(
     returned) and warns; an interrupt (anything not an `Exception`) keeps the descriptor at its
     pending checkpoint, notes it and goes on."""
     seen = f"status {hc_session.status_state(info) or 'none'}, turn {hc_session.turn_count(info)}"
+    kept = (
+        f"{d.harness} in terminal {address} (label fr_item={d.item}) already took the brief "
+        f"({seen}): the terminal was kept and its descriptor stays at {d.checkpoint}; "
+        f"`fr-herdr repair {address} --yes` records it once you have looked at the terminal"
+    )
     if not isinstance(exc, Exception):
-        exc.add_note(
-            f"{d.harness} in terminal {address} (label fr_item={d.item}) already took the brief "
-            f"({seen}): the terminal was kept and its descriptor stays at {d.checkpoint}; "
-            f"`fr-herdr repair {address} --yes` records it once you have looked at the terminal"
-        )
+        exc.add_note(kept)
         raise exc
-    with managed.pane_lock(address, "hc"):
-        managed.save(d.model_copy(update={"checkpoint": "active"}))
+    try:
+        with managed.pane_lock(address, "hc"):
+            managed.save(d.model_copy(update={"checkpoint": "active"}))
+    except Exception as err:  # noqa: BLE001 - the dispatch's own error is the one to report
+        exc.add_note(f"recording the dispatch failed ({err}); {kept}")
+        raise exc from err
     print(
         f"warning: dispatch of {d.item} hit an error after {d.harness} in terminal {address} "
         f"took the brief ({seen}): {exc}; the session was kept and recorded as dispatched",

@@ -95,6 +95,8 @@ class FakeHc:
         self.opencode_submits = False
         self.submit_working_reads = 1
         self.fail_gets_after_send = 0  # gets after the launch send that fail once each
+        # a fill-only OpenCode that runs the brief itself after this many reads of its full box
+        self.self_submit_after_reads: int | None = None
 
     def _harness_info(self, address: str, base: dict[str, Any]) -> dict[str, Any]:
         state = self.launched[address]
@@ -239,6 +241,9 @@ class FakeHc:
             if address in self.launched:
                 state = self.launched[address]
                 if state["harness"] == "opencode" and state["ready_seen"] and not state["entered"]:
+                    state["draft_reads"] = state.get("draft_reads", 0) + 1
+                    if state["draft_reads"] == self.self_submit_after_reads:
+                        state["entered"] = True  # it starts its turn on its own
                     return {"complete": True, "how": "screen", "text": self.draft_text}
                 if state["wait"] > 0:
                     return {"complete": True, "how": "screen", "text": "zsh prompt %"}
@@ -692,9 +697,47 @@ def test_a_fill_only_opencode_gets_enter_only_after_two_reads_of_the_filled_box(
     only after the box read full twice (one read could catch a submitting OpenCode mid-way)."""
     hc.warmup = 1
     HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness="opencode", model="p/m"))
-    (keys,) = hc.argvs("keys")
+    (keys,) = hc.argvs("keys")  # exactly one enter
     reads_before = [c for c in hc.calls[: hc.calls.index(keys)] if c[0] == "read"]
     assert len(reads_before) >= 2
+
+
+def test_one_read_of_a_full_box_presses_no_enter_when_opencode_then_starts_on_its_own(
+    hc: FakeHc,
+) -> None:
+    """Review d-r2: one read can catch an OpenCode that shows its brief an instant before it
+    runs it. A single full read is no reason for enter; the turn that follows is the dispatch."""
+    hc.self_submit_after_reads = 1
+    address = HerdrCoreRunner().dispatch(
+        _item(checkout="/work/alpha", harness="opencode", model="p/m")
+    )
+    assert not hc.argvs("keys")
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "active"
+
+
+def test_a_failed_save_of_a_kept_session_keeps_the_original_error_and_names_the_repair(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r1: when recording a session that took its brief cannot be saved, the original
+    error goes on, the terminal stays, and the note names `fr-herdr repair`."""
+    hc.opencode_submits = True
+    hc.submit_working_reads = 5
+    hc.fail_gets_after_send = 1
+    real = managed.save
+
+    def save(d: managed.Descriptor) -> None:
+        if d.checkpoint == "active":
+            raise OSError("disk full")
+        real(d)
+
+    monkeypatch.setattr(managed, "save", save)
+    with pytest.raises(_hc.HcError, match="timed out") as caught:
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness="opencode", model="p/m"))
+    (address,) = hc.created
+    assert not hc.argvs("kill") and address in hc.terminals
+    notes = "\n".join(getattr(caught.value, "__notes__", []))
+    assert "disk full" in notes and f"fr-herdr repair {address} --yes" in notes
 
 
 # --- a failed wait after the session took the brief (gh#2072) --------------------------------
