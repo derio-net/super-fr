@@ -1,0 +1,14 @@
+schema_version: 13
+run: 2026-12-omp-recover-no-brief
+workflow: fr-debugging@1
+branch: fix/omp-recover-no-brief
+started: '2026-12-16T23:28:17+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.5.0rc4
