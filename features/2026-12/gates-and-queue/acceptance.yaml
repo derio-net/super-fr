@@ -1080,3 +1080,10 @@ amendments:
     ref: super-fr:tests/unit/test_wave_closeout.py#test_one_close_out_takes_the_whole_wave_and_another_wave_gets_its_own
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30'
+  - row: drive-post-merge-restart
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_restart.py#test_two_post_merges_in_one_pass_restart_once_after_its_sessions_started
+    why: the collected close-out session is gone (p5-r5); the restart is proven on a
+      batch the same pass dispatches
