@@ -613,3 +613,58 @@ The reviewer re-judged it in scope (p4-r5): R30 is this run's. Fixed by 9240085e
 ### ff11816e4b09-resolved · finding [out-of-scope] · resolves ff11816e4b09: batch adopt cannot rename a branch under quiet or stealth: the quiet rename needs its own design (phase 4)
 
 Not caused by this change: plan_rename refused a rename under quiet and stealth before this run (rename.py:128); a quiet rename needs its own design. Filed as a follow-up at deliver.
+
+<!-- fr:journal kind=decision scope=plan id=p5-schema17-legacy created=2026-12-16T21:40:04+00:00 phase=5 -->
+### p5-schema17-legacy · decision · Schema 17 reads an older file's removed entry kinds as `legacy` entries that keep the old kind in `was` (phase 5)
+
+fr.triage.legacy.QueueRecordV16 (vocabularies inlined, sha-pinned) reads a file stamped 16 or lower; an entry of kind closeout, archive, export or housekeeping becomes {pr, kind: legacy, was: <kind>}. A legacy entry is never planned, built or landed, and states() shows it as `legacy`. An entry already in that form under an old stamp (a dump of the upgraded model, or a body written before its restamp) is recognised and left as it is; a `was` naming a kind that was not removed is refused. batch._rewrite re-dumps the queues block from the upgraded model when it writes any other section of an old file, so a file never carries a removed kind under stamp 17.
+
+<!-- fr:journal kind=decision scope=plan id=p5-conflict-blocks-admission created=2026-12-16T21:40:04+00:00 phase=5 -->
+### p5-conflict-blocks-admission · decision · A conflicting batch PR is no longer admitted: not conflicting is part of the one admission rule (R29) (phase 5)
+
+Before, an approved batch PR that the forge read as CONFLICTING was still admitted and the queue met the conflict at build (R6). R29's one rule needs the PR not conflicting, so batch_readiness now returns `conflicting` for an approved PR too and the pass plans a conflict-probe (the existing hand-back path) instead. The board's card for such a PR reads `conflicting; the drive trial-merges it` instead of CONFLICT_HINT.
+
+<!-- fr:journal kind=decision scope=plan id=p5-pending-is-ready created=2026-12-16T21:40:04+00:00 phase=5 -->
+### p5-pending-is-ready · decision · In states(), pending checks and a run not yet delivered read `ready`; an ejected entry at an unmoved head reads red or conflicts (phase 5)
+
+R31's closed set has no word for 'approved, checks still running' or 'not delivered', and neither holds the PR out for good, so both read `ready` (the readiness verdict still says why the queue has not built it). An entry the record ejected at its current head reads `red at <head>: <checks>` (checks from the eject's detail, else `its combination failed`) or `conflicts: <paths>`, and an entry the pass ejects now reads the eject's own state (`_leaving`), since it re-enters only once its head moves. The train id in `in train <id> slot <k>` is the combination's base, shortened to 12.
+
+<!-- fr:journal kind=decision scope=plan id=p5-operator-red-need-now created=2026-12-16T21:40:04+00:00 phase=5 -->
+### p5-operator-red-need-now · decision · An operator entry whose own head is red or conflicting is a Need at once, with no grace period (phase 5)
+
+R32's grace period exists so a batch session can fix its own PR first (red_actions/RED_WAIT, unchanged for batches). An operator's PR has no session to hand back to, so wave_queue._operator_head_needs makes it one queue-need at once, naming the checks or the paths and `fr triage queue remove`; it leaves the Needs when the head moves to a green, clean one. `fr triage queue add` on such a PR adds it and prints a note with the same state. The conflict paths are named when a conflict was met at that head, else `paths unknown`.
+
+<!-- fr:journal kind=decision scope=plan id=p5-collected-closeout-is-a-need created=2026-12-16T21:40:04+00:00 phase=5 -->
+### p5-collected-closeout-is-a-need · decision · A collected close-out PR is a `closeout-needs-review` Need, never a queue entry (phase 5)
+
+batch_drive._collected_step no longer approves or admits the collected close-out PR; once it would have, it returns a `closeout-needs-review` action (counted blocked) that says to review and merge it by hand or move the repo off the `repo` placement. Only a `repo`-placement repo can reach it, and R30 already holds those repos, so in practice the driver never gets there.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-unreachable-repo-closeout created=2026-12-16T21:40:04+00:00 phase=5 -->
+### p5-unreachable-repo-closeout · discovery · The collected close-out session machinery stays as code no driver path reaches under R30 (phase 5)
+
+Deleted: closeout_revive.py and its tests, the collected close-out approval read, the archive admission, the housekeeping read and the revived-PR snapshot fields. Kept, because removing them means removing the `repo` placement's close-out (phase 9's job): batch_closeout's collected close-out session start and marker handling, `fr triage batch closeout` under `repo`, the archive loop's non-admission parts, and batch_drive.collected_under_way (move_blockers.py imports it). R30's placement gate holds every `repo` repo, so none of it runs from the driver.
+
+<!-- fr:journal kind=finding scope=plan id=p5-devops-skill-over-limit created=2026-12-16T21:40:04+00:00 phase=5 state=fixed review_scope=in -->
+### p5-devops-skill-over-limit · finding [fixed] (reviewer: in scope) · fr-devops-gate's SKILL.md had grown to 122 lines in this run's phases 1-4, past the 120-line limit (phase 5)
+
+test_skill_validation::test_under_120_lines[fr-devops-gate] failed on the branch (116 lines on main). Phase 5 joined two wrapped paragraphs to bring it to 120 lines, no wording changed, and re-synced the OpenCode and Hermes mirrors.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-scope-2054-2055 created=2026-12-16T21:40:04+00:00 phase=5 -->
+### p5-scope-2054-2055 · discovery · #2054 is not in phase 5; #2055's lines were left alone (phase 5)
+
+Phase 5 has no task for #2054 (as phases 3 and 4 did not). The wave driver's _one_feature, triage/drift.py and the `fr run advance` cursor-overwrite path (#2055, fixed on fix/run-name-followups) were not touched.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-fr-worktree-records-deleted created=2026-12-16T21:40:04+00:00 phase=5 -->
+### p5-fr-worktree-records-deleted · discovery · The shared fr worktree has uncommitted deletions of other steps' record files that this phase did not make (phase 5)
+
+At the end of phase 5, `git status` in the fr worktree shows the gates-and-queue implement/review records of phases 1-4 and two herdr-core-runner records deleted in the working tree while HEAD still holds them. No command of this phase deletes a record; this phase's fr writes were only `fr acceptance amend` and `set-status`, which commit by path. They are left for the orchestrator, which owns those records.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t1 created=2026-12-16T21:40:04+00:00 phase=5 -->
+### no-refactor-p5-t1 · discovery · no-refactor-because P5.T1 (phase 5)
+
+The refactor was the deletion itself: closeout_revive.py, the housekeeping read, the archive admission and other_readiness/refused_others went, and Admitted/OtherEntry shrank to (repo, pr, at). What stayed (the collected close-out session machinery, reachable only under `repo`, which R30 holds) is phase 9's to remove with the placement.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t2 created=2026-12-16T21:40:04+00:00 phase=5 -->
+### no-refactor-p5-t2 · discovery · no-refactor-because P5.T2 (phase 5)
+
+states() is one pure function that queue_view, queue_line, the board, `fr triage queue list` and the PR comment all read; EntryState and the comment's own state derivation were replaced, not wrapped, so nothing was left to clean.
