@@ -85,3 +85,8 @@ Reverted (3f73eea57); by decision t8-2045-c no data change is made: the cursor i
 ### d-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2052] · resolves d-r2: Other readers still take a cursor's run: unchecked: archive.find_run_for_plan, triage.ledger.find_run_at's pr= path, triage.batch_drive.find_run
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2052.
+
+<!-- fr:journal kind=finding scope=debug id=t8-1 created=2026-12-16T09:15:03+00:00 state=fixed -->
+### t8-1 · finding [fixed] · the quiet and stealth gate lookup took a cursor's run: unchecked
+
+t8's review of #2053, must-fix. fr ops gate and fr tester gate reach a run through fr.ops.placement._held under quiet and stealth, never find_run. _held now applies refuse_misnamed after parsing, naming the file by its placement-branch name. Tests: test_the_quiet_gate_lookup_refuses_a_cursor_whose_run_names_another_run, test_the_quiet_gate_lookup_finds_an_honest_converted_cursor.
