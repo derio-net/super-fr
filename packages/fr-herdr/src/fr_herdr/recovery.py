@@ -19,7 +19,7 @@ from typing import Any, Literal
 from fr.artifacts.atomic import write_text_atomic
 from fr.git import git_answer
 from fr_dispatch.protocols import ReplacementInspection, ReplacementRequest, ReplacementResult
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from fr_herdr import managed, omp, replacement
 from fr_herdr._herdr import _run_herdr
@@ -93,6 +93,23 @@ class Intent(BaseModel):
         "allocation-pending"
     )
     target: managed.Descriptor | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_old_draft_key(cls, data: Any) -> Any:
+        """An intent fr 9.4 wrote names `discard_omp_draft`, which herdr-core renamed
+        `discard_draft` (R7): read it as the new key, so an item recovered before the rename
+        can still be replaced, recovered and repaired. Both keys with different values is
+        not an intent fr wrote, and is refused."""
+        request = data.get("request") if isinstance(data, dict) else None
+        if not isinstance(request, dict) or "discard_omp_draft" not in request:
+            return data
+        request = dict(request)
+        old = request.pop("discard_omp_draft")
+        if "discard_draft" in request and request["discard_draft"] != old:
+            raise ValueError("discard_omp_draft and discard_draft disagree")
+        request["discard_draft"] = old
+        return {**data, "request": request}
 
 
 def intent_path(item: str, pane: str, host: managed.Host = "herdr") -> Path:
