@@ -95,3 +95,8 @@ Pre-existing in omp_store.child_file (OSError-only catch around Path.resolve); t
 ### d-r5-resolved · finding [refuted] · resolves d-r5: no omp end-to-end test through observed_model (warning and model replacement)
 
 tests/unit/test_run_observed_omp_model.py::test_resolve_records_the_observed_model_over_the_claim_and_says_so drives fr.run.brief.observed_model on omp over the captured layout with the walk3 attempt (agent, session, tier, bound and claimed model) and asserts the replacement and the family-mismatch warning; it failed before the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved-2 created=2026-12-16T14:34:49+00:00 state=open resolves=d-r4 tracked_by=https://github.com/derio-net/super-fr/issues/2061 -->
+### d-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2061] · resolves d-r4: omp_store.child_file catches only OSError around Path.resolve; a NUL in parentSession raises ValueError out of subagent_model
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2061.
