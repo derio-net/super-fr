@@ -103,8 +103,8 @@ rows:
     - spec:2026-12-herdr-core-runner#R9
     - spec:2026-12-herdr-core-runner#R10
     levels: {}
-    status: not-implemented
-    notes: ''
+    status: walk-owed
+    notes: client-live walk on a real herdr-core, owed post-merge under the tester gate
     verify: client-live
   - id: herdr-core-docs
     capability: Operators can find how to run batches on herdr-core
