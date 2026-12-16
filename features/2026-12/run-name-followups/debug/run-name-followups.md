@@ -31,3 +31,8 @@ It checked the save guard (no false refusal for scan-only readers, new runs, loa
 converted cursors, in-process resolve re-entry), the load refusal under repo and quiet, feature_of
 under repo (""), and the driver's Need remedy. Returned `none`. Its one cost note (build the
 read-only layout only when run: differs) was taken in 2f0fab928a.
+
+<!-- fr:journal kind=finding scope=debug id=adv-1 created=2026-12-16T15:13:09+00:00 state=open review_scope=in -->
+### adv-1 · finding [open] (reviewer: in scope) · save guard bypassed after a scan: read_run_state of x and y lets x's state overwrite y.yaml (fr run claim --open-unit via runs_on_branch)
+
+t8's adversarial review of #2063 at 3b3ca8b9; probe test_a_scan_that_read_both_lets_x_overwrite_y.
