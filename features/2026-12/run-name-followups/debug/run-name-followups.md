@@ -66,3 +66,8 @@ bbffa2a2dd: RunState carries the resolved path it was read from (private attr, k
 ### adv-2-resolved · finding [fixed] · resolves adv-2: _READ_AS keyed by bare run id leaks across repos, tests and driver passes; a refused load still records
 
 bbffa2a2dd: the process-wide _READ_AS map is gone, so nothing outlives a state; no conftest reset is needed (none to reset). Pinned by test_adv2_a_read_in_one_repo_never_blocks_a_save_in_another (red first).
+
+<!-- fr:journal kind=finding scope=debug id=adv-3-resolved created=2026-12-16T15:19:04+00:00 state=fixed resolves=adv-3 -->
+### adv-3-resolved · finding [fixed] · resolves adv-3: load_run_state builds the read-only layout per load when run: differs from the served id (0.84-1.67 s vs 0.05 s)
+
+bbffa2a2dd: load_run_state judges the name with the writer layout that found the file. Live: 1.55 s first load (the layout build, as run_path paid before), 0.03-0.04 s after; all 215 cursors 14 s. Pinned by test_adv3_a_load_builds_no_second_layout (red first).
