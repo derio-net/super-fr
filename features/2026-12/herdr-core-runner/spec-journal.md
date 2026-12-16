@@ -253,3 +253,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-herdr-core-runner-p2 created=2026-12-16T10:02:01+00:00 -->
 ### phase-split-herdr-core-runner-p2 · decision · ask: restart under hc behind the discard-drafts acknowledgement (R7, R8, R13) is its own reviewable ask
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-herdr-core-runner-p3 created=2026-12-16T10:02:19+00:00 -->
+### phase-split-herdr-core-runner-p3 · decision · ask: replacement, recovery and cross-host recovery under hc (R9-R11) plus the operator docs (R14) are their own reviewable ask
