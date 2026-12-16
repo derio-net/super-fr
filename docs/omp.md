@@ -13,7 +13,7 @@ covers:
   - packages/fr-herdr/src/fr_herdr/omp.py
   - plugins/super-fr/hooks/pre/**
   - scripts/install.sh
-reviewed: 2026-12-15 first page for omp (omp-harness phase 6); written from the parity matrix notes and the plan journal, not yet checked against a live omp session
+reviewed: 2026-12-16 gh2041 client-live walk; omp's own resolve, reject and propose go unpinned; a nested ast_edit's absolute paths are judged when its parent cannot be placed
 ---
 
 # Run super-fr under omp
@@ -103,6 +103,9 @@ most are these.
 - **Pin.** The extension adds a prefix to each model-issued `bash` command. The prefix makes the
   command run the same `fr` as the harness. omp gives the extension no way to change your own shell command.
   The same is true of the child processes of an MCP server. So those two are not pinned.
+  The extension also does not pin a command that is only `resolve`, `reject` or `propose`. These
+  commands belong to omp and start no `fr`. After a staged preview, omp accepts only `resolve`
+  or `reject`, with nothing before it. A pinned command does not match, so the session cannot go on.
 - **Pipeline sentinel.** The extension arms it when a skill load starts, not when it ends. No
   live omp pipeline has shown it yet.
 - **Operator gate.** omp's `ask` tool works only in an interactive session. Its record was
@@ -113,15 +116,17 @@ most are these.
 
 ### A nested `ast_edit`
 
-An `ast_edit` call can sit inside a `bash` command. The extension then needs to know the
-directory that the command runs in. It trusts that directory in one case only. Every simple command
-in the parent `bash` call must be on a short allowlist of programs. Its words must be plain,
-with no options. Anything else is blocked.
+An `ast_edit` call can sit inside a `bash` command. A relative path in it then means the
+directory that the command runs in. The extension trusts that directory in one case only. Every
+simple command in the parent `bash` call must be on a short allowlist of programs. Its words must
+be plain, with no options. In any other case, the extension cannot place the parent.
 
-The cost is real. A nested `ast_edit` is blocked when its parent command quotes a pattern or
-passes an option. It is also blocked when its relative paths sit under a parent that the
-extension cannot place. Absolute paths are judged directly. A scope of more than 20,000 entries is refused.
-Set `FR_BASE_OK=1` to run one such command on purpose. The plan journal gives the reason, in decision
+An absolute path means the same file in every directory. So the extension checks each absolute
+path on its own merits, even when it cannot place the parent. A parent that quotes a pattern,
+passes an option, or uses `$`, `time` or a pipe is no problem when every path is absolute. The
+extension blocks the call when it cannot place the parent and one path is relative or starts
+with `~`. A scope of more than 20,000 entries is refused. Set `FR_BASE_OK=1` to run one such
+command on purpose. The plan journal gives the reason for the allowlist, in decision
 `omp-nested-allowlist`: seven attempts at a denylist each failed open.
 
 ## Phases and subagents

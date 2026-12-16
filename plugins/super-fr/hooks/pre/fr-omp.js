@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:8d633c55fca6380fd8c27014b8a0ff0665f2041e20bc5e59633ce041f5488d83 body:5c786db27deb614de6e1839d5f74a971f70f5df5b1d83fb28e9dc67aebe673be
+// fr-omp-extension sha256:dab1f6b77039faff9873e0a94a8d2a9c4b1f4e0004c82ad801b7b72a566a98d2 body:340319e621e4d9c97244df9fecbc476cc25b8b57426a42dfdfe3f7efbfc4f18a
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1568,7 +1568,10 @@ var NOT_WRITERS = new Set([
   "user_bash",
   "eval",
   "user_python",
-  "task"
+  "task",
+  "resolve",
+  "reject",
+  "propose"
 ]);
 var PATH_KEYS = new Set([
   "path",
@@ -1716,6 +1719,13 @@ function writeTargets(toolName, input) {
   const found = new Set;
   scanned(args, undefined, found);
   return found.size > 0 ? { kind: "paths", paths: [...found] } : { kind: "skip" };
+}
+
+// packages/fr-omp-extension/src/own-commands.ts
+var WORD = String.raw`(?:'[^'\n]*'|"[^"\\$\x60\n]*"|[^\s'"\\$\x60;&|<>(){}\[\]*?#~!])+`;
+var OWN_COMMAND = new RegExp(String.raw`^[ \t]*(?:resolve|reject|propose)(?:[ \t]+${WORD})*[ \t]*$`);
+function isOmpOwnCommand(command) {
+  return OWN_COMMAND.test(command);
 }
 
 // packages/fr-omp-extension/src/scope.ts
@@ -1997,8 +2007,11 @@ function writeGate(toolName, input, base, left) {
   const targets = writeTargets(toolName, input);
   if (targets.kind === "skip")
     return;
-  if (targets.kind === "unreadable" || base === undefined)
+  if (targets.kind === "unreadable")
     return block(UNREADABLE_WRITE);
+  if (base === undefined && !targets.paths.every((target) => isAbsolute9(target)))
+    return block(UNREADABLE_WRITE);
+  const where = base ?? "/";
   const resolve8 = cachedResolve();
   for (const target of targets.paths) {
     if (left() <= 0)
@@ -2006,13 +2019,13 @@ function writeGate(toolName, input, base, left) {
     let refusal;
     let judged = false;
     if (toolName === "ast_edit") {
-      const scope = astEditScope(base, target, resolve8, left);
+      const scope = astEditScope(where, target, resolve8, left);
       if (scope.verdict === "block")
         refusal = scope.reason;
       judged = scope.verdict !== "path";
     }
     if (!judged)
-      refusal = decideEditPath(base, target, resolve8);
+      refusal = decideEditPath(where, target, resolve8);
     if (left() <= 0)
       return block(BUDGET_SPENT);
     if (refusal)
@@ -2208,6 +2221,9 @@ function createExtension(options = {}) {
           const pushRefusal = await bounded(decidePush(command, here, gate.id, options.prState), left(), undefined);
           if (pushRefusal)
             return block(pushRefusal);
+          const written = stripPinPrefix(command);
+          if (isOmpOwnCommand(written))
+            return written === command ? undefined : { input: { ...input, command: written } };
           const pinned = await bounded(identity(), left(), undefined);
           if (typeof event.toolCallId === "string")
             shells.remember(event.toolCallId, { cwd: here, changesDir: changesDir(command) });

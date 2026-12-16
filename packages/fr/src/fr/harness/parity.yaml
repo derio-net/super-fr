@@ -87,7 +87,10 @@ surfaces:
           fr-omp-extension rewrites every model-issued `bash` command with the fixed
           prefix `export FR_HARNESS_FR='<fr --identity>' FR_HARNESS=omp; ` (core pin.ts,
           R8); `user_bash` commands and MCP server children are not pinned, because omp
-          gives the extension no way to change them (spec 2026-12-15-omp-harness §A).
+          gives the extension no way to change them (spec 2026-12-15-omp-harness §A). A
+          command that is, whole, omp's own `resolve`, `reject` or `propose` is left
+          unpinned: omp finalizes a staged preview only on exactly that command, and it
+          starts no fr (#2041).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -185,7 +188,8 @@ surfaces:
           fr-omp-extension blocks `write`, all five `edit` wire modes and `ast_edit` (also
           when nested in `bash`) per target path through the core's edit decision, and
           fails closed on an input whose targets it cannot read or that holds a header it
-          does not read strictly (sec-1); `eval` and `user_python`, whose code names no
+          does not read strictly (sec-1); a nested call whose parent shell it cannot place
+          is judged on its absolute targets and blocked for any relative one (#2041); `eval` and `user_python`, whose code names no
           path, are refused in an fr-enabled base clone while the pipeline sentinel is
           armed (finding omp-f1). Live session walk owed (omp-live-gates).
       codex: {state: unsupported}

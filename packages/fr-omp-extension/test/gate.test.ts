@@ -373,6 +373,101 @@ describe("a nested call is judged where its parent bash runs (p3-r2)", () => {
   });
 });
 
+// #2041's client-live walk: a nested ast_edit whose parent bash line holds options, quotes, `$`,
+// `time` or a pipe was blocked as unresolvable even when every path it named was absolute. An
+// absolute path means the same file wherever the parent shell runs, so it is judged on its own
+// merits; only a relative one needs the parent's directory, and stays blocked without it.
+describe("a nested call whose parent cannot be placed: absolute targets are judged (#2041)", () => {
+  type Answer = { block?: boolean; reason?: string } | undefined;
+  const nestedIn = (paths: string[]) => ({
+    toolName: "ast_edit",
+    toolCallId: "toolu_walk:cmd:0",
+    parentToolCallId: "toolu_walk",
+    input: { ops: [{ pat: "add($A, $B)", out: "plus($A, $B)" }], paths },
+  });
+  // The walk's own command lines, with its scratch directory as `<dir>`.
+  const parents = (dir: string) => [
+    `ast_edit --ops '[{"pat":"add($A, $B)","out":"plus($A, $B)"}]' --paths ${dir}/src/calc.py`,
+    `time ast_edit @${dir}/req-abs.json`,
+    `ast_edit @"${dir}/req-abs.json" | cat`,
+    "ast_edit @$TMPDIR/omp-walks/req-abs.json",
+  ];
+
+  async function nested(cwd: string, parent: string, paths: string[]): Promise<Answer> {
+    const host = fakeHost();
+    createExtension({ identify: async () => undefined })(host.api);
+    await host.answer("tool_call", { toolName: "bash", toolCallId: "toolu_walk", input: { command: parent } }, ctxFor(cwd));
+    return (await host.answer("tool_call", nestedIn(paths), ctxFor(cwd))) as Answer;
+  }
+
+  test("each walk line, an absolute file in a workspace: allowed", async () => {
+    mkdirSync(join(repos.workspace, "src"), { recursive: true });
+    for (const parent of parents(repos.workspace)) {
+      expect(await nested(repos.base, parent, [join(repos.workspace, "src", "calc.py")])).toBeUndefined();
+    }
+  });
+
+  test("each walk line, an absolute file in a plain directory: allowed", async () => {
+    for (const parent of parents(repos.root)) {
+      expect(await nested(repos.workspace, parent, [join(repos.root, "calc.py")])).toBeUndefined();
+    }
+  });
+
+  test("each walk line, an absolute file in the base clone: blocked with fr's edit reason", async () => {
+    for (const parent of parents(repos.base)) {
+      const answer = await nested(repos.workspace, parent, [join(repos.base, "hello.txt")]);
+      expect(answer?.block).toBe(true);
+      expect(answer?.reason).toMatch(/^fr-isolation: edit to `.+hello\.txt` blocked — not inside an fr-isolation workspace/);
+    }
+  });
+
+  test("an absolute directory or glob is judged by its scope: the base clone blocked, a workspace allowed", async () => {
+    const parent = parents(repos.workspace)[0];
+    for (const paths of [[repos.base], [`${repos.base}/**/*.md`]]) {
+      expect((await nested(repos.workspace, parent, paths))?.block).toBe(true);
+    }
+    expect(await nested(repos.base, parent, [repos.workspace, `${repos.workspace}/**/*.js`])).toBeUndefined();
+  });
+
+  test("an unknown parent with an absolute workspace path: allowed", async () => {
+    const host = fakeHost();
+    createExtension({ identify: async () => undefined })(host.api);
+    const event = { ...nestedIn([join(repos.workspace, "hello.txt")]), parentToolCallId: "toolu_never_seen" };
+    expect(await host.answer("tool_call", event, ctxFor(repos.base))).toBeUndefined();
+  });
+
+  // Still fail closed: a relative target means the parent's directory, which cannot be told.
+  for (const paths of [["src/calc.py"], ["."], ["**/*.py"], ["~/calc.py"]]) {
+    test(`a relative target (${paths[0]}) with such a parent: unreadable, blocked in a workspace and in the base clone`, async () => {
+      for (const cwd of [repos.workspace, repos.base]) {
+        const answer = await nested(cwd, parents(repos.workspace)[0], paths);
+        expect(answer?.block).toBe(true);
+        expect(answer?.reason).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
+      }
+    });
+  }
+
+  test("one relative target among absolute ones blocks the whole call", async () => {
+    const answer = await nested(repos.workspace, parents(repos.workspace)[1], [join(repos.workspace, "a.py"), "b.py"]);
+    expect(answer?.block).toBe(true);
+    expect(answer?.reason).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
+  });
+});
+
+// omp's finalize tools (`resolve`, `reject`) and `propose` write nothing themselves: what
+// `resolve` applies was judged when its preview was staged. Their reason text is never a target,
+// even one that looks like an absolute path, or a pending preview could never be finalized.
+describe("omp's finalize and plan tools are not writers", () => {
+  for (const toolName of ["resolve", "reject", "propose"]) {
+    test(`${toolName}, top level or nested, with a path-like reason: not judged`, async () => {
+      const input = toolName === "propose" ? { title: `${repos.base}/plan` } : { reason: `${repos.base}/README.md was wrong` };
+      expect(await answerIn(repos.base, { toolName, toolCallId: "t", input })).toBeUndefined();
+      const nestedEvent = { toolName, toolCallId: "toolu_p:cmd:0", parentToolCallId: "toolu_p", input };
+      expect(await answerIn(repos.base, nestedEvent)).toBeUndefined();
+    });
+  }
+});
+
 // p3-r2: an ast_edit path that is a directory or a glob reaches every file under it, so it is
 // acceptable only inside a valid workspace or a git repo that is not fr-enabled.
 describe("an ast_edit directory or glob must lie inside a workspace or a plain repo (p3-r2)", () => {
