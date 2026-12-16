@@ -235,3 +235,29 @@ amendments:
     why: 'phase 1 of gates-and-queue: the two gates, the one reader of the old name
       and the 29-character environment are unit-tested; the scenario walk (tests/scenarios/ops-gate-split.sh)
       and the units come in phase 3, when it moves to ci'
+  - row: devops-gate-split
+    op: set-status
+    base: 4
+    status: unwired
+    notes: 'phase 2 of gates-and-queue: fr migrate artifacts rewrites the old name in
+      specs, journals and strategy manifests, unit-tested; the scenario walk and the
+      units come in phase 3, when it moves to ci'
+    why: 'phase 2 of gates-and-queue: fr migrate artifacts rewrites the old name in
+      specs, journals and strategy manifests, unit-tested; the scenario walk and the
+      units come in phase 3, when it moves to ci'
+  - row: devops-gate-split
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_migration_gate_names.py#test_the_spec_hop_rewrites_gate_lines_and_tags_and_nothing_else
+    why: 'phase 2 of gates-and-queue: fr migrate artifacts rewrites the old name in
+      specs, journals and strategy manifests, unit-tested; the scenario walk and the
+      units come in phase 3, when it moves to ci'
+  - row: devops-gate-split
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_migration_gate_names.py#test_the_journal_hop_rewrites_tokens_and_the_baseline_and_nothing_else
+    why: 'phase 2 of gates-and-queue: fr migrate artifacts rewrites the old name in
+      specs, journals and strategy manifests, unit-tested; the scenario walk and the
+      units come in phase 3, when it moves to ci'
