@@ -232,7 +232,7 @@ A spec can declare environments in order, in its `## Verification` section:
 instance such as `ops-post@staging` or `tester@prod`. A Test Plan step names its instance with
 a tag: `[ops-post@staging]`, `[tester@prod]`. A post-merge op takes `env: <name>`. A spec with
 no environments keeps the plain `ops-post` and `tester` gates. An environment name has at
-most 29 characters.
+most 29 characters. fr still reads up to 31, the earlier limit.
 
 The instances pass in one fixed order. The unscoped instances come first. Then each
 environment follows in the order the spec declares it. Its ops-post instance comes before its

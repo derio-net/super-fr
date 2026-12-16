@@ -436,7 +436,9 @@ Each post-merge gate then exists once per environment, as `ops-post@staging`,
 Then, for each environment in declared order, come its ops-post instance and its tester
 instance. A post-merge op with `env: <e>` belongs to `ops-post@<e>`; an op with no
 `env` belongs to the unscoped `ops-post`. An environment name has at most 29 characters, so
-that `gate:ops-post@<env>-passed` fits the forge's limit of 50 characters for a label.
+that `gate:ops-post@<env>-passed` fits the forge's limit of 50 characters for a label. The
+plan's self-review refuses a longer one. fr still reads up to 31 characters, the earlier limit,
+so a merged plan keeps working.
 
 Stages 1 to 3 run once. Stages 4 to 6 run once for each ops-post instance, in that order,
 and only with that instance's ops, steps and rows. Stage 7 runs once for each tester

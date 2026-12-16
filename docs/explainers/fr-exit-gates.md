@@ -94,7 +94,10 @@ Plan step says which instance it belongs to with a tag such as `[tester@prod]`, 
 `gate:` line may name an instance too. A spec with no `environments:` keeps the plain
 `tester` and `ops-post` gates, and nothing else changes. An environment name has at most 29
 characters, so that the longest label, `gate:ops-post@<env>-passed`, fits the forge's limit of
-50.
+50. The plan's self-review refuses a longer one. fr still reads a name of up to 31 characters,
+the limit before this rule, so a spec that merged with one keeps working. An old label with
+such a name, `gate:devops@<env>`, is passed with its old `-passed` label, the only one that
+fits.
 
 The instances have a fixed order: the unscoped ones first, then each environment in the
 order the spec declares it, its ops-post instance before its tester instance. fr passes them
