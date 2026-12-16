@@ -52,3 +52,6 @@ The existing quiet push tests (replay, conflict, bounded retries, lock, head rec
 
 <!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-16T14:44:02+00:00 state=open review_scope=in -->
 ### d-r2 · finding [open] (reviewer: in scope) · vouch._why asks home_of with absolute fr-worktree paths of a reader layout whose top may be a temp conversion copy: hand commits falsely refused as of no feature; the old-layout fallback is dead
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-16T14:44:38+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · the refusal says the writer's own commit stays local, but atomic_push's _take_back drops a record-callback commit
