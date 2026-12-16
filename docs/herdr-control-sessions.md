@@ -44,14 +44,17 @@ batch's agent name. fr puts two labels on it:
   group, fr uses the space of your own terminal. The tab is the run part of the item id. hc
   changes `where` when you move a terminal. So fr never finds a batch by it.
 
-fr chooses the session id and starts the harness in that shell. The brief is on the launch
-command line:
+fr chooses the session id and starts the harness in that shell. The brief is part of the
+launch command. fr sends the launch command to the new shell with one `hc send`. Then the
+harness gets the brief:
 
 - Claude runs the brief as its first prompt.
 - OpenCode puts the brief in its input box. fr presses Enter when OpenCode is ready.
 - omp gives the brief to its model.
 
-fr does not send the brief with `hc send`. hc puts sent text in an `<hc from>` wrapper.
+fr never sends a brief to a running harness with `hc send`, because hc puts the text that
+it sends to a harness in an `<hc from>` wrapper. A later message from the driver, for example
+a hand-back, goes to an idle harness with `hc send`.
 
 **The draft rule.** hc cannot show if an input box holds a draft. The keys that exit a
 harness discard a draft. So fr exits an hc session only when you accept that loss:
@@ -84,9 +87,10 @@ claude|opencode|omp --model <model> --reason <why>` opens a new terminal. The ne
 has the same `fr_item` label. Its `where` label has the space of the old terminal when hc
 still has the old terminal (`finished`). Else, it has the space of your own terminal, because
 the command does not know the group of the batch. The launch line holds the HOLD brief (see
-below). As in a dispatch, one `hc send` sends the line to the new shell. When fr has a recorded Claude or omp session, it reopens that session. Else the harness
-starts fresh. An omp recovery stops when fr has no recorded session. The recovery starts only
-when the old terminal is gone:
+below). As in a dispatch, one `hc send` sends the line to the new shell. When fr has a
+recorded Claude or omp session, it reopens that session. Else the harness starts fresh. An
+omp recovery stops when fr has no recorded session. The recovery starts only when the old
+terminal is gone:
 
 - `hc get` answers `not_found` or `finished` for the old terminal;
 - no live terminal has the batch's `fr_item` label;

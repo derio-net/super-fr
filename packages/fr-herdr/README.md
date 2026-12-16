@@ -20,8 +20,9 @@ The `herdr-core` runner (`fr_herdr.hc_runner`) does the same in herdr-core termi
 picks the host from the environment: `HERDR_ENV=1` is herdr, else `HC_TERMINAL_ID` is hc.
 Each batch is one login shell named with its agent name and labelled `fr_item=<item id>`
 (identity: found by name, confirmed by the label) and `where=<space> / <tab>` (placement
-only). The harness starts in that shell on a session id fr chooses, with the brief on its
-launch command line, never `hc send`. hc cannot show a draft in an input box and every exit
+only). The harness starts in that shell on a session id fr chooses. The brief is part of the
+launch command, which fr sends to the fresh shell with one `hc send`; fr never `hc send`s a
+brief to a running harness. hc cannot show a draft in an input box and every exit
 key discards one, so no restart or replacement exits an hc session without the operator's
 `--discard-drafts` (`restart-idle`; alias `--omp-discard-drafts`) or `--discard-drafts`
 (`batch replace`; alias `--discard-omp-draft`). The driver restarts no hc session and
