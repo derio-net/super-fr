@@ -108,9 +108,15 @@ rows:
     origin:
     - spec:2026-12-herdr-core-runner#R10
     - spec:2026-12-herdr-core-runner#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hc_replacement.py#test_each_harness_is_recovered_into_a_new_labelled_terminal
+      - super-fr:tests/unit/test_hc_replacement.py#test_a_classic_batch_whose_socket_is_gone_moves_onto_hc_on_its_session
+      - super-fr:tests/unit/test_triage_replace_hc.py#test_cross_host_success_moves_the_batch_onto_herdr_core
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_core_recover
+    status: ci
+    notes: recovery and cross-host recovery tests and the recover scenario run in CI
     verify: candidate
     scenario: tests/scenarios/herdr-core-recover.sh
   - id: herdr-classic-intact
