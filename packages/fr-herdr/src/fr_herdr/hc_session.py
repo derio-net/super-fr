@@ -48,6 +48,30 @@ def quote(argv: list[str]) -> str:
     return " ".join(shlex.quote(a) for a in argv)
 
 
+def _control(text: str) -> str | None:
+    for ch in text:
+        if (ord(ch) < 0x20 and ch not in "\n\t") or 0x7F <= ord(ch) <= 0x9F:
+            return f"U+{ord(ch):04X}"
+    return None
+
+
+def check_launch_text(harness: str, model: str, brief: str) -> None:
+    """Refuse, before any terminal opens, text that must not be pasted into a shell line.
+
+    The launch line is typed into an interactive shell, so a C0/C1 control character other
+    than newline and tab (ESC, hence a bracketed-paste end `ESC[201~`; `^C`; ...) could end
+    the paste or act as a key. A brief that starts with `-` would be read as an option, and
+    omp reads a leading `@` as a file to attach."""
+    for what, text in (("model", model), ("brief", brief)):
+        bad = _control(text)
+        if bad:
+            raise SessionError(f"the {what} holds the control character {bad}; refusing to launch")
+    if brief.startswith("-"):
+        raise SessionError("the brief starts with '-', which a harness would read as an option")
+    if harness == "omp" and brief.startswith("@"):
+        raise SessionError("the brief starts with '@', which omp would read as a file to attach")
+
+
 def launch_argv(
     harness: str, session: str, model: str, *, resume: bool = False, brief: str | None = None
 ) -> list[str]:
@@ -61,10 +85,10 @@ def launch_argv(
     """
     if harness == "claude":
         argv = ["claude", "--model", model, "--resume" if resume else "--session-id", session]
-        return [*argv, brief] if brief else argv
+        return [*argv, "--", brief] if brief else argv
     if harness == "omp":
         args = omp.restore_args(session, model) if resume else omp.start_args(session, model)
-        return ["omp", *args, *([brief] if brief else [])]
+        return ["omp", *args, *(["--", brief] if brief else [])]
     argv = ["opencode", *opencode.launch_args(session)]
     return [*argv, "--prompt", brief] if brief else argv
 

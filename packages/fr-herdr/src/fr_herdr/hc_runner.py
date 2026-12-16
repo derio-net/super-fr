@@ -177,6 +177,7 @@ class HerdrCoreRunner:
         payload = item.payload
         harness = str(payload["harness"])
         model = str(payload["model"])
+        hc_session.check_launch_text(harness, model, str(payload["brief"]))
         try:
             validate_model(harness, model)
         except ValueError as exc:

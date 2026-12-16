@@ -96,10 +96,15 @@ def hc(args: list[str]) -> str:
             _error("not_found", "error-not-found.json", f'no terminal "{args[1]}"')
         return json.dumps(_info(term))
     if verb == "ls":
+        want = {
+            a.split("=", 1)[0]: a.split("=", 1)[1]
+            for i, a in enumerate(args)
+            if i and args[i - 1] == "--label"
+        }
         live = [
             {"address": t["address"], "name": t["name"], "state": "live"}
             for t in terms
-            if t["phase"] != "finished"
+            if t["phase"] != "finished" and all(t["labels"].get(k) == v for k, v in want.items())
         ]
         return json.dumps({"terminals": live})
     if verb == "send":
@@ -108,7 +113,9 @@ def hc(args: list[str]) -> str:
         if term is None:
             _error("not_found", "error-not-found.json", f'no terminal "{args[1]}"')
         if term["phase"] == "shell" and text.startswith("claude "):
-            term.update(phase="idle", argv=shlex.split(text))
+            # The launch command carries the brief as Claude's positional prompt, so the
+            # turn starts by itself: the terminal reads working at the next get.
+            term.update(phase="working", argv=shlex.split(text))
             _save(data)
             return json.dumps(_load("send-plain-shell.json"))
         data.setdefault("sent", []).append(text)
@@ -186,7 +193,8 @@ def dispatch() -> None:
     launch = _state()["terminals"][0]["argv"]
     assert launch[:3] == ["claude", "--model", "claude-opus-5-5"], launch
     assert "--session-id" in launch
-    assert _state()["sent"] == ["/fr-goal core scenario"], _state()["sent"]
+    assert launch[-1] == "/fr-goal core scenario", launch  # the brief rides the launch command
+    assert "sent" not in _state(), "no separate send carried the brief"
     d = managed.load(address, "hc")
     assert d is not None and d.host == "hc" and d.checkpoint == "active", d
     assert d.session == launch[launch.index("--session-id") + 1]

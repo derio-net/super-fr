@@ -300,6 +300,41 @@ def test_the_brief_is_one_quoted_argument_in_each_harness_form(
 
 
 @pytest.mark.parametrize("harness", ["claude", "omp"])
+def test_a_double_dash_keeps_the_brief_a_positional_argument(hc: FakeHc, harness: str) -> None:
+    HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness=harness, model="p/m"))
+    argv = shlex.split(hc.sent[0])
+    assert argv[-2:] == ["--", "/fr-goal contract brief"]
+
+
+@pytest.mark.parametrize("bad", ["x\x1b[201~; rm -rf ~", "x\x03y", "x\x7fy", "x\x9by"])
+@pytest.mark.parametrize("field", ["brief", "model"])
+def test_a_control_character_is_refused_before_any_terminal_opens(
+    hc: FakeHc, bad: str, field: str
+) -> None:
+    kw = {field: bad} if field == "brief" else {"model": f"p/m{bad}", "harness": "omp"}
+    with pytest.raises(hc_session.SessionError, match=r"control character U\+00"):
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", **kw))
+    assert hc.calls == [] or not hc.argvs("run")
+
+
+@pytest.mark.parametrize(
+    ("harness", "brief"),
+    [("claude", "-p whatever"), ("opencode", "--help"), ("omp", "-x"), ("omp", "@/etc/passwd")],
+)
+def test_an_option_looking_brief_is_refused(hc: FakeHc, harness: str, brief: str) -> None:
+    with pytest.raises(hc_session.SessionError, match="starts with"):
+        HerdrCoreRunner().dispatch(
+            _item(checkout="/work/alpha", harness=harness, model="p/m", brief=brief)
+        )
+    assert not hc.argvs("run")
+
+
+def test_newline_and_tab_are_allowed_in_a_brief(hc: FakeHc) -> None:
+    HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", brief="/fr-goal a\n\tb"))
+    assert shlex.split(hc.sent[0])[-1] == "/fr-goal a\n\tb"
+
+
+@pytest.mark.parametrize("harness", ["claude", "omp"])
 def test_the_handle_returns_only_after_the_turn_started(hc: FakeHc, harness: str) -> None:
     """Without the wait the dispatch would return at the first get, while hc still reads the
     shell (no status): three shell answers must be polled through first."""
