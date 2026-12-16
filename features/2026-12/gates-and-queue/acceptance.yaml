@@ -1073,3 +1073,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_batch_closeout.py#test_the_stale_artifacts_the_archive_moves_are_migrated_as_their_own_commit_first
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30'
+  - row: wave-queue-closeout-migrates
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_wave_closeout.py#test_one_close_out_takes_the_whole_wave_and_another_wave_gets_its_own
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30'
