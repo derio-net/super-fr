@@ -252,3 +252,8 @@ prune keeps every MADE ref that any refs/fr/quarantine-was/* reaches. Test: test
 ### t8b-F4 · finding [fixed] · a hand commit adding a feature with no or an invalid feature.yaml, or one claiming a merged feature's branch, was published
 
 _why reads the features at the pushed tip once (_seen, read_git per ref, cached per commit). A hand commit's feature must have a valid feature.yaml there, and its (branch, fork) must not be a merged feature's. Tests: test_a_hand_commit_needs_a_valid_feature_of_its_own[no-feature-yaml|unparseable|claims-a-merged-branch], test_an_unparseable_feature_yaml_in_an_unmerged_feature_is_refused, test_a_hand_commit_adding_a_valid_feature_is_published. Consequence: deleting an unmerged feature entirely by hand is now refused too (no feature.yaml at the tip).
+
+<!-- fr:journal kind=finding scope=debug id=t8b-F6 created=2026-12-16T18:08:37+00:00 state=fixed -->
+### t8b-F6 · finding [fixed] · say that an unforced push is fast-forward only, and differs from a lease only after a force-move backwards or a deletion
+
+Stated in vouch.py's module docstring and in the fr-isolation explainer's push paragraph.
