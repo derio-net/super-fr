@@ -620,14 +620,20 @@ def _omp_subagent_model(env: Mapping[str, str], session: str | None, agent_id: s
     from its own file, found the way every omp gate finds a child
     (`fr.run.observed.OmpSession.child`: dispatched by the session, at
     `<session file stem>/<agent id>.jsonl`, its header naming that file). `None` when the
-    session, the dispatch or the file cannot be read."""
+    session, the dispatch or the file cannot be read, and never raises."""
     from fr.run import omp_store
     from fr.run.observed import OmpSession, observed_session
 
-    view = observed_session(env, session) if session else None
-    child = view.child(agent_id) if isinstance(view, OmpSession) else None
-    loaded = omp_store.load(child.path) if isinstance(child, OmpSession) else None
-    return omp_store.ran_model(loaded) if loaded is not None else None
+    try:
+        view = observed_session(env, session) if session else None
+        child = view.child(agent_id) if isinstance(view, OmpSession) else None
+        loaded = omp_store.load(child.path) if isinstance(child, OmpSession) else None
+        return omp_store.ran_model(loaded) if loaded is not None else None
+    except OSError, ValueError:
+        # A path omp wrote that the OS cannot take (a NUL in a header's `parentSession` makes
+        # `Path.resolve` raise ValueError, #2061) is an unobservable child, never a failed
+        # resolve: `subagent_model` never raises.
+        return None
 
 
 QUESTION_TOOL = "AskUserQuestion"

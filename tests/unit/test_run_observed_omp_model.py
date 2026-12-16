@@ -118,3 +118,81 @@ def test_resolve_records_the_observed_model_over_the_claim_and_says_so(
     err = " ".join(capsys.readouterr().err.split())
     assert f"agent {AGENT} ran on anthropic/claude-opus-5-5" in err
     assert "anthropic/claude-haiku-4-5" in err
+
+
+# --- t8's review of #2062 ----------------------------------------------------------
+
+
+def test_a_model_id_with_a_slash_keeps_its_provider(tmp_path: Path) -> None:
+    """omp names a model `<provider>/<id>` always, as `model_change` does, and an id may hold
+    a slash itself (OpenRouter): `openrouter` + `anthropic/claude-sonnet-4.5`."""
+
+    def edit(records: list[dict[str, Any]]) -> None:
+        for message in _assistants(records):
+            message["provider"], message["model"] = "openrouter", "anthropic/claude-sonnet-4.5"
+
+    layout = lay_out(tmp_path, edit_sub=edit)
+    assert subagent_model(layout.env(), MAIN_ID, AGENT) == "openrouter/anthropic/claude-sonnet-4.5"
+
+
+def _served_nothing(stop: str, total: int = 0) -> Any:
+    """Append, after the child's last answer, an assistant record on another model that served
+    nothing, in the shape walk3 captured (07-ask-cancel-records.jsonl: `stopReason: aborted`,
+    every usage figure 0, no content)."""
+
+    def edit(records: list[dict[str, Any]]) -> None:
+        zero = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": total}
+        records.append(
+            {
+                "type": "message",
+                "message": {
+                    "role": "assistant",
+                    "content": [],
+                    "provider": "anthropic",
+                    "model": "claude-opus-5-5",
+                    "stopReason": stop,
+                    "usage": zero,
+                },
+            }
+        )
+
+    return edit
+
+
+@pytest.mark.parametrize("stop", ["aborted", "error"])
+def test_an_aborted_or_errored_answer_is_no_model_that_ran(tmp_path: Path, stop: str) -> None:
+    layout = lay_out(tmp_path, edit_sub=_served_nothing(stop, total=12))
+    assert subagent_model(layout.env(), MAIN_ID, AGENT) == "anthropic/claude-haiku-4-5"
+
+
+def test_an_answer_with_no_tokens_served_is_no_model_that_ran(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path, edit_sub=_served_nothing("stop"))
+    assert subagent_model(layout.env(), MAIN_ID, AGENT) == "anthropic/claude-haiku-4-5"
+
+
+def test_a_nul_in_the_childs_parent_never_raises_out_of_resolve(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`Path.resolve` raises ValueError on a NUL (omp_store.child_file catches only OSError,
+    #2061); `subagent_model` promises never to raise, and `fr run resolve` calls it."""
+    from fr.commands.run_cmd import _say
+    from fr.run.brief import observed_model
+    from fr.run.model import Attempt
+
+    def edit(records: list[dict[str, Any]]) -> None:
+        for record in records:
+            if record.get("type") == "session":
+                record["parentSession"] = "/a\u0000b"
+
+    layout = lay_out(tmp_path, edit_sub=edit)
+    assert subagent_model(layout.env(), MAIN_ID, AGENT) is None
+    for key, value in layout.env().items():
+        monkeypatch.setenv(key, value)
+    claimed = Attempt(
+        dispatched="t",
+        agent=AGENT,
+        agent_type="fr-phase-executor",
+        session=MAIN_ID,
+        model="m-claimed",
+    )
+    assert observed_model(claimed, "k", _say).model == "m-claimed"

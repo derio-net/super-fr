@@ -656,14 +656,33 @@ class UsageEntry:
     tools: tuple[ToolItem, ...]
 
 
+_SERVED_NOTHING_STOPS: Final = frozenset({"aborted", "error"})
+"""The `stopReason`s of an assistant record no model answered: walk3 of super-fr#2041 captured
+`aborted` with every usage figure 0 (07-ask-cancel-records.jsonl)."""
+
+
+def _served_nothing(message: Mapping[str, Any]) -> bool:
+    """An assistant record that served no answer: aborted or errored, or one whose `usage`
+    says no token was served (`totalTokens`, else `output`, is 0)."""
+    if message.get("stopReason") in _SERVED_NOTHING_STOPS:
+        return True
+    usage = message.get("usage")
+    if not isinstance(usage, Mapping):
+        return False
+    served = usage.get("totalTokens", usage.get("output"))
+    return isinstance(served, int) and not isinstance(served, bool) and served == 0
+
+
 def ran_model(file: OmpFile) -> str | None:
-    """The model the session's last real assistant message was served by, as omp names a
-    model in `model_change` and `session_init.resolvedModel` (and as a tier binding is
-    written): `<provider>/<model>`, or the bare `model` when the message names no provider.
-    `None` when no message names a real one: a placeholder (`<...>`) served nothing
-    (`fr.run.telemetry._is_real_model`'s rule). The counterpart, for an omp child, of what
-    `fr.run.telemetry.subagent_model` reads from a Claude Code subagent (gh#637,
-    super-fr#2041 walk3)."""
+    """The model the session's last assistant answer was served by, named as omp names a
+    model: `<provider>/<model>` whenever the message names a provider, even when the model id
+    holds a slash itself (`openrouter` + `anthropic/claude-sonnet-4.5`), the form of
+    `model_change` (walk3: `anthropic/claude-opus-5-5` beside messages of provider
+    `anthropic`, model `claude-opus-5-5`) and of a tier binding; the bare `model` when it
+    names none. Skipped: a placeholder (`<...>`, `fr.run.telemetry._is_real_model`'s rule)
+    and a record that served nothing (`_served_nothing`). `None` when no answer is left. The
+    counterpart, for an omp child, of what `fr.run.telemetry.subagent_model` reads from a
+    Claude Code subagent (gh#637, super-fr#2041 walk3)."""
     found: str | None = None
     for record in file.records:
         message = record.get("message")
@@ -672,11 +691,10 @@ def ran_model(file: OmpFile) -> str | None:
         model = message.get("model")
         if message.get("role") != "assistant" or not isinstance(model, str):
             continue
-        if not model or model.startswith("<"):
+        if not model or model.startswith("<") or _served_nothing(message):
             continue
         provider = message.get("provider")
-        named = isinstance(provider, str) and provider and "/" not in model
-        found = f"{provider}/{model}" if named else model
+        found = f"{provider}/{model}" if isinstance(provider, str) and provider else model
     return found
 
 
