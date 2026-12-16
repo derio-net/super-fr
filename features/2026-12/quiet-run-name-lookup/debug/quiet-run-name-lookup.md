@@ -15,3 +15,8 @@ every_cursor checks the field with fr.artifacts.layout.names_run (#2044); find_r
 ### fix-2046 · finding [fixed] · find_run refuses a cursor whose run: names another run; the preserve listing names it by its served name
 
 New fr.run.cursors.checked_run_id is the one rule (names_run plus validate_run_id), used by every_cursor's _run_id, find_run (_answers_to) and preserve._runs_in (per feature, _feature_runs). find_run raises RunLookupError, not RunNotFoundError, so fr gate pass does not answer it from another feature. Commit 2535b9f97; tests tests/unit/test_run_name_checked.py.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2045 created=2026-12-16T07:52:42+00:00 -->
+### rc-2045 · root-cause · The second pass's cursor kept the first pass's run: when #1423 archived it under a suffixed name
+
+Both runs of claude/vigilant-hopper-sfd7vk on 2026-11-12 had the id 2026-11-12-claude-vigilant-hopper-sfd7vk; #1423 (535c829b3) archived the second as 2026-11-12-claude-vigilant-hopper-sfd7vk-second-pass.yaml (cursor and usage) and left run: unchanged. The conversion recorded the suffixed name in formerly.runs. With the #2046 guard, find_run refused it by that id, naming the file (checked live from this branch's fr).
