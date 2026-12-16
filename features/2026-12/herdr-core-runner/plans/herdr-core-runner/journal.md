@@ -568,3 +568,198 @@ f384ac0d4f, e1664f7543: ReplacementRequest carries dispatched_at and replaced_se
 ### p3-r6-resolved · finding [fixed] · resolves p3-r6: the move's DispatchEvent reset hand-back budget, held conflict and dispatch age (phase 3)
 
 063483b497, 08fce617a3: a move's dispatch continues the batch's dispatch (handbacks_since, held_conflict, idle age, running mark, and the batch's PR lookup); tests/unit/test_triage_move_continuation.py (7 tests); docs say what carries over.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · host rule read as choosing the runner; it picks the host only for restart-idle, adopt --list and the classic refusal
+
+host rule read as choosing the runner; it picks the host only for restart-idle, adopt --list and the classic refusal
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · tldr named classic herdr only
+
+tldr named classic herdr only
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · shape file left out changed docs and modules
+
+shape file left out changed docs and modules
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · dispatch cleanup hid a terminal it could not remove
+
+dispatch cleanup hid a terminal it could not remove
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · hc run outside cleanup: timeout left a labelled terminal, non-JSON reply a bare KeyError
+
+hc run outside cleanup: timeout left a labelled terminal, non-JSON reply a bare KeyError
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · restart wrote prepared before no-key refusals and nothing could repair it
+
+restart wrote prepared before no-key refusals and nothing could repair it
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · restart_idle collapsed unreadable and pending terminals into a count
+
+restart_idle collapsed unreadable and pending terminals into a count
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · a failed chunk left a half-typed line
+
+a failed chunk left a half-typed line
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · HcError dropped hc's hint
+
+HcError dropped hc's hint
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · unreadable classic descriptors read as absent and offered --source-gone
+
+unreadable classic descriptors read as absent and offered --source-gone
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-errors-r8 · finding [open] (reviewer: in scope) · where_for swallowed errors reading the caller's terminal
+
+where_for swallowed errors reading the caller's terminal
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · dispatch and recovery typed the brief into the shell, keeping it in shell history
+
+dispatch and recovery typed the brief into the shell, keeping it in shell history
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · a TAB in a typed brief triggers completion
+
+a TAB in a typed brief triggers completion
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · session-id half of harness_in_foreground untested
+
+session-id half of harness_in_foreground untested
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · omp session folder computed by the code under test
+
+omp session folder computed by the code under test
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · session-file check only in restart
+
+session-file check only in restart
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · dispatch quoting never through a real shell
+
+dispatch quoting never through a real shell
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · only Claude captures replayed
+
+only Claude captures replayed
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-16T13:12:06+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · _run_hc timeout and non-JSON paths untested
+
+_run_hc timeout and non-JSON paths untested
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-16T13:12:06+00:00 -->
+### lens-review-1 · review · lens review: docs-accuracy 3, errors 8, security 2, tests 6; all in scope, all fixed
+
+One reviewer per lens over 4a2ea23e1e..HEAD. All 19 findings fixed with tests (9fd8f6b665..b5466cd9d8). Scenarios -k herdr: 12 passed; fr docs check: 36 current; fast tier 1872 passed.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: host rule read as choosing the runner; it picks the host only for restart-idle, adopt --list and the classic refusal
+
+83822344c0: both pages say dispatch and drive use launch.runner or --to
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: tldr named classic herdr only
+
+83822344c0: tldr names herdr-core (hc) and the herdr-core runner
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: shape file left out changed docs and modules
+
+fr worktree a11c773fb2 and this commit: the shape names every changed doc and module
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: dispatch cleanup hid a terminal it could not remove
+
+183f7a23cf: each refused cleanup step is a note naming address, fr_item and hc kill/rm; test_a_cleanup_failure_is_attached_to_the_error_with_the_hand_commands
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: hc run outside cleanup: timeout left a labelled terminal, non-JSON reply a bare KeyError
+
+183f7a23cf: _open finds and removes the labelled terminal or raises naming the reply; test_a_failed_or_unreadable_hc_run_removes_the_terminal_it_opened
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: restart wrote prepared before no-key refusals and nothing could repair it
+
+0b43dcab71: a refusal before any key restores active; after a key `fr-herdr repair <address>` (named in the failure, the replace refusal and the docs); four repair tests in test_hc_restart.py
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: restart_idle collapsed unreadable and pending terminals into a count
+
+0b43dcab71: reported in RestartSummary.failed with address and reason, hc ls failure caught; two tests
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: a failed chunk left a half-typed line
+
+0b43dcab71: ctrl+u when the shell is in front, and the error says a partial line may remain; test parametrized
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: HcError dropped hc's hint
+
+9fd8f6b665: HcError.hint appended; test_run_hc_keeps_the_envelopes_hint
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: unreadable classic descriptors read as absent and offered --source-gone
+
+559b168951: refuses naming the files; two tests
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-errors-r8 -->
+### l-errors-r8-resolved · finding [fixed] · resolves l-errors-r8: where_for swallowed errors reading the caller's terminal
+
+183f7a23cf: non-not_found errors propagate, not_found warns; two tests
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: dispatch and recovery typed the brief into the shell, keeping it in shell history
+
+183f7a23cf, 83822344c0, b5466cd9d8: 0600 brief file read by `p=$(<file)`, removed once the turn starts and in finally; three tests
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: a TAB in a typed brief triggers completion
+
+183f7a23cf: the brief is no longer typed; test_the_brief_arrives_byte_for_byte_through_a_real_shell sends TAB and newline
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: session-id half of harness_in_foreground untested
+
+183f7a23cf: tests on the real captures, dispatch with another session in front gives no handle; recovery holds at submission-uncertain for --repair by design
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: omp session folder computed by the code under test
+
+64f73f4f80: pinned to hc-d8's literal folders; the omp 19.6.1 fixtures used --session-dir, so no contradiction
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: session-file check only in restart
+
+183f7a23cf: in-place inspect refuses before any key; Claude recovery starts fresh, omp refused; recover scenario creates transcripts; three tests
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: dispatch quoting never through a real shell
+
+183f7a23cf: FakeHc runs fresh-shell lines through zsh -f and bash, parametrized over harnesses
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: only Claude captures replayed
+
+64f73f4f80: status/message parametrized over omp and OpenCode, claude-resumed used, scenario stub per harness with an OpenCode dispatch; unused capture dropped
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-16T13:12:06+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: _run_hc timeout and non-JSON paths untested
+
+9fd8f6b665: three tests in test_hc_seam.py
