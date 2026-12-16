@@ -42,9 +42,17 @@ rows:
     origin:
     - spec:2026-12-herdr-core-runner#R6
     - spec:2026-12-herdr-core-runner#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hc_runner.py#test_status_maps_every_hc_answer
+      - super-fr:tests/unit/test_hc_runner.py#test_notes_say_what_a_blocked_session_needs
+      - super-fr:tests/unit/test_hc_runner.py#test_a_message_goes_only_to_an_idle_or_done_session
+      - super-fr:tests/unit/test_hc_runner.py#test_adopt_contract_and_adopt_sets_the_item_label
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_core_sessions
+    status: ci
+    notes: status, notes, messages and adopt tests and the candidate scenario run in
+      CI
     verify: candidate
     scenario: tests/scenarios/herdr-core-sessions.sh
   - id: herdr-core-draft-guard
