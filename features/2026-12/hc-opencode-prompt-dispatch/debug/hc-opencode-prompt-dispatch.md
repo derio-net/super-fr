@@ -86,3 +86,8 @@ t8's review R4: leave it, it is safe (the restart fails with a pending checkpoin
 ### t8-r2-resolved · finding [fixed] · resolves t8-r2: The Ctrl-C keep note names only fr-herdr repair, not the batch dispatch --repair that records the dispatch event
 
 0dfbc73d50: the interrupt note names fr-herdr repair <addr> --yes, then fr triage batch dispatch <id> --repair --yes --handle <addr> [--reserved-version <v> from the item's payload]. Tests first: test_an_interrupted_dispatch_keeps_a_session_that_took_the_brief (extended), test_the_interrupt_note_names_the_reserved_version_when_the_repo_reserves_one.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r3-resolved created=2026-12-16T21:44:23+00:00 state=fixed resolves=t8-r3 -->
+### t8-r3-resolved · finding [fixed] · resolves t8-r3: A Claude blocked on a permission prompt inside its first turn reads like the trust dialog and is killed
+
+0dfbc73d50: _took_brief keeps a Claude in front on fr's session whose transcript (hc_restart.has_session_file) exists; without one (the trust dialog) it is removed as before. Test first: test_a_claude_blocked_in_its_first_turn_with_a_transcript_is_kept.
