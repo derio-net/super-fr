@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=5 -->
+<!-- fr:journal-schema=6 -->
 # Journal: 2026-12-07-gates-and-queue
 
 <!-- fr:journal kind=finding scope=plan id=48b5810e4454 created=2026-12-16T11:27:05+00:00 phase=1 state=fixed review_scope=in -->

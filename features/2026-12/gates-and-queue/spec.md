@@ -1,5 +1,5 @@
 ---
-fr_schema: 3
+fr_schema: 4
 epic: metadata-off-product-branch#S4
 ---
 # Two ops gates and a continuous queue of trains
@@ -473,7 +473,7 @@ strategy: candidate
 - ops-gap-pin-fails-closed: none — unit tests in CI fold a merged feature the pin cannot read and show stage 1 refuse
 - final-gates-by-environment: none — unit tests in CI feed `fr release status` facts for each environments setting
 - queue-continuous-live: live — a real PR landing on this repo with no hold, and the workflow tagging the release commit the train carried, need the released driver and the forge
-gate: queue-continuous-live=devops
+gate: queue-continuous-live=ops-post
 
 ## Test Plan
 
