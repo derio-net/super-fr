@@ -49,3 +49,6 @@ The existing quiet push tests (replay, conflict, bounded retries, lock, head rec
 
 <!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-16T14:43:25+00:00 state=open review_scope=in -->
 ### d-r1 · finding [open] (reviewer: in scope) · plain settings paths can name a worktree/feature directory that does not exist, and its note wrongly says fr isolation up creates the feature
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-16T14:44:02+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · vouch._why asks home_of with absolute fr-worktree paths of a reader layout whose top may be a temp conversion copy: hand commits falsely refused as of no feature; the old-layout fallback is dead
