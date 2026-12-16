@@ -892,10 +892,12 @@ def _journal(
 def _after_merge_journal(view: ArtifactView, fid: str, kind: str, slug: str) -> list[JournalEntry]:
     """The entries recorded after feature *fid* merged in its journal *slug* of *kind*, at the
     view's ref: outcomes and deferrals (spec 2026-12-03 R6, R8a, review p8-r3), read
-    after the feature's own. `JournalParseError` for one that does not parse."""
+    after the feature's own. *slug* is the name the run's cursor gives, an old one for a
+    converted feature, which the view resolves as it does for the feature's own part (#1934).
+    `JournalParseError` for one that does not parse."""
     from fr.journal.model import parse_journal
 
-    text = view.ledger(kind, feature=fid).get(f"{slug}.md")
+    text = view.ledger_of(kind, f"{slug}.md", feature=fid)
     return parse_journal(text) if text is not None else []
 
 
@@ -1034,6 +1036,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
                 ))  # fmt: skip
                 continue
             slug = spec_journal_slug(Path(spec_name).stem)
+            shown = view.shown_name(kind, spec_name, feature=fid)  # whose, and as it is now
             out.spec_slug = out.spec_slug or slug  # the fragment, as `spec_slug_of`
             journals.append(("spec", slug))
             try:
@@ -1056,12 +1059,12 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
                     continue
                 if (tracker := out.owed.get(step.gate or fallback)) is not None:
                     out.notices.append(
-                        f"{spec_name}: Test Plan step {step.n} is left open: the walks of "
+                        f"{shown}: Test Plan step {step.n} is left open: the walks of "
                         f"gate {step.gate or fallback} are owed, tracked by {tracker} (R7)"
                     )
                     continue
                 out.holds.append(Hold(
-                    f"{spec_name}: Test Plan step {step.n} has no recorded outcome: "
+                    f"{shown}: Test Plan step {step.n} has no recorded outcome: "
                     f"{step.text}",
                     tuple(outcome_command(selector, step.n)),
                 ))  # fmt: skip

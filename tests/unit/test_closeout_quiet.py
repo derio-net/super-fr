@@ -1356,3 +1356,43 @@ def test_a_feature_directory_that_is_a_link_out_of_the_features_is_refused(
         close_out(quiet.root, feature=feature_id_of("evil"), forge=forge)
     assert list(outside.iterdir()) == []
     assert forge.gh.calls == []
+
+
+def test_a_finding_deferred_after_the_merge_in_a_bare_plans_journal_is_not_filed_again(
+    quiet: CleanProduct,
+) -> None:
+    """A feature born in the clean layout whose cursor emits a bare `plans/p`: the finding its
+    plan journal moved out of scope, deferred after the merge in `after-merge/plan-journal-p.md`,
+    is read there (as `<fid>--p`) and filed by nobody: the close-out closes, the forge untouched."""
+    from fr.closeout import close_out
+
+    quiet.feature("a")
+    froot = quiet.feature_root("a")
+    write_spec_side(froot, "a", outcomes=(1, 2), finding=False)
+    _plan_run(froot, meta_spec=A)
+    plan_journal = froot / "plans/p/journal.md"
+    found = _entry("f1", "the widget log is noisy", "The log repeats itself.", "finding")
+    append_journal_entry(plan_journal, "p", found)
+    moved = resolution_entry(
+        target=found, scope="plan", taken={"f1"}, created=CREATED,
+        state="out-of-scope", body="true, but not this change's",
+    )  # fmt: skip
+    append_journal_entry(plan_journal, "p", moved)
+    quiet.fr_commit("a", "chore(fr): seed a")
+    quiet.merge("a")
+    after = froot / "after-merge/plan-journal-p.md"
+    after.parent.mkdir(exist_ok=True)
+    deferred = resolution_entry(
+        target=found, scope="plan", taken={"f1", moved.id}, created=CREATED,
+        state="deferred", body="Filed by hand as derio-net/x#9.", tracked_by="derio-net/x#9",
+    )  # fmt: skip
+    append_journal_entry(after, "p", deferred)
+    quiet.fr_commit("a", "chore(fr): f1 deferred after the merge")
+    git(quiet.root, "fetch", "-q", "origin")
+    forge = FakeForge()
+
+    out = close_out(quiet.root, feature=A, forge=forge)
+
+    assert out.state == "closed", [h.reason for h in out.holds]
+    assert out.filed == (), out.filed
+    assert not [c for c in forge.gh.calls if "issue" in str(c)], forge.gh.calls

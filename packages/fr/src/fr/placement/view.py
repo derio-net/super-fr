@@ -293,6 +293,29 @@ class PlacementView(ArtifactView):
     def ledger(self, kind: str, *, feature: str, commit: str | None = None) -> dict[str, str]:
         return self._texts(kind, self._fid(feature, commit), commit, after=True)
 
+    def ledger_of(
+        self, kind: str, name: str, *, feature: str, commit: str | None = None
+    ) -> str | None:
+        """Named as `show` names it, never by the key `ledger` gives: a converted feature's
+        reader asks by the old name its cursor kept, which the clean layout serves by another."""
+        fid = self._fid(feature, commit)
+        asked = name.removesuffix(PurePosixPath(name).suffix) if is_one_file(kind) else name
+        artifact = self._artifact(fid, kind, asked, commit)
+        if artifact is None:
+            return None
+        found = self._texts(kind, fid, commit, after=True, artifact=artifact)
+        return next(iter(found.values()), None)
+
+    def shown_name(self, kind: str, name: str, *, feature: str) -> str:
+        """The path the branch gives the file now (`features/<YYYY-MM>/<name>/spec.md`), not
+        the name a converted feature's cursor kept (`<date>-<slug>-design.md`), and never the
+        bare `spec.md` every feature's spec has: a message names what is there, and whose."""
+        asked = name.removesuffix(PurePosixPath(name).suffix) if is_one_file(kind) else name
+        try:
+            return self.place(kind, asked, feature=feature)
+        except SettingsError, paths.AmbiguousArtifactError:  # the message keeps the asked name
+            return name
+
     def _fid(self, feature: str, commit: str | None) -> str:
         found = self.layout(commit).home_of(self.layout(commit).record_dir(feature) / "x")
         assert found is not None  # a record's directory is in a feature
