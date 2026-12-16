@@ -84,12 +84,12 @@ or recovered on this host. #2041's `herdr-omp-live` walk found this (#2049, part
 | R1 | `fr-herdr` registers a second runner, `herdr-core` (`fr.runners: herdr-core`), that takes `unit="run"` items for `claude`, `opencode` and `omp`, passes `fr_dispatch.testing`'s run-unit, close and adopt contracts, and is built by `from_env()`. The `herdr` runner's dispatch, status, close, adopt, restart, replacement and recovery behave and read herdr exactly as before. The only classic changes are R2's refusal text, R11's absence proof, R13's host choice and R7's renamed acknowledgement, which keeps its old spelling as an alias. |
 | R2 | One rule, `host_from_env()`, decides the host from the environment: `HERDR_ENV=1` is classic herdr, else a set `HC_TERMINAL_ID` is hc, else none. `herdr-core`'s `preflight` refuses, naming what is missing, unless `hc` is on `PATH` and `HC_TERMINAL_ID` is set. When the rule answers hc, the `herdr` runner's refusal names `herdr-core` as the runner to use. |
 | R3 | Dispatch opens one hc terminal per item: a login shell named `agent_name(item id)`, in the item's stable primary checkout, started `--outlive-parent --no-notify`, labelled `fr_item=<item id>` and `where="<space> / <tab>"`. The space is the item's `group` when it has one, else the space of the caller's own `where` label. The tab is the item id's run segment. Dispatch then starts the harness in that shell on the batch's model, waits for the harness's own status report to read ready, submits the brief, and returns the terminal's address as the handle only once hc reports the turn started. A failure after the terminal exists kills and removes it before the error is raised. |
-| R4 | fr chooses every session id under hc: a uuid passed to Claude and to omp as `--session-id`, and an OpenCode session created through its API as today. It records the id in a managed descriptor for all three harnesses. hc reports no session id, so fr confirms a session's identity from what it can observe: the foreground argv fr launched, which carries the id, and the harness's own session file for that id. An hc descriptor's key is `sha256("hc:<scope>\0<address>")`, which never equals a classic key `sha256("<socket path>\0<pane>")`, because a classic server is an absolute path. Classic keys are computed exactly as today. The runner passes the host explicitly and never infers it from `HC_*` variables. |
+| R4 | fr chooses every session id under hc: a uuid passed to Claude and to omp as `--session-id`, and an OpenCode session created through its API as today. It records the id in a managed descriptor for all three harnesses. hc reports no session id, so fr confirms a session's identity from what it can observe: the foreground argv fr launched, which carries the id, and the harness's own session file for that id. An hc descriptor's key is `sha256("hc:<core id>\0<address>")`, the core id being `hc server status`'s `core.id` (the same for every terminal of a core, where `HC_SCOPE` differs per terminal), which never equals a classic key `sha256("<socket path>\0<pane>")`, because a classic server is an absolute path. Classic keys are computed exactly as today. The runner passes the host explicitly and never infers it from `HC_*` variables. |
 | R5 | The item's terminal is found by its name and confirmed by its `fr_item` label. An adopted terminal with another name is found by a scan for that label. A terminal whose label is not the item's is never the item's. |
 | R6 | `herdr-core` implements `SessionInspector`, `SessionNotes`, `SessionActivity`, `SessionMessenger`, `SessionCloser`, `SessionAdopter`, `SessionRestarter` and `SessionReplacer`, and not `SessionFocuser` (`batch focus` refuses by name). Status maps hc's answers to `SessionStatus`: no terminal, `not_found` or `finished` is `absent`; status `idle`, `working`, `done` and `blocked` map to themselves; `error` is `blocked`; a live terminal with no status, or with a status value fr does not know, is `unknown`. A notes entry says what a blocked session needs (`status.kind`, `status.msg`). A session counts as idle with background work while a `records` entry is working. A message is sent only to an idle or done session. Close refuses a working or blocked session and otherwise kills and removes the terminal. Adopt sets the `fr_item` label and returns the address. |
 | R7 | No restart or replacement exits an hc session unless the operator acknowledges that a draft in its input box would be discarded: hc cannot show whether the box holds one. The driver's automatic post-merge restart skips every hc session, and its `RestartSummary` counts them in a new `drafts_unknown` field, which the driver reports once in a line naming the reason. `fr-herdr restart-idle --discard-drafts` and `fr triage batch replace --discard-drafts` give the acknowledgement. `--discard-omp-draft` (replace) and `--omp-discard-drafts` (restart-idle) remain aliases, and `ReplacementRequest.discard_omp_draft` becomes `discard_draft`. Without it the refusal names the flag. |
-| R8 | A restart under hc keeps the terminal and its address. It needs: a descriptor with a recorded session id; status idle or done; no working `records`; the harness as the foreground process with the argv fr launched; and a process older than the fresh-session grace. It clears the input box with the harness's clear keys (measured in phase 1), exits to the terminal's shell, and reopens the recorded session on the same model: Claude with `--resume <id>`, omp with `--restore <id>`, and OpenCode fresh with the reconstructed brief, as under herdr. Claude and omp get no brief. Before each keystroke step fr reads the foreground again. If the harness is no longer the foreground with the argv fr launched before the exit command is typed, fr stops with a repair checkpoint. While the shell is the foreground, fr types only the launch command. Each step is checkpointed in the descriptor. |
-| R9 | `fr triage batch replace` replaces an hc session in its own terminal on a new model or harness, with the same checkpoints, ownership, pending detection and `--repair` as under herdr. omp is replaced only by omp. The runner in place stays the batch's current runner, the one its latest dispatch event names. |
+| R8 | A restart under hc keeps the terminal and its address. It needs: a descriptor with a recorded session id; status idle or done; no working `records`; the harness as the foreground process with the argv fr launched; and a process older than the fresh-session grace. It exits the harness to the terminal's shell with its exit keys, which discard any draft (so R7's acknowledgement is what permits them): `ctrl+c ctrl+c` in one `hc keys` call for Claude and omp; for OpenCode one `ctrl+c`, and a second only if OpenCode is still the foreground after it (one `ctrl+c` clears a draft, and on an empty box exits). No key is pressed only to clear the box, because every clear key exits a harness whose box is empty. It and reopens the recorded session on the same model: Claude with `--resume <id>`, omp with `--restore <id>`, and OpenCode fresh with the reconstructed brief, as under herdr. Claude and omp get no brief. Before the exit keys fr reads the foreground again, and stops with a repair checkpoint if the harness is not the foreground with the argv fr launched. While the shell is the foreground, fr types only the launch command, and it types it with `hc keys`, never `hc send`: hc wraps a send into a terminal that has run a harness as `<hc from=…>…</hc>`, which the shell cannot parse. `hc keys` refuses `"` and `_`, so the typed command consists of letters, digits, spaces, `-`, `/` and one `$'…'` word per argument holding any other character as `\xNN`; the shell must be `bash` or `zsh` (the foreground name), else fr stops with a repair checkpoint. Each step is checkpointed in the descriptor. |
+| R9 | `fr triage batch replace` replaces an hc session in its own terminal on a new model or harness, with the same checkpoints, ownership, pending detection and `--repair` as under herdr. omp is replaced only by omp. The runner in place stays the batch's current runner, the one its latest dispatch event names. The new harness is launched in the terminal's shell as R8 types a launch command. |
 | R10 | `fr triage batch replace --recover` recovers a herdr-core batch whose session is positively absent into a new hc terminal (R3's labels, the recovery HOLD brief, the durable intent saved before the terminal is opened), for Claude, OpenCode and omp. It reopens the recorded session id where fr recorded one, and otherwise starts fresh from the reconstructed brief (omp, which can only be restored, is refused without one). Positively absent under hc means all three hold: `hc get` answers the handle `not_found` or `finished`; no live terminal carries the item's `fr_item` label; and no live terminal has the item's name. A `finished` source terminal is removed (`hc rm`) before the new one is opened. Classic `--recover` stays limited to OpenCode and omp. |
 | R11 | `--recover --to herdr-core` may move a batch whose current runner is `herdr` onto herdr-core, and only through `--recover`. The source's server is the `server` of the classic descriptor fr holds for the batch's item and pane, found by a scan of the classic cache. The source is positively absent when that socket path no longer exists or herdr asked with it answers `server_not_running`. With no classic descriptor, the default herdr server must answer `server_not_running` and the operator must pass `--source-gone`, which acknowledges that fr cannot name the batch's server. The classic intent store, `HERDR_WORKSPACE_ID` and herdr's omp integration check play no part. The hc intent store, keyed by hc identity, item and source handle, holds the recovery. The session id comes from the classic descriptor. Success appends a `ReplacementEvent` (old runner `herdr`, new `herdr-core`) and then a `DispatchEvent` (runner `herdr-core`, the new address, the same branch and reserved version), as adoption does. Every reader of `last_dispatch` then reads the new runner and handle. In-place replacement never changes runner. |
 | R12 | `fr triage batch adopt --list` with no `--to` reads `herdr-core` when `host_from_env()` answers hc, and `herdr` otherwise. A driver's own `adopt_runner` still wins. |
@@ -175,7 +175,7 @@ defaulting to `herdr`, so files written today read unchanged. `server_identity(h
 the host from its caller:
 
 - `herdr` keeps `HERDR_SOCKET_PATH` resolved.
-- `hc` is `hc:` plus the core's scope (`HC_SCOPE`, or the stable value phase 1 measures).
+- `hc` is `hc:` plus `core.id` from `hc server status` (measured hc-d6: `HC_SCOPE` differs per terminal of one core).
 
 The key stays `sha256(server\0handle)` for both hosts, so a classic key is computed exactly
 as today and the `hc:` prefix keeps the two sets disjoint. The recovery intent key
@@ -202,7 +202,9 @@ on this host. Phase 1 confirms that Claude's `--resume <id>` keeps the same id.
 Then:
 
 1. Under `pane_lock`, fr saves the descriptor (`prepared`, with the session id).
-2. `hc send <t> <quoted launch command>` starts the harness:
+2. `hc send <t> <quoted launch command>` starts the harness. A send types plain text only
+   into a shell that has never run a harness (hc-d3), which a newly opened terminal is; R8
+   and R9 type into a used shell with `hc keys` instead:
    - `claude <model args> --session-id <uuid>`
    - `opencode --session <id> --auto`
    - `omp --session-id <uuid> --model <m>`
@@ -212,7 +214,8 @@ Then:
 4. fr checkpoints `submission-started`.
 5. `hc send <t> <brief>` submits the brief. Its reply must say `started: true`. A stall is
    never retried blindly: fr reads the terminal and refuses, as classic does for OpenCode
-   and omp.
+   and omp. The harness sees the brief, like every later message, wrapped as
+   `<hc from="…">…</hc>` (hc-d3).
 6. fr checkpoints `active` and returns the address.
 
 Any failure after step 1 kills and removes the terminal. `existing_dispatches`, status,
@@ -231,14 +234,14 @@ runner. The acknowledged paths are the CLI's `--discard-drafts` and `batch repla
 With the acknowledgement, R8's eligibility is checked twice: once outside `pane_lock` and
 once inside it, as classic does. Then:
 
-1. fr presses the clear keys phase 1 measures for the harness (classic omp uses
-   `ctrl+c ctrl+c`).
-2. fr reads the foreground again. The harness must still be the foreground with the argv
+1. fr reads the foreground again. The harness must still be the foreground with the argv
    fr launched, else fr writes a repair checkpoint and stops.
-3. fr types the exit command and waits until `foreground.pid` equals the terminal's `pid`,
-   with the cwd checked.
-4. fr types the relaunch command with the resume arguments.
-5. fr waits until the status reads ready and R4's identity check passes.
+2. fr presses the harness's exit keys (R8; measured hc-d5) and waits until
+   `foreground.pid` equals the terminal's `pid`, with the cwd checked. For OpenCode a second
+   `ctrl+c` is pressed only while OpenCode is still the foreground after the first.
+3. fr types the relaunch command with `hc keys` (hc-d3, hc-d9), in R8's typable form, then
+   `enter`.
+4. fr waits until the status reads ready and R4's identity check passes.
 
 Each step writes the descriptor checkpoint that the classic code writes for it.
 
@@ -339,11 +342,11 @@ docs/herdr-control-sessions.md   ~    the herdr-core runner                     
 
 ```
 dispatch(item)                                   restart (ack only)
-  hc run --bg (login shell, labels)                hc keys <t> <clear>
-  descriptor: prepared + session id                re-read: harness still foreground?
-  hc send "<harness> <session/model args>"           no -> repair checkpoint, stop
-  wait status ready (harness foreground)           send exit -> foreground.pid == shell pid
-  descriptor: submission-started                   send "<harness> --resume|--restore <id>"
+  hc run --bg (login shell, labels)                re-read: harness still foreground?
+  descriptor: prepared + session id                hc keys <t> <exit keys> (drop draft)
+  hc send "<harness> <session/model args>"           (first: not foreground -> repair, stop)
+  wait status ready (harness foreground)           wait foreground.pid == shell pid
+  descriptor: submission-started                   hc keys "<harness> --resume|--restore <id>" ($'..' form)
   hc send <brief> -> started: true                 wait ready; argv + session file match
   descriptor: active -> return tNN                 descriptor: active
 
@@ -385,9 +388,10 @@ and `fr-herdr` against the installed candidate.
 4. Unit: `restart_idle` under hc restarts nothing and counts every eligible session in
    `drafts_unknown`; the driver prints its line once. With the acknowledgement, restart
    handles each harness, keeps the address, checkpoints each step, and refuses on a
-   foreground mismatch, a missing session id, a fresh process or a working record. A harness
-   that leaves the foreground after the clear keys gets nothing more typed and leaves a
-   repair checkpoint.
+   foreground mismatch, a missing session id, a fresh process or a working record. OpenCode
+   gets a second `ctrl+c` only while still the foreground; the relaunch is typed with
+   `hc keys` in the typable form (an OpenCode `ses_…` id and a model with `"` round-trip),
+   never `hc send`; a shell other than bash or zsh leaves a repair checkpoint.
 5. Unit: replacement under hc, with its pending and `--repair` paths; omp only to omp; an hc
    replacement without `--discard-drafts` refused for each harness; `--discard-omp-draft`
    accepted as the alias; an in-place change of runner refused.
