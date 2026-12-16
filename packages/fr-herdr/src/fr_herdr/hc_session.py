@@ -19,6 +19,8 @@ Measured on hc 0.1.23 (tests/fixtures/hc/README.md):
 
 from __future__ import annotations
 
+import glob
+import json
 import os
 import re
 import shlex
@@ -433,17 +435,44 @@ def _clear_partial(address: str) -> str:
     return " (ctrl+u was pressed to clear it; inspect it before retrying)"
 
 
-def omp_session_dir(cwd: str) -> Path:
-    """omp's folder for sessions started in *cwd* (D8): under the home directory it is
-    `-<path below home, non-alphanumerics as ->`, elsewhere `--<path>--` the same way."""
-    base = Path.home() / ".omp" / "agent" / "sessions"
-    here, home = Path(cwd), Path.home()
-    if here.is_relative_to(home) and here != home:
-        return base / ("-" + re.sub(r"[^A-Za-z0-9]", "-", str(here.relative_to(home))))
-    return base / ("--" + re.sub(r"[^A-Za-z0-9]", "-", cwd).strip("-") + "--")
+OMP_HEADER_LINES = 4
+"""Lines of an omp session file read for its `session` header (omp 19.7.0 writes it second,
+after a title line)."""
+
+
+def omp_sessions() -> Path:
+    return Path.home() / ".omp" / "agent" / "sessions"
+
+
+def _omp_header(path: Path) -> dict[str, Any] | None:
+    """The `{"type": "session", "id": ..., "cwd": ...}` line near the top of an omp session file,
+    else None (unreadable, not JSON, or no such line where omp writes it)."""
+    try:
+        with path.open(encoding="utf-8") as handle:
+            for _ in range(OMP_HEADER_LINES):
+                line = handle.readline()
+                if not line:
+                    return None
+                entry = json.loads(line)
+                if isinstance(entry, dict) and entry.get("type") == "session":
+                    return entry
+    except OSError, ValueError:
+        return None
+    return None
 
 
 def omp_session_file(cwd: str, session: str) -> Path | None:
-    """omp's session file for *session*: `<sessions>/<folder>/<time>_<id>.jsonl`."""
-    found = sorted(omp_session_dir(cwd).glob(f"*_{session}.jsonl"))
-    return found[0] if found else None
+    """omp's session file for *session* started in *cwd* (D8): `<sessions>/<folder>/<time>_<id>
+    .jsonl` whose header names *session* and a cwd that is *cwd* once both are resolved.
+
+    fr does not compute `<folder>`: omp's rule for it is its own (it keeps `.`, resolves
+    symlinks first and has a separate form for the temp directory, #2073), and the header says
+    what fr needs to know, so any folder is searched and the header decides."""
+    want = Path(cwd).resolve()
+    for path in sorted(omp_sessions().glob(f"*/*_{glob.escape(session)}.jsonl")):
+        header = _omp_header(path)
+        where = header.get("cwd") if header else None
+        if header and header.get("id") == session and isinstance(where, str):
+            if Path(where).resolve() == want:
+                return path
+    return None

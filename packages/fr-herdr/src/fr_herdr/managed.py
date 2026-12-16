@@ -347,7 +347,9 @@ def restart_admission(d: Descriptor) -> None:
     # Runtime-only import: recovery owns intent storage and imports managed descriptors.
     from fr_herdr.recovery import load_intent
 
-    intent = load_intent(d.item, d.source_pane)
+    # The intent is keyed by the descriptor's own host (an hc recovery's by the hc core): read
+    # with the classic default, an hc one asks for herdr's socket, which hc lacks (#2074).
+    intent = load_intent(d.item, d.source_pane, d.host)
     if (
         not intent
         or intent.checkpoint != "active"
