@@ -127,3 +127,8 @@ t8's independent review of #2064 at 6bc98c654b: an agent writing there makes a p
 ### t8-6 · finding [open] · One stuck hand commit blocks every session on the host and the refusal gave no usable way out
 
 t8's independent review of #2064 at 6bc98c654b. Red: the three set_aside tests.
+
+<!-- fr:journal kind=finding scope=debug id=t8-7 created=2026-12-16T15:51:17+00:00 state=open -->
+### t8-7 · finding [open] · The protection holds only once every fr on the host has it, and nothing said so
+
+t8's independent review of #2064 at 6bc98c654b. To fix in the change fragment and the PR body.
