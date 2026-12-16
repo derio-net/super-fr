@@ -157,3 +157,8 @@ t8's decision (items 3, 8). vouch.made records the sha after commit_paths (every
 ### d-t8-sha-push · decision · The push sends the vetted sha without a lease
 
 t8's item 4. _atomic_push pushes <vetted sha>:refs/heads/fr. Variant: no --force-with-lease, which is a force flag fr refuses on every push (FORCE_FLAGS); an unforced push of a sha that descends from the fetched origin/fr lands only as a fast-forward, which is what the lease would have guarded. The tracking ref is set to the sha after the push.
+
+<!-- fr:journal kind=decision scope=debug id=d-t8-replay created=2026-12-16T16:01:27+00:00 decided_by=agent -->
+### d-t8-replay · decision · Vet against the freshly fetched origin before any replay; the replay builds objects first
+
+t8's item 9, its first option. On a rejection the pusher fetches, vets the commits it would carry against the new origin/fr, and only then replays; a refusal leaves the branch exactly as it was. The replay now builds the commits with merge-tree and commit-tree (nothing moves when one does not apply), moves fr by compare-and-swap and read-tree -m -u, and keeps fr's made-records. It refuses only over uncommitted changes in paths it changes (git rebase refused over any).
