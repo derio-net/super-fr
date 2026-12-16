@@ -540,3 +540,10 @@ amendments:
     ref: super-fr:tests/unit/test_wave_queue_operator_view.py#test_the_queue_line_names_the_base_each_entry_and_what_landed
     why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
       test renamed or replaced with what proves the row now (p4-r1)
+  - row: wave-queue-speculative-land
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_drive.py#test_later_waves_waiting_prs_take_no_in_flight_slot_while_the_queue_is_open
+    why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
+      test renamed or replaced with what proves the row now (p4-r1)
