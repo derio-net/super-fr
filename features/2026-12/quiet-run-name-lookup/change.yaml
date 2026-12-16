@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'Under quiet, a run cursor whose run: names another run is that run to no lookup (fr gate pass --run refuses it, naming the file, and a teardown names it by its own file), and the close-out holds, naming the file, on a spec or plan journal recorded after the merge that no run names, instead of filing a finding deferred there a second time.'
