@@ -366,6 +366,14 @@ def _no_inherited_fr_binary_pin(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_inherited_hc_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drop `HC_TERMINAL_ID`: a suite run from a herdr-core terminal inherits it, and
+    `fr_herdr.host.host_from_env` would then answer hc for every test that clears
+    `HERDR_ENV`. A test of the hc host sets it itself."""
+    monkeypatch.delenv("HC_TERMINAL_ID", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _graphql_forge_api_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pin `forge.api` to `graphql` (spec 2026-10-07-cloud-triage R3).
 

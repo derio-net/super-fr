@@ -194,7 +194,8 @@ from fr.triage.drive_errors import (
 )
 from fr.triage.drive_lock import DRIVE_LOCK, lock_holder
 from fr.triage.drive_lock import lock_text as _lock_text
-from fr.triage.driver import HOST, Driver, driver_of_holder
+from fr.triage.driver import ADOPT_LIST_RUNNER as ADOPT_LIST_RUNNER  # the classic default
+from fr.triage.driver import HOST, Driver, adopt_list_runner, driver_of_holder
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.lease import load_lease as load_lease  # read by triage_drive_loop
@@ -1655,10 +1656,6 @@ def dispatch_batch(
 
 # --------------------------------------------------------------- adopt (2026-10-06)
 
-ADOPT_LIST_RUNNER = "herdr"
-"""The runner `adopt --list` reads on the host when `--to` names none; a driver with a
-runner of its own (`Driver.adopt_runner`) reads that one instead (cloud-triage §F)."""
-
 
 def adopt_batch(
     target: Path,
@@ -1701,7 +1698,7 @@ def _list_sessions(to: str | None, driver: Driver = HOST) -> None:
     """`adopt --list` (R12): every session, with the issue refs in its label. Without
     `--to` it reads the driver's runner (cloud-triage §F), herdr on the host; a default
     runner that adopts nothing skips the listing with a message."""
-    name = to or driver.adopt_runner or ADOPT_LIST_RUNNER
+    name = to or driver.adopt_runner or adopt_list_runner()
     runner: Any = load_runner(name)
     if not _adopter(runner):
         if to is None:
