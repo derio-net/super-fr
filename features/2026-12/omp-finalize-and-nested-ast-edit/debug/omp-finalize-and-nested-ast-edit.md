@@ -15,3 +15,17 @@ From #2041's client-live walk (omp 19.6.1). (1) A nested `ast_edit @<abs>/req.js
 ### omp-finalize-unpinned · finding [fixed] · omp's own resolve/reject/propose go unpinned; a nested ast_edit's absolute targets are judged without a placed parent
 
 Source: packages/fr-omp-extension/src/own-commands.ts (new: isOmpOwnCommand, an allowlist of one shape: the whole command is resolve|reject|propose followed by plain or quoted words, no operator, expansion or newline); index.ts's bash branch returns such a command unchanged (pin taken off if present) after the shell and push gates judged it; writeGate judges absolute targets when base is undefined and blocks any relative or ~/ one (UNREADABLE_WRITE); paths.ts lists resolve/reject/propose in NOT_WRITERS so their reason text is never a target. Failing tests first: test/shell.test.ts 'omp's own finalize and plan commands are never pinned' (the walk's line `reject "discard walk measurement"` and its pinned form), test/gate.test.ts 'a nested call whose parent cannot be placed: absolute targets are judged (#2041)' (the walk's parent lines: --ops/--paths with quotes and $, time, a quoted @path piped to cat, @$TMPDIR) and 'omp's finalize and plan tools are not writers'. 17 red before, 256/256 green after; bundle rebuilt (build-ts.sh omp --check clean).
+
+<!-- fr:journal kind=decision scope=debug id=omp-finalize-shell-gate-kept created=2026-12-16T07:53:00+00:00 -->
+### omp-finalize-shell-gate-kept · decision · The shell gate still judges omp's resolve/reject/propose; only the pin is skipped
+
+The fix removes the pin from a command that is, whole, omp's own resolve, reject or
+propose, and stops reading their reason text as a write target. It does NOT exempt them
+from the shell gate: in an fr-enabled base clone with an armed pipeline, `reject "x"` is
+still refused like any base-repo command (pinned by shell.test.ts 'the shell gate still
+judges a finalize command'). A preview staged by a top-level ast_edit of workspace files
+from a base-clone session, or before the pipeline armed, could therefore still leave that
+session unable to finalize. Exempting them would let a PATH program named `resolve` run in
+the base clone when omp's tool commands are inactive (omp then routes finalize through its
+own `reject` tool, not bash), so the narrower change was taken and the choice is left to
+the independent adversarial review (t8) of this guard change.

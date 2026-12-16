@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-omp-finalize-and-nested-ast-edit
+captures:
+- host: h-98cfd08a
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-12-16T07:53:02+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: b8f5d22c-b119-4929-83c3-133493915a78
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 140
+        cache_write: 249936
+        cache_read: 14611219
+        output: 38675
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 22
+      other:
+        usd: null
+        turns: 38
+      paperwork:
+        usd: null
+        turns: 10
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 4
+        cache_write: 111196
+        cache_read: 153564
+        output: 448
+      debug:
+        usd: null
+        turns: 68
+        input: 136
+        cache_write: 138740
+        cache_read: 14457655
+        output: 38227
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 4
+          cache_write: 111196
+          cache_read: 153564
+          output: 448
+        debug:
+          usd: null
+          turns: 68
+          input: 136
+          cache_write: 138740
+          cache_read: 14457655
+          output: 38227
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 2
+          input: 4
+          cache_write: 2625
+          cache_read: 539019
+          output: 1800
