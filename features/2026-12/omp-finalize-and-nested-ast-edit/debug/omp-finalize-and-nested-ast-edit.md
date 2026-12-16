@@ -29,3 +29,17 @@ session unable to finalize. Exempting them would let a PATH program named `resol
 the base clone when omp's tool commands are inactive (omp then routes finalize through its
 own `reject` tool, not bash), so the narrower change was taken and the choice is left to
 the independent adversarial review (t8) of this guard change.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-16T07:57:04+00:00 -->
+### review-1 · review · Independent code review of the omp finalize and nested ast_edit fix: no findings
+
+One reviewer (read-only, separate context) read own-commands.ts, the bash branch and
+writeGate in index.ts, paths.ts, both test files, docs/omp.md and parity.yaml. It returned
+`none`. It found the allowlist regex deterministic: it accepts no line that bash would read
+as another command, and Unicode spaces, CR and NUL fail the match. Skipping shells.remember
+for finalize commands breaks nothing. The "/" placeholder base cannot change an absolute
+target, and `~/` is blocked. The NOT_WRITERS addition is sound, because resolve applies only
+what was judged at staging. It agreed with keeping the shell gate on finalize commands. It
+listed test gaps (CR/CRLF, NBSP, tab, `!`, `~`, `#`, a pinned non-finalize line, an absolute
+`..` or symlink into the base clone). All are now pinned in be36395d2, and the 265 omp tests
+pass.
