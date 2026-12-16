@@ -1,0 +1,14 @@
+schema_version: 13
+run: 2026-12-omp-idle-and-answers
+workflow: fr-debugging@1
+branch: fix/omp-idle-and-answers
+started: '2026-12-16T10:33:58+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.4.2
