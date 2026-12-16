@@ -36,3 +36,18 @@ hc_runner.dispatch: once the launch line was sent, any failure reads the termina
 
 <!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-16T21:13:42+00:00 state=open review_scope=in -->
 ### d-r2 · finding [open] (reviewer: in scope) · test_a_fill_only_opencode_gets_enter_only_after_two_reads_of_the_filled_box asserts only >=2 reads before the keys call, not exactly one enter or no enter after a single filled read
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-16T21:14:34+00:00 -->
+### review-1 · review · One independent reviewer (feature-dev:code-reviewer) over 4dcb2deef3..HEAD: checkpoint semantics, the return in dispatch's except, `after`, took_brief false positives, the enter race and the docs all checked; two in-scope findings, d-r1 and d-r2, both fixed
+
+Raised d-r1 (unguarded save in _keep_taken) and d-r2 (the fill-only test did not pin one enter or no enter after a single full read). Also suggested a docstring note that _took_brief assumes a fresh terminal (applied). No out-of-scope findings.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-16T21:14:34+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: hc_runner._keep_taken: the unguarded managed.save of the active descriptor can raise and replace the original error, leaving a kept terminal at submission-started with no repair note
+
+_keep_taken saves under try: a failed save re-raises the dispatch's own error with a note naming the kept terminal and `fr-herdr repair <address> --yes`. Test first: test_a_failed_save_of_a_kept_session_keeps_the_original_error_and_names_the_repair (failed with OSError replacing the HcError).
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-16T21:14:34+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: test_a_fill_only_opencode_gets_enter_only_after_two_reads_of_the_filled_box asserts only >=2 reads before the keys call, not exactly one enter or no enter after a single filled read
+
+The fill-only test now unpacks exactly one keys call; new test_one_read_of_a_full_box_presses_no_enter_when_opencode_then_starts_on_its_own (a FakeHc OpenCode that starts on its own after one full-box read) pins that one read is no enter; the old prefilled wait pressed enter after one read, so it fails there.
