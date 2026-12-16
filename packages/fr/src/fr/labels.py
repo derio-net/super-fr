@@ -262,8 +262,9 @@ def _gate_instances(names: Iterable[object] | None, *, old_pre: bool = True) -> 
     2026-12-09-gates-and-queue R29a). A label naming no such gate (`gate:owner`) is not a
     gate label. An old name reads through `read_old_gate` (R29b): `gate:devops` is
     `ops-post`, and also `ops-pre` when *old_pre* says so (an open PR whose plan has a
-    pre-merge op or cannot be read; the default fails closed), and its `-passed` label passes
-    the same gates, so an old hold and a new pass cancel. One that names such a gate, in any
+    pre-merge op or cannot be read; the default fails closed); its `-passed` label passes the
+    matching `ops-post` instance alone, never `ops-pre`, so an old hold and a new
+    `ops-post` pass cancel. One that names such a gate, in any
     case, but does not parse (`gate:ops-post@Prod`, `gate:Ops-Post`, `gate:ops-pre@x`) is
     malformed (super-fr#1833): it is no instance, so nothing acts on it as one, but as a
     hold it keeps `gate_held` and `pre_merge_held` true, and as a pass it passes nothing, so
@@ -295,8 +296,9 @@ def _gate_instances(names: Iterable[object] | None, *, old_pre: bool = True) -> 
         if rest in PRE_MERGE_HOLD_GATES:
             pre_into.add(rest)
             continue
-        # GitHub compares label names without case (d-r3): `gate:DevOps` is the old hold too
-        if old_pre and rest.lower() in OLD_GATE_NAMES:  # unscoped: a pre-merge op takes no env
+        # GitHub compares label names without case (d-r3): `gate:DevOps` is the old hold too.
+        # An old `-passed` label passes ops-post alone: only R29c's pass passes ops-pre (p1-r3)
+        if old_pre and into is held and rest.lower() in OLD_GATE_NAMES:  # a pre-merge op: no env
             pre_into.add(PRE_MERGE_GATE)
         try:
             into.add(str(GateInstance.parse(read_old_gate(rest))))
@@ -366,9 +368,8 @@ def pre_merge_held(labels: Iterable[object] | None, *, old_pre: bool = True) -> 
 
 
 def pre_merge_passed(labels: Iterable[object] | None, *, old_pre: bool = True) -> frozenset[str]:
-    """The `PRE_MERGE_HOLD_GATES` a PR's *labels* record as passed (`gate:ops-pre-passed`,
-    or an old `gate:devops-passed` while *old_pre*): what `fr release status` reads of a
-    merged PR (R29a)."""
+    """The `PRE_MERGE_HOLD_GATES` a PR's *labels* record as passed (`gate:ops-pre-passed`;
+    an old `gate:devops-passed` never is one, gates-and-queue R29b, R29c)."""
     return _gate_instances(labels, old_pre=old_pre).pre_passed
 
 

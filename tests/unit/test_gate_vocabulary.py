@@ -370,7 +370,22 @@ class TestOldLabels:
         assert passed_gates(labels) == {"ops-post", "ops-post@prod"}
         assert held_gates(labels) == frozenset()
         assert not gate_held(labels)
-        assert pre_merge_held(labels) == frozenset()
+        # an old pass passes ops-post alone (R29b): before the merge the old hold still
+        # holds ops-pre unless the plan has no pre-merge op
+        assert pre_merge_held(labels) == {"ops-pre"}
+        assert pre_merge_held(labels, old_pre=False) == frozenset()
+
+    @pytest.mark.parametrize("spelled", [_OLD, "DevOps", "DEVOPS"])
+    def test_an_old_passed_label_never_passes_ops_pre(self, spelled: str) -> None:
+        """p1-r3: `gate:ops-pre-passed` counts only as R29c writes it; an old `-passed`
+        label, in any case, passes no ops-pre, and one in other capitals passes nothing."""
+        from fr.labels import passed_gates, pre_merge_held, pre_merge_passed
+
+        labels = ["gate:ops-pre", f"gate:{spelled}-passed"]
+        assert pre_merge_held(labels) == {"ops-pre"}
+        assert pre_merge_passed(labels) == frozenset()
+        if spelled != _OLD:
+            assert passed_gates([f"gate:{spelled}-passed"]) == frozenset()
 
     def test_an_old_hold_and_a_new_pass_cancel(self) -> None:
         from fr.labels import gate_held, held_gates
