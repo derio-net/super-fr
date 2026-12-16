@@ -384,3 +384,10 @@ amendments:
       event holds nothing), after waits for every ops-post instance of a merged dependency,
       and the post-merge unit keeps landing order with a recorded skip; unit tests plus
       scenario ops-gate-split
+  - row: wave-queue-release-hold
+    op: retire
+    base: 1
+    notes: 'retired: the merge queue keeps no hold (spec 2026-12-09-gates-and-queue
+      R28, R35), so a release waits on no fr-hold/queue ref; its scenario and tests/integration/test_queue_hold.py
+      are deleted'
+    why: gates-and-queue R28 removes the hold this row proved
