@@ -579,6 +579,7 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
     from fr.git_policy.product import push_product_branch
     from fr.git_policy.push import PushRefusedError, atomic_push, fr_pending
     from fr.git_policy.templates import fr_message
+    from fr.git_policy.vouch import made
     from fr.placement import quiet
     from fr.placement.move import record_placement
 
@@ -623,10 +624,10 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
                     f"off `fr`: run `{COMMAND}` again"
                 )
             _run(frwt, "rm", "-r", "-q", "--", prefix)
-            # fr's own commit, so it carries fr's trailer: the push vouches for it (gh#2057)
             message = fr_message(root, f"chore(fr): {fid} migrated to placement repo (R28)",
                                  of_run=False)  # fmt: skip
             _run(frwt, "commit", "-q", "--no-verify", "-m", message, "--", prefix)
+            made(frwt)  # fr's own commit: the push vouches for it by its sha (gh#2057)
         moved = len(files)
     code = moved > 0 or _migration_pending(root, branch, remote)
     fr_side = (frwt / ".git").exists() and fr_pending(root, remote)

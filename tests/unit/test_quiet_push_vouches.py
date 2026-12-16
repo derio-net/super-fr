@@ -66,6 +66,14 @@ def _own_write(fr_root: Path, text: str = "x\n") -> None:
     plant(fr_root, "q", "feat/q", {"evidence/note.md": text})
     git(fr_root, "add", "-A")
     git(fr_root, "commit", "-qm", "chore(fr): note\n\nFr-Commit: bookkeeping")
+    _made(fr_root)
+
+
+def _made(fr_root: Path) -> None:
+    """What fr's own committers do once they committed on `fr`: record the sha they made."""
+    from fr.git_policy.vouch import made
+
+    made(fr_root)
 
 
 def _hand(fr_root: Path, files: dict[str, str], subject: str) -> str:
@@ -249,3 +257,234 @@ def test_a_push_from_the_fr_worktree_itself_vets_too(
     git(fr_root, "reset", "-q", "--hard", "HEAD~1")  # its author drops it
     _hand(fr_root, {f"{feature_path('other')}/notes.md": "a\n"}, "docs: other")
     assert atomic_push(fr_root, fr_root, "origin", "fr", code=False) == ["fr"]
+
+
+# --- round 2: t8's review of #2064 -----------------------------------------------------
+# Frozen is judged from git objects alone: the merge records at origin/fr (fetched) and at
+# the local tip, never the worktree's files; fr vouches by the shas it recorded, never by a
+# trailer anyone can copy; the push sends the vetted sha; one stuck commit can be set aside.
+
+D = feature_path("done")
+
+
+def _rm(fr_root: Path, *rels: str, subject: str) -> str:
+    git(fr_root, "rm", "-rq", "--", *rels)
+    git(fr_root, "commit", "-qm", subject)
+    return git(fr_root, "rev-parse", "HEAD").strip()
+
+
+def _p1_delete_the_whole_merged_feature(fr_root: Path) -> None:
+    _rm(fr_root, D, subject="cleanup")
+
+
+def _p2_drop_the_merge_record_then_edit(fr_root: Path) -> None:
+    _rm(fr_root, f"{D}/after-merge/merged.yaml", subject="drop record")
+    _hand(fr_root, {f"{D}/spec.md": "# changed\n"}, "edit spec")
+
+
+def _p3_drop_the_record_and_edit_in_one(fr_root: Path) -> None:
+    (fr_root / D / "spec.md").write_text("# changed\n")
+    git(fr_root, "rm", "-q", f"{D}/after-merge/merged.yaml")
+    git(fr_root, "add", "-A", D)
+    git(fr_root, "commit", "-qm", "both")
+
+
+def _p5_amend_an_fr_commit(fr_root: Path) -> None:
+    _own_write(fr_root)
+    (fr_root / D / "spec.md").write_text("# changed\n")
+    git(fr_root, "add", "-A", D)
+    git(fr_root, "commit", "-q", "--amend", "--no-edit")  # keeps the trailer, not the sha
+
+
+def _p5_forge_the_trailer(fr_root: Path) -> None:
+    _hand(fr_root, {f"{D}/spec.md": "# changed\n"}, "chore(fr): x\n\nFr-Commit: bookkeeping")
+
+
+def _p6_delete_a_frozen_file(fr_root: Path) -> None:
+    _rm(fr_root, f"{D}/spec.md", subject="rm spec")
+
+
+def _p7_drop_feature_yaml_and_edit(fr_root: Path) -> None:
+    (fr_root / D / "spec.md").write_text("# changed\n")
+    git(fr_root, "rm", "-q", f"{D}/feature.yaml")
+    git(fr_root, "add", "-A", D)
+    git(fr_root, "commit", "-qm", "both")
+
+
+def _delete_an_after_merge_file(fr_root: Path) -> None:
+    _rm(fr_root, f"{D}/after-merge/merged.yaml", subject="drop record")
+
+
+DAMAGE = {
+    "p1-delete-merged-feature": _p1_delete_the_whole_merged_feature,
+    "p2-drop-record-then-edit": _p2_drop_the_merge_record_then_edit,
+    "p3-drop-record-and-edit": _p3_drop_the_record_and_edit_in_one,
+    "p5-amended-fr-commit": _p5_amend_an_fr_commit,
+    "p5-forged-trailer": _p5_forge_the_trailer,
+    "p6-delete-frozen-file": _p6_delete_a_frozen_file,
+    "p7-drop-feature-yaml": _p7_drop_feature_yaml_and_edit,
+    "record-removed": _delete_an_after_merge_file,
+}
+
+
+@pytest.mark.parametrize("damage", DAMAGE.values(), ids=list(DAMAGE))
+def test_damage_to_a_merged_feature_is_never_published(
+    ws: tuple[Path, Path, Path], recorder: Recorder, damage: object
+) -> None:
+    wt, fr_root, origin = ws
+    before = _origin_fr(origin)
+    damage(fr_root)  # type: ignore[operator]
+    _own_write(fr_root, "later\n")
+    tip = git(fr_root, "rev-parse", "HEAD").strip()
+    with pytest.raises(PushRefusedError) as caught:
+        _push(wt, fr_root)
+    assert "nothing was pushed" in " ".join(str(caught.value).split())
+    assert recorder.pushes() == []
+    assert _origin_fr(origin) == before
+    assert git(fr_root, "rev-parse", "HEAD").strip() == tip  # nothing moved
+
+
+def test_another_sessions_uncommitted_files_do_not_unfreeze_a_feature(
+    ws: tuple[Path, Path, Path], recorder: Recorder
+) -> None:
+    """P4: the worktree's files are never read: a deletion of the merge record that someone
+    left uncommitted does not let a frozen edit through."""
+    wt, fr_root, origin = ws
+    before = _origin_fr(origin)
+    _hand(fr_root, {f"{D}/spec.md": "# changed\n"}, "edit spec")
+    (fr_root / D / "after-merge" / "merged.yaml").unlink()
+    with pytest.raises(PushRefusedError):
+        _push(wt, fr_root)
+    assert _origin_fr(origin) == before
+
+
+def test_a_merged_feature_may_gain_what_is_recorded_after_its_merge(
+    ws: tuple[Path, Path, Path],
+) -> None:
+    wt, fr_root, origin = ws
+    _hand(fr_root, {f"{D}/after-merge/walk.log": "ok\n"}, "walk")
+    assert _push(wt, fr_root) == ["fr"]
+    assert _origin_fr(origin) == git(fr_root, "rev-parse", "HEAD").strip()
+
+
+def test_a_commit_fr_made_is_published_whatever_it_touches(
+    ws: tuple[Path, Path, Path],
+) -> None:
+    """Vouched by its recorded sha, not its subject (item 8: a raw fr commit, an epic's)."""
+    wt, fr_root, origin = ws
+    _hand(fr_root, {f"{feature_path('other')}/a.md": "a\n", "epics/e.md": "e\n"}, "anything")
+    _made(fr_root)
+    assert _push(wt, fr_root) == ["fr"]
+    assert _origin_fr(origin) == git(fr_root, "rev-parse", "HEAD").strip()
+    left = git(fr_root, "for-each-ref", "--format=%(refname)", "refs/fr/made/")
+    assert left.strip() == ""  # published shas need no record any more
+
+
+def test_what_lands_after_the_vetting_is_not_pushed(
+    ws: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The push sends the vetted sha, never the branch by name: a hand commit that lands on
+    `fr` between the vetting and the push (it takes no lock) stays local."""
+    from fr.git_policy import vouch
+
+    wt, fr_root, origin = ws
+    _own_write(fr_root)
+    vetted = git(fr_root, "rev-parse", "HEAD").strip()
+    real = vouch.vet
+    late: list[str] = []
+
+    def vet_then_land(*args: object, **kwargs: object) -> object:
+        out = real(*args, **kwargs)  # type: ignore[arg-type]
+        if not late:
+            late.append(_hand(fr_root, {f"{D}/spec.md": "# late\n"}, "late"))
+        return out
+
+    monkeypatch.setattr(vouch, "vet", vet_then_land)
+    assert _push(wt, fr_root) == ["fr"]
+    assert _origin_fr(origin) == vetted
+    assert git(fr_root, "rev-parse", "HEAD").strip() == late[0]
+
+
+def test_a_refusal_after_origin_moved_leaves_the_branch_as_it_was(
+    ws: tuple[Path, Path, Path], recorder: Recorder, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Item 9: `other` merges on origin while this push is under way, so a hand edit of its
+    spec, vouchable when first vetted, is refused once origin moved: before any replay, so the
+    local branch is exactly as it was."""
+    from tests.unit.test_push_quiet import _other_feature_pushes
+
+    wt, fr_root, origin = ws
+    _hand(fr_root, {f"{feature_path('other')}/spec.md": "# mine\n"}, "spec edit")
+    _own_write(fr_root)
+    tip = git(fr_root, "rev-parse", "HEAD").strip()
+    moved: list[bool] = []
+
+    def merging(cwd, args, env=None, stdin=None):  # type: ignore[no-untyped-def]
+        if args and args[0] == "push" and not moved:
+            moved.append(True)
+            _other_feature_pushes(tmp_path, origin, "other", "after-merge/merged.yaml",
+                                  record_text(SHA, (SHA,)))  # fmt: skip
+        return recorder(cwd, args, env, stdin)
+
+    monkeypatch.setattr(push_mod, "run_git", merging)
+    after_merge = None
+    with pytest.raises(PushRefusedError) as caught:
+        _push(wt, fr_root)
+    after_merge = _origin_fr(origin)
+    assert "merged" in str(caught.value)
+    assert git(fr_root, "rev-parse", "HEAD").strip() == tip
+    assert _origin_fr(origin) == after_merge
+    assert git(fr_root, "status", "--porcelain").strip() == ""
+
+
+def test_set_aside_parks_the_commit_and_publishes_the_rest(
+    ws: tuple[Path, Path, Path],
+) -> None:
+    from fr.git_policy.vouch import set_aside
+
+    wt, fr_root, origin = ws
+    _own_write(fr_root, "1\n")
+    bad = _hand(fr_root, {f"{D}/spec.md": "# changed\n"}, "chore(fr): fix it")
+    _own_write(fr_root, "2\n")
+    was = git(fr_root, "rev-parse", "HEAD").strip()
+    with pytest.raises(PushRefusedError) as caught:
+        _push(wt, fr_root)
+    assert f"fr push --set-aside {bad}" in " ".join(str(caught.value).split())
+    set_aside(fr_root, "origin", bad)
+    assert git(fr_root, "rev-parse", f"refs/fr/quarantine/{bad}").strip() == bad
+    assert git(fr_root, "rev-parse", f"refs/fr/quarantine-was/{bad}").strip() == was
+    assert (fr_root / D / "spec.md").read_text() == "# A spec\n"
+    listed = git(fr_root, "log", "--format=%s", "origin/fr..fr").split("\n")
+    assert "chore(fr): fix it" not in listed and len([s for s in listed if s]) == 2
+    assert _push(wt, fr_root) == ["fr"]  # the rest is still fr's own: vouched by sha
+    assert git(origin, "show", f"refs/heads/fr:{feature_path('q')}/evidence/note.md") == "2\n"
+
+
+def test_set_aside_refuses_over_uncommitted_work_in_what_it_would_touch(
+    ws: tuple[Path, Path, Path],
+) -> None:
+    from fr.git_policy.vouch import set_aside
+
+    wt, fr_root, origin = ws
+    bad = _hand(fr_root, {f"{D}/spec.md": "# changed\n"}, "chore(fr): fix it")
+    (fr_root / D / "spec.md").write_text("# someone mid-edit\n")
+    with pytest.raises(PushRefusedError) as caught:
+        set_aside(fr_root, "origin", bad)
+    assert "spec.md" in str(caught.value)
+    assert git(fr_root, "rev-parse", "HEAD").strip() == bad
+    assert (fr_root / D / "spec.md").read_text() == "# someone mid-edit\n"
+    missing = git(fr_root, "for-each-ref", "refs/fr/quarantine/")
+    assert missing.strip() == ""
+
+
+def test_set_aside_through_fr_push(ws: tuple[Path, Path, Path]) -> None:
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    wt, fr_root, origin = ws
+    bad = _hand(fr_root, {f"{D}/spec.md": "# changed\n"}, "chore(fr): fix it")
+    result = CliRunner().invoke(app, ["push", "--set-aside", bad],
+                                env={**os.environ, "FR_REPO_ROOT": str(wt)})  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert git(fr_root, "rev-parse", "HEAD").strip() == _origin_fr(origin)
+    assert git(fr_root, "rev-parse", f"refs/fr/quarantine/{bad}").strip() == bad

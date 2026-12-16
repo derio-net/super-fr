@@ -1143,6 +1143,9 @@ def _commit_paths(
             f"the files are in your working tree but could not be committed: "
             f"{done.stderr.strip() or done.stdout.strip()}"
         )
+    from fr.git_policy.vouch import made
+
+    made(toplevel)  # on `fr`, the push vouches for fr's own commit by its sha (gh#2057)
     return CommitOutcome(
         committed=True,
         reason=f"committed {len(rel)} path(s): {', '.join(rel)}",

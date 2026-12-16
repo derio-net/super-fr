@@ -396,8 +396,8 @@ def paths_answers(
 
     A read, so it writes nothing (gh#2056): the space is only computed (no fr worktree, branch
     or feature is created, nothing is moved, synced or pushed). A branch whose feature is not
-    there yet is answered with the paths that feature would take, and *notes* gets a line
-    saying so. *refuse*: raise when the placement refuses this checkout (`--no-create`, the
+    there yet gets its per-feature answers empty, and *notes* gets a line naming the command
+    that creates it. *refuse*: raise when the placement refuses this checkout (`--no-create`, the
     hooks' form, answers the configuration alone instead)."""
     from fr.artifacts.layout import layout_of
     from fr.artifacts.paths import KIND_DIRS, REPO, shell_name, space_for
@@ -430,10 +430,11 @@ def _clean_answers(
     toplevel: Path, space: ArtifactSpace, *, refuse: bool, notes: list[str] | None
 ) -> dict[str, str]:
     """What `paths_answers` adds under quiet and stealth (spec 2026-12-12-fr-branch-layout B).
-    The feature's paths are where it is, or where it would go: its directory is made by the
-    command that starts work (`fr run start`, `fr isolation up`), never here. The default
+    The feature's paths are named only once it is there (a valid `feature.yaml`): its directory
+    is made by the command that starts work (`fr run start`), never here. The default
     branch and a detached checkout write no feature, and on a branch in the old layout there
     is none to name: nothing but the configuration is answered then."""
+    from fr.artifacts.clean_layout import CleanLayout
     from fr.artifacts.layout import layout_of
     from fr.artifacts.paths import CONFIG_KINDS, config_kind_path, shell_name
     from fr.placement.own import writes_none
@@ -448,26 +449,35 @@ def _clean_answers(
     if space.feature is None or writes_none(toplevel):
         return out | {"FR_FEATURE": ""}
     fid = space.feature
+    keys = ("FR_FEATURE", "FR_FEATURE_DIR", "FR_SPEC_FILE", *(shell_name(k) for k in _CLEAN_DIRS))
+    entry = layout.index.entries.get(fid) if isinstance(layout, CleanLayout) else None
+    if entry is None or entry.file is None:
+        # t8-5: no path is named for a feature that is not there: a file written there by hand
+        # would make a directory no feature owns, which wedges the next fr write on the host,
+        # or would sit beside the feature `fr run start` then makes under another name.
+        if notes is not None:
+            notes.append(_not_started(toplevel))
+        return out | dict.fromkeys(keys, "")
     out["FR_FEATURE"] = fid
     out["FR_FEATURE_DIR"] = str(layout.emitted("", feature=fid))
     out["FR_SPEC_FILE"] = str(layout.path("spec", fid))
     out |= {shell_name(k): str(layout.path(k, feature=fid)) for k in _CLEAN_DIRS}
-    if notes is not None and not Path(out["FR_FEATURE_DIR"]).is_dir():
-        notes.append(_not_started(toplevel, fid))
     return out
 
 
-def _not_started(toplevel: Path, fid: str) -> str:
-    """The note for a branch whose feature is not there yet (gh#2056, review d-r1): the
-    directory does not exist, and a file written there by hand would be in no feature. A shell
-    comment, so a caller that evaluates stdout and stderr together runs nothing of it."""
+def _not_started(toplevel: Path) -> str:
+    """The note for a branch whose feature is not there yet (gh#2056, t8-5): its per-feature
+    answers are empty, and the command that makes the feature. A shell comment, so a caller
+    that evaluates stdout and stderr together runs nothing of it."""
     from fr.placement.quiet import branch_of
 
     branch = branch_of(toplevel) or "<branch>"
     return (
-        f"# fr settings paths: {branch!r} has no feature on the placement branch yet, so these "
-        f"paths ({fid}) do not exist; nothing was created. Its first fr write makes them: run "
-        f"`fr run start <workflow> --branch {branch}` before writing a file there by hand"
+        f"# fr settings paths: {branch!r} has no feature on the placement branch yet, so its "
+        "per-feature answers (FR_FEATURE, FR_FEATURE_DIR, FR_SPEC_FILE and the plan, run and "
+        "debug directories) are empty, and nothing was created. "
+        f"`fr run start <workflow> --branch {branch}` creates the feature (and the fr worktree "
+        "where there is none): run it, then ask again before writing a file there"
     )
 
 
