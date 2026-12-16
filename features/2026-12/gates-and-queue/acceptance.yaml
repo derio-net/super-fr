@@ -723,3 +723,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_readiness_others.py#test_a_refused_candidate_reads_its_refusal_and_is_never_admitted
     why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
       entries are removed, and this test with them'
+  - row: batch-readiness-other-entries
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_kanban_render_readiness.py#test_a_close_out_archive_pr_line_renders_on_its_card
+    why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
+      entries are removed, and this test with them'
