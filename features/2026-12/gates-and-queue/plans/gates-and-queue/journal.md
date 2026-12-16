@@ -201,3 +201,66 @@ abab663f3b rewrites the old names after the stamp is written, so no earlier offs
 ### p2-r5-resolved · finding [fixed] · resolves p2-r5: plan step P2.T1.S2's note naming the migrated files was missing (phase 2)
 
 fr commit 8035378ab0: P2.T1.S2's note names spec.md, spec-journal.md and plans/gates-and-queue/journal.md (migrated in f0360b3c29).
+
+<!-- fr:journal kind=decision scope=plan id=f0aef6e36696 created=2026-12-16T14:49:27+00:00 phase=3 -->
+### f0aef6e36696 · decision · the fold names the features it left out unread (Effective.dropped) instead of the ops-gap check parsing notices (phase 3)
+
+R29h: read_ledgers and _merged_outside append the dropped key; _refuse_an_ops_gap refuses on any (d-2043-any-dropped-feature). A notice is prose; a field cannot be misread.
+
+<!-- fr:journal kind=decision scope=plan id=dce8dda49bb3 created=2026-12-16T14:49:27+00:00 phase=3 -->
+### dce8dda49bb3 · decision · meets_dependency(stage, labels=()) keeps one-argument callers as before; a merged PR's unread labels are told by gated_prs, unknown when that read failed (phase 3)
+
+R29e. A finished batch's merged PR carries no labels in facts; collect's gated_prs lists the merged PRs still holding a gate, so absence there with no gated_unread for the repo means none held.
+
+<!-- fr:journal kind=decision scope=plan id=4857abb26943 created=2026-12-16T14:49:27+00:00 phase=3 -->
+### 4857abb26943 · decision · gate:ops-pre-passed admits only through the driver's settlement (qs.released), never as a bare label (phase 3)
+
+R29c: readiness.gated reads the hold with the pass label filtered out; the board, which reads no settlement, shows such a PR as not ready (test_p3_r9_a_pass_label_alone_is_not_ready_on_the_board).
+
+<!-- fr:journal kind=decision scope=plan id=61352b432fd3 created=2026-12-16T14:49:27+00:00 phase=3 -->
+### 61352b432fd3 · decision · the profiles kind is not bumped for gates:; the gate-pass kind is (1 -> 2) (phase 3)
+
+A profile entry is read as a free mapping by every released fr (no closed-world model; validate_profiles checks top-level keys only), so an old reader ignores gates: and raises nothing, and an old fr ignoring it serves every gate, today's meaning; a bump would also force a migration of the configuration branch's .fr/profiles.yaml. The gate-pass file is closed-world, so skips: moved it to 2 with the stamp-only hop fr.artifacts.gate_pass_skips.
+
+<!-- fr:journal kind=decision scope=plan id=39276a3b8060 created=2026-12-16T14:49:27+00:00 phase=3 -->
+### 39276a3b8060 · decision · the landing order trusts ops-post -passed labels as the ledger and never reads an ops-pre label (phase 3)
+
+Security review (b): fr.ops.order lists ops-post instances alone (test_the_order_never_counts_an_ops_pre_label_pass_or_hold); the ops-pre pass is verified by merged_head with its marker and a write-access adder. ops-post and tester -passed labels keep the existing ledger trust model.
+
+<!-- fr:journal kind=finding scope=plan id=58672890eea1 created=2026-12-16T14:49:27+00:00 phase=3 state=fixed review_scope=in -->
+### 58672890eea1 · finding [fixed] (reviewer: in scope) · merged_head waived the verified-head check on label state alone (security review) (phase 3)
+
+Fixed: this host's recorded stage-1 head binds the merge (or a clean succession) whatever the labels say; a plan with a pre-merge op counts as held without the label and needs the settled pass. Stage 2 now writes the pass also where no queue serves the repo. Tests: test_stage_3_holds_the_merged_head_to_this_hosts_stage_1_whatever_the_labels, test_a_plan_with_a_pre_merge_op_and_no_ops_pre_label_counts_as_held.
+
+<!-- fr:journal kind=finding scope=plan id=810c331d96f9 created=2026-12-16T14:49:27+00:00 phase=3 state=fixed review_scope=in -->
+### 810c331d96f9 · finding [fixed] (reviewer: in scope) · a landing-order listing that reached its limit read as a clear order (security review) (phase 3)
+
+Fixed: earlier_open raises OrderReadError naming MERGED_LIMIT when a listing reaches it, and the unit refuses with code 2. Test: test_a_listing_at_its_limit_refuses_naming_the_limit.
+
+<!-- fr:journal kind=finding scope=plan id=94e8da04ce0a created=2026-12-16T14:49:27+00:00 phase=3 state=open review_scope=in -->
+### 94e8da04ce0a · finding [open] (reviewer: in scope) · scenario ops-gate-split drives the queue and the order through the candidate's engine, not a two-clone CLI walk against a fake forge (phase 3)
+
+P3.T4.S3 asked for the post-merge unit run from a second clone with no host state, the landing-order refusal and its recorded skip, on the installed candidate's CLI. The scenario covers the CLI flags (--gate, --before needs --why), the queue hold and the landing with no barrier, earlier_open and the skip record through the candidate's Python; the second-clone and refusal paths are unit-tested with the gate fakes (test_the_post_unit_starts_on_a_host_with_no_state, test_the_post_unit_waits_for_an_earlier_prs_open_ops_and_names_it). Closing it means porting fr-ops-gate-stage.sh's fake-forge driver into the scenario.
+
+<!-- fr:journal kind=discovery scope=plan id=4f671cc283e2 created=2026-12-16T14:49:27+00:00 phase=3 -->
+### 4f671cc283e2 · discovery · #2054 (the fr-queue/** push run folding the landing PR's own feature) is not in phase 3's plan; the #2055 lines (driver _one_feature, triage/drift.py, fr run advance) were not touched (phase 3)
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-16T14:49:27+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+the split is data (PRE_UNIT, POST_UNIT) and two small runners beside run(); nothing duplicated was left to fold
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-12-16T14:49:27+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+merged_head and the profile scoping are single new functions read by one caller each; no older code became redundant
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-12-16T14:49:27+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+fr.ops.order is new and pure apart from earlier_open; the skip writer reuses commit_records and push_placement
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t5 created=2026-12-16T14:49:27+00:00 phase=3 -->
+### no-refactor-p3-t5 · discovery · no-refactor-because P3.T5 (phase 3)
+
+the refusal reads Effective.dropped, a structural field, so no notice parsing or fallback was left to clean
