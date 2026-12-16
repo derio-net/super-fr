@@ -110,3 +110,8 @@ t8's review, should-fix 3. No fr command edits a cursor's emitted, and a merged 
 ### t8-4 · finding [fixed] · find_run's refusal could name a temporary snapshot path
 
 t8's review, should-fix 4. refuse_misnamed names the file with layout.name_of. Test: test_find_runs_refusal_names_the_file_as_the_placement_branch_has_it.
+
+<!-- fr:journal kind=finding scope=debug id=t8-5 created=2026-12-16T09:16:11+00:00 state=fixed -->
+### t8-5 · finding [fixed] · a retried tombstone listed one cursor twice across the upgrade
+
+t8's review, nit. commit() replaces an earlier entry of the same file. Test: test_a_retried_tombstone_lists_a_cursor_once_when_its_id_changed.
