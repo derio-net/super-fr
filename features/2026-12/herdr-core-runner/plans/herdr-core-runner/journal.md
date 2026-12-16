@@ -773,3 +773,8 @@ Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t
 ### t8-r2 · finding [open] (reviewer: in scope) · non-JSON hc output and a missing state read as absent, so find_terminal sees none and the driver starts a second session; only explicit not_found/finished mean absent
 
 Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). non-JSON hc output and a missing state read as absent, so find_terminal sees none and the driver starts a second session; only explicit not_found/finished mean absent
+
+<!-- fr:journal kind=finding scope=plan id=t8-r3 created=2026-12-16T14:16:57+00:00 state=open review_scope=in -->
+### t8-r3 · finding [open] (reviewer: in scope) · dispatch and Recovery.execute send a bash/zsh-only line without checking the new terminal's shell; a recovery refused there must not stay at submission-started
+
+Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). dispatch and Recovery.execute send a bash/zsh-only line without checking the new terminal's shell; a recovery refused there must not stay at submission-started
