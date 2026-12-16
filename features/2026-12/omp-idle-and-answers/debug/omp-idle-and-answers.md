@@ -45,3 +45,56 @@ omp_store.ask_answers is an allowlist (ask result, not isError, details.answers 
 ### f-doc · finding [fixed] · docs/omp.md says what omp really does with a pinned resolve
 
 The pin bullet now says omp refuses a pinned resolve/reject while a preview is pending, before the extension sees it, and that a plain resend finalizes; no code change (the evidence shows no wedge). The operator-gate bullet, the idle-guard bullet, the not-proven list, parity.yaml's omp notes and fr-goal's omp question clause now state the ask rule.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-16T11:09:46+00:00 -->
+### review-1 · review · independent review of the omp idle and ask fix: five in-scope findings, all fixed
+
+One reviewer (general-purpose agent), read-only over 7f1d3355a6e8..6c70c94273, the walk evidence and this journal. It ran `build-ts.sh omp --check`, both bun suites and the omp pytest modules, all green. It confirmed the binding reader matches fr-run-idle-guard.sh, the question_rounds refactor preserves Claude Code and OpenCode behaviour, the ask reader needs the call's own name and a non-error non-blank answer, the fixture carries no third-party identity, and the pinned-resolve evidence supports a docs-only fix. Findings d-r1..d-r5, all `in`.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-16T11:09:46+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · omp idle nudge omits the bound workspace; the base-clone session runs `fr run advance` where the run does not live
+
+The Claude Code hook says "run <next> now, in <worktree>"; idleNudge carried no directory.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-16T11:09:46+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · docs and skill state "a declined or cancelled ask is no answer" as fact, though those records were never captured
+
+A cancel that returned a form's pre-checked defaults with isError false would count; a pre-checked `Approve <id>` would satisfy git_policy.ask.approves.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-16T11:09:46+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · idleDirectory's synchronous markerValid git calls run outside budgetMs
+
+Up to 3 git calls at 5 s each before the bounded idle check, so session_stop could exceed omp's 30 s handler budget.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-16T11:09:46+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · typed operator messages count as rounds beside ask rounds
+
+Chat after an answered ask reads as round 2; a typed message before the ask becomes round 1 with no question text.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-16T11:09:46+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · the fr-goal skill and docs/omp.md dropped the Hermes-style fallback for an omp session where `ask` cannot run
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-16T11:09:46+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: omp idle nudge omits the bound workspace; the base-clone session runs `fr run advance` where the run does not live
+
+idleNudge takes an optional directory; idleNudgeFor(..., nameDirectory) names it; the omp extension passes true. Pinned by fr-omp-extension test/session.test.ts (the block contains "now, in <workspace>,") and fr-harness-core test/idle.test.ts. Commit 2931bf3f8a.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-16T11:09:46+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: docs and skill state "a declined or cancelled ask is no answer" as fact, though those records were never captured
+
+docs/omp.md, parity.yaml and the fr-goal skill now say omp's declined or cancelled ask was not captured and that the rule is an allowlist (failed, pending or blank is no answer, pinned by test_run_observed_omp_ask.py), and tell the agent never to pre-check an option of an approving question, so a returned default cannot read as an approval. The live capture of a declined and a cancelled ask belongs to the re-walk the parity note names as owed. Commit 2931bf3f8a.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-16T11:09:46+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: idleDirectory's synchronous markerValid git calls run outside budgetMs
+
+The markerValid fallback is gone; session_stop reads the binding alone (one file read, no git), as fr-run-idle-guard.sh does; session_start binds a session that starts in a workspace. Test "an unbound session is never asked, even in a workspace". Commit 2931bf3f8a.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-16T11:09:46+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: typed operator messages count as rounds beside ask rounds
+
+OmpSession.answered_rounds returns the ask rounds whenever one was answered since the gate; only with none do typed messages count (the non-interactive fallback). Tests test_a_typed_message_before_an_answered_ask_is_no_round_of_its_own, test_chat_after_an_answered_ask_is_no_second_round, test_with_no_answered_ask_a_typed_message_is_still_the_answer. Commit 2931bf3f8a.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-16T11:09:46+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: the fr-goal skill and docs/omp.md dropped the Hermes-style fallback for an omp session where `ask` cannot run
+
+The skill's omp clause and docs/omp.md ("No `ask`") restore the Hermes rule for a session where ask cannot run, with fr counting a user-attributed message only while no ask was answered. Commit 2931bf3f8a.
