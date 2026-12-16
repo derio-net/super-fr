@@ -56,3 +56,8 @@ The fill-only test now unpacks exactly one keys call; new test_one_read_of_a_ful
 ### t8-r1 · finding [open] · wait_prompt_taken's fill-only enter can double-submit an OpenCode that shows its --prompt idle for over a second while loading, then runs it itself
 
 t8's review of #2075 (should-fix). Decision (t8): press enter only once the box is full AND hc's status_ms has not moved for at least 5 s, never on read count alone; say in the code that the fill-only branch is unmeasured.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r2 created=2026-12-16T21:38:09+00:00 state=open -->
+### t8-r2 · finding [open] · The Ctrl-C keep note names only fr-herdr repair, not the batch dispatch --repair that records the dispatch event
+
+t8's review (should-fix): also name fr triage batch dispatch <id> --repair --yes --handle <addr>, plus --reserved-version when the repo reserves versions.
