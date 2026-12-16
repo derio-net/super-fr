@@ -202,3 +202,8 @@ e5a9f0c9a6: _atomic_push sends <vetted sha>:refs/heads/fr, unforced (d-t8-sha-pu
 ### t8-5-resolved · finding [fixed] · resolves t8-5: Compute-only paths named FR_SPEC_FILE/FR_FEATURE_DIR for a feature (and on a fresh host a worktree) that does not exist
 
 e5a9f0c9a6: per-feature answers are empty until the index holds the feature with a valid feature.yaml; the note names fr run start; the four skills and the fr-isolation explainer say what an empty answer means (d-t8-paths). Green: the three paths tests in test_quiet_reads_write_nothing.
+
+<!-- fr:journal kind=finding scope=debug id=t8-6-resolved created=2026-12-16T16:22:34+00:00 state=fixed resolves=t8-6 -->
+### t8-6-resolved · finding [fixed] · resolves t8-6: One stuck hand commit blocks every session on the host and the refusal gave no usable way out
+
+e5a9f0c9a6: fr push --set-aside <sha> (vouch.set_aside), named with every refused sha in the refusal (d-t8-set-aside). Green: the three set_aside tests.
