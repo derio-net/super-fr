@@ -10,3 +10,8 @@ Walk 2026-12-16 (hc 0.1.23, omp 19.7.0): `fr-herdr restart-idle --host hc --disc
 ### repro-2074 · repro · #2074: restart-idle skips an hc-recovered terminal: HERDR_SOCKET_PATH is missing
 
 Walk 2026-12-16: after `hc kill <src>` and `fr triage batch replace <id> --recover --harness claude`, the new terminal is skipped by `fr-herdr restart-idle --host hc` with `HERDR_SOCKET_PATH is missing; server identity is unknown`. The same batch restarted fine before the recovery.
+
+<!-- fr:journal kind=ruled-out scope=debug id=h-2074-intent-fields created=2026-12-16T21:12:38+00:00 -->
+### h-2074-intent-fields · ruled-out · #2074: the intent file's empty harness/host is not the cause
+
+recovery.Intent has no host field: an intent's host is its KEY (sha256 of the hc core id, item, source handle), and `Recovery.prepare`/`activate` save it under host hc. The file the walk found is the right file; the empty fields are ReplacementRequest values, unused by the lookup.
