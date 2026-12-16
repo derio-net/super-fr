@@ -212,3 +212,8 @@ e5a9f0c9a6: fr push --set-aside <sha> (vouch.set_aside), named with every refuse
 ### t8-9-resolved · finding [fixed] · resolves t8-9: A replay could rebase the branch before a later vetting refused
 
 e5a9f0c9a6: on a rejection the pusher fetches and vets before any replay; the replay builds objects first and moves fr by compare-and-swap (d-t8-replay). Green: test_a_refusal_after_origin_moved_leaves_the_branch_as_it_was.
+
+<!-- fr:journal kind=finding scope=debug id=t8-10-resolved created=2026-12-16T16:23:04+00:00 state=fixed resolves=t8-10 -->
+### t8-10-resolved · finding [fixed] · resolves t8-10: The reads test accepted exit 2, run status was a usage error, and no fresh-host or deletion/record/forgery/race case existed
+
+e5a9f0c9a6: the reads pass a real run id and require exit 0 or 1, on a host with and without the fr worktree (32 cases); deletion, record removal, forged trailer and the race are covered by the tests named above.
