@@ -179,8 +179,8 @@ binding. Then omp keeps its own model, as it does when fr names none.
 
 At `fr run resolve`, fr reads the subagent's own session file. It records the model that the
 last answer of the subagent came from, as `<provider>/<model>`. A model that the claim or the
-tier named is not kept when the file shows another. fr then prints both. When fr cannot read
-the file, the attempt keeps what was claimed.
+tier named is not kept when the file shows another. When the two models are of a different
+family, fr prints both. When fr cannot read the file, the attempt keeps what was claimed.
 
 omp offers an `isolated` flag on `task`. Do not pass it for `fr-phase-executor` or
 `fr-spec-reviewer`. It cuts a second worktree where the spec and the plan do not exist. The
@@ -215,5 +215,7 @@ Two gaps wait for a live walk on omp. The spec names the walks `omp-live-gates` 
   provider retired rests on wording from providers, not on a capture. So fr never swaps a bound
   model on omp by itself, and `omp models` gives it no catalogue to choose from.
 
-The model-issued tool calls, the stop guard and the subagent surfaces were driven through a
-fake host over captured events. No live omp session has run them yet.
+Live omp 19.7.0 sessions ran the write and shell gates, the idle hold, and an `ask` round and
+its cancel. They also ran a phase executor through `task` (super-fr#2041). In that walk the executor ran on
+the session's model. This page describes the fix, which no live session has run yet. The fake
+host and the captured events test it.
