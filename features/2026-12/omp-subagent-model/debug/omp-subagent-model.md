@@ -105,3 +105,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2061.
 ### t8-r1 · finding [fixed] (reviewer: in scope) · ran_model dropped the provider of a model id that holds a slash (openrouter/anthropic/...)
 
 From t8's independent review of #2062. omp_store.ran_model now joins provider/model whenever the message names a provider. Failing first: test_run_observed_omp_model.py::test_a_model_id_with_a_slash_keeps_its_provider.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r2 created=2026-12-16T15:04:52+00:00 state=fixed review_scope=in -->
+### t8-r2 · finding [fixed] (reviewer: in scope) · ran_model counted an aborted or errored assistant record that served nothing as the model that ran
+
+From t8's review. omp_store._served_nothing skips stopReason aborted|error and a usage of zero tokens (walk3 07-ask-cancel-records.jsonl captured one). Failing first: test_an_aborted_or_errored_answer_is_no_model_that_ran[aborted|error], test_an_answer_with_no_tokens_served_is_no_model_that_ran.
