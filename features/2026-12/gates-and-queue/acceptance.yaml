@@ -526,3 +526,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_an_added_approved_pr_is_built_through_the_driver
     why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
       test renamed or replaced with what proves the row now (p4-r1)
+  - row: wave-queue-visible
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_operator_view.py#test_the_queue_line_names_the_wave_the_base_each_entry_what_landed_and_the_hold
+    why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
+      test renamed or replaced with what proves the row now (p4-r1)
