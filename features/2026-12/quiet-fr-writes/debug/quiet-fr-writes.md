@@ -137,3 +137,8 @@ t8's independent review of #2064 at 6bc98c654b. To fix in the change fragment an
 ### t8-9 · finding [open] · A replay could rebase the branch before a later vetting refused
 
 t8's independent review of #2064 at 6bc98c654b, nit. Red: test_a_refusal_after_origin_moved_leaves_the_branch_as_it_was.
+
+<!-- fr:journal kind=finding scope=debug id=t8-10 created=2026-12-16T15:51:57+00:00 state=open -->
+### t8-10 · finding [open] · The reads test accepted exit 2, run status was a usage error, and no fresh-host or deletion/record/forgery/race case existed
+
+t8's independent review of #2064 at 6bc98c654b. The reads now pass a real run id and require exit 0 or 1 on a host with and without the fr worktree (both pass before any code change: no read wrote); the other cases are the red tests above.
