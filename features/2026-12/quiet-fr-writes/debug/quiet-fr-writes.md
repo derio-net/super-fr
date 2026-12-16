@@ -142,3 +142,8 @@ t8's independent review of #2064 at 6bc98c654b, nit. Red: test_a_refusal_after_o
 ### t8-10 · finding [open] · The reads test accepted exit 2, run status was a usage error, and no fresh-host or deletion/record/forgery/race case existed
 
 t8's independent review of #2064 at 6bc98c654b. The reads now pass a real run id and require exit 0 or 1 on a host with and without the fr worktree (both pass before any code change: no read wrote); the other cases are the red tests above.
+
+<!-- fr:journal kind=decision scope=debug id=d-t8-frozen created=2026-12-16T16:00:08+00:00 decided_by=agent -->
+### d-t8-frozen · decision · Frozen is judged from git objects alone: merge records at origin/fr and at the local tip
+
+t8's decision (items 1, 2). vouch._merged reads read_git at refs/remotes/origin/fr (fetched) and at the vetted tip; names map to features with tree_of(QUIET), never the worktree. A hand commit is refused when it touches any merge record (add, edit or delete: only fr writes one), deletes anything of a merged feature, changes a merged feature outside after-merge/, touches no feature or several, or is a merge. Variant: the tip's records are added to origin's so a record fr committed but has not pushed yet also freezes. Limit: a feature whose PR merged but whose merge is not yet recorded is not frozen at the push (fr's own writes are still refused by frozen.refuse in commit_paths).
