@@ -327,3 +327,60 @@ amendments:
     why: the two units are unit-tested (fr ops gate --gate ops-pre/ops-post, the pass
       label and marker, the driver's void and its old alias, the forge-trusted merged
       head) and walked on the installed candidate by scenario ops-gate-split
+  - row: ops-post-owed
+    op: set-status
+    base: 0
+    status: ci
+    notes: the queue keeps landing while ops-post is open (no barrier, an old postmerge-done
+      event holds nothing), after waits for every ops-post instance of a merged dependency,
+      and the post-merge unit keeps landing order with a recorded skip; unit tests plus
+      scenario ops-gate-split
+    why: the queue keeps landing while ops-post is open (no barrier, an old postmerge-done
+      event holds nothing), after waits for every ops-post instance of a merged dependency,
+      and the post-merge unit keeps landing order with a recorded skip; unit tests plus
+      scenario ops-gate-split
+  - row: ops-post-owed
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_barrier.py#test_the_wave_drains_while_a_landed_prs_post_merge_ops_are_open
+    why: the queue keeps landing while ops-post is open (no barrier, an old postmerge-done
+      event holds nothing), after waits for every ops-post instance of a merged dependency,
+      and the post-merge unit keeps landing order with a recorded skip; unit tests plus
+      scenario ops-gate-split
+  - row: ops-post-owed
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_dependency.py#test_a_merged_pr_never_read_is_told_by_the_gated_prs_read
+    why: the queue keeps landing while ops-post is open (no barrier, an old postmerge-done
+      event holds nothing), after waits for every ops-post instance of a merged dependency,
+      and the post-merge unit keeps landing order with a recorded skip; unit tests plus
+      scenario ops-gate-split
+  - row: ops-post-owed
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_ops_gate_units.py#test_the_post_unit_waits_for_an_earlier_prs_open_ops_and_names_it
+    why: the queue keeps landing while ops-post is open (no barrier, an old postmerge-done
+      event holds nothing), after waits for every ops-post instance of a merged dependency,
+      and the post-merge unit keeps landing order with a recorded skip; unit tests plus
+      scenario ops-gate-split
+  - row: ops-post-owed
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_ops_gate_units.py#test_before_with_why_records_the_skip_and_lets_it_start
+    why: the queue keeps landing while ops-post is open (no barrier, an old postmerge-done
+      event holds nothing), after waits for every ops-post instance of a merged dependency,
+      and the post-merge unit keeps landing order with a recorded skip; unit tests plus
+      scenario ops-gate-split
+  - row: ops-post-owed
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/integration/test_queue_gate_labels_cmd.py#test_a_passed_ops_pre_pr_lands_and_the_wave_drains_with_its_post_merge_ops_owed
+    why: the queue keeps landing while ops-post is open (no barrier, an old postmerge-done
+      event holds nothing), after waits for every ops-post instance of a merged dependency,
+      and the post-merge unit keeps landing order with a recorded skip; unit tests plus
+      scenario ops-gate-split
