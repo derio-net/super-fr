@@ -56,3 +56,8 @@ t8 item 4.
 ### adv-5 · finding [open] (reviewer: in scope) · tests: pin the served name for a misnamed cursor in drift, and load an honest converted cursor by its served id
 
 t8 item 5.
+
+<!-- fr:journal kind=finding scope=debug id=adv-1-resolved created=2026-12-16T15:18:14+00:00 state=fixed resolves=adv-1 -->
+### adv-1-resolved · finding [fixed] · resolves adv-1: save guard bypassed after a scan: read_run_state of x and y lets x's state overwrite y.yaml (fr run claim --open-unit via runs_on_branch)
+
+bbffa2a2dd: RunState carries the resolved path it was read from (private attr, kept by model_copy); save refuses any other target. Pinned by test_adv1_* (red first); t8's probe now refuses.
