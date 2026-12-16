@@ -25,3 +25,8 @@ recovery.Intent has no host field: an intent's host is its KEY (sha256 of the hc
 ### h-2073-regex · ruled-out · #2073: keeping '.' in the regex is not enough
 
 The session headers under ~/.omp/agent/sessions pair each folder with its start cwd: `~/.cache/fr/walk/x` -> `-.cache-fr-walk-x` (dot kept); `/tmp/<...>/m` -> `--private-tmp-<...>-m--` (symlinks resolved first); `$TMPDIR/omp-walks/fixture` -> `-tmp-omp-walks-fixture` (a third, temp-dir form). Nothing on this host shows how omp names `_` or a space, and fr worktrees hold `__` (`fix__<slug>`). hc-d8 measured only `-Docs-projects-super-fr`; the test rows `a_b.c/d e`, `/tmp/x` and `/opt/my_repo` were never measured, and two contradict the data.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2073 created=2026-12-16T21:13:24+00:00 -->
+### rc-2073 · root-cause · #2073: fr re-implements omp's private folder naming, and got it wrong
+
+`hc_session.omp_session_dir` maps every non-alphanumeric to `-`, so `.` (and the symlink and temp-dir forms) miss; `omp_session_file` finds nothing and restart/replace/recover refuse no-session-file. omp records what fr needs in the file: line 2 is `{"type":"session","id":<uuid>,"cwd":<start cwd>}`. Fix: find `*_<id>.jsonl` in any session folder and accept the one whose header names the id and whose cwd resolves to the checkout, so no naming rule is copied.
