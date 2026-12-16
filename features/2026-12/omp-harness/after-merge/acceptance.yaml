@@ -23,3 +23,22 @@ amendments:
       evidence: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/omp-walks/evidence/walk3/03-idle-stop.md
     why: 'gh2041 walk3 on fr 9.4.5 (omp 19.7.0): edit/shell/ast_edit gates hold; an
       idle run is held at stop in the bound workspace, once per position (#2058 fix)'
+  - row: omp-live-subagents
+    op: set-status
+    base: 0
+    status: walked
+    notes: 'gh2041 walk4 on fr 9.4.6 (omp 19.7.0): fr-phase-executor dispatched via
+      task (no isolated, no model) ran on the mechanical tier''s anthropic/claude-haiku-4-5
+      per its own transcript under an opus-5-5 session (#2062 fix); fr run status records
+      the observed model; rules reached the executor; nested layout as walk3'
+    walk:
+      strategy: client-live
+      harness: omp
+      model: anthropic/claude-opus-5-5
+      outcome: pass
+      at: '2026-12-16T15:46:19Z'
+      evidence: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/omp-walks/evidence/walk4/05-subagents.md
+    why: 'gh2041 walk4 on fr 9.4.6 (omp 19.7.0): fr-phase-executor dispatched via task
+      (no isolated, no model) ran on the mechanical tier''s anthropic/claude-haiku-4-5
+      per its own transcript under an opus-5-5 session (#2062 fix); fr run status records
+      the observed model; rules reached the executor; nested layout as walk3'
