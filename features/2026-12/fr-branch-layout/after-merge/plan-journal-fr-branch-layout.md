@@ -81,3 +81,8 @@ close-out held (held: 2026-12-12-fr-branch-layout-design.md: Test Plan step 1 ha
       fr closeout outcome --run 2026-12-12-feat-fr-branch-layout --step 1 --ran --evidence '<what it showed>'
       fr closeout outcome --run 2026-12-12-feat-fr-branch-layout --step 1 --owed --why '<why not now>'
       fr closeout outcome --run 2026-12-12-feat-fr-branch-layout --step 1 --na --reason '<why it does not apply>')
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-8-3 created=2026-12-16T06:08:44+00:00 -->
+### gate-stage-8-3 · decision · DevOps stage 8 done: archive and housekeeping PR
+
+the feature's close-out recorded on the artifact branch
