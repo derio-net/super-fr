@@ -33,6 +33,8 @@ READY_TIMEOUT = 120.0
 """Seconds the harness has to report ready after it is launched."""
 READY = frozenset({"idle", "done"})
 BINARY = {"claude": "claude", "opencode": "opencode", "omp": "omp"}
+APPS = {"claude-code": "claude", "opencode": "opencode", "omp": "omp"}
+"""hc's `status.app` for each harness it reports."""
 
 _sleep = time.sleep
 _clock = time.monotonic
@@ -117,6 +119,27 @@ def harness_in_foreground(info: dict[str, Any], harness: str, session: str | Non
     if fg and fg.get("pid") == info.get("pid"):
         return False
     return session is None or session in argv
+
+
+def working_records(info: dict[str, Any]) -> bool:
+    """A `records` entry (a Claude subagent, an OpenCode session) is working."""
+    records = info.get("records")
+    return isinstance(records, dict) and any(
+        isinstance(r, dict) and r.get("state") == "working" for r in records.values()
+    )
+
+
+def shell_name(info: dict[str, Any]) -> str:
+    """The terminal's own shell program, from the argv it was started with (`-zsh` and
+    `/bin/zsh` both read `zsh`)."""
+    argv = info.get("argv")
+    return Path(str(argv[0])).name.lstrip("-") if argv else ""
+
+
+def shell_in_front(info: dict[str, Any]) -> bool:
+    """The terminal's shell, not a program it started, is the foreground process."""
+    fg = foreground(info)
+    return fg is not None and fg.get("pid") is not None and fg.get("pid") == info.get("pid")
 
 
 def read_text(address: str) -> str:
@@ -267,6 +290,50 @@ def submit(address: str, text: str, *, if_status: str | None = None) -> None:
             f"hc did not start a turn in {address} (reply {reply!r}); the text may already "
             "be in its input box: read the terminal before retrying"
         )
+
+
+# --- typing a command into a shell that has run a harness (spec R8) -------------------------
+#
+# `hc send` into such a shell is wrapped in `<hc from=...>` (hc-d3), so a command is typed
+# with `hc keys`, one key a character. Measured on hc 0.1.23 (plan journal hc-d10): hc keys
+# types letters, digits, space and ' , - . / ; = [ \ ] ` only; `"`, `$`, `_`, `(`, `)`, `<`
+# and every other shifted character is refused, and `shift+4` types `4`. So the line to run is
+# written as `eval `printf '<octal of every byte>'``, which uses only typable keys.
+
+SHELLS = frozenset({"bash", "zsh"})
+"""The shells the typed form is known to work in (measured under both)."""
+KEY_CHUNK = 200
+_PLAIN = re.compile(r"[A-Za-z0-9/.-]+")
+
+
+def shell_word(text: str) -> str:
+    """*text* as one shell word made of letters, digits, `-`, `.`, `/` and, for anything else,
+    a `$'...'` word holding every other byte as a hex escape: no quote, backslash-newline or glob
+    character is left for the shell to read, and a space never splits it."""
+    if _PLAIN.fullmatch(text):
+        return text
+    out = "".join(chr(b) if b < 0x80 and chr(b).isalnum() else f"\\x{b:02x}" for b in text.encode())
+    return f"$'{out}'"
+
+
+def shell_line(argv: list[str]) -> str:
+    return " ".join(shell_word(a) for a in argv)
+
+
+def typable(line: str) -> list[str]:
+    """The keys that make a shell run *line*: an `eval` of a backtick `printf` that holds every
+    byte of *line* in octal, so that `"`, `$`, `_` and the rest never have to be typed."""
+    octal = "".join(f"\\{b:03o}" for b in line.encode())
+    return ["space" if ch == " " else ch for ch in f"eval `printf '{octal}'`"]
+
+
+def type_line(address: str, line: str) -> None:
+    """Type *line* into the terminal's shell and press enter. Only for a shell that is the
+    foreground (the caller has checked): into a harness the same keys would be a message."""
+    keys = typable(line)
+    for start in range(0, len(keys), KEY_CHUNK):
+        _hc._run_hc(["keys", address, "--", *keys[start : start + KEY_CHUNK]])
+    press_enter(address)
 
 
 def omp_session_dir(cwd: str) -> Path:

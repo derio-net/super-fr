@@ -1,0 +1,645 @@
+"""Restart under hc (spec 2026-12-herdr-core-runner R7, R8; Test Plan 4).
+
+hc is faked at `fr_herdr._hc._run_hc`. The fake keeps each terminal as a small state
+machine whose answers are the captures under `tests/fixtures/hc/`, and it runs every line
+typed with `hc keys` through a REAL bash or zsh, with stub `claude`, `omp` and `opencode`
+programs that record their argv: so the typable form round-trips through a shell, and `hc
+keys` refuses what the real one refuses.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import stat
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr_dispatch.protocols import RestartSummary
+from fr_herdr import _hc, hc_restart, hc_session, managed
+from fr_herdr.hc_runner import HerdrCoreRunner
+
+FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "hc"
+CORE = "540fb6ee4af4e72d3f3e19c2c3977705"
+SESSION = "93b3cfff-ea14-410a-b541-59c12d8edc8d"
+OMP_SESSION = "7eff6e19-1404-4165-8cce-b73bec2e307e"
+TYPABLE = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',-./;=[\\]`")
+
+
+def _fixture(name: str) -> Any:
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+STUB = """#!/bin/sh
+printf '%s\\0' "$(basename "$0")" "$@" > "$STUB_OUT"
+pwd > "$STUB_OUT.cwd"
+"""
+
+
+class Term:
+    def __init__(self, address: str, harness: str, d: managed.Descriptor) -> None:
+        self.address = address
+        self.harness = harness
+        self.d = d
+        self.line = ""
+        self.draft = False
+        self.records: dict[str, Any] = {}
+        self.state = "idle"
+        self.ignores_ctrl_c = False
+        self.shell = "zsh"
+        self.shell_cwd = d.checkout
+        self.pid = 4242
+        self.fg: dict[str, Any] | None = None
+        self.launches: list[dict[str, Any]] = []
+
+
+class World:
+    """The hc side: terminals, the keys pressed, and the programs the shell started."""
+
+    def __init__(self, tmp: Path) -> None:
+        self.tmp = tmp
+        self.terminals: dict[str, Term] = {}
+        self.calls: list[list[str]] = []
+        self.key_calls: list[list[str]] = []
+        self.stubs = tmp / "stubs"
+        self.stubs.mkdir()
+        for name in ("claude", "omp", "opencode"):
+            path = self.stubs / name
+            path.write_text(STUB)
+            path.chmod(path.stat().st_mode | stat.S_IEXEC)
+        self.screen = (FIXTURES / "opencode-ready.txt").read_text()
+        self.draft_screen = (FIXTURES / "opencode-draft.txt").read_text()
+        self.on_get: dict[int, Any] = {}
+        self._gets = 0
+        self.blocked_after_launch = False
+
+    # -- terminals ---------------------------------------------------------------------
+    def add(self, harness: str, *, session: str | None = None, **over: Any) -> Term:
+        address = f"t{len(self.terminals) + 50}"
+        checkout = str(self.tmp / "checkout")
+        Path(checkout).mkdir(exist_ok=True)
+        session = session or (
+            "ses_abc" if harness == "opencode" else SESSION if harness == "claude" else OMP_SESSION
+        )
+        d = managed.Descriptor.model_validate(
+            {
+                "server": managed.server_identity("hc"),
+                "host": "hc",
+                "pane": address,
+                "name": f"fr-{address}",
+                "item": f"o/r/run/{address}",
+                "role": "batch",
+                "branch": "feat/x",
+                "checkout": checkout,
+                "model": "haiku" if harness == "claude" else "p/m",
+                "brief": "the brief",
+                "harness": harness,
+                "session": session,
+                "checkpoint": "active",
+                **over,
+            }
+        )
+        managed.save(d)
+        term = Term(address, harness, d)
+        term.fg = self._harness_fg(term, d, self._start_argv(d))
+        self.terminals[address] = term
+        return term
+
+    @staticmethod
+    def _start_argv(d: managed.Descriptor) -> list[str]:
+        if d.harness == "claude":
+            return ["claude", "--model", d.model, "--session-id", str(d.session)]
+        if d.harness == "omp":
+            return ["omp", "--session-id", str(d.session), "--model", d.model]
+        return ["opencode", "--session", str(d.session), "--auto"]
+
+    def _harness_fg(self, term: Term, d: managed.Descriptor, argv: list[str]) -> dict[str, Any]:
+        return {"argv": argv, "cwd": d.checkout, "name": argv[0], "pid": term.pid + 1}
+
+    def info(self, term: Term) -> dict[str, Any]:
+        base = _fixture("shell.json")
+        app = {"claude": "claude-code", "omp": "omp", "opencode": "opencode"}[term.harness]
+        shell_fg = {
+            "argv": [f"/bin/{term.shell}", "-l"],
+            "cwd": term.shell_cwd,
+            "name": term.shell,
+            "pid": term.pid,
+        }
+        info = {
+            **base,
+            "address": term.address,
+            "name": term.d.name,
+            "argv": [f"/bin/{term.shell}", "-l"],
+            "pid": term.pid,
+            "labels": {"fr_item": term.d.item},
+            "foreground": term.fg or shell_fg,
+        }
+        if term.fg:
+            info["status"] = {"app": app, "state": term.state}
+            info["reported"] = True
+        if term.records:
+            info["records"] = term.records
+        return info
+
+    # -- the hc seam ---------------------------------------------------------------------
+    def __call__(self, args: list[str], *, timeout: float = 60) -> dict[str, Any]:
+        self.calls.append(list(args))
+        verb = args[0]
+        if verb == "server":
+            return {"core": {"id": CORE, "name": "machine"}}
+        if verb == "ls":
+            return {
+                "terminals": [
+                    {"address": t.address, "name": t.d.name, "state": "live"}
+                    for t in self.terminals.values()
+                ]
+            }
+        if verb == "get":
+            self._gets += 1
+            if self._gets in self.on_get:
+                self.on_get[self._gets]()
+            return self.info(self._term(args[1]))
+        if verb == "read":
+            term = self._term(args[1])
+            if term.harness == "opencode" and term.fg:
+                text = self.draft_screen if term.draft else self.screen
+            else:
+                text = "zsh prompt %"
+            return {"complete": True, "how": "screen", "text": text}
+        if verb == "keys":
+            return self._keys(self._term(args[1]), args[2:])
+        raise AssertionError(f"unexpected hc call {args}")
+
+    def _term(self, ref: str) -> Term:
+        for term in self.terminals.values():
+            if ref in (term.address, term.d.name):
+                return term
+        raise _hc.HcError(f"no terminal {ref}", "not_found")
+
+    # -- keys ----------------------------------------------------------------------------
+    def _keys(self, term: Term, keys: list[str]) -> dict[str, Any]:
+        self.key_calls.append([term.address, *keys])
+        if keys and keys[0] == "--":
+            for key in keys[1:]:
+                if key != "space" and key not in TYPABLE:
+                    raise _hc.HcError(f'unknown key "{key}"', "invalid_params")
+                term.line += " " if key == "space" else key
+            return {}
+        for key in keys:
+            if key == "enter":
+                self._enter(term)
+            elif key == "ctrl+c":
+                continue
+        presses = keys.count("ctrl+c")
+        if presses and term.fg and not term.ignores_ctrl_c:
+            self._ctrl_c(term, presses)
+        return {}
+
+    def _ctrl_c(self, term: Term, presses: int) -> None:
+        if term.harness == "opencode":
+            for _ in range(presses):
+                if term.fg is None:
+                    return
+                if term.draft:
+                    term.draft = False
+                else:
+                    term.fg = None
+        elif presses >= 2:
+            term.fg = None
+        else:
+            term.draft = False
+
+    def _enter(self, term: Term) -> None:
+        if term.fg is not None:
+            term.launches.append({"enter_into_harness": True})
+            term.draft = False
+            term.state = "working"
+            return
+        line, term.line = term.line, ""
+        out = self.tmp / f"out-{len(term.launches)}"
+        env = {**os.environ, "PATH": f"{self.stubs}:{os.environ['PATH']}", "STUB_OUT": str(out)}
+        subprocess.run(
+            [term.shell, "-c", line],
+            cwd=term.shell_cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if not out.exists():
+            term.launches.append({"typed": line, "ran": False})
+            return
+        argv = out.read_bytes().decode().split("\0")[:-1]
+        cwd = Path(str(out) + ".cwd").read_text().strip()
+        term.launches.append({"typed": line, "ran": True, "argv": argv, "cwd": cwd})
+        term.draft = "--prompt" in argv  # OpenCode fills its box with the prompt
+        term.fg = {"argv": argv, "cwd": cwd, "name": argv[0], "pid": term.pid + 10}
+        term.state = "blocked" if self.blocked_after_launch else "idle"
+        if self.blocked_after_launch:
+            term.fg = {**term.fg}
+
+
+@pytest.fixture
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, native_herdr_cache: Path) -> World:
+    w = World(tmp_path)
+    monkeypatch.setattr(_hc, "_run_hc", w)
+    ticks = iter(range(10**6))
+    for module in (hc_session, hc_restart):
+        monkeypatch.setattr(module, "_sleep", lambda _s: None)
+        monkeypatch.setattr(module, "_clock", lambda: float(next(ticks)))
+    monkeypatch.setattr(hc_restart, "process_age", lambda pid: 3600.0)
+    monkeypatch.setenv("HC_TERMINAL_ID", "t-own")
+    monkeypatch.delenv("HERDR_ENV", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    return w
+
+
+def _transcript(term: Term, tmp: Path) -> None:
+    path = tmp / "claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", term.d.checkout)
+    path.mkdir(parents=True, exist_ok=True)
+    (path / f"{term.d.session}.jsonl").write_text("{}\n")
+
+
+def _omp_file(term: Term, tmp: Path) -> None:
+    folder = hc_session.omp_session_dir(term.d.checkout)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"2026-12-16T10-00-00_{term.d.session}.jsonl").write_text("{}\n")
+
+
+def _ready(world: World, harness: str) -> Term:
+    term = world.add(harness)
+    if harness == "claude":
+        _transcript(term, world.tmp)
+    if harness == "omp":
+        _omp_file(term, world.tmp)
+    return term
+
+
+def _lines(report: Any) -> list[tuple[str, str, str]]:
+    return [(ln.pane_id, ln.verdict, ln.detail) for ln in report.lines]
+
+
+def _typed_keys(world: World) -> list[str]:
+    return [k for call in world.key_calls if call[1:2] == ["--"] for k in call[2:]]
+
+
+def _sends(world: World) -> list[list[str]]:
+    return [c for c in world.calls if c[0] == "send"]
+
+
+# --- no acknowledgement: the driver's restart (R7) ----------------------------------------
+
+
+def test_restart_idle_restarts_nothing_and_counts_each_eligible_session(world: World) -> None:
+    a, b, c = _ready(world, "claude"), _ready(world, "omp"), _ready(world, "opencode")
+    busy = _ready(world, "claude")
+    busy.state = "working"
+    summary = HerdrCoreRunner().restart_idle(exclude=())
+    assert isinstance(summary, RestartSummary)
+    assert (summary.ok, summary.drafts_unknown) == (0, 3)
+    assert summary.skipped == 4
+    assert world.key_calls == []  # nothing was pressed or typed
+    assert {a.address, b.address, c.address}.isdisjoint(set())
+
+
+def test_an_excluded_session_is_not_counted(world: World) -> None:
+    a, b = _ready(world, "claude"), _ready(world, "claude")
+    summary = HerdrCoreRunner().restart_idle(exclude=(a.address,))
+    assert summary.drafts_unknown == 1
+    assert b.address != a.address
+    assert world.key_calls == []
+
+
+def test_an_ineligible_session_gives_its_reason_and_is_not_counted(world: World) -> None:
+    gone = _ready(world, "claude")
+    managed.save(gone.d.model_copy(update={"session": None}))
+    fresh = _ready(world, "omp")
+    working = _ready(world, "claude")
+    working.records = {"s1": {"app": "claude-code", "state": "working", "title": "x"}}
+    report = hc_restart.restart_idle(yes=True, grace=0)
+    reasons = {ln.pane_id: ln.detail for ln in report.lines}
+    assert reasons[gone.address] == "no recorded session id"
+    assert reasons[working.address] == "background-work"
+    assert reasons[fresh.address].startswith(hc_restart.DRAFTS_UNKNOWN)
+
+
+# --- the acknowledged restart (R8) ---------------------------------------------------------
+
+
+def _restart(world: World, **kw: Any) -> Any:
+    return hc_restart.restart_idle(yes=True, discard_drafts=True, **kw)
+
+
+def test_claude_is_resumed_in_the_same_terminal_with_one_exit_call(world: World) -> None:
+    term = _ready(world, "claude")
+    report = _restart(world)
+    assert _lines(report) == [(term.address, "ok", "")]
+    assert [c for c in world.key_calls if c[1:] == ["ctrl+c", "ctrl+c"]] == [
+        [term.address, "ctrl+c", "ctrl+c"]
+    ]
+    launch = term.launches[-1]
+    assert launch["argv"] == ["claude", "--model", "haiku", "--resume", SESSION]
+    assert _sends(world) == []  # never `hc send`
+    assert managed.load(term.address, "hc").checkpoint == "active"  # type: ignore[union-attr]
+    assert term.fg is not None and term.fg["pid"] != term.pid  # the harness is in front again
+
+
+def test_omp_is_restored_with_no_brief(world: World) -> None:
+    term = _ready(world, "omp")
+    report = _restart(world)
+    assert _lines(report) == [(term.address, "ok", "")]
+    assert term.launches[-1]["argv"] == ["omp", "--restore", OMP_SESSION, "--model", "p/m"]
+    assert [c[1:] for c in world.key_calls if "ctrl+c" in c] == [["ctrl+c", "ctrl+c"]]
+
+
+def test_a_launched_brief_does_not_stop_an_omp_or_claude_restart(world: World) -> None:
+    term = _ready(world, "omp")
+    assert term.fg is not None
+    term.fg["argv"] = [*term.fg["argv"], "--", "the brief"]
+    assert _lines(_restart(world))[0][1] == "ok"
+    claude = _ready(world, "claude")
+    assert claude.fg is not None
+    claude.fg["argv"] = [*claude.fg["argv"], "--", "the brief"]
+    assert _lines(_restart(world, exclude=(term.address,)))[-1][1] == "ok"
+
+
+BRIEF = 'Fresh recovery of o/r/run/t50: "quoted" $HOME `tick` a_b\nsecond line; (x) <y> & *\n'
+
+
+def test_opencode_starts_fresh_on_a_new_session_with_the_brief_read_from_a_file(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    term = _ready(world, "opencode")
+    monkeypatch.setattr(managed, "reconstruct", lambda d: BRIEF)
+    monkeypatch.setattr(hc_restart.opencode, "create_session", lambda m, c: "ses_new_1")
+    report = _restart(world)
+    assert _lines(report) == [(term.address, "ok", "")]
+    exits = [c for c in world.key_calls if "ctrl+c" in c]
+    assert exits == [[term.address, "ctrl+c"]]  # one, and it exited
+    launch = term.launches[0]
+    assert launch["argv"] == [
+        "opencode",
+        "--session",
+        "ses_new_1",
+        "--auto",
+        "--prompt",
+        BRIEF.rstrip("\n"),
+    ]
+    d = managed.load(term.address, "hc")
+    assert d is not None and d.session == "ses_new_1" and d.checkpoint == "active"
+    assert not hc_restart.brief_file(term.address).exists()
+    # the box was filled by --prompt, so fr pressed enter once, and not before the launch
+    assert world.key_calls[-1] == [term.address, "enter"]
+
+
+def test_opencode_gets_a_second_ctrl_c_only_while_still_the_foreground(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(managed, "reconstruct", lambda d: "brief")
+    monkeypatch.setattr(hc_restart.opencode, "create_session", lambda m, c: "ses_new")
+    drafty = _ready(world, "opencode")
+    drafty.draft = True  # the first ctrl+c clears the draft and OpenCode stays up
+    assert _lines(_restart(world))[0][1] == "ok"
+    assert [c for c in world.key_calls if "ctrl+c" in c] == [[drafty.address, "ctrl+c"]] * 2
+    world.key_calls.clear()
+    clean = _ready(world, "opencode")
+    assert _lines(_restart(world, exclude=(drafty.address,)))[-1][1] == "ok"
+    assert [c for c in world.key_calls if "ctrl+c" in c] == [[clean.address, "ctrl+c"]]
+
+
+def test_every_typed_key_is_one_hc_types_and_the_relaunch_survives_a_shell(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """hc keys refuses `"` and `_` (hc-d9) and `$ ( ) <` too (hc-d10): the fake refuses the same,
+    so this passes only with the printf form; the shell then runs it, quoting included."""
+    monkeypatch.setattr(managed, "reconstruct", lambda d: BRIEF)
+    monkeypatch.setattr(hc_restart.opencode, "create_session", lambda m, c: "ses_x_y")
+    term = world.add("opencode", model='prov/mod "x" y_z#hi')
+    for shell in ("bash", "zsh"):
+        term.shell = shell
+        now = managed.load(term.address, "hc")
+        assert now is not None
+        term.fg = world._harness_fg(term, now, World._start_argv(now))
+        term.state, term.draft = "idle", False
+        assert _lines(_restart(world))[0][1] == "ok", shell
+        assert set(_typed_keys(world)) - {"space"} <= TYPABLE
+        ran = [ln for ln in term.launches if ln.get("ran")][-1]["argv"]
+        assert ran[1:5] == ["--session", "ses_x_y", "--auto", "--prompt"]
+        assert ran[5] == BRIEF.rstrip("\n")
+
+
+def test_a_claude_model_with_quotes_and_underscores_is_one_argument(world: World) -> None:
+    term = world.add("claude", model='odd "m" a_b $x')
+    _transcript(term, world.tmp)
+    assert _lines(_restart(world))[0][1] == "ok"
+    ran = [ln for ln in term.launches if ln.get("ran")][-1]["argv"]
+    assert ran == ["claude", "--model", 'odd "m" a_b $x', "--resume", SESSION]
+
+
+def test_the_relaunch_goes_to_the_checkout_when_the_shell_is_elsewhere(
+    world: World, tmp_path: Path
+) -> None:
+    term = _ready(world, "claude")
+    term.shell_cwd = str(tmp_path)
+    assert _lines(_restart(world))[0][1] == "ok"
+    assert term.launches[-1]["cwd"] == str(Path(term.d.checkout).resolve())
+
+
+def test_each_step_writes_its_checkpoint_in_order(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ready(world, "claude")
+    seen: list[str] = []
+    real = managed.save
+    monkeypatch.setattr(managed, "save", lambda d: (seen.append(d.checkpoint), real(d))[1])
+    assert _lines(_restart(world))[0][1] == "ok"
+    assert seen == ["prepared", "source-exited", "launch-started", "target-ready", "active"]
+
+
+def test_opencode_checkpoints_include_the_submission(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ready(world, "opencode")
+    monkeypatch.setattr(managed, "reconstruct", lambda d: "b")
+    monkeypatch.setattr(hc_restart.opencode, "create_session", lambda m, c: "ses_new")
+    seen: list[str] = []
+    real = managed.save
+    monkeypatch.setattr(managed, "save", lambda d: (seen.append(d.checkpoint), real(d))[1])
+    assert _lines(_restart(world))[0][1] == "ok"
+    assert [s for i, s in enumerate(seen) if i == 0 or s != seen[i - 1]] == [
+        "prepared",
+        "source-exited",
+        "launch-started",
+        "target-ready",
+        "submission-started",
+        "uptake-confirmed",
+        "active",
+    ]
+
+
+@pytest.mark.parametrize("harness", ["claude", "omp", "opencode"])
+def test_a_dry_run_presses_nothing(world: World, harness: str) -> None:
+    _ready(world, harness)
+    report = hc_restart.restart_idle(yes=False, discard_drafts=True)
+    assert _lines(report)[0][1:] == ("ok", "would restart")
+    assert world.key_calls == []
+
+
+# --- refusals: nothing is pressed ------------------------------------------------------------
+
+
+def _refused(world: World, term: Term, reason: str) -> None:
+    report = _restart(world)
+    assert [(ln.verdict, ln.detail) for ln in report.lines if ln.pane_id == term.address] == [
+        ("skip", reason)
+    ]
+    assert world.key_calls == []
+
+
+def test_no_recorded_session_id_is_refused(world: World) -> None:
+    term = _ready(world, "claude")
+    managed.save(term.d.model_copy(update={"session": None}))
+    _refused(world, term, "no recorded session id")
+
+
+def test_a_foreground_that_is_not_the_launched_harness_is_refused(world: World) -> None:
+    term = _ready(world, "claude")
+    assert term.fg is not None
+    term.fg["argv"] = ["claude", "--model", "haiku", "--session-id", "another-id"]
+    _refused(world, term, "foreground is not the harness fr launched")
+
+
+def test_a_fresh_process_is_refused(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    term = _ready(world, "claude")
+    monkeypatch.setattr(hc_restart, "process_age", lambda pid: 30.0)
+    _refused(world, term, "fresh")
+
+
+def test_an_unreadable_age_is_refused(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    term = _ready(world, "claude")
+    monkeypatch.setattr(hc_restart, "process_age", lambda pid: None)
+    _refused(world, term, "age unreadable")
+
+
+def test_a_working_record_is_refused(world: World) -> None:
+    term = _ready(world, "claude")
+    term.records = {"s1": {"app": "claude-code", "state": "working", "title": "x"}}
+    _refused(world, term, "background-work")
+
+
+def test_a_working_session_is_refused(world: World) -> None:
+    term = _ready(world, "omp")
+    term.state = "working"
+    _refused(world, term, "status working")
+
+
+def test_a_pending_operation_is_refused(world: World) -> None:
+    term = _ready(world, "claude")
+    managed.save(term.d.model_copy(update={"checkpoint": "launch-started"}))
+    _refused(world, term, "pending managed operation; repair owed")
+
+
+def test_a_missing_transcript_or_session_file_is_refused(world: World, tmp_path: Path) -> None:
+    claude = world.add("claude")
+    _refused(world, claude, "no-transcript")
+    omp_term = world.add("omp")
+    report = _restart(world, exclude=(claude.address,))
+    assert [ln.detail for ln in report.lines if ln.pane_id == omp_term.address] == [
+        "no-session-file"
+    ]
+
+
+def test_the_callers_own_terminal_is_never_restarted(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    term = _ready(world, "claude")
+    monkeypatch.setenv("HC_TERMINAL_ID", term.address)
+    _refused(world, term, "self or excluded")
+
+
+def test_a_session_that_turns_busy_before_the_lock_is_not_touched(world: World) -> None:
+    term = _ready(world, "claude")
+
+    def busy() -> None:
+        term.state = "working"
+
+    world.on_get = {2: busy}  # the listing's own read is the 1st, the one under the lock the 2nd
+    report = _restart(world)
+    assert [(ln.verdict, ln.detail) for ln in report.lines] == [("skip", "status working")]
+    assert world.key_calls == []
+
+
+def test_the_foreground_is_read_again_before_the_exit_keys(world: World) -> None:
+    """A foreground that changes after the lock was taken leaves a repair checkpoint and
+    nothing is pressed."""
+    term = _ready(world, "claude")
+
+    def swapped() -> None:
+        assert term.fg is not None
+        term.fg = {**term.fg, "argv": ["claude", "--resume", "other"]}
+
+    world.on_get = {3: swapped}
+    report = _restart(world)
+    assert report.lines[0].verdict == "fail"
+    assert "foreground-mismatch" in report.lines[0].detail
+    assert [c for c in world.key_calls if "ctrl+c" in c] == []
+    d = managed.load(term.address, "hc")
+    assert d is not None and d.checkpoint == "prepared"
+
+
+@pytest.mark.parametrize("shell", ["fish", "sh"])
+def test_a_shell_other_than_bash_or_zsh_leaves_a_repair_checkpoint(
+    world: World, shell: str
+) -> None:
+    term = _ready(world, "claude")
+    term.shell = shell
+    report = _restart(world)
+    assert report.lines[0].verdict == "fail"
+    assert "not bash or zsh" in report.lines[0].detail
+    assert world.key_calls == []
+    d = managed.load(term.address, "hc")
+    assert d is not None and d.checkpoint == "prepared"
+
+
+def test_a_harness_that_does_not_exit_leaves_a_repair_checkpoint_and_types_nothing(
+    world: World,
+) -> None:
+    term = _ready(world, "claude")
+    term.ignores_ctrl_c = True
+    report = _restart(world)
+    line = report.lines[0]
+    assert line.verdict == "fail" and "exit-timeout" in line.detail
+    assert line.resume is not None and "--resume" in line.resume
+    assert _typed_keys(world) == []
+    d = managed.load(term.address, "hc")
+    assert d is not None and d.checkpoint == "prepared"
+
+
+def test_a_relaunch_that_stops_at_a_dialog_is_a_failure_with_the_hand_command(
+    world: World,
+) -> None:
+    term = _ready(world, "claude")
+    world.blocked_after_launch = True
+    report = _restart(world)
+    line = report.lines[0]
+    assert line.verdict == "fail" and "launch-started" in line.detail
+    assert line.resume and line.resume.endswith(f"claude --model haiku --resume {SESSION}")
+    d = managed.load(term.address, "hc")
+    assert d is not None and d.checkpoint == "launch-started"
+    # a later restart skips it until repaired
+    world.blocked_after_launch = False
+    assert _lines(_restart(world))[0][2] == "pending managed operation; repair owed"
+
+
+def test_one_failure_does_not_stop_the_next_terminal(world: World) -> None:
+    first, second = _ready(world, "claude"), _ready(world, "omp")
+    first.ignores_ctrl_c = True
+    report = _restart(world)
+    assert [(ln.pane_id, ln.verdict) for ln in report.lines] == [
+        (first.address, "fail"),
+        (second.address, "ok"),
+    ]

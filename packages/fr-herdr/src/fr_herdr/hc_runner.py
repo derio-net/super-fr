@@ -37,7 +37,7 @@ from fr_herdr.runner import HARNESSES, agent_name, stable_checkout
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from fr_dispatch.protocols import CloseOutcome, SessionStatus
+    from fr_dispatch.protocols import CloseOutcome, RestartSummary, SessionStatus
     from fr_dispatch.work_item import WorkItem
 
 _BUSY = frozenset({"working", "blocked"})
@@ -108,14 +108,10 @@ def status_of(info: dict[str, Any] | None) -> SessionStatus:
     return "unknown"
 
 
-_APPS = {"claude-code": "claude", "opencode": "opencode", "omp": "omp"}
+_APPS = hc_session.APPS
 
 
-def _working_records(info: dict[str, Any]) -> bool:
-    records = info.get("records")
-    return isinstance(records, dict) and any(
-        isinstance(r, dict) and r.get("state") == "working" for r in records.values()
-    )
+_working_records = hc_session.working_records
 
 
 def _remove(address: str) -> None:
@@ -250,6 +246,28 @@ class HerdrCoreRunner:
             _remove(address)
             raise
         return address
+
+    def restart_idle(self, *, exclude: Sequence[str] = ()) -> RestartSummary:
+        """The driver's restart: no hc session is restarted (R7). hc cannot show a draft in an
+        input box and every exit key discards one, so each eligible session is counted in
+        `drafts_unknown` for the driver to report; `fr-herdr restart-idle --discard-drafts`
+        and `batch replace --discard-drafts` carry the operator's acknowledgement."""
+        from fr_dispatch.protocols import RestartSummary
+
+        from fr_herdr import hc_restart
+
+        lines = hc_restart.restart_idle(yes=True, exclude=exclude).lines
+        return RestartSummary(
+            ok=0,
+            skipped=sum(1 for ln in lines if ln.verdict == "skip"),
+            failed=(),
+            age_unreadable=sum(
+                1 for ln in lines if ln.verdict == "skip" and ln.detail == "age unreadable"
+            ),
+            drafts_unknown=sum(
+                1 for ln in lines if ln.detail.startswith(hc_restart.DRAFTS_UNKNOWN)
+            ),
+        )
 
     def session_statuses(self, items: Sequence[WorkItem]) -> dict[str, SessionStatus]:
         """Each item's status, from hc's own report for its terminal (R6)."""
@@ -389,6 +407,7 @@ if TYPE_CHECKING:
         SessionInspector,
         SessionMessenger,
         SessionNotes,
+        SessionRestarter,
     )
 
     # Conformance check, as runner.py does: `Runner` is not runtime-checkable, so this
@@ -400,3 +419,4 @@ if TYPE_CHECKING:
     _activity: SessionActivity = HerdrCoreRunner()
     _messages: SessionMessenger = HerdrCoreRunner()
     _adopts: SessionAdopter = HerdrCoreRunner()
+    _restarts: SessionRestarter = HerdrCoreRunner()
