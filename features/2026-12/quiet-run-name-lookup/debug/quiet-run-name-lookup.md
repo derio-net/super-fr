@@ -65,3 +65,8 @@ Each unread hold now names its cause: no run cursor, or the run names the journa
 ### d-r2-resolved · finding [out-of-scope] · resolves d-r2: Other readers still take a cursor's run: unchecked: archive.find_run_for_plan, triage.ledger.find_run_at's pr= path, triage.batch_drive.find_run
 
 True and predates this branch: these readers match cursors by branch or plan, not by run name, and this fix's scope is the two readers #2046 names. The docstring now names which readers apply checked_run_id (9444a6788). Filed as a follow-up at deliver.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2045-reopened created=2026-12-16T08:13:12+00:00 state=open resolves=fix-2045 -->
+### fix-2045-reopened · finding [open] · Reverted: the data fix edited a merged feature's frozen files
+
+6d2fce8a1 changed run.yaml and usage.yaml of features/2026-11/claude-vigilant-hopper-sfd7vk-2, a merged feature: every file outside after-merge/ is frozen (fr.placement.frozen), so validate-artifacts and test_this_repos_own_artifacts_are_structurally_valid failed on every PR. Reverted at t8's request by 3f73eea57 (fast-forward, no force); the own-artifacts test passes again. A data fix the validator accepts is proposed to t8 before anything else is pushed to fr.
