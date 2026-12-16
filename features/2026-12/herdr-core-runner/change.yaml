@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: 'fr-herdr gains a herdr-core runner: batches dispatch, restart, replace and recover in herdr-core (hc) terminals'
