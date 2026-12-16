@@ -246,19 +246,58 @@ def _created_ms(address: str, error: BaseException) -> int | None:
     return None
 
 
-def _took_brief(address: str, harness: str, session: str) -> dict[str, Any] | None:
-    """hc's answer for *address* when the harness fr launched there has taken the brief, else
-    None (also when hc cannot be read: the caller then cleans up as before). For a terminal
-    dispatch just opened only: its turn count started at 0, so no `after` is passed."""
-    try:
-        info = hc_session.get(address)
-    except _hc.HcError:
-        return None
-    return info if hc_session.took_brief(info, harness, session) else None
+def _took_brief(address: str, d: managed.Descriptor) -> dict[str, Any] | None:
+    """hc's answer for *address* when the harness fr launched there (*d*) has taken the brief,
+    else None. For a terminal dispatch just opened only: its turn count started at 0, so no
+    `after` is passed.
+
+    An `hc get` that fails is tried once more (t8-r5); a second failure is None, and the
+    caller cleans up as before. Claude blocked at turn 0 reads alike at its trust dialog
+    (before the brief) and at a permission prompt inside its first turn: its transcript for
+    fr's session id tells them apart (t8-r3), since Claude writes one only once a session
+    started on the brief."""
+    from fr_herdr import hc_restart
+
+    for attempt in (1, 2):
+        try:
+            info = hc_session.get(address)
+        except _hc.HcError:
+            if attempt == 2:
+                return None
+            continue
+        break
+    if hc_session.took_brief(info, d.harness, d.session):
+        return info
+    if (
+        d.harness == "claude"
+        and hc_session.harness_in_foreground(info, d.harness, d.session)
+        and hc_restart.has_session_file(d, d.checkout)
+    ):
+        return info
+    return None
+
+
+def _repair_commands(address: str, d: managed.Descriptor, reserved: str | None) -> str:
+    """The commands that reconcile a kept, pending dispatch: `fr-herdr repair` makes the
+    descriptor active, and for a batch `fr triage batch dispatch --repair` records the
+    dispatch event (t8-r2), with `--reserved-version` when the repo reserves one."""
+    commands = f"`fr-herdr repair {address} --yes`"
+    run = d.item.rsplit("/", 1)[-1]
+    if run.startswith("batch-"):
+        batch = f"fr triage batch dispatch {run.removeprefix('batch-')} --repair --yes"
+        batch += f" --handle {address}"
+        if reserved:
+            batch += f" --reserved-version {reserved}"
+        commands += f", then `{batch}` to record the dispatch event,"
+    return commands
 
 
 def _keep_taken(
-    address: str, d: managed.Descriptor, info: dict[str, Any], exc: BaseException
+    address: str,
+    d: managed.Descriptor,
+    info: dict[str, Any],
+    exc: BaseException,
+    reserved: str | None = None,
 ) -> str:
     """The dispatch failed after the session took the brief (gh#2072): keep the terminal, which
     is doing the batch's work. A failure records the dispatch (descriptor `active`, address
@@ -268,7 +307,7 @@ def _keep_taken(
     kept = (
         f"{d.harness} in terminal {address} (label fr_item={d.item}) already took the brief "
         f"({seen}): the terminal was kept and its descriptor stays at {d.checkpoint}; "
-        f"`fr-herdr repair {address} --yes` records it once you have looked at the terminal"
+        f"{_repair_commands(address, d, reserved)} once you have looked at the terminal"
     )
     if not isinstance(exc, Exception):
         exc.add_note(kept)
@@ -419,9 +458,10 @@ class HerdrCoreRunner:
                 hc_session.drop_brief(address)
                 managed.save(d.model_copy(update={"checkpoint": "active"}))
         except BaseException as exc:
-            taken = _took_brief(address, harness, session) if sent and d is not None else None
+            taken = _took_brief(address, d) if sent and d is not None else None
             if taken is not None and d is not None:
-                return _keep_taken(address, d, taken, exc)
+                reserved = payload.get("reserved_version")
+                return _keep_taken(address, d, taken, exc, str(reserved) if reserved else None)
             if _remove(address, item.id, exc):
                 # The terminal no longer runs the harness: a descriptor left at a pending
                 # checkpoint would read as an operation to repair (review t8-r6).

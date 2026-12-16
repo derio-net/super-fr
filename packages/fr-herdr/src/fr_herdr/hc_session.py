@@ -359,8 +359,8 @@ def wait_turn_started(
     return started
 
 
-PREFILLED_READS = 2
-"""Reads in a row that must show an idle OpenCode with its brief in the box before enter."""
+SETTLED_SECONDS = 5.0
+"""How long a full box must stand with hc's `status_ms` unmoved before enter (t8-r1)."""
 
 
 def wait_prompt_taken(
@@ -378,12 +378,18 @@ def wait_prompt_taken(
     OpenCode v2.4.4 runs `--prompt` at launch (measured: hc reads it working within a second,
     then idle a turn later with an empty box), so the launch is the submission and the wait is
     for the turn: working, or a turn count above *after* (the terminal's count before the
-    launch). An OpenCode that only fills its box with the prompt shows idle with the brief in
-    it; once `PREFILLED_READS` reads in a row show that, *on_enter* runs, enter is pressed once
-    and the turn is awaited. One read is not enough: it could catch a submitting OpenCode in
-    the instant before it starts. A dialog raises; a stall puts the last lines in the error."""
+    launch).
+
+    UNMEASURED: an OpenCode that only fills its box with the prompt. No such version was ever
+    observed; the branch is kept so one would still run. Enter would submit the brief a second
+    time if OpenCode runs it itself, so it is pressed only once the box is full, OpenCode idle
+    and hc's `status_ms` unmoved for `SETTLED_SECONDS` of fr's own reads (settled, never a
+    count of reads); a missing `status_ms` never settles. Then *on_enter* runs, enter is
+    pressed once and the turn is awaited. A dialog raises; a stall puts the last lines in the
+    error."""
     seen: dict[str, Any] = {}
-    filled = [0]
+    now = clock or _clock
+    settled: dict[str, Any] = {}  # the status_ms seen with a full box, and since when
 
     def check() -> tuple[str, dict[str, Any]] | None:
         info = get(address)
@@ -391,17 +397,21 @@ def wait_prompt_taken(
         seen.update(info)
         _refuse_blocked(info, "opencode", address)
         if not harness_in_foreground(info, "opencode", session):
-            filled[0] = 0
+            settled.clear()
             return None
         if turn_started(info, after):
             return "started", info
-        if status_state(info) in READY and opencode_input_empty(read_text(address)) is False:
-            filled[0] += 1
-            return ("filled", info) if filled[0] >= PREFILLED_READS else None
-        filled[0] = 0
-        return None
+        mark = info.get("status_ms")
+        full = status_state(info) in READY and opencode_input_empty(read_text(address)) is False
+        if not full or not isinstance(mark, int) or isinstance(mark, bool):
+            settled.clear()
+            return None
+        if settled.get("mark") != mark:
+            settled.update(mark=mark, since=now())
+            return None
+        return ("filled", info) if now() - settled["since"] >= SETTLED_SECONDS else None
 
-    found = poll(check, timeout=timeout, clock=clock or _clock, sleep=sleep or _sleep, interval=1.0)
+    found = poll(check, timeout=timeout, clock=now, sleep=sleep or _sleep, interval=1.0)
     if found is None:
         tail = _tail(address)
         raise SessionError(

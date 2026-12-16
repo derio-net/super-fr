@@ -303,7 +303,15 @@ def hc(monkeypatch: pytest.MonkeyPatch, native_herdr_cache: Path, tmp_path: Path
     monkeypatch.setattr(hc_session, "_clock", lambda: float(next(ticks)))
     monkeypatch.setenv("HC_TERMINAL_ID", "t-own")
     monkeypatch.delenv("HERDR_ENV", raising=False)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))  # transcripts (R4)
     return fake
+
+
+def _seconds_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A clock that moves only when fr sleeps, one second a poll, as a real one would."""
+    now = [0.0]
+    monkeypatch.setattr(hc_session, "_clock", lambda: now[0])
+    monkeypatch.setattr(hc_session, "_sleep", lambda s: now.__setitem__(0, now[0] + s))
 
 
 def _item(**kw: Any) -> Any:
@@ -702,6 +710,51 @@ def test_a_fill_only_opencode_gets_enter_only_after_two_reads_of_the_filled_box(
     assert len(reads_before) >= 2
 
 
+def test_a_fill_only_enter_waits_for_five_settled_seconds_of_a_full_box(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r1: enter only once the box is full and hc's status_ms has stood still for 5 s."""
+    _seconds_clock(monkeypatch)
+    HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness="opencode", model="p/m"))
+    (keys,) = hc.argvs("keys")
+    reads_before = [c for c in hc.calls[: hc.calls.index(keys)] if c[0] == "read"]
+    assert len(reads_before) >= 6  # the first full read, then five seconds of them
+
+
+def test_an_opencode_that_shows_its_prompt_for_three_seconds_then_runs_it_gets_no_enter(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r1, the reviewer's probe through the runner: an OpenCode slow to start shows its
+    --prompt idle in a full box for three one-second reads, then runs it on its own. Three
+    reads are not five settled seconds: no enter, so the brief is never submitted twice."""
+    _seconds_clock(monkeypatch)
+    hc.self_submit_after_reads = 3
+    address = HerdrCoreRunner().dispatch(
+        _item(checkout="/work/alpha", harness="opencode", model="p/m")
+    )
+    assert not hc.argvs("keys")
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "active"
+
+
+def test_a_full_box_whose_status_keeps_moving_gets_no_enter(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r1: a box that reads full while hc's status_ms moves is no settled OpenCode."""
+    _seconds_clock(monkeypatch)
+    real = hc._harness_info
+    bump = iter(range(10**6))
+
+    def moving(address: str, base: dict[str, Any]) -> dict[str, Any]:
+        info = real(address, base)
+        return {**info, "status_ms": int(info.get("status_ms") or 0) + next(bump)}
+
+    monkeypatch.setattr(hc, "_harness_info", moving)
+    with pytest.raises(hc_session.SessionError, match="did not start a turn"):
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness="opencode", model="p/m"))
+    assert not hc.argvs("keys")
+
+
 def test_one_read_of_a_full_box_presses_no_enter_when_opencode_then_starts_on_its_own(
     hc: FakeHc,
 ) -> None:
@@ -798,6 +851,69 @@ def test_an_interrupted_dispatch_keeps_a_session_that_took_the_brief(hc: FakeHc)
     assert d is not None and d.checkpoint == "submission-started"
     notes = "\n".join(getattr(caught.value, "__notes__", []))
     assert "took the brief" in notes and f"fr-herdr repair {address} --yes" in notes
+    # t8-r2: and the command that records the dispatch event
+    assert f"fr triage batch dispatch contract --repair --yes --handle {address}" in notes
+    assert "--reserved-version" not in notes
+
+
+def test_the_interrupt_note_names_the_reserved_version_when_the_repo_reserves_one(
+    hc: FakeHc,
+) -> None:
+    """t8-r2: a repo that reserves versions refuses `--repair` without --reserved-version."""
+    hc.opencode_submits = True
+    hc.submit_working_reads = 5
+    hc.warmup = 1
+
+    def interrupt() -> None:
+        raise KeyboardInterrupt
+
+    hc.after_get = {3: interrupt}
+    item = _item(checkout="/work/alpha", harness="opencode", model="p/m", reserved_version="9.6.0")
+    with pytest.raises(KeyboardInterrupt) as caught:
+        HerdrCoreRunner().dispatch(item)
+    (address,) = hc.created
+    notes = "\n".join(getattr(caught.value, "__notes__", []))
+    assert (
+        f"fr triage batch dispatch contract --repair --yes --handle {address} "
+        "--reserved-version 9.6.0"
+    ) in notes
+
+
+def test_a_claude_blocked_in_its_first_turn_with_a_transcript_is_kept(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r3: Claude asking for a permission inside its first turn reads blocked at turn 0,
+    like the trust dialog; its transcript for fr's session id says it took the brief, so the
+    session is kept and the dispatch recorded. (Without one it is removed: the test above.)"""
+    from fr_herdr.restart import transcript_path
+
+    def transcript() -> None:
+        argv = hc.launches[-1]
+        session = argv[argv.index("--session-id") + 1]
+        path = transcript_path("/work/alpha", session)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}\n")
+
+    hc.after_get = {2: transcript}  # the first read after the launch
+    hc.status_override = _fixture("claude-blocked-trust.json")["status"]
+    address = HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    assert not hc.argvs("kill")
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "active"
+
+
+def test_one_failed_re_read_is_tried_again_before_the_session_is_judged(hc: FakeHc) -> None:
+    """t8-r5: the wait's `hc get` fails and so does the first re-read; the second re-read sees
+    the session working on the brief, so it is kept, not killed."""
+    hc.opencode_submits = True
+    hc.submit_working_reads = 5
+    hc.fail_gets_after_send = 2
+    address = HerdrCoreRunner().dispatch(
+        _item(checkout="/work/alpha", harness="opencode", model="p/m")
+    )
+    assert not hc.argvs("kill")
+    d = managed.load(address, "hc")
+    assert d is not None and d.checkpoint == "active"
 
 
 # --- dispatch's failures name what is left (review l-errors-r1, r2, r8) -----------------------

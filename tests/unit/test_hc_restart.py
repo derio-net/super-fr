@@ -59,6 +59,8 @@ class Term:
         # hc's turn count is the terminal's, not the harness's: it carries over a relaunch
         # (measured, hc 0.1.23: turn 1, relaunch, working at turn 1, idle at turn 2).
         self.turn = 1
+        # hc's status_ms: when the reported status last changed (it moves with each launch)
+        self.status_ms = 1797416006744
 
 
 class World:
@@ -151,6 +153,7 @@ class World:
         }
         if term.fg:
             info["status"] = {"app": app, "state": term.state}
+            info["status_ms"] = term.status_ms
             info["reported"] = True
         if term.records:
             info["records"] = term.records
@@ -251,6 +254,7 @@ class World:
         term.draft = "--prompt" in argv and not submits  # a fill-only OpenCode's box
         term.fg = {"argv": argv, "cwd": cwd, "name": argv[0], "pid": term.pid + 10}
         term.state = "blocked" if self.blocked_after_launch else "idle"
+        term.status_ms += 1000
         if submits and not self.blocked_after_launch:
             term.turn += 1  # the turn ran before fr's first read, as in gh#2072's walk
         if self.blocked_after_launch:
