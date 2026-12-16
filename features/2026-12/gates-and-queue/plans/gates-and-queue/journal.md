@@ -146,3 +146,58 @@ tests/unit/test_skill_validation.py::TestSkillValidation::test_under_120_lines[f
 ### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
 
 the three rewrites share one match-and-replace helper (_new/_replace) and one heading reader in gate_names.py, written that way in green; the skill and doc passes were the step's own refactor, and no other module grew
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-16T13:15:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · the spec hop's over-29 environment refusal also fired in migrate_text, so a merged frozen spec with a 30-31 char environment became unreadable (phase 2)
+
+Reproduced: migrate_text('spec', stamp-3 spec with a 31-char environment) raised ValueError; fr validate artifacts --allow-migratable would stay red for a root that can never change.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-16T13:15:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · the migration's grammar differed from the readers (a # line ended Verification, [devops]Apply rewritten, indented environments unchecked) (phase 2)
+
+spec_section._section_span ends only at ##, fr.spec._TAG_RE needs whitespace and text after ], _envs strips the line.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-16T13:15:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · a decision carrying gate= did not raise the journal stamp (phase 2)
+
+_STAMPING_KINDS was {owed, op, lens}; gate=ops-post could land in a stamp-5 journal that a released fr reads as having no owner gate.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-16T13:15:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · the _gate_names_rewritten docstring said past 6 and claimed a byte-preserving rewrite (phase 2)
+
+devops -> ops-post changes length; offsets were safe only because the stamp is the first line.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-16T13:15:46+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · plan step P2.T1.S2's note naming the migrated files was missing (phase 2)
+
+02.yaml had note null for every step.
+
+<!-- fr:journal kind=review scope=plan id=p2-review-1 created=2026-12-16T13:15:46+00:00 phase=2 -->
+### p2-review-1 · review · phase 2 reviewed: five findings, all in scope, all fixed (phase 2)
+
+Independent reviewer over spec R57/R29b, plan 02.yaml and 8676656fc1..012beabae4 plus fr commit f0360b3c29. Fixed in abab663f3b and 576dbc7e48 (code) and fr commit 8035378ab0 (plan note). Stamp bumps, registered hops, validators, hop-by-hop chain tests, the in-memory rule and the four mirror syncs were checked and pass. The reviewer suggested a compat lens; this repo has none, and the concern (old-name reader vs new stamps across released fr, merged and live roots) is carried by the errors lens already in the set.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-16T13:15:46+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: the spec hop's over-29 environment refusal also fired in migrate_text, so a merged frozen spec with a 30-31 char environment became unreadable (phase 2)
+
+576dbc7e48: runner.migrate_text sets runner.IN_MEMORY; _migrate_spec refuses a long environment only on disk. tests/unit/test_migration_gate_names.py::test_a_merged_spec_with_a_long_environment_still_reads_in_memory; the on-disk refusal stays in ::test_a_spec_with_a_long_environment_is_refused_by_name_and_the_rest_migrate.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-16T13:15:46+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: the migration's grammar differed from the readers (a # line ended Verification, [devops]Apply rewritten, indented environments unchecked) (phase 2)
+
+576dbc7e48 drops the parallel grammar for spec_section._section_span/_GATE_LINE and fr.spec.test_plan_steps/_TAG_RE. test_migration_gate_names.py::test_a_level_one_heading_does_not_end_the_verification_section, ::test_a_tag_the_readers_take_as_prose_is_left_as_prose, ::test_an_indented_environments_line_is_checked_as_the_reader_reads_it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-16T13:15:46+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: a decision carrying gate= did not raise the journal stamp (phase 2)
+
+abab663f3b: any entry carrying gate= raises the journal to stamp 6. test_migration_gate_names.py::test_a_decision_with_an_owner_gate_raises_the_journal_stamp.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-16T13:15:46+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: the _gate_names_rewritten docstring said past 6 and claimed a byte-preserving rewrite (phase 2)
+
+abab663f3b rewrites the old names after the stamp is written, so no earlier offset is reused, and corrects the docstring; covered by test_a_write_that_raises_a_journal_stamp_rewrites_its_old_names.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-16T13:15:46+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: plan step P2.T1.S2's note naming the migrated files was missing (phase 2)
+
+fr commit 8035378ab0: P2.T1.S2's note names spec.md, spec-journal.md and plans/gates-and-queue/journal.md (migrated in f0360b3c29).
