@@ -900,3 +900,10 @@ amendments:
       board, the PR comment and fr triage queue list; a red or conflicting own head
       is handed back (batch) or a Need at once (operator), and queue add says so; the
       queue-trains scenario walks a red PR on the installed fr'
+  - row: closeout-no-pr
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_quiet_closeout_drive.py#test_quiet_a_landed_batch_is_closed_out_in_process_once
+    why: 'review p5-r5: the repo placement''s collected close-out was removed (R30);
+      its quiet tests moved unchanged to test_triage_quiet_closeout_drive.py'
