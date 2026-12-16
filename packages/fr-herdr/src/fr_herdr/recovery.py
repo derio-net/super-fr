@@ -125,6 +125,16 @@ def load_intent(item: str, pane: str, host: managed.Host = "herdr") -> Intent | 
     return intent
 
 
+def keep_history(item: str, pane: str, host: managed.Host = "herdr") -> None:
+    """Keep a finished attempt's intent beside the next one's, as `<key>.<attempt>.history`."""
+    previous = load_intent(item, pane, host)
+    if previous:
+        write_text_atomic(
+            intent_path(item, pane, host).with_suffix(f".{previous.request.attempt}.history"),
+            previous.model_dump_json(indent=2) + "\n",
+        )
+
+
 def pending(item: str, pane: str) -> ReplacementRequest | None:
     intent = load_intent(item, pane)
     if not intent or intent.checkpoint in {"active", "aborted"}:
@@ -227,13 +237,7 @@ class Operation(replacement.Operation):
             if self.target.harness == "omp"
             else managed.reconstruct(self.target)
         )
-        previous = load_intent(self.request.item, self.request.pane)
-        if previous:
-            path = intent_path(self.request.item, self.request.pane)
-            write_text_atomic(
-                path.with_suffix(f".{previous.request.attempt}.history"),
-                previous.model_dump_json(indent=2) + "\n",
-            )
+        keep_history(self.request.item, self.request.pane)
         # The only pre-allocation durable point: loss of a response cannot authorize replay.
         intent = Intent(server=managed.server_identity(), request=self.request)
         save_intent(intent)

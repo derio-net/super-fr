@@ -150,3 +150,13 @@ def test_source_gone_needs_recover_to_herdr_core(env):
     result = invoke(env, "--model", "sonnet", "--source-gone", "--reason", "x")
     assert result.exit_code == 2, result.output
     assert "--source-gone" in result.output
+
+
+def test_a_repair_may_finish_a_move_and_nothing_else_moves_a_batch():
+    from fr.triage.replace_runner import runners_for
+
+    assert runners_for("herdr", "herdr-core", False, True) == ("herdr", "herdr-core")
+    assert runners_for("herdr-core", None, False) == ("herdr-core", "herdr-core")
+    for args in (("herdr-core", "herdr", True), ("fake", None, False)):
+        with pytest.raises(ValueError):
+            runners_for(*args)

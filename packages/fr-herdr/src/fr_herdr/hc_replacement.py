@@ -36,7 +36,6 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from fr.artifacts.atomic import write_text_atomic
 from fr.git import git_answer
 from fr_dispatch.launch import validate_model
 from fr_dispatch.protocols import ReplacementInspection, ReplacementRequest, ReplacementResult
@@ -579,13 +578,7 @@ class Recovery(Operation):
         if self.target.harness == "claude" and not self.resume:
             self.target = self.target.model_copy(update={"session": str(uuid.uuid4())})
         item, pane = self.request.item, self.request.pane
-        previous = recovery.load_intent(item, pane, "hc")
-        if previous:
-            path = recovery.intent_path(item, pane, "hc")
-            write_text_atomic(
-                path.with_suffix(f".{previous.request.attempt}.history"),
-                previous.model_dump_json(indent=2) + "\n",
-            )
+        recovery.keep_history(item, pane, "hc")
         if self.finished_source:
             _hc._run_hc(["rm", pane])
         # The only pre-allocation durable point: a lost reply never authorizes another `hc run`.
