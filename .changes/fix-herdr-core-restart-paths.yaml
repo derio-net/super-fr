@@ -1,2 +1,0 @@
-bump: patch
-summary: "herdr-core: restart, replace and recover find an omp session below a dotted directory (omp's own session header decides, not a copy of its folder naming), and restart-idle restarts a terminal hc recovered instead of asking for herdr's socket"
