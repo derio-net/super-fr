@@ -112,3 +112,8 @@ t8's independent review of #2064 at 6bc98c654b, P2/P3/P4/P6/P7: removing after-m
 ### t8-3 · finding [open] · The Fr-Commit trailer is self-declared: amend, --trailer, -C and cherry-pick keep it
 
 t8's independent review of #2064 at 6bc98c654b, P5 (and item 8: raw fr commits without the trailer, e.g. change/write.py, ops, epics, were vetted as hand commits). Red: damage cases p5-amended-fr-commit, p5-forged-trailer; test_a_commit_fr_made_is_published_whatever_it_touches.
+
+<!-- fr:journal kind=finding scope=debug id=t8-4 created=2026-12-16T15:50:14+00:00 state=open -->
+### t8-4 · finding [open] · TOCTOU: the push sent refs/heads/fr by name after vetting, and hand commits take no lock
+
+t8's independent review of #2064 at 6bc98c654b. Red: test_what_lands_after_the_vetting_is_not_pushed.
