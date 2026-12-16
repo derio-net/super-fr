@@ -264,3 +264,119 @@ fr.ops.order is new and pure apart from earlier_open; the skip writer reuses com
 ### no-refactor-p3-t5 · discovery · no-refactor-because P3.T5 (phase 3)
 
 the refusal reads Effective.dropped, a structural field, so no notice parsing or fallback was left to clean
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-16T16:00:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · fr ops gate without --gate bypassed the landing order (R29d) and profile gates: scoping (R29f) (phase 3)
+
+Raised by the phase 3 reviewer; evidence in the review entry p3-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-16T16:00:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · the landing-order git log --max-count=5000 truncated silently (phase 3)
+
+Raised by the phase 3 reviewer; evidence in the review entry p3-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-16T16:00:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · a truncated gated_prs read let a batch's after count as met early (phase 3)
+
+Raised by the phase 3 reviewer; evidence in the review entry p3-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-16T16:00:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · release_status and lanes counted a bare gate:ops-pre-passed as the pass, without R29c's check (phase 3)
+
+Raised by the phase 3 reviewer; evidence in the review entry p3-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-16T16:00:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · ambiguity raised in _pinned_matrix/fold/exit_for_spec escaped the ops-gap check; tests faked names_of only (phase 3)
+
+Raised by the phase 3 reviewer; evidence in the review entry p3-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-12-16T16:00:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · appended() stamped every gate-pass write at 2 even with no skips (phase 3)
+
+Raised by the phase 3 reviewer; evidence in the review entry p3-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7 created=2026-12-16T16:00:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r7 · finding [open] (reviewer: in scope) · a recorded order skip was never read back, and re-running --before recorded it twice (phase 3)
+
+Raised by the phase 3 reviewer; evidence in the review entry p3-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8 created=2026-12-16T16:00:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r8 · finding [open] (reviewer: in scope) · a PR labelled gate:ops-pre with no pre-merge op could never be passed (phase 3)
+
+Raised by the phase 3 reviewer; evidence in the review entry p3-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r9 created=2026-12-16T16:00:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r9 · finding [open] (reviewer: in scope) · profile gates: [ops-post] did not serve ops-post@<env> (phase 3)
+
+Raised by the phase 3 reviewer; evidence in the review entry p3-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r10 created=2026-12-16T16:00:10+00:00 phase=3 state=open review_scope=in -->
+### p3-r10 · finding [open] (reviewer: in scope) · merged_head read has-pre-merge-op from the live feature root, not the pin (phase 3)
+
+Raised by the phase 3 reviewer; evidence in the review entry p3-review-1.
+
+<!-- fr:journal kind=lens scope=plan id=lens-security-1 created=2026-12-16T16:00:10+00:00 phase=3 lens=security step=review-phase -->
+### lens-security-1 · lens · fail-open paths around the new trust rules: unit bypass, truncated reads, bare-label readers (p3-r1..r4) (phase 3)
+
+<!-- fr:journal kind=lens scope=plan id=lens-tests-1 created=2026-12-16T16:00:10+00:00 phase=3 lens=tests step=review-phase -->
+### lens-tests-1 · lens · R29h and the scenario reached the engine, not the units or the CLI walk (p3-r5, 94e8da04ce0a) (phase 3)
+
+<!-- fr:journal kind=review scope=plan id=p3-review-1 created=2026-12-16T16:00:10+00:00 phase=3 -->
+### p3-review-1 · review · phase 3 reviewed: ten findings, all in scope, all fixed; the executor's open scenario finding fixed (phase 3)
+
+Independent reviewer over spec R29c-R29h, plan 03.yaml and 576dbc7e48..7d476023c6: p3-r1..p3-r10 raised, all in scope, fixed in 0c4eee4daf..0ac8c58b81 with a red test first each. It judged 94e8da04ce0a understated (the scenario never ran either unit through the CLI); 502ed78d07 now walks both units on two quiet clones with empty host state and a fake forge, and that walk found a fresh-clone run lookup defect fixed in 6b2eb8ae4d. Checked and fine: #2055's lines untouched, the moved rows' refs exist, gate-pass 1->2 hop in memory, the profiles kind needs no bump (ProfilesV1.profiles is dict[str, Any]), the barrier removal loses nothing p1-r4 protected. Out of scope, not raised as an id: operator queue entries are never held by gate:ops-pre; that predates phase 3 and is phase 5's gated state.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-16T16:00:10+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: fr ops gate without --gate bypassed the landing order (R29d) and profile gates: scoping (R29f) (phase 3)
+
+653ac5324a: the whole-stage run reads the order before each ops-post instance's stage 4 and asks the profile before each unit. tests/unit/test_ops_gate_units.py::test_the_whole_stage_run_keeps_the_landing_order, ::test_the_whole_stage_run_runs_only_the_units_its_profile_serves.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-16T16:00:10+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: the landing-order git log --max-count=5000 truncated silently (phase 3)
+
+6f30447d32: the whole log is read and a PR the log does not name refuses (OrderReadError). test_ops_gate_units.py::test_a_pr_missing_from_the_landing_log_refuses, ::test_the_command_reads_the_landing_log_to_its_end.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-16T16:00:10+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: a truncated gated_prs read let a batch's after count as met early (phase 3)
+
+6afb846d5f: a gated-prs Truncation for the repo makes dependency_labels unknown. tests/unit/test_triage_batch_dependency.py::test_a_gated_read_at_its_limit_leaves_a_merged_dependency_unknown.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-16T16:00:10+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: release_status and lanes counted a bare gate:ops-pre-passed as the pass, without R29c's check (phase 3)
+
+b94f84a9fa (+0ac8c58b81 docs): release status counts the pass only once verified (ClientReleaseForge via untrusted_label + marker; release.py fills opsPrePass from the adder and marker author, non-bot with write); lanes drops the pass labels. test_release_status.py::test_an_unverified_ops_pre_pass_label_holds_a_final, ::test_the_facts_forge_counts_only_a_pass_release_py_verified, ::test_the_client_forge_verifies_an_ops_pre_pass_by_its_adder_and_marker; test_release_script.py::test_an_ops_pre_pass_is_verified_by_its_adder_and_marker; test_triage_board_lanes.py::test_p3_r9_a_pass_label_alone_is_not_ready_on_the_board.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-16T16:00:10+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: ambiguity raised in _pinned_matrix/fold/exit_for_spec escaped the ops-gap check; tests faked names_of only (phase 3)
+
+3c0a4ef77b: AmbiguousArtifactError is the named code-2 refusal. test_ops_gap_quiet_fold.py::test_an_ambiguous_id_anywhere_in_the_check_is_the_named_refusal (12 cases: three sources, quiet and stealth, both units).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-12-16T16:00:10+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: appended() stamped every gate-pass write at 2 even with no skips (phase 3)
+
+0c4eee4daf: a file stays at 1 until it holds a skip. test_ops_gate_units.py::test_a_plain_pass_stays_at_schema_1_and_only_a_skip_stamps_2, ::test_a_skip_less_pass_file_at_1_is_current_and_a_spliced_one_is_stale; test_migrate_text passes.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved created=2026-12-16T16:00:10+00:00 phase=3 state=fixed resolves=p3-r7 -->
+### p3-r7-resolved · finding [fixed] · resolves p3-r7: a recorded order skip was never read back, and re-running --before recorded it twice (phase 3)
+
+b1bf8d7f03: recorded skips are read from after-merge/gate-passes.yaml (unreadable refuses) and a repeat appends nothing. test_ops_gate_units.py::test_a_recorded_skip_is_read_back_and_lets_the_instance_start, ::test_a_rerun_with_before_does_not_record_the_skip_twice, ::test_recorded_skips_are_read_from_the_feature_after_merge_file.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8-resolved created=2026-12-16T16:00:10+00:00 phase=3 state=fixed resolves=p3-r8 -->
+### p3-r8-resolved · finding [fixed] · resolves p3-r8: a PR labelled gate:ops-pre with no pre-merge op could never be passed (phase 3)
+
+ee6cd4cacc: per R29c (no pre-merge op open holds trivially) stage 2 passes it with the operator's confirm, the marker and a write-access label, saying the pass has nothing to run; an unreadable label set refuses. Removing the label by hand was rejected: anyone with triage could then drop a real hold. test_ops_gate_units.py::test_a_held_ops_pre_with_no_pre_merge_op_is_passed_with_nothing_to_run, ::test_with_no_pre_merge_op_an_unread_label_set_refuses.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r9-resolved created=2026-12-16T16:00:10+00:00 phase=3 state=fixed resolves=p3-r9 -->
+### p3-r9-resolved · finding [fixed] · resolves p3-r9: profile gates: [ops-post] did not serve ops-post@<env> (phase 3)
+
+741ff911ab: a gate named without an environment serves all of its environments; docs/ops.md says so. test_ops_gate_units.py::test_a_gate_without_an_environment_serves_every_environment_of_it.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r10-resolved created=2026-12-16T16:00:10+00:00 phase=3 state=fixed resolves=p3-r10 -->
+### p3-r10-resolved · finding [fixed] · resolves p3-r10: merged_head read has-pre-merge-op from the live feature root, not the pin (phase 3)
+
+3350872214: _has_pre_merge_op_at_pin reads the plan at the pin under quiet and stealth; a missing pin or plan refuses. test_ops_gap_quiet_fold.py::test_the_post_unit_reads_the_pre_merge_op_at_the_artifact_pin.
+
+<!-- fr:journal kind=finding scope=plan id=94e8da04ce0a-resolved created=2026-12-16T16:00:10+00:00 phase=3 state=fixed resolves=94e8da04ce0a -->
+### 94e8da04ce0a-resolved · finding [fixed] · resolves 94e8da04ce0a: scenario ops-gate-split drives the queue and the order through the candidate's engine, not a two-clone CLI walk against a fake forge (phase 3)
+
+502ed78d07: tests/scenarios/ops-gate-split.sh walks fr ops gate --gate ops-pre and --gate ops-post on two quiet clones (empty host state, fake forge): the write-access pass check naming the read-only adder, the landing-order refusal naming PR #4, and --before/--why recording the skip in after-merge/gate-passes.yaml on origin/fr. The fresh-clone lookup it exposed is fixed in 6b2eb8ae4d. Limits: the walk's plan has no ops (a real fr ops apply under quiet needs a protected fr-config), and the driver's queue_release settlement is not CLI-driven since that would mean batch drive.
