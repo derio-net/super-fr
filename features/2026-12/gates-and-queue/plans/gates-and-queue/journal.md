@@ -380,3 +380,81 @@ ee6cd4cacc: per R29c (no pre-merge op open holds trivially) stage 2 passes it wi
 ### 94e8da04ce0a-resolved · finding [fixed] · resolves 94e8da04ce0a: scenario ops-gate-split drives the queue and the order through the candidate's engine, not a two-clone CLI walk against a fake forge (phase 3)
 
 502ed78d07: tests/scenarios/ops-gate-split.sh walks fr ops gate --gate ops-pre and --gate ops-post on two quiet clones (empty host state, fake forge): the write-access pass check naming the read-only adder, the landing-order refusal naming PR #4, and --before/--why recording the skip in after-merge/gate-passes.yaml on origin/fr. The fresh-clone lookup it exposed is fixed in 6b2eb8ae4d. Limits: the walk's plan has no ops (a real fr ops apply under quiet needs a protected fr-config), and the driver's queue_release settlement is not CLI-driven since that would mean batch drive.
+
+<!-- fr:journal kind=decision scope=plan id=d6140e82617b created=2026-12-16T18:56:29+00:00 phase=4 -->
+### d6140e82617b · decision · a scope's queue record is started by its first event given a base (no queue_open); a pass with no scope or base lists entries and builds nothing (phase 4)
+
+R28. fr.triage.queue_record.queue_writer appends to the scope's latest record unless an older fr drained it; with none, an event carrying base= starts one. plan_queue returns the listed-only plan for an empty scope or base rather than building on a guess (test_a_pass_with_no_scope_builds_nothing_and_never_raises).
+
+<!-- fr:journal kind=decision scope=plan id=5e1907bd27e4 created=2026-12-16T18:56:29+00:00 phase=4 -->
+### 5e1907bd27e4 · decision · batch defer, requeue and queue-retry refuse by name; the halt is lifted by fr triage queue retry; old deferred/requeued/open/drain events load and stop nothing (phase 4)
+
+R28 removes waves from the queue, so moving a batch between waves means nothing there. The halt still exists (a refused push, a tree mismatch), so its lift moved to the queue group. Readers keep every old event kind so a judgements file an older fr wrote still loads.
+
+<!-- fr:journal kind=decision scope=plan id=3b682c994f46 created=2026-12-16T18:56:29+00:00 phase=4 -->
+### 3b682c994f46 · decision · every PR in flight occupies a dispatch slot, and dispatch still goes lowest wave first (phase 4)
+
+Batches are still planned in waves (spec); with no wave barrier in the queue, a pr-open batch of any wave counts against max_inflight (test_every_pr_in_flight_holds_its_slot_and_dispatch_goes_lowest_wave_first).
+
+<!-- fr:journal kind=decision scope=plan id=8313b6391259 created=2026-12-16T18:56:29+00:00 phase=4 -->
+### 8313b6391259 · decision · R30 is one function, fr.triage.placement_gate.refusal; tests outside the R30 files run with it off (tests/conftest.py), placement_strict turns it on (phase 4)
+
+Hundreds of existing batch tests build repo-placement fixtures; rewriting each to quiet would not test R30 better. The autouse fixture swaps refusal for None unless the test is marked placement_strict, which every R30 test is; the scenarios run the real candidate with no switch, so their fixtures were made quiet (_common.sh quiet_clone, fr_branch_put).
+
+<!-- fr:journal kind=decision scope=plan id=edd2db5363e4 created=2026-12-16T18:56:29+00:00 phase=4 -->
+### edd2db5363e4 · decision · an unread placement is refused as unread, never served; the board's offline snapshot (placements_read=False) judges none (phase 4)
+
+Fail closed for the driver: a placement it could not read, or a repo missing from its snapshot, is a Need and nothing starts. The board (views.drive_snapshot) reads no clone and acts on nothing, so it judges no placement and keeps its real Needs (test_the_boards_offline_pass_judges_no_placement_and_shows_its_own_needs).
+
+<!-- fr:journal kind=decision scope=plan id=535a4b1a8685 created=2026-12-16T18:56:29+00:00 phase=4 -->
+### 535a4b1a8685 · decision · batch merge refuses a refused repo before its first pass; queue add refuses one too (phase 4)
+
+Found in the scenarios: batch merge --yes on a repo-placement repo looped forever because the pass planned nothing it could land and never ended. It now refuses at once and writes nothing (test_batch_merge_refuses_a_repo_the_engine_does_not_serve_at_once_and_writes_nothing).
+
+<!-- fr:journal kind=decision scope=plan id=330ed738a385 created=2026-12-16T18:56:29+00:00 phase=4 -->
+### 330ed738a385 · decision · a rename to the same branch name is planned under quiet; a real rename stays refused (phase 4)
+
+plan_rename refused every rename under quiet, which made batch adopt (it renames to the branch it already has) impossible once R30 limits the engine to quiet and stealth (test_a_rename_that_moves_nothing_is_planned_under_quiet_and_a_real_one_refused).
+
+<!-- fr:journal kind=decision scope=plan id=b5f12b736616 created=2026-12-16T18:56:29+00:00 phase=4 -->
+### b5f12b736616 · decision · release_cmd no longer reads the hold; scripts/release.py's own hold read stays, and fr placement convert no longer refuses on it (phase 4)
+
+Per the plan, fr release status reads no fr-hold ref (test_the_forge_path_reads_no_hold_even_one_left_on_origin). scripts/release.py is not fr's code path and an absent ref reads as no hold there, so it is left for the release-script owner; the queue never writes the ref again.
+
+<!-- fr:journal kind=decision scope=plan id=881a09bbb50c created=2026-12-16T18:56:29+00:00 phase=4 -->
+### 881a09bbb50c · decision · queue_snapshot keeps its quiet/stealth filter of non-operator other entries until phase 5 removes the kinds (R29) (phase 4)
+
+R30 means only such a repo has a queue at all, so the filter is now always on in practice; removing it with the closeout/archive/export/housekeeping kinds keeps this phase from touching R29.
+
+<!-- fr:journal kind=finding scope=plan id=ef5d0948c529 created=2026-12-16T18:56:29+00:00 phase=4 state=open review_scope=out -->
+### ef5d0948c529 · finding [open] (reviewer: out of scope) · fr acceptance check reports four rows whose level refs no longer resolve: fr-ops-deliver-section, fr-ops-devops-gate-hold, wave-queue-devops-barrier, queue-trust-label-adder-write (phase 4)
+
+Present before phase 4 (seen on the branch before any phase-4 edit); each needs its ref re-pointed or the row amended.
+
+<!-- fr:journal kind=finding scope=plan id=aa63cf9f34f7 created=2026-12-16T18:56:29+00:00 phase=4 state=open review_scope=in -->
+### aa63cf9f34f7 · finding [open] (reviewer: in scope) · scenario wave-queue-quiet-closeout fails: a second clone's merged feature root holds a spec stamped 3 while fr writes 4 (phase 4)
+
+Caused by an earlier phase's spec kind bump, not by the queue: the scenario's fixture writes a v3 spec on a frozen merged root. Needs the fixture written at the current stamp or the reader to migrate it in memory.
+
+<!-- fr:journal kind=finding scope=plan id=326a7af8c86f created=2026-12-16T18:56:29+00:00 phase=4 state=open review_scope=out -->
+### 326a7af8c86f · finding [open] (reviewer: out of scope) · batch adopt cannot rename a branch under quiet or stealth, and R30 now leaves it no other placement (phase 4)
+
+plan_rename refuses a real rename under quiet (the feature's id names its branch); adopt with a different branch name now always refuses. A same-name adopt works.
+
+<!-- fr:journal kind=finding scope=plan id=d1db4af1e115 created=2026-12-16T18:56:29+00:00 phase=4 state=open review_scope=in -->
+### d1db4af1e115 · finding [open] (reviewer: in scope) · scenario fr-branch-convert-real-copy fails: the gates it compares before and after the conversion differ for the cutover and fr-branch-layout runs ({} -> ops-post) (phase 4)
+
+Seen on the phase-4 scenario run against the live origin/fr; the compared gates come from the ops gate split (R29, phase 3), not the queue. The scenario's old-vs-new gate comparison needs to read both sides with the same gate rules.
+
+<!-- fr:journal kind=discovery scope=plan id=837092faac36 created=2026-12-16T18:56:29+00:00 phase=4 -->
+### 837092faac36 · discovery · #2054 (the fr-queue/** push run folding the landing PR's own feature) is not in phase 4's plan either; the #2055 lines (driver _one_feature, triage/drift.py, fr run advance) were not touched (phase 4)
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t1 created=2026-12-16T18:56:29+00:00 phase=4 -->
+### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
+
+the rule is one new module (fr.triage.placement_gate) that every caller reads; batch_preflight's _placement_gate is the one adapter, so no per-verb copy was left to fold
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t2 created=2026-12-16T18:56:29+00:00 phase=4 -->
+### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
+
+the refactor was the removal itself: queue-open/drain/hold, the phase and the hold reads went from wave_queue, queue_exec, release_cmd and the driver; the record writer moved to fr.triage.queue_record, out of the held triage_batch_cmd
