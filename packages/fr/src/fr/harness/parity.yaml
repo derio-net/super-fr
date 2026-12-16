@@ -87,7 +87,10 @@ surfaces:
           fr-omp-extension rewrites every model-issued `bash` command with the fixed
           prefix `export FR_HARNESS_FR='<fr --identity>' FR_HARNESS=omp; ` (core pin.ts,
           R8); `user_bash` commands and MCP server children are not pinned, because omp
-          gives the extension no way to change them (spec 2026-12-15-omp-harness §A).
+          gives the extension no way to change them (spec 2026-12-15-omp-harness §A). A
+          command that is, whole, omp's own `resolve`, `reject` or `propose` is left
+          unpinned: omp finalizes a staged preview only on exactly that command, and it
+          starts no fr (#2041).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -185,7 +188,8 @@ surfaces:
           fr-omp-extension blocks `write`, all five `edit` wire modes and `ast_edit` (also
           when nested in `bash`) per target path through the core's edit decision, and
           fails closed on an input whose targets it cannot read or that holds a header it
-          does not read strictly (sec-1); `eval` and `user_python`, whose code names no
+          does not read strictly (sec-1); a nested call whose parent shell it cannot place
+          is judged on its absolute targets and blocked for any relative one (#2041); `eval` and `user_python`, whose code names no
           path, are refused in an fr-enabled base clone while the pipeline sentinel is
           armed (finding omp-f1). Live session walk owed (omp-live-gates).
       codex: {state: unsupported}
@@ -296,7 +300,11 @@ surfaces:
           "block", reason}` naming the next command whenever `fr run check --idle` says
           the run is idle, once per run position, never while `stop_hook_active` and never
           for a subagent (omp fires none for one, omp-h4); a check that fails or times out
-          lets the session stop. Live session walk owed (omp-live-gates).
+          lets the session stop. fr is asked in the workspace the session's binding names
+          (`~/.cache/fr/sessions/<session-id>.json`, as the Claude Code hook reads it), never
+          without one, and the nudge names that workspace: omp keeps every session in the base
+          clone, where the gh2041 walk (omp-live-gates 7) showed the old cwd-only check find no
+          run. The re-walk of that item is owed.
       codex:
         state: unsupported
         scope_note: >-
@@ -423,17 +431,25 @@ surfaces:
         state: partial
         scope_note: >-
           fr.run.omp_store reads the run's top-level omp session file (a subagent's walked to its
-          root through `parentSession`, inside the sessions directory) and counts a message omp
-          attributes to the user after the gate opened as an answered round
-          (tests/unit/test_run_observed_omp.py over captured JSONL). omp's `ask` tool is
-          interactive-only and its record was not captured, so no question text or option is read,
-          and a second-round announcement is never seen. An unreadable store is recorded
-          unverified with a warning.
-          On omp a round carries no question text, so the git ask policy (`fr.git_policy` ask)
-          and the leftovers and over-budget asks, which require the request id in the question,
-          always refuse. Any user-attributed message after the gate opened counts as an answered
-          round. Whether messages sent by an extension, or skill expansions, are attributed
-          `user` was not captured.
+          root through `parentSession`, inside the sessions directory). An `ask` call issued after
+          the gate opened whose result is no error and carries a non-blank answer
+          (`details.answers[]`, captured on omp 19.7.0 in the gh2041 walk) is an answered round,
+          by the shared round rule (`todo` does not split one); its question text is each answered
+          `question` as omp reports it (the form's `<legend>`, else other text of the form), its
+          answers are paired with their questions, and the labels the form offered are not read,
+          so an `answer-reopened-scope` second round is always taken as claimed. No answer: a
+          failed (cancel, interrupt), pending or blank `ask`; one that timed out (omp's
+          `ask.timeout`, which a project `.omp/config.yml` can set, submits the model's
+          pre-checked values with `details.timedOut: true`), refused unless `timedOut` is exactly
+          `false`; and one whose `details` holds a key other than `answers`, `notes` and
+          `timedOut`. omp's record of a declined `ask` was not captured, so the rule is an
+          allowlist, and the fr-goal skill tells the agent to pre-check no option of an approving
+          question. A message omp attributes to the user after the gate opened is an
+          answered round only while no `ask` was answered since then
+          (tests/unit/test_run_observed_omp.py, test_run_observed_omp_ask.py over captured JSONL).
+          An unreadable store is recorded unverified with a warning. Stays `partial` until a live
+          gate resolves on an `ask` answer. Whether messages sent by an extension, or skill
+          expansions, are attributed `user` was not captured.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -468,14 +484,16 @@ surfaces:
       omp:
         state: partial
         scope_note: >-
-          the same omp session reader as operator-gate: an operator message after the decision
-          opened counts as the answer (test_run_observed_omp.py); the `ask` tool's record is not
-          captured, so no answer is paired with a question. An unreadable store is advisory.
-          A round carries no question text, so the git ask policy (`fr.git_policy` ask) and the
-          leftovers and over-budget asks, which require the request id in the question, always
-          refuse. Any user-attributed message after the gate opened counts as an answered round.
-          Whether extension-sent messages or skill expansions are attributed `user` was not
-          captured.
+          the same omp session reader as operator-gate: an answered `ask` after the decision opened
+          counts as the answer, with each answer paired with its question, so the git ask policy
+          (`fr.git_policy` ask) and the leftovers and over-budget asks find the request id in the
+          question (test_run_observed_omp_ask.py); a failed, pending, blank or timed-out `ask`, or one
+          with an unknown `details` key, does not (a timed-out form holds the model's pre-checked
+          values, so a pre-checked `Approve <id>` never approves), and a declined one was not
+          captured. A user-attributed message after the decision
+          opened counts as an answered round only while no `ask` was answered, and carries no
+          question text. An unreadable store is advisory. Whether extension-sent messages or
+          skill expansions are attributed `user` was not captured.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 

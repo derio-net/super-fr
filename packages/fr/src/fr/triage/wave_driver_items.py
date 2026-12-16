@@ -7,7 +7,7 @@ The close-out item builders take the `work_item` port, so no `fr_dispatch` impor
 from __future__ import annotations
 
 import shlex
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -20,28 +20,51 @@ from fr.triage.errors import TriageError
 from fr.triage.model import Batch, Launch
 
 
-def _cursors(view: ArtifactView) -> list[object]:
+def _cursors(view: ArtifactView) -> list[tuple[str, object]]:
     """The parsed run cursors of every feature *view* holds (`Checkout.view` of the clone,
     spec 2026-12-03-metadata-off-product-branch R4): the default ref's tip, which the
     fast-forwarded checkout is at, under `repo`; the placement's own ref under quiet and
     stealth. An unreadable cursor is skipped (it cannot name the batch branch for certain);
-    a view that cannot read its ref is a `TriageError`, never "no cursors"."""
+    a view that cannot read its ref is a `TriageError`, never "no cursors". Each is `(its
+    feature, its parsed document)`, the document's `run` its checked id
+    (`fr.run.cursors.check_cursor_run`, #2052): a cursor that names another run is never read
+    as that run."""
+    from fr.run.cursors import check_cursor_run
     from fr.settings import SettingsError
 
-    out: list[object] = []
+    out: list[tuple[str, object]] = []
     try:
         found = view.readable("run")  # a bad file of any feature: named, skipped
     except SettingsError as exc:
         raise TriageError(str(exc)) from exc
-    for files in found.values():
+    for fid, files in found.items():
         for name, text in sorted(files.items()):
             if not name.endswith(".yaml"):
                 continue
             try:
-                out.append(yaml.safe_load(text))
+                doc = yaml.safe_load(text)
             except yaml.YAMLError:
                 continue
+            if isinstance(doc, dict):
+                check_cursor_run(view, fid, name, doc, commit=None)
+            out.append((fid, doc))
     return out
+
+
+def _one_feature(cursors: list[tuple[str, object]], branch: str) -> list[object]:
+    """The documents of *cursors*, when the ones naming *branch* are all of one feature; a
+    `TriageError` naming the features when more than one feature's cursors name it (#2052: the
+    hopper pair, two features of one branch), since which run is the batch's cannot be told."""
+    holders = sorted({
+        fid for fid, doc in cursors
+        if isinstance(doc, Mapping) and doc.get("branch") == branch
+    })  # fmt: skip
+    if len(holders) > 1:
+        raise TriageError(
+            f"the run cursors of {len(holders)} features name branch {branch} "
+            f"({', '.join(holders)}): fr cannot tell which run is the batch's"
+        )
+    return [doc for _, doc in cursors]
 
 
 def _run_found(
@@ -54,7 +77,11 @@ def _run_found(
 
     try:
         view = get_view()
-        return (None, None) if view is None else (find_run(_cursors(view), branch), None)
+        return (
+            (None, None)
+            if view is None
+            else (find_run(_one_feature(_cursors(view), branch), branch), None)
+        )
     except (TriageError, SettingsError) as exc:
         return None, str(exc)
 

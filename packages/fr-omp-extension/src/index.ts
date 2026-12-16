@@ -20,6 +20,7 @@
 // its root: a subagent is gated with its root's sentinel, and a pipeline skill it loads arms
 // its root, as on Claude Code and OpenCode.
 import { bindArgs, bindRunner, unbindArgs, type FrRunner } from "@derio-net/fr-harness-core/src/bind";
+import { boundWorktree } from "@derio-net/fr-harness-core/src/binding";
 import { decideEditPath } from "@derio-net/fr-harness-core/src/edit";
 import { resolveFr } from "@derio-net/fr-harness-core/src/fr";
 import { decideShell, markerValid } from "@derio-net/fr-harness-core/src/guard";
@@ -41,6 +42,7 @@ import { fileURLToPath } from "node:url";
 import "./release";
 import type { ExtensionAPI, OmpContext, ToolCallAnswer } from "./omp";
 import { writeTargets } from "./paths";
+import { isOmpOwnCommand } from "./own-commands";
 import { astEditScope, changesDir, Shells } from "./scope";
 import { bareAgent, dispatchModelRunner, spawnModelFor, type DispatchModel } from "./spawn-model";
 
@@ -212,24 +214,30 @@ function cachedResolve(): (file: string) => MarkerResolution {
 
 /** The write gate: undefined to allow, else the block. Throws nothing it can help. `base` is the
  * directory the call's relative paths mean (the session's, or a nested call's parent shell's);
- * undefined when it cannot be told, which makes any write input unreadable (p3-r2). `left` is
+ * undefined when it cannot be told (p3-r2). Then an absolute target is still judged, since it
+ * names the same file wherever the parent runs (#2041), and any other target (relative, or `~/`,
+ * which the parent line may have moved with its own HOME) makes the input unreadable. `left` is
  * what is left of the call's budget. */
 function writeGate(toolName: unknown, input: unknown, base: string | undefined, left: () => number): ToolCallAnswer {
   if (process.env.FR_BASE_OK === "1") return undefined; // the documented escape hatch
   const targets = writeTargets(toolName, input);
   if (targets.kind === "skip") return undefined;
-  if (targets.kind === "unreadable" || base === undefined) return block(UNREADABLE_WRITE);
+  if (targets.kind === "unreadable") return block(UNREADABLE_WRITE);
+  if (base === undefined && !targets.paths.every((target) => isAbsolute(target))) return block(UNREADABLE_WRITE);
+  // Every target is absolute here when base is unknown, so the directory they resolve against
+  // never shows; "/" only satisfies the signatures.
+  const where = base ?? "/";
   const resolve = cachedResolve();
   for (const target of targets.paths) {
     if (left() <= 0) return block(BUDGET_SPENT);
     let refusal: string | undefined;
     let judged = false;
     if (toolName === "ast_edit") {
-      const scope = astEditScope(base, target, resolve, left);
+      const scope = astEditScope(where, target, resolve, left);
       if (scope.verdict === "block") refusal = scope.reason;
       judged = scope.verdict !== "path";
     }
-    if (!judged) refusal = decideEditPath(base, target, resolve);
+    if (!judged) refusal = decideEditPath(where, target, resolve);
     if (left() <= 0) return block(BUDGET_SPENT);
     if (refusal) return block(refusal);
   }
@@ -480,6 +488,10 @@ export function createExtension(options: ExtensionOptions = {}) {
           // super-fr-parity: fr-merged-pr-push-guard.sh
           const pushRefusal = await bounded(decidePush(command, here, gate.id, options.prState), left(), undefined);
           if (pushRefusal) return block(pushRefusal);
+          // omp's own resolve / reject / propose reach it exactly as written (#2041): a pinned
+          // line never finalizes a pending preview, and these commands start no `fr`.
+          const written = stripPinPrefix(command);
+          if (isOmpOwnCommand(written)) return written === command ? undefined : { input: { ...input, command: written } };
           // super-fr-parity: fr-binary-pin.sh
           const pinned = await bounded(identity(), left(), undefined);
           if (typeof event.toolCallId === "string") shells.remember(event.toolCallId, { cwd: here, changesDir: changesDir(command) });
@@ -557,7 +569,14 @@ export function createExtension(options: ExtensionOptions = {}) {
       try {
         const sid = note(ctx);
         if (event?.stop_hook_active === true || isSub(ctx) || !sid) return undefined;
-        const nudge = await bounded(idleNudgeFor(checkIdle, cwdOr(ctx), actedOn, sid), budgetMs, undefined);
+        // Where the session's binding points, read as fr-run-idle-guard.sh reads it; never the
+        // session's own directory (super-fr#2041): omp keeps every session in the base clone
+        // (its bash never moves the session directory), where the default branch holds no run.
+        // A session that starts in a workspace is bound by session_start. No binding, no ask:
+        // reading one file costs no git call, so the handler stays inside its budget.
+        const where = boundWorktree(sid);
+        if (!where) return undefined;
+        const nudge = await bounded(idleNudgeFor(checkIdle, where, actedOn, sid, true), budgetMs, undefined);
         return nudge ? { decision: "block", reason: nudge } : undefined;
       } catch {
         return undefined; // a failed check lets the session stop
