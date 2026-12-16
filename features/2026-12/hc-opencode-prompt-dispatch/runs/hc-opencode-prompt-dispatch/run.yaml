@@ -1,0 +1,14 @@
+schema_version: 13
+run: 2026-12-hc-opencode-prompt-dispatch
+workflow: fr-debugging@1
+branch: fix/hc-opencode-prompt-dispatch
+started: '2026-12-16T20:48:08+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.5.0rc2
