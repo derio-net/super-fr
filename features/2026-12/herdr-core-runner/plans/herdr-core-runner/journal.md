@@ -768,3 +768,8 @@ fr worktree a11c773fb2 and this commit: the shape names every changed doc and mo
 ### t8-r1 · finding [open] (reviewer: in scope) · hc_runner._open: on a failed hc run (e.g. --name taken by the item's live terminal) cleanup kills and removes the batch's working session; only remove a terminal this call created
 
 Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). hc_runner._open: on a failed hc run (e.g. --name taken by the item's live terminal) cleanup kills and removes the batch's working session; only remove a terminal this call created
+
+<!-- fr:journal kind=finding scope=plan id=t8-r2 created=2026-12-16T14:15:22+00:00 state=open review_scope=in -->
+### t8-r2 · finding [open] (reviewer: in scope) · non-JSON hc output and a missing state read as absent, so find_terminal sees none and the driver starts a second session; only explicit not_found/finished mean absent
+
+Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). non-JSON hc output and a missing state read as absent, so find_terminal sees none and the driver starts a second session; only explicit not_found/finished mean absent
