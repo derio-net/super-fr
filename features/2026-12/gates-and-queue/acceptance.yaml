@@ -914,3 +914,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_quiet_a_landed_batch_is_closed_out_in_process_once
     why: 'review p5-r5: the repo placement''s collected close-out was removed (R30);
       its quiet tests moved unchanged to test_triage_quiet_closeout_drive.py'
+  - row: closeout-held-is-loud
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_quiet_closeout_drive.py#test_quiet_a_held_close_out_is_recorded_and_retried_only_when_its_inputs_change
+    why: 'review p5-r5: the repo placement''s collected close-out was removed (R30);
+      its quiet tests moved unchanged to test_triage_quiet_closeout_drive.py'
