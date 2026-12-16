@@ -35,3 +35,8 @@ Converted feature x (convert.build) also holds plan r, which no run names; the d
 ### rc-2048 · root-cause · The close-out reads after-merge journals by the run's names only, and nothing checks that every after-merge journal was read
 
 _after_merge_journal asks ledger_of by the cursor's spec or plan name; a file no name resolves returns None, read as no entries. Nothing compared the feature's after-merge files with the ones read.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2048 created=2026-12-16T07:57:54+00:00 state=fixed -->
+### fix-2048 · finding [fixed] · The close-out holds, naming the file, on an after-merge spec or plan journal no run's name read
+
+ArtifactView.ledger_named gives (key, text); _after_merge_journal records (kind, key) in _Reading.read_after; _unread_after_merge holds for every key of view.ledger(journal-specs|journal-plans) outside it, naming features/<YYYY-MM>/<name>/after-merge/plan-journal-<folder>.md. A hold returns before _filing, so nothing is written. Scanned origin/fr: 2 features have after-merge journals, both read, so none newly holds. Commit on the PR branch.
