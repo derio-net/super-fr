@@ -29,7 +29,14 @@ from pathlib import Path
 from typing import Any, Final, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    PrivateAttr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.emitted import kept, named
@@ -359,6 +366,12 @@ def current_run_schema_version() -> int:
 class RunState(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    _read_from: Path | None = PrivateAttr(default=None)
+    """The resolved path `read_run_state` read this state from (None: built or parsed from
+    text). Never serialized, so the cursor's shape is unchanged; `model_copy` carries it. The
+    save refuses to write the state anywhere else (#2055): a cursor whose `run:` is not its
+    file's is never written over that run's cursor, however many cursors the command read."""
+
     schema_version: int = 1
     """The artifact version this cursor was written for (spec §3.A of the
     migration framework).
@@ -672,13 +685,6 @@ apply) sees its own inner write as its own. The CLI clears it per invocation
 (`forget_observed_run_states`), so it means "since this command read it"."""
 
 
-_READ_AS: dict[str, set[Path]] = {}
-"""Per process: each run id a cursor this process read called itself, and where it read it.
-The save refuses to write a run's state over an existing cursor of that run this process never
-read when it read the state from another file (#2055): `runs/x.yaml` saying `run: y` is never
-saved over `runs/y.yaml`. Cleared with `_OBSERVED`."""
-
-
 def _observed_key(path: Path) -> Path:
     return Path(path).resolve()
 
@@ -692,7 +698,6 @@ def _digest(text: str | None) -> str | None:
 def forget_observed_run_states() -> None:
     """Start a new command: nothing read yet."""
     _OBSERVED.clear()
-    _READ_AS.clear()
 
 
 @contextlib.contextmanager
@@ -734,13 +739,13 @@ def save_run_state(repo_root: Path, state: RunState) -> Path:
     text = dump_run_state(state)
     key = _observed_key(path)
     with _runs_dir_lock(path.parent):
-        read_from = _READ_AS.get(state.run, set())
-        if read_from and key not in read_from and key not in _OBSERVED and path.exists():
+        read_from = state._read_from
+        if read_from is not None and read_from != key:
             raise RunStateConflictError(
-                f"run {state.run}: this command read that state from "
-                f"{', '.join(sorted(str(p) for p in read_from))}, a cursor whose run: names "
-                f"another run than its file, not from {path}. Nothing was written: fix the "
-                "cursor's run: field (or its file name), then run this command again."
+                f"run {state.run}: this command read that state from {read_from}, a cursor "
+                f"whose run: is not its file's, so it is never written to {path}. Nothing was "
+                "written: fix the cursor's run: field (or its file name), then run this command "
+                "again."
             )
         if key in _OBSERVED:
             try:
@@ -765,7 +770,7 @@ def read_run_state(path: Path) -> RunState:
     text = Path(path).read_text()
     state = parse_run_state(text)
     _OBSERVED[_observed_key(path)] = _digest(text)
-    _READ_AS.setdefault(state.run, set()).add(_observed_key(path))
+    state._read_from = _observed_key(path)
     return state
 
 
@@ -774,18 +779,18 @@ def load_run_state(repo_root: Path, run_id: str) -> RunState:
     the cursor's `run:` is no name of its file (`fr.run.cursors.refuse_misnamed`, #2055): a
     state that calls itself another run would be saved over that run's cursor. A converted
     cursor whose `run:` is its own old id is read, and saves back to its own file."""
-    from fr.run.cursors import RunLookupError, refuse_misnamed
+    from fr.run import cursors
+    from fr.settings import SettingsError
 
-    path = run_path(repo_root, run_id)
+    layout = layout_for(repo_root)
+    path = layout.path("run", run_id)
     if not path.is_file():
         raise RunStateError(f"no run state at {path}")
     state = read_run_state(path)
     if state.run == run_id:
         return state
-    try:
-        refuse_misnamed(
-            layout_for(repo_root, read_only=True), run_id, path, state.run, feature=None
-        )
-    except RunLookupError as exc:
+    try:  # the layout that found the file judges its name: no second one per load (#2063)
+        cursors.refuse_misnamed(layout, run_id, path, state.run, feature=None)
+    except (cursors.RunLookupError, SettingsError) as exc:
         raise RunStateError(str(exc)) from exc
     return state

@@ -322,3 +322,144 @@ def test_the_ledger_reads_an_honest_converted_cursor_by_its_old_id_when_two_feat
 
     runs = [doc["run"] for _, doc in texts if isinstance(doc, dict)]
     assert runs == [RUN], runs
+
+
+# --- t8's adversarial review of #2063 (findings adv-1 .. adv-5) -------------------------------
+
+
+def _repo(root: Path, files: dict[str, str]) -> Path:
+    runs = root / KIND_DIRS["run"]
+    runs.mkdir(parents=True)
+    for name, text in files.items():
+        (runs / name).write_text(text)
+    return root
+
+
+def test_adv1_a_scan_that_read_both_cursors_still_never_writes_x_over_y(tmp_path: Path) -> None:
+    """`fr run claim --open-unit` without `--run` scans every cursor of the branch
+    (`runs_on_branch`), so it has read y's cursor too. x's state, which calls itself y, is still
+    never saved over y's cursor: it was read from x's file."""
+    root = _repo(tmp_path, {"x.yaml": _cursor("y", "fix/x"), "y.yaml": _cursor("y", "fix/y")})
+    runs = root / KIND_DIRS["run"]
+    forget_observed_run_states()
+    states = [read_run_state(p) for p in sorted(runs.glob("*.yaml"))]
+    x_state = next(s for s in states if s.branch == "fix/x")
+
+    with pytest.raises(RunStateError, match="x.yaml"):
+        save_run_state(root, x_state)
+
+    assert "fix/y" in (runs / "y.yaml").read_text()
+
+
+def test_adv1_a_state_keeps_where_it_was_read_through_a_copy(tmp_path: Path) -> None:
+    """Commands change a cursor by `model_copy`: the copy is still the state read from x."""
+    root = _repo(tmp_path, {"x.yaml": _cursor("y", "fix/x"), "y.yaml": _cursor("y", "fix/y")})
+    forget_observed_run_states()
+    x_state = read_run_state(root / KIND_DIRS["run"] / "x.yaml")
+    read_run_state(root / KIND_DIRS["run"] / "y.yaml")
+
+    with pytest.raises(RunStateError):
+        save_run_state(root, x_state.model_copy(update={"cursor": "review"}))
+
+
+def test_adv2_a_read_in_one_repo_never_blocks_a_save_in_another(tmp_path: Path) -> None:
+    """Nothing about a read outlives its state: a refused load of x in one repo does not stop
+    another repo's y (same run id) from saving, in one process (the long-running driver, a test
+    session)."""
+    from fr.run.model import parse_run_state
+
+    a = _repo(tmp_path / "a", {"x.yaml": _cursor("y", "fix/x")})
+    b = _repo(tmp_path / "b", {"y.yaml": _cursor("y", "fix/y")})
+    with pytest.raises(RunStateError):
+        load_run_state(a, "x")
+    state = parse_run_state((b / KIND_DIRS["run"] / "y.yaml").read_text())
+
+    assert save_run_state(b, state) == b / KIND_DIRS["run"] / "y.yaml"
+
+
+def test_adv3_a_load_builds_no_second_layout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A converted cursor loaded by its served id has a `run:` (its old id) that differs from
+    it: the check reuses the layout that found the file, never a read-only one built per load
+    (0.84-1.67 s each under quiet, t8's measure)."""
+    from fr.placement import quiet as quiet_mod
+    from fr.run import model
+
+    repo = _converted_product(tmp_path, monkeypatch)
+    quiet_mod.ensure_worktree(repo)
+    served = _served_x(repo)
+    real = model.layout_for
+    asked: list[bool] = []
+
+    def counting(root: Path, *args: object, **kwargs: object):  # type: ignore[no-untyped-def]
+        asked.append(bool(kwargs.get("read_only")))
+        return real(root, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(model, "layout_for", counting)
+    forget_observed_run_states()
+
+    assert load_run_state(repo, served).run == RUN
+    assert asked == [False], asked
+
+
+def test_adv4_a_layout_refusal_during_the_check_is_a_run_state_error(
+    repo_runs: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`_load_or_exit` catches `RunStateError` alone: a `SettingsError` (an unfetched or shallow
+    clone, `ViewUnreachable`) raised while checking the name comes out as one."""
+    from fr.run import cursors
+    from fr.settings import SettingsError
+
+    def refusing(*args: object, **kwargs: object) -> None:
+        raise SettingsError("origin/fr is not fetched")
+
+    monkeypatch.setattr(cursors, "refuse_misnamed", refusing)
+    root = repo_runs.parents[len(Path(KIND_DIRS["run"]).parts) - 1]
+
+    with pytest.raises(RunStateError, match="origin/fr is not fetched"):
+        load_run_state(root, "x")
+
+
+def _served_x(repo: Path) -> str:
+    """The name the placement serves feat/x's converted cursor by (not its old id)."""
+    from fr.placement.view import placement_view
+
+    view = placement_view(repo)
+    fid = view.feature_of("feat/x")
+    assert fid is not None
+    ((name,),) = [list(view.every("run")[fid])]
+    return name.removesuffix(".yaml")
+
+
+def test_adv5_drift_names_a_misnamed_cursor_by_the_name_it_is_served_by(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.placement.view import placement_view
+    from fr.triage import drift
+
+    repo = _converted_product(tmp_path, monkeypatch, x_run=RUN_Y)
+
+    got = drift.cursor_for(placement_view(repo), "feat/x")
+
+    assert got is not None and got[0] == _served_x(repo), got
+
+
+def test_adv5_an_honest_converted_cursor_loads_by_its_served_id_and_saves_in_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`refuse_misnamed`'s acceptance path: asked by its served id, a cursor whose `run:` is its
+    own old id loads as that run and saves back to its own file."""
+    from fr.placement import quiet as quiet_mod
+    from fr.run.model import run_path
+
+    repo = _converted_product(tmp_path, monkeypatch)
+    quiet_mod.ensure_worktree(repo)
+    served = _served_x(repo)
+    assert served != RUN
+    forget_observed_run_states()
+
+    state = load_run_state(repo, served)
+
+    assert state.run == RUN
+    assert save_run_state(repo, state) == run_path(repo, served)
