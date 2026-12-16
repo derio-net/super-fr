@@ -10,16 +10,17 @@ description: >
 # fr-devops-gate
 
 **Announce at start:** "I'm using fr-devops-gate to run the DevOps stage of run <id>."
-Check the setting first: if `fr settings show --json` reports `artifacts.gates` as `off`, no gate is computed, labelled or held,
-so neither ops gate applies and there is no DevOps stage to run. Stop there. (`forge.labels` and `forge.comments`: the explainer.)
+First, if `fr settings show --json` reports `artifacts.gates` as `off`, no gate is computed,
+labelled or held: there is no DevOps stage, so stop (`forge.labels`/`comments`: the explainer).
 
 A run whose plan carries ops does not end at `deliver`. Its DevOps stage applies the
-pre-merge ops, releases the PR to the merge queue (which lands it), applies the post-merge ops, records the ops-post Test Plan
-steps, passes `gate:ops-post`, hands the tester steps to the Tester gate and archives. One
-command drives all of it; this skill holds only the judgement the command cannot.
-
-Two gates (spec `2026-12-09-gates-and-queue` R29a): `ops-pre` holds the merge while a pre-merge op is open, `ops-post` the close-out while a post-merge op is.
-The old name `devops` reads as `ops-post` (an open PR labelled `gate:devops` is held before its merge too), and `fr migrate artifacts` rewrites it (R29b, R57).
+pre-merge ops, passes `gate:ops-pre` so the merge queue lands the PR, applies the
+post-merge ops, records the ops-post Test Plan steps, passes `gate:ops-post`, hands the
+tester steps to the Tester gate and archives. One command drives it; this skill holds only
+the judgement it cannot. `ops-pre` holds the merge while a pre-merge op is open, `ops-post`
+the close-out while a post-merge op is (spec `2026-12-09-gates-and-queue` R29a). The old
+`devops` reads as `ops-post`, holding an open PR before its merge too; `fr migrate
+artifacts` rewrites it (R29b, R57).
 
 ## The command
 
@@ -28,14 +29,21 @@ fr ops gate --run <run-id>          # preview the 8 stages; changes nothing
 fr ops gate --run <run-id> --yes    # act; resumes at the first unrecorded stage
 ```
 
-It runs on the harness host at a terminal, from a checkout that holds the run (the
-feature workspace, or the base clone once the PR merged). It refuses a non-interactive
-context, so a delivering agent cannot run it: the operator types it, or watches you run
-it in their terminal. It needs a profile declared `ops: true`. Write one on a new branch cut from the
-default branch, with `fr init scaffold --ops --profile <name> --purpose "<one line>"`,
-and land it by its own pull request, not on the feature branch.
+It runs on the harness host at a terminal, from a checkout holding the run (the feature
+workspace, or the base clone once merged), and refuses a non-interactive context: the operator
+types it, or watches you. It needs an `ops: true` profile, written on a branch cut from the
+default branch (`fr init scaffold --ops --profile <name> --purpose "<one line>"`), own PR.
 
-**Two units.** `fr ops gate --run <id> --yes --gate ops-pre` runs stages 1 and 2 and does not wait for the merge (a plan with no pre-merge op passes nothing and exits 0). `fr ops gate --run <id> --yes --gate ops-post[@<env>]` runs stage 1 (cut from the default branch), stage 3 and that instance's stages 4 to 6, on any host: it takes the merged head from the forge and refuses an unmerged PR, a PR whose plan has a pre-merge op (or that holds `gate:ops-pre`) with no pass, and a merged head that neither the pass's marker nor this host's stage 1 verified (unless it follows it by a clean succession). Labels never waive a check. Post-merge ops run in landing order: the unit stops, naming the PR, while an earlier landed PR holds an `ops-post` instance that orders against its own; `--before <n> --why "<reason>"` goes ahead of PR `<n>`, recorded in the feature's `after-merge/gate-passes.yaml`. An ops profile with `gates:` serves only the gates it names. With no `--gate`, every due stage runs.
+**Two units.** `--gate ops-pre` runs stages 1 and 2 and does not wait for the merge (a plan
+with no pre-merge op passes nothing, exit 0). `--gate ops-post[@<env>]` runs stage 1 (cut
+from the default branch), stage 3 and the instance's stages 4-6, on any host. It takes the
+merged head from the forge and refuses an unmerged PR, a PR with a pre-merge op (or
+`gate:ops-pre`) and no pass, and a merged head neither the pass's marker nor this host's
+stage 1 verified (bar a clean succession); labels never waive a check. Post-merge ops run in
+landing order: the unit stops, naming the PR, while an earlier landed PR holds an `ops-post`
+instance ordered before its own; `--before <n> --why "<reason>"` goes ahead of PR `<n>`,
+recorded in the feature's `after-merge/gate-passes.yaml`. An ops profile with `gates:` serves
+only those gates. With no `--gate`, every due stage runs.
 
 | Stage | What it does |
 |---|---|
@@ -54,64 +62,56 @@ Under the quiet and stealth placements the run lives on the artifact branch (`fr
 
 ## Reading an OPEN reason
 
-An op is OPEN when its `check:` exited non-zero; the reason is the check's last line
-(masked; a body-like line shows only `exit N`). Decide what the reason says before
-confirming anything:
+An op is OPEN when its `check:` exited non-zero; the reason is the check's last line (masked;
+a body-like line shows only `exit N`). Read it before confirming anything:
 
 - **The op simply is not done yet** (a key absent, a secret unset): confirm the apply.
 - **The check proves nothing** (`fr ops status --explain` shows the op's `vacuous_if:`):
   stop and fix the check in the plan; the trust prompt then shows the change.
 - **CANNOT-VERIFY** (exit 127, a credential reference that could not be read, a timeout):
   the environment is wrong, not the op. Fix the profile or the identity, never attest.
-- **ESCALATE**: the condition the op guards against is already happening. Tell the
-  operator before anything else.
+- **ESCALATE**: what the op guards against is already happening. Tell the operator first.
 
 ## Attest, or write a check?
 
-Attest an UNVERIFIABLE op at a terminal, from the ops workspace: `fr isolation exec
---branch chore/ops-<slug> -- fr ops attest <op> --note "<what you did and saw>" --plan
-<plan>` (a runbook op needs `--plan` too). Attest only when no probe could tell; if any
-command could read the result, write that `check:`. An op with a `check:` cannot be attested.
-An op whose `check:` is `proof` closes only by a recorded proof: run it by hand, then
-`fr isolation exec --branch chore/ops-<slug> -- fr ops prove <op> --note "<what you ran and saw>"
---plan <plan>` at a terminal.
+Attest an UNVERIFIABLE op only when no probe could tell (if a command could read the result,
+write that `check:`; an op with a `check:` cannot be attested), at a terminal: `fr isolation
+exec --branch chore/ops-<slug> -- fr ops attest <op> --note "<what you did and saw>" --plan
+<plan>` (a runbook op too). A `check: proof` op closes only by a recorded proof: run it by
+hand, then the same with `fr ops prove <op> --note "<what you ran and saw>"`.
 
 When only a person can close an op, the stage runs the ops that do not need it, then stops
-and prints the exact `attest` or `prove` command for each: do the step, run that command, re-run
-the stage. If it still does not count an op that reads DONE (attested) or DONE (proof), the
+and prints the exact `attest` or `prove` command for each: do the step, run it, re-run the
+stage. If it still does not count an op that reads DONE (attested) or DONE (proof), the
 record came with the PR or predates a refresh: run the same command again and confirm.
 
-## Confirming the release
+## Confirming the ops-pre pass
 
-The release asks its own question even under `--yes`. Before answering yes, read it:
-the PR number and head must be the ones you reviewed, and the pre-merge state must list
-every pre-merge op as closed. If the head moved since stage 1, the stage refuses and
-names the way back (take the ops workspace down and re-run, which re-cuts it from the
-new head and re-checks trust). On a forge fr cannot label through, the stage stops
-naming the label; add it by hand, then re-run.
+Stage 2 asks its own question even under `--yes`: the PR number and head must be the ones
+you reviewed, and every pre-merge op must read closed. If the head moved since stage 1, it
+refuses and names the way back (take the ops workspace down and re-run, which re-cuts it
+from the new head and re-checks trust). On a forge fr cannot label through, it stops naming
+the label: add it by hand, then re-run.
 
-## Devops steps and the tester hand-off
+## Ops-post steps and the tester hand-off
 
-Stage 5 runs the probe of each step that points at an op (`(op: <id>)`). A passing check records
-`ran` with the check's evidence lines and asks nothing. A probe that fails (OPEN, UNVERIFIABLE,
-CANNOT-VERIFY, ESCALATE) shows its reason and asks `retry`, `na <reason>` or `owed <why>`; `ran` is
-refused. A step with no pointer, an N/A op or one closed without a check is walked by you, then
-answered `ran <evidence>`, `na <reason>` or `owed <why>` (`ran: x` works too; an answer that does
-not match is asked again). End a probe with a plain summary line (the fr ops guide's evidence
-bound). An `owed` answer is recorded but does not close the step, so stage 6 stops and prints the
-`fr closeout outcome` command that records it once you have walked it (a later `ran`/`na` supersedes
-the owed one); then re-run the stage. Steps the Tester gate owns keep `gate:tester` on the PR; they
-are not this stage's to walk. Its unwalked rows, and a spec that declares `gate: tester`, keep it
-too. When the Tester gate owns nothing, stage 7 passes `gate:tester` itself with a generated note:
-never pass it by hand with a note you made up.
+Stage 5 runs the probe of each step that points at an op (`(op: <id>)`). A passing check
+records `ran` with its evidence lines and asks nothing. A failing probe (OPEN, UNVERIFIABLE,
+CANNOT-VERIFY, ESCALATE) shows its reason and asks `retry`, `na <reason>` or `owed <why>`,
+never `ran`. A step with no pointer, an N/A op or one closed without a check you walk, then
+answer `ran <evidence>` (or `ran: x`), `na <reason>` or `owed <why>`; another answer is asked
+again. End a probe with a plain summary line (the fr ops guide's evidence bound). `owed` does
+not close the step: stage 6 stops and prints the `fr closeout outcome` command that records it
+once walked (a later `ran`/`na` supersedes it); then re-run. Steps the Tester gate owns, its
+unwalked rows and a spec's `gate: tester` keep `gate:tester` on the PR, not this stage's to
+walk; when it owns nothing, stage 7 passes it with a generated note. Never pass it by hand.
 
 A step names the rows it proves with `(rows: <id>, …)` after its op pointer; recording it
-`ran` walks them. Inside the stage a walk or status the PR head carries never discharges a row:
-it is walked only when each harness it owes has a latest passing walk the head does not carry.
-Stage 5 asks about every ops-post row still not walked (`ran <evidence>` or `owed <why>`); stage 6
-stops before `fr gate pass` while anything is owed, printing one `fr acceptance set-status --walk`
-per owed harness. Run by hand, `fr gate pass` judges the checkout as it is
-(fr ops guide, rows a gate owns).
+`ran` walks them. A walk or status the PR head carries never discharges a row here: each harness
+it owes needs a latest passing walk the head does not carry. Stage 5 asks about every unwalked
+ops-post row (`ran <evidence>` or `owed <why>`); stage 6 stops before `fr gate pass` while one is
+owed, printing one `fr acceptance set-status --walk` per harness. Run by hand, `fr gate pass`
+judges the checkout as it is (fr ops guide, rows a gate owns).
 
 ## What the stage never does
 
