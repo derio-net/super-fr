@@ -141,6 +141,12 @@ def test_herdr_core_restart(installed: Path, tmp_path: Path) -> None:
     _scenario("herdr-core-restart", installed, tmp_path)
 
 
+def test_herdr_core_recover(installed: Path, tmp_path: Path) -> None:
+    """herdr-core: replace with --discard-drafts, recover a killed terminal, move a classic
+    batch whose server is gone onto herdr-core."""
+    _scenario("herdr-core-recover", installed, tmp_path)
+
+
 def test_triage_closed_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-closed-recovery", installed, tmp_path)
 
@@ -243,6 +249,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "herdr-core-dispatch",
         "herdr-core-sessions",
         "herdr-core-restart",
+        "herdr-core-recover",
         "omp-stamps",
         "omp-extension",
         "omp-install",

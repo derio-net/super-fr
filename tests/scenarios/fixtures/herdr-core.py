@@ -56,7 +56,8 @@ def _info(term: dict) -> dict:
     out.update(address=term["address"], name=term["name"], labels=term["labels"], state="live")
     if term.get("cwd"):
         out["cwd"] = term["cwd"]
-        out["foreground"] = {**out["foreground"], "cwd": term["cwd"]}
+        if "foreground" in out:  # a finished terminal (`finished.json`) has none
+            out["foreground"] = {**out["foreground"], "cwd": term["cwd"]}
     if phase == "finished":
         out["state"] = "finished"
     if term["argv"] and phase not in ("shell", "finished"):
@@ -105,7 +106,10 @@ def _keys(data: dict, term: dict, keys: list[str]) -> dict:
             ["zsh", "-f", "-c", term.pop("line", "")], cwd=term["cwd"], env=env, check=False
         )
         if out.exists():
-            term.update(phase="idle", argv=out.read_bytes().decode().split("\0")[:-1])
+            argv = out.read_bytes().decode().split("\0")[:-1]
+            # A Claude or omp launch with a brief after `--` starts its turn by itself.
+            busy = argv[0] in ("claude", "omp") and "--" in argv
+            term.update(phase="working" if busy else "idle", argv=argv)
     _save(data)
     return {}
 
@@ -361,8 +365,184 @@ def restart() -> None:
     assert after is not None and after.checkpoint == "active" and after.session == d.session
 
 
+def recover() -> None:
+    """The installed `fr triage batch replace` under hc (R7, R9-R11): a Claude terminal is
+    replaced on a new model in place only with --discard-drafts; a killed one is recovered into
+    a new terminal; a classic herdr batch whose server is gone is recovered onto herdr-core."""
+    from datetime import UTC, datetime
+
+    from fr.cli import app
+    from fr.commands import triage_batch_cmd as cmd
+    from fr.triage.batch import batch_item_id, effective_handle, last_dispatch, save_batches
+    from fr.triage.model import (
+        Batch,
+        DispatchEvent,
+        Facts,
+        Issue,
+        ReplacementEvent,
+        load_judgements,
+    )
+    from fr_dispatch.registry import load_runner
+    from fr_herdr import managed
+    from fr_herdr.runner import agent_name
+    from typer.testing import CliRunner
+
+    cwd = _checkout()
+    _save({"terminals": [], "next": 0})
+    work = Path(os.environ["HC_STUB_STATE"]).parent
+    # SYNTHETIC: the brief and the recovery cursor are fr's run-artifact reads, not under test.
+    managed.reconstruct = lambda d: ("HOLD " if d.recovery_hold else "") + "/fr-goal carry on\n"
+    managed.recovery_cursor = lambda d: (
+        Path(cwd),
+        {"run": "scenario", "cursor": "implement", "steps": {"implement": "running"}},
+    )
+    state = work / "state"
+    state.mkdir()
+    path = state / "judgements.yaml"
+    path.write_text(
+        "schema: 2\ntiers: [{n: 1, title: Now}]\nissues:\n  alpha#1: {tier: 1}\n"
+        "  alpha#2: {tier: 1}\n"
+    )
+    facts = Facts(
+        scope="example--alpha",
+        kind="repo",
+        collected_at="2026-12-16T00:00:00Z",
+        repos=[REPO],
+        issues=[
+            Issue(
+                repo=REPO,
+                number=n,
+                title="fixture",
+                state="open",
+                url=f"https://github.com/example/alpha/issues/{n}",
+            )
+            for n in (1, 2)
+        ],
+    )
+    (state / "facts.json").write_text(json.dumps(facts.to_json()))
+
+    def batch(bid: str, issue: str, runner: str, handle: str) -> None:
+        event = DispatchEvent(
+            kind="dispatch",
+            at=datetime(2026, 12, 16, tzinfo=UTC),
+            runner=runner,
+            handle=handle,
+            branch="feat/scenario",
+            reserved_version="6.0.0",
+        )
+        b = Batch(
+            id=bid,
+            title=bid,
+            ids=[issue],
+            launch={"runner": runner, "harness": "claude", "model": "claude-opus-5-5"},
+            events=[event],
+        )
+        others = [x for x in load_judgements(path).batches if x.id != bid]
+        save_batches(path, [*others, b], read=load_judgements(path).batches)
+
+    class Forge:
+        def list_prs_by_head(self, repo, branch):  # type: ignore[no-untyped-def]
+            return []
+
+    class Checkout:
+        path = Path(cwd)
+
+        def origin_repo(self) -> str:
+            return REPO
+
+        def main_worktree(self) -> Path:
+            return self.path
+
+    cmd.make_client = lambda url: Forge()
+    cmd.make_checkout = lambda path: Checkout()
+
+    def invoke(bid: str, *args: str, code: int = 0) -> str:
+        base = ["triage", "batch", "replace", bid, "--repo", REPO, "--dir", str(state),
+                "--checkout", cwd, "--reason", "hc scenario"]  # fmt: skip
+        result = CliRunner().invoke(app, [*base, *args])
+        assert result.exit_code == code, (result.exit_code, result.output)
+        return result.output
+
+    def term(address: str) -> dict:
+        return next(t for t in _state()["terminals"] if t["address"] == address)
+
+    def phase(address: str, value: str) -> None:
+        data = _state()
+        next(t for t in data["terminals"] if t["address"] == address)["phase"] = value
+        _save(data)
+
+    # 1. A Claude batch in an hc terminal; replacing it needs --discard-drafts.
+    item = _item(run_id="batch-scenario")
+    assert item.id == batch_item_id(REPO, "scenario")
+    address = load_runner("herdr-core").dispatch(item)
+    batch("scenario", "alpha#1", "herdr-core", address)
+    phase(address, "idle")
+    refused = invoke("scenario", "--model", "claude-sonnet-4-5", "--yes", code=2)
+    assert "--discard-drafts" in refused, refused
+    assert not [a for a in _log() if a[0] == "keys"], "nothing was pressed"
+    invoke("scenario", "--model", "claude-sonnet-4-5", "--discard-drafts", "--yes")
+    argv = term(address)["argv"]
+    assert argv[:3] == ["claude", "--model", "claude-sonnet-4-5"], argv
+    assert argv[-2:] == ["--", "/fr-goal carry on"], argv
+    keys = [[x for x in a if x != "--json"] for a in _log() if a[0] == "keys"]
+    assert keys[0][1:] == [address, "ctrl+c", "ctrl+c"], keys[0]
+    d = managed.load(address, "hc")
+    assert d is not None and d.model == "claude-sonnet-4-5" and d.checkpoint == "active", d
+    replaced = argv[argv.index("--session-id") + 1]
+
+    # 2. The terminal is killed: --recover opens a new one and resumes the session, in HOLD.
+    hc(["kill", address])
+    invoke("scenario", "--recover", "--harness", "claude", "--model", "claude-opus-5-5", "--yes")
+    b = next(x for x in load_judgements(path).batches if x.id == "scenario")
+    new = effective_handle(b)
+    assert new and new != address, new
+    argv = term(new)["argv"]
+    assert argv[:5] == ["claude", "--model", "claude-opus-5-5", "--resume", replaced], argv
+    assert argv[-1].startswith("HOLD "), argv
+    assert ["rm", address] in [a[:2] for a in _log()], "the finished source was removed"
+
+    # 3. A classic herdr batch whose server is gone moves onto herdr-core.
+    classic = batch_item_id(REPO, "classic")
+    socket = work / "classic.sock"
+    socket.write_text("")  # still on disk: herdr is asked, and answers server_not_running
+    os.environ["HERDR_SOCKET_PATH"] = str(socket)
+    managed.save(
+        managed.Descriptor.model_validate(
+            {
+                "server": managed.server_identity("herdr"),
+                "pane": "w1:p3",
+                "name": agent_name(classic),
+                "item": classic,
+                "role": "batch",
+                "branch": "feat/scenario",
+                "checkout": cwd,
+                "model": "claude-opus-5-5",
+                "harness": "claude",
+                "session": "0c1a551c-0000-4000-8000-000000000003",
+            }
+        )
+    )
+    del os.environ["HERDR_SOCKET_PATH"]
+    batch("classic", "alpha#2", "herdr", "w1:p3")
+    invoke("classic", "--recover", "--to", "herdr-core", "--harness", "claude",
+           "--model", "claude-opus-5-5", "--yes")  # fmt: skip
+    b = next(x for x in load_judgements(path).batches if x.id == "classic")
+    *_, moved, redispatch = b.events
+    assert isinstance(moved, ReplacementEvent) and moved.result == "success", moved
+    assert (moved.old.runner, moved.new.runner) == ("herdr", "herdr-core")
+    assert isinstance(redispatch, DispatchEvent) and redispatch.runner == "herdr-core"
+    assert last_dispatch(b) == redispatch and effective_handle(b) == redispatch.handle
+    argv = term(redispatch.handle)["argv"]
+    assert argv[3:5] == ["--resume", "0c1a551c-0000-4000-8000-000000000003"], argv
+    asked = Path(os.environ["HERDR_STUB_LOG"]).read_text().splitlines()
+    # asked once at inspection and again under ownership, always with the batch's socket
+    assert asked and set(asked) == {f"{socket.resolve()}|pane list"}, asked
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "restart-run":
+    if sys.argv[1] == "recover-run":
+        recover()
+    elif sys.argv[1] == "restart-run":
         restart()
     elif sys.argv[1] == "dispatch-run":
         dispatch()
