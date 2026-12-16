@@ -152,3 +152,8 @@ t8's decision (items 1, 2). vouch._merged reads read_git at refs/remotes/origin/
 ### d-t8-made · decision · fr vouches by the shas it recorded (refs/fr/made/<sha>); the trailer proves nothing
 
 t8's decision (items 3, 8). vouch.made records the sha after commit_paths (every journal, record, cursor, ops, ledger and close-out write), change/write.py, drift migrate-branch and the epic root commit; rebuilt commits inherit it (carry_made); records are pruned after a push lands and when their commit left local fr. Variant: trailer trust is dropped entirely, so a commit an older fr on the host made is vetted as a hand commit: a routine one-feature write still passes, and a multi-feature one is refused until its author pushes it or sets it aside. Placement moves (fr placement move, settings sync before 9.2) push a branch they built themselves by name, not through the vet: one-time, operator-run, left as they are.
+
+<!-- fr:journal kind=decision scope=debug id=d-t8-sha-push created=2026-12-16T16:01:00+00:00 decided_by=agent -->
+### d-t8-sha-push · decision · The push sends the vetted sha without a lease
+
+t8's item 4. _atomic_push pushes <vetted sha>:refs/heads/fr. Variant: no --force-with-lease, which is a force flag fr refuses on every push (FORCE_FLAGS); an unforced push of a sha that descends from the fetched origin/fr lands only as a fast-forward, which is what the lease would have guarded. The tracking ref is set to the sha after the push.
