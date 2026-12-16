@@ -793,3 +793,8 @@ Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t
 ### t8-r6 · finding [open] (reviewer: in scope) · an in-place dispatch that fails after the submission-started save leaves an orphaned descriptor
 
 Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). an in-place dispatch that fails after the submission-started save leaves an orphaned descriptor
+
+<!-- fr:journal kind=finding scope=plan id=t8-r7 created=2026-12-16T14:23:53+00:00 state=open review_scope=in -->
+### t8-r7 · finding [open] (reviewer: in scope) · close() should treat finished/not_found during kill/rm as already closed, not raise
+
+Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). close() should treat finished/not_found during kill/rm as already closed, not raise
