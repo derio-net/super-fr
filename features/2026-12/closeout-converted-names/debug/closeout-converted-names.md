@@ -65,3 +65,8 @@ Two converted features in the fixture (e5e4c2a46): test_a_feature_reads_no_other
 ### after-merge-unread-holds · finding [open] (reviewer: out of scope) · an after-merge plan journal that no cursor name resolves is read as empty, so a finding deferred there would be filed again
 
 closeout._after_merge_journal reads through ledger_of, which returns None when PlacementView._artifact cannot resolve the plan-journal name (view.py _artifact/ledger_of). A finding deferred after the merge then reads as still out of scope, and _filing files a second issue. That is a write, not a hold. Raised by the operator's independent review of #2047. No failing case exists after #2047, because the frozen and after-merge parts share one resolver. Still, an after-merge journal file that nothing reads should hold.
+
+<!-- fr:journal kind=finding scope=debug id=after-merge-unread-holds-resolved created=2026-12-16T05:31:59+00:00 state=open resolves=after-merge-unread-holds out_of_scope=true -->
+### after-merge-unread-holds-resolved · finding [out-of-scope] · resolves after-merge-unread-holds: an after-merge plan journal that no cursor name resolves is read as empty, so a finding deferred there would be filed again
+
+Not caused by #2047 and not fixed here, by the operator's decision (message from session t8): no case fails after this change, and the missing check (hold on an after-merge journal file nothing read) is a separate change.
