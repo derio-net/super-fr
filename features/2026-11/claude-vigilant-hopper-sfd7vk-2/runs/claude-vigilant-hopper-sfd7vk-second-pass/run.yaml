@@ -1,5 +1,5 @@
 schema_version: 12
-run: 2026-11-12-claude-vigilant-hopper-sfd7vk
+run: 2026-11-12-claude-vigilant-hopper-sfd7vk-second-pass
 workflow: fr-goal@1
 branch: claude/vigilant-hopper-sfd7vk
 started: '2026-11-12T13:43:31+00:00'

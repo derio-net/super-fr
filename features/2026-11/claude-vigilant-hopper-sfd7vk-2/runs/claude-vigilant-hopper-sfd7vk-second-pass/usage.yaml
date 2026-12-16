@@ -1,5 +1,5 @@
 schema_version: 2
-run: 2026-11-12-claude-vigilant-hopper-sfd7vk
+run: 2026-11-12-claude-vigilant-hopper-sfd7vk-second-pass
 captures:
 - host: h-93985a91
   harness: claude-code
