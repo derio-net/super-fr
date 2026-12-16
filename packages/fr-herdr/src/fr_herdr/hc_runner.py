@@ -29,6 +29,7 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 from fr_dispatch.launch import validate_model
+from fr_dispatch.protocols import AdoptTarget
 
 from fr_herdr import _hc, hc_session, managed, opencode
 from fr_herdr.runner import HARNESSES, agent_name, stable_checkout
@@ -36,6 +37,7 @@ from fr_herdr.runner import HARNESSES, agent_name, stable_checkout
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from fr_dispatch.protocols import CloseOutcome, SessionStatus
     from fr_dispatch.work_item import WorkItem
 
 _BUSY = frozenset({"working", "blocked"})
@@ -87,6 +89,32 @@ def find_terminal(item_id: str) -> dict[str, Any] | None:
         if _labels(info).get("fr_item") == item_id:
             return info
     return None
+
+
+def status_of(info: dict[str, Any] | None) -> SessionStatus:
+    """hc's answer as a `SessionStatus` (R6)."""
+    if info is None or info.get("state") != "live":
+        return "absent"
+    state = hc_session.status_state(info)
+    if state == "idle":
+        return "idle"
+    if state == "working":
+        return "working"
+    if state == "done":
+        return "done"
+    if state in ("blocked", "error"):
+        return "blocked"
+    return "unknown"
+
+
+_APPS = {"claude-code": "claude", "opencode": "opencode", "omp": "omp"}
+
+
+def _working_records(info: dict[str, Any]) -> bool:
+    records = info.get("records")
+    return isinstance(records, dict) and any(
+        isinstance(r, dict) and r.get("state") == "working" for r in records.values()
+    )
 
 
 def _remove(address: str) -> None:
@@ -212,3 +240,139 @@ class HerdrCoreRunner:
             _remove(address)
             raise
         return address
+
+    def session_statuses(self, items: Sequence[WorkItem]) -> dict[str, SessionStatus]:
+        """Each item's status, from hc's own report for its terminal (R6)."""
+        return {item.id: status_of(find_terminal(item.id)) for item in items}
+
+    def session_notes(self, items: Sequence[WorkItem]) -> dict[str, str]:
+        """What a blocked session needs: `status.kind` and `status.msg`."""
+        notes = {}
+        for item in items:
+            info = find_terminal(item.id)
+            if status_of(info) != "blocked" or info is None:
+                continue
+            status = info.get("status") or {}
+            kind = status.get("kind") or status.get("state")
+            msg = status.get("msg")
+            notes[item.id] = f"{kind}: {msg}" if msg else str(kind)
+        return notes
+
+    def session_background(self, items: Sequence[WorkItem]) -> frozenset[str]:
+        """The items idle (or done) while a `records` entry (a Claude subagent) works."""
+        found = set()
+        for item in items:
+            info = find_terminal(item.id)
+            if info is not None and status_of(info) in ("idle", "done") and _working_records(info):
+                found.add(item.id)
+        return frozenset(found)
+
+    def message(self, item: WorkItem, text: str) -> None:
+        """Submit *text* to the item's session, only while it is idle or done (R6); a
+        conflict hand-back is saved on the descriptor first, as under classic herdr."""
+        info = find_terminal(item.id)
+        if info is None:
+            raise hc_session.SessionError(f"no hc terminal is labelled {item.id}")
+        address = str(info["address"])
+        if status_of(info) not in ("idle", "done"):
+            raise hc_session.SessionError(
+                f"{item.id} is {status_of(info)}: a message goes only to an idle or done session"
+            )
+        with managed.pane_lock(address, "hc"):
+            d = managed.load(address, "hc")
+            if d is not None and d.item == item.id:
+                if d.checkpoint != "active":
+                    raise hc_session.SessionError("managed message has an unresolved operation")
+                if managed.is_handback(text):
+                    managed.save(managed.handback(d, text))
+            hc_session.submit(address, text)
+
+    def close(self, item: WorkItem) -> CloseOutcome:
+        """Kill and remove the item's terminal, unless it is working or blocked (R6)."""
+        info = find_terminal(item.id)
+        if info is None:
+            return "absent"
+        if info.get("state") == "live" and (
+            status_of(info) in _BUSY or hc_session.status_state(info) == "error"
+        ):
+            return "busy"
+        address = str(info["address"])
+        if info.get("state") == "live":
+            _hc._run_hc(["kill", address])
+        _hc._run_hc(["rm", address])
+        return "closed"
+
+    def describe(self, tab: str) -> AdoptTarget | None:
+        """The session in terminal *tab*, or None when hc has no live terminal by it."""
+        try:
+            info = hc_session.get(tab)
+        except _hc.HcError as exc:
+            if exc.kind in ("not_found", "finished"):
+                return None
+            raise
+        return self._target(info) if info.get("state") == "live" else None
+
+    def list_sessions(self) -> list[AdoptTarget]:
+        out = []
+        for entry in _hc._run_hc(["ls"]).get("terminals", []):
+            if isinstance(entry, dict) and entry.get("state") == "live" and entry.get("address"):
+                target = self.describe(str(entry["address"]))
+                if target is not None:
+                    out.append(target)
+        return out
+
+    @staticmethod
+    def _target(info: dict[str, Any]) -> AdoptTarget:
+        status = info.get("status")
+        harness = _APPS.get(str(status.get("app"))) if isinstance(status, dict) else None
+        labels = _labels(info)
+        where = str(labels.get("where") or "")
+        d = None
+        try:
+            d = managed.load(str(info["address"]), "hc") if harness else None
+        except managed.ManagedError:
+            d = None
+        fg = hc_session.foreground(info)
+        return AdoptTarget(
+            tab=str(info["address"]),
+            label=str(labels.get("fr_item") or ""),
+            group=where.split(" / ", 1)[0] or None,
+            agent=str(info.get("name")) if harness else None,
+            status=str(hc_session.status_state(info) or "unknown"),
+            cwd=str(fg.get("cwd")) if fg and fg.get("cwd") else None,
+            session=d.session if d else None,
+            harness=harness,
+        )
+
+    def adopt(self, item: WorkItem, tab: str) -> str:
+        """Label *tab* `fr_item=<item id>` (skipped when already so); the address is the handle."""
+        target = self.describe(tab)
+        if target is None:
+            raise hc_session.SessionError(f"hc has no live terminal {tab}")
+        if target.agent is None:
+            raise hc_session.SessionError(f"terminal {tab} does not run a reporting harness")
+        if target.label != item.id:
+            _hc._run_hc(["label", tab, f"fr_item={item.id}"])
+        return tab
+
+
+if TYPE_CHECKING:
+    from fr_dispatch.protocols import (
+        Runner,
+        SessionActivity,
+        SessionAdopter,
+        SessionCloser,
+        SessionInspector,
+        SessionMessenger,
+        SessionNotes,
+    )
+
+    # Conformance check, as runner.py does: `Runner` is not runtime-checkable, so this
+    # assignment is what makes CI's mypy fail when a signature drifts from the protocol.
+    _conforms: Runner = HerdrCoreRunner()
+    _closes: SessionCloser = HerdrCoreRunner()
+    _inspects: SessionInspector = HerdrCoreRunner()
+    _notes: SessionNotes = HerdrCoreRunner()
+    _activity: SessionActivity = HerdrCoreRunner()
+    _messages: SessionMessenger = HerdrCoreRunner()
+    _adopts: SessionAdopter = HerdrCoreRunner()

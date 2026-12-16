@@ -51,6 +51,7 @@ class FakeHc:
         self.own_labels: dict[str, str] = {"where": "alpha-space / tab-one"}
         self.fail_on: str | None = None
         self.status_override: dict[str, Any] | None = None
+        self.created: list[str] = []
 
     def __call__(self, args: list[str], *, timeout: float = 60) -> dict[str, Any]:
         self.calls.append(list(args))
@@ -75,6 +76,7 @@ class FakeHc:
                 "cwd": args[args.index("--cwd") + 1],
             }
             self.terminals[address] = info
+            self.created.append(address)
             return {"address": address, "name": name, "state": "live"}
         if verb == "get":
             ref = args[1]
@@ -111,7 +113,19 @@ class FakeHc:
             return self.reply
         if verb == "read":
             return {"complete": True, "how": "screen", "text": self.read_text}
+        if verb == "label":
+            key, _, value = args[2].partition("=")
+            for info in self.terminals.values():
+                if args[1] in (info["address"], info["name"]):
+                    info["labels"] = {**info["labels"], key: value}
+            return {}
         if verb in ("kill", "rm"):
+            for address in [a for a, i in self.terminals.items() if args[1] in (a, i["name"])]:
+                if verb == "kill":
+                    self.terminals[address]["state"] = "finished"
+                    self.terminals[address]["status"] = None
+                else:
+                    del self.terminals[address]
             return {}
         raise AssertionError(f"unexpected hc call {args}")
 
@@ -231,7 +245,7 @@ def test_each_failure_after_the_terminal_exists_kills_and_removes_it(hc: FakeHc,
     with pytest.raises(_hc.HcError):
         HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
     (run,) = hc.argvs("run")
-    address = next(iter(hc.terminals))
+    (address,) = hc.created
     assert ["kill", address] in hc.calls
     assert ["rm", address] in hc.calls
     assert run
@@ -253,3 +267,138 @@ def test_preflight_names_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> Non
     assert "HC_TERMINAL_ID" in str(runner.preflight([]))
     monkeypatch.setenv("HC_TERMINAL_ID", "t9")
     assert runner.preflight([]) is None
+
+
+# --- status, notes, activity, message, close, adopt (R5, R6, R12; Test Plan 3) ------------
+
+from fr_dispatch.testing import check_adopt_contract, check_close_contract  # noqa: E402
+
+
+def _put(hc: FakeHc, item: Any, fixture: str, *, name: str | None = None, **over: Any) -> str:
+    address = f"t{len(hc.terminals) + 500}"
+    info = {
+        **_fixture(fixture),
+        "address": address,
+        "name": name or hcr.agent_name(item.id),
+        "labels": {"fr_item": item.id},
+        **over,
+    }
+    hc.terminals[address] = info
+    return address
+
+
+def _status_of(hc: FakeHc, item: Any) -> str:
+    return HerdrCoreRunner().session_statuses([item])[item.id]
+
+
+@pytest.mark.parametrize(
+    ("fixture", "over", "want"),
+    [
+        ("claude-ready.json", {}, "idle"),
+        ("claude-working.json", {}, "working"),
+        ("claude-done-or-idle.json", {}, "done"),
+        ("claude-blocked-trust.json", {}, "blocked"),
+        (
+            "claude-ready.json",
+            {"status": {"app": "claude-code", "state": "error", "msg": "x"}},
+            "blocked",
+        ),
+        ("shell.json", {}, "unknown"),
+        ("claude-ready.json", {"status": {"app": "claude-code", "state": "sleeping"}}, "unknown"),
+        ("finished.json", {}, "absent"),
+    ],
+)
+def test_status_maps_every_hc_answer(hc: FakeHc, fixture: str, over: dict, want: str) -> None:
+    item = _item()
+    _put(hc, item, fixture, **over)
+    assert _status_of(hc, item) == want
+
+
+def test_no_terminal_is_absent(hc: FakeHc) -> None:
+    assert _status_of(hc, _item()) == "absent"
+
+
+def test_lookup_is_by_name_confirmed_by_label_and_never_another_items(hc: FakeHc) -> None:
+    mine, other = _item(run_id="batch-mine"), _item(run_id="batch-other")
+    _put(hc, mine, "claude-ready.json", labels={"fr_item": other.id})
+    assert _status_of(hc, mine) == "absent"  # the name is mine, the label is not
+    _put(hc, other, "claude-working.json")
+    assert _status_of(hc, other) == "working"
+
+
+def test_an_adopted_terminal_with_another_name_is_found_by_its_label(hc: FakeHc) -> None:
+    item = _item()
+    _put(hc, item, "claude-ready.json", name="somebody-elses-name")
+    assert _status_of(hc, item) == "idle"
+    assert HerdrCoreRunner().existing_dispatches([item]) == {item.id}
+
+
+def test_notes_say_what_a_blocked_session_needs(hc: FakeHc) -> None:
+    item = _item()
+    _put(hc, item, "claude-blocked-trust.json")
+    assert HerdrCoreRunner().session_notes([item]) == {item.id: "permission: trust this folder"}
+    done = _item(run_id="batch-fine")
+    _put(hc, done, "claude-ready.json")
+    assert HerdrCoreRunner().session_notes([done]) == {}
+
+
+def test_background_work_is_a_working_record_in_an_idle_session(hc: FakeHc) -> None:
+    item = _item()
+    records = _fixture("claude-working-subagent.json")["records"]
+    _put(hc, item, "claude-ready.json", records=records)
+    assert HerdrCoreRunner().session_background([item]) == {item.id}
+    busy = _item(run_id="batch-busy")
+    _put(hc, busy, "claude-working-subagent.json")
+    assert HerdrCoreRunner().session_background([busy]) == frozenset()
+
+
+def test_a_message_goes_only_to_an_idle_or_done_session(hc: FakeHc) -> None:
+    runner = HerdrCoreRunner()
+    working = _item(run_id="batch-w")
+    _put(hc, working, "claude-working.json")
+    with pytest.raises(hc_session.SessionError, match="idle or done"):
+        runner.message(working, "hello")
+    idle = _item(run_id="batch-i")
+    _put(hc, idle, "claude-ready.json")
+    runner.message(idle, "hello")
+    assert hc.sent == ["hello"]
+
+
+def test_close_contract_and_close_outcomes(hc: FakeHc) -> None:
+    runner = HerdrCoreRunner()
+    check_close_contract(runner, _item(run_id="batch-nothing"))
+    busy = _item(run_id="batch-busy")
+    _put(hc, busy, "claude-working.json")
+    assert runner.close(busy) == "busy"
+    blocked = _item(run_id="batch-blocked")
+    _put(hc, blocked, "claude-blocked-trust.json")
+    assert runner.close(blocked) == "busy"
+    assert not hc.argvs("kill")
+    idle = _item(run_id="batch-idle")
+    address = _put(hc, idle, "claude-ready.json")
+    assert runner.close(idle) == "closed"
+    assert ["kill", address] in hc.calls
+    assert ["rm", address] in hc.calls
+    assert runner.close(idle) == "absent"
+
+
+def test_adopt_contract_and_adopt_sets_the_item_label(hc: FakeHc) -> None:
+    runner = HerdrCoreRunner()
+    check_adopt_contract(runner, unknown_tab="t9999")
+    item = _item()
+    address = _put(hc, item, "claude-ready.json", name="their-name", labels={})
+    assert runner.adopt(item, address) == address
+    assert hc.terminals[address]["labels"]["fr_item"] == item.id
+    assert runner.adopt(item, address) == address
+    assert len(hc.argvs("label")) == 1
+    with pytest.raises(hc_session.SessionError, match="no live terminal"):
+        runner.adopt(item, "t9999")
+    shell = _put(hc, _item(run_id="batch-sh"), "shell.json", labels={})
+    with pytest.raises(hc_session.SessionError, match="reporting harness"):
+        runner.adopt(item, shell)
+
+
+def test_focus_is_not_implemented() -> None:
+    from fr_dispatch.protocols import SessionFocuser
+
+    assert not isinstance(HerdrCoreRunner(), SessionFocuser)
