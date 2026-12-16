@@ -145,3 +145,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### phase-split-2026-12-07-gates-and-queue-p4-2 · decision · risk-first: the removal of waves, phases and the hold lands and is reviewed before the entry kinds and states are rebuilt on it
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=d-2043-any-dropped-feature created=2026-12-16T09:49:51+00:00 decided_by=operator -->
+### d-2043-any-dropped-feature · decision · #2043: stage 1 refuses (code 2) on any notice that drops a feature at the artifact pin
+
+Operator, round 1 question 1: refuse on any notice that drops a merged feature, not only one whose rows could cite the run's spec. An unreadable feature's rows cannot be known. Fail closed. Phase 3 task 5.
