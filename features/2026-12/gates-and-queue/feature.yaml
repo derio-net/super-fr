@@ -1,4 +1,6 @@
 fr_schema: 1
+branch: feat/gates-and-queue
+base: 4a2ea23e1e5151d3bd2a6cb192445ebf5c84fd4d
 formerly:
   features:
   - moved__2026-12-09-gates-and-queue
