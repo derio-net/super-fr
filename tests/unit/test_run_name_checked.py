@@ -25,6 +25,7 @@ from fr.run.cursors import RunLookupError, RunNotFoundError, every_cursor, find_
 
 from tests.unit.old_branch import git
 from tests.unit.test_closeout_converted import (
+    PLAN,
     PLAN_Y,
     RUN,
     RUN_Y,
@@ -245,3 +246,29 @@ def test_the_wave_driver_refuses_two_features_naming_one_branch() -> None:
 
     assert found is None, found
     assert why is not None and "fa" in why and "fb" in why, why
+
+
+def test_the_archive_names_a_plans_misnamed_run_by_its_own_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2052 (low/medium): `fr archive` and `fr run adopt` ask which run emitted a plan
+    (`find_run_for_plan`). x's cursor emitted x's plan and carries y's id: the answer is x's run
+    by the layout's name, never y's id (the archive would move and name the wrong run)."""
+    from fr.archive import find_run_for_plan
+
+    repo = _converted_product(tmp_path, monkeypatch, x_run=RUN_Y)
+    plan = Path(ARTIFACT_ROOT) / "plans" / PLAN
+
+    assert find_run_for_plan(repo, plan, branch="feat/x") not in (None, RUN_Y)
+    assert find_run_for_plan(repo, Path(ARTIFACT_ROOT) / "plans" / PLAN_Y, branch="feat/y") == RUN_Y
+
+
+def test_the_archive_keeps_an_honest_converted_runs_old_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The control: a converted cursor whose `run:` is its old id is answered by that id."""
+    from fr.archive import find_run_for_plan
+
+    repo = _converted_product(tmp_path, monkeypatch)
+
+    assert find_run_for_plan(repo, Path(ARTIFACT_ROOT) / "plans" / PLAN, branch="feat/x") == RUN
