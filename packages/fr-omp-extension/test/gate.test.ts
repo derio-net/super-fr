@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { ARTIFACT_ROOT } from "../../fr-harness-core/test/artifact-root";
 import { createExtension } from "../src/index";
@@ -427,6 +427,18 @@ describe("a nested call whose parent cannot be placed: absolute targets are judg
       expect((await nested(repos.workspace, parent, paths))?.block).toBe(true);
     }
     expect(await nested(repos.base, parent, [repos.workspace, `${repos.workspace}/**/*.js`])).toBeUndefined();
+  });
+
+  test("an absolute path that climbs with `..` or links into the base clone: blocked", async () => {
+    const parent = parents(repos.workspace)[0];
+    const climbs = `${repos.workspace}/${relative(repos.workspace, join(repos.base, "hello.txt"))}`;
+    expect(climbs).toContain("/../");
+    symlinkSync(repos.base, join(repos.workspace, "to-base"));
+    for (const target of [climbs, join(repos.workspace, "to-base", "hello.txt")]) {
+      const answer = await nested(repos.workspace, parent, [target]);
+      expect(answer?.block).toBe(true);
+      expect(answer?.reason).toMatch(/^fr-isolation: edit to `.+` blocked — not inside an fr-isolation workspace/);
+    }
   });
 
   test("an unknown parent with an absolute workspace path: allowed", async () => {

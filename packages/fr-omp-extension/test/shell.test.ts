@@ -211,6 +211,7 @@ describe("omp's own finalize and plan commands are never pinned", () => {
     "reject",
     "  reject   \"spaces around\"  ",
     "propose my-plan",
+    "reject =x", // after the command word, `=x` is an argument, not an assignment
   ];
   for (const command of verbatim) {
     test(`${JSON.stringify(command)} reaches omp unchanged`, async () => {
@@ -245,6 +246,12 @@ describe("omp's own finalize and plan commands are never pinned", () => {
     "time reject x",
     "FR_X=1 reject x",
     "REJECT x",
+    // the reviewer's edge cases: other whitespace, history, assignment, tilde, comment
+    "reject x\r\nfr status",
+    "reject\u00a0x",
+    "reject ~/x",
+    "reject x#y",
+    "reject \\x",
   ];
   for (const command of pinned) {
     test(`${JSON.stringify(command)} is not only a finalize command, so it is pinned`, async () => {
@@ -252,6 +259,16 @@ describe("omp's own finalize and plan commands are never pinned", () => {
       expect(answer?.input?.command).toBe(`${pinPrefix("9.9.9 /opt/fr pkg", "omp")}${command}`);
     });
   }
+
+  test("a pinned line that is not only a finalize command keeps its one pin", async () => {
+    const line = `${pinPrefix("9.9.9 /opt/fr pkg", "omp")}reject x && fr status`;
+    const answer = (await load().answer("tool_call", bash(line), ctxFor(repos.root))) as { input?: { command?: string } };
+    expect(answer?.input?.command).toBe(line);
+  });
+
+  test("tab-separated and double-quoted `!` words are one finalize command", async () => {
+    expect(await load().answer("tool_call", bash('reject\t"done!"\tnow'), ctxFor(repos.root))).toBeUndefined();
+  });
 
   // Deliberate: the shell gate still judges a finalize command as written. In a base clone with
   // an armed pipeline it is refused like any base-repo command.
