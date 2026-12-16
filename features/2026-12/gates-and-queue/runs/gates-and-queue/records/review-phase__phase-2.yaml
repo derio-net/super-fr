@@ -1,0 +1,20 @@
+schema_version: 13
+run: 2026-12-gates-and-queue
+step: review-phase
+item: phase/2
+outcome: done
+journal:
+  - {kind: finding, id: p2-r1, phase: 2, review_scope: in, title: "the spec hop's over-29 environment refusal also fired in migrate_text, so a merged frozen spec with a 30-31 char environment became unreadable", body: "Reproduced: migrate_text('spec', stamp-3 spec with a 31-char environment) raised ValueError; fr validate artifacts --allow-migratable would stay red for a root that can never change."}
+  - {kind: finding, id: p2-r2, phase: 2, review_scope: in, title: "the migration's grammar differed from the readers (a # line ended Verification, [devops]Apply rewritten, indented environments unchecked)", body: "spec_section._section_span ends only at ##, fr.spec._TAG_RE needs whitespace and text after ], _envs strips the line."}
+  - {kind: finding, id: p2-r3, phase: 2, review_scope: in, title: "a decision carrying gate= did not raise the journal stamp", body: "_STAMPING_KINDS was {owed, op, lens}; gate=ops-post could land in a stamp-5 journal that a released fr reads as having no owner gate."}
+  - {kind: finding, id: p2-r4, phase: 2, review_scope: in, title: "the _gate_names_rewritten docstring said past 6 and claimed a byte-preserving rewrite", body: "devops -> ops-post changes length; offsets were safe only because the stamp is the first line."}
+  - {kind: finding, id: p2-r5, phase: 2, review_scope: in, title: "plan step P2.T1.S2's note naming the migrated files was missing", body: "02.yaml had note null for every step."}
+  - {kind: lens, lens: compat, title: "the old-name reader and the new stamps must agree across released fr, merged frozen roots and live roots (p2-r1, p2-r3)"}
+  - {kind: review, id: p2-review-1, phase: 2, title: "phase 2 reviewed: five findings, all in scope, all fixed", body: "Independent reviewer over spec R57/R29b, plan 02.yaml and 8676656fc1..012beabae4 plus fr commit f0360b3c29. Fixed in abab663f3b and 576dbc7e48 (code) and fr commit 8035378ab0 (plan note). Stamp bumps, registered hops, validators, hop-by-hop chain tests, the in-memory rule and the four mirror syncs were checked and pass."}
+resolves:
+  - {id: p2-r1, state: fixed, body: "576dbc7e48: runner.migrate_text sets runner.IN_MEMORY; _migrate_spec refuses a long environment only on disk. tests/unit/test_migration_gate_names.py::test_a_merged_spec_with_a_long_environment_still_reads_in_memory; the on-disk refusal stays in ::test_a_spec_with_a_long_environment_is_refused_by_name_and_the_rest_migrate."}
+  - {id: p2-r2, state: fixed, body: "576dbc7e48 drops the parallel grammar for spec_section._section_span/_GATE_LINE and fr.spec.test_plan_steps/_TAG_RE. test_migration_gate_names.py::test_a_level_one_heading_does_not_end_the_verification_section, ::test_a_tag_the_readers_take_as_prose_is_left_as_prose, ::test_an_indented_environments_line_is_checked_as_the_reader_reads_it."}
+  - {id: p2-r3, state: fixed, body: "abab663f3b: any entry carrying gate= raises the journal to stamp 6. test_migration_gate_names.py::test_a_decision_with_an_owner_gate_raises_the_journal_stamp."}
+  - {id: p2-r4, state: fixed, body: "abab663f3b rewrites the old names after the stamp is written, so no earlier offset is reused, and corrects the docstring; covered by test_a_write_that_raises_a_journal_stamp_rewrites_its_old_names."}
+  - {id: p2-r5, state: fixed, body: "fr commit 8035378ab0: P2.T1.S2's note names spec.md, spec-journal.md and plans/gates-and-queue/journal.md (migrated in f0360b3c29)."}
+evidence: {review: p2-review-1, reviewer: a0efb24f0b40e8d27, model: claude-opus-5-5}
