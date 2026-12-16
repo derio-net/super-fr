@@ -26,8 +26,11 @@ Each batch is one login shell named with its agent name and labelled `fr_item=<i
 only). The harness starts in that shell on a session id fr chooses. The brief is written to a
 0600 file in fr's cache; the launch line fr sends to the fresh shell with one `hc send` reads
 it (`p=$(<file) && <harness> ... "$p"`), so the brief never reaches the shell's history, and
-the file is removed once the harness took it. fr never `hc send`s a brief to a running
-harness. hc cannot show a draft in an input box and every exit
+the file is removed once the harness took it. The descriptor, which keeps the brief, is 0600
+too. The brief is still one argument of the harness's argv, so `ps` and `hc get`
+(`foreground.argv`) show it to anyone who can run them: a brief holds no secret. A brief of
+131072 bytes or more (Linux's single-argument limit, its NUL counted) is refused before any
+terminal opens. fr never `hc send`s a brief to a running harness. hc cannot show a draft in an input box and every exit
 key discards one, so no restart or replacement exits an hc session without the operator's
 `--discard-drafts` (`restart-idle`; alias `--omp-discard-drafts`) or `--discard-drafts`
 (`batch replace`; alias `--discard-omp-draft`). The driver restarts no hc session and

@@ -60,6 +60,11 @@ def _control(text: str) -> str | None:
     return None
 
 
+MAX_ARG_BYTES = 131072
+"""Linux's limit on one argument of a program's argv (MAX_ARG_STRLEN, 32 pages), its NUL
+counted: the brief is one argument of the harness's argv, so a longer one cannot start."""
+
+
 def check_launch_text(harness: str, model: str, brief: str) -> None:
     """Refuse, before any terminal opens, text a harness must not be started with.
 
@@ -67,7 +72,8 @@ def check_launch_text(harness: str, model: str, brief: str) -> None:
     newline and tab (ESC, hence a bracketed-paste end `ESC[201~`; `^C`; ...) could end the
     paste or act as a key; the brief reaches the harness from a file, and is held to the same
     rule because a harness's input box may read one as a key. A brief that starts with `-`
-    would be read as an option, and omp reads a leading `@` as a file to attach."""
+    would be read as an option, and omp reads a leading `@` as a file to attach. The brief is
+    one argument of the harness's argv, so one over `MAX_ARG_BYTES` is refused too."""
     for what, text in (("model", model), ("brief", brief)):
         bad = _control(text)
         if bad:
@@ -76,6 +82,12 @@ def check_launch_text(harness: str, model: str, brief: str) -> None:
         raise SessionError("the brief starts with '-', which a harness would read as an option")
     if harness == "omp" and brief.startswith("@"):
         raise SessionError("the brief starts with '@', which omp would read as a file to attach")
+    size = len(brief.encode()) + 1
+    if size > MAX_ARG_BYTES:
+        raise SessionError(
+            f"the brief is {size} bytes with its NUL, over the {MAX_ARG_BYTES} bytes Linux allows "
+            "a single argument (MAX_ARG_STRLEN); the harness could not start: shorten it"
+        )
 
 
 def launch_argv(

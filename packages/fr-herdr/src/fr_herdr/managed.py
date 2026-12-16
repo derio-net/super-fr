@@ -126,8 +126,9 @@ def save(d: Descriptor) -> None:
     if not Path(d.checkout).is_absolute():
         raise ManagedError("managed checkout must be absolute")
     path = path_for(d.pane, d.host)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_text_atomic(path, d.model_dump_json(indent=2) + "\n")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # The descriptor holds the brief (a close-out's run, a hand-back brief): the user's alone.
+    write_text_atomic(path, d.model_dump_json(indent=2) + "\n", mode=0o600)
 
 
 def load(pane: str, host: Host = "herdr") -> Descriptor | None:

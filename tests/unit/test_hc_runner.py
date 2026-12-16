@@ -751,6 +751,35 @@ def test_a_new_terminal_whose_shell_is_not_bash_or_zsh_is_sent_nothing(
     assert address not in hc.terminals
 
 
+def test_the_descriptor_holding_the_brief_is_readable_by_the_user_alone(hc: FakeHc) -> None:
+    """Review t8-r5: the descriptor keeps the brief (a close-out's `fr pickup --run`, a
+    hand-back brief), so it is written 0600, also over an older file another mode left."""
+    address = HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", brief="the secret brief"))
+    path = managed.path_for(address, "hc")
+    assert "the secret brief" in path.read_text()
+    assert path.stat().st_mode & 0o777 == 0o600
+    path.chmod(0o644)
+    d = managed.load(address, "hc")
+    assert d is not None
+    managed.save(d)
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_brief_over_the_single_argument_limit_is_refused_before_any_terminal(
+    hc: FakeHc,
+) -> None:
+    """Review t8-r5: the brief is one argument of the harness's argv, and Linux refuses a
+    single argument of 131072 bytes or more (MAX_ARG_STRLEN, the NUL counted): fr refuses it
+    by name before it opens a terminal, rather than wait for a turn that never starts."""
+    big = "x" * hc_session.MAX_ARG_BYTES
+    with pytest.raises(hc_session.SessionError, match="131072 bytes"):
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", brief=big))
+    assert not hc.argvs("run")
+    hc_session.check_launch_text("claude", "haiku", "x" * (hc_session.MAX_ARG_BYTES - 1))
+    with pytest.raises(hc_session.SessionError, match="single argument"):
+        hc_session.check_launch_text("claude", "haiku", "é" * (hc_session.MAX_ARG_BYTES // 2))
+
+
 def test_the_callers_own_terminal_not_found_warns_and_places_nothing(
     hc: FakeHc, capsys: pytest.CaptureFixture[str]
 ) -> None:
