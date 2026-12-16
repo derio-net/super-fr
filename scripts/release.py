@@ -810,6 +810,76 @@ def _closed_unmerged(cmds: Commands, number: int, date: str) -> dict[str, object
     return {**view, "mergedAt": date}
 
 
+OPS_PRE_PASS_LABELS = ("gate:ops-pre-passed", "fr-queue:release")
+"""The `ops-pre` pass labels, the new one and the old alias (spec 2026-12-09-gates-and-queue
+R29c), in `fr.labels.PRE_PASS_LABELS`' order."""
+_OPS_PRE_MARKERS = ("<!-- fr:gate-pass ops-pre ", "<!-- fr-queue:release ")
+_WRITE = ("admin", "maintain", "write")
+
+
+def _gh_json(cmds: Commands, args: list[str]) -> object:
+    r = cmds.gh_read(args)
+    if r.returncode != 0:
+        raise ValueError((r.stderr or r.stdout).strip()[:200])
+    return json.loads(r.stdout or "null")
+
+
+def _writes(cmds: Commands, slug: str, login: str, seen: dict[str, bool]) -> bool:
+    """Whether *login* is no bot and holds write, maintain or admin on *slug*."""
+    if login not in seen:
+        if not login or login.endswith("[bot]"):
+            seen[login] = False
+        else:
+            got = _gh_json(cmds, ["api", f"repos/{slug}/collaborators/{login}/permission"])
+            seen[login] = isinstance(got, dict) and got.get("permission") in _WRITE
+    return seen[login]
+
+
+def ops_pre_pass_verified(cmds: Commands, slug: str, pr: dict[str, object]) -> bool:
+    """R29c (review p3-r4): whether merged *pr*'s `ops-pre` pass label was last added by a
+    write-access, non-bot account, and a comment by such an author opens with the pass
+    marker. Any read that fails is no verification: `fr release status` then holds the
+    final on the PR, the fail-closed side."""
+    names = [
+        str(x.get("name") if isinstance(x, dict) else x)
+        for x in pr.get("labels") or []  # type: ignore[union-attr]
+    ]
+    label = next((n for n in OPS_PRE_PASS_LABELS if n in names), None)
+    if label is None:
+        return False
+    number = pr.get("number")
+    seen: dict[str, bool] = {}
+    try:
+        events = _gh_json(cmds, ["api", "--paginate", "--slurp",
+                                 f"repos/{slug}/issues/{number}/events"])  # fmt: skip
+        flat = [e for page in events or [] for e in (page or [])]  # type: ignore[union-attr]
+        adds = [e for e in flat if isinstance(e, dict) and e.get("event") == "labeled"
+                and (e.get("label") or {}).get("name") == label]  # fmt: skip
+        if not adds or not _writes(
+            cmds, slug, str((adds[-1].get("actor") or {}).get("login") or ""), seen
+        ):
+            return False
+        pages = _gh_json(cmds, ["api", "--paginate", "--slurp",
+                                f"repos/{slug}/issues/{number}/comments"])  # fmt: skip
+        comments = [c for page in pages or [] for c in (page or [])]  # type: ignore[union-attr]
+        return any(
+            isinstance(c, dict)
+            and str(c.get("body") or "").lstrip().startswith(_OPS_PRE_MARKERS)
+            and _writes(cmds, slug, str((c.get("user") or {}).get("login") or ""), seen)
+            for c in comments
+        )
+    except ValueError, json.JSONDecodeError, TypeError, AttributeError:
+        return False
+
+
+def _repo_slug(cmds: Commands) -> str:
+    slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not slug:
+        named = cmds.gh_read(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])
+        slug = named.stdout.strip() if named.returncode == 0 else ""
+    return slug if re.fullmatch(r"[\w.-]+/[\w.-]+", slug) else ""
+
+
 def merged_facts(
     repo: Path, cmds: Commands
 ) -> tuple[Version | None, str | None, list[dict[str, object]]]:
@@ -851,6 +921,14 @@ def merged_facts(
             raise GateStateUnknownError(
                 f"the merged-PR read misses {names}, merged since {tag.tag}"
             )
+    # R29c (review p3-r4): an `ops-pre` pass counts only once verified; unverified is held
+    passing = [p for p in prs if any(
+        (x.get("name") if isinstance(x, dict) else x) in OPS_PRE_PASS_LABELS
+        for x in p.get("labels") or [])]  # type: ignore[union-attr]  # fmt: skip
+    slug = _repo_slug(cmds) if passing else ""
+    for p in passing:
+        if slug and ops_pre_pass_verified(cmds, slug, p):
+            p["opsPrePass"] = "verified"
     return tag, since, prs
 
 

@@ -17,6 +17,7 @@ from fr.gatebackfill.trackers import pass_command
 from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.gates import GateInstance
 from fr.labels import (
+    PRE_PASS_LABELS,
     awaiting_ops_pre,
     held_gates,
     malformed_gate_labels,
@@ -61,7 +62,10 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
         # fr-ops R14: the DevOps stage owns the merge; an old `gate:devops` holds it only by the
         # plan's verdict at this head (gates-and-queue R29b), fail closed when unread
         old = cursor is None or pr.cursor_read != "read" or cursor.pre_ops
-        if pre_merge_held(pr.labels, old_pre=old):
+        # R29c (review p3-r4): the board cannot verify a pass (marker, write-access adder,
+        # current diff); only the driver's settlement admits it, so a pass label alone holds
+        unverified = [n for n in pr.labels or [] if n not in PRE_PASS_LABELS]
+        if pre_merge_held(unverified, old_pre=old):
             return LaneVerdict("needs-devops", awaiting_ops_pre(pr.number) + malformed_note(pr))
         if cursor is not None and cursor.kind == "deliver-done":
             waits = conflict_waits(batch.events, pr.head_oid, pr.mergeable, pr.merge_state)

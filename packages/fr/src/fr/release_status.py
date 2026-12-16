@@ -50,6 +50,25 @@ class ReleaseForge(Protocol):
         """The label names of merged PR *number*."""
         ...
 
+    # Optional: `ops_pre_verified(number) -> bool`, whether PR *number*'s `ops-pre` pass
+    # is verified (R29c). A forge without it leaves every pass unverified (held).
+
+
+def _verified_pass(forge: ReleaseForge, number: int, labels: list[str]) -> list[str]:
+    """*labels*, without the `ops-pre` pass labels unless the forge verifies the pass (R29c):
+    the label from a write-access, non-bot adder and its marker comment from such an author.
+    A forge with no verifier, or one that cannot read it, leaves the pass unverified."""
+    from fr.labels import PRE_PASS_LABELS
+
+    if not any(n in labels for n in PRE_PASS_LABELS):
+        return labels
+    verify = getattr(forge, "ops_pre_verified", None)
+    try:
+        ok = bool(verify(number)) if verify is not None else False
+    except Exception:  # noqa: BLE001 — unreadable: not verified
+        ok = False
+    return labels if ok else [n for n in labels if n not in PRE_PASS_LABELS]
+
 
 @dataclass(frozen=True)
 class Waiting:
@@ -198,8 +217,12 @@ def release_status(
         bad = [name.removeprefix(GATE_PREFIX) for name in malformed_holds(labels)]
         # R29a: merged while `ops-pre` was not passed holds a final like an unscoped instance
         # (an old `gate:devops` on a merged PR is `ops-post` alone: R29b)
+        # R29c (review p3-r4): the pass counts only once verified (its marker and a
+        # write-access, non-bot adder); a forge that cannot say counts it as held
         early = sorted(
-            g for g in pre_merge_held(labels, old_pre=False) if GATE_PREFIX + g in labels
+            g
+            for g in pre_merge_held(_verified_pass(forge, number, labels), old_pre=False)
+            if GATE_PREFIX + g in labels
         )
         gates = (*early, *sorted(held_gates(labels)), *bad)
         if not gates:

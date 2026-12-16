@@ -3141,3 +3141,45 @@ def test_a_fragment_listing_git_cannot_give_refuses_the_release(
     monkeypatch.setattr(release.changes, "load_released", broken)
     with pytest.raises(release.ReleaseError, match="could not be read.*fatal: broken"):
         release.quiet_fragments(tmp_path, None)
+
+
+def _gh_answers(
+    answers: dict[str, object],
+) -> Callable[[list[str]], subprocess.CompletedProcess[str]]:
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        key = next((k for k in answers if any(k in a for a in args)), None)
+        if key is None:
+            return subprocess.CompletedProcess(args, 1, "", "no such read")
+        return subprocess.CompletedProcess(args, 0, json.dumps(answers[key]), "")
+
+    return read
+
+
+def _ops_pre_pr() -> dict[str, object]:
+    return {"number": 9, "labels": [{"name": "gate:ops-pre"}, {"name": "gate:ops-pre-passed"}]}
+
+
+def test_an_ops_pre_pass_is_verified_by_its_adder_and_marker() -> None:
+    """Review p3-r4 (R29c): the pass counts only when the label's last adder and a marker
+    comment's author are no bot and hold write permission; a bare label is no pass."""
+    labeled = [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
+                 "actor": {"login": "op"}}]]  # fmt: skip
+    marker = [
+        [{"body": "<!-- fr:gate-pass ops-pre head=a patch-id=b -->", "user": {"login": "op"}}]
+    ]
+    ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
+    cmds = release.Commands(gh_read=_gh_answers(ok))
+    assert release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr())
+    for broken in (
+        {**ok, "/comments": [[]]},  # no marker
+        {**ok, "/permission": {"permission": "read"}},  # no write access
+        {k: v for k, v in ok.items() if k != "/events"},  # unreadable: not verified
+    ):
+        assert not release.ops_pre_pass_verified(
+            release.Commands(gh_read=_gh_answers(broken)), "o/r", _ops_pre_pr()
+        )
+    bot = {**ok, "/events": [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
+                               "actor": {"login": "x[bot]"}}]]}  # fmt: skip
+    assert not release.ops_pre_pass_verified(
+        release.Commands(gh_read=_gh_answers(bot)), "o/r", _ops_pre_pr()
+    )

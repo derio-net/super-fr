@@ -50,6 +50,20 @@ class ClientReleaseForge:
     def labels(self, number: int) -> list[str]:
         return [str(n) for n in self.client.pr_view(self.repo, number).get("labels") or []]
 
+    def ops_pre_verified(self, number: int) -> bool:
+        """R29c: the pass label's adder and its marker's author hold write permission."""
+        from fr.labels import PRE_PASS_LABELS
+        from fr.triage.approval import marker_writer, read_release_marker, untrusted_label
+        from fr.triage.label_trust import TrustReader
+
+        trust = TrustReader(self.client, self.repo)
+        labels = self.labels(number)
+        label = next((n for n in PRE_PASS_LABELS if n in labels), None)
+        if label is None or untrusted_label(trust, number, label) is not None:
+            return False
+        comments = self.client.list_issue_comments(self.repo, number)
+        return read_release_marker(comments, marker_writer(trust)) is not None
+
 
 class FactsReleaseForge:
     """`fr.release_status.ReleaseForge` over the facts `release.py` read from the forge:
@@ -64,6 +78,12 @@ class FactsReleaseForge:
 
     def labels(self, number: int) -> list[str]:
         return self._labels.get(number, [])
+
+    def ops_pre_verified(self, number: int) -> bool:
+        """What `release.py` read (R29c): `opsPrePass: verified` on the PR's record."""
+        return any(
+            int(p["number"]) == number and p.get("opsPrePass") == "verified" for p in self.prs
+        )
 
 
 def _label_names(raw: object) -> list[str]:

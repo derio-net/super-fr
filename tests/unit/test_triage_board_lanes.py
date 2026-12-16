@@ -301,7 +301,11 @@ def test_p3_r9_a_pass_label_alone_is_not_ready_on_the_board() -> None:
     )
     from fr.triage.kanban import _default_plan
 
-    assert _col(f, jd) == "pr-open" and "a" not in _default_plan(f, jd)[1].ready
+    assert "a" not in _default_plan(f, jd)[1].ready
+    # review p3-r4: the board's lane reads the same rule, so the PR stays in needs-devops
+    assert _col(f, jd) == "needs-devops"
+    lane = lane_of(jd.batches[0], f)
+    assert lane is not None and lane.lane == "needs-devops", lane
 
 
 # ------------------------------- gate-labelled merged PRs outside batches (gate-backfill R13)

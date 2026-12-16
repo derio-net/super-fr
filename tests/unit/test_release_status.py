@@ -533,11 +533,41 @@ def test_a_pr_merged_before_its_ops_pre_passed_holds_a_final() -> None:
         [_pr(8, "2026-10-03T00:00:00Z"), _pr(9, "2026-10-03T01:00:00Z")],
         {8: ["gate:ops-pre"], 9: ["gate:ops-pre", "gate:ops-pre-passed"]},
     )
+    forge.ops_pre_verified = lambda n: n == 9  # type: ignore[attr-defined]
     status = release_status(
         repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
     )
     assert [w.number for w in status.waiting] == [8]
     assert status.waiting[0].gates == ("ops-pre",)
+
+
+def test_an_unverified_ops_pre_pass_label_holds_a_final() -> None:
+    """Review p3-r4 (R29c): a bare `gate:ops-pre-passed`, with no verified marker and adder,
+    is no pass: the final waits on it, and so does a forge that cannot verify."""
+    forge = FakeForge(
+        [_pr(9, "2026-10-03T01:00:00Z")], {9: ["gate:ops-pre", "gate:ops-pre-passed"]}
+    )
+    status = release_status(
+        repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
+    )
+    assert [w.number for w in status.waiting] == [9] and status.waiting[0].gates == ("ops-pre",)
+    forge.ops_pre_verified = lambda n: False  # type: ignore[attr-defined]
+    status = release_status(
+        repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
+    )
+    assert [w.number for w in status.waiting] == [9]
+
+
+def test_the_facts_forge_counts_only_a_pass_release_py_verified() -> None:
+    from fr.commands.release_cmd import FactsReleaseForge
+
+    labels = [{"name": "gate:ops-pre"}, {"name": "gate:ops-pre-passed"}]
+    verified = {"labels": labels, "opsPrePass": "verified"}
+    prs = [{**_pr(9, "2026-10-03T01:00:00Z"), "labels": labels},
+           {**_pr(10, "2026-10-03T02:00:00Z"), **verified}]  # fmt: skip
+    status = release_status(repo=REPO, last_final="v1.0.0", since=None,
+                            forge=FactsReleaseForge(prs), owed_rows=lambda b: {})  # fmt: skip
+    assert [w.number for w in status.waiting] == [9]
 
 
 def test_the_text_names_a_pr_merged_before_its_pre_merge_gate_passed(
@@ -553,3 +583,30 @@ def test_the_text_names_a_pr_merged_before_its_pre_merge_gate_passed(
     assert result.exit_code == 0, result.output
     assert "#7" in result.output and "gate:ops-pre" in result.output
     assert "merged before its pre-merge gate passed" in result.output
+
+
+def test_the_client_forge_verifies_an_ops_pre_pass_by_its_adder_and_marker() -> None:
+    """Review p3-r4: `fr release status` against the forge applies R29c's reader; with no
+    marker, or a reader that cannot answer, the pass is held."""
+    from fr.commands.release_cmd import ClientReleaseForge
+
+    from tests.unit.fakes import TrustAnswers
+
+    class Client(FakeClient, TrustAnswers):
+        comments: list[dict[str, Any]] = []  # noqa: RUF012
+
+        def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
+            return self.comments
+
+    labels = {9: ["gate:ops-pre", "gate:ops-pre-passed"]}
+    client = Client([_pr(9, "2026-10-03T01:00:00Z")], labels)
+    forge = ClientReleaseForge(client, REPO, 100)  # type: ignore[arg-type]
+    assert not forge.ops_pre_verified(9)  # no marker
+    client.comments = [{"body": "<!-- fr:gate-pass ops-pre head=a patch-id=b -->",
+                        "author": "operator", "association": "OWNER"}]  # fmt: skip
+    assert forge.ops_pre_verified(9)
+    status = release_status(
+        repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
+    )
+    assert status.waiting == ()
+    assert not ClientReleaseForge(FakeClient([], labels), REPO, 100).ops_pre_verified(9)  # type: ignore[arg-type]
