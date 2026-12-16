@@ -802,7 +802,7 @@ def _gate_passes(view: ArtifactView, fid: str) -> tuple[dict[str, str], frozense
 
 def _gated_rows(root: Path, branch: str) -> tuple[Any, ...]:
     """The rows each post-merge gate of *branch*'s run gates, as the default branch reads
-    them (`fr.triage.ledger.gated_rows_at`, the collected close-out's own read): what an
+    them (`fr.triage.ledger.gated_rows_at`, the driver's own read): what an
     owed pass's tracker is linked to (R7). `TriageError` or `GitError` when unreadable."""
     from fr.triage.gitseam import Checkout
     from fr.triage.ledger import gated_rows_at

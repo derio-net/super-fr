@@ -10,8 +10,7 @@ What this module may run is closed: `git`, plus the commands a repo
 declares in its own `.fr/triage.yaml` (`version.set`, `version.relock` and `mirrors`, run
 contained in a git-less export of the combination, not a sandbox, and
 `post_merge`, run by the wave driver in the clone itself),
-the scope's `publish` argument list (`run_publish`, triage-claims R14), and this
-`fr` itself (`Worktree.run_fr`: the collected close-out's own verbs, exit-gates §E).
+and the scope's `publish` argument list (`run_publish`, triage-claims R14).
 It never runs a forge CLI: every forge
 operation goes through the `GhClient` adapter (§3.J), and
 `tests/unit/test_forge_adapter_batch_ops.py` pins that this file names none.
@@ -973,13 +972,6 @@ class Checkout:
         out = git(["diff", "--name-only", "--no-renames", "-z", f"{ref}...{head}"], self.path)
         return frozenset(p for p in out.split("\0") if p)
 
-    def changed_status(self, ref: str, head: str) -> frozenset[str]:
-        """What *head* changed since it forked from *ref*, as `<status>\t<path>` (A, M, D;
-        renames split into a D and an A): the collected close-out's recorded file set."""
-        out = git(["diff", "--name-status", "--no-renames", "-z", f"{ref}...{head}"], self.path)
-        parts = [p for p in out.split("\0") if p]
-        return frozenset(f"{parts[i][0]}\t{parts[i + 1]}" for i in range(0, len(parts) - 1, 2))
-
     def patch_id(self, head: str, ref: str) -> str:
         """*head*'s patch-id against its merge base with *ref* (spec 2026-11-19-wave-merge-queue
         R12): `PATCH_ID_DIFF` from the merge base to *head*, piped to `PATCH_ID`, so
@@ -1044,10 +1036,6 @@ class Checkout:
         truth), for a read that must not use a stale copy (wave-merge-queue R12)."""
         git(["fetch", "--quiet", "--no-tags", "origin",
              f"+refs/heads/{branch}:refs/remotes/origin/{branch}"], self.path)  # fmt: skip
-
-    def commits_since(self, ref: str, head: str) -> tuple[str, ...]:
-        """The commits on *ref*..*head*, newest first."""
-        return tuple(git(["rev-list", f"{ref}..{head}"], self.path).split())
 
     # ------------------------------------------------------ the wave driver
 
@@ -1572,79 +1560,15 @@ class Worktree:
             out.update(line for line in os.fsdecode(raw).splitlines() if line)
         return tuple(sorted(out))
 
-    # ------------------------------------ the collected close-out (exit-gates §E)
+    # ------------------------------------ a scratch worktree's own commits
 
     def head(self) -> str:
         return git(["rev-parse", "HEAD"], self.path).strip()
 
-    def start_branch(self, branch: str) -> None:
-        """Put this worktree on a local *branch* at its HEAD (replacing a stale one of that
-        name), so the close-out's own verbs commit on a branch, never a detached HEAD."""
-        git(["switch", "--quiet", "-C", branch], self.path)
-
-    def run_fr(self, args: list[str]) -> tuple[int, str]:
-        """Run THIS `fr` (`python -m fr` of the running interpreter, never one found on
-        PATH) with *args* in this worktree: `(exit code, its words)`. The collected
-        close-out's verbs: verify-merge, closeout outcome, archive. An argument list,
-        never a shell string."""
-        code, out = _run(fr_argv(*args), self.path, coded=True, env=safe_fr_env(), exact_env=True)
-        return int(code), str(out)
-
-    def stale_artifacts(self) -> list[str]:
-        """The live artifacts of this worktree a registered migration would move, as
-        repo-relative paths (`fr.artifacts.runner.plan_migrations`, read-only): what the
-        collected close-out's `fr migrate artifacts --path` then migrates (R16)."""
-        from fr.artifacts.runner import plan_migrations
-
-        seen: dict[str, None] = {}
-        for action in plan_migrations(self.path):
-            if not action.is_repair:
-                seen[action.path.relative_to(self.path).as_posix()] = None
-        return list(seen)
-
-    def archive_moves(self, branch: str, default_ref: str) -> list[str] | None:
-        """The live artifact paths `fr archive --branch <branch>` moves in this worktree: the
-        archive's own classification (`fr.closeout.branch_artifacts`) of the paths *branch*
-        changed against *default_ref*, over the same refs and recorded start the archive
-        reads. A plan is its folder. None when the branch has no refs this clone can fetch
-        (the archive then holds the batch on its own); a read that fails raises `GitError`
-        carrying the cause (l-errors-r11)."""
-        from fr.closeout import branch_artifacts
-        from fr.isolation.branchrefs import resolve_branch_refs
-        from fr.isolation.landing import branch_changed_paths, recorded_start
-        from fr.isolation.runner import subprocess_runner
-        from fr.isolation.types import IsolationError
-
-        remote = default_ref.split("/", 1)[0]
-        try:
-            refs, fetched = resolve_branch_refs(subprocess_runner, self.path, branch, remote)
-            if not refs or not fetched:
-                return None
-            start = recorded_start(self.path, branch)
-            changed = sorted({p for ref in refs for p in branch_changed_paths(
-                subprocess_runner, self.path, ref, default_ref, start)})  # fmt: skip
-        except (IsolationError, GitError, OSError) as exc:
-            raise GitError(f"cannot read what {branch}'s archive moves: {exc}") from exc
-        return [a.path.as_posix() for a in branch_artifacts(self.path, changed)]
-
     def reset_hard(self, sha: str) -> None:
-        """Back to *sha*, every change and untracked file since gone: a held batch moves
-        nothing (R15)."""
+        """Back to *sha*, every change and untracked file since gone."""
         git(["reset", "--hard", "--quiet", sha], self.path)
         git(["clean", "-fdq"], self.path)
-
-    def squash_all(self, base: str, message: str) -> str | None:
-        """Everything since *base* (commits, staged and unstaged changes, new files) as ONE
-        commit on *base*; the new head, or None when nothing changed. `--all` is right
-        here, unlike `commit_all`: the worktree is fresh and only fr's own verbs wrote in
-        it, and an archive's moves are new files. With the close-out's migration commit
-        (R16) as *base*, only the archive is squashed and the migration commit stays."""
-        git(["add", "--all"], self.path)
-        git(["reset", "--soft", "--quiet", base], self.path)
-        if git_ok(["diff", "--cached", "--quiet"], self.path):
-            return None
-        git(["commit", "--no-verify", "--quiet", "-m", message], self.path)
-        return self.head()
 
     def rebase_onto(self, new_base: str, upstream: str) -> None:
         """Replay only the commits after *upstream* onto *new_base* (`git rebase --onto`):

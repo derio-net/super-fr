@@ -12,44 +12,26 @@ from dataclasses import replace
 from functools import partial
 from typing import Any
 
-from fr.hostclient import FORGE_ERRORS
-from fr.labels import FR_AWAITING_LIVE, PRE_PASS_LABELS
-from fr.triage import batch_closeout as collected
+from fr.labels import PRE_PASS_LABELS
 from fr.triage.approval import (
     marker_writer,
     read_release_marker,
     settle_release,
 )
 from fr.triage.batch import (
-    batch_branch,
     batch_pr,
-    batch_workflow,
     claim_authors,
-    last_dispatch,
-    save_closeouts,
-)
-from fr.triage.batch_drive import (
-    closeout_event,
-    closeout_item_id,
-    collected_used,
-    housekeeping_branch,
 )
 from fr.triage.batch_drive_types import Action, LivePr
 from fr.triage.batch_merge import MergeConflictError
 from fr.triage.drive_errors import (
-    COLLECTED_TAKEBACK,
-    PER_BATCH_TAKEBACK,
     DriverRefusal,
     TransientPassFailure,
-    takeback_failed,
 )
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import GitError
 from fr.triage.model import (
     Batch,
-    CloseoutEvent,
-    CloseoutHandbackEvent,
-    CollectedCloseout,
     Facts,
     HandbackOwedEvent,
     Judgements,
@@ -83,10 +65,8 @@ from fr.triage.queue_handback import handback_onto
 from fr.triage.queue_trial import trial_port
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_execute import _GATE_WRITE_FAILURES
-from fr.triage.wave_driver_items import _closeout_item, _collected_item, _run_found
 from fr.triage.wave_driver_ports import DriverState
-from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError, _fresh_config
-from fr.triage.wave_driver_snapshot import _find, _replace
+from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError
 from fr.triage.wave_queue import QueueAction, QueuePlan
 
 
@@ -550,317 +530,17 @@ class QueueMixin(DriverState):
         record = self._queue_record(judgements, qplan.repo)
         return executor.gate(qplan, record, judgements.batches)
 
-    def _close_out(
-        self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
-    ) -> tuple[str, bool]:
-        """§B step 2 and §C: fast-forward, then the close-out item, once the repo's
-        `post_merge` (its own action since p4-r2) has succeeded."""
-        foreign = self.adapter.refusal(batch)
-        if foreign is not None:  # another driver's runner dispatched it: its close-out too
-            return (
-                f"left to the driver of runner {batch.launch.runner}, never started through "
-                f"a runner this driver lacks ({foreign})"
-            ), False  # cloud-triage §E, p4-r10
-        if (
-            not action.recorded  # a live tab started after its post_merge (the old order)
-            and self.adapter.kind == "host"
-            and facts.config_for(repo).post_merge
-            and not any(e.kind == "post_merge" for e in batch.events)
-        ):
-            return "close-out held: the repo's post_merge has not succeeded yet", False
-        checkout = self.checkout(repo)
-        try:
-            checkout.fast_forward(switch=self.adapter.owns_checkout)
-            _fresh_config(self.ports, checkout, facts, repo)
-            base = checkout.default_branch()
-        except TriageError as exc:
-            return f"close-out held: {exc}", False
-        last = last_dispatch(batch)
-        branch = last.branch if last else batch_branch(batch)
-        found, why = _run_found(checkout.view, branch)
-        if why:
-            return f"close-out held: {why}", False
-        run, plan_slug = found if found else (None, None)
-        archive = housekeeping_branch(branch, run, plan_slug)
-        item_id = closeout_item_id(repo, batch.id)
-        launch = self._launch(facts, batch, repo)
-        if not action.recorded and (why := self.unattended_hold(repo)) is not None:  # R8
-            return f"close-out held: {why}", False
-        if action.recorded:
-            self._append(
-                judgements, facts, batch,
-                CloseoutEvent(kind="closeout", at=self.ports.now_after(batch),
-                              runner=str(launch.runner), handle=item_id, run=run,
-                              archive=archive),
-            )  # fmt: skip
-            return f"recorded the live {item_id}", True
-        item = _closeout_item(
-            self.ports.work_item,
-            repo,
-            batch,
-            launch,
-            run=run,
-            checkout=checkout.main_worktree(),
-            group=self.group_of(batch),
-            base=base,
-        )
-        runner = self.runner(str(launch.runner))
-        if not runner.can_dispatch(item):
-            raise DriverRefusal(
-                f"runner-no-run-unit:{launch.runner}",
-                f"runner `{launch.runner}` does not take run-unit work",
-            )
-        refusal = runner.preflight([item])
-        if refusal:
-            raise DriverRefusal(
-                f"runner-refused:{launch.runner}", f"runner `{launch.runner}` refused: {refusal}"
-            )
-        # Recorded BEFORE the tab starts (gh#883). The runner only knows the tabs it
-        # holds open: one that ran and ended before a restart is invisible to
-        # `existing_dispatches`, so a close-out recorded only after `dispatch` returned
-        # was started twice by a driver killed in between. The event is the dedupe key.
-        started = CloseoutEvent(kind="closeout", at=self.ports.now_after(batch),
-                                runner=str(launch.runner), handle=item.id, run=run,
-                                archive=archive)  # fmt: skip
-        recorded = self._append(judgements, facts, batch, started)
-        after = _replace(judgements.batches, recorded)
-        try:
-            handle = runner.dispatch(item)
-        except Exception as exc:  # the runner's own failure: nothing started, so
-            # the record is taken back and a later pass starts it
-            message, also = f"runner `{launch.runner}` failed to dispatch {item.id}: {exc}", ""
-            try:  # its own guard: a failing take-back never hides the dispatch error
-                self.ports.save(self.target, judgements.batches, facts, read=after)
-            except Exception as back:  # noqa: BLE001
-                also = takeback_failed(back, PER_BATCH_TAKEBACK)
-            return self._dispatch_failed(batch, message, exc, also), False
-        if handle and handle != item.id:  # the runner's own handle, once it is known
-            known = started.model_copy(update={"handle": handle})
-            final = recorded.model_copy(update={"events": [*recorded.events[:-1], known]})
-            self.ports.write(
-                self.target, _replace(after, final), facts, read=after, read_errors=True
-            )
-        pickup = f"--run {run}" if run else f"--branch {branch}"
-        return f"started {item.id} (fr pickup {pickup})", True
-
-    def _collected_close_out(
-        self, action: Action, facts: Facts, judgements: Judgements, repo: str
-    ) -> tuple[str, bool]:
-        """R15: start ONE close-out session for *action*'s batches, briefed to run `fr
-        triage batch closeout`. It starts only once EVERY landed member's `post_merge` has
-        succeeded (where this driver runs it: the host's; the cloud driver never does): a
-        member without one holds the whole close-out, never starts with the rest. Each member's
-        close-out event (`archive` the shared branch) is recorded
-        before the tab starts (gh#883) and taken back if it cannot start."""
-        members: list[Batch] = []
-        skipped: list[
-            str
-        ] = []  # post_merge not yet run: the whole close-out is held, retried next pass
-        foreign: list[str] = []  # another driver's runner: its close-out is not this driver's
-        for bid in action.items:
-            b = _find(self.ports, judgements.batches, bid)
-            if self.adapter.refusal(b) is not None:
-                foreign.append(f"left to the driver of runner {b.launch.runner} ({bid})")
-            elif (
-                self.adapter.kind == "host"  # the cloud driver never runs post_merge (R20)
-                and facts.config_for(repo).post_merge
-                and not any(e.kind == "post_merge" for e in b.events)
-            ):
-                skipped.append(f"{bid} (its post_merge has not succeeded)")
-            else:
-                members.append(b)
-        if skipped:  # R15: the wave's one close-out starts only after every landing's post_merge
-            return "; ".join([f"close-out held: {'; '.join(skipped)}", *foreign]), False
-        if not members:  # cloud-triage §E, p4-r10: a foreign batch is not a hold
-            return "; ".join(foreign), False
-        if (why := self.unattended_hold(repo)) is not None:  # push-settings-gate R8: owed
-            return "; ".join([f"close-out held: {why}", *foreign]), False
-        checkout = self.checkout(repo)
-        try:
-            checkout.fast_forward(switch=self.adapter.owns_checkout)
-            _fresh_config(self.ports, checkout, facts, repo)
-            base = checkout.default_branch()
-            day = self.ports.now().date()
-            used = collected_used(repo, judgements.batches, judgements.closeouts)
-            n = collected.next_collected([*used, f"chore/{action.key}"], day) - 1
-            while checkout.remote_branch_exists(collected.collected_branch(day, n)):
-                n += 1  # a closeout run by hand, or a start that died: never reuse its head
-        except TriageError as exc:
-            return f"close-out held: {exc}", False
-        branch = collected.collected_branch(day, n)
-        name = str(collected.collected_name(branch))
-        launch = self._launch(facts, members[0], repo)
-        item = _collected_item(
-            self.ports.work_item,
-            repo, members, launch, name=name, branch=branch, checkout=checkout.main_worktree(),
-            group=self.group_of(members[0]), base=base, scope_args=self.scope_args,
-        )  # fmt: skip
-        runner = self.runner(str(launch.runner))
-        if not runner.can_dispatch(item):
-            raise DriverRefusal(
-                f"runner-no-run-unit:{launch.runner}",
-                f"runner `{launch.runner}` does not take run-unit work",
-            )
-        refusal = runner.preflight([item])
-        if refusal:
-            raise DriverRefusal(
-                f"runner-refused:{launch.runner}", f"runner `{launch.runner}` refused: {refusal}"
-            )
-        # The start marker, recorded BEFORE the tab starts (gh#883): it is the dedupe key,
-        # never membership, which only the verb records (p6-r1).
-        path = self.target / "judgements.yaml"
-        read = list(judgements.closeouts)
-        planned = [b.id for b in members]
-        marker = CollectedCloseout(repo=repo, item=item.id, branch=branch, at=self.ports.now(),
-                                   runner=str(launch.runner), planned=planned)  # fmt: skip
-        try:
-            save_closeouts(path, [*read, marker], read=read)
-        except TriageError as exc:
-            return f"close-out held: {exc}", False
-        try:
-            handle = runner.dispatch(item)
-        except Exception as exc:  # the runner's own failure: nothing started, taken back
-            message, also = f"runner `{launch.runner}` failed to dispatch {item.id}: {exc}", ""
-            try:  # its own guard: a failing take-back never hides the dispatch error
-                save_closeouts(path, read, read=[*read, marker])
-            except Exception as back:  # noqa: BLE001
-                also = takeback_failed(back, COLLECTED_TAKEBACK)
-            return self._dispatch_failed(members[0], message, exc, also), False
-        if handle and handle != item.id:  # the runner's own handle, once it is known
-            save_closeouts(path, [*read, marker.model_copy(update={"handle": handle})],
-                           read=[*read, marker])  # fmt: skip
-        later = [*(f"{s}" for s in skipped), *foreign]
-        left = f"; not now: {'; '.join(later)}" if later else ""
-        return f"started {item.id} for {', '.join(b.id for b in members)}{left}", True
-
-    def _collected_merged(self, action: Action, facts: Facts, repo: str) -> None:
-        """Its PR merged: the marker records it, and each issue the body `Closes` (closed by
-        the merge itself, p6-r8) loses `fr:awaiting-live` — only the RECORDED closes, only
-        in the marker's repo (p6b-r5), never what the body says. A failed label write is
-        said and never undoes the merge."""
-        judgements = load_judgements(self.target / "judgements.yaml")
-        marker = next((c for c in judgements.closeouts if c.item == action.key), None)
-        if marker is not None:
-            self.ports.save_marker(self.target, marker.branch, pr=action.pr, merged=True)
-        client = self.client(facts, repo)
-        if marker is None or not marker.closes:
-            return
-        off = self.forge_off(facts, marker.repo, "labels")
-        if off is not None:  # R9: no label write of an off kind, the merge stands
-            self._report_once(
-                f"unlabel-off\0{action.key}",
-                f"{FR_AWAITING_LIVE.name} left on PR #{action.pr}'s closes: {off}",
-            )
-            return
-        try:
-            for ref in marker.closes:
-                where, _, n = ref.rpartition("#")
-                if where.lower() != marker.repo.lower():
-                    continue
-                client.edit_issue_labels(where, int(n), add=frozenset(),
-                                         remove=frozenset({FR_AWAITING_LIVE.name}))  # fmt: skip
-        except FORGE_ERRORS as exc:
-            self.failed_write = True
-            why = f"cannot remove {FR_AWAITING_LIVE.name} after PR #{action.pr}: {exc}"
-            self._report_once(f"unlabel\0{action.key}\0{exc}", why)
-
-    def _collected_record(
-        self, action: Action, facts: Facts, judgements: Judgements, repo: str
-    ) -> str:
-        """Bookkeeping a collected close-out's PR asks for (R15): `reconcile`, the batches
-        its body lists get their close-out events (a verb killed between push and record);
-        `merged`, every member archived and the marker merged; `pr-closed` / `abandoned`,
-        the marker ends with no archive, so its batches are owed again (p6-r5)."""
-        marker = next((c for c in judgements.closeouts if c.item == action.key), None)
-        if marker is None:
-            return action.detail
-        if action.kind == "closeout-merged":
-            written = list(judgements.batches)
-            for bid in action.items:
-                member = _find(self.ports, written, bid)
-                event = closeout_event(member)
-                if event is not None and event.archived is None:
-                    done = event.model_copy(update={"at": self.ports.now_after(member),
-                                                    "archived": action.pr})  # fmt: skip
-                    written = _replace(written, member.model_copy(
-                        update={"events": [*member.events, done]}))  # fmt: skip
-            self.ports.write(self.target, written, facts, read=judgements.batches, read_errors=True)
-            self._collected_merged(action, facts, repo)
-        else:
-            self.ports.save_marker(self.target, marker.branch, closed=True, pr=action.pr)
-        return action.detail
-
-    def _closeout_hand_back(
-        self, action: Action, facts: Facts, judgements: Judgements, repo: str
-    ) -> tuple[str, bool]:
-        """R27: prompt the collected close-out's session with the conflict or the failing
-        checks, and record a `closeout_handback` event on each member, keyed by the item
-        and the head: the budget of one is spent whether a session took it or not."""
-
-        members = [_find(self.ports, judgements.batches, b) for b in action.items]
-        started = closeout_event(members[0])
-        marker = next((c for c in judgements.closeouts if c.item == action.key), None)
-        name = marker.runner if marker is not None else "hand"
-        if name != "hand" and not self.adapter.carries(name):
-            return f"{action.detail}; its session runs on {name}: left to that driver", False
-        ctx = self._ctx_or_hold(facts, repo)
-        if ctx is None:  # held for the pass (R9): the hand-back is owed again next pass
-            return f"{action.detail}; held: {repo} default branch unknown", False
-        default = ctx.main
-        branch = (started.archive or "") if started is not None else ""
-        brief = collected.handback_brief(
-            pr=action.pr or 0, branch=branch, base=default, checks=action.checks
-        )
-        delivered = "none"
-        if name != "hand":
-            runner = self.runner(name)
-            if self.ports.session_supports(runner, "messenger"):
-                target = self.ports.work_item(
-                    id=action.key, unit="run", workflow=batch_workflow(members[0]), repo=repo,
-                    parent=None, inputs=(), payload={"group": self.group_of(members[0])},
-                    tracking=None,
-                )  # fmt: skip
-                try:
-                    runner.message(target, brief)
-                except Exception as exc:  # noqa: BLE001 - retried next pass, never the drive's end
-                    return f"hand-back to {action.key} failed, retried next pass: {exc}", False
-                delivered = "session"
-        written = list(judgements.batches)
-        for member in members:
-            event = CloseoutHandbackEvent(
-                kind="closeout_handback", at=self.ports.now_after(member), item=action.key,
-                pr=action.pr or 0, head=action.head, reason=", ".join(action.checks),
-                delivered=delivered,  # type: ignore[arg-type]
-            )  # fmt: skip
-            written = _replace(written, member.model_copy(
-                update={"events": [*member.events, event]}))  # fmt: skip
-        self.ports.write(self.target, written, facts, read=judgements.batches, read_errors=True)
-        if marker is not None:  # the item's own count, members or not (p6b-r10)
-            self.ports.save_marker(self.target, marker.branch, handed=[*marker.handed, action.head])
-        if delivered == "none":
-            return f"{action.detail}; no session can take it: the operator's", True
-        return f"{action.detail}; handed back to its session {action.key}", True
-
-    def _dispatch_failed(
-        self, batch: Batch, message: str, cause: BaseException | None, also: str = ""
-    ) -> str:
+    def _dispatch_failed(self, batch: Batch, message: str, cause: BaseException | None) -> str:
         """A runner failed to start *batch*'s session (gh#931): as a refused merge
         (rg-4), reported in full once per batch and cause and tried again on a later
         pass; `--once` exits 1. Nothing was written, so the retry is a fresh start.
 
         The cause is the runner error's `code` when it carries one: each retry opens a
-        new tab, so herdr's words name a different pane every pass. *also* (a failed
-        take-back, gh#1601) is deduped on its own key: said once, even when it first fails
-        on a repeat dispatch failure."""
+        new tab, so herdr's words name a different pane every pass."""
         self.failed_write = True
         code = getattr(cause, "code", None)
         key = f"dispatch\0{batch.id}\0{code if isinstance(code, str) else message}"
-        new_also = bool(also) and f"{key}\0takeback" not in self.reported
-        if new_also:
-            self.reported.add(f"{key}\0takeback")
-        else:
-            also = ""
         if key in self.reported:
-            return f"stopped again: the runner failed to dispatch (reported above){also}"
+            return "stopped again: the runner failed to dispatch (reported above)"
         self.reported.add(key)
-        return f"stopped: {message}{also}"
+        return f"stopped: {message}"

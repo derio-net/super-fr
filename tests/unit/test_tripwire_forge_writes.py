@@ -75,8 +75,6 @@ GATED: dict[str, str] = {
         "write unless WaveDriver.forge_off(comments) is None",
     "fr/src/fr/triage/wave_driver_execute.py::ExecuteMixin._label_awaiting":
         "WaveDriver.forge_off(labels): the checkout's policy, else the forge-read policy",
-    "fr/src/fr/triage/wave_driver_queue.py::QueueMixin._collected_merged":
-        "WaveDriver.forge_off(labels) on the marker's repo",
     "fr/src/fr/triage/driver_failures.py::file_failures.create":
         "file_failures: the target's RepoPolicy.block(issues), allows(labels) first",
     "fr/src/fr/triage/driver_failures.py::file_failures.comment":
@@ -154,8 +152,6 @@ GATED: dict[str, str] = {
         "where the forge guard admits create_pr alone); never an issue, label or comment",
     "fr/src/fr/triage/batch_adopt.py::adopt_batch._create":
         "batch adopt's supersede: the triage driver's own PR (R5 refuses push: ask there)",
-    "fr/src/fr/triage/batch_closeout.py::execute":
-        "the batch close-out PR: the triage driver's, R5 refuses push: ask for a driven scope",
     "fr/src/fr/ops/gate.py::archive_and_publish":
         "the housekeeping PR of the DevOps stage and `fr tester gate`, both terminal-only at "
         "the operator's command: R12's named internal opener",

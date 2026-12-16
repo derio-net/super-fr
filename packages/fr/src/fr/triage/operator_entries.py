@@ -79,8 +79,8 @@ def lineage_reads(
     hand-back at that head named still leads to it, and which of every `queue_built` sha of
     this scope's records for the repo its head carries; and the same carry per open head of
     the repo's non-batch PRs, which the pass admits as entries later (review p1-r4), and per
-    live head of the operator and housekeeping entries in *reads* (the pass's queue reads so
-    far), which may have moved since collect (l-errors-r3). Each
+    live head of the operator's entries in *reads* (the pass's queue reads so far), which
+    may have moved since collect (l-errors-r3). Each
     answer is cached on the driver per (head or onto, target); a `GitError` is None (R5),
     never an answer."""
     from fr.triage.gitseam import GitError

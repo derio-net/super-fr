@@ -51,15 +51,19 @@ BUDGETS: dict[str, int] = {
     # 2952 (#1520 step 6): adopt_batch and its helpers left for triage/batch_adopt.py; the
     # module is 2932 lines, +20 headroom. 2979 (#1520 review p6-r3): the dispatch and adopt
     # delegates spell out their keywords so mypy checks every call. 2972 (lens l-simplicity-r1,
-    # r2): a dead delegate and re-export left; 2952 lines, +20 headroom.
-    f"{SRC}commands/triage_batch_cmd.py": 2972,
+    # r2): a dead delegate and re-export left; 2952 lines, +20 headroom. 2461 (gates-and-queue
+    # review p5-r5): the `repo` placement's collected close-out and its verb left; 2441 lines,
+    # +20 headroom.
+    f"{SRC}commands/triage_batch_cmd.py": 2461,
     # isolation/local.py: 3200 -> 2125 after runner, reap, branchrefs and landing left it (#1517);
     # 2125 -> 1735 after gc moved to GcSweeper in isolation/gc.py (#1521).
     f"{SRC}isolation/local.py": 1735,
     # #1518 split self-review, the spec table, rework and the refactor-gate read out.
     f"{SRC}plan_ops.py": 700,
     # #1516 split the value types, the wave-export leaf and the hand-back decisions out.
-    f"{SRC}triage/batch_drive.py": 1900,
+    # 1420 (gates-and-queue review p5-r5): the `repo` placement's collected close-out planning
+    # left; 1400 lines, +20 headroom.
+    f"{SRC}triage/batch_drive.py": 1420,
 }
 
 HELD: frozenset[str] = frozenset(

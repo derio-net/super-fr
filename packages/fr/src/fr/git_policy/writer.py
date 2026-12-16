@@ -189,5 +189,5 @@ def refuse_unattended_under_ask(root: Path) -> str | None:
     return (
         f"{', '.join(asking)}: the unattended driver cannot answer, so it pushes no branch and "
         "opens no PR in this repo (no queue push or landing, close-out or export); land its "
-        "PRs and run `fr triage batch closeout` at a terminal, or set both settings to auto"
+        "PRs and run `fr closeout feature` at a terminal, or set both settings to auto"
     )

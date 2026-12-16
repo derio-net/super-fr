@@ -10,7 +10,6 @@ from pathlib import Path
 
 from fr.artifacts import paths
 from fr.closeout import branch_artifacts
-from fr.triage.gitseam import Worktree
 
 SPEC = f"{paths.KIND_DIRS['spec']}/2026-10-01-x-design.md"
 PLAN = f"{paths.KIND_DIRS['plan']}/2026-10-01-x"
@@ -61,10 +60,3 @@ def test_branch_artifacts_never_yields_an_epic_or_its_journal(tmp_path: Path) ->
     work = _merged_branch(tmp_path)
     found = {a.path.as_posix() for a in branch_artifacts(work, [SPEC, EPIC, EPIC_JOURNAL])}
     assert found == {SPEC}
-
-
-def test_the_archive_moves_the_feature_and_leaves_the_epic_live(tmp_path: Path) -> None:
-    work = _merged_branch(tmp_path)
-    moves = Worktree(work).archive_moves("feat/x", "origin/main")
-    assert moves is not None and sorted(moves) == sorted([PLAN_JOURNAL, PLAN, SPEC])
-    assert (work / EPIC).is_file() and (work / EPIC_JOURNAL).is_file()

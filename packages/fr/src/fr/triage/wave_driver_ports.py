@@ -296,8 +296,6 @@ class DriverState(Protocol):
         self, facts: Facts, closing: list[Batch], repos: dict[str, str], *, soft: bool = False
     ) -> tuple[frozenset[str], frozenset[str]]: ...
 
-    def _closeout_waits(self, due: Sequence[Batch], repos: Mapping[str, str]) -> dict[str, str]: ...
-
     def _sessions(
         self, facts: Facts, finished: list[Batch], repos: dict[str, str]
     ) -> frozenset[str]: ...
@@ -362,25 +360,7 @@ class DriverState(Protocol):
 
     def _queue_gate(self, qplan: QueuePlan, facts: Facts) -> QueuePlan: ...
 
-    def _close_out(
-        self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
-    ) -> tuple[str, bool]: ...
-
-    def _collected_close_out(
-        self, action: Action, facts: Facts, judgements: Judgements, repo: str
-    ) -> tuple[str, bool]: ...
-
-    def _collected_record(
-        self, action: Action, facts: Facts, judgements: Judgements, repo: str
-    ) -> str: ...
-
-    def _closeout_hand_back(
-        self, action: Action, facts: Facts, judgements: Judgements, repo: str
-    ) -> tuple[str, bool]: ...
-
-    def _dispatch_failed(
-        self, batch: Batch, message: str, cause: BaseException | None, also: str = ""
-    ) -> str: ...
+    def _dispatch_failed(self, batch: Batch, message: str, cause: BaseException | None) -> str: ...
 
     def cursor_at(self, pr: PullRequest) -> CursorAnswer: ...
 
@@ -476,7 +456,6 @@ class DriverPorts:
     release_now: Callable[..., tuple[str, str]]
     queue_writer: Callable[[Path, str, str], QueueWriter]
     event_writer: Callable[..., EventWriter]
-    save_marker: Callable[..., None]
     recollect: Callable[..., Mapping[str, tuple[str, ...]]]
     installed_code: Callable[[], CodeIdentity | IdentityUnread | None]
     claim_env: Callable[[Path, Facts], ClaimEnv]

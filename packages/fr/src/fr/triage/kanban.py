@@ -133,7 +133,6 @@ _DEAD: frozenset[DependencyState] = frozenset({"unsatisfiable", "unknown"})
 _ACTION_PHRASES: Mapping[str, str] = {
     "dispatch": "dispatch next",
     "warn": "CI failing",
-    "closeout": "close-out due",
     "held": "held by the in-flight cap",
     "adopt": "close-out found; the drive records it",
     "foreign": "foreign PR on its branch",
@@ -154,15 +153,7 @@ _ACTION_PHRASES: Mapping[str, str] = {
     "post-merge": "post_merge due",
     "closeout-held": "close-out held: retry it by name",
     "closeout-fr": "close-out due: one write to the placement branch",
-    "closeout-handback": "close-out PR handed back",
     "eject-handback": "eject hand-back owed to its session",
-    "closeout-stuck": "close-out PR stuck",
-    "closeout-unrecorded": "close-out pushed, nothing recorded",
-    "closeout-reopened": "close-out PR reopened: needs approval",
-    "closeout-merged": "close-out PR merged",
-    "closeout-pr-closed": "close-out PR closed unmerged",
-    "closeout-needs-review": "close-out PR needs review",
-    "closeout-abandoned": "close-out ended with no PR",
     "ci-rerun": "re-run CI",
 }
 NEEDS_YOU = "needs you: session blocked"
@@ -428,7 +419,7 @@ class Board:
     # R25, R28: each queue repo's line, and the report of every wave its queue ran
     queue_lines: tuple[str, ...] = ()
     wave_reports: tuple[WaveReport, ...] = ()
-    others: tuple[Readiness, ...] = ()  # entries about no batch (export, housekeeping), R8
+    others: tuple[Readiness, ...] = ()  # the operator's entries, about no batch (R29)
     # the wave keys (`str(wave)`) every batch of which is terminal (history-page-ux R1)
     finished: frozenset[str] = frozenset()
 

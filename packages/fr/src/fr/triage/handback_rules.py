@@ -1,15 +1,14 @@
 """The hand-back budget and the conflict and red decisions, moved out of `batch_drive`
 (spec 2026-11-24-wave-queue-gaps §E) and re-exported there by name; and the batch conflict
-lookups, the archive-conflict decisions (merge-truth R12) and the collected close-out
-hand-back decision (exit-gates R27), moved the same way (spec 2026-11-27-triage-leaves-split
-R3).
+lookups and the archive-conflict decisions (merge-truth R12), moved the same way (spec
+2026-11-27-triage-leaves-split R3).
 
 Pure: no git, no forge, no clock.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
@@ -18,7 +17,6 @@ from fr.triage.model import (
     ArchiveConflictEvent,
     Batch,
     CloseoutEvent,
-    CloseoutHandbackEvent,
     ConflictEvent,
     DispatchEvent,
     HandbackOwedEvent,
@@ -37,9 +35,7 @@ def handbacks_since(
 ) -> int:
     """The hand-back budget's one count: the events *counted* accepts, newest first, back
     to the batch's latest `dispatch` (*reset*), or all of them. Conflict (R22) and red
-    (R10) hand-backs count per dispatch here; a collected close-out's (R27) counts per
-    close-out item across its members, which no single batch's dispatch resets, so it
-    counts distinct heads instead (`closeout_handback_decision`)."""
+    (R10) hand-backs count per dispatch here."""
     n = 0
     for event in reversed(events):
         if reset and isinstance(event, DispatchEvent):
@@ -272,29 +268,3 @@ def archive_conflict_item_id(repo: str, batch_id: str, n: int) -> str:
     """`<OWNER>/<REPO>/run/archive-conflict-<batch-id>-<n>`: the *n*th fresh session
     started for the batch's conflicting archive PR."""
     return f"{repo}/run/archive-conflict-{batch_id}-{n}"
-
-
-# ------------------------------------------- collected close-out hand-back (R27)
-
-CLOSEOUT_HANDBACKS = 1
-"""R27: hand-backs a collected close-out gets, counted per close-out item across its
-members; apart from conflict and red hand-backs, which count per batch dispatch."""
-
-CloseoutDecisionKind = Literal["skip", "handback", "stuck"]
-
-
-def closeout_handback_decision(
-    events: Iterable[object], item: str, head: str, handed: Iterable[str] = ()
-) -> CloseoutDecisionKind:
-    """What the driver does with collected close-out *item*'s PR failing at *head*, from
-    every member's events (R27): `skip`, its session was handed it at this head already;
-    `stuck`, no session could take the hand-back at this head, or the one hand-back went
-    out at an earlier head (a second failure); else `handback`."""
-    mine = [e for e in events if isinstance(e, CloseoutHandbackEvent) and e.item == item]
-    here = [e for e in mine if e.head == head]
-    if here:
-        return "stuck" if all(e.delivered == "none" for e in here) else "skip"
-    heads = {e.head for e in mine} | set(handed)  # the marker's own count (p6b-r10)
-    if head in heads:
-        return "skip"
-    return "stuck" if len(heads) >= CLOSEOUT_HANDBACKS else "handback"

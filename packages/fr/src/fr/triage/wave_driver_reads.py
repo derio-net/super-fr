@@ -6,7 +6,7 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
@@ -14,7 +14,6 @@ from typing import Any
 from rich.markup import escape
 
 from fr.ghclient import GhClient
-from fr.triage import batch_closeout as collected
 from fr.triage.approval import PatchIdOf
 from fr.triage.batch import (
     BatchStage,
@@ -328,8 +327,8 @@ class ReadsMixin(DriverState):
         """Where *repo* keeps fr's artifacts, read once per pass from its clone's settings
         (memo reset by `_placements`): `repo`, `quiet`, `stealth`, `unread: <why>` when the
         settings cannot be read, or `unread clone: <why>` when the clone cannot (review
-        p8-r4: never `repo` then, which would start a collected close-out, a session, a
-        branch and a PR for a repo that may be quiet)."""
+        p8-r4: never `repo` then, which the batch engine would refuse for a repo that may be
+        quiet)."""
         from fr.triage import placement_gate
         from fr.triage.batch_closeout import UNREAD_CLONE
 
@@ -345,8 +344,8 @@ class ReadsMixin(DriverState):
 
     def _quiet(self, repo: str) -> bool:
         """Whether *repo* keeps fr's artifacts off its product branch (quiet, stealth), by
-        `_placement_of`; an unread placement counts as off it (fail closed: no archive PR
-        and no collected close-out is read or started for it)."""
+        `_placement_of`; an unread placement counts as off it (fail closed: no archive PR is
+        read for it)."""
         return self._placement_of(repo) != "repo"
 
     def _quiet_inputs_moved(self, repo: str, batch: Batch) -> bool:
@@ -426,36 +425,6 @@ class ReadsMixin(DriverState):
             found |= runner.existing_dispatches(probes)
             asked.update(p.id for p in probes)
         return frozenset(found), frozenset(asked)
-
-    def _closeout_waits(self, due: Sequence[Batch], repos: Mapping[str, str]) -> dict[str, str]:
-        """gh#1569: per repo with a close-out due, the first stale artifact on its fetched
-        `origin/<default>` (the tree the verb archives in, read in a scratch worktree) that
-        the close-out's own migration (R16, `collected.owned_stale` over what the batches'
-        archives move) does not move: only it makes `fr archive` refuse, so only such a repo
-        waits. Anything unreadable never waits: the verb's own refusal is then the evidence."""
-        out: dict[str, str] = {}
-        by_repo: dict[str, list[Batch]] = {}
-        for b in due:
-            if b.id in repos and not self._quiet(repos[b.id]):  # R8: nothing archived
-                by_repo.setdefault(repos[b.id], []).append(b)
-        for repo, batches in sorted(by_repo.items()):
-            where = self.target / "closeout-wait" / repo.replace("/", "--")
-            try:
-                checkout = self._fetched_reader(repo)
-                ref = f"origin/{checkout.default_branch()}"
-                if where.exists():  # a crashed pass's leftover would turn the wait off
-                    checkout.remove_worktree(where)
-                tree = checkout.add_worktree(where, ref)
-                try:
-                    stale = tree.stale_artifacts()
-                    moves = [tree.archive_moves(recorded_branch(b), ref) for b in batches]
-                finally:
-                    checkout.remove_worktree(where)
-            except Exception:  # noqa: BLE001 - unknown is no wait
-                continue
-            if rest := collected.unowned_stale(stale, moves):  # None: unknown, the verb decides
-                out[repo] = rest[0]
-        return out
 
     def _sessions(
         self, facts: Facts, finished: list[Batch], repos: dict[str, str]

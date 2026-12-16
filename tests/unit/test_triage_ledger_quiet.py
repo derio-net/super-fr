@@ -84,15 +84,6 @@ def test_the_gated_rows_of_a_quiet_run_are_read_from_the_fr_branch(quiet: Produc
     assert read.run == "r1"
 
 
-def test_the_closeout_read_names_a_quiet_run(quiet: Product) -> None:
-    checkout = quiet_feature(quiet)
-
-    got = ledger.closeout_read(checkout, "origin/main", BRANCH, "t/t")
-
-    assert got.run == "r1"
-    assert got.rows == (GatedRow("r-live", "tester", walked=False, issues=(ISSUE,)),)
-
-
 def test_with_blockers_the_plan_and_its_ops_are_read_from_the_fr_branch(
     quiet: Product,
 ) -> None:
@@ -120,7 +111,6 @@ def test_a_branch_no_run_names_reads_no_run_only_when_the_fr_branch_was_read(
     checkout = quiet_feature(quiet)
 
     assert ledger.gated_rows_at(checkout, "origin/main", "feat/other") == ledger.NO_RUN
-    assert ledger.closeout_read(checkout, "origin/main", "feat/other", "t/t").run is None
 
 
 def test_an_unreadable_fr_branch_is_a_triage_error_never_no_run(quiet: Product) -> None:
@@ -131,8 +121,6 @@ def test_an_unreadable_fr_branch_is_a_triage_error_never_no_run(quiet: Product) 
 
     with pytest.raises(TriageError, match=r"quiet.*origin/fr"):
         ledger.gated_rows_at(checkout, "origin/main", BRANCH)
-    with pytest.raises(TriageError, match=r"quiet.*origin/fr"):
-        ledger.closeout_read(checkout, "origin/main", BRANCH, "t/t")
     with pytest.raises(TriageError, match=r"quiet.*origin/fr"):
         ledger.read_cursors(checkout, "origin/main")
 
@@ -257,8 +245,6 @@ def test_a_cursor_naming_a_path_outside_its_kind_directory_is_refused(
 
     with pytest.raises(TriageError, match=rf"{what} .*outside"):
         ledger.gated_rows_at(checkout, "origin/main", BRANCH)
-    with pytest.raises(TriageError, match=rf"{what} .*outside"):
-        ledger.closeout_read(checkout, "origin/main", BRANCH, "t/t")
 
 
 # --- review p2-r4: the driver's own ledger path, end to end on the real git view -----------

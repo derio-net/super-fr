@@ -2,7 +2,7 @@
 landed, ejected and deferred, what each PR cost, and the release the drain asked for.
 
 Pure: `wave_report` reads queue records (and the batches' own events) and nothing else, so the
-close-out PR's body and the Batches page print the same report from the same events.
+Batches page and `fr triage history` print the same report from the same events.
 """
 
 from __future__ import annotations
@@ -27,10 +27,6 @@ from fr.triage.model import (
 )
 
 Outcome = Literal["landed", "ejected", "deferred", "queued"]
-
-REPORT_TITLE = "## Wave merge queue report"
-"""The PR body section's heading. `review_reasons` reads only the body's `Closes` lines, so a
-section without one is ignored by it (R28)."""
 
 
 @dataclass(frozen=True)
@@ -148,23 +144,15 @@ def wave_report(
     batches: Sequence[Batch] = (),
     *,
     repo: str | None = None,
-    closeout: str = "",
 ) -> tuple[WaveReport, ...]:
     """One report per queue record of *records* (of *repo* when given), oldest first, with the
-    deferred PRs read from *batches*. A record with nothing to report is left out. *closeout*
-    names the close-out entry whose PR body this report becomes: that body is written before
-    the drain, so the entry is not queued yet, and the last report lists it as `queued`."""
+    deferred PRs read from *batches*. A record with nothing to report is left out."""
     out = [
         _wave_report(r, [b for b in batches if _in_wave(b, r.wave)])
         for r in records
         if repo is None or r.repo == repo
     ]
-    kept = [r for r in out if r.prs or r.release]
-    if closeout and kept:
-        last = kept[-1]
-        entry = PrReport(closeout, "queued", detail="this close-out: the queue lands it next")
-        kept[-1] = WaveReport(last.repo, last.wave, (*last.prs, entry), last.release)
-    return tuple(kept)
+    return tuple(r for r in out if r.prs or r.release)
 
 
 def _in_wave(batch: Batch, wave: int | None) -> bool:
@@ -179,20 +167,3 @@ def span(wall: timedelta | None) -> str:
         return "-"
     minutes = int(wall.total_seconds() // 60)
     return f"{minutes // 60}h {minutes % 60:02d}m" if minutes >= 60 else f"{minutes}m"
-
-
-def render_markdown(reports: Sequence[WaveReport]) -> str:
-    """The report as a Markdown section for a PR body: one table a wave. "" when empty."""
-    if not reports:
-        return ""
-    lines = [REPORT_TITLE, ""]
-    for report in reports:
-        which = "between waves" if report.wave is None else f"wave {report.wave}"
-        header = "| PR | outcome | CI cycles | wall time | approvals | detail |"
-        lines += [f"{report.repo}, {which}:", "", header, "|---|---|---|---|---|---|"]
-        lines += [
-            f"| {p.key} | {p.outcome} | {p.cycles} | {span(p.wall)} | {p.approvals} | {p.detail} |"
-            for p in report.prs
-        ]
-        lines += ["", f"Release: {report.release or 'none asked yet'}", ""]
-    return "\n".join(lines).rstrip() + "\n"

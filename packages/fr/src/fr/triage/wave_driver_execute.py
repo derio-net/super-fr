@@ -70,9 +70,7 @@ _GATE_WRITE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedF
 """What a gate-ledger write (`awaiting-live`, `gate-pass`) may fail with: reported and
 planned again next pass, never fatal to the pass."""
 
-_LIVE_READ_ACTIONS = frozenset(
-    {"closeout", "closeout-fr", "archive-conflict", "adopt", "settle", "post-merge"}
-)
+_LIVE_READ_ACTIONS = frozenset({"closeout-fr", "archive-conflict", "adopt", "settle", "post-merge"})
 
 
 class ExecuteMixin(DriverState):
@@ -613,8 +611,7 @@ class ExecuteMixin(DriverState):
             if action.head:  # a warn with no head is said every pass
                 self.warned.add(action.head)
             return action.detail, False, in_flight
-        if action.kind in ("blocked", "held", "ledger-unread", "closeout-held", "closeout-stuck",
-                           "closeout-needs-review", "closeout-unrecorded"):  # fmt: skip
+        if action.kind in ("blocked", "held", "ledger-unread", "closeout-held"):
             return action.detail, False, in_flight
         if action.kind == "gate-held":  # gate-blockers-shared R3: a report, once per cause
             where = action.repo or action.batch
@@ -660,22 +657,8 @@ class ExecuteMixin(DriverState):
         if action.kind == "post-merge":
             outcome, did = self._post_merge(facts, judgements, batch, repo)
             return outcome, did, in_flight
-        if action.kind == "closeout-reopened":  # a Need: writes nothing
-            self.warned.add(action.head)
-            return action.detail, False, in_flight
-        if action.kind in ("closeout-merged", "closeout-pr-closed", "closeout-abandoned"):
-            return self._collected_record(action, facts, judgements, repo), True, in_flight
-        if action.kind == "closeout-handback":
-            line, did = self._closeout_hand_back(action, facts, judgements, repo)
-            return line, did, in_flight
         if action.kind == "closeout-fr":  # R8, R9: in process, one write to the placement branch
             return (*self._close_out_fr(action, facts, judgements, batch, repo), in_flight)
-        if action.kind == "closeout" and action.items:
-            outcome, did = self._collected_close_out(action, facts, judgements, repo)
-            return outcome, did, in_flight
-        if action.kind == "closeout":
-            outcome, did = self._close_out(action, facts, judgements, batch, repo)
-            return outcome, did, in_flight
         if action.kind == "archive-conflict":
             line, did = self._archive_conflict(action, facts, judgements, batch, repo)
             return line, did, in_flight

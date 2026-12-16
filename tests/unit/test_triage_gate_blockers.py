@@ -43,14 +43,12 @@ def test_r4_read_cursors_names_the_malformed_cursor(tmp_path: Path, text: str) -
 
 
 def test_r4_every_ledger_read_of_that_ref_fails(tmp_path: Path) -> None:
-    from fr.triage.ledger import closeout_read, gated_rows_at
+    from fr.triage.ledger import gated_rows_at
 
     checkout = _ledger_repo(tmp_path, walked=True)
     _corrupt(checkout, "- a\n")
     with pytest.raises(TriageError, match="bad.yaml"):
         gated_rows_at(checkout, "origin/main", "feat/batch-b1")
-    with pytest.raises(TriageError, match="bad.yaml"):
-        closeout_read(checkout, "origin/main", "feat/batch-b1", "example-org/alpha")
 
 
 def test_r4_the_batch_read_reports_it_once_and_plans_nothing(tmp_path: Path) -> None:

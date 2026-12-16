@@ -424,7 +424,7 @@ def awaiting_ops_pre(number: int) -> str:
 
 def passed_gates(labels: Iterable[str]) -> frozenset[str]:
     """The post-merge gate instances a PR's *labels* record as passed (`gate:<i>-passed`):
-    the gates whose rows the collected close-out records and whose issues it closes (R15;
+    the gates whose rows a close-out records and whose issues it closes (R15;
     tester-gate-walker R4). A malformed `-passed` label passes nothing (super-fr#1833)."""
     return _gate_instances(labels).passed
 

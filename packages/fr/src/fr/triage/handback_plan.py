@@ -64,7 +64,7 @@ def red_session(batch: Batch, pr: LivePr, sessions: Mapping[str, str]) -> str | 
 
 def rerun_actions(bid: str, pr: LivePr, warned: Collection[str]) -> list[Action] | None:
     """The re-run (`ci-rerun`) or the once-per-head wait line for *pr*'s failing CI, or None
-    when it is red as today (R12, R13): shared by a batch PR and a collected close-out PR."""
+    when it is red as today (R12, R13)."""
     verdict = pr.rerun
     if verdict is None or verdict.kind == "red":
         return None

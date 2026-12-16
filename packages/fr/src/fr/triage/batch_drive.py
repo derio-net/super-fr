@@ -24,7 +24,7 @@ import re
 import shlex
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
@@ -65,21 +65,18 @@ from fr.triage.batch_drive_types import (
     GateLedger as GateLedger,
 )
 from fr.triage.claims import Claim, held_line, held_members
-from fr.triage.handback_plan import owed_actions, red_actions, red_session, rerun_actions
+from fr.triage.handback_plan import owed_actions, red_actions, red_session
 from fr.triage.handback_rules import (  # noqa: F401 - re-exported, wave-queue-gaps §E
     ARCHIVE_HANDBACKS_PER_CLOSEOUT,
-    CLOSEOUT_HANDBACKS,
     HANDBACKS_PER_DISPATCH,
     RED_HANDBACKS_PER_DISPATCH,
     ArchiveConflictKind,
-    CloseoutDecisionKind,
     ConflictDecision,
     ConflictKind,
     RedDecisionKind,
     _held_archive_conflict,
     archive_conflict_decision,
     archive_conflict_item_id,
-    closeout_handback_decision,
     conflict_at,
     conflict_decision,
     conflict_item_id,
@@ -132,8 +129,8 @@ IN_FLIGHT: frozenset[BatchStage] = frozenset({"dispatched", "pr-open"})
 LANDED: frozenset[BatchStage] = frozenset({"merged", "partial"})
 ARCHIVE_PREFIXES = ("chore/archive-", "chore/closeout-")
 HOUSEKEEPING_PREFIX = "chore/ops-"  # + the plan's slug: the DevOps stage's ops branch (stage 8)
-"""The head of a DevOps stage's housekeeping PR (fr-ops stage 8). It is a queue entry (R32)
-only with `approved-fr` recorded on the queue's events; no other rule admits it."""
+"""The head of a DevOps stage's housekeeping PR (fr-ops stage 8). It is no queue entry
+(gates-and-queue R29): the queue's entries are a batch's PR and one the operator added."""
 RUNS_DIR = KIND_DIRS["run"]
 JOURNAL_DIRS = (f"{KIND_DIRS['journal']}/", f"{KIND_DIRS['journal-archived']}/")
 ARCHIVE_DIRS = (
@@ -329,23 +326,9 @@ class Snapshot:
     # False for the board's offline snapshot, which reads no clone: it judges no placement
     # (gates-and-queue R30 refuses only from a pass that read them, the driver's).
     placements_read: bool = True
-    # Collected close-outs (exit-gates R15, §D): the start markers from the judgements,
-    # and, driver only, what the driver itself reads for each unfinished one, by item:
-    # its PR on its branch; its own git diff (`<status>\t<path>`) and commits from the
-    # default branch to the RECORDED head (None: unreadable); the issues its PR body
-    # closes; the issues the members' narrowing decisions name now (None: unreadable);
-    # whether its branch is pushed; and the PR now open again on a closed marker's branch.
+    # Collected close-outs (exit-gates R15, §D): the start markers from the judgements, read
+    # only. No repo the engine serves starts one any more (gates-and-queue R30, p5-r5).
     closeouts: tuple[CollectedCloseout, ...] = ()
-    collected_prs: Mapping[str, LivePr] = field(default_factory=dict)
-    collected_diff: Mapping[str, frozenset[str] | None] = field(default_factory=dict)
-    collected_commits: Mapping[str, tuple[str, ...] | None] = field(default_factory=dict)
-    # R16: what the close-out's migration commit (the one before the recorded head) changed,
-    # as `<status>\t<path>`; None when it could not be read. Present only when there is one.
-    collected_migration: Mapping[str, frozenset[str] | None] = field(default_factory=dict)
-    collected_body_closes: Mapping[str, frozenset[str]] = field(default_factory=dict)
-    collected_narrowed: Mapping[str, frozenset[str] | None] = field(default_factory=dict)
-    collected_pushed: frozenset[str] = frozenset()
-    collected_reopened: Mapping[str, LivePr] = field(default_factory=dict)
     # The wave merge queue (spec 2026-11-19-wave-merge-queue §A): repo -> its `queue:`
     # config for every repo the queue drives (all of them: the one merge path, R22), the
     # queue records,
@@ -390,10 +373,6 @@ class Snapshot:
     )
     cursor_details: Mapping[str, str] = field(default_factory=dict)  # an unread read's cause
 
-    # repo -> an artifact on its default branch a migration has yet to move and the
-    # close-out's own R16 migration does not (gh#1569): `fr archive` would be refused, so
-    # none starts until then.
-    closeout_waits: Mapping[str, str] = field(default_factory=dict)
     # quiet/stealth batches whose held close-out's inputs on fr changed since its hold (R9)
     closeout_retry: frozenset[str] = frozenset()
 
@@ -652,25 +631,10 @@ COLLECTED_PREFIX = "chore/closeout-"
 _COLLECTED = re.compile(r"^chore/closeout-(\d{4}-\d{2}-\d{2})-(\d+)$")
 
 
-def collected_branch(day: date, n: int) -> str:
-    """`chore/closeout-<YYYY-MM-DD>-<n>`: the head of one collected close-out."""
-    return f"{COLLECTED_PREFIX}{day.isoformat()}-{n}"
-
-
 def collected_name(branch: str) -> str | None:
     """`closeout-<YYYY-MM-DD>-<n>` for a collected close-out's branch, the name of its
     work item; None for any other head (a per-batch close-out's)."""
     return branch.removeprefix("chore/") if _COLLECTED.match(branch) else None
-
-
-def next_collected(branches: Iterable[str], day: date) -> int:
-    """The first number after every collected close-out of *day* in *branches*."""
-    used = [
-        int(m.group(2))
-        for b in branches
-        if (m := _COLLECTED.match(b)) is not None and m.group(1) == day.isoformat()
-    ]
-    return max(used, default=0) + 1
 
 
 def collected_item_id(repo: str, name: str) -> str:
@@ -712,41 +676,15 @@ def _collected_marker_of(
 
 
 def closeout_hold(batch: Batch) -> CloseoutHoldEvent | None:
-    """The batch's `closeout_hold` since its last dispatch with no close-out after it (R15):
-    the driver never collects it again; only `fr triage batch closeout <id>` retries it."""
+    """The batch's `closeout_hold` since its last dispatch with no close-out after it: the
+    driver's in-process close-out tries it again only once the feature's inputs changed, or
+    each pass for a refusal (`batch_closeout.quiet_closeout`)."""
     for event in reversed(batch.events):
         if isinstance(event, (DispatchEvent, CloseoutEvent)):
             return None
         if isinstance(event, CloseoutHoldEvent):
             return event
     return None
-
-
-def collected_used(repo: str, batches: Iterable[Batch],
-                   closeouts: Iterable[CollectedCloseout]) -> list[str]:  # fmt: skip
-    """Every collected branch *repo* has used: its markers' and its events' archives."""
-    out = [c.branch for c in closeouts if c.repo == repo]
-    out += [e.archive for b in batches for e in b.events
-            if isinstance(e, CloseoutEvent) and e.archive]  # fmt: skip
-    return out
-
-
-def collected_candidate(
-    repo: str,
-    batches: Iterable[Batch],
-    repos: Mapping[str, str],
-    closeouts: Iterable[CollectedCloseout],
-    day: date,
-) -> tuple[str, str]:
-    """`(name, item id)` of *repo*'s next collected close-out on *day*."""
-    used = collected_used(repo, (b for b in batches if repos.get(b.id) == repo), closeouts)
-    name = str(collected_name(collected_branch(day, next_collected(used, day))))
-    return name, collected_item_id(repo, name)
-
-
-def next_collected_item(repo: str, snap: Snapshot) -> tuple[str, str]:
-    """`collected_candidate` on the pass's day."""
-    return collected_candidate(repo, snap.batches, snap.repos, snap.closeouts, snap.now.date())
 
 
 def collected_under_way(repo: str, closeouts: Iterable[CollectedCloseout]) -> bool:
@@ -798,158 +736,6 @@ def closeout_brief(batch: Batch, *, run: str | None, checkout: Path) -> str:
         f"In {checkout}, run `{pickup}` and follow the brief it prints, in order.\n"
         f"{managed}" + "\n".join(title_block(batch))
     )
-
-
-def archive_allowed(entry: str) -> bool:
-    """Whether one `<status>\t<path>` change is what an archive makes (R15's auto-merge
-    allowlist): anything under `docs/fr/implemented/`, a deletion out of a live
-    artifact directory. Never an acceptance fragment (an archive rewrites no row: rows
-    cite fr artifacts logically, spec 2026-11-04 R18), a workflow or verification
-    manifest, nor anything else."""
-    status, _, path = entry.partition("\t")
-    if not path or ".." in PurePosixPath(path).parts:
-        return False
-    if path.startswith(f"{KIND_DIRS['archive']}/"):
-        return True
-    return status == "D" and path.startswith(RUN_ARTIFACT_DIRS)
-
-
-def review_reasons(marker: CollectedCloseout, pr: LivePr, snap: Snapshot) -> list[str]:
-    """Why the driver may NOT merge *marker*'s PR without `approved-fr` (R15's trust
-    anchor); [] only when every condition holds: the PR head is the head the verb
-    recorded; the driver's own diff to it is exactly the recorded file set and every
-    path is an archive's; the commits past the base are that head alone, or the verb's own
-    migration commit and then that head (R16); the PR is the
-    repo's own by an allowed author; and its body closes exactly the recorded issues,
-    less any a narrowing decision names now. Each unknown is a reason."""
-    why: list[str] = []
-    if not marker.head:
-        return ["the verb recorded no head for it"]
-    if pr.head != marker.head:
-        why.append(f"its head {pr.head[:12] or 'unknown'} is not the recorded {marker.head[:12]}")
-    if not pr.trusted:
-        why.append("it is not the repo's own PR by an allowed author")
-    diff = snap.collected_diff.get(marker.item)
-    if diff is None:
-        why.append("its diff could not be read")
-    else:
-        if diff != frozenset(marker.files):
-            why.append("its diff is not the recorded file set")
-        if outside := sorted(e.partition("\t")[2] for e in diff if not archive_allowed(e)):
-            why.append(f"it changes {', '.join(outside[:5])}, which no archive changes")
-    commits = snap.collected_commits.get(marker.item)
-    if commits is not None and len(commits) == 2 and commits[0] == marker.head:
-        # R16: the verb's own migration commit, then the recorded head (newest first). It may
-        # change only files the archive then moves, and only by modifying them.
-        why.extend(_migration_reasons(marker, snap))
-    elif commits is None or tuple(commits) != (marker.head,):
-        why.append("its commits past the base are not the one the verb pushed")
-    narrowed = snap.collected_narrowed.get(marker.item)
-    if narrowed is None:
-        why.append("its members' narrowing decisions could not be read")
-    else:
-        owner = marker.repo.lower()
-        want = {c for c in marker.closes if c.lower().startswith(owner + "#")}
-        want = {c for c in want if c.lower() not in narrowed}
-        if snap.collected_body_closes.get(marker.item, frozenset()) != want:
-            why.append("its body's Closes lines are not the recorded issues")
-    return why
-
-
-def _migration_reasons(marker: CollectedCloseout, snap: Snapshot) -> list[str]:
-    """Why the close-out's commit before its recorded head is no migration of what the archive
-    moves (R16): it must be read, and modify only paths the recorded file set deletes."""
-    changed = snap.collected_migration.get(marker.item)
-    if changed is None:
-        return ["its migration commit's changes could not be read"]
-    moved = {e.partition("\t")[2] for e in marker.files if e.startswith("D\t")}
-    stray = sorted(
-        path for status, _, path in (e.partition("\t") for e in changed)
-        if status != "M" or path not in moved
-    )  # fmt: skip
-    if stray:
-        return [f"its migration commit changes {', '.join(stray[:5])}, which the archive does "
-                "not move"]  # fmt: skip
-    return []
-
-
-def _collected_step(marker: CollectedCloseout, snap: Snapshot) -> tuple[Action | None, str]:
-    """§D step 3 for one unfinished collected close-out, keyed on its start marker, and how
-    the summary counts it (`closing` | `blocked` | ""). Membership is what the verb
-    recorded on the marker, never a PR body. Its PR is admitted to the repo's queue with no
-    approval only when `review_reasons` is empty, at the recorded head (R32); a conflict or
-    failing checks go back ONCE to its session (R27); a PR closed unmerged ends the
-    close-out (p6-r5)."""
-    repo = marker.repo
-    known = {b.id for b in snap.batches}
-    members = tuple(b for b in marker.members if b in known)
-    first = (members or tuple(b for b in marker.planned if b in known) or ("",))[0]
-    pr = snap.collected_prs.get(marker.item)
-    if not first:
-        return None, ""
-    if pr is None:
-        pushed = marker.item in snap.collected_pushed
-        live = marker.item in snap.existing
-        stale = snap.now - marker.at >= STALE_CLOSEOUT
-        if pushed and not live and stale:
-            return Action("closeout-unrecorded", first, f"{marker.branch} is pushed with no PR "
-                          f"the verb recorded: re-run `fr triage batch closeout --branch "
-                          f"{marker.branch} --yes`", key=marker.item), "blocked"  # fmt: skip
-        if not live and not pushed and marker.item in snap.closeout_probed and stale:
-            return Action("closeout-abandoned", first, f"{marker.item} ended with no PR on "
-                          f"{marker.branch}; its batches are owed a close-out again",
-                          key=marker.item), "closing"  # fmt: skip
-        return None, "closing"
-    if pr.state == "CLOSED":
-        return Action("closeout-pr-closed", first, f"close-out PR #{pr.number} on "
-                      f"{marker.branch} was closed unmerged; its batches are owed a close-out "
-                      "again", pr=pr.number, items=members, key=marker.item), "closing"  # fmt: skip
-    if not marker.head:
-        return Action("closeout-unrecorded", first, f"PR #{pr.number} on {marker.branch} has no "
-                      "head, members or files the verb recorded; re-run `fr triage batch "
-                      f"closeout --branch {marker.branch} --yes` to record them", pr=pr.number,
-                      key=marker.item), "blocked"  # fmt: skip
-    if pr.state == "MERGED":
-        return Action("closeout-merged", first, f"close-out PR #{pr.number} merged",
-                      pr=pr.number, items=members, key=marker.item), "closing"  # fmt: skip
-    default = snap.default_branch.get(repo, "")
-    if not default:
-        return None, "closing"  # the default branch unknown: wait
-    if wrong := _wrong_base(pr, default):
-        return Action("blocked", first, f"close-out PR #{pr.number} ({pr.head_ref}) {wrong}; it "
-                      "is never merged", pr=pr.number, items=members), "blocked"  # fmt: skip
-    conflict = conflicting(pr.mergeable, pr.merge_state)
-    if (
-        pr.checks == "failing"
-        and not conflict
-        and (planned := rerun_actions(first, pr, snap.warned)) is not None
-    ):  # batch-driver-resilience R12: cancelled-only CI is re-run once first
-        return (planned[0] if planned else None), "closing"
-    if pr.checks == "failing" or conflict:
-        what = (
-            "conflicts with its base"
-            if conflict
-            else f"has failing checks: {', '.join(pr.failing) or 'unknown'}"
-        )
-        events = [e for b in snap.batches if b.id in members for e in b.events]
-        decision = closeout_handback_decision(events, marker.item, pr.head, marker.handed)
-        if decision == "skip":
-            return None, "closing"  # its session has it at this head
-        checks = ("merge conflict",) if conflict else pr.failing
-        if decision == "stuck":
-            return Action("closeout-stuck", first, f"close-out PR #{pr.number} {what} at "
-                          f"{pr.head[:12]}, and its one hand-back is spent: fix it on "
-                          f"{pr.head_ref}", pr=pr.number, head=pr.head, items=members,
-                          key=marker.item, checks=checks), "blocked"  # fmt: skip
-        return Action("closeout-handback", first, f"close-out PR #{pr.number} {what}; hand "
-                      f"it back to {marker.item}", pr=pr.number, head=pr.head, items=members,
-                      key=marker.item, checks=checks), "closing"  # fmt: skip
-    why = review_reasons(marker, pr, snap)
-    said = f": {'; '.join(why)}" if why else ""
-    return Action("closeout-needs-review", first, f"close-out PR #{pr.number} is no merge queue "
-                  "entry (gates-and-queue R29): review and merge it by hand, or move the repo "
-                  f"off the `repo` placement (`fr placement move --to quiet`){said}",
-                  pr=pr.number, items=members, key=marker.item), "blocked"  # fmt: skip
 
 
 def attributed(pr: LivePr, batch: Batch, event: CloseoutEvent) -> bool:
@@ -1145,72 +931,10 @@ def _gate_actions(batch: Batch, snap: Snapshot, labelled: set[str]) -> list[Acti
     return gate_actions(batch.id, "", snap.ledgers[batch.id], snap.awaiting_unlabelled, labelled)
 
 
-def wave_closeout_landed(
-    snap: Snapshot, repo: str, wave: int | None, landed: frozenset[str]
-) -> bool | None:
-    """R15: the wave's one collected close-out, as its queue's drain reads it. True once
-    every ungated landed batch of *wave* is closed out (None: none landed, or none owed one);
-    False while one is not: its close-out is owed, started, or waiting in the queue. A batch
-    a post-merge gate holds is left out (its close-out is owed once the gate passes and
-    queues between waves); so is one the close-out verb held (the operator's), and one with
-    no ledger yet is owed (unknown is not ungated). *landed*: `landed_keys`."""
-    seen = False
-    for batch in snap.batches:
-        if snap.repos.get(batch.id) != repo or batch.wave != wave:
-            continue
-        stage = snap.stages.get(batch.id)
-        if stage not in LANDED or is_gated(batch, snap) or batch.id in snap.archived:
-            continue
-        if closeout_hold(batch) is not None:
-            continue
-        seen = True
-        event = closeout_event(batch)
-        if event is not None:
-            marker = marker_of(event.archive or "", snap.closeouts)
-            if marker is not None and marker.pr is not None and f"closeout#{marker.pr}" in landed:
-                continue
-        if not is_finished(batch, stage, snap.archives.get(repo, ())):
-            return False
-    return True if seen else None
-
-
 def _wave_of(batch: Batch) -> int | None:
     """The wave *batch* was planned in: an old `deferred` or `requeued` event moves it no more
     (gates-and-queue R28)."""
     return batch.wave
-
-
-def wave_landings_done(snap: Snapshot, repo: str, wave: int | None) -> bool:
-    """R15: whether *wave*'s collected close-out may start: every batch of it is terminal (the
-    wave is done: landed, cancelled, abandoned or obsolete), so one close-out takes
-    all of its ungated landed batches. The repo's `post_merge` for the last landing is planned
-    before it in the same pass (`post-merge` actions come first), and the close-out itself is
-    held while a landed batch has none recorded (`WaveDriver._close_out`). A batch with no wave
-    stands alone: always."""
-    from fr.triage.wave_queue import is_terminal
-
-    if wave is None:
-        return True
-    return all(
-        is_terminal(snap.stages.get(batch.id))
-        for batch in snap.batches
-        if snap.repos.get(batch.id) == repo and _wave_of(batch) == wave
-    )
-
-
-def _can_hold_wave(batch: Batch, snap: Snapshot) -> bool:
-    """R6 of spec 2026-11-27-queue-followups: whether *batch* may hold its wave's collected
-    close-out. A batch with no wave stands alone (`wave_landings_done`); one held by the
-    verb (`closeout_hold`), gated, or with a close-out of its own (a hand-opened PR, a live
-    per-batch tab) never holds the rest (review p1-r2, p1-r5)."""
-    item = closeout_item_id(snap.repos.get(batch.id, ""), batch.id)
-    return (
-        _wave_of(batch) is not None
-        and closeout_hold(batch) is None
-        and not is_gated(batch, snap)
-        and batch.id not in snap.adopted
-        and item not in snap.existing
-    )
 
 
 def queue_snapshot(
@@ -1364,13 +1088,6 @@ def drive_pass(snap: Snapshot) -> Pass:
     # writes nothing to the forge, so it reads every landed batch, selected or not
     # (gh#990); starting one, or recording one under way, follows the selection.
     closing = gated = closeouts_held = 0
-    post_owed: dict[tuple[str, int | None], list[str]] = {}
-    post_planned: set[str] = set()
-    # (repo, wave) -> the batches its collected close-out takes (R15: one per wave)
-    collecting: dict[tuple[str, int | None], list[str]] = {}
-    # (repo, wave) -> the members that hold its close-out back, and why (R6 of spec
-    # 2026-11-27-queue-followups): not due, unverified or ledger-unread
-    blocking: dict[tuple[str, int | None], list[tuple[str, str]]] = {}
     labelled: set[str] = set()  # issues an awaiting-live action already names this pass
     queued = queue_landed_by_repo(snap.queue_records)
     for batch in snap.batches:
@@ -1379,11 +1096,8 @@ def drive_pass(snap: Snapshot) -> Pass:
         if closeout_of(batch, snap.closeouts) is not None:
             continue
         driven_now = snap.selected is None or batch.id in snap.selected
-        wave_key = (snap.repos.get(batch.id, ""), _wave_of(batch))
         if batch.id in snap.unverified:
             closing += driven_now
-            if driven_now and _can_hold_wave(batch, snap):
-                blocking.setdefault(wave_key, []).append((batch.id, "unverified"))
             continue
         # A close-out the driver did not start is recorded once, as an event: every
         # later pass, the board and `batch list` read it (gh#899, gh#900, gh#912).
@@ -1416,11 +1130,8 @@ def drive_pass(snap: Snapshot) -> Pass:
             # p4-r2: at merge (once its release commit landed, or the fallback), gated or
             # not, and always ahead of the batch's close-out, which never runs it itself.
             actions.append(Action("post-merge", batch.id, "run the repo's post_merge"))
-            post_planned.add(batch.id)
         if batch.id in snap.ledger_unknown:  # p4-r1: unknown is not ungated
             closing += 1
-            if _can_hold_wave(batch, snap):
-                blocking.setdefault(wave_key, []).append((batch.id, "ledger unread"))
             actions.append(Action("ledger-unread", batch.id, "its merged PR's labels were not "
                                   "read, so whether a gate holds it is unknown; no close-out "
                                   "until they are"))  # fmt: skip
@@ -1429,113 +1140,27 @@ def drive_pass(snap: Snapshot) -> Pass:
             gated += 1
             actions.extend(_gate_actions(batch, snap, labelled))
             continue
-        closing += 1
-        if snap.placements.get(snap.repos.get(batch.id, ""), "repo") != "repo":  # R8, R9
-            from fr.triage.batch_closeout import quiet_closeout
+        # R8, R9: one in-process write to the placement branch. The engine serves only a repo
+        # off the product branch (gates-and-queue R30): a `repo` one's batches are held above,
+        # so the collected close-out session it once started is gone (review p5-r5).
+        from fr.triage.batch_closeout import quiet_closeout
 
-            plan, held = quiet_closeout(batch, snap, due)
-            actions, closing, closeouts_held = actions + plan, closing - held, closeouts_held + held
-            continue
-        if (
-            owed
-            and snap.repos.get(batch.id) in snap.post_merge_repos
-            and hand is None
-            and batch.id not in post_planned
-        ):
-            # R15: the wave's one close-out starts only after every landing's post_merge. A
-            # member whose post_merge is planned in this pass runs it first, and the start
-            # re-checks every member's (`_collected_close_out`), holding the whole close-out
-            # when one failed; this holds the wave for a member no action will run it for.
-            post_owed.setdefault((snap.repos.get(batch.id, ""), _wave_of(batch)), []).append(
-                batch.id
-            )
-        if hand is not None:
-            actions.append(Action("adopt", batch.id,
-                                  f"close-out PR #{hand.number} ({hand.head_ref}) is open",
-                                  pr=hand.number))  # fmt: skip
-            continue
-        if not due:
-            if _can_hold_wave(batch, snap):
-                blocking.setdefault(wave_key, []).append((batch.id, "not due"))
-            continue
-        if item in snap.existing:  # a per-batch close-out started before R15: recorded
-            actions.append(Action("closeout", batch.id, f"record the live {item}", recorded=True))
-            continue
-        if (hold := closeout_hold(batch)) is not None:  # R15: held by the verb; the operator's
-            closing -= 1
-            closeouts_held += 1
-            actions.append(Action("closeout-held", batch.id, f"{hold.reason}; fix it, then "
-                                  f"retry: fr triage batch closeout {batch.id} --yes",
-                                  key=hold.item))  # fmt: skip
-            continue
-        group = _wave_of(batch)
-        if not wave_landings_done(snap, snap.repos.get(batch.id, ""), group):
-            continue  # R15: the wave's one close-out starts after its last landing's post_merge
-        collecting.setdefault((snap.repos.get(batch.id, ""), group), []).append(batch.id)
+        plan, held = quiet_closeout(batch, snap, due)
+        actions, closing = actions + plan, closing + 1 - held
+        closeouts_held += held
     for loose in snap.loose_ledgers:  # 2026-11-28-tester-gate-auto-pass R1, R3: no batch owns it
         actions.extend(
             gate_actions("", loose.repo, loose.ledger, snap.awaiting_unlabelled, labelled)
         )
-    # R15: one collected close-out per wave, at most one per repo, none while one is under way.
-    started: set[str] = set()
-    for repo, group in sorted(collecting, key=lambda k: (k[0], k[1] is None, k[1] or 0)):
-        if blockers := blocking.get((repo, group)):
-            said = ", ".join(f"{bid} ({why})" for bid, why in blockers)
-            actions.append(Action("held", blockers[0][0], f"the wave's close-out waits for {said}"))
-            continue
-        if waiting := post_owed.get((repo, group)):
-            # R15: held until every landed member's post_merge succeeded, never started
-            # with the rest; the post-merge action retries it every pass
-            actions.append(Action("held", waiting[0], "the wave's close-out waits: post_merge "
-                                  f"has not succeeded for {', '.join(waiting)} (its `post-merge` "
-                                  "Need names it)"))  # fmt: skip
-            continue
-        name, item_id = next_collected_item(repo, snap)
-        if repo in started or collected_under_way(repo, snap.closeouts) or item_id in snap.existing:
-            continue  # one at a time; a live session of this item is not started twice
-        taking = tuple(collecting[(repo, group)])
-        if (migrating := snap.closeout_waits.get(repo)) is not None:  # gh#1569: owed, not held
-            # retried every pass, but a Need: nothing may migrate it unless someone does
-            closing -= len(taking)
-            closeouts_held += 1
-            actions.append(Action("blocked", taking[0], f"close-out of {', '.join(taking)} "
-                                  f"waits for a migration of {migrating}, which it does not "
-                                  "archive: a release migrates it, or `fr migrate artifacts "
-                                  "--yes` on a branch"))  # fmt: skip
-            continue
-        started.add(repo)
-        actions.append(
-            Action("closeout", taking[0], f"start {collected_item_id(repo, name)} for "
-                   f"{', '.join(taking)}", items=taking, key=name)
-        )  # fmt: skip
 
     # 3. Archive.
     archives_blocked = 0
-    for marker in snap.closeouts:  # R15: one step per collected close-out, never per member
-        reopened = snap.collected_reopened.get(marker.item)
-        if marker.closed and reopened is not None:  # p6b-r10: never merged by the driver
-            key = f"reopened\0{marker.item}\0{reopened.number}"
-            if key not in snap.warned:
-                said = (f"close-out PR #{reopened.number} was closed and reopened: the driver "
-                        "never merges it: merge or close it by hand")  # fmt: skip
-                actions.append(Action("closeout-reopened", (marker.planned or [""])[0], said,
-                                      pr=reopened.number, key=marker.item, head=key))  # fmt: skip
-            continue
-        if marker.merged or marker.closed:
-            continue
-        step, count = _collected_step(marker, snap)
-        if step is not None:
-            actions.append(step)
-        if count == "blocked":
-            archives_blocked += 1
-        elif count == "closing":
-            closing += 1
     for batch in chosen:
         event = closeout_event(batch)
         if event is None or stages.get(batch.id) not in LANDED or batch.id in held_ids:
             continue
         if collected_name(event.archive or "") is not None:
-            continue  # its collected close-out's marker plans for it, above
+            continue  # an old collected close-out: no repo the engine serves has one (R30)
         archives = snap.archives.get(snap.repos.get(batch.id, ""), ())
         mine = [p for p in archives if attributed(p, batch, event)]
         if is_finished(batch, stages[batch.id], archives):

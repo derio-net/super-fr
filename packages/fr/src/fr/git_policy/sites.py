@@ -79,11 +79,6 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
     ("fr.triage.batch_adopt", "adopt_batch._create"): Posture(
         "terminal-ask", "`fr triage batch adopt --yes` approves its publish and PR first (R5)"
     ),
-    ("fr.triage.batch_closeout", "execute"): Posture(
-        "terminal-ask",
-        "`fr triage batch closeout --yes` approves before its push and PR (R5); the driver "
-        "never calls it: it starts a session that runs the verb, and holds a repo that asks",
-    ),
     ("fr.commands.debt_cmd", "_push"): Posture(
         "terminal-ask", "`fr debt archive-pr --yes` approves its push first (R6)"
     ),
@@ -110,7 +105,6 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "shared",
         "a scratch worktree's push of an fr-owned branch",
         {
-            ("fr.triage.batch_closeout", "execute"): "terminal-ask",
             # calls `.push` on its ops tree (an OpsWorkspace), which the tripwire's name
             # reading cannot tell from a Worktree; it approves first either way (R7).
             # Under quiet and stealth `Gate.publish` (and `Gate.finish`, from stage 3 on)

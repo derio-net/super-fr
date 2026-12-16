@@ -309,7 +309,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
      loop never reads `done` over an undrained queue.
     `fr triage batch replace` owns scope then pane locks, checkpoints and cross-store
     repair, never replaying uncertain submission; `drive` runs waves to completion.
-    `batch_drive.py` is the pure pass (a `Snapshot` in, ordered `closeout`,
+    `batch_drive.py` is the pure pass (a `Snapshot` in, ordered `closeout-fr`,
     `dispatch`, `blocked`, `warn` actions and one `QueuePlan` per repo out; no
     `fr_dispatch`, no git, no process, the clock passed in); the command
     re-collects facts each pass (`triage_cmd.collect_into`), executes the queue
@@ -335,8 +335,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `close_out`'s sorted reasons joined by `; `) and a Need; it is tried again only once the
     feature's root (its `after-merge/` included) on the placement ref has a commit newer than the hold
     (`close_out_inputs_changed`, `ArtifactView.last_change`), or after a hand-run `fr
-    closeout feature` the driver adopts (under `repo` the hold still waits for `fr triage
-    batch closeout <id>`). After a feature merged, what is recorded for it (a Test Plan
+    closeout feature` the driver adopts. The collected close-out (one session and one
+    housekeeping PR per wave, `fr triage batch closeout`) and the per-batch close-out tab are
+    gone (gates-and-queue R30, review p5-r5): the engine refuses a `repo` repo, so
+    `batch_closeout.py` keeps only `quiet_closeout`; old `closeouts:` markers are only read
+    (`collected_under_way` holds a placement move). After a feature merged, what is recorded for it (a Test Plan
     outcome, a walk) goes to its `after-merge/` directory: `fr.placement.ledger.own_merged`,
     `fr.journal.model.ledger_journal_path`; `journal_entries` and `close_out` read the
     feature's journal, then the `after-merge/` one. The gate walker that passes the last held
@@ -352,8 +355,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `approved-fr` recorded as a queue `approval`, settled by `approval.settle_entry_approval`).
     Every entry is admitted by one rule (`readiness.operator_readiness` / `batch_readiness`):
     open, approved at a recorded head, its own head green, not conflicting, `gate:ops-pre`
-    settled. No close-out, archive, export or housekeeping PR is an entry (a collected close-out
-    PR under `repo` is a `closeout-needs-review` Need); `closeout_revive.py` is gone. Each PR the
+    settled. No close-out, archive, export or housekeeping PR is an entry; `closeout_revive.py`
+    is gone. Each PR the
     queue knows has one state (R31, `wave_queue.states`, `STATE_KINDS`), which the queue line,
     the board, the PR marker comment and `fr triage queue list` print; an operator entry whose
     own head is red or conflicting is a Need at once (R32). A repo with no `queue.ci`, a forge merge queue on its base,

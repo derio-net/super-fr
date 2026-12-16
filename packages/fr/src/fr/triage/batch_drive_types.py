@@ -14,7 +14,6 @@ from typing import Literal
 
 ChecksVerdict = Literal["green", "pending", "failing"]
 ActionKind = Literal[
-    "closeout",
     "adopt",
     "dispatch",
     "blocked",
@@ -36,14 +35,6 @@ ActionKind = Literal[
     "post-merge",
     "closeout-held",
     "eject-handback",
-    "closeout-handback",
-    "closeout-stuck",
-    "closeout-unrecorded",
-    "closeout-reopened",
-    "closeout-merged",
-    "closeout-pr-closed",
-    "closeout-needs-review",
-    "closeout-abandoned",
     "closeout-fr",
     "ci-rerun",
 ]
@@ -90,8 +81,7 @@ class LivePr:
     # the merge (fr-ops R14): the planner plans no merge or enqueue for it.
     labels: tuple[str, ...] | None = None
     # GitHub's `mergeable` (MERGEABLE | CONFLICTING | UNKNOWN) and `mergeStateStatus`, ""
-    # when not read. A CONFLICTING archive PR is never merged (merge-truth R12);
-    # a collected close-out's PR merges only once `MERGEABLE` (exit-gates R15).
+    # when not read. A CONFLICTING archive PR is never merged (merge-truth R12).
     mergeable: str = ""
     merge_state: str = ""
     url: str = ""  # the PR's page; "" when not read (batch-merge-readiness R6's links)
@@ -123,15 +113,12 @@ class Action:
     detail: str
     pr: int | None = None
     head: str = ""
-    recorded: bool = False  # closeout: the runner holds the tab; record the event only
     archived: int | None = None  # adopt: the close-out event's `archived`
-    # close: the item ids whose sessions to close; closeout, closeout-handback,
-    # closeout-stuck of a collected close-out: its member batch ids
+    # close: the item ids whose sessions to close
     items: tuple[str, ...] = ()
     # a wave key
     wave: str | None = None
-    # claim, refresh, release, settle: the issue key; a collected close-out's actions: its
-    # name, `closeout-<date>-<n>`
+    # claim, refresh, release, settle: the issue key; a close-out's: the feature or hold item
     key: str = ""
     red: bool = False  # warn: a failing batch PR, which the driver tries to recover (§C)
     checks: tuple[str, ...] = ()  # warn (red): the failing check names

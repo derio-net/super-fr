@@ -1,7 +1,6 @@
 """The DevOps stage: `fr ops gate --run <id>` (spec 2026-10-22-fr-ops R15, §I).
 
-A sequencer in the collected close-out's style (`fr.triage.batch_closeout`): it decides
-the next stage and runs nothing itself. Its ports run everything:
+A sequencer: it decides the next stage and runs nothing itself. Its ports run everything:
 
 - `GateHost` runs THIS `fr` on the harness host, in the base checkout (`fr isolation
   up/exec/verify-merge`), and fetches;

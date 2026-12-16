@@ -203,7 +203,7 @@ def test_the_board_card_of_a_queued_approved_pr_never_reads_awaiting_approval() 
 
 
 def test_the_wave_report_lists_landed_ejected_and_deferred_with_cycles_time_and_approvals() -> None:
-    from fr.triage.wave_report import render_markdown, wave_report
+    from fr.triage.wave_report import wave_report
 
     def at(minute: int) -> str:
         return f"2026-11-20T10:{minute:02d}:00Z"
@@ -234,28 +234,6 @@ def test_the_wave_report_lists_landed_ejected_and_deferred_with_cycles_time_and_
     assert (by_key["b"].outcome, by_key["b"].detail) == ("ejected", "red")
     assert by_key["d"].outcome == "deferred"
     assert report.release.startswith("asked at ") and "released v1.2.3" in report.release
-    text = render_markdown([report])
-    assert text.startswith("## Wave merge queue report")
-    assert "| a | landed | 2 | 29m | 1 |" in text
-    assert "Closes" not in text  # `review_reasons` reads only the body's `Closes` lines
-
-
-def test_an_empty_report_renders_nothing() -> None:
-    from fr.triage.wave_report import render_markdown, wave_report
-
-    assert render_markdown(wave_report([_record({"kind": "queue_open", "at": AT})])) == ""
-
-
-def test_the_closeout_pr_body_carries_the_report_in_a_section_the_close_reader_skips() -> None:
-    from fr.triage import batch_closeout as bc
-
-    report = "## Wave merge queue report\n\n| a | landed |\n"
-    member = bc.Member(batch="a", branch="feat/batch-a", closes=("o/r#1",), passed=True)
-    plain = bc.pr_body([member], [], "o/r")
-    body = bc.pr_body([member], [], "o/r", report)
-    assert body.startswith(plain) and body.endswith("| a | landed |")
-    assert bc.closes_from_body(body) == bc.closes_from_body(plain) == ("o/r#1",)
-    assert bc.members_from_body(body) == ("a",)
 
 
 def test_the_batches_page_shows_the_queue_line_and_the_wave_report() -> None:

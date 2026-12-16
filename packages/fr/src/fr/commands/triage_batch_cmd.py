@@ -44,8 +44,8 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager, nullcontext, suppress
-from datetime import UTC, date, datetime
+from contextlib import contextmanager, nullcontext
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeIs, cast, overload
@@ -109,7 +109,7 @@ from fr.commands.triage_kanban_cmd import try_load as try_load
 from fr.config.space import LEGACY_PROFILES, PROFILES
 from fr.config.space import rel as space_rel
 from fr.ghclient import MERGE_METHODS, GhClient, UnsupportedForgeOperation
-from fr.git_policy.writer import RemoteWrite, RemoteWriteGate, RemoteWriteRefused, gate_for
+from fr.git_policy.writer import RemoteWriteGate, gate_for
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.isolation.adopt import (
     session_worktree,
@@ -117,11 +117,9 @@ from fr.isolation.adopt import (
 )
 from fr.labels import (
     FR_IN_PROGRESS,
-    passed_gates,
 )
 from fr.services.resolve import resolve_services
 from fr.settings import SettingsError
-from fr.triage import batch_closeout as collected
 from fr.triage.approval import (
     EventWriter,
     PatchIdOf,
@@ -129,7 +127,6 @@ from fr.triage.approval import (
 from fr.triage.batch import (
     CLOSED_OUT,
     QueueEntry,
-    allowed_authors,
     batch_item_id,
     batch_pr,
     batch_repo,
@@ -145,11 +142,9 @@ from fr.triage.batch import (
     mixed_themes,
     parse_refs,
     pr_open_queue,
-    recorded_branch,
     resolve_launch,
     resolve_ref,
     save_batches,
-    save_closeouts,
     session_state,
     suggest,
     withdrawal_body,
@@ -166,9 +161,6 @@ from fr.triage.batch_drive import (
     DEFAULT_WORKSPACE_PREFIX,
     Pass,
     Summary,
-    collected_item_id,
-    collected_used,
-    marker_of,
 )
 from fr.triage.batch_drive import drive_pass as drive_pass
 from fr.triage.batch_drive_types import Action, LivePr
@@ -196,20 +188,15 @@ from fr.triage.driver import HOST, Driver, driver_of_holder
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.lease import load_lease as load_lease  # read by triage_drive_loop
-from fr.triage.ledger import closeout_read
 from fr.triage.model import (
     Batch,
     BatchEvent,
     CancelEvent,
     ClaimsReleasedEvent,
-    CloseoutEvent,
-    CloseoutHoldEvent,
-    CollectedCloseout,
     CursorReader,
     Facts,
     Judgements,
     Launch,
-    QueueRecord,
     ReplacementEvent,
     Scope,
     load_judgements,
@@ -248,9 +235,7 @@ from fr.triage.wave_driver_reads import _orchestrator
 from fr.triage.wave_driver_snapshot import _chosen, _replace
 from fr.triage.wave_driver_snapshot import _find as _find_batch
 from fr.triage.wave_overlap import overlap_lines
-from fr.triage.wave_queue import entry_key, queue_landed
-from fr.triage.wave_report import render_markdown as render_wave_report
-from fr.triage.wave_report import wave_report
+from fr.triage.wave_queue import queue_landed
 
 if TYPE_CHECKING:
     from fr_dispatch.protocols import Runner
@@ -1845,336 +1830,6 @@ def batch_merge_command(
             _sleep(MERGE_POLL_SECONDS)
 
 
-# ------------------------------------------------- collected close-out (exit-gates R15)
-
-
-def _collected_member(
-    batch: Batch, facts: Facts, client: GhClient, checkout: Checkout, ref: str, repo: str
-) -> collected.Member:
-    """One batch as R15 needs it: its run, missing Test Plan steps and passed gates' rows
-    from the default branch (`closeout_read`), its passed gates from the merged PR's
-    labels, and the gate-pass comment as evidence (with whether its walks ran, spec
-    2026-12-03 R7: an owed gate's rows close no issue and its steps are not recorded run)."""
-    branch = recorded_branch(batch)
-    read = closeout_read(checkout, ref, branch, repo)
-    pr = batch_pr(batch, facts)
-    passed = passed_gates(pr.labels or ()) if pr is not None else frozenset()
-    evidence, passes = (
-        collected.gate_pass_read(client, _host_of(facts, repo), repo, pr.number, passed, facts)
-        if passed and pr is not None
-        else (None, ())
-    )
-    owed = collected.owed_gates(passes, read.owed)
-    cited = [i for r in read.rows if r.gate in passed - {g for g, _ in owed} for i in r.issues]
-    return collected.Member(
-        batch=batch.id, branch=branch, run=read.run, passed=tuple(sorted(passed)),
-        evidence=evidence, missing=read.missing, owed=owed, step_gates=read.step_gates,
-        rows=read.rows, feature=read.feature,
-        closes=collected.issues_to_close(cited, narrowed=read.narrowed),
-    )  # fmt: skip
-
-
-def _wave_report_text(
-    judgements: Judgements, repo: str, members: Sequence[Any], *, scope: str
-) -> str:
-    """The merge queue's report of the waves *members* were in (R28), as the close-out PR's
-    body section; "" when none of their queues recorded anything. It reads the scope's own
-    records of the wave each member queues in now (a requeued one, its new wave); a member
-    between waves selects only the between-waves records that name it. The body is written
-    before the drain and never again, so the close-out itself is listed, as queued."""
-    by_id = {b.id: b for b in judgements.batches}
-    mine = [q for q in judgements.queues if q.repo == repo and q.scope == scope]
-    chosen: list[QueueRecord] = []
-    for m in members:
-        batch = by_id.get(m.batch)
-        if batch is None:
-            continue
-        # gates-and-queue R28: one continuous queue, so the records that name the member
-        chosen += [q for q in mine if q not in chosen and _names(q, batch.id)]
-    chosen = [q for q in mine if q in chosen]  # oldest first
-    return render_wave_report(wave_report(chosen, judgements.batches, closeout="closeout"))
-
-
-def _names(record: QueueRecord, key: str) -> bool:
-    """*record* has an event about the entry *key*."""
-    return any(
-        entry_key(ref) == key
-        for e in record.events
-        for ref in ([e.entry] if hasattr(e, "entry") else list(getattr(e, "entries", ())))
-    )
-
-
-def _closeout_branch(
-    repo: str, judgements: Judgements, checkout: Checkout, day: date, given: str | None
-) -> str:
-    """The branch of this collected close-out: *given* (`--branch`, the driver's brief),
-    else the next free one of *day* (no marker, no event and no remote branch names it)."""
-    if given:
-        return given
-    used = collected_used(repo, judgements.batches, judgements.closeouts)
-    n = collected.next_collected(used, day)
-    while checkout.remote_branch_exists(collected.collected_branch(day, n)):
-        n += 1
-    return collected.collected_branch(day, n)
-
-
-def _save_marker(target: Path, branch: str, **fields: Any) -> None:
-    """Update the start marker of the close-out on *branch* (R15); `create` fields make one."""
-    path = target / "judgements.yaml"
-    read = list(load_judgements(path).closeouts)
-    create = fields.pop("create", None)
-    found = marker_of(branch, read)
-    if found is None:
-        if create is None:
-            return
-        out = [*read, create]
-    else:
-        out = [c.model_copy(update=fields) if c is found else c for c in read]
-    try:
-        save_closeouts(path, out, read=read)
-    except TriageError as exc:
-        _fail(str(exc))
-
-
-def _record_collected(target: Path, facts: Facts, batch_id: str, branch: str, run: str | None,
-                      ) -> None:  # fmt: skip
-    """R15: the batch's one close-out event, `archive` the shared branch, written once the
-    PR carrying it is open; runner and handle are the marker's. Idempotent (a resume)."""
-    judgements = load_judgements(target / "judgements.yaml")
-    batch = _find(judgements.batches, batch_id)
-    if any(isinstance(e, CloseoutEvent) and e.archive == branch for e in batch.events):
-        return
-    marker = marker_of(branch, judgements.closeouts)
-    event_writer(target, facts)(
-        batch_id,
-        CloseoutEvent(
-            kind="closeout", at=_now_after(batch),
-            runner=marker.runner if marker else "hand",
-            handle=(marker.handle or marker.item) if marker else branch,
-            run=run, archive=branch,
-        ),
-    )  # fmt: skip
-
-
-def _record_hold(target: Path, facts: Facts, batch_id: str, item: str, reason: str) -> None:
-    """R15: a held batch's durable `closeout_hold` event: the driver never collects it
-    again; `fr triage batch closeout <id>` retries it."""
-    batch = _find(load_judgements(target / "judgements.yaml").batches, batch_id)
-    event_writer(target, facts)(
-        batch_id,
-        CloseoutHoldEvent(kind="closeout_hold", at=_now_after(batch), item=item, reason=reason),
-    )
-
-
-def _resume_or_refuse(
-    client: GhClient, checkout: Checkout, repo: str, branch: str, allowed: frozenset[str]
-) -> tuple[int, str] | None:
-    """p6-r9, p6b-r3: `(PR, head)` to resume when *branch* already carries an open PR that
-    is the repo's own by an allowed author (never a fork's); None when the branch is new.
-    Any other pushed head is refused by name, with the way out."""
-    prs = [p for p in client.list_prs_by_head(repo, branch) if p.get("state") == "OPEN"]
-    if prs:
-        number = int(prs[0]["number"])
-        why = _untrusted(prs[0], allowed)
-        if why is not None:
-            _fail(f"{branch} already has PR #{number}, which is not the repo's own by an "
-                  f"allowed author ({why}): close it, or pass another --branch")  # fmt: skip
-        return number, str(prs[0].get("headRefOid") or "")
-    if checkout.remote_branch_exists(branch):
-        _fail(f"{branch} is already pushed and has no open PR: delete it (`git push origin "
-              f"--delete {branch}`) or open its PR, then re-run")  # fmt: skip
-    return None
-
-
-def _record_anchor(
-    target: Path, checkout: Checkout, ref: str, branch: str, head: str, pr: int,
-    members: Sequence[collected.Member], repo: str,
-) -> None:  # fmt: skip
-    """R15's trust anchor, written by the verb on the operator's host after the push: the
-    pushed head, the members, the exact diff (through gitseam, renames split) and the
-    recorded closes. The driver merges without approval only at exactly these."""
-    files = sorted(checkout.changed_status(ref, head))
-    _save_marker(target, branch, pr=pr, head=head, members=[m.batch for m in members],
-                 files=files, closes=list(collected.recorded_closes(members, repo)))  # fmt: skip
-
-
-_TRANSIENT_READ_ERRORS: tuple[type[Exception], ...] = (GitError, *FORGE_ERRORS)
-"""p6b-r9: a git or forge failure reading a batch leaves it owed; never a durable hold."""
-
-
-def _under_way_line(marker: CollectedCloseout) -> str:
-    pushed = f"PR #{marker.pr}" if marker.pr else "not yet pushed"
-    return f"collected close-out {marker.item} is under way ({marker.branch}, {pushed})"
-
-
-@batch_app.command("closeout")
-def batch_closeout_command(
-    batch_ids: Annotated[
-        list[str] | None,
-        typer.Argument(help="Batches to close out; default: every landed, ungated, unheld one."),
-    ] = None,
-    checkout_path: CheckoutOpt = None,
-    branch_opt: Annotated[
-        str | None,
-        typer.Option("--branch", help="The housekeeping branch (the driver's brief names it)."),
-    ] = None,
-    yes: Annotated[bool, typer.Option("--yes", help="Act; without it, print the plan.")] = False,
-    repo: RepoOpt = None,
-    org: OrgOpt = None,
-    dir_override: DirOpt = None,
-    workspace: WorkspaceOpt = None,
-) -> None:
-    """Close out every landed, ungated batch in ONE housekeeping PR (exit-gates R15).
-
-    Per batch: verify-merge, a passed gate's Test Plan outcomes (`--ran`, the gate-pass
-    comment as evidence) and `fr archive --branch <b> --no-issues`; the PR body closes the
-    issues a passed gate's rows cite when it merges (never a narrowed one). A batch that
-    fails deterministically moves nothing, gets a `closeout_hold` event and is named; the
-    verb then exits 1. Naming a held batch retries it. After the push the verb records
-    the head, members, diff and closes the driver may merge without approval.
-    """
-    if branch_opt is not None and collected.collected_name(branch_opt) is None:
-        _fail(f"--branch {branch_opt!r} is not a collected close-out branch "
-              "(chore/closeout-<YYYY-MM-DD>-<n>)")  # fmt: skip
-    target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
-    wanted = {b.lower() for b in batch_ids or ()}
-    open_markers = [c for c in judgements.closeouts if not (c.merged or c.closed)]
-    if (
-        branch_opt is not None
-        and (ended := marker_of(branch_opt, judgements.closeouts))
-        and (ended.merged or ended.closed)
-    ):  # gh#1569: a new PR on an ended marker reads as closed-and-reopened
-        retry = shlex.join(["fr", "triage", "batch", "closeout", *(batch_ids or ()), "--yes"])
-        _fail(f"{branch_opt} is a close-out that already ended; retry with `{retry}` "
-              "(no --branch: it takes the next branch)")  # fmt: skip
-    mine = next((c for c in open_markers if c.branch == branch_opt), None)
-    reserved = {b for c in open_markers if c is not mine for b in c.planned}
-    owed = collected.closeout_owed(judgements.batches, facts, judgements.closeouts,
-                                   named=wanted, reserved=reserved,
-                                   resuming=mine.branch if mine else None)  # fmt: skip
-    if mine is not None:  # the marker's own session: its planned batches still owed
-        owed = [b for b in owed if b.id in mine.planned]
-    if wanted:
-        if missing := sorted(wanted - {b.id for b in owed}):
-            under = [c for c in open_markers if c is not mine and wanted & set(c.planned)]
-            if under:
-                _fail(_under_way_line(under[0]))
-            _fail(f"not owed a close-out here (not landed, gated, or closed out): "
-                  f"{', '.join(missing)}")  # fmt: skip
-        owed = [b for b in owed if b.id in wanted]
-    if not owed:
-        _say("nothing to close out")
-        return
-    repos = {batch_repo(b, facts) for b in owed}
-    if len(repos) != 1 or None in repos:
-        _fail(f"close out one repo's batches at a time (these span "
-              f"{', '.join(sorted(map(str, repos)))}): name them, or use --repo")  # fmt: skip
-    owner_repo = str(next(iter(repos)))
-    if mine is None and (busy := [c for c in open_markers if c.repo == owner_repo]):
-        _fail(_under_way_line(busy[0]))  # p6b-r7: one collected close-out per repo
-    checkout = _open_checkout(checkout_path, owner_repo)
-    client = make_client(f"https://{_host_of(facts, owner_repo)}/{owner_repo}")
-    members: list[collected.Member] = []
-    unreadable: list[tuple[str, str]] = []
-    transient: list[tuple[str, str]] = []
-    try:
-        checkout.fetch()
-        default = checkout.default_branch()
-        ref = f"origin/{default}"
-        branch = _closeout_branch(owner_repo, judgements, checkout, _now().date(), branch_opt)
-        for b in owed:  # p6-r4, p6b-r9: one batch's failure never fails the rest
-            try:
-                members.append(_collected_member(b, facts, client, checkout, ref, owner_repo))
-            except _TRANSIENT_READ_ERRORS as exc:
-                transient.append((b.id, f"could not be read now: {exc}"))
-            except TriageError as exc:
-                unreadable.append((b.id, f"cannot be read for its close-out: {exc}"))
-    except UnsupportedForgeOperation as exc:
-        _fail(str(exc))
-    except TriageError as exc:
-        _fail(str(exc))
-    except FORGE_ERRORS as exc:
-        _fail(f"a forge read failed: {exc}", code=1)
-    name = str(collected.collected_name(branch))
-    item = collected_item_id(owner_repo, name)
-    for line in collected.plan_lines(members, branch, default):
-        _say(line)
-    for bid, why in [*unreadable, *transient]:
-        _say(f"  {bid}: not closed out: {why}")
-    if not yes:
-        _say("nothing done; re-run with --yes to act")
-        return
-    runs = {m.batch: m.run for m in members}
-    allowed = allowed_authors(owner_repo, facts)
-    try:
-        resumed = _resume_or_refuse(client, checkout, owner_repo, branch, allowed)
-    except FORGE_ERRORS as exc:
-        _fail(f"a forge read failed: {exc}", code=1)
-    gate = _remote_gate(checkout.path)
-    try:  # push-settings-gate R5: asked before the marker and the worktree
-        if resumed is None:
-            gate.approve([RemoteWrite("push", branch), RemoteWrite("pr", branch)])
-    except RemoteWriteRefused as exc:
-        _fail(f"close-out wrote nothing: {exc}")
-    marker = CollectedCloseout(repo=owner_repo, item=item, branch=branch, at=_now(),
-                               planned=[b.id for b in owed])  # fmt: skip
-    _save_marker(target, branch, create=marker)
-    done = False
-    try:
-        if resumed is not None:  # p6b-r3: membership recomputed, never read from the body
-            number, head = resumed
-            if not head or not checkout.reach_commit(head, branch):
-                _fail(f"PR #{number}'s head on {branch} cannot be read; re-run")
-            _record_anchor(target, checkout, ref, branch, head, number, members, owner_repo)
-            for m in members:
-                _record_collected(target, facts, m.batch, branch, runs.get(m.batch))
-            done = True
-            _say(f"resumed PR #{number} on {branch}: recorded {', '.join(runs)} at {head[:12]}")
-            return
-        where = target / "closeout" / branch.removeprefix("chore/")
-        try:
-            tree = checkout.add_worktree(where, ref)
-            tree.start_branch(branch)
-            result = collected.execute(
-                members, tree=tree, forge=client, repo=owner_repo, default=default,
-                branch=branch, record=lambda bid, br: None,
-                hold=lambda bid, why: _record_hold(target, facts, bid, item, why),
-                say=_say, unreadable=unreadable, transient=transient, gate=gate,
-                report=_wave_report_text(
-                    judgements, owner_repo, members, scope=scope_id(_scope(repo, org))
-                ),
-            )  # fmt: skip
-            if result.pr is not None and result.head:
-                carried = [m for m in members if m.batch in result.done]
-                _record_anchor(target, checkout, ref, branch, result.head, result.pr, carried,
-                               owner_repo)  # fmt: skip
-                for m in carried:
-                    _record_collected(target, facts, m.batch, branch, runs.get(m.batch))
-        except UnsupportedForgeOperation as exc:
-            _fail(str(exc))
-        except TriageError as exc:
-            _fail(str(exc))
-        except FORGE_ERRORS as exc:
-            _fail(f"the forge refused: {exc}", code=1)
-        done = result.pr is not None
-        if result.pr is not None:
-            _say(f"opened PR #{result.pr} on {branch}: {', '.join(result.done)}")
-        else:
-            _save_marker(target, branch, closed=True)  # ended with no archive
-        with suppress(TriageError):
-            checkout.remove_worktree(where)
-        if result.held or result.skipped:
-            names = ", ".join(b for b, _ in (*result.held, *result.skipped))
-            _say(f"not closed out: {names}; a held one retries with "
-                 f"`fr triage batch closeout <id> --yes` once fixed")  # fmt: skip
-            raise typer.Exit(1)
-    finally:
-        if not done:  # p6b-r6: a verb that failed after its marker never wedges the repo
-            current = marker_of(branch, load_judgements(target / "judgements.yaml").closeouts)
-            if current is not None and not current.head and not current.closed:
-                _save_marker(target, branch, closed=True)
-
-
 # ------------------------------------------------------------------- drive
 
 DEFAULT_INTERVAL = 120
@@ -2560,7 +2215,6 @@ def command_ports() -> DriverPorts:
         release_now=_late("triage_cmd", "release_now"),
         queue_writer=_late("queue_writer"),
         event_writer=_late("event_writer"),
-        save_marker=_late("_save_marker"),
         recollect=_late("recollect"),
         installed_code=_late("installed_identity"),
         claim_env=_late("claim_env"),

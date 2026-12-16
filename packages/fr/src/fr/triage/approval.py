@@ -465,13 +465,13 @@ def settle_entry_approval(
     patch_id_of: PatchIdOf | None = None,
     trust: TrustReader | None = None,
 ) -> tuple[ApprovalVerdict, datetime | None]:
-    """`settle_approvals` for a non-batch queue entry (R32: a DevOps housekeeping PR, whose
-    `approved-fr` is recorded as a queue `approval` event instead of a batch's): the verdict
-    for the open PR in *view* after settling, and when its live approval was recorded (None
-    when it holds none). *events* are the queue's `approval` events of this entry, in order;
-    the same rule judges them (R12: pinned to the patch-id; a push that changes the diff
-    voids it, label removed first), and nothing is written under *dry_run*. A first label is
-    recorded only from a write-permission adder, as in `settle_approvals`."""
+    """`settle_approvals` for a non-batch queue entry (gates-and-queue R29: a PR the operator
+    added, whose `approved-fr` is recorded as a queue `approval` event instead of a batch's):
+    the verdict for the open PR in *view* after settling, and when its live approval was
+    recorded (None when it holds none). *events* are the queue's `approval` events of this
+    entry, in order; the same rule judges them (R12: pinned to the patch-id; a push that
+    changes the diff voids it, label removed first), and nothing is written under *dry_run*.
+    A first label is recorded only from a write-permission adder, as in `settle_approvals`."""
     number = entry.pr
     assert number is not None
     as_batch: list[BatchEvent] = [

@@ -1249,11 +1249,11 @@ class CloseoutHandbackEvent(_Strict):
 
 
 class CloseoutHoldEvent(_Strict):
-    """`fr triage batch closeout` held this batch out of collected close-out *item*: a
-    step failed (verify-merge, an outcome, the archive) or the batch could not be read,
-    as *reason* says (exit-gates R15). Durable: the driver never collects the batch again
-    until an explicit `fr triage batch closeout <id>` names it. Needs judgements schema
-    10. Written by the engine only."""
+    """A close-out of this batch was held (*item*: the feature id, or an older collected
+    close-out's item), as *reason* says (exit-gates R15; metadata-off-product-branch R9).
+    The driver's in-process close-out tries it again once the feature's inputs change (or
+    each pass for a refusal); one the removed `fr triage batch closeout` verb wrote reads
+    the same. Needs judgements schema 10. Written by the engine only."""
 
     kind: Literal["closeout_hold"]
     at: AwareDatetime
