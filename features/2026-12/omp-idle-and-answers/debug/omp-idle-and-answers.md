@@ -103,3 +103,8 @@ The skill's omp clause and docs/omp.md ("No `ask`") restore the Hermes rule for 
 ### t8-timedout · finding [fixed] · a timed-out omp ask counted as the operator's answer (t8 adversarial review, must-fix)
 
 omp 19.7.0's ask.timeout submits the model's pre-checked values as details {answers, timedOut: true}, no isError; ask_answers counted it, so a pre-checked Approve <id> approved a push. Fixed in 3fd1591769: timedOut must be exactly false, details keys allowlisted (answers, notes, timedOut). Tests: test_run_observed_omp_ask.py _timed_out*, _unknown_details_key, test_a_timed_out_approval_never_approves. A project .omp/config.yml sets ask.timeout (omp config get read 15 from one), so a model could turn the timer on; the rule covers it.
+
+<!-- fr:journal kind=finding scope=debug id=t8-nits created=2026-12-16T11:45:35+00:00 state=fixed -->
+### t8-nits · finding [fixed] · t8 nits: question-text claim softened, answer-form variants pinned, reopened-scope documented
+
+omp_store.ask_question_texts, docs/omp.md and the fr-goal skill now say omp reports the question from its legend, else other text of the form (no 'never the HTML' claim). Variant tests: cancel as isError, multi-select ', '-joined, 'Other: <text>', Yes/No (a No never approves). docs/omp.md and parity.yaml: option labels are not read, so an answer-reopened-scope round 2 is always taken as claimed on omp.
