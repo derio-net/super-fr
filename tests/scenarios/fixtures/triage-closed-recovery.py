@@ -16,6 +16,7 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import triage_batch_cmd as cmd
 from fr.run.model import RunState, current_run_schema_version, dump_run_state
+from fr.triage import placement_gate
 from fr.triage.batch import effective_handle, last_dispatch, save_batches
 from fr.triage.model import Batch, DispatchEvent, Facts, Issue, load_judgements
 from fr_herdr import managed, opencode, recovery, replacement
@@ -195,6 +196,10 @@ class Forge:
 
 
 cmd._open_checkout = lambda *a: Checkout()
+# The faked clone stands for a quiet one: `batch replace` serves only a repo off the `repo`
+# placement (gates-and-queue R30), and its placement is the one thing this fixture does
+# not build. The refusal itself is walked by queue-trains.sh and the unit tests.
+placement_gate.read_placement = lambda root: "quiet"
 cmd.make_client = lambda *a: Forge()
 cmd.load_runner = lambda *a: HerdrRunner()
 recovery._run_herdr = herdr
