@@ -1049,3 +1049,11 @@ amendments:
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30; there is no close-out
       PR body to carry the report'
+  - row: gate-pass-walks-owed
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_closeout.py#test_an_owed_gate_records_no_ran_outcome_for_its_steps_and_links_its_tracker
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30; the quiet close-out''s
+      test of the same rule stays (test_closeout_quiet)'
