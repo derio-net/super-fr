@@ -674,3 +674,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_batch_drive.py#test_green_draft_archive_pr_is_admitted_to_the_queue_as_a_draft
     why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
       entries are removed, and this test with them'
+  - row: wave-queue-one-path
+    op: drop-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive.py#test_an_attributed_ready_green_archive_pr_is_merged
+    why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
+      entries are removed, and this test with them'
