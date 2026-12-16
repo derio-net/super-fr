@@ -24,7 +24,7 @@ from fr.artifacts.layout import held_here, layout_for
 from fr.git import git_answer
 from fr.hostclient import client_for
 from fr.run.model import RunStateError, parse_run_state, validate_run_id
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, model_serializer
 
 
 class ManagedError(Exception):
@@ -65,8 +65,21 @@ class Descriptor(BaseModel):
         "aborted",
     ] = "active"
 
+    @model_serializer(mode="wrap")
+    def _omit_classic_host(self, handler: Any) -> dict[str, Any]:
+        """A classic (`host == "herdr"`) descriptor serialises exactly as it did before `host`
+        existed (the key is omitted), so an older fr still reads it (R4); only hc's names it."""
+        data: dict[str, Any] = handler(self)
+        if data.get("host") == "herdr":
+            data.pop("host")
+        return data
+
 
 Host = Literal["herdr", "hc"]
+
+
+_hc_core: str | None = None
+"""The core id of this process's hc: stable for a core's life (hc-d6), so asked once."""
 
 
 def server_identity(host: Host = "herdr") -> str:
@@ -74,16 +87,19 @@ def server_identity(host: Host = "herdr") -> str:
     hc: `hc:` plus the core's id (`hc server status`), which is the same for every terminal of
     one core (`HC_SCOPE` differs per terminal) and cannot equal a classic path."""
     if host == "hc":
-        from fr_herdr import _hc
+        global _hc_core
+        if _hc_core is None:
+            from fr_herdr import _hc
 
-        try:
-            core = _hc._run_hc(["server", "status"]).get("core")
-        except _hc.HcError as exc:
-            raise ManagedError(f"hc core identity is unknown: {exc}") from exc
-        ident = core.get("id") if isinstance(core, dict) else None
-        if not ident:
-            raise ManagedError("hc core identity is unknown: `hc server status` names no core")
-        return f"hc:{ident}"
+            try:
+                core = _hc._run_hc(["server", "status"]).get("core")
+            except _hc.HcError as exc:
+                raise ManagedError(f"hc core identity is unknown: {exc}") from exc
+            ident = core.get("id") if isinstance(core, dict) else None
+            if not ident:
+                raise ManagedError("hc core identity is unknown: `hc server status` names no core")
+            _hc_core = f"hc:{ident}"
+        return _hc_core
     socket = os.environ.get("HERDR_SOCKET_PATH")
     if not socket:
         raise ManagedError("HERDR_SOCKET_PATH is missing; server identity is unknown")

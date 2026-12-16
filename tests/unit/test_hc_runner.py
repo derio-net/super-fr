@@ -48,10 +48,40 @@ class FakeHc:
         self.sent: list[str] = []
         self.reply = _fixture("send-started.json")
         self.read_text = (FIXTURES / "opencode-ready.txt").read_text()
+        self.draft_text = (FIXTURES / "opencode-draft.txt").read_text()
         self.own_labels: dict[str, str] = {"where": "alpha-space / tab-one"}
         self.fail_on: str | None = None
         self.status_override: dict[str, Any] | None = None
         self.created: list[str] = []
+        self.warmup = 0  # gets that still read the shell after the launch command is sent
+        self.never_works = False  # the harness comes up ready but never starts the turn
+        self.launched: dict[str, dict[str, Any]] = {}
+        self.send_args: list[list[str]] = []
+        self.get_errors: dict[str, str] = {}  # ref -> hc error kind
+        self.after_get: dict[int, Any] = {}  # nth get -> callable run once it was answered
+        self._gets = 0
+
+    def _harness_info(self, address: str, base: dict[str, Any]) -> dict[str, Any]:
+        state = self.launched[address]
+        if state["wait"] > 0:
+            state["wait"] -= 1
+            return base
+        harness = state["harness"]
+        if harness == "opencode" and not state["entered"]:
+            state["ready_seen"] = True
+            kind = "ready"
+        elif self.never_works:
+            kind = "ready"
+        else:
+            kind = "working"
+        fixture = _fixture(f"{harness}-{kind}.json")
+        return {
+            **fixture,
+            "address": address,
+            "name": base["name"],
+            "labels": base["labels"],
+            "foreground": {**fixture["foreground"], "argv": state["argv"]},
+        }
 
     def __call__(self, args: list[str], *, timeout: float = 60) -> dict[str, Any]:
         self.calls.append(list(args))
@@ -80,38 +110,66 @@ class FakeHc:
             return {"address": address, "name": name, "state": "live"}
         if verb == "get":
             ref = args[1]
+            if ref in self.get_errors:
+                raise _hc.HcError(f'hc get failed: "{ref}"', self.get_errors[ref])
             for address, info in self.terminals.items():
                 if ref in (address, info["name"]):
-                    got = dict(info)
+                    got = (
+                        self._harness_info(address, info)
+                        if address in self.launched
+                        else dict(info)
+                    )
                     if self.status_override and got.get("status"):
                         got["status"] = self.status_override
+                    self._gets += 1
+                    if self._gets in self.after_get:
+                        self.after_get[self._gets]()
                     return got
             if ref == "t-own":
                 return {"address": "t-own", "labels": self.own_labels, "state": "live"}
             raise _hc.HcError(f'no terminal "{ref}"', "not_found")
         if verb == "ls":
+            want = {
+                a.split("=", 1)[0]: a.split("=", 1)[1]
+                for i, a in enumerate(args)
+                if i and args[i - 1] == "--label"
+            }
             return {
                 "terminals": [
                     {"address": a, "name": i["name"], "state": i["state"]}
                     for a, i in self.terminals.items()
+                    if all(i.get("labels", {}).get(k) == v for k, v in want.items())
                 ]
             }
         if verb == "send":
             address, text = args[1], args[2]
             self.sent.append(text)
+            self.send_args.append(list(args))
             if text.startswith(("claude ", "opencode ", "omp ")):
                 argv = shlex.split(text)
-                ready = _fixture(f"{argv[0]}-ready.json")
-                self.terminals[address] = {
-                    **ready,
-                    "address": address,
-                    "name": self.terminals[address]["name"],
-                    "labels": self.terminals[address]["labels"],
-                    "foreground": {**ready["foreground"], "argv": argv},
+                self.launched[address] = {
+                    "harness": argv[0],
+                    "argv": argv,
+                    "wait": self.warmup,
+                    "entered": False,
+                    "ready_seen": False,
                 }
                 return {"started": None, "status": None, "turn": 0}
             return self.reply
+        if verb == "keys":
+            state = self.launched[args[1]]
+            assert args[2:] == ["enter"], args
+            assert state["ready_seen"], "enter pressed before OpenCode read ready with the brief"
+            state["entered"] = True
+            return {}
         if verb == "read":
+            address = args[1]
+            if address in self.launched:
+                state = self.launched[address]
+                if state["harness"] == "opencode" and state["ready_seen"] and not state["entered"]:
+                    return {"complete": True, "how": "screen", "text": self.draft_text}
+                if state["wait"] > 0:
+                    return {"complete": True, "how": "screen", "text": "zsh prompt %"}
             return {"complete": True, "how": "screen", "text": self.read_text}
         if verb == "label":
             key, _, value = args[2].partition("=")
@@ -211,19 +269,63 @@ def test_a_model_with_spaces_and_quotes_stays_one_argument(hc: FakeHc) -> None:
     assert argv[argv.index("--model") + 1] == 'odd model\'s "name" $HOME'
 
 
-def test_the_brief_is_sent_only_after_ready(hc: FakeHc) -> None:
+def test_the_brief_rides_the_launch_command_and_no_separate_send_follows(hc: FakeHc) -> None:
     HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
-    assert hc.sent[0].startswith("claude ")
-    assert hc.sent[1] == "/fr-goal contract brief"
-    order = [c[0] for c in hc.calls if c[0] in ("send", "get")]
-    assert order.index("send") < len(order) - 1
+    assert len(hc.sent) == 1
+    argv = shlex.split(hc.sent[0])
+    assert argv[-1] == "/fr-goal contract brief"
+    assert argv[:2] == ["claude", "--model"]
 
 
-def test_opencode_waits_for_an_empty_input_box(hc: FakeHc) -> None:
-    hc.read_text = (FIXTURES / "opencode-draft.txt").read_text()
+@pytest.mark.parametrize(
+    ("harness", "model", "tail"),
+    [
+        ("claude", "claude-opus-5-5", ["--session-id"]),
+        ("omp", "p/m", ["--session-id"]),
+        ("opencode", "p/m", ["--auto", "--prompt"]),
+    ],
+)
+def test_the_brief_is_one_quoted_argument_in_each_harness_form(
+    hc: FakeHc, harness: str, model: str, tail: list[str]
+) -> None:
+    brief = '/fr-goal x\nit\'s a "test" with $HOME and `ticks`'
+    item = _item(checkout="/work/alpha", harness=harness, model=model, brief=brief)
+    HerdrCoreRunner().dispatch(item)
+    argv = shlex.split(hc.sent[0])
+    assert argv[-1] == brief
+    for token in tail:
+        assert token in argv
+    if harness == "opencode":
+        assert argv[-2] == "--prompt"
+
+
+@pytest.mark.parametrize("harness", ["claude", "omp"])
+def test_the_handle_returns_only_after_the_turn_started(hc: FakeHc, harness: str) -> None:
+    """Without the wait the dispatch would return at the first get, while hc still reads the
+    shell (no status): three shell answers must be polled through first."""
+    hc.warmup = 3
+    HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness=harness, model="p/m"))
+    after = hc.calls[hc.calls.index(hc.argvs("send")[0]) :]
+    assert len([c for c in after if c[0] == "get"]) >= 4
+    assert not hc.argvs("keys")  # Claude and omp run the brief themselves
+
+
+def test_opencode_enter_is_pressed_only_after_the_box_holds_the_brief(hc: FakeHc) -> None:
+    """The fake refuses `enter` before OpenCode read ready with the brief prefilled."""
+    hc.warmup = 3
+    HerdrCoreRunner().dispatch(_item(checkout="/work/alpha", harness="opencode", model="p/m"))
+    assert hc.argvs("keys") == [["keys", next(iter(hc.terminals)), "enter"]]
+    sends = [i for i, c in enumerate(hc.calls) if c[0] == "send"]
+    keys = [i for i, c in enumerate(hc.calls) if c[0] == "keys"]
+    assert sends == [min(sends)] and keys[0] > sends[0] + 3
+
+
+def test_opencode_waits_for_the_prefilled_brief_not_an_empty_box(hc: FakeHc) -> None:
+    hc.draft_text = (FIXTURES / "opencode-ready.txt").read_text()  # the box never fills
     item = _item(checkout="/work/alpha", harness="opencode", model="p/m")
     with pytest.raises(hc_session.SessionError, match="did not report ready"):
-        hcr.HerdrCoreRunner().dispatch(item)
+        HerdrCoreRunner().dispatch(item)
+    assert not hc.argvs("keys")
 
 
 def test_opencode_draft_and_ready_screens() -> None:
@@ -232,11 +334,36 @@ def test_opencode_draft_and_ready_screens() -> None:
     assert hc_session.opencode_input_empty("no box here") is None
 
 
-def test_the_handle_is_the_address_only_when_a_turn_started(hc: FakeHc) -> None:
-    hc.reply = {"started": False, "status": None, "turn": 0}
-    with pytest.raises(hc_session.SessionError, match="did not start a turn"):
+def test_a_stalled_start_is_an_error_with_the_terminals_tail_and_no_terminal_left(
+    hc: FakeHc,
+) -> None:
+    hc.never_works = True
+    hc.read_text = "booting...\nlast screen line xyzzy"
+    with pytest.raises(hc_session.SessionError, match="did not start a turn") as caught:
         HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    assert "last screen line xyzzy" in str(caught.value)
     assert hc.argvs("kill") and hc.argvs("rm")
+    # the read happened before the cleanup removed the terminal
+    assert hc.calls.index(hc.argvs("read")[0]) < hc.calls.index(hc.argvs("kill")[0])
+
+
+def test_the_checkpoints_are_saved_in_order_around_the_launch_send(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved: list[tuple[str, int, int]] = []
+    real = managed.save
+
+    def record(d: managed.Descriptor) -> None:
+        real(d)
+        saved.append((d.checkpoint, len(hc.argvs("send")), len(hc.argvs("get"))))
+
+    monkeypatch.setattr(managed, "save", record)
+    hc.warmup = 2
+    HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    assert [c for c, _, _ in saved] == ["prepared", "submission-started", "active"]
+    prepared, started, active = saved
+    assert prepared[1] == 0 and started[1] == 0  # both before the launch send, which has the brief
+    assert active[1] == 1 and active[2] >= 3  # after the turn-started polling
 
 
 @pytest.mark.parametrize("verb", ["send", "get"])
@@ -333,6 +460,27 @@ def test_an_adopted_terminal_with_another_name_is_found_by_its_label(hc: FakeHc)
     assert HerdrCoreRunner().existing_dispatches([item]) == {item.id}
 
 
+def test_the_label_fallback_is_one_ls_and_one_get_not_a_get_per_terminal(hc: FakeHc) -> None:
+    item = _item()
+    for n in range(5):  # live terminals of other items, which a per-terminal scan would get
+        _put(hc, _item(run_id=f"batch-other{n}"), "claude-ready.json", name=f"other-{n}")
+    _put(hc, item, "claude-ready.json", name="somebody-elses-name")
+    hc.calls.clear()
+    assert _status_of(hc, item) == "idle"
+    assert [c for c in hc.calls if c[0] == "ls"] == [["ls", "--label", f"fr_item={item.id}"]]
+    assert len(hc.argvs("get")) == 2  # the name (not found), then the one match
+
+
+def test_a_finished_name_answer_falls_through_like_not_found(hc: FakeHc) -> None:
+    item = _item()
+    envelope = _fixture("error-finished.json")["error"]
+    assert envelope["kind"] == "finished"
+    hc.get_errors[hcr.agent_name(item.id)] = envelope["kind"]
+    assert _status_of(hc, item) == "absent"
+    _put(hc, item, "claude-ready.json", name="adopted-name")
+    assert _status_of(hc, item) == "idle"  # still found by its label
+
+
 def test_notes_say_what_a_blocked_session_needs(hc: FakeHc) -> None:
     item = _item()
     _put(hc, item, "claude-blocked-trust.json")
@@ -359,9 +507,31 @@ def test_a_message_goes_only_to_an_idle_or_done_session(hc: FakeHc) -> None:
     with pytest.raises(hc_session.SessionError, match="idle or done"):
         runner.message(working, "hello")
     idle = _item(run_id="batch-i")
-    _put(hc, idle, "claude-ready.json")
+    idle_at = _put(hc, idle, "claude-ready.json")
     runner.message(idle, "hello")
     assert hc.sent == ["hello"]
+    assert hc.send_args[-1] == ["send", idle_at, "hello", "--if", "idle"]
+
+
+def test_a_message_to_a_done_session_rereads_the_status_and_sends_only_if_still_done(
+    hc: FakeHc,
+) -> None:
+    runner = HerdrCoreRunner()
+    done = _item(run_id="batch-done")
+    address = _put(hc, done, "claude-done-or-idle.json")
+    runner.message(done, "again")
+    assert hc.send_args[-1] == ["send", address, "again"]  # hc has no `--if done`
+    hc.sent.clear()
+    hc._gets = 0
+
+    def starts_working() -> None:  # between the lookup's get and the re-read
+        working = _fixture("claude-working.json")["status"]
+        hc.terminals[address] = {**hc.terminals[address], "status": working}
+
+    hc.after_get[1] = starts_working
+    with pytest.raises(hc_session.SessionError, match="is working now"):
+        runner.message(done, "late")
+    assert hc.sent == []
 
 
 def test_close_contract_and_close_outcomes(hc: FakeHc) -> None:
@@ -398,7 +568,85 @@ def test_adopt_contract_and_adopt_sets_the_item_label(hc: FakeHc) -> None:
         runner.adopt(item, shell)
 
 
+def test_adopt_contract_with_a_labelled_harness_and_a_plain_shell_present(hc: FakeHc) -> None:
+    _put(hc, _item(), "claude-ready.json", name="a-harness")
+    _put(hc, _item(run_id="batch-sh"), "shell.json", name="a-plain-shell", labels={})
+    check_adopt_contract(HerdrCoreRunner(), unknown_tab="t9999")
+    by_name = {hc.terminals[s.tab]["name"]: s for s in HerdrCoreRunner().list_sessions() if s.tab}
+    assert by_name["a-harness"].harness == "claude"
+    assert by_name["a-plain-shell"].harness is None
+    assert by_name["a-plain-shell"].agent is None
+
+
 def test_focus_is_not_implemented() -> None:
     from fr_dispatch.protocols import SessionFocuser
 
     assert not isinstance(HerdrCoreRunner(), SessionFocuser)
+
+
+# --- the host rule and the identity cache (R2, R4; review p1-r2, p1-r3, p1-r13) ----------
+
+
+def test_the_core_id_is_asked_once_per_process(hc: FakeHc) -> None:
+    for pane in ("t1", "t2", "t3"):
+        managed.path_for(pane, "hc")
+        managed.server_identity("hc")
+    assert len(hc.argvs("server")) == 1
+
+
+def test_a_classic_descriptor_serialises_byte_identically_to_before_host_existed() -> None:
+    classic = managed.Descriptor.model_validate(
+        {
+            "server": "/run/herdr.sock",
+            "pane": "w1-1",
+            "name": "agent",
+            "item": "x/y/run",
+            "role": "batch",
+            "branch": "feat/x",
+            "checkout": "/work/x",
+            "model": "p/m",
+        }
+    )
+    assert classic.host == "herdr"
+    assert classic.model_dump_json(indent=2) == (
+        "{\n"
+        '  "server": "/run/herdr.sock",\n'
+        '  "pane": "w1-1",\n'
+        '  "name": "agent",\n'
+        '  "item": "x/y/run",\n'
+        '  "role": "batch",\n'
+        '  "branch": "feat/x",\n'
+        '  "checkout": "/work/x",\n'
+        '  "model": "p/m",\n'
+        '  "harness": "opencode",\n'
+        '  "brief": "",\n'
+        '  "conflict_head": null,\n'
+        '  "conflict_brief": null,\n'
+        '  "attempt": null,\n'
+        '  "old_harness": null,\n'
+        '  "old_model": null,\n'
+        '  "recovery_hold": false,\n'
+        '  "source_pane": null,\n'
+        '  "session": null,\n'
+        '  "checkpoint": "active"\n'
+        "}"
+    )
+    on_hc = classic.model_copy(update={"host": "hc", "server": f"hc:{CORE}"})
+    assert json.loads(on_hc.model_dump_json())["host"] == "hc"
+    assert managed.Descriptor.model_validate_json(on_hc.model_dump_json()) == on_hc
+
+
+@pytest.mark.parametrize("herdr_env", [None, "0", "1"])
+@pytest.mark.parametrize("hc_id", [None, "t9"])
+def test_adopt_list_runner_follows_the_host_rule(
+    monkeypatch: pytest.MonkeyPatch, herdr_env: str | None, hc_id: str | None
+) -> None:
+    from fr.triage.driver import adopt_list_runner
+    from fr_herdr.host import host_from_env
+
+    for key, value in (("HERDR_ENV", herdr_env), ("HC_TERMINAL_ID", hc_id)):
+        if value is None:
+            monkeypatch.delenv(key, raising=False)
+        else:
+            monkeypatch.setenv(key, value)
+    assert adopt_list_runner() == {"hc": "herdr-core"}.get(host_from_env() or "", "herdr")

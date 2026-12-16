@@ -48,14 +48,25 @@ def quote(argv: list[str]) -> str:
     return " ".join(shlex.quote(a) for a in argv)
 
 
-def launch_argv(harness: str, session: str, model: str, *, resume: bool = False) -> list[str]:
-    """The argv fr starts a harness with: its own session id, on the batch's model."""
+def launch_argv(
+    harness: str, session: str, model: str, *, resume: bool = False, brief: str | None = None
+) -> list[str]:
+    """The argv fr starts a harness with: its own session id, on the batch's model.
+
+    *brief* rides the command line as the harness's first prompt (spec R3): Claude's
+    positional prompt (run as typed, a leading slash command included), OpenCode's
+    `--prompt` (fills the input box; fr presses enter once it shows) and omp's positional
+    message. An `hc send` into a running harness arrives wrapped in `<hc from=...>`, so it
+    cannot carry a slash command.
+    """
     if harness == "claude":
-        return ["claude", "--model", model, "--resume" if resume else "--session-id", session]
+        argv = ["claude", "--model", model, "--resume" if resume else "--session-id", session]
+        return [*argv, brief] if brief else argv
     if harness == "omp":
         args = omp.restore_args(session, model) if resume else omp.start_args(session, model)
-        return ["omp", *args]
-    return ["opencode", *opencode.launch_args(session)]
+        return ["omp", *args, *([brief] if brief else [])]
+    argv = ["opencode", *opencode.launch_args(session)]
+    return [*argv, "--prompt", brief] if brief else argv
 
 
 def get(address: str) -> dict[str, Any]:
@@ -115,8 +126,13 @@ def wait_ready(
     timeout: float = READY_TIMEOUT,
     sleep: Callable[[float], None] | None = None,
     clock: Callable[[], float] | None = None,
+    prefilled: bool = False,
 ) -> dict[str, Any]:
-    """Wait for the harness to be the foreground and report ready; raise on a dialog."""
+    """Wait for the harness to be the foreground and report ready; raise on a dialog.
+
+    OpenCode must also show its input box: empty, or with *prefilled* holding the text a
+    `--prompt` put there."""
+    want_empty = not prefilled
     seen: dict[str, Any] = {}
 
     def check() -> dict[str, Any] | None:
@@ -133,24 +149,95 @@ def wait_ready(
         if (
             state in READY
             and harness_in_foreground(info, harness, session)
-            and (harness != "opencode" or opencode_input_empty(read_text(address)) is True)
+            and (harness != "opencode" or opencode_input_empty(read_text(address)) is want_empty)
         ):
             return info
         return None
 
     ready = poll(check, timeout=timeout, clock=clock or _clock, sleep=sleep or _sleep, interval=1.0)
     if ready is None:
+        tail = _tail(address)
         raise SessionError(
             f"{harness} in {address} did not report ready within {timeout:.0f}s "
-            f"(status {status_state(seen)!r})"
+            f"(status {status_state(seen)!r})" + (f"; its last lines:\n{tail}" if tail else "")
         )
     return ready
 
 
-def submit(address: str, text: str) -> None:
+def _tail(address: str, lines: int = 12) -> str:
+    """The last lines of the terminal's screen, best effort (never raises)."""
+    try:
+        text = read_text(address)
+    except _hc.HcError:
+        return ""
+    return "\n".join(text.rstrip().splitlines()[-lines:])
+
+
+def turn_started(info: dict[str, Any]) -> bool:
+    """hc reports the turn started: status working, or a turn count above 0."""
+    turn = info.get("turn")
+    return status_state(info) == "working" or (isinstance(turn, int) and turn > 0)
+
+
+def press_enter(address: str) -> None:
+    _hc._run_hc(["keys", address, "enter"])
+
+
+def wait_turn_started(
+    address: str,
+    harness: str,
+    session: str | None,
+    *,
+    timeout: float = READY_TIMEOUT,
+    sleep: Callable[[float], None] | None = None,
+    clock: Callable[[], float] | None = None,
+) -> dict[str, Any]:
+    """Wait for the brief's first turn (R3): the harness is the foreground and hc reports it
+    working or a turn above 0. A dialog raises; a stall puts the terminal's last lines in
+    the error and is never retried."""
+    seen: dict[str, Any] = {}
+
+    def check() -> dict[str, Any] | None:
+        info = get(address)
+        seen.clear()
+        seen.update(info)
+        state = status_state(info)
+        if state in ("blocked", "error"):
+            status = info.get("status") or {}
+            raise SessionError(
+                f"{harness} in {address} is {state} ({status.get('kind') or ''} "
+                f"{status.get('msg') or ''}); answer it, then retry".replace("  ", " ")
+            )
+        if turn_started(info) and harness_in_foreground(info, harness, session):
+            return info
+        return None
+
+    started = poll(
+        check, timeout=timeout, clock=clock or _clock, sleep=sleep or _sleep, interval=1.0
+    )
+    if started is None:
+        tail = _tail(address)
+        raise SessionError(
+            f"{harness} in {address} did not start a turn within {timeout:.0f}s "
+            f"(status {status_state(seen)!r}); the terminal is not retried blindly"
+            + (f"; its last lines:\n{tail}" if tail else "")
+        )
+    return started
+
+
+def submit(address: str, text: str, *, if_status: str | None = None) -> None:
     """Send *text* to the harness; hc must report the turn started. A stall is never
-    retried blindly: the text may already sit in the input box."""
-    reply = _hc._run_hc(["send", address, text])
+    retried blindly: the text may already sit in the input box. *if_status* makes hc type
+    only while the terminal has exactly that status (`idle` or `working`)."""
+    args = ["send", address, text]
+    if if_status:
+        args += ["--if", if_status]
+    try:
+        reply = _hc._run_hc(args)
+    except _hc.HcError as exc:
+        if exc.kind == "status_mismatch":
+            raise SessionError(f"{address} is no longer {if_status}; nothing was typed") from exc
+        raise
     if reply.get("started") is not True:
         raise SessionError(
             f"hc did not start a turn in {address} (reply {reply!r}); the text may already "

@@ -68,16 +68,17 @@ def where_label(item: WorkItem) -> str | None:
 
 def find_terminal(item_id: str) -> dict[str, Any] | None:
     """The item's terminal (`hc get` JSON, live or finished), else None (R5): by name,
-    confirmed by the `fr_item` label, else a scan of every live terminal for the label."""
+    confirmed by the `fr_item` label, else one `hc ls --label fr_item=<id>` and one `hc get`
+    of its match. A `finished` or `not_found` answer is no terminal by that name."""
     try:
         info = hc_session.get(agent_name(item_id))
     except _hc.HcError as exc:
-        if exc.kind != "not_found":
+        if exc.kind not in ("not_found", "finished"):
             raise
     else:
         if _labels(info).get("fr_item") == item_id:
             return info
-    for entry in _hc._run_hc(["ls"]).get("terminals", []):
+    for entry in _hc._run_hc(["ls", "--label", f"fr_item={item_id}"]).get("terminals", []):
         if not isinstance(entry, dict) or entry.get("state") != "live" or not entry.get("address"):
             continue
         try:
@@ -166,7 +167,8 @@ class HerdrCoreRunner:
         return found
 
     def dispatch(self, item: WorkItem) -> str:
-        """Open the terminal, start the harness on a session fr chose, submit the brief.
+        """Open the terminal, start the harness on a session fr chose with the brief on its
+        launch command (R3).
 
         Returns the terminal's address once hc reports the turn started. A failure after
         the terminal exists kills and removes it before the error is raised: a labelled
@@ -222,19 +224,26 @@ class HerdrCoreRunner:
                 }
             )
             d = managed.handback(d, d.brief)
+            brief = str(payload["brief"])
             with managed.pane_lock(address, "hc"):
+                managed.save(d)
+                # The launch send carries the brief, so the intent is saved before it.
+                d = d.model_copy(update={"checkpoint": "submission-started"})
                 managed.save(d)
                 _hc._run_hc(
                     [
                         "send",
                         address,
-                        hc_session.quote(hc_session.launch_argv(harness, session, model)),
+                        hc_session.quote(
+                            hc_session.launch_argv(harness, session, model, brief=brief)
+                        ),
                     ]
                 )
-                hc_session.wait_ready(address, harness, session)
-                d = d.model_copy(update={"checkpoint": "submission-started"})
-                managed.save(d)
-                hc_session.submit(address, str(payload["brief"]))
+                if harness == "opencode":
+                    # --prompt fills the box; enter runs it once OpenCode reads ready.
+                    hc_session.wait_ready(address, harness, session, prefilled=True)
+                    hc_session.press_enter(address)
+                hc_session.wait_turn_started(address, harness, session)
                 managed.save(d.model_copy(update={"checkpoint": "active"}))
         except BaseException:
             _remove(address)
@@ -269,23 +278,37 @@ class HerdrCoreRunner:
 
     def message(self, item: WorkItem, text: str) -> None:
         """Submit *text* to the item's session, only while it is idle or done (R6); a
-        conflict hand-back is saved on the descriptor first, as under classic herdr."""
+        conflict hand-back is saved on the descriptor first, as under classic herdr.
+
+        An idle session is sent to with `--if idle`, so hc itself refuses when it started
+        working meanwhile. hc has no such guard for `done`: the status is read again just
+        before the send and the send goes only if it is still done. The race that remains
+        is the instant between that read and hc's own typing; a message landing in a turn
+        that began in it is queued by the harness, as any send to a working one is.
+        """
         info = find_terminal(item.id)
         if info is None:
             raise hc_session.SessionError(f"no hc terminal is labelled {item.id}")
         address = str(info["address"])
-        if status_of(info) not in ("idle", "done"):
+        status = status_of(info)
+        if status not in ("idle", "done"):
             raise hc_session.SessionError(
-                f"{item.id} is {status_of(info)}: a message goes only to an idle or done session"
+                f"{item.id} is {status}: a message goes only to an idle or done session"
             )
         with managed.pane_lock(address, "hc"):
             d = managed.load(address, "hc")
             if d is not None and d.item == item.id:
                 if d.checkpoint != "active":
                     raise hc_session.SessionError("managed message has an unresolved operation")
-                if managed.is_handback(text):
-                    managed.save(managed.handback(d, text))
-            hc_session.submit(address, text)
+            if status == "done":
+                latest = status_of(hc_session.get(address))
+                if latest != "done":
+                    raise hc_session.SessionError(
+                        f"{item.id} is {latest} now: a message goes only to an idle or done session"
+                    )
+            if d is not None and d.item == item.id and managed.is_handback(text):
+                managed.save(managed.handback(d, text))
+            hc_session.submit(address, text, if_status="idle" if status == "idle" else None)
 
     def close(self, item: WorkItem) -> CloseOutcome:
         """Kill and remove the item's terminal, unless it is working or blocked (R6)."""

@@ -179,6 +179,15 @@ def _fresh_checkout_caches() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _fresh_hc_core_identity() -> None:
+    """`fr_herdr.managed` asks `hc server status` once per process for the core id; a test's
+    fake core must never meet the id a previous test's fake gave."""
+    from fr_herdr import managed
+
+    managed._hc_core = None
+
+
+@pytest.fixture(autouse=True)
 def _fresh_git_system_config_memo() -> None:
     """`fr.git_cache._SYSTEM_MEMO` keeps git's system config path for the process, a
     failed probe (`_UNKNOWN`) included; a test that fakes git away must not make every

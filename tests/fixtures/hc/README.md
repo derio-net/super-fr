@@ -7,6 +7,11 @@ terminal's login shell. Nothing is constructed. Redactions: the operator's home
 directory and user name are replaced by `/home/user`; `ls.json` keeps only the
 measuring terminal's own entry and drops the machine list (other machines of the host).
 
+`claude-working-subagent.json` is the one file whose raw bytes were not kept: it was edited and re-serialised
+with Python's default JSON separators, and is stored here re-serialised in hc's own compact,
+key-sorted form (`separators=(",",":")`, trailing newline) to match its siblings. Its values are
+unchanged from the capture (the redaction above applies); only whitespace is not the raw output.
+
 | File | What it is |
 |---|---|
 | `shell.json` | `hc get --json` of a terminal started with no program: login shell, no status, `reported: false` |
