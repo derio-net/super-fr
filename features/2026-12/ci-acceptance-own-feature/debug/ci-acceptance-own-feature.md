@@ -5,3 +5,8 @@
 ### a7a5e5c3f153 · repro · A detached CI checkout's read space names no feature of its own
 
 On a quiet repo's Actions pull_request checkout (detached, no fr worktree), `fr.artifacts.paths.read_space` returns the origin/fr snapshot with `feature=None`, so `fold._outside_fold` adds no own fragments: a PR's amendments to merged rows are not folded and `fr acceptance check` reports the old refs (#2028, #2034). Pinned by `tests/unit/test_ci_quiet_reads.py::test_a_pull_requests_ci_folds_its_own_unmerged_feature` (red: `assert None == '2026-12-b'`).
+
+<!-- fr:journal kind=root-cause scope=debug id=e6ae253aad87 created=2026-12-16T07:44:02+00:00 -->
+### e6ae253aad87 · root-cause · reader_layout names a branch only when the placement worktree is here
+
+`fr.placement.unconverted.reader_layout` sets `branch = _branch_for(product) if space is not None ...`: with no fr worktree (CI) `space` is None, so the snapshot layout is built with no branch and therefore no own feature. Even if asked, `branch_of` reads a detached HEAD or a marker, neither of which a CI checkout has; the PR's head is known only from the Actions event (`pull_request.head.ref`, plus the fork owner when the head repo is not the base).
