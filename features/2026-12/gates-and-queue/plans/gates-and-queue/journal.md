@@ -458,3 +458,8 @@ the rule is one new module (fr.triage.placement_gate) that every caller reads; b
 ### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
 
 the refactor was the removal itself: queue-open/drain/hold, the phase and the hold reads went from wave_queue, queue_exec, release_cmd and the driver; the record writer moved to fr.triage.queue_record, out of the held triage_batch_cmd
+
+<!-- fr:journal kind=finding scope=plan id=ff11816e4b09 created=2026-12-16T19:32:07+00:00 phase=4 state=open review_scope=out -->
+### ff11816e4b09 · finding [open] (reviewer: out of scope) · batch adopt cannot rename a branch under quiet or stealth: the quiet rename needs its own design (phase 4)
+
+After R30 the batch engine serves only quiet and stealth, where a branch name is the feature's path below the placement's root; fr.isolation.rename.plan_rename refuses a real rename there (a same-name one goes through), so batch adopt now refuses a session on another branch before any forge call (p4-r5). Adopting such a session needs a designed rename of the feature id: the fr branch's feature directory, its feature.yaml branch, run cursors and the isolation record.
