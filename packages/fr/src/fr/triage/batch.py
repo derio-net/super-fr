@@ -498,7 +498,8 @@ def merged_labels(
 def dependency_labels(dep: Batch, facts: Facts) -> list[str] | None:
     """The labels of *dep*'s PR as collected; None when they cannot be told. A merged PR whose
     own labels were never read is told by `gated_prs` (the merged PRs of its repo that still
-    hold a gate): its labels there, else none held, unless that read failed for its repo."""
+    hold a gate): its labels there, else none held, unless that read failed for its repo or
+    returned its limit (a truncation, which may have cut this PR off)."""
     pr = batch_pr(dep, facts)
     if pr is None:
         return None
@@ -508,6 +509,9 @@ def dependency_labels(dep: Batch, facts: Facts) -> list[str] | None:
     if gated is not None:
         return gated.labels
     if pr.state != "MERGED" or any(u.repo == pr.repo for u in facts.gated_unread):
+        return None
+    # a list that returned its limit may have cut this PR off (review p3-r3): unknown
+    if any(w.source == "gated-prs" and w.target == pr.repo for w in facts.warnings):
         return None
     return []
 

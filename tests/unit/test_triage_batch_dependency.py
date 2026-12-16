@@ -69,7 +69,7 @@ def test_a_merged_pr_never_read_is_told_by_the_gated_prs_read(
     monkeypatch.setattr(batch_mod, "batch_pr", lambda _b, _f: pr)
 
     def facts(**kw: object) -> object:
-        return SimpleNamespace(**{"gated_prs": [], "gated_unread": [], **kw})
+        return SimpleNamespace(**{"gated_prs": [], "gated_unread": [], "warnings": [], **kw})
 
     assert batch_mod.dependency_labels(None, facts()) == []  # type: ignore[arg-type]
     gated = pr.model_copy(update={"labels": ["gate:ops-post"]})
@@ -77,3 +77,26 @@ def test_a_merged_pr_never_read_is_told_by_the_gated_prs_read(
     assert got == ["gate:ops-post"]
     unread = GatedUnread(repo=repo, why="HTTP 502")
     assert batch_mod.dependency_labels(None, facts(gated_unread=[unread])) is None  # type: ignore[arg-type]
+
+
+def test_a_gated_read_at_its_limit_leaves_a_merged_dependency_unknown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """p3-r3: a gated-PR list that returned its limit may have cut off this PR's hold, so the
+    dependency's labels are unknown (`after` not met), never "none held"."""
+    from types import SimpleNamespace
+
+    from fr.triage import batch as batch_mod
+    from fr.triage.model import PullRequest, Truncation
+
+    repo = "derio-net/super-fr"
+    pr = PullRequest(repo=repo, number=7, title="t", state="MERGED", is_draft=False,
+                     url="u", head_ref="feat/batch-b", head_oid="h")  # fmt: skip
+    monkeypatch.setattr(batch_mod, "batch_pr", lambda _b, _f: pr)
+    cut = Truncation(source="gated-prs", target=repo, limit=200)
+    facts = SimpleNamespace(gated_prs=[], gated_unread=[], warnings=[cut])
+    assert batch_mod.dependency_labels(None, facts) is None  # type: ignore[arg-type]
+    assert not batch_mod.meets_dependency("merged", labels=None)
+    other = SimpleNamespace(gated_prs=[], gated_unread=[], warnings=[
+        Truncation(source="gated-prs", target="o/other", limit=200)])  # fmt: skip
+    assert batch_mod.dependency_labels(None, other) == []  # type: ignore[arg-type]
