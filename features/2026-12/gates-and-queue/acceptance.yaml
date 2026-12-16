@@ -561,3 +561,10 @@ amendments:
     ref: super-fr:tests/integration/test_queue_resume.py#test_a_wave_opens_builds_lands_once_runs_post_merge_once_and_drains
     why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
       test renamed or replaced with what proves the row now (p4-r1)
+  - row: wave-queue-post-merge
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/integration/test_queue_resume.py#test_a_queue_builds_lands_once_and_runs_post_merge_once
+    why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
+      test renamed or replaced with what proves the row now (p4-r1)
