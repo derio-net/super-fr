@@ -36,5 +36,13 @@ steps:
           reviewer: aff69717ab866a1fd
           findings: omp-spawn-bound-workspace,omp-observed-subagent-model,omp-docs-walk3,omp-sentinel-down-filed,d-r1,d-r2,d-r3,d-r4,d-r5
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-16T14:33:18+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-16T14:33:18+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: 46f95aff-8971-4a20-910b-2fccb32cd220
 fr_version: 9.4.5
