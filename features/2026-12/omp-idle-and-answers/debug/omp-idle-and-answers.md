@@ -25,3 +25,8 @@ packages/fr-omp-extension/src/index.ts session_stop calls idleNudgeFor(checkIdle
 ### rc-ask · root-cause · OmpSession.answered_rounds counts only attribution:user messages; omp's ask answer is a toolResult
 
 fr.run.observed.OmpSession.answered_rounds reads omp_store.OmpFile.user_messages(), which keeps role:user + attribution:user. omp 19.7.0 records an `ask` round as an assistant toolCall (name ask, arguments {i, html}), a tool_execution_start custom record and a toolResult (toolName ask, isError false, details.answers[] of {name, question, answer}); no user message. So no answered round exists for the gate. OMP_OPERATOR_ROUND_NOTE and docs/omp.md state the old assumption ('ask record never captured').
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-doc created=2026-12-16T10:39:16+00:00 -->
+### rc-doc · root-cause · docs/omp.md claims a pinned resolve is un-pinned by the extension; omp's pending-preview check runs first
+
+index.ts does strip a model-written pin from a whole resolve/reject/propose command, but on omp 19.7.0 the pending-preview check refuses the call before the extension's tool_call handler runs (walk1/02 call 6). The strip therefore never helps the pending-preview case; the session is not wedged and a plain resend finalizes. No code change follows from the evidence: the doc is corrected.
