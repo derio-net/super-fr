@@ -10,3 +10,8 @@ Issue #2072: herdr-core dispatch of an OpenCode batch fails with 'did not report
 ### h-1 · hypothesis · The prefilled-box wait was never measured: the captures had no --prompt
 
 tests/fixtures/hc/opencode-*.json have foreground argv 'opencode --session <id> --auto' (no --prompt), and FakeHc models --prompt as fill-only (ready_seen/entered). Verdict: confirmed; the 'fills the box' assumption in hc_runner.py:361, hc_restart.py:310 and hc_replacement.py:334/731 has no capture behind it.
+
+<!-- fr:journal kind=discovery scope=debug id=d-turn-carries created=2026-12-16T21:07:51+00:00 -->
+### d-turn-carries · discovery · hc's turn count carries over a relaunch in the same terminal
+
+Measured on hc 0.1.23: a terminal at turn 1, OpenCode exited, a second OpenCode launched with --prompt in it read working at turn 1, then idle at turn 2. So 'turn > 0' is true in a reused terminal (restart, replacement) before the new harness did anything; the wait for a launch's turn must compare with the count read before the launch.
