@@ -84,9 +84,18 @@ rows:
     origin:
     - spec:2026-12-herdr-core-runner#R8
     - spec:2026-12-herdr-core-runner#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hc_restart.py#test_claude_is_resumed_in_the_same_terminal_with_one_exit_call
+      - super-fr:tests/unit/test_hc_restart.py#test_omp_is_restored_with_no_brief
+      - super-fr:tests/unit/test_hc_restart.py#test_opencode_starts_fresh_on_a_new_session_with_the_brief_read_from_a_file
+      - super-fr:tests/unit/test_hc_replacement.py#test_claude_is_replaced_in_its_own_terminal_on_a_new_model
+      - super-fr:tests/unit/test_hc_replacement.py#test_omp_is_replaced_by_omp_only
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_core_restart
+    status: ci
+    notes: restart and in-place replacement tests per harness and the restart scenario
+      run in CI
     verify: candidate
     scenario: tests/scenarios/herdr-core-restart.sh
   - id: herdr-core-recover
