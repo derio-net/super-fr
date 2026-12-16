@@ -132,3 +132,8 @@ t8's independent review of #2064 at 6bc98c654b. Red: the three set_aside tests.
 ### t8-7 · finding [open] · The protection holds only once every fr on the host has it, and nothing said so
 
 t8's independent review of #2064 at 6bc98c654b. To fix in the change fragment and the PR body.
+
+<!-- fr:journal kind=finding scope=debug id=t8-9 created=2026-12-16T15:51:35+00:00 state=open -->
+### t8-9 · finding [open] · A replay could rebase the branch before a later vetting refused
+
+t8's independent review of #2064 at 6bc98c654b, nit. Red: test_a_refusal_after_origin_moved_leaves_the_branch_as_it_was.
