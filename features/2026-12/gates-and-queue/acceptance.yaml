@@ -1041,3 +1041,11 @@ amendments:
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30; the close-out hand-back
       it tested is gone'
+  - row: wave-queue-operator-loop
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_operator_view.py#test_the_closeout_pr_body_carries_the_report_in_a_section_the_close_reader_skips
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30; there is no close-out
+      PR body to carry the report'
