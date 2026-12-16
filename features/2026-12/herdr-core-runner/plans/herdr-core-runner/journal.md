@@ -325,3 +325,88 @@ one new int field, one line function and one report branch beside the existing a
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 cli.py gained a host branch and one renamed flag with its old spelling as an alias; the classic path is unchanged
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-16T11:44:37+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · opencode_line's `;` launched OpenCode even when cd or the brief read failed (phase 2)
+
+opencode_line's `;` launched OpenCode even when cd or the brief read failed
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-16T11:44:37+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · OpenCode's second ctrl+c was pressed without checking the foreground (phase 2)
+
+OpenCode's second ctrl+c was pressed without checking the foreground
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-16T11:44:37+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · the .brief file was removed only on full success (phase 2)
+
+the .brief file was removed only on full success
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-16T11:44:37+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · vacuous assertions in test_hc_restart.py (phase 2)
+
+vacuous assertions in test_hc_restart.py
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-16T11:44:37+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · create_session could refuse after the exit keys (phase 2)
+
+create_session could refuse after the exit keys
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-16T11:44:37+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · no shell-in-front re-check before typing the relaunch (phase 2)
+
+no shell-in-front re-check before typing the relaunch
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-16T11:44:37+00:00 phase=2 state=open review_scope=out -->
+### p2-r7 · finding [open] (reviewer: out of scope) · interactive aliases/functions named claude/opencode/omp change the eval'd argv (phase 2)
+
+interactive aliases/functions named claude/opencode/omp change the eval'd argv
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-16T11:44:37+00:00 phase=2 state=open review_scope=out -->
+### p2-r8 · finding [open] (reviewer: out of scope) · R8's --prompt "$p" puts the OpenCode brief in its process argv (phase 2)
+
+R8's --prompt "$p" puts the OpenCode brief in its process argv
+
+<!-- fr:journal kind=review scope=plan id=review-phase-2 created=2026-12-16T11:44:37+00:00 phase=2 -->
+### review-phase-2 · review · phase 2 review: 6 in scope fixed, 2 out of scope (phase 2)
+
+Independent reviewer over 08bec9fd1a..c2d4d736d5 against R7, R8, R13; it ran the octal relaunch line through real bash and zsh with hostile arguments (no injection, byte-for-byte). 6 in-scope findings fixed in 347613780a with tests; 2 out of scope. herdr-core scenarios: 3 passed through tests/integration/test_scenarios.py.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-16T11:44:37+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: opencode_line's `;` launched OpenCode even when cd or the brief read failed (phase 2)
+
+347613780a: chained with &&; test_an_opencode_line_launches_nothing_when_cd_or_the_brief_read_fails, test_the_opencode_relaunch_goes_to_the_checkout_when_the_shell_is_elsewhere.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-16T11:44:37+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: OpenCode's second ctrl+c was pressed without checking the foreground (phase 2)
+
+347613780a: one read; second key only while OpenCode is foreground, else foreground-mismatch; test_opencode_second_ctrl_c_branches, test_opencode_second_ctrl_c_reads_once_and_presses_when_it_is_still_in_front.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-16T11:44:37+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: the .brief file was removed only on full success (phase 2)
+
+347613780a: removed in a finally on every path; written O_EXCL 0600 after unlink; test_a_failed_relaunch_leaves_no_brief_file, test_the_brief_file_is_private_even_when_one_was_left_behind.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-16T11:44:37+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: vacuous assertions in test_hc_restart.py (phase 2)
+
+347613780a: both tests now assert the per-address report lines.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-16T11:44:37+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: create_session could refuse after the exit keys (phase 2)
+
+347613780a: created under the lock before the exit keys (an unused session accepted, commented); test_a_session_that_cannot_be_created_presses_no_key.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-16T11:44:37+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: no shell-in-front re-check before typing the relaunch (phase 2)
+
+347613780a: re-checked immediately before type_line, repair checkpoint otherwise; test_nothing_is_typed_when_the_shell_is_no_longer_in_front.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-16T11:44:37+00:00 phase=2 state=open resolves=p2-r7 out_of_scope=true -->
+### p2-r7-resolved · finding [out-of-scope] · resolves p2-r7: interactive aliases/functions named claude/opencode/omp change the eval'd argv (phase 2)
+
+Reviewer-tagged out: phase 2's restart inherits the launch-line form phase 1's dispatch introduced; the security lens reviews the whole feature diff and owns it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-16T11:44:37+00:00 phase=2 state=open resolves=p2-r8 out_of_scope=true -->
+### p2-r8-resolved · finding [out-of-scope] · resolves p2-r8: R8's --prompt "$p" puts the OpenCode brief in its process argv (phase 2)
+
+Reviewer-tagged out: a spec-level choice (R8), the same exposure classic OpenCode relaunch has; the brief holds batch text already in the triage state on this host.
