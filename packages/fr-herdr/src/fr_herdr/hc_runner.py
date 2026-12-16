@@ -58,7 +58,12 @@ def where_label(item: WorkItem) -> str | None:
     """`<space> / <tab>`: the item's group, else the caller's own space; the tab is the
     item id's run segment. None when the item has no group and the caller has no space."""
     group = item.payload.get("group")
-    space = str(group) if group else None
+    return where_for(item.id, str(group) if group else None)
+
+
+def where_for(item_id: str, group: str | None) -> str | None:
+    """`where_label` from an item id and its group (None: the caller's own space)."""
+    space = group
     if space is None:
         own = os.environ.get("HC_TERMINAL_ID")
         if own:
@@ -69,7 +74,15 @@ def where_label(item: WorkItem) -> str | None:
             space = mine.split(" / ", 1)[0] or None
     if space is None:
         return None
-    return f"{space} / {item.id.rsplit('/', 1)[-1]}"
+    return f"{space} / {item_id.rsplit('/', 1)[-1]}"
+
+
+def run_args(name: str, checkout: str, item_id: str, where: str | None) -> list[str]:
+    """`hc run` for an item's terminal (R3): a login shell named *name* in *checkout*, started
+    `--outlive-parent --no-notify`, labelled `fr_item` and, when there is one, `where`."""
+    args = ["run", "--bg", "--name", name, "--cwd", checkout, "--outlive-parent", "--no-notify"]
+    args += ["--label", f"fr_item={item_id}"]
+    return args + (["--label", f"where={where}"] if where else [])
 
 
 def find_terminal(item_id: str) -> dict[str, Any] | None:
@@ -187,22 +200,7 @@ class HerdrCoreRunner:
         checkout = stable_checkout(str(payload.get("checkout") or os.getcwd()))
         name = agent_name(item.id)
         server = managed.server_identity("hc")
-        args = [
-            "run",
-            "--bg",
-            "--name",
-            name,
-            "--cwd",
-            checkout,
-            "--outlive-parent",
-            "--no-notify",
-            "--label",
-            f"fr_item={item.id}",
-        ]
-        where = where_label(item)
-        if where:
-            args += ["--label", f"where={where}"]
-        address = str(_hc._run_hc(args)["address"])
+        address = str(_hc._run_hc(run_args(name, checkout, item.id, where_label(item)))["address"])
         try:
             session = (
                 opencode.create_session(model, checkout)

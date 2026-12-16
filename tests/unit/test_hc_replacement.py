@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 from fr_dispatch.protocols import ReplacementRequest, SessionReplacer
-from fr_herdr import hc_replacement, hc_restart, hc_session, managed
+from fr_herdr import hc_replacement, hc_restart, hc_session, managed, recovery
 from fr_herdr.hc_runner import HerdrCoreRunner
 from fr_herdr.runner import agent_name
 
@@ -188,9 +188,7 @@ def test_omp_is_replaced_by_omp_only(world: World, old: str, new: str) -> None:
         hc_replacement.Operation(_request(term, harness=new, model=model))
 
 
-def test_the_callers_own_terminal_is_refused(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_callers_own_terminal_is_refused(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     term = _ready(world, "claude")
     monkeypatch.setenv("HC_TERMINAL_ID", term.address)
     op = hc_replacement.Operation(_request(term))
@@ -262,3 +260,242 @@ def test_a_shell_other_than_bash_or_zsh_types_nothing(world: World) -> None:
     with op.ownership(), pytest.raises(managed.ManagedError, match="bash or zsh"):
         op.inspect()
     assert world.key_calls == []
+
+
+# --- recovery into a new terminal (R10; Test Plan 6) ---------------------------------------
+
+CURSOR = {"run": "r1", "cursor": "implement", "steps": {}}
+
+
+class RecoverWorld(ReplaceWorld):
+    """Terminals can also be opened (`hc run`), sent a launch line (`hc send`), listed by label,
+    killed and removed; a killed one answers `finished`, a removed one `not_found`."""
+
+    def __init__(self, tmp: Path) -> None:
+        super().__init__(tmp)
+        self.finished: set[str] = set()
+        self.removed: set[str] = set()
+        self.labels: dict[str, dict[str, str]] = {}
+        self.opened = 0
+
+    def info(self, term: Term) -> dict[str, Any]:
+        out = super().info(term)
+        out["labels"] = self.labels.get(term.address, out["labels"])
+        return out
+
+    def __call__(self, args: list[str], *, timeout: float = 60) -> dict[str, Any]:
+        from fr_herdr import _hc
+
+        verb = args[0]
+        gone = self.finished | self.removed
+        if verb == "get" and any(args[1] in (t.address, t.d.name) for t in self._gone(gone)):
+            self.calls.append(list(args))
+            live = [t for t in self.terminals.values() if t.address not in gone]
+            if not any(args[1] in (t.address, t.d.name) for t in live):
+                kind = "finished" if args[1] not in self.removed else "not_found"
+                if any(args[1] == t.d.name for t in self._gone(self.finished)):
+                    kind = "finished"
+                raise _hc.HcError(f"terminal {args[1]} {kind}", kind)
+            return self.info(next(t for t in live if args[1] in (t.address, t.d.name)))
+        if verb == "ls" and "--label" in args:
+            self.calls.append(list(args))
+            key, _, value = args[args.index("--label") + 1].partition("=")
+            return {
+                "terminals": [
+                    {"address": t.address, "name": t.d.name, "state": "live"}
+                    for t in self.terminals.values()
+                    if t.address not in gone
+                    and self.labels.get(t.address, {"fr_item": t.d.item}).get(key) == value
+                ]
+            }
+        if verb == "run":
+            self.calls.append(list(args))
+            return self._open(args)
+        if verb == "send":
+            self.calls.append(list(args))
+            term = self._term(args[1])
+            term.line = args[2]
+            self._enter(term)
+            return {"started": None}
+        if verb in ("kill", "rm"):
+            self.calls.append(list(args))
+            if verb == "kill":
+                self.finished.add(args[1])
+            else:
+                self.finished.discard(args[1])
+                self.removed.add(args[1])
+            return {}
+        return super().__call__(args, timeout=timeout)
+
+    def _gone(self, gone: set[str]) -> list[Term]:
+        return [t for t in self.terminals.values() if t.address in gone]
+
+    def _open(self, args: list[str]) -> dict[str, Any]:
+        self.opened += 1
+        address = f"t{90 + self.opened}"  # never an address `add` gives
+        name = args[args.index("--name") + 1]
+        cwd = args[args.index("--cwd") + 1]
+        labels = dict(a.split("=", 1) for i, a in enumerate(args) if i and args[i - 1] == "--label")
+        d = managed.Descriptor.model_validate(
+            {
+                "server": "hc:x",
+                "host": "hc",
+                "pane": address,
+                "name": name,
+                "item": labels["fr_item"],
+                "role": "batch",
+                "branch": "b",
+                "checkout": cwd,
+                "model": "m/m",
+            }
+        )
+        term = Term(address, "claude", d)
+        term.fg = None  # a login shell, nothing launched yet
+        self.terminals[address] = term
+        self.labels[address] = labels
+        return {"address": address}
+
+
+@pytest.fixture
+def rworld(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, native_herdr_cache: Path
+) -> RecoverWorld:
+    import subprocess
+
+    from fr_herdr import _hc
+
+    w = RecoverWorld(tmp_path)
+    (tmp_path / "checkout").mkdir()
+    subprocess.run(["git", "init", "-q", str(tmp_path / "checkout")], check=True)
+    monkeypatch.setattr(_hc, "_run_hc", w)
+    ticks = iter(range(10**6))
+    for module in (hc_session, hc_restart):
+        monkeypatch.setattr(module, "_sleep", lambda _s: None)
+        monkeypatch.setattr(module, "_clock", lambda: float(next(ticks)))
+    monkeypatch.setattr(hc_replacement, "stable_checkout", lambda p: p)
+    monkeypatch.setattr(managed, "reconstruct", lambda d: BRIEF)
+    monkeypatch.setattr(managed, "recovery_cursor", lambda d: (Path(d.checkout), CURSOR))
+    monkeypatch.setattr(hc_replacement.opencode, "create_session", lambda m, c: "ses_new_1")
+    monkeypatch.setenv("HC_TERMINAL_ID", "t-own")
+    monkeypatch.delenv("HERDR_ENV", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    return w
+
+
+def _gone(world: RecoverWorld, harness: str, how: str = "removed") -> Term:
+    term = world.add(harness)
+    term.d = term.d.model_copy(update={"name": agent_name(term.d.item)})
+    managed.save(term.d)
+    (world.removed if how == "removed" else world.finished).add(term.address)
+    return term
+
+
+def _recover(term: Term, harness: str, **kw: Any) -> ReplacementRequest:
+    model = "sonnet" if harness == "claude" else "p/new"
+    kw.setdefault("old_harness", harness)
+    return _request(term, harness=harness, model=model, recover=True, discard_draft=False, **kw)
+
+
+def _launched(world: RecoverWorld) -> tuple[Term, list[str]]:
+    term = world.terminals[f"t{90 + world.opened}"]
+    return term, [ln for ln in term.launches if "argv" in ln][-1]["argv"]
+
+
+@pytest.mark.parametrize("harness", ["claude", "opencode", "omp"])
+def test_each_harness_is_recovered_into_a_new_labelled_terminal(
+    rworld: RecoverWorld, harness: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _gone(rworld, harness)
+    order: list[str] = []
+    real_save = recovery.save_intent
+    monkeypatch.setattr(
+        recovery,
+        "save_intent",
+        lambda i, h="herdr": (order.append(f"intent:{i.checkpoint}"), real_save(i, h))[1],
+    )
+    op = HerdrCoreRunner().replacement_session(_recover(source, harness))
+    assert isinstance(op, hc_replacement.Recovery)
+    result = _run(op)
+    assert result.ok, result
+    target, argv = _launched(rworld)
+    assert result.pane == target.address != source.address and result.session
+    run = next(c for c in rworld.calls if c[0] == "run")
+    assert order[0] == "intent:allocation-pending"  # saved before the terminal is opened
+    assert f"fr_item={source.d.item}" in run and "--outlive-parent" in run
+    assert [c for c in rworld.calls if c[0] == "send"] and not [
+        c for c in rworld.key_calls if c[1:2] == ["--"]
+    ]  # one `hc send` into a fresh shell, nothing typed key by key
+    if harness == "claude":
+        assert argv[:5] == ["claude", "--model", "sonnet", "--resume", SESSION]
+        assert argv[-2:] == ["--", BRIEF]
+    elif harness == "omp":
+        assert argv[:5] == ["omp", "--restore", OMP_SESSION, "--model", "p/new"]
+        assert argv[-2:] == ["--", BRIEF]
+    else:
+        assert argv == ["opencode", "--session", "ses_new_1", "--auto", "--prompt", BRIEF]
+    d = managed.load(target.address, "hc")
+    assert d is not None and d.checkpoint == "active" and d.recovery_hold
+    assert d.source_pane == source.address
+    intent = recovery.load_intent(source.d.item, source.address, "hc")
+    assert intent is not None and intent.checkpoint == "active"
+
+
+def test_claude_with_no_recorded_session_starts_fresh_from_the_brief(rworld: RecoverWorld) -> None:
+    source = _gone(rworld, "claude")
+    managed.save(source.d.model_copy(update={"session": None}))
+    result = _run(hc_replacement.operation(_recover(source, "claude")))
+    assert result.ok, result
+    _, argv = _launched(rworld)
+    assert argv[3] == "--session-id" and argv[4] != SESSION and argv[-1] == BRIEF
+
+
+def test_omp_without_a_recorded_session_is_refused(rworld: RecoverWorld) -> None:
+    source = _gone(rworld, "omp")
+    managed.save(source.d.model_copy(update={"session": None}))
+    op = hc_replacement.operation(_recover(source, "omp"))
+    with op.ownership(), pytest.raises(managed.ManagedError, match="session"):
+        op.inspect()
+    assert not [c for c in rworld.calls if c[0] == "run"]
+
+
+def test_a_finished_source_is_removed_before_the_new_terminal_opens(rworld: RecoverWorld) -> None:
+    source = _gone(rworld, "claude", how="finished")
+    assert _run(hc_replacement.operation(_recover(source, "claude"))).ok
+    verbs = [c[:2] for c in rworld.calls if c[0] in ("rm", "run")]
+    assert verbs[0] == ["rm", source.address] and verbs[1][0] == "run"
+
+
+@pytest.mark.parametrize("survivor", ["source", "label", "name"])
+def test_a_live_terminal_holding_the_item_refuses_recovery(
+    rworld: RecoverWorld, survivor: str
+) -> None:
+    source = _gone(rworld, "claude")
+    if survivor == "source":
+        rworld.removed.discard(source.address)
+    else:
+        other = rworld.add("claude")
+        if survivor == "label":
+            rworld.labels[other.address] = {"fr_item": source.d.item}
+        else:
+            other.d = other.d.model_copy(update={"name": source.d.name})
+    op = hc_replacement.operation(_recover(source, "claude"))
+    with op.ownership(), pytest.raises(managed.ManagedError, match="positively absent"):
+        op.inspect()
+    assert not [c for c in rworld.calls if c[0] in ("run", "rm")]
+
+
+def test_a_pending_recovery_is_found_and_refuses_a_second(rworld: RecoverWorld) -> None:
+    source = _gone(rworld, "claude")
+    op = hc_replacement.operation(_recover(source, "claude"))
+    with op.ownership():
+        op.inspect()
+        op.prepare()
+    pending = HerdrCoreRunner().replacement_pending(source.d.item, source.address)
+    assert pending is not None and pending.recover and pending.target_pane == "t91"
+    again = hc_replacement.operation(_recover(source, "claude", attempt="a2"))
+    with again.ownership(), pytest.raises(managed.ManagedError, match="pending recovery"):
+        again.inspect()
+    repair = hc_replacement.operation(pending)
+    with repair.ownership():
+        result = repair.reconcile()
+    assert not result.ok and result.survivor == "shell"  # opened, nothing launched yet

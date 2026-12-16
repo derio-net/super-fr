@@ -26,22 +26,18 @@ what hc shows.
 from __future__ import annotations
 
 import os
-import subprocess
 import uuid
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
 from fr.artifacts.atomic import write_text_atomic
 from fr.git import git_answer
 from fr_dispatch.launch import validate_model
 from fr_dispatch.protocols import ReplacementInspection, ReplacementRequest, ReplacementResult
-from pydantic import ValidationError
 
 from fr_herdr import _hc, hc_restart, hc_session, managed, omp, opencode, recovery
-from fr_herdr._herdr import _error_code
 from fr_herdr.runner import HARNESSES, agent_name, stable_checkout
 
 DRAFT_REFUSAL = (
@@ -433,6 +429,318 @@ def pending(item: str, pane: str) -> ReplacementRequest | None:
     )
 
 
+class Recovery(Operation):
+    """Recovery of a positively absent hc source into a new terminal (R10).
+
+    The source's recorded session is reopened where fr recorded one for the same harness
+    (Claude `--resume`, omp `--restore`); otherwise the harness starts fresh (OpenCode always,
+    as under herdr). Every recovery submits the HOLD brief on its launch line. The durable
+    intent, keyed by the hc core, the item and the source handle, is saved before `hc run`.
+    """
+
+    def __init__(self, request: ReplacementRequest):
+        super().__init__(request)
+        if not request.recover or self.name != agent_name(request.item):
+            raise managed.ManagedError("recovery requires --recover and canonical item identity")
+        self.target = self.target.model_copy(
+            update={"recovery_hold": True, "source_pane": request.pane}
+        )
+        self.stack: ExitStack | None = None
+        self.locked_target: str | None = None
+        self.finished_source = False
+        self.resume = False
+        self.workspace = ""
+        self.dirty = False
+
+    @property
+    def target_pane(self) -> str | None:
+        return self.target.pane if self.target.pane != self.request.pane else None
+
+    @property
+    def failure_context(self) -> str:
+        try:
+            intent = recovery.load_intent(self.request.item, self.request.pane, "hc")
+            target = self.target_pane or (intent.target.pane if intent and intent.target else None)
+            checkpoint = (
+                self.target.checkpoint
+                if target
+                else intent.checkpoint
+                if intent
+                else "before-intent"
+            )
+            where = target or "uncertain allocation: look for the terminal labelled with the item"
+            return f"checkpoint {checkpoint}; source {self.request.pane}; target {where}"
+        except managed.ManagedError, OSError:
+            return "unreadable recovery intent; inspect both stores; never allocate/replay"
+
+    @contextmanager
+    def ownership(self) -> Iterator[None]:
+        with ExitStack() as stack:
+            stack.enter_context(managed.pane_lock(self.request.pane, "hc"))
+            self.stack, self.owned = stack, True
+            try:
+                yield
+            finally:
+                self.stack, self.owned, self.locked_target = None, False, None
+
+    def _lock_target(self) -> None:
+        if self.owned and self.locked_target != self.target.pane:
+            assert self.stack is not None
+            self.stack.enter_context(managed.pane_lock(self.target.pane, "hc"))
+            self.locked_target = self.target.pane
+
+    def _source(self) -> managed.Descriptor | None:
+        """The descriptor fr holds for the source handle."""
+        return managed.load(self.request.pane, "hc")
+
+    def _no_live_item(self) -> None:
+        """No live terminal carries the item's `fr_item` label or its name (R10)."""
+        item = self.request.item
+        for entry in _hc._run_hc(["ls", "--label", f"fr_item={item}"]).get("terminals", []):
+            if isinstance(entry, dict) and entry.get("state") == "live":
+                raise managed.ManagedError(
+                    f"terminal {entry.get('address')} is labelled {item}; the source is not "
+                    "positively absent"
+                )
+        try:
+            info = hc_session.get(self.name)
+        except _hc.HcError as exc:
+            if exc.kind not in ("not_found", "finished"):
+                raise managed.ManagedError(f"terminal {self.name} is unreadable: {exc}") from exc
+        else:
+            if info.get("state") == "live":
+                raise managed.ManagedError(
+                    f"a live terminal is named {self.name}; the source is not positively absent"
+                )
+
+    def _absent(self) -> None:
+        """`hc get` answers the handle not_found or finished, and nothing live holds the item."""
+        if self.request.pane == os.environ.get("HC_TERMINAL_ID"):
+            raise managed.ManagedError("caller-self session")
+        try:
+            info = hc_session.get(self.request.pane)
+        except _hc.HcError as exc:
+            if exc.kind not in ("not_found", "finished"):
+                raise managed.ManagedError(f"source terminal is unreadable: {exc}") from exc
+            self.finished_source = exc.kind == "finished"
+        else:
+            if info.get("state") != "finished":
+                raise managed.ManagedError(
+                    f"terminal {self.request.pane} is live; the source is not positively absent"
+                )
+            self.finished_source = True
+        self._no_live_item()
+
+    def _adopt_session(self, previous: managed.Descriptor | None) -> None:
+        same = previous if previous and previous.harness == self.target.harness else None
+        if self.target.harness == "omp":
+            session: str | None = omp.require_session(same, self.request.pane)
+        else:
+            session = same.session if same and self.target.harness == "claude" else None
+        self.resume = session is not None
+        self.target = self.target.model_copy(update={"session": session})
+
+    def inspect(self) -> ReplacementInspection:
+        if pending(self.request.item, self.request.pane):
+            raise managed.ManagedError("pending recovery; explicit repair owed")
+        previous = self._source()
+        self._adopt_session(previous)
+        if previous and previous.checkpoint not in {"active", "aborted"}:
+            raise managed.ManagedError("pending source operation; explicit repair owed")
+        if previous and any(
+            getattr(previous, key) != getattr(self.source, key) for key in _IDENTITY
+        ):
+            raise managed.ManagedError("source descriptor identity mismatch")
+        self._absent()
+        workspace, _ = managed.recovery_cursor(self.target)
+        status = git_answer(workspace, "status", "--porcelain")
+        if status.returncode:
+            raise managed.ManagedError("existing workspace status is unreadable")
+        self.workspace, self.dirty = str(workspace), bool(status.stdout.strip())
+        return ReplacementInspection(
+            self.request.pane, self.name, self.request.old_harness, self.request.old_model, "absent"
+        )
+
+    def prepare(self) -> None:
+        self._owner()
+        self.inspect()  # fresh absence and cursor check under ownership
+        self.brief = (
+            omp.brief(self.target)
+            if self.target.harness == "omp"
+            else managed.reconstruct(self.target)
+        )
+        hc_session.check_launch_text(self.target.harness, self.target.model, self.brief)
+        if self.target.harness == "claude" and not self.resume:
+            self.target = self.target.model_copy(update={"session": str(uuid.uuid4())})
+        item, pane = self.request.item, self.request.pane
+        previous = recovery.load_intent(item, pane, "hc")
+        if previous:
+            path = recovery.intent_path(item, pane, "hc")
+            write_text_atomic(
+                path.with_suffix(f".{previous.request.attempt}.history"),
+                previous.model_dump_json(indent=2) + "\n",
+            )
+        if self.finished_source:
+            _hc._run_hc(["rm", pane])
+        # The only pre-allocation durable point: a lost reply never authorizes another `hc run`.
+        intent = recovery.Intent(server=managed.server_identity("hc"), request=self.request)
+        recovery.save_intent(intent, "hc")
+        from fr_herdr.hc_runner import run_args, where_for
+
+        reply = _hc._run_hc(run_args(self.name, self.target.checkout, item, where_for(item, None)))
+        address = reply.get("address")
+        if not isinstance(address, str) or not address:
+            raise managed.ManagedError(
+                "allocation response unknown; find it with --repair, NEVER allocate again"
+            )
+        self.target = self.target.model_copy(update={"pane": address})
+        recovery.save_intent(
+            intent.model_copy(update={"checkpoint": "allocated", "target": self.target}), "hc"
+        )
+        self._lock_target()
+        managed.save(self.target)
+
+    def _intent(self) -> recovery.Intent:
+        intent = recovery.load_intent(self.request.item, self.request.pane, "hc")
+        if not intent or any(
+            getattr(intent.request, key) != getattr(self.request, key)
+            for key in (*_IDENTITY, "attempt", "pane", "old_harness", "old_model")
+        ):
+            raise managed.ManagedError("pending recovery identity mismatch; inspect both stores")
+        return intent
+
+    def _discover(self) -> bool:
+        """Find the allocation by its label; never allocate, launch or submit to find it."""
+        intent = self._intent()
+        live = [
+            e
+            for e in _hc._run_hc(["ls", "--label", f"fr_item={self.request.item}"]).get(
+                "terminals", []
+            )
+            if isinstance(e, dict) and e.get("state") == "live" and e.get("address")
+        ]
+        if not live:
+            if intent.target:
+                raise managed.ManagedError("recorded target disappeared; inspect")
+            return False
+        if len(live) != 1:
+            raise managed.ManagedError("ambiguous allocated item terminal; never allocate again")
+        address = str(live[0]["address"])
+        if address in (self.request.pane, os.environ.get("HC_TERMINAL_ID")):
+            raise managed.ManagedError("source or caller-self terminal holds the item")
+        recorded = intent.target.pane if intent.target else self.request.target_pane
+        if recorded and recorded != address:
+            raise managed.ManagedError("allocated terminal identity changed")
+        self.target = intent.target or self.target.model_copy(update={"pane": address})
+        self._lock_target()
+        stored = managed.load(address, "hc")
+        if stored:
+            if any(
+                getattr(stored, key) != getattr(self.target, key)
+                for key in (*_IDENTITY, "attempt", "source_pane", "recovery_hold")
+            ):
+                raise managed.ManagedError("target descriptor identity mismatch")
+            self.target = stored
+        if self.owned and intent.target is None:
+            recovery.save_intent(
+                intent.model_copy(update={"checkpoint": "allocated", "target": self.target}), "hc"
+            )
+            if stored is None:
+                managed.save(self.target)
+        return True
+
+    def execute(self) -> ReplacementResult:
+        self._owner()
+        self._discover()
+        d = self._pending()
+        if d.checkpoint != "prepared":
+            raise managed.ManagedError("recovery already started; repair, NEVER replay")
+        try:
+            if d.harness == "opencode":
+                session = opencode.create_session(d.model, d.checkout)
+                self.target = self.target.model_copy(update={"session": session})
+                managed.save(self.target)
+            t = self.target
+            self._checkpoint("launch-started")
+            in_line = t.harness != "opencode"
+            if in_line:
+                self._checkpoint("submission-started")  # the HOLD brief rides the line
+            argv = hc_session.launch_argv(
+                t.harness, str(t.session), t.model, resume=self.resume, brief=self.brief
+            )
+            # A fresh terminal's shell takes a send plain, as dispatch sends its launch.
+            _hc._run_hc(["send", t.pane, hc_session.quote(argv)])
+            self._take(prefilled=not in_line, in_line=in_line)
+        except Exception as exc:  # noqa: BLE001 - the checkpoint is the reconciliation point
+            return ReplacementResult(
+                False,
+                self.target.checkpoint,
+                "unknown",
+                f"{exc}; inspect terminal {self.target.pane}; --repair owed; NEVER replay",
+                pane=self.target.pane,
+                session=self.target.session,
+            )
+        return ReplacementResult(
+            True, "uptake-confirmed", "target", pane=self.target.pane, session=self.target.session
+        )
+
+    def reconcile(self) -> ReplacementResult:
+        if not self._discover():
+            return ReplacementResult(
+                False,
+                "allocation-pending",
+                "absent",
+                "confirmed absent allocation; abort, then a new explicit recovery is required",
+            )
+        info = hc_session.get(self.target.pane)
+        if _holds(info, self.target):
+            if self.target.checkpoint not in _SETTLED or not self.target.session:
+                raise managed.ManagedError(
+                    "no persisted uptake/session confirmation; NEVER replay brief"
+                )
+            return ReplacementResult(
+                True,
+                self.target.checkpoint,
+                "target",
+                pane=self.target.pane,
+                session=self.target.session,
+            )
+        if hc_session.shell_in_front(info):
+            return ReplacementResult(
+                False,
+                self.target.checkpoint,
+                "shell",
+                "confirmed shell; abort, no launch/input",
+                pane=self.target.pane,
+            )
+        raise managed.ManagedError("unknown observation of the target terminal; repair refused")
+
+    def activate(self, *, success: bool) -> None:
+        self._owner()
+        result = self.reconcile()
+        if result.ok != success:
+            raise managed.ManagedError("live recovery truth disagrees with batch outcome")
+        if self.target_pane:
+            if success:
+                self._checkpoint("batch-committed")
+                self._checkpoint("active")
+            else:
+                self._checkpoint("aborted")
+        recovery.save_intent(
+            self._intent().model_copy(
+                update={
+                    "checkpoint": "active" if success else "aborted",
+                    "target": self.target if self.target_pane else None,
+                }
+            ),
+            "hc",
+        )
+
+
 def operation(request: ReplacementRequest) -> Operation:
     """The operation *request* names (`HerdrCoreRunner.replacement_session`)."""
-    return Operation(request)
+    if not request.recover:
+        return Operation(request)
+    if request.from_runner is None:
+        return Recovery(request)
+    raise managed.ManagedError(f"recovery from runner {request.from_runner} is unsupported")
