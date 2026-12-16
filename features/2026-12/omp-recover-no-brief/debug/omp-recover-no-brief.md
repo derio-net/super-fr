@@ -10,3 +10,8 @@ Walk (issue #2077): `fr triage batch replace hc-omp --recover --harness omp ...`
 ### 61af6aa19175 · hypothesis · the HOLD must be submitted after the restore takes input, as classic herdr recovery does
 
 Classic `replacement.Operation._target_execution`: launch `--restore` with no brief, observe, target-ready, then `omp.wait_input` and submit the HOLD. hc's Recovery.execute and Operation._launch put it on the launch line instead. Tests in test_hc_replacement.py encode the bug (assert argv ends `--`, BRIEF for omp); the fake omp stub accepts any argv, unlike omp 19.7.0.
+
+<!-- fr:journal kind=root-cause scope=debug id=87d7dd131d6c created=2026-12-16T23:34:19+00:00 -->
+### 87d7dd131d6c · root-cause · hc omp restore paths put the HOLD on --restore's argv, which omp 19.7.0 refuses
+
+Recovery.execute (launch_line with the brief, resume=True) and Operation._launch (brief_line for a recovery_hold omp) both launch `omp --restore <id> --model m -- "$p"`. omp exits with `--restore takes no prompt`, the shell returns, and wait_turn_started times out: submission-uncertain, --repair owed. Reproduced in test_hc_replacement.py once the fake omp refuses a prompt on --restore as omp 19.7.0 does (9 tests red with the walk's exact error).
