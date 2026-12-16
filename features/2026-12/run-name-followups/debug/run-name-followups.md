@@ -76,3 +76,8 @@ bbffa2a2dd: load_run_state judges the name with the writer layout that found the
 ### adv-4-resolved · finding [fixed] · resolves adv-4: verify load_run_state raises nothing but RunStateError past _load_or_exit (SettingsError, ViewUnreachable)
 
 bbffa2a2dd: a SettingsError (ViewUnreachable is one) from the name check becomes RunStateError; the layout itself is the one run_path already built, so no new raise site. Pinned by test_adv4_* (red first).
+
+<!-- fr:journal kind=finding scope=debug id=adv-5-resolved created=2026-12-16T15:20:13+00:00 state=fixed resolves=adv-5 -->
+### adv-5-resolved · finding [fixed] · resolves adv-5: tests: pin the served name for a misnamed cursor in drift, and load an honest converted cursor by its served id
+
+bbffa2a2dd: test_adv5_drift_names_a_misnamed_cursor_by_the_name_it_is_served_by and test_adv5_an_honest_converted_cursor_loads_by_its_served_id_and_saves_in_place pin both (they pass: the behaviour was right, now pinned).
