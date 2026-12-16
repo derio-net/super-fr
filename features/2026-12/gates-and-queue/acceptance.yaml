@@ -624,3 +624,11 @@ amendments:
     ref: super-fr:tests/unit/test_ops_exit_promotion.py#test_the_merge_path_holds_a_pr_labelled_gate_ops_pre
     why: gates-and-queue R29 split gate:devops into ops-pre and ops-post (phases 1-3);
       the test renamed with the gate (p4-r2)
+  - row: queue-trust-label-adder-write
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_approval.py#test_a_postmerge_lift_by_a_read_adder_is_not_recorded
+    why: gates-and-queue R29 split gate:devops into ops-pre and ops-post (phases 1-3);
+      the test renamed with the gate (p4-r2) (the postmerge lift became the ops-pre
+      pass label)
