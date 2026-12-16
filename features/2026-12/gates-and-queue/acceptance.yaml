@@ -737,3 +737,9 @@ amendments:
     ref: super-fr:tests/unit/test_triage_readiness_queue.py#test_an_operator_entry_is_admitted_by_the_one_rule
     why: 'gates-and-queue R29: the operator''s PR, the one other entry, reads its verdict
       by the one admission rule'
+  - row: wave-queue-one-path
+    op: drop-level
+    base: 8
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_an_operator_entry_is_built_at_once
+    why: the previous add-level named the test without its full name
