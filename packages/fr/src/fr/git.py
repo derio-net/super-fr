@@ -395,6 +395,12 @@ def ci_default_branch(root: Path) -> str | None | GitRefusal:
     return None
 
 
+PULL_REQUEST_EVENTS = frozenset(
+    {"pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment"}
+)
+"""The Actions events whose run is a pull request's: one of them with no event file refuses."""
+
+
 class CiHeadUnknownError(Exception):
     """An Actions pull_request run on this checkout whose head cannot be told (#2042): a
     reader must not then read the merged features as the pull request's own view."""
@@ -414,7 +420,14 @@ def ci_pull_request_head(root: Path) -> tuple[str, str | None] | None:
         return None
     env = os.environ
     directory, path = env.get("GITHUB_WORKSPACE", ""), env.get("GITHUB_EVENT_PATH", "")
-    if not directory or not path:
+    if not directory:
+        return None
+    if not path:
+        if env.get("GITHUB_EVENT_NAME", "") in PULL_REQUEST_EVENTS:
+            raise CiHeadUnknownError(
+                f"a {env['GITHUB_EVENT_NAME']} run names no event file (GITHUB_EVENT_PATH), so "
+                "its pull request's head cannot be read"
+            )
         return None
     done = git_answer(root, "rev-parse", "--show-toplevel")
     if done.returncode != 0:

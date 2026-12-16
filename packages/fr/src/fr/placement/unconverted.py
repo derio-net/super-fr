@@ -468,7 +468,12 @@ def reader_layout(product: Path, placement: str, root: Path | None = None) -> Cl
     top = _copy(repo, here, base, history)
     key = (top, product, branch, fork)
     if key not in _READ:
-        _READ[key] = _layout(top, placement, product, branch, converted=here != files, fork=fork)
+        # A CI checkout reads a feature its head already has; it never names a new one, which a
+        # branch fr cannot make a name of would refuse in a PR that wrote no artifact.
+        _READ[key] = _layout(
+            top, placement, product, branch, converted=here != files, fork=fork,
+            mint=space is not None,
+        )  # fmt: skip
     return _READ[key]
 
 
@@ -506,15 +511,19 @@ def _layout(
     *,
     converted: bool,
     fork: str | None = None,
+    mint: bool = True,
 ) -> CleanLayout:
     """The layout over *top* for a checkout of *branch* (of *fork*'s owner, for a fork's pull
-    request), whose feature is its own."""
+    request), whose feature is its own. Without *mint*, a branch that names no feature yet
+    leaves the layout with none of its own, rather than the id a new one would take."""
     layout = clean_over(top, placement, product=product)
     if branch is None or paths.unsafe_branch(branch) is not None:
         return layout
     own = layout.feature_of_branch(branch, fork=fork)
     if own is None and converted and fork is None:
         own = _of_directory(layout, paths.feature_id(branch))
+    if own is None and not mint:
+        return layout
     own = own or layout.feature_for_branch(branch, fork=fork)
     return clean_over(top, placement, own, product=product)
 
