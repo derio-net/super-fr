@@ -61,7 +61,10 @@ names it.
 These two gates replace the one `devops` gate of earlier versions. fr still reads that old
 name everywhere it was written, as `ops-post`: in a spec, a journal, a strategy, a label, a
 marker comment. On an open pull request, the old `gate:devops` label also holds the merge as
-`ops-pre`. fr no longer writes the old name.
+`ops-pre`, but only while the run's plan has a pre-merge operation. fr reads the plan at the
+pull request's head together with the run's cursor. When it cannot read the plan, the label
+holds the merge, so an unread plan never lets a merge through. An old `gate:devops-passed`
+passes `ops-post` and never `ops-pre`. fr no longer writes the old name.
 
 ## Which gate does a run get?
 

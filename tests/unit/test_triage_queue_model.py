@@ -279,7 +279,7 @@ def test_facts_schema_23_round_trips_an_unstated_release() -> None:
             "config": {"o/r": {"queue": {"ci": "push", "release": release}}},
         }
 
-    assert FACTS_SCHEMA == 23
+    assert FACTS_SCHEMA >= 23
     facts = Facts.model_validate(doc(23, None))
     dumped = facts.to_json()
     assert dumped["schema"] == 23

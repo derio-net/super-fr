@@ -198,3 +198,75 @@ def test_a_new_label_of_a_30_character_environment_is_never_written() -> None:
     with pytest.raises(ValueError, match="29 characters"):
         pass_gate(object(), "o/r", 5, f"ops-post@{ENV_30}", why="w", comment=False,  # type: ignore[arg-type]
                   labels=[f"gate:ops-post@{ENV_30}"], envs=(ENV_30,))  # fmt: skip
+
+
+# -- p1-r4: an old `gate:devops` on an open PR holds the merge only by the plan's verdict -----
+
+_OLD_HOLD = "gate:dev" + "ops"
+
+
+def test_the_board_holds_an_old_label_only_while_the_plan_has_a_pre_merge_op() -> None:
+    """R29a, R29b: the run cursor at the PR head carries its plan's verdict (`pre_ops`); a
+    readable plan with no pre-merge op holds nothing before the merge, and a cursor that does
+    not say (an older facts file, an unread plan) holds, fail closed."""
+    from tests.unit.test_triage_board_lanes import _col, _cursor, _open
+
+    cursor = _cursor("none")
+    held = _open({**cursor, "pre_ops": True}, labels=["approved-fr", _OLD_HOLD])
+    assert _col(*held) == "needs-" + "dev" + "ops"
+    unknown = _open(cursor, labels=["approved-fr", _OLD_HOLD])
+    assert _col(*unknown) == "needs-" + "dev" + "ops"
+    free = _open({**cursor, "pre_ops": False}, labels=["approved-fr", _OLD_HOLD])
+    assert _col(*free) != "needs-" + "dev" + "ops"
+    # a new `gate:ops-pre` holds whatever the cursor says
+    pre = _open({**cursor, "pre_ops": False}, labels=["approved-fr", "gate:ops-pre"])
+    assert _col(*pre) == "needs-" + "dev" + "ops"
+
+
+def test_readiness_and_the_barrier_read_the_old_label_by_the_cursor_at_the_live_head() -> None:
+    from fr.triage.model import CursorPosition
+    from fr.triage.readiness import gated
+    from fr.triage.wave_queue import _is_barrier
+
+    from tests.unit.test_wave_queue_planner import _batch, _live, _qs
+
+    d = _batch("d", 2)
+    live = {"d": _live(101, "head-d", labels=(_OLD_HOLD,))}
+
+    def qs(pre_ops: bool, head: str = "head-d", read: str = "read", **kw: object) -> object:
+        position = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=pre_ops)
+        cursors = {"d": (head, position, read)}
+        return _qs([d], {"d": "pr-open"}, live=live, numbers={"d": 101}, cursors=cursors, **kw)
+
+    assert gated(d, live["d"], qs(True))  # type: ignore[arg-type]
+    assert not gated(d, live["d"], qs(False))  # type: ignore[arg-type]
+    assert gated(d, live["d"], qs(False, head="older"))  # type: ignore[arg-type]
+    assert gated(d, live["d"], qs(False, read="unread"))  # type: ignore[arg-type]
+    released = frozenset({"d"})
+    assert _is_barrier("d", qs(True, released=released))  # type: ignore[arg-type]
+    assert not _is_barrier("d", qs(False, released=released))  # type: ignore[arg-type]
+
+
+def test_the_head_cursor_read_carries_the_plans_pre_merge_verdict(tmp_path: Path) -> None:
+    """`read_cursor` reads the plan the cursor records, through the same view: a pre-merge
+    op, or a plan it cannot find, is True; a plan whose ops are all post-merge is False."""
+    from fr.triage.cursor import plan_pre_ops
+
+    def view_with(files: dict[str, str]) -> object:
+        class View:
+            def files(self, kind: str, *, branch: str, commit: object = None,
+                      below: str = "") -> dict[str, str]:  # fmt: skip
+                assert kind == "plan" and below == "p"
+                return files
+
+        return View()
+
+    op = "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: {}\n    check: 'true'\n"
+    post = view_with({"p/ops.yaml": op.format("post-merge")})
+    pre = view_with({"p/ops.yaml": op.format("pre-merge")})
+    assert plan_pre_ops(post, "feat/x", None, ["docs/fr/plans/p"]) is False  # type: ignore[arg-type]
+    assert plan_pre_ops(pre, "feat/x", None, ["docs/fr/plans/p"]) is True  # type: ignore[arg-type]
+    assert plan_pre_ops(view_with({}), "feat/x", None, ["docs/fr/plans/p"]) is True  # type: ignore[arg-type]
+    assert plan_pre_ops(post, "feat/x", None, [None]) is True  # type: ignore[arg-type]
+    broken = view_with({"p/ops.yaml": "ops: [ {"})
+    assert plan_pre_ops(broken, "feat/x", None, ["docs/fr/plans/p"]) is True  # type: ignore[arg-type]

@@ -30,8 +30,8 @@ DELIVERED_PR = pr(
 )
 
 
-def test_the_facts_schema_is_23() -> None:
-    assert FACTS_SCHEMA == 23
+def test_the_facts_schema_carries_lane_owners() -> None:
+    assert FACTS_SCHEMA >= 21  # lane owners arrived in 21; the one exact pin is test_triage_model
 
 
 def test_lane_owners_parse_and_default_to_empty_lists() -> None:

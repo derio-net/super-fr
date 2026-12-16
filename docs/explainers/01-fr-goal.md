@@ -1325,8 +1325,9 @@ because the agent that delivers does not hold those credentials. Instead two
 gates hold the run: `ops-pre` holds the merge while a pre-merge operation is
 open, and `ops-post` holds the close-out while a post-merge operation is. The
 operations belong to the DevOps stage described next. A label that still
-carries the old single name, `gate:devops`, is read as `ops-post`, and before
-the merge as `ops-pre` too.
+carries the old single name, `gate:devops`, is read as `ops-post`. Before the
+merge it is also read as `ops-pre`, but only while the plan has a pre-merge
+operation, or while fr cannot read the plan.
 
 ### 9. How does the run confirm the merge and close out?
 

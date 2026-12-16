@@ -998,9 +998,21 @@ def _behind(queued: Sequence[str], fresh: Sequence[str], qs: QueueSnapshot) -> f
     return frozenset(out)
 
 
+def old_pre(qs: QueueSnapshot, key: str, pr: LivePr) -> bool:
+    """Whether an old `gate:devops` on *pr* holds its merge (spec 2026-12-09-gates-and-queue
+    R29b, p1-r4): the verdict of the cursor read at *pr*'s live head (`pre_ops`), True when
+    none was read there, fail closed."""
+    head, position, read = qs.cursors.get(key, ("", None, None))
+    return position is None or read != "read" or head != pr.head or position.pre_ops
+
+
 def _is_barrier(key: str, qs: QueueSnapshot) -> bool:
     pr = qs.live.get(key)
-    return key in qs.released and pr is not None and bool(pre_merge_held(pr.labels))
+    return (
+        key in qs.released
+        and pr is not None
+        and bool(pre_merge_held(pr.labels, old_pre=old_pre(qs, key, pr)))
+    )
 
 
 def _free(combos: Sequence[Combo], depth: int, n: int) -> tuple[int, ...]:

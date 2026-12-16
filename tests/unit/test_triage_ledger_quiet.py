@@ -157,7 +157,8 @@ def test_an_open_prs_cursor_is_read_from_the_fr_branch_by_its_head_branch(
     got = read_cursor(checkout, _pr(checkout))
 
     assert got.read == "read", got
-    assert got.position == CursorPosition(run="r1", step="deliver", kind="none")
+    # the plan it records is read on the fr branch too, and has no pre-merge op (R29b, p1-r4)
+    assert got.position == CursorPosition(run="r1", step="deliver", kind="none", pre_ops=False)
 
 
 def test_the_plan_files_of_a_quiet_batch_are_read_from_the_fr_branch(quiet: Product) -> None:

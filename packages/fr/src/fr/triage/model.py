@@ -115,7 +115,11 @@ from fr.triage.stage import Stage, derive_stage
 # closed-world schema-22 reader rejects; a file below 23 carries `workflow` in full and reads
 # as stated. The same unreleased 23 adds (R8e) `QueueBlock.trust_merge_ref`, dumped as `false`
 # when left out; a file below 23 reads it as false, the witness off.
-FACTS_SCHEMA: Final[int] = 23
+# 24 adds (2026-12-09-gates-and-queue R29b, p1-r4) `CursorPosition.pre_ops`, whether the run's
+# plan at the PR head has a pre-merge op: `to_json` dumps it, which a closed-world schema-23
+# reader rejects; a file below 24 reads it as True, so an old `gate:devops` on an open PR holds
+# its merge until the next collect, fail closed.
+FACTS_SCHEMA: Final[int] = 24
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # The version this fr WRITES: every engine write stamps 16 (the `queue_trusted` event,
 # 2026-11-30-queue-followups-2 R10; 15 was the `handback_owed` event,
@@ -329,6 +333,11 @@ class CursorPosition(_Strict):
     step: str
     kind: CursorKind
     unit: str | None = None
+    pre_ops: bool = True
+    """Whether the run's plan at this head has an op of `phase: pre-merge`, or cannot be read
+    (spec 2026-12-09-gates-and-queue R29a, R29b; `fr.triage.cursor.plan_pre_ops`): what an
+    old `gate:devops` on the open PR means before its merge. True unless read False, so a
+    cursor that does not say holds the merge, fail closed."""
 
 
 CursorRead = Literal["read", "unread", "no-clone"]

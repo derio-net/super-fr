@@ -78,6 +78,7 @@ from fr.triage.wave_queue import (
     QueueSnapshot,
     base_refusal,
     is_deferred,
+    old_pre,
     queue_held_reason,
 )
 
@@ -207,7 +208,8 @@ def _admission(batch: Batch, pr: LivePr, qs: QueueSnapshot, approved: bool) -> b
 def gated(batch: Batch, pr: LivePr, qs: QueueSnapshot) -> bool:
     """R26: a gate:ops-pre entry waits for the DevOps stage's release. The driver holds an
     approved PR for DevOps by this test itself, whatever its verdict (CI, the queue)."""
-    return bool(pre_merge_held(pr.labels)) and batch.id not in qs.released
+    held = pre_merge_held(pr.labels, old_pre=old_pre(qs, batch.id, pr))  # R29b: by the plan
+    return bool(held) and batch.id not in qs.released
 
 
 def _voided_sha(batch: Batch, pr: LivePr, verdict: ApprovalVerdict | None) -> str | None:

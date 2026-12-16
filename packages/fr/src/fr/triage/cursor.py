@@ -23,6 +23,7 @@ from typing import Any
 import yaml
 
 from fr.artifacts import paths
+from fr.artifacts.emitted import emitted_in
 from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.view import ArtifactView
@@ -111,6 +112,7 @@ def read_cursor(
     (l-errors-r2), so a corrupt file beside a delivered cursor never delivers."""
     at = pr.head_oid[:12]
     found: list[CursorPosition] = []
+    plans: list[str | None] = []
     try:
         why = checkout.reach_failure(pr.head_oid, pr.head_ref)
         if why:
@@ -130,9 +132,53 @@ def read_cursor(
                 return CursorAnswer(None, "unread", f"{path} at {at} {exc}")
             if position is not None:
                 found.append(position)
+                plans.append(next(iter(emitted_in(yaml.safe_load(text), "plan")), None))
     except (TriageError, SettingsError) as exc:
         return CursorAnswer(None, "unread", f"reading {RUNS_DIR} at {at} failed: {exc}")
-    return CursorAnswer(fold_positions(found), "read")
+    folded = fold_positions(found)
+    if folded is not None:  # gates-and-queue R29b (p1-r4): what an old `gate:devops` means
+        folded = folded.model_copy(
+            update={"pre_ops": plan_pre_ops(view, pr.head_ref, commit, plans)}
+        )
+    return CursorAnswer(folded, "read")
+
+
+def plan_pre_ops(
+    view: ArtifactView, branch: str, commit: str | None, plans: Sequence[str | None]
+) -> bool:
+    """Whether any of *plans* (the plan each cursor naming *branch* records) has an op of
+    `phase: pre-merge` (spec 2026-12-09-gates-and-queue R29a, R29b), read through *view* as
+    the cursor was. Fail closed: a cursor that records no plan, a plan the view does not
+    hold or cannot read, and ops that cannot be read are all True; only plans read whole
+    with no pre-merge op are False."""
+    import tempfile
+    from pathlib import Path
+
+    from fr.gates import PRE_MERGE_GATE
+    from fr.ops.load import plan_op_promotion
+
+    if not plans:
+        return True
+    for plan in plans:
+        if plan is None:
+            return True
+        slug = Path(plan).name
+        try:
+            files = view.files("plan", branch=branch, commit=commit, below=slug)
+        except TriageError, SettingsError:
+            return True
+        mine = {n.partition("/")[2]: t for n, t in files.items() if n.partition("/")[2]}
+        if not mine or any("/" in n or n.startswith(".") for n in mine):
+            return True  # not there, or a shape no plan folder has: never "no pre-merge op"
+        with tempfile.TemporaryDirectory() as tmp:
+            plan_dir = Path(tmp) / slug
+            plan_dir.mkdir()
+            for name, text in mine.items():
+                (plan_dir / name).write_text(text)
+            gates, unknown = plan_op_promotion(Path(tmp), plan_dir)
+        if unknown or PRE_MERGE_GATE in gates:
+            return True
+    return False
 
 
 def answer_at(pr: PullRequest, open_clone: Callable[[], Checkout] | None) -> CursorAnswer:

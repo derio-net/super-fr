@@ -58,7 +58,10 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
             )
         if stop is not None:
             return LaneVerdict("needs-reviewer", f"merge stopped: {stop.reason}")
-        if pre_merge_held(pr.labels):  # fr-ops R14: the DevOps stage owns the merge
+        # fr-ops R14: the DevOps stage owns the merge; an old `gate:devops` holds it only by the
+        # plan's verdict at this head (gates-and-queue R29b), fail closed when unread
+        old = cursor is None or pr.cursor_read != "read" or cursor.pre_ops
+        if pre_merge_held(pr.labels, old_pre=old):
             return LaneVerdict("needs-devops", awaiting_ops_pre(pr.number) + malformed_note(pr))
         if cursor is not None and cursor.kind == "deliver-done":
             waits = conflict_waits(batch.events, pr.head_oid, pr.mergeable, pr.merge_state)
