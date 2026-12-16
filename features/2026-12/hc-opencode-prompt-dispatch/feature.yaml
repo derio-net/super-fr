@@ -3,3 +3,4 @@ branch: fix/hc-opencode-prompt-dispatch
 base: 4dcb2deef3fa3307ac0ae0e5719f0cb27e90cc36
 heads:
 - 94f5cb4d84b2bfb60749e2b45847119b3a1e647f
+- 24854d020981943dcfbb0d5f422d13c8aeda779c
