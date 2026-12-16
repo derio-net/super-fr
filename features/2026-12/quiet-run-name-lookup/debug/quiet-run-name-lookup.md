@@ -75,3 +75,8 @@ True and predates this branch: these readers match cursors by branch or plan, no
 ### t8-2045-c · decision · #2045: no data change; the cursor stays as it is and is held correctly (option C, chosen by t8)
 
 t8 (the coordinating session, via hc) chose C over A (readers rename a mismatched cursor to its layout id) and B (a new after-merge correction kind). The run is finished (closed out at #1423), nothing reads it by the suffixed id, and the #2046 guard now refuses it by name. The PR says Refs #2045; t8 closes #2045 after the merge.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2045-resolved created=2026-12-16T08:15:08+00:00 state=open resolves=fix-2045 tracked_by=https://github.com/derio-net/super-fr/issues/2045 -->
+### fix-2045-resolved · finding [deferred → https://github.com/derio-net/super-fr/issues/2045] · resolves fix-2045: Data fix on fr: the second pass's run.yaml and usage.yaml name run 2026-11-12-claude-vigilant-hopper-sfd7vk-second-pass
+
+Reverted (3f73eea57); by decision t8-2045-c no data change is made: the cursor is held correctly and refused by name. #2045 stays open until t8 closes it after this PR merges.
