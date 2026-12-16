@@ -257,3 +257,8 @@ _why reads the features at the pushed tip once (_seen, read_git per ref, cached 
 ### t8b-F6 · finding [fixed] · say that an unforced push is fast-forward only, and differs from a lease only after a force-move backwards or a deletion
 
 Stated in vouch.py's module docstring and in the fr-isolation explainer's push paragraph.
+
+<!-- fr:journal kind=finding scope=debug id=t8b-F5 created=2026-12-16T18:11:00+00:00 state=open -->
+### t8b-F5 · finding [open] · validate-plans.sh falls back to the product's docs/fr/plans when the placement is unknown
+
+Pre-existing (t8 F5): with no answer from fr and a configuration branch present, FR_PLACEMENT_SEEN is unknown and the fallback stays.
