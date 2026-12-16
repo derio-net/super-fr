@@ -476,6 +476,13 @@ class ArtifactView:
         which records nothing so."""
         return None
 
+    def ledger_named(
+        self, kind: str, name: str, *, feature: str, commit: str | None = None
+    ) -> tuple[str, str] | None:
+        """`ledger_of`'s file as `(the key `ledger` gives it, its text)`: what a reader needs to
+        tell which of the feature's recorded files it read (#2048). None as `ledger_of`."""
+        return None
+
     def shown_name(self, kind: str, name: str, *, feature: str) -> str:
         """The path the artifact *name* of *kind* has at the ref, for a message that must say
         which feature it means: *name* itself under `repo`, whose names carry their slug."""

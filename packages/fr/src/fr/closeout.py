@@ -22,7 +22,7 @@ import tempfile
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fr.archive import PLANS_REL
@@ -783,6 +783,16 @@ class _Reading:
     their steps are left open, and their rows are linked to the tracker."""
     spec_slug: str | None = None
     """The feature's spec slug: the fragment a tracker link amends (R7)."""
+    read_after: set[tuple[str, str]] = field(default_factory=set)
+    """`(kind, key)` of every journal recorded after the merge that a run's name read: one
+    the feature holds and nobody read holds the close-out (#2048)."""
+    unread_why: dict[tuple[str, str], str] = field(default_factory=dict)
+    """Why one of those a run DOES name was not read: its own journal is not in the feature."""
+    named: dict[tuple[str, str], tuple[str, str]] = field(default_factory=dict)
+    """`(kind, the name a run's cursor gives) -> (that run, its after-merge path)` of every spec
+    and plan journal a run names, noted before anything about the run can hold (review t8-2)."""
+    held_runs: set[str] = field(default_factory=set)
+    """The runs whose reading held before their journals were read."""
 
 
 def _gate_passes(view: ArtifactView, fid: str) -> tuple[dict[str, str], frozenset[str]]:
@@ -889,16 +899,22 @@ def _journal(
     return None
 
 
-def _after_merge_journal(view: ArtifactView, fid: str, kind: str, slug: str) -> list[JournalEntry]:
+def _after_merge_journal(
+    view: ArtifactView, fid: str, kind: str, slug: str, read: set[tuple[str, str]]
+) -> list[JournalEntry]:
     """The entries recorded after feature *fid* merged in its journal *slug* of *kind*, at the
     view's ref: outcomes and deferrals (spec 2026-12-03 R6, R8a, review p8-r3), read
     after the feature's own. *slug* is the name the run's cursor gives, an old one for a
     converted feature, which the view resolves as it does for the feature's own part (#1934).
-    `JournalParseError` for one that does not parse."""
+    The file read is added to *read* as `(kind, key)`. `JournalParseError` for one that does not
+    parse."""
     from fr.journal.model import parse_journal
 
-    text = view.ledger_of(kind, f"{slug}.md", feature=fid)
-    return parse_journal(text) if text is not None else []
+    found = view.ledger_named(kind, f"{slug}.md", feature=fid)
+    if found is None:
+        return []
+    read.add((kind, found[0]))
+    return parse_journal(found[1])
 
 
 def _run_spec(
@@ -965,7 +981,9 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
     if not cursors:
         out.notices.append(f"{fid} has no run cursor: no Test Plan, no finding read")
     seen_journals: set[tuple[str, str]] = set()
+    marks: list[tuple[str | None, int]] = []  # (run, holds before it): which runs held
     for name, text in cursors.items():
+        marks.append((None, len(out.holds)))
         served = name.removesuffix(".yaml")
         try:
             validate_run_id(served)
@@ -997,6 +1015,8 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
                     # A cursor only the frozen readers parse keeps its old-root bytes;
                     # mapped as `fr archive` maps them (review p2-r8).
                     emitted[key] = _emitted(str(value))
+        marks[-1] = (run_id, marks[-1][1])
+        _named_by_run(layout, fid, emitted, run_id, out)
         journals: list[tuple[str, str]] = []
         plan: tuple[str, str] | None = None
         if "plan" in emitted:
@@ -1042,7 +1062,11 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
             try:
                 steps = [] if no_test_plan else test_plan_steps(spec_text, source=spec_rel)
                 read = _journal(view, branch, "spec", slug) if steps else None
-                after = _after_merge_journal(view, fid, "journal-specs", slug) if steps else []
+                after = (
+                    _after_merge_journal(view, fid, "journal-specs", slug, out.read_after)
+                    if steps
+                    else []
+                )
             except TestPlanHeadingError as e:
                 out.holds.append(Hold(str(e)))
                 continue
@@ -1077,9 +1101,10 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
             try:
                 read = _journal(view, branch, scope, slug)
                 if read is None:
+                    _named_but_absent(view, fid, scope, slug, run_id, out)
                     continue
                 entries, kind = read
-                entries = entries + _after_merge_journal(view, fid, kind, slug)
+                entries = entries + _after_merge_journal(view, fid, kind, slug, out.read_after)
             except JournalParseError as e:
                 out.holds.append(Hold(f"the {scope} journal {slug} cannot be read: {e}"))
                 continue
@@ -1088,7 +1113,123 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
                 layout.after_merge(fid, kind, slug),
             )  # fmt: skip
             out.ends += [e for e in ends if e.state == "out-of-scope"]
+    stops = [start for _, start in marks[1:]] + [len(out.holds)]
+    out.held_runs = {run for (run, start), stop in zip(marks, stops) if run and stop > start}
+    _unread_after_merge(view, layout, fid, out, cursors=bool(cursors))
     return out
+
+
+def _recorded_name(layout: Layout, fid: str, kind: str, key: str) -> str:
+    """The path on the placement branch of *fid*'s journal *key* (as `ledger` keys it) of *kind*
+    recorded after its merge (`features/<YYYY-MM>/<name>/after-merge/plan-journal-<folder>.md`),
+    for a message; the key itself when the layout cannot place it."""
+    from fr.artifacts.paths import AmbiguousArtifactError
+    from fr.settings import SettingsError
+
+    try:
+        return layout.name_of(layout.after_merge(fid, kind, PurePosixPath(key).stem))
+    except SettingsError, AmbiguousArtifactError, ValueError:
+        return key
+
+
+AFTER_MERGE_JOURNALS = ("journal-specs", "journal-plans")
+"""The kinds of journal a feature's `after-merge/` directory holds that the close-out reads."""
+
+
+def _named_by_run(
+    layout: Layout, fid: str, emitted: Mapping[str, str], run_id: str, out: _Reading
+) -> None:
+    """Note the spec and plan journals the run *run_id* names (its cursor's *emitted*), with the
+    path of each one's after-merge part, before anything about the run can hold: an unread
+    after-merge journal is then said to be the one a run names, never one no run names."""
+    from fr.journal.model import spec_journal_slug
+
+    for scope, kind in (("spec", "journal-specs"), ("plan", "journal-plans")):
+        value = emitted.get(scope)
+        if not value:
+            continue
+        name = PurePosixPath(value.rstrip("/"))
+        slug = spec_journal_slug(name.stem) if scope == "spec" else name.name
+        if (place := _after_merge_target(layout, fid, kind, slug)) is not None:
+            out.named.setdefault((kind, place), (run_id, slug))
+
+
+def _after_merge_target(layout: Layout, fid: str, kind: str, slug: str) -> str | None:
+    """The placement-branch path of the after-merge part of *fid*'s journal *slug* of *kind*
+    (a name a cursor gives, an old one for a converted feature); None when the layout cannot
+    place it."""
+    from fr.artifacts.paths import AmbiguousArtifactError
+    from fr.settings import SettingsError
+
+    try:
+        found = layout.id_of(layout.path(kind, slug, feature=fid))
+        if found is None:
+            return None
+        return layout.name_of(layout.after_merge(fid, kind, found[1]))
+    except SettingsError, AmbiguousArtifactError, ValueError:
+        return None
+
+
+def _named_but_absent(
+    view: ArtifactView, fid: str, scope: str, slug: str, run_id: str, out: _Reading
+) -> None:
+    """Note why the journal *slug* recorded after *fid*'s merge, which run *run_id* names, is
+    not read: the journal it continues is not in the feature (review d-r1)."""
+    kind = {"spec": "journal-specs", "plan": "journal-plans"}[scope]
+    found = view.ledger_named(kind, f"{slug}.md", feature=fid)
+    if found is not None:
+        out.unread_why.setdefault(
+            (kind, found[0]),
+            f"run {run_id} names that journal, but the {scope} journal it continues is not in "
+            f"{fid}, so the close-out cannot read it: restore that journal, then retry",
+        )
+
+
+def _unread_after_merge(
+    view: ArtifactView, layout: Layout, fid: str, out: _Reading, *, cursors: bool
+) -> None:
+    """A hold for each spec or plan journal recorded after *fid* merged that no journal its runs
+    name read (#2048): what it records, an outcome or a deferral, would be missed, and a finding
+    it deferred filed again. Nothing reads it, so nothing may be written in its place."""
+    for kind in AFTER_MERGE_JOURNALS:
+        for key in view.ledger(kind, feature=fid):
+            if (kind, key) in out.read_after:
+                continue
+            shown = _recorded_name(layout, fid, kind, key)
+            why = out.unread_why.get((kind, key)) or _why_unread(fid, kind, shown, out, cursors)
+            out.holds.append(Hold(f"{shown} was recorded after {fid} merged, and {why}"))
+
+
+def _why_unread(fid: str, kind: str, shown: str, out: _Reading, cursors: bool) -> str:
+    """Why the after-merge journal *shown* of *kind* was not read, and what to do. A run's
+    cursor is frozen with its feature and no fr command edits what it emitted, so the remedy is
+    never to name the file from the run: it names where its entries can go (review t8-3)."""
+    if not cursors:
+        return (
+            f"{fid} has no run cursor, so no run names that journal and the close-out cannot "
+            "read it: restore the run cursor that wrote it, then retry"
+        )
+    run = out.named.get((kind, shown))
+    if run is not None and run[0] in out.held_runs:
+        return (
+            f"run {run[0]} names that journal, but the close-out could not read it because "
+            f"run {run[0]} holds above: clear that hold, then retry"
+        )
+    if run is not None:
+        return f"run {run[0]} names that journal, but the close-out did not read it"
+    scope = "spec" if kind == "journal-specs" else "plan"
+    targets = sorted(place for (k, place) in out.named if k == kind)
+    if not targets:
+        return (
+            f"no run of {fid} names a {scope} journal, so the close-out cannot read it and its "
+            "entries have no journal to go in: take it out of after-merge/ once what it "
+            "records is kept elsewhere, then retry"
+        )
+    return (
+        f"no run of {fid} names that journal, so the close-out cannot read it. Record what it "
+        f"holds in {' or '.join(targets)} (the {scope} journal its runs name; their cursors "
+        "are frozen with the feature), take it out of after-merge/, then retry"
+    )
 
 
 def _closed_already(
