@@ -84,6 +84,7 @@ from fr.triage.quota import budget_from_json
 from fr.triage.render import plural
 from fr.triage.scope_config import load_scope_config, publish_board, scope_id
 from fr.triage.views import gated_unread_needs
+from fr.triage.waits import Role
 
 if TYPE_CHECKING:
     from fr_dispatch.protocols import Runner
@@ -404,7 +405,7 @@ def gated_notes(facts: Facts) -> list[str]:
     return notes
 
 
-_LANES_SAID = "lanes are developer, reviewer, tester, devops"
+_LANES_SAID = "lanes are " + ", ".join(get_args(Role))
 
 
 def _ignored_note(item: IgnoredLane) -> str:

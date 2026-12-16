@@ -521,24 +521,53 @@ def test_no_site_figure_draws_the_old_gate() -> None:
 
 _LANE_MODULES = frozenset(
     {
-        "triage/lanes.py",
-        "triage/waits.py",
-        "triage/kanban.py",
-        "triage/views.py",
-        "triage/model.py",
-        "commands/triage_kanban_cmd.py",
+        "fr/triage/lanes.py",
+        "fr/triage/waits.py",
+        "fr/triage/kanban.py",
+        "fr/triage/views.py",
+        "fr/triage/model.py",
+        "fr/commands/triage_kanban_cmd.py",
     }
 )
 """Modules where `needs-devops` is a lane: the board's vocabulary, which R29b does not
 rename."""
-_ROLE_MODULES = frozenset({"triage/waits.py", "triage/model.py"})
-"""Modules where a bare `devops` is a role (`Role`, a lane owner's key), never a gate."""
+_STAGE_PHRASES = ("DevOps stage", "DevOps barrier", "awaiting DevOps", "Needs you · DevOps")
+"""The stage, its barrier and its board column, spelled exactly so: names of a stage of
+work and a role, never a gate (p1-r6)."""
+
+
+def _role_constants(tree: object) -> set[int]:
+    """The ids of the string constants that spell the role (p1-r6): an item of `Role =
+    Literal[...]`, or of a tuple assigned to `lanes`. Nowhere else."""
+    import ast
+
+    assert isinstance(tree, ast.AST)
+    out: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target, value = node.targets[0], node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            target, value = node.target, node.value
+        else:
+            continue
+        if not isinstance(target, ast.Name):
+            continue
+        literal = (
+            target.id == "Role"
+            and isinstance(value, ast.Subscript)
+            and isinstance(value.value, ast.Name)
+            and value.value.id == "Literal"
+        )
+        if literal or (target.id == "lanes" and isinstance(value, ast.Tuple)):
+            out |= {id(c) for c in ast.walk(value) if isinstance(c, ast.Constant)}
+    return out
 
 
 def _old_name_literals(source: str, rel: str) -> list[str]:
-    """Each string constant of *source* (docstrings aside) that names the old gate, by line:
-    the lower-case word, as every carrier spells it (the role, "the DevOps stage", stays).
-    Allowed by rule: the skill name `fr-devops-gate`, and in a lane module the lane name."""
+    """Each string constant of *source* (docstrings aside) that names the old gate, in any
+    case (GitHub compares labels without case), by line. Allowed by rule: the skill name
+    `fr-devops-gate`, the stage phrases, in a lane module the lane name, and the role
+    spelled as `Role`'s literal or a `lanes` tuple."""
     import ast
 
     tree = ast.parse(source)
@@ -550,43 +579,73 @@ def _old_name_literals(source: str, rel: str) -> list[str]:
             and isinstance(node.value.value, str)
         ):
             docs.add(id(node.value))
+    roles = _role_constants(tree)
     found: list[str] = []
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
             continue
-        if id(node) in docs:
+        if id(node) in docs or id(node) in roles:
             continue
         text = node.value.replace(f"fr-{_OLD}-gate", "")
+        for phrase in _STAGE_PHRASES:
+            text = text.replace(phrase, "")
         if rel in _LANE_MODULES:
             text = text.replace(f"needs-{_OLD}", "")
-            if text.startswith("lanes are "):
-                continue
-        if rel in _ROLE_MODULES and text == _OLD:
-            continue
-        if re.search(rf"\b{_OLD}\b", text):  # the gate's name; the DevOps stage is no gate
+        if re.search(rf"\b{_OLD}\b", text, re.IGNORECASE):
             found.append(f"{rel}:{node.lineno}: {node.value[:80]!r}")
+    return found
+
+
+def _scan(packages: Any) -> list[str]:
+    """Every source file of every `packages/*/src`, but `fr.gates` (`read_old_gate` and its
+    table): what the tripwire reads, keyed `<top package>/<path>`."""
+    found: list[str] = []
+    for src in sorted(packages.glob("*/src")):
+        for path in sorted(src.rglob("*.py")):
+            rel = path.relative_to(src).as_posix()
+            if rel == "fr/gates.py":
+                continue
+            found += _old_name_literals(path.read_text(), rel)
     return found
 
 
 def test_no_source_names_the_old_gate_outside_its_one_reader() -> None:
     from pathlib import Path
 
-    import fr
-
-    root = Path(fr.__file__).parent
-    found: list[str] = []
-    for path in sorted(root.rglob("*.py")):
-        rel = path.relative_to(root).as_posix()
-        if rel == "gates.py":
-            continue  # `read_old_gate` and its table, `OLD_GATE_NAMES`
-        found += _old_name_literals(path.read_text(), rel)
-    assert found == []
+    assert _scan(Path(__file__).parents[2] / "packages") == []
 
 
 def test_the_tripwire_finds_a_planted_literal() -> None:
     planted = f'GATE = "{_OLD}"\nSKILL = "fr-{_OLD}-gate"\nX = f"{{a}}@{_OLD}"\n'
     assert len(_old_name_literals(planted, "x.py")) == 2
-    assert _old_name_literals(f'LANE = "needs-{_OLD}"\n', "triage/lanes.py") == []
+    assert _old_name_literals(f'LANE = "needs-{_OLD}"\n', "fr/triage/lanes.py") == []
     # a gate comparison in a lane module is still a gate
-    assert len(_old_name_literals(f'X = i.gate != "{_OLD}"\n', "triage/lanes.py")) == 1
-    assert _old_name_literals(f'R = ("tester", "{_OLD}")\n', "triage/waits.py") == []
+    assert len(_old_name_literals(f'X = i.gate != "{_OLD}"\n', "fr/triage/lanes.py")) == 1
+
+
+@pytest.mark.parametrize("spelled", ["DevOps", "DEVOPS", "Devops"])
+def test_the_tripwire_matches_the_old_name_in_any_case(spelled: str) -> None:
+    """p1-r6: a label is compared without case, so `gate:DevOps` is the old name too."""
+    assert len(_old_name_literals(f'X = "gate:{spelled}"\n', "x.py")) == 1
+    assert _old_name_literals('X = "the DevOps stage of run "\n', "x.py") == []
+
+
+def test_the_tripwire_allows_the_role_only_as_its_literal_or_a_lanes_tuple() -> None:
+    """p1-r6: in the role modules too, a bare old name is a finding unless it is an item of
+    `Role = Literal[...]` or of a `lanes` tuple."""
+    rel = "fr/triage/waits.py"
+    assert _old_name_literals(f'Role = Literal["tester", "{_OLD}"]\n', rel) == []
+    assert _old_name_literals(f'lanes = ("tester", "{_OLD}")\n', "fr/triage/model.py") == []
+    assert len(_old_name_literals(f'X = "{_OLD}"\n', rel)) == 1
+    assert len(_old_name_literals(f'R = {{"needs-{_OLD}": "{_OLD}"}}\n', rel)) == 1
+    assert len(_old_name_literals(f'if role == "{_OLD}": pass\n', "fr/triage/model.py")) == 1
+
+
+def test_the_tripwire_scans_every_package(tmp_path: Any) -> None:
+    """p1-r6: every `packages/*/src`, not only fr's."""
+    for top, pkg in (("fr", "fr"), ("fr-herdr", "fr_herdr"), ("fr-dispatch", "fr_dispatch")):
+        mod = tmp_path / top / "src" / pkg / "x.py"
+        mod.parent.mkdir(parents=True)
+        mod.write_text(f'GATE = "gate:{_OLD}"\n')
+    found = _scan(tmp_path)
+    assert {f.split("/")[0] for f in found} == {"fr", "fr_herdr", "fr_dispatch"}
