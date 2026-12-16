@@ -980,3 +980,10 @@ amendments:
       rows closeout-no-pr and closeout-held-is-loud'
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30'
+  - row: closeout-takeback-both-errors
+    op: retire
+    base: 0
+    notes: 'retired: no close-out session is started, so there is no start record to
+      take back (gates-and-queue R30, review p5-r5)'
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30'
