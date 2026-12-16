@@ -40,15 +40,18 @@ batch's agent name. fr puts two labels on it:
 
 - `fr_item=<item id>` names the batch. fr finds a terminal by its name and then checks this
   label. A terminal with the label of another item is never the batch's terminal.
-- `where=<space> / <tab>` places the terminal. The space is the batch's group. When the batch
-  has no group, the space is the one of the terminal that you dispatch from. The tab is the
-  run part of the item id. hc changes `where` when you move a terminal, so fr never finds a
-  batch by it.
+- `where=<space> / <tab>` places the terminal. The space is the batch's group. Without a
+  group, fr uses the space of your own terminal. The tab is the run part of the item id. hc
+  changes `where` when you move a terminal. So fr never finds a batch by it.
 
 fr chooses the session id and starts the harness in that shell. The brief is on the launch
-command line. Claude runs it as its first prompt. OpenCode puts it in its input box, and fr
-presses Enter when OpenCode is ready. omp gives it to its model. fr does not send the brief
-with `hc send`, because hc wraps sent text in `<hc from=...>`.
+command line:
+
+- Claude runs the brief as its first prompt.
+- OpenCode puts the brief in its input box. fr presses Enter when OpenCode is ready.
+- omp gives the brief to its model.
+
+fr does not send the brief with `hc send`. hc puts sent text in an `<hc from>` wrapper.
 
 **The draft rule.** hc cannot show if an input box holds a draft. The keys that exit a
 harness discard a draft. So fr exits an hc session only when you accept that loss:
@@ -70,18 +73,18 @@ it types the new launch command into the shell with `hc keys`. Claude resumes it
 omp restores its session. OpenCode starts fresh from the reconstructed brief. The shell must
 be bash or zsh, or fr stops and leaves a repair checkpoint.
 
-`fr triage batch replace` replaces an hc session in its own terminal. It uses the same
-checkpoints, the same `--repair` and the same pending checks as under herdr. The runner stays
-the batch's current runner: the runner that its latest dispatch names. omp is replaced only by
-omp, which restores its session on the new model. Claude and OpenCode start fresh from the
+`fr triage batch replace` replaces an hc session in its own terminal. The checkpoints,
+`--repair` and the pending checks are the same as under herdr. The runner does not change: it
+is the runner that the latest dispatch of the batch names. Only omp can replace omp, and it
+restores its session on the new model. Claude and OpenCode start fresh from the
 reconstructed brief.
 
 **Recovery.** When the terminal is gone, `fr triage batch replace <id> --recover --harness
 claude|opencode|omp --model <model> --reason <why>` opens a new terminal with the same labels.
-The launch line holds the HOLD brief (see below), and fr sends it with one `hc send`, as
-dispatch does. fr reopens the recorded Claude or omp session when it has one. Else the harness
-starts fresh. fr refuses omp when it has no recorded session. fr recovers only when the old
-terminal is gone:
+The launch line holds the HOLD brief (see below). As in a dispatch, one `hc send` sends the
+line. When fr has a recorded Claude or omp session, it reopens that session. Else the harness
+starts fresh. An omp recovery stops when fr has no recorded session. The recovery starts only
+when the old terminal is gone:
 
 - `hc get` answers `not_found` or `finished` for the old terminal;
 - no live terminal has the batch's `fr_item` label;
