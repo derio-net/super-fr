@@ -242,6 +242,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "herdr-omp",
         "herdr-core-dispatch",
         "herdr-core-sessions",
+        "herdr-core-restart",
         "omp-stamps",
         "omp-extension",
         "omp-install",
