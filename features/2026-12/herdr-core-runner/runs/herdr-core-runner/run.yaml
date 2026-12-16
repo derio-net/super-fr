@@ -3,7 +3,7 @@ run: 2026-12-herdr-core-runner
 workflow: fr-goal@1
 branch: feat/herdr-core-runner
 started: '2026-12-16T07:38:33+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -146,7 +146,11 @@ steps:
           visual: none
           findings: p3-r1,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6
   journal-check:
-    state: pending
+    state: done
+    at: '2026-12-16T12:43:03+00:00'
+    exit: 0
+    stdout: |
+      4 out-of-scope finding(s): p1-r14, p1-r15, p2-r7, p2-r8
   lens-review:
     state: pending
   deliver:
