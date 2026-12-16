@@ -71,3 +71,8 @@ bbffa2a2dd: the process-wide _READ_AS map is gone, so nothing outlives a state; 
 ### adv-3-resolved · finding [fixed] · resolves adv-3: load_run_state builds the read-only layout per load when run: differs from the served id (0.84-1.67 s vs 0.05 s)
 
 bbffa2a2dd: load_run_state judges the name with the writer layout that found the file. Live: 1.55 s first load (the layout build, as run_path paid before), 0.03-0.04 s after; all 215 cursors 14 s. Pinned by test_adv3_a_load_builds_no_second_layout (red first).
+
+<!-- fr:journal kind=finding scope=debug id=adv-4-resolved created=2026-12-16T15:19:34+00:00 state=fixed resolves=adv-4 -->
+### adv-4-resolved · finding [fixed] · resolves adv-4: verify load_run_state raises nothing but RunStateError past _load_or_exit (SettingsError, ViewUnreachable)
+
+bbffa2a2dd: a SettingsError (ViewUnreachable is one) from the name check becomes RunStateError; the layout itself is the one run_path already built, so no new raise site. Pinned by test_adv4_* (red first).
