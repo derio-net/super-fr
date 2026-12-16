@@ -71,6 +71,7 @@ def test_a_toplevel_other_than_its_own_directory_is_refused(
     _git(outer, "commit", "-q", "--allow-empty", "-m", "base")
     head = _git(outer, "rev-parse", "HEAD")
     monkeypatch.setenv("HC_STUB_STATE", str(outer / "state.json"))
+    monkeypatch.chdir(outer)  # never the repository the suite runs in, whatever the code does
     # mkdtemp lands inside `outer`; an init that silently fails would leave `outer` the toplevel
     real = subprocess.run
 
