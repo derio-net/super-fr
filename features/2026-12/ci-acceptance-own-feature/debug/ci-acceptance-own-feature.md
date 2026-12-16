@@ -15,3 +15,8 @@ On a quiet repo's Actions pull_request checkout (detached, no fr worktree), `fr.
 ### fix-2042 · finding [fixed] · The CI snapshot names the PR's feature from the Actions event
 
 `fr.git.ci_pull_request_head` (head ref plus fork owner from GITHUB_EVENT_PATH, only for the checkout at GITHUB_WORKSPACE) feeds `fr.placement.unconverted.reader_layout` when no fr worktree is there; `_layout` now passes `fork` to `feature_of_branch`/`feature_for_branch`. A pull_request event without head or fork owner raises SettingsError (fail closed). Tests: `tests/unit/test_ci_quiet_reads.py::test_a_pull_requests_ci_folds_its_own_unmerged_feature` (red before: snapshot feature None; now `acceptance check`/`summary` fold the amendment), `::test_a_ci_run_that_is_no_pull_request_folds_merged_features_alone`, `::test_a_fork_pr_with_the_same_branch_name_is_not_given_that_feature`, `::test_a_pr_whose_head_cannot_be_told_refuses_rather_than_folding_merged_alone`.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-16T07:55:14+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · No test for a PR whose branch has no feature yet, a push event file, or a GITHUB_WORKSPACE mismatch
+
+Reviewer: every PR test uses feat/b, which already has a feature.yaml; the common case (feature_for_branch mints an id absent from the index, then acceptance check/summary run on the snapshot) is untested, as are a push event file on a detached checkout and GITHUB_WORKSPACE naming another checkout.
