@@ -166,7 +166,7 @@ def _quiet(
             _inside(frwt, target)
             target.parent.mkdir(parents=True, exist_ok=True)
             write_text_atomic(target, text)
-            before = fr_head(frwt)
+            fr_tip = fr_head(frwt)
             for args in (("add", "--", where),
                          ("commit", "-q", "--no-verify", "-m",
                           f"chore(fr): change fragment of {branch}", "--", where)):  # fmt: skip
@@ -176,7 +176,7 @@ def _quiet(
                         f"{COMMAND}: `git {args[0]}` failed on the fr worktree: "
                         f"{(done.stderr or done.stdout).strip()}"
                     )
-            made_since(frwt, before)  # the push vouches for fr's own commit (gh#2057)
+            made_since(frwt, fr_tip)  # the push vouches for fr's own commit (gh#2057)
             committed = True
     try:
         pushed = bool(atomic_push(root, frwt, remote, branch, code=False))

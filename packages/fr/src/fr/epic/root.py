@@ -211,11 +211,11 @@ def _commit(h: Home, files: Sequence[Path], message: str) -> str | None:
         return None
     from fr.git_policy.vouch import fr_head, made_since
 
-    before = fr_head(h.worktree)
+    fr_tip = fr_head(h.worktree)
     done = _git(h.worktree, "commit", "--quiet", "--no-verify", "-m", message, "--", *rels)
     if done.returncode != 0:
         raise EpicRootRefused(f"cannot commit the epic root's change: {_words(done)}")
-    made_since(h.worktree, before)  # on `fr`, the push vouches for fr's own commit (gh#2057)
+    made_since(h.worktree, fr_tip)  # on `fr`, the push vouches for fr's own commit (gh#2057)
     return _sha(h.worktree, "HEAD")
 
 

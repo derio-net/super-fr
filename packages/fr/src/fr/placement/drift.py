@@ -629,9 +629,9 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
             _run(frwt, "rm", "-r", "-q", "--", prefix)
             message = fr_message(root, f"chore(fr): {fid} migrated to placement repo (R28)",
                                  of_run=False)  # fmt: skip
-            before = fr_head(frwt)
+            fr_tip = fr_head(frwt)
             _run(frwt, "commit", "-q", "--no-verify", "-m", message, "--", prefix)
-            made_since(frwt, before)  # fr's own commit: the push vouches for it (gh#2057)
+            made_since(frwt, fr_tip)  # fr's own commit: the push vouches for it (gh#2057)
         moved = len(files)
     code = moved > 0 or _migration_pending(root, branch, remote)
     fr_side = (frwt / ".git").exists() and fr_pending(root, remote)
