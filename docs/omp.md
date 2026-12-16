@@ -13,7 +13,7 @@ covers:
   - packages/fr-herdr/src/fr_herdr/omp.py
   - plugins/super-fr/hooks/pre/**
   - scripts/install.sh
-reviewed: 2026-12-16 gh2041 second walk; the idle guard asks in the bound workspace; an answered ask is an answered round; omp refuses a pinned resolve before the extension sees it
+reviewed: 2026-12-16 gh2041 third walk; a subagent's model is asked in the bound workspace and recorded as its own file shows; a cancelled ask was captured; the idle hold was shown live
 ---
 
 # Run super-fr under omp
@@ -126,9 +126,11 @@ most are these.
 - **What is no answer.** An `ask` with an error, such as a cancel, is no answer. An `ask` that
   timed out is no answer. The `ask.timeout` setting of omp sends the form with the options that the
   model chose in advance, and fr refuses those. A project `.omp/config.yml` can set that timer. An
-  `ask` whose `details` hold a key that fr does not know is no answer. The record of a declined
-  `ask` was not captured. So do not mark an option as chosen in advance when the answer approves
-  something, such as `Approve <request-id>`.
+  `ask` whose `details` hold a key that fr does not know is no answer. A cancel was captured on
+  omp 19.7.0: the operator presses Esc, and omp records an error with empty `details`. The form
+  has no other way to decline. So a cancel is no answer. A form that times out is sent with
+  the options chosen in advance. So do not mark an option as chosen in advance when the answer
+  approves something, such as `Approve <request-id>`.
 - **Options.** The options that a form offered are not read. So a second round with the reason
   `answer-reopened-scope` is always taken as claimed on omp. fr cannot check which answer was
   free text.
@@ -166,8 +168,19 @@ command on purpose. The plan journal gives the reason for the allowlist, in deci
 ## Phases and subagents
 
 fr-goal hands each phase to the `fr-phase-executor` agent. On omp it does so through the `task`
-tool: one item, with the brief as the task. The extension sets the subagent's model from
-`fr run dispatch-model`, so the call names none. It sets none when fr names none.
+tool: one item, with the brief as the task. The call names no model. The extension sets the
+subagent's model in `before_subagent_spawn`, and omp uses it in place of the agent's own.
+
+The model comes from `fr run dispatch-model`. The extension runs it in the workspace that the
+session is bound to, as for the idle guard. In the base clone, on the default branch, no run is
+open, so fr names no model there. A subagent that starts its own subagent uses the binding of
+the nearest session above it that has one. The extension does not ask for a session with no
+binding. Then omp keeps its own model, as it does when fr names none.
+
+At `fr run resolve`, fr reads the subagent's own session file. It records the model that the
+last answer of the subagent came from, as `<provider>/<model>`. A model that the claim or the
+tier named is not kept when the file shows another. fr then prints both. When fr cannot read
+the file, the attempt keeps what was claimed.
 
 omp offers an `isolated` flag on `task`. Do not pass it for `fr-phase-executor` or
 `fr-spec-reviewer`. It cuts a second worktree where the spec and the plan do not exist. The

@@ -598,8 +598,9 @@ def ask_answers(item: ToolItem) -> tuple[tuple[str, str], ...]:
     A timed-out form (omp's `ask.timeout`) is submitted with the values the MODEL
     pre-checked, with no error: those are not the operator's (t8's review of #2058). Every
     other shape (a pending call, an error such as a cancel, no `details`, every answer
-    blank) is no answer either: omp's record of a declined `ask` was not captured, so no
-    other shape is guessed to be one."""
+    blank) is no answer either. A cancel was captured on omp 19.7.0 (Esc; the form has no
+    separate decline): an error with an empty `details`. No other shape is guessed to be an
+    answer."""
     if item.tool != ASK_TOOL or item.status != "completed" or item.details is None:
         return ()
     if not set(item.details) <= ASK_DETAILS_KEYS:
