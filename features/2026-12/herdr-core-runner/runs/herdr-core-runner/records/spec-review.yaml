@@ -1,0 +1,42 @@
+schema_version: 13
+run: 2026-12-herdr-core-runner
+step: spec-review
+outcome: done
+journal:
+  - {kind: finding, id: s1, review_scope: in, title: "Cross-host recovery cannot reach classic herdr's stores on an hc host, and server_not_running does not identify the batch's server", body: "managed.server_identity raises without HERDR_SOCKET_PATH (managed.py:68-72); recovery.Operation needs the classic intent store, source lock, source descriptor and HERDR_WORKSPACE_ID (recovery.py:99-212); herdr with no socket answers only for the default server."}
+  - {kind: finding, id: s2, review_scope: in, title: "The current-runner rule misses most last_dispatch readers and contradicts the in-place rule", body: "original = last DispatchEvent (triage_batch_cmd.py:1306); status/close/idle reads group by dispatch.runner (wave_driver_reads.py:506,567); 30 last_dispatch call sites."}
+  - {kind: finding, id: s3, review_scope: in, title: "Design confirms 'the recorded session' but hc reports no session id", body: "Classic confirmation reads herdr's agent_session (recovery.py:344-376, replacement.py:86, restart.py:640)."}
+  - {kind: finding, id: s4, review_scope: in, title: "Claude recovery under hc needs the CLI guard relaxed for herdr-core only; 'no Claude descriptor' claim inaccurate", body: "triage_batch_cmd.py:1523 requires --harness opencode|omp; recovery.py:136-142; replacement writes Claude descriptors (replacement.py:109-119)."}
+  - {kind: finding, id: s5, review_scope: in, title: "The replace discard-drafts flag and ReplacementRequest field are not named", body: "Today --discard-omp-draft (triage_batch_cmd.py:1514) and ReplacementRequest.discard_omp_draft (protocols.py:295-297)."}
+  - {kind: finding, id: s6, review_scope: in, title: "RestartSummary carries counts only, so the driver cannot report the hc skip reason", body: "protocols.py:209-221; wave_driver_execute.py:392-401."}
+  - {kind: finding, id: s7, review_scope: in, title: "Clear keys can exit a shell-hosted harness and the exit command then lands in the login shell", body: "Design C restart steps 1-2; re-check the foreground between keystroke steps."}
+  - {kind: finding, id: s8, review_scope: in, title: "R4's key wording contradicts 'classic key unchanged'; host must be passed explicitly", body: "managed.py:79-80 key sha256(server\\0pane); recovery.py:99 intent key."}
+  - {kind: finding, id: s9, review_scope: in, title: "R10's absence check omits the terminal name R3 needs free; finished source handling", body: "Classic absence also requires no agent with the item's name (recovery.py:82-85)."}
+  - {kind: finding, id: s10, review_scope: in, title: "The R6 status map leaves live-with-no-status and unknown values undefined", body: "SessionStatus six values (protocols.py:144); shell-hosting clears status at the shell."}
+  - {kind: finding, id: s11, review_scope: in, title: "Test Plan omits R11 readers, R12 and R13; R13 precedence with both environments unspecified", body: "triage_batch_cmd.py:1704 precedence."}
+  - {kind: finding, id: s12, review_scope: in, title: "R1 and Test Plan 8 say classic is unchanged while R2, R11 and R13 change classic paths", body: "tests/unit/test_fr_herdr_cli.py:126 asserts the refusal R13 replaces."}
+  - {kind: finding, id: s13, review_scope: in, title: "Design shape omits README.md, triage readers and the fr-dispatch protocol change; hc_runner mis-tagged R12", body: "Shape vs Design disagreement."}
+  - kind: review
+    id: spec-review
+    title: "independent spec review: 13 findings, all in scope, all fixed in the spec"
+    body: "Reviewer fr-spec-reviewer checked the spec against the seven recorded decisions and the code (each file:line verified); 13 in-scope findings s1-s13, each fixed in the spec's Requirements, Design, Design shape and Test Plan. It suggested the security and tests lenses."
+  - {kind: lens, lens: security, title: "fr types shell-quoted launch commands (model strings from triage config) into a login shell: a new injection surface"}
+  - {kind: lens, lens: tests, title: "A stub hc replays captures and several identity checks become recorded-not-observed under hc"}
+resolves:
+  - {id: s1, state: fixed, body: "R11 and Design C: the source server comes from the classic descriptor found by item+pane in the classic cache; absence = that socket gone or server_not_running there; no descriptor needs default server down plus --source-gone; CrossHostRecovery uses the hc intent store and drops HERDR_WORKSPACE_ID and the omp integration check; omp without a session is refused; Test Plan 7."}
+  - {id: s2, state: fixed, body: "R11: a cross-host success appends a ReplacementEvent then a DispatchEvent (runner herdr-core, new address), as adoption does (batch_adopt.py:459), so every last_dispatch reader follows; R9 and Design C state the in-place rule against last_dispatch; Approaches records why; Test Plan 7 covers the readers."}
+  - {id: s3, state: fixed, body: "R4 and Design A 'Session identity': ids are fr's choice, recorded; identity is confirmed from the foreground argv and the harness's session file per harness; these replace omp.session_of/require_integration under hc; phase 1 measures --resume keeping the id and omp's session file location."}
+  - {id: s4, state: fixed, body: "R10 and Design C: the :1523 guard admits claude only for a herdr-core target; recovery.Operation's guard stays, so classic Claude recovery stays refused (Test Plan 6); the inaccurate descriptor claim is replaced by 'no recorded session id unless an earlier replacement wrote a Claude descriptor'."}
+  - {id: s5, state: fixed, body: "R7 and Design C name --discard-drafts on batch replace (alias --discard-omp-draft) and restart-idle (alias --omp-discard-drafts), and rename ReplacementRequest.discard_omp_draft to discard_draft; protocols.py is in the Design shape; Test Plan 5."}
+  - {id: s6, state: fixed, body: "R7: RestartSummary gains drafts_unknown (int, default 0, like age_unreadable); fresh_sessions.drafts_unknown_line and the driver report it once per runner; Design shape and Test Plan 4."}
+  - {id: s7, state: fixed, body: "R8 and Design C step 2: the foreground is re-read before each keystroke step, a mismatch writes a repair checkpoint and stops, and only the launch command is ever typed at the shell; phase 1 decides the clear keys; Test Plan 4."}
+  - {id: s8, state: fixed, body: "R4 and Design A: classic key stays sha256(server\\0pane); hc key sha256('hc:<scope>\\0<address>'), disjoint; same for the intent key; the host is passed explicitly, never inferred from HC_*; Test Plan 8."}
+  - {id: s9, state: fixed, body: "R10: absence also needs no live terminal with the item's name; a finished source terminal is removed before the new one opens; Test Plan 6."}
+  - {id: s10, state: fixed, body: "R6: a live terminal with no status and an unknown status value map to unknown; Test Plan 3."}
+  - {id: s11, state: fixed, body: "R2 defines host_from_env() (HERDR_ENV=1 wins, then HC_TERMINAL_ID) used by R2, R12 and R13; Test Plan 1, 7 and 9 cover the readers, adopt --list and restart-idle."}
+  - {id: s12, state: fixed, body: "R1 names the classic changes (R2's text, R11's absence proof, R13's host choice, R7's aliased flag); Test Plan 10 updates only those texts."}
+  - {id: s13, state: fixed, body: "Design shape adds protocols.py, README.md, host.py, fresh_sessions.py, wave_driver_execute.py and test_fr_herdr_cli.py; hc_runner no longer tagged R12."}
+acceptance: []
+evidence:
+  review: spec-review
+  reviewer: a3e71366e19c890af
