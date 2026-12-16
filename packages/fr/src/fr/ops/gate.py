@@ -1241,6 +1241,7 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
     import shutil
 
     from fr.acceptance.model import AcceptanceError
+    from fr.artifacts.paths import AmbiguousArtifactError
     from fr.ops.gap import gap_message, ops_gap
     from fr.ops.load import OpsLoadError
     from fr.requirements import run_spec
@@ -1291,6 +1292,12 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
     except TestPlanHeadingError as e:
         # A near-miss heading hides every ops-post step: refuse, never "not checked" (#1315).
         raise StageFailed(f"{where}: {e}", code=2) from e
+    except AmbiguousArtifactError as e:
+        # review p3-r5: an id or artifact two features hold is never guessed (the clean
+        # layout's `AmbiguousIdError` is one), wherever the fold or the exit read meets it
+        raise StageFailed(
+            f"the ops-gap check could not read {where}: {e}; nothing was brought up", code=2
+        ) from e
     except (ValueError, OSError, AcceptanceError, OpsLoadError, GitError, SettingsError) as e:
         if co is not None:  # l-errors-r5: the pin's own read never fails open
             raise StageFailed(

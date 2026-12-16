@@ -366,3 +366,50 @@ def test_no_feature_of_the_run_at_the_pin_refuses(
     assert caught.value.code == 2
     assert "names no feature" in str(caught.value)
     assert "nothing was brought up" in str(caught.value).lower()
+
+
+@pytest.fixture(params=["quiet", "stealthy"])
+def placed(request: pytest.FixtureRequest) -> Product:
+    made: Product = request.getfixturevalue(f"old_{request.param}")
+    made.form = CLEAN  # type: ignore[attr-defined]
+    return made
+
+
+def _ambiguous_at(monkeypatch: pytest.MonkeyPatch, source: str) -> None:
+    """Make *source* raise the clean layout's ambiguity: an id two features hold."""
+    from fr.acceptance import fold
+    from fr.artifacts.clean_layout import AmbiguousIdError
+    from fr.verification import exit as exit_mod
+
+    def raise_(*_a: Any, **_k: Any) -> Any:
+        raise AmbiguousIdError("2026-12-b is held by two features")
+
+    if source == "pinned_matrix":
+        monkeypatch.setattr(gate_mod, "_pinned_matrix", raise_)
+    elif source == "fold_feature_tree":
+        monkeypatch.setattr(fold, "fold_feature_tree", raise_)
+    else:
+        monkeypatch.setattr(exit_mod, "exit_for_spec", raise_)
+
+
+@pytest.mark.parametrize("source", ["pinned_matrix", "fold_feature_tree", "exit_for_spec"])
+@pytest.mark.parametrize("unit", ["pre", "post"])
+def test_an_ambiguous_id_anywhere_in_the_check_is_the_named_refusal(
+    ops_root: Path, placed: Product, monkeypatch: pytest.MonkeyPatch, source: str, unit: str
+) -> None:
+    """Review p3-r5: an `AmbiguousIdError` (or any `AmbiguousArtifactError`) from the pinned
+    fold, the feature-tree fold or the exit read is the code-2 refusal that names it, through
+    either gate unit, under quiet and stealth; never a traceback."""
+    _a_merged(placed, [_row(ROW)])
+    gate, _ = _quiet_gate(ops_root, placed, _b(placed, []))
+    _ambiguous_at(monkeypatch, source)
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")  # stealth needs the host worktree
+    run = (lambda: gate_mod.run_pre_unit(gate)) if unit == "pre" else (
+        lambda: gate_mod.run_post_unit(gate, "ops-post"))  # fmt: skip
+
+    with pytest.raises(StageFailed) as caught:
+        gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)
+    assert caught.value.code == 2 and "held by two features" in str(caught.value)
+    result = run()
+    assert (result.code, result.failed) == (2, 1), result
+    assert "held by two features" in result.why
