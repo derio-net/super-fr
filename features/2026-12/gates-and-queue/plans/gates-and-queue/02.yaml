@@ -73,8 +73,13 @@ state:
       note: null
     P2.T1.S2:
       state: x
-      ticked_at: '2026-12-16T13:01:01+00:00'
-      note: null
+      ticked_at: '2026-12-16T13:10:17+00:00'
+      note: 'fr migrate artifacts --yes touched this feature''s spec.md (fr_schema
+        3 -> 4; gate: queue-continuous-live=devops -> ops-post), spec-journal.md and
+        plans/gates-and-queue/journal.md (journal-schema 5 -> 6, stamp only); committed
+        by name in the fr worktree as f0360b3c29. The epic root was not migrated (the
+        fr branch held other sessions'' unpushed commits); every other feature''s
+        root is its own fr''s.'
     P2.T1.S3:
       state: x
       ticked_at: '2026-12-16T13:01:01+00:00'
