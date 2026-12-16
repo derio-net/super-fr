@@ -51,3 +51,8 @@ all 215 live cursors took 3 min 47 s.
 ### adv-4 · finding [open] (reviewer: in scope) · verify load_run_state raises nothing but RunStateError past _load_or_exit (SettingsError, ViewUnreachable)
 
 t8 item 4.
+
+<!-- fr:journal kind=finding scope=debug id=adv-5 created=2026-12-16T15:14:29+00:00 state=open review_scope=in -->
+### adv-5 · finding [open] (reviewer: in scope) · tests: pin the served name for a misnamed cursor in drift, and load an honest converted cursor by its served id
+
+t8 item 5.
