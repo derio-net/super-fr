@@ -920,6 +920,8 @@ def commit(record: PreserveRecord, forced: bool, run: Runner = _default_run) -> 
         if path not in files:
             deleted.add(path)
     for r in record.runs:
+        for stale in [k for k, v in runs.items() if r.file and v.get("file") == r.file]:
+            del runs[stale]  # the same cursor, listed by the id an older fr gave it (#2046)
         runs[r.id] = r.to_json()
     _write_json(
         root / TOMBSTONE,
