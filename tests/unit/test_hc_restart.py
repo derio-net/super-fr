@@ -222,7 +222,7 @@ class World:
         out = self.tmp / f"out-{len(term.launches)}"
         env = {**os.environ, "PATH": f"{self.stubs}:{os.environ['PATH']}", "STUB_OUT": str(out)}
         subprocess.run(
-            [term.shell, "-c", line],
+            [term.shell, *(["-f"] if term.shell == "zsh" else []), "-c", line],
             cwd=term.shell_cwd,
             env=env,
             capture_output=True,

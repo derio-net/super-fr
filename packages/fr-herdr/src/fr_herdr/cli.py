@@ -1,11 +1,12 @@
 """`fr-herdr` — the herdr adapter's console script (spec 2026-10-06 §A, R1/R4/R5).
 
 One subcommand, `restart-idle`: resume idle Claude or freshly recover managed OpenCode,
-so the sessions pick up the plugins `post_merge` just installed. argparse, no Typer:
-`fr-herdr` depends only on `fr` and `fr-dispatch`.
+so the sessions pick up the plugins `post_merge` just installed. It acts on the host the
+environment names (herdr, or hc: herdr-core), or on the one `--host` names. argparse, no
+Typer: `fr-herdr` depends only on `fr` and `fr-dispatch`.
 
-Exit codes (R4): 0 when no pane failed, 1 when any pane failed, 2 on a refusal (outside
-a herdr session, or herdr could not be asked).
+Exit codes (R4): 0 when no pane failed, 1 when any pane failed, 2 on a refusal (no host, outside
+a herdr or hc terminal, or the host could not be asked).
 """
 
 from __future__ import annotations
@@ -16,8 +17,10 @@ import sys
 
 from fr.session_age import FRESH_SESSION_GRACE
 
-from fr_herdr import restart
+from fr_herdr import _hc, hc_restart, restart
 from fr_herdr._herdr import HerdrError
+from fr_herdr.hc_runner import HerdrCoreRunner
+from fr_herdr.host import host_from_env
 from fr_herdr.runner import HerdrRunner
 
 
@@ -53,29 +56,52 @@ def _parser() -> argparse.ArgumentParser:
         help="skip a claude process younger than this (default 600; 0 turns the check off)",
     )
     idle.add_argument(
+        "--host",
+        choices=("herdr", "hc"),
+        help="the terminal host to act on (default: the one this terminal runs in)",
+    )
+    idle.add_argument(
+        "--discard-drafts",
         "--omp-discard-drafts",
+        dest="discard_drafts",
         action="store_true",
-        help="restart idle omp panes too, discarding any draft in their input box "
-        "(fr cannot see one); without it every omp pane is skipped",
+        help="restart sessions whose input box may hold a draft, discarding it (fr cannot see "
+        "one under hc, nor in an omp pane); without it every hc and omp session is skipped",
     )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    # The runner's own predicate: herdr is never driven from outside a session (R5).
-    refusal = HerdrRunner().preflight([])
+    host = args.host or host_from_env()
+    if host is None:
+        print(
+            "fr-herdr: not inside a herdr or hc terminal (HERDR_ENV and HC_TERMINAL_ID are "
+            "both unset); run it there, or name the host with --host herdr|hc",
+            file=sys.stderr,
+        )
+        return 2
+    # The runner's own predicate: a host is never driven from outside a session (R5).
+    refusal = (HerdrCoreRunner() if host == "hc" else HerdrRunner()).preflight([])
     if refusal:
         print(f"fr-herdr: {refusal}", file=sys.stderr)
         return 2
     try:
-        report = restart.restart_idle(
-            yes=args.yes,
-            exclude=tuple(args.exclude),
-            grace=args.grace,
-            omp_discard_drafts=args.omp_discard_drafts,
-        )
-    except HerdrError as exc:
+        if host == "hc":
+            report = hc_restart.restart_idle(
+                yes=args.yes,
+                exclude=tuple(args.exclude),
+                grace=args.grace,
+                discard_drafts=args.discard_drafts,
+            )
+        else:
+            report = restart.restart_idle(
+                yes=args.yes,
+                exclude=tuple(args.exclude),
+                grace=args.grace,
+                omp_discard_drafts=args.discard_drafts,
+            )
+    except (HerdrError, _hc.HcError) as exc:
         print(f"fr-herdr: {exc}", file=sys.stderr)
         return 2
     for line in report.lines:

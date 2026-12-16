@@ -136,6 +136,11 @@ def test_herdr_core_sessions(installed: Path, tmp_path: Path) -> None:
     _scenario("herdr-core-sessions", installed, tmp_path)
 
 
+def test_herdr_core_restart(installed: Path, tmp_path: Path) -> None:
+    """herdr-core: restart-idle restarts nothing without --discard-drafts, resumes with it."""
+    _scenario("herdr-core-restart", installed, tmp_path)
+
+
 def test_triage_closed_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-closed-recovery", installed, tmp_path)
 

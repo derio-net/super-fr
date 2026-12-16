@@ -34,11 +34,14 @@ def _envelope(detail: str) -> tuple[str | None, str | None]:
 
 
 def _run_hc(args: list[str], *, timeout: float = 60) -> dict[str, Any]:
-    """Run `hc <args> --json` and return its parsed JSON (`{}` for empty output)."""
+    """Run `hc <args> --json` and return its parsed JSON (`{}` for empty output).
+
+    `--json` goes before a `--` separator when *args* has one (`hc keys <t> -- <chars>`):
+    after it hc reads `--json` as one more key to press."""
+    cut = args.index("--") if "--" in args else len(args)
+    argv = ["hc", *args[:cut], "--json", *args[cut:]]
     try:
-        done = subprocess.run(
-            ["hc", *args, "--json"], capture_output=True, text=True, check=True, timeout=timeout
-        )
+        done = subprocess.run(argv, capture_output=True, text=True, check=True, timeout=timeout)
     except FileNotFoundError as exc:
         raise HcError("hc is not on PATH") from exc
     except subprocess.TimeoutExpired as exc:

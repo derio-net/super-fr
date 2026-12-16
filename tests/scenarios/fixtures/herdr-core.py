@@ -54,11 +54,60 @@ def _info(term: dict) -> dict:
     }[phase]
     out = _load(base)
     out.update(address=term["address"], name=term["name"], labels=term["labels"], state="live")
+    if term.get("cwd"):
+        out["cwd"] = term["cwd"]
+        out["foreground"] = {**out["foreground"], "cwd": term["cwd"]}
     if phase == "finished":
         out["state"] = "finished"
     if term["argv"] and phase not in ("shell", "finished"):
         out["foreground"] = {**out["foreground"], "argv": term["argv"]}
     return out
+
+
+TYPABLE = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',-./;=[\\]`")
+
+
+def _keys(data: dict, term: dict, keys: list[str]) -> dict:
+    """`hc keys` as measured on hc 0.1.23: one literal character a key, and only the
+    characters hc types; `ctrl+c ctrl+c` in one call leaves a harness; `enter` in a shell runs
+    what was typed (through a real shell, with a `claude` stub that records its argv)."""
+    import subprocess
+
+    keys = (
+        [k for k in keys if k != "--json"]
+        if "--" not in keys
+        else [k for k in keys[: keys.index("--")] if k != "--json"] + keys[keys.index("--") :]
+    )
+    if keys and keys[0] == "--":
+        for key in keys[1:]:
+            if key != "space" and key not in TYPABLE:
+                print(
+                    json.dumps(
+                        {"error": {"kind": "invalid_params", "message": f'unknown key "{key}"'}}
+                    ),
+                    file=sys.stderr,
+                )
+                sys.exit(2)
+            term["line"] = term.get("line", "") + (" " if key == "space" else key)
+        _save(data)
+        return {}
+    if "ctrl+c" in keys and term["phase"] != "shell" and keys.count("ctrl+c") >= 2:
+        term.update(phase="shell", argv=[])
+    if "enter" in keys and term["phase"] == "shell":
+        out = Path(os.environ["HC_STUB_LOG"] + ".launch")
+        out.unlink(missing_ok=True)
+        env = {
+            **os.environ,
+            "STUB_OUT": str(out),
+            "PATH": f"{os.environ['HC_STUB_BIN']}:{os.environ['PATH']}",
+        }
+        subprocess.run(
+            ["zsh", "-f", "-c", term.pop("line", "")], cwd=term["cwd"], env=env, check=False
+        )
+        if out.exists():
+            term.update(phase="idle", argv=out.read_bytes().decode().split("\0")[:-1])
+    _save(data)
+    return {}
 
 
 def hc(args: list[str]) -> str:
@@ -86,6 +135,7 @@ def hc(args: list[str]) -> str:
             "labels": labels,
             "phase": "shell",
             "argv": [],
+            "cwd": args[args.index("--cwd") + 1],
         }
         terms.append(term)
         _save(data)
@@ -122,6 +172,8 @@ def hc(args: list[str]) -> str:
         term["phase"] = "working"
         _save(data)
         return json.dumps(_load("send-started.json"))
+    if verb == "keys":
+        return json.dumps(_keys(data, find(args[1]), args[2:]))
     if verb == "read":
         return json.dumps({"complete": True, "how": "screen", "text": ""})
     if verb == "label":
@@ -238,8 +290,59 @@ def sessions() -> None:
     assert "kill" in calls and "rm" in calls, calls
 
 
+def restart() -> None:
+    """The installed `fr-herdr restart-idle` under hc: no flag restarts nothing and says why;
+    `--discard-drafts` resumes the Claude session in the SAME terminal, typed with `hc keys`."""
+    import contextlib
+    import io
+    import re
+
+    from fr_dispatch.registry import load_runner
+    from fr_herdr import cli, managed
+
+    _checkout()
+    _save({"terminals": [], "next": 0})
+    runner = load_runner("herdr-core")
+    item = _item()
+    address = runner.dispatch(item)
+    d = managed.load(address, "hc")
+    assert d is not None
+    slug = re.sub(r"[^A-Za-z0-9]", "-", d.checkout)
+    transcript = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects" / slug / f"{d.session}.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text("{}\n")
+    data = _state()
+    data["terminals"][0]["phase"] = "idle"
+    _save(data)
+
+    def run(*flags: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["restart-idle", "--yes", "--grace", "0", *flags])
+        return code, out.getvalue()
+
+    code, text = run()
+    assert code == 0, text
+    assert "draft not observable" in text and "0 restarted, 1 skipped" in text, text
+    assert not [a for a in _log() if a[0] == "keys"], "nothing was pressed or typed"
+    code, text = run("--discard-drafts")
+    assert code == 0, text
+    assert "1 restarted, 0 skipped" in text, text
+    keys = [[x for x in a if x != "--json"] for a in _log() if a[0] == "keys"]
+    assert keys[0][1:] == [address, "ctrl+c", "ctrl+c"], keys[0]
+    assert not [a for a in _log() if a[0] == "send" and a[1] == address][1:], "no send after launch"
+    term = _state()["terminals"][0]
+    assert term["address"] == address and term["phase"] == "idle", term
+    argv = term["argv"]
+    assert argv[:2] == ["claude", "--model"] and argv[-2:] == ["--resume", d.session], argv
+    after = managed.load(address, "hc")
+    assert after is not None and after.checkpoint == "active" and after.session == d.session
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "dispatch-run":
+    if sys.argv[1] == "restart-run":
+        restart()
+    elif sys.argv[1] == "dispatch-run":
         dispatch()
     elif sys.argv[1] == "sessions-run":
         sessions()

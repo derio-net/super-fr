@@ -32,6 +32,14 @@ def test_run_hc_parses_json_and_appends_json_flag(monkeypatch: pytest.MonkeyPatc
     assert run.argv == ["hc", "get", "t2f", "--json"]
 
 
+def test_run_hc_puts_json_before_the_key_separator(monkeypatch: pytest.MonkeyPatch) -> None:
+    """After `--` hc reads `--json` as a key to press (measured, hc 0.1.23)."""
+    run = _done("{}")
+    monkeypatch.setattr(_hc.subprocess, "run", run)
+    _hc._run_hc(["keys", "t2f", "--", "a", "b"])
+    assert run.argv == ["hc", "keys", "t2f", "--json", "--", "a", "b"]
+
+
 def test_run_hc_raises_the_envelope_kind(monkeypatch: pytest.MonkeyPatch) -> None:
     run = _done(stderr=(FIXTURES / "error-not-found.json").read_text(), code=3)
     monkeypatch.setattr(_hc.subprocess, "run", run)
