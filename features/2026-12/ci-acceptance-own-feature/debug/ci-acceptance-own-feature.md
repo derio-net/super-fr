@@ -40,3 +40,8 @@ From t8's review of #2051. `_layout` now takes `mint`; the CI snapshot path pass
 ### pr2051-unset-event · finding [fixed] · A pull_request run with no GITHUB_EVENT_PATH read as no pull request
 
 From t8's review of #2051. `ci_pull_request_head` refuses when GITHUB_EVENT_NAME is a pull_request-family event and no event file is named. Pinned by ::test_a_pull_request_run_whose_event_cannot_be_read_refuses[unset-path]; missing/malformed files and a fork-claimed feature are pinned beside it. Fixed in 7617362b5.
+
+<!-- fr:journal kind=decision scope=debug id=6cba05b98ea7 created=2026-12-16T08:56:56+00:00 -->
+### 6cba05b98ea7 · decision · A checkout below GITHUB_WORKSPACE keeps the pre-#2042 fold; no sha match
+
+t8's optional nit: an actions/checkout with path: sub is not at GITHUB_WORKSPACE's root and silently gets the merged-only fold. Not changed. Matching HEAD to a sha is ambiguous: under pull_request_target GITHUB_SHA is the base tip, so a sha match would read a base checkout as the PR's own, and a merge sha in the event can be stale. The fallback is the old, safe answer, never a wrong feature, and this repo's workflows check out at the workspace root. Follow-up for the fr-queue/** run: #2054.
