@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'omp: a task subagent fr binds (the phase executor, the spec reviewer) spawns on its tier''s model, asked in the workspace the session is bound to, and `fr run status` records the model the subagent''s own file shows it ran on'
