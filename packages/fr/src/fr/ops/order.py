@@ -24,8 +24,13 @@ PR_SUBJECT_RE = re.compile(r"\(#(\d+)\)\s*$|^Merge pull request #(\d+)\b")
 """A landing's subject, as `scripts/release.py` reads it: a squash `(#N)` or a merge commit's
 `Merge pull request #N`."""
 
-MERGED_LIMIT = 200
-"""How many merged PRs per gate label are read: the earlier PRs that still hold one."""
+MERGED_LIMIT = 1000
+"""How many merged PRs per gate label are read: the earlier PRs that still hold one. A read
+that reaches it refuses (`OrderReadError`): a held PR past it would go unseen."""
+
+
+class OrderReadError(RuntimeError):
+    """The landing order cannot be read whole; never read as "nothing earlier"."""
 
 
 class OrderForge(Protocol):
@@ -81,8 +86,11 @@ def earlier_open(
 ) -> list[tuple[int, tuple[str, ...]]]:
     """The earlier PRs whose post-merge ops hold *pr*'s *instance* (R29d). *git* gives the
     default branch's first-parent subjects, newest first; *forge* the merged PRs that hold a
-    gate label, with their labels. Any read failing raises: an order that cannot be read is
-    never "nothing earlier"."""
+    gate label, with their labels. Any read failing raises, and so does a listing that
+    reaches `MERGED_LIMIT`: an order that cannot be read whole is never "nothing earlier".
+    Only `ops-post` instances are read: an `ops-pre` label is no order matter (the post-merge
+    unit verifies that pass itself), and an `ops-post` `-passed` label is the ledger, trusted
+    as the ledger is."""
     from fr.gates import read_old_gate
     from fr.labels import held_gates
 
@@ -94,7 +102,13 @@ def earlier_open(
     }
     held: dict[int, frozenset[str]] = {}
     for name in sorted(names):
-        for raw in forge.list_merged_prs_by_label(repo, name, MERGED_LIMIT):
+        listed = forge.list_merged_prs_by_label(repo, name, MERGED_LIMIT)
+        if len(listed) >= MERGED_LIMIT:
+            raise OrderReadError(
+                f"the merged PRs labelled {name} reach the read's limit of {MERGED_LIMIT}; "
+                "one past it could still hold this instance"
+            )
+        for raw in listed:
             labels = [
                 str(x.get("name") if isinstance(x, dict) else x) for x in raw.get("labels") or ()
             ]
@@ -102,4 +116,12 @@ def earlier_open(
     return holding(landed(git()), pr, instance, held)
 
 
-__all__ = ["PR_SUBJECT_RE", "earlier_open", "holding", "landed", "orders_against"]
+__all__ = [
+    "MERGED_LIMIT",
+    "PR_SUBJECT_RE",
+    "OrderReadError",
+    "earlier_open",
+    "holding",
+    "landed",
+    "orders_against",
+]

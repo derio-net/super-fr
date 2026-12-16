@@ -295,3 +295,41 @@ def test_the_gate_pass_kind_moves_to_2_by_a_registered_stamp_only_hop(tmp_path: 
     with pytest.raises(ValueError, match="skips"):
         gate_pass_skips._stamp_only(spliced)
     assert spliced.read_bytes() == before
+
+
+def test_a_listing_at_its_limit_refuses_naming_the_limit() -> None:
+    """Security review of R29d: a held PR beyond the read's limit would be unseen, so a
+    listing that reaches the limit is a refusal, never a clear order."""
+    from fr.ops.order import MERGED_LIMIT, OrderReadError, earlier_open
+
+    class Full:
+        def list_label_names(self, repo: str, prefix: str) -> list[str]:
+            return ["gate:ops-post"]
+
+        def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict]:
+            return [{"number": n, "labels": []} for n in range(limit)]
+
+    with pytest.raises(OrderReadError, match=str(MERGED_LIMIT)):
+        earlier_open("o/r", 11, "ops-post", forge=Full(), git=lambda: ["x (#11)"])
+
+
+def test_the_order_never_counts_an_ops_pre_label_pass_or_hold() -> None:
+    """Security review of R29d (b): the order reads `ops-post` instances alone; an
+    `ops-pre` label, passed or not, verified or not, is not an order matter (its pass is
+    verified by the post-merge unit's own `merged_head`). `ops-post` `-passed` labels keep
+    the ledger's trust model: the label is the ledger."""
+    from fr.ops.order import earlier_open
+
+    class Forge:
+        def list_label_names(self, repo: str, prefix: str) -> list[str]:
+            return ["gate:ops-pre", "gate:ops-pre-passed", "gate:ops-post@prod"]
+
+        def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict]:
+            assert label == "gate:ops-post@prod", "no ops-pre label is listed for the order"
+            return [{"number": 10, "labels": ["gate:ops-pre", "gate:ops-pre-passed",
+                                              "gate:ops-post@prod"]}]  # fmt: skip
+
+    got = earlier_open(
+        "o/r", 11, "ops-post@prod", forge=Forge(), git=lambda: ["a (#11)", "b (#10)"]
+    )
+    assert got == [(10, ("ops-post@prod",))]
