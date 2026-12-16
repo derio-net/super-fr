@@ -582,3 +582,10 @@ amendments:
     ref: super-fr:tests/unit/test_wave_queue_barrier.py#test_a_landed_prs_open_post_merge_ops_hold_nothing
     why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
       test renamed or replaced with what proves the row now (p4-r1)
+  - row: ops-post-owed
+    op: drop-level
+    base: 8
+    level: unit
+    ref: super-fr:tests/integration/test_queue_gate_labels_cmd.py#test_a_passed_ops_pre_pr_lands_and_the_wave_drains_with_its_post_merge_ops_owed
+    why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
+      test renamed or replaced with what proves the row now (p4-r1)
