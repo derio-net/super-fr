@@ -1,0 +1,14 @@
+schema_version: 13
+run: 2026-12-omp-finalize-and-nested-ast-edit
+workflow: fr-debugging@1
+branch: fix/omp-finalize-and-nested-ast-edit
+started: '2026-12-16T07:38:10+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.4.1
