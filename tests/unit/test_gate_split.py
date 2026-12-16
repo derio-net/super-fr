@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.labels import pre_merge_held
 from fr.ops.load import plan_op_promotion
@@ -247,26 +248,149 @@ def test_readiness_and_the_barrier_read_the_old_label_by_the_cursor_at_the_live_
     assert not _is_barrier("d", qs(False, released=released))  # type: ignore[arg-type]
 
 
-def test_the_head_cursor_read_carries_the_plans_pre_merge_verdict(tmp_path: Path) -> None:
-    """`read_cursor` reads the plan the cursor records, through the same view: a pre-merge
-    op, or a plan it cannot find, is True; a plan whose ops are all post-merge is False."""
+class _PlanView:
+    """A view holding plan folders by slug; records each read's commit."""
+
+    placement = "quiet"
+
+    def __init__(self, plans: dict[str, dict[str, str]], runs: dict[str, str] | None = None):
+        self.plans, self.runs, self.commits = plans, runs or {}, []
+
+    def tip(self) -> str:
+        return "pinned-sha"
+
+    def files(self, kind: str, *, branch: str, commit: object = None,
+              below: str = "") -> dict[str, str]:  # fmt: skip
+        self.commits.append(commit)
+        if kind == "run":
+            return self.runs
+        assert below, "a plan read names its folder"
+        return {f"{below}/{n}": t for n, t in self.plans.get(below, {}).items()}
+
+
+_OP = "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: {}\n    check: 'true'\n"
+_POST = {"ops.yaml": _OP.format("post-merge")}
+_PRE = {"ops.yaml": _OP.format("pre-merge")}
+_RUN = "2026-12-x--run-1"  # a clean-layout run of feature 2026-12-x
+
+
+def _plan(slug: str) -> str:
+    return f"{ARTIFACT_ROOT}/plans/{slug}"
+
+
+def test_the_head_cursor_read_carries_the_plans_pre_merge_verdict() -> None:
+    """`plan_pre_ops` reads every plan the run emitted: a pre-merge op, or a plan it cannot
+    find, is True; plans whose ops are all post-merge are False."""
     from fr.triage.cursor import plan_pre_ops
 
-    def view_with(files: dict[str, str]) -> object:
-        class View:
-            def files(self, kind: str, *, branch: str, commit: object = None,
-                      below: str = "") -> dict[str, str]:  # fmt: skip
-                assert kind == "plan" and below == "p"
-                return files
+    view = _PlanView({"2026-12-x--a": _POST, "2026-12-x--b": _PRE})
+    own = [(_RUN, [_plan("2026-12-x--a")])]
+    assert plan_pre_ops(view, "feat/x", "c", own) is False  # type: ignore[arg-type]
+    assert plan_pre_ops(view, "feat/x", "c", [(_RUN, [_plan("2026-12-x--b")])]) is True  # type: ignore[arg-type]
+    assert plan_pre_ops(view, "feat/x", "c", [(_RUN, [_plan("2026-12-x--gone")])]) is True  # type: ignore[arg-type]
+    assert plan_pre_ops(view, "feat/x", "c", [(_RUN, [])]) is True  # type: ignore[arg-type]
+    assert plan_pre_ops(view, "feat/x", "c", []) is True  # type: ignore[arg-type]
+    broken = _PlanView({"2026-12-x--a": {"ops.yaml": "ops: [ {"}})
+    assert plan_pre_ops(broken, "feat/x", "c", own) is True  # type: ignore[arg-type]
 
-        return View()
 
-    op = "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: {}\n    check: 'true'\n"
-    post = view_with({"p/ops.yaml": op.format("post-merge")})
-    pre = view_with({"p/ops.yaml": op.format("pre-merge")})
-    assert plan_pre_ops(post, "feat/x", None, ["docs/fr/plans/p"]) is False  # type: ignore[arg-type]
-    assert plan_pre_ops(pre, "feat/x", None, ["docs/fr/plans/p"]) is True  # type: ignore[arg-type]
-    assert plan_pre_ops(view_with({}), "feat/x", None, ["docs/fr/plans/p"]) is True  # type: ignore[arg-type]
-    assert plan_pre_ops(post, "feat/x", None, [None]) is True  # type: ignore[arg-type]
-    broken = view_with({"p/ops.yaml": "ops: [ {"})
-    assert plan_pre_ops(broken, "feat/x", None, ["docs/fr/plans/p"]) is True  # type: ignore[arg-type]
+def test_every_emitted_plan_is_read_and_a_later_pre_merge_op_holds() -> None:
+    from fr.triage.cursor import plan_pre_ops
+
+    view = _PlanView({"2026-12-x--a": _POST, "2026-12-x--b": _PRE})
+    both = [(_RUN, [_plan("2026-12-x--a"), _plan("2026-12-x--b")])]
+    assert plan_pre_ops(view, "feat/x", "c", both) is True  # type: ignore[arg-type]
+
+
+def test_a_plan_that_is_not_the_runs_own_holds() -> None:
+    """A plan of another feature, or a path that is no plan folder, never clears the hold."""
+    from fr.triage.cursor import plan_pre_ops
+
+    view = _PlanView({"2026-12-other--a": _POST, "a": _POST})
+    foreign = [(_RUN, [_plan("2026-12-other--a")])]
+    assert plan_pre_ops(view, "feat/x", "c", foreign) is True  # type: ignore[arg-type]
+    elsewhere = [(_RUN, [f"{ARTIFACT_ROOT}/specs/a"])]
+    assert plan_pre_ops(view, "feat/x", "c", elsewhere) is True  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("slug", ["..", ".", "", ".hidden", "a/b"])
+def test_a_hostile_plan_name_holds_without_raising(slug: str) -> None:
+    from fr.triage.cursor import plan_pre_ops
+
+    view = _PlanView({})
+    assert plan_pre_ops(view, "feat/x", "c", [("r", [_plan(slug)])]) is True  # type: ignore[arg-type]
+    assert view.commits == [], "nothing is read for a name no plan folder has"
+
+
+def test_an_error_inside_the_ops_read_holds(monkeypatch: pytest.MonkeyPatch) -> None:
+    import fr.ops.load
+    from fr.triage.cursor import plan_pre_ops
+
+    def boom(*_a: object, **_k: object) -> object:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(fr.ops.load, "plan_op_promotion", boom)
+    view = _PlanView({"2026-12-x--a": _POST})
+    assert plan_pre_ops(view, "feat/x", "c", [(_RUN, [_plan("2026-12-x--a")])]) is True  # type: ignore[arg-type]
+
+
+def test_a_real_plan_folders_meta_file_does_not_hold() -> None:
+    from fr.triage.cursor import plan_pre_ops
+
+    view = _PlanView({"2026-12-x--a": {**_POST, "_meta.yaml": "x: 1\n", "01.yaml": "y: 2\n"}})
+    assert plan_pre_ops(view, "feat/x", "c", [(_RUN, [_plan("2026-12-x--a")])]) is False  # type: ignore[arg-type]
+    hidden = _PlanView({"2026-12-x--a": {**_POST, ".hidden": "z"}})
+    assert plan_pre_ops(hidden, "feat/x", "c", [(_RUN, [_plan("2026-12-x--a")])]) is True  # type: ignore[arg-type]
+
+
+def test_the_cursor_and_its_plan_are_read_at_one_pinned_commit() -> None:
+    """Under quiet the run files and the plan are read at the placement commit resolved once,
+    so a plan changed after the cursor was read cannot clear the hold."""
+    from fr.triage.cursor import read_cursor
+    from fr.triage.model import PullRequest
+
+    run = (f"run: {_RUN}\nbranch: feat/x\ncursor: deliver\nworkflow: w\nstarted: s\n"
+           "steps:\n  plan:\n    state: done\n    emitted: {plan: plans/a}\n"
+           "  deliver:\n    state: pending\n")  # fmt: skip
+    view = _PlanView({"2026-12-x--a": _POST}, runs={f"{_RUN}.yaml": run})
+
+    class Clone:
+        def reach_failure(self, oid: str, ref: str) -> str:
+            return ""
+
+        def view(self) -> object:
+            return view
+
+    pr = PullRequest(repo="o/r", number=1, title="t", state="OPEN", is_draft=False, url="u",
+                     head_ref="feat/x", head_oid="h" * 40)  # fmt: skip
+    got = read_cursor(Clone(), pr)  # type: ignore[arg-type]
+    assert got.read == "read" and got.position is not None, got
+    assert got.position.pre_ops is False
+    assert view.commits and set(view.commits) == {"pinned-sha"}
+
+
+def test_the_driver_keys_its_cursor_memo_on_the_placement_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A memo kept on the head alone would keep a verdict read before the plan changed."""
+    from types import SimpleNamespace
+
+    import fr.triage.wave_driver_reach as reach
+    from fr.triage.model import CursorAnswer, PullRequest
+
+    tips = iter(["t1", "t1", "t2"])
+    reads: list[str] = []
+    monkeypatch.setattr(reach, "placement_tip", lambda _c: next(tips))
+
+    def answer(pr: PullRequest, _open: object) -> CursorAnswer:
+        reads.append(pr.head_oid)
+        return CursorAnswer(None, "read")
+
+    monkeypatch.setattr(reach, "answer_at", answer)
+    driver = SimpleNamespace(_cursors={}, path_of=lambda _r: "p", _reader=lambda _r: object(),
+                             _report_once=lambda *_a: None)  # fmt: skip
+    pr = PullRequest(repo="o/r", number=1, title="t", state="OPEN", is_draft=False, url="u",
+                     head_ref="feat/x", head_oid="h")  # fmt: skip
+    for _ in range(3):
+        reach.ReachMixin.cursor_at(driver, pr)  # type: ignore[arg-type]
+    assert len(reads) == 2, "read again once the placement commit moved"

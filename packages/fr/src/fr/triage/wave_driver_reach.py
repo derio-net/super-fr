@@ -41,6 +41,7 @@ from fr.triage.lease import acquire, mark_pass, release
 from fr.triage.model import Batch, CursorAnswer, Facts, PullRequest, TriageConfig
 from fr.triage.operation_lock import driver_state_lock, pass_state_lock
 from fr.triage.privacy import VisibilityUnreadable
+from fr.triage.runview import placement_tip
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_ports import DriverPorts, DriverState, RunnerLike
 
@@ -163,16 +164,27 @@ class ReachMixin(DriverState):
 
     def cursor_at(self, pr: PullRequest) -> CursorAnswer:
         """*pr*'s head cursor and read status (`cursor.answer_at`, R1): a read head is cached,
-        an `unread` one is read again next call, its cause said once per head (l-errors-r2)."""
-        key = (pr.repo, pr.head_oid)
-        if key in self._cursors:
-            return self._cursors[key]
+        an `unread` one is read again next call, its cause said once per head (l-errors-r2).
+        The memo is keyed on the placement's commit beside the head (gates-and-queue R29b): the
+        answer carries the plan's verdict, which a later commit there may change."""
         has_clone = self.path_of(pr.repo) is not None
-        got = answer_at(pr, (lambda: self._reader(pr.repo)) if has_clone else None)
+        clone: Checkout | None = None
+        tip: str | None = ""
+        if has_clone:
+            try:
+                clone = self._reader(pr.repo)
+                tip = placement_tip(clone)
+            except TriageError:
+                tip = None  # cannot tell the commit: read, and keep nothing
+        key = (pr.repo, f"{pr.head_oid}@{tip}")
+        if tip is not None and key in self._cursors:
+            return self._cursors[key]
+        opened = clone
+        got = answer_at(pr, (lambda: opened or self._reader(pr.repo)) if has_clone else None)
         if got.read == "unread":
             said = f"{pr.repo}#{pr.number}: run cursor not read: {got.detail}"
             self._report_once(f"cursor\0{pr.repo}\0{pr.head_oid}", said)
-        if got.read == "read":
+        if got.read == "read" and tip is not None:
             self._cursors[key] = got
         return got
 

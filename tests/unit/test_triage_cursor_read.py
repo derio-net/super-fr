@@ -206,10 +206,12 @@ def test_the_drivers_reader_says_no_clone_and_caches_by_head(tmp_path: Path) -> 
     driver.checkout_paths = {REPO: tmp_path}
     calls: list[str] = []
     files = {"r1.yaml": _doc("r1", "deliver", deliver="done")}
-    driver._reader = lambda repo: calls.append(repo) or FakeCheckout(files)  # type: ignore[method-assign]
+    # the second clone holds no cursor: a second read would answer (None, "read")
+    clones = [FakeCheckout(files), FakeCheckout({})]
+    driver._reader = lambda repo: calls.append(repo) or clones[len(calls) - 1]  # type: ignore[method-assign]
     assert driver.cursor_at(_pr()) == (DONE, "read", "")
-    assert driver.cursor_at(_pr()) == (DONE, "read", "")
-    assert calls == [REPO]
+    assert driver.cursor_at(_pr()) == (DONE, "read", "")  # the memo, by head and placement commit
+    assert calls == [REPO, REPO]  # each call opens the clone once, for the placement commit
 
 
 def test_the_drivers_reader_never_caches_an_unread_head_and_says_its_cause_once(
