@@ -247,3 +247,8 @@ vouch._quarantine plans checked writes and exact undos. quarantine/<sha> is crea
 ### t8b-F3 · finding [fixed] · prune dropped made refs a quarantine-was tip still reaches, so restoring it asked the operator to set aside fr's own commits
 
 prune keeps every MADE ref that any refs/fr/quarantine-was/* reaches. Test: test_restoring_a_set_aside_tip_keeps_fr_s_own_commits_vouched (set aside, push and prune, reset to quarantine-was: only the hand commit is unvouched).
+
+<!-- fr:journal kind=finding scope=debug id=t8b-F4 created=2026-12-16T18:07:56+00:00 state=fixed -->
+### t8b-F4 · finding [fixed] · a hand commit adding a feature with no or an invalid feature.yaml, or one claiming a merged feature's branch, was published
+
+_why reads the features at the pushed tip once (_seen, read_git per ref, cached per commit). A hand commit's feature must have a valid feature.yaml there, and its (branch, fork) must not be a merged feature's. Tests: test_a_hand_commit_needs_a_valid_feature_of_its_own[no-feature-yaml|unparseable|claims-a-merged-branch], test_an_unparseable_feature_yaml_in_an_unmerged_feature_is_refused, test_a_hand_commit_adding_a_valid_feature_is_published. Consequence: deleting an unmerged feature entirely by hand is now refused too (no feature.yaml at the tip).
