@@ -102,3 +102,8 @@ The scenario's start() now calls the layout's starter (the first fr write's), an
 ### t8-1 · finding [open] · A hand commit deleting a whole merged feature was pushed
 
 t8's independent review of #2064 at 6bc98c654b, P1: frozen.refuse asked only about features in the index read at the local tip, after the deletion. Red: test_damage_to_a_merged_feature_is_never_published[p1-delete-merged-feature].
+
+<!-- fr:journal kind=finding scope=debug id=t8-2 created=2026-12-16T15:49:31+00:00 state=open -->
+### t8-2 · finding [open] · Frozen was judged from the local tip and the shared worktree's files, not origin/fr
+
+t8's independent review of #2064 at 6bc98c654b, P2/P3/P4/P6/P7: removing after-merge/merged.yaml (committed, or uncommitted by another session) unfroze the feature. Red: the damage cases p2, p3, p6, p7, record-removed, and test_another_sessions_uncommitted_files_do_not_unfreeze_a_feature.
