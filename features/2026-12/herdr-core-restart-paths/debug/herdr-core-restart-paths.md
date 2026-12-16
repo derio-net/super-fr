@@ -30,3 +30,8 @@ The session headers under ~/.omp/agent/sessions pair each folder with its start 
 ### rc-2073 · root-cause · #2073: fr re-implements omp's private folder naming, and got it wrong
 
 `hc_session.omp_session_dir` maps every non-alphanumeric to `-`, so `.` (and the symlink and temp-dir forms) miss; `omp_session_file` finds nothing and restart/replace/recover refuse no-session-file. omp records what fr needs in the file: line 2 is `{"type":"session","id":<uuid>,"cwd":<start cwd>}`. Fix: find `*_<id>.jsonl` in any session folder and accept the one whose header names the id and whose cwd resolves to the checkout, so no naming rule is copied.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2073 created=2026-12-16T21:16:08+00:00 state=fixed -->
+### fix-2073 · finding [fixed] · #2073 fixed: omp_session_file reads omp's session header instead of computing its folder
+
+f226dc6c32. Failing first: test_omp_session_file_is_found_in_the_measured_folders (the dotted row), test_omp_session_file_takes_a_header_cwd_through_a_symlink, test_omp_session_file_is_none_for_a_file_that_names_another_session_or_directory, and test_an_omp_batch_below_a_dotted_directory_is_restarted (restart-idle skipped it no-session-file). The unmeasured rows of the old folder test are gone; the helper writes the measured 19.7.0 file shape (title line, then session header).
