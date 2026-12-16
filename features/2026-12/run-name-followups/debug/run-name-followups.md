@@ -46,3 +46,8 @@ probe test_a_read_in_one_repo_blocks_a_save_in_another.
 ### adv-3 · finding [open] (reviewer: in scope) · load_run_state builds the read-only layout per load when run: differs from the served id (0.84-1.67 s vs 0.05 s)
 
 all 215 live cursors took 3 min 47 s.
+
+<!-- fr:journal kind=finding scope=debug id=adv-4 created=2026-12-16T15:14:10+00:00 state=open review_scope=in -->
+### adv-4 · finding [open] (reviewer: in scope) · verify load_run_state raises nothing but RunStateError past _load_or_exit (SettingsError, ViewUnreachable)
+
+t8 item 4.
