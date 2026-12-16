@@ -421,3 +421,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_wave_queue_planner.py#test_a_wave_does_not_drain_while_its_closeout_waits_and_drains_once_it_landed
     why: 'gates-and-queue R28: no between-waves queue and no drain; the test is gone'
+  - row: wave-queue-one-path
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_an_other_entry_is_built_at_once_whatever_waves_are_unfinished
+    why: 'gates-and-queue R28: a non-batch entry is built like any other'
