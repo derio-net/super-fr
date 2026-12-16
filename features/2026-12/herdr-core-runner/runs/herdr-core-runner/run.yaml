@@ -3,7 +3,7 @@ run: 2026-12-herdr-core-runner
 workflow: fr-goal@1
 branch: feat/herdr-core-runner
 started: '2026-12-16T07:38:33+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -46,7 +46,11 @@ steps:
           returned: '2026-12-16T10:04:09+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: done
+    at: '2026-12-16T10:05:21+00:00'
+    exit: 0
+    stdout: |
+      self-review passed
   implement:
     state: pending
     members:
