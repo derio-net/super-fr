@@ -21,3 +21,13 @@ ledger.read_cursors (cursor owner) now ask. load_run_state applies refuse_misnam
 save_run_state refuses to write a state over an existing cursor of its run it never read when it
 read that run from another file. test_run_name_checked's two-feature refusal test now pins the
 narrowed refusal (only when the layout cannot tell, naming the fix).
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-16T14:31:27+00:00 -->
+### review-1 · review · one independent reviewer over the fix; no findings
+
+The reviewer read run/model.py, run/cursors.py, run/running.py, run_cmd._existing_run_for_workflow,
+wave_driver_items.py, ledger.py, artifacts/view.py, placement/view.py and clean_layout._lookup.
+It checked the save guard (no false refusal for scan-only readers, new runs, loads of both x and y,
+converted cursors, in-process resolve re-entry), the load refusal under repo and quiet, feature_of
+under repo (""), and the driver's Need remedy. Returned `none`. Its one cost note (build the
+read-only layout only when run: differs) was taken in 2f0fab928a.
