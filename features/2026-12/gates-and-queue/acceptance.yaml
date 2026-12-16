@@ -415,3 +415,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_wave_queue_planner.py#test_an_other_entry_opens_a_one_entry_queue_between_waves
     why: 'gates-and-queue R28: no between-waves queue and no drain; the test is gone'
+  - row: wave-queue-one-path
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_a_wave_does_not_drain_while_its_closeout_waits_and_drains_once_it_landed
+    why: 'gates-and-queue R28: no between-waves queue and no drain; the test is gone'
