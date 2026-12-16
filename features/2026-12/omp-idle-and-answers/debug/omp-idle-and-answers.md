@@ -20,3 +20,8 @@ Evidence walk1/02 call 6: `export FR_HARNESS_FR=... FR_HARNESS=omp; resolve ...`
 ### rc-idle · root-cause · session_stop asks fr in the session's cwd, which on omp is the base clone; the session's binding is never read
 
 packages/fr-omp-extension/src/index.ts session_stop calls idleNudgeFor(checkIdle, cwdOr(ctx), ...). omp's bash never moves the session directory and fr's shell gate forbids working in the base clone, so cwd is the base clone on main and `fr run check --idle` (no run id) reads only main's runs: no-run. The Claude Code Stop hook reads ~/.cache/fr/sessions/<session-id>.json's `worktree` instead (NOT the payload cwd: 'an orchestrator sits in the base clone'). The walk session's binding file existed and named the workspace, so the hook's rule would have found the run.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-ask created=2026-12-16T10:38:57+00:00 -->
+### rc-ask · root-cause · OmpSession.answered_rounds counts only attribution:user messages; omp's ask answer is a toolResult
+
+fr.run.observed.OmpSession.answered_rounds reads omp_store.OmpFile.user_messages(), which keeps role:user + attribution:user. omp 19.7.0 records an `ask` round as an assistant toolCall (name ask, arguments {i, html}), a tool_execution_start custom record and a toolResult (toolName ask, isError false, details.answers[] of {name, question, answer}); no user message. So no answered round exists for the gate. OMP_OPERATOR_ROUND_NOTE and docs/omp.md state the old assumption ('ask record never captured').
