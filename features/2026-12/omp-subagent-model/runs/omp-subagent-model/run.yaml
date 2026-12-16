@@ -36,8 +36,10 @@ steps:
           reviewer: aff69717ab866a1fd
           findings: omp-spawn-bound-workspace,omp-observed-subagent-model,omp-docs-walk3,omp-sentinel-down-filed,d-r1,d-r2,d-r3,d-r4,d-r5
   deliver:
-    state: running
-    at: '2026-12-16T14:33:18+00:00'
+    state: done
+    at: '2026-12-16T14:55:38+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2062
     units:
       step/deliver:
         attempts:
@@ -45,5 +47,11 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 46f95aff-8971-4a20-910b-2fccb32cd220
+          returned: '2026-12-16T14:53:51+00:00'
+          outcome: done
+        evidence:
+          tests: ci:0647685629889a60df99f1525c606b0527444885+24531f0fbd049505fea70f2de331651c48ccd264;tree=9968c638f1c5f916f5786654ad21f74fe887ef9566b4a725d2e52ea23081a834
+          docs: 24531f0fbd049505fea70f2de331651c48ccd264:87870fa4c2af07c7345e2b62fba526a02a09e04f63410479c3da3063b1c01436
+          settle: fix/fix:clean/green@0647685629889a60df99f1525c606b0527444885
 fr_version: 9.4.5
 pr: https://github.com/derio-net/super-fr/pull/2062
