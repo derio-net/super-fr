@@ -1,0 +1,23 @@
+schema_version: 13
+run: 2026-12-gates-and-queue
+step: review-phase
+item: phase/1
+outcome: done
+journal:
+  - {kind: finding, id: p1-r1, phase: 1, review_scope: in, title: "gate-ledger figures, AGENTS.md and the ops/holds.py docstring still wrote gate:devops", body: "The redrawn figure is embedded in fr-exit-gates.md and index.md beside text saying fr no longer writes the old name."}
+  - {kind: finding, id: p1-r2, phase: 1, review_scope: in, title: "the triage exit: remap (ExitBlock) accepted ops-pre", body: "R29b: ops-pre is never written by hand as a gate line; a remap to it held every run of a kind before merge with no pre-merge op."}
+  - {kind: finding, id: p1-r3, phase: 1, review_scope: in, title: "an old gate:devops-passed (any case) also passed ops-pre", body: "R29b maps it to the matching ops-post instance only; R29c makes ops-pre-passed count only with a marker and a write-access actor."}
+  - {kind: finding, id: p1-r4, phase: 1, review_scope: in, title: "no reader told pre_merge_held that an open PR's plan has no pre-merge op", body: "lanes, readiness and the queue barrier held an in-flight gate:devops PR with only post-merge ops before merge, against R29a/R29b."}
+  - {kind: finding, id: p1-r5, phase: 1, review_scope: in, title: "the 29-character environment limit was applied on read", body: "Old gate:devops@<30-31 chars> labels and their -passed became permanent malformed holds that could not be passed again; frozen merged environments: lines stopped reading."}
+  - {kind: finding, id: p1-r6, phase: 1, review_scope: in, title: "the old-name tripwire was case-sensitive, allowed a bare devops in two role modules and scanned only the fr package", body: "A comparison spelled DevOps, or a gate comparison in triage/model.py or waits.py, or one in another package, passed it."}
+  - {kind: lens, lens: errors, title: "several readers choose between failing open and closed on old data (old_pre, old-length environments, old pass labels)"}
+  - {kind: lens, lens: docs-accuracy, title: "the gate rename touches ~25 pages and two figures; one figure was missed in phase 1"}
+  - {kind: review, id: p1-review-1, phase: 1, title: "phase 1 reviewed: six findings, all in scope, all fixed with tests", body: "Independent reviewer over spec R29a/R29b, plan 01.yaml and 4a2ea23e1e..8762001137: p1-r1..p1-r6 raised, all in scope. Fixed in d54a859865, 21b751126d, b646fe5a52, 306cc921cc, 0a313c5758, 0ac1932f63, f204c652d6 and 8676656fc1. The reviewer confirmed the two earlier security findings (literal devops comparisons failing open; gate:DevOps skipping the pre-merge hold) are fixed with tests. A follow-up security scan of the p1-r4 fix (first emitted plan only, unpinned plan read, unchecked plan folder name) was fixed in 8676656fc1. Dependency noted: phase 1 writes no gate:ops-pre-passed; phase 3 adds that writer and must land in the same PR."}
+resolves:
+  - {id: p1-r1, state: fixed, body: "b646fe5a52 redraws both figures and fixes AGENTS.md and holds.py; tests/unit/test_gate_vocabulary.py::test_no_site_figure_draws_the_old_gate."}
+  - {id: p1-r2, state: fixed, body: "21b751126d refuses ops-pre in ExitBlock with spec_section's message (fr.gates.PRE_MERGE_NOT_WRITTEN); test_gate_vocabulary.py::test_ops_pre_in_a_triage_exit_remap_is_refused_naming_the_op_phase."}
+  - {id: p1-r3, state: fixed, body: "d54a859865: an old -passed label passes the matching ops-post alone; test_gate_vocabulary.py::TestOldLabels::test_an_old_passed_label_never_passes_ops_pre and ::test_old_passed_labels_pass_the_matching_ops_post_instance."}
+  - {id: p1-r4, state: fixed, body: "0ac1932f63 carries the plan's verdict as CursorPosition.pre_ops (default True, facts schema 24) to lanes, readiness and the queue barrier; 8676656fc1 reads every emitted plan the run owns at one pinned commit and holds on any error or odd name. tests/unit/test_gate_split.py (board, readiness/barrier, every-plan, not-own-plan, hostile names, error holds, pinned commit) and test_triage_ledger_quiet.py."}
+  - {id: p1-r5, state: fixed, body: "0a313c5758 reads up to 31 characters and writes at most 29; f204c652d6 docs. test_gate_split.py::test_a_31_character_environment_still_reads_on_a_spec_line_and_an_op, ::test_a_30_character_environment_is_refused_where_it_is_written, ::test_an_old_long_environment_label_reads_and_passes_in_its_own_spelling, ::test_a_new_label_of_a_30_character_environment_is_never_written."}
+  - {id: p1-r6, state: fixed, body: "306cc921cc: case-insensitive, every packages/*/src, the role only as the Role literal or a lanes tuple; planted-literal tests in test_gate_vocabulary.py for each gap; two real literals now derive from Role."}
+evidence: {review: p1-review-1, reviewer: a9fd0935a558cb570, model: claude-opus-5-5}
