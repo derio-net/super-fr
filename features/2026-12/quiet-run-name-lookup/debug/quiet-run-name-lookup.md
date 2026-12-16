@@ -5,3 +5,8 @@
 ### repro-2046 · repro · find_run and the preserve listing take a cursor's run: unchecked (#2046)
 
 On a branch converted from the old layout (convert.build), feature x's cursor carries run: <y's id>. find_run(repo, <x's id>) returned a RunState that called itself y's run; preserve._runs_in listed it as run <y's id>; under repo, branch_runs listed b.yaml carrying run: a as run a. Pinned by tests/unit/test_run_name_checked.py (four tests failed before the fix).
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2046 created=2026-12-16T07:49:00+00:00 -->
+### rc-2046 · root-cause · Two cursor readers predate names_run and never applied it
+
+every_cursor checks the field with fr.artifacts.layout.names_run (#2044); find_run (run/cursors.py) and isolation/preserve._runs_in were written before it and took data['run'] as the id whatever file it was found by.
