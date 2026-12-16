@@ -197,3 +197,8 @@ e5a9f0c9a6: fr vouches by refs/fr/made/<sha>, recorded after commit_paths, the c
 ### t8-4-resolved · finding [fixed] · resolves t8-4: TOCTOU: the push sent refs/heads/fr by name after vetting, and hand commits take no lock
 
 e5a9f0c9a6: _atomic_push sends <vetted sha>:refs/heads/fr, unforced (d-t8-sha-push). Green: test_what_lands_after_the_vetting_is_not_pushed; test_push_quiet pins the argv.
+
+<!-- fr:journal kind=finding scope=debug id=t8-5-resolved created=2026-12-16T16:22:20+00:00 state=fixed resolves=t8-5 -->
+### t8-5-resolved · finding [fixed] · resolves t8-5: Compute-only paths named FR_SPEC_FILE/FR_FEATURE_DIR for a feature (and on a fresh host a worktree) that does not exist
+
+e5a9f0c9a6: per-feature answers are empty until the index holds the feature with a valid feature.yaml; the note names fr run start; the four skills and the fr-isolation explainer say what an empty answer means (d-t8-paths). Green: the three paths tests in test_quiet_reads_write_nothing.
