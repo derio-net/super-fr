@@ -28,6 +28,7 @@ phase:
   - packages/fr/src/fr/triage/check.py
   - packages/fr/src/fr/triage/wave_report.py
   - packages/fr/src/fr/triage/views.py
+  - packages/fr/src/fr/triage/move_blockers.py
   - packages/fr/src/fr/commands/triage*.py
   - packages/fr/src/fr/commands/release_cmd.py
   - packages/fr/src/fr/release_status.py
@@ -38,7 +39,7 @@ phase:
   - tests/unit/test_tripwire_module_budget.py
   - tests/scenarios/*.sh
   - tests/integration/test_scenarios.py
-  - docs/acceptance/features/2026-12-09-gates-and-queue.yaml
+  - features/2026-12/gates-and-queue/acceptance.yaml
   - docs/explainers/*.md
   - docs/*.md
   - docs/reference/*.md
@@ -53,7 +54,7 @@ tasks:
       RED: tests/unit/test_wave_queue_planner.py and tests/unit/test_triage_readiness_queue.py: the only entry is a code PR (a batch's, or one the operator added with `fr triage queue add`), admitted when it is open, approved at a recorded head, its own head green, not conflicting, and `gate:ops-pre` is not held (R36a's rule arrives in phase 8). No close-out, archive, export or housekeeping entry is planned, admitted or trusted; `other_readiness`, `refused_others` and `_housekeeping_reads` are gone. A judgements file with those four kinds in its `queues:` records and events loads, and its entries are shown as `legacy` and never planned. Run: FAIL.
   - id: P5.T1.S2
     text: |-
-      GREEN: collapse `OtherEntry` and `Admitted` to the operator-added PR; move `JUDGEMENTS_SCHEMA` to 17 here (a file stamped 16 or lower loads through the frozen reader, and `_EVENT_SCHEMAS` gets its 17 row; later phases add their events to that row, 17 being unreleased until this plan's PR lands); freeze the old `QueueEntryKind` and `QueueRecord` as `packages/fr/src/fr/triage/legacy.py::QueueRecordV16` with its vocabularies inlined and its source pinned by a sha test (the artifact-versioning rule's pattern, applied to the judgements file though it is no registered kind); delete packages/fr/src/fr/triage/batch_closeout.py's collected close-out PR path, closeout_revive.py and the archive-name rules of batch_drive.py that plan 1 left for `repo` (plan 1's in-process close-out is the one that remains). Run the touched files green.
+      GREEN: collapse `OtherEntry` and `Admitted` to the operator-added PR; move `JUDGEMENTS_SCHEMA` to 17 here (a file stamped 16 or lower loads through the frozen reader, and `_EVENT_SCHEMAS` gets its 17 row; later phases add their events to that row, 17 being unreleased until this plan's PR lands); freeze the old `QueueEntryKind` and `QueueRecord` as `packages/fr/src/fr/triage/legacy.py::QueueRecordV16` with its vocabularies inlined and its source pinned by a sha test (the artifact-versioning rule's pattern, applied to the judgements file though it is no registered kind); delete packages/fr/src/fr/triage/batch_closeout.py's collected close-out PR path, closeout_revive.py (keep or move `batch_drive.collected_under_way`, which `triage/move_blockers.py` imports for `fr placement move`, until no collected close-out can be under way) and the archive-name rules of batch_drive.py that plan 1 left for `repo` (plan 1's in-process close-out is the one that remains). Run the touched files green.
 - number: 2
   title: Every known PR is on the queue line with one state from a closed set (R31,
     R32)

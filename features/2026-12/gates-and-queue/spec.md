@@ -24,6 +24,13 @@ the train), D17 (recoveries), D18 (environments that hold a final), D20 (a drive
 deferred), D21 and D22 (the two ops gates), D26 and D27 (the refusals), D28 (row-level gates),
 D33 and D34 (the push record; no bypass actor).
 
+It is built on fr 9.4 (S6, #2000, the clean layout of the `fr` branch). What the epic called a
+feature's ledger root is its `after-merge/` directory, `features/<YYYY-MM>/<name>/after-merge/`,
+and the gate passes of a merged feature are `after-merge/gate-passes.yaml` (the `gate-pass`
+kind). A merged feature's root is frozen at its stamp: a migration this spec registers rewrites
+only the root of the feature that runs it, and every other reader migrates in memory.
+#2043 is folded in as R29h: the ops-gap check that both units of R29f run is rewritten here.
+
 ## Requirements
 
 | ID | Requirement |
@@ -37,6 +44,7 @@ D33 and D34 (the push record; no bypass actor).
 | R29e | A batch's `after` on a batch whose PR carries `ops-post` is met when every instance of that gate has passed, not at the merge. An epic's `needs` waits at least that long, because the issue of a gated PR stays open until its gates pass. |
 | R29f | Each of the two gates is one unit of work that a separate session can do: `fr ops gate --run <id> --gate ops-pre` and `--gate ops-post[@<env>]`. The post-merge unit needs no state from the host that ran the pre-merge unit. It takes its trust from the forge alone (the merged PR, its labels, and the `ops-pre` marker with its head when there is one), repeats stage 1's refusals on the merged revision, and keeps its resume state on its own host. It reads the feature's ledger root as evidence only, under section B's label condition. An ops profile may name the gates and environments it serves; fr refuses to run a gate's ops in an ops profile that names others. |
 | R29g | A PR with `ops-post` is admitted under R36a like one with a tester gate, takes any place in its train, and no train waits for its post-merge ops. `fr-queue:postmerge-done` is no longer written, and a recorded one holds nothing. |
+| R29h | The ops-gap check of stage 1 (`fr ops gate`, both units; #2043) fails closed on what it reads at the artifact pin. When the fold of the merged features at the pin drops a feature it could not read (no frozen commit there, an unreadable ledger file), the unit refuses with code 2 and names the feature; it does not go on with a notice. A spec name that is ambiguous at the pin is the same refusal, never a traceback. When the pin's feature for the run cannot be found, the unit refuses; it never falls back to the newest feature of the branch. |
 | R30 | The continuous queue serves only a repo whose artifacts are off the product branch. From the release that carries it, the batch engine refuses a repo on the `repo` placement, naming `fr placement move --to quiet`; the kinds R29 removes exist only for that placement. A repo whose placement cannot be read is refused as unread, not as `repo`. The notice before it is spec `2026-12-09-quiet-cutover` R30. |
 | R31 | Every PR the queue knows (a batch's, or one the operator added) is on the queue line with exactly one state from a closed set, including `red at <sha>: <checks>`, `conflicts: <paths>`, `unapproved` and `gated: <gate>`. |
 | R32 | A PR whose own head is red or conflicting is handed back to its session the way a failed combination is, and becomes a Need after a grace period. `fr triage queue add` on such a PR says so at once. |

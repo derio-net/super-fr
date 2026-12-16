@@ -10,6 +10,7 @@ phase:
   acceptance:
   - devops-gate-split
   - ops-post-owed
+  - ops-gap-pin-fails-closed
   tier: hard
   files:
   - packages/fr/src/fr/ops/*.py
@@ -37,14 +38,17 @@ phase:
   - tests/unit/test_migration_*.py
   - tests/scenarios/*.sh
   - tests/integration/test_scenarios.py
-  - docs/acceptance/features/2026-12-09-gates-and-queue.yaml
+  - features/2026-12/gates-and-queue/acceptance.yaml
   - docs/explainers/*.md
   - docs/*.md
   - docs/reference/*.md
   - AGENTS.md
   - tests/unit/test_triage_obsolete.py
   - tests/unit/test_triage_batch_dependency.py
-  estimate_lines: 1400
+  - tests/unit/test_ops_gap_quiet_fold.py
+  - tests/unit/test_ops_gap.py
+  - tests/unit/test_ops_gate_artifact_pin.py
+  estimate_lines: 1550
 tasks:
 - number: 1
   title: The pre-merge unit passes ops-pre as stage 2 releases a PR today (R29c)
@@ -61,7 +65,7 @@ tasks:
   steps:
   - id: P3.T2.S1
     text: |-
-      RED: same file: with an empty `HostGateState` (another host), `fr ops gate --run <id> --gate ops-post@prod` starts, reads the merged PR, its labels and the `ops-pre` marker's head from the forge, repeats stage 1's refusals on the merged revision (it reads each op at the default branch's tip), and refuses when the PR is not merged, when `gate:ops-pre` is held and not passed, or when the merged head is not the marker's head and the difference is not a clean succession by patch-id. It never reads `state.head()` of another host (today `stage_3` compares the merged head with it). It reads the feature's ledger root as evidence only, under plan 1's label condition. Its resume state is written on its own host under the instance's name. Profile scoping: an ops profile may carry `gates: [ops-post@prod]`; the unit refuses to run a gate's ops in an ops profile that names other gates, and a profile with no `gates:` serves all (today's meaning). Run: FAIL.
+      RED: same file: with an empty `HostGateState` (another host), `fr ops gate --run <id> --gate ops-post@prod` starts, reads the merged PR, its labels and the `ops-pre` marker's head from the forge, repeats stage 1's refusals on the merged revision (it reads each op at the default branch's tip), and refuses when the PR is not merged, when `gate:ops-pre` is held and not passed, or when the merged head is not the marker's head and the difference is not a clean succession by patch-id. It never reads `state.head()` of another host (today `stage_3` compares the merged head with it). It reads the feature's `after-merge/` as evidence only, under plan 1's label condition. Its resume state is written on its own host under the instance's name. Profile scoping: an ops profile may carry `gates: [ops-post@prod]`; the unit refuses to run a gate's ops in an ops profile that names other gates, and a profile with no `gates:` serves all (today's meaning). Run: FAIL.
   - id: P3.T2.S2
     text: |-
       GREEN: implement in ops/gate.py (`verified_head` from the marker), ops/placement.py and ops/profile.py; the profile field is a shape change of the `profiles` kind: bump it in registry.py, add its model field, register the migration (stamp only) in a module `fr/artifacts/__init__.py` imports, extend its validator, and add `schema_version` handling as the artifact-versioning rule asks. Run the file and `uv run pytest tests/unit/test_ops_gate_instances.py tests/unit/test_ops_gate_quiet.py tests/unit/test_ops_profile.py -q --no-cov`: green.
@@ -70,7 +74,7 @@ tasks:
   steps:
   - id: P3.T3.S1
     text: |-
-      RED: same file: with PR 10 landed before PR 11 on the first-parent log of the default branch, and `gate:ops-post@prod` held on 10, the unit for 11 at `prod` refuses and names PR 10; an unscoped `ops-post` of 10 orders against every instance of 11; a passed instance, or one at another environment, does not. `fr ops gate --gate ops-post@prod --before 10 --why "<reason>"` (run for 11) writes a skip record to the ledger root of 11's feature and then lets 11 start; it closes no op of 10 and passes no gate of 10; `--before` without `--why` is refused. The order is read from the forge and git alone (no triage state on this host). Run: FAIL.
+      RED: same file: with PR 10 landed before PR 11 on the first-parent log of the default branch, and `gate:ops-post@prod` held on 10, the unit for 11 at `prod` refuses and names PR 10; an unscoped `ops-post` of 10 orders against every instance of 11; a passed instance, or one at another environment, does not. `fr ops gate --gate ops-post@prod --before 10 --why "<reason>"` (run for 11) writes a skip record to the `after-merge/` of 11's feature and then lets 11 start; it closes no op of 10 and passes no gate of 10; `--before` without `--why` is refused. The order is read from the forge and git alone (no triage state on this host). Run: FAIL.
   - id: P3.T3.S2
     text: |-
       GREEN: add `ops.order.earlier_open(repo, pr, instance, *, forge, git)` (first-parent log of the default branch, PR numbers as `scripts/release.py` reads them, labels through the forge client) and the skip record: one more entry kind of plan 1's `gate-passes.yaml` file (`{kind: order-skip, gate, before, why, at}`), which moves the `gate-pass` kind's version with its migration and validator. Run green.
@@ -87,6 +91,15 @@ tasks:
   - id: P3.T4.S3
     text: |-
       REFACTOR and close: Scenario: create `tests/scenarios/ops-gate-split.sh` (source `_common.sh` and `_placement_walk.sh`) and add its `test_` function and its name to the set in `test_every_scenario_script_has_a_test_here` of tests/integration/test_scenarios.py with a section that, on the installed candidate `fr`, shows a run whose plan has one pre-merge and one post-merge op: the PR is not admitted while `gate:ops-pre` is held, the post-merge unit run from a second clone with no host state, the landing-order refusal and its recorded skip; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k ops_gate_split -q --no-cov`. Rewrite the eight-stage table of docs/ops.md as the two units and update the `fr-devops-gate` skill (then `scripts/sync-opencode.py`, `scripts/sync-hermes.py`, `scripts/sync-agents-data.py` and `scripts/sync-readme.py`). Set the row: `uv run fr acceptance set-status --id devops-gate-split --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Set the row: `uv run fr acceptance set-status --id ops-post-owed --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+- number: 5
+  title: The ops-gap check fails closed at the artifact pin (R29h, #2043)
+  steps:
+  - id: P3.T5.S1
+    text: |-
+      RED: tests/unit/test_ops_gap_quiet_fold.py, under quiet and under stealth: (a) a merged feature with no frozen commit at the pin defines the only `ops-post` (old `devops`) row citing the run's spec; stage 1's ops-gap check (`ops/gate.py` `_refuse_an_ops_gap`, run by both units) refuses with code 2 ("nothing was brought up") and names the feature, instead of printing the fold's notice and going on; any notice that drops a feature refuses, whether or not its rows could cite the spec (operator decision d-2043-any-dropped-feature). (b) `ops/placement.py` `names_of`, called from `materialise`, turns an `AmbiguousArtifactError` into the same code-2 refusal, never a traceback. (c) when `feature_at` finds no feature for the run at the pin, the check refuses; it no longer falls back to `feature_of_branch` (the newest feature of a reused branch). Run: FAIL (today (a) passes with the notice, (b) raises, (c) folds under the fallback's feature).
+  - id: P3.T5.S2
+    text: |-
+      GREEN: in packages/fr/src/fr/ops/gate.py make a fold notice that drops a feature a refusal of the check, raise the refusal from `names_of`'s ambiguity in ops/placement.py, and drop the fallback after `feature_at`. Run the file and `uv run pytest tests/unit/test_ops_gap.py tests/unit/test_ops_gate_artifact_pin.py tests/unit/test_ops_gate_quiet.py -q --no-cov`: green. Set the row: `uv run fr acceptance set-status --id ops-gap-pin-fails-closed --status ci --notes "<why>" --level unit=derio-net/super-fr:tests/unit/test_ops_gap_quiet_fold.py#<test>` (or the step record's `acceptance:` entry). The PR body refers to #2043 with `Closes #2043`, one line of its own (it is not gated).
 state:
   steps:
     P3.T1.S1:
@@ -122,6 +135,14 @@ state:
       ticked_at: null
       note: null
     P3.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T5.S2:
       state: ' '
       ticked_at: null
       note: null
