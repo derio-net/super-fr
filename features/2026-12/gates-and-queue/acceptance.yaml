@@ -391,3 +391,9 @@ amendments:
       R28, R35), so a release waits on no fr-hold/queue ref; its scenario and tests/integration/test_queue_hold.py
       are deleted'
     why: gates-and-queue R28 removes the hold this row proved
+  - row: wave-queue-broken-hold
+    op: retire
+    base: 0
+    notes: 'retired: the queue keeps no hold to re-arm (gates-and-queue R28, R35); tests/integration/test_queue_hold.py
+      is deleted'
+    why: gates-and-queue R28 removes the hold
