@@ -68,18 +68,18 @@ tasks:
 state:
   steps:
     P2.T1.S1:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-16T13:01:01+00:00'
       note: null
     P2.T1.S2:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-16T13:01:01+00:00'
       note: null
     P2.T1.S3:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-16T13:01:01+00:00'
       note: null
   completion:
-    at: null
+    at: '2026-12-16T13:01:02+00:00'
     note: null
     observed_prs: []

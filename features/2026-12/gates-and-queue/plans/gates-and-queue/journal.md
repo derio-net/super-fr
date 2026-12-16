@@ -121,3 +121,28 @@ d54a859865: an old -passed label passes the matching ops-post alone; test_gate_v
 ### p1-r6-resolved · finding [fixed] · resolves p1-r6: the old-name tripwire was case-sensitive, allowed a bare devops in two role modules and scanned only the fr package (phase 1)
 
 306cc921cc: case-insensitive, every packages/*/src, the role only as the Role literal or a lanes tuple; planted-literal tests in test_gate_vocabulary.py for each gap; two real literals now derive from Role.
+
+<!-- fr:journal kind=discovery scope=plan id=4c416f086266 created=2026-12-16T13:01:01+00:00 phase=2 -->
+### 4c416f086266 · discovery · fr migrate artifacts --yes touched three files of this feature and committed none of them (phase 2)
+
+It migrated features/2026-12/gates-and-queue/spec.md (fr_schema 3 -> 4; gate: queue-continuous-live=devops -> ops-post), spec-journal.md and plans/gates-and-queue/journal.md (journal-schema 5 -> 6, stamp only: neither carries a gate= token or an exit baseline yet). It left them uncommitted in the shared fr worktree, so they were committed by name in f0360b3c29. It also said the epic root was not migrated because the fr branch holds other sessions' unpushed commits; the epic journals carry no gate name, so the hop there is stamp only and the next fr run on a pushed tip does it. Every other feature's stale spec and journal is listed as another feature's and left for its own fr (a merged root stays frozen and is rewritten in memory by migrate_text). The op install-release follows the merge, so a session on the released fr reads these new stamps as current.
+
+<!-- fr:journal kind=decision scope=plan id=6bb8f24e8100 created=2026-12-16T13:01:01+00:00 phase=2 -->
+### 6bb8f24e8100 · decision · the spec hop's refusal of a long environment also runs in memory, so a merged spec with one would be a per-file read failure (phase 2)
+
+R29a says the migration refuses a live artifact with an environment name over 29 characters. The hop raises in fn, and migrate_text runs the same fn over a merged root, so a merged spec with a 30- or 31-character environment would fail to read across features (a per-file problem the view names, not a crash). No spec on the fr branch has one (the only environments: lines are staging, prod and one inside a fence), so the refusal stays a single code path rather than a flag that skips it in memory.
+
+<!-- fr:journal kind=decision scope=plan id=d8669731b756 created=2026-12-16T13:01:01+00:00 phase=2 -->
+### d8669731b756 · decision · a write that raises a journal's stamp rewrites its old gate names in the same write (phase 2)
+
+appended_journal_text raises a lower stamp to the current one when it appends an owed, op, lens or epic entry, without migrating (an archived journal is never migrated). At journal 6 that would certify a body that still says gate=devops, which the validator now refuses, so _at_current_stamp runs fr.artifacts.gate_names.rewrite_journal first. Pinned by tests/unit/test_migration_gate_names.py::test_a_write_that_raises_a_journal_stamp_rewrites_its_old_names.
+
+<!-- fr:journal kind=discovery scope=plan id=721bc859f093 created=2026-12-16T13:01:01+00:00 phase=2 -->
+### 721bc859f093 · discovery · fr-devops-gate's SKILL.md was 121 lines after phase 1, over the 120-line skill limit (phase 2)
+
+tests/unit/test_skill_validation.py::TestSkillValidation::test_under_120_lines[fr-devops-gate] failed on the branch before this phase; the two-gate paragraph was reflowed to three lines (now 120) while it gained the migrate sentence. The agents name no gate, so the agents kind needed no hop.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-16T13:01:01+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+the three rewrites share one match-and-replace helper (_new/_replace) and one heading reader in gate_names.py, written that way in green; the skill and doc passes were the step's own refactor, and no other module grew
