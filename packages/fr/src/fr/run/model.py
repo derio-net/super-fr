@@ -780,6 +780,8 @@ def load_run_state(repo_root: Path, run_id: str) -> RunState:
     if not path.is_file():
         raise RunStateError(f"no run state at {path}")
     state = read_run_state(path)
+    if state.run == run_id:
+        return state
     try:
         refuse_misnamed(
             layout_for(repo_root, read_only=True), run_id, path, state.run, feature=None
