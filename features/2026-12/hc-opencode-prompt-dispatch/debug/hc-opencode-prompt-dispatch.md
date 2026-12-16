@@ -71,3 +71,8 @@ t8's review (nit, fix): tell them apart by has_session_file: an existing transcr
 ### t8-r5 · finding [open] · The post-failure re-read judges 'took nothing' on a single hc get error
 
 t8's review (nit, fix): retry the re-read once on an hc get error before judging.
+
+<!-- fr:journal kind=decision scope=debug id=t8-r4 created=2026-12-16T21:39:07+00:00 -->
+### t8-r4 · decision · A restarted OpenCode that asks early is reported failed: left as is
+
+t8's review R4: leave it, it is safe (the restart fails with a pending checkpoint; nothing is killed).
