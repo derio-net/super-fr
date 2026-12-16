@@ -123,3 +123,158 @@ methods added to the new class; the only classic edits are one preflight branch 
 ### no-refactor-p1-t6 · discovery · no-refactor-because P1.T6 (phase 1)
 
 scenario scripts and a stub only
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · find_terminal's label scan did an hc get per live terminal; hc ls --label makes it one call per item (phase 1)
+
+find_terminal's label scan did an hc get per live terminal; hc ls --label makes it one call per item
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · server_identity('hc') ran hc server status on every key; cache it per process (phase 1)
+
+server_identity('hc') ran hc server status on every key; cache it per process
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · classic descriptors gained "host": "herdr", no longer byte-identical (phase 1)
+
+classic descriptors gained "host": "herdr", no longer byte-identical
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · the brief-after-ready test passed without wait_ready (phase 1)
+
+the brief-after-ready test passed without wait_ready
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · checkpoint order not asserted (phase 1)
+
+checkpoint order not asserted
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · a finished name lookup failed the whole status read (phase 1)
+
+a finished name lookup failed the whole status read
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · the /fr-goal brief sent by hc send arrives wrapped and may not run as a slash command (phase 1)
+
+the /fr-goal brief sent by hc send arrives wrapped and may not run as a slash command
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r8 · finding [open] (reviewer: in scope) · scenarios called runner methods instead of fr triage batch dispatch --to herdr-core (phase 1)
+
+scenarios called runner methods instead of fr triage batch dispatch --to herdr-core
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r9 · finding [open] (reviewer: in scope) · check_adopt_contract ran on an empty fake (phase 1)
+
+check_adopt_contract ran on an empty fake
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r10 · finding [open] (reviewer: in scope) · claude-working-subagent.json re-serialised without a note (phase 1)
+
+claude-working-subagent.json re-serialised without a note
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r11 · finding [open] (reviewer: in scope) · message checked status then sent unconditionally (phase 1)
+
+message checked status then sent unconditionally
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r12 · finding [open] (reviewer: in scope) · a stalled submit refused without reading the terminal (phase 1)
+
+a stalled submit refused without reading the terminal
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=in -->
+### p1-r13 · finding [open] (reviewer: in scope) · host rule written twice with no agreement test (phase 1)
+
+host rule written twice with no agreement test
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=out -->
+### p1-r14 · finding [open] (reviewer: out of scope) · a failed dispatch leaves a stale prepared descriptor (phase 1)
+
+a failed dispatch leaves a stale prepared descriptor
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15 created=2026-12-16T11:00:14+00:00 phase=1 state=open review_scope=out -->
+### p1-r15 · finding [open] (reviewer: out of scope) · Test Plan 9's restart-idle half untested in phase 1 (phase 1)
+
+Test Plan 9's restart-idle half untested in phase 1
+
+<!-- fr:journal kind=review scope=plan id=review-phase-1 created=2026-12-16T11:00:14+00:00 phase=1 -->
+### review-phase-1 · review · phase 1 review: 13 in scope fixed, 2 out of scope (phase 1)
+
+Independent reviewer over 4a2ea23e1e51..887b02afe1 against spec R1-R6, R12. 13 in-scope findings fixed in b0bfff01cf and 08bec9fd1a (with tests), 2 out of scope. An automated security review of the new launch line added control-character and option-looking-brief refusals plus `--` before the positional prompt (08bec9fd1a).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: find_terminal's label scan did an hc get per live terminal; hc ls --label makes it one call per item (phase 1)
+
+b0bfff01cf: one `hc ls --label fr_item=<id>` and one `hc get`; test_the_label_fallback_is_one_ls_and_one_get_not_a_get_per_terminal.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: server_identity('hc') ran hc server status on every key; cache it per process (phase 1)
+
+b0bfff01cf: core id cached per process (managed._hc_core, reset by an autouse fixture); test_the_core_id_is_asked_once_per_process.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: classic descriptors gained "host": "herdr", no longer byte-identical (phase 1)
+
+b0bfff01cf: a model_serializer omits host for herdr; test_a_classic_descriptor_serialises_byte_identically_to_before_host_existed pins the literal bytes.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: the brief-after-ready test passed without wait_ready (phase 1)
+
+b0bfff01cf: fake answers not-ready states first; test_the_handle_returns_only_after_the_turn_started and test_opencode_enter_is_pressed_only_after_the_box_holds_the_brief (mutation-checked: 6 fail without the wait).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: checkpoint order not asserted (phase 1)
+
+b0bfff01cf: test_the_checkpoints_are_saved_in_order_around_the_launch_send.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: a finished name lookup failed the whole status read (phase 1)
+
+b0bfff01cf: finished falls through like not_found; test_a_finished_name_answer_falls_through_like_not_found.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: the /fr-goal brief sent by hc send arrives wrapped and may not run as a slash command (phase 1)
+
+Measured on probe terminals (Claude runs a launch-line prompt as the command; OpenCode --prompt + enter runs it; omp positional goes to the model; omp accepts --). Spec R3/Design B amended (ffad1830ef): the brief rides the launch command. b0bfff01cf + 08bec9fd1a implement it; test_the_brief_rides_the_launch_command_and_no_separate_send_follows, test_the_brief_is_one_quoted_argument_in_each_harness_form, test_opencode_waits_for_the_prefilled_brief_not_an_empty_box. omp's model must start the skill itself: the herdr-core-live walk confirms it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r8 -->
+### p1-r8-resolved · finding [fixed] · resolves p1-r8: scenarios called runner methods instead of fr triage batch dispatch --to herdr-core (phase 1)
+
+08bec9fd1a: tests/unit/test_hc_dispatch_cli.py runs `fr triage batch dispatch … --to herdr-core --yes` in process with the real runner and a capture-backed hc, asserting DispatchEvent.runner and handle, then status, message and close. The installed-candidate scenarios cannot drive dispatch (it needs the forge and clone fakes that live only in tests.unit); they drive the installed runner and `adopt --list` CLI.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r9 -->
+### p1-r9-resolved · finding [fixed] · resolves p1-r9: check_adopt_contract ran on an empty fake (phase 1)
+
+b0bfff01cf: test_adopt_contract_with_a_labelled_harness_and_a_plain_shell_present.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r10 -->
+### p1-r10-resolved · finding [fixed] · resolves p1-r10: claude-working-subagent.json re-serialised without a note (phase 1)
+
+b0bfff01cf: rewritten in hc's compact form with unchanged values, and tests/fixtures/hc/README.md says so.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r11 -->
+### p1-r11-resolved · finding [fixed] · resolves p1-r11: message checked status then sent unconditionally (phase 1)
+
+b0bfff01cf: idle sends with --if idle; done re-reads before sending; docstring names the remaining race; two tests.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r12 -->
+### p1-r12-resolved · finding [fixed] · resolves p1-r12: a stalled submit refused without reading the terminal (phase 1)
+
+b0bfff01cf: both stall errors carry the last 12 lines of hc read, taken before cleanup; test_a_stalled_start_is_an_error_with_the_terminals_tail_and_no_terminal_left.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=fixed resolves=p1-r13 -->
+### p1-r13-resolved · finding [fixed] · resolves p1-r13: host rule written twice with no agreement test (phase 1)
+
+b0bfff01cf: test_adopt_list_runner_follows_the_host_rule over every env combination.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=open resolves=p1-r14 out_of_scope=true -->
+### p1-r14-resolved · finding [out-of-scope] · resolves p1-r14: a failed dispatch leaves a stale prepared descriptor (phase 1)
+
+Classic dispatch (runner.py:431-510) leaves the same descriptor; not caused by this change.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15-resolved created=2026-12-16T11:00:14+00:00 phase=1 state=open resolves=p1-r15 out_of_scope=true -->
+### p1-r15-resolved · finding [out-of-scope] · resolves p1-r15: Test Plan 9's restart-idle half untested in phase 1 (phase 1)
+
+It is R13's, planned in phase 2 (02.yaml task 3); not a defect of phase 1.
