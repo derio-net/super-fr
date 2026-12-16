@@ -583,8 +583,8 @@ def _landing_order(g: Any) -> Callable[[str], list[tuple[int, tuple[str, ...]]]]
     t = g.target
 
     def subjects() -> list[str]:
-        out = git(["log", "--first-parent", "--max-count=5000", "--format=%s",
-                   f"origin/{g.default}"], t.primary)  # fmt: skip
+        # the whole log (review p3-r2): a cap would cut off a held PR further back
+        out = git(["log", "--first-parent", "--format=%s", f"origin/{g.default}"], t.primary)
         return out.splitlines()
 
     def read(instance: str) -> list[tuple[int, tuple[str, ...]]]:

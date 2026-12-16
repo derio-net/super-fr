@@ -374,3 +374,29 @@ def test_a_gate_without_an_environment_serves_every_environment_of_it() -> None:
     assert unserved({"p": {"gates": ["ops-post@prod"]}}, "p", "ops-post@staging") is not None
     assert unserved({"p": {"gates": ["ops-post@prod"]}}, "p", "ops-post") is not None
     assert unserved({"p": {"gates": ["ops-post"]}}, "p", "ops-pre") is not None
+
+
+def test_a_pr_missing_from_the_landing_log_refuses() -> None:
+    """p3-r2: a PR the first-parent log does not name has no known place; it never reads as
+    landed after everything."""
+    from fr.ops.order import OrderReadError, earlier_open
+
+    class Forge:
+        def list_label_names(self, repo: str, prefix: str) -> list[str]:
+            return ["gate:ops-post"]
+
+        def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict]:
+            return [{"number": 10, "labels": ["gate:ops-post"]}]
+
+    with pytest.raises(OrderReadError, match="#11"):
+        earlier_open("o/r", 11, "ops-post", forge=Forge(), git=lambda: ["b (#10)"])
+
+
+def test_the_command_reads_the_landing_log_to_its_end() -> None:
+    """p3-r2: no cap on the first-parent read, so a held PR further back is never cut off."""
+    import inspect
+
+    from fr.commands import ops_gate_cmd
+
+    source = inspect.getsource(ops_gate_cmd._landing_order)
+    assert "--max-count" not in source and "-n" not in source.split("git(")[1].split(")")[0]

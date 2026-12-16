@@ -113,7 +113,13 @@ def earlier_open(
                 str(x.get("name") if isinstance(x, dict) else x) for x in raw.get("labels") or ()
             ]
             held[int(raw["number"])] = held_gates(labels)
-    return holding(landed(git()), pr, instance, held)
+    order = landed(git())
+    if pr not in order:
+        raise OrderReadError(
+            f"PR #{pr} is not on the default branch's first-parent log; its place in the "
+            "landing order cannot be told"
+        )
+    return holding(order, pr, instance, held)
 
 
 __all__ = [
