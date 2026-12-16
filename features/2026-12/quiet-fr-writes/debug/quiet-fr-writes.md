@@ -117,3 +117,8 @@ t8's independent review of #2064 at 6bc98c654b, P5 (and item 8: raw fr commits w
 ### t8-4 · finding [open] · TOCTOU: the push sent refs/heads/fr by name after vetting, and hand commits take no lock
 
 t8's independent review of #2064 at 6bc98c654b. Red: test_what_lands_after_the_vetting_is_not_pushed.
+
+<!-- fr:journal kind=finding scope=debug id=t8-5 created=2026-12-16T15:50:35+00:00 state=open -->
+### t8-5 · finding [open] · Compute-only paths named FR_SPEC_FILE/FR_FEATURE_DIR for a feature (and on a fresh host a worktree) that does not exist
+
+t8's independent review of #2064 at 6bc98c654b: an agent writing there makes a plain directory that wedges later fr writes, or orphans a spec in q/ while start() picks q-2. Red: test_paths_prints_where_the_feature_would_go_and_says_it_is_not_there, test_paths_names_no_feature_on_a_host_with_no_fr_worktree.
