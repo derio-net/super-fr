@@ -192,3 +192,8 @@ e5a9f0c9a6: merge records come from read_git at origin/fr and the tip, never the
 ### t8-3-resolved · finding [fixed] · resolves t8-3: The Fr-Commit trailer is self-declared: amend, --trailer, -C and cherry-pick keep it
 
 e5a9f0c9a6: fr vouches by refs/fr/made/<sha>, recorded after commit_paths, the change fragment, migrate-branch and the epic root commit, carried through replays and set-aside (d-t8-made). Green: p5-amended-fr-commit, p5-forged-trailer, test_a_commit_fr_made_is_published_whatever_it_touches.
+
+<!-- fr:journal kind=finding scope=debug id=t8-4-resolved created=2026-12-16T16:22:04+00:00 state=fixed resolves=t8-4 -->
+### t8-4-resolved · finding [fixed] · resolves t8-4: TOCTOU: the push sent refs/heads/fr by name after vetting, and hand commits take no lock
+
+e5a9f0c9a6: _atomic_push sends <vetted sha>:refs/heads/fr, unforced (d-t8-sha-push). Green: test_what_lands_after_the_vetting_is_not_pushed; test_push_quiet pins the argv.
