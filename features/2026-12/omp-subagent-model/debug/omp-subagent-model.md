@@ -100,3 +100,8 @@ tests/unit/test_run_observed_omp_model.py::test_resolve_records_the_observed_mod
 ### d-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2061] · resolves d-r4: omp_store.child_file catches only OSError around Path.resolve; a NUL in parentSession raises ValueError out of subagent_model
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2061.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r1 created=2026-12-16T15:04:20+00:00 state=fixed review_scope=in -->
+### t8-r1 · finding [fixed] (reviewer: in scope) · ran_model dropped the provider of a model id that holds a slash (openrouter/anthropic/...)
+
+From t8's independent review of #2062. omp_store.ran_model now joins provider/model whenever the message names a provider. Failing first: test_run_observed_omp_model.py::test_a_model_id_with_a_slash_keeps_its_provider.
