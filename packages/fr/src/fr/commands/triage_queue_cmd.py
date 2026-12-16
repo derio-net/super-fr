@@ -33,6 +33,7 @@ from fr.commands.triage_cmd import (
 )
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
+from fr.triage import placement_gate
 from fr.triage.batch import (
     allowed_authors,
     batch_pr,
@@ -177,6 +178,9 @@ def queue_add_command(
     scope = _scope(repo, org)
     target, facts, judgements = _load_state(scope, dir_override, workspace)
     owner_repo, number = _target(pr, facts)
+    # gates-and-queue R30: the queue serves only a repo off the `repo` placement
+    if why := placement_gate.refusal(owner_repo, placement_gate.placement_here(owner_repo)):
+        fail(f"{why}; nothing written")
     client = _client(facts, owner_repo)
     authority = ForgeLoginAuthority(client_for=lambda _repo: client)
     try:
@@ -256,3 +260,45 @@ def queue_remove_command(
     batch = _batch_of(owner_repo, number, facts, judgements)
     what = f"batch {batch}'s preapproval withdrawn" if batch else "out of the merge queue"
     console.print(f"removed {owner_repo}#{number} as {login}: {what}", markup=False)
+
+
+@queue_app.command("retry")
+def queue_retry_command(
+    queue_repo: Annotated[
+        str | None,
+        typer.Argument(help="OWNER/REPO whose halted merge queue to retry (default: every one)."),
+    ] = None,
+    yes: Annotated[bool, typer.Option("--yes", help="Act; without it, print the plan.")] = False,
+    repo: RepoOpt = None,
+    org: OrgOpt = None,
+    dir_override: DirOpt = None,
+    workspace: WorkspaceOpt = None,
+) -> None:
+    """Let a halted merge queue try again.
+
+    Writes a `queue_retry` event (wave-merge-queue R28), so the next pass rebuilds every
+    combination and lands again. A refusal that persists halts the queue anew."""
+    from fr.triage.model import QueueRetryEvent
+    from fr.triage.queue_record import halted, queue_writer
+
+    scope = _scope(repo, org)
+    target, _, judgements = _load_state(scope, dir_override, workspace)
+    sid = scope_id(scope)
+    stopped = halted(list(judgements.queues), sid, queue_repo)
+    if not stopped:
+        where = f" for {queue_repo}" if queue_repo else ""
+        fail(f"no halted merge queue in scope {sid}{where}; nothing to retry", code=1)
+    for name, halt in stopped.items():
+        console.print(
+            f"retry {name}'s merge queue ({halt.state}: {halt.detail}): append a queue_retry "
+            "event; the next pass rebuilds and lands again",
+            markup=False,
+        )
+    if not yes:
+        console.print("nothing written; re-run with --yes to act", markup=False)
+        return
+    for name in stopped:
+        queue_writer(target, name, sid)(
+            QueueRetryEvent(kind="queue_retry", at=datetime.now(UTC), detail="operator")
+        )
+    console.print(f"retried {len(stopped)} halted queue(s)", markup=False)

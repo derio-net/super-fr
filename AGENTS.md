@@ -351,7 +351,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     as a queue `approval`, settled by `approval.settle_entry_approval`); `_archive` and
     `_export_merge` are gone. A repo with no `queue.ci`, a forge merge queue on its base,
     or a forge that is glab or tea is `queue-held` with the reason. `fr triage batch merge`
-    drives the same engine in the foreground (`WaveDriver.queue_only`). Old `update` and
+    drives the same engine in the foreground (`WaveDriver.queue_only`). Since spec `2026-12-09-gates-and-queue`
+    R28 that queue is one continuous queue per repo (`fr.triage.wave_queue.current_record`: the
+    scope's latest record unless an older fr drained it; the first event with a base starts the
+    next, `fr.triage.queue_record.queue_writer`), and R30 serves only a repo off the `repo`
+    placement: `fr.triage.placement_gate` is the one rule the pure pass, dispatch, adopt and
+    `fr triage queue add` refuse by, an unread placement refused as unread. Old `update` and
     `enqueue` events are still read (the approval verdict's `reaches` keeps judging an
     approval recorded before schema 13); nothing writes them.
   - **`fr/usage`** (2026-09-25 spec, `lean-cost-aware-process` §5.A) — what a
@@ -1104,11 +1109,14 @@ below; the hold's fetch stays credential-free). The bump, `uv lock --check`, the
 other git command run credential-free; the suite jobs get a read-only
 `GITHUB_TOKEN`, used only by checkout and never persisted, and no forge token in
 the suite's env.
-**The merge queue's hold** (spec `2026-11-19-wave-merge-queue` R17-R19, R27). A repo whose
-wave queue is landing keeps one ref, `refs/heads/fr-hold/queue`, a commit whose message is
-`fr-hold: <open|drained|cleared> scope <id> wave <N|-> opened <ISO> refreshed <ISO>`
-(`fr.triage.wave_queue.parse_hold`). The driver pushes it (`queue_exec`'s `push_hold`, the one
-leased hold writer): `open` at queue open and refreshed once an hour, `drained` after the last
+**The merge queue's hold** (spec `2026-11-19-wave-merge-queue` R17-R19, R27). Since spec
+`2026-12-09-gates-and-queue` R28 the queue is continuous (no waves, no open or drained phase)
+and fr writes no hold: the planner, the executor, `fr release status` and `fr placement convert`
+read none, and the rest of this paragraph describes what an older driver wrote and
+`scripts/release.py` still reads until its own plan (a missing ref reads as not held). A repo whose
+wave queue was landing kept one ref, `refs/heads/fr-hold/queue`, a commit whose message is
+`fr-hold: <open|drained|cleared> scope <id> wave <N|-> opened <ISO> refreshed <ISO>`. The driver
+pushed it: `open` at queue open and refreshed once an hour, `drained` after the last
 landing, `cleared` itself under `queue.release: none`. Every write after the first is a merge
 commit (first parent: the base, or the drained `main`; second: the hold it replaces), so each push
 is a fast-forward; readers read the first parent only. A write the remote refuses is a

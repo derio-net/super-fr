@@ -233,6 +233,7 @@ def drive_snapshot(
         ),
         closeouts=tuple(judgements.closeouts),  # the driver's and the board's one source
         session_status=dict(sessions or {}),
+        placements_read=False,  # no clone here: the driver's pass judges placement (R30)
     )
 
 

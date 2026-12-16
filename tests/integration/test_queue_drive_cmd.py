@@ -236,7 +236,7 @@ def test_a_resumed_landing_is_reloaded_before_the_pass_plans(
     `_queue_resume`, and the pass then plans from the reloaded judgements: it lands nothing
     again and runs the landing's `post_merge` once."""
     origin, qw, log = queue
-    _passes(tmp_path, 2)  # open, build
+    _passes(tmp_path, 1)  # build (R28: no open pass)
     from fr.triage import queue_exec
 
     real = queue_exec.land_push
@@ -294,7 +294,7 @@ def test_a_failed_post_merge_pauses_the_next_landing_and_runs_once_a_pass(
     fail = [sys.executable, "-c", f"open({str(log)!r}, 'a').write('ran\\n'); raise SystemExit(4)"]
     qw.config = {"queue": {"ci": "none", "depth": 1}, "post_merge": fail}
     origin.configure(qw.config)
-    outs = _passes(tmp_path, 3)  # open, build b1, land b1: post_merge fails
+    outs = _passes(tmp_path, 2)  # build b1, land b1: post_merge fails
     joined = "\n".join(outs)
     assert any("post_merge failed" in line for line in _lines(joined, "queue-land")), joined
     assert log.read_text().splitlines() == ["ran"]
@@ -399,23 +399,16 @@ def _closed_out_by_hand(tmp_path: Path) -> None:
     path.write_text(text, "utf-8")
 
 
-def test_the_drive_holds_the_repos_releases_open_then_drained(
+def test_the_drive_writes_no_hold_ref_while_it_lands(
     tmp_path: Path, queue: tuple[Origin, QueueWorld, Path]
 ) -> None:
-    """R17: the command reads the hold into each pass's snapshot and the executor writes
-    it: `open` on the base the queue opened on, `drained` with the drained main as parent
-    once the last entry landed, with no re-arm in between."""
+    """gates-and-queue R28: the queue keeps no `fr-hold/queue` ref (and no open or drain):
+    the drive builds and lands, and the remote never holds the ref."""
     origin, _, _ = queue
-    _closed_out_by_hand(tmp_path)  # R15: a wave drains once its close-out landed
-    base = origin.sha("refs/heads/main")
-    first = _passes(tmp_path, 1)
-    hold = origin.sha("refs/heads/fr-hold/queue")
-    assert _git(origin.bare, "rev-parse", f"{hold}^") == base
-    assert _git(origin.bare, "log", "-1", "--format=%B", hold).startswith("fr-hold: open scope ")
-    rest = _passes(tmp_path, 4)
-    drained = origin.sha("refs/heads/fr-hold/queue")
-    assert _git(origin.bare, "log", "-1", "--format=%B", drained).startswith(
-        "fr-hold: drained scope "
-    )
-    assert _git(origin.bare, "rev-parse", f"{drained}^") == origin.sha("refs/heads/main")
-    assert not any("re-arm" in out for out in (*first, *rest))
+    _closed_out_by_hand(tmp_path)
+    _passes(tmp_path, 4)
+    assert [e for e in _queue(tmp_path).events if isinstance(e, QueueLandEvent)]
+    refs = _git(origin.bare, "for-each-ref", "--format=%(refname)").split()
+    assert not [r for r in refs if "fr-hold" in r], refs
+    kinds = {e.kind for e in _queue(tmp_path).events}
+    assert not kinds & {"queue_open", "queue_drain"}, kinds

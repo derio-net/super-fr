@@ -138,6 +138,26 @@ def _tracking_gate(
         ports.console(f"warning: --yes would be refused — {exc}", markup=False, soft_wrap=True)
 
 
+def _placement_gate(
+    ports: DriverPorts, checkout_path: Path | None, owner_repo: str, *, yes: bool
+) -> None:
+    """Spec 2026-12-09-gates-and-queue R30: the batch engine serves only a repo off the
+    `repo` placement. A clone read as `repo`, or one whose placement cannot be read, refuses
+    (exit 2) before the first forge call, dry run or not. A dry run whose clone `--yes` would
+    refuse anyway reads no placement (the tracking gate warned)."""
+    from fr.triage import placement_gate
+
+    if yes:
+        checkout = ports.open_checkout(checkout_path, owner_repo)
+    elif ports.checkout_refusal(checkout_path, owner_repo) is not None:
+        return
+    else:
+        checkout = ports.make_checkout(checkout_path)
+    why = placement_gate.refusal(owner_repo, placement_gate.read_placement(checkout.path))
+    if why is not None:
+        ports.fail(f"{why}; nothing written")
+
+
 def _probe(ports: DriverPorts, owner_repo: str, batch: Batch, launch: Launch) -> Any:
     """The run item's identity alone, for `preflight` / `existing_dispatches`."""
     return ports.work_item(

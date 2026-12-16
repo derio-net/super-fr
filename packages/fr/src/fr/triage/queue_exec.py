@@ -49,14 +49,11 @@ from fr.triage.model import (
     PostMergeEvent,
     QueueBlock,
     QueueBuiltEvent,
-    QueueClearedEvent,
-    QueueDrainEvent,
     QueueEjectEvent,
     QueueEntryRef,
     QueueEvent,
     QueueHaltEvent,
     QueueLandEvent,
-    QueueOpenEvent,
     QueueRecord,
     QueueSlotLostEvent,
     QueueTrustedEvent,
@@ -67,20 +64,14 @@ from fr.triage.queue_trial import TrialFailed
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_queue import (
-    HOLD_HALT,
-    HOLD_REF,
     BuildConflict,
     Combo,
-    Hold,
     QueueAction,
     QueueConfig,
     QueuePlan,
     SlotCheck,
     entry_key,
-    hold_halt_live,
-    hold_message,
     is_check_pending,
-    parse_hold,
     replay,
     slot_leases,
 )
@@ -657,6 +648,18 @@ def _lease_before(records: Sequence[QueueRecord], combo: Any) -> str | None:
     return held.get(combo.slot)
 
 
+def ref_of(key: str, record: QueueRecord | None) -> QueueEntryRef:
+    """The entry *key* names: as *record* recorded it, else a batch id, or `<kind>#<pr>` for
+    another PR (`entry_key`'s inverse), for an entry no event of the record named yet."""
+    known = _refs(record).get(key) if record is not None else None
+    if known is not None:
+        return known
+    kind, hash_, n = key.rpartition("#")
+    if hash_ and n.isdigit():
+        return QueueEntryRef.model_validate({"pr": int(n), "kind": kind})
+    return QueueEntryRef(batch=key)
+
+
 def _refs(record: QueueRecord) -> dict[str, QueueEntryRef]:
     out: dict[str, QueueEntryRef] = {}
     for event in record.events:
@@ -982,9 +985,9 @@ def pause_landings(plan: QueuePlan, reason: str | None) -> QueuePlan:
     if reason is None:
         return plan
     kept = tuple(a for a in plan.actions if a.kind != "queue-land")
-    need = QueueAction("queue-need", plan.repo,
-                       f"{plan.repo}'s queue lands nothing until this clears: {reason}",
-                       wave=plan.wave)  # fmt: skip
+    need = QueueAction(
+        "queue-need", plan.repo, f"{plan.repo}'s queue lands nothing until this clears: {reason}"
+    )
     return replace(plan, actions=(*kept, need))
 
 
@@ -1395,39 +1398,13 @@ def post_merge_owed(record: QueueRecord, batches: Iterable[Batch]) -> tuple[str,
     return tuple(owed)
 
 
-# ------------------------------------------------------------------ the hold (§G)
-
-
-_DISPATCH_ERRORS: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeOperation, OSError)
-"""What a failed `queue.release_workflow` dispatch raises: a forge failure, a forge that
-cannot dispatch (glab, tea), a missing CLI. Each is a warning (R19), nothing else is."""
-
-
-def read_hold(checkout: Checkout) -> Hold | None:
-    """The repo's hold as origin has it now (R17): fetched, its message parsed, its parent
-    and sha filled in; None when there is none. A ref that is no hold message (someone's
-    own branch under the name) reads as an `open` hold of scope `unreadable`, so it holds
-    the queue and every release until the operator clears it."""
-    sha = checkout.fetch_remote_ref(HOLD_REF)
-    if sha is None:
-        return None
-    parents = checkout.parents(sha)
-    hold = parse_hold(checkout.message(sha)) or Hold("open", "unreadable", None, "")
-    return replace(hold, parent=parents[0] if parents else "", sha=sha)
-
-
-def push_hold(checkout: Checkout, sha: str, lease: str | None) -> None:
-    """Push hold commit *sha* to the hold ref, leased on *lease* (None: the ref must be
-    absent): every state change of the hold is such a push and never a force (R17)."""
-    checkout.push_leased([(sha, HOLD_REF)], {HOLD_REF: lease}, atomic=False)
-
-
 # ------------------------------------------------------------------ the executor (§A)
 
 
 class QueueWriter(Protocol):
     """Appends *event* to this scope's current queue record of the repo, through the one
-    judgements writer; a `queue_open` starts a new record for *wave* at *base* (R24)."""
+    judgements writer; with no current record, an event given a *base* starts one there
+    (gates-and-queue R28; R24)."""
 
     def __call__(self, event: QueueEvent, *, wave: int | None = None, base: str = "") -> None: ...
 
@@ -1513,7 +1490,7 @@ class QueueExecutor:
         now, leased on what the slot held before it (*history*: this scope's records of
         the repo, oldest first; default *record* alone); a lost lease is recorded, never
         overwritten."""
-        if record is None or not any(isinstance(e, QueueOpenEvent) for e in record.events):
+        if record is None or not record.events:
             return []
         lines = self._resume_landing(record)
         if lines:
@@ -1652,130 +1629,6 @@ class QueueExecutor:
             "is built again"
         )
 
-    # ---------------------------------------------------------- the hold (R17, R19, R27)
-
-    def _hold_free(self) -> str | None:
-        """Why the hold is another scope's, or unreadable: None when this scope may take it
-        (absent, cleared, or its own)."""
-        p = self.ports
-        try:
-            current = read_hold(p.checkout)
-        except GitError as exc:
-            return f"the hold could not be read: {exc}"
-        if current is None or current.state == "cleared" or current.scope == p.scope:
-            return None
-        return f"the hold is {current.state} for scope {current.scope}"
-
-    def _hold_write(
-        self,
-        state: Literal["open", "drained", "cleared"],
-        *,
-        wave: int | None,
-        parent: str,
-        opened: datetime | None = None,
-        may_replace: tuple[str, ...] = ("open",),
-        record: QueueRecord | None = None,
-    ) -> tuple[bool, str]:
-        """Write the hold as *state* on *parent*, leased on the sha it holds now (absent, or
-        a cleared one, or this scope's own in *may_replace*): whether it wrote, and the
-        words. The new commit is a merge whose second parent is the hold it replaces, so
-        every write is a fast-forward (R17). Another writer's hold, or a lease that lost its
-        race, is reported and never forced (R27, R31); a push the remote refuses is
-        recorded as a halt (`_hold_refused`; a fetch or transport failure is a warning, not a
-        refusal), and the queue lands nothing until a hold write
-        succeeds."""
-        p = self.ports
-        try:
-            current = read_hold(p.checkout)
-        except GitError as exc:
-            return False, f"the hold was not written: {exc}"
-        if (
-            current is not None
-            and current.state != "cleared"
-            and not (current.scope == p.scope and current.state in may_replace)
-        ):
-            return False, f"the hold is {current.state} for scope {current.scope}: not written"
-        try:
-            if not p.checkout.has_commit(parent):
-                p.checkout.refresh_remote_branch(p.default)
-            now = p.now()
-            mine = current is not None and current.scope == p.scope
-            kept = current.opened if mine and current is not None else None
-            sha = p.checkout.ref_commit(
-                parent,
-                hold_message(state, p.scope, wave, opened or kept or now, now),
-                previous=current.sha if current is not None else None,
-            )
-            push_hold(p.checkout, sha, current.sha if current is not None else None)
-        except LeaseLostError:
-            return False, "another writer moved the hold: not written, never forced"
-        except PushRefusedError as exc:
-            self._hold_refused(f"{state} hold: {exc}", record, current)
-            return False, f"the hold was not written: {exc}"
-        except GitError as exc:  # l-errors-r2: a fetch or transport failure refused nothing
-            return False, f"warning: the hold was not written, tried again next pass: {exc}"
-        return True, f"hold {state}"
-
-    def _hold_refused(self, words: str, record: QueueRecord | None, current: Hold | None) -> None:
-        """A hold write the remote refused: a halt (R17), once until a hold write succeeds."""
-        if record is not None and hold_halt_live(record, current) is not None:
-            return
-        self._halt("held", f"{HOLD_HALT}: the {words}")
-
-    def _release_signal(
-        self, parent: str, wave: int | None, record: QueueRecord | None = None
-    ) -> str:
-        """After the `drained` push: clear the hold under `release: none` (R17), else
-        dispatch `queue.release_workflow` when one is named; a failed dispatch only warns
-        (R19). The words that follow the drain's own."""
-        p = self.ports
-        if p.config.release == "none":
-            ok, said = self._hold_write("cleared", wave=wave, parent=parent,
-                                        may_replace=("drained",), record=record)  # fmt: skip
-            if ok:
-                p.record(
-                    QueueClearedEvent(
-                        kind="queue_cleared",
-                        at=p.now(),
-                        detail="release: none, the driver cleared it",
-                    )
-                )
-            return f"; {said}"
-        name = p.config.release_workflow
-        if not name:
-            return ""
-        try:
-            p.client.dispatch_workflow(p.repo, name, inputs={})
-        except _DISPATCH_ERRORS as exc:
-            return f"; warning: dispatching {name} failed ({exc}); the hold's push starts a run"
-        return f"; dispatched {name}"
-
-    def _hold_action(self, action: QueueAction, record: QueueRecord | None) -> str:
-        """Execute one of the hold's actions (`queue-hold`, `queue-cleared`, and the
-        hold half of `queue-drain`); the words."""
-        p = self.ports
-        if action.kind == "queue-hold" and record is not None:
-            opened = next((e.at for e in record.events if isinstance(e, QueueOpenEvent)), None)
-            rearm = action.reason == "rearm"
-            ok, said = self._hold_write("open", wave=action.wave, parent=record.base,
-                                        opened=opened if rearm else None,
-                                        record=record)  # fmt: skip
-            return said if ok else f"not {action.reason}ed: {said}"
-        if action.kind == "queue-cleared":
-            try:
-                current = read_hold(p.checkout)
-            except GitError as exc:
-                return f"the hold could not be read: {exc}"
-            if current is not None and current.state != "cleared":
-                if (current.scope == p.scope and current.state == "drained"
-                        and p.config.release == "none"):  # fmt: skip
-                    return self._release_signal(current.parent, action.wave, record).lstrip("; ")
-                return f"left alone: the hold is {current.state} for scope {current.scope}"
-            p.record(QueueClearedEvent(kind="queue_cleared", at=p.now(),
-                                       detail="the release cleared the hold"))  # fmt: skip
-            return "recorded"
-        return "nothing to write"
-
     # ---------------------------------------------------------- gating (R33, R35)
 
     def gate(
@@ -1783,24 +1636,23 @@ class QueueExecutor:
     ) -> QueuePlan:
         """Before any landing: the last landing's `post_merge`, run once if it is owed
         (R33), and its PRs read back from the forge (R35). Either one unfinished pauses
-        the landings with a Need. The read-back runs every pass, whatever the phase and
-        whether anything lands, until the landing's PRs all read merged (l-errors-r3): after
-        a wave's last landing nothing waits on it, so a PR still unmerged is a Need that
-        names the forge-side remedy without pausing anything."""
+        the landings with a Need. The read-back runs every pass, whether anything lands or
+        not, until the landing's PRs all read merged (l-errors-r3): with nothing landing,
+        a PR still unmerged is a Need that names the forge-side remedy without pausing
+        anything."""
         if record is None:
             return plan
         p = self.ports
-        lands = plan.phase == "open" and any(a.kind == "queue-land" for a in plan.actions)
-        if plan.phase == "open":
-            owed = post_merge_owed(record, batches) if p.post_merge is not None else ()
-            if owed and p.post_merge is not None:
-                failed = p.post_merge(owed)
-                if failed is not None:
-                    return pause_landings(
-                        plan,
-                        f"post_merge failed after the landing of "
-                        f"{', '.join(owed)}: {failed}; it runs again next pass",
-                    )
+        lands = any(a.kind == "queue-land" for a in plan.actions)
+        owed = post_merge_owed(record, batches) if p.post_merge is not None else ()
+        if owed and p.post_merge is not None:
+            failed = p.post_merge(owed)
+            if failed is not None:
+                return pause_landings(
+                    plan,
+                    f"post_merge failed after the landing of "
+                    f"{', '.join(owed)}: {failed}; it runs again next pass",
+                )
         land = last_landing(record)
         if land is None or (land.at, land.main) in self._merged_landings:
             return plan
@@ -1820,7 +1672,7 @@ class QueueExecutor:
             return plan
         if lands:
             return pause_landings(plan, reason)
-        need = QueueAction("queue-need", plan.repo, f"{plan.repo}: {reason}", wave=plan.wave)
+        need = QueueAction("queue-need", plan.repo, f"{plan.repo}: {reason}")
         return replace(plan, actions=(*plan.actions, need))
 
     # ---------------------------------------------------------- executing (§C, §D)
@@ -1840,25 +1692,14 @@ class QueueExecutor:
             line = f"{action.kind} {action.repo}: {action.detail}"
             if action.kind in ("queue-held", "queue-need", "queue-warn"):
                 continue
-            if action.kind == "queue-open":
-                taken = self._hold_free()
-                if taken is not None:  # R31: nothing opens while another scope holds the repo
-                    lines.append(f"{line}: not opened: {taken}")
-                    continue
-                base = self.main_now()
-                opened = self.ports.now()
-                self.ports.record(QueueOpenEvent(kind="queue_open", at=opened),
-                                  wave=action.wave, base=base)  # fmt: skip
-                # recorded first: a hold that is not written (a lost lease, a refused push)
-                # leaves an open queue with no hold, which the next pass re-arms (R27)
-                _, said = self._hold_write("open", wave=action.wave, parent=base, opened=opened)
-                lines.append(f"{line}: opened at {base[:12]}; {said}")
-            elif action.kind in ("queue-build", "queue-rebuild") and record is not None:
+            if action.kind in ("queue-build", "queue-rebuild"):
                 if failed_tip is not None and action.base == failed_tip:
                     lines.append(f"{line}: not built, the landing it builds on did not land")
                     continue
-                queue_base = action.base if action.kind == "queue-rebuild" else (
-                    landed or replay(record).base)  # fmt: skip
+                # gates-and-queue R28: with no current record, the first build starts one on
+                # the base it builds on (the default branch as the planner read it)
+                queue_base = action.base if action.kind == "queue-rebuild" or record is None \
+                    else (landed or replay(record).base)  # fmt: skip
                 lines.append(f"{line}: {self._build(action, queue_base)}")
             elif action.kind == "queue-land" and record is not None:
                 outcome, said = self._land(action, record)
@@ -1867,7 +1708,7 @@ class QueueExecutor:
                 else:
                     failed_tip = action.sha
                 lines.append(f"{line}: {said}")
-            elif action.kind == "queue-eject" and record is not None:
+            elif action.kind == "queue-eject":
                 lines.append(f"{line}: {self._eject(action, record)}")
             elif action.kind == "queue-trial":  # queue-overlap-authority R5, R8
                 if said := self._trial(action):
@@ -1876,20 +1717,6 @@ class QueueExecutor:
             elif action.kind in ("queue-reissue", "queue-carry"):  # wave-queue-gaps R2, R4
                 said = self.ports.hand_back(action) if self.ports.hand_back else "no hand-back"
                 lines.append(f"{line}: {said}")
-            elif action.kind == "queue-drain":
-                again = record is not None and any(
-                    isinstance(e, QueueDrainEvent) for e in record.events)  # fmt: skip
-                if not again:  # recorded first, as the open is: a killed driver re-pushes
-                    self.ports.record(QueueDrainEvent(kind="queue_drain", at=self.ports.now(),
-                                                      main=action.sha or None))  # fmt: skip
-                parent = action.sha or self.main_now()
-                ok, said = self._hold_write(
-                    "drained", wave=action.wave, parent=parent, record=record
-                )
-                signal = self._release_signal(parent, action.wave, record) if ok else ""
-                lines.append(f"{line}: {'drain pushed' if again else 'drained'}; {said}{signal}")
-            else:  # queue-hold, queue-cleared: the hold handshake
-                lines.append(f"{line}: {self._hold_action(action, record)}")
         return lines
 
     def _trial(self, action: QueueAction) -> str:
@@ -1919,7 +1746,8 @@ class QueueExecutor:
             built = build(
                 p.checkout, action.base, [i for i in inputs if i is not None], p.method,
                 p.version, scope=p.scope, slots=action.slots, scratch=p.scratch,
-                queue_base=queue_base, record=p.record, now=p.now, leases=dict(self._leases),
+                queue_base=queue_base, record=lambda e: p.record(e, base=queue_base), now=p.now,
+                leases=dict(self._leases),
                 regen=Regen(mirrors=p.mirrors, generated=p.generated),
             )  # fmt: skip
         except MergeConflictError as exc:
@@ -2011,17 +1839,20 @@ class QueueExecutor:
             )
         return result, said
 
-    def _eject(self, action: QueueAction, record: QueueRecord) -> str:
+    def _eject(self, action: QueueAction, record: QueueRecord | None) -> str:
+        """Record *action*'s ejection; with no current record (a conflict met by the build
+        that would have started it), it starts one at the action's base (R28)."""
         p = self.ports
         key = action.entries[0]
-        ref = _refs(record).get(key) or QueueEntryRef(batch=key)
+        ref = ref_of(key, record)
         reason: Literal["conflict", "red", "operator"] = (
             "conflict" if action.reason == "conflict"
             else "operator" if action.reason == "operator" else "red")  # fmt: skip
         if p.owe is not None and reason != "operator" and action.decision != "skip":
             p.owe(action)  # R8: owed first, so a crash between the two still retries it
         p.record(QueueEjectEvent(kind="queue_eject", at=p.now(), entry=ref, reason=reason,
-                                 detail=action.detail, head=action.head or None))  # fmt: skip
+                                 detail=action.detail, head=action.head or None),
+                 base=action.base)  # fmt: skip
         self.conflicts.pop(key, None)
         if p.hand_back is None or reason == "operator":  # wave-queue-gaps R12: no hand-back
             return "ejected"

@@ -1,5 +1,6 @@
-"""The wave merge queue's pure planner (spec 2026-11-19-wave-merge-queue §A, §B, §C, §M;
-R2, R3, R8, R9, R13, R14, R30, R31, R36).
+"""The merge queue's pure planner (spec 2026-11-19-wave-merge-queue §A, §C, §M; R3, R8, R9,
+R13, R14), as spec 2026-12-09-gates-and-queue R28 leaves it: one continuous queue per repo,
+with no waves, no open or drained phase and no hold.
 
 `fr.triage.wave_queue.plan_queue` is a function of a `QueueSnapshot` alone: no git, no
 forge, no clock. Every test builds a snapshot by hand and reads the plan it returns.
@@ -8,26 +9,22 @@ forge, no clock. Every test builds a snapshot by hand and reads the plan it retu
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-from fr.triage.approval import Approved, First, Void
+from fr.triage.approval import First, Void
 from fr.triage.batch_drive import LivePr
 from fr.triage.model import Batch, CursorPosition, QueueRecord
 from fr.triage.wave_queue import (
-    CLEAR_COMMAND,
-    Hold,
     QueueAction,
     QueueConfig,
     QueuePlan,
     QueueSnapshot,
     SlotCheck,
-    hold_message,
-    parse_hold,
     plan_queue,
-    queue_phase,
 )
 
 pytestmark = pytest.mark.own_artifacts
@@ -135,138 +132,40 @@ def _green(*shas: str) -> dict[str, SlotCheck]:
     return {s: SlotCheck("green") for s in shas}
 
 
-# ------------------------------------------------ phases and wave choice (R2, R3, R31)
+# ------------------------------------------------ one continuous queue (gates-and-queue R28)
 
 
-def test_an_idle_repo_opens_the_lowest_unfinished_wave_on_its_first_ready_entry() -> None:
-    batches = [
-        _batch("w3", 1, wave=3),  # dispatched, no PR yet: not ready, not terminal
-        _batch("w3b", 4, wave=3),
-        _batch("w4", 2, wave=4),
-        _batch("w2", 3, wave=2),  # landed: terminal
-    ]
-    stages = {"w3": "dispatched", "w3b": "pr-open", "w4": "pr-open", "w2": "merged"}
+def _spent(n: int) -> list[dict[str, Any]]:
+    return [{"kind": "red_handback", "at": f"2026-11-20T09:4{i}:00Z", "pr": n, "head": f"r{i}",
+             "checks": ["t"], "delivered": "session"} for i in range(2)]  # fmt: skip
+
+
+def test_ready_entries_of_any_wave_are_built_with_no_open_action() -> None:
+    """R28: one queue per repo runs whenever the driver runs; an entry is admitted when it is
+    ready. No `queue_open`, no hold: the first pass builds."""
+    batches = [_batch("w3", 1, wave=3), _batch("w4", 2, wave=4), _batch("loose", 3, wave=None),
+               _batch("w2", 4, wave=2)]  # fmt: skip
+    stages = {"w3": "dispatched", "w4": "pr-open", "loose": "pr-open", "w2": "merged"}
     plan = plan_queue(_qs(batches, stages))
-    assert plan.phase == "idle"
-    assert _kinds(plan) == ["queue-open"]
-    assert _one(plan, "queue-open").wave == 3 and plan.wave == 3
-    assert plan.waiting == ("w4",)
+    assert _kinds(plan) == ["queue-build"]
+    assert set(plan.entries) == {"w4", "loose"} and plan.waiting == ()
+    assert _one(plan, "queue-build").base == MAIN
 
 
-def test_an_idle_repo_opens_nothing_while_no_entry_of_the_lowest_unfinished_wave_is_ready() -> None:
-    # p2-queue-opens-on-first-ready: no queue, so no hold blocks a release, while the
-    # wave is still being developed; a later wave's ready PR waits all the same (R2).
-    batches = [_batch("w3", 1, wave=3), _batch("w4", 2, wave=4), _batch("loose", 3, wave=None)]
-    stages = {"w3": "dispatched", "w4": "pr-open", "loose": "pr-open"}
-    plan = plan_queue(_qs(batches, stages))
-    assert plan.phase == "idle" and plan.actions == () and plan.wave is None
-    assert set(plan.waiting) == {"w4", "loose"}
+def test_the_plan_has_no_phase_and_no_action_opens_drains_or_holds() -> None:
+    import dataclasses
+    from typing import get_args
 
+    from fr.triage import wave_queue
 
-def test_terminal_means_landed_cancelled_abandoned_or_deferred() -> None:
-    deferred = [{"kind": "deferred", "at": AT, "wave": 3}]
-    batches = [
-        _batch("a", 1, wave=3, events=deferred),
-        _batch("b", 2, wave=3),
-        _batch("c", 3, wave=3),
-        _batch("d", 4, wave=3),
-        _batch("e", 5, wave=5),
-    ]
-    stages = {"a": "pr-open", "b": "cancelled", "c": "abandoned", "d": "partial", "e": "pr-open"}
-    plan = plan_queue(_qs(batches, stages))
-    assert _one(plan, "queue-open").wave == 5
-
-
-def test_an_obsolete_batch_holds_no_wave_open() -> None:
-    # 2026-11-22-triage-hardening R8: a never-dispatched batch whose members all closed
-    # finishes its wave, so the queue moves on to the next one.
-    batches = [_batch("a", 1, wave=3), _batch("b", 2, wave=3), _batch("e", 5, wave=5)]
-    stages = {"a": "obsolete", "b": "merged", "e": "pr-open"}
-    plan = plan_queue(_qs(batches, stages))
-    assert _one(plan, "queue-open").wave == 5
-
-
-def test_a_requeued_batch_belongs_to_the_wave_it_names() -> None:
-    moved = [{"kind": "deferred", "at": AT, "wave": 3},
-             {"kind": "requeued", "at": "2026-11-20T10:05:00Z", "wave": 6}]  # fmt: skip
-    batches = [_batch("a", 1, wave=3, events=moved), _batch("b", 2, wave=7)]
-    plan = plan_queue(_qs(batches, {"a": "pr-open", "b": "pr-open"}))
-    assert _one(plan, "queue-open").wave == 6
-
-
-def test_another_scopes_hold_is_held_naming_it_and_nothing_else() -> None:
-    batches = [_batch("a", 1, wave=3)]
-    for state in ("open", "drained"):
-        hold = Hold(state=state, scope=OTHER, wave=2, parent=MAIN)  # type: ignore[arg-type]
-        plan = plan_queue(_qs(batches, {"a": "pr-open"}, hold=hold))
-        assert _kinds(plan) == ["queue-held"], state
-        held = plan.actions[0]
-        assert held.scope == OTHER and OTHER in held.detail and "wave 2" in held.detail
-
-
-def test_another_scopes_hold_holds_an_open_queue_too() -> None:
-    batches = [_batch("a", 1, wave=3)]
-    hold = Hold(state="open", scope=OTHER, wave=3, parent=MAIN)
-    plan = plan_queue(_qs(batches, {"a": "pr-open"}, records=(_record(_open(), wave=3),),
-                          hold=hold))  # fmt: skip
-    assert _kinds(plan) == ["queue-held"]
-
-
-def test_a_drained_hold_opens_nothing_and_a_cleared_or_absent_one_opens() -> None:
-    batches = [_batch("a", 1, wave=3)]
-    stages = {"a": "pr-open"}
-    drained = Hold(state="drained", scope=ME, wave=2, parent=MAIN)
-    drain_rec = _record(_open(), {"kind": "queue_drain", "at": AT, "main": MAIN}, wave=2)
-    plan = plan_queue(_qs(batches, stages, hold=drained, records=(drain_rec,)))
-    assert plan.phase == "releasing" and plan.actions == ()
-    plan = plan_queue(_qs(batches, stages, hold=drained))  # no record: still releasing
-    assert plan.phase == "releasing" and plan.actions == ()
-    for hold in (None, Hold(state="cleared", scope=OTHER, wave=2, parent=MAIN)):
-        plan = plan_queue(_qs(batches, stages, hold=hold, records=(drain_rec,)))
-        # the cleared hold of a recorded drain is recorded (queue_cleared), then it opens
-        assert plan.phase == "idle" and "queue-open" in _kinds(plan), hold
-
-
-def test_the_phase_reads_records_and_the_hold() -> None:
-    hold_open = Hold(state="open", scope=ME, wave=1, parent=MAIN)
-    assert queue_phase((), None) == "idle"
-    assert queue_phase((_record(_open()),), hold_open) == "open"
-    drained = _record(_open(), {"kind": "queue_drain", "at": AT})
-    assert queue_phase((drained,), Hold(state="drained", scope=ME, wave=1, parent=MAIN)) == (
-        "releasing"
-    )
-    assert queue_phase((drained,), Hold(state="cleared", scope=ME, wave=1, parent=MAIN)) == "idle"
-    assert queue_phase((drained,), None) == "idle"
-
-
-def test_between_waves_entries_wait_while_a_waved_batch_is_unfinished() -> None:
-    batches = [_batch("loose", 1, wave=None), _batch("w2", 2, wave=2)]
-    plan = plan_queue(_qs(batches, {"loose": "pr-open", "w2": "dispatched"}))
-    assert plan.actions == () and plan.waiting == ("loose",)
-
-
-def test_between_waves_entries_open_a_one_entry_queue_once_every_wave_is_done() -> None:
-    approved = {"kind": "approval", "at": "2026-11-20T10:30:00Z", "pr": 101, "head": "head-new"}
-    older = {"kind": "approval", "at": "2026-11-20T10:10:00Z", "pr": 100, "head": "head-old"}
-    batches = [
-        _batch("new", 1, wave=None, events=[approved]),
-        _batch("old", 2, wave=None, events=[older]),
-        _batch("w2", 3, wave=2),
-    ]
-    stages = {"new": "pr-open", "old": "pr-open", "w2": "merged"}
-    live = {"new": _live(101, "head-new"), "old": _live(100, "head-old")}
-    approvals = {"new": Approved("head-new"), "old": Approved("head-old")}
-    plan = plan_queue(_qs(batches, stages, live=live, approvals=approvals))
-    opened = _one(plan, "queue-open")
-    assert opened.wave is None and opened.entries == ("old",)
-    assert plan.waiting == ("new",)
-
-
-def test_an_idle_repo_with_nothing_unfinished_and_nothing_ready_opens_nothing() -> None:
-    batches = [_batch("w2", 1, wave=2), _batch("loose", 2, wave=None)]
-    live = {"loose": _live(101, checks="pending")}
-    plan = plan_queue(_qs(batches, {"w2": "merged", "loose": "pr-open"}, live=live))
-    assert plan.actions == () and plan.phase == "idle"
+    assert {"phase", "wave"}.isdisjoint(f.name for f in dataclasses.fields(QueuePlan))
+    kinds = set(get_args(wave_queue.QueueActionKind))
+    assert kinds.isdisjoint({"queue-open", "queue-drain", "queue-hold", "queue-cleared"})
+    for gone in ("QueuePhase", "HoldState", "HOLD_REF", "Hold", "hold_message", "parse_hold",
+                 "queue_phase", "wave_queue_opened", "next_queue_wave", "effective_wave",
+                 "is_deferred", "waits_on_queue", "hold_halt", "hold_halt_live",
+                 "is_hold_halt", "CLEAR_COMMAND", "HOLD_HALT"):  # fmt: skip
+        assert not hasattr(wave_queue, gone), gone
 
 
 def test_an_entry_needs_an_open_pr_a_valid_approval_and_green_checks() -> None:
@@ -281,7 +180,62 @@ def test_an_entry_needs_an_open_pr_a_valid_approval_and_green_checks() -> None:
     approvals = {"red": First("head-1"), "void": Void("h"), "closed": First("head-3"),
                  "ok": First("head-4")}  # fmt: skip
     plan = plan_queue(_qs(batches, stages, live=live, approvals=approvals))
-    assert _one(plan, "queue-open").entries == ("ok",) and plan.waiting == ()
+    assert plan.entries == ("ok",) and plan.waiting == ()
+
+
+def test_nothing_is_built_while_main_is_unread_and_no_record_names_a_base() -> None:
+    batches = [_batch("a", 1)]
+    plan = plan_queue(_qs(batches, {"a": "pr-open"}, base=""))
+    assert "queue-build" not in _kinds(plan) and plan.entries == ("a",)
+
+
+def test_a_pass_with_no_scope_builds_nothing_and_never_raises() -> None:
+    """No scope can own a new record, so the entries are listed and nothing is built."""
+    plan = plan_queue(replace(_qs([_batch("a", 1)], {"a": "pr-open"}), scope=""))
+    assert plan.actions == () and plan.entries == ("a",)
+
+
+def test_an_old_open_record_is_the_queue_and_its_events_are_still_read() -> None:
+    """Old `queue_open` events, and a hold-write halt an older fr recorded, are read: the
+    record is the queue, and the halt stops nothing now that no hold exists."""
+    halt = {"kind": "queue_halt", "at": AT, "state": "held", "land": "push", "main": MAIN,
+            "detail": "hold write refused: the open hold: denied"}  # fmt: skip
+    batches = [_batch("a", 1, events=[_approved(100, 10)])]
+    rec = _record(_open(), _built(1, "s1", "a"), halt, wave=3)
+    plan = plan_queue(_qs(batches, {"a": "pr-open"}, numbers={"a": 100}, records=(rec,),
+                          slots=_green("s1")))  # fmt: skip
+    assert _kinds(plan) == ["queue-land"] and _one(plan, "queue-land").entries == ("a",)
+    assert not any("hold" in a.detail for a in plan.actions)
+
+
+def test_an_old_drained_record_is_done_and_the_queue_starts_afresh() -> None:
+    drained = _record(_open(), _built(1, "s1", "x"), _land("s1", "x"),
+                      {"kind": "queue_drain", "at": AT, "main": "s1"},
+                      {"kind": "queue_cleared", "at": AT, "detail": "the release cleared it"},
+                      wave=2)  # fmt: skip
+    batches = [_batch("x", 1, wave=2), _batch("y", 2, wave=5)]
+    plan = plan_queue(_qs(batches, {"x": "merged", "y": "pr-open"}, records=(drained,),
+                          base="s1", live={"y": _live(101, "head-y")}))  # fmt: skip
+    build = _one(plan, "queue-build")
+    assert build.entries == ("y",) and build.base == "s1"
+    assert "queue-warn" not in _kinds(plan)  # a new record's base is main: no foreign move
+
+
+def test_a_deferred_or_requeued_batch_is_an_entry_once_ready() -> None:
+    """The old `deferred` and `requeued` events load and hold nothing: no wave to leave."""
+    moved = [{"kind": "deferred", "at": AT, "wave": 3},
+             {"kind": "requeued", "at": "2026-11-20T10:05:00Z", "wave": 6}]  # fmt: skip
+    batches = [_batch("a", 1, wave=3, events=moved[:1]), _batch("b", 2, wave=3, events=moved)]
+    plan = plan_queue(_qs(batches, {"a": "pr-open", "b": "pr-open"}))
+    assert set(plan.entries) == {"a", "b"}
+
+
+def test_a_stalled_last_batch_is_no_need_with_no_wave_to_drain() -> None:
+    batches = [_batch("a", 1), _batch("c", 3, events=_spent(102))]
+    live = {"c": _live(102, checks="failing")}
+    plan = plan_queue(_qs(batches, {"a": "merged", "c": "pr-open"}, live=live))
+    assert plan.actions == ()
+    assert not any("defer" in a.detail or "requeue" in a.detail for a in plan.actions)
 
 
 # --------------------------------------------- building, depth and landing (R8, R9)
@@ -293,22 +247,22 @@ def _approved(n: int, minute: int) -> dict[str, Any]:
 
 
 def _abc(*events: dict[str, Any], **kw: Any) -> QueueSnapshot:
-    """An open wave-1 queue of a, b, c (approved in that order) at depth 2."""
+    """The queue of a, b, c (approved in that order) at depth 2: its record holds no
+    `queue_open`, as one the continuous queue starts (R28)."""
     batches = [
         _batch("c", 3, events=[_approved(102, 30)]),
         _batch("a", 1, events=[_approved(100, 10)]),
         _batch("b", 2, events=[_approved(101, 20)]),
     ]
     numbers = {"a": 100, "b": 101, "c": 102}
-    kw.setdefault("hold", Hold(state="open", scope=ME, wave=1, parent=MAIN))
     stages = kw.pop("stages", dict.fromkeys("abc", "pr-open"))
-    return _qs(batches, stages, numbers=numbers, records=(_record(_open(), *events),),
+    return _qs(batches, stages, numbers=numbers, records=(_record(*events, wave=None),),
                **kw)  # fmt: skip
 
 
 def test_an_open_queue_builds_its_first_depth_entries_into_slots_on_the_base() -> None:
     plan = plan_queue(_abc())
-    assert plan.phase == "open" and plan.entries == ("a", "b", "c")
+    assert plan.entries == ("a", "b", "c")
     build = _one(plan, "queue-build")
     assert (build.entries, build.slots, build.base, build.fresh_entry) == (
         ("a", "b"), (1, 2), MAIN, "")  # fmt: skip
@@ -368,7 +322,8 @@ def test_a_ci_none_repo_lands_each_built_combination_without_a_wait() -> None:
     assert _one(plan, "queue-land").entries == ("a", "b")
 
 
-def test_a_later_waves_ready_entry_never_joins_the_open_queue() -> None:
+def test_a_later_waves_ready_entry_joins_the_queue_in_readiness_order() -> None:
+    """R28: an entry is admitted when it is ready, whatever its batch's wave."""
     snap = _abc()
     later = _batch("w2", 9, wave=2, events=[_approved(109, 5)])
     live = {**snap.live, "w2": _live(109)}
@@ -379,7 +334,7 @@ def test_a_later_waves_ready_entry_never_joins_the_open_queue() -> None:
     cursors = {**snap.cursors, "w2": ("head-109", DELIVERED, "read")}
     plan = plan_queue(replace(snap, batches=(*snap.batches, later), live=live,
                               approvals=approvals, stages=stages, cursors=cursors))  # fmt: skip
-    assert plan.entries == ("a", "b", "c") and plan.waiting == ("w2",)
+    assert plan.entries == ("w2", "a", "b", "c") and plan.waiting == ()
 
 
 # ---------------------------------------------------- a foreign move of main (R14)
@@ -399,23 +354,13 @@ def test_a_foreign_base_move_rebuilds_every_slot_on_the_new_base_and_says_so_onc
         assert "feat/batch-" not in action.detail  # no action names a PR head ref
 
 
-def test_a_foreign_move_with_no_entry_left_adopts_the_new_main_and_drains_there() -> None:
-    # p2-r2: every batch terminal, nothing queued, main moved under the queue: it drains at
-    # the moved main instead of waiting on a rebuild that has nothing to build.
+def test_a_foreign_move_with_no_entry_left_adopts_the_new_main_and_waits() -> None:
+    # p2-r2, R28: nothing queued and main moved under the queue: it says so and has nothing
+    # to rebuild; no drain, the queue simply goes on from the moved main.
     snap = _abc(_built(1, "s1", "a"), _land("s1", "a"),
                 stages={"a": "merged", "b": "cancelled", "c": "abandoned"}, base="f1")  # fmt: skip
     plan = plan_queue(snap)
-    assert _kinds(plan) == ["queue-warn", "queue-drain"]
-    assert _one(plan, "queue-drain").sha == "f1" and plan.entries == ()
-
-
-def test_a_foreign_move_with_no_entry_left_still_proposes_the_stalled_batch() -> None:
-    batches = [_batch("a", 1), _batch("c", 3, events=_spent(102))]
-    hold = Hold(state="open", scope=ME, wave=1, parent=MAIN)
-    live = {"c": _live(102, checks="failing")}
-    plan = plan_queue(_qs(batches, {"a": "merged", "c": "pr-open"}, live=live, hold=hold,
-                          records=(_record(_open()),), base="f1"))  # fmt: skip
-    assert _kinds(plan) == ["queue-warn", "queue-need"]
+    assert _kinds(plan) == ["queue-warn"] and plan.entries == ()
 
 
 def test_once_rebuilt_on_the_new_base_the_queue_lands_again() -> None:
@@ -573,137 +518,6 @@ def test_an_ejected_entry_re_enters_only_when_its_head_moves() -> None:
     assert plan_queue(_abc(*events, live=live)).entries == ("a", "c", "b")
 
 
-# ----------------------------------------------- drain and stall proposals (R30)
-
-
-def _wave1(stages: dict[str, str], *events: dict[str, Any], **kw: Any) -> QueuePlan:
-    return plan_queue(_abc(*events, stages=stages, **kw))
-
-
-def test_a_wave_whose_batches_are_all_terminal_drains_at_the_landed_main() -> None:
-    deferred = {"kind": "deferred", "at": "2026-11-20T09:50:00Z", "wave": 1}
-    snap = _abc(_built(1, "s1", "a"), _land("s1", "a"),
-                stages={"a": "merged", "b": "cancelled", "c": "pr-open"}, base="s1")  # fmt: skip
-    from dataclasses import replace
-
-    batches = tuple(b.model_copy(update={"events": [*b.events, Batch.model_validate(
-        {"id": "z", "title": "z", "ids": ["super-fr#9"], "events": [deferred]}).events[0]]})
-        if b.id == "c" else b for b in snap.batches)  # fmt: skip
-    for closeout in (None, True):
-        plan = plan_queue(replace(snap, batches=batches, closeout_landed=closeout))
-        drain = _one(plan, "queue-drain")
-        assert drain.sha == "s1" and drain.wave == 1 and _kinds(plan) == ["queue-drain"]
-    held = plan_queue(replace(snap, batches=batches, closeout_landed=False))
-    assert "queue-drain" not in _kinds(held)
-
-
-def test_a_wave_with_an_unfinished_batch_does_not_drain() -> None:
-    plan = _wave1({"a": "merged", "b": "cancelled", "c": "dispatched"}, base=MAIN)
-    assert "queue-drain" not in _kinds(plan)
-
-
-def test_a_between_waves_queue_drains_once_its_one_entry_landed() -> None:
-    batches = [_batch("x", 1, wave=None), _batch("y", 2, wave=None)]
-    rec = _record(_open(), _built(1, "s1", "x"), _land("s1", "x"), wave=None)
-    hold = Hold(state="open", scope=ME, wave=None, parent=MAIN)
-    plan = plan_queue(_qs(batches, {"x": "merged", "y": "pr-open"}, records=(rec,), hold=hold,
-                          base="s1", live={"y": _live(101, "head-y")}))  # fmt: skip
-    assert _kinds(plan) == ["queue-drain"] and plan.waiting == ("y",)
-
-
-def _loose(stages: dict[str, str], *events: dict[str, Any], **kw: Any) -> QueuePlan:
-    """A between-waves queue for x (y another loose batch), opened at MAIN."""
-    batches = [_batch("x", 1, wave=None), _batch("y", 2, wave=None)]
-    rec = _record(_open(), *events, wave=None)
-    hold = Hold(state="open", scope=ME, wave=None, parent=MAIN)
-    kw.setdefault("live", {"x": _live(100, "head-x")})
-    return plan_queue(_qs(batches, stages, records=(rec,), hold=hold, **kw))
-
-
-def test_a_between_waves_queue_whose_one_entry_was_ejected_drains_at_its_base() -> None:
-    # p2-r6: nothing landed and nothing left to land: it drains at the base it opened on
-    # (like a wave drained by deferral, R29), so the hold reaches a release and is cleared.
-    plan = _loose({"x": "pr-open", "y": "dispatched"},
-                  _eject("x", "conflict", head="head-x"))  # fmt: skip
-    assert _kinds(plan) == ["queue-drain"] and _one(plan, "queue-drain").sha == MAIN
-    assert plan.entries == () and plan.waiting == ()
-
-
-def test_a_between_waves_queue_whose_entry_left_before_it_was_built_drains() -> None:
-    plan = _loose({"x": "cancelled", "y": "dispatched"}, live={})
-    assert _kinds(plan) == ["queue-drain"]
-
-
-def test_a_between_waves_queue_whose_built_entry_is_only_pending_keeps_waiting() -> None:
-    # x pushed a new head after its build: not ready while its checks run, still its entry.
-    live = {"x": _live(100, "head-x2", checks="pending")}
-    plan = _loose({"x": "pr-open", "y": "dispatched"}, _built(1, "s1", "x"), live=live)
-    assert "queue-drain" not in _kinds(plan)
-
-
-def test_an_entry_ejected_from_a_between_waves_queue_opens_none_again_at_the_same_head() -> None:
-    drained = _record(_open(), _eject("x", "conflict", head="head-x"),
-                      {"kind": "queue_drain", "at": AT, "main": MAIN}, wave=None)  # fmt: skip
-    batches = [_batch("x", 1, wave=None)]
-    same = plan_queue(_qs(batches, {"x": "pr-open"}, records=(drained,)))
-    assert same.actions == () and same.waiting == ()
-    live = {"x": _live(100, "head-x2")}
-    moved = plan_queue(_qs(batches, {"x": "pr-open"}, records=(drained,), live=live,
-                           approvals={"x": First("head-x2")}))  # fmt: skip
-    assert _one(moved, "queue-open").entries == ("x",)
-
-
-def _spent(n: int) -> list[dict[str, Any]]:
-    return [{"kind": "red_handback", "at": f"2026-11-20T09:4{i}:00Z", "pr": n, "head": f"r{i}",
-             "checks": ["t"], "delivered": "session"} for i in range(2)]  # fmt: skip
-
-
-def test_one_batch_with_a_spent_budget_blocking_the_drain_is_proposed_for_deferral() -> None:
-    batches = [_batch("a", 1), _batch("b", 2), _batch("c", 3, events=_spent(102))]
-    hold = Hold(state="open", scope=ME, wave=1, parent=MAIN)
-    stages = {"a": "merged", "b": "abandoned", "c": "pr-open"}
-    live = {"c": _live(102, checks="failing")}
-    plan = plan_queue(_qs(batches, stages, live=live, records=(_record(_open()),), hold=hold,
-                          scope_args=("--repo", REPO)))  # fmt: skip
-    (need,) = plan.actions
-    assert need.kind == "queue-need" and need.batch == "c"
-    assert f"fr triage batch defer c --repo {REPO}" in need.detail
-    assert f"fr triage batch requeue c --repo {REPO}" in need.detail
-
-
-def test_a_batch_with_no_progress_for_stall_hours_is_proposed_and_a_recent_one_is_not() -> None:
-    batches = [_batch("a", 1), _batch("c", 3)]  # c's last event: its dispatch at 09:00
-    hold = Hold(state="open", scope=ME, wave=1, parent=MAIN)
-    stages = {"a": "merged", "c": "dispatched"}
-    snap = _qs(batches, stages, records=(_record(_open()),), hold=hold, live={},
-               now=datetime(2026, 11, 20, 13, 1, tzinfo=UTC))  # fmt: skip
-    assert _kinds(plan_queue(snap)) == ["queue-need"]
-    from dataclasses import replace
-
-    recent = {"c": datetime(2026, 11, 20, 12, 0, tzinfo=UTC)}  # a new head an hour ago
-    assert plan_queue(replace(snap, head_changed=recent)).actions == ()
-    assert plan_queue(replace(snap, now=datetime(2026, 11, 20, 12, 59, tzinfo=UTC))).actions == ()
-    assert plan_queue(replace(snap, config=QueueConfig(stall_hours=5))).actions == ()
-
-
-def test_no_proposal_while_two_batches_are_unfinished() -> None:
-    batches = [_batch("b", 2, events=_spent(101)), _batch("c", 3, events=_spent(102))]
-    hold = Hold(state="open", scope=ME, wave=1, parent=MAIN)
-    plan = plan_queue(_qs(batches, {"b": "dispatched", "c": "dispatched"}, hold=hold,
-                          records=(_record(_open()),), live={}))  # fmt: skip
-    assert plan.actions == ()
-
-
-def test_the_cap_predicate_spares_a_pr_waiting_on_a_queue_that_is_not_open() -> None:
-    from fr.triage.wave_queue import waits_on_queue
-
-    w2 = _batch("w2", 1, wave=2)
-    assert waits_on_queue(w2, "pr-open", open_wave=1)
-    assert not waits_on_queue(w2, "pr-open", open_wave=2)
-    assert not waits_on_queue(w2, "dispatched", open_wave=1)
-    assert waits_on_queue(_batch("loose", 2, wave=None), "pr-open", open_wave=1)
-
-
 # ------------------------------------------------------------- purity
 
 
@@ -858,144 +672,6 @@ def test_a_conflict_with_a_reason_names_it_in_the_ejection() -> None:
     assert why in eject.detail and eject.reason == "conflict"
 
 
-# ------------------------------------------------ the hold handshake (R17-R19, R27)
-
-
-def _hold(state: str = "open", *, scope: str = ME, ago: timedelta = timedelta(minutes=5),
-          wave: int | None = 1, sha: str = "h1" * 20) -> Hold:  # fmt: skip
-    return Hold(state=state, scope=scope, wave=wave, parent=MAIN,  # type: ignore[arg-type]
-                opened=NOW - timedelta(hours=3), refreshed=NOW - ago, sha=sha)  # fmt: skip
-
-
-def _open_queue(**kw: Any) -> QueueSnapshot:
-    return _qs([_batch("a", 1)], {"a": "pr-open"}, records=(_record(_open()),), **kw)
-
-
-def test_a_hold_message_round_trips_and_garbage_is_not_a_hold() -> None:
-    at = datetime(2026, 11, 20, 9, 30, 5, tzinfo=UTC)
-    text = hold_message("open", ME, 3, at, NOW)
-    assert text == (
-        f"fr-hold: open scope {ME} wave 3 opened 2026-11-20T09:30:05Z refreshed "
-        "2026-11-20T12:00:00Z"
-    )
-    hold = parse_hold(text + "\n\nbody ignored")
-    assert hold is not None
-    assert (hold.state, hold.scope, hold.wave, hold.opened, hold.refreshed) == (
-        "open",
-        ME,
-        3,
-        at,
-        NOW,
-    )
-    assert parse_hold(hold_message("drained", ME, None, at, NOW)) is not None
-    assert parse_hold(hold_message("drained", ME, None, at, NOW)).wave is None  # type: ignore[union-attr]
-    for bad in ("", "wip", "fr-hold: held scope s wave 1 opened x refreshed y",
-                "fr-hold: open scope s wave 1 opened 2026-01-01 refreshed 2026-01-01"):  # fmt: skip
-        assert parse_hold(bad) is None, bad
-
-
-def test_a_fresh_open_hold_needs_no_write_and_an_old_one_is_refreshed() -> None:
-    plan = plan_queue(_open_queue(hold=_hold()))
-    assert "queue-hold" not in _kinds(plan)
-    plan = plan_queue(_open_queue(hold=_hold(ago=timedelta(hours=2))))
-    action = _one(plan, "queue-hold")
-    assert action.reason == "refresh" and "queue-need" not in _kinds(plan)
-
-
-def test_a_vanished_cleared_or_expired_hold_is_re_armed_with_one_need() -> None:
-    cases = {
-        "gone": dict(hold=None, hold_read=True),
-        "cleared": dict(hold=_hold("cleared", scope=OTHER)),
-        "expired": dict(hold=_hold(ago=timedelta(hours=25))),
-    }
-    for name, kw in cases.items():
-        plan = plan_queue(_open_queue(**kw))
-        assert _one(plan, "queue-hold").reason == "rearm", name
-        need = _one(plan, "queue-need")
-        assert name in need.detail or "cleared by the release" in need.detail, name
-        assert "no release was cut" in need.detail, name
-
-
-def test_the_rearm_need_names_a_release_cut_from_a_partly_landed_wave() -> None:
-    plan = plan_queue(_open_queue(hold=None, hold_read=True, releases=("v8.3.0-rc.7 at abc123",)))
-    assert "v8.3.0-rc.7 at abc123" in _one(plan, "queue-need").detail
-
-
-def test_an_unread_hold_plans_no_hold_write() -> None:
-    plan = plan_queue(_open_queue())
-    assert not {"queue-hold", "queue-need"} & set(_kinds(plan))
-
-
-def test_a_drained_hold_unreleased_past_release_wait_hours_is_a_need_with_the_command() -> None:
-    drained = _record(_open(), {"kind": "queue_drain", "at": AT, "main": MAIN})
-    cfg = QueueConfig(release_wait_hours=6)
-    young = plan_queue(_qs([], {}, records=(drained,), config=cfg,
-                           hold=_hold("drained", ago=timedelta(hours=5))))  # fmt: skip
-    assert young.phase == "releasing" and young.actions == ()
-    old = plan_queue(_qs([], {}, records=(drained,), config=cfg,
-                         hold=_hold("drained", ago=timedelta(hours=7))))  # fmt: skip
-    need = _one(old, "queue-need")
-    assert "git push origin --delete fr-hold/queue" in need.detail and "drained" in need.detail
-
-
-def test_under_release_none_a_drained_hold_is_cleared_by_the_driver() -> None:
-    drained = _record(_open(), {"kind": "queue_drain", "at": AT, "main": MAIN})
-    plan = plan_queue(_qs([], {}, records=(drained,), config=QueueConfig(release="none"),
-                          hold=_hold("drained")))  # fmt: skip
-    assert _kinds(plan) == ["queue-cleared"]
-
-
-def test_a_drain_recorded_but_never_pushed_is_pushed_again() -> None:
-    drained = _record(_open(), {"kind": "queue_drain", "at": AT, "main": "m1" * 20})
-    plan = plan_queue(_qs([], {}, records=(drained,), hold=_hold("open")))
-    action = _one(plan, "queue-drain")
-    assert action.sha == "m1" * 20 and "queue-open" not in _kinds(plan)
-
-
-def test_a_cleared_hold_after_our_drain_is_recorded_once() -> None:
-    drained = _record(_open(), {"kind": "queue_drain", "at": AT, "main": MAIN})
-    assert _kinds(plan_queue(_qs([], {}, records=(drained,), hold=None, hold_read=True))) == [
-        "queue-cleared"
-    ]
-    done = _record(_open(), {"kind": "queue_drain", "at": AT, "main": MAIN},
-                   {"kind": "queue_cleared", "at": AT})  # fmt: skip
-    assert plan_queue(_qs([], {}, records=(done,), hold=None, hold_read=True)).actions == ()
-
-
-_REFUSED = {"kind": "queue_halt", "at": "2026-11-20T11:50:00Z", "state": "held", "land": "push",
-            "detail": "hold write refused: the open hold: GH013 non-fast-forward"}  # fmt: skip
-
-
-def test_a_refused_hold_write_stops_the_open_queue_with_a_need_until_a_write_succeeds() -> None:
-    record = _record(_open(), _REFUSED)
-    plan = plan_queue(_qs([_batch("a", 1)], {"a": "pr-open"}, records=(record,),
-                          hold=None, hold_read=True))  # fmt: skip
-    kinds = _kinds(plan)
-    assert "queue-land" not in kinds and "queue-build" not in kinds
-    assert _one(plan, "queue-hold").reason == "rearm"  # the driver tries again each pass
-    assert any("hold write refused" in a.detail for a in plan.actions if a.kind == "queue-need")
-    # a hold write succeeded after the halt: it lifts (stamps are whole seconds)
-    fresh = Hold(state="open", scope=ME, wave=1, parent=MAIN, opened=NOW - timedelta(hours=1),
-                 refreshed=datetime(2026, 11, 20, 11, 55, tzinfo=UTC), sha="h2" * 20)  # fmt: skip
-    plan = plan_queue(_qs([_batch("a", 1)], {"a": "pr-open"}, records=(record,), hold=fresh))
-    assert not any("hold write refused" in a.detail for a in plan.actions)
-
-
-def test_a_refused_drained_write_is_a_need_beside_the_retry() -> None:
-    record = _record(_open(), {"kind": "queue_drain", "at": AT, "main": MAIN}, _REFUSED)
-    old_open = _hold("open", ago=timedelta(hours=1))
-    plan = plan_queue(_qs([], {}, records=(record,), hold=old_open))
-    assert _one(plan, "queue-drain").sha == MAIN
-    assert any("hold write refused" in a.detail for a in plan.actions if a.kind == "queue-need")
-
-
-def test_a_refused_cleared_write_under_release_none_is_a_need() -> None:
-    record = _record(_open(), {"kind": "queue_drain", "at": AT, "main": MAIN}, _REFUSED)
-    plan = plan_queue(_qs([], {}, records=(record,), config=QueueConfig(release="none"),
-                          hold=_hold("drained", ago=timedelta(hours=1))))  # fmt: skip
-    assert _kinds(plan) == ["queue-need", "queue-cleared"]
-
-
 # ------------------------------------------- other entries: close-out, archive, export (R32)
 
 
@@ -1011,46 +687,23 @@ def _o(kind: str, n: int, **kw: Any) -> tuple[Any, dict[str, LivePr]]:
     return _other(kind, n, **kw), {f"{kind}#{n}": _live(n, f"head-{kind}-{n}")}
 
 
-def test_an_other_entry_opens_a_one_entry_queue_between_waves() -> None:
-    entry, live = _o("export", 7)
-    plan = plan_queue(_qs([], {}, live=live, others=(entry,)))
-    opened = _one(plan, "queue-open")
-    assert opened.wave is None and opened.entries == ("export#7",)
-
-
-def test_an_other_entry_waits_while_a_waved_batch_is_unfinished() -> None:
+def test_an_other_entry_is_built_at_once_whatever_waves_are_unfinished() -> None:
+    """R28: no between-waves queue: a ready non-batch entry is built like any other."""
     entry, live = _o("archive", 8)
-    plan = plan_queue(_qs([_batch("w2", 1, wave=2)], {"w2": "dispatched"}, live=live,
-                          others=(entry,)))  # fmt: skip
-    assert plan.actions == () and plan.waiting == ("archive#8",)
+    for batches, stages in (([], {}), ([_batch("w2", 1, wave=2)], {"w2": "dispatched"})):
+        plan = plan_queue(_qs(batches, stages, live=live, others=(entry,)))
+        assert _one(plan, "queue-build").entries == ("archive#8",) and plan.waiting == ()
 
 
-def test_a_closeout_of_the_open_wave_joins_that_waves_queue_and_builds_behind_the_batches() -> None:
+def test_a_closeout_joins_the_queue_and_builds_behind_the_batches() -> None:
     batches = [_batch("a", 1), _batch("b", 2)]
     entry, live = _o("closeout", 9, wave=1, batch="a", at="2026-11-20T11:00:00Z")
     live |= {"b": _live(101, "head-b")}
-    rec = _record(_open(), _built(1, "s1", "a"), _land("s1", "a"))
-    hold = Hold(state="open", scope=ME, wave=1, parent=MAIN)
-    plan = plan_queue(_qs(batches, {"a": "merged", "b": "pr-open"}, records=(rec,), hold=hold,
+    rec = _record(_built(1, "s1", "a"), _land("s1", "a"))
+    plan = plan_queue(_qs(batches, {"a": "merged", "b": "pr-open"}, records=(rec,),
                           base="s1", live=live, others=(entry,)))  # fmt: skip
     build = _one(plan, "queue-build")
     assert build.entries == ("b", "closeout#9")
-
-
-def test_a_wave_does_not_drain_while_its_closeout_waits_and_drains_once_it_landed() -> None:
-    entry, live = _o("closeout", 9, wave=1, batch="a")
-    rec = _record(_open(), _built(1, "s1", "a"), _land("s1", "a"))
-    hold = Hold(state="open", scope=ME, wave=1, parent=MAIN)
-    snap = _qs([_batch("a", 1)], {"a": "merged"}, records=(rec,), hold=hold, base="s1",
-               live=live, others=(entry,), closeout_landed=False)  # fmt: skip
-    assert "queue-drain" not in _kinds(plan_queue(snap))
-    rec2 = _record(_open(), _built(1, "s1", "a"), _land("s1", "a"),
-                   _built(1, "s2", "closeout#9"), _land("s2", "closeout#9"))  # fmt: skip
-    from dataclasses import replace
-
-    done = plan_queue(replace(snap, records=(rec2,), base="s2", live={}, others=(),
-                              closeout_landed=True))  # fmt: skip
-    assert _kinds(done) == ["queue-drain"]
 
 
 def test_a_non_batch_entry_needs_an_open_pr_and_green_checks_whatever_its_rule_admitted() -> None:
@@ -1062,21 +715,19 @@ def test_a_non_batch_entry_needs_an_open_pr_and_green_checks_whatever_its_rule_a
     assert plan_queue(_qs([], {}, live=live_closed, others=(closed,))).actions == ()
 
 
-def test_the_oldest_between_waves_entry_opens_first_whatever_its_kind() -> None:
+def test_ready_other_entries_are_built_oldest_first_whatever_their_kind() -> None:
     old, live = _o("archive", 8, at="2026-11-20T09:00:00Z")
     new, live2 = _o("export", 7, at="2026-11-20T10:00:00Z")
     plan = plan_queue(_qs([], {}, live={**live, **live2}, others=(new, old)))
-    assert _one(plan, "queue-open").entries == ("archive#8",) and plan.waiting == ("export#7",)
+    assert _one(plan, "queue-build").entries == ("archive#8", "export#7")
 
 
-def test_a_between_waves_other_entry_lands_and_the_queue_drains() -> None:
+def test_an_other_entry_lands_when_its_combination_is_green() -> None:
     entry, live = _o("export", 7)
-    rec = _record(_open(), _built(1, "s1", "export#7", head="head-export-7") | {
+    rec = _record(_built(1, "s1", "export#7", head="head-export-7") | {
         "entry": {"pr": 7, "kind": "export"}}, wave=None)  # fmt: skip
-    green = SlotCheck("green")
-    hold = Hold(state="open", scope=ME, wave=None, parent=MAIN)
-    plan = plan_queue(_qs([], {}, live=live, others=(entry,), records=(rec,), hold=hold,
-                          slots={"s1": green}))  # fmt: skip
+    plan = plan_queue(_qs([], {}, live=live, others=(entry,), records=(rec,),
+                          slots={"s1": SlotCheck("green")}))  # fmt: skip
     land = _one(plan, "queue-land")
     assert land.entries == ("export#7",) and land.sha == "s1"
 
@@ -1085,10 +736,8 @@ def test_an_other_entry_ejected_at_its_head_is_a_need_and_stays_out_until_its_he
     entry, live = _o("closeout", 9, wave=1, batch="a")
     eject = {"kind": "queue_eject", "at": AT, "entry": {"pr": 9, "kind": "closeout"},
              "reason": "conflict", "head": "head-closeout-9"}  # fmt: skip
-    rec = _record(_open(), eject)
-    hold = Hold(state="open", scope=ME, wave=1, parent=MAIN)
-    snap = _qs([_batch("a", 1)], {"a": "merged"}, records=(rec,), hold=hold, live=live,
-               others=(entry,), closeout_landed=False)  # fmt: skip
+    snap = _qs([_batch("a", 1)], {"a": "merged"}, records=(_record(eject),), live=live,
+               others=(entry,))  # fmt: skip
     plan = plan_queue(snap)
     assert plan.entries == ()
     need = _one(plan, "queue-need")
@@ -1097,43 +746,6 @@ def test_an_other_entry_ejected_at_its_head_is_a_need_and_stays_out_until_its_he
 
     moved = replace(snap, live={entry.key: _live(9, "head-new")})
     assert _one(plan_queue(moved), "queue-build").entries == ("closeout#9",)
-
-
-def test_a_wave_waiting_only_on_its_closeout_past_stall_hours_is_a_need() -> None:
-    rec = _record(_open("2026-11-20T03:00:00Z"), _built(1, "s1", "a", at="2026-11-20T03:30:00Z"),
-                  _land("s1", "a", at="2026-11-20T04:00:00Z"))  # fmt: skip
-    hold = Hold(state="open", scope=ME, wave=1, parent=MAIN)
-    snap = _qs([_batch("a", 1)], {"a": "merged"}, records=(rec,), hold=hold, base="s1",
-               live={}, closeout_landed=False)  # fmt: skip
-    plan = plan_queue(snap)  # last landing 8 h ago, stall_hours is 4
-    need = _one(plan, "queue-need")
-    assert "waits on the wave's close-out" in need.detail and "queue-drain" not in _kinds(plan)
-    from dataclasses import replace
-
-    fresh = replace(snap, now=datetime(2026, 11, 20, 5, 0, tzinfo=UTC))
-    assert "queue-need" not in _kinds(plan_queue(fresh))  # an hour in: still its time
-
-
-def test_a_drained_hold_with_unstated_release_is_a_need_at_once() -> None:
-    drained = _record(_open(), {"kind": "queue_drain", "at": AT, "main": MAIN})
-    cfg = QueueConfig(release_wait_hours=6, release_stated=False)
-    plan = plan_queue(_qs([], {}, records=(drained,), config=cfg,
-                          hold=_hold("drained", ago=timedelta(minutes=1))))  # fmt: skip
-    need = _one(plan, "queue-need")
-    assert "release: none" in need.detail and "fr-hold/**" in need.detail
-    assert CLEAR_COMMAND in need.detail  # a stuck hold keeps its by-hand escape
-    none = plan_queue(_qs([], {}, records=(drained,),
-                          config=QueueConfig(release="none", release_stated=False),
-                          hold=_hold("drained", ago=timedelta(minutes=1))))  # fmt: skip
-    assert _kinds(none) == ["queue-cleared"]
-
-
-def test_a_stated_workflow_still_waits_release_wait_hours() -> None:
-    drained = _record(_open(), {"kind": "queue_drain", "at": AT, "main": MAIN})
-    cfg = QueueConfig(release_wait_hours=6, release_stated=True)
-    plan = plan_queue(_qs([], {}, records=(drained,), config=cfg,
-                          hold=_hold("drained", ago=timedelta(minutes=1))))  # fmt: skip
-    assert plan.actions == ()
 
 
 # ------------------------------- overlap-aware order (2026-11-29-queue-overlap-authority R3, R4)
@@ -1172,7 +784,7 @@ def test_the_closeout_stays_last_though_it_shares_nothing_while_another_entry_sh
     snap = _abc(stages={"a": "pr-open", "b": "pr-open", "c": "dispatched"})
     from dataclasses import replace
 
-    snap = replace(snap, live={**snap.live, **live}, others=(entry,), closeout_landed=False)
+    snap = replace(snap, live={**snap.live, **live}, others=(entry,))
     plan = plan_queue(_files(snap, a=["x.py"], b=["x.py"], **{"closeout#9": ["notes.md"]}))
     assert plan.entries == ("a", "b", "closeout#9")
 
@@ -1209,20 +821,12 @@ def test_generated_and_version_files_are_not_shared() -> None:
     assert plan.entries == ("a", "b", "c")
 
 
-def test_the_between_waves_queue_keeps_its_one_entry() -> None:
-    files = {"x": _live(100, "head-x", files=("x.py",)),
-             "y": _live(101, "head-y", files=("x.py",))}  # fmt: skip
-    plan = _loose({"x": "pr-open", "y": "pr-open"}, live=files,
-                  approvals={"x": First("head-x"), "y": First("head-y")})  # fmt: skip
-    assert plan.entries == ("x",)
-
-
 def test_the_order_changes_no_wave_batch_or_approval() -> None:
     """R4: only the order moves; the same snapshot without files plans the same things."""
     for events in ((), (_built(1, "s1", "a"),)):
         bare = plan_queue(_abc(*events))
         moved = plan_queue(_files(_abc(*events), a=["x.py"], b=["x.py"], c=["z.py"]))
-        assert (moved.wave, moved.phase, moved.waiting) == (bare.wave, bare.phase, bare.waiting)
+        assert moved.waiting == bare.waiting
         assert sorted(moved.entries) == sorted(bare.entries)
         assert _kinds(moved) == _kinds(bare)
         assert {a.wave for a in moved.actions} == {a.wave for a in bare.actions}

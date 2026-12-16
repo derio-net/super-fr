@@ -109,7 +109,6 @@ if TYPE_CHECKING:  # `fr.triage.readiness` imports this module; both read at run
     from fr.triage.readiness import Refused
     from fr.triage.wave_queue import (
         BuildConflict,
-        Hold,
         QueueConfig,
         QueuePlan,
         QueueSnapshot,
@@ -329,6 +328,9 @@ class Snapshot:
     # which is no `repo`: p8-r4), as the driver read it; a repo with no entry is `repo`. Under
     # quiet or stealth the merge queue holds batch PRs only and owes no collected close-out.
     placements: Mapping[str, str] = field(default_factory=dict)
+    # False for the board's offline snapshot, which reads no clone: it judges no placement
+    # (gates-and-queue R30 refuses only from a pass that read them, the driver's).
+    placements_read: bool = True
     # Collected close-outs (exit-gates R15, §D): the start markers from the judgements,
     # and, driver only, what the driver itself reads for each unfinished one, by item:
     # its PR on its branch; its own git diff (`<status>\t<path>`) and commits from the
@@ -359,9 +361,6 @@ class Snapshot:
     # board and `drive --plan` read none of these, so they leave them empty.
     wave_queues: Mapping[str, QueueConfig] = field(default_factory=dict)
     queue_records: tuple[QueueRecord, ...] = ()
-    # a repo with a key had its hold read: None is then absent, not unread (R27)
-    queue_holds: Mapping[str, Hold | None] = field(default_factory=dict)
-    queue_releases: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     queue_slots: Mapping[str, SlotCheck] = field(default_factory=dict)
     # Each queue repo's default branch name: an entry based on any other is refused.
     queue_defaults: Mapping[str, str] = field(default_factory=dict)
@@ -982,10 +981,8 @@ def _collected_step(
                           f"never merged without approved-fr: {'; '.join(why)}{again}",
                           pr=pr.number, items=members, key=marker.item), "blocked"  # fmt: skip
     if pr.checks == "green" and pr.mergeable == "MERGEABLE":
-        from fr.triage.wave_queue import effective_wave
-
         lead = next((b for b in snap.batches if b.id == first), None)
-        wave = effective_wave(lead) if lead is not None else None
+        wave = lead.wave if lead is not None else None
         return Admitted("closeout", repo, pr, batch=first, wave=wave, at=marker.at), "closing"
     return None, "closing"
 
@@ -1192,11 +1189,9 @@ def wave_closeout_landed(
     a post-merge gate holds is left out (its close-out is owed once the gate passes and
     queues between waves); so is one the close-out verb held (the operator's), and one with
     no ledger yet is owed (unknown is not ungated). *landed*: `landed_keys`."""
-    from fr.triage.wave_queue import effective_wave
-
     seen = False
     for batch in snap.batches:
-        if snap.repos.get(batch.id) != repo or effective_wave(batch) != wave:
+        if snap.repos.get(batch.id) != repo or batch.wave != wave:
             continue
         stage = snap.stages.get(batch.id)
         if stage not in LANDED or is_gated(batch, snap) or batch.id in snap.archived:
@@ -1215,14 +1210,14 @@ def wave_closeout_landed(
 
 
 def _wave_of(batch: Batch) -> int | None:
-    from fr.triage.wave_queue import effective_wave
-
-    return effective_wave(batch)
+    """The wave *batch* was planned in: an old `deferred` or `requeued` event moves it no more
+    (gates-and-queue R28)."""
+    return batch.wave
 
 
 def wave_landings_done(snap: Snapshot, repo: str, wave: int | None) -> bool:
     """R15: whether *wave*'s collected close-out may start: every batch of it is terminal (the
-    wave is done: landed, cancelled, abandoned, obsolete or deferred), so one close-out takes
+    wave is done: landed, cancelled, abandoned or obsolete), so one close-out takes
     all of its ungated landed batches. The repo's `post_merge` for the last landing is planned
     before it in the same pass (`post-merge` actions come first), and the close-out itself is
     held while a landed batch has none recorded (`WaveDriver._close_out`). A batch with no wave
@@ -1232,7 +1227,7 @@ def wave_landings_done(snap: Snapshot, repo: str, wave: int | None) -> bool:
     if wave is None:
         return True
     return all(
-        is_terminal(batch, snap.stages.get(batch.id))
+        is_terminal(snap.stages.get(batch.id))
         for batch in snap.batches
         if snap.repos.get(batch.id) == repo and _wave_of(batch) == wave
     )
@@ -1261,9 +1256,9 @@ def queue_snapshot(
     refused: Iterable[Refused] = (),
 ) -> QueueSnapshot:
     """*repo*'s slice of the pass's snapshot, for `fr.triage.wave_queue.plan_queue`: every
-    batch of it (the wave choice reads them all), as entries only the selected ones that no
-    other scope's claim holds (*held*), and the non-batch PRs its own trust rules *admitted*
-    (R32), none of them one a queue already landed."""
+    batch of it, as entries only the selected ones that no other scope's claim holds
+    (*held*), and the non-batch PRs its own trust rules *admitted* (R32), none of them one a
+    queue already landed."""
     from fr.triage.wave_queue import OtherEntry, QueueConfig, QueueSnapshot, landed_keys
 
     batches = tuple(b for b in snap.batches if snap.repos.get(b.id) == repo)
@@ -1276,15 +1271,11 @@ def queue_snapshot(
     landed = landed_keys(records)
     mine = [a for a in admitted if a.repo == repo and a.key not in landed]
     refused = [r for r in refused if r.repo == repo and r.key not in landed]
-    open_wave = next((r.wave for r in reversed(records)
-                      if r.scope == (snap.scope_id or snap.me)), None)  # fmt: skip
-    closeout = snap.queue_closeouts.get(repo)
-    if closeout is None:
-        closeout = wave_closeout_landed(snap, repo, open_wave, landed)
     if snap.placements.get(repo, "repo") != "repo":
         # R15: the repo keeps no fr artifacts on its default branch, so the queue holds batch
-        # PRs only: no close-out, archive, export or housekeeping entry, and no wave waits on one
-        closeout, refused = None, []  # refused: close-out/archive/export/housekeeping only
+        # PRs only: no close-out, archive, export or housekeeping entry. (Only such a repo has a
+        # queue at all, gates-and-queue R30; the kinds themselves go with R29.)
+        refused = []  # refused: close-out/archive/export/housekeeping only
         mine = [a for a in mine if a.kind == "operator"]  # no fr artifact
     return QueueSnapshot(
         repo=repo, scope=snap.scope_id or snap.me, now=snap.now, cursors=snap.cursors,
@@ -1292,12 +1283,11 @@ def queue_snapshot(
         batches=batches, stages=snap.stages,
         live={**snap.live, **{a.key: a.pr for a in mine}, **{r.key: r.pr for r in refused}},
         approvals=snap.approvals, records=records, cursor_details=snap.cursor_details,
-        hold=snap.queue_holds.get(repo), hold_read=repo in snap.queue_holds,
-        releases=snap.queue_releases.get(repo, ()), base=snap.bases.get(repo, ""),
+        base=snap.bases.get(repo, ""),
         slots=snap.queue_slots, default=snap.queue_defaults.get(repo, ""),
         conflicts=snap.queue_conflicts, trials=snap.queue_trials, eligible=eligible,
         sessions=snap.session_status,
-        head_changed=snap.head_changed, closeout_landed=closeout,
+        head_changed=snap.head_changed,
         others=tuple(OtherEntry(a.key, a.kind, a.pr.number, a.wave, a.at, a.batch) for a in mine),
         refused={r.key: r.reason for r in refused},
         refused_entries=tuple(OtherEntry(r.key, r.kind, r.pr.number, batch=r.batch)
@@ -1334,27 +1324,20 @@ def _queue_plans(
     """One wave-queue plan per repo the queue drives, in repo order."""
     if not snap.wave_queues:
         return []
+    from fr.triage.placement_gate import refused_repos
     from fr.triage.wave_queue import plan_queue
 
-    held = tuple(held)
+    held, off = tuple(held), refused_repos(snap)  # R30: a refused repo's queue is not planned
     return [plan_queue(queue_snapshot(snap, repo, held, admitted, refused))
-            for repo in sorted(snap.wave_queues)]  # fmt: skip
+            for repo in sorted(snap.wave_queues) if repo not in off]  # fmt: skip
 
 
-def cap_occupants(
-    snap: Snapshot, stages: Mapping[str, BatchStage], open_waves: Mapping[str, int | None]
-) -> frozenset[str]:
+def cap_occupants(snap: Snapshot, stages: Mapping[str, BatchStage]) -> frozenset[str]:
     """The batches holding an in-flight slot: the ONE rule the planner's dispatch cap and
-    the executor's both read (spec 2026-11-30-batch-driver-truth R1)."""
-    from fr.triage.wave_queue import waits_on_queue
-
-    return frozenset(
-        b.id for b in snap.batches
-        if stages.get(b.id) in IN_FLIGHT
-        # R36: a delivered PR waiting on a later queue than the open one takes no slot
-        and not ((repo := snap.repos.get(b.id, "")) in open_waves
-                 and waits_on_queue(b, stages.get(b.id), open_wave=open_waves[repo]))
-    )  # fmt: skip
+    the executor's both read (spec 2026-11-30-batch-driver-truth R1). With one continuous
+    queue no PR waits on a later one, so every batch in flight holds its slot until it lands
+    (gates-and-queue R28)."""
+    return frozenset(b.id for b in snap.batches if stages.get(b.id) in IN_FLIGHT)
 
 
 def drive_pass(snap: Snapshot) -> Pass:
@@ -1384,6 +1367,15 @@ def drive_pass(snap: Snapshot) -> Pass:
             held_by.append((batch.id, tuple(sorted({c.signer for _, c in members}))))
             detail = "; ".join(held_line(k, c, snap.now) for k, c in members)
             actions.append(Action("held", batch.id, detail))
+
+    # -1a. R30: a repo on the `repo` placement, or one whose placement is unread, is one Need;
+    # its batches are left alone like a held one's, and its queue is not planned.
+    from fr.triage.placement_gate import placement_needs, refused_repos
+
+    refused = refused_repos(snap)
+    held_ids |= {b.id for b in snap.batches if snap.repos.get(b.id) in refused}
+    placed = placement_needs(snap, refused, chosen)
+    actions.extend(placed)
 
     # 0. Report a PR on a batch branch that is not the batch's, once (gh#936). It
     # never reaches the queue, so it is never merged.
@@ -1683,20 +1675,19 @@ def drive_pass(snap: Snapshot) -> Pass:
     slotted = frozenset(k for q in queues for k in q.entries)
     for repo in sorted(by_repo):
         actions.extend(_conflict_probes(by_repo[repo], snap, slotted))
-    open_waves = {q.repo: q.wave for q in queues if q.phase == "open"}
 
     # 4. Dispatch.
     # The cap counts every batch in flight, selected or not (review rg-3); the
     # summary's own figure is the selection's, which is what this drive waits on.
     from fr.triage.wave_queue import operator_work
 
-    occupants = set(cap_occupants(snap, stages, open_waves))
+    occupants = set(cap_occupants(snap, stages))
     before = frozenset(occupants)
     driven = {b.id for b in chosen}
     in_flight = sum(1 for b in driven if stages.get(b) in IN_FLIGHT)
     by_id = {b.id: b for b in snap.batches}
     queue_needs = sum(a.kind == "queue-need" for q in queues for a in q.actions)
-    pending, blocked = 0, archives_blocked + closeouts_held + queue_needs
+    pending, blocked = 0, archives_blocked + closeouts_held + queue_needs + len(placed)
     pending += operator_work(snap.queue_pending, queues)  # p2-r2: an added PR is work
     owing = owed_actions(snap)  # batch-driver-truth R10: an owed eject hand-back is work
     actions.extend(owing)

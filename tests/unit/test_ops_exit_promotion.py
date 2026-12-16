@@ -139,10 +139,10 @@ def _queue_view(
         approvals={"b1": Approved("h1")}, wave_queues={"o/r": QueueConfig()},
         cursors={"b1": ("h1", CursorPosition(run="r", step="deliver", kind="deliver-done"),
                         "read")},
-        queue_released=released,
+        queue_released=released, scope_id="s-1", bases={"o/r": "m" * 40},  # R28: built at once
     )  # fmt: skip
     plan = drive_pass(snap)
-    opened = [a.kind for q in plan.queues for a in q.actions if a.kind == "queue-open"]
+    opened = [a.kind for q in plan.queues for a in q.actions if a.kind == "queue-build"]
     return opened, [a.detail for a in plan.actions if a.kind == "held"]
 
 
@@ -157,7 +157,7 @@ def test_the_merge_path_lets_a_settled_ops_pre_pass_through() -> None:
     with its marker, at the current diff); the label alone admits nothing."""
     labels = ("approved-fr", "gate:ops-pre", "gate:ops-pre-passed")
     entries, held = _queue_view(labels, released=frozenset({"b1"}))
-    assert entries == ["queue-open"] and held == []
+    assert entries == ["queue-build"] and held == []
     entries, held = _queue_view(labels)
     assert entries == [] and any("gate:ops-pre" in h for h in held)
 
@@ -165,12 +165,12 @@ def test_the_merge_path_lets_a_settled_ops_pre_pass_through() -> None:
 def test_the_merge_path_does_not_hold_on_ops_post() -> None:
     """R29a: `ops-post` is walked after the merge, so it holds no merge."""
     entries, held = _queue_view(("approved-fr", "gate:ops-post"))
-    assert entries == ["queue-open"] and held == []
+    assert entries == ["queue-build"] and held == []
 
 
 def test_a_gate_tester_label_does_not_hold_the_merge() -> None:
     entries, held = _queue_view(("approved-fr", "gate:tester"))
-    assert entries == ["queue-open"] and held == []
+    assert entries == ["queue-build"] and held == []
 
 
 def test_p2_r5_gates_off_promotes_no_devops_gate(tmp_path: Path) -> None:

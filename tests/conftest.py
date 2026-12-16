@@ -1046,6 +1046,24 @@ def reap_gone_roots(parent: Path) -> None:
             shutil.rmtree(root, ignore_errors=True)
 
 
+@pytest.fixture(autouse=True)
+def _placement_refusal_only_where_asked(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-12-09-gates-and-queue R30: the batch engine refuses a repo on the `repo`
+    placement, and one whose placement is unread. The suite's driver, dispatch, adopt and queue
+    fixtures predate it and model a repo whose placement they never state, so the one rule,
+    `fr.triage.placement_gate.refusal`, answers "served" here unless a test is marked
+    `placement_strict` (tests/unit/test_triage_queue_placement.py and the queue-trains
+    scenario hold the refusal itself). Only the refusal is off: each placement is still read,
+    and every other path that reads it sees what it saw before."""
+    if request.node.get_closest_marker("placement_strict") is not None:
+        return
+    from fr.triage import placement_gate
+
+    monkeypatch.setattr(placement_gate, "refusal", lambda repo, placement: None)
+
+
 def pytest_configure(config: pytest.Config) -> None:
     # pytest deletes, at exit, every old numbered dir of its temp root that no live
     # session locks. The default root is shared by every session on the host, so each

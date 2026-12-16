@@ -34,6 +34,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     ("render.py", "_sections", "prs"): "the board's PR section lists top-level unanchored PRs",
     ("lanes.py", "unlisted_gated_prs", "gated_prs"): "means the gate-labelled merged set",
     ("pr_gates.py", "loose_prs", "gated_prs"): "means the gate-labelled merged set",
+    ("batch.py", "dependency_labels", "gated_prs"): "means the gate-labelled merged set",
     ("collect.py", "*", "*"): "collect writes each list",
     ("approval.py", "*", "*"): "the label drop rewrites each list",
     ("origins.py", "*", "*"): "OriginsFacts, another model",

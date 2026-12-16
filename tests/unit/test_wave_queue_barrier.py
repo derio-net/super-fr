@@ -12,11 +12,9 @@ from __future__ import annotations
 from typing import Any
 
 from fr.triage.batch_drive import LivePr
-from fr.triage.wave_queue import Hold, QueueSnapshot, plan_queue, queue_view
+from fr.triage.wave_queue import QueueSnapshot, plan_queue, queue_view
 
 from tests.unit.test_wave_queue_planner import (
-    MAIN,
-    ME,
     _approved,
     _batch,
     _built,
@@ -52,7 +50,6 @@ def _wave(*events: dict[str, Any], released: bool = True, queue: bool = True,
     }
     if queue:
         kw["records"] = (_record(_open(), *events),)
-        kw["hold"] = Hold(state="open", scope=ME, wave=1, parent=MAIN)
     kw.setdefault("config", _config())
     return _qs(batches, stages, numbers=numbers, live=live,
                released=frozenset({"d"}) if released else frozenset(), **kw)  # fmt: skip
@@ -81,9 +78,9 @@ def _chain() -> list[dict[str, Any]]:
 def test_a_gate_ops_pre_entry_is_not_ready_until_its_pass_is_settled() -> None:
     held_only = {"d": "pr-open", "a": "merged", "e": "merged"}
     plan = plan_queue(_wave(released=False, queue=False, stages=held_only))
-    assert plan.actions == () and plan.waiting == ()  # nothing is ready: no queue opens
+    assert plan.actions == () and plan.waiting == ()  # nothing is ready: nothing is built
     plan = plan_queue(_wave(released=True, queue=False, stages=held_only))
-    assert _one(plan, "queue-open").wave == 1  # the settled pass makes it ready
+    assert _one(plan, "queue-build").entries == ("d",)  # the settled pass makes it ready
 
 
 def test_an_unpassed_gate_ops_pre_entry_is_never_built_into_the_queue() -> None:
@@ -117,7 +114,7 @@ def test_an_old_postmerge_done_event_is_read_and_holds_nothing() -> None:
     assert _one(plan, "queue-land").entries == ("e",) and "queue-need" not in _kinds(plan)
 
 
-def test_the_wave_drains_while_a_landed_prs_post_merge_ops_are_open() -> None:
+def test_a_landed_prs_open_post_merge_ops_hold_nothing() -> None:
     events = [_built(1, "s1", "d"), _release(), _land("s1", "d")]
     batches = [_batch("d", 2, events=[_approved(101, 20)])]
     qs = _qs(
@@ -126,11 +123,10 @@ def test_the_wave_drains_while_a_landed_prs_post_merge_ops_are_open() -> None:
         live={},
         records=(_record(_open(), *events),),
         base="s1",
-        hold=Hold(state="open", scope=ME, wave=1, parent=MAIN),
         config=_config(),
     )
     plan = plan_queue(qs)
-    assert "queue-drain" in _kinds(plan) and "queue-need" not in _kinds(plan)
+    assert plan.actions == () and "queue-need" not in _kinds(plan)
 
 
 def test_no_entry_is_shown_as_a_barrier() -> None:

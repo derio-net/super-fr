@@ -202,3 +202,16 @@ def test_the_quiet_commit_seam_still_commits_an_old_root_file(
     old.parent.mkdir(parents=True)
     old.write_text("old\n")
     assert commit_paths(worktree, [old], "chore(fr): old root").committed
+
+
+def test_a_rename_that_moves_nothing_is_planned_under_quiet_and_a_real_one_refused(
+    workspace: tuple[Path, Path],
+) -> None:
+    """gates-and-queue R30 leaves `batch adopt` only quiet and stealth repos: adopting a branch
+    that already has the batch's name renames nothing, so it is no rename to refuse."""
+    from fr.isolation.rename import IsolationError, rename_branch
+
+    worktree, _ = workspace
+    assert rename_branch(worktree, worktree, "feat/q", "feat/q", dry_run=True) == []
+    with pytest.raises(IsolationError, match="not available under placement quiet"):
+        rename_branch(worktree, worktree, "feat/q", "feat/batch-q", dry_run=True)

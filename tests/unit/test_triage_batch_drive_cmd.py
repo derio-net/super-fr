@@ -944,15 +944,15 @@ def test_a_runner_preflight_refusal_exits_2_and_is_reported_once(
 
 
 def _opened(world: World) -> bool:
-    """The pass planned the queue for a PR: it opened one or built into it (R22: the queue
-    lands it on a later pass, by push; nothing here merges)."""
-    return any(a.kind in ("queue-open", "queue-build") for a in world.queue_plans)
+    """The pass planned the queue for a PR: it built it into a combination (R22: the queue
+    lands it on a later pass, by push; nothing here merges; gates-and-queue R28: no open)."""
+    return any(a.kind == "queue-build" for a in world.queue_plans)
 
 
 def _queued(world: World) -> list[str]:
-    """The entries the pass's queue opened for, in order: batches by id, any other PR as
+    """The entries the pass's queue built, in order: batches by id, any other PR as
     `<kind>#<pr>` (R32: a close-out, archive, export or housekeeping PR)."""
-    return [k for a in world.queue_plans if a.kind == "queue-open" for k in a.entries]
+    return [k for a in world.queue_plans if a.kind == "queue-build" for k in a.entries]
 
 
 def _pr_open(world: World, tmp_path: Path, **kw: Any) -> None:
@@ -994,8 +994,8 @@ def test_a_queue_repo_in_plan_mode_says_its_writes_and_runs_none(
     code, out = _drive(tmp_path, "--once")
     assert code in (0, 3), out
     assert world.merged == []
-    (line,) = _lines(out, "queue-open")
-    assert "wave 1" in line
+    (line,) = _lines(out, "queue-build")
+    assert "build b1" in line
     assert load_judgements(tmp_path / "judgements.yaml").queues == []
 
 
@@ -1515,7 +1515,7 @@ def test_the_attributed_archive_pr_is_merged_and_the_batch_finishes(
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
-    # R32: the attributed archive PR is a queue entry (between waves), never merged here;
+    # R32: the attributed archive PR is a queue entry, never merged here;
     # the lookalikes are no entry
     assert _queued(world) == ["archive#201"] and world.merged == []
     assert not [c for c in world.calls if c.startswith("pr_merge")]
@@ -2709,7 +2709,7 @@ def test_a_failed_fetch_holds_the_repo_for_that_pass_only_and_fetches_once_per_p
     assert isinstance(result.exception, _StopError), result.output
     assert seen[0][2] == [] and seen[1][2] == []  # pending, then held: nothing planned
     assert seen[1][1] >= 1  # pass 2's fetch was tried, and failed
-    assert "queue-open" in seen[2][2], "the repo was not acted on again"
+    assert "queue-build" in seen[2][2], "the repo was not acted on again"
     assert result.output.count(f"held: {REPO} default branch unknown (") == 1, result.output
     # Pass 1: the merge context reuses the fetch a reader made first: one fetch in all.
     assert seen[0][0] == 1, seen
@@ -5615,7 +5615,7 @@ def test_a_pr_whose_head_moved_since_the_cursor_was_read_is_held_with_both_heads
     )
     code, out = _drive(tmp_path, "--once")
     assert code in (0, 3), out
-    assert _lines(out, "queue-open") == [] and world.merged == []
+    assert _lines(out, "queue-build") == [] and world.merged == []
     assert not any(c.startswith("pr_ready") for c in world.calls)
     assert "the run cursor was read at sha-101, the PR is at sha-moved" in out
 
@@ -6117,7 +6117,7 @@ def _snapshots(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     return captured
 
 
-def test_an_added_approved_pr_opens_a_between_waves_queue_through_the_driver(
+def test_an_added_approved_pr_is_built_through_the_driver(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
@@ -6129,8 +6129,8 @@ def test_an_added_approved_pr_opens_a_between_waves_queue_through_the_driver(
     assert snaps[-1].queue_pending[REPO].keys() == {"operator#300"}, out
     ((live, _),) = snaps[-1].queue_operator[REPO]
     assert (live.number, live.head, live.checks) == (300, "sha-300", "green")
-    (opened,) = [a for a in world.queue_plans if a.kind == "queue-open"]
-    assert (opened.wave, opened.entries) == (None, ("operator#300",))
+    (built,) = [a for a in world.queue_plans if a.kind == "queue-build"]
+    assert (built.wave, built.entries) == (None, ("operator#300",))
     approvals = [e for q in load_judgements(tmp_path / "judgements.yaml").queues
                  for e in q.events if e.kind == "approval"]  # fmt: skip
     assert [(a.entry.kind, a.entry.pr, a.head) for a in approvals] == [("operator", 300, "sha-300")]
@@ -6269,7 +6269,7 @@ def test_the_loop_waits_on_an_added_entry_and_ends_once_it_is_removed(
     assert sleeps, out  # the first pass did not read done
 
 
-def test_an_added_pr_in_a_repo_with_no_batch_is_read_and_lands_between_waves(
+def test_an_added_pr_in_a_repo_with_no_batch_is_read_and_built(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
@@ -6297,8 +6297,8 @@ def test_an_added_pr_in_a_repo_with_no_batch_is_read_and_lands_between_waves(
     assert snaps[-1].repos == {}  # the batch map stays the batches'
     ((live, _),) = snaps[-1].queue_operator[REPO]
     assert live.number == 300
-    (opened,) = [a for a in world.queue_plans if a.kind == "queue-open"]
-    assert (opened.wave, opened.entries) == (None, ("operator#300",))
+    (built,) = [a for a in world.queue_plans if a.kind == "queue-build"]
+    assert (built.wave, built.entries) == (None, ("operator#300",))
 
 
 # ------------------------------------- `done` takes a message (batch-driver-truth R3)

@@ -334,8 +334,8 @@ class ReadsMixin(DriverState):
         settings cannot be read, or `unread clone: <why>` when the clone cannot (review
         p8-r4: never `repo` then, which would start a collected close-out, a session, a
         branch and a PR for a repo that may be quiet)."""
-        from fr.settings import SettingsError, load_settings
-        from fr.triage.batch_closeout import UNREAD_CLONE, UNREAD_PLACEMENT
+        from fr.triage import placement_gate
+        from fr.triage.batch_closeout import UNREAD_CLONE
 
         if repo not in self._placement_memo:
             try:
@@ -343,10 +343,7 @@ class ReadsMixin(DriverState):
             except (GitError, TriageError) as exc:  # the clone itself: gh#991's handling
                 found = UNREAD_CLONE + (" ".join(str(exc).split()) or type(exc).__name__)
             else:
-                try:
-                    found = str(load_settings(path).settings.placement)
-                except SettingsError as exc:
-                    found = UNREAD_PLACEMENT + (" ".join(str(exc).split()) or "unreadable")
+                found = placement_gate.read_placement(path)  # `unread: <why>` on a bad file
             self._placement_memo[repo] = found
         return self._placement_memo[repo]
 

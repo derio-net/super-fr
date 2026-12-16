@@ -219,6 +219,8 @@ def _walk(
         now=NOW,
         approvals=approvals,
         wave_queues={REPO: QueueConfig()},
+        scope_id="s-11111111",
+        bases={REPO: "m" * 40},  # R28: a queue builds on its read base, with no open first
         cursors={bid: (p.head, DELIVERED, "read") for bid, p in live.items()},
     )
     plan = drive_pass(snap)
@@ -246,7 +248,7 @@ def test_an_approved_or_first_draft_is_a_member_and_is_ready_when_green() -> Non
         [("a", True, "green"), ("b", True, "green")], {"a": First("h-a"), "b": Approved("h-b")}
     )
     assert plan.awaiting == frozenset()
-    assert sorted(ready) == ["a", "b"]  # one opens a between-waves queue, the other waits
+    assert sorted(ready) == ["a", "b"]  # both built at once (R28)
 
 
 def test_an_unapproved_draft_is_not_a_member() -> None:

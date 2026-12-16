@@ -184,9 +184,6 @@ one artifact kind.
     - `fr triage batch create`: Add a proposed batch of judged issues.
     - `fr triage batch edit`: Change a proposed batch; past `proposed`, only --order (and, until it merges, --wave and --after) may change.
     - `fr triage batch cancel`: Withdraw a batch: unlabel and comment on each member, append a cancel event.
-    - `fr triage batch defer`: Take a batch out of its wave's queue and drain; its PR stays open.
-    - `fr triage batch requeue`: Put a batch in a later queue: wave N's, or the next one to open.
-    - `fr triage batch queue-retry`: Let a halted merge queue try again.
     - `fr triage batch suggest`: Print candidate groupings and the overlaps within one wave.
     - `fr triage batch replace`: Replace a managed batch harness/model in place, or reconcile without replay.
     - `fr triage batch dispatch`: Hand a batch to a runner as one fr-goal run, and mark its issues taken.
@@ -224,6 +221,7 @@ one artifact kind.
   - `fr triage queue`: Put a PR in the wave merge queue, or take it out (operator entries).
     - `fr triage queue add`: Put an open PR of this repo into the wave merge queue as an operator entry.
     - `fr triage queue remove`: Take a PR `queue add` put in out again: the driver ejects it from a combination with reason `operator`, and a batch PR's preapproval ends.
+    - `fr triage queue retry`: Let a halted merge queue try again.
   - `fr triage state`: Copy a scope's durable state (judgements, origins, manifests, fragments, snapshots) to a repo directory and back, or push and fetch its state ref.
     - `fr triage state export`: Copy the scope's durable state to <dir>/<scope>/.
     - `fr triage state push`: Push the scope's state to its ref, refs/heads/fr-triage/<scope-id>.

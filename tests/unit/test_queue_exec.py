@@ -173,7 +173,7 @@ def test_post_merge_is_owed_for_the_last_landing_until_every_batch_recorded_it()
 
 
 def test_pausing_strips_the_landing_and_says_why_with_a_need() -> None:
-    plan = QueuePlan(REPO, "open", 1, (
+    plan = QueuePlan(REPO, (
         QueueAction("queue-land", REPO, "land a", entries=("a",), sha="t"),
         QueueAction("queue-build", REPO, "build c", entries=("c",), slots=(1,)),
     ))  # fmt: skip
@@ -297,7 +297,7 @@ def test_every_other_landing_and_method_is_allowed(land: str, method: str) -> No
 def _eject_ports(calls: list[str], *, owe: bool = True, hand_back: bool = True) -> Any:
     from fr.triage.queue_exec import QueuePorts
 
-    def record(event: Any) -> None:
+    def record(event: Any, **_: Any) -> None:
         calls.append(event.kind)
 
     def owed(action: QueueAction) -> None:
@@ -1026,7 +1026,7 @@ def _trial_exec(answers: list[Any], calls: list[str]) -> Any:
 
 
 def _plan(*actions: QueueAction) -> QueuePlan:
-    return QueuePlan(REPO, "open", 1, actions)
+    return QueuePlan(REPO, actions)
 
 
 def test_a_trial_is_run_through_the_port_and_its_result_kept_beside_the_conflicts() -> None:

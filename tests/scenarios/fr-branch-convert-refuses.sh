@@ -35,10 +35,8 @@ refused "a session's own" "a commit nobody pushed"
 git -C "$shared" push -q origin fr || fail "push what the session had"
 git fetch -q origin
 
-hold="$(git commit-tree "main^{tree}" -p main -m "fr-hold: open scope work wave 1 opened 2026-12-01T00:00:00Z refreshed 2026-12-01T00:00:00Z")"
-git push -q origin "$hold:refs/heads/fr-hold/queue" || fail "the queue's hold"
-refused 'fr-hold/queue|queue' "a landing under way"
-git push -q origin :refs/heads/fr-hold/queue && git fetch -q --prune origin || fail "clear the hold"
+# (gates-and-queue R28: the queue keeps no hold, so a `fr-hold/queue` ref refuses nothing here;
+# tests/unit/test_placement_convert_refuses.py holds that.)
 
 # Killed while it pushes: a hook holds the push open until this script has killed the command.
 hooks="$(git rev-parse --path-format=absolute --git-common-dir)/hooks"

@@ -44,9 +44,9 @@ class Posture:
 
 
 _QUEUE = (
-    "the wave merge queue's slot pushes and atomic landing (wave-merge-queue R4, R10) and its "
-    "hold ref (R17), run only by the unattended driver and `fr triage batch merge`, which "
-    "hold a repo whose settings ask (`queue-held`) before any of them (R8)"
+    "the merge queue's slot pushes and atomic landing (wave-merge-queue R4, R10; no hold ref "
+    "since gates-and-queue R28), run only by the unattended driver and `fr triage batch merge`, "
+    "which hold a repo whose settings ask (`queue-held`) before any of them (R8)"
 )
 
 WRITE_SITES: Final[Mapping[Site, Posture]] = {
@@ -138,7 +138,6 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
             ("fr.triage.queue_exec", "build"): "unattended-refused",
             ("fr.triage.queue_exec", "land_push"): "unattended-refused",
             ("fr.triage.queue_exec", "QueueExecutor.resume"): "unattended-refused",
-            ("fr.triage.queue_exec", "push_hold"): "unattended-refused",
         },
     ),
     # ---------------------------------------------------------------- exempt

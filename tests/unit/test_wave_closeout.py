@@ -89,11 +89,11 @@ def test_under_quiet_or_stealth_the_queue_holds_batch_prs_only() -> None:
         snap = _snap(batches, {"a": "pr-open"}, placements={REPO: placement},
                      queue_closeouts={REPO: False}, wave_queues={REPO: _config()})  # fmt: skip
         qs = queue_snapshot(snap, REPO, admitted=[_closeout_entry()])
-        assert qs.closeout_landed is None and qs.others == ()
+        assert qs.others == ()
     repo_snap = _snap(batches, {"a": "pr-open"}, queue_closeouts={REPO: False},
                       wave_queues={REPO: _config()})  # fmt: skip
     qs = queue_snapshot(repo_snap, REPO, admitted=[_closeout_entry()])
-    assert qs.closeout_landed is False and [o.kind for o in qs.others] == ["closeout"]
+    assert [o.kind for o in qs.others] == ["closeout"]
 
 
 def _closeout_entry() -> Admitted:

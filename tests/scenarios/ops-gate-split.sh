@@ -67,9 +67,11 @@ def view(labels, released=frozenset()):
         cursors={"b1": ("h1", CursorPosition(run="r", step="deliver", kind="deliver-done"),
                         "read")},
         queue_released=released,
+        # gates-and-queue R28, R30: a queue only off `repo`, built at once on its read base
+        placements={"o/r": "quiet"}, scope_id="s-1", bases={"o/r": "m" * 40},
     )
     plan = drive_pass(snap)
-    opened = [a.kind for q in plan.queues for a in q.actions if a.kind == "queue-open"]
+    opened = [a.kind for q in plan.queues for a in q.actions if a.kind == "queue-build"]
     return opened, [a.detail for a in plan.actions if a.kind == "held"]
 
 
@@ -79,9 +81,9 @@ assert opened == [] and any("gate:ops-pre" in w for w in why), why
 opened, why = view((*held, "gate:ops-pre-passed"))
 assert opened == [], "a pass label the driver has not settled admits nothing"
 opened, why = view((*held, "gate:ops-pre-passed"), released=frozenset({"b1"}))
-assert opened == ["queue-open"], why
+assert opened == ["queue-build"], why
 opened, why = view(("approved-fr", "gate:ops-post@prod"))
-assert opened == ["queue-open"], "ops-post holds no merge and no barrier"
+assert opened == ["queue-build"], "ops-post holds no merge and no barrier"
 
 from fr.triage.wave_queue import EntryState
 assert "barrier" not in str(EntryState)

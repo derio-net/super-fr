@@ -9,7 +9,7 @@ from typing import Any
 
 from fr.commands.triage_batch_cmd import _wave_report_text
 from fr.commands.triage_cmd import _scope
-from fr.triage.model import Judgements, RequeuedEvent, load_judgements
+from fr.triage.model import Judgements, load_judgements
 from fr.triage.scope_config import scope_id
 
 from tests.unit.test_triage_batch_leave_wave import REPO, _state
@@ -28,17 +28,9 @@ def _queue(wave: int | None, *landed: str, scope: str | None = None) -> dict[str
     return rec
 
 
-def _judgements(tmp_path: Path, queues: list[dict[str, Any]], *, requeue: bool = False) -> Any:
+def _judgements(tmp_path: Path, queues: list[dict[str, Any]]) -> Any:
     _state(tmp_path, queues)
-    j = load_judgements(tmp_path / "judgements.yaml")
-    _requeued = RequeuedEvent(kind="requeued", at=AT, wave=3)
-    if requeue:  # a: wave 1 by its own, requeued into wave 3
-        batches = [
-            b.model_copy(update={"events": [*b.events, _requeued]}) if b.id == "a" else b
-            for b in j.batches
-        ]
-        j = j.model_copy(update={"batches": batches})
-    return j
+    return load_judgements(tmp_path / "judgements.yaml")
 
 
 def _text(j: Judgements, *ids: str) -> str:
@@ -46,10 +38,13 @@ def _text(j: Judgements, *ids: str) -> str:
                              scope=scope_id(_scope(REPO, None)))  # fmt: skip
 
 
-def test_the_report_reads_the_members_effective_wave_not_their_own(tmp_path: Path) -> None:
-    j = _judgements(tmp_path, [_queue(1, "a"), _queue(3, "a")], requeue=True)
+def test_the_report_reads_the_records_that_name_a_member_whatever_their_wave(
+    tmp_path: Path,
+) -> None:  # fmt: skip
+    """gates-and-queue R28: one continuous queue, so a member's wave picks no record."""
+    j = _judgements(tmp_path, [_queue(3, "a"), _queue(1, "m")])
     text = _text(j, "a")
-    assert "wave 3" in text and "wave 1" not in text
+    assert "wave 3" in text and "| a | landed" in text and "| m |" not in text
 
 
 def test_the_report_reads_this_scopes_records_only(tmp_path: Path) -> None:
@@ -59,21 +54,11 @@ def test_the_report_reads_this_scopes_records_only(tmp_path: Path) -> None:
     assert _text(j, "a").count("| a | landed") == 1
 
 
-def test_a_member_between_waves_selects_only_the_record_that_names_it(tmp_path: Path) -> None:
+def test_only_the_records_that_name_the_member_are_read(tmp_path: Path) -> None:
     j = _judgements(tmp_path, [_queue(None, "m"), _queue(None, "a")])
-    text = _text(j, "a")  # `a` has a wave, so none of the between-waves records is its own
-    assert "between waves" not in text
-    j2 = _judgements(tmp_path, [_queue(None, "m"), _queue(None, "q")])
-    j2 = j2.model_copy(update={"batches": [
-        b.model_copy(update={"wave": None}) if b.id == "a" else b for b in j2.batches
-    ]})  # fmt: skip
-    assert _text(j2, "a") == ""  # no between-waves record names it
-    j3 = _judgements(tmp_path, [_queue(None, "m"), _queue(None, "a")])
-    j3 = j3.model_copy(update={"batches": [
-        b.model_copy(update={"wave": None}) if b.id == "a" else b for b in j3.batches
-    ]})  # fmt: skip
-    text = _text(j3, "a")
+    text = _text(j, "a")
     assert "| a | landed" in text and "| m |" not in text
+    assert _text(_judgements(tmp_path, [_queue(None, "m")]), "a") == ""  # none names it
 
 
 def test_the_report_lists_the_close_out_itself_as_queued(tmp_path: Path) -> None:

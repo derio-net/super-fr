@@ -125,9 +125,10 @@ def plan_rename(repo_root: Path, worktree: Path, old: str, new: str) -> RenamePl
         placement = outside_repo(Path(worktree)) or outside_repo(Path(repo_root))
     except SettingsError as e:  # pr1431-r2: an unreadable placement is no `repo`
         raise IsolationError(f"cannot rename {old}: {e}. Nothing was written") from e
-    if placement is not None:
+    if placement is not None and old != new:
         # p3-r1: under quiet (and stealth) a branch rename moves the feature id, i.e. its
-        # path below the placement's root, which needs its own design; refused first.
+        # path below the placement's root, which needs its own design; refused first. A
+        # "rename" to the same name moves nothing (adopt plans one, gates-and-queue R30).
         raise IsolationError(
             f"renaming {old} is not available under placement {placement} yet: the branch "
             "name is the feature's path below the placement's root. Nothing was written"

@@ -24,7 +24,6 @@ from fr.triage.readiness import (
 )
 from fr.triage.wave_queue import (
     BuildConflict,
-    Hold,
     QueueConfig,
     QueueSnapshot,
     _ready,
@@ -86,9 +85,6 @@ OPENED = {"kind": "queue_open", "at": "2026-11-24T09:30:00Z"}
 B = _batch()
 CASES: list[tuple[str, QueueSnapshot, str, str, bool]] = [
     # (case, snapshot, kind, verdict line, admits)
-    ("other scope's hold",
-     _qs(B, hold=Hold(state="open", scope=OTHER, wave=1, parent=""), hold_read=True),
-     "queue-held", "Not ready: queue held: held by scope s-22222222 (hold open)", True),
     ("halted queue", _qs(B, records=(_record(OPENED, HALT),)),
      "queue-held", "Not ready: queue held: held: the remote refused the push", True),
     ("approved, deliver running", _qs(B, cursor=(HEAD, RUNNING, "read")),

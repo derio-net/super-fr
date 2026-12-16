@@ -54,12 +54,11 @@ def test_an_approved_green_draft_still_delivering_is_no_entry() -> None:
     assert not plan.readiness["a"].admits
 
 
-def test_the_same_draft_delivered_opens_the_queue() -> None:
+def test_the_same_draft_delivered_is_built() -> None:
     plan = plan_queue(_draft(DONE))
-    assert _kinds(plan) == ["queue-open"]
+    assert _kinds(plan) == ["queue-build"]  # gates-and-queue R28: no `queue-open` first
     assert plan.readiness["a"].admits
-    # l-tests-r3: the pass that opens the queue places it first in the order it will take
-    assert plan.entries == ()
+    assert plan.entries == ("a",)
     assert (plan.readiness["a"].kind, plan.readiness["a"].verdict) == (
         "merges-next",
         "Approved, merges next",
@@ -129,7 +128,7 @@ def test_the_drive_never_readies_or_merges_an_approved_draft_until_it_delivered(
     assert code in (0, 3), out
     assert world.merged == []
     assert not any(c.startswith("pr_ready") for c in world.calls)
-    assert bool(_lines(out, "queue-open")) is delivered
+    assert bool(_lines(out, "queue-build")) is delivered
     assert ("approved, not delivered" in out) is not delivered
 
 

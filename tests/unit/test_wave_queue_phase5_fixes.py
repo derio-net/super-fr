@@ -206,15 +206,15 @@ def test_p5_r8_a_batch_pr_based_on_another_branch_is_no_entry_and_is_a_need() ->
     assert "based on release, not main" in need.detail and "#101" in need.detail
 
 
-def test_p5_r8_a_batch_pr_based_on_the_default_branch_opens_the_queue() -> None:
+def test_p5_r8_a_batch_pr_based_on_the_default_branch_is_built() -> None:
     plan = plan_queue(_planner("main"))
-    assert [a.kind for a in plan.actions] == ["queue-open"]
+    assert [a.kind for a in plan.actions] == ["queue-build"]  # R28: built with no open
 
 
 def test_p5_r8_an_unread_default_branch_checks_nothing() -> None:
     qs = _planner("release")
     plan = plan_queue(QueueSnapshot(**{**qs.__dict__, "default": ""}))
-    assert [a.kind for a in plan.actions] == ["queue-open"]
+    assert [a.kind for a in plan.actions] == ["queue-build"]
 
 
 # ------------------------------------------------------------------ p5-r6
@@ -224,9 +224,9 @@ def test_p5_r6_order_only_breaks_ties_among_entries_ready_together() -> None:
     early = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
     late = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
     cands = [
-        _Cand("a", 1, late, order=1),  # lowest order, ready last
-        _Cand("b", 1, early, order=9),  # highest order, ready first
-        _Cand("c", 1, early, order=2),  # ready with b: order decides
+        _Cand("a", late, order=1),  # lowest order, ready last
+        _Cand("b", early, order=9),  # highest order, ready first
+        _Cand("c", early, order=2),  # ready with b: order decides
     ]
     assert [c.key for c in _by_readiness(cands)] == ["c", "b", "a"]
 

@@ -42,6 +42,7 @@ from fr.triage.batch_preflight import (
     _find,
     _host_of,
     _orchestrator,
+    _placement_gate,
     _refuse_held,
     _refuse_rejected,
     _tracking_gate,
@@ -769,6 +770,7 @@ def dispatch_batch(
         ports.fail(f"batch {batch.id!r}: its repo {batch.repo_name!r} is not in this scope's facts")
     _refuse_rejected(ports, batch, facts, f"batch {batch.id!r} cannot be dispatched")  # intake R6
     _tracking_gate(ports, checkout_path, owner_repo, yes=yes)  # before any forge call
+    _placement_gate(ports, checkout_path, owner_repo, yes=yes)  # gates-and-queue R30
     env = ports.claim_env(target, facts)
     _refuse_held(ports, env, batch.ids, f"batch {batch.id!r} cannot be dispatched")  # R6
     client = ports.make_client(f"https://{_host_of(facts, owner_repo)}/{owner_repo}")

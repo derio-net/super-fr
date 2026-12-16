@@ -87,6 +87,9 @@ def _live(n: int, head: str, **kw: Any) -> LivePr:
                   head=head, checks=kw.pop("checks", "green"), **kw)  # fmt: skip
 
 
+MAIN_SHA = "m" * 40
+
+
 def _snap(
     batches: Sequence[Batch],
     stages: dict[str, str],
@@ -241,9 +244,10 @@ def test_a_pr_that_is_not_ready_and_green_is_never_merged(live: dict[str, Any], 
     # a draft is a member only with a valid approval (merge-train-safety §A)
     unapproved = {"approvals": {"x": Unlabelled()}} if why == "draft" else {}
     got = drive_pass(
-        _snap([b], {"x": "pr-open"}, live={"x": _live(1000, "head-x", **live)}, **unapproved)
-    )
-    assert not [a for q in got.queues for a in q.actions if a.kind == "queue-open"]
+        _snap([b], {"x": "pr-open"}, live={"x": _live(1000, "head-x", **live)},
+              bases={REPO: MAIN_SHA}, **unapproved)
+    )  # fmt: skip
+    assert not [a for q in got.queues for a in q.actions if a.kind == "queue-build"]
     assert got.summary.in_flight == 1
 
 
@@ -253,12 +257,14 @@ def test_a_moved_head_is_never_merged() -> None:
     assert got.actions == ()
 
 
-def test_a_ready_green_pr_opens_the_queue_and_plans_no_merge() -> None:
+def test_a_ready_green_pr_is_built_at_once_and_plans_no_merge() -> None:
     b = _dispatched("x", 1)
-    got = drive_pass(_snap([b], {"x": "pr-open"}))
+    got = drive_pass(_snap([b], {"x": "pr-open"}, bases={REPO: MAIN_SHA}))
     assert got.actions == ()  # R22: no merge action exists; the queue lands it by push
     (plan,) = got.queues
-    assert [a.kind for a in plan.actions] == ["queue-open"]
+    assert [a.kind for a in plan.actions] == ["queue-build"]  # R28: no `queue-open` first
+    unread = drive_pass(_snap([b], {"x": "pr-open"}))  # `main` unread: nothing is built
+    assert unread.queues[0].actions == () and unread.queues[0].entries == ("x",)
 
 
 def test_a_failing_check_warns_every_pass_and_the_command_decides_what_is_new() -> None:
@@ -757,10 +763,11 @@ def test_a_dependency_outside_the_selection_resolves_by_its_stage() -> None:
 def test_only_selected_batches_are_acted_on() -> None:
     batches = [_dispatched("in", 1), _dispatched("out", 2), _batch("p", 3)]
     stages = {"in": "pr-open", "out": "pr-open", "p": "proposed"}
-    got = drive_pass(_snap(batches, stages, selected=frozenset({"in", "p"})))
+    got = drive_pass(_snap(batches, stages, selected=frozenset({"in", "p"}),
+                           bases={REPO: MAIN_SHA}))  # fmt: skip
     assert _kinds(got.actions) == [("dispatch", "p")]
     (plan,) = got.queues
-    assert [a.kind for a in plan.actions] == ["queue-open"] and plan.waiting == ()
+    assert [a.entries for a in plan.actions] == [("in",)] and plan.waiting == ()
 
 
 def test_unknown_merge_time_is_not_yet_due() -> None:

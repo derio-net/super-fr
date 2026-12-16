@@ -1,0 +1,62 @@
+"""The one writer of a scope's merge-queue records, and the halt the operator lifts.
+
+`queue_writer` appends one queue event to the scope's current record of a repo through the
+one judgements writer (`save_queues`). Since spec 2026-12-09-gates-and-queue R28 there is no
+`queue_open`: with no current record, an event given a base starts one there. `halted` is what
+`fr triage queue retry` lifts (wave-merge-queue R28).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from fr.triage.batch import save_queues
+from fr.triage.batch_dispatch import ForgeReadError
+from fr.triage.errors import TriageError
+from fr.triage.model import QueueDrainEvent, QueueHaltEvent, QueueRecord, load_judgements
+from fr.triage.queue_exec import QueueWriter
+from fr.triage.wave_queue import halted_queue
+
+
+def queue_writer(target: Path, repo: str, scope: str) -> QueueWriter:
+    """Append one queue event to *repo*'s current queue record of *scope* through the one
+    judgements writer, re-reading the file each time (spec 2026-11-19-wave-merge-queue R24).
+    With no current record (none, or the last one an older fr drained), an event given a
+    *base* starts one there (gates-and-queue R28); one given none is refused. An event older
+    than the record's last is stamped at that time."""
+
+    def write(event: Any, *, wave: int | None = None, base: str = "") -> None:
+        judgements = load_judgements(target / "judgements.yaml")
+        queues = list(judgements.queues)
+        mine = [i for i, q in enumerate(queues) if q.repo == repo and q.scope == scope]
+        if mine and any(isinstance(e, QueueDrainEvent) for e in queues[mine[-1]].events):
+            mine = []
+        if not mine and base:
+            queues.append(QueueRecord(repo=repo, wave=wave, scope=scope, base=base,
+                                      events=[event]))  # fmt: skip
+        else:
+            if not mine:
+                raise TriageError(f"no queue record of {repo} in scope {scope} to append to")
+            q = queues[mine[-1]]
+            if q.events and event.at < q.events[-1].at:
+                event = event.model_copy(update={"at": q.events[-1].at})
+            queues[mine[-1]] = q.model_copy(update={"events": [*q.events, event]})
+        try:
+            save_queues(target / "judgements.yaml", queues, read=judgements.queues)
+        except TriageError as exc:  # a lost race with another writer: the pass is skipped
+            raise ForgeReadError(str(exc), code=2) from exc
+
+    return write
+
+
+def halted(
+    records: list[QueueRecord], scope: str, repo: str | None = None
+) -> dict[str, QueueHaltEvent]:
+    """Each repo (*repo* alone, when named) whose latest record of *scope* is halted and not
+    retried since, with the halt."""
+    latest: dict[str, QueueRecord] = {}
+    for record in records:
+        if record.scope == scope and (repo is None or record.repo == repo):
+            latest[record.repo] = record
+    return {r: halt for r, q in sorted(latest.items()) if (halt := halted_queue(q)) is not None}

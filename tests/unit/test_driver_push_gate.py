@@ -159,12 +159,10 @@ def test_only_the_repo_under_ask_is_held_and_the_other_proceeds(
     assert driver._queue_refusal(facts, OTHER) is None
     monkeypatch.setattr(driver, "_queue_executor", lambda facts, repo: None)
     build = QueueAction("queue-build", REPO, "build", wave=None)
-    held = driver._queue_gate(
-        QueuePlan(repo=REPO, phase="open", wave=None, actions=(build,)), facts
-    )
+    held = driver._queue_gate(QueuePlan(repo=REPO, actions=(build,)), facts)
     assert [x.kind for x in held.actions] == ["queue-held"]
     assert REASON in held.actions[0].detail
-    other = QueuePlan(repo=OTHER, phase="open", wave=None, actions=(build,))
+    other = QueuePlan(repo=OTHER, actions=(build,))
     assert driver._queue_gate(other, facts).actions == (build,)
 
 

@@ -77,7 +77,6 @@ from fr.triage.wave_queue import (
     OtherEntry,
     QueueSnapshot,
     base_refusal,
-    is_deferred,
     old_pre,
     queue_held_reason,
 )
@@ -197,7 +196,7 @@ def delivered(batch: Batch, pr: LivePr, qs: QueueSnapshot) -> Delivered:
 
 def _admission(batch: Batch, pr: LivePr, qs: QueueSnapshot, approved: bool) -> bool:
     """Wave-merge-queue R3 for a batch entry, before delivered."""
-    if qs.stages.get(batch.id) != "pr-open" or is_deferred(batch):
+    if qs.stages.get(batch.id) != "pr-open":
         return False
     if qs.eligible is not None and batch.id not in qs.eligible:
         return False

@@ -24,7 +24,6 @@ from fr.triage.model import (
     QueueBuiltEvent,
     QueueHaltEvent,
     QueueLandEvent,
-    QueueOpenEvent,
     QueueRecord,
     QueueSlotLostEvent,
 )
@@ -64,7 +63,9 @@ class Driver:
         )  # fmt: skip
 
     def record(self, event: Any, *, wave: int | None = None, base: str = "") -> None:
-        if isinstance(event, QueueOpenEvent):
+        """As `fr.triage.queue_record.queue_writer`: with no current record (gates-and-queue
+        R28: no `queue_open`), an event given a base starts one there."""
+        if not self.records and base:
             self.records.append(QueueRecord(repo=REPO, wave=wave, scope=SCOPE, base=base))
         last = self.records[-1]
         self.records[-1] = last.model_copy(update={"events": [*last.events, event]})
@@ -135,7 +136,7 @@ def _driver(tmp_path: Path, config: QueueConfig | None = None) -> Driver:
     return Driver(w, forge(w, tmp_path), config=config or QueueConfig(ci="none"))
 
 
-def test_a_wave_opens_builds_lands_once_runs_post_merge_once_and_drains(tmp_path: Path) -> None:
+def test_a_queue_builds_lands_once_and_runs_post_merge_once(tmp_path: Path) -> None:
     d = _driver(tmp_path)
     for _ in range(5):
         d.one_pass()
@@ -145,13 +146,12 @@ def test_a_wave_opens_builds_lands_once_runs_post_merge_once_and_drains(tmp_path
     built = d.events(QueueBuiltEvent)
     assert d.w.main() == built[-1].sha  # exactly the tested commit (R9)
     assert d.post_merges == [("b1", "b2")]  # once per landing (R33)
-    assert [e.kind for e in d.records[-1].events][-1] == "queue_drain"
+    assert not any(e.kind in ("queue_open", "queue_drain") for e in d.records[-1].events)  # R28
     assert d.w.remote(slot_ref(SCOPE, 1)) and d.w.remote(slot_ref(SCOPE, 2))
 
 
 def test_a_driver_killed_after_queue_built_resumes_and_lands_once(tmp_path: Path) -> None:
     d = _driver(tmp_path)
-    d.one_pass()  # open
     d.kill_on = lambda e: isinstance(e, QueueBuiltEvent)
     with pytest.raises(KilledError):
         d.one_pass()  # slot-1 recorded, never pushed
@@ -171,7 +171,6 @@ def test_a_driver_killed_after_the_land_push_records_it_and_never_lands_again(
     tmp_path: Path,
 ) -> None:
     d = _driver(tmp_path)
-    d.one_pass()  # open
     d.one_pass()  # build both
     d.kill_on = lambda e: isinstance(e, QueueLandEvent)
     with pytest.raises(KilledError):
@@ -193,7 +192,7 @@ def test_a_failed_post_merge_pauses_landings_with_a_need(tmp_path: Path) -> None
     d = _driver(tmp_path, QueueConfig(ci="none", depth=1))
     d.post_merge_fails = "make install: exit 2"
     for _ in range(3):
-        d.one_pass()  # open, build b1, land b1 (post_merge fails)
+        d.one_pass()  # build b1, land b1 (post_merge fails)
     assert len(d.events(QueueLandEvent)) == 1
     record = d.records[-1]
     plan = d.executor.gate(plan_queue(d.snapshot()), record, d.batches.values())
@@ -248,7 +247,7 @@ def test_a_land_merge_tree_mismatch_stops_the_queue_until_the_operator_acts(
     d.f.main_after_merge = "drift.txt"
     lines: list[str] = []
     for _ in range(3):
-        lines += d.one_pass()  # open, build both, land: the tree check fails
+        lines += d.one_pass()  # build both, land: the tree check fails
     assert any("stopped" in line and "tree" in line for line in lines)
     (halt,) = d.events(QueueHaltEvent)
     assert halt.state == "stopped" and halt.land == "merge" and halt.main == d.w.main()
@@ -264,9 +263,8 @@ def test_a_land_merge_tree_mismatch_stops_the_queue_until_the_operator_acts(
 def test_a_push_the_protection_refuses_holds_the_queue_with_a_need(tmp_path: Path) -> None:
     d = _driver(tmp_path)
     hook = d.w.origin / "hooks" / "pre-receive"
-    hook.write_text("#!/bin/sh\nexit 0\n")  # the hold and the slots push fine
+    hook.write_text("#!/bin/sh\nexit 0\n")  # the slots push fine
     hook.chmod(0o755)
-    d.one_pass()  # open: the hold is written
     d.one_pass()  # build
     hook.write_text('#!/bin/sh\necho "error: GH013: Repository rule violations found" >&2\n'
                     'echo x >> "$GIT_DIR/refused"\nexit 1\n')  # fmt: skip
@@ -296,7 +294,6 @@ def test_a_land_push_killed_then_main_moved_foreign_is_recorded_and_never_repush
     tmp_path: Path,
 ) -> None:
     d = _driver(tmp_path)
-    d.one_pass()  # open
     d.one_pass()  # build both
     d.kill_on = lambda e: isinstance(e, QueueLandEvent)
     with pytest.raises(KilledError):
@@ -331,7 +328,6 @@ def test_a_land_merge_killed_after_its_first_merge_records_it_and_lands_the_rest
     tmp_path: Path,
 ) -> None:
     d = _driver(tmp_path, QueueConfig(ci="none", land="merge"))
-    d.one_pass()  # open
     d.one_pass()  # build both
     _kill_after_merge(d, 1)
     with pytest.raises(KilledError):
@@ -350,8 +346,7 @@ def test_a_land_merge_killed_after_its_first_merge_records_it_and_lands_the_rest
 
 def test_a_land_merge_killed_after_every_merge_records_the_whole_landing(tmp_path: Path) -> None:
     d = _driver(tmp_path, QueueConfig(ci="none", land="merge"))
-    d.one_pass()
-    d.one_pass()
+    d.one_pass()  # build both (R28: no open pass)
     _kill_after_merge(d, 2)
     with pytest.raises(KilledError):
         d.one_pass()
@@ -369,7 +364,6 @@ def test_a_land_merge_killed_after_every_merge_records_the_whole_landing(tmp_pat
 
 def test_a_slot_another_writer_moved_is_never_overwritten_by_a_rebuild(tmp_path: Path) -> None:
     d = _driver(tmp_path, QueueConfig(ci="push"))
-    d.one_pass()  # open
     d.one_pass()  # build both (pending: no checks)
     theirs = _pushed_to_slot(d, 1, {"x.txt": "theirs\n"})
     d.w.push_to(1, {"b.txt": "bravo, edited\n"})  # b1's head moves: it is built again
@@ -389,7 +383,6 @@ def test_a_slot_another_writer_moved_is_never_overwritten_by_a_rebuild(tmp_path:
 
 def test_resume_never_repushes_over_a_slot_another_writer_moved(tmp_path: Path) -> None:
     d = _driver(tmp_path)
-    d.one_pass()  # open
     d.kill_on = lambda e: isinstance(e, QueueBuiltEvent)
     with pytest.raises(KilledError):
         d.one_pass()  # slot-1 recorded, never pushed

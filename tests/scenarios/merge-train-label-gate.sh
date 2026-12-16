@@ -57,6 +57,12 @@ git -C "$seed" checkout -qb feat/batch-b1 && printf 'a\n' > "$seed/a.txt" \
 # The driver's clone: this fixture.
 git remote add origin "$origin" && git fetch -q origin \
   && git remote set-head origin main && git checkout -q -B main origin/main || fail "the clone"
+# gates-and-queue R30: the batch engine serves only a repo off the `repo` placement, so this
+# clone is made quiet (origin/fr-config says so); the forge reads `.fr/triage.yaml` on main.
+quiet_clone "$config"
+# Under quiet the run cursor is read from origin/fr (the feature's own folder), not the PR head.
+fr_branch_put "features/feat__batch-b1/${ART}/runs/r1.yaml" \
+  "$(printf 'run: r1\nbranch: feat/batch-b1\ncursor: deliver\nsteps:\n  deliver: {state: done}\n')"
 
 state="$world/state"
 mkdir -p "$state"

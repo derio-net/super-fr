@@ -1308,8 +1308,9 @@ class ArchiveConflictEvent(_Strict):
 
 
 class DeferredEvent(_Strict):
-    """`fr triage batch defer` took this batch out of wave *wave*'s queue and its drain; the
-    PR stays open (spec 2026-11-19-wave-merge-queue R24, R29). Needs judgements schema 13."""
+    """An older fr's `fr triage batch defer` took this batch out of wave *wave*'s queue and its
+    drain (spec 2026-11-19-wave-merge-queue R24, R29). Still read; it moves nothing since the
+    queue has no waves (2026-12-09-gates-and-queue R28). Needs judgements schema 13."""
 
     kind: Literal["deferred"]
     at: AwareDatetime
@@ -1317,9 +1318,9 @@ class DeferredEvent(_Strict):
 
 
 class RequeuedEvent(_Strict):
-    """`fr triage batch requeue` asked for this batch to join wave *wave*'s queue, or the
-    next queue to open when None, as a between-waves entry (spec 2026-11-19-wave-merge-queue
-    R24, R29). Needs judgements schema 13."""
+    """An older fr's `fr triage batch requeue` asked for this batch to join wave *wave*'s
+    queue (spec 2026-11-19-wave-merge-queue R24, R29). Still read; it moves nothing since the
+    queue has no waves (2026-12-09-gates-and-queue R28). Needs judgements schema 13."""
 
     kind: Literal["requeued"]
     at: AwareDatetime
@@ -1449,7 +1450,7 @@ class QueueClearedEvent(_Strict):
 
 
 class QueueRetryEvent(_Strict):
-    """The operator asked a halted queue to go on (`fr triage batch queue-retry`): every
+    """The operator asked a halted queue to go on (`fr triage queue retry`): every
     `queue_halt` before it no longer stops the queue, so the planner rebuilds and tries the
     landing again; a new refusal is a new halt (spec 2026-11-19-wave-merge-queue R24, R28).
     Needs judgements schema 13. Written by the verb only."""

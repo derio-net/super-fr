@@ -163,7 +163,7 @@ class SnapshotMixin(DriverState):
         # p2-r3: a repo only a queue request names is read too (`queue add` takes any)
         qrepos = reader_repos(repos, judgements.queue_requests, scope_id(self.scope),
                               facts.repos)  # fmt: skip
-        placements = self._placements(qrepos, {*unread, *carried})
+        placements = self._placements(qrepos, unread)  # R30: a carried repo is read too
         try:
             for e in queue:
                 repo = repos[e.batch.id]

@@ -169,7 +169,6 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
     except TriageError as exc:
         _fail(str(exc), 2)
     slug, forge_host = resolve_target(repo, host, root)
-    hold, hold_unread = _hold_facts(root)
     forge = None
     try:
         client = client_for_url(f"https://{forge_host}/{slug}")
@@ -180,8 +179,8 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
             since=since,
             forge=forge,
             owed_rows=owed_rows_reader(root),
-            hold=hold,
-            hold_unread=hold_unread,
+            hold=None,  # gates-and-queue R28, R35: the queue keeps no hold; none is read
+            hold_unread=None,
         )
     except _FORGE_FAILURES as exc:
         _fail(f"cannot read {slug}'s merged PRs on {forge_host}: {exc}", 1)
@@ -192,27 +191,6 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
             err=True,
         )
     return status
-
-
-def _hold_facts(root: Path) -> tuple[dict[str, Any] | None, str | None]:
-    """The repo's merge queue hold as `fr release status --from-json` reads it (R18): the
-    ref fetched from origin; `(None, None)` when there is none. A hold that cannot be read
-    is `(None, why)`, never an absent one: whether a queue holds the release is then
-    unknown (the status says so, and that no final can be confirmed)."""
-    from fr.triage.errors import TriageError
-    from fr.triage.gitseam import Checkout
-    from fr.triage.queue_exec import read_hold
-
-    try:
-        hold = read_hold(Checkout(root))
-    except TriageError as exc:
-        return None, str(exc)
-    if hold is None:
-        return None, None
-    return {
-        "state": hold.state, "scope": hold.scope, "wave": hold.wave,
-        "refreshed": hold.refreshed.isoformat() if hold.refreshed else None,
-    }, None  # fmt: skip
 
 
 def _last_final(root: Path) -> tuple[str | None, str | None]:

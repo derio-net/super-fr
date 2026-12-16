@@ -53,7 +53,7 @@ def _landed(tmp_path: Path) -> list[list[str | None]]:
     return [[e.batch for e in land.entries] for land in _events(tmp_path, QueueLandEvent)]
 
 
-def test_a_passed_ops_pre_pr_lands_and_the_wave_drains_with_its_post_merge_ops_owed(
+def test_a_passed_ops_pre_pr_lands_and_the_queue_runs_on_with_its_post_merge_ops_owed(
     tmp_path: Path, queue: tuple[Origin, QueueWorld, Path]
 ) -> None:
     origin, qw, _ = queue
@@ -72,9 +72,10 @@ def test_a_passed_ops_pre_pr_lands_and_the_wave_drains_with_its_post_merge_ops_o
     assert release.entry.batch == "b1" and release.patch_id and release.head
     assert _landed(tmp_path) == [["b2"], ["b1"]], "the pass makes b1 an entry; it lands"
     _passes(tmp_path, 2)
-    drained = [e for q in load_judgements(tmp_path / "judgements.yaml").queues
-               for e in q.events if e.kind == "queue_drain"]  # fmt: skip
-    assert len(drained) == 1, "the wave drains while gate:ops-post is still held (R29g)"
+    # R29g: gate:ops-post holds no merge; R28: the queue has no drain, and nothing halts it
+    events = [e for q in load_judgements(tmp_path / "judgements.yaml").queues for e in q.events]
+    assert not [e for e in events if e.kind in ("queue_halt", "queue_drain")], events
+    assert _landed(tmp_path) == [["b2"], ["b1"]], "nothing lands twice"
 
 
 def test_a_diff_that_changes_after_the_release_voids_it_and_removes_the_label(

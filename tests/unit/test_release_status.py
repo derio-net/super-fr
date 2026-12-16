@@ -215,7 +215,6 @@ class FakeClient:
 def _install(monkeypatch: pytest.MonkeyPatch, client: Any) -> None:
     monkeypatch.setattr(release_cmd, "client_for_url", lambda url: client)
     monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root: lambda branch: {})
-    monkeypatch.setattr(release_cmd, "_hold_facts", lambda root: (None, None))  # no origin here
 
 
 def test_status_json_lists_the_waiting_prs_since_the_last_final_tag(
@@ -257,7 +256,6 @@ def test_status_text_names_each_waiting_pr_its_gate_and_owed_rows(
     monkeypatch.setattr(
         release_cmd, "owed_rows_reader", lambda root: lambda branch: {"ops-post": ("row-x",)}
     )
-    monkeypatch.setattr(release_cmd, "_hold_facts", lambda root: (None, None))
 
     result = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
 
@@ -461,28 +459,12 @@ def test_from_json_with_a_naive_stamp_holds_instead_of_a_malformed_pr_record(
     assert data["held"]["scope"] == "s-9" and "unreadable refresh time" in data["warnings"][0]
 
 
-def test_the_forge_path_reports_an_unreadable_hold_as_unknown_never_as_none(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """p4-r5: the fixture has no origin, so the hold cannot be read; the status says whether
-    a queue holds the release is unknown and that no final can be confirmed."""
-    monkeypatch.setattr(release_cmd, "client_for_url", lambda url: FakeClient([], {}))
-    monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root: lambda branch: {})
-    result = CliRunner().invoke(app, ["release", "status", "--json", "--repo", REPO])
-    assert result.exit_code == 0, result.output
-    data = json.loads(result.stdout[result.stdout.index("{") :])
-    assert "no final can be confirmed" in data["warnings"][-1]
-    assert data["hold_unknown"] and data["held"] is None
-    text = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
-    assert "unknown: the merge queue hold could not be read" in text.output
-    assert "no final can be confirmed" in text.output
-    assert "assuming there is none" not in text.output
-    assert "a final may be cut" not in text.output
-
-
-def test_the_forge_path_reads_a_real_hold_from_origin(
+def test_the_forge_path_reads_no_hold_even_one_left_on_origin(
     checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """gates-and-queue R28, R35: the queue writes no hold, so `fr release status` reads none: an
+    open one an older driver left on the origin holds nothing here and is no unknown (the
+    release workflow's own read stays until the clean-up)."""
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
     _git(checkout, "remote", "add", "origin", str(origin))
@@ -496,8 +478,9 @@ def test_the_forge_path_reads_a_real_hold_from_origin(
     result = CliRunner().invoke(app, ["release", "status", "--json", "--repo", REPO])
     assert result.exit_code == 0, result.output
     data = json.loads(result.stdout[result.stdout.index("{") :])
-    assert data["held"]["scope"] == "s-5" and data["held"]["wave"] == 2
-    assert data["hold_unknown"] is None
+    assert data["held"] is None and data["hold_unknown"] is None
+    text = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
+    assert "hold could not be read" not in text.output
 
 
 def test_under_quiet_the_owed_rows_reader_reads_the_fr_branch(
@@ -576,7 +559,6 @@ def test_the_text_names_a_pr_merged_before_its_pre_merge_gate_passed(
     client = FakeClient([_pr(7, "2026-10-03T00:00:00Z")], {7: ["gate:ops-pre"]})
     monkeypatch.setattr(release_cmd, "client_for_url", lambda url: client)
     monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root: lambda branch: {})
-    monkeypatch.setattr(release_cmd, "_hold_facts", lambda root: (None, None))
 
     result = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
 

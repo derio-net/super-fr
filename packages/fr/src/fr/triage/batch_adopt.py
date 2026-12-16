@@ -49,6 +49,7 @@ from fr.triage.batch_preflight import (
     _find,
     _host_of,
     _orchestrator,
+    _placement_gate,
     _probe,
     _tracking_gate,
     _with_event,
@@ -197,6 +198,7 @@ def adopt_batch(
                 f"start ({', '.join(sorted(DISPATCHABLE))})"
             )
     _tracking_gate(ports, checkout_path, owner_repo, yes=yes)  # before any forge call
+    _placement_gate(ports, checkout_path, owner_repo, yes=yes)  # gates-and-queue R30
     client = ports.make_client(f"https://{_host_of(facts, owner_repo)}/{owner_repo}")
 
     # 2. The runner: it must adopt sessions.

@@ -57,10 +57,10 @@ from fr.triage.model import (
     HandbackOwedEvent,
     Judgements,
     QueueBlock,
+    QueueDrainEvent,
     QueueEntryRef,
     QueueRecord,
     QueueReleaseEvent,
-    RequeuedEvent,
     load_judgements,
 )
 from fr.triage.operator_entries import carry_hand_back, housekeeping_reads
@@ -79,7 +79,6 @@ from fr.triage.queue_exec import (
     merge_ref_trust_allowed,
     queue_config,
     queue_refusal,
-    read_hold,
     read_proven_slots,
     record_trusted,
     required_names,
@@ -92,13 +91,7 @@ from fr.triage.wave_driver_items import _closeout_item, _collected_item, _run_fo
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError, _fresh_config
 from fr.triage.wave_driver_snapshot import _find, _replace
-from fr.triage.wave_queue import (
-    Hold,
-    QueueAction,
-    QueuePlan,
-    effective_wave,
-    is_deferred,
-)
+from fr.triage.wave_queue import QueueAction, QueuePlan
 
 
 class QueueMixin(DriverState):
@@ -149,33 +142,14 @@ class QueueMixin(DriverState):
             return []  # `forge.comments: off`, or a policy that could not be read
         current = load_judgements(self.target / "judgements.yaml")
         book = self._comment_books.setdefault(repo, CommentBook(repo))
-        departed = {
-            b.id: why
-            for b in current.batches
-            if (why := self._queue_departure(b, qplan.wave)) is not None
-        }
         comments = book.comments(
             qplan, self._queue_record(current, repo), self._queue_records(current, repo),
-            {k: lv.number for k, lv in self._queue_live.items()}, departed,
+            {k: lv.number for k, lv in self._queue_live.items()}, {},
         )  # fmt: skip
         return queue_comments_sync(
             self.client(facts, repo), repo, comments, allowed=True, seen=book.seen,
             trusted=claim_authors(repo, facts), say=self._say_queue_comment,
         )  # fmt: skip
-
-    @staticmethod
-    def _queue_departure(batch: Batch, wave: int | None) -> str | None:
-        """Why *batch*'s PR is no entry of the queue for *wave* by the operator's word (R29):
-        deferred out of it, or requeued into another queue."""
-        if is_deferred(batch):
-            return "deferred by the operator"
-        if (
-            any(isinstance(e, RequeuedEvent) for e in batch.events)
-            and effective_wave(batch) != wave
-        ):
-            to = effective_wave(batch)
-            return "requeued to " + ("a between-waves queue" if to is None else f"wave {to}")
-        return None
 
     def _queue_batch(self, key: str) -> Batch | None:
         judgements = load_judgements(self.target / "judgements.yaml")
@@ -391,8 +365,12 @@ class QueueMixin(DriverState):
         return [q for q in judgements.queues if q.repo == repo and q.scope == scope]
 
     def _queue_record(self, judgements: Judgements, repo: str) -> QueueRecord | None:
+        """This scope's current queue record of *repo*: its latest, unless an older fr drained
+        it (gates-and-queue R28: the next event starts a new one)."""
         mine = self._queue_records(judgements, repo)
-        return mine[-1] if mine else None
+        if not mine or any(isinstance(e, QueueDrainEvent) for e in mine[-1].events):
+            return None
+        return mine[-1]
 
     @staticmethod
     def _queue_block(facts: Facts, repo: str) -> QueueBlock:
@@ -490,8 +468,6 @@ class QueueMixin(DriverState):
         bases: dict[str, str] = {}
         defaults: dict[str, str] = {}
         slots: dict[str, Any] = {}
-        holds: dict[str, Hold | None] = {}
-        releases: dict[str, tuple[str, ...]] = {}
         trusted: list[tuple[str, Any]] = []
         for repo in sorted(set(repos.values()) - skipped):
             block = self._queue_block(facts, repo)
@@ -511,17 +487,6 @@ class QueueMixin(DriverState):
                 )  # fmt: skip
                 continue
             record = self._queue_record(judgements, repo)
-            try:  # §G: the repo's hold, and the releases cut since the open queue's base
-                holds[repo] = read_hold(checkout)
-                if record is not None:
-                    cut = checkout.release_commits(record.base, f"origin/{default}")
-                    releases[repo] = tuple(
-                        f"{subject.removeprefix('release: ')} at {sha[:12]}" for sha, subject in cut
-                    )
-            except (GitError, TriageError) as exc:
-                holds.pop(repo, None)
-                self._report_once(f"hold-unread\0{repo}\0{exc}",
-                                  f"{repo}: the queue's hold could not be read: {exc}")  # fmt: skip
             if record is None or queue_config(block).ci == "none":
                 continue
             client = self.client(facts, repo)
@@ -552,19 +517,22 @@ class QueueMixin(DriverState):
             "queue_slots": slots,
             "queue_conflicts": conflicts,
             "queue_trials": trials,
-            "queue_holds": holds,
-            "queue_releases": releases,
             "bases": bases,
             "queue_defaults": defaults,
         }
 
     def _placements(self, repos: Mapping[str, str], skip: Iterable[str]) -> dict[str, str]:
         """Where each repo keeps fr's artifacts (`_placement_of`, read afresh each pass: the
-        one reader every placement decision of the pass shares, review p8-r4). Under quiet
-        or stealth the merge queue holds batch PRs only (R15). A repo whose settings cannot
-        be read is `unread: <why>`, never `repo`: its close-out waits, with a Need."""
+        one reader every placement decision of the pass shares, review p8-r4). A repo whose
+        settings cannot be read is `unread: <why>`, never `repo`, and so is one collect
+        skipped (*skip*): the batch engine refuses both as unread (gates-and-queue R30)."""
+        from fr.triage.batch_closeout import UNREAD_PLACEMENT
+
         self._placement_memo = {}
-        return {repo: self._placement_of(repo) for repo in sorted(set(repos.values()) - set(skip))}
+        skipped = set(skip)
+        return {repo: (UNREAD_PLACEMENT + "collect did not read it this pass" if repo in skipped
+                       else self._placement_of(repo))
+                for repo in sorted(set(repos.values()))}  # fmt: skip
 
     def _ops_pre_reads(
         self,
@@ -632,7 +600,7 @@ class QueueMixin(DriverState):
         refusal = self._queue_refusal(facts, qplan.repo) or self._landing_hold(facts, qplan.repo)
         if refusal is not None:
             return held_plan(qplan, refusal)
-        needs = tuple(QueueAction("queue-need", qplan.repo, n, wave=qplan.wave)
+        needs = tuple(QueueAction("queue-need", qplan.repo, n)
                       for n in self._queue_needs.get(qplan.repo, ()))  # fmt: skip
         qplan = replace(qplan, actions=(*qplan.actions, *needs))
         if not self.yes:

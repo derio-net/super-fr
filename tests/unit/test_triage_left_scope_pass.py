@@ -63,7 +63,7 @@ def test_claim_sync_still_plans_the_claim_when_the_repo_list_was_truncated(
 
 def test_a_left_scope_batch_is_terminal_and_finishes_its_wave() -> None:
     b = _batch("a", 1, wave=1)
-    assert is_terminal(b, "left-scope")
+    assert is_terminal("left-scope")
     done = _dispatched("m", 2, wave=1)
     stages = {"a": "left-scope", "m": "merged"}
     assert finished_waves([b], {"a": "left-scope"}) == frozenset({"1"})

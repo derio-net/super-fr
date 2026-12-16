@@ -12,7 +12,7 @@ from typing import Any
 
 from fr.triage.batch_drive import Snapshot, drive_pass
 from fr.triage.model import QueueRecord
-from fr.triage.wave_queue import Hold, QueueConfig
+from fr.triage.wave_queue import QueueConfig
 
 from tests.unit.test_triage_batch_drive import REPO, SID, _batch, _dispatched, _kinds, _snap
 
@@ -41,62 +41,44 @@ def test_a_queue_repo_plans_no_merge_action_only_the_queues_own() -> None:
     got = drive_pass(_queued(_snap(batches, {"a": "pr-open"})))
     assert "merge" not in {a.kind for a in got.actions}
     (plan,) = got.queues
-    assert plan.repo == REPO and [a.kind for a in plan.actions] == ["queue-open"]
+    # gates-and-queue R28: no `queue-open` first, the ready entry is built on the first pass
+    assert plan.repo == REPO and [a.kind for a in plan.actions] == ["queue-build"]
     # a repo the pass does not drive has no queue plan, and no merge action either
     bare = drive_pass(replace(_snap(batches, {"a": "pr-open"}), wave_queues={}))
     assert bare.queues == () and not any(a.kind == "merge" for a in bare.actions)
 
 
-def test_an_open_queue_plans_a_build_and_no_report_reaches_the_actions() -> None:
+def test_an_old_open_record_is_the_queue_and_no_report_reaches_the_actions() -> None:
     batches = [_dispatched("a", 1)]
-    hold = Hold(state="open", scope=SID, wave=1, parent=MAIN)
-    got = drive_pass(_queued(_snap(batches, {"a": "pr-open"}), queue_records=(_record(),),
-                             queue_holds={REPO: hold}))  # fmt: skip
+    got = drive_pass(_queued(_snap(batches, {"a": "pr-open"}), queue_records=(_record(),)))
     (plan,) = got.queues
     assert [a.kind for a in plan.actions] == ["queue-build"] and plan.entries == ("a",)
     assert not any(a.kind.startswith("queue-") for a in got.actions)
 
 
-def test_another_scopes_hold_is_a_held_action_of_the_pass() -> None:
-    hold = Hold(state="open", scope=OTHER, wave=1, parent=MAIN)
+def test_another_scopes_record_holds_nothing_here() -> None:
+    """R28: no hold, so another scope's queue of the repo is no `held` action of this pass."""
+    other = _record().model_copy(update={"scope": OTHER})
     got = drive_pass(_queued(_snap([_dispatched("a", 1)], {"a": "pr-open"}),
-                             queue_holds={REPO: hold}))  # fmt: skip
-    (held,) = [a for a in got.actions if a.kind == "held"]
-    assert held.batch == REPO and OTHER in held.detail
+                             queue_records=(other,)))  # fmt: skip
+    assert not [a for a in got.actions if a.kind == "held"]
+    assert [a.kind for a in got.queues[0].actions] == ["queue-build"]
 
 
-def test_a_stall_proposal_is_a_blocked_action_the_summary_counts() -> None:
-    spent = [
-        {"kind": "red_handback", "at": f"2026-10-01T11:0{i}:00Z", "pr": 1000, "head": f"r{i}",
-         "checks": ["t"], "delivered": "session"}
-        for i in range(2)
-    ]  # fmt: skip
-    batches = [_dispatched("a", 1, events=spent), _dispatched("b", 2)]
-    hold = Hold(state="open", scope=SID, wave=1, parent=MAIN)
-    snap = _snap(batches, {"a": "pr-open", "b": "merged"})
-    live = {"a": replace(snap.live["a"], checks="failing")}
-    got = drive_pass(_queued(snap, live=live, queue_records=(_record(),),
-                             queue_holds={REPO: hold}))  # fmt: skip
-    (need,) = [a for a in got.actions if a.kind == "blocked"]
-    assert need.batch == "a" and "fr triage batch defer a" in need.detail
-    assert got.summary.blocked == 1
-
-
-def test_later_waves_waiting_prs_take_no_in_flight_slot_while_the_queue_is_open() -> None:
+def test_every_pr_in_flight_holds_its_slot_and_dispatch_goes_lowest_wave_first() -> None:
+    """R28: with one continuous queue no delivered PR waits on a later queue, so each takes its
+    in-flight slot until it lands; dispatch orders by wave, and a free slot goes to wave 2's
+    batch at once while wave 1 still has one in flight (`d-dispatch-ahead`)."""
     batches = [
         _dispatched("w1a", 1, wave=1),
         _dispatched("w2a", 2, wave=2),
-        _dispatched("w2b", 3, wave=2),
-        _batch("w1b", 4, wave=1),
+        _batch("w3b", 3, wave=3),
+        _batch("w2b", 4, wave=2),
     ]
-    stages = {"w1a": "dispatched", "w2a": "pr-open", "w2b": "pr-open", "w1b": "proposed"}
-    hold = Hold(state="open", scope=SID, wave=1, parent=MAIN)
-    # unapproved, so no train merges them: they wait, as delivered PRs do on a later queue
-    capped = drive_pass(_snap(batches, stages, max_inflight=2, approvals={}))
-    assert ("dispatch", "w1b") not in _kinds(capped.actions)
-    got = drive_pass(_queued(_snap(batches, stages, max_inflight=2, approvals={}),
-                             queue_records=(_record(),), queue_holds={REPO: hold}))  # fmt: skip
-    assert ("dispatch", "w1b") in _kinds(got.actions)
-    # an idle queue (none open) spares nothing: R36 holds only while the queue is open
-    idle = drive_pass(_queued(_snap(batches, stages, max_inflight=2, approvals={})))
-    assert ("dispatch", "w1b") not in _kinds(idle.actions)
+    stages = {"w1a": "dispatched", "w2a": "pr-open", "w3b": "proposed", "w2b": "proposed"}
+    capped = drive_pass(_queued(_snap(batches, stages, max_inflight=2, approvals={}),
+                                queue_records=(_record(),)))  # fmt: skip
+    assert not any(k == "dispatch" for k, _ in _kinds(capped.actions))
+    got = drive_pass(_queued(_snap(batches, stages, max_inflight=3, approvals={}),
+                             queue_records=(_record(),)))  # fmt: skip
+    assert [b for k, b in _kinds(got.actions) if k == "dispatch"] == ["w2b"]

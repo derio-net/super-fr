@@ -150,7 +150,6 @@ from fr.triage.batch import (
     resolve_ref,
     save_batches,
     save_closeouts,
-    save_queues,
     session_state,
     suggest,
     withdrawal_body,
@@ -175,6 +174,7 @@ from fr.triage.batch_drive import (
 )
 from fr.triage.batch_drive import drive_pass as drive_pass
 from fr.triage.batch_drive_types import Action, LivePr
+from fr.triage.batch_preflight import _placement_gate as _placement_gate_of
 from fr.triage.batch_preflight import _probe as _probe_of
 from fr.triage.batch_preflight import _refuse_held as _refuse_held_of
 from fr.triage.batch_preflight import _refuse_rejected as _refuse_rejected_of
@@ -208,17 +208,11 @@ from fr.triage.model import (
     CloseoutHoldEvent,
     CollectedCloseout,
     CursorReader,
-    DeferredEvent,
     Facts,
     Judgements,
     Launch,
-    QueueApprovalEvent,
-    QueueOpenEvent,
     QueueRecord,
-    QueueReleaseEvent,
-    QueueRetryEvent,
     ReplacementEvent,
-    RequeuedEvent,
     Scope,
     load_judgements,
     load_scope_facts,
@@ -229,9 +223,7 @@ from fr.triage.pacing import Pacer
 from fr.triage.plan_overlap import cwd_plans
 from fr.triage.privacy import VisibilityUnreadable, guard_write
 from fr.triage.queue_authority import ForgeLoginAuthority, no_requester
-from fr.triage.queue_exec import (
-    QueueWriter,
-)
+from fr.triage.queue_record import queue_writer  # noqa: F401  (a driver port)
 from fr.triage.readiness import merge_refusal
 from fr.triage.render import plural
 from fr.triage.scope_config import load_durable, load_scope_config, scope_id
@@ -257,15 +249,7 @@ from fr.triage.wave_driver_reads import _orchestrator
 from fr.triage.wave_driver_snapshot import _chosen, _replace
 from fr.triage.wave_driver_snapshot import _find as _find_batch
 from fr.triage.wave_overlap import overlap_lines
-from fr.triage.wave_queue import (
-    effective_wave,
-    entry_key,
-    halted_queue,
-    is_deferred,
-    next_queue_wave,
-    queue_landed,
-    wave_queue_opened,
-)
+from fr.triage.wave_queue import entry_key, queue_landed
 from fr.triage.wave_report import render_markdown as render_wave_report
 from fr.triage.wave_report import wave_report
 
@@ -491,38 +475,6 @@ def event_writer(target: Path, facts: Facts, *, read_errors: bool = False) -> Ev
             target, _replace(judgements.batches, new), facts, read=judgements.batches,
             read_errors=read_errors,
         )  # fmt: skip
-
-    return write
-
-
-def queue_writer(target: Path, repo: str, scope: str) -> QueueWriter:
-    """Append one queue event to *repo*'s current queue record of *scope* through the one
-    judgements writer (`save_queues`), re-reading the file each time (spec
-    2026-11-19-wave-merge-queue R24). A `queue_open` starts a new record for its wave at
-    *base*. An event older than the record's last is stamped at that time."""
-
-    def write(event: Any, *, wave: int | None = None, base: str = "") -> None:
-        judgements = load_judgements(target / "judgements.yaml")
-        queues = list(judgements.queues)
-        mine = [i for i, q in enumerate(queues) if q.repo == repo and q.scope == scope]
-        # a non-batch entry's approval (R32), or a DevOps release (R26), may come before any
-        # queue ever opened: it then starts a record of its own, which no `queue_open` follows
-        if isinstance(event, QueueOpenEvent) or (
-            not mine and isinstance(event, QueueApprovalEvent | QueueReleaseEvent) and base
-        ):
-            queues.append(QueueRecord(repo=repo, wave=wave, scope=scope, base=base,
-                                      events=[event]))  # fmt: skip
-        else:
-            if not mine:
-                raise TriageError(f"no queue record of {repo} in scope {scope} to append to")
-            q = queues[mine[-1]]
-            if q.events and event.at < q.events[-1].at:
-                event = event.model_copy(update={"at": q.events[-1].at})
-            queues[mine[-1]] = q.model_copy(update={"events": [*q.events, event]})
-        try:
-            save_queues(target / "judgements.yaml", queues, read=judgements.queues)
-        except TriageError as exc:  # a lost race with another writer: the pass is skipped
-            raise ForgeReadError(str(exc), code=2) from exc
 
     return write
 
@@ -1012,151 +964,27 @@ def batch_cancel_command(
     console.print(f"cancelled batch {batch.id}", markup=False)
 
 
-def _leavable(batch: Batch, facts: Facts, verb: str) -> str:
-    """The stage of *batch*, refused (exit 2) once it is closed out: a landed, cancelled or
-    abandoned batch is in no queue to leave or join (R29)."""
-    stage = derive_batch_stage(batch, facts)
-    if stage in CLOSED_OUT:
-        _fail(f"batch {batch.id!r} is {stage}; there is nothing to {verb}")
-    return stage
+_GONE = {"allow_extra_args": True, "ignore_unknown_options": True}
 
 
-def _wave_name(wave: int | None) -> str:
-    return "the between-waves queue" if wave is None else f"wave {wave}'s queue"
+@batch_app.command("defer", hidden=True, context_settings=_GONE)
+def batch_defer_command() -> None:
+    """Removed (gates-and-queue R28)."""
+    _fail("`batch defer` is gone: the queue has no waves to leave, so a ready batch lands "
+          "whatever its wave; to stop one, `fr triage batch cancel <id>`")  # fmt: skip
 
 
-@batch_app.command("defer")
-def batch_defer_command(
-    batch_id: Annotated[str, typer.Argument(help="The batch to take out of its wave.")],
-    repo: RepoOpt = None,
-    org: OrgOpt = None,
-    dir_override: DirOpt = None,
-    workspace: WorkspaceOpt = None,
-) -> None:
-    """Take a batch out of its wave's queue and drain; its PR stays open (R29).
-
-    Writes a `deferred` event naming the wave. The wave then drains without it and its
-    close-out leaves it out; the batch's own close-out is owed after it lands. Join a later
-    queue again with `requeue`. The driver proposes this; it never does it by itself."""
-    target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
-    batch = _find(judgements.batches, batch_id)
-    stage = _leavable(batch, facts, "defer")
-    if is_deferred(batch):
-        _fail(f"batch {batch.id!r} is already deferred; `requeue` asks for a later queue")
-    wave = effective_wave(batch)
-    event = DeferredEvent(kind="deferred", at=_now_after(batch), wave=wave)
-    new = batch.model_copy(update={"events": [*batch.events, event]})
-    _write(target, _replace(judgements.batches, new), facts, read=judgements.batches)
-    where = "no wave" if wave is None else f"wave {wave}"
-    console.print(
-        f"deferred batch {batch.id} ({stage}) out of {where}: it no longer holds the wave's "
-        "queue or drain, and its PR stays open",
-        markup=False,
-    )
+@batch_app.command("requeue", hidden=True, context_settings=_GONE)
+def batch_requeue_command() -> None:
+    """Removed (gates-and-queue R28)."""
+    _fail("`batch requeue` is gone: the queue has no waves to move between, so a ready "
+          "batch joins the one queue as soon as it is ready")  # fmt: skip
 
 
-@batch_app.command("requeue")
-def batch_requeue_command(
-    batch_id: Annotated[str, typer.Argument(help="The batch to put in a later queue.")],
-    wave: Annotated[
-        int | None,
-        typer.Option(
-            "--wave",
-            help="Wave N's queue (above the batch's, never opened); default: the next to open.",
-        ),
-    ] = None,
-    repo: RepoOpt = None,
-    org: OrgOpt = None,
-    dir_override: DirOpt = None,
-    workspace: WorkspaceOpt = None,
-) -> None:
-    """Put a batch in a later queue: wave N's, or the next one to open.
-
-    N must be above the batch's wave, and its queue must never have opened. Without --wave
-    the batch goes to the lowest wave whose queue has not opened yet, else to the
-    between-waves queue (R2, R29). Writes a `requeued` event."""
-    target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
-    batch = _find(judgements.batches, batch_id)
-    stage = _leavable(batch, facts, "requeue")
-    owner_repo = batch_repo(batch, facts)
-    plain = wave is None
-    here = effective_wave(batch)
-    if owner_repo is not None and plain:
-        waves = [
-            w
-            for b in judgements.batches
-            if batch_repo(b, facts) == owner_repo and (w := effective_wave(b)) is not None
-        ]
-        wave = next_queue_wave(judgements.queues, owner_repo, waves)
-    elif wave is not None:
-        if here is not None and wave <= here:
-            _fail(
-                f"wave {wave} is not above its wave {here}; a batch is requeued only into a "
-                "later wave's queue"
-            )
-        if owner_repo is not None and wave_queue_opened(judgements.queues, owner_repo, wave):
-            _fail(
-                f"{owner_repo}'s queue for wave {wave} has opened; a batch joins a wave's queue "
-                "only before it opens (`requeue` without --wave joins the next one to open)"
-            )
-    if effective_wave(batch) == wave and not is_deferred(batch):
-        _fail(f"batch {batch.id!r} is already in {_wave_name(wave)}")
-    event = RequeuedEvent(kind="requeued", at=_now_after(batch), wave=wave)
-    new = batch.model_copy(update={"events": [*batch.events, event]})
-    _write(target, _replace(judgements.batches, new), facts, read=judgements.batches)
-    console.print(
-        f"requeued batch {batch.id} ({stage}) into {_wave_name(wave)}"
-        + (" (the next queue to open)" if plain else "")
-        + (" (it was deferred)" if is_deferred(batch) else ""),
-        markup=False,
-    )
-
-
-@batch_app.command("queue-retry")
-def batch_queue_retry_command(
-    queue_repo: Annotated[
-        str | None,
-        typer.Argument(help="OWNER/REPO whose halted merge queue to retry (default: every one)."),
-    ] = None,
-    yes: Annotated[bool, typer.Option("--yes", help="Act; without it, print the plan.")] = False,
-    repo: RepoOpt = None,
-    org: OrgOpt = None,
-    dir_override: DirOpt = None,
-    workspace: WorkspaceOpt = None,
-) -> None:
-    """Let a halted merge queue try again.
-
-    Writes a `queue_retry` event (R28), so the next pass rebuilds every combination and lands
-    again. A refusal that persists halts the queue anew."""
-    scope = _scope(repo, org)
-    target, _, judgements = _load_state(scope, dir_override, workspace)
-    sid = scope_id(scope)
-    latest: dict[str, QueueRecord] = {}
-    for record in judgements.queues:
-        if record.scope == sid and (queue_repo is None or record.repo == queue_repo):
-            latest[record.repo] = record
-    halted = {r: halt for r, q in sorted(latest.items()) if (halt := halted_queue(q)) is not None}
-    if not halted:
-        _fail(
-            f"no halted merge queue in scope {sid}"
-            + (f" for {queue_repo}" if queue_repo else "")
-            + "; nothing to retry",
-            code=1,
-        )
-    for name, halt in halted.items():
-        console.print(
-            f"retry {name}'s merge queue ({halt.state}: {halt.detail}): append a queue_retry "
-            "event; the next pass rebuilds and lands again",
-            markup=False,
-        )
-    if not yes:
-        console.print("nothing written; re-run with --yes to act", markup=False)
-        return
-    for name in halted:
-        queue_writer(target, name, sid)(
-            QueueRetryEvent(kind="queue_retry", at=_now(), detail="operator")
-        )
-    console.print(f"retried {len(halted)} halted queue(s)", markup=False)
+@batch_app.command("queue-retry", hidden=True, context_settings=_GONE)
+def batch_queue_retry_command() -> None:
+    """Moved (gates-and-queue R28)."""
+    _fail("`batch queue-retry` moved: `fr triage queue retry [OWNER/REPO] --yes`")
 
 
 @batch_app.command("suggest")
@@ -1922,15 +1750,6 @@ def _merge_progress(
     in_play = [n for n in left if n not in out]
     if not in_play:
         return True, "nothing left to merge: " + ", ".join(f"{n} (not ready)" for n in left)
-    waiting = {k for q in plans for k in q.waiting}
-    working = {k for q in plans for k in q.entries}
-    if all(n in waiting and n not in working for n in in_play) and not any(
-        a.kind in ("queue-open", "queue-build", "queue-land") for q in plans for a in q.actions
-    ):
-        return True, (
-            f"{', '.join(in_play)} wait on a later queue: a wave's queue opens only once the "
-            "wave before it is done (R2); `fr triage batch drive` opens it when it is"
-        )
     return False, ""
 
 
@@ -1991,6 +1810,8 @@ def batch_merge_command(
             f"with --checkout a clone of it (these span {', '.join(sorted(map(str, repos)))})"
         )
     owner_repo = str(next(iter(repos)))
+    # gates-and-queue R30: a refused repo's queue never lands; refuse before the first pass
+    _placement_gate_of(command_ports(), checkout_path, owner_repo, yes=yes)
     names = [e.batch.id for e in queue]
     driver = build_driver(
         scope, target, batch_ids=names,
@@ -2069,13 +1890,8 @@ def _wave_report_text(
         batch = by_id.get(m.batch)
         if batch is None:
             continue
-        wave = effective_wave(batch)
-        for q in mine:
-            if q in chosen or q.wave != wave:
-                continue
-            if wave is None and not _names(q, batch.id):
-                continue
-            chosen.append(q)
+        # gates-and-queue R28: one continuous queue, so the records that name the member
+        chosen += [q for q in mine if q not in chosen and _names(q, batch.id)]
     chosen = [q for q in mine if q in chosen]  # oldest first
     return render_wave_report(wave_report(chosen, judgements.batches, closeout="closeout"))
 
