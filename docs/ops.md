@@ -328,7 +328,9 @@ and the profile must serve each unit it reaches (stage 2 is `ops-pre`'s, stages 
 instance's, stages 3 and 8 those of any `ops-post` instance). The post-merge
 unit needs no state from the host that ran the pre-merge unit. It reads the merged PR, its
 labels and the pass's marker from the forge. It refuses a PR that is not merged. It refuses a
-PR whose plan has a pre-merge op (or that holds `gate:ops-pre`) and that has no pass. It
+PR whose plan has a pre-merge op (or that holds `gate:ops-pre`) and that has no pass. Under
+quiet and stealth it reads the plan at the artifact pin, so a plan changed on the artifact
+branch after the pin does not change this. It
 refuses a merged head that is not the marker's head and does not follow it by a clean
 succession (a later commit that does not change the diff). When this host ran stage 1, the
 merged head must also be the head stage 1 verified, or follow it in the same way. Labels

@@ -413,3 +413,42 @@ def test_an_ambiguous_id_anywhere_in_the_check_is_the_named_refusal(
     result = run()
     assert (result.code, result.failed) == (2, 1), result
     assert "held by two features" in result.why
+
+
+PRE_OPS = (
+    "schema_version: 1\nops:\n"
+    "  - {id: pre, summary: create the thing, phase: pre-merge, check: 'false', apply: deploy}\n"
+)
+POST_OPS = "schema_version: 1\nops:\n  - {id: post, summary: after, phase: post-merge}\n"
+
+
+def test_the_post_unit_reads_the_pre_merge_op_at_the_artifact_pin(
+    ops_root: Path, placed: Product
+) -> None:
+    """Review p3-r10: whether the plan has a pre-merge op is read at the artifact pin, so a
+    plan changed on the artifact branch after the pin (its pre-merge op removed) does not
+    change `merged_head`'s verdict: `gate:ops-pre` stays held, and with no pass it refuses."""
+    from fr.ops.gate import merged_head
+
+    from tests.unit.test_ops_gate import PLAN, FakeForge, FakeTree
+    from tests.unit.test_placement_merged_archive import _complete_plan
+
+    gate, _ = _quiet_gate(ops_root, placed, _b(placed, []))
+    root = placed.feature_root("b")
+    plan_id = f"{root.parent.name}-{root.name}--p"
+    _complete_plan(root, plan_id, "plans")
+    rel = f"{PLAN.rpartition('/')[0]}/{plan_id}"  # the plan the run emitted, by its id
+    gate.target = dataclasses.replace(gate.target, plan_rel=rel)
+    plan = ops_placement.plan_dir(gate.target, ops_root / "no-such-workspace")
+    (plan / "ops.yaml").write_text(PRE_OPS)
+    placed.fr_commit("b", "chore(fr): b's plan has a pre-merge op")
+    gate.state.drop_artifact_pin()
+    gate.state.set_artifact_pin(git(placed.wt, "rev-parse", "HEAD").strip())
+    (plan / "ops.yaml").write_text(POST_OPS)  # after the pin: no pre-merge op any more
+    placed.fr_commit("b", "chore(fr): b's pre-merge op removed after the pin")
+
+    gate.forge = FakeForge(state="MERGED", passed=False)
+    gate._view = None
+    with pytest.raises(StageFailed) as caught:
+        merged_head(gate, FakeTree(ops_root))
+    assert caught.value.code == 2 and "not passed" in str(caught.value)

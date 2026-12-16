@@ -175,8 +175,12 @@ def test_publish_pushes_the_placement_and_no_lease(
 def test_stage_3_resets_the_ops_branch_and_never_rebases(
     ops_root: Path,  # noqa: F811
     placed: Placed,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _record_stages(ops_root, 1, 2)
+    # the stand-in checkout has no git to read the pin from; the plan has a pre-merge op
+    # (the pin read itself: test_ops_gap_quiet_fold, review p3-r10)
+    monkeypatch.setattr(gate_mod, "_has_pre_merge_op_at_pin", lambda g, t: True)
     gate, host, tree, *_ = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
     _quiet(gate, ops_root)
     gate_mod.stage_3(gate)
@@ -188,8 +192,12 @@ def test_stage_3_resets_the_ops_branch_and_never_rebases(
 def test_stage_3_names_a_failed_reset(
     ops_root: Path,  # noqa: F811
     placed: Placed,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _record_stages(ops_root, 1, 2)
+    # the stand-in checkout has no git to read the pin from; the plan has a pre-merge op
+    # (the pin read itself: test_ops_gap_quiet_fold, review p3-r10)
+    monkeypatch.setattr(gate_mod, "_has_pre_merge_op_at_pin", lambda g, t: True)
     gate, host, tree, *_ = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
     _quiet(gate, ops_root)
     tree.reset_error = "local changes would be overwritten"

@@ -1650,6 +1650,42 @@ def stage_2(gate: Gate) -> None:
     )
 
 
+def _has_pre_merge_op_at_pin(gate: Gate, tree: OpsTree) -> bool:
+    """Whether the run's plan has a pre-merge op (R29f, review p3-r10): under quiet and
+    stealth read at the artifact pin, never the live feature root, so a plan changed on the
+    artifact branch after the pin changes nothing; under `repo` from the ops workspace, as
+    stage 1 reads it. A pin that is missing, or a plan the pin cannot give, refuses."""
+    import shutil
+
+    from fr.ops.engine import OrderError
+    from fr.ops.load import OpsLoadError, load_ops
+
+    co = ops_placement.artifact_checkout(gate)
+    if co is None:
+        return bool(_ops(gate, tree, "pre-merge"))
+    pin = gate.state.artifact_pin()
+    if pin is None:
+        raise ops_placement.missing_pin(gate)
+    t = gate.target
+    scratch = co.materialise(pin, [t.plan_rel])
+    try:
+        plan = scratch / t.plan_rel
+        if not plan.is_dir():
+            raise StageFailed(
+                f"the run's plan {t.plan_rel} is not on the artifact branch at {pin[:12]} (the "
+                "artifact pin), so whether it has a pre-merge op cannot be told; nothing rebased",
+                code=2,
+            )
+        every = load_ops(plan, tree.path).ops
+        return any(lo.op.phase == "pre-merge" for lo in every)
+    except (OpsLoadError, OrderError) as exc:
+        raise StageFailed(
+            f"the plan's ops at the artifact pin cannot be read: {exc}", code=2
+        ) from exc
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def merged_head(gate: Gate, tree: OpsTree) -> str:
     """The merged PR's head the post-merge unit trusts (gates-and-queue R29f): read from the
     forge, never taken from another host. Labels never waive a check, since anyone with
@@ -1657,8 +1693,9 @@ def merged_head(gate: Gate, tree: OpsTree) -> str:
 
     - when THIS host recorded stage 1's verified head, the merged head is it, or follows it
       by a clean succession (no change of the diff), whatever the labels say;
-    - when the plan, read as stage 1 reads it (the ops workspace, at the artifact pin under
-      quiet and stealth), has a pre-merge op, `gate:ops-pre` counts as held whether or not
+    - when the plan, read from the ops workspace under `repo` and from the artifact pin under
+      quiet and stealth (`_has_pre_merge_op_at_pin`, never the live feature root), has a
+      pre-merge op, `gate:ops-pre` counts as held whether or not
       the label is there (a held label counts too, R29b): the PR needs the pre-merge unit's
       pass, its label from a write-access adder and its marker, whose head is the merged head
       or one it follows by a clean succession.
@@ -1681,7 +1718,7 @@ def merged_head(gate: Gate, tree: OpsTree) -> str:
                 code=2,
             )
     names = [str(n) for n in view.get("labels") or ()]
-    has_pre = bool(_ops(gate, tree, "pre-merge"))
+    has_pre = _has_pre_merge_op_at_pin(gate, tree)
     held = has_pre or bool(pre_merge_held([n for n in names if n not in PRE_PASS_LABELS]))
     if not held:
         return merged
