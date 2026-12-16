@@ -158,9 +158,7 @@ from fr.triage.batch import (
 from fr.triage.batch_adopt import _adopter as _adopter
 from fr.triage.batch_adopt import _untrusted as _untrusted
 from fr.triage.batch_adopt import adopt_batch as _adopt_batch
-from fr.triage.batch_dispatch import (
-    LIVE_STAGES,
-)
+from fr.triage.batch_dispatch import LIVE_STAGES
 from fr.triage.batch_dispatch import _reservation as _reservation_of
 from fr.triage.batch_dispatch import dispatch_batch as _dispatch_batch
 from fr.triage.batch_drive import (
@@ -220,6 +218,7 @@ from fr.triage.model import (
 from fr.triage.operation_lock import pass_state_lock, replacement_scope_lock
 from fr.triage.orphan import ORPHANED_HELP, orphan_refusal, retire
 from fr.triage.pacing import Pacer
+from fr.triage.placement_gate import refuse_checkout
 from fr.triage.plan_overlap import cwd_plans
 from fr.triage.privacy import VisibilityUnreadable, guard_write
 from fr.triage.queue_authority import ForgeLoginAuthority, no_requester
@@ -1134,10 +1133,10 @@ def _replacement_transaction(
     original = last_dispatch(batch)
     if original is None or derive_batch_stage(batch, facts) not in LIVE_STAGES:
         _fail("replacement requires a dispatched or pr-open unmerged batch")
-    repo = batch_repo(batch, facts)
-    if repo is None:
+    if (repo := batch_repo(batch, facts)) is None:
         _fail("batch repo is absent from scope facts")
     checkout = _open_checkout(checkout_path, repo)
+    refuse_checkout(repo, checkout.path, _fail)  # p4-r11: R30, before a session
     dispatch_index = batch.events.index(original)
     audits = [e for e in batch.events[dispatch_index + 1 :] if isinstance(e, ReplacementEvent)]
     latest = audits[-1] if audits else None

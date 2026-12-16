@@ -5,16 +5,17 @@
 `fr placement move --to quiet`; one whose placement was not read, or could not be (the
 driver's `unread: <why>` and `unread clone: <why>`), is refused as unread with the reason,
 never as `repo`. The pure pass (`fr.triage.batch_drive.drive_pass`), the dispatch and adopt
-preflight and `fr triage queue add` all ask it. `read_placement` reads a clone's placement
+preflight, `fr triage batch replace` (`refuse_checkout`) and `fr triage queue add` all ask
+it. `read_placement` reads a clone's placement
 the way the driver's `_placement_of` does. The notice before this refusal is
 `fr.triage.placement_notice` (spec 2026-12-09-quiet-cutover R30).
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, NoReturn
 
 if TYPE_CHECKING:
     from fr.triage.batch_drive import Snapshot
@@ -62,6 +63,14 @@ def refusal(repo: str, placement: str | None) -> str | None:
         f"{repo}'s placement cannot be read ({why}): refused as unread, never taken for "
         "`repo`; nothing is dispatched or merged there until it can be"
     )
+
+
+def refuse_checkout(repo: str, root: Path, fail: Callable[[str], NoReturn]) -> None:
+    """Refuse through *fail* (`<why>; nothing written`) when the batch engine does not serve
+    *repo* at the clone *root*: the gate of a verb that works on one batch's clone, such as
+    `fr triage batch replace` (p4-r11), which would otherwise start a session there."""
+    if (why := refusal(repo, read_placement(root))) is not None:
+        fail(f"{why}; nothing written")
 
 
 def placement_here(repo: str, cwd: Path | None = None) -> str:
