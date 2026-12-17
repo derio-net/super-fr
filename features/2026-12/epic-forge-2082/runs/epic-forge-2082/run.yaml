@@ -12,7 +12,17 @@ steps:
     emitted:
       spec: spec.md
   spec-review:
-    state: pending
+    state: running
+    at: '2026-12-17T14:43:49+00:00'
+    units:
+      step/spec-review:
+        attempts:
+        - dispatched: '2026-12-17T14:43:49+00:00'
+          agent_type: super-fr:fr-spec-reviewer
+          harness: omp
+          tier: hard
+          bound: anthropic/claude-opus-5-5
+          session: 7ed29a85-4538-40d6-b207-b52559f74e42
   plan:
     state: pending
   plan-review:
