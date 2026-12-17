@@ -111,6 +111,13 @@ steps:
           findings: l-security-r1,l-security-r2,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-security-r3,l-security-r4,l-docs-accuracy-r4,l-docs-accuracy-r5
           lenses: docs-accuracy=3:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;security=3:l-security-r1,l-security-r2,l-security-r3,l-security-r4
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-17T09:51:39+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-17T09:51:39+00:00'
+          harness: omp
+          session: 4d5471c9-fa69-4b8b-b1fa-4f7e960f688b
 fr_version: 9.5.0
 issue: 2006
