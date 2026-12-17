@@ -485,13 +485,13 @@ landed = land_push(checkout, default="main", base=base, landings=landings_of([on
 main = git(origin, "rev-parse", "refs/heads/main")
 print("landed:", landed.outcome, main == two.release.sha,
       git(origin, "rev-list", "--parents", "-1", main).split()[1:] == [two.sha])
-git(clone, "fetch", "-q", "origin")
 git(seed, "fetch", "-q", "origin")
 git(seed, "checkout", "-qB", "feat/pr-3", "origin/main")
 (seed / "d.txt").write_text("d\n")
 git(seed, "add", "-A")
 git(seed, "commit", "-qm", "pr 3")
 git(seed, "push", "-qf", "origin", "feat/pr-3")
+git(clone, "fetch", "-q", "origin")
 (three,) = build(checkout, main, [entry(3)], "merge", None, scope="s-1", slots=(1,),
                  scratch=root / "scratch", release=run)
 print("next train:", git(origin, "show", f"{three.release.sha}:release.txt"))
