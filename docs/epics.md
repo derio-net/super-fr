@@ -127,7 +127,9 @@ because they belong to no one epic.
 The file stays authoritative. To see the part of the parent issue that fr owns, run
 `fr epic render payments-rework`. It prints the first paragraph of the brief, a link to
 the file, the decisions, the parts and their dependencies, open questions and non-goals.
-It also prints the machine-readable line. It writes nothing.
+It also prints the machine-readable line. GitLab and Gitea read the project's web URL
+for the link. Neither `render` nor the publication preview migrates stale artifacts:
+migrate them first, then retry.
 
 ```sh
 fr epic check payments-rework --offline
@@ -151,9 +153,13 @@ each commit lands on `fr` immediately.
   under quiet. Commit the epic first under `repo`; under quiet, start from the fetched
   epic, with no pending edits. With all numbers present, a refresh does not write the
   file and can run on the default branch.
-- On GitHub, fr attaches missing sub-issues. It never replaces a different parent.
+  If fr cannot verify the default branch, fetch it and set `origin/HEAD` first.
+- On GitHub, fr checks the parent chain before attaching missing sub-issues. It never
+  replaces a different parent or creates a cycle.
   On GitLab and Gitea, fr adds a `Part of owner/repo#number` line to each child instead.
-  A conflicting line needs your attention. Native links are reported as unchecked.
+  Use a GitLab Developer or higher role, or Gitea push access. Unknown access or
+  issue availability stops publication. A conflicting line needs your attention.
+  Native links are reported as unchecked.
 - If interrupted, keep the numbers already committed. Check the printed identities
   and run the preview again. A unique trusted creation marker lets fr recover a missing
   number even if the issue was closed in the meantime. fr does not reopen it or match

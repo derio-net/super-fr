@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fr import _hosts, tea
-from fr.artifacts import paths
+from fr.artifacts import paths, trigger
 from fr.cli import app
 from fr.commands import epic_cmd
 from fr.epic.index import find_index
 from fr.epic.model import parse_epic
 from fr.epic.publication import creation_marker
-from fr.ghclient import ListingCapped, UnsupportedBatchOps
+from fr.ghclient import ListingCapped, PublicationProject, UnsupportedBatchOps
 from fr.issue_relations import QualifiedIssue
+from fr.real_ghrestclient import RealGhRestClient
 from fr.real_glabclient import RealGlabClient
 from fr.real_teaclient import RealTeaClient
 from typer.testing import CliRunner
@@ -330,6 +332,13 @@ def test_index_removed_between_preview_and_edit_is_not_reinitialized(
 
 
 def fallback(forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_hosts, "detect_backend", lambda root: "gitlab")
+    monkeypatch.setattr(
+        forge,
+        "publication_project",
+        lambda repo: PublicationProject(f"https://github.com/{repo}", True, True),
+        raising=False,
+    )
     unsupported = UnsupportedBatchOps()
     for name in (
         "list_sub_issues",
@@ -453,3 +462,262 @@ def test_quiet_changed_under_lock_never_replays_network_create(
     assert "org/demo#1" in invoke(*PUBLISH, code=2)
     assert fixture.show(fixture.rel(EPIC_REL)).endswith("new text\n")
     assert forge.attempted_mutations == 1
+
+
+@pytest.mark.parametrize("kind", [paths.REPO, paths.QUIET])
+def test_conventional_branch_is_not_evidence_for_id_writes(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forge: FakeGhClient
+) -> None:
+    if kind == paths.QUIET:
+        fixture = placed(kind, tmp_path)
+        root = fixture.root
+        commit_placement(fixture, {paths.epic_write_root(root) / EPIC_REL: SIMPLE})
+    else:
+        root = make_repo(tmp_path)
+        write_epic(root, text=SIMPLE)
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", "charted")
+    git(root, "switch", "-qc", "release")
+    git(root, "push", "-q", "origin", "release")
+    git(tmp_path / "origin.git", "symbolic-ref", "HEAD", "refs/heads/release")
+    git(root, "remote", "set-head", "origin", "-d")
+    enter(root, monkeypatch)
+    assert "cannot verify" in invoke(*PUBLISH, code=2)
+    assert not forge.attempted_mutations
+
+
+@pytest.mark.parametrize(
+    "fields", ["empty: &blank null\nissue: *blank", "issue: null\nissue: null"]
+)
+def test_unsavable_parent_refused_before_any_create(
+    repo: Path, forge: FakeGhClient, fields: str
+) -> None:
+    write_epic(repo, text=EPIC.replace("fr_schema", fields + "\nfr_schema"))
+    git(repo, "commit", "-qam", "uneditable issue")
+    assert "issue" in invoke(*PUBLISH, code=2)
+    assert not forge.attempted_mutations
+
+
+@pytest.mark.parametrize("ancestor", ["child", "repeated", "unreadable", "unrelated"])
+def test_native_ancestry_checked_before_creation(
+    repo: Path, forge: FakeGhClient, ancestor: str
+) -> None:
+    text = EPIC.replace("fr_schema", "issue: org/demo#40\nfr_schema").replace(
+        "first | |", "first | #42 |"
+    )
+    write_epic(repo, text=text)
+    git(repo, "commit", "-qam", "existing")
+    other = QualifiedIssue("other/project", 41)
+    forge.add_issue(REPO, 40, parent=other)
+    forge.add_issue(REPO, 42)
+    if ancestor != "unreadable":
+        parent = {"child": QualifiedIssue(REPO, 42), "repeated": other, "unrelated": None}[ancestor]
+        forge.add_issue(other.repo, other.number, parent=parent)
+    if ancestor == "unrelated":
+        invoke(*PUBLISH)
+        assert forge.issues[REPO, 42].parent == QualifiedIssue(REPO, 40)
+    else:
+        assert ("404" if ancestor == "unreadable" else "cycle") in invoke(*PUBLISH, code=2)
+        assert not forge.attempted_mutations
+
+
+def test_declared_forge_not_ssh_alias_used_for_creation_and_link(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(_hosts, "origin_hostname", lambda root: "ssh-alias")
+    monkeypatch.setattr(_hosts, "declared_host", lambda root: "github.com")
+    invoke(*PUBLISH)
+    assert f"https://github.com/{REPO}/blob/main/{REL}" in forge.issues[REPO, 1].body
+
+
+@pytest.mark.parametrize("backend", ["gitlab", "gitea"])
+@pytest.mark.parametrize("problem", ["disabled", "unknown", "read-only", "invalid body", "ok"])
+def test_real_fallback_project_preflight(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, forge: FakeGhClient, backend: str, problem: str
+) -> None:
+    monkeypatch.setattr(_hosts, "detect_backend", lambda root: backend)
+    client: RealTeaClient | RealGlabClient
+    if backend == "gitea":
+        client = RealTeaClient()
+        project = json.loads((Path(__file__).parents[1] / "fixtures/gitea/repo.json").read_text())
+        slug = "walker/fr-walk-scratch"
+        monkeypatch.setattr(_hosts, "origin_hostname", lambda root: "gitea.example.com")
+        if problem == "read-only":
+            project["permissions"]["push"] = False
+        if problem == "unknown":
+            del project["has_issues"]
+        if problem == "disabled":
+            project["has_issues"] = False
+
+        def tea_api(route: str) -> Any:
+            if route == "/user":
+                return {"login": "walker"}
+            if route == f"/repos/{slug}":
+                return project
+            assert "type=issues" in route
+            return (
+                [{"number": 44, "body": False}]
+                if problem == "invalid body" and route.endswith("page=1")
+                else []
+            )
+
+        monkeypatch.setattr(tea, "api_json", tea_api)
+        link = f"http://gitea.example.com:3000/{slug}/src/branch/main/{REL}"
+    else:
+        client = RealGlabClient()
+        slug = REPO
+
+        def gitlab_api(route: str) -> str:
+            if route == "user":
+                return '{"username":"operator"}'
+            if route == "projects/org%2Fdemo":
+                return json.dumps(
+                    {
+                        "web_url": f"https://gitlab.example.com/{slug}",
+                        "issues_enabled": problem != "disabled",
+                        "permissions": {}
+                        if problem == "unknown"
+                        else {
+                            "group_access": {"access_level": 20 if problem == "read-only" else 30}
+                        },
+                    }
+                )
+            assert "issues?" in route
+            return '[{"iid":44,"description":[]}]' if problem == "invalid body" else "[]"
+
+        monkeypatch.setattr(client, "_api", gitlab_api)
+        link = f"https://gitlab.example.com/{slug}/-/blob/main/{REL}"
+    monkeypatch.setattr(_hosts, "origin_slug", lambda root: slug)
+    monkeypatch.setattr(epic_cmd, "_make_gh_client", lambda: client)
+
+    def create(*args: Any, **kwargs: Any) -> str:
+        pytest.fail("unexpected create during preflight")
+
+    monkeypatch.setattr(client, "create_issue", create)
+    if problem == "ok":
+        assert "create parent" in invoke("publish", "demo")
+        assert link in invoke("render", "demo")
+        # A local commit refusal isolates the first create acknowledgement:
+        # only a recognized web URL may reach the save and report its identity.
+        hook = repo / ".git/hooks/pre-commit"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        url = (
+            f"http://gitea.example.com:3000/{slug}/issues/45"
+            if backend == "gitea"
+            else f"https://gitlab.example.com/{slug}/-/issues/45"
+        )
+        monkeypatch.setattr(client, "create_issue", lambda *a, **kw: url)
+        assert f"created parent {slug}#45" in invoke(*PUBLISH, code=2)
+    else:
+        message = invoke(*PUBLISH, code=2)
+        assert any(word in message for word in ("write permission", "disabled", "listing", "body"))
+    assert (repo / REL).read_text() == EPIC
+
+
+@pytest.mark.parametrize("invalid", ["missing", "false", "null"])
+def test_rest_fresh_read_never_drops_unread_author_text(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, invalid: str
+) -> None:
+    invoke(*PUBLISH)
+    parent = forge.issues[REPO, 1]
+    parent.body = "Author text" if invalid != "null" else ""
+    client = RealGhRestClient()
+    original = forge.view_issue_record
+    calls = 0
+
+    def record(slug: str, number: int) -> dict[str, Any]:
+        nonlocal calls
+        if number == 1:
+            calls += 1
+            if calls == 2:
+                return client.view_issue_record(slug, number)
+        return original(slug, number)
+
+    def raw(route: str) -> dict[str, Any]:
+        assert route == "repos/org/demo/issues/1"
+        row = original(REPO, 1)
+        if invalid == "missing":
+            del row["body"]
+        else:
+            row["body"] = None if invalid == "null" else False
+        row["html_url"] = row["url"]
+        return row
+
+    monkeypatch.setattr(client, "_api", raw)
+    monkeypatch.setattr(forge, "view_issue_record", record)
+    if invalid == "null":
+        invoke(*PUBLISH)
+        assert "fr-epic:demo" in parent.body
+    else:
+        assert "issue body" in invoke(*PUBLISH, code=2)
+        assert parent.body == "Author text" and forge.attempted_mutations == 6
+
+
+def test_detached_online_check_uses_quiet_snapshot_without_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forge: FakeGhClient
+) -> None:
+    fixture = placed(paths.QUIET, tmp_path)
+    root = fixture.root
+    text = SIMPLE.replace("fr_schema", "issue: org/demo#1\nfr_schema")
+    push_from(second_clone(fixture, tmp_path), fixture, {EPIC_REL: text})
+    git(root, "fetch", "-q", "origin", "fr")
+    git(root, "switch", "--detach", "-q")
+    enter(root, monkeypatch)
+    before = git(root, "worktree", "list")
+    forge.add_issue(REPO, 1, body=invoke("render", "demo").strip())
+    invoke("check", "demo")
+    assert git(root, "worktree", "list") == before
+    assert any(op == "list_sub_issues" for op, _ in forge.calls)
+
+
+@pytest.mark.parametrize("context", ["interactive", "ci", "refuse"])
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("render", "demo"),
+        ("publish", "demo"),
+        ("publish", "--", "--yes"),
+        ("--", "publish", "demo", "--", "--yes"),
+    ],
+)
+def test_stale_epic_preview_refuses_without_migration(
+    repo: Path,
+    forge: FakeGhClient,
+    monkeypatch: pytest.MonkeyPatch,
+    context: str,
+    args: tuple[str, ...],
+) -> None:
+    from tests.unit.test_migration_trigger import _plan
+
+    path = _plan(repo)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "stale")
+    head = git(repo, "rev-parse", "HEAD")
+    before = path.read_bytes()
+    monkeypatch.delenv("FR_SKIP_MIGRATION", raising=False)
+    monkeypatch.setattr(sys, "argv", ["fr", "epic", *args])
+    monkeypatch.setattr(trigger, "classify", lambda env: context)
+    assert "writes nothing" in invoke(*args, code=2)
+    assert path.read_bytes() == before and not forge.calls
+    assert git(repo, "rev-parse", "HEAD") == head and not git(repo, "status", "--porcelain")
+
+
+@pytest.mark.parametrize(
+    "args", [PUBLISH, ("publish", "--yes", "--", "demo"), ("check", "--offline")]
+)
+def test_real_publish_and_other_verbs_still_migrate_stale_artifacts(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...]
+) -> None:
+    from tests.unit.test_migration_trigger import _plan
+
+    path = _plan(repo)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "stale")
+    before = path.read_bytes()
+    monkeypatch.delenv("FR_SKIP_MIGRATION", raising=False)
+    monkeypatch.setattr(sys, "argv", ["fr", "epic", *args])
+    monkeypatch.setattr(trigger, "classify", lambda env: "ci")
+    invoke(*args)
+    assert path.read_bytes() != before
+    assert bool(forge.attempted_mutations) == (args[0] == "publish")

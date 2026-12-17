@@ -112,7 +112,7 @@ def create_cmd(
 def render_cmd(slug: Annotated[str, typer.Argument(help="An epic's slug.")]) -> None:
     """Print the epic's issue index without writing it."""
     try:
-        typer.echo(publish.render(resolve_repo_root(), slug))
+        typer.echo(publish.render(resolve_repo_root(), slug, _make_gh_client))
     except publish.ERRORS as e:
         _die(str(e))
 

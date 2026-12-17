@@ -30,8 +30,14 @@ from fr.epic.publication import (
     fill_issue_ref,
     plan_publication,
 )
-from fr.ghclient import GhClient, ListingCapped, UnsupportedForgeOperation, declares_unsupported
-from fr.git import GitUnavailableError, git_answer, remote_default_ref
+from fr.ghclient import (
+    GhClient,
+    ListingCapped,
+    PublicationProject,
+    UnsupportedForgeOperation,
+    declares_unsupported,
+)
+from fr.git import GitUnavailableError, ci_default_branch, git_answer, remote_default_ref
 from fr.hostclient import FORGE_ERRORS
 from fr.issue_relations import IssueState, NativeSnapshot, QualifiedIssue
 from fr.settings import SettingsError, require_forge
@@ -79,7 +85,8 @@ class Source:
     slug: str
     placement: str
     repo: str
-    host: str
+    web_base: str
+    project: PublicationProject | None
     path: Path
     rel: str
     link: str
@@ -89,20 +96,22 @@ class Source:
     authoritative: str | None = None
 
     @classmethod
-    def read(cls, root: Path, slug: str, *, online: bool) -> Source:
+    def read(cls, root: Path, slug: str, client: Callable[[], GhClient], *, online: bool) -> Source:
         placement = paths.outside_repo(root) or paths.REPO
         if placement == paths.STEALTH:
             raise EpicError("placement stealth: no public epic index")
-        repo, host = _hosts.origin_slug(root), _hosts.origin_hostname(root)
+        declared = _hosts.declared_host(root)
+        repo, host = _hosts.origin_slug(root), declared or _hosts.origin_hostname(root)
         if not host or not repo or not re.fullmatch(r"[\w-][\w.-]*/[\w.-]+", repo, re.ASCII):
             raise EpicError("cannot determine an owner/repository from origin")
         if repo.split("/")[1] in (".", ".."):
             raise EpicError("invalid origin repository")
         repo = repo.lower()
         path, archived = locate_epic(root, slug)
-        space = paths.read_space(root)
-        rel = path.relative_to(space.root).as_posix()
-        if path.resolve() != space.root.resolve() / rel:
+        snapshot = paths.snapshot_source(path)
+        directory = snapshot.root if snapshot else paths.read_space(root).root
+        rel = path.relative_to(directory).as_posix()
+        if path.resolve() != directory.resolve() / rel:
             raise EpicError("cannot publish through a symbolic link")
         if placement == paths.QUIET:
             from fr.placement.quiet import QUIET_BRANCH
@@ -111,17 +120,50 @@ class Source:
         else:
             branch = _default(root)
         backend = _hosts.detect_backend(root)
+        # Fallback adapters know the server's web URL, which need not share
+        # either the scheme or the port of the git remote.
+        project: PublicationProject | None = None
+        web_base = f"https://{host}"
+        if backend in ("gitlab", "gitea"):
+            metadata = getattr(client(), "publication_project", None)
+            if metadata is None:
+                raise EpicError("cannot determine publication project access")
+            project = metadata(repo)
+            if not isinstance(project, PublicationProject):
+                raise EpicError("unreadable publication project")
+            base = re.fullmatch(r"(https?://([\w.-]+(?::[0-9]+)?))/(.+)", project.url, re.ASCII)
+            if (
+                not base
+                or base[3].lower() != repo
+                or (declared and base[2].split(":")[0].lower() != declared.lower())
+            ):
+                raise EpicError("unexpected forge project URL")
+            web_base = base[1]
         link = _hosts.blob_link(host, repo, backend, quote(branch, safe="/"), rel)
+        link = web_base + link.removeprefix(f"https://{host}")
         if backend == "gitea":
             link = link.replace("/src/commit/", "/src/branch/")
         text = path.read_bytes().decode()
         source = cls(
-            root, slug, placement, repo, host, path, rel, link, text, parse_epic(text), archived
+            root,
+            slug,
+            placement,
+            repo,
+            web_base,
+            project,
+            path,
+            rel,
+            link,
+            text,
+            parse_epic(text),
+            archived,
         )
         if online:
             if placement == paths.QUIET:
-                home = epic_root.home(root)
-                reference = _at_ref(home.worktree, epic_root.fetch(home), rel)
+                # A detached reader has a snapshot, not a placement worktree.
+                # Fetch into the shared tracking ref through the product repo.
+                reader = epic_root.Home(root, paths.epic_read_root(root), branch)
+                reference = _at_ref(root, epic_root.fetch(reader), rel)
                 if reference is None:
                     raise EpicError(f"missing {rel} on the fetched {branch} branch")
                 source.archived = slug in epic_root.closed(root)
@@ -147,6 +189,14 @@ class Source:
 
     def can_save(self) -> None:
         default = _default(self.root)
+        # remote_default_ref can also guess a conventional name. A guess
+        # suffices for display, never to authorize a commit.
+        head = git_answer(self.root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+        if not (
+            (head.returncode == 0 and head.stdout.strip() == f"refs/remotes/origin/{default}")
+            or (head.returncode == 1 and ci_default_branch(self.root) == default)
+        ):
+            raise EpicError("cannot verify the product default branch; set origin/HEAD first")
         branch = _git(self.root, "branch", "--show-current").strip()
         if not branch or branch == default:
             raise EpicError("cannot save issue IDs on a detached or default branch")
@@ -198,35 +248,43 @@ class Source:
         self.epic = parse_epic(updated)
 
 
-def render(root: Path, slug: str) -> str:
-    source = Source.read(root, slug, online=False)
+def render(root: Path, slug: str, client: Callable[[], GhClient]) -> str:
+    source = Source.read(root, slug, client, online=False)
     source.validate()
     return source.render()
 
 
 class Forge:
-    def __init__(self, client: GhClient, repo: str) -> None:
+    def __init__(self, client: GhClient, source: Source) -> None:
         self.client = client
-        self.repo = repo
+        self.repo = source.repo
+        self.web_base = source.web_base
+        self.project = source.project
         self.native = not declares_unsupported(client, "list_sub_issues")
         self.viewer = ""
 
     def authorize(self) -> None:
         self.viewer = self.client.authenticated_login().lower()
-        enabled = self.client.issues_enabled(self.repo)
-        if (
-            not self.viewer
-            or enabled is False
-            or (enabled is None and getattr(self.client, "backend", None) != "gitea")
-        ):
+        enabled = (
+            self.project.issues_enabled if self.project else self.client.issues_enabled(self.repo)
+        )
+        if not self.viewer or enabled is not True:
             raise EpicError("forge issues are disabled or access cannot be determined")
-        if not declares_unsupported(self.client, "repo_permission") and not self.writer(
-            self.viewer
-        ):
+        writable = self.project.writable if self.project else self.writer(self.viewer)
+        if not writable:
             raise EpicError(f"{self.viewer} needs write permission on {self.repo}")
 
     def writer(self, login: str) -> bool:
         return self.client.repo_permission(self.repo, login) in {"write", "maintain", "admin"}
+
+    def number_from_url(self, url: str) -> int | None:
+        scheme, _, host = self.web_base.partition("://")
+        if not url.startswith(scheme + "://"):
+            return None
+        match = ISSUE_URL_RE.fullmatch("https" + url[len(scheme) :])
+        if not match or match[1].lower() != host.lower() or match[2].lower() != self.repo:
+            return None
+        return int(match[3])
 
     def scan(self) -> dict[int, dict[str, Any]]:
         rows = self.client.scan_issue_bodies(self.repo, limit=SCAN_LIMIT)
@@ -262,10 +320,8 @@ class Forge:
             row = (scan if scan is not None else self.scan()).get(n, {})
         if row.get("number") != n or not isinstance(row.get("body"), str):
             raise EpicError(f"unreadable issue {identity}")
-        if self.native:
-            url = ISSUE_URL_RE.fullmatch(str(row.get("url") or ""))
-            if not url or url[2].lower() != self.repo or int(url[3]) != n:
-                raise EpicError(f"unexpected issue URL for {identity}")
+        if self.native and self.number_from_url(str(row.get("url") or "")) != n:
+            raise EpicError(f"unexpected issue URL for {identity}")
         return row
 
     def read(
@@ -299,6 +355,14 @@ class Forge:
         missing = None in roles.values()
         if missing:
             source.can_save()
+            # Exercise each insertion and its reparse before creating anything.
+            # The spelling, not the as-yet unknown number, determines editability.
+            text = source.text
+            for role, ref in roles.items():
+                if ref is None:
+                    text = fill_issue_ref(
+                        text, role, f"{self.repo}#1" if role == "parent" else "#1"
+                    )
         scan = self.scan() if missing or not self.native else {}
         existing = {}
         recovery = {}
@@ -313,7 +377,7 @@ class Forge:
                     for n, row in scan.items()
                     if marker in row["body"]
                 )
-        return plan_publication(
+        plan = plan_publication(
             source.epic,
             source.slug,
             self.repo,
@@ -328,15 +392,33 @@ class Forge:
             source_ready=True,
             native_links=self.native,
         )
+        if self.native:
+            # After planning, each recovery is unique or absent.
+            parent = (
+                existing[QualifiedIssue.parse(source.epic.issue, repo=self.repo)]
+                if source.epic.issue
+                else next(iter(recovery["parent"]), None)
+            )
+            ancestor = parent.native.parent if parent else None
+            if ancestor is not None:
+                visited = set(existing)
+                visited.update(r.native.identity for hits in recovery.values() for r in hits)
+                while ancestor is not None:
+                    if ancestor in visited:
+                        raise EpicError(f"native parent cycle through {ancestor}")
+                    visited.add(ancestor)
+                    ancestor = self.client.parent_issue(ancestor.repo, ancestor.number)
+        return plan
 
 
 def online_check(
     root: Path, slug: str, client: Callable[[], GhClient]
 ) -> tuple[list[Problem], list[str]]:
-    source = Source.read(root, slug, online=True)
+    adapter = client()
+    source = Source.read(root, slug, lambda: adapter, online=True)
     checkout = source.render()
     parent = QualifiedIssue.parse(source.epic.issue or "", repo=source.repo)
-    evidence = Forge(client(), source.repo).read(parent)
+    evidence = Forge(adapter, source).read(parent)
     return check_published(
         source.epic, slug, checkout, source.authoritative, evidence.body, evidence.native
     )
@@ -382,14 +464,10 @@ def _create(source: Source, forge: Forge, action: CreateIssue, report: Report) -
         raise EpicError(
             f"uncertain create of {role}; reconcile {action.marker} before retry: {exc}"
         ) from exc
-    match = ISSUE_URL_RE.fullmatch(url.strip().replace("http://", "https://", 1))
-    if (
-        not match
-        or match[1].lower().split(":")[0] != source.host.lower()
-        or match[2].lower() != source.repo
-    ):
+    number = forge.number_from_url(url.strip())
+    if not number:
         raise EpicError(f"uncertain create of {role}; reconcile {action.marker} before retry")
-    identity = QualifiedIssue(source.repo, int(match[3]))
+    identity = QualifiedIssue(source.repo, number)
     report(f"created {role} {identity}")
     return identity
 
@@ -442,10 +520,11 @@ def publish(
     if paths.outside_repo(root) == paths.STEALTH:
         raise EpicError("placement stealth: refusing epic publication")
     require_forge(root, "issues")
-    source = Source.read(root, slug, online=True)
+    adapter = client()
+    source = Source.read(root, slug, lambda: adapter, online=True)
     source.validate()
-    source.render()  # Validate all identities and authored fields before contacting the forge.
-    forge = Forge(client(), source.repo)
+    source.render()  # Validate all identities and authored fields before any write.
+    forge = Forge(adapter, source)
     forge.authorize()
     plan = forge.plan(source)
     _preview(plan, report)

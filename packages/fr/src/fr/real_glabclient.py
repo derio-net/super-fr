@@ -36,7 +36,13 @@ from urllib.parse import quote, urlparse
 
 from fr import glab as _glab
 from fr.forge_body import names_login_page, not_json_reason
-from fr.ghclient import CommandRunner, UnsupportedBatchOps, filter_issues_by_body, run_cli
+from fr.ghclient import (
+    CommandRunner,
+    PublicationProject,
+    UnsupportedBatchOps,
+    filter_issues_by_body,
+    run_cli,
+)
 from fr.labels import LabelDef
 
 # GitLab-specific MR URL shape — deliberately NOT in the shared fr._urls
@@ -305,6 +311,25 @@ class RealGlabClient(UnsupportedBatchOps):
         return filter_issues_by_body(self._issue_bodies(repo, "opened", limit), search, limit)
 
     @_hosted
+    def publication_project(self, repo: str) -> PublicationProject:
+        """Developer or higher, including inherited group access; no batch capability."""
+        raw = _glab._loads(self._api(f"projects/{quote(repo, safe='')}"), "project output")
+        if not isinstance(raw, dict) or not isinstance(raw.get("web_url"), str):
+            raise _glab.GlabError("unreadable GitLab project")
+        permissions = raw.get("permissions")
+        writable = isinstance(permissions, dict) and any(
+            isinstance(access, dict)
+            and type(access.get("access_level")) is int
+            and access["access_level"] >= 30
+            for access in (permissions.get("project_access"), permissions.get("group_access"))
+        )
+        return PublicationProject(
+            raw["web_url"],
+            raw.get("issues_enabled") is True and raw.get("issues_access_level") != "disabled",
+            writable and not raw.get("archived"),
+        )
+
+    @_hosted
     def scan_issue_bodies(self, repo: str, *, limit: int) -> list[dict[str, Any]]:
         return self._issue_bodies(repo, "all", limit)
 
@@ -321,7 +346,10 @@ class RealGlabClient(UnsupportedBatchOps):
             if not isinstance(got, list):
                 raise _glab.GlabError("unreadable `glab api` issues output: not a JSON list")
             for i in got:
-                if not isinstance(i, dict) or (state == "all" and "description" not in i):
+                if not isinstance(i, dict) or (
+                    state == "all"
+                    and ("description" not in i or not isinstance(i["description"], str | None))
+                ):
                     raise _glab.GlabError("incomplete GitLab issue listing")
                 row = {
                     "number": i.get("iid"),

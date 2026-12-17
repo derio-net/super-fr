@@ -258,12 +258,25 @@ migrate first and a preview cannot honestly show that."""
 def asks_for_dry_run(
     *, argv: Sequence[str] | None = None, invoked_subcommand: str | None = None
 ) -> bool:
-    """Is this a `DRY_RUN_COMMANDS` invocation carrying `--dry-run`? Conservative, like
-    `_asks_for_help`'s reading of the argv: a `--dry-run` anywhere before a bare `--`
-    counts, and a false positive only refuses a stale tree instead of migrating it."""
+    """Previews fail closed on stale trees, never exempting the command group."""
+    tokens = sys.argv[1:] if argv is None else argv
+    if invoked_subcommand == "epic":
+        # Root, group and verb each consume their own option terminator. Only
+        # --yes in the verb's options can authorize a real publication.
+        args = iter(tokens)
+        if next((t for t in args if t != "--"), None) != "epic":
+            return False
+        verb = next((t for t in args if t != "--"), None)
+        if verb != "publish":
+            return verb == "render"
+        for token in args:
+            if token == "--":
+                break
+            if token == "--yes":
+                return False
+        return True
     if invoked_subcommand not in DRY_RUN_COMMANDS:
         return False
-    tokens = sys.argv[1:] if argv is None else argv
     for token in tokens:
         if token == "--":
             return False
@@ -566,13 +579,17 @@ def ensure_artifacts_current(
     # A dry run may not write (review p3-r3, spec 2026-11-15 R11): in every context, CI
     # included, it refuses over stale artifacts as the opt-out row does.
     if dry_run:
+        preview = (
+            "an epic preview"
+            if invoked_subcommand == "epic"
+            else f"`fr {invoked_subcommand} --dry-run`"
+        )
         raise _refuse(
             emit,
             _will_not_act_here(
                 root,
                 registry,
-                f"`fr {invoked_subcommand} --dry-run` writes nothing, so fr will not migrate "
-                "or commit here:",
+                f"{preview} writes nothing, so fr will not migrate or commit here:",
                 "the real run would migrate first, and a preview cannot honestly show a run "
                 "it does not run. Migrate, then preview.",
             ),

@@ -787,9 +787,14 @@ class RealGhRestClient:
         return str(self._api(f"repos/{repo}/issues/{number}").get("author_association") or "")
 
     def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
-        return _project(
-            _issue_record(self._api(f"repos/{repo}/issues/{number}")), _gh.ISSUE_VIEW_FIELDS
-        )
+        raw = self._api(f"repos/{repo}/issues/{number}")
+        if (
+            not isinstance(raw, dict)
+            or "body" not in raw
+            or not isinstance(raw["body"], str | None)
+        ):
+            raise GhError(f"{repo}#{number}: missing or unreadable issue body")
+        return _project(_issue_record(raw), _gh.ISSUE_VIEW_FIELDS)
 
     def list_issues(
         self,
@@ -1426,8 +1431,8 @@ class RealGhRestClient:
                 seen.add(number)
                 if "pull_request" in item:
                     continue
-                if "body" not in item:
-                    raise GhError(f"{repo}#{number}: missing issue body")
+                if "body" not in item or not isinstance(item["body"], str | None):
+                    raise GhError(f"{repo}#{number}: missing issue body or invalid type")
                 rows.append(
                     {
                         "number": number,

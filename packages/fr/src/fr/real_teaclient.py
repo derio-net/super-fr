@@ -36,7 +36,12 @@ from pathlib import Path
 from typing import Any, cast
 
 from fr import tea as _tea
-from fr.ghclient import CommandRunner, UnsupportedBatchOps, filter_issues_by_body
+from fr.ghclient import (
+    CommandRunner,
+    PublicationProject,
+    UnsupportedBatchOps,
+    filter_issues_by_body,
+)
 from fr.labels import LabelDef
 
 # Gitea-specific PR URL shape (http(s)://{host}/{owner}/{repo}/pulls/{n}).
@@ -203,6 +208,20 @@ class RealTeaClient(UnsupportedBatchOps):
     def edit_issue_body(self, repo: str, number: int, body: str) -> None:
         _tea.edit_issue_body(repo=repo, number=number, body=body)
 
+    def publication_project(self, repo: str) -> PublicationProject:
+        """Use the web URL, not the SSH hostname/port or a guessed scheme."""
+        raw = _tea.api_json(f"/repos/{repo}")
+        if not isinstance(raw, dict) or not isinstance(raw.get("html_url"), str):
+            raise _tea.TeaError("unreadable Gitea repository")
+        permissions = raw.get("permissions")
+        return PublicationProject(
+            raw["html_url"],
+            raw.get("has_issues") is True,
+            isinstance(permissions, dict)
+            and permissions.get("push") is True
+            and not raw.get("archived"),
+        )
+
     def authenticated_login(self) -> str:
         raw = _tea.api_json("/user")
         try:
@@ -233,8 +252,8 @@ class RealTeaClient(UnsupportedBatchOps):
         for i in got:
             if not isinstance(i, dict) or i.get("pull_request") is not None:
                 raise _tea.TeaError("incomplete Gitea issue listing")
-            if state == "all" and "body" not in i:
-                raise _tea.TeaError("missing Gitea issue body")
+            if state == "all" and ("body" not in i or not isinstance(i["body"], str | None)):
+                raise _tea.TeaError("missing or unreadable Gitea issue body")
             labels = [str(lbl["name"]) for lbl in i.get("labels") or [] if isinstance(lbl, dict)]
             raw.append(
                 {

@@ -27,6 +27,15 @@ FORGE_PARITY_ISSUE = "gh#611"
 MERGE_METHODS = frozenset({"merge", "squash", "rebase"})
 
 
+@dataclass(frozen=True)
+class PublicationProject:
+    """Fallback forge's canonical project and the current account's issue access."""
+
+    url: str
+    issues_enabled: bool
+    writable: bool
+
+
 def pr_label_names(raw: Sequence[Any] | None) -> list[str]:
     """The label names of a forge payload's `labels` list (`[{name, ...}, ...]`), shared by
     both GitHub clients' `pr_view`; a payload with no `labels` key is theirs to report as
