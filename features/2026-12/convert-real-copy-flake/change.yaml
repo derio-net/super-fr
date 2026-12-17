@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'fr placement convert''s check no longer depends on the hour it runs: it compares which plans can be stale, not which are stale now, and still refuses a plan only one side can date'
