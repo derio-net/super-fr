@@ -39,7 +39,7 @@ from packaging.specifiers import InvalidSpecifier, Specifier
 from packaging.version import InvalidVersion, Version
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.runner import MIGRATIONS, ArtifactMigrationError, Repair
+from fr.artifacts.runner import IN_MEMORY, MIGRATIONS, ArtifactMigrationError, Repair
 from fr.version_floor import admits, ceiling_for
 
 FR_VERSION_KEY = "fr_version"
@@ -173,6 +173,13 @@ def widen(path: Path) -> None:
     if widened is None:
         return
     text = path.read_text()
+    if IN_MEMORY.get():
+        # A scratch copy has no formatting to preserve. Valid YAML (including a
+        # trailing comment or a folded scalar) need not fit the disk editor's grammar.
+        data = yaml.safe_load(text)
+        data[FR_VERSION_KEY] = widened
+        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+        return
     match = _LINE_RE.search(text)
     if match is None or match.group("value").strip() != constraint:
         # The value is there (we parsed it) but not on a line we can rewrite

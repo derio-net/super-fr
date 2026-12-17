@@ -180,8 +180,9 @@ def test_debt_lists_a_merged_feature_plan_with_its_archive_command(quiet: CleanP
 
 
 @pytest.mark.parametrize("installed", ["10.0.0rc1", "10.0.0"])
+@pytest.mark.parametrize("comment", ["", "  # supported major"])
 def test_debt_reads_a_merged_plan_past_its_ceiling_without_rewriting_it(
-    quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch, installed: str
+    quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch, installed: str, comment: str
 ) -> None:
     """Release 50078840539: a completed plan became stale at the next major."""
     from fr.debt.engine import compute
@@ -191,8 +192,8 @@ def test_debt_reads_a_merged_plan_past_its_ceiling_without_rewriting_it(
     plan = quiet.complete_plan("a")
     meta = plan / "_meta.yaml"
     data = yaml.safe_load(meta.read_text())
-    data["fr_version"] = ">=4.20.0,<10.0.0"
-    original = yaml.safe_dump(data)
+    data.pop("fr_version", None)
+    original = yaml.safe_dump(data) + f"fr_version: '>=4.20.0,<10.0.0'{comment}\n"
     meta.write_text(original)
     _seed(quiet, "a", quiet.space.root)
     quiet.merge("a")
@@ -207,7 +208,10 @@ def test_debt_reads_a_merged_plan_past_its_ceiling_without_rewriting_it(
         parse(plan)  # executing a plan still requires a compatible version
 
 
-@pytest.mark.parametrize("constraint", [">=11.0.0", "==9.5.0", "!=10.0.0", "broken"])
+@pytest.mark.parametrize(
+    "constraint",
+    [">=11.0.0", "==9.5.0", "!=10.0.0", "broken", ">=4,<10,!=10.0.0", "~=9.5", "==9.*"],
+)
 def test_cross_feature_read_still_refuses_other_version_exclusions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, constraint: str
 ) -> None:
@@ -221,6 +225,43 @@ def test_cross_feature_read_still_refuses_other_version_exclusions(
     monkeypatch.setattr("fr.parser.INSTALLED_FR_VERSION", "10.0.0")
     with pytest.raises(PlanSchemaError, match="fr_version"):
         parse(plan, cross_feature=True)
+
+
+@pytest.mark.parametrize("problem", ["01.yaml", "_prose.md", "newer fr"])
+def test_one_unreadable_plan_does_not_hide_its_completed_sibling(
+    quiet: CleanProduct,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    problem: str,
+) -> None:
+    from fr.archive import merge_evidence
+    from fr.closeout import plan_sweep
+    from fr.parser import PlanSchemaError, parse
+
+    quiet.feature("a")
+    quiet.complete_plan("a")
+    other = f"{feature_id_of('a')}--other"
+    bad = _complete_plan(quiet.feature_root("a"), other, "plans")
+    meta = bad / "_meta.yaml"
+    data = yaml.safe_load(meta.read_text())
+    data["fr_version"] = ">=4.20.0,<10.0.0"
+    if problem == "newer fr":
+        data["schema_version"] = 3
+    else:
+        (bad / problem).write_bytes(b"\xff\n")
+    meta.write_text(yaml.safe_dump(data))
+    _seed(quiet, "a", quiet.space.root)
+    quiet.merge("a")
+    monkeypatch.setattr("fr.parser.INSTALLED_FR_VERSION", "10.0.0rc1")
+    with pytest.raises(PlanSchemaError, match=problem):
+        parse(bad, cross_feature=True)
+    capsys.readouterr()
+    sweep = plan_sweep(quiet.root, merge_evidence(quiet.root, fetch=False))
+    assert sweep.archivable == [OWN_PLAN]
+    assert sweep.in_progress == [other]
+    if problem == "newer fr":
+        err = capsys.readouterr().err
+        assert other in err and "newer fr" in err
 
 
 # --- stealth -----------------------------------------------------------------------

@@ -249,6 +249,7 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence, layout: Layout) -> 
     """`plan_sweep` under quiet and stealth: every feature's plans, merged when
     their feature is (`fr.placement.merged`, R17's clause), and archived once a `merged:`
     record agrees (R25: archive moves nothing, so the record is what "archived" means)."""
+    from fr.artifacts.view import FileProblem, NewerStamp, say_skipped
     from fr.parser import PlanSchemaError, parse
     from fr.placement.merged import merged_features
     from fr.render import plan_locally_complete
@@ -270,7 +271,9 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence, layout: Layout) -> 
                 sweep.branches[name] = branch
             try:
                 plan = parse(plan_dir, cross_feature=True, say_unnamed=False)
-            except PlanSchemaError:
+            except PlanSchemaError as exc:
+                if isinstance(exc.__cause__, NewerStamp):
+                    say_skipped([FileProblem(each.id, held, str(exc))])
                 sweep.in_progress.append(name)
                 continue
             open_phases = [p.phase.number for p in plan.phases if not plan_locally_complete(p)]

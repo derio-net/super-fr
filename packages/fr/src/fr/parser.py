@@ -297,8 +297,8 @@ def parse(
     phases: list[PhaseDoc] = []
     phase_texts: dict[int, str] = {}
     for _, f in indexed_phase_files:
-        raw = f.read_text()
         try:
+            raw = f.read_text()
             doc = PhaseDoc.model_validate(yaml.safe_load(raw))
         except Exception as e:
             raise PlanSchemaError(f"{f.name}: {e}") from e
@@ -308,7 +308,10 @@ def parse(
         phase_texts[doc.phase.number] = raw
 
     prose_path = plan_dir / "_prose.md"
-    prose = prose_path.read_text() if prose_path.exists() else None
+    try:
+        prose = prose_path.read_text() if prose_path.exists() else None
+    except (OSError, UnicodeError) as e:
+        raise PlanSchemaError(f"{prose_path.name}: {e}") from e
 
     repo_root = _find_repo_root(plan_dir)
 
