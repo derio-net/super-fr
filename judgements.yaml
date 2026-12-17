@@ -1,4 +1,4 @@
-schema: 16
+schema: 17
 ranked_at: 2026-12-17
 tiers:
 - n: 1
@@ -37589,6 +37589,19 @@ batches:
     - super-fr#1869
     - super-fr#1880
     - super-fr#1886
+- id: omp-parent-path
+  title: Handle malformed omp parentSession paths without aborting model lookup
+  ids:
+  - super-fr#2061
+  rationale: 'Only #2061. Use fr isolation host-worktree mode on this host. Tests: ci with bounded fast
+    tier; never run whole suite or entire test directories locally. Reviewers search only named repo paths,
+    never home or root. Send reviewable head, draft, blockers and delivery freeze to hc terminal t4r.
+    No ready, approval, merge, gate or queue operations.'
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
@@ -39487,7 +39500,6 @@ closeouts:
   - "D\tdocs/superpowers/usage/2026-11-29-feat-batch-closeout-across-release.yaml"
 queues:
 - repo: derio-net/super-fr
-  wave: 22
   scope: s-f7ea4061
   base: 11c158e462514cd2a7a8d21553561ddeae8b9d4d
   events:
@@ -39514,7 +39526,8 @@ queues:
     sha: 34023f157224e7157b03e72ee3d43ead94ba53ea
     entry:
       pr: 1662
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: 2bc464668c2928a7f3a2bef350379ad81052b37b
     patch_id: 2ae08a4617e9e7f8d0f34afe37f1335f481fd777
     base: 68902f6bb2d3054c43e9095ee36fcf1a398cdf02
@@ -39524,7 +39537,8 @@ queues:
     main: 34023f157224e7157b03e72ee3d43ead94ba53ea
     entries:
     - pr: 1662
-      kind: closeout
+      kind: legacy
+      was: closeout
   - kind: queue_drain
     at: '2026-11-24T20:35:45.452819Z'
     main: 34023f157224e7157b03e72ee3d43ead94ba53ea
@@ -39532,7 +39546,6 @@ queues:
     at: '2026-11-24T20:46:34.209505Z'
     detail: the release cleared the hold
 - repo: derio-net/super-fr
-  wave: 23
   scope: s-f7ea4061
   base: b0ea33e38dee4429bf0fa765d16034c65c8899e8
   events:
@@ -39574,7 +39587,8 @@ queues:
     sha: b24df489646f55d774cb3d470fea328f1c0be701
     entry:
       pr: 1681
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: 6340021d281107bf1928237dc714263ae1c9565c
     patch_id: 8b13139d47c0bafcee24b574855d2ad0a5268efa
     base: 36d8ffa46f425f7087b22ab21032fa689db0e3a5
@@ -39584,14 +39598,16 @@ queues:
     main: b24df489646f55d774cb3d470fea328f1c0be701
     entries:
     - pr: 1681
-      kind: closeout
+      kind: legacy
+      was: closeout
   - kind: queue_built
     at: '2026-11-24T23:46:39.495391Z'
     slot: 1
     sha: 4b1f8bf3081ccea7c2fbeddf9bdff72d777ce80a
     entry:
       pr: 1683
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: b253b095062f3e4a23ea1e897098ce10359045c1
     patch_id: c9fc8e1e3be06f02c1b5eb3726f39db539f323f9
     base: b24df489646f55d774cb3d470fea328f1c0be701
@@ -39601,7 +39617,8 @@ queues:
     main: 4b1f8bf3081ccea7c2fbeddf9bdff72d777ce80a
     entries:
     - pr: 1683
-      kind: closeout
+      kind: legacy
+      was: closeout
   - kind: queue_drain
     at: '2026-11-24T23:59:18.688376Z'
     main: 4b1f8bf3081ccea7c2fbeddf9bdff72d777ce80a
@@ -39609,7 +39626,6 @@ queues:
     at: '2026-11-25T00:17:55.362106Z'
     detail: the release cleared the hold
 - repo: derio-net/super-fr
-  wave: 24
   scope: s-f7ea4061
   base: e3e25316b6975853a9fe325adac08728c31c395d
   events:
@@ -39636,7 +39652,8 @@ queues:
     sha: 2e310c24c0a58a6c1a2958b4bf33c5bb3f130baf
     entry:
       pr: 1684
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: d5328379d9e905cd1754da8271f40200fcd26fc5
     patch_id: 124766fe9135e3fbf373709add0780e5462bda34
     base: 555f38f71caf0d6cf2d06cd5a2512841b35cc933
@@ -39646,7 +39663,8 @@ queues:
     main: 2e310c24c0a58a6c1a2958b4bf33c5bb3f130baf
     entries:
     - pr: 1684
-      kind: closeout
+      kind: legacy
+      was: closeout
   - kind: queue_drain
     at: '2026-11-25T09:19:48.996388Z'
     main: 2e310c24c0a58a6c1a2958b4bf33c5bb3f130baf
@@ -39665,7 +39683,8 @@ queues:
     sha: 0e389e2efc43e10a1f343b907ef0c638cccc0b2e
     entry:
       pr: 1666
-      kind: export
+      kind: legacy
+      was: export
     head: cb0f3e4f38d6e2d21d1cc2cc94c64477ae71d686
     patch_id: f298fc95486de80b93aa48c2eabbf6d747b1154d
     base: dd2d3e863e222c2760fb54a187695ab473795866
@@ -39675,7 +39694,8 @@ queues:
     main: 0e389e2efc43e10a1f343b907ef0c638cccc0b2e
     entries:
     - pr: 1666
-      kind: export
+      kind: legacy
+      was: export
   - kind: queue_drain
     at: '2026-11-25T10:09:49.048336Z'
     main: 0e389e2efc43e10a1f343b907ef0c638cccc0b2e
@@ -39694,7 +39714,8 @@ queues:
     sha: e7564c69e9eb50a1a7074f7baba0dac5a6a5167a
     entry:
       pr: 1685
-      kind: export
+      kind: legacy
+      was: export
     head: 95ff894e31fa07a7d6023dd84941669cd19e6568
     patch_id: ac18abb797a42417212d9b5a086a96188979f6b3
     base: 3e0df5b48c9a82c0ee3c7c74431eed10c8876c15
@@ -39704,7 +39725,8 @@ queues:
     main: e7564c69e9eb50a1a7074f7baba0dac5a6a5167a
     entries:
     - pr: 1685
-      kind: export
+      kind: legacy
+      was: export
   - kind: queue_drain
     at: '2026-11-25T10:40:35.892839Z'
     main: e7564c69e9eb50a1a7074f7baba0dac5a6a5167a
@@ -39732,7 +39754,8 @@ queues:
     sha: ff14a97ae139a6e4383b1acbc9ce3fe7cb0a6781
     entry:
       pr: 1704
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: 290e5d293af8be718e0434a258e41d52565e25e5
     patch_id: e82835287a774f3fe8ce4c235c8f94fbf500d482
     base: 0cffe53140c2c399392030209c57903d32d4b070
@@ -39742,7 +39765,8 @@ queues:
     main: ff14a97ae139a6e4383b1acbc9ce3fe7cb0a6781
     entries:
     - pr: 1704
-      kind: closeout
+      kind: legacy
+      was: closeout
   - kind: queue_drain
     at: '2026-11-25T20:51:28.959190Z'
     main: ff14a97ae139a6e4383b1acbc9ce3fe7cb0a6781
@@ -39750,7 +39774,6 @@ queues:
     at: '2026-11-25T20:55:27.918282Z'
     detail: the release cleared the hold
 - repo: derio-net/super-fr
-  wave: 25
   scope: s-f7ea4061
   base: 00101f661f7bd41d2d6789ed2b8376f076f3f96f
   events:
@@ -39792,7 +39815,8 @@ queues:
     sha: cedee39e6855c14110747261b3d6eb515117d2d4
     entry:
       pr: 1743
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: d0d88bebc4224d26304633eef7f6a0a9d68ba127
     patch_id: 2dcb6193d8b69cdf037b98d8c529a81b8ecd61e9
     base: 897eca5b528e287ec64c6cabd32dadf45c68e997
@@ -39802,14 +39826,16 @@ queues:
     main: cedee39e6855c14110747261b3d6eb515117d2d4
     entries:
     - pr: 1743
-      kind: closeout
+      kind: legacy
+      was: closeout
   - kind: queue_built
     at: '2026-11-27T18:54:39.757665Z'
     slot: 1
     sha: 1df11448cb4dad546b6d45664c6c60d0b411e1a1
     entry:
       pr: 1744
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: 21b6a691973fc3101e5fd9235f76900587935995
     patch_id: ab3b6c8b487bb62272da7740f869fee6f7e7bb00
     base: cedee39e6855c14110747261b3d6eb515117d2d4
@@ -39819,7 +39845,8 @@ queues:
     main: 1df11448cb4dad546b6d45664c6c60d0b411e1a1
     entries:
     - pr: 1744
-      kind: closeout
+      kind: legacy
+      was: closeout
   - kind: queue_drain
     at: '2026-11-27T19:08:45.472919Z'
     main: 1df11448cb4dad546b6d45664c6c60d0b411e1a1
@@ -39827,7 +39854,6 @@ queues:
     at: '2026-11-27T19:27:30.914703Z'
     detail: the release cleared the hold
 - repo: derio-net/super-fr
-  wave: 26
   scope: s-f7ea4061
   base: 25718a9931b72666391205c8cd829a449c0f4081
   events:
@@ -40086,7 +40112,8 @@ queues:
     sha: f02731b0cebf2f2b4a5f402a075c995a2b3975bb
     entry:
       pr: 1806
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: 3ac0073ff3a74d69c68160a53cb76bff4f09182d
     patch_id: 9a29c1ba2a98b6ed60144c32dcf7bf4f24d48b77
     base: 838f300717a85afa2c6a7324d9c4cb0dd20e93f4
@@ -40096,7 +40123,8 @@ queues:
     main: f02731b0cebf2f2b4a5f402a075c995a2b3975bb
     entries:
     - pr: 1806
-      kind: closeout
+      kind: legacy
+      was: closeout
   - kind: queue_drain
     at: '2026-11-29T03:03:56.378474Z'
     main: f02731b0cebf2f2b4a5f402a075c995a2b3975bb
@@ -40104,7 +40132,6 @@ queues:
     at: '2026-11-29T03:27:50.893242Z'
     detail: the release cleared the hold
 - repo: derio-net/super-fr
-  wave: 27
   scope: s-f7ea4061
   base: 8396283899ee99c41481c52db69a5cfa13089db0
   events:
@@ -40302,7 +40329,8 @@ queues:
     sha: 84f5506474963be90d973e23a63abf70a0e466fb
     entry:
       pr: 1841
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: 39ad52da7deaa46ac082a04d1279cc90f457661d
     patch_id: a96ed930f3c292886ab987d06e2c2ec41ef54a19
     base: 5035286e718a6df7f8d3fbdd4ccf663e17420c2c
@@ -40312,7 +40340,8 @@ queues:
     main: 84f5506474963be90d973e23a63abf70a0e466fb
     entries:
     - pr: 1841
-      kind: closeout
+      kind: legacy
+      was: closeout
   - kind: queue_drain
     at: '2026-11-30T21:35:42.610712Z'
     main: 84f5506474963be90d973e23a63abf70a0e466fb
@@ -40320,7 +40349,6 @@ queues:
     at: '2026-11-30T21:54:49.662005Z'
     detail: the release cleared the hold
 - repo: derio-net/super-fr
-  wave: 28
   scope: s-f7ea4061
   base: 307c207f961e8a099239274ce558dbd52c898128
   events:
@@ -40415,7 +40443,8 @@ queues:
     at: '2026-12-01T15:00:49.193937Z'
     entry:
       pr: 1873
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: b142f54083228b545e6eb8b3ec63d1fefdd58ab7
     patch_id: 2499125898d9b366d391962564420a2ee818fd76
   - kind: queue_land
@@ -40601,7 +40630,8 @@ queues:
     sha: 043a1f4a7b3a484d98e1d798948baea8ba5ec936
     entry:
       pr: 1918
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: 12519081d9506460752a034f173c75288bf9e5f2
     patch_id: 07aaf5781708b6883b2b963a30a51cce375e1344
     base: 9a586abc974ea516b75b514e1247e81ccb79494e
@@ -40611,7 +40641,8 @@ queues:
     main: 043a1f4a7b3a484d98e1d798948baea8ba5ec936
     entries:
     - pr: 1918
-      kind: closeout
+      kind: legacy
+      was: closeout
   - kind: queue_drain
     at: '2026-12-02T14:06:36.190732Z'
     main: 043a1f4a7b3a484d98e1d798948baea8ba5ec936
@@ -40619,7 +40650,6 @@ queues:
     at: '2026-12-02T14:22:31.729670Z'
     detail: the release cleared the hold
 - repo: derio-net/super-fr
-  wave: 29
   scope: s-f7ea4061
   base: 2973826b1f8dc6e560620baaddee60e7c0c48b5d
   events:
@@ -40659,7 +40689,8 @@ queues:
     at: '2026-12-02T19:30:51.149212Z'
     entry:
       pr: 1929
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: 5bb993d6929bb19a6068993eea45e0236ab43164
     patch_id: 54d065179f8f4f68ba688464c9c95c54a1b2a472
   - kind: queue_built
@@ -40668,7 +40699,8 @@ queues:
     sha: 6c5438e11868d3d4fa8927619a7197a89651eee0
     entry:
       pr: 1929
-      kind: closeout
+      kind: legacy
+      was: closeout
     head: 5bb993d6929bb19a6068993eea45e0236ab43164
     patch_id: 54d065179f8f4f68ba688464c9c95c54a1b2a472
     base: 5f19e7d68224aaf93ecacfac79ed1094c27dc4a5
@@ -40678,7 +40710,8 @@ queues:
     main: 6c5438e11868d3d4fa8927619a7197a89651eee0
     entries:
     - pr: 1929
-      kind: closeout
+      kind: legacy
+      was: closeout
   - kind: queue_drain
     at: '2026-12-02T19:50:13.155722Z'
     main: 6c5438e11868d3d4fa8927619a7197a89651eee0
@@ -40686,7 +40719,6 @@ queues:
     at: '2026-12-03T09:01:04.175069Z'
     detail: the release cleared the hold
 - repo: derio-net/super-fr
-  wave: 30
   scope: s-f7ea4061
   base: 7b83114cc8138424a9f501d18b953dae107cf65b
   events:
