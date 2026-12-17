@@ -15,3 +15,8 @@ The first feature file has no branch (R7) and names eea939dc85ea. Compare the PR
 ### 621e8a4ec115 · root-cause · One fragment freezes twice but the fold read only its first snapshot
 
 Diagnostic with the actual pushed S4 fragment at 39a38c5160 and product first-parent refs: before #2080 the old freeze at eea939dc85ea contributed 14 rows and no amendments. Own pending added one row and 200 amendments on 46 rows, none stale. After #2080 merged at e0413fc79e9d the same old snapshot was all that remained. queue-trains reverted from ci to not-implemented, ops-gap-pin-fails-closed disappeared, wave-queue-release-hold came back. R7 adoption leaves the original freeze intact; the fold lacks a second introduction position for what the adopting branch added.
+
+<!-- fr:journal kind=finding scope=debug id=two-freezes created=2026-12-17T16:16:14+00:00 state=fixed -->
+### two-freezes · finding [fixed] · Freeze the adopting branch’s additions at its own merge
+
+The replay first showed the lost pending delta. The first unclaimed feature file and an independently merged, matching frozen branch claim now identify an adoption. Validate original definitions and the ordered amendment prefix, then introduce the suffix at the branch merge. The same replay now shows 15 rows and 200 merged amendments, zero pending, with no lost refs. Tests in test_clean_gate_facts.py cover intervening changes, retirement, rewriting history, a late claim, the owner’s snapshot and gate labels.
