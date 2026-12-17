@@ -34,14 +34,22 @@ steps:
           reviewer: OmpParentRecheck
           findings: parent-path,rejected-child-usage
   deliver:
-    state: running
-    at: '2026-12-17T20:14:54+00:00'
+    state: done
+    at: '2026-12-17T20:39:48+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2097
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-17T20:14:54+00:00'
           harness: omp
           session: e346b8a3-7475-4a11-93ba-fa3215c0ee76
+          returned: '2026-12-17T20:38:56+00:00'
+          outcome: done
+        evidence:
+          tests: ci:43bb3a5e964038b510c2f62ffd0989f6484ee9f0+150ebbea23ba5077e50755f82a33af5f8ed8f178;tree=6d3aeceb5244461491bfe63ebb26638f1258a9bfd6bb12e66786ca09fe90a5fd
+          docs: 150ebbea23ba5077e50755f82a33af5f8ed8f178:18d87d9f72562a5034079e9f0515a081d862a6557bcdde6206ae852938c764f9
+          settle: managed
 fr_version: 10.0.0rc3
 issue: 2061
 pr: https://github.com/derio-net/super-fr/pull/2097
