@@ -204,10 +204,12 @@ rows:
       - super-fr:tests/unit/test_ops_gap_quiet_fold.py#test_an_unreadable_after_merge_fragment_refuses
       - super-fr:tests/unit/test_ops_gap_quiet_fold.py#test_an_ambiguous_spec_name_at_the_pin_refuses
       - super-fr:tests/unit/test_ops_gap_quiet_fold.py#test_no_feature_of_the_run_at_the_pin_refuses
+      - super-fr:tests/unit/test_ops_gap_quiet_fold.py#test_a_refused_ops_gap_check_stops_each_unit_at_stage_1
     status: ci
     notes: 'R29h, #2043: unit tests fold a merged feature the pin cannot read, an unreadable
       after-merge fragment, an ambiguous spec name and a missing feature at the pin;
-      stage 1''s ops-gap check refuses each with code 2'
+      stage 1''s ops-gap check refuses each with code 2, and run_pre_unit and run_post_unit
+      stop at stage 1 with code 2 on a dropped or missing feature'
 amendments:
   - row: devops-gate-split
     op: set-status
