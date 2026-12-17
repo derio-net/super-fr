@@ -1706,3 +1706,9 @@ amendments:
       with no forge credential; the landing moves main to the last green slot''s release
       commit (integration tests on a bare remote, scenario queue-trains H). Unwired
       until phase 10 carries the release workflow over to the train.'
+  - row: release-in-train
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_release_program.py
+    why: 'review p9-r4: the tests the built half of the row rests on'
