@@ -488,3 +488,21 @@ def test_with_no_pre_merge_op_an_unread_label_set_refuses(ops_root: Path) -> Non
     gate, host, tree, forge, prompt, said = _gate(ops_root, forge=forge)
     result = run(gate, "ops-pre")
     assert not result.ok and result.code == 2 and "labels could not be read" in result.why
+
+
+@pytest.mark.parametrize("bad", ["gate:DevOps", "gate:Ops-Post", "gate:ops-post@Prod"])
+def test_an_earlier_malformed_or_case_variant_hold_holds_every_instance(bad: str) -> None:
+    """Lens l-errors-r8 (super-fr#1833): a hold fr cannot read as an instance is read as the
+    unscoped `ops-post`, so it holds every later instance, as `gate_held` reads it."""
+    from fr.ops.order import earlier_open
+
+    class Forge:
+        def list_label_names(self, repo: str, prefix: str) -> list[str]:
+            return [bad, "gate:tester"]
+
+        def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict]:
+            return [{"number": 10, "labels": [{"name": bad}]}] if label == bad else []
+
+    log = ["x (#11)", "y (#10)"]
+    got = earlier_open("o/r", 11, "ops-post@staging", forge=Forge(), git=lambda: log)
+    assert got == [(10, ("ops-post",))]

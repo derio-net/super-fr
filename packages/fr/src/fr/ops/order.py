@@ -88,18 +88,21 @@ def earlier_open(
     default branch's first-parent subjects, newest first; *forge* the merged PRs that hold a
     gate label, with their labels. Any read failing raises, and so does a listing that
     reaches `MERGED_LIMIT`: an order that cannot be read whole is never "nothing earlier".
-    Only `ops-post` instances are read: an `ops-pre` label is no order matter (the post-merge
-    unit verifies that pass itself), and an `ops-post` `-passed` label is the ledger, trusted
-    as the ledger is."""
+    Only `ops-post` instances are read, and a malformed or case-variant `ops-post` hold as
+    the unscoped `ops-post` (super-fr#1833, fail closed): an `ops-pre` label is no order
+    matter (the post-merge unit verifies that pass itself), and an `ops-post` `-passed` label
+    is the ledger, trusted as the ledger is."""
     from fr.gates import read_old_gate
-    from fr.labels import held_gates
+    from fr.labels import held_gates, malformed_holds
 
-    names = {
-        n
-        for n in forge.list_label_names(repo, "gate:")
-        if not n.endswith("-passed")
-        and gate_of(read_old_gate(n.removeprefix("gate:"))) == POST_MERGE_OPS_GATE
-    }
+    def ops_post_hold(name: str) -> bool:  # l-errors-r8: a malformed or case variant too
+        if malformed_holds([name]).get(name) == POST_MERGE_OPS_GATE:
+            return True
+        return not name.endswith("-passed") and (
+            gate_of(read_old_gate(name.removeprefix("gate:"))) == POST_MERGE_OPS_GATE
+        )
+
+    names = {n for n in forge.list_label_names(repo, "gate:") if ops_post_hold(n)}
     held: dict[int, frozenset[str]] = {}
     for name in sorted(names):
         listed = forge.list_merged_prs_by_label(repo, name, MERGED_LIMIT)
@@ -112,7 +115,12 @@ def earlier_open(
             labels = [
                 str(x.get("name") if isinstance(x, dict) else x) for x in raw.get("labels") or ()
             ]
-            held[int(raw["number"])] = held_gates(labels)
+            # a hold that is no instance (#1833) is read as the unscoped `ops-post`, which
+            # orders against every instance: fail closed, as `gate_held` reads it
+            bad = POST_MERGE_OPS_GATE in malformed_holds(labels).values()
+            held[int(raw["number"])] = held_gates(labels) | (
+                {POST_MERGE_OPS_GATE} if bad else set()
+            )
     order = landed(git())
     if pr not in order:
         raise OrderReadError(
