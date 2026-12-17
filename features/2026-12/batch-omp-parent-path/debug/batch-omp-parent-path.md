@@ -20,3 +20,18 @@ Path.resolve rejects an embedded NUL with ValueError at omp_store.py:521 before 
 ### parent-path · finding [fixed] · Reject malformed parent paths at child validation
 
 Handle ValueError alongside OSError only around the path comparison. The new session regression uses a real parent filename followed by NUL and a suffix; the existing model regression checks that observation returns None and retains the claim.
+
+<!-- fr:journal kind=review scope=debug id=parent-path-review created=2026-12-17T20:14:43+00:00 -->
+### parent-path-review · review · OmpParentRecheck confirmed the usage fix with no new findings
+
+ParentPathReview identified d-r1 in prose but omitted the required fenced block. That finding is recorded as rejected-child-usage below. OmpParentRecheck independently confirmed the fix, unknown model, preserved token counts, nested walk and unreadable-file behavior.
+
+<!-- fr:journal kind=finding scope=debug id=rejected-child-usage created=2026-12-17T20:14:43+00:00 state=open review_scope=in -->
+### rejected-child-usage · finding [open] (reviewer: in scope) · ParentPathReview d-r1 — usage reports attribute an unverified child's model after its NUL-containing parent path is rejected
+
+Returning None leaves the cost incomplete, but the directory walk then reads the same child and attributes its messages to the dispatch.
+
+<!-- fr:journal kind=finding scope=debug id=rejected-child-usage-resolved created=2026-12-17T20:14:43+00:00 state=fixed resolves=rejected-child-usage -->
+### rejected-child-usage-resolved · finding [fixed] · resolves rejected-child-usage: ParentPathReview d-r1 — usage reports attribute an unverified child's model after its NUL-containing parent path is rejected
+
+Commit 43bb3a5e96 excludes rejected dispatches from attribution after checking readability. The new regression verifies that the parent retains tokens but no child messages or exact cost. The bounded tier passed 125 tests including nested and unreadable transcripts, model and child lookup.
