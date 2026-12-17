@@ -1155,6 +1155,21 @@ hold's commit message and never for a deletion: it dispatches `release.yml` on `
 `actions: write` alone. `prepare` never runs on the hold ref, so the hold branch's own workflow
 file never reaches the main-only `release` environment, and every drain starts a release.
 
+**A train makes the release** (spec `2026-12-09-gates-and-queue` R35a, R56; phase 10 carries the
+workflow over). Under `queue.release: train` (needs `land: push`, a `queue.release_program`
+argument list and no `version:` block; `release_workflow` and `release_wait_hours` are dropped
+on read) each slot of a train ends with the release commit for the PRs up to it, and the landing
+moves `main` to the last green slot's release commit; the next slot builds on the slot's merge.
+The program is `scripts/release_program.py` here (stdlib only; `release.py` imports its shared
+pieces from it: the bot identity, the artifact trees, `verify_staged`, the notes). The driver
+runs it from a git-less copy of `main`'s tip against a throwaway repository of its own
+(`gitseam.seed_sandbox`), with `mirror_env` as its whole environment (no forge token), and reads
+the facts for it (tags, the PRs the first-parent log names since the last final with their
+labels, the `fr` commit; `fr.triage.release_facts`, a commit never dropped by its author or
+subject). It takes back only the files the program left and makes the commit itself. This is no
+OS sandbox: the program keeps the user, the filesystem and the network. A merge-ref proof never
+counts for a slot with a release commit.
+
 An RC is spelled `X.Y.ZrcN` (PEP 440) in `pyproject.toml`/`uv.lock` and
 `X.Y.Z-rc.N` everywhere else. `scripts/versions.py`'s `Version` is the one
 parser every script reads both spellings through. `fr_version` floors admit an RC of the
