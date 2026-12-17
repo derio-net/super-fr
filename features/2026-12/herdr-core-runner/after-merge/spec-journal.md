@@ -77,3 +77,10 @@ Evidence: CI green on PR #2059 (steps 1-10, unit) and the candidate walk at deli
 Step: Scenario (candidate): `tests/scenarios/herdr-core-*.sh` through the installed candidate.
 
 Evidence: CI green on PR #2059 (steps 1-10, unit) and the candidate walk at deliver (step 11, scenarios)
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-12 created=2026-12-17T04:14:40+00:00 -->
+### test-plan-step-12 · discovery · Test Plan step 12: ran
+
+Step: client-live: `herdr-core-live`, the operator's walk on a real hc before merge.
+
+Evidence: herdr-core-live client-live walk on real hc 2026-12-16/17: claude, opencode and omp each passed dispatch, status, restart, replace and recover (fr 9.5.0rc2-rc5; fixes #2072-#2074, #2077); row walked
