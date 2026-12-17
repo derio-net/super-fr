@@ -472,7 +472,7 @@ def gate(
         str | None,
         typer.Option(
             "--gate",
-            help="Run one unit: ops-pre (stages 1-2, before the merge) or ops-post[@<env>] "
+            help="Run one unit: ops-pre (stages 1-2, before the merge) or ops-post\\[@<env>] "
             "(stage 3 and that instance's stages 4-6, after it). Default: every stage.",
         ),
     ] = None,
@@ -480,7 +480,7 @@ def gate(
         int | None,
         typer.Option(
             "--before",
-            help="With --gate ops-post[@<env>]: go ahead of this earlier PR's open post-merge "
+            help="With --gate ops-post\\[@<env>]: go ahead of this earlier PR's open post-merge "
             "ops, recorded in this feature's after-merge records. Needs --why.",
         ),
     ] = None,
