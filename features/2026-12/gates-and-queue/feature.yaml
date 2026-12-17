@@ -16,6 +16,7 @@ heads:
 - 1bdf497cd7c9fd956633adff9d4e2460fb11b39f
 - 07c7a877b85d8ef0659f1a110b978c11d2f3a091
 - 5e4bdfb0230633bd9ef8954a21a5eb9f90bb3e39
+- 76e4cf1f5a7bd22e97996cd65e16a161267aa9eb
 formerly:
   features:
   - moved__2026-12-09-gates-and-queue
