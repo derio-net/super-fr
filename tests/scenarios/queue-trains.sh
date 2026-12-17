@@ -628,7 +628,11 @@ git(repo, "push", "-q", "origin", "fr")
 git(repo, "checkout", "-q", "-f", "main")
 git(repo, "push", "-q", "origin", "main", "--tags")
 git(repo, "fetch", "-q", "origin")
-fr = git(repo, "rev-parse", "origin/fr")
+(repo / ".changes").mkdir(exist_ok=True)  # a PR: an installable change and its fragment
+(repo / ".changes/fix-a.yaml").write_text("bump: patch\nsummary: a fix\n")
+(repo / "plugins/super-fr/x.txt").write_text("x\n")
+git(repo, "add", "-A")
+git(repo, "commit", "-qm", "fix the thing")
 
 
 def release_commit(version, extra=None):
@@ -637,7 +641,8 @@ def release_commit(version, extra=None):
         (repo / extra).write_text("x\n")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "--cleanup=verbatim", "-m",
-        f"release: v{version}\n\n- a fix\n\nfr-commit: {fr}\nlast-final: v4.0.0\nwaited: none",
+        f"release: v{version}\n\n- a fix\n\nfr-commit: none\nlast-final: v4.0.0\n"
+        "waited: #5 tester",
         bot=True)
 
 
