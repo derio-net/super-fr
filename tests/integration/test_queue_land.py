@@ -8,6 +8,8 @@ pinned head and then compares `main`'s tree with the tested one.
 
 from __future__ import annotations
 
+import dataclasses
+import sys
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,7 +38,7 @@ from fr.triage.queue_exec import (
     landings_of,
     read_back,
 )
-from fr.triage.wave_queue import QueueConfig
+from fr.triage.wave_queue import QueueConfig, replay
 
 from tests.integration.queue_git import SCOPE, FakeForge, World, forge, git, world
 
@@ -507,3 +509,101 @@ def test_a_driven_train_lands_at_its_release_commit_and_a_resume_repushes_it(
     last = next(e for e in reversed(built) if [x.batch for x in land.entries][-1] == e.entry.batch)
     assert last.release is not None and land.main == last.release.sha == w.main()
     assert git(w.origin, "rev-list", "--parents", "-1", w.main()).split()[1:] == [last.sha]
+
+
+# ------------------------------------------------------------ the facts of a slot (review p9-r1)
+
+FACTS_PROGRAM = """\
+import argparse, json, pathlib, subprocess
+p = argparse.ArgumentParser()
+p.add_argument("--tree"); p.add_argument("--facts")
+a = p.parse_args()
+facts = json.loads(pathlib.Path(a.facts).read_text())
+prs = sorted(pr["number"] for pr in facts["prs"])
+waits = sorted(w["number"] for w in facts["waiting"] or [])
+tree = pathlib.Path(a.tree)
+(tree / "release.txt").write_text("prs=%s waiting=%s\\n" % (prs, waits))
+git = ["git", "-c", "user.name=bot", "-c", "user.email=bot@example.invalid"]
+subprocess.run([*git, "add", "-A"], cwd=tree, check=True)
+subprocess.run([*git, "commit", "-qm", "release"], cwd=tree, check=True)
+kind = "rc" if waits else "final"
+print(json.dumps({"schema": 1, "release": kind, "version": "1.0.0", "message": "release: v1"}))
+"""
+
+
+def _facts_driver(tmp_path: Path, ci: str = "none") -> Any:
+    """A train of PR 1 (gate:tester) and PR 2 (no gate), whose program writes what its facts
+    said: the PRs whose fragments count and those still waiting on a gate."""
+    from dataclasses import replace as with_
+
+    from fr.triage.queue_exec import ReleaseRun
+    from fr.triage.queue_release import ReleaseInputs
+
+    from tests.integration.queue_git import forge as make_forge
+    from tests.integration.test_queue_resume import Driver
+
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": FACTS_PROGRAM})
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.pr(2, {"c.txt": "charlie\n"})
+    w.fetch()
+    labels = {1: ["gate:tester"], 2: []}
+
+    def inputs(entries: Any) -> ReleaseInputs:
+        slot = {e.pr: {"number": e.pr, "labels": labels[e.pr], "headRefName": e.head_ref}
+                for e in entries}  # fmt: skip
+        return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+                             fr_sha=None, slot_prs=slot)  # fmt: skip
+
+    run = ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs)
+
+    class TrainDriver(Driver):
+        def ports(self):  # type: ignore[no-untyped-def]
+            return with_(super().ports(), release=run)
+
+    config = QueueConfig(ci=ci)  # type: ignore[arg-type]
+    return TrainDriver(w, make_forge(w, tmp_path), config=config, fresh=True)
+
+
+def _slot_two_said(d: Any) -> list[str]:
+    return [git(d.w.origin, "show", f"{e.release.sha}:release.txt")
+            for e in d.events(QueueBuiltEvent) if e.slot == 2 and e.release]  # fmt: skip
+
+
+def test_a_slot_built_on_a_standing_combination_counts_the_members_ahead(tmp_path: Path) -> None:
+    """Review p9-r1: slot 2 built on its own pass on slot 1's combination (the partial build)
+    still counts PR 1: its gate waits, so the release is an RC, never a final."""
+    from tests.integration.test_queue_resume import KilledError
+
+    d = _facts_driver(tmp_path)
+    d.kill_on = lambda e: isinstance(e, QueueBuiltEvent) and e.slot == 1
+    with pytest.raises(KilledError):
+        d.one_pass()  # slot 1 recorded; slot 2 is built by the next pass on its own
+    d.kill_on = lambda e: False
+    d.one_pass()
+    said = _slot_two_said(d)
+    assert said and all(s == "prs=[1, 2] waiting=[1]" for s in said), said
+    assert {e.release.kind for e in d.events(QueueBuiltEvent) if e.release} == {"rc"}
+
+
+def test_a_red_slot_rebuilt_on_the_green_one_counts_the_members_ahead(tmp_path: Path) -> None:
+    """Review p9-r1: R13's fresh rebuild of a red slot 2 on green slot 1 still counts PR 1."""
+    from fr.triage.wave_queue import SlotCheck
+
+    d = _facts_driver(tmp_path, ci="push")
+    d.one_pass()  # both built
+    first = next(e.sha for e in d.events(QueueBuiltEvent) if e.slot == 2)
+    base_snapshot = d.snapshot
+
+    def snapshot():  # type: ignore[no-untyped-def]
+        snap = base_snapshot()
+        slots = {c.sha: SlotCheck("failing", ("test",)) if c.sha == first else SlotCheck("green")
+                 for c in replay(d.records[-1]).combos.values()}  # fmt: skip
+        return dataclasses.replace(snap, slots=slots)
+
+    d.snapshot = snapshot  # type: ignore[method-assign]
+    d.one_pass()  # slot 2 red: rebuilt once, fresh, on slot 1
+    builds = [e for e in d.events(QueueBuiltEvent) if e.slot == 2]
+    assert len(builds) == 2, builds
+    said = _slot_two_said(d)
+    assert said == ["prs=[1, 2] waiting=[1]"] * 2, said

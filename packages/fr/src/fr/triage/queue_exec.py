@@ -581,6 +581,7 @@ def build(
     now: Callable[[], datetime] | None = None,
     regen: Regen | None = None,
     release: ReleaseRun | None = None,
+    ahead: Sequence[EntryInput] = (),
 ) -> list[Built]:
     """Build *entries* in order on *base* (the queue's base, or the combination ahead),
     entry i into slot *slots*[i], in *method* (R4, R5, R6): each commit on the one before
@@ -597,7 +598,9 @@ def build(
     *release* (gates-and-queue R35a, R56): each slot ends with the release commit for the
     entries up to it, made by the copy of the repo's program at *queue_base* (the tip of
     `main`, never a slot's copy); the slot branch, and so CI, gets that commit, and the next
-    entry is built on the combination without it."""
+    entry is built on the combination without it. *ahead* are the entries *base* already holds
+    (the chain of the combination it is, in order; none on the queue's base): a slot's release
+    facts count them too, whichever build call made the slot (review p9-r1)."""
     if len(slots) < len(entries):
         raise MergeStopError(f"{len(entries)} entries to build into {len(slots)} slot(s)")
     queue_base = queue_base or base
@@ -608,7 +611,7 @@ def build(
     inputs = program = None
     if release is not None:
         try:
-            inputs = release.inputs(entries)
+            inputs = release.inputs([*ahead, *entries])
         except _FACT_ERRORS as exc:
             raise MergeStopError(f"not built: the release facts could not be read: {exc}") from None
     where = scratch / f"build-{scope}"
@@ -647,7 +650,8 @@ def build(
             slot_release = None
             if release is not None and inputs is not None and program is not None:
                 slot_release = _release_commit(
-                    checkout, wt, program, release, inputs, entries[: len(out) + 1], sha,
+                    checkout, wt, program, release, inputs,
+                    [*ahead, *entries[: len(out) + 1]], sha,
                     avoid, clock(),
                 )  # fmt: skip
             built = Built(
@@ -1922,7 +1926,7 @@ class QueueExecutor:
                 # the base it builds on (the default branch as the planner read it)
                 queue_base = action.base if action.kind == "queue-rebuild" or record is None \
                     else (opened or landed or replay(record).base)  # fmt: skip
-                lines.append(f"{line}: {self._build(action, queue_base)}")
+                lines.append(f"{line}: {self._build(action, queue_base, record)}")
             elif action.kind == "queue-land" and record is not None:
                 outcome, said = self._land(action, record)
                 if outcome.outcome == "landed":
@@ -1969,11 +1973,21 @@ class QueueExecutor:
         return (f"the trial could not run ({paths.reason}): {action.batch} "
                 "waits as if it were clean")  # fmt: skip
 
-    def _build(self, action: QueueAction, queue_base: str) -> str:
+    def _build(self, action: QueueAction, queue_base: str, record: QueueRecord | None) -> str:
         p = self.ports
         inputs = [p.entry_of(k) for k in action.entries]
         if any(i is None for i in inputs):
             return "not built: an entry's PR is not readable now"
+        ahead: list[EntryInput] = []
+        if p.release is not None and action.base != queue_base:
+            # review p9-r1: a slot built on a standing combination (the partial build, R13's
+            # rebuild of a red slot) releases for the whole chain, read from the records
+            combo = next((c for c in replay(record).combos.values() if c.sha == action.base),
+                         None) if record is not None else None  # fmt: skip
+            chain = [p.entry_of(k) for k in combo.chain] if combo is not None else [None]
+            if any(i is None for i in chain):
+                return "not built: the entries its base combination holds cannot be told"
+            ahead = [i for i in chain if i is not None]
         try:
             built = build(
                 p.checkout, action.base, [i for i in inputs if i is not None], p.method,
@@ -1981,6 +1995,7 @@ class QueueExecutor:
                 queue_base=queue_base, record=lambda e: p.record(e, base=queue_base), now=p.now,
                 leases=dict(self._leases),
                 regen=Regen(mirrors=p.mirrors, generated=p.generated), release=p.release,
+                ahead=ahead,
             )  # fmt: skip
         except MergeConflictError as exc:
             dropped = "rebase would drop" in str(exc) or isinstance(exc, MirrorFailedError)
