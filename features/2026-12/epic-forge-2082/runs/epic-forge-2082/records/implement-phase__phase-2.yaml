@@ -1,0 +1,15 @@
+schema_version: 13
+run: 2026-12-epic-forge-2082
+step: implement-phase
+item: phase/2
+outcome: done
+ticks:
+- P2.T2.S1
+- P2.T2.S2
+- P2.T2.S3
+journal:
+- kind: discovery
+  id: p2-all-state-recovery
+  phase: 2
+  title: Scan all issue states independently of batch support
+  body: 'Closed issues carrying a unique trusted marker are adopted without reopening, even past page one. Incomplete and ambiguous reads block creation. The placement callback persists only the ID; retries never replay forge writes. Private T2 checkpoint 02760701d4, #2093 note preserved. Merged-base T1: 295 passed, one APFS skip. T2: 268 passed including both host-trust checks. Offline epics.sh passed using this workspace venv in a disposable credential-free fixture. No install or live mutation. Protected candidate walk remains owed for all three P2 rows. Hold before phase 3 and publication.'
