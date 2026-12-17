@@ -36,7 +36,7 @@ from fr.triage.wave_queue import QueueConfig, QueueSnapshot, SlotCheck, plan_que
 
 from tests.integration.queue_git import REPO, SCOPE, FakeForge, World, forge, git, world
 
-DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done")
+DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
 
 
 class KilledError(Exception):

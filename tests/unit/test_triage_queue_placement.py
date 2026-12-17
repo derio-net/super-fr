@@ -30,7 +30,7 @@ pytestmark = pytest.mark.placement_strict
 QUIET = "derio-net/quiet-one"
 PLAIN = "derio-net/plain-one"
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
-DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done")
+DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
 
 
 def _batch(bid: str, n: int, repo: str, **kw: Any) -> Batch:

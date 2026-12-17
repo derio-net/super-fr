@@ -91,7 +91,7 @@ from fr.triage.model import Batch, CursorPosition
 from fr.triage.wave_queue import QueueConfig
 
 now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
-done = CursorPosition(run="r", step="deliver", kind="deliver-done")
+done = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
 
 
 def batch(bid: str, wave: int, n: int) -> Batch:
@@ -206,7 +206,7 @@ from fr.triage.model import Batch, CursorPosition, PullRequest
 from fr.triage.wave_queue import QueueConfig, queue_line
 
 now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
-done = CursorPosition(run="r", step="deliver", kind="deliver-done")
+done = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
 
 
 def batch(bid: str, n: int) -> Batch:
@@ -339,7 +339,7 @@ from fr.triage.wave_queue import (
 )
 
 now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
-done = CursorPosition(run="r", step="deliver", kind="deliver-done")
+done = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
 AT, M0, M9 = "2026-12-16T10:00:00Z", "m0" * 20, "m9" * 20
 ids = {"a": 101, "b": 102, "c": 103, "g": 104}
 
@@ -521,7 +521,7 @@ from fr.triage.model import Batch, CursorPosition, QueueRecord
 from fr.triage.wave_queue import QueueConfig, QueueSnapshot, SlotCheck, plan_queue
 
 now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
-done = CursorPosition(run="r", step="deliver", kind="deliver-done")
+done = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
 AT, LATER, M0 = "2026-12-16T10:00:00Z", "2026-12-16T10:30:00Z", "m0" * 20
 TRAIN = QueueConfig(depth=2, release="train", release_program=("python3", "rel.py"))
 REL = {"sha": "r2", "kind": "final", "version": "9.6.0"}

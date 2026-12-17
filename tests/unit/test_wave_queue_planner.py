@@ -35,7 +35,7 @@ OTHER = "s-22222222"
 NOW = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
 AT = "2026-11-20T10:00:00Z"
 MAIN = "m0" * 20
-DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done")
+DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
 
 
 def _batch(bid: str, n: int, *, wave: int | None = 1, events: Sequence[dict[str, Any]] = (),

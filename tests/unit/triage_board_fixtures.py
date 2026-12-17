@@ -17,7 +17,13 @@ COLLECTED = "2026-10-02T12:00:00+00:00"
 
 
 DELIVERED: dict[str, Any] = {
-    "cursor": {"run": "r1", "step": "deliver", "kind": "deliver-done", "unit": None},
+    "cursor": {
+        "run": "r1",
+        "step": "deliver",
+        "kind": "deliver-done",
+        "unit": None,
+        "pre_ops": False,
+    },
     "cursor_read": "read",
 }
 """`pr(..., **DELIVERED)`: the run cursor at the PR's head records `deliver` done

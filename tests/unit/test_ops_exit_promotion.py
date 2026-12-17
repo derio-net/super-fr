@@ -137,8 +137,8 @@ def _queue_view(
         batches=(batch,), stages={"b1": "pr-open"}, queue=(QueueEntry(batch, pr),),
         live={"b1": live}, repos={"b1": "o/r"}, now=datetime(2026, 11, 20, 12, tzinfo=UTC),
         approvals={"b1": Approved("h1")}, wave_queues={"o/r": QueueConfig()},
-        cursors={"b1": ("h1", CursorPosition(run="r", step="deliver", kind="deliver-done"),
-                        "read")},
+        cursors={"b1": ("h1", CursorPosition(run="r", step="deliver", kind="deliver-done",
+                                             pre_ops=False), "read")},
         queue_released=released, scope_id="s-1", bases={"o/r": "m" * 40},  # R28: built at once
     )  # fmt: skip
     plan = drive_pass(snap)

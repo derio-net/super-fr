@@ -466,7 +466,7 @@ def test_list_prints_each_known_pr_with_its_one_state(monkeypatch: Any, tmp_path
     from fr.triage.model import CursorPosition
     from fr.triage.wave_queue import state_kind
 
-    done = CursorPosition(run="r", step="deliver", kind="deliver-done")
+    done = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
     linked = [_pr(17, "feat/batch-a", checks={"pass": 0, "fail": 1, "pending": 0},
                   cursor=done, cursor_read="read")]  # fmt: skip
     add = {

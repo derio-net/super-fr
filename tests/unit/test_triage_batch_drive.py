@@ -78,7 +78,7 @@ def _pr(bid: str, n: int, head: str = "", **kw: Any) -> PullRequest:
     )
 
 
-DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done")
+DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
 
 
 def _live(n: int, head: str, **kw: Any) -> LivePr:

@@ -28,7 +28,8 @@ CLOSEOUT = {"kind": "closeout", "at": "2026-10-01T13:00:00Z", "runner": "fake", 
 
 
 def _cursor(kind: str, step: str = "implement-phase", unit: str | None = None) -> dict[str, Any]:
-    return {"run": "r1", "step": step, "kind": kind, "unit": unit}
+    # a plan read with no pre-merge op: one that has one holds for ops-pre (t8-a1)
+    return {"run": "r1", "step": step, "kind": kind, "unit": unit, "pre_ops": False}
 
 
 def _open(cursor: dict[str, Any] | None, **kw: Any) -> Any:
@@ -286,7 +287,8 @@ def test_p3_r9_a_pr_held_by_gate_devops_is_awaiting_ops_pre_on_the_board() -> No
 
     # spec 2026-12-09-gates-and-queue R29a: the pre-merge hold is `ops-pre`; an old
     # `gate:devops` still holds here, since the board reads no plan (R29b, fail closed)
-    old = _open(_cursor("none"), labels=["approved-fr", "gate:dev" + "ops"])
+    unread = {**_cursor("none"), "pre_ops": True}  # the plan was not read: fail closed
+    old = _open(unread, labels=["approved-fr", "gate:dev" + "ops"])
     assert _col(*old) == "needs-devops"
     f, jd = _open(_cursor("none"), labels=["approved-fr", "gate:ops-pre"])
     assert _col(f, jd) == "needs-devops"

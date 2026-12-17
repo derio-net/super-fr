@@ -38,7 +38,7 @@ from tests.unit.test_wave_queue_planner import _abc, _batch, _kinds, _live, _qs
 from tests.unit.triage_driver_helpers import make_driver
 
 RUNNING = CursorPosition(run="r1", step="deliver", kind="none")
-DONE = CursorPosition(run="r1", step="deliver", kind="deliver-done")
+DONE = CursorPosition(run="r1", step="deliver", kind="deliver-done", pre_ops=False)
 
 
 def _draft(cursor: CursorPosition) -> Any:
@@ -134,7 +134,7 @@ def test_the_drive_never_readies_or_merges_an_approved_draft_until_it_delivered(
 
 
 def test_the_driver_holds_a_gated_approved_pr_for_devops_whatever_its_ci() -> None:
-    """p1-r2: a `gate:devops` PR, approved and delivered, is held for DevOps with CI still
+    """p1-r2: a `gate:ops-pre` PR, approved and delivered, is held for DevOps with CI still
     running, as it is when green: the gate is tested directly, not through the verdict."""
     from fr.labels import awaiting_ops_pre
 
@@ -144,7 +144,7 @@ def test_the_driver_holds_a_gated_approved_pr_for_devops_whatever_its_ci() -> No
     snap = _snap([b], {"a": "pr-open"})
     pr = snap.live["a"]
     for checks in ("pending", "green"):
-        live = {"a": drive_live(pr.number, pr.head, checks=checks, labels=("gate:devops",))}
+        live = {"a": drive_live(pr.number, pr.head, checks=checks, labels=("gate:ops-pre",))}
         got = drive_pass(replace(snap, live=live))
         assert "a" in got.awaiting and "a" not in got.ready, checks
         (action,) = [a for a in got.actions if a.kind == "held" and a.batch == "a"]
@@ -211,3 +211,46 @@ def test_drive_pass_admits_no_closeout_archive_or_housekeeping_pr() -> None:
     assert got.admitted == {}
     assert all("archive#7" not in q.entries and "archive#7" not in q.readiness
                for q in got.queues)  # fmt: skip
+
+
+# -------------------------- review t8-a1 (R29a): the plan's pre-merge op holds, label or not
+
+
+def _plan_held(position: CursorPosition, *, read: str = "read", head: str = "head-d") -> Any:
+    from fr.triage.readiness import gated, gated_why
+
+    d = _batch("d", 2)
+    live = {"d": _live(101, "head-d", labels=("approved-fr",))}
+    qs = _qs([d], {"d": "pr-open"}, live=live, numbers={"d": 101},
+             cursors={"d": (head, position, read)})  # fmt: skip
+    return gated("d", live["d"], qs), gated_why("d", live["d"], qs), plan_queue(qs)
+
+
+def test_a_plan_with_a_pre_merge_op_holds_its_pr_with_no_ops_pre_label() -> None:
+    """t8's probe, flipped: the `gate:ops-pre` label was removed (anyone who can triage can),
+    or never added; the run's plan, read at the live head, has a pre-merge op. The PR waits
+    for ops-pre and is never built."""
+    position = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=True)
+    held, why, plan = _plan_held(position)
+    assert held and "pre-merge op" in why, why
+    assert not any(a.kind == "queue-build" and "d" in a.entries for a in plan.actions)
+
+
+def test_a_plan_that_could_not_be_read_holds_with_its_cause_class() -> None:
+    position = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=True,
+                              pre_ops_unread="a read failed (OSError)")  # fmt: skip
+    held, why, _ = _plan_held(position)
+    assert held and "could not be read: a read failed (OSError)" in why, why
+
+
+def test_a_cursor_unread_at_the_live_head_holds_fail_closed() -> None:
+    position = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
+    held, why, _ = _plan_held(position, head="head-older")
+    assert held and "not read at the PR's head" in why, why
+
+
+def test_a_plan_read_with_no_pre_merge_op_does_not_hold() -> None:
+    position = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
+    held, _, plan = _plan_held(position)
+    assert not held
+    assert any(a.kind == "queue-build" and "d" in a.entries for a in plan.actions)

@@ -29,7 +29,7 @@ from fr.triage.wave_queue import QueueConfig
 from tests.unit.fakes import TrustAnswers
 
 REPO = "derio-net/super-fr"
-DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done")
+DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
 NOW = datetime(2026, 10, 11, 12, 0, tzinfo=UTC)
 LABEL = APPROVED_FR.name
 

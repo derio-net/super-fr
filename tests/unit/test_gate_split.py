@@ -216,7 +216,8 @@ def test_the_board_holds_an_old_label_only_while_the_plan_has_a_pre_merge_op() -
     cursor = _cursor("none")
     held = _open({**cursor, "pre_ops": True}, labels=["approved-fr", _OLD_HOLD])
     assert _col(*held) == "needs-" + "dev" + "ops"
-    unknown = _open(cursor, labels=["approved-fr", _OLD_HOLD])
+    silent = {k: v for k, v in cursor.items() if k != "pre_ops"}  # a cursor that does not say
+    unknown = _open(silent, labels=["approved-fr", _OLD_HOLD])
     assert _col(*unknown) == "needs-" + "dev" + "ops"
     free = _open({**cursor, "pre_ops": False}, labels=["approved-fr", _OLD_HOLD])
     assert _col(*free) != "needs-" + "dev" + "ops"

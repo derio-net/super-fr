@@ -64,7 +64,7 @@ def view(labels, released=frozenset()):
         live={"b1": LivePr(number=1001, state="OPEN", draft=False, head="h1", labels=labels)},
         repos={"b1": "o/r"}, now=datetime(2026, 11, 20, 12, tzinfo=UTC),
         approvals={"b1": Approved("h1")}, wave_queues={"o/r": QueueConfig()},
-        cursors={"b1": ("h1", CursorPosition(run="r", step="deliver", kind="deliver-done"),
+        cursors={"b1": ("h1", CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False),
                         "read")},
         queue_released=released,
         # gates-and-queue R28, R30: a queue only off `repo`, built at once on its read base

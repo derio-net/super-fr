@@ -67,7 +67,7 @@ LAUNCH = "{runner: fake, harness: claude, model: claude-opus-5-5}"
 # ------------------------------------------------------------------ fakes
 
 
-DELIVERED = CursorPosition(run="r-delivered", step="deliver", kind="deliver-done")
+DELIVERED = CursorPosition(run="r-delivered", step="deliver", kind="deliver-done", pre_ops=False)
 DELIVERED_FILE = f"{ARTIFACT_ROOT}/runs/r-delivered.yaml"
 
 

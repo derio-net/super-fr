@@ -208,15 +208,32 @@ GATED_WHY = "gate:ops-pre is not passed (`fr ops gate --run <id> --gate ops-pre`
 
 
 def gated_why(key: str, pr: LivePr, qs: QueueSnapshot) -> str:
-    """`GATED_WHY`, plus the plan read that failed when only that doubt makes an old
-    `gate:devops` hold (lens l-errors-r7)."""
+    """`GATED_WHY`, plus why the plan holds it when no label does (review t8-a1), or the plan
+    read that failed when only that doubt makes an old `gate:devops` hold (l-errors-r7)."""
     labels = [n for n in pr.labels or () if str(n) != OPS_PRE_PASSED.name]
     head, position, read = qs.cursors.get(key, ("", None, None))
-    if pre_merge_held(labels, old_pre=False) or position is None:
+    if pre_merge_held(labels, old_pre=False):
         return GATED_WHY
-    if read == "read" and head == pr.head and position.pre_ops_unread:
-        return f"{GATED_WHY}; an old gate label holds it because {position.pre_ops_unread}"
-    return GATED_WHY
+    labelled = bool(pre_merge_held(labels, old_pre=True))
+    if read != "read" or head != pr.head or position is None:
+        why = "its run cursor was not read at the PR's head"
+    elif position.pre_ops_unread:
+        if labelled:
+            return f"{GATED_WHY}; an old gate label holds it because {position.pre_ops_unread}"
+        why = f"its run's plan could not be read: {position.pre_ops_unread}"
+    else:
+        why = "its run's plan has a pre-merge op"
+    return GATED_WHY if labelled else f"{GATED_WHY}; {why}, label or not"
+
+
+def plan_holds(key: str, pr: LivePr, qs: QueueSnapshot) -> bool:
+    """R29a (review t8-a1): a batch whose run's plan, read at the PR's live head, has an op of
+    `phase: pre-merge` waits for ops-pre whatever its labels say, since a label is removable by
+    anyone who can triage; a cursor or plan this pass could not read holds it too (fail
+    closed, `old_pre`). An operator entry has no run, so its label is its whole hold (R29)."""
+    if any(o.key == key for o in qs.others):
+        return False
+    return old_pre(qs, key, pr)
 
 
 def gated(key: str, pr: LivePr, qs: QueueSnapshot) -> bool:
@@ -224,10 +241,10 @@ def gated(key: str, pr: LivePr, qs: QueueSnapshot) -> bool:
     settled it (`qs.released`: a write-access adder, the unit's marker, the same diff). A
     `gate:ops-pre-passed` label on the PR is never the pass by itself, so the hold is read
     without it. The driver holds an approved PR for DevOps by this test itself, whatever its
-    verdict (CI, the queue)."""
+    verdict (CI, the queue). The plan's own pre-merge op holds it with no label (t8-a1)."""
     labels = [n for n in pr.labels or () if str(n) != OPS_PRE_PASSED.name]
     held = pre_merge_held(labels, old_pre=old_pre(qs, key, pr))  # R29b: by the plan
-    return bool(held) and key not in qs.released
+    return (bool(held) or plan_holds(key, pr, qs)) and key not in qs.released
 
 
 def _voided_sha(batch: Batch, pr: LivePr, verdict: ApprovalVerdict | None) -> str | None:

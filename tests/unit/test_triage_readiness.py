@@ -35,7 +35,7 @@ NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
 HEAD = "h" * 40
 URL = f"https://github.com/{REPO}/pull/101"
 BRANCH = "feat/batch-b1"
-DONE = CursorPosition(run="r1", step="deliver", kind="deliver-done")
+DONE = CursorPosition(run="r1", step="deliver", kind="deliver-done", pre_ops=False)
 RUNNING = CursorPosition(run="r1", step="deliver", kind="none")
 
 
@@ -110,7 +110,7 @@ CASES: list[tuple[str, QueueSnapshot, str, str, bool]] = [
      "ci-red", "Not ready: CI red: lint, test (1)", False),
     ("CI running", _qs(B, pr=_live(checks="pending")),
      "ci-running", "Not ready: CI running", False),
-    ("pre-merge gate", _qs(B, pr=_live(labels=("gate:devops",))),
+    ("pre-merge gate", _qs(B, pr=_live(labels=("gate:ops-pre",))),
      "gate-held", "Not ready: held by a pre-merge gate", False),
     ("based on another branch", _qs(B, pr=_live(base="develop")),
      "other-base", "Not ready: based on develop, not main", False),
@@ -163,11 +163,11 @@ PAIRS: list[tuple[str, QueueSnapshot, str]] = [
      _qs(B, approved=None, cursor=(HEAD, RUNNING, "read"), pr=_live(checks="pending")),
      "not-delivered"),
     ("CI red over a pre-merge gate",
-     _qs(B, pr=_live(labels=("gate:devops",), **FAILING)), "ci-red"),
+     _qs(B, pr=_live(labels=("gate:ops-pre",), **FAILING)), "ci-red"),
     ("CI running over a pre-merge gate",
-     _qs(B, pr=_live(labels=("gate:devops",), checks="pending")), "ci-running"),
+     _qs(B, pr=_live(labels=("gate:ops-pre",), checks="pending")), "ci-running"),
     ("gate over another base",
-     _qs(B, pr=_live(labels=("gate:devops",), base="develop")), "gate-held"),
+     _qs(B, pr=_live(labels=("gate:ops-pre",), base="develop")), "gate-held"),
     ("another base over a voided approval",
      _qs(B, approved=Void("a" * 40), pr=_live(base="develop")), "other-base"),
     ("voided approval over conflicting",

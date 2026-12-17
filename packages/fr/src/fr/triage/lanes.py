@@ -65,10 +65,18 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
         # R29c (review p3-r4): the board cannot verify a pass (marker, write-access adder,
         # current diff); only the driver's settlement admits it, so a pass label alone holds
         unverified = [n for n in pr.labels or [] if n not in PRE_PASS_LABELS]
-        if pre_merge_held(unverified, old_pre=old):
+        # review t8-a1 (R29a): a delivered run whose plan has a pre-merge op (or could not be
+        # read) waits for ops-pre with no label, as the queue holds it (`readiness.plan_holds`)
+        planned = (cursor is not None and pr.cursor_read == "read"
+                   and cursor.kind == "deliver-done" and cursor.pre_ops)  # fmt: skip
+        labelled = bool(pre_merge_held(unverified, old_pre=old))
+        if labelled or planned:
             why = awaiting_ops_pre(pr.number) + malformed_note(pr)
             doubt = cursor.pre_ops_unread if cursor is not None else None
-            if doubt and not pre_merge_held(unverified, old_pre=False):  # l-errors-r7
+            if not labelled:
+                why += (f"; its run's plan could not be read: {doubt}" if doubt
+                        else "; its run's plan has a pre-merge op, label or not")  # fmt: skip
+            elif doubt and not pre_merge_held(unverified, old_pre=False):  # l-errors-r7
                 why += f"; an old gate label holds it because {doubt}"
             return LaneVerdict("needs-devops", why)
         if cursor is not None and cursor.kind == "deliver-done":
