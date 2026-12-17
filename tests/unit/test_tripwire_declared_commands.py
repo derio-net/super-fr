@@ -13,7 +13,9 @@ pytestmark = pytest.mark.own_artifacts
 
 TRIAGE = Path(__file__).resolve().parents[2] / "packages" / "fr" / "src" / "fr" / "triage"
 # `_run` is the git runner; `_run_isolated` is the contained runners' shared helper.
-_ALLOWED_SUBPROCESS_FUNCS = {"_run", "_run_isolated", "run_mirror", "run_contained"}
+# `run_program` (gates-and-queue R56) runs the repo's declared `queue.release_program` the way
+# `run_mirror` runs a mirror: `mirror_env` as its whole environment, its own process group.
+_ALLOWED_SUBPROCESS_FUNCS = {"_run", "_run_isolated", "run_mirror", "run_contained", "run_program"}
 _DECLARED = {"set_", "relock", "mirrors"}
 # `Regen` is the record that carries the lists to the executor, not a runner.
 _CONTAINED = {"run_contained", "run_mirror", "_run_version", "Regen"}
@@ -150,7 +152,7 @@ def test_subprocess_is_imported_nowhere_but_gitseam(path: Path) -> None:
 def test_the_seams_subprocess_callers_are_the_known_runners() -> None:
     source = (TRIAGE / "gitseam.py").read_text(encoding="utf-8")
     assert gitseam_function_breaches(source) == []
-    assert _ALLOWED_SUBPROCESS_FUNCS >= {"run_mirror", "run_contained"}
+    assert _ALLOWED_SUBPROCESS_FUNCS >= {"run_mirror", "run_contained", "run_program"}
 
 
 @pytest.mark.parametrize("path", _modules(), ids=lambda p: str(p.relative_to(TRIAGE)))

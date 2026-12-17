@@ -11,6 +11,8 @@ from typing import Any
 
 import pytest
 
+pytestmark = pytest.mark.own_artifacts
+
 TOKEN = "s3cr3t-t0ken"
 URL = f"https://user:{TOKEN}@git.example.invalid/o/r.git"
 HOSTILE = f"\x1b]8;;evil\x07<img src=x>`[x](javascript:1)` ‮{URL}"

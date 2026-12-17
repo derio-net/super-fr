@@ -130,8 +130,13 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         _QUEUE,
         {
             ("fr.triage.queue_exec", "build"): "unattended-refused",
-            ("fr.triage.queue_exec", "land_push"): "unattended-refused",
+            # the one atomic landing push, shared by `land_push` and the train's landing
+            # (gates-and-queue R10, R35d)
+            ("fr.triage.queue_exec", "push_landing"): "unattended-refused",
             ("fr.triage.queue_exec", "QueueExecutor.resume"): "unattended-refused",
+            # a release-only train's slot push of its release commit (gates-and-queue R52),
+            # run by the same executor pass, under the same `queue-held` refusal
+            ("fr.triage.queue_release_exec", "build_release_train"): "unattended-refused",
         },
     ),
     # ---------------------------------------------------------------- exempt
@@ -174,6 +179,11 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "when the configuration app serves the repo, `fr-config-proposal/<kind>-<hash>` for "
         "the app's workflow to copy (R21), never a product branch; the PR it heads asks "
         "through git.pr (`_forge_open_pr`, or `open_change` before the dispatch)",
+    ),
+    ("fr.triage.gitseam", "seed_sandbox"): Posture(
+        "exempt",
+        "pushes refs into a throwaway local git dir it has just made, the release program's "
+        "sandbox (gates-and-queue R56); never a remote, a product branch or a PR",
     ),
     ("fr.triage.gitseam", "push_ref_cas"): Posture(
         "exempt",

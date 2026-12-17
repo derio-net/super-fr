@@ -23,6 +23,8 @@ from pydantic import ValidationError
 
 from tests.unit.test_release_script import _seed
 
+pytestmark = pytest.mark.own_artifacts
+
 REPO = Path(__file__).resolve().parents[2]
 PROGRAM = REPO / "scripts" / "release_program.py"
 BASE = "4.23.0"

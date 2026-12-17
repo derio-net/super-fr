@@ -30,6 +30,8 @@ from release_program import BOT_EMAIL, BOT_NAME  # noqa: E402
 
 from tests.unit.test_release_script import _seed  # noqa: E402
 
+pytestmark = pytest.mark.own_artifacts
+
 BASE = "4.23.0"
 
 
