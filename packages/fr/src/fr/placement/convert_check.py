@@ -795,6 +795,14 @@ class _Check:
                 else:
                     self.wrong(f"debt: the plan {name} {'is' if name in now else 'is no more'} "
                                f"under {part}")  # fmt: skip
+        was, now = ({p.name: p.last_activity is None for p in d.plans.stale} for d in (old, new))
+        for name in sorted(n for n in was.keys() & now.keys() if was[n] != now[n]):
+            said = (
+                "has no activity git can date after the conversion, and had before it"
+                if now[name]
+                else "has activity git can date after the conversion, and had none before it"
+            )
+            self.wrong(f"debt: the plan {name} {said}")  # fmt: skip
 
     def _old_plans_of(self, features: Iterable[str]) -> set[str]:
         entries = self.clean.index.entries

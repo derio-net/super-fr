@@ -40,6 +40,14 @@ same() {
   echo "$3: $found"
 }
 
+# The real-copy scenario hardlinks the bare copy's packs. Detached maintenance
+# started by a fetch can still be writing tmp_pack_* at clone time (CI 49976100485).
+init_copy() {
+  git init -q --bare -b main "$1" &&
+    git -C "$1" config gc.auto 0 &&
+    git -C "$1" config maintenance.auto false
+}
+
 # old_world: $WORK, a product whose origin is $ORIGIN and whose `fr` there is in the old layout,
 # with one of each thing that decides a row, a debt line or a gate (tests/unit/old_answers.py).
 old_world() {
