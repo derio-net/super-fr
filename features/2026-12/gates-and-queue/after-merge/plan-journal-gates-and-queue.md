@@ -48,3 +48,12 @@ op: drop-app-bypass
 result: open
 reason: applied; awaiting a recorded proof
 phase: post-merge
+
+<!-- fr:journal kind=op scope=plan id=op-drop-app-bypass-2 created=2026-12-17T19:45:00+00:00 -->
+### op-drop-app-bypass-2 · op · op drop-app-bypass: proof
+
+op: drop-app-bypass
+result: proof
+reason: Applied setup-release-app.sh in train mode. GitHub API readback confirmed active main rulesets 27838472 and 17365086 both have empty bypass_actors; strict ci-ok remains required.
+phase: post-merge
+attested_by: operator
