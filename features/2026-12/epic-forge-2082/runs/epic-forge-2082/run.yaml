@@ -58,14 +58,20 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-17T14:53:50+00:00'
+          agent: EpicCore
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-sonnet-4-6
           tier: standard
           bound: anthropic/claude-sonnet-4-6
           session: 7ed29a85-4538-40d6-b207-b52559f74e42
+          returned: '2026-12-17T15:15:03+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
