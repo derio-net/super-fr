@@ -1357,3 +1357,41 @@ def test_an_idle_pass_with_a_release_waiting_for_its_tag_runs_no_program(
     act = QueueAction("queue-release-train", REPO, "release what is owed", base="b0")
     ex.execute(_plan(act), QueueRecord(repo=REPO, scope="s", base="b0"))
     assert events == []
+
+
+@pytest.mark.parametrize(
+    ("code", "out", "tail_said"),
+    [
+        (1, "", True),  # exit 1 and no answer: why it failed is in its stderr
+        (1, "Traceback: boom\n", True),
+        (0, "not json\n", False),  # exit 0: nothing on stderr to name
+        (1, '{"schema": 1, "error": "refused for a reason"}\n', False),  # its own answer
+    ],
+)
+def test_a_release_program_that_answers_no_json_names_its_stderr(
+    tmp_path: Path, code: int, out: str, tail_said: bool
+) -> None:
+    """Lens l-errors-r3: a non-zero exit with no JSON error answer carries the stderr tail."""
+    from fr.triage import queue_exec
+    from fr.triage.queue_release import ReleaseInputs
+
+    class Checkout:
+        def seed_sandbox(self, tree: Path, sha: str, refs: object) -> tuple[list[str], set[str]]:
+            return [], set()
+
+        def run_release_program(
+            self, argv: object, cwd: Path, timeout: float
+        ) -> tuple[int, str, str]:
+            return code, out, "ImportError: no module named release_program"
+
+    class Wt:
+        def snapshot_export(self, tree: Path, tracked: object, *, own_git: bool) -> dict[str, str]:
+            return {}
+
+    inputs = ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+                           fr_sha=None)  # fmt: skip
+    run = queue_exec.ReleaseRun(program=("./rel",), inputs=lambda e: inputs)
+    with pytest.raises(queue_exec.MergeStopError) as raised:
+        queue_exec._release_commit(Checkout(), Wt(), tmp_path, run, inputs, [], "s" * 40,  # type: ignore[arg-type]
+                                   set(), datetime(2026, 12, 1, tzinfo=UTC))  # fmt: skip
+    assert ("ImportError" in str(raised.value)) is tail_said, raised.value

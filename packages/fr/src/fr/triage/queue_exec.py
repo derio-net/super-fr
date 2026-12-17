@@ -73,7 +73,13 @@ from fr.triage.model import (
     VersionBlock,
 )
 from fr.triage.queue_facts import check_waits, read_back_done, tried
-from fr.triage.queue_release import ReleaseInputs, ReleaseProgramError, parse_answer, slot_facts
+from fr.triage.queue_release import (
+    ReleaseInputs,
+    ReleaseProgramError,
+    ReleaseRefusedError,
+    parse_answer,
+    slot_facts,
+)
 from fr.triage.queue_trial import TrialFailed
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
 from fr.triage.timestamps import parse_aware
@@ -543,7 +549,14 @@ def _release_commit(
             after = wt.snapshot_export(tree, tracked, own_git=True)
             if code not in (0, 1):
                 raise ReleaseProgramError(f"the release program failed (exit {code}): {tail}")
-            answer = parse_answer(out)
+            try:
+                answer = parse_answer(out)
+            except ReleaseRefusedError:
+                raise
+            except ReleaseProgramError as exc:  # l-errors-r3: no answer of its own: say stderr
+                if code == 0:
+                    raise
+                raise ReleaseProgramError(f"{exc} (exit {code}): {tail}") from None
         except (GitError, OSError, ReleaseProgramError) as exc:
             raise MergeStopError(f"not built: {exc}") from None
         changed = sorted(p for p in {*before, *after} if before.get(p) != after.get(p))

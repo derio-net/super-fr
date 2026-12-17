@@ -33,6 +33,10 @@ class ReleaseProgramError(TriageError):
     not built (fail closed: no slot is tested without the release it should carry)."""
 
 
+class ReleaseRefusedError(ReleaseProgramError):
+    """The program's own JSON error answer: it says why, so nothing else is added."""
+
+
 @dataclass(frozen=True)
 class ReleaseInputs:
     """What the driver read for one train: *tags* (name -> commit), the PRs merged since the
@@ -146,7 +150,7 @@ def parse_answer(text: str) -> ReleaseAnswer:
     if not isinstance(raw, dict) or raw.get("schema") != ANSWER_SCHEMA:
         raise ReleaseProgramError(f"the release program's answer is not schema {ANSWER_SCHEMA}")
     if "error" in raw:
-        raise ReleaseProgramError(f"the release program refused: {raw['error']}")
+        raise ReleaseRefusedError(f"the release program refused: {raw['error']}")
     kind, version, message = raw.get("release"), raw.get("version"), raw.get("message")
     if kind not in ("final", "rc", "none"):
         raise ReleaseProgramError(f"the release program answered an unknown release {kind!r}")
