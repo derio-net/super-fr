@@ -147,6 +147,52 @@ def test_an_unfetched_artifact_branch_refuses_naming_the_ref_and_the_fetch(
     assert not (home / ".cache/fr/worktrees").exists()
 
 
+@pytest.mark.parametrize("case", ["match", "mismatch", "unreadable", "dropped"])
+def test_debt_issue_preview_checks_the_merged_identity_without_a_feature(
+    ci: tuple[Path, Path, Path], quiet: Product, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    from fr.commands import debt_cmd
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.placement_product import REPO
+
+    _, clone, home = ci
+    if case == "unreadable":
+        quiet.feature("b")
+        (quiet.feature_root("b") / "acceptance.yaml").write_text("repo: [\n")
+        quiet.fr_commit("b")
+        quiet.merge("b")
+        git(clone, "fetch", "-q", "origin")
+    elif case == "dropped":
+        from tests.unit.test_ops_gap_quiet_fold import _drop_feature
+
+        _drop_feature(monkeypatch, "a")
+
+    # A local path alone is refused before the matrix guard. Keep every fetch local.
+    bare = git(clone, "remote", "get-url", "origin").strip()
+    slug = "other/widgets" if case == "mismatch" else REPO
+    url = f"https://github.com/{slug}.git"
+    git(clone, "config", f"url.{bare}.insteadOf", url)
+    git(clone, "config", "remote.origin.url", url)
+    forge = FakeGhClient()
+    monkeypatch.setattr(debt_cmd, "_client", lambda root: forge)
+
+    code, out = _run(clone, home, ["debt", "issue"])
+
+    assert not (home / ".cache/fr/worktrees").exists()
+    if case == "match":
+        assert code == 0 and "preview" in out and ROW in out, out
+        assert [args["repo"] for op, args in forge.calls if op == "list_open_issues_with_body"] == [
+            REPO
+        ]
+    else:
+        assert code == 1 and not forge.calls, out
+        if case == "mismatch":
+            assert f"fragments name {REPO} but the origin remote is {slug}" in out
+        else:
+            assert "cannot verify the acceptance" in out
+
+
 def test_the_archive_sweep_is_a_no_op_on_a_quiet_ci_checkout(
     ci: tuple[Path, Path, Path],
 ) -> None:

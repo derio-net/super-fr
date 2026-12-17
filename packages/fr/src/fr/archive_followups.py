@@ -483,6 +483,7 @@ def owed_identity(repo_root: Path, *, allow_nested: bool = False) -> tuple[str |
     import subprocess
 
     from fr import _hosts
+    from fr.acceptance.model import AcceptanceError
 
     try:
         done = subprocess.run(
@@ -497,7 +498,10 @@ def owed_identity(repo_root: Path, *, allow_nested: bool = False) -> tuple[str |
     slug = _hosts.slug_from_url(url) if url else None
     if not slug or not _SAFE_REPO.match(slug) or (slug.count("/") != 1 and not allow_nested):
         return None, f"the origin remote {_hosts.redact_url(url)!r} does not name an owner/repo"
-    matrix = _matrix_identity(repo_root)
+    try:
+        matrix = _matrix_identity(repo_root)
+    except (AcceptanceError, OSError) as e:
+        return None, f"cannot verify the acceptance fragments' repo: {e}"
     if matrix is not None and matrix.lower() != slug.lower():
         return None, f"the acceptance fragments name {matrix} but the origin remote is {slug}"
     return slug, ""
@@ -508,7 +512,22 @@ def _matrix_identity(repo_root: Path) -> str | None:
     `fragment-repo-identity`), or None when there is none to read."""
     import yaml
 
-    for path in layout_for(repo_root).held("acceptance-fragment").values():
+    from fr.artifacts.paths import QUIET
+
+    layout = layout_for(repo_root, read_only=True)
+    if layout.placement == QUIET and layout.own is None:
+        # Main's CI checkout has no fragment of its own. Check the same merged
+        # identities as the matrix job, never an arbitrary in-flight feature.
+        from fr.acceptance.fold import effective
+        from fr.acceptance.model import AcceptanceError
+
+        folded = effective(repo_root, layout=layout)
+        if folded.dropped:
+            raise AcceptanceError(f"unreadable features: {', '.join(folded.dropped)}")
+        matrix = folded.matrix
+        return f"{matrix.org}/{matrix.repo}" if matrix.org and matrix.repo else None
+
+    for path in layout.held("acceptance-fragment").values():
         try:
             data = yaml.safe_load(path.read_text())
         except OSError, yaml.YAMLError:
