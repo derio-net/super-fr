@@ -304,3 +304,20 @@ def test_the_published_notes_are_the_tags_commit_without_any_fr_trailer(repo: Pa
     assert "- the newer notes" in notes and "- a fix" not in notes
     for trailer in ("fr-commit:", "last-final:", "waited:", "asked:"):
         assert trailer not in notes
+
+
+def test_the_owed_age_is_counted_from_the_landing_on_main(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p10-r5: a branch of old commits merged today owes a release from today."""
+    _git(repo, "checkout", "-q", "-b", "old")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T00:00:00+00:00")
+    (repo / "packages/demo/src/demo/__init__.py").write_text("X = 3\n")
+    _git(repo, "commit", "-qam", "an old change")
+    monkeypatch.delenv("GIT_COMMITTER_DATE")
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "tag", "-a", "v4.23.1-rc.1", "-m", "rc")  # the fixture's fix is released
+    _git(repo, "merge", "-q", "--no-ff", "-m", "Merge the old branch", "old")
+    forge = Forge()
+    assert rc.owed(repo, _cmds(forge), 24, now=datetime.now(UTC)) == 0
+    assert not any(c[:2] == ["issue", "create"] for c in forge.calls)

@@ -364,7 +364,9 @@ def owed(repo: Path, cmds: release.Commands, hours: int, now: datetime | None = 
     newest = next((t for t in tags if FINAL_TAG_RE.match(t) or RC_TAG_RE.match(t)), None)
     span = f"{newest}..HEAD" if newest else "HEAD"
     since = None
-    for line in _out(repo, "log", "--reverse", "--format=%H %cI", span).splitlines():
+    # review p10-r5: landing times on main, so first parent only
+    for line in _out(repo, "log", "--reverse", "--first-parent", "--format=%H %cI",
+                     span).splitlines():  # fmt: skip
         sha, when = line.split()
         if _installable(repo, sha):
             since = datetime.fromisoformat(when)
