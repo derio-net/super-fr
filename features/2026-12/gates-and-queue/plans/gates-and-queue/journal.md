@@ -798,3 +798,38 @@ cdfbb6059e, 7a16c78861. test_p5_r9_a_failed_checks_read_is_named_and_the_add_pro
 ### p5-r12-resolved · finding [fixed] · resolves p5-r12: fr-devops-gate SKILL.md met its line limit by joining lines to ~150 chars (phase 5)
 
 df1feef655 shortens the wording to 120 lines; sync-opencode/hermes/readme --check in sync; skill-validation and neutrality tripwires pass.
+
+<!-- fr:journal kind=decision scope=plan id=p6-forced-is-refused created=2026-12-17T01:36:32+00:00 phase=6 -->
+### p6-forced-is-refused · decision · A force-push after the label leaves the approval refused, whatever the patch-id (phase 6)
+
+With no ancestry to follow, a patch-id says the diff text is equal, not what else changed; this is wave-merge-queue R12 and l-security-r1. Spec R33 asks for a clean succession by patch-id, which a force-push cannot be. The approver labels again.
+
+<!-- fr:journal kind=finding scope=plan id=p6-sec-forced-keeps-approval created=2026-12-17T01:36:32+00:00 phase=6 state=fixed review_scope=in -->
+### p6-sec-forced-keeps-approval · finding [fixed] (reviewer: in scope) · first_head kept an approval across a force-push on patch-id equality alone (phase 6)
+
+The first version recorded at the live head when a forced push followed the label and the patch-ids matched, against R12 and l-security-r1. Fixed, with a red test first (label at A, force-push to B with the same patch-id is unapproved).
+
+<!-- fr:journal kind=decision scope=plan id=p6-refused-keeps-label created=2026-12-17T01:36:32+00:00 phase=6 -->
+### p6-refused-keeps-label · decision · A refused first approval records nothing, keeps the label and reads unapproved with the reason (phase 6)
+
+The cases the push record cannot order (fork, no record, an equal time, a record that does not end at the live head, an unreadable patch-id or succession) and a head that moved after the label without a clean succession all return Unlabelled(why). The label is not removed, so nothing is lost on a log lag; the reason is said once per head.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-activity-capture created=2026-12-17T01:36:32+00:00 phase=6 -->
+### p6-activity-capture · discovery · The activity log was captured from PR 2078 (deleted head branch), with its pulls and timeline routes (phase 6)
+
+The branch creation, four pushes and the deletion are the captured shape; the PR timeline's committed event for f149965 is dated before the ci:run label while the log shows it pushed after, which pins why the timeline does not serve (R33). Everything is derio-net's own public data.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-scope-2054-2055 created=2026-12-17T01:36:32+00:00 phase=6 -->
+### p6-scope-2054-2055 · discovery · #2054 is not in phase 6's plan; the #2055 lines were left alone (phase 6)
+
+The fr-queue/** push run folding the landing PR's own feature is not in phase 6; _one_feature, triage/drift.py and the fr run advance overwrite path were not touched.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p6-t1 created=2026-12-17T01:36:32+00:00 phase=6 -->
+### no-refactor-p6-t1 · discovery · no-refactor-because P6.T1 (phase 6)
+
+see the record's refactor reason
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p6-t2 created=2026-12-17T01:36:32+00:00 phase=6 -->
+### no-refactor-p6-t2 · discovery · no-refactor-because P6.T2 (phase 6)
+
+see the record's refactor reason
