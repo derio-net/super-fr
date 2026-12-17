@@ -39,6 +39,11 @@ commit that merged it. They are read as they were pushed at that merge. A featur
 not merged yet adds its own amendments only to its own branch's view. `fr acceptance
 check` does not accept an in-place edit of its merged row.
 
+A moved spec can have merged rows before any branch takes it on. Those rows and
+amendments keep their original merge order. When the branch that adopted the spec
+merges, only the rows it added and the amendments it appended enter at that later
+merge. fr refuses a snapshot that rewrites the original rows or amendment history.
+
 After a feature merges, its files are frozen. A later status change for that feature
 goes to `after-merge/acceptance.yaml` in its directory.
 `fr acceptance set-status --feature <slug>` writes it there and pushes it, from any branch.

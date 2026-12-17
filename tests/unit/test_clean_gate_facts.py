@@ -394,6 +394,85 @@ def owed(branch: Branch, at: str, status: str = "walk-owed") -> None:
     assert any(A in n and "cannot be told" in n and ROW in n for n in folded.notices)
 
 
+def _adoption(branch: Branch, *, claimed: bool = True) -> tuple[str, str]:
+    """The spec's rows merged on day 3, another feature amended one on day 5, and
+    the adopting run merged on day 8 with a new row and an amendment of each feature."""
+    f = branch.facts
+    formerly = {"spec": OLD_SPEC, "acceptance_merged": f["feat/a"][2]}
+    first = {"row": ROW, "op": "reword", "base": 0, "why": "w", "acceptance": "first"}
+    original = fragment(amendments=[first])
+    branch.write(T0, {
+        at(A, "feature.yaml"): feature(None, None, formerly=formerly),
+        at(A, "spec.md"): GATED,
+        at(A, "acceptance.yaml"): original,
+    })  # fmt: skip
+    other = yaml.safe_load(fragment(amendments=[{**first, "base": 1, "acceptance": "middle"}]))
+    other["feature"] = B
+    other["rows"][0]["id"] = "other"
+    branch.write(T0 + 4 * DAY, {
+        at(B, "feature.yaml"): feature(f["feat/b"], "feat/b"),
+        at(B, "acceptance.yaml"): yaml.safe_dump(other),
+    })  # fmt: skip
+    later = yaml.safe_load(original)
+    later["rows"].append({**later["rows"][0], "id": "added"})
+    later["amendments"] += [
+        {**first, "base": 2, "acceptance": "last"},
+        {"row": "other", "op": "retire", "base": 0, "notes": "gone", "why": "w"},
+    ]
+    claim = feature(f["feat/c"], "feat/c", formerly=formerly)
+    text = yaml.safe_dump(later)
+    branch.write(T0 + 6 * DAY, {
+        **({at(A, "feature.yaml"): claim} if claimed else {}),
+        at(A, "acceptance.yaml"): text,
+    })  # fmt: skip
+    return claim, text
+
+
+def test_adoption_keeps_both_merge_positions_and_freezes_the_additions(branch: Branch) -> None:
+    _, text = _adoption(branch)
+    # Neither a root rewrite nor removal of the old merge key changes either freeze.
+    tip = feature(branch.facts["feat/c"], "feat/c", formerly={"spec": OLD_SPEC})
+    branch.write(T0 + 10 * DAY, {
+        at(A, "feature.yaml"): tip,
+        at(A, "acceptance.yaml"): fragment().replace("walk-owed", "manual"),
+        at(A, "after-merge/acceptance.yaml"): walked().replace("base: 0", "base: 3"),
+    })  # fmt: skip
+    folded = branch.fold()
+    rows = {r.id: r for r in folded.matrix.rows}
+    assert set(rows) == {ROW, "added"}
+    assert rows[ROW].acceptance == "last" and folded.revisions[ROW] == 4
+    assert [r.id for r in folded.retired] == ["other"]
+    assert not folded.contested and not folded.pending
+    assert rows[ROW].status == "walk-owed"
+    branch.labels["feat/c"] = ("gate:ops-post-passed",)
+    assert branch.status() == "walked"
+    from fr.acceptance.fold import own_merged_fragments
+
+    git(branch.repo, "branch", "feat/c", branch.facts["feat/c"][1])
+    frozen = own_merged_fragments(branch.repo, own(branch, "feat/c"))
+    assert frozen is not None and list(frozen[0].values()) == [text]
+
+
+def test_an_unclaimed_spec_has_only_its_original_rows_until_adoption(branch: Branch) -> None:
+    claim, _ = _adoption(branch, claimed=False)
+    folded = branch.fold()
+    assert {r.id for r in folded.matrix.rows} == {ROW, "other"}
+    assert folded.revisions[ROW] == 2
+    # A claim made after the alleged merge cannot certify intervening edits.
+    branch.write(T0 + 10 * DAY, {at(A, "feature.yaml"): claim})
+    owed(branch, branch.facts["feat/a"][2])
+
+
+@pytest.mark.parametrize("old,new", [("walk-owed", "manual"), ("first", "rewritten")])
+def test_adoption_cannot_rewrite_frozen_history(branch: Branch, old: str, new: str) -> None:
+    from fr.acceptance.fold import FoldError
+
+    _, text = _adoption(branch)
+    branch.write(T0 + 7 * DAY, {at(A, "acceptance.yaml"): text.replace(old, new)})
+    with pytest.raises(FoldError, match="edited in place|merged amendment"):
+        branch.fold()
+
+
 def test_rows_stand_at_the_merge_written_for_them(branch: Branch) -> None:
     rows_elsewhere(branch)
     assert position(branch) == branch.facts["feat/c"][2]

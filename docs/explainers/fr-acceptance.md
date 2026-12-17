@@ -154,6 +154,11 @@ again. The rows stay visible, they count as debt, and a notice gives the reason.
 
 ### After the merge, under quiet and stealth
 
+A spec moved here before work started can already have merged rows. When you
+adopt it, amend those rows rather than editing them in place. Your additions
+appear on your branch first and in every view once your branch merges. The
+original amendments keep their place, before any intervening changes.
+
 Under the quiet and stealth placements, fr keeps its files on a branch of their own, one
 folder per feature. Once a feature merges, its folder is frozen: nothing may edit what merged, so
 every view of the matrix reads the same rows. A status change that comes later, such as a

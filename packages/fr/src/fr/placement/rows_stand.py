@@ -57,17 +57,19 @@ class _Said:
     them left none, for then nothing says which of them the rows came from."""
     parts: tuple[MergeRecordPart, ...] = ()
     """Those there are, whether or not each left one."""
+    waiting: bool = False
+    """A spec with no branch yet (R7), not a conversion that joined a run to its rows."""
 
 
 def _said(file: FeatureFile | RepoFormerly | None) -> _Said:
     if isinstance(file, RepoFormerly):
         return _Said(file.acceptance_merged)
-    kept = file.formerly if file is not None else None
-    if kept is None:
+    if file is None or file.formerly is None:
         return _Said()
+    kept = file.formerly
     whole = len(kept.merge_records) == len(kept.features) - 1
     parts = tuple(kept.merge_records)
-    return _Said(kept.acceptance_merged, parts if whole else (), parts)
+    return _Said(kept.acceptance_merged, parts if whole else (), parts, file.branch is None)
 
 
 @dataclass
@@ -81,6 +83,8 @@ class Stand:
     """Feature id -> (the earliest merge known for its rows, "" for none; why it cannot be told
     which they stand at)."""
     notices: list[str] = field(default_factory=list)
+    adoptions: dict[str, str] = field(default_factory=dict)
+    """Feature id -> the placement commit at which the adopting branch's additions froze."""
 
 
 def stand(layout: CleanLayout, view: MergedView) -> Stand:
@@ -90,6 +94,7 @@ def stand(layout: CleanLayout, view: MergedView) -> Stand:
     now = {fid: (f"{e.rel}/{FEATURE_FILE}", _said(e.file)) for fid, e in entries.items()}
     now[REPO_DIR] = (f"{REPO_DIR}/{FORMERLY_FILE}", _said(layout.index.repo_formerly))
     out = Stand()
+    adopted: list[MergedFeature] = []
     past = _past(layout, view, {fid: path for fid, (path, _) in now.items()})
     line = list(view.index)
     for fid, (path, said) in now.items():
@@ -102,7 +107,11 @@ def stand(layout: CleanLayout, view: MergedView) -> Stand:
         known = sorted((m for m in merges if m in view.index), key=lambda m: view.index[m or ""])
         earliest = (known[0] or "") if known else ""
         wrong = next((v for v in versions if isinstance(v, str)), None)
-        if wrong is not None or len(told) > 1:
+        if (
+            wrong is not None
+            or len(told) > 1
+            or len({v.waiting for v in versions if isinstance(v, _Said) and v.merge}) > 1
+        ):
             why = wrong or "the history of the branch holds two first versions that differ"
             out.untold[fid] = earliest, f"{key} cannot be told: {why}"
             continue
@@ -158,7 +167,32 @@ def stand(layout: CleanLayout, view: MergedView) -> Stand:
             )
         else:
             out.merges[fid] = was.merge
+            if was.waiting and own is not None and own.position > view.index[was.merge]:
+                adopted.append(own)
+    if adopted:
+        _adoptions(layout, adopted, out)
     return out
+
+
+def _adoptions(layout: CleanLayout, adopted: list[MergedFeature], out: Stand) -> None:
+    """A claim at the tip alone must not promote changes to a waiting spec. The branch
+    and base that merged must have held it at that merge, too. Read them all together."""
+    frozen = layout.frozen_commits(adopted, "feature")
+    wants = {fid: (fid, sha, "feature") for fid, (sha, _) in frozen.items() if sha}
+    got = layout.files(wants.values())
+    for feature in adopted:
+        fid = feature.feature
+        files = got[wants[fid]] if fid in wants else None
+        now = layout.index.entries[fid].file
+        if isinstance(files, dict) and files and now is not None and now.branch:
+            then, _ = problems_of(next(iter(files.values())))
+            if then and (then.branch, then.fork, then.base) == (now.branch, now.fork, now.base):
+                out.adoptions[fid] = wants[fid][1]
+                continue
+        out.untold[fid] = (
+            out.merges.pop(fid),
+            f"whether {fid} was claimed by {feature.branch} at its merge cannot be told",
+        )
 
 
 def _name(merge: str | None) -> str:
