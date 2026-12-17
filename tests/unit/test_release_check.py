@@ -321,3 +321,48 @@ def test_the_owed_age_is_counted_from_the_landing_on_main(
     forge = Forge()
     assert rc.owed(repo, _cmds(forge), 24, now=datetime.now(UTC)) == 0
     assert not any(c[:2] == ["issue", "create"] for c in forge.calls)
+
+
+# -- the judge's other refusals (lens l-tests-r2) ----------------------------------------------
+
+
+def _refusal(repo: Path, cmds: Any) -> str:
+    forge = cmds.gh
+    assert rc.check(repo, cmds) == 1
+    (create,) = [c for c in forge.calls if c[:2] == ["issue", "create"]]
+    return str(create[create.index("--body") + 1])
+
+
+def test_a_release_tip_with_two_parents_is_refused(repo: Path) -> None:
+    _release(repo, "4.23.1")
+    side = _git(repo, "rev-parse", "HEAD~2").strip()
+    message = _git(repo, "log", "-1", "--format=%B")
+    merge = _git(repo, "commit-tree", "HEAD^{tree}", "-p", "HEAD^", "-p", side, "-m",
+                 message, bot=True).strip()  # fmt: skip
+    _git(repo, "reset", "-q", "--hard", merge)
+    assert "not a single-parent commit" in _refusal(repo, _cmds(Forge()))
+    assert "v4.23.1" not in _git(repo, "tag")
+
+
+def test_a_final_whose_waiting_read_fails_is_refused_as_unknown(repo: Path) -> None:
+    import release
+
+    _release(repo, "4.23.1")
+
+    def broken() -> list[dict[str, object]]:
+        raise release.GateStateUnknownError("the merged-PR read failed: HTTP 502")
+
+    why = _refusal(repo, _cmds(Forge(), broken))
+    assert "what waits on a gate is unknown" in why and "HTTP 502" in why
+    assert "v4.23.1" not in _git(repo, "tag")
+
+
+def test_a_version_tagged_on_another_commit_is_refused(repo: Path) -> None:
+    _git(repo, "tag", "-a", "v4.23.1-rc.1", "-m", "v4.23.1-rc.1", "HEAD")
+    _release(repo, "4.23.1-rc.1")
+    assert "v4.23.1-rc.1 names another commit already" in _refusal(repo, _cmds(Forge()))
+
+
+def test_a_release_subject_that_names_no_version_is_refused(repo: Path) -> None:
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "release: vnext", bot=True)
+    assert "`release: vnext` names no version" in _refusal(repo, _cmds(Forge()))
