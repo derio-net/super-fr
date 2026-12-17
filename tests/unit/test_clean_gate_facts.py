@@ -602,6 +602,76 @@ def test_adoption_cannot_retire_a_row_by_claiming_an_unrelated_head_late(branch:
     owed(branch, branch.facts["feat/a"][2])
 
 
+@pytest.mark.parametrize("recorded", [False, True])
+def test_backdating_an_adoption_cannot_replace_the_original_freeze(
+    branch: Branch, recorded: bool
+) -> None:
+    from fr.acceptance.fold import FoldError
+
+    _waiting(branch, head=True)
+    _add_debt(branch)
+    if recorded:
+        branch.write(
+            T0 + 9 * DAY, {at(A, "after-merge/merged.yaml"): old.record(branch.facts["feat/c"])}
+        )
+    retire = {"op": "retire", "row": ROW, "base": 0, "notes": "gone", "why": "w"}
+    branch.write(T0 + 2 * DAY, {at(A, "acceptance.yaml"): fragment(amendments=[retire])})
+    with pytest.raises(FoldError, match=f"{A}.*original freeze"):
+        branch.fold()
+
+
+def test_a_claim_after_the_original_merge_cannot_borrow_its_label(branch: Branch) -> None:
+    facts = branch.facts["feat/a"]
+    formerly = {"spec": OLD_SPEC, "acceptance_merged": facts[2]}
+    branch.write(T0, {
+        at(A, "feature.yaml"): feature(None, None, formerly=formerly),
+        at(A, "acceptance.yaml"): fragment(),
+        at(A, "spec.md"): GATED,
+    })  # fmt: skip
+    branch.write(T0 + 9 * DAY, {at(A, "after-merge/acceptance.yaml"): walked()})
+    branch.labels["feat/a"] = ("gate:ops-post-passed",)
+    branch.write(
+        T0 + 10 * DAY, {at(A, "feature.yaml"): feature(facts, "feat/a", formerly=formerly)}
+    )
+    owed(branch, facts[2])
+
+
+def test_an_inserted_earlier_head_cannot_hide_a_live_adoption(branch: Branch) -> None:
+    base, head, merged = branch.facts["feat/a"]
+    formerly = {"spec": OLD_SPEC, "acceptance_merged": merged}
+    branch.write(T0, {
+        at(A, "feature.yaml"): feature(None, None, formerly=formerly),
+        at(A, "acceptance.yaml"): fragment(),
+    })  # fmt: skip
+    live(branch, "feat/c", "feat/c")
+    owner = feature(None, "feat/c", base=base, formerly=formerly)
+    branch.write(T0 + 6 * DAY, {at(A, "feature.yaml"): owner})
+    _add_debt(branch)
+    assert set(branch.fold().owners) == {ROW, "added"}
+    changed = feature(None, "feat/c", base=base, formerly=formerly, heads=[head])
+    branch.write(T0 + 9 * DAY, {at(A, "feature.yaml"): changed})
+    _keeps_debt(branch)
+
+
+def test_late_head_belongs_to_the_adopter_not_the_abandoned_branch(branch: Branch) -> None:
+    f = branch.facts
+    formerly = {"spec": OLD_SPEC, "acceptance_merged": f["feat/a"][2]}
+    abandoned = feature(None, "feat/abandoned", base=f["feat/a"][0], heads=["d" * 40],
+                        formerly=formerly)  # fmt: skip
+    branch.write(T0, {at(A, "feature.yaml"): abandoned, at(A, "acceptance.yaml"): fragment()})
+    base, head, _ = f["feat/c"]
+    owner = feature(None, "feat/c", base=base, formerly=formerly)
+    branch.write(T0 + 6 * DAY, {at(A, "feature.yaml"): owner})
+    _add_debt(branch)
+    live(branch, "feat/c", "feat/c")
+    before = branch.fold()
+    assert set(before.owners) == {ROW, "added"} and not before.contested
+    record = f"- head: {head}\n" + old.record(f["feat/c"])
+    branch.write(T0 + 9 * DAY, {at(A, "after-merge/merged.yaml"): record})
+    after = branch.fold()
+    assert after.matrix == before.matrix and not after.contested
+
+
 def test_adoption_freeze_cannot_follow_its_own_merge_record(branch: Branch) -> None:
     _waiting(branch, head=True)
     text = yaml.safe_load(_add_debt(branch))

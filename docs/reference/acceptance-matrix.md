@@ -45,7 +45,14 @@ merges, only the rows it added and the amendments it appended enter at that late
 merge. This also applies when that branch took over from one that never merged.
 fr refuses a snapshot that rewrites the original rows, fragment identity or amendment
 history. If a later edit hides the adoption or the placement history contradicts the
-merge date, the affected rows stay visible as contested debt.
+merge date, the affected rows stay visible as contested debt. If the original
+snapshot itself is suspect, fr names the feature and stops rather than replaying
+an amendment that could retire a row.
+
+The offline check trusts a matching late head and merge record written for the
+branch holding the feature at that time. It cannot distinguish an authentic pair
+from one copied together from another branch. This is the existing placement
+trust boundary (#2006, #1971), not independent proof from the forge.
 
 After a feature merges, its files are frozen. A later status change for that feature
 goes to `after-merge/acceptance.yaml` in its directory.

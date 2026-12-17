@@ -140,17 +140,20 @@ class RefHistory:
         return set(self._changes[top])
 
     def intact_freeze(
-        self, top: str, entry: str, sha: str, when: int, path: str, record: str
+        self, top: str, entry: str, sha: str, when: int, path: str, record: str, owner: str
     ) -> bool:
         """A frozen file cannot omit a pre-cut write on a side history, or descend
         from a later write or a record of the merge, even under clock skew."""
         before: set[str] = set()
         after = {c.sha for c in self.written(top, entry, record)}
-        for c in self.written(top, entry, path):
-            (before if c.when <= when else after).add(c.sha)
-        below = path.removeprefix(f"{top}/{entry}/")
-        if not before.issubset(c.sha for c, _ in self.shown(top, entry, below)):
-            return False
+        for file in (path, owner):
+            writes = self.written(top, entry, file)
+            earlier = {c.sha for c in writes if c.when <= when}
+            below = file.removeprefix(f"{top}/{entry}/")
+            if not earlier.issubset(c.sha for c, _ in self.shown(top, entry, below)):
+                return False
+            before.update(earlier)
+            after.update(c.sha for c in writes if c.when > when)
         return self._separates(sha, before, after)
 
     def _separates(self, sha: str, before: set[str], after: set[str]) -> bool:
