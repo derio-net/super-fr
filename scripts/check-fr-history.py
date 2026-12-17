@@ -11,6 +11,7 @@ import json
 import re
 import subprocess
 import sys
+from fnmatch import fnmatchcase
 from typing import Any
 
 REPO = re.compile(
@@ -56,7 +57,7 @@ def _kind(rule: Any) -> str:
     return kind
 
 
-def _effective(repo: str) -> tuple[dict[int, set[str]], set[str]]:
+def _effective(repo: str, protected: bool) -> tuple[dict[int, set[str]], set[str]]:
     pages = _get(repo, "rules/branches/fr", pages=True)
     if not isinstance(pages, list) or not pages:
         raise EvidenceError("missing effective rules pages")
@@ -65,6 +66,8 @@ def _effective(repo: str) -> tuple[dict[int, set[str]], set[str]]:
     for page in pages:
         if not isinstance(page, list):
             raise EvidenceError("malformed effective rules page")
+        if page and not protected:
+            raise EvidenceError("fr is marked unprotected despite effective rules")
         for rule in page:
             kind = _kind(rule)
             rid = rule.get("ruleset_id")
@@ -85,6 +88,15 @@ def _effective(repo: str) -> tuple[dict[int, set[str]], set[str]]:
                     raise EvidenceError("effective rules name a different repository")
                 local.setdefault(rid, set()).add(kind)
     return local, extra
+
+
+def _matches_fr(pattern: str) -> bool:
+    # Only for cross-checking effective rules. A glob never proves the dedicated floor.
+    if pattern == "~ALL":
+        return True
+    if pattern == "~DEFAULT_BRANCH":
+        raise EvidenceError("cannot confirm a default-branch condition on fr")
+    return fnmatchcase("fr", pattern.removeprefix("refs/heads/").removeprefix("**/"))
 
 
 def _candidate(repo: str, rid: int, effective: set[str]) -> str | None:
@@ -115,6 +127,8 @@ def _candidate(repo: str, rid: int, effective: set[str]) -> str | None:
     ):
         raise EvidenceError(f"ruleset {rid} has incomplete branch conditions")
     if ref != REF:
+        if not any(map(_matches_fr, ref["include"])) or any(map(_matches_fr, ref["exclude"])):
+            raise EvidenceError(f"ruleset {rid} branch conditions contradict effective rules")
         return f"ruleset {rid} is not dedicated to refs/heads/fr"
     if "bypass_actors" not in detail:
         raise HiddenBypassError(f"ruleset {rid} bypass actors unavailable")
@@ -136,8 +150,8 @@ def audit(repo: str) -> tuple[int, str]:
         or type(protection.get("enabled")) is not bool
     ):
         raise EvidenceError("missing fr branch or classic protection evidence")
-    local, extra = _effective(repo)
-    if not branch["protected"] and (protection["enabled"] or local or extra):
+    local, extra = _effective(repo, branch["protected"])
+    if not branch["protected"] and protection["enabled"]:
         raise EvidenceError("fr is marked unprotected despite active protection")
     constraints = ["classic protection"] if protection["enabled"] else []
     if extra:

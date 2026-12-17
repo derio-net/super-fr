@@ -83,8 +83,10 @@ floor. These are point-in-time reads, not a transaction; repeat after policy cha
    alone, create the dedicated ruleset using the GitHub ruleset editor and record its
    ID. Confirm exit 0. Exercise the following before considering production:
 
-   - Push bookkeeping only via `fr push`: only `fr` moves. Push code plus pending
-     metadata: both refs move together using `git push --atomic`.
+   - Start with a new feature branch and pending metadata. `fr push` publishes both
+     refs together using `git push --atomic` (a missing remote branch counts as pending
+     code). Once the remote feature branch exists and has no unpushed product commits,
+     add bookkeeping only and run `fr push` again: only `fr` should move.
    - From two clones with different features, let B publish first, then A. Check both
      changes survive and B's tip remains an ancestor. A fetches and replays when it
      loses a race, with at most three push attempts. Repeat with conflicting edits to

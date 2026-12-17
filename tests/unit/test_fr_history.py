@@ -201,6 +201,31 @@ def test_valid_pair_cannot_mask_failed_or_contradictory_reads(api, bad_id, unava
     assert history.main(["owner/repo"]) == 2
 
 
+@pytest.mark.parametrize(
+    ("include", "exclude", "expected"),
+    [
+        (["refs/heads/fr-config"], [], 2),
+        (["~ALL"], ["refs/heads/fr"], 2),
+        (["refs/heads/*"], ["refs/heads/f?"], 2),
+        (["refs/heads/f*"], ["refs/heads/fr-config"], 0),
+    ],
+)
+def test_duplicate_must_actually_cover_fr(api, include, exclude, expected):
+    api["rules/branches/fr"].append([rule("deletion", 43), rule("non_fast_forward", 43)])
+    api["rulesets/43"] = {
+        **api["rulesets/42"],
+        "id": 43,
+        "conditions": {"ref_name": {"include": include, "exclude": exclude}},
+    }
+    assert history.main(["owner/repo"]) == expected
+
+
+def test_inherited_history_rule_contradicts_unprotected_flag(api):
+    api["branches/fr"]["protected"] = False
+    api["rules/branches/fr"] = [[rule("deletion", 9, "Organization", "owner")]]
+    assert history.main(["owner/repo"]) == 2
+
+
 def test_hidden_bypass_is_unknown_unless_independent_floor_proven(api):
     del api["rulesets/42"]["bypass_actors"]
     assert history.main(["owner/repo"]) == 2
