@@ -41,18 +41,19 @@ def test_the_queue_block_takes_the_specs_defaults() -> None:
     assert ignored == () and config.queue is not None
     assert queue_config(config.queue) == QueueConfig(
         ci="push", depth=2, land="push", check_wait_minutes=60, release="workflow",
-        release_workflow=None, release_wait_hours=6, stall_hours=4, release_stated=False,
+        release_program=(), release_owed_hours=24, stall_hours=4, release_stated=False,
     )  # fmt: skip
     assert TriageConfig().queue is None  # no block: the repo is not driven by the queue
 
 
 def test_the_queue_block_reads_every_key() -> None:
     block = {"ci": "none", "depth": 3, "land": "merge", "check_wait_minutes": 5,
-             "release": "none", "release_workflow": "release.yml", "release_wait_hours": 2,
-             "stall_hours": 1}  # fmt: skip
+             "release": "train", "release_program": ["python3", "scripts/release_program.py"],
+             "release_owed_hours": 2, "stall_hours": 1}  # fmt: skip
     config, _ = parse_triage_config({"queue": block})
     assert config.queue is not None
-    assert queue_config(config.queue) == QueueConfig(**block)  # type: ignore[arg-type]
+    want = {**block, "release_program": ("python3", "scripts/release_program.py")}
+    assert queue_config(config.queue) == QueueConfig(**want)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("bad", [{"depth": 0}, {"land": "rebase"}, {"ci": "pull"}, {"x": 1}])

@@ -118,7 +118,10 @@ from fr.triage.stage import Stage, derive_stage
 # 24 adds (2026-12-09-gates-and-queue R29b, p1-r4) `CursorPosition.pre_ops`, whether the run's
 # plan at the PR head has a pre-merge op: `to_json` dumps it, which a closed-world schema-23
 # reader rejects; a file below 24 reads it as True, so an old `gate:devops` on an open PR holds
-# its merge until the next collect, fail closed.
+# its merge until the next collect, fail closed. The same unreleased 24 (gates-and-queue R35a,
+# R56, R57; decision d-p9-facts24) adds `queue.release: train`, `QueueBlock.release_program`
+# and `release_owed_hours`, dumped by `to_json`; `release_workflow` and `release_wait_hours`
+# (R28 removed their use) are read from a file of any number and ignored.
 FACTS_SCHEMA: Final[int] = 24
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # The version this fr WRITES: every engine write stamps 17 (2026-12-09-gates-and-queue R29: a
@@ -691,14 +694,31 @@ class QueueBlock(_Strict):
     land: Literal["push", "merge"] = "push"
     check_wait_minutes: int = Field(default=60, ge=1)
     # None: left out, which behaves as `workflow` but is said at once as a Need (R5, R6).
-    release: Literal["workflow", "none"] | None = None
-    release_workflow: str | None = None
-    release_wait_hours: int = Field(default=6, ge=1)
+    # `train` (spec 2026-12-09-gates-and-queue R35a): each slot of a train ends with its release
+    # commit, made by `release_program`; it needs `land: push` (`queue_refusal`).
+    release: Literal["workflow", "none", "train"] | None = None
+    # R56: the repo's release program, an argument list (never a shell string), run from the copy
+    # at the tip of `main` with no forge credential: `[python3, scripts/release_program.py]`
+    release_program: Annotated[list[Annotated[str, Field(min_length=1)]], Field(min_length=1)] | (
+        None
+    ) = None
+    # How long a release may stay owed before the board says so (R52); hours
+    release_owed_hours: int = Field(default=24, ge=1)
     stall_hours: int = Field(default=4, ge=1)
     # The merge-ref witness (spec 2026-11-30-queue-followups-2 R8e) is opt-in: true only where
     # the repo's `pull_request` CI tests the merge commit (`actions/checkout`'s default), never
     # the PR head. False: no slot is ever proven by its PR's CI.
     trust_merge_ref: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _retired_release_keys(cls, data: object) -> object:
+        """`release_workflow` and `release_wait_hours` went with the hold (gates-and-queue R28):
+        a facts file or `.fr/triage.yaml` that still names them is read, and the keys ignored."""
+        if isinstance(data, dict) and ("release_workflow" in data or "release_wait_hours" in data):
+            data = {k: v for k, v in data.items()
+                    if k not in ("release_workflow", "release_wait_hours")}  # fmt: skip
+        return data
 
 
 class TriageConfig(_Strict):

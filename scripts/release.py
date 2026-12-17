@@ -107,18 +107,40 @@ import changes  # noqa: E402
 import floors  # noqa: E402
 import installable  # noqa: E402
 import version_surfaces as vs  # noqa: E402
+from release_program import (  # noqa: E402  # the commit check and notes, shared (R56)
+    ARTIFACT_ROOT,
+    ARTIFACT_TREES,
+    BOT_EMAIL,
+    BOT_NAME,
+    EXIT_REFUSED,
+    GROUP_TITLES,
+    RELEASE_PREFIX,
+    ReleaseError,
+    commit_body,
+    release_diff_problems,
+    verify_staged,
+)
 from versions import FINAL_RE, FINAL_TAG_RE, RC_TAG_RE, Version  # noqa: E402
+
+__all__ = [  # re-exported for the old path's callers and tests
+    "ARTIFACT_ROOT",
+    "ARTIFACT_TREES",
+    "BOT_EMAIL",
+    "BOT_NAME",
+    "EXIT_REFUSED",
+    "GROUP_TITLES",
+    "RELEASE_PREFIX",
+    "ReleaseError",
+    "commit_body",
+    "release_diff_problems",
+    "verify_staged",
+]
 
 REPO = Path(__file__).resolve().parent.parent
 REMOTE = "origin"
 BRANCH = "main"
-BOT_NAME = "github-actions[bot]"
-BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
-RELEASE_PREFIX = "release: v"
-GROUP_TITLES = {"major": "Major changes", "minor": "Minor changes", "patch": "Patch changes"}
 
 EXIT_OK = 0
-EXIT_REFUSED = 1  # a refusal: invalid input, stale lock, stray diff, protection
 EXIT_SUPERSEDED = 2  # main moved under a run carrying --version: re-dispatch it
 EXIT_FLOOR = 3  # tagged and released, but a floor names another release
 
@@ -133,14 +155,6 @@ _PROTECTED_MARKERS = (
     "[remote rejected]",
 )
 _RACE_MARKERS = ("non-fast-forward", "fetch first", "[rejected]")
-
-
-class ReleaseError(Exception):
-    """A refusal; the message says why and what to do."""
-
-    def __init__(self, message: str, code: int = EXIT_REFUSED) -> None:
-        super().__init__(message)
-        self.code = code
 
 
 # -- injectable commands ----------------------------------------------------
@@ -1165,81 +1179,7 @@ def _not_backwards(plan: Plan, head: Version) -> Plan:
     return plan
 
 
-def commit_body(fragments: list[changes.Fragment]) -> str:
-    """Every summary, grouped by bump (major first)."""
-    groups: list[str] = []
-    for bump in reversed(changes.BUMPS):
-        summaries = [changes.rendered(f) for f in fragments if f.bump == bump]
-        if summaries:
-            groups.append("\n".join([f"{GROUP_TITLES[bump]}:", *(f"- {s}" for s in summaries)]))
-    return "\n\n".join(groups)
-
-
 # -- the release commit ----------------------------------------------------------
-
-
-ARTIFACT_ROOT = "docs/fr"
-"""A copy of `fr.artifacts.paths.ARTIFACT_ROOT`: the release's `prepare` job runs this script
-with no project installed. tests/unit/test_tripwire_artifact_root.py pins the two equal."""
-
-ARTIFACT_TREES = (
-    f"{ARTIFACT_ROOT}/",
-    "docs/superpowers/",  # fr-paths-fallback: the old root
-    "docs/acceptance/",
-)
-"""The trees fr's artifacts live in, on this repo's product branch or, under quiet, on `fr`
-(`fr.artifacts.paths.OWNED_TREES`, the old root included). A release migrates and commits
-none of them (spec 2026-12-09-quiet-cutover R27): a PR that moves an artifact's version
-migrates its own artifacts, and a read across features migrates in memory."""
-
-
-def verify_staged(repo: Path, old: str, new: str, fragments: list[changes.Fragment]) -> None:
-    """The staged diff is only version values moving `old` -> `new` and removed fragments."""
-    consumed = {f.path.relative_to(repo).as_posix() for f in fragments}
-    bad = release_diff_problems(repo, old, new, consumed)
-    if bad:
-        raise ReleaseError(
-            "the release commit may carry only version values and consumed fragments "
-            "(no CI runs on it, and a release migrates no artifact); refusing — staged "
-            "outside that set:\n" + "\n".join(f"  - {b}" for b in bad)
-        )
-
-
-def release_diff_problems(
-    repo: Path, old: str, new: str, consumed: set[str], commit: str | None = None
-) -> list[str]:
-    """Every path of a release's diff outside what `make_release_commit` itself writes
-    (version values `old` -> `new`, *consumed* fragments removed): the staged diff, or *commit*
-    against its first parent. A path below an artifact tree is named as one."""
-    per_file: dict[str, int] = {}
-    for s in vs.version_surfaces(repo):
-        per_file[s.file] = per_file.get(s.file, 0) + 1
-    span = ["--cached"] if commit is None else [f"{commit}^1", commit]
-    bad: list[str] = []
-    for line in _out(repo, "diff", *span, "--name-status", "--no-renames").splitlines():
-        status, path = line.split("\t", 1)
-        if path in consumed and status == "D":
-            continue
-        # `split("\n")`, never `splitlines()`: that also breaks on \x85, U+2028 and
-        # friends, leaving the rest of a changed line unprefixed and so unchecked.
-        diff = [d.rstrip("\r") for d in _out(repo, "diff", *span, "-U0", "--", path).split("\n")]
-        removed = [d[1:] for d in diff if d.startswith("-") and not d.startswith("---")]
-        added = [d[1:] for d in diff if d.startswith("+") and not d.startswith("+++")]
-        if path not in per_file and path.startswith(ARTIFACT_TREES):
-            bad.append(f"{path} ({status})")
-            continue
-        if path not in per_file or status != "M":
-            bad.append(f"{path} ({status})")
-            continue
-        # Each surface in its own spelling: PEP 440 `X.Y.ZrcN` on a Python one (R25).
-        was, now = vs.spelling(path, old), vs.spelling(path, new)
-        if (
-            len(added) != per_file[path]
-            or [r.replace(was, now) for r in removed] != added
-            or any(was not in r for r in removed)
-        ):
-            bad.append(f"{path} (a line other than its version value)")
-    return bad
 
 
 def make_release_commit(repo: Path, plan: Plan, cmds: Commands) -> None:

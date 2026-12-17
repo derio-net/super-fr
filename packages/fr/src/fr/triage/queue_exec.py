@@ -945,7 +945,8 @@ def queue_config(block: QueueBlock, repo: TriageConfig | None = None) -> QueueCo
         check_wait_minutes=block.check_wait_minutes,
         release="workflow" if block.release is None else block.release,
         release_stated=block.release is not None,
-        release_workflow=block.release_workflow, release_wait_hours=block.release_wait_hours,
+        release_program=tuple(block.release_program or ()),
+        release_owed_hours=block.release_owed_hours,
         stall_hours=block.stall_hours, trust_merge_ref=block.trust_merge_ref,
     )  # fmt: skip
 
@@ -966,6 +967,25 @@ def queue_refusal(block: QueueBlock, *, ci_none: bool, versioned: bool = False) 
             "`ci none`: its required checks must run on the combinations. Set `ci: push` and "
             "run them on pushes to fr-queue/**"
         )
+    if block.release == "train":
+        if block.land != "push":
+            return (
+                "`queue.release: train` needs `queue.land: push` in .fr/triage.yaml: a train's "
+                "last commit is its release commit, which only the queue's own push lands "
+                "(spec 2026-12-09-gates-and-queue R35a)"
+            )
+        if not block.release_program:
+            return (
+                "`queue.release: train` needs `queue.release_program` in .fr/triage.yaml, the "
+                "repo's release program as an argument list (for example `[python3, "
+                "scripts/release_program.py]`): it makes each slot's release commit (R56)"
+            )
+        if versioned:
+            return (
+                "`queue.release: train` cannot be used with a `version:` block in "
+                ".fr/triage.yaml: under a train the slot's version comes from its release "
+                "commit alone (R35a). Drop the `version:` block"
+            )
     if block.land == "merge" and versioned:
         # p3-r2: the forge merges each PR's own head, which never carries the reserved
         # version slot the tested combination does (R4, R6): the tree check would fail.

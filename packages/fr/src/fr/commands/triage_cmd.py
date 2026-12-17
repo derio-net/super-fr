@@ -998,8 +998,9 @@ def check_command(
         )
     console.print(
         f"[bold]queue release unstated[/bold] ({len(result.release_unstated)}) — the repo's "
-        "`queue:` block leaves `release:` out; add `release: none`, or `release: workflow` "
-        "when a workflow releases on pushes to the default branch (the queue keeps no hold)"
+        "`queue:` block leaves `release:` out; add `release: train` (each train ends with "
+        "its release commit, made by `release_program`) or `release: none`; `release: "
+        "workflow` stays only until the clean-up (the queue keeps no hold)"
     )
     for repo_name in result.release_unstated:
         console.print(f"  {escape(repo_name)}  add `release:` under `queue:`", soft_wrap=True)

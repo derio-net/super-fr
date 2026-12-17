@@ -97,9 +97,11 @@ class QueueConfig:
     depth: int = 2
     land: Literal["push", "merge"] = "push"
     check_wait_minutes: int = 60
-    release: Literal["workflow", "none"] = "workflow"
-    release_workflow: str | None = None
-    release_wait_hours: int = 6
+    release: Literal["workflow", "none", "train"] = "workflow"
+    # gates-and-queue R56: the repo's release program, an argument list run from the copy at
+    # the tip of `main` once per slot of a train (`release: train` only)
+    release_program: tuple[str, ...] = ()
+    release_owed_hours: int = 24
     release_stated: bool = True  # False: `queue.release` was left out (R5), read as `workflow`
     stall_hours: int = 4
     # R8e: the merge-ref witness runs only when the repo says its PR CI tests the merge commit.
