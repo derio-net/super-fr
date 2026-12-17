@@ -9,11 +9,15 @@ process spawning.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Literal, NamedTuple, Protocol
+from urllib.parse import parse_qs, urlsplit
+
+from fr.triage.timestamps import parse_aware
 
 FORGE_PARITY_ISSUE = "gh#611"
 """Where the missing non-GitHub implementations are tracked (spec
@@ -63,39 +67,79 @@ class HeadChange(NamedTuple):
 _ACTIVITY_KINDS = {"push": False, "force_push": True, "branch_creation": False}
 
 
+ACTIVITY_PAGE_CAP = 30
+"""Pages of the activity log one read follows before it gives up (None, never a hang)."""
+
+_LINK_NEXT = re.compile(r'<([^>]*)>\s*;\s*rel="next"')
+
+
+def split_response(out: str) -> tuple[str, str]:
+    """`(headers, body)` of `gh api -i` stdout; an answer with no status line is all body."""
+    if not out.startswith("HTTP/"):
+        return "", out
+    for sep in ("\r\n\r\n", "\n\n"):
+        if sep in out:
+            head, body = out.split(sep, 1)
+            return head, body
+    return out, ""
+
+
+def next_cursor(headers: str) -> str | None:
+    """The `after` cursor of the `Link: <...>; rel="next"` header, None when there is none.
+    The activity log pages by cursor: `page=` is ignored and re-reads the first page."""
+    for line in headers.splitlines():
+        if line.lower().startswith("link:") and (found := _LINK_NEXT.search(line)):
+            values = parse_qs(urlsplit(found.group(1)).query).get("after")
+            return values[0] if values else None
+    return None
+
+
 def head_changes_of(
-    pull: Mapping[str, Any], fetch_page: Callable[[int], Sequence[Any]], per_page: int
+    pull: Mapping[str, Any],
+    fetch: Callable[[str | None], tuple[Sequence[Any], str | None]],
 ) -> list[HeadChange] | None:
     """The head moves of the PR whose `pulls/<n>` answer is *pull*, oldest first, from the
-    repository activity log (newest first, one page per `fetch_page(n)` call, *per_page*
-    a full page): None when the order cannot be told, which is a PR from a fork or from a
-    repository that is gone, and an activity list that does not reach back to the PR's
-    creation (an entry at or before it, or the branch's creation). Paged only that far."""
+    repository activity log (newest first). *fetch(cursor)* answers one page and the cursor
+    of the next, None on the last. None when the order cannot be told: a PR from a fork or
+    from a repository that is gone, a time that cannot be read, a log that ends before the
+    PR's creation (an entry at or before it, or the branch's creation), a page or a cursor
+    seen twice, or more than `ACTIVITY_PAGE_CAP` pages. Paged only as far as the creation."""
     head = pull.get("head") or {}
     head_repo = str((head.get("repo") or {}).get("full_name") or "").lower()
     base_repo = str(((pull.get("base") or {}).get("repo") or {}).get("full_name") or "").lower()
-    created = str(pull.get("created_at") or "")
-    if not head_repo or head_repo != base_repo or not created:
+    created = parse_aware(str(pull.get("created_at") or ""))
+    if not head_repo or head_repo != base_repo or created is None:
         return None
     seen: list[HeadChange] = []
-    page = 1
-    while True:
-        items = list(fetch_page(page))
+    cursors: set[str | None] = set()
+    firsts: set[Any] = set()
+    cursor: str | None = None
+    for _ in range(ACTIVITY_PAGE_CAP):
+        if cursor in cursors:
+            return None
+        cursors.add(cursor)
+        items, following = fetch(cursor)
+        first_id = items[0].get("id") if items and isinstance(items[0], dict) else None
+        if first_id is not None and first_id in firsts:
+            return None  # the same page again
+        firsts.add(first_id)
         for item in items:
             if not isinstance(item, dict):
                 return None
-            at = str(item.get("timestamp") or "")
+            stamp = str(item.get("timestamp") or "")
             kind = str(item.get("activity_type") or "")
-            if not at:
+            at = parse_aware(stamp)
+            if at is None:
                 return None
             if kind in _ACTIVITY_KINDS:
                 before, after = str(item.get("before") or ""), str(item.get("after") or "")
-                seen.append(HeadChange(at, before, after, _ACTIVITY_KINDS[kind]))
+                seen.append(HeadChange(stamp, before, after, _ACTIVITY_KINDS[kind]))
             if at <= created or kind == "branch_creation":
                 return seen[::-1]
-        if len(items) < per_page:
+        if following is None:
             return None
-        page += 1
+        cursor = following
+    return None
 
 
 def permission_of(raw: Any) -> str | None:

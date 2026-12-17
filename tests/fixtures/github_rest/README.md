@@ -85,7 +85,11 @@ repository activity log of PR 2078's head branch, already deleted when it was re
 repository, creation time); and `repo_issues_2078_timeline-per_page-100-page-1.json`,
 its timeline, kept because its `committed` event for `f149965` is dated 23:41:42, before
 the `ci:run` label of 23:42:56, while the activity log shows that commit pushed at
-23:43:03: a commit's own date is not a push time. `head_changes` follows the log.
+23:43:03: a commit's own date is not a push time. `head_changes` follows the log. The log
+pages by cursor and ignores `page=` (the answer of `page=2` is page 1 again): the
+`*-per_page-2-page-<n>.i.txt` files are `gh api -i` stdout, byte for byte, of the same
+route at `per_page=2`, the second and third read with the `after` cursor of the previous
+answer's `Link: <...>; rel="next"` header (the third holds the branch's creation).
 
 **The GraphQL side.** The plan asked for the matching GraphQL-backed `gh --json`
 outputs "for the same moment" from a host session into `graphql/`. No host

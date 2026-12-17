@@ -1074,7 +1074,7 @@ def test_label_events_pages_and_reads_a_deleted_actor_as_empty(
 # deleted when the activity list was read (its last entry is the deletion), and the PR's
 # timeline. See tests/fixtures/github_rest/README.md.
 
-ACTIVITY = f"{R}/activity?ref=refs/heads/fix/omp-recover-no-brief&per_page=100&page=1"
+ACTIVITY = f"{R}/activity?ref=refs/heads/fix/omp-recover-no-brief&per_page=100"
 CREATION_SHA = "4092723ec68c6bf6223250c3c82a1ede8e168d80"
 LATE_SHA = "f149965c8cdaa8ed0b3c8de8413cc6f1d17d231a"
 
@@ -1116,43 +1116,88 @@ def test_the_pr_timeline_does_not_say_when_a_head_was_pushed() -> None:
     assert pushes[LATE_SHA] > label["created_at"]
 
 
+def _pager(pages: list[list[Any]], follow: bool = True) -> Any:
+    """A `fetch(cursor)` over *pages*, cursors `"1"`, `"2"`, ...; the last page has none."""
+
+    def fetch(cursor: str | None) -> tuple[list[Any], str | None]:
+        n = 0 if cursor is None else int(cursor)
+        return pages[n], (str(n + 1) if follow and n + 1 < len(pages) else None)
+
+    return fetch
+
+
 def test_head_changes_is_none_when_the_order_cannot_be_told() -> None:
     from fr.ghclient import head_changes_of
 
     pull = load(f"{R}/pulls/2078")
     activity = load(ACTIVITY)
 
-    def pages(items: list[Any]) -> Any:
-        return lambda n: items if n == 1 else []
-
-    assert head_changes_of(pull, pages(activity), 100) is not None
+    assert head_changes_of(pull, _pager([activity])) is not None
     # a PR from a fork: the activity of the base repository says nothing of its head
     fork = {**pull, "head": {**pull["head"], "repo": {"full_name": "someone/super-fr"}}}
-    assert head_changes_of(fork, pages(activity), 100) is None
+    assert head_changes_of(fork, _pager([activity])) is None
     # a head repository that is gone
     gone = {**pull, "head": {**pull["head"], "repo": None}}
-    assert head_changes_of(gone, pages(activity), 100) is None
-    # a list that stops before the PR's creation and holds no creation of the branch
+    assert head_changes_of(gone, _pager([activity])) is None
+    # a log that ends before the PR's creation and holds no creation of the branch
     short = [e for e in activity if e["activity_type"] == "push"][:2]
-    assert head_changes_of(pull, pages(short), 100) is None
-    # one full page, no creation on it, and nothing on the next
-    assert head_changes_of(pull, pages(short), 2) is None
+    assert head_changes_of(pull, _pager([short])) is None
+    # a PR time or a push time that cannot be read
+    assert head_changes_of({**pull, "created_at": "yesterday"}, _pager([activity])) is None
+    assert head_changes_of(pull, _pager([[{**activity[1], "timestamp": "x"}]])) is None
 
 
-def test_head_changes_pages_back_until_the_prs_creation(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_creation_time_is_compared_as_a_time_not_as_text() -> None:
+    """p6-r3: the same instant in another offset still reaches the PR's creation."""
+    from fr.ghclient import head_changes_of
+
+    pull = {**load(f"{R}/pulls/2078"), "created_at": "2026-12-17T00:40:01+01:00"}  # 23:40:01Z
+    push = {"activity_type": "push", "before": "a" * 40, "after": "b" * 40,
+            "timestamp": "2026-12-16T23:39:59Z"}  # fmt: skip
+    got = head_changes_of(pull, _pager([[push]]))
+    assert got is not None and got[0].after == "b" * 40
+
+
+def test_head_changes_follows_the_link_cursor_to_the_creation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Captured `gh api -i` pages of two entries each, paged by the `Link` header's `after`
+    cursor (the log ignores `page=`): the creation is on the third."""
+    monkeypatch.setattr(RealGhRestClient, "PER_PAGE", 2)
+    fake = FixtureGh()
+    got = RealGhRestClient(run=fake).head_changes(REPO, 2078)
+    assert got is not None and len(got) == 5
+    routes = fake.routes()
+    assert len(routes) == 4 and routes[0] == f"{R}/pulls/2078"
+    assert "after=" not in routes[1] and all("after=" in r for r in routes[2:])
+    assert all("&page=" not in r for r in routes)
+    assert all(a[:2] == ["api", "-i"] for a in fake.calls[1:])
+
+
+def test_a_log_that_ignores_the_cursor_ends_in_a_refusal_not_a_hang() -> None:
     from fr.ghclient import head_changes_of
 
     pull = load(f"{R}/pulls/2078")
-    activity = load(ACTIVITY)
-    asked: list[int] = []
+    full = [e for e in load(ACTIVITY) if e["activity_type"] == "push"][:2]
+    calls: list[str | None] = []
 
-    def fetch(n: int) -> list[Any]:
-        asked.append(n)
-        return activity[(n - 1) * 2 : n * 2]
+    def same_page(cursor: str | None) -> tuple[list[Any], str | None]:
+        calls.append(cursor)
+        return full, "c"  # every page the same, every Link naming the same cursor
 
-    got = head_changes_of(pull, fetch, 2)
-    assert got is not None and len(got) == 5
-    assert asked == [1, 2, 3]  # it stops on the page that holds the branch's creation
+    assert head_changes_of(pull, same_page) is None
+    assert len(calls) <= 3
+
+    def endless(cursor: str | None) -> tuple[list[Any], str | None]:
+        calls.append(cursor)
+        n = len(calls)
+        return [{**full[0], "id": n}], str(n)  # fresh pages that never reach the creation
+
+    calls.clear()
+    assert head_changes_of(pull, endless) is None
+    from fr.ghclient import ACTIVITY_PAGE_CAP
+
+    assert len(calls) == ACTIVITY_PAGE_CAP
 
 
 @pytest.mark.parametrize("backend", ["glab", "tea"])

@@ -43,9 +43,11 @@ from fr.ghclient import (
     filter_issues_by_body,
     head_changes_of,
     label_event_records,
+    next_cursor,
     permission_of,
     pr_label_names,
     run_cli,
+    split_response,
 )
 from fr.labels import LabelDef
 
@@ -745,10 +747,14 @@ class RealGhRestClient:
         branch = urllib.parse.quote(str((pull.get("head") or {}).get("ref") or ""), safe="/")
         route = f"repos/{repo}/activity?ref=refs/heads/{branch}"
 
-        def page(n: int) -> list[Any]:
-            return list(self._api(f"{route}&per_page={self.PER_PAGE}&page={n}") or [])
+        base = f"{route}&per_page={self.PER_PAGE}"
 
-        return head_changes_of(pull, page, self.PER_PAGE)
+        def page(cursor: str | None) -> tuple[list[Any], str | None]:
+            at = base if cursor is None else f"{base}&after={urllib.parse.quote(cursor, safe='')}"
+            headers, body = split_response(self._gh(["api", "-i", at]))
+            return (json.loads(body) if body.strip() else []), next_cursor(headers)
+
+        return head_changes_of(pull, page)
 
     def repo_permission(self, repo: str, login: str) -> str:
         route = f"repos/{repo}/collaborators/{urllib.parse.quote(login, safe='')}/permission"
