@@ -218,3 +218,23 @@ def build_release_only(w: World) -> Any:
                                   record=lambda e: None)  # fmt: skip
     assert release is not None
     return release
+
+
+def test_a_landed_release_waiting_for_its_tag_is_not_owed_again(tmp_path: Path) -> None:
+    """Review p10-r7: until the release workflow tags it, a landed release commit is pending
+    tagging, not owed: an idle pass builds no second release train (and runs no program)."""
+    from fr.triage.queue_release_exec import build_release_train, land_release, waits_for_tag
+
+    from tests.integration.test_queue_build import _release_world, _run
+
+    w = _release_world(tmp_path)
+    base = w.main()
+    assert waits_for_tag(w.checkout, base) == ""
+    release = build_release_train(w.checkout, base, scope=SCOPE, scratch=w.scratch, run=_run(),
+                                  slot=1, lease=None, now=_now, record=lambda e: None)  # fmt: skip
+    assert release is not None
+    land_release(w.checkout, default="main", base=base, release=release.sha, lease=None,
+                 record=lambda e: None, now=_now)  # fmt: skip
+    w.checkout.refresh_remote_branch("main")
+    said = waits_for_tag(w.checkout, w.main())
+    assert release.version in said and "tag" in said

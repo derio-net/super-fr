@@ -2215,13 +2215,20 @@ class QueueExecutor:
     def _release_train(self, action: QueueAction, record: QueueRecord | None) -> str:
         """R52: a release-only train on *action*'s base, when the program says one is owed (or
         the operator asked for its number); slot 1 holds it."""
-        from fr.triage.queue_release_exec import build_release_train
+        from fr.triage import queue_release_exec as qre
 
         p = self.ports
         if p.release is None:
             return "no release: the queue makes none (`queue.release` is not `train`)"
+        if not action.version:  # p10-r7: a landed release waiting for its tag is not owed
+            try:
+                pending = qre.waits_for_tag(p.checkout, action.base)
+            except GitError as exc:
+                return f"not built: {exc}"
+            if pending:
+                return f"no release is owed: {pending}"
         try:
-            release = build_release_train(
+            release = qre.build_release_train(
                 p.checkout, action.base, scope=p.scope, scratch=p.scratch, run=p.release,
                 slot=1, lease=self._leases.get(1), now=p.now,
                 record=lambda e: p.record(e, base=action.base), version=action.version or None,

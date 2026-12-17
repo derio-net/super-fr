@@ -83,6 +83,32 @@ def _program_release(
     return release, checkout.message(release.sha) if release is not None else ""
 
 
+_RELEASE_SUBJECT = "release: v"
+_WALK = 500  # first-parent commits looked at back to a tag; beyond it, owed is the program's
+
+
+def waits_for_tag(checkout: Checkout, base: str) -> str:
+    """Review p10-r7: why no release can be owed for *base* now, "" when one may be. A release
+    commit on *base*'s first-parent line newer than every tag waits for the release workflow
+    to tag it, so the program would only make it again; and *base* itself tagged has nothing
+    to release. Read before the program runs, so an idle pass runs it only when one may be."""
+    from fr.triage.gitseam import git
+    from fr.triage.release_facts import read_tags
+
+    tagged = set(read_tags(checkout).values())
+    if base in tagged:
+        return f"{base[:12]} is tagged: nothing to release"
+    line = git(["rev-list", "--first-parent", f"--max-count={_WALK}", base], checkout.path)
+    for sha in line.split():
+        if sha in tagged:
+            return ""
+        subject = checkout.message(sha).split("\n", 1)[0]
+        if subject.startswith(_RELEASE_SUBJECT):
+            return (f"release {subject.removeprefix(_RELEASE_SUBJECT)} at {sha[:12]} waits for "
+                    "its tag")  # fmt: skip
+    return ""
+
+
 def build_release_train(
     checkout: Checkout,
     base: str,

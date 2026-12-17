@@ -1339,3 +1339,21 @@ def test_an_asked_release_the_program_refuses_is_recorded_as_refused(
     assert [e.kind for e in events] == ["release_refused"]
     assert events[0].version == "9.6.0" and "exists already" in events[0].reason
     assert "refused" in line
+
+
+def test_an_idle_pass_with_a_release_waiting_for_its_tag_runs_no_program(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review p10-r7: no duplicate release-only train while the last release waits for its
+    tag; the program is not run."""
+    from fr.triage import queue_release_exec
+
+    ex, events = _recording()
+    ex.ports = replace(ex.ports, release=object())
+    monkeypatch.setattr(queue_release_exec, "waits_for_tag",
+                        lambda c, b: "release 9.6.0 at abc waits for its tag")  # fmt: skip
+    monkeypatch.setattr(queue_release_exec, "build_release_train",
+                        lambda *a, **k: pytest.fail("the program ran"))  # fmt: skip
+    act = QueueAction("queue-release-train", REPO, "release what is owed", base="b0")
+    ex.execute(_plan(act), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert events == []
