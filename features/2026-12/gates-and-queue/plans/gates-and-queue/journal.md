@@ -948,3 +948,68 @@ T3 added a test and fixed no code: the resume paths already converged once T1 ma
 ### ce13dd25c8ba · discovery · Phase 7 left the gh-2055 lines untouched (restates 8df33e2f7852, whose title was cut at a YAML comment) (phase 7)
 
 Restates discovery 8df33e2f7852, whose title was truncated to "The" because the step record's title began "The #2055 ..." and YAML read " #" as the start of a comment. Its content, unchanged: phase 7 changed nothing in the wave driver's _one_feature, packages/fr/src/fr/triage/drift.py or the fr run advance cursor path (the lines another session fixes for gh#2055).
+
+<!-- fr:journal kind=finding scope=plan id=p7-r1 created=2026-12-17T02:59:21+00:00 phase=7 state=open review_scope=in -->
+### p7-r1 · finding [open] (reviewer: in scope) · batch merge --yes took and pushed the drive lease but never released it, leaving other drivers refused (phase 7)
+
+Raised by the phase 7 reviewer; evidence in p7-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r2 created=2026-12-17T02:59:21+00:00 phase=7 state=open review_scope=in -->
+### p7-r2 · finding [open] (reviewer: in scope) · the History wave detail rendered the whole continuous-queue report under every wave (phase 7)
+
+Raised by the phase 7 reviewer; evidence in p7-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r3 created=2026-12-17T02:59:21+00:00 phase=7 state=open review_scope=in -->
+### p7-r3 · finding [open] (reviewer: in scope) · wave_report._deferred_during attributed deferred batches by time only, not repo (phase 7)
+
+Raised by the phase 7 reviewer; evidence in p7-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r4 created=2026-12-17T02:59:21+00:00 phase=7 state=open review_scope=in -->
+### p7-r4 · finding [open] (reviewer: in scope) · WaveReport.wave was always None and its branches were dead (phase 7)
+
+Raised by the phase 7 reviewer; evidence in p7-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r5 created=2026-12-17T02:59:21+00:00 phase=7 state=open review_scope=in -->
+### p7-r5 · finding [open] (reviewer: in scope) · no test exercised WaveDriver.lease_check / DriverRefusal('lease:lost') end to end with a real state remote (phase 7)
+
+Raised by the phase 7 reviewer; evidence in p7-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r6 created=2026-12-17T02:59:21+00:00 phase=7 state=open review_scope=in -->
+### p7-r6 · finding [open] (reviewer: in scope) · plan journal discovery 8df33e2f7852 had a truncated title (phase 7)
+
+Raised by the phase 7 reviewer; evidence in p7-review-1.
+
+<!-- fr:journal kind=review scope=plan id=p7-review-1 created=2026-12-17T02:59:21+00:00 phase=7 -->
+### p7-review-1 · review · phase 7 reviewed: six in-scope findings, all fixed (phase 7)
+
+Independent reviewer over spec R34-R34b, plan 07.yaml and 1bdf497cd7..07c7a877b8. Judged sound: judgements stay at unreleased 17 with the four new events gated to 17 and 1-16 read through the frozen QueueRecordV16 (wave dropped on upgrade); no queue fact left in memory; read-back closes both crash windows; the lease is checked before every landing push and a lost/unreadable lease lands nothing; batch merge and a running driver cannot both land; the R34b test stops after each step and asserts single landings. All six findings fixed. Fast tier after the fixes: 1200 passed, 3898 left to CI; named scenarios pass.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r1-resolved created=2026-12-17T02:59:21+00:00 phase=7 state=fixed resolves=p7-r1 -->
+### p7-r1-resolved · finding [fixed] · resolves p7-r1: batch merge --yes took and pushed the drive lease but never released it, leaving other drivers refused (phase 7)
+
+47ed7c2d06: WaveDriver.releasing_lease() wraps the merge loop with the drive lock, releasing on finish, refusal and exception. tests/integration/test_queue_drive_cmd.py::test_batch_merge_releases_the_drive_lease_it_took_on_every_exit (finished/refused/raised, red before).
+
+<!-- fr:journal kind=finding scope=plan id=p7-r2-resolved created=2026-12-17T02:59:21+00:00 phase=7 state=fixed resolves=p7-r2 -->
+### p7-r2-resolved · finding [fixed] · resolves p7-r2: the History wave detail rendered the whole continuous-queue report under every wave (phase 7)
+
+b76118b196: a wave's detail shows only its own PRs, headed '<repo>, wave N'. tests/unit/test_triage_history.py::test_a_waves_detail_shows_only_its_own_prs_of_a_record_two_waves_share.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r3-resolved created=2026-12-17T02:59:21+00:00 phase=7 state=fixed resolves=p7-r3 -->
+### p7-r3-resolved · finding [fixed] · resolves p7-r3: wave_report._deferred_during attributed deferred batches by time only, not repo (phase 7)
+
+b76118b196: a deferral counts only in a record of the batch's own repo. tests/unit/test_wave_queue_operator_view.py::test_a_deferral_in_another_repo_of_the_scope_is_not_in_this_repos_report.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r4-resolved created=2026-12-17T02:59:21+00:00 phase=7 state=fixed resolves=p7-r4 -->
+### p7-r4-resolved · finding [fixed] · resolves p7-r4: WaveReport.wave was always None and its branches were dead (phase 7)
+
+b76118b196: field and between-waves branches removed; the Batches page shows each repo's newest report without finished waves' PRs. test_triage_kanban_render.py::test_the_queue_section_keeps_the_newest_report_per_repo, ::test_a_finished_waves_prs_leave_the_report_the_batches_page_shows. Row batches-unfinished-only re-pointed by amendment (fr 322d8fd).
+
+<!-- fr:journal kind=finding scope=plan id=p7-r5-resolved created=2026-12-17T02:59:21+00:00 phase=7 state=fixed resolves=p7-r5 -->
+### p7-r5-resolved · finding [fixed] · resolves p7-r5: no test exercised WaveDriver.lease_check / DriverRefusal('lease:lost') end to end with a real state remote (phase 7)
+
+5e4bdfb023: a real batch drive --once --yes over a bare state remote whose lease another host takes after renewal exits 2 naming the holder, main unmoved, no queue_land; with the lease port off the same test lands (mutation check). test_queue_drive_cmd.py::test_a_driver_whose_lease_is_taken_after_its_renewal_lands_nothing_and_stops_naming_the_holder; added to row queue-one-runner (fr 839168b).
+
+<!-- fr:journal kind=finding scope=plan id=p7-r6-resolved created=2026-12-17T02:59:21+00:00 phase=7 state=fixed resolves=p7-r6 -->
+### p7-r6-resolved · finding [fixed] · resolves p7-r6: plan journal discovery 8df33e2f7852 had a truncated title (phase 7)
+
+fr ee58dc0b94: discovery ce13dd25c8ba restates it with a full title (the original was cut where YAML read ' #' as a comment).
