@@ -1,0 +1,265 @@
+"""`scripts/release_check.py`: the release workflow's job under `queue.release: train`
+(spec 2026-12-09-gates-and-queue R51, R53b, R53c), on a real git repository with a bare
+origin; the forge is a recorded fake."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "scripts"))
+_spec = importlib.util.spec_from_file_location(
+    "release_check", REPO / "scripts" / "release_check.py"
+)
+assert _spec is not None and _spec.loader is not None
+rc = importlib.util.module_from_spec(_spec)
+sys.modules["release_check"] = rc
+_spec.loader.exec_module(rc)
+
+import version_surfaces as vs  # noqa: E402
+from release_program import BOT_EMAIL, BOT_NAME  # noqa: E402
+
+from tests.unit.test_release_script import _seed  # noqa: E402
+
+BASE = "4.23.0"
+
+
+def _git(repo: Path, *args: str, bot: bool = False) -> str:
+    who = (["-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}"] if bot
+           else ["-c", "user.name=t", "-c", "user.email=t@example.invalid"])  # fmt: skip
+    return subprocess.run(["git", *who, "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false",
+                           *args], cwd=repo, check=True, capture_output=True,
+                          text=True).stdout  # fmt: skip
+
+
+class Forge:
+    """`gh`: release and issue calls recorded; an issue list answered from `issues`."""
+
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+        self.issues: list[dict[str, Any]] = []
+        self.released = False
+
+    def __call__(self, args: list[str]) -> subprocess.CompletedProcess[str]:
+        self.calls.append(args)
+        out = ""
+        if args[:2] == ["issue", "list"]:
+            out = json.dumps(self.issues)
+        elif args[:2] == ["release", "view"] and not self.released:
+            return subprocess.CompletedProcess(args, 1, "", "release not found")
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+    def kinds(self) -> list[str]:
+        return [" ".join(c[:2]) for c in self.calls if c[:2] != ["issue", "list"]]
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    origin, clone = tmp_path / "origin.git", tmp_path / "clone"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    clone.mkdir()
+    _git(clone, "init", "-q", "-b", "main")
+    _git(clone, "remote", "add", "origin", str(origin))
+    _seed(clone)
+    _git(clone, "add", "-A")
+    _git(clone, "commit", "-q", "-m", "base")
+    _git(clone, "tag", "-a", f"v{BASE}", "-m", f"v{BASE}")
+    _git(clone, "push", "-q", "origin", "main", "--tags")
+    # the `fr` branch the release commit's fragments were read at
+    _git(clone, "checkout", "-q", "--orphan", "fr")
+    _git(clone, "rm", "-rq", "--cached", ".")
+    _git(clone, "commit", "-q", "--allow-empty", "-m", "fr")
+    _git(clone, "push", "-q", "origin", "fr")
+    _git(clone, "checkout", "-q", "-f", "main")
+    _git(clone, "fetch", "-q", "origin")
+    monkeypatch.chdir(clone)
+    return clone
+
+
+def _fr(repo: Path) -> str:
+    return _git(repo, "rev-parse", "origin/fr").strip()
+
+
+def _release(repo: Path, version: str, *, fr: str | None = None, last: str = f"v{BASE}",
+             extra: str | None = None, bot: bool = True) -> str:  # fmt: skip
+    vs.write_version(repo, version)
+    if extra:
+        (repo / extra).write_text("not a release\n")
+    _git(repo, "add", "-A")
+    message = (f"release: v{version}\n\n### Patch changes\n\n- a fix\n\n"
+               f"fr-commit: {fr or _fr(repo)}\nlast-final: {last}\nwaited: none")  # fmt: skip
+    _git(repo, "commit", "-q", "--cleanup=verbatim", "-m", message, bot=bot)
+    return _git(repo, "rev-parse", "HEAD").strip()
+
+
+def _cmds(forge: Forge, waiting: Callable[[], list[dict[str, object]]] | None = None) -> Any:
+    import release
+
+    def decide(repo: Path, facts: Path) -> list[dict[str, object]]:
+        return waiting() if waiting else []
+
+    def gh_read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, "[]", "")
+
+    return release.Commands(gh=forge, gh_read=gh_read, decide=decide)
+
+
+def _tag_of(repo: Path, tag: str) -> str:
+    return _git(repo, "rev-parse", f"{tag}^{{commit}}").strip()
+
+
+def test_a_release_tip_that_changes_only_the_version_is_tagged_with_no_suite(repo: Path) -> None:
+    sha = _release(repo, "4.23.1")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert _tag_of(repo, "v4.23.1") == sha
+    created = [c for c in forge.calls if c[:2] == ["release", "create"]]
+    assert created and "- a fix" in created[0][created[0].index("--notes") + 1]
+    assert "fr-commit" not in created[0][created[0].index("--notes") + 1]
+
+
+def test_tagging_a_tagged_tip_changes_nothing(repo: Path) -> None:
+    _release(repo, "4.23.1")
+    assert rc.check(repo, _cmds(Forge())) == 0
+    tag = _git(repo, "rev-parse", "v4.23.1").strip()
+    forge = Forge()
+    forge.released = True
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert _git(repo, "rev-parse", "v4.23.1").strip() == tag
+    assert not [c for c in forge.calls if c[:2] == ["release", "create"]]
+
+
+@pytest.mark.parametrize(
+    ("kw", "why"),
+    [
+        ({"extra": "evil.txt"}, "changes more than the version"),
+        ({"bot": False}, "not made by"),
+        ({"fr": "0" * 40}, "is not on origin/fr"),
+        ({"last": "v4.22.0"}, "the newest final is v4.23.0"),
+    ],
+)
+def test_a_tip_that_fails_a_check_is_not_tagged_and_kept_in_one_issue(
+    repo: Path, kw: dict[str, Any], why: str
+) -> None:
+    _release(repo, "4.23.1", **kw)
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge)) == 1
+    assert "v4.23.1" not in _git(repo, "tag")
+    (create,) = [c for c in forge.calls if c[:2] == ["issue", "create"]]
+    assert why in create[create.index("--body") + 1]
+    # the next run edits the same issue, never opens a second
+    forge.issues = [{"number": 7, "body": create[create.index("--body") + 1]}]
+    assert rc.check(repo, _cmds(forge)) == 1
+    assert ["issue", "edit", "7"] == [c for c in forge.calls if c[:2] == ["issue", "edit"]][0][:3]
+
+
+def test_a_later_pass_closes_the_issue(repo: Path) -> None:
+    _release(repo, "4.23.1")
+    forge = Forge()
+    forge.issues = [{"number": 7, "body": f"{rc.CHECK_MARKER}\nold"}]
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert any(c[:3] == ["issue", "close", "7"] for c in forge.calls)
+
+
+def test_a_final_waits_while_a_gate_that_holds_it_waits(repo: Path) -> None:
+    _release(repo, "4.23.1")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge, lambda: [{"number": 5, "final": ["tester"]}])) == 1
+    assert "v4.23.1" not in _git(repo, "tag")
+    _git(repo, "reset", "-q", "--hard", "HEAD^")
+    _release(repo, "4.23.1-rc.1")  # a candidate does not wait
+    assert rc.check(repo, _cmds(Forge(), lambda: [{"number": 5, "final": ["tester"]}])) == 0
+    assert "v4.23.1-rc.1" in _git(repo, "tag")
+
+
+def test_an_untagged_release_followed_by_a_newer_one_of_the_same_number_tags_only_the_newer(
+    repo: Path,
+) -> None:
+    _release(repo, "4.23.1")
+    older = _git(repo, "rev-parse", "HEAD").strip()
+    msg = _git(repo, "log", "-1", "--format=%B")
+    _git(repo, "commit", "-q", "--allow-empty", "--cleanup=verbatim", "-m", msg, bot=True)
+    newer = _git(repo, "rev-parse", "HEAD").strip()
+    assert rc.check(repo, _cmds(Forge())) == 0
+    assert _tag_of(repo, "v4.23.1") == newer != older
+
+
+def test_a_tip_that_is_no_release_commit_tags_nothing(repo: Path) -> None:
+    (repo / "README.md").write_text("# changed\n")
+    _git(repo, "commit", "-qam", "docs")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert forge.kinds() == []
+
+
+def test_the_daily_run_opens_and_closes_one_owed_issue(repo: Path) -> None:
+    (repo / "packages/demo/src/demo/__init__.py").write_text("X = 1\n")
+    _git(repo, "commit", "-qam", "feat: x")
+    forge = Forge()
+    later = datetime.now(UTC) + timedelta(hours=30)
+    assert rc.owed(repo, _cmds(forge), 24, now=later) == 0
+    assert any(c[:2] == ["issue", "create"] for c in forge.calls)
+    forge = Forge()
+    forge.issues = [{"number": 9, "body": f"{rc.OWED_MARKER}\nx"}]
+    assert rc.owed(repo, _cmds(forge), 24, now=datetime.now(UTC)) == 0  # not yet owed
+    assert any(c[:3] == ["issue", "close", "9"] for c in forge.calls)
+
+
+def test_a_release_commit_is_accepted_only_as_a_queue_branchs_last_commit(repo: Path) -> None:
+    base = _git(repo, "rev-parse", "HEAD").strip()
+    (repo / "README.md").write_text("# pr\n")
+    _git(repo, "commit", "-qam", "a PR")
+    _release(repo, "4.23.1")
+    assert rc.queue_branch(repo, base) == 0
+    (repo / "README.md").write_text("# after\n")
+    _git(repo, "commit", "-qam", "after the release")
+    assert rc.queue_branch(repo, base) == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        (None, ("workflow", 24)),
+        ("queue:\n  release: train\n  release_owed_hours: 6\n", ("train", 6)),
+        ("tiers: []\n", ("workflow", 24)),
+    ],
+)
+def test_the_mode_is_read_from_fr_config(
+    repo: Path, text: str | None, want: tuple[str, int]
+) -> None:
+    if text is not None:
+        _git(repo, "checkout", "-q", "--orphan", "fr-config")
+        _git(repo, "rm", "-rq", "--cached", ".")
+        (repo / ".fr").mkdir(exist_ok=True)
+        (repo / ".fr/triage.yaml").write_text(text)
+        _git(repo, "add", ".fr/triage.yaml")
+        _git(repo, "commit", "-qm", "config")
+        _git(repo, "push", "-q", "origin", "fr-config")
+        _git(repo, "checkout", "-q", "-f", "main")
+        _git(repo, "fetch", "-q", "origin")
+    assert rc.read_mode(repo) == want
+
+
+def test_an_unreadable_mode_refuses(repo: Path) -> None:
+    _git(repo, "checkout", "-q", "--orphan", "fr-config")
+    _git(repo, "rm", "-rq", "--cached", ".")
+    (repo / ".fr").mkdir(exist_ok=True)
+    (repo / ".fr/triage.yaml").write_text("queue:\n  release: trian\n")
+    _git(repo, "add", ".fr/triage.yaml")
+    _git(repo, "commit", "-qm", "config")
+    _git(repo, "push", "-q", "origin", "fr-config")
+    _git(repo, "checkout", "-q", "-f", "main")
+    _git(repo, "fetch", "-q", "origin")
+    with pytest.raises(rc.ReleaseError, match="trian"):
+        rc.read_mode(repo)

@@ -1396,3 +1396,31 @@ def test_dry_run_still_mints_nothing(sandbox: Path) -> None:
     r = run(sandbox, "--dry-run")
     assert r.returncode == 0, r.stderr
     assert not (sandbox / "stub" / "auth.log").exists()
+
+
+# --- queue.release: train (gates-and-queue R35e) ---
+
+
+def test_under_the_train_require_has_no_bypass_and_names_the_pushing_identity(
+    sandbox: Path,
+) -> None:
+    _j(sandbox, "rulesets.json", [protect_main(), tag_ruleset()])
+    _j(sandbox, "runs.json", {"workflow_runs": []})  # no app-pushed release is needed
+    r = run(sandbox, "--train", stdin=answers("y"))
+    assert r.returncode == 0, r.stderr
+    assert "the wave driver pushes a train's tip" in r.stdout
+    ((method, _, body),) = _puts_and_posts(sandbox)
+    assert method == "POST" and body["bypass_actors"] == []
+    assert body["rules"][0]["parameters"]["required_status_checks"] == [{"context": "ci-ok"}]
+
+
+def test_under_the_train_an_app_bypass_on_require_is_removed(sandbox: Path) -> None:
+    _j(sandbox, "rulesets.json", [protect_main(), tag_ruleset()])
+    assert run(sandbox, stdin=answers("y")).returncode == 0  # the workflow setting: app bypass
+    assert _read(sandbox, "rulesets.json")[-1]["bypass_actors"] == [APP_BYPASS]
+    r = run(sandbox, "--train", stdin=answers("y"))
+    assert r.returncode == 0, r.stderr
+    put = [c for c in _puts_and_posts(sandbox) if c[0] == "PUT"]
+    assert put and put[-1][2]["bypass_actors"] == []
+    again = run(sandbox, "--train")
+    assert "with no bypass actor (queue.release: train)" in again.stdout

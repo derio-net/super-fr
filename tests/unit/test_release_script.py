@@ -523,7 +523,7 @@ def test_a_base_moved_before_publish_is_superseded_without_attempting_the_push(
     ],
     ids=["gh006-classic", "gh013-ruleset", "generic-remote-rejected"],
 )
-def test_a_protection_refusal_fails_at_once_naming_the_bypass_actor(
+def test_a_protection_refusal_fails_at_once_naming_the_ruleset_and_the_app(
     world: World, capsys: pytest.CaptureFixture[str], refusal: str
 ) -> None:
     world.fragment("fix-a", "patch", "fix the thing")
@@ -536,15 +536,16 @@ def test_a_protection_refusal_fails_at_once_naming_the_bypass_actor(
     assert code != 0
     assert len(world.bump_calls) == 1  # never retried as a lost race
     err = capsys.readouterr().err
-    assert "bypass actor" in err
+    assert "bypass" not in err  # gates-and-queue R35e: the message names no bypass
     assert "super-fr-release" in err
     assert "FR_AUTOMATION_APP_ID" in err
     assert "protection" in err
     assert "lost the push race" not in err
     # The split protection (spec 2026-11-21-release-app-hardening R12, R14): the
-    # bypass belongs on "require ci-ok", and the setup script is the new one.
+    # identity goes on "require ci-ok", and the setup script is the new one.
     assert "'require ci-ok' ruleset" in err
-    assert "never on 'protect main'" in err
+    assert "never one on 'protect main'" in err
+    assert "queue.release: train" in err
     assert "scripts/setup-release-app.sh" in err
     assert "configure-main-protection" not in err
 
@@ -1775,7 +1776,7 @@ def test_publish_still_raises_a_protection_refusal(
     assert _publish(world, out, plan) == release.EXIT_REFUSED
 
     err = capsys.readouterr().err
-    assert "bypass actor" in err and "superseded" not in err
+    assert "'require ci-ok' ruleset" in err and "superseded" not in err
     assert _gh_writes(world) == []
 
 

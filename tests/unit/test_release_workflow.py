@@ -84,11 +84,18 @@ def _job_runs(job: str, **event: object) -> bool:
     py = re.sub(r"!(?!=)", " not ", expr.replace("&&", " and ").replace("||", " or "))
     py = py.replace("github.event.deleted", "deleted").replace("github.ref", "ref")
     py = py.replace("github.event.head_commit.message", "message").replace("true", "True")
+    py = py.replace("needs.mode.outputs.release", "mode")
     return bool(
-        eval(  # noqa: S307 - the workflow's own expression, over four names
+        eval(  # noqa: S307 - the workflow's own expression, over five names
             py,
             {"startsWith": lambda a, b: str(a).startswith(b)},
-            {"ref": "refs/heads/main", "deleted": False, "message": "", **event},
+            {
+                "ref": "refs/heads/main",
+                "deleted": False,
+                "message": "",
+                "mode": "workflow",
+                **event,
+            },
         )
     )
 
@@ -111,7 +118,7 @@ def test_a_deleted_hold_starts_no_release() -> None:
     assert not _prepare_runs(ref=HOLD, deleted=True, message="")
     assert not _relay_runs(ref=HOLD, deleted=True, message=DRAINED)
     for name, job in _jobs().items():
-        if name not in ("guard", "prepare", "hold-relay"):
+        if name not in ("guard", "prepare", "hold-relay", "mode", "check"):
             assert "needs.prepare.outputs.cut" in str(job.get("if", "")), name
 
 
@@ -298,6 +305,8 @@ def test_the_release_is_a_guarded_six_job_graph_gated_on_prepares_cut() -> None:
     assert set(jobs) == {
         "hold-relay",
         "guard",
+        "mode",
+        "check",
         "prepare",
         "collect",
         "test",
@@ -321,6 +330,8 @@ def test_every_release_job_has_its_timeout() -> None:  # R12
     expected = {
         "hold-relay": 5,
         "guard": 5,
+        "mode": 5,
+        "check": 10,
         "prepare": 10,
         "collect": 10,
         "test": 20,
@@ -498,7 +509,8 @@ def _guard_is_secretless_and_environmentless(jobs: dict[str, dict[str, Any]]) ->
     assert "FR_AUTOMATION_APP_KEY" not in yaml.safe_dump(guard)
     assert guard["permissions"] == {"contents": "read", "actions": "read"}
     assert guard["timeout-minutes"] == 5
-    assert guard["if"] == jobs["prepare"]["if"]
+    assert guard["if"] == jobs["mode"]["if"]
+    assert jobs["prepare"]["if"].startswith(guard["if"])
 
 
 def _every_environment_job_depends_on_guard(jobs: dict[str, dict[str, Any]]) -> None:
@@ -606,3 +618,46 @@ def test_a_third_job_naming_the_environment_fails_the_header_row_that_claims_two
     jobs["extra"] = {"environment": "release", "steps": []}
     with pytest.raises(AssertionError):
         _guard_holds(jobs)
+
+
+# ---------------------------------------------- queue.release: train (gates-and-queue R51)
+
+
+def test_under_a_train_the_workflow_checks_and_tags_and_runs_no_suite() -> None:
+    """R51: one job reads `queue.release` from `origin/fr-config` and exports it; under `train`
+    `check` runs (pushes to main and daily) and `prepare`, so every suite job, does not."""
+    jobs = _jobs()
+    mode = jobs["mode"]
+    assert mode["outputs"]["release"] == "${{ steps.mode.outputs.release }}"
+    assert "release_check.py mode" in str(_job_steps("mode"))
+    assert mode["permissions"] == {"contents": "read"} and "environment" not in mode
+    assert not _job_runs("prepare", mode="train")
+    assert _job_runs("prepare", mode="workflow") and _job_runs("prepare", mode="none")
+    check = jobs["check"]
+    assert check["if"] == "needs.mode.outputs.release == 'train'"
+    assert set(check["needs"]) == {"guard", "mode"}
+    runs = [str(s.get("run", "")) for s in _job_steps("check")]
+    assert any("release_check.py check" in r for r in runs)
+    assert any("release_check.py owed" in r for r in runs)
+    assert not any("pytest" in r or "release.py" in r for r in runs)
+
+
+def test_the_check_job_holds_fewer_secrets_than_the_release_path() -> None:
+    """R51: no environment, no app key, no app id: the workflow token alone."""
+    check = _jobs()["check"]
+    assert "environment" not in check
+    text = yaml.safe_dump(check)
+    assert "secrets." not in text and "FR_AUTOMATION_APP" not in text
+    assert check["permissions"] == {"contents": "write", "issues": "write",
+                                    "pull-requests": "read"}  # fmt: skip
+    (checkout,) = [s for s in _job_steps("check") if "checkout" in str(s.get("uses", ""))]
+    assert checkout["with"]["persist-credentials"] is False
+
+
+def test_a_version_dispatch_under_the_train_is_refused_naming_the_queue_verb() -> None:
+    """R52: workflow inputs are static YAML, so `version` stays; under `train` it is refused."""
+    assert "version" in _on()["workflow_dispatch"]["inputs"]
+    (refuse,) = [s for s in _job_steps("check") if "Refuse" in str(s.get("name", ""))]
+    assert "inputs.version != ''" in refuse["if"]
+    assert "fr triage queue release --version" in refuse["run"]
+    assert "${{" not in refuse["run"]  # through env, never interpolated

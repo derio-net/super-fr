@@ -1219,11 +1219,13 @@ def push(repo: Path) -> str:
     reply = f"{r.stdout}\n{r.stderr}"
     if any(m.lower() in reply.lower() for m in _PROTECTED_MARKERS):
         raise ReleaseError(
-            "the push to main was refused by branch protection, not lost to a race: "
-            "the release bot needs a bypass actor on the 'require ci-ok' ruleset "
-            "(never on 'protect main'): this repo's own super-fr-release app, which pushes "
-            "when the repo variable FR_AUTOMATION_APP_ID is set "
-            "(scripts/setup-release-app.sh sets both).\n" + reply.strip()
+            "the push to main was refused by branch protection, not lost to a race: the "
+            "release commit does not carry the required ci-ok yet, so only an identity the "
+            "'require ci-ok' ruleset lets through may push it (never one on 'protect main'): "
+            "this repo's own super-fr-release app, which pushes when the repo variable "
+            "FR_AUTOMATION_APP_ID is set (scripts/setup-release-app.sh sets both). Under "
+            "`queue.release: train` the wave driver lands the release as a train's tip that CI "
+            "tested, and release.yml only tags it (docs/merge-protection.md).\n" + reply.strip()
         )
     if any(m in reply for m in _RACE_MARKERS):
         return "race"
