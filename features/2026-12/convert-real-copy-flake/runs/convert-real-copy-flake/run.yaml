@@ -3,11 +3,13 @@ run: 2026-12-convert-real-copy-flake
 workflow: fr-debugging@1
 branch: fix/convert-real-copy-flake
 started: '2026-12-17T15:14:35+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-17T15:25:21+00:00'
+    state: done
+    at: '2026-12-17T15:25:47+00:00'
+    emitted:
+      debug: debug/convert-real-copy-flake.md
     units:
       step/debug:
         attempts:
@@ -15,6 +17,8 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: a6bd7640-979f-4093-90d4-f129a68de68f
+          returned: '2026-12-17T15:25:47+00:00'
+          outcome: done
   review:
     state: pending
   deliver:

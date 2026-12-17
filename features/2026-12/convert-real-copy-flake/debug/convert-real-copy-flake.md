@@ -15,3 +15,13 @@ Old branch: features/moved__2026-12-02-test-flakes/docs/fr/plans/... last touche
 ### rc-b · root-cause · (b) the bare copy's own detached git maintenance repacks it while the scenario hardlink-clones it
 
 CI 49976100485: 'fatal: hardlink different from source at .../old/copy/.git/objects/pack/tmp_pack_*' from git clone "$ORIGIN" old/copy. git >= 2.45.1 refuses a hardlinked file whose stat changed during a local clone; tmp_pack_* is a pack being written in $ORIGIN. GIT_TRACE2 shows each 'git -C $ORIGIN fetch' spawns 'git maintenance run --auto --quiet --detach' (git 2.53 here); on a copy of this whole repo plus every remote branch it can repack in the background while the clones run. Fix: gc.auto 0 and maintenance.auto false in the copy before its first fetch.
+
+<!-- fr:journal kind=finding scope=debug id=fix-a created=2026-12-17T15:25:45+00:00 state=fixed review_scope=in -->
+### fix-a · finding [fixed] (reviewer: in scope) · convert_check compares debt as of a time past every date, and refuses a plan only one side can date
+
+packages/fr/src/fr/placement/convert_check.py `_EVER`, `_Side.debt()`, `_debts`; the clock `now` removed from `check`, `_made`, `convert`. Tests first: tests/unit/test_placement_convert_check.py::test_a_plan_dated_otherwise_is_no_difference_whatever_the_clock_says (red: 'debt: the plan 2026-12-11-open is under stale', the release run's line) and ::test_a_plan_only_one_side_can_date_is_a_difference.
+
+<!-- fr:journal kind=finding scope=debug id=fix-b created=2026-12-17T15:25:45+00:00 state=fixed review_scope=in -->
+### fix-b · finding [fixed] (reviewer: in scope) · the real-copy scenario turns gc.auto and maintenance.auto off in its bare copy before its first fetch
+
+tests/scenarios/fr-branch-convert-real-copy.sh; tripwire tests/unit/test_scenario_real_copy_no_writer.py (red before the two config lines).

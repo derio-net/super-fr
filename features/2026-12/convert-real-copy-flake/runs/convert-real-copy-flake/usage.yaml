@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-convert-real-copy-flake
+captures:
+- host: h-f711e15b
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-17T15:25:47+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: a6bd7640-979f-4093-90d4-f129a68de68f
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 122
+        cache_write: 203730
+        cache_read: 11132470
+        output: 36262
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 35
+      other:
+        usd: null
+        turns: 15
+      paperwork:
+        usd: null
+        turns: 12
+    steps:
+      (outside run):
+        usd: null
+        turns: 1
+        input: 2
+        cache_write: 113183
+        cache_read: 19200
+        output: 243
+      debug:
+        usd: null
+        turns: 60
+        input: 120
+        cache_write: 90547
+        cache_read: 11113270
+        output: 36019
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 1
+          input: 2
+          cache_write: 113183
+          cache_read: 19200
+          output: 243
+        debug:
+          usd: null
+          turns: 60
+          input: 120
+          cache_write: 90547
+          cache_read: 11113270
+          output: 36019
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 2
+          input: 4
+          cache_write: 1318
+          cache_read: 444323
+          output: 1000
