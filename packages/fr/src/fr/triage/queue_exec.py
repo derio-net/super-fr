@@ -2243,15 +2243,17 @@ class QueueExecutor:
         p = self.ports
         rep = replay(record)
         alone = action.reason == "release"
-        if p.release is None or p.config.land != "push":
-            if alone:  # never land a recorded release commit that cannot be made again
-                raise ReleaseTamperedError(
-                    "a release-only train lands only under "
-                    "`queue.release: train` with `queue.land: push`"
-                )
-            return ""
         combo = rep.release_train if alone else next(
             (c for c in rep.combos.values() if c.sha == action.sha), None)  # fmt: skip
+        if p.release is None or p.config.land != "push":
+            # never land a recorded release commit that cannot be made again (security
+            # review, phase 10): only a combination that carries none lands here
+            if alone or (combo is not None and combo.released is not None):
+                raise ReleaseTamperedError(
+                    "the record names a release commit, but this queue makes no release it "
+                    "could check it against (`queue.release: train` with `queue.land: push`)"
+                )
+            return ""
         if alone and (combo is None or combo.released is None or combo.tip != action.sha):
             raise ReleaseTamperedError("the release-only train's commit is not the recorded one")
         if combo is None or combo.released is None:

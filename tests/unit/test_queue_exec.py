@@ -1296,3 +1296,25 @@ def test_a_release_only_landing_without_a_release_program_is_refused() -> None:
     land = QueueAction("queue-land", REPO, "land release", sha="rt", reason="release")
     with pytest.raises(ReleaseTamperedError):
         ex._release_changed(land, QueueRecord(repo=REPO, scope="s", base="b0"))
+
+
+def test_a_recorded_release_in_a_queue_that_makes_none_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Security review (phase 10, second finding): a combination whose record carries a
+    release commit lands only where this queue makes releases and can make it again."""
+    from types import SimpleNamespace
+
+    from fr.triage import queue_exec
+    from fr.triage.model import QueueSlotRelease
+    from fr.triage.queue_release_exec import ReleaseTamperedError
+
+    ex, _ = _recording()
+    assert ex.ports.release is None
+    combo = SimpleNamespace(sha="s1", released=QueueSlotRelease(sha="r1", kind="final",
+                                                                version="9.6.0"))  # fmt: skip
+    monkeypatch.setattr(queue_exec, "replay", lambda r: SimpleNamespace(
+        combos={1: combo}, release_train=None, base="b0", asked=None))  # fmt: skip
+    land = QueueAction("queue-land", REPO, "land 1", entries=("a",), sha="s1")
+    with pytest.raises(ReleaseTamperedError, match="makes no release"):
+        ex._release_changed(land, QueueRecord(repo=REPO, scope="s", base="b0"))
