@@ -16,3 +16,11 @@ pre-merge ops closed on chore/ops-2026-12-gates-and-queue--gates-and-queue
 ### gate-stage-3 · decision · DevOps stage 3 done: verify-merge, rebase, ready
 
 merge verified; chore/ops-2026-12-gates-and-queue--gates-and-queue reset to main; ready
+
+<!-- fr:journal kind=op scope=plan id=op-install-release-1 created=2026-12-17T19:19:04+00:00 -->
+### op-install-release-1 · op · op install-release: done
+
+op: install-release
+result: done
+reason: found done by its check; apply not run
+phase: post-merge
