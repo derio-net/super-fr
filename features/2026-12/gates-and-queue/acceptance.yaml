@@ -1109,3 +1109,37 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_batch_closeout_push_gate.py
     why: the verb it tested is removed (p5-r5)
+  - row: approval-at-labelled-head
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'R33: first approval recorded at the newest head pushed before the label,
+      from the forge''s push record (activity log, captured fixtures); a later head
+      counts only as a clean succession by patch-id, else unapproved'
+    why: 'R33: first approval recorded at the newest head pushed before the label, from
+      the forge''s push record (activity log, captured fixtures); a later head counts
+      only as a clean succession by patch-id, else unapproved'
+  - row: approval-at-labelled-head
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_approval.py#test_the_first_approval_is_recorded_at_the_head_pushed_before_the_label
+    why: 'R33: first approval recorded at the newest head pushed before the label, from
+      the forge''s push record (activity log, captured fixtures); a later head counts
+      only as a clean succession by patch-id, else unapproved'
+  - row: approval-at-labelled-head
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_approval.py#test_a_head_that_changed_the_diff_after_the_label_is_unapproved
+    why: 'R33: first approval recorded at the newest head pushed before the label, from
+      the forge''s push record (activity log, captured fixtures); a later head counts
+      only as a clean succession by patch-id, else unapproved'
+  - row: approval-at-labelled-head
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_real_ghrestclient.py#test_head_changes_lists_the_pushes_of_a_deleted_head_branch_oldest_first
+    why: 'R33: first approval recorded at the newest head pushed before the label, from
+      the forge''s push record (activity log, captured fixtures); a later head counts
+      only as a clean succession by patch-id, else unapproved'
