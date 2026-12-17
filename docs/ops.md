@@ -17,12 +17,12 @@ found out by hand which ones were done, and in what order the others should run.
 
 `fr ops` turns each one into a typed record. The record has a probe that says whether
 the operation is done, an apply that does it, and evidence that survives the session.
-Two gates hold a run whose plan carries ops: `ops-pre` when it has an op of `phase:
-pre-merge`, and `ops-post` when it has an op of `phase: post-merge` (a plan whose ops cannot
-be read gets both). These two replace the one `devops` gate of earlier versions: fr reads
+Two gates hold a run whose plan carries ops. `ops-pre` holds it when the plan has an op of
+`phase: pre-merge`. `ops-post` holds it when the plan has an op of `phase: post-merge`. A
+plan whose ops cannot be read gets both. These two replace the one `devops` gate of earlier versions: fr reads
 that old name as `ops-post`, and writes it nowhere. `fr migrate artifacts --yes` changes the
-old name to `ops-post` in a spec's `gate:` lines and Test Plan tags, in a journal's `gate=`
-tokens and exit baseline, and in a strategy manifest. It does not change the files of a merged
+old name to `ops-post` in a spec's `gate:` lines and Test Plan tags. It also changes a
+journal's `gate=` tokens and exit baseline, and a strategy manifest. It does not change the files of a merged
 feature: fr changes their old name when it reads them. The run's **DevOps stage**
 (`fr ops gate`) applies the ops, releases the PR to the merge queue and closes it out. (Spec:
 `2026-10-22-fr-ops`.)
@@ -298,7 +298,7 @@ changes, fr does not commit it: examine those changes and commit the file yourse
 ## The DevOps stage
 
 A run whose plan carries any op (or whose spec declares `gate: ops-post`) has a DevOps
-stage. `gate:ops-pre` holds its merge only when the plan has a pre-merge op;
+stage. `gate:ops-pre` holds its merge only when the plan has a pre-merge op.
 `gate:ops-post` holds its close-out when the plan has a post-merge op or the spec names it. `fr pickup --run <id>` prints a DevOps
 brief for it. The stage record on the host can hold all 8 stages. Then, if the run's
 Definition of Done (`fr run dod <run-id>`) is discharged, the brief says that the stage is
@@ -322,30 +322,29 @@ The stage is two units, and each can run alone:
 | Pre-merge | `fr ops gate --run <run-id> --yes --gate ops-pre` | Stages 1 and 2: the pre-merge ops, then the pass of `gate:ops-pre`. It does not wait for the merge. A plan with no pre-merge op passes nothing, because `gate:ops-pre` holds nothing there, and it exits 0. If the PR carries `gate:ops-pre` all the same, stage 2 passes it like any pass, with nothing to run. |
 | Post-merge | `fr ops gate --run <run-id> --yes --gate ops-post[@<env>]` | Stage 1 (the workspace, cut from the default branch), stage 3, then stages 4 to 6 of that one instance. No tester walk and no close-out. |
 
-With no `--gate`, the command runs every stage that is due, as before, under the same two
-rules as the units: each ops-post instance keeps the landing order below before its stage 4,
-and the profile must serve each unit it reaches (stage 2 is `ops-pre`'s, stages 4 to 6 their
-instance's, stages 3 and 8 those of any `ops-post` instance). The post-merge
+With no `--gate`, the command runs every stage that is due, as before. The same two rules
+as for the units apply. First, each ops-post instance keeps the landing order below before
+its stage 4. Second, the profile must serve each unit it reaches. Stage 2 is `ops-pre`'s,
+stages 4 to 6 are their instance's, and stages 3 and 8 are those of any `ops-post` instance. The post-merge
 unit needs no state from the host that ran the pre-merge unit. It reads the merged PR, its
 labels and the pass's marker from the forge. It refuses a PR that is not merged. It refuses a
 PR whose plan has a pre-merge op (or that holds `gate:ops-pre`) and that has no pass. Under
-quiet and stealth it reads the plan at the artifact pin, so a plan changed on the artifact
-branch after the pin does not change this. It
-refuses a merged head that is not the marker's head and does not follow it by a clean
-succession (a later commit that does not change the diff). When this host ran stage 1, the
+quiet and stealth it reads the plan at the artifact pin. A change to the plan on the
+artifact branch after the pin does not change this. It refuses a merged head that is not
+the marker's head, unless the head follows it by a clean succession. A clean succession is
+a later commit that does not change the diff. When this host ran stage 1, the
 merged head must also be the head stage 1 verified, or follow it in the same way. Labels
 never waive either check.
 
 **Landing order.** Post-merge ops run in the order the PRs landed on the default branch
-(its first-parent log, read to its end). The post-merge unit of a PR, and a run with no
-`--gate`, stops, exit 2, while a PR that landed
-earlier still holds an `ops-post` instance that orders against its own: the same
-instance, or either one unscoped. A passed instance, or one at another environment, does
+(its first-parent log, read to its end). The post-merge unit of a PR stops with exit 2
+while an earlier PR still holds an `ops-post` instance that orders against its own. A run with no `--gate` stops the same way. An instance orders against another when it
+is the same instance, or when either one is unscoped. A passed instance, or one at another environment, does
 not hold it. A PR the log does not name refuses, because its place cannot be told. To go
 ahead of one earlier PR, run
 `fr ops gate --run <run-id> --yes --gate ops-post@prod --before <n> --why "<reason>"`.
 That records the skip in the feature's `after-merge/gate-passes.yaml` and closes nothing of
-PR `<n>`. `--before` needs `--why`. A recorded skip is read back: the next run of that
+PR `<n>`. `--before` needs `--why`. A recorded skip is read back. The next run of that
 instance goes ahead of PR `<n>` with no `--before`, and `--before <n>` again records nothing
 new.
 

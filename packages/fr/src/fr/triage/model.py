@@ -1431,7 +1431,9 @@ class QueueHaltEvent(_Strict):
     tree the queue never tested: R11). Written under `queue.land: <land>` with the default
     branch at *main*; the planner lands nothing more while both still hold, so the halt
     lifts when the operator changes `queue.land` or moves the default branch (spec
-    2026-11-19-wave-merge-queue R11, R22, R24, R34). Needs judgements schema 13."""
+    2026-11-19-wave-merge-queue R11, R22, R24, R34), or runs `fr triage queue retry`. A
+    *refused* halt (gates-and-queue R35d: a rule or a permission refused the push) does not
+    lift when the default branch moves. Needs judgements schema 13 (`refused`: 17)."""
 
     kind: Literal["queue_halt"]
     at: AwareDatetime

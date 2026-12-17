@@ -21,6 +21,13 @@
 #      its checks or `conflicts`; `fr triage queue list` then prints every PR the queue knows,
 #      both added PRs included though nothing built them, each with one state, and writes
 #      nothing. A fake `gh` serves the reads `queue add` makes.
+#   G. (row queue-trains, R35b, R35d, R36a) on the installed candidate's pure planner: three
+#      ready PRs at depth 2 close a train of the first two; once both slots are green they land
+#      in one push and the train ends, the third built for nothing meanwhile; the next pass
+#      closes the next train of the third on the landed tip; a foreign move of `main` under an
+#      open train builds the same members again as a train on the new tip (the stale-tip
+#      rebuild); and a gated PR of a later wave waits, `waiting: gates of wave 1`, naming the
+#      merged PR it waits on, with nothing built for it.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -82,8 +89,8 @@ def batch(bid: str, wave: int, n: int) -> Batch:
 
 batches = (batch("w1", 1, 1), batch("w2", 2, 2), batch("p", 1, 3))
 repos = {"w1": "o/quiet", "w2": "o/quiet", "p": "o/plain"}
-live = {b: LivePr(number=n, state="OPEN", draft=False, head=f"head-{b}", checks="green")
-        for b, n in (("w1", 101), ("w2", 102))}
+live = {b: LivePr(number=n, state="OPEN", draft=False, head=f"head-{b}", checks="green",
+                 labels=()) for b, n in (("w1", 101), ("w2", 102))}
 snap = Snapshot(
     batches=batches, stages={"w1": "pr-open", "w2": "pr-open", "p": "pending"}, queue=(),
     live=live, repos=repos, now=now, max_inflight=4,
@@ -103,6 +110,7 @@ for a in result.actions:
 PY
 )" || fail "the pass: $out"
 expect_grep '^queue: o/quiet entries (w1,w2|w2,w1)$' "$out" "both waves' PRs are one queue's entries"
+expect_grep '^queue action: queue-train (w1,w2|w2,w1)$' "$out" "both close one train (R35b)"
 expect_grep '^queue action: queue-build (w1,w2|w2,w1)$' "$out" "both are built on the first pass"
 refuse_grep 'queue-open|queue-drain|queue-hold|queue-cleared' "$out" "no open, drain or hold"
 refuse_grep '^queue: o/plain' "$out" "a repo-placement repo plans no queue"
@@ -194,9 +202,10 @@ def batch(bid: str, n: int) -> Batch:
                     "handle": "h", "branch": f"feat/batch-{bid}"}]})
 
 
-live = {"ok": LivePr(number=201, state="OPEN", draft=False, head="a" * 40, checks="green"),
+live = {"ok": LivePr(number=201, state="OPEN", draft=False, head="a" * 40, checks="green",
+                    labels=()),
         "red": LivePr(number=202, state="OPEN", draft=False, head="b" * 40, checks="failing",
-                      failing=("lint", "test"))}
+                      failing=("lint", "test"), labels=())}
 batches = (batch("ok", 1), batch("red", 2))
 queue = tuple(QueueEntry(batch=b, pr=PullRequest(
     repo="o/quiet", number=live[b.id].number, title=b.id, state="OPEN", is_draft=False,
@@ -304,5 +313,89 @@ for n in 9 10; do
 done
 [ ! -s "$fgh/gh.log" ] || fail "queue list asked the forge: $(cat "$fgh/gh.log")"
 [ "$(cat "$qstate/judgements.yaml")" = "$before" ] || fail "queue list wrote state"
+
+# G. Trains, the stale-tip rebuild and the waiting list, on the candidate's pure planner.
+out="$("$(candidate_python)" -P - <<'PY' 2>&1
+from datetime import UTC, datetime
+
+from fr.triage.approval import First
+from fr.triage.batch_drive_types import LivePr
+from fr.triage.model import Batch, CursorPosition, QueueRecord
+from fr.triage.wave_queue import (
+    GatedMerged, QueueConfig, QueueSnapshot, SlotCheck, plan_queue, states,
+)
+
+now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+done = CursorPosition(run="r", step="deliver", kind="deliver-done")
+AT, M0, M9 = "2026-12-16T10:00:00Z", "m0" * 20, "m9" * 20
+ids = {"a": 101, "b": 102, "c": 103, "g": 104}
+
+
+def batch(bid: str, wave: int) -> Batch:
+    n = ids[bid]
+    return Batch.model_validate({"id": bid, "title": bid, "ids": [f"r#{n}"], "wave": wave,
+        "events": [{"kind": "dispatch", "at": "2026-12-16T09:00:00Z", "runner": "fake",
+                    "handle": "h", "branch": f"feat/batch-{bid}"},
+                   {"kind": "approval", "at": f"2026-12-16T09:{n - 100:02d}:00Z", "pr": n,
+                    "head": f"head-{bid}"}]})
+
+
+def snap(*events, base=M0, slots=None, bids="abc", gated=(), waves=None):
+    waves = waves or {}
+    batches = tuple(batch(b, waves.get(b, 1)) for b in bids)
+    labels = {"g": ("gate:tester",)}
+    live = {b: LivePr(number=ids[b], state="OPEN", draft=False, head=f"head-{b}",
+                      checks="green", labels=labels.get(b, ())) for b in bids}
+    record = QueueRecord.model_validate({"repo": "o/quiet", "scope": "s-1", "base": M0,
+                                         "events": list(events)})
+    return QueueSnapshot(
+        repo="o/quiet", scope="s-1", config=QueueConfig(depth=2), now=now, batches=batches,
+        stages=dict.fromkeys(bids, "pr-open"), live=live, base=base, records=(record,),
+        approvals={b: First(pr.head) for b, pr in live.items()},
+        cursors={b: (pr.head, done, "read") for b, pr in live.items()},
+        slots=slots or {}, gated_merged=gated)
+
+
+def built(slot, sha, bid, parent):
+    return {"kind": "queue_built", "at": AT, "slot": slot, "sha": sha, "entry": {"batch": bid},
+            "head": f"head-{bid}", "patch_id": f"pid-{bid}", "base": M0, "parent": parent}
+
+
+def show(name, plan):
+    for a in plan.actions:
+        print(f"{name}:", a.kind, ",".join(a.entries), a.base or "-", a.sha or "-")
+
+
+opened = {"kind": "train_open", "at": AT, "base": M0,
+          "members": [{"batch": "a"}, {"batch": "b"}]}
+show("close", plan_queue(snap()))
+green = {"s1": SlotCheck("green"), "s2": SlotCheck("green")}
+land = snap(opened, built(1, "s1", "a", M0), built(2, "s2", "b", "s1"), slots=green)
+show("land", plan_queue(land))
+ended = [opened, built(1, "s1", "a", M0), built(2, "s2", "b", "s1"),
+         {"kind": "queue_land", "at": AT, "main": "s2",
+          "entries": [{"batch": "a"}, {"batch": "b"}]},
+         {"kind": "train_end", "at": AT, "detail": "landed a, b"}]
+show("next", plan_queue(snap(*ended, base="s2", bids="c")))
+stale = snap(opened, built(1, "s1", "a", M0), built(2, "s2", "b", "s1"), base=M9,
+             slots={"s1": SlotCheck("pending"), "s2": SlotCheck("pending")})
+show("stale", plan_queue(stale))
+wait = snap(bids="ag", waves={"g": 2}, gated=(GatedMerged(pr=90, wave=1, gates=("tester",)),))
+show("wait", plan_queue(wait))
+print("wait state:", states(wait)["g"])
+PY
+)" || fail "the train passes: $out"
+expect_grep '^close: queue-train a,b m0m0' "$out" "three ready PRs close a train of the first two"
+expect_grep '^close: queue-build a,b m0m0' "$out" "and its two slots are built"
+refuse_grep '^close: [a-z-]+ ([a-z,]*,)?c(,| )' "$out" "the third PR is not built meanwhile"
+expect_grep '^land: queue-land a,b - s2$' "$out" "a green train lands both PRs in one push"
+expect_grep '^land: queue-train-end ' "$out" "and the train ends"
+[ "$(printf '%s\n' "$out" | grep -c '^land: ')" -eq 2 ] || fail "a landing built more: $out"
+expect_grep '^next: queue-train c s2 ' "$out" "the next pass closes the next train on the landed tip"
+expect_grep '^stale: queue-train a,b m9m9' "$out" "a stale train is opened again on the new tip"
+expect_grep '^stale: queue-rebuild a,b m9m9' "$out" "and rebuilt there"
+expect_grep '^wait: queue-train a ' "$out" "an ungated PR of wave 1 is admitted"
+refuse_grep '^wait: [a-z-]+ ([a-z,]*,)?g(,| )' "$out" "a gated PR of a later wave gets no build"
+expect_grep '^wait state: waiting: gates of wave 1 \(#90\)$' "$out" "and waits naming the merged PR"
 
 echo "ok: queue-trains"

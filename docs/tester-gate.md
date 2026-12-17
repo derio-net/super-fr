@@ -9,7 +9,7 @@ covers:
   - packages/fr/src/fr/tester/**
   - packages/fr/src/fr/commands/tester_cmd.py
   - packages/fr/src/fr/gates.py
-reviewed: 2026-12-16 the devops gate is now ops-post in instances, tags and examples; an environment name has at most 29 characters (gates-and-queue R29a, R29b); 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 under quiet and stealth a workspace cut before the removal of fr's files takes the files of the default branch first (quiet-gate-ops); 2026-12-08 metadata-off-product-branch review p8-r1, p8-r3, after the merge outcomes and walks go to the ledger root, and a held close-out names each step and its command; 2026-12-08 metadata-off-product-branch R8, R8a, R9 phase 8, under quiet and stealth the last walker runs `fr closeout feature` after it pushes its evidence, and a held close-out leaves the walk to run again; 2026-12-01 lens l-docs-accuracy-r1, the gate asks before its first write whose setting asks (under git.pr ask alone, the housekeeping PR after the pushes); 2026-12-01 under git.push or git.pr ask the walker asks once before its first push (push-settings-gate R7); 2026-12-01 --artifact-pin applies on the ops branch only; a tester-only walk pins itself (lens l-docs-accuracy-r1); 2026-12-01 quiet gate workspaces may be devcontainers, stealth ones never; the lock limit across a container boundary stated (review p5b-r2); 2026-12-01 a gate workspace may be a devcontainer that mounts the artifact checkout at its host path (R13a); 2026-12-01 under quiet and stealth the walker acts - evidence and archive through the artifact branch, no housekeeping PR, the pin's limit stated (gate-blockers-shared R8, R14); 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
+reviewed: 2026-12-17 the repo lists its environments in `.fr/settings.yaml` (schema 4) and says whether each holds a final; an instance that does not holds the close-out only, an unlisted spec environment is refused at brainstorm, and `fr settings init` asks for them (gates-and-queue R36b); 2026-12-16 the devops gate is now ops-post in instances, tags and examples; an environment name has at most 29 characters (gates-and-queue R29a, R29b); 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 under quiet and stealth a workspace cut before the removal of fr's files takes the files of the default branch first (quiet-gate-ops); 2026-12-08 metadata-off-product-branch review p8-r1, p8-r3, after the merge outcomes and walks go to the ledger root, and a held close-out names each step and its command; 2026-12-08 metadata-off-product-branch R8, R8a, R9 phase 8, under quiet and stealth the last walker runs `fr closeout feature` after it pushes its evidence, and a held close-out leaves the walk to run again; 2026-12-01 lens l-docs-accuracy-r1, the gate asks before its first write whose setting asks (under git.pr ask alone, the housekeeping PR after the pushes); 2026-12-01 under git.push or git.pr ask the walker asks once before its first push (push-settings-gate R7); 2026-12-01 --artifact-pin applies on the ops branch only; a tester-only walk pins itself (lens l-docs-accuracy-r1); 2026-12-01 quiet gate workspaces may be devcontainers, stealth ones never; the lock limit across a container boundary stated (review p5b-r2); 2026-12-01 a gate workspace may be a devcontainer that mounts the artifact checkout at its host path (R13a); 2026-12-01 under quiet and stealth the walker acts - evidence and archive through the artifact branch, no housekeeping PR, the pin's limit stated (gate-blockers-shared R8, R14); 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
 ---
 
 # `fr tester gate`: walk a merged run's tester steps
@@ -233,6 +233,28 @@ instance such as `ops-post@staging` or `tester@prod`. A Test Plan step names its
 a tag: `[ops-post@staging]`, `[tester@prod]`. A post-merge op takes `env: <name>`. A spec with
 no environments keeps the plain `ops-post` and `tester` gates. An environment name has at
 most 29 characters. fr still reads up to 31, the earlier limit.
+
+The repo lists its environments in `.fr/settings.yaml`, at `schema: 4`, and says for each
+whether a gate instance there holds a final release:
+
+```yaml
+schema: 4
+environments:
+  - {name: staging, holds_final: true}
+  - {name: prod, holds_final: false}
+```
+
+The unscoped instances (`tester`, `ops-post`) always hold a final. An instance at an
+environment with `holds_final: false`, such as `tester@prod` walked after the release
+reaches production, holds only the feature's close-out. A final release is not held for it,
+and the queue does not count it when it keeps the waves' gates apart. A spec's
+`environments:` line must name listed environments, in its own order. The `brainstorm` step
+does not accept a spec that names an environment the repo does not list. Its message names
+the setting. fr has no
+default list. `fr settings init` asks for the environments at a terminal. Until the list
+exists, every instance holds a final, and `fr release status` says so. `fr release status`
+shows each waiting instance as holding the final or the close-out only. An fr older than
+the list refuses a `schema: 4` settings file.
 
 The instances pass in one fixed order. The unscoped instances come first. Then each
 environment follows in the order the spec declares it. Its ops-post instance comes before its
