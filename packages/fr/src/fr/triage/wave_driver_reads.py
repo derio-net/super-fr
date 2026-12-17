@@ -14,6 +14,7 @@ from typing import Any
 from rich.markup import escape
 
 from fr.ghclient import GhClient
+from fr.reason_text import exc_reason
 from fr.triage.approval import PatchIdOf
 from fr.triage.batch import (
     BatchStage,
@@ -361,8 +362,7 @@ class ReadsMixin(DriverState):
             try:
                 envs, why = read_final_envs(self._fetched_reader(repo).path)
             except (GitError, TriageError) as exc:  # l-errors-r6: the reason is kept
-                detail = " ".join(str(exc).split()) or type(exc).__name__
-                envs, why = None, f"its clone could not be read: {detail}"
+                envs, why = None, f"its clone could not be read: {exc_reason(exc)}"
             if why is None:
                 read[repo] = envs
             else:

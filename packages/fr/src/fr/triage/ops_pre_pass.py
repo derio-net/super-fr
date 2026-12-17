@@ -27,7 +27,13 @@ raises when git cannot say."""
 
 
 class OpsPreUnreadError(TriageError):
-    """A read the verification needs failed: whether the pass counts is unknown."""
+    """A read the verification needs failed: whether the pass counts is unknown. Its text
+    is `safe_reason`'s: it reaches facts and the release status (security scan)."""
+
+    def __init__(self, message: object) -> None:
+        from fr.reason_text import safe_reason
+
+        super().__init__(safe_reason(message, 300))
 
 
 def ops_pre_verified(

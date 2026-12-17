@@ -72,7 +72,7 @@ def _pr() -> PullRequest:
 
 
 # a run that emitted no plan holds an old `gate:devops`, and says so (lens l-errors-r7)
-NO_PLAN = "run r1 emitted no plan"
+NO_PLAN = "a run emitted no plan"
 DONE = CursorPosition(run="r1", step="deliver", kind="deliver-done")
 READ_DONE = DONE.model_copy(update={"pre_ops_unread": NO_PLAN})
 

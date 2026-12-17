@@ -798,8 +798,28 @@ def logged_prs(repo: Path, tag: Version) -> set[int]:
     return set(logged_pr_dates(repo, tag))
 
 
+_REASON_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+_REASON_URL_CREDS = re.compile(r"(?<=://)[^/\s@]+@")
+_REASON_TOKENS = re.compile(
+    r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{10,})"
+)
+
+
+def _safe_reason(text: object, limit: int = 300) -> str:
+    """*text* on one line, with no control character, URL credential or token-shaped string,
+    at most *limit* characters (security scan of lens l-errors-r1): `fr.reason_text`'s
+    rule, restated here because this script imports no fr."""
+    flat = " ".join(_REASON_CONTROL.sub(" ", str(text)).split())
+    flat = _REASON_TOKENS.sub("***", _REASON_URL_CREDS.sub("***@", flat))
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+
+
 class GateStateUnknownError(Exception):
-    """What waits on a post-merge gate cannot be known: the run cuts an RC (R20)."""
+    """What waits on a post-merge gate cannot be known: the run cuts an RC (R20). Its text
+    is `_safe_reason`'s: it may carry git or gh output."""
+
+    def __init__(self, message: object) -> None:
+        super().__init__(_safe_reason(message))
 
 
 def _closed_unmerged(cmds: Commands, number: int, date: str) -> dict[str, object] | str:

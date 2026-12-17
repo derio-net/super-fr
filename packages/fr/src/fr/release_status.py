@@ -56,7 +56,13 @@ class ReleaseForge(Protocol):
 
 
 class GateStateUnknownError(Exception):
-    """A read the gate state needs failed: whether a final may be cut is unknown."""
+    """A read the gate state needs failed: whether a final may be cut is unknown. Its text
+    is `safe_reason`'s (security scan of lens l-errors-r1)."""
+
+    def __init__(self, message: object) -> None:
+        from fr.reason_text import safe_reason
+
+        super().__init__(safe_reason(message, 300))
 
 
 def _verified_pass(forge: ReleaseForge, number: int, labels: list[str]) -> list[str]:

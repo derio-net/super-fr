@@ -474,7 +474,7 @@ def test_each_doubt_about_the_plan_carries_its_cause(monkeypatch: pytest.MonkeyP
         ([], "no run"),
         ([(_RUN, [])], "emitted no plan"),
         ([(_RUN, [_plan("2026-12-other--a")])], "not the run's own"),
-        ([(_RUN, [_plan("2026-12-x--gone")])], "2026-12-x--gone"),
+        ([(_RUN, [_plan("2026-12-x--gone")])], "the plan file is missing"),
     ]:
         held, why = plan_pre_ops_read(view, "feat/x", "c", runs)  # type: ignore[arg-type]
         assert held is True and why is not None and cause in why, (runs, why)
@@ -484,7 +484,8 @@ def test_each_doubt_about_the_plan_carries_its_cause(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setattr(fr.ops.load, "plan_op_promotion", boom)
     held, why = plan_pre_ops_read(view, "feat/x", "c", own)  # type: ignore[arg-type]
-    assert held is True and why is not None and "the ops file is torn" in why
+    # the class alone: an error's text may hold a path or a remote URL (security scan)
+    assert held is True and why == "a read failed (RuntimeError)"
 
 
 def test_the_board_and_the_queue_name_the_plan_read_that_failed() -> None:

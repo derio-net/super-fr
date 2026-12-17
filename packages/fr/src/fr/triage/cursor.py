@@ -192,14 +192,14 @@ def plan_pre_ops_read(
     error at all while reading them are True with the cause: nothing here raises into a
     reader."""
     if not runs:
-        return True, "no run names the branch"
+        return True, "no run names the branch"  # l-errors-r7: cause classes, never a name
     for run, plans in runs:
         if not plans:
-            return True, f"run {run} emitted no plan"
+            return True, "a run emitted no plan"
         for plan in plans:
             slug = _own_plan(run, plan)
             if slug is None:
-                return True, f"{plan} is not the run's own plan"
+                return True, "a plan that is not the run's own"
             held, why = _has_pre_op(view, branch, commit, slug)
             if held:
                 return True, why
@@ -218,9 +218,9 @@ def _has_pre_op(
         files = view.files("plan", branch=branch, commit=commit, below=slug)
         mine = {n.partition("/")[2]: t for n, t in files.items()}
         if not mine:
-            return True, f"plan {slug} is not there"
-        if odd := sorted(n for n in mine if not _PLAN_FILE.fullmatch(n)):
-            return True, f"plan {slug} holds {odd[0]}, which no plan folder has"
+            return True, "the plan file is missing"
+        if any(not _PLAN_FILE.fullmatch(n) for n in mine):
+            return True, "the plan holds a file no plan folder has"
         with tempfile.TemporaryDirectory() as tmp:
             plan_dir = Path(tmp) / slug
             plan_dir.mkdir()
@@ -228,12 +228,9 @@ def _has_pre_op(
                 (plan_dir / name).write_text(text, encoding="utf-8")
             gates, unknown = load.plan_op_promotion(Path(tmp), plan_dir)
     except Exception as exc:  # noqa: BLE001 - fail closed: an unread plan holds the merge
-        return (
-            True,
-            f"plan {slug} could not be read: {' '.join(str(exc).split()) or type(exc).__name__}",
-        )
+        return True, f"a read failed ({type(exc).__name__})"  # the class alone: no raw text
     if unknown:
-        return True, f"the ops of plan {slug} could not be read"
+        return True, "the plan could not be parsed"
     return PRE_MERGE_GATE in gates, None
 
 

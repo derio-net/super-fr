@@ -34,6 +34,7 @@ import yaml
 from fr.checkstate import Verdict, is_superseded, verdict_of
 from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
+from fr.reason_text import safe_reason
 from fr.triage.batch_merge import MergeConflictError, MergeStopError, unresolvable
 from fr.triage.batch_version import bump_version, is_lockfile, read_source
 from fr.triage.errors import TriageError
@@ -546,6 +547,7 @@ def _release_commit(
             facts_file.write_text(json.dumps(slot_facts(inputs, [e.pr for e in upto], at,
                                                         version=version)))  # fmt: skip
             code, out, tail = checkout.run_release_program(argv, program, run.timeout)
+            tail = safe_reason(tail, 300)  # it reaches a queue halt on the board (security scan)
             after = wt.snapshot_export(tree, tracked, own_git=True)
             if code not in (0, 1):
                 raise ReleaseProgramError(f"the release program failed (exit {code}): {tail}")

@@ -20,6 +20,7 @@ from typing import Any
 
 from fr.gates import FinalEnvs
 from fr.hostclient import FORGE_ERRORS
+from fr.reason_text import safe_reason
 from fr.release_status import last_final_tag
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError, git
@@ -121,7 +122,9 @@ def release_inputs(
                                     follows=checkout.landed_succession):  # fmt: skip
                     record["opsPrePass"] = "verified"
             except _ERRORS as exc:
-                unknown = unknown or f"PR #{number}'s ops-pre pass could not be verified ({exc})"
+                unknown = unknown or (
+                    f"PR #{number}'s ops-pre pass could not be verified ({safe_reason(exc)})"
+                )
         merged.append(record)
     slot: dict[int, dict[str, Any]] = {}
     for entry in entries:
