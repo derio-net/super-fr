@@ -129,7 +129,10 @@ steps:
         state: running
         attempts:
         - dispatched: '2026-12-17T18:48:22+00:00'
+          agent: EpicClosure
           agent_type: super-fr:fr-phase-executor
+          harness: omp
+          model: openai-codex/gpt-6.3-astra
           tier: hard
   journal-check:
     state: pending
