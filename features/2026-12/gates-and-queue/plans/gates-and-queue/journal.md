@@ -1068,3 +1068,8 @@ the waiting list is one function, wave_queue.waiting, read by _cands, states and
 ### no-refactor-p8-t4 · discovery · no-refactor-because P8.T4 (phase 8)
 
 holds_final is the one rule in fr.gates, read by the queue and release status; the settings field, the spec check and the init prompt are each a few lines with no repetition
+
+<!-- fr:journal kind=decision scope=plan id=d-p8r1-envs-as-spec created=2026-12-17T04:18:12+00:00 phase=8 decided_by=agent -->
+### d-p8r1-envs-as-spec · decision · Supersedes d-p8-envs-no-list: with no environments list every named environment is unlisted, and release status always says the list is missing (review p8-r1) (phase 8)
+
+Supersedes d-p8-envs-no-list, which weakened R36b without amending the spec. The code now follows R36b as written: `unlisted_envs` treats a missing list as listing none, so a spec naming any environment is refused at the brainstorm and spec-review resolves and by `fr validate artifacts`, naming `fr settings init`; `fr release status` warns that the list is missing whenever the repo has none, whether or not anything waits; and `environments:` is the spec's mapping `<name>: {holds_final: <bool>}` (settings schema 4, unreleased, changed in place; names over the 29-character write limit read, up to 31, and `fr settings check` names them). This repo's own specs name no environments, so nothing of its own refuses.
