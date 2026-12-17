@@ -39,15 +39,15 @@ commit that merged it. They are read as they were pushed at that merge. A featur
 not merged yet adds its own amendments only to its own branch's view. `fr acceptance
 check` does not accept an in-place edit of its merged row.
 
-A moved spec can have merged rows before any branch takes it on. Those rows and
-amendments keep their original merge order. When the branch that adopted the spec
-merges, only the rows it added and the amendments it appended enter at that later
-merge. This also applies when that branch took over from one that never merged.
-fr refuses a snapshot that rewrites the original rows, fragment identity or amendment
-history. If a later edit hides the adoption or the placement history contradicts the
-merge date, the affected rows stay visible as contested debt. If the original
-snapshot itself is suspect, fr names the feature and stops rather than replaying
-an amendment that could retire a row.
+A moved spec can have merged rows before a branch adopts it. Those rows and
+amendments keep their original merge order. Only new rows and amendments enter
+when the adopting branch merges. The same rule applies if it takes over from a
+branch that never merged.
+
+The check rejects changes to the original rows, fragment identity or amendment
+history. A hidden adoption or a conflicting merge date leaves the affected rows
+visible as contested debt. If the original snapshot is suspect, fr names the
+feature and stops. This prevents a suspect amendment from retiring a row.
 
 The offline check trusts a matching late head and merge record written for the
 branch holding the feature at that time. It cannot distinguish an authentic pair
