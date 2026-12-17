@@ -3,7 +3,7 @@ run: 2026-12-fr-writer-trust
 workflow: fr-goal-light@1
 branch: feat/fr-writer-trust
 started: '2026-12-17T08:50:00+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -94,14 +94,22 @@ steps:
     exit: 0
     stdout: ''
   lens-review:
-    state: running
-    at: '2026-12-17T09:42:42+00:00'
+    state: done
+    at: '2026-12-17T09:51:33+00:00'
     units:
       step/lens-review:
         attempts:
         - dispatched: '2026-12-17T09:42:42+00:00'
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           session: 4d5471c9-fa69-4b8b-b1fa-4f7e960f688b
+          returned: '2026-12-17T09:51:33+00:00'
+          outcome: done
+        evidence:
+          review: review-trust-lenses
+          reviewer: docs-accuracy=WriterDocsCheck,security=WriterSecurityCheck
+          findings: l-security-r1,l-security-r2,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-security-r3,l-security-r4,l-docs-accuracy-r4,l-docs-accuracy-r5
+          lenses: docs-accuracy=3:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;security=3:l-security-r1,l-security-r2,l-security-r3,l-security-r4
   deliver:
     state: pending
 fr_version: 9.5.0
