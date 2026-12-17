@@ -42,6 +42,37 @@ def _flatten(model: BaseModel, prefix: str = "") -> dict[str, Any]:
     return out
 
 
+def _at_terminal() -> bool:
+    import sys
+
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def _ask_environments() -> list[tuple[str, bool]] | None:
+    """Spec 2026-12-09-gates-and-queue R36b: fr has no default list of environments, so
+    `fr settings init` asks at a terminal (None off one, or when none is named). A name the
+    settings model refuses is a `SettingsError` naming it."""
+    if not _at_terminal():
+        return None
+    from fr.settings.model import Environment
+
+    answer = typer.prompt(
+        "Environments a gate is walked in, comma-separated (empty: none yet)",
+        default="",
+        show_default=False,
+    )
+    names = [n.strip() for n in answer.split(",") if n.strip()]
+    out: list[tuple[str, bool]] = []
+    for name in names:
+        try:
+            Environment.model_validate({"name": name, "holds_final": True})
+        except ValueError as e:
+            raise SettingsError(f"environment {name!r}: {e}") from e
+    for name in names:
+        out.append((name, typer.confirm(f"Does a gate at {name} hold a final release?", True)))
+    return out or None
+
+
 def _refuse(error: Exception) -> typer.Exit:
     typer.echo(str(error), err=True)
     return typer.Exit(2)
@@ -68,6 +99,8 @@ def init_cmd(
 ) -> None:
     """Write `.fr/settings.yaml` with every key commented out at its default.
 
+    At a terminal it first asks for the repo's environments and whether a gate at each
+    holds a final release (`environments:`, schema 4); off one it asks nothing.
     Writes only; commit it (and land it on the default branch) yourself. With
     `--quiet`, create and push the `fr-config` branch instead (R3, R23) and the `fr`
     branch (before fr 9.2 holding the old copy, from 9.2 empty).
@@ -110,7 +143,7 @@ def init_cmd(
             )
             raise typer.Exit(2)
         try:
-            pushed = init_quiet(resolve_repo_root())
+            pushed = init_quiet(resolve_repo_root(), _ask_environments())
         except SettingsError as e:
             raise _refuse(e) from e
         typer.echo(pushed)
@@ -121,11 +154,16 @@ def init_cmd(
         raise typer.Exit(2)
     from fr.config.space import repo_config_space, write_settings
 
-    write_settings(repo_config_space(resolve_repo_root()), render_init(), message="")
+    try:
+        environments = _ask_environments()
+    except SettingsError as e:
+        raise _refuse(e) from e
+    space = repo_config_space(resolve_repo_root())
+    write_settings(space, render_init(environments=environments), message="")
     typer.echo(f"wrote {path}")
 
 
-def init_quiet(root: Path) -> str:
+def init_quiet(root: Path, environments: list[tuple[str, bool]] | None = None) -> str:
     """Create the quiet switch (`render_init("quiet")`): the orphan `fr-config` branch
     holding `.fr/settings.yaml`, then the orphan `fr` branch, before fr 9.2 holding the
     same bytes as its root `settings.yaml`, from 9.2 empty (spec
@@ -192,7 +230,8 @@ def init_quiet(root: Path) -> str:
         raise unreachable(probe.stderr.strip() or "git ls-remote failed", None)
     # fr's own subject goes through the commit templates (R14), like every fr commit.
     message = fr_message(root, "chore(fr): switch this repo to the quiet placement")
-    write_settings(quiet_config_space(root), render_init("quiet"), message=message)
+    text = render_init("quiet", environments=environments)
+    write_settings(quiet_config_space(root), text, message=message)
     commit = git_answer(root, "rev-parse", "--short=12", CONFIG_REF).stdout.strip()
     also = f" and the `{QUIET_BRANCH}` branch"
     return (

@@ -180,3 +180,23 @@ def test_p2_r5_resolve_refuses_the_spec_at_spec_review(
     assert DISABLED in out.output and f"artifacts.{named}: off" in out.output
     assert rec.read_bytes() == before
     assert "spec-review" in fr(root, ["run", "status", RUN]).output
+
+
+ENV_SPEC = "# S\n\n## Verification\n\nstrategy: none\nenvironments: staging, qa\ngate: tester\n"
+ENVS = "schema: 4\nenvironments:\n  - {name: staging, holds_final: true}\n"
+
+
+def test_a_spec_naming_an_environment_the_repo_does_not_list_is_refused(repo: Path) -> None:
+    """gates-and-queue R36b: the spec's `environments:` must be a subset of the repo's list,
+    refused at the brainstorm resolve (this check) naming the setting."""
+    land_on_main(repo, ENVS)
+    (problem,) = spec_policy_problems(repo, _spec(repo, ENV_SPEC))
+    assert "qa" in problem and "environments" in problem and ".fr/settings.yaml" in problem
+    assert "staging" not in problem.split("names")[-1].split(":")[0]
+    ok = ENV_SPEC.replace("staging, qa", "staging")
+    assert spec_policy_problems(repo, _spec(repo, ok)) == []
+
+
+def test_with_no_environment_list_a_spec_may_name_any(repo: Path) -> None:
+    """Until the list exists every instance holds a final (R36b), so nothing is refused."""
+    assert spec_policy_problems(repo, _spec(repo, ENV_SPEC)) == []

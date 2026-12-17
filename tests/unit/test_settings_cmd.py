@@ -148,3 +148,45 @@ def test_show_names_the_policy_source(repo: Path) -> None:
     result = runner.invoke(app, ["settings", "show"])
     assert result.exit_code == 0, result.output
     assert "policy source: remote (refs/remotes/origin/main)" in result.output
+
+
+def test_init_at_a_terminal_asks_for_the_environments(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gates-and-queue R36b: fr has no default list, so a terminal is asked."""
+    from fr.commands import settings_cmd
+
+    monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
+    result = runner.invoke(app, ["settings", "init"], input="staging, prod\ny\nn\n")
+    assert result.exit_code == 0, result.output
+    text = (repo / ".fr" / "settings.yaml").read_text()
+    s = parse_settings(yaml.safe_load(text), source="x")
+    assert s.schema_ == SCHEMA_VERSION and s.final_envs() == {"staging": True, "prod": False}
+
+
+def test_init_at_a_terminal_with_no_environment_writes_no_list(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import settings_cmd
+
+    monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
+    result = runner.invoke(app, ["settings", "init"], input="\n")
+    assert result.exit_code == 0, result.output
+    text = (repo / ".fr" / "settings.yaml").read_text()
+    assert parse_settings(yaml.safe_load(text), source="x").final_envs() is None
+
+
+def test_init_refuses_a_bad_environment_name_at_the_terminal(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import settings_cmd
+
+    monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
+    result = runner.invoke(app, ["settings", "init"], input="Prod!\n")
+    assert result.exit_code == 2 and "Prod!" in result.output
+    assert not (repo / ".fr" / "settings.yaml").exists()
+
+
+def test_init_off_a_terminal_asks_nothing(repo: Path) -> None:
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 0 and "nvironments" not in result.output

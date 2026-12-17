@@ -41,6 +41,7 @@ a section holding only them (and prose) is still no `## Verification` section to
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
 from fr.gates import (
@@ -101,6 +102,22 @@ class Section:
     row_gates: dict[str, str] = field(default_factory=dict)
     settle: dict[str, SettleOverride] = field(default_factory=dict)
     envs: tuple[str, ...] = ()
+
+
+def unlisted_envs(envs: tuple[str, ...], listed: Collection[str] | None) -> str | None:
+    """Spec 2026-12-09-gates-and-queue R36b: the refusal of a spec whose `environments:`
+    line names one the repo does not list, naming the setting; None when every one is
+    listed, or the repo lists none yet (then every instance holds a final)."""
+    if listed is None:
+        return None
+    missing = [e for e in envs if e not in listed]
+    if not missing:
+        return None
+    return (
+        f"the spec's `environments:` line names {', '.join(missing)}, which the repo does not "
+        f"list (`environments:` in .fr/settings.yaml lists {', '.join(listed) or 'none'}): "
+        "add it there, or name a listed one"
+    )
 
 
 def _section_span(text: str) -> tuple[int, list[tuple[int, str]]] | None:
