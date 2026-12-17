@@ -1648,3 +1648,8 @@ t8 review (A3). Fixed d7c15c17ee.
 ### t8-b2 · finding [fixed] (reviewer: in scope) · under a train release a red slot recorded before a stop was retested instead of ejected
 
 t8 review (B2, R34b). Fixed ef986a5ce7: replay moves the slot parent and build count to the new main. Tests in test_wave_queue_trains.py and test_queue_resume.py.
+
+<!-- fr:journal kind=finding scope=plan id=t8-a1 created=2026-12-17T10:15:13+00:00 state=fixed review_scope=in -->
+### t8-a1 · finding [fixed] (reviewer: in scope) · a pre-merge op held its PR only through the gate:ops-pre label
+
+t8 review (A1, R29a). Fixed dcc1c9e99c: readiness.plan_holds holds on pre_ops at the live head, and an unread plan fails closed. Spec amended in fr 0bb41d1d9c. Tests in test_triage_readiness_queue.py.
