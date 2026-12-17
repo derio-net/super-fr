@@ -146,6 +146,10 @@ class RefHistory:
         from a later write or a record of the merge, even under clock skew."""
         before: set[str] = set()
         after = {c.sha for c in self.written(top, entry, record)}
+        # The whole feature freezes together. A descendant cannot predate a later
+        # change anywhere in it, including a post-merge ledger or journal. A ledger
+        # already present before this merge is not evidence against the snapshot.
+        after.update(c for c in self._changes[top].get(entry, {}) if self.commits[c].when > when)
         for file in (path, owner):
             writes = self.written(top, entry, file)
             earlier = {c.sha for c in writes if c.when <= when}
@@ -153,7 +157,6 @@ class RefHistory:
             if not earlier.issubset(c.sha for c, _ in self.shown(top, entry, below)):
                 return False
             before.update(earlier)
-            after.update(c.sha for c in writes if c.when > when)
         return self._separates(sha, before, after)
 
     def _separates(self, sha: str, before: set[str], after: set[str]) -> bool:

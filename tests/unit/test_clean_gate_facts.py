@@ -672,6 +672,30 @@ def test_late_head_belongs_to_the_adopter_not_the_abandoned_branch(branch: Branc
     assert after.matrix == before.matrix and not after.contested
 
 
+def test_restoring_the_abandoned_owner_cannot_hide_a_recorded_takeover(branch: Branch) -> None:
+    f = branch.facts
+    formerly = {"spec": OLD_SPEC, "acceptance_merged": f["feat/a"][2]}
+    abandoned = feature(
+        None, "feat/abandoned", base=f["feat/a"][0], heads=["d" * 40], formerly=formerly
+    )
+    branch.write(T0, {at(A, "feature.yaml"): abandoned, at(A, "acceptance.yaml"): fragment()})
+    base, head, _ = f["feat/c"]
+    owner = feature(None, "feat/c", base=base, formerly=formerly)
+    branch.write(T0 + 6 * DAY, {at(A, "feature.yaml"): owner})
+    text = yaml.safe_load(_add_debt(branch))
+    text["amendments"] = [
+        {"row": ROW, "op": "set-status", "base": 0, "why": "w", "notes": "n", "status": "failing"}
+    ]
+    branch.write(T0 + 7 * DAY + 1, {at(A, "acceptance.yaml"): yaml.safe_dump(text)})
+    record = f"- head: {head}\n" + old.record(f["feat/c"])
+    branch.write(T0 + 9 * DAY, {at(A, "after-merge/merged.yaml"): record})
+    before = branch.fold()
+    assert {r.id: r.status for r in before.matrix.rows} == {ROW: "failing", "added": "walk-owed"}
+    assert before.revisions[ROW] == 1 and not before.contested
+    branch.write(T0 + 10 * DAY, {at(A, "feature.yaml"): abandoned})
+    _keeps_debt(branch)
+
+
 def test_adoption_freeze_cannot_follow_its_own_merge_record(branch: Branch) -> None:
     _waiting(branch, head=True)
     text = yaml.safe_load(_add_debt(branch))
@@ -682,6 +706,31 @@ def test_adoption_freeze_cannot_follow_its_own_merge_record(branch: Branch) -> N
     text["amendments"] = yaml.safe_load(walked())["amendments"]
     branch.write(T0 + 8 * DAY, {at(A, "acceptance.yaml"): yaml.safe_dump(text)})
     _keeps_debt(branch)
+
+
+def test_a_backdated_retirement_cannot_follow_the_adopters_ledger(branch: Branch) -> None:
+    _waiting(branch, head=True)
+    text = yaml.safe_load(_add_debt(branch))
+    ledger = walked().replace("row: spins", "row: added")
+    branch.write(T0 + 9 * DAY, {at(A, "after-merge/acceptance.yaml"): ledger})
+    before = branch.fold()
+    assert before.revisions["added"] == 1 and not before.contested
+    text["amendments"] = [{"op": "retire", "row": ROW, "base": 0, "notes": "gone", "why": "w"}]
+    branch.write(T0 + 8 * DAY, {at(A, "acceptance.yaml"): yaml.safe_dump(text)})
+    after = branch.fold()
+    # The ledger still says walked for the ungated addition; both count as debt.
+    assert after.matrix == before.matrix and after.revisions == before.revisions
+    assert after.contested == {ROW, "added"} and not after.retired
+    owed(branch, branch.facts["feat/a"][2])
+
+
+def test_a_ledger_before_the_adopting_merge_does_not_invalidate_it(branch: Branch) -> None:
+    _waiting(branch, head=True)
+    branch.write(T0 + 6 * DAY + 1, {at(A, "after-merge/acceptance.yaml"): walked()})
+    _add_debt(branch)
+    folded = branch.fold()
+    assert set(folded.owners) == {ROW, "added"} and not folded.contested
+    assert folded.revisions[ROW] == 1 and branch.status() == "walk-owed"
 
 
 def test_no_side_of_a_merge_can_hide_an_adopted_row(branch: Branch) -> None:

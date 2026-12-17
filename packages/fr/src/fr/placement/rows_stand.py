@@ -59,7 +59,7 @@ class _Said:
     """Those there are, whether or not each left one."""
     waiting: bool = False
     """A spec with no branch yet (R7), not a conversion that joined a run to its rows."""
-    owner: tuple[str, str | None] | None = None
+    owner: _Claim | None = None
     """A converted branch that may later be given up for another one (R7)."""
 
 
@@ -74,7 +74,7 @@ def _said(file: FeatureFile | RepoFormerly | None) -> _Said:
     # A converted run on the default branch has no branch name either, but keeps
     # its base, heads and run names. Only a spec nobody started has none of them.
     waiting = file.branch is None and file.base is None and not file.heads and not kept.runs
-    owner = (file.branch, file.fork) if file.branch else None
+    owner = _claim(file) if file.branch else None
     return _Said(kept.acceptance_merged, parts if whole else (), parts, waiting, owner)
 
 
@@ -125,8 +125,7 @@ def stand(layout: CleanLayout, view: MergedView) -> Stand:
         was = next(v for v in versions if isinstance(v, _Said))
         entry = entries.get(fid)
         file = entry.file if entry is not None else None
-        owner = (file.branch, file.fork) if file is not None and file.branch else None
-        adoption = bool(was.merge and (was.waiting or (was.owner and was.owner != owner)))
+        adoption = was.merge is not None and fid in past and _adoptable(view, was, past[fid])
         if adoption and was.merge is not None and was.merge in view.index:
             originals[fid] = was.merge
         moved = (
@@ -196,6 +195,19 @@ def stand(layout: CleanLayout, view: MergedView) -> Stand:
     return out
 
 
+def _adoptable(view: MergedView, was: _Said, past: _Past) -> bool:
+    """A later claim anywhere in history counts, even if the first owner is restored.
+    But a converted run that already landed cannot be given up under R7."""
+    if was.waiting:
+        return True
+    first = was.owner
+    if first is None or not any(
+        c.branch and (c.branch, c.fork) != (first.branch, first.fork) for c in past.claims
+    ):
+        return False
+    return view.landed(first.base, first.heads, ()) is None
+
+
 def _adoptions(
     layout: CleanLayout,
     view: MergedView,
@@ -237,7 +249,8 @@ def _adoptions(
     for fid, merge in originals.items():
         if not intact(fid, merge):
             raise ViewUnreachable(
-                f"{fid}: placement history cannot establish the original freeze at {merge[:12]}"
+                f"{layout.index.entries[fid].rel} ({fid}): placement history cannot establish "
+                f"the original freeze at {merge[:12]}"
             )
     if not adopted:
         return
