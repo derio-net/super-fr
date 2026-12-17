@@ -132,9 +132,69 @@ def test_a_message_in_pr_history_cannot_turn_a_product_into_a_release(
         assert slot_heads(w.clone, one.tip, "origin/main") == (("feat/pr-1", None),)
 
 
-def test_queue_rejects_an_identity_in_a_pr_title(tmp_path: Path) -> None:
+@pytest.mark.parametrize("field", ["branch", "pr", "release"])
+def test_a_slot_identity_must_agree_with_the_generated_subject(tmp_path: Path, field: str) -> None:
+    from fr.queue_slot import Release, marked, slot_heads
+
     w = _two(tmp_path)
-    w.titles[1] = 'feat\n\nfr-queue-v1: {"only":true}'
+    first, last = _build(w, "squash" if field == "release" else "merge")
+    message = w.checkout.message(last.sha)
+    if field == "release":
+        message = marked(message.splitlines()[0], Release(previous=first.sha, only=False))
+    elif field == "pr":
+        message = message.replace('"pr":2', '"pr":3')
+    else:
+        message = message.replace('"branch":"feat/pr-2"', '"branch":"feat/other"')
+    git(w.clone, "checkout", "-q", "--detach", last.sha)
+    git(w.clone, "commit", "-q", "--amend", "-m", message)
+    with pytest.raises(ValueError, match="subject|release"):
+        slot_heads(w.clone, git(w.clone, "rev-parse", "HEAD"), "origin/main")
+
+
+@pytest.mark.parametrize("method", ["squash", "rebase"])
+def test_a_similar_title_is_not_reserved_and_git_trailers_keep_their_meaning(
+    tmp_path: Path, method: str
+) -> None:
+    from fr.queue_slot import slot_heads
+
+    w = _two(tmp_path)
+    ordinary = "fr-queue-validation: handle stale entries"
+    w.titles[1] = ordinary
+    git(w.seed, "checkout", "-q", w.prs[1])
+    trailers = (
+        "Signed-off-by: Author <a@example.invalid>\nCo-authored-by: Other <b@example.invalid>"
+    )
+    git(w.seed, "commit", "--allow-empty", "-qm", ordinary)
+    git(w.seed, "commit", "--allow-empty", "-qm", f"finish\n\n{trailers}")
+    git(w.seed, "push", "-q", "origin", w.prs[1])
+    w.fetch()
+    one, _ = _build(w, method)
+    assert slot_heads(w.clone, one.tip, "origin/main") == (("feat/pr-1", None),)
+    if method == "rebase":
+        parsed = git(w.clone, "show", "-s", "--format=%(trailers:only)", one.tip)
+        assert parsed.startswith(trailers + "\nfr-queue-v1: ")
+
+
+def test_release_record_keeps_git_trailers_and_does_not_change_compared_notes(
+    tmp_path: Path,
+) -> None:
+    from fr.queue_slot import Release, marked
+    from fr.triage.queue_release_exec import notes_of
+
+    w = _two(tmp_path)
+    trailers = "fr-commit: none\nlast-final: v1.2.2\nwaited: none\nasked: 1.2.3"
+    notes = f"release: v1.2.3\n\n- a fix\n\n{trailers}"
+    message = marked(notes, Release(previous=w.main(), only=True))
+    git(w.clone, "commit", "--allow-empty", "-qm", message)
+    parsed = git(w.clone, "show", "-s", "--format=%(trailers:only)", "HEAD")
+    assert parsed.startswith(trailers + "\nfr-queue-v1: ")
+    assert notes_of(message) == notes_of(notes) != notes_of(notes.replace("a fix", "another fix"))
+
+
+@pytest.mark.parametrize("key", ["fr-queue-v1:", "FR-Queue-v2:", "fr-queue-v1 =", "fr-queue-v:"])
+def test_queue_rejects_an_identity_in_a_pr_title(tmp_path: Path, key: str) -> None:
+    w = _two(tmp_path)
+    w.titles[1] = "feat\n\n" + key + ' {"only":true}'
     with pytest.raises(MergeStopError, match="queue identity"):
         _build(w, "squash")
     assert w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None

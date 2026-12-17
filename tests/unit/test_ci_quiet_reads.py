@@ -547,7 +547,49 @@ def _slot_entry(clone: Path, name: str, pr: int, fork: str | None = None) -> Non
     branch = f"feat/{name}"
     head = git(clone, "rev-parse", f"origin/{branch}").strip()
     entry = Candidate(method="merge", previous=previous, pr=pr, head=head, branch=branch, fork=fork)
-    git(clone, "merge", "-q", "--no-ff", "-m", marked(f"PR {pr}", entry), head)
+    subject = f"Merge pull request #{pr} from {branch}"
+    git(clone, "merge", "-q", "--no-ff", "-m", marked(subject, entry), head)
+
+
+@pytest.mark.parametrize("first", ["amend", "define"])
+def test_a_candidate_sees_only_rows_defined_by_its_position(
+    ci: tuple[Path, Path, Path],
+    quiet: Product,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    first: str,
+) -> None:
+    from fr.acceptance.fold import FoldError, effective
+
+    from tests.unit.placement_product import _amend
+
+    _, clone, home = ci
+    quiet.feature("amend", amendments=[_amend("future-row", 0, "unwired")])
+    quiet.feature("define", rows=[_row("future-row")])
+    git(clone, "fetch", "-q", "origin")
+    _slot_entry(clone, first, 1)
+    _slot_entry(clone, "define" if first == "amend" else "amend", 2)
+    _slot_event(tmp_path, monkeypatch, clone, home)
+    if first == "amend":
+        with pytest.raises(FoldError, match="unknown row future-row"):
+            effective(clone)
+    else:
+        assert effective(clone).revisions["future-row"] == 1
+
+
+def test_a_queue_push_ignores_the_live_placement_even_on_an_attached_checkout(
+    ci: tuple[Path, Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.acceptance.fold import FoldError, effective
+    from fr.artifacts.paths import live_space
+
+    workspace, _, _ = ci
+    git(workspace, "checkout", "-q", "-b", "fr-queue/demo/slot-2", "origin/main")
+    git(workspace, "commit", "-q", "--allow-empty", "-m", "unmarked")
+    _slot_event(tmp_path, monkeypatch, workspace, Path(os.environ["HOME"]))
+    assert live_space(workspace) is not None
+    with pytest.raises(FoldError, match="identity"):
+        effective(workspace)
 
 
 @pytest.mark.parametrize("bases", [(0, 1), (0, 0), (1, 0)])
@@ -596,7 +638,7 @@ def test_a_stale_earlier_candidate_fails_even_with_an_artifactless_tip(
 
     entry = Candidate(method="squash", previous=git(clone, "rev-parse", "HEAD").strip(),
                       pr=2, head="b" * 40, branch="fix/no-artifacts", fork=None)  # fmt: skip
-    git(clone, "commit", "-q", "--allow-empty", "-m", marked("later", entry))
+    git(clone, "commit", "-q", "--allow-empty", "-m", marked("later (#2)", entry))
     _slot_event(tmp_path, monkeypatch, clone, home)
     code, out = _run(clone, home, ["acceptance", "check", "--no-fetch"])
     assert code == 2 and "stale amendment base" in out and "revision 1" in out, out
@@ -625,7 +667,9 @@ def test_a_queue_slot_matches_the_branch_and_fork_together(
     assert rows[ROW].status == ("unwired" if owner == "mallory" else "not-implemented")
 
 
-@pytest.mark.parametrize("case", ["missing", "bad", "duplicate", "fork", "head", "event", "sha"])
+@pytest.mark.parametrize(
+    "case", ["missing", "bad", "duplicate", "repeated-key", "fork", "head", "event", "sha"]
+)
 def test_unknown_or_inconsistent_slot_never_passes_as_merged_only(
     ci: tuple[Path, Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
@@ -635,11 +679,12 @@ def test_unknown_or_inconsistent_slot_never_passes_as_merged_only(
     entry = Candidate(method="merge" if case == "head" else "squash",
                       previous=git(clone, "rev-parse", "HEAD").strip(),
                       pr=1, head="a" * 40, branch="feat/b", fork=None)  # fmt: skip
-    valid = marked("PR", entry)
+    valid = marked("PR (#1)", entry)
     message = {
         "missing": "ordinary commit",
         "bad": "PR\n\nfr-queue-v1: {",
         "duplicate": valid + "\n" + valid,
+        "repeated-key": valid.replace('"pr":1', '"pr":2,"pr":1'),
         "fork": valid.replace(',"fork":null', ""),
     }.get(case, valid)
     git(clone, "commit", "-q", "--allow-empty", "-m", message)

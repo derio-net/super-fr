@@ -1147,8 +1147,11 @@ def _fold_from(
                 already[a] -= 1
                 continue
             pending.append((frag.feature, k, a, path))
+    introduced: dict[str, int] = {}
     for row, path, i, feature in pending_rows:
         define(row, path, i, feature)
+        if positions:
+            introduced[row.id] = positions[path]
     # Ordered as the merge of this branch will order them (one commit, a tie):
     # base, then feature slug, then list index (plan journal `fold-ties-break-by-base`).
     pending.sort(key=lambda t: (t[2].base, t[0], t[1]))
@@ -1175,7 +1178,12 @@ def _fold_from(
     stale: list[StalePending] = []
     for amendment, path, is_merged, index in queue:
         rid = amendment.row
-        if rid not in state and rid not in retired:
+        # A combined slot cannot lend a later candidate's definition to an earlier
+        # amendment. All parts of one candidate still share one introduction position.
+        future = rid in introduced and (
+            is_merged or (positions is not None and introduced[rid] > positions[path])
+        )
+        if future or (rid not in state and rid not in retired):
             if not is_merged:
                 raise FoldError(f"{path}: amendment {amendment.op} names unknown row {rid}")
             # A merged entry is immutable, so raising here would leave every reader of

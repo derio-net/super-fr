@@ -426,12 +426,17 @@ def reader_layout(product: Path, placement: str, root: Path | None = None) -> Cl
     from fr.placement.merged import default_ref, pushed_ref
 
     product = Path(product)
-    space = (
-        paths.live_space(product) if root is None else paths.ArtifactSpace(placement, root, None)
-    )
+    ref, _ = default_ref(product)
+    event = _ci_heads(product, ref) if root is None else None
+    # Actions can leave an attached checkout and a local placement worktree.
+    # Neither the slot's branch name nor unpushed artifacts describe the push.
+    space = None
+    if root is not None:
+        space = paths.ArtifactSpace(placement, root, None)
+    elif event is None:
+        space = paths.live_space(product)
     if space is not None and space.refused is None and _is_clean(space.root, placement):
         return clean_over(space.root, placement, space.feature, product=product)
-    ref, _ = default_ref(product)
     default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1] if ref else None
     if space is None:
         view = view_for(product)
@@ -462,7 +467,7 @@ def reader_layout(product: Path, placement: str, root: Path | None = None) -> Cl
     like = history if pushed and pushed not in (history, files) else ""
     here = converted(files, like) if files else ""
     branch = _branch_for(product) if space is not None and root is None else None
-    heads = _ci_heads(product, ref) if space is None else ((branch, None),) if branch else ()
+    heads = ((branch, None),) if branch else event or ()
     if space is not None and here == files == disk and history == pushed:
         return _layout(space.root, placement, product, branch, converted=False)
     top = _copy(repo, here, base, history)
@@ -487,8 +492,9 @@ def reader_layout(product: Path, placement: str, root: Path | None = None) -> Cl
     return _READ[key]
 
 
-def _ci_heads(product: Path, default: str | None) -> Heads:
-    from fr.git import CiHeadUnknownError, ci_heads
+def _ci_heads(product: Path, default: str | None) -> Heads | None:
+    from fr.git import CiHeadUnknownError
+    from fr.queue_slot import ci_heads
 
     try:
         return ci_heads(product, default)

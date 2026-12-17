@@ -34,7 +34,7 @@ import yaml
 from fr.checkstate import Verdict, is_superseded, verdict_of
 from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
-from fr.queue_slot import PREFIX, Candidate, Release, marked
+from fr.queue_slot import PREFIX, Candidate, Release, marked, merge_subject
 from fr.reason_text import safe_reason
 from fr.triage.batch_merge import MergeConflictError, MergeStopError, unresolvable
 from fr.triage.batch_version import bump_version, is_lockfile, read_source
@@ -157,7 +157,7 @@ class Built:
 def _subject(entry: EntryInput, method: Method) -> str:
     """R5: the subject the forge itself would write."""
     if method == "merge":
-        return f"Merge pull request #{entry.pr} from {entry.head_ref}"
+        return merge_subject(entry.pr, entry.head_ref)
     return f"{entry.title} (#{entry.pr})"
 
 

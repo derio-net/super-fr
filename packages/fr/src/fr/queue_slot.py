@@ -15,7 +15,8 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, PositiveInt, TypeAdapter
 
 from fr.artifacts.feature_kind import Branch, Sha, _fork
-from fr.artifacts.view import _git
+from fr.artifacts.view import ViewUnreachable, _git
+from fr.git import CiHeadUnknownError, ci_head_event
 
 PREFIX = "refs/heads/fr-queue/"
 TRAILER = "fr-queue-v1: "
@@ -41,14 +42,26 @@ class Release(BaseModel):
 _RECORD: TypeAdapter[Candidate | Release] = TypeAdapter(Candidate | Release)
 
 
+_RESERVED = re.compile(r"^\s*fr-queue-v(?![a-z])", re.IGNORECASE)
+_TRAILER_LINE = re.compile(r"^[A-Za-z0-9-]+[ \t]*:", re.MULTILINE)
+
+
 def _reserved(message: str) -> list[str]:
-    return [line for line in message.split("\n") if line.lstrip().lower().startswith("fr-queue-v")]
+    return [line for line in message.split("\n") if _RESERVED.match(line)]
+
+
+def merge_subject(pr: int, branch: str) -> str:
+    return f"Merge pull request #{pr} from {branch}"
 
 
 def marked(message: str, record: Candidate | Release) -> str:
     if _reserved(message):
         raise ValueError("a supplied commit message already contains a queue identity")
-    return message.rstrip("\n") + f"\n\n{TRAILER}{record.model_dump_json()}"
+    message = message.rstrip("\n")
+    # Keep Git's final trailer paragraph intact (sign-offs, co-authors and release facts).
+    _, boundary, tail = message.rpartition("\n\n")
+    separator = "\n" if boundary and _TRAILER_LINE.search(tail) else "\n\n"
+    return message + separator + TRAILER + record.model_dump_json()
 
 
 def _record(message: str) -> Candidate | Release:
@@ -58,9 +71,24 @@ def _record(message: str) -> Candidate | Release:
     data = lines[0][len(TRAILER) :]
     record = _RECORD.validate_json(data, strict=True)
     # One spelling only, including no repeated JSON keys or continuation lines.
-    if record.model_dump_json() != data or not message.rstrip("\n").endswith("\n\n" + lines[0]):
+    if record.model_dump_json() != data or not message.rstrip("\n").endswith("\n" + lines[0]):
         raise ValueError("malformed queue identity")
     return record
+
+
+def ci_heads(root: Path, default: str | None) -> tuple[tuple[str, str | None], ...] | None:
+    """None means no matching event; () is a checked release-only slot."""
+    event = ci_head_event(root, PREFIX)
+    if event is None:
+        return None
+    if isinstance(event, tuple):
+        return (event,)
+    if not default:
+        raise CiHeadUnknownError("queue push has no fetched default branch")
+    try:
+        return slot_heads(root, event, default)
+    except (ValueError, ViewUnreachable) as e:
+        raise CiHeadUnknownError(f"queue slot {event} cannot be read: {e}") from e
 
 
 def slot_heads(root: Path, tip: str, default: str) -> tuple[tuple[str, str | None], ...]:
@@ -89,15 +117,20 @@ def slot_heads(root: Path, tip: str, default: str) -> tuple[tuple[str, str | Non
                 skipping_to = ""
             continue
         record = _record(message)
+        subject = message.partition("\n")[0]
         if isinstance(record, Release):
             if (
                 i
                 or parents != [record.previous]
                 or record.only != (expected == base)
-                or (record.only and not RELEASE_SUBJECT.fullmatch(message.partition("\n")[0]))
+                or not RELEASE_SUBJECT.fullmatch(subject)
             ):
                 raise ValueError("release does not match the slot's first-parent history")
             continue
+        if record.method == "merge" and subject != merge_subject(record.pr, record.branch):
+            raise ValueError("merge subject contradicts queue identity")
+        if record.method == "squash" and not subject.endswith(f" (#{record.pr})"):
+            raise ValueError("squash subject contradicts queue identity")
         if record.pr in prs or (record.branch, record.fork) in heads:
             raise ValueError("repeated queue entry")
         prs.add(record.pr)

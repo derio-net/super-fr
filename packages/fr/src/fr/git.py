@@ -405,56 +405,48 @@ class CiHeadUnknownError(Exception):
     """The Actions checkout's contributing heads cannot be established."""
 
 
-def ci_heads(root: Path, default: str | None) -> tuple[tuple[str, str | None], ...]:
-    """The (branch, fork owner) pairs of THIS checkout's PR or queue push, in order.
+def ci_head_event(root: Path, prefix: str) -> str | tuple[str, str | None] | None:
+    """This checkout's PR (branch, fork owner), or the pushed commit on *prefix*.
 
     Other workspaces and events read merged features only. A matching event with
     unreadable identity must never be treated as one of those (#2042, #2054).
     """
-    from fr.artifacts.view import ViewUnreachable
-    from fr.queue_slot import PREFIX, slot_heads
-
     if not in_ci():
-        return ()
+        return None
     env = os.environ
     directory, path = env.get("GITHUB_WORKSPACE", ""), env.get("GITHUB_EVENT_PATH", "")
     event = env.get("GITHUB_EVENT_NAME", "")
     event_ref = env.get("GITHUB_REF", "")
-    slot = event == "push" and event_ref.startswith(PREFIX)
+    slot = event_ref.startswith(prefix) and event not in PULL_REQUEST_EVENTS
     if not directory:
         if slot:
             raise CiHeadUnknownError("queue push names no GITHUB_WORKSPACE")
-        return ()
+        return None
     done = git_answer(root, "rev-parse", "--show-toplevel")
     if done.returncode != 0:
         raise CiHeadUnknownError(f"git cannot name this checkout's toplevel: {done.stderr.strip()}")
     if Path(directory).resolve() != Path(done.stdout.strip()).resolve():
-        return ()
+        return None
     if not path:
         if event in PULL_REQUEST_EVENTS or slot:
             raise CiHeadUnknownError(f"a {event} run names no event file (GITHUB_EVENT_PATH)")
-        return ()
+        return None
     try:
         data = json.loads(Path(path).read_text())
     except (OSError, ValueError, RecursionError) as e:
         raise CiHeadUnknownError(f"the Actions event file {path} cannot be read: {e}") from None
     pushed = data.get("ref") if isinstance(data, dict) else None
-    if slot or (event == "push" and isinstance(pushed, str) and pushed.startswith(PREFIX)):
-        from fr.artifacts.bookkeeping import is_full_sha
-
+    if slot or (event == "push" and isinstance(pushed, str) and pushed.startswith(prefix)):
         tip = env.get("GITHUB_SHA", "")
-        if not default or event_ref != pushed or not is_full_sha(tip) or data.get("after") != tip:
-            raise CiHeadUnknownError("queue push ref, commit or default branch is inconsistent")
+        if event != "push" or event_ref != pushed or not tip or data.get("after") != tip:
+            raise CiHeadUnknownError("queue push ref or commit is inconsistent")
         head_commit = git_answer(root, "rev-parse", "--verify", "HEAD")
         if head_commit.returncode or head_commit.stdout.strip() != tip:
             raise CiHeadUnknownError("queue push commit does not match the checkout")
-        try:
-            return slot_heads(root, tip, default)
-        except (ValueError, ViewUnreachable) as e:
-            raise CiHeadUnknownError(f"queue slot {event_ref} cannot be read: {e}") from e
+        return tip
     pr = data.get("pull_request") if isinstance(data, dict) else None
     if pr is None:
-        return ()
+        return None
     head = pr.get("head") if isinstance(pr, dict) else None
     ref = head.get("ref") if isinstance(head, dict) else None
     if not isinstance(head, dict) or not isinstance(ref, str) or not ref:
@@ -468,7 +460,7 @@ def ci_heads(root: Path, default: str | None) -> tuple[tuple[str, str | None], .
         and isinstance(head_repo.get("full_name"), str)
         and head_repo.get("full_name") == base_repo.get("full_name")
     ):
-        return ((ref, None),)
+        return ref, None
     user = head.get("user")
     login = user.get("login") if isinstance(user, dict) else None
     if not isinstance(login, str) or not login:
@@ -476,7 +468,7 @@ def ci_heads(root: Path, default: str | None) -> tuple[tuple[str, str | None], .
             f"the Actions event {path} names a fork's pull request head {ref!r} but not the "
             "fork's owner"
         )
-    return ((ref, login),)
+    return ref, login
 
 
 def _named_for(root: Path, name: str, directory: str) -> str | None | GitRefusal:
