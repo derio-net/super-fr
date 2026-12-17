@@ -3,7 +3,7 @@ run: 2026-12-epic-forge-2082
 workflow: fr-goal@1
 branch: feat/epic-forge-2082
 started: '2026-12-17T10:39:33+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -32,14 +32,18 @@ steps:
           reviewer: EpicSpecReview
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11
   plan:
-    state: running
-    at: '2026-12-17T14:51:29+00:00'
+    state: done
+    at: '2026-12-17T14:53:30+00:00'
+    emitted:
+      plan: plans/epic-forge
     units:
       step/plan:
         attempts:
         - dispatched: '2026-12-17T14:51:29+00:00'
           harness: omp
           session: 7ed29a85-4538-40d6-b207-b52559f74e42
+          returned: '2026-12-17T14:53:30+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
