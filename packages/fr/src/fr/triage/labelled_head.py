@@ -86,15 +86,16 @@ def first_head(
     # the head moved after the label: only a move that kept the diff counts
     if patch_id_of is None:
         return Refused(f"{MOVED_WHY}, and no patch-id reader is available")
+    if any(c.forced for c in after):
+        # no ancestry to follow: a patch-id says the diff text is equal, not what else changed
+        # (wave-merge-queue R12, l-security-r1). The approver labels again.
+        return Refused(f"{MOVED_WHY}: it was force-pushed")
     labelled_id = patch_id_of(pr, seen)
     if labelled_id is None or live_patch_id is None:
         unread = seen if labelled_id is None else live
         return Refused(f"{MOVED_WHY}, and the patch-id of {unread[:12]} could not be read")
     if labelled_id != live_patch_id:
         return Refused(f"{MOVED_WHY}: the diff changed")
-    if any(c.forced for c in after):
-        # a force-push leaves no ancestry to follow; the same diff is the same approval
-        return Labelled(live, live_patch_id)
     since = getattr(patch_id_of, "clean_since", None)
     clean = True if since is None else since(pr, seen, live)
     if clean is None:

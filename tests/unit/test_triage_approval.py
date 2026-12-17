@@ -1055,14 +1055,14 @@ def test_a_force_push_after_the_label_that_changed_the_diff_is_unapproved() -> N
     assert written == [] and isinstance(got["a"], Unlabelled)
 
 
-def test_a_force_push_after_the_label_that_kept_the_diff_is_recorded_at_the_live_head() -> None:
+def test_a_force_push_after_the_label_is_unapproved_even_with_the_same_patch_id() -> None:
+    """l-security-r1 / R12: no ancestry, so a patch-id alone does not say what else changed."""
     forge = _labelled_forge([_push(0, "", "A"), _push(10, "A", "B", forced=True)])
 
-    got, written, _ = _settle_clean(forge, {"A": "p1", "B": "p1"}, clean=False)
+    got, written, _ = _settle_clean(forge, {"A": "p1", "B": "p1"}, clean=True)
 
-    ((_, event),) = written
-    assert isinstance(event, ApprovalEvent) and (event.head, event.patch_id) == ("B", "p1")
-    assert got == {"a": Approved("B")}
+    assert written == [] and forge.label_edits == []
+    assert isinstance(got["a"], Unlabelled) and "force-push" in got["a"].why
 
 
 def test_a_push_and_the_label_at_the_same_time_cannot_be_ordered() -> None:
