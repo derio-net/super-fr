@@ -50,3 +50,8 @@ f149965c8c treats a finished terminal that keeps the item's label as owing only 
 ### d-r2-resolved · finding [fixed] · resolves d-r2: doc says a replacement sends no brief, but an in-place replacement of a recovered omp sends the HOLD
 
 f149965c8c rewords the omp sessions paragraph. A restart sends no brief. A replacement sends none unless the session is a recovered one, which gets the HOLD again. Under herdr-core the HOLD goes with hc send --if idle.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r1 created=2026-12-17T00:14:00+00:00 state=fixed review_scope=in -->
+### t8-r1 · finding [fixed] (reviewer: in scope) · an omp HOLD wait that runs out (or a send hc refuses before typing) left submission-uncertain, which every --repair refused
+
+Orchestrator review (t8) of 58aac044. Fix: 
