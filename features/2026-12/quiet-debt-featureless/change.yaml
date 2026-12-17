@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: The Technical debt job on main checks the merged acceptance fragments without requiring a feature in a quiet checkout.
