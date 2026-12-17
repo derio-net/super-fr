@@ -3242,3 +3242,42 @@ def test_a_repo_slug_that_cannot_be_read_makes_the_gate_state_unknown(
         args, 0, json.dumps([pr]), ""))  # fmt: skip
     with pytest.raises(release.GateStateUnknownError, match="OWNER/NAME"):
         release.merged_facts(tmp_path, cmds)
+
+
+def test_an_ops_pre_pass_survives_a_merge_of_main_only(tmp_path: Path) -> None:
+    """Lens l-security-r2: a clean merge of a branch that is not on `origin/main` after the
+    pass changes the diff, so it is no pass; a clean merge of `origin/main` keeps it; with no
+    `origin/main` to judge the merge by, it is unknown."""
+    repo, base, _empty, _changed = _succession_repo(tmp_path)
+
+    def git(*args: str) -> str:
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        return subprocess.run(["git", "-C", str(repo), *who, *args], check=True,
+                              capture_output=True, text=True).stdout.strip()  # fmt: skip
+
+    git("checkout", "-q", "-b", "feat", base)
+    (repo / "g").write_text("the PR's change\n")
+    git("add", "g")
+    git("commit", "-q", "-m", "feat")
+    a = git("rev-parse", "HEAD")  # the head the pass verified
+    git("checkout", "-q", "-b", "side", base)
+    (repo / "evil").write_text("unreviewed\n")
+    git("add", "evil")
+    git("commit", "-q", "-m", "side")
+    git("checkout", "-q", "feat")
+    git("merge", "-q", "--no-edit", "side")
+    via_side = git("rev-parse", "HEAD")
+    git("reset", "-q", "--hard", a)
+    git("merge", "-q", "--no-edit", "main")  # main moved on since the PR branched
+    via_main = git("rev-parse", "HEAD")
+    labeled = [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
+                 "actor": {"login": "op"}}]]  # fmt: skip
+    marker = [[{"body": f"<!-- fr:gate-pass ops-pre head={a} patch-id=c -->",
+                "user": {"login": "op"}}]]  # fmt: skip
+    ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
+    cmds = release.Commands(gh_read=_gh_answers(ok))
+    with pytest.raises(release.GateStateUnknownError, match="origin/main"):
+        release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(via_main), repo)
+    git("update-ref", "refs/remotes/origin/main", "main")
+    assert release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(via_main), repo)
+    assert not release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(via_side), repo)

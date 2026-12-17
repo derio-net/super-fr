@@ -4,6 +4,8 @@ unknown, never "not verified")."""
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -103,3 +105,71 @@ def test_git_failing_on_the_succession_is_unknown() -> None:
 
     with pytest.raises(OpsPreUnreadError, match="bad object"):
         ops_pre_verified(Client(A), REPO, 9, LABELS, merged_head=B, follows=broken)
+
+
+def _repo(tmp_path: Path) -> tuple[Path, str]:
+    """`main`, and `feat` with one change at head A (the pass's head)."""
+    root = tmp_path / "r"
+    root.mkdir()
+
+    def git(*args: str) -> str:
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        return subprocess.run(["git", *who, *args], cwd=root, check=True, capture_output=True,
+                              text=True).stdout.strip()  # fmt: skip
+
+    git("init", "-q", "-b", "main")
+    (root / "f").write_text("1\n")
+    git("add", "f")
+    git("commit", "-q", "-m", "seed")
+    git("checkout", "-q", "-b", "feat")
+    (root / "g").write_text("feat\n")
+    git("add", "g")
+    git("commit", "-q", "-m", "feat")
+    return root, git("rev-parse", "HEAD")
+
+
+def _git(root: Path, *args: str) -> str:
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    return subprocess.run(["git", *who, *args], cwd=root, check=True, capture_output=True,
+                          text=True).stdout.strip()  # fmt: skip
+
+
+def _publish_main(root: Path) -> None:
+    _git(root, "update-ref", "refs/remotes/origin/main", "main")
+    _git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+
+
+def test_a_clean_merge_of_another_branch_after_the_pass_is_not_verified(tmp_path: Path) -> None:
+    """l-security-r2: pass at A, merge an unrelated branch cleanly, merged there: no pass."""
+    from fr.triage.gitseam import Checkout
+
+    root, a = _repo(tmp_path)
+    _git(root, "checkout", "-q", "-b", "side", "main")
+    (root / "evil").write_text("unreviewed\n")
+    _git(root, "add", "evil")
+    _git(root, "commit", "-q", "-m", "side")
+    _git(root, "checkout", "-q", "feat")
+    _git(root, "merge", "-q", "--no-edit", "side")
+    _publish_main(root)
+    merged = _git(root, "rev-parse", "HEAD")
+    follows = Checkout(root).clean_succession
+    assert not ops_pre_verified(Client(a), REPO, 9, LABELS, merged_head=merged, follows=follows)
+
+
+def test_a_clean_merge_of_origin_main_after_the_pass_is_verified(tmp_path: Path) -> None:
+    from fr.triage.gitseam import Checkout
+
+    root, a = _repo(tmp_path)
+    _git(root, "checkout", "-q", "main")
+    (root / "f").write_text("2\n")
+    _git(root, "commit", "-q", "-am", "main moves")
+    _publish_main(root)
+    _git(root, "checkout", "-q", "feat")
+    _git(root, "merge", "-q", "--no-edit", "origin/main")
+    merged = _git(root, "rev-parse", "HEAD")
+    follows = Checkout(root).clean_succession
+    assert ops_pre_verified(Client(a), REPO, 9, LABELS, merged_head=merged, follows=follows)
+    _git(root, "update-ref", "-d", "refs/remotes/origin/HEAD")  # no default ref: unknown
+    _git(root, "update-ref", "-d", "refs/remotes/origin/main")
+    with pytest.raises(OpsPreUnreadError):
+        ops_pre_verified(Client(a), REPO, 9, LABELS, merged_head=merged, follows=follows)

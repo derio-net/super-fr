@@ -913,8 +913,9 @@ def ops_pre_pass_verified(
 def _clean_succession(repo: Path, verified: str, merged: str) -> bool:
     """Whether *merged* follows *verified* only by commits that cannot change the PR's diff
     (`fr.triage.gitseam.Checkout.clean_succession`'s rule): on the first-parent chain, empty
-    commits and merges whose tree is the clean automatic merge of their parents. Raises
-    `GateStateUnknownError` when git cannot say."""
+    commits and merges whose tree is the clean automatic merge of their parents and whose
+    second parent is on `origin/main` (lens l-security-r2: a merge brings main in, nothing
+    else). Raises `GateStateUnknownError` when git cannot say, or `origin/main` is unread."""
     anc = _git(repo, "merge-base", "--is-ancestor", verified, merged, check=False)
     if anc.returncode == 1:
         return False
@@ -936,6 +937,22 @@ def _clean_succession(repo: Path, verified: str, merged: str) -> bool:
             r = _git(repo, "merge-tree", "--write-tree", "--no-messages", *parents, check=False)
             if r.returncode != 0 or r.stdout.split()[:1] != [tree]:
                 return False
+            base = _git(repo, "rev-parse", "--verify", "--quiet",
+                        f"refs/remotes/origin/{BRANCH}^{{commit}}", check=False)  # fmt: skip
+            if base.returncode != 0:
+                raise GateStateUnknownError(
+                    f"origin/{BRANCH} could not be read, so whether {commit} brings in only "
+                    f"{BRANCH} is unknown"
+                )
+            on_main = _git(repo, "merge-base", "--is-ancestor", parents[1], base.stdout.strip(),
+                           check=False)  # fmt: skip
+            if on_main.returncode == 1:
+                return False
+            if on_main.returncode != 0:
+                raise GateStateUnknownError(
+                    f"git could not tell whether {parents[1]} is on origin/{BRANCH}: "
+                    f"{on_main.stderr.strip()}"
+                )
         else:
             return False
     return True

@@ -1065,7 +1065,10 @@ class Checkout:
         parents (`git merge-tree --write-tree`, clean). A hand-edited merge resolution, a
         commit that changes a tree, or a head that does not descend from *approved* is not.
         `git patch-id` ignores hunk positions, so this is what keeps a moved hunk from
-        passing for the approved one. Raises `GitError` when git cannot run."""
+        passing for the approved one. A merge brings in the default branch only: its second
+        parent must be reachable from `origin/<default>` (gates-and-queue l-security-r2), or a
+        clean merge of any other branch would change the diff. Raises `GitError` when git
+        cannot run or the default ref cannot be read."""
         if approved == head:
             return True
         if not git_ok(["merge-base", "--is-ancestor", approved, head], self.path):
@@ -1092,9 +1095,17 @@ class Checkout:
                 )  # fmt: skip
                 if code != 0 or out.split() == [] or out.split()[0] != tree:
                     return False
+                if not git_ok(["merge-base", "--is-ancestor", parents[1], self._default_ref()],
+                              self.path):  # fmt: skip
+                    return False
             else:
                 return False
         return True
+
+    def _default_ref(self) -> str:
+        """`origin/<default>`'s commit; raises `GitError` when it cannot be read."""
+        ref = f"refs/remotes/origin/{self.default_branch()}"
+        return git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], self.path).strip()
 
     def refresh_remote_branch(self, branch: str) -> None:
         """Fetch origin's *branch* into `origin/<branch>` now (forced: the remote is the
