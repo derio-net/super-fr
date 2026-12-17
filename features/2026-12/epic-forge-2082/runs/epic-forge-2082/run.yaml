@@ -32,7 +32,14 @@ steps:
           reviewer: EpicSpecReview
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11
   plan:
-    state: pending
+    state: running
+    at: '2026-12-17T14:51:29+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-17T14:51:29+00:00'
+          harness: omp
+          session: 7ed29a85-4538-40d6-b207-b52559f74e42
   plan-review:
     state: pending
   implement:
