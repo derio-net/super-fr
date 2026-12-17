@@ -360,8 +360,9 @@ class ReadsMixin(DriverState):
                 continue
             try:
                 envs, why = read_final_envs(self._fetched_reader(repo).path)
-            except GitError, TriageError:
-                envs, why = None, "its clone could not be read"
+            except (GitError, TriageError) as exc:  # l-errors-r6: the reason is kept
+                detail = " ".join(str(exc).split()) or type(exc).__name__
+                envs, why = None, f"its clone could not be read: {detail}"
             if why is None:
                 read[repo] = envs
             else:

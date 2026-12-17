@@ -24,6 +24,7 @@ tester` passes as before.
 from __future__ import annotations
 
 import shlex
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
@@ -399,9 +400,19 @@ def release_command(repo: str) -> str:
     return f"gh workflow run {RELEASE_WORKFLOW} --repo {repo}"
 
 
-def queue_release_mode(root: Path) -> str | None:
+@dataclass(frozen=True)
+class ModeUnknown:
+    """`queue.release` could not be told, and *why* (lens l-errors-r6): never a guessed mode."""
+
+    why: str
+
+
+ReleaseMode = str | ModeUnknown
+
+
+def queue_release_mode(root: Path) -> ReleaseMode:
     """`queue.release` of the repo at *root* (spec 2026-12-09-gates-and-queue R35a), read from
-    its configuration space; None when it cannot be read."""
+    its configuration space; `ModeUnknown` with the error when it cannot be read."""
     import yaml
 
     from fr.config.space import located
@@ -412,34 +423,36 @@ def queue_release_mode(root: Path) -> str | None:
         if not path.is_file():
             return "workflow"  # no `queue:` block: the repo's own release path
         config, _ = parse_triage_config(yaml.safe_load(path.read_text("utf-8")))
-    except Exception:  # noqa: BLE001 - any read that fails says so, never a guessed mode
-        return None
+    except Exception as exc:  # noqa: BLE001 - any read that fails says so, never a guessed mode
+        return ModeUnknown(f"its .fr/triage.yaml could not be read: {exc}")
     queue = config.queue
     return "workflow" if queue is None or queue.release is None else str(queue.release)
 
 
-def target_release_mode(repo: str, root: Path | None) -> str | None:
+def target_release_mode(repo: str, root: Path | None) -> ReleaseMode:
     """Review p10-r8: `queue.release` of the PR's repo *repo*, read from the checkout at *root*
-    only when its origin is that repo; None (cannot tell) otherwise."""
+    only when its origin is that repo; `ModeUnknown` saying why otherwise."""
     from fr import _hosts
 
     if root is None:
-        return None
+        return ModeUnknown(f"this is no checkout of {repo}")
     origin = _hosts.origin_slug(root)
     if origin is None or origin.lower() != repo.lower():
-        return None
+        return ModeUnknown(f"this checkout's origin is {origin or 'not set'}, not {repo}")
     return queue_release_mode(root)
 
 
-def release_line(repo: str, mode: str | None) -> str:
+def release_line(repo: str, mode: ReleaseMode) -> str:
     """What `fr gate pass` says once it passed a PR's last gate: under `queue.release: train`
     the driver makes the final on its next pass (R36, R52), with no workflow to dispatch."""
     last = "release: this was the PR's last gate"
     if mode == "train":
         return f"{last}; the queue's driver makes the final on its next pass (queue.release: train)"
-    if mode is None:
-        return (f"{last}; under queue.release: train the driver makes the final on its next "
-                f"pass, else cut it: {release_command(repo)}")  # fmt: skip
+    if isinstance(mode, ModeUnknown):
+        return (
+            f"{last}; queue.release cannot be told ({mode.why}): under train the driver "
+            f"makes the final on its next pass, else cut it: {release_command(repo)}"
+        )
     return f"{last}; cut the final: {release_command(repo)}"
 
 

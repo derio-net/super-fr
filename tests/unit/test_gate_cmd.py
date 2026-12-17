@@ -1286,7 +1286,13 @@ def test_the_release_mode_is_read_from_the_repos_triage_config(
     (tmp_path / ".fr").mkdir()
     (tmp_path / ".fr" / "triage.yaml").write_text(text)
     monkeypatch.setattr("fr.config.space.located", lambda root, kind: root / ".fr" / "triage.yaml")
-    assert gate_cmd.queue_release_mode(tmp_path) == want
+    got = gate_cmd.queue_release_mode(tmp_path)
+    if want is None:  # lens l-errors-r6: unread says why, and the line names it
+        assert isinstance(got, gate_cmd.ModeUnknown) and got.why
+        line = gate_cmd.release_line("o/r", got)
+        assert got.why in line and "gh workflow run" in line
+        return
+    assert got == want
     line = gate_cmd.release_line("o/r", want)
     assert ("gh workflow run" in line) == (want != "train")
 
@@ -1301,6 +1307,8 @@ def test_the_release_mode_is_read_only_from_a_checkout_of_the_prs_repo(
 
     monkeypatch.setattr(_hosts, "origin_slug", lambda root: "o/elsewhere")
     monkeypatch.setattr(gate_cmd, "queue_release_mode", lambda root: "train")
-    assert gate_cmd.target_release_mode("o/r", tmp_path) is None
+    other = gate_cmd.target_release_mode("o/r", tmp_path)
+    assert isinstance(other, gate_cmd.ModeUnknown) and "o/elsewhere" in other.why
     assert gate_cmd.target_release_mode("O/Elsewhere", tmp_path) == "train"
-    assert gate_cmd.target_release_mode("o/r", None) is None
+    none = gate_cmd.target_release_mode("o/r", None)
+    assert isinstance(none, gate_cmd.ModeUnknown) and "checkout" in none.why

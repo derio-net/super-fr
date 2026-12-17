@@ -98,3 +98,19 @@ def test_the_driver_reads_environments_through_the_one_reader() -> None:
     from fr.triage import wave_driver_reads
 
     assert "read_final_envs(" in inspect.getsource(wave_driver_reads.ReadsMixin._final_envs)
+
+
+def test_an_unreadable_clone_keeps_its_error_in_the_environments_read() -> None:
+    """Lens l-errors-r6: the reason the clone could not be read is kept, not replaced."""
+    from fr.triage import wave_driver_reads
+    from fr.triage.gitseam import GitError
+
+    class Stub:
+        def _placement_of(self, repo: str) -> str:
+            return "repo"
+
+        def _fetched_reader(self, repo: str) -> object:
+            raise GitError("fatal: couldn't find remote ref main")
+
+    read, unread = wave_driver_reads.ReadsMixin._final_envs(Stub(), {"o/r"})  # type: ignore[arg-type]
+    assert read == {} and "couldn't find remote ref main" in unread["o/r"]
