@@ -27,7 +27,17 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: pending
+    state: running
+    at: '2026-12-17T09:02:49+00:00'
+    units:
+      step/spec-plan-review:
+        attempts:
+        - dispatched: '2026-12-17T09:02:49+00:00'
+          agent_type: super-fr:fr-spec-reviewer
+          harness: omp
+          tier: hard
+          bound: anthropic/claude-opus-5-5
+          session: 4d5471c9-fa69-4b8b-b1fa-4f7e960f688b
   plan-review:
     state: pending
   implement:
