@@ -1118,3 +1118,68 @@ Independent reviewer over spec R35b, R35d, R36a, R36b, plan 08.yaml and 5e4bdfb0
 ### p8-r4-resolved · finding [fixed] · resolves p8-r4: the board's drive_snapshot passed no final_envs, so it showed PRs waiting that the driver admits (phase 8)
 
 a80f2796e8: fr.triage.final_envs.read_final_envs is the one reader for driver and board; a repo whose list was not read says so on the waiting line. tests/unit/test_triage_board_envs.py::test_with_prod_holding_no_final_the_board_and_the_driver_both_admit_the_pr.
+
+<!-- fr:journal kind=decision scope=plan id=d-p9-facts24 created=2026-12-17T05:16:58+00:00 phase=9 -->
+### d-p9-facts24 · decision · The facts schema stays at 24 and judgements at 17, both unreleased (phase 9)
+
+The train's release adds QueueSlotRelease to queue_built (judgements 17, gated by the validator) and changes no facts.json shape, so FACTS_SCHEMA stays at the unreleased 24 (R57).
+
+<!-- fr:journal kind=decision scope=plan id=d-p9-compute-stays created=2026-12-17T05:16:58+00:00 phase=9 -->
+### d-p9-compute-stays · decision · release.py keeps compute; only the commit check, notes and identity are shared (phase 9)
+
+release.py's compute reads the forge and HEAD's version file, which R35a forbids the program. release_program.py holds the pieces both need (verify_staged, release_diff_problems, commit_body, BOT identity, ARTIFACT_TREES) and release.py imports them, so the two never disagree on what a release commit may change; the number comes from the tags in the program.
+
+<!-- fr:journal kind=decision scope=plan id=d-p9-waiting-verdict created=2026-12-17T05:16:58+00:00 phase=9 -->
+### d-p9-waiting-verdict · decision · The program reads the waiting verdict fr computed, not raw labels (phase 9)
+
+fr.triage.queue_release.slot_facts runs fr.release_status over an in-memory forge of the PRs merged since the last final plus the slot's PRs, so the program applies R35a's rule to fr's own gate judgement; an unread label or an unknown read makes waiting null (an RC at most).
+
+<!-- fr:journal kind=decision scope=plan id=d-p9-sandbox created=2026-12-17T05:16:58+00:00 phase=9 -->
+### d-p9-sandbox · decision · The program runs credential-free on a throwaway repository; fr makes the commit (phase 9)
+
+Security-relevant. The program runs from a git-less copy of main's tip (export_tracked), against a repository fr seeds for it (gitseam.seed_sandbox: git init with no template, the combination, tags and fr commit pushed in with --no-verify, checkout with hooks off), with mirror_env as its whole environment (no GH_TOKEN, no FR_*, empty HOME). fr never runs git in it again, reads back only the changed files (no symlink followed, no .git path, irregular files refused), copies them into its build worktree with take_generated and commits them on the combination with the message the program answers. Limit: no OS sandbox, the program keeps the user, filesystem and network. The release workflow's credential discipline (guard job, main-only release environment, which calls authenticate) is unchanged: phase 9 touches no workflow.
+
+<!-- fr:journal kind=decision scope=plan id=d-p9-logged-prs created=2026-12-17T05:16:58+00:00 phase=9 -->
+### d-p9-logged-prs · decision · The merged PRs are those the first-parent log of the default branch names since the last final (phase 9)
+
+fr.triage.release_facts.logged_prs reads (#N) and Merge pull request #N on the first-parent line, as release.py's gh#1333 cross-check does, then pr_view for each PR's labels; a commit is never dropped by its author or subject.
+
+<!-- fr:journal kind=decision scope=plan id=d-p9-stealth created=2026-12-17T05:16:58+00:00 phase=9 -->
+### d-p9-stealth · decision · A train release is refused under stealth placement (phase 9)
+
+release_inputs serves repo and quiet only: under stealth the fragments live on a tracking repo the release program cannot be handed by commit, so the driver says why and builds nothing rather than guess.
+
+<!-- fr:journal kind=decision scope=plan id=d-p9-no-rc-final-tag created=2026-12-17T05:16:58+00:00 phase=9 -->
+### d-p9-no-rc-final-tag · decision · No fragment and a final newest tag release nothing (phase 9)
+
+R35a's rule as written: a final needs a pending fragment or an RC as the newest tag; an RC needs a waiting gate or unknown state and an installable change. With neither, the train lands with no release commit.
+
+<!-- fr:journal kind=decision scope=plan id=d-p9-repo-fragments created=2026-12-17T05:16:58+00:00 phase=9 -->
+### d-p9-repo-fragments · decision · Under repo placement a final still removes the consumed .changes fragments (phase 9)
+
+Under quiet the fragments are on the fr branch and nothing is deleted; under repo the tree's own .changes/*.yaml are git rm'ed in the release commit, as release.py does today.
+
+<!-- fr:journal kind=discovery scope=plan id=x-p9-no-2055 created=2026-12-17T05:16:58+00:00 phase=9 -->
+### x-p9-no-2055 · discovery · Nothing of the #2055 boundary was touched (phase 9)
+
+No change to the wave driver's _one_feature, fr/triage/drift.py or the fr run advance cursor path; the driver change is one QueuePorts field and its builder in wave_driver_queue.py.
+
+<!-- fr:journal kind=finding scope=plan id=f-p9-sec-sandbox created=2026-12-17T05:16:58+00:00 phase=9 state=fixed review_scope=in -->
+### f-p9-sec-sandbox · finding [fixed] (reviewer: in scope) · The release program ran against a worktree of the driver's clone (phase 9)
+
+Security review p9 (HIGH): the program, or what a slot's PR put in its tree, could reach the driver's refs, config, hooks and the credentials its git calls use. Fixed in a9343cd2d2: throwaway repository, git-less program copy, fr takes the files back and commits. Test: test_queue_build.py::test_the_program_runs_in_a_sandbox_that_shares_no_git_dir_with_the_driver.
+
+<!-- fr:journal kind=finding scope=plan id=f-p9-sec-logged-prs created=2026-12-17T05:16:58+00:00 phase=9 state=fixed review_scope=in -->
+### f-p9-sec-logged-prs · finding [fixed] (reviewer: in scope) · Merged-PR facts dropped commits by author name or release-like subject (phase 9)
+
+Security review p9 (MEDIUM): a PR landing authored like the release bot or titled like a release was hidden from release gating. This run copied the skip from release.py into release_facts; fixed in 22d48ace1d by reading every first-parent commit that names a PR. Test: tests/unit/test_release_facts.py.
+
+<!-- fr:journal kind=finding scope=plan id=f-p9-release-py-skip created=2026-12-17T05:16:58+00:00 phase=9 state=open review_scope=out -->
+### f-p9-release-py-skip · finding [open] (reviewer: out of scope) · release.py's logged_pr_dates still drops commits by author name or subject (phase 9)
+
+scripts/release.py logged_pr_dates (the gh#1333 cross-check) skips a first-parent commit whose author is the bot or whose subject starts with the release prefix, and its test pins it. This run did not introduce it and does not reach that code (it only moved the constants into release_program.py). A PR landing named like the bot could hide from the cross-check there too; fix it the way release_facts now reads, or replace the reader when phase 10 moves the release workflow onto the train.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p9-t1 created=2026-12-17T05:16:58+00:00 phase=9 -->
+### no-refactor-p9-t1 · discovery · no-refactor-because P9.T1 (phase 9)
+
+The program was written new as a stdlib script, and the one refactor it called for, moving the shared commit check, notes, bot identity and artifact trees out of release.py into release_program.py, was part of making it green; nothing duplicated was left to clean.
