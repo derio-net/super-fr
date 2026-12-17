@@ -1,0 +1,10 @@
+schema_version: 13
+run: 2026-12-epic-forge-2082
+step: plan
+outcome: done
+emitted: {plan: features/2026-12/epic-forge-2082/plans/epic-forge}
+journal:
+  - kind: decision
+    id: integration-stop
+    title: Landed S4 and separate operator clearance required before phase 2
+    body: 'No shared file edits, publication or live mutation. Phase 1 has six new paths only. Refresh both path inventories before changing product code.'
