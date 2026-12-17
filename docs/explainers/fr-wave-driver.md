@@ -160,13 +160,23 @@ is true now, not from what it remembers. In order, a pass:
     pull request that changes the program changes the release from the train after it lands.
     The program runs with no forge token in its environment, on a throwaway repository of
     its own that shares nothing with the driver's clone. The driver then takes only the
-    files the program changed and makes the release commit itself. The driver reads the tags, the
-    labels and the change fragments from the forge and hands them to it. The program decides
-    a final, a release candidate or none. It computes the number from the tags, never from
-    the version files. If the driver cannot read those facts, or the program refuses, no slot
-    is built, so no slot is tested without the release it should carry. A merge-ref proof
-    never counts for a slot with a release commit. `release: train` needs `land: push`, and
-    no `version:` block.
+    files the program changed and makes the release commit itself. A symlink in the slot is a
+    plain file in that repository, and a release that changes one builds nothing. Before
+    the program runs, the driver reads the tags from git and the pull requests the base
+    branch's first-parent history names since the last final release. It reads each of
+    those pull requests and each pull request of the train from the forge, with its labels.
+    From them it works out which gates still wait, and it hands the program that verdict,
+    the pull request records and, under the quiet placement, the commit of the `fr` branch.
+    The program reads the change fragments from git itself: under quiet from that `fr`
+    commit, under `repo` from the slot's own `.changes/`. A pull request or a label the
+    driver could not read does not stop the build: it makes the gate state unknown, so the
+    program can cut a release candidate at most, never a final. The program decides a final,
+    a release candidate or none. It computes the number from the tags, never from the
+    version files. If the driver cannot read the tags or the `fr` commit, the program
+    refuses, or the program fails, no slot is built, so no slot is tested without the
+    release it should carry. A slot built on a slot of the same train counts every pull
+    request of the train up to it. A merge-ref proof never counts for a slot with a release
+    commit. `release: train` needs `land: push`, and no `version:` block.
 
     In a repo that turns it on,
     a pull request alone in the queue can skip the wait for its own run. Its combination
