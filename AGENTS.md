@@ -1178,12 +1178,15 @@ notes rebuilds the train, another tree is `ReleaseTamperedError`, a halt that la
 record is on the state branch, which is not reviewed), and a queue that is not `train` with
 `land: push` lands no recorded release commit. With no PR ready and no block the driver asks the
 program whether a release is owed and forms a release-only train (`release_train`, R52;
-`--version X` asks for that number). **Under `train`, `release.yml` only checks and tags**
+`--version X` asks for that number; a refused ask is a `release_refused` event and a Need, PR trains
+go on, and `--cancel` drops it; a landed release with no tag yet is not owed again,
+`queue_release_exec.waits_for_tag`). **Under `train`, `release.yml` only checks and tags**
 (R51): its secretless `mode` job reads `queue.release` from `origin/fr-config`, and its `check`
 job, which holds the workflow token alone (no environment, no app key), runs
 `scripts/release_check.py check` on pushes to main (tag the tip when it is a bot release commit
 that changes only the version, names an `fr-commit` on `origin/fr`, a `last-final` that is the
-newest final and, for a final, no holding gate waits; else one issue, `<!-- fr-release-check
+newest final, a number `release_program.decide` makes from its recorded inputs (fragments, the
+`waited:` and `asked:` trailers) and, for a final, no holding gate waits; else one issue, `<!-- fr-release-check
 -->`) and `owed` daily (one issue while an installable change waited longer than
 `queue.release_owed_hours`); a `version` dispatch is refused naming the queue verb; `prepare`
 and the suite do not run. `version-sync` accepts a release commit only as an `fr-queue/**`

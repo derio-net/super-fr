@@ -193,8 +193,13 @@ is true now, not from what it remembers. In order, a pass:
     `fr gate pass` passed the last gate. If one is, it forms a train that holds only the
     release commit, and lands it once CI is green on it. `fr triage queue release --version
     <X>` asks for a train with that number; the program refuses a number that is taken, not
-    above the last final, or a final that a gate still holds. The release workflow then only
-    checks the tip of the base branch and tags it; see the merge protection page.
+    above the last final, or a final that a gate still holds. A refused number is recorded,
+    the board shows why, and pull requests keep landing; `fr triage queue release --cancel`
+    drops an asked number. A release that landed but has no tag yet is not owed again, so
+    the driver does not run the program for it. The release workflow then only checks the
+    tip of the base branch and tags it, on every push to it and once a day; it tags only the
+    number the program makes from the inputs the release commit records. See the merge
+    protection page.
 
     In a repo that turns it on,
     a pull request alone in the queue can skip the wait for its own run. Its combination
