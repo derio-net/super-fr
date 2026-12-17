@@ -69,7 +69,10 @@ def _said(file: FeatureFile | RepoFormerly | None) -> _Said:
     kept = file.formerly
     whole = len(kept.merge_records) == len(kept.features) - 1
     parts = tuple(kept.merge_records)
-    return _Said(kept.acceptance_merged, parts if whole else (), parts, file.branch is None)
+    # A converted run on the default branch has no branch name either, but keeps
+    # its base, heads and run names. Only a spec nobody started has none of them.
+    waiting = file.branch is None and file.base is None and not file.heads and not kept.runs
+    return _Said(kept.acceptance_merged, parts if whole else (), parts, waiting)
 
 
 @dataclass

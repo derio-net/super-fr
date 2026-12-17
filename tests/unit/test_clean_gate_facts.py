@@ -463,6 +463,33 @@ def test_an_unclaimed_spec_has_only_its_original_rows_until_adoption(branch: Bra
     owed(branch, branch.facts["feat/a"][2])
 
 
+def test_a_converted_default_branch_run_is_not_a_waiting_spec(branch: Branch) -> None:
+    f = branch.facts
+    joined = feature(f["feat/c"], None, formerly={
+        "spec": OLD_SPEC, "runs": {"built": "old-run"}, "acceptance_merged": f["feat/a"][2],
+    })  # fmt: skip
+    branch.write(T0, {at(A, "feature.yaml"): joined, at(A, "acceptance.yaml"): fragment()})
+    branch.write(T0 + 6 * DAY, {at(A, "acceptance.yaml"): fragment().replace("walk-owed", "ci")})
+    folded = branch.fold()
+    assert not folded.contested
+    assert {r.id: r.status for r in folded.matrix.rows} == {ROW: "walk-owed"}
+
+
+def test_adoption_cannot_change_fragment_identity_even_before_merge(branch: Branch) -> None:
+    from fr.acceptance.amend import outside_merged_row_edits
+    from fr.acceptance.fold import FoldError
+
+    _, text = _adoption(branch)
+    changed = text.replace(f"feature: {OLD_SPEC}", f"feature: {A}")
+    branch.write(T0 + 7 * DAY, {at(A, "acceptance.yaml"): changed})
+    with pytest.raises(FoldError, match="repo or feature"):
+        branch.fold()
+    git(branch.repo, "update-ref", "refs/remotes/origin/main", branch.facts["feat/b"][2])
+    git(branch.repo, "branch", "feat/c", branch.facts["feat/c"][1])
+    own(branch, "feat/c")
+    assert any("repo or feature" in e for e in outside_merged_row_edits(branch.repo))
+
+
 @pytest.mark.parametrize("old,new", [("walk-owed", "manual"), ("first", "rewritten")])
 def test_adoption_cannot_rewrite_frozen_history(branch: Branch, old: str, new: str) -> None:
     from fr.acceptance.fold import FoldError

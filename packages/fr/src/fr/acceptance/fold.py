@@ -922,16 +922,14 @@ class _Merged:
     """For an adopted fragment, how many amendments belong to its spec's earlier merge."""
 
 
-def _adopted_fragment(key: str, original: str, adopted: str) -> int:
+def _adopted_fragment(key: str, original: str, adopted: str | None) -> int:
     """The second freeze may add rows and append amendments, never replace history.
     Apply the same immutability rule as the pre-merge check, before using that snapshot."""
-    from fr.acceptance.amend import IMMUTABLE, _fragment_edits
+    from fr.acceptance.amend import frozen_fragment_edits
 
     before = parse_fragment(original, source=key)
-    after = parse_fragment(adopted, source=key)
-    if (before.repo, before.feature) != (after.repo, after.feature):
-        raise FoldError(f"{key}: adoption changed the merged fragment's repo or feature")
-    errors = _fragment_edits(key, before, after, before, IMMUTABLE.format(ref="the earlier merge"))
+    after = parse_fragment(adopted, source=key) if adopted is not None else None
+    errors = frozen_fragment_edits(key, before, after, "the earlier merge")
     if errors:
         raise FoldError("; ".join(errors))
     return len(before.amendments)
@@ -992,9 +990,7 @@ def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = No
             if isinstance(later, ViewUnreachable):
                 raise FoldError(f"{fid}'s adopted fragment cannot be read: {later}") from later
             for key, original in texts.items():
-                if key not in later:
-                    raise FoldError(f"{key}: adoption removed the merged fragment")
-                original_count[key] = _adopted_fragment(key, original, later[key])
+                original_count[key] = _adopted_fragment(key, original, later.get(key))
             for key in later.keys() - texts.keys():
                 original_count[key] = 0
             texts = later

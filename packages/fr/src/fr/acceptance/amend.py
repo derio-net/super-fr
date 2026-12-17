@@ -195,6 +195,18 @@ def _fragment_edits(
     return errors
 
 
+def frozen_fragment_edits(
+    rel: str, frozen: Fragment, current: Fragment | None, ref: str
+) -> list[str]:
+    """The same quiet/stealth check before and after adoption. A clean fragment's
+    filename does not constrain its feature slug, so compare the identity explicitly."""
+    if current is None:
+        return [f"{rel}: removed the merged fragment on {ref}"]
+    if (frozen.repo, frozen.feature) != (current.repo, current.feature):
+        return [f"{rel}: changed the merged fragment's repo or feature on {ref}"]
+    return _fragment_edits(rel, frozen, current, frozen, IMMUTABLE.format(ref=ref))
+
+
 def outside_merged_row_edits(repo_root: Path) -> list[str]:
     """`merged_row_edits` under quiet and stealth (review p5-r5): this branch's own
     feature, once merged, keeps its fragments as they were frozen at the merge
@@ -206,7 +218,6 @@ def outside_merged_row_edits(repo_root: Path) -> list[str]:
     if found is None:
         return []
     frozen_texts, live, ref = found
-    rule = IMMUTABLE.format(ref=ref)
     errors: list[str] = []
     frozen: dict[str, Fragment] = {}
     for rel, text in sorted(frozen_texts.items()):
@@ -222,7 +233,7 @@ def outside_merged_row_edits(repo_root: Path) -> list[str]:
         except AcceptanceError as e:
             errors.append(str(e))
             continue
-        errors += _fragment_edits(rel, frag, now, frag, rule)
+        errors += frozen_fragment_edits(rel, frag, now, ref)
     return errors
 
 
