@@ -82,6 +82,7 @@ issues:
   "super-fr#2079":
     tier: 3
     theme: placement
+    distinct_from: ["super-fr#2027"]
     cx: L
     severity: med
     kind: feature
