@@ -182,3 +182,71 @@ def test_release_run_serves_only_a_train_and_turns_git_errors_into_refusals(
     monkeypatch.setattr(release_facts, "release_inputs", broken)
     with pytest.raises(ReleaseProgramError, match="no tags"):
         got.inputs([])  # type: ignore[attr-defined]
+
+
+# ----------------- review t8-a2 (R29a, R36b): a post-merge pass counts only from a writer
+
+
+class TrustClient(FakeClient):
+    """A forge that also answers who added each label and what each login may do."""
+
+    def __init__(self, views: dict[int, dict[str, object] | Exception], adder: str,
+                 perms: dict[str, str] | Exception) -> None:  # fmt: skip
+        super().__init__(views)
+        self.adder, self.perms = adder, perms
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, object]]:
+        view = self.views[number]
+        assert isinstance(view, dict)
+        return [{"event": "labeled", "label": n, "actor": self.adder,
+                 "created_at": "2026-12-02T00:00:00Z"} for n in view["labels"] or []]  # type: ignore[attr-defined]  # fmt: skip
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        if isinstance(self.perms, Exception):
+            raise self.perms
+        return self.perms.get(login, "read")
+
+    def list_issue_comments(self, repo: str, number: int) -> list[dict[str, object]]:
+        return []
+
+
+def _waiting(monkeypatch: pytest.MonkeyPatch, client: FakeClient) -> object:
+    from datetime import UTC, datetime
+
+    from fr.triage.queue_release import slot_facts
+
+    got = _inputs(monkeypatch, client)
+    return got, slot_facts(got, [], datetime(2026, 12, 3, tzinfo=UTC))
+
+
+@pytest.mark.parametrize("adder, perms", [("triager", {"triager": "triage"}),
+                                          ("app[bot]", {"app[bot]": "admin"})])  # fmt: skip
+def test_a_post_merge_pass_from_no_writer_leaves_the_gate_waiting(
+    monkeypatch: pytest.MonkeyPatch, adder: str, perms: dict[str, str]
+) -> None:
+    """t8's probe, flipped: an account that can only edit labels, or a bot, adds
+    `gate:tester-passed`; the gate still waits, so no final is cut."""
+    labels = ["gate:tester", "gate:tester-passed"]
+    got, facts = _waiting(monkeypatch, TrustClient({42: _view(labels)}, adder, perms))
+    assert got.unknown is None  # type: ignore[attr-defined]
+    assert facts["waiting"] != [], facts  # type: ignore[index]
+
+
+def test_a_post_merge_pass_from_a_writer_releases_the_gate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    labels = ["gate:ops-post@prod", "gate:ops-post@prod-passed"]
+    client = TrustClient({42: _view(labels)}, "operator", {"operator": "write"})
+    got, facts = _waiting(monkeypatch, client)
+    assert got.unknown is None and facts["waiting"] == []  # type: ignore[attr-defined,index]
+
+
+def test_a_post_merge_pass_whose_adder_cannot_be_read_is_unknown_with_its_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    labels = ["gate:tester", "gate:tester-passed"]
+    client = TrustClient({42: _view(labels)}, "operator", RuntimeError("HTTP 502 token=abc"))
+    got, _ = _waiting(monkeypatch, client)
+    unknown = got.unknown  # type: ignore[attr-defined]
+    assert unknown is not None and "#42" in unknown and "HTTP 502" in unknown, unknown
+    assert "token=abc" not in unknown

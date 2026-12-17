@@ -213,6 +213,14 @@ class FakeClient:
         self.calls.append(("pr_view", number))
         return {"state": "MERGED", "labels": self._labels[number]}
 
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        """Every label added by `operator`, a writer (review t8-a2)."""
+        return [{"event": "labeled", "label": n, "actor": "operator",
+                 "created_at": "2026-10-03T00:00:00Z"} for n in self._labels[number]]  # fmt: skip
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        return "write" if login == "operator" else "read"
+
 
 def _install(monkeypatch: pytest.MonkeyPatch, client: Any) -> None:
     monkeypatch.setattr(release_cmd, "client_for_url", lambda url: client)
@@ -553,6 +561,34 @@ def test_the_facts_forge_counts_only_a_pass_release_py_verified() -> None:
     status = release_status(repo=REPO, last_final="v1.0.0", since=None,
                             forge=FactsReleaseForge(prs), owed_rows=lambda b: {})  # fmt: skip
     assert [w.number for w in status.waiting] == [9]
+
+
+def test_the_facts_forge_counts_only_a_post_merge_pass_release_py_vouched_for() -> None:
+    """Review t8-a2: `gate:tester-passed` counts only when `release.py` found its newest add
+    by a write-access, non-bot account (`passesVouched`); without it the gate waits."""
+    from fr.commands.release_cmd import FactsReleaseForge
+
+    labels = [{"name": "gate:tester"}, {"name": "gate:tester-passed"}]
+    prs = [{**_pr(9, "2026-10-03T01:00:00Z"), "labels": labels},
+           {**_pr(10, "2026-10-03T02:00:00Z"), "labels": labels,
+            "passesVouched": ["gate:tester-passed"]}]  # fmt: skip
+    status = release_status(repo=REPO, last_final="v1.0.0", since=None,
+                            forge=FactsReleaseForge(prs), owed_rows=lambda b: {})  # fmt: skip
+    assert [w.number for w in status.waiting] == [9]
+    assert status.waiting[0].gates == ("tester",)
+
+
+def test_a_live_forge_whose_label_adder_is_no_writer_leaves_the_gate_waiting(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = FakeClient(
+        [_pr(7, "2026-10-03T00:00:00Z")], {7: ["gate:tester", "gate:tester-passed"]}
+    )
+    client.repo_permission = lambda repo, login: "triage"  # type: ignore[method-assign]
+    _install(monkeypatch, client)
+    result = CliRunner().invoke(app, ["release", "status", "--repo", REPO, "--json"])
+    assert result.exit_code == 0, result.output
+    assert [w["number"] for w in json.loads(result.stdout)["waiting"]] == [7]
 
 
 def test_the_text_names_a_pr_merged_before_its_pre_merge_gate_passed(

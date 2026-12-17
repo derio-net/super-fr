@@ -24,7 +24,7 @@ from fr.reason_text import safe_reason
 from fr.release_status import last_final_tag
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError, git
-from fr.triage.ops_pre_pass import ops_pre_verified
+from fr.triage.ops_pre_pass import ops_pre_verified, vouched_passes
 from fr.triage.queue_exec import EntryInput, ReleaseRun
 from fr.triage.queue_release import ReleaseInputs, ReleaseProgramError
 from fr.triage.wave_queue import QueueConfig
@@ -134,6 +134,11 @@ def release_inputs(
                 unknown = unknown or (
                     f"PR #{number}'s ops-pre pass could not be verified ({safe_reason(exc)})"
                 )
+            try:  # t8-a2: a post-merge pass counts only from a write-access, non-bot adder
+                record["passesVouched"] = list(vouched_passes(client, repo, number,
+                                                              record["labels"]))  # fmt: skip
+            except _ERRORS as exc:
+                unknown = unknown or safe_reason(exc)
         merged.append(record)
     slot: dict[int, dict[str, Any]] = {}
     for entry in entries:

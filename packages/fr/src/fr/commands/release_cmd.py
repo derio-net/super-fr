@@ -78,6 +78,14 @@ class ClientReleaseForge:
                                 merged_head=str(view.get("head_oid") or ""),
                                 follows=self.follows)  # fmt: skip
 
+    def vouched_passes(self, number: int) -> tuple[str, ...]:
+        """t8-a2: the post-merge pass labels a write-access, non-bot account added. A failed
+        read raises (unknown)."""
+        from fr.triage.ops_pre_pass import vouched_passes
+
+        labels = [str(n) for n in self.client.pr_view(self.repo, number).get("labels") or []]
+        return vouched_passes(self.client, self.repo, number, labels)
+
 
 class FactsReleaseForge:
     """`fr.release_status.ReleaseForge` over the facts `release.py` read from the forge:
@@ -98,6 +106,18 @@ class FactsReleaseForge:
         return any(
             int(p["number"]) == number and p.get("opsPrePass") == "verified" for p in self.prs
         )
+
+    def vouched_passes(self, number: int) -> list[str]:
+        """What `release.py` read (t8-a2): the record's `passesVouched`; none when absent."""
+        return _vouched(self.prs, number)
+
+
+def _vouched(prs: list[dict[str, Any]], number: int) -> list[str]:
+    """The `passesVouched` of PR *number*'s record: none when it carries no such list."""
+    for p in prs:
+        if int(p["number"]) == number and isinstance(p.get("passesVouched"), list):
+            return [str(x) for x in p["passesVouched"]]
+    return []
 
 
 def _label_names(raw: object) -> list[str]:

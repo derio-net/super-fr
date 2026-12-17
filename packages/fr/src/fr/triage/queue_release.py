@@ -76,6 +76,13 @@ class _Forge:
         return any(int(p["number"]) == number and p.get("opsPrePass") == "verified"
                    for p in self.prs)  # fmt: skip
 
+    def vouched_passes(self, number: int) -> list[str]:
+        """`release_facts`' read (t8-a2): the record's `passesVouched`; none when absent."""
+        for p in self.prs:
+            if int(p["number"]) == number and isinstance(p.get("passesVouched"), list):
+                return [str(x) for x in p["passesVouched"]]
+        return []
+
 
 def _fragment_record(pr: Mapping[str, Any]) -> dict[str, Any]:
     keys = ("number", "headRefName", "mergedAt", "isCrossRepository", "headRepositoryOwner")

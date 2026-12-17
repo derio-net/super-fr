@@ -955,6 +955,48 @@ def ops_pre_pass_verified(
         raise GateStateUnknownError(f"PR #{number}'s ops-pre pass: {exc}") from None
 
 
+def _post_merge_passes(pr: dict[str, object]) -> list[str]:
+    """`fr.labels.post_merge_passes`: *pr*'s `gate:<g>-passed` labels but `ops-pre`'s."""
+    names = [
+        str(x.get("name") if isinstance(x, dict) else x)
+        for x in pr.get("labels") or []  # type: ignore[union-attr]
+    ]
+    return [n for n in names if n.startswith("gate:") and n.endswith("-passed")
+            and n not in OPS_PRE_PASS_LABELS]  # fmt: skip
+
+
+def gate_passes_vouched(
+    cmds: Commands, slug: str, pr: dict[str, object], seen: dict[str, bool] | None = None
+) -> list[str]:
+    """Review t8-a2 (`fr.triage.ops_pre_pass.vouched_passes`): merged *pr*'s post-merge pass
+    labels whose newest event added them and was by a write-access, non-bot account. A read
+    that fails raises `GateStateUnknownError` with its text: unknown, never "passed"."""
+    passes = _post_merge_passes(pr)
+    if not passes:
+        return []
+    number = pr.get("number")
+    seen = {} if seen is None else seen
+    try:
+        events = _gh_json(cmds, ["api", "--paginate", "--slurp",
+                                 f"repos/{slug}/issues/{number}/events"])  # fmt: skip
+        flat = [e for page in events or [] for e in (page or [])]  # type: ignore[union-attr]
+        out: list[str] = []
+        for label in passes:
+            mine = [e for e in flat if isinstance(e, dict)
+                    and e.get("event") in ("labeled", "unlabeled")
+                    and (e.get("label") or {}).get("name") == label]  # fmt: skip
+            if not mine or mine[-1].get("event") != "labeled":
+                continue
+            login = str((mine[-1].get("actor") or {}).get("login") or "")
+            if _writes(cmds, slug, login, seen):
+                out.append(label)
+    except (ValueError, TypeError, AttributeError) as exc:  # JSONDecodeError is a ValueError
+        raise GateStateUnknownError(
+            f"PR #{number}'s gate passes could not be verified: {exc}"
+        ) from None
+    return out
+
+
 def _clean_succession(repo: Path, verified: str, merged: str) -> bool:
     """Whether *merged* follows *verified* only by commits that cannot change the PR's diff
     (`fr.triage.gitseam.Checkout.clean_succession`'s rule): on the first-parent chain, empty
@@ -1061,6 +1103,17 @@ def merged_facts(
     for p in passing:
         if ops_pre_pass_verified(cmds, slug, p, repo):
             p["opsPrePass"] = "verified"
+    # t8-a2: a post-merge pass counts only once vouched for (`passesVouched`, which
+    # `fr release status --from-json` reads); none recorded is no pass
+    vouching = [p for p in prs if _post_merge_passes(p)]
+    slug = slug or (_repo_slug(cmds) if vouching else "")
+    if vouching and not slug:
+        raise GateStateUnknownError(
+            "the repo's OWNER/NAME could not be read, so no gate pass could be verified"
+        )
+    seen: dict[str, bool] = {}
+    for p in vouching:
+        p["passesVouched"] = gate_passes_vouched(cmds, slug, p, seen)
     return tag, since, prs
 
 

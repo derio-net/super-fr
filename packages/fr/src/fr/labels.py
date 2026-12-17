@@ -255,6 +255,25 @@ PRE_PASS_LABELS = (OPS_PRE_PASSED.name, QUEUE_RELEASE.name)
 """The labels read as the pass of `ops-pre`, the new one first."""
 
 
+def post_merge_passes(labels: Iterable[object] | None) -> tuple[str, ...]:
+    """The pass labels of post-merge gates among *labels* (`gate:tester-passed`,
+    `gate:ops-post[@<env>]-passed`, any `gate:<g>-passed` but `ops-pre`'s): a release counts
+    one only from a write-access, non-bot adder (review t8-a2), as `ops-pre`'s (R29c)."""
+    return tuple(
+        name for name in (str(n) for n in labels or ())
+        if name.startswith(GATE_PREFIX) and name.endswith(PASSED_SUFFIX)
+        and name not in PRE_PASS_LABELS
+    )  # fmt: skip
+
+
+def without_unvouched_passes(labels: Iterable[object], vouched: Iterable[str]) -> list[str]:
+    """*labels* without each post-merge pass label not in *vouched*: an unvouched pass is no
+    pass, so the gate it would pass still holds (review t8-a2)."""
+    names = [str(n) for n in labels]
+    drop = set(post_merge_passes(names)) - set(vouched)
+    return [n for n in names if n not in drop]
+
+
 LABEL_MAX = 50
 """The forge's label length limit (GitHub's): fr writes no longer label name."""
 

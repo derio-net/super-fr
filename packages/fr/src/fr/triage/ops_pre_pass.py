@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from fr.labels import PRE_PASS_LABELS
+from fr.labels import PRE_PASS_LABELS, post_merge_passes
 from fr.triage.approval import read_release_marker
 from fr.triage.errors import TriageError
 from fr.triage.label_trust import Trust, Trusted, TrustReader, Unread, author_trusted, label_adder
@@ -76,6 +76,29 @@ def ops_pre_verified(
             f"git could not tell whether PR #{number}'s merged head {merged_head} follows the "
             f"head its ops-pre pass verified ({verified}): {exc}"
         ) from exc
+
+
+def vouched_passes(client: Any, repo: str, number: int, labels: Sequence[str]) -> tuple[str, ...]:
+    """The post-merge pass labels on PR *number* (`fr.labels.post_merge_passes`) whose newest
+    add was by a write-access, non-bot account (review t8-a2): a label anyone who can triage
+    may add passes nothing. Raises `OpsPreUnreadError` when a read fails (unknown, never
+    "held")."""
+    passes = post_merge_passes(labels)
+    if not passes:
+        return ()
+    trust = TrustReader(client, repo)
+    events = trust.events(number)
+    if isinstance(events, Unread):
+        raise OpsPreUnreadError(f"PR #{number}'s gate passes could not be verified: {events.why}")
+    writer = _writer(trust)
+    try:
+        return tuple(
+            label for label in passes
+            if (adder := label_adder(events, label)) is not None
+            and isinstance(writer(adder), Trusted)
+        )  # fmt: skip
+    except OpsPreUnreadError as exc:
+        raise OpsPreUnreadError(f"PR #{number}'s gate passes could not be verified: {exc}") from exc
 
 
 def _writer(trust: TrustReader) -> Callable[[str], Trust]:

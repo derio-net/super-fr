@@ -1186,6 +1186,7 @@ def test_slot_facts_decide_what_waits_for_the_merged_prs_plus_the_slots() -> Non
     from fr.triage.queue_release import ReleaseInputs, slot_facts
 
     merged = [{"number": 1, "labels": ["gate:tester", "gate:tester-passed"],
+               "passesVouched": ["gate:tester-passed"],  # t8-a2: a writer added the pass
                "headRefName": "feat/a", "mergedAt": "2026-11-20T10:00:00Z"}]  # fmt: skip
     slot = {2: {"number": 2, "labels": ["gate:tester"], "headRefName": "feat/b"},
             3: {"number": 3, "labels": None, "headRefName": "feat/c"}}  # fmt: skip
@@ -1193,6 +1194,11 @@ def test_slot_facts_decide_what_waits_for_the_merged_prs_plus_the_slots() -> Non
                            since="2026-11-19T00:00:00Z", merged=merged, earlier={},
                            fr_sha=None, slot_prs=slot)  # fmt: skip
     assert slot_facts(inputs, [], NOW)["waiting"] == []
+    unvouched = replace(inputs, merged=[{k: v for k, v in merged[0].items()
+                                         if k != "passesVouched"}])  # fmt: skip
+    assert slot_facts(unvouched, [], NOW)["waiting"] == [
+        {"number": 1, "gates": ["tester"], "final": ["tester"]}
+    ]
     waits = slot_facts(inputs, [2], NOW)
     assert waits["waiting"] == [{"number": 2, "gates": ["tester"], "final": ["tester"]}]
     assert [p["number"] for p in waits["prs"]] == [1, 2]

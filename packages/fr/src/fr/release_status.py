@@ -52,7 +52,9 @@ class ReleaseForge(Protocol):
         ...
 
     # Optional: `ops_pre_verified(number) -> bool`, whether PR *number*'s `ops-pre` pass
-    # is verified (R29c). A forge without it leaves every pass unverified (held).
+    # is verified (R29c), and `vouched_passes(number) -> Sequence[str]`, the post-merge pass
+    # labels a write-access, non-bot account added (review t8-a2). A forge without one
+    # leaves those passes unverified (held).
 
 
 class GateStateUnknownError(Exception):
@@ -66,12 +68,23 @@ class GateStateUnknownError(Exception):
 
 
 def _verified_pass(forge: ReleaseForge, number: int, labels: list[str]) -> list[str]:
-    """*labels*, without the `ops-pre` pass labels unless the forge verifies the pass (R29c):
+    """*labels*, without each post-merge pass label the forge does not vouch for (t8-a2), and
+    without the `ops-pre` pass labels unless the forge verifies the pass (R29c):
     the label from a write-access, non-bot adder and its marker comment from such an author.
     A forge with no verifier leaves the pass unverified; one whose read fails raises
     `GateStateUnknownError` with the error (lens l-errors-r1)."""
-    from fr.labels import PRE_PASS_LABELS
+    from fr.labels import PRE_PASS_LABELS, post_merge_passes, without_unvouched_passes
 
+    if post_merge_passes(labels):  # t8-a2: a post-merge pass counts only once vouched for
+        vouch = getattr(forge, "vouched_passes", None)
+        try:
+            vouched = list(vouch(number)) if vouch is not None else []
+        except Exception as exc:  # noqa: BLE001 — unreadable is unknown, never held
+            why = f"PR #{number}'s gate passes could not be verified"
+            raise GateStateUnknownError(
+                exc if str(exc).startswith(why) else f"{why}: {exc}"
+            ) from exc
+        labels = without_unvouched_passes(labels, vouched)
     if not any(n in labels for n in PRE_PASS_LABELS):
         return labels
     verify = getattr(forge, "ops_pre_verified", None)

@@ -3295,3 +3295,44 @@ def test_an_ops_pre_pass_survives_a_merge_of_main_only(tmp_path: Path) -> None:
                    check=True)  # fmt: skip
     with pytest.raises(release.GateStateUnknownError, match="origin/main"):
         release.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
+
+
+def _post_pass_pr() -> dict[str, object]:
+    names = ("gate:tester", "gate:tester-passed", "gate:ops-post@prod", "gate:ops-post@prod-passed")
+    return {"number": 9, "headRefOid": "a", "labels": [{"name": n} for n in names]}
+
+
+def test_a_post_merge_pass_is_vouched_for_only_by_a_writer() -> None:
+    """Review t8-a2 (R36b): `gate:<g>-passed` on a merged PR counts only when the newest add
+    of that label is by a write-access, non-bot account; `release.py` records which, for
+    `fr release status --from-json` to read. A failed read is unknown."""
+    events = [[{"event": "labeled", "label": {"name": "gate:tester-passed"},
+                "actor": {"login": "op"}},
+               {"event": "labeled", "label": {"name": "gate:ops-post@prod-passed"},
+                "actor": {"login": "triager"}}]]  # fmt: skip
+
+    def perms(login: str) -> dict[str, str]:
+        return {"permission": {"op": "write", "triager": "triage"}[login]}
+
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        url = next(a for a in args if a.startswith("repos/"))
+        if url.endswith("/events"):
+            return subprocess.CompletedProcess(args, 0, json.dumps(events), "")
+        login = url.split("/collaborators/")[1].removesuffix("/permission")
+        return subprocess.CompletedProcess(args, 0, json.dumps(perms(login)), "")
+
+    cmds = release.Commands(gh_read=read)
+    assert release.gate_passes_vouched(cmds, "o/r", _post_pass_pr()) == ["gate:tester-passed"]
+    removed = [[*events[0], {"event": "unlabeled", "label": {"name": "gate:tester-passed"},
+                             "actor": {"login": "op"}}]]  # fmt: skip
+    answers = {"/events": removed, "/permission": {"permission": "write"}}
+    gone = release.Commands(gh_read=_gh_answers(answers))
+    assert release.gate_passes_vouched(gone, "o/r", _post_pass_pr()) == [
+        "gate:ops-post@prod-passed"
+    ]
+    with pytest.raises(release.GateStateUnknownError, match="no such read"):
+        release.gate_passes_vouched(
+            release.Commands(gh_read=_gh_answers({})), "o/r", _post_pass_pr()
+        )
+    assert release.gate_passes_vouched(release.Commands(gh_read=_gh_answers({})), "o/r",
+                                       _ops_pre_pr()) == []  # fmt: skip
