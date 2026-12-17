@@ -3156,8 +3156,9 @@ def _gh_answers(
     return read
 
 
-def _ops_pre_pr() -> dict[str, object]:
-    return {"number": 9, "labels": [{"name": "gate:ops-pre"}, {"name": "gate:ops-pre-passed"}]}
+def _ops_pre_pr(head: str = "a") -> dict[str, object]:
+    return {"number": 9, "headRefOid": head,
+            "labels": [{"name": "gate:ops-pre"}, {"name": "gate:ops-pre-passed"}]}  # fmt: skip
 
 
 def test_an_ops_pre_pass_is_verified_by_its_adder_and_marker() -> None:
@@ -3174,13 +3175,70 @@ def test_an_ops_pre_pass_is_verified_by_its_adder_and_marker() -> None:
     for broken in (
         {**ok, "/comments": [[]]},  # no marker
         {**ok, "/permission": {"permission": "read"}},  # no write access
-        {k: v for k, v in ok.items() if k != "/events"},  # unreadable: not verified
     ):
         assert not release.ops_pre_pass_verified(
             release.Commands(gh_read=_gh_answers(broken)), "o/r", _ops_pre_pr()
         )
+    for unread in ("/events", "/comments", "/permission"):  # lens l-errors-r1: unknown
+        with pytest.raises(release.GateStateUnknownError, match="no such read"):
+            release.ops_pre_pass_verified(
+                release.Commands(gh_read=_gh_answers({k: v for k, v in ok.items() if k != unread})),
+                "o/r", _ops_pre_pr(),
+            )  # fmt: skip
     bot = {**ok, "/events": [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
                                "actor": {"login": "x[bot]"}}]]}  # fmt: skip
     assert not release.ops_pre_pass_verified(
         release.Commands(gh_read=_gh_answers(bot)), "o/r", _ops_pre_pr()
     )
+
+
+def _succession_repo(tmp_path: Path) -> tuple[Path, str, str, str]:
+    """A repo with a head A, an empty commit after it (a clean succession) and a commit that
+    changes a file (no clean succession)."""
+    repo = tmp_path / "r"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+
+    def commit(*args: str) -> str:
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run(["git", "-C", str(repo), *who, "commit", "-q", *args], check=True)
+        return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()  # fmt: skip
+
+    (repo / "f").write_text("1\n")
+    subprocess.run(["git", "-C", str(repo), "add", "f"], check=True)
+    a = commit("-m", "a")
+    empty = commit("--allow-empty", "-m", "empty")
+    (repo / "f").write_text("2\n")
+    changed = commit("-am", "changed")
+    return repo, a, empty, changed
+
+
+def test_an_ops_pre_pass_is_bound_to_the_merged_head(tmp_path: Path) -> None:
+    """Lens l-security-r2: a marker at head A, a push B that changes the diff, merged at B, is
+    no pass; merged at A, or at a head A leads to by a clean succession, is one."""
+    repo, a, empty, changed = _succession_repo(tmp_path)
+    labeled = [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
+                 "actor": {"login": "op"}}]]  # fmt: skip
+    marker = [[{"body": f"<!-- fr:gate-pass ops-pre head={a} patch-id=c -->",
+                "user": {"login": "op"}}]]  # fmt: skip
+    ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
+    cmds = release.Commands(gh_read=_gh_answers(ok))
+    assert release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(a), repo)
+    assert release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(empty), repo)
+    assert not release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(changed), repo)
+    with pytest.raises(release.GateStateUnknownError, match="merged head"):
+        release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(""), repo)
+
+
+def test_a_repo_slug_that_cannot_be_read_makes_the_gate_state_unknown(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Lens l-errors-r1: with a pass label to verify and no OWNER/NAME, nothing is verified,
+    and that is unknown, never a held PR."""
+    pr = {**_ops_pre_pr(), "title": "t", "url": "u", "mergedAt": "2026-12-01T00:00:00Z"}
+    monkeypatch.setattr(release, "last_final", lambda repo: None)
+    monkeypatch.setattr(release, "_repo_slug", lambda cmds: "")
+    cmds = release.Commands(gh_read=lambda args: subprocess.CompletedProcess(
+        args, 0, json.dumps([pr]), ""))  # fmt: skip
+    with pytest.raises(release.GateStateUnknownError, match="OWNER/NAME"):
+        release.merged_facts(tmp_path, cmds)

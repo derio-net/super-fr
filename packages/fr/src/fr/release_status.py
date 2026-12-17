@@ -55,10 +55,15 @@ class ReleaseForge(Protocol):
     # is verified (R29c). A forge without it leaves every pass unverified (held).
 
 
+class GateStateUnknownError(Exception):
+    """A read the gate state needs failed: whether a final may be cut is unknown."""
+
+
 def _verified_pass(forge: ReleaseForge, number: int, labels: list[str]) -> list[str]:
     """*labels*, without the `ops-pre` pass labels unless the forge verifies the pass (R29c):
     the label from a write-access, non-bot adder and its marker comment from such an author.
-    A forge with no verifier, or one that cannot read it, leaves the pass unverified."""
+    A forge with no verifier leaves the pass unverified; one whose read fails raises
+    `GateStateUnknownError` with the error (lens l-errors-r1)."""
     from fr.labels import PRE_PASS_LABELS
 
     if not any(n in labels for n in PRE_PASS_LABELS):
@@ -66,8 +71,10 @@ def _verified_pass(forge: ReleaseForge, number: int, labels: list[str]) -> list[
     verify = getattr(forge, "ops_pre_verified", None)
     try:
         ok = bool(verify(number)) if verify is not None else False
-    except Exception:  # noqa: BLE001 — unreadable: not verified
-        ok = False
+    except Exception as exc:  # noqa: BLE001 — l-errors-r1: unreadable is unknown, never held
+        raise GateStateUnknownError(
+            f"PR #{number}'s ops-pre pass could not be verified: {exc}"
+        ) from exc
     return labels if ok else [n for n in labels if n not in PRE_PASS_LABELS]
 
 

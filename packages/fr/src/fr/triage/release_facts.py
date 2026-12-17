@@ -9,8 +9,7 @@ which R35a turns into a candidate, never a final.
 
 The PRs merged since the last final are the ones the default branch's first-parent log names
 since that tag (a merge commit's `Merge pull request #N`, a squash's `(#N)`): what the queue
-and the forge land, read from git, so no forge list can be cut short. The release bot's own
-commits are skipped.
+and the forge land, read from git, so no forge list can be cut short.
 """
 
 from __future__ import annotations
@@ -24,6 +23,7 @@ from fr.hostclient import FORGE_ERRORS
 from fr.release_status import last_final_tag
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError, git
+from fr.triage.ops_pre_pass import ops_pre_verified
 from fr.triage.queue_exec import EntryInput, ReleaseRun
 from fr.triage.queue_release import ReleaseInputs, ReleaseProgramError
 from fr.triage.wave_queue import QueueConfig
@@ -64,23 +64,6 @@ def logged_prs(checkout: Checkout, since_sha: str | None, default: str) -> dict[
         if m := _PR_SUBJECT.search(subject):
             dates.setdefault(int(m.group(1) or m.group(2)), date)
     return dates
-
-
-def ops_pre_verified(client: Any, repo: str, number: int, labels: Sequence[str]) -> bool:
-    """R29c: PR *number*'s `ops-pre` pass label was added by a write-access, non-bot login and
-    its marker comment written by one. Unreadable: not verified."""
-    from fr.labels import PRE_PASS_LABELS
-    from fr.triage.approval import marker_writer, read_release_marker, untrusted_label
-    from fr.triage.label_trust import TrustReader
-
-    label = next((n for n in PRE_PASS_LABELS if n in labels), None)
-    if label is None:
-        return False
-    trust = TrustReader(client, repo)
-    if untrusted_label(trust, number, label) is not None:
-        return False
-    comments = client.list_issue_comments(repo, number)
-    return read_release_marker(comments, marker_writer(trust)) is not None
 
 
 def _record(view: Mapping[str, Any], number: int, repo: str) -> dict[str, Any]:
@@ -131,8 +114,14 @@ def release_inputs(
         if record["labels"] is None:
             unknown = unknown or f"the labels of PR #{number} were not read"
             record["labels"] = []
-        elif _verify(client, repo, number, record["labels"]):
-            record["opsPrePass"] = "verified"
+        else:
+            try:  # l-security-r2: at the merged head; l-errors-r1: a failed read is unknown
+                if ops_pre_verified(client, repo, number, record["labels"],
+                                    merged_head=str(view.get("head_oid") or ""),
+                                    follows=checkout.clean_succession):  # fmt: skip
+                    record["opsPrePass"] = "verified"
+            except _ERRORS as exc:
+                unknown = unknown or f"PR #{number}'s ops-pre pass could not be verified ({exc})"
         merged.append(record)
     slot: dict[int, dict[str, Any]] = {}
     for entry in entries:
@@ -156,13 +145,6 @@ def release_inputs(
         tags=tags, last_final=last, since=since, merged=merged, earlier=earlier, fr_sha=fr_sha,
         envs=envs, envs_missing=envs_missing, unknown=unknown, slot_prs=slot,
     )  # fmt: skip
-
-
-def _verify(client: Any, repo: str, number: int, labels: Sequence[str]) -> bool:
-    try:
-        return ops_pre_verified(client, repo, number, labels)
-    except _ERRORS:
-        return False
 
 
 def release_run(

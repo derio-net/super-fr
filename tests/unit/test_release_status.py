@@ -571,13 +571,17 @@ def test_the_text_names_a_pr_merged_before_its_pre_merge_gate_passed(
 
 def test_the_client_forge_verifies_an_ops_pre_pass_by_its_adder_and_marker() -> None:
     """Review p3-r4: `fr release status` against the forge applies R29c's reader; with no
-    marker, or a reader that cannot answer, the pass is held."""
+    marker the pass is held, and a reader that cannot answer is unknown (l-errors-r1)."""
     from fr.commands.release_cmd import ClientReleaseForge
+    from fr.triage.ops_pre_pass import OpsPreUnreadError
 
     from tests.unit.fakes import TrustAnswers
 
     class Client(FakeClient, TrustAnswers):
         comments: list[dict[str, Any]] = []  # noqa: RUF012
+
+        def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+            return {**super().pr_view(repo, number), "head_oid": "a"}
 
         def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
             return self.comments
@@ -593,7 +597,8 @@ def test_the_client_forge_verifies_an_ops_pre_pass_by_its_adder_and_marker() -> 
         repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
     )
     assert status.waiting == ()
-    assert not ClientReleaseForge(FakeClient([], labels), REPO, 100).ops_pre_verified(9)  # type: ignore[arg-type]
+    with pytest.raises(OpsPreUnreadError):  # no head and no label events read: unknown
+        ClientReleaseForge(FakeClient([], labels), REPO, 100).ops_pre_verified(9)  # type: ignore[arg-type]
 
 
 # -- environments that hold a final (spec 2026-12-09-gates-and-queue R36a, R36b) --------
@@ -670,3 +675,43 @@ def test_with_no_environment_list_release_status_says_so_even_when_nothing_waits
     assert result.exit_code == 0, result.output
     warnings = json.loads(result.stdout)["warnings"]
     assert any("environments" in w and "lists none" in w for w in warnings)
+
+
+def test_an_ops_pre_pass_the_forge_cannot_verify_makes_the_gate_state_unknown() -> None:
+    """Lens l-errors-r1: a failed read is no "not verified": it raises with its text."""
+    from fr.release_status import GateStateUnknownError
+
+    forge = FakeForge(
+        [_pr(9, "2026-10-03T01:00:00Z")], {9: ["gate:ops-pre", "gate:ops-pre-passed"]}
+    )
+
+    def broken(number: int) -> bool:
+        raise RuntimeError("comments: HTTP 502")
+
+    forge.ops_pre_verified = broken  # type: ignore[attr-defined]
+    with pytest.raises(GateStateUnknownError, match="#9.*HTTP 502"):
+        release_status(
+            repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
+        )
+
+
+def test_the_client_forge_binds_the_pass_to_the_merged_head() -> None:
+    """Lens l-security-r2: a marker at head A, a diff-changing push B, merged at B: no pass."""
+    from fr.commands.release_cmd import ClientReleaseForge
+
+    from tests.unit.fakes import TrustAnswers
+
+    a, b = "a" * 40, "b" * 40
+
+    class Client(FakeClient, TrustAnswers):
+        def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+            return {**super().pr_view(repo, number), "head_oid": b}
+
+        def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
+            return [{"body": f"<!-- fr:gate-pass ops-pre head={a} patch-id=c -->",
+                     "author": "operator", "association": "OWNER"}]  # fmt: skip
+
+    client = Client([_pr(9, "2026-10-03T01:00:00Z")],
+                    {9: ["gate:ops-pre", "gate:ops-pre-passed"]})  # fmt: skip
+    assert not ClientReleaseForge(client, REPO, 100, follows=lambda x, y: False).ops_pre_verified(9)  # type: ignore[arg-type]
+    assert ClientReleaseForge(client, REPO, 100, follows=lambda x, y: True).ops_pre_verified(9)  # type: ignore[arg-type]

@@ -349,7 +349,7 @@ STATUS_TOKEN_VAR = "FR_RELEASE_STATUS_TOKEN"
 MERGED_PR_LIMIT = 1000
 """`gh pr list --limit`: a read that returns this many may be truncated, so it refuses."""
 MERGED_PR_FIELDS = (
-    "number,title,url,mergedAt,headRefName,labels,isCrossRepository,headRepositoryOwner"
+    "number,title,url,mergedAt,headRefName,headRefOid,labels,isCrossRepository,headRepositoryOwner"
 )
 
 
@@ -849,11 +849,20 @@ def _writes(cmds: Commands, slug: str, login: str, seen: dict[str, bool]) -> boo
     return seen[login]
 
 
-def ops_pre_pass_verified(cmds: Commands, slug: str, pr: dict[str, object]) -> bool:
+_OPS_PRE_MARKER_RE = re.compile(
+    r"<!-- (?:fr:gate-pass ops-pre|fr-queue:release) head=(?P<head>[0-9a-f]+) "
+    r"patch-id=[0-9a-f]* -->"
+)
+
+
+def ops_pre_pass_verified(
+    cmds: Commands, slug: str, pr: dict[str, object], repo: Path | None = None
+) -> bool:
     """R29c (review p3-r4): whether merged *pr*'s `ops-pre` pass label was last added by a
-    write-access, non-bot account, and a comment by such an author opens with the pass
-    marker. Any read that fails is no verification: `fr release status` then holds the
-    final on the PR, the fail-closed side."""
+    write-access, non-bot account, and the last comment by such an author that opens with the
+    pass marker names the merged head, or a head the merged head follows by a clean
+    succession in *repo* (lens l-security-r2). A read that fails raises
+    `GateStateUnknownError` with its text (lens l-errors-r1): unknown, never "held"."""
     names = [
         str(x.get("name") if isinstance(x, dict) else x)
         for x in pr.get("labels") or []  # type: ignore[union-attr]
@@ -862,6 +871,9 @@ def ops_pre_pass_verified(cmds: Commands, slug: str, pr: dict[str, object]) -> b
     if label is None:
         return False
     number = pr.get("number")
+    merged = str(pr.get("headRefOid") or "")
+    if not merged:
+        raise GateStateUnknownError(f"PR #{number}'s merged head was not read")
     seen: dict[str, bool] = {}
     try:
         events = _gh_json(cmds, ["api", "--paginate", "--slurp",
@@ -876,14 +888,57 @@ def ops_pre_pass_verified(cmds: Commands, slug: str, pr: dict[str, object]) -> b
         pages = _gh_json(cmds, ["api", "--paginate", "--slurp",
                                 f"repos/{slug}/issues/{number}/comments"])  # fmt: skip
         comments = [c for page in pages or [] for c in (page or [])]  # type: ignore[union-attr]
-        return any(
-            isinstance(c, dict)
-            and str(c.get("body") or "").lstrip().startswith(_OPS_PRE_MARKERS)
-            and _writes(cmds, slug, str((c.get("user") or {}).get("login") or ""), seen)
+        heads = [
+            m.group("head")
             for c in comments
-        )
-    except ValueError, json.JSONDecodeError, TypeError, AttributeError:
+            if isinstance(c, dict)
+            and (m := _OPS_PRE_MARKER_RE.match(str(c.get("body") or "").lstrip()))
+            and _writes(cmds, slug, str((c.get("user") or {}).get("login") or ""), seen)
+        ]
+    except (ValueError, TypeError, AttributeError) as exc:  # JSONDecodeError is a ValueError
+        raise GateStateUnknownError(
+            f"PR #{number}'s ops-pre pass could not be verified: {exc}"
+        ) from None
+    if not heads:
         return False
+    verified = heads[-1]
+    if verified == merged or repo is None:
+        return verified == merged
+    try:
+        return _clean_succession(repo, verified, merged)
+    except ReleaseError as exc:  # a git read that failed: unknown
+        raise GateStateUnknownError(f"PR #{number}'s ops-pre pass: {exc}") from None
+
+
+def _clean_succession(repo: Path, verified: str, merged: str) -> bool:
+    """Whether *merged* follows *verified* only by commits that cannot change the PR's diff
+    (`fr.triage.gitseam.Checkout.clean_succession`'s rule): on the first-parent chain, empty
+    commits and merges whose tree is the clean automatic merge of their parents. Raises
+    `GateStateUnknownError` when git cannot say."""
+    anc = _git(repo, "merge-base", "--is-ancestor", verified, merged, check=False)
+    if anc.returncode == 1:
+        return False
+    if anc.returncode != 0:
+        raise GateStateUnknownError(
+            f"git could not tell whether {merged} follows {verified}: {anc.stderr.strip()}"
+        )
+    chain = _out(repo, "rev-list", "--first-parent", "--parents", "--topo-order",
+                 f"{verified}..{merged}").splitlines()  # fmt: skip
+    if not chain or chain[-1].split()[1:2] != [verified]:
+        return False
+    for line in chain:
+        commit, *parents = line.split()
+        tree = _out(repo, "rev-parse", f"{commit}^{{tree}}").strip()
+        if len(parents) == 1:
+            if tree != _out(repo, "rev-parse", f"{parents[0]}^{{tree}}").strip():
+                return False
+        elif len(parents) == 2:
+            r = _git(repo, "merge-tree", "--write-tree", "--no-messages", *parents, check=False)
+            if r.returncode != 0 or r.stdout.split()[:1] != [tree]:
+                return False
+        else:
+            return False
+    return True
 
 
 def _repo_slug(cmds: Commands) -> str:
@@ -940,8 +995,12 @@ def merged_facts(
         (x.get("name") if isinstance(x, dict) else x) in OPS_PRE_PASS_LABELS
         for x in p.get("labels") or [])]  # type: ignore[union-attr]  # fmt: skip
     slug = _repo_slug(cmds) if passing else ""
+    if passing and not slug:  # lens l-errors-r1: nothing verified is unknown, never "held"
+        raise GateStateUnknownError(
+            "the repo's OWNER/NAME could not be read, so no ops-pre pass could be verified"
+        )
     for p in passing:
-        if slug and ops_pre_pass_verified(cmds, slug, p):
+        if ops_pre_pass_verified(cmds, slug, p, repo):
             p["opsPrePass"] = "verified"
     return tag, since, prs
 

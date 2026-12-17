@@ -24,7 +24,13 @@ from fr.commands.gate_cmd import resolve_target
 from fr.gates import PRE_MERGE_HOLD_GATES
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
-from fr.release_status import OwedRows, ReleaseStatus, last_final_tag, release_status
+from fr.release_status import (
+    GateStateUnknownError,
+    OwedRows,
+    ReleaseStatus,
+    last_final_tag,
+    release_status,
+)
 
 release_app = typer.Typer(
     help="Release gating: what still waits on a post-merge gate since the last final.",
@@ -38,8 +44,18 @@ class ClientReleaseForge:
     """`fr.release_status.ReleaseForge` over a `GhClient`: one bulk merged-PR list, then
     one PR view per PR merged since the tag (no list read carries a merged PR's labels)."""
 
-    def __init__(self, client: GhClient, repo: str, limit: int) -> None:
+    def __init__(
+        self,
+        client: GhClient,
+        repo: str,
+        limit: int,
+        *,
+        follows: Callable[[str, str], bool] | None = None,
+    ) -> None:
         self.client, self.repo, self.limit = client, repo, limit
+        # l-security-r2: whether a merged head follows the head a pass verified, without
+        # changing the diff (a checkout's `clean_succession`); None: only the same head counts
+        self.follows = follows or (lambda verified, merged: False)
         self.read = 0  # how many merged PRs the list returned
 
     def merged_prs(self) -> list[dict[str, Any]]:
@@ -51,18 +67,16 @@ class ClientReleaseForge:
         return [str(n) for n in self.client.pr_view(self.repo, number).get("labels") or []]
 
     def ops_pre_verified(self, number: int) -> bool:
-        """R29c: the pass label's adder and its marker's author hold write permission."""
-        from fr.labels import PRE_PASS_LABELS
-        from fr.triage.approval import marker_writer, read_release_marker, untrusted_label
-        from fr.triage.label_trust import TrustReader
+        """R29c: the pass label's adder and its marker's author hold write permission, and the
+        marker's head is the merged head or one it follows (l-security-r2). A failed read
+        raises (l-errors-r1)."""
+        from fr.triage.ops_pre_pass import ops_pre_verified
 
-        trust = TrustReader(self.client, self.repo)
-        labels = self.labels(number)
-        label = next((n for n in PRE_PASS_LABELS if n in labels), None)
-        if label is None or untrusted_label(trust, number, label) is not None:
-            return False
-        comments = self.client.list_issue_comments(self.repo, number)
-        return read_release_marker(comments, marker_writer(trust)) is not None
+        view = self.client.pr_view(self.repo, number)
+        labels = [str(n) for n in view.get("labels") or []]
+        return ops_pre_verified(self.client, self.repo, number, labels,
+                                merged_head=str(view.get("head_oid") or ""),
+                                follows=self.follows)  # fmt: skip
 
 
 class FactsReleaseForge:
@@ -189,7 +203,7 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
     forge = None
     try:
         client = client_for_url(f"https://{forge_host}/{slug}")
-        forge = ClientReleaseForge(client, slug, limit)
+        forge = ClientReleaseForge(client, slug, limit, follows=_follows(root))
         status = release_status(
             repo=slug,
             last_final=tag,
@@ -203,6 +217,8 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
         )
     except _FORGE_FAILURES as exc:
         _fail(f"cannot read {slug}'s merged PRs on {forge_host}: {exc}", 1)
+    except GateStateUnknownError as exc:  # l-errors-r1: never read as a held PR
+        _fail(f"the gate state of {slug} is unknown: {exc}", 1)
     if forge.read >= limit:
         typer.echo(
             f"fr release status: the merged-PR read returned {forge.read} PRs, its --limit: "
@@ -210,6 +226,13 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
             err=True,
         )
     return status
+
+
+def _follows(root: Path) -> Callable[[str, str], bool]:
+    """Whether a merged head follows a verified one by a clean succession, in *root*."""
+    from fr.triage.gitseam import Checkout
+
+    return Checkout(root).clean_succession
 
 
 def _last_final(root: Path) -> tuple[str | None, str | None]:
