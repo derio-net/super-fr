@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from fr.ghclient import HeadChange
 from fr.labels import APPROVED_FR
 from fr.triage import wave_driver_execute
 from fr.triage.approval import (
@@ -71,6 +72,18 @@ class _Trusting:
     def repo_permission(self, repo: str, login: str) -> str:
         self.__dict__.setdefault("perm_reads", []).append(login)
         return self.perm
+
+    pushes: list[HeadChange] | None | Exception = None
+    """What `head_changes` answers; unset, the viewed head pushed once at 10:30, before the
+    11:00 label (R33)."""
+
+    def head_changes(self, repo: str, number: int) -> list[HeadChange] | None:
+        if isinstance(self.pushes, Exception):
+            raise self.pushes
+        if self.pushes is not None:
+            return self.pushes
+        head = str(getattr(self, "view", {}).get("head_oid") or "")
+        return [HeadChange("2026-11-19T10:30:00Z", "", head, False)]
 
 
 class _Forge(_Trusting):
@@ -412,6 +425,10 @@ def test_a_pr_the_queue_landed_is_never_settled_though_the_forge_reads_it_open()
 class _EntryClient(_Trusting):
     def __init__(self) -> None:
         self.removed: list[tuple[int, frozenset[str]]] = []
+        self.pushed_head = "h1"
+
+    def head_changes(self, repo: str, number: int) -> list[HeadChange] | None:
+        return [HeadChange("2026-11-19T10:30:00Z", "", self.pushed_head, False)]
 
     def edit_issue_labels(self, repo: str, n: int, *, add: frozenset[str],
                           remove: frozenset[str]) -> None:  # fmt: skip
@@ -697,7 +714,7 @@ def test_an_entry_approval_never_waits() -> None:
 
     view = {**_entry_view("H"), "mergeable": "CONFLICTING", "merge_state": "DIRTY"}
     verdict, _ = settle_entry_approval(
-        _Lifecycle({}), lambda e: None, REPO, QueueEntryRef(pr=41, kind="operator"), [],
+        _Lifecycle(view), lambda e: None, REPO, QueueEntryRef(pr=41, kind="operator"), [],
         view, lambda s: None, now=NOW)  # fmt: skip
     assert isinstance(verdict, Approved)
 
@@ -948,3 +965,183 @@ def test_the_void_comment_dedup_reads_no_permission() -> None:
     _settle(forge, _batch(_approval("h1", "p1")), {"h2": "p2"})
     assert forge.label_edits and forge.posted == []
     assert getattr(forge, "perm_reads", []) == []
+
+
+# ------------------------------------------ the head the approver labelled (R33, #1815)
+
+
+def _push(
+    minute: int, before: str, after: str, *, forced: bool = False, hour: int = 10
+) -> HeadChange:
+    return HeadChange(f"2026-11-19T{hour:02d}:{minute:02d}:00Z", before, after, forced)
+
+
+class _Labelled(_Forge):
+    """A forge whose `approved-fr` label was added at 10:05 (`label_at`)."""
+
+    label_at = "2026-11-19T10:05:00Z"
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        return [{"event": "labeled", "label": LABEL, "actor": self.adder,
+                 "created_at": self.label_at}]  # fmt: skip
+
+
+def _labelled_forge(pushes: Any, live: str = "B") -> _Labelled:
+    forge = _Labelled({"state": "OPEN", "head_oid": live, "labels": [LABEL]})
+    forge.pushes = pushes
+    return forge
+
+
+def _settle_clean(
+    forge: _Forge, patch_ids: dict[str, str], clean: bool | None = True
+) -> tuple[dict[str, Any], list[tuple[str, BatchEvent]], list[str]]:
+    written: list[tuple[str, BatchEvent]] = []
+    said: list[str] = []
+
+    def patch_id_of(pr: int, head: str, *, fresh: bool = False) -> str | None:
+        return patch_ids.get(head)
+
+    patch_id_of.clean_since = lambda pr, approved, head: clean  # type: ignore[attr-defined]
+    got = settle_approvals(
+        forge, lambda bid, ev: written.append((bid, ev)), REPO, [(_batch(), 7)], said.append,
+        now=NOW, patch_id_of=patch_id_of,
+    )  # fmt: skip
+    return got, written, said
+
+
+def test_the_first_approval_is_recorded_at_the_head_pushed_before_the_label() -> None:
+    forge = _labelled_forge([_push(0, "", "A"), _push(10, "A", "B")])
+
+    got, written, _ = _settle_clean(forge, {"A": "p1", "B": "p1"})
+
+    ((_, event),) = written
+    assert isinstance(event, ApprovalEvent)
+    assert (event.head, event.patch_id) == ("A", "p1")
+    assert got == {"a": Approved("A")}
+
+
+def test_a_head_that_changed_the_diff_after_the_label_is_unapproved() -> None:
+    forge = _labelled_forge([_push(0, "", "A"), _push(10, "A", "B")])
+
+    got, written, said = _settle_clean(forge, {"A": "p1", "B": "p2"})
+
+    assert written == [] and forge.label_edits == []
+    assert got == {"a": Unlabelled("head moved after the approval: the diff changed")}
+    assert any("head moved after the approval" in line for line in said)
+
+
+def test_a_head_that_is_not_a_clean_succession_is_unapproved() -> None:
+    forge = _labelled_forge([_push(0, "", "A"), _push(10, "A", "B")])
+
+    got, written, _ = _settle_clean(forge, {"A": "p1", "B": "p1"}, clean=False)
+
+    assert written == []
+    assert isinstance(got["a"], Unlabelled) and "clean succession" in got["a"].why
+
+
+def test_a_succession_git_cannot_read_is_unapproved_never_guessed() -> None:
+    forge = _labelled_forge([_push(0, "", "A"), _push(10, "A", "B")])
+
+    got, written, _ = _settle_clean(forge, {"A": "p1", "B": "p1"}, clean=None)
+
+    assert written == [] and isinstance(got["a"], Unlabelled)
+
+
+def test_a_force_push_after_the_label_that_changed_the_diff_is_unapproved() -> None:
+    forge = _labelled_forge([_push(0, "", "A"), _push(10, "A", "B", forced=True)])
+
+    got, written, _ = _settle_clean(forge, {"A": "p1", "B": "p2"})
+
+    assert written == [] and isinstance(got["a"], Unlabelled)
+
+
+def test_a_force_push_after_the_label_that_kept_the_diff_is_recorded_at_the_live_head() -> None:
+    forge = _labelled_forge([_push(0, "", "A"), _push(10, "A", "B", forced=True)])
+
+    got, written, _ = _settle_clean(forge, {"A": "p1", "B": "p1"}, clean=False)
+
+    ((_, event),) = written
+    assert isinstance(event, ApprovalEvent) and (event.head, event.patch_id) == ("B", "p1")
+    assert got == {"a": Approved("B")}
+
+
+def test_a_push_and_the_label_at_the_same_time_cannot_be_ordered() -> None:
+    forge = _labelled_forge([_push(0, "", "A"), _push(5, "A", "B")])
+
+    got, written, _ = _settle_clean(forge, {"A": "p1", "B": "p1"})
+
+    assert written == []
+    assert isinstance(got["a"], Unlabelled) and "share the time" in got["a"].why
+
+
+@pytest.mark.parametrize(
+    "pushes",
+    [None, RuntimeError("boom"), [_push(20, "", "B")], [_push(0, "", "A")]],
+    ids=["no-record", "read-failed", "all-after-the-label", "record-ends-elsewhere"],
+)
+def test_an_order_the_push_record_cannot_tell_records_nothing_and_keeps_the_label(
+    pushes: Any,
+) -> None:
+    forge = _labelled_forge(pushes)
+
+    got, written, said = _settle_clean(forge, {"A": "p1", "B": "p1"})
+
+    assert written == [] and forge.label_edits == []
+    assert isinstance(got["a"], Unlabelled) and got["a"].why
+    assert any("not recorded" in line for line in said)
+
+
+def test_an_unsupported_forge_reads_as_no_push_record() -> None:
+    from fr.ghclient import UnsupportedForgeOperation
+
+    forge = _labelled_forge(UnsupportedForgeOperation("head_changes", "glab"))
+
+    got, written, _ = _settle_clean(forge, {"B": "p1"})
+
+    assert written == [] and isinstance(got["a"], Unlabelled)
+
+
+def test_an_approval_recorded_before_this_change_keeps_its_head() -> None:
+    forge = _labelled_forge(None)  # would refuse a first approval
+    forge.pushes = [_push(0, "", "A"), _push(10, "A", "B")]
+
+    got, written, _ = _settle_clean(forge, {"B": "p1"})
+    assert written == []  # (no recorded approval: refused above)
+
+    batch = _batch(_approval("A", "p1"))
+    out = settle_approvals(
+        forge, lambda bid, ev: written.append((bid, ev)), REPO, [(batch, 7)], lambda _: None,
+        now=NOW, patch_id_of=lambda pr, head, fresh=False: "p1",
+    )  # fmt: skip
+    assert out == {"a": Approved("A")} and written == []
+
+
+def test_a_queue_entry_is_recorded_at_the_labelled_head_too() -> None:
+    from fr.triage.approval import settle_entry_approval
+    from fr.triage.model import QueueApprovalEvent, QueueEntryRef
+
+    forge = _Labelled({})
+    forge.pushes = [_push(0, "", "A"), _push(10, "A", "B")]
+    ref = QueueEntryRef(pr=41, kind="operator")
+    recorded: list[QueueApprovalEvent] = []
+
+    def patch_id_of(pr: int, head: str, fresh: bool = False) -> str | None:
+        return {"A": "p1", "B": "p1"}.get(head)
+
+    patch_id_of.clean_since = lambda pr, approved, head: True  # type: ignore[attr-defined]
+    verdict, at = settle_entry_approval(
+        forge, recorded.append, REPO, ref, [], _entry_view("B"), lambda s: None,
+        now=NOW, patch_id_of=patch_id_of,
+    )  # fmt: skip
+    (event,) = recorded
+    assert (event.head, event.patch_id) == ("A", "p1")
+    assert isinstance(verdict, Approved) and at == NOW
+
+    # the diff changed after the label: refused, and nothing is recorded
+    recorded.clear()
+    patch_id_of2 = lambda pr, head, fresh=False: {"A": "p1", "B": "p2"}.get(head)  # noqa: E731
+    verdict, at = settle_entry_approval(
+        forge, recorded.append, REPO, ref, [], _entry_view("B"), lambda s: None,
+        now=NOW, patch_id_of=patch_id_of2,
+    )  # fmt: skip
+    assert recorded == [] and isinstance(verdict, Unlabelled) and at is None

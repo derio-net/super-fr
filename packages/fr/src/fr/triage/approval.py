@@ -42,6 +42,12 @@ write permission (`fr.triage.label_trust`), and a marker counts only from such a
 untrusted or unread label records nothing that pass and says why; a recorded one stays under
 the patch-id rules above and is never read for its adder again.
 
+Where a first approval is recorded (spec 2026-12-07-gates-and-queue R33, #1815): at the head the
+approver labelled, the newest pushed before the label event (`fr.triage.labelled_head`), not at
+the live head the approver may never have seen. A head that moved after the label stands only
+as a clean succession by patch-id; an order the forge's push record cannot tell, or a move that
+changed the diff, records nothing and reads `unapproved`.
+
 `judge_approval` is the one reading every call site makes: it reads the live patch-id
 only for a labelled PR, and reads it once more against a refetched default branch before
 a mismatch voids (a merge base newer than the clone's copy of the default branch moves
@@ -66,6 +72,7 @@ from fr.triage.label_trust import (
     author_trusted,
     label_trusted,
 )
+from fr.triage.labelled_head import Labelled, Refused, first_head
 from fr.triage.model import (
     ApprovalEvent,
     Batch,
@@ -373,15 +380,22 @@ def settle_approvals(
                 say(f"approval of PR #{number} at {head[:12]} not recorded: {why}")
             verdict = Unlabelled()
         elif isinstance(verdict, First):
-            if dry_run:
-                say(f"would record approval of PR #{number} at {head[:12]}")
+            at = labelled_first(trust, number, head, patch_id, patch_id_of)
+            if isinstance(at, Refused):
+                if (repo, number, f"labelled:{head}") not in said:
+                    said.add((repo, number, f"labelled:{head}"))
+                    say(f"approval of PR #{number} at {head[:12]} not recorded: {at.why}")
+                verdict = Unlabelled(at.why)
+            elif dry_run:
+                say(f"would record approval of PR #{number} at {at.head[:12]}")
             else:
                 writer(
                     batch.id,
-                    ApprovalEvent(kind="approval", at=now, pr=number, head=head, patch_id=patch_id),
-                )
-                say(f"approval of PR #{number} recorded at {head[:12]}")
-                verdict = Approved(head)
+                    ApprovalEvent(kind="approval", at=now, pr=number, head=at.head,
+                                  patch_id=at.patch_id),
+                )  # fmt: skip
+                say(f"approval of PR #{number} recorded at {at.head[:12]}")
+                verdict = Approved(at.head)
         elif isinstance(verdict, Held):
             say(f"warning: approval of PR #{number} at {verdict.approved_head[:12]} held this "
                 f"pass, label kept: {verdict.why}")  # fmt: skip
@@ -413,6 +427,21 @@ def settle_approvals(
                 verdict = Unlabelled()
         out[batch.id] = verdict
     return out
+
+
+def labelled_first(
+    trust: TrustReader, number: int, head: str, patch_id: str | None,
+    patch_id_of: PatchIdOf | None,
+) -> Labelled | Refused:  # fmt: skip
+    """Where PR #*number*'s first approval is recorded (R33): the head the approver
+    labelled, or the reason the order of label and pushes cannot be told."""
+    events = trust.events(number)
+    changes = trust.changes(number)
+    if isinstance(events, Unread):
+        return Refused(events.why)
+    if isinstance(changes, Unread):
+        return Refused(changes.why)
+    return first_head(events, changes, APPROVED_FR.name, head, patch_id, patch_id_of, number)
 
 
 def _ended(events: Sequence[BatchEvent], pr: int, view: Mapping[str, Any]) -> ApprovalEvent | None:
@@ -494,13 +523,17 @@ def settle_entry_approval(
         if (why := untrusted_label(trust, number, APPROVED_FR.name)) is not None:
             say(f"approval of {entry.kind} PR #{number} at {head[:12]} not recorded: {why}")
             return Unlabelled(), None
+        at = labelled_first(trust, number, head, patch_id, patch_id_of)
+        if isinstance(at, Refused):
+            say(f"approval of {entry.kind} PR #{number} at {head[:12]} not recorded: {at.why}")
+            return Unlabelled(at.why), None
         if dry_run:
-            say(f"would record approval of PR #{number} at {head[:12]}")
+            say(f"would record approval of PR #{number} at {at.head[:12]}")
             return verdict, None
-        record(QueueApprovalEvent(kind="approval", at=now, entry=entry, head=head,
-                                  patch_id=patch_id))  # fmt: skip
-        say(f"approval of {entry.kind} PR #{number} recorded at {head[:12]}")
-        return Approved(head), now
+        record(QueueApprovalEvent(kind="approval", at=now, entry=entry, head=at.head,
+                                  patch_id=at.patch_id))  # fmt: skip
+        say(f"approval of {entry.kind} PR #{number} recorded at {at.head[:12]}")
+        return Approved(at.head), now
     if isinstance(verdict, Held):
         say(f"warning: approval of PR #{number} at {verdict.approved_head[:12]} held this "
             f"pass, label kept: {verdict.why}")  # fmt: skip

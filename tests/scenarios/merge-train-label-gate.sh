@@ -125,8 +125,9 @@ refuse_grep "pulls/1080/merge" "$(log)" "batch merge never merges an unlabelled 
 [ "$(cat "$state/judgements.yaml")" = "$before" ] || fail "an unapproved batch merge wrote state"
 
 # 2. The operator labels it: the approval is recorded at the head, pinned to its patch-id.
-forge 'w["pr"]["labels"] = ["approved-fr"]'
 labelled="$(git -C "$bare" rev-parse feat/batch-b1)"
+# The forge's push record (R33): the branch was created before the label, at this head.
+forge 'w["pr"]["labels"] = ["approved-fr"]; w["pushes"] = [{"at": "2026-11-28T23:00:00Z", "before": "", "after": "'"$labelled"'"}]'
 drive
 expect_grep "approval of PR #1080 recorded at ${labelled:0:12}" "$out" "the approval is recorded at the head"
 expect_grep "patch_id:" "$(cat "$state/judgements.yaml")" "the approval is pinned to the PR's diff"
@@ -138,6 +139,7 @@ git -C "$seed" fetch -q origin && git -C "$seed" checkout -q -B feat/batch-b1 or
   && printf 'session\n' >> "$seed/a.txt" && git -C "$seed" commit -qam "session push" \
   && git -C "$seed" push -q origin feat/batch-b1 || fail "the session push"
 pushed="$(git -C "$bare" rev-parse feat/batch-b1)"
+forge 'w["pushes"].append({"at": "2026-11-30T00:00:00Z", "before": "'"$labelled"'", "after": "'"$pushed"'"})'
 drive
 # The approval recorded its patch-id (wave-merge-queue R12), and the push changed the
 # PR's diff: the void says so.
@@ -151,7 +153,7 @@ expect_grep "changed since you approved it at ${labelled:0:12}: re-label to merg
   "the board asks for a re-label"
 
 # 4. The operator re-labels a draft: the approval is recorded again; nothing is merged.
-forge 'w["pr"]["labels"] = ["approved-fr"]; w["pr"]["draft"] = True'
+forge 'w["pr"]["labels"] = ["approved-fr"]; w["pr"]["draft"] = True; w["pr"]["labeled_at"] = "2026-12-01T00:00:00Z"'
 drive
 expect_grep "approval of PR #1080 recorded at ${pushed:0:12}" "$out" "the new head is approved"
 refuse_grep "pulls/1080/merge" "$(log)" "the approved PR is not merged by the forge's API"
