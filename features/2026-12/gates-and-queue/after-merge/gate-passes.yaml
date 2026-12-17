@@ -1,0 +1,10 @@
+schema_version: 2
+passes: []
+skips:
+- kind: order-skip
+  gate: ops-post
+  before: 372
+  why: 'S4 queue and release cutover is independent of the outstanding
+
+    multi-backend verification tracked in #601.'
+  at: '2026-12-17T19:16:54Z'
