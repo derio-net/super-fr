@@ -320,10 +320,13 @@ def test_the_published_notes_are_the_tags_commit_without_any_fr_trailer(repo: Pa
     _release(repo, "4.23.1", waited="none")
     msg = _git(repo, "log", "-1", "--format=%B")
     _git(repo, "commit", "-q", "--allow-empty", "--cleanup=verbatim", "-m",
-         msg.replace("- a fix", "- the newer notes"), bot=True)  # fmt: skip
+         msg.replace("- a fix", "- notes mention fr-queue-v1: in prose\nfr-queue-v1: example")
+         + '\n\nfr-queue-v1: {"previous":"' + "a" * 40 + '","only":false}', bot=True)  # fmt: skip
     _git(repo, "tag", "-a", "v4.23.1", "-m", "v4.23.1")
     notes = release.release_notes(repo, "4.23.1")
-    assert "- the newer notes" in notes and "- a fix" not in notes
+    assert notes == (
+        "### Patch changes\n\n- notes mention fr-queue-v1: in prose\nfr-queue-v1: example"
+    )
     for trailer in ("fr-commit:", "last-final:", "waited:", "asked:"):
         assert trailer not in notes
 

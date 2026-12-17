@@ -49,7 +49,8 @@ The two ops gates guard manual work, such as a key that must exist or a service 
 Some of that work must happen before the merge, and some after it. So a run gets `ops-pre`
 only when its plan has an operation with `phase: pre-merge`, and `ops-post` when its plan
 has an operation with `phase: post-merge`. A plan whose operations fr cannot read gets both.
-A pull request with no pre-merge operation is therefore not held before its merge.
+A pull request with no pre-merge operation has no `ops-pre` hold. The queue's CI checks
+still apply, including the acceptance amendments of earlier pull requests in its slot.
 
 The triage merge queue lands a pull request that holds `gate:ops-pre` only after the DevOps
 stage passed it (the label `gate:ops-pre-passed`, with a marker comment from the stage;

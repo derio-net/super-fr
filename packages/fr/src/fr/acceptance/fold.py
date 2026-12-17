@@ -797,18 +797,30 @@ def _outside_fold(
             merged[key] = frag
             for k in range(len(frag.amendments)):
                 intro[(key, k)] = (*last[:3], last[3] + 1)
+    from fr.artifacts.clean_layout import CleanLayout
+
     working: dict[str, str] = {}
+    positions: dict[str, int] = {}
+    groups = layout.candidates if isinstance(layout, CleanLayout) else ()
+    order = {fid: i for i, group in enumerate(groups) for fid in group}
     if layout.own is not None:
         own = own_texts if own_texts is not None else _working_fragments(layout)
         for path, text in sorted(own.items()):
             slug = _slug(layout, path)
             holder = slug if slug in layout.own_parts else None
-            working[layout.name_of(layout.path(KIND, slug, feature=holder))] = text
+            key = layout.name_of(layout.path(KIND, slug, feature=holder))
+            working[key] = text
+            if len(groups) > 1:
+                positions[key] = order[slug]
     if not merged and not working:
         return replace(_empty(), notices=tuple(notices), dropped=tuple(dropped))
     admit.prefetch(merged, working)
-    result = _fold_from(merged, intro, working, admit=admit)
-    awaiting = _awaiting(admit, lambda: _fold_from(merged, intro, working, admit=admit))
+
+    def fold_pending() -> Effective:
+        return _fold_from(merged, intro, working, admit=admit, positions=positions)
+
+    result = fold_pending()
+    awaiting = _awaiting(admit, fold_pending)
     return replace(
         result,
         notices=(*notices, *result.notices),
@@ -1076,6 +1088,7 @@ def _fold_from(
     working: dict[str, str],
     *,
     admit: Admit | None = None,
+    positions: Mapping[str, int] | None = None,
 ) -> Effective:
     """The fold of *merged* fragments (their amendments ordered by *intro*, the
     introducing position of each `(path, index)`) and the branch's *working* ones.
@@ -1134,11 +1147,18 @@ def _fold_from(
                 already[a] -= 1
                 continue
             pending.append((frag.feature, k, a, path))
+    introduced: dict[str, int] = {}
     for row, path, i, feature in pending_rows:
         define(row, path, i, feature)
+        if positions:
+            introduced[row.id] = positions[path]
     # Ordered as the merge of this branch will order them (one commit, a tie):
     # base, then feature slug, then list index (plan journal `fold-ties-break-by-base`).
     pending.sort(key=lambda t: (t[2].base, t[0], t[1]))
+    if positions:
+        # Distinct queue entries land in separate commits. Sorting by base across
+        # candidates could make an out-of-order amendment look correctly based.
+        pending.sort(key=lambda t: positions[t[3]])
     queue += [(a, path, False, k) for _, k, a, path in pending]
 
     if len(set(repos.values())) > 1:
@@ -1158,7 +1178,15 @@ def _fold_from(
     stale: list[StalePending] = []
     for amendment, path, is_merged, index in queue:
         rid = amendment.row
-        if rid not in state and rid not in retired:
+        # A combined slot cannot lend a later candidate's definition to an earlier
+        # amendment. All parts of one candidate still share one introduction position.
+        future = (
+            not is_merged
+            and positions is not None
+            and rid in introduced
+            and introduced[rid] > positions[path]
+        )
+        if future or (rid not in state and rid not in retired):
             if not is_merged:
                 raise FoldError(f"{path}: amendment {amendment.op} names unknown row {rid}")
             # A merged entry is immutable, so raising here would leave every reader of

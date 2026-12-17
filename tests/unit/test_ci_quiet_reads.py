@@ -682,3 +682,208 @@ def test_a_pull_request_run_whose_event_cannot_be_read_refuses(
         monkeypatch.delenv("GITHUB_EVENT_PATH")
     with pytest.raises(SettingsError, match="pull request"):
         paths.read_space(clone)
+
+
+def _slot_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clone: Path, home: Path) -> None:
+    ref = "refs/heads/fr-queue/demo/slot-2"
+    tip = git(clone, "rev-parse", "HEAD").strip()
+    event = tmp_path / "push.json"
+    event.write_text(json.dumps({"ref": ref, "after": tip}))
+    for key, value in {
+        "HOME": str(home), "CI": "true", "GITHUB_ACTIONS": "true",
+        "GITHUB_EVENT_NAME": "push", "GITHUB_EVENT_PATH": str(event),
+        "GITHUB_REF": ref, "GITHUB_SHA": tip, "GITHUB_WORKSPACE": str(clone),
+    }.items():  # fmt: skip
+        monkeypatch.setenv(key, value)
+
+
+def _slot_entry(clone: Path, name: str, pr: int, fork: str | None = None) -> None:
+    from fr.queue_slot import Candidate, marked
+
+    previous = git(clone, "rev-parse", "HEAD").strip()
+    branch = f"feat/{name}"
+    head = git(clone, "rev-parse", f"origin/{branch}").strip()
+    entry = Candidate(method="merge", previous=previous, pr=pr, head=head, branch=branch, fork=fork)
+    subject = f"Merge pull request #{pr} from {branch}"
+    git(clone, "merge", "-q", "--no-ff", "-m", marked(subject, entry), head)
+
+
+@pytest.mark.parametrize("first", ["amend", "define"])
+def test_a_candidate_sees_only_rows_defined_by_its_position(
+    ci: tuple[Path, Path, Path],
+    quiet: Product,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    first: str,
+) -> None:
+    from fr.acceptance.fold import FoldError, effective
+
+    from tests.unit.placement_product import _amend
+
+    _, clone, home = ci
+    quiet.feature("amend", amendments=[_amend("future-row", 0, "unwired")])
+    quiet.feature("define", rows=[_row("future-row")])
+    git(clone, "fetch", "-q", "origin")
+    _slot_entry(clone, first, 1)
+    _slot_entry(clone, "define" if first == "amend" else "amend", 2)
+    _slot_event(tmp_path, monkeypatch, clone, home)
+    if first == "amend":
+        with pytest.raises(FoldError, match="unknown row future-row"):
+            effective(clone)
+    else:
+        assert effective(clone).revisions["future-row"] == 1
+
+
+def test_a_queue_push_ignores_the_live_placement_even_on_an_attached_checkout(
+    ci: tuple[Path, Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.acceptance.fold import FoldError, effective
+    from fr.artifacts.paths import live_space
+
+    workspace, _, _ = ci
+    git(workspace, "checkout", "-q", "-b", "fr-queue/demo/slot-2", "origin/main")
+    git(workspace, "commit", "-q", "--allow-empty", "-m", "unmarked")
+    _slot_event(tmp_path, monkeypatch, workspace, Path(os.environ["HOME"]))
+    assert live_space(workspace) is not None
+    with pytest.raises(FoldError, match="identity"):
+        effective(workspace)
+
+
+def test_an_extra_candidate_cannot_hide_a_merged_amendment_to_a_new_definition(
+    ci: tuple[Path, Path, Path], quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.acceptance.amend import branch_refusals
+    from fr.acceptance.fold import effective
+
+    from tests.unit.placement_product import _amend
+
+    _, clone, home = ci
+    rid = "future-row"
+    quiet.feature("old", amendments=[_amend(rid, 0, "unwired")])
+    quiet.merge("old")
+    quiet.feature("new", rows=[_row(rid)], amendments=[_amend(rid, 0, "walk-owed")])
+    quiet.feature("unrelated", rows=[_row("other-row")])
+    git(clone, "fetch", "-q", "origin")
+    git(clone, "checkout", "-q", "--detach", "origin/main")
+    for number, name in enumerate(("new", "unrelated"), 1):
+        _slot_entry(clone, name, number)
+        _slot_event(tmp_path, monkeypatch, clone, home)
+        assert effective(clone).revisions[rid] == 2
+        assert branch_refusals(clone, fetch=False).stale
+
+
+def test_a_manual_workflow_on_the_queue_branch_is_not_a_slot_push(
+    ci: tuple[Path, Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.acceptance.fold import effective
+
+    _, clone, home = ci
+    _slot_event(tmp_path, monkeypatch, clone, home)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    (tmp_path / "push.json").write_text('{"ref":"fr-queue/demo/slot-2","inputs":{}}')
+    assert ROW in effective(clone).owners
+
+
+@pytest.mark.parametrize("bases", [(0, 1), (0, 0), (1, 0)])
+def test_slot_checks_all_amendments_in_landing_order(
+    ci: tuple[Path, Path, Path],
+    quiet: Product,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    bases: tuple[int, int],
+) -> None:
+    from fr.acceptance.fold import effective
+
+    from tests.unit.placement_product import _amend
+
+    _, clone, home = ci
+    quiet.feature("z", amendments=[_amend(ROW, bases[0], "unwired")])
+    quiet.feature("b", amendments=[_amend(ROW, bases[1], "walk-owed")])
+    quiet.feature("unrelated", amendments=[_amend(ROW, 0, "unwired")])
+    git(clone, "fetch", "-q", "origin")
+    _slot_entry(clone, "z", 1)
+    _slot_entry(clone, "b", 2)
+    _slot_event(tmp_path, monkeypatch, clone, home)
+    folded = effective(clone)
+    assert folded.revisions[ROW] == 2
+    assert {r.id: r.status for r in folded.matrix.rows}[ROW] == "walk-owed"
+    code, out = _run(clone, home, ["acceptance", "check", "--no-fetch"])
+    if bases == (0, 1):
+        assert code == 0, out
+    else:
+        assert code == 2 and "stale amendment base" in out and ROW in out, out
+
+
+def test_a_stale_earlier_candidate_fails_even_with_an_artifactless_tip(
+    ci: tuple[Path, Path, Path], quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.placement_product import _amend
+
+    _, clone, home = ci
+    quiet.feature("b", amendments=[_amend(ROW, 0, "unwired")])
+    quiet.feature("other", amendments=[_amend(ROW, 0, "walk-owed")])
+    quiet.merge("other")
+    git(clone, "fetch", "-q", "origin")
+    git(clone, "checkout", "-q", "--detach", "origin/main")
+    _slot_entry(clone, "b", 1)
+    from fr.queue_slot import Candidate, marked
+
+    entry = Candidate(method="squash", previous=git(clone, "rev-parse", "HEAD").strip(),
+                      pr=2, head="b" * 40, branch="fix/no-artifacts", fork=None)  # fmt: skip
+    git(clone, "commit", "-q", "--allow-empty", "-m", marked("later (#2)", entry))
+    _slot_event(tmp_path, monkeypatch, clone, home)
+    code, out = _run(clone, home, ["acceptance", "check", "--no-fetch"])
+    assert code == 2 and "stale amendment base" in out and "revision 1" in out, out
+
+
+@pytest.mark.parametrize("owner", [None, "mallory", "other"])
+def test_a_queue_slot_matches_the_branch_and_fork_together(
+    ci: tuple[Path, Path, Path],
+    quiet: Product,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    owner: str | None,
+) -> None:
+    import yaml
+    from fr.acceptance.fold import effective
+
+    _, clone, home = ci
+    _in_flight_amendment(quiet, clone)
+    file = quiet.feature_root("b") / "feature.yaml"
+    file.write_text(yaml.safe_dump({**yaml.safe_load(file.read_text()), "fork": "mallory"}))
+    quiet.wt_commit(file.parent, "fork owns b")
+    git(clone, "fetch", "-q", "origin")
+    _slot_entry(clone, "b", 1, fork=owner)
+    _slot_event(tmp_path, monkeypatch, clone, home)
+    rows = {r.id: r for r in effective(clone).matrix.rows}
+    assert rows[ROW].status == ("unwired" if owner == "mallory" else "not-implemented")
+
+
+@pytest.mark.parametrize(
+    "case", ["missing", "bad", "duplicate", "repeated-key", "fork", "head", "event", "sha"]
+)
+def test_unknown_or_inconsistent_slot_never_passes_as_merged_only(
+    ci: tuple[Path, Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    from fr.queue_slot import Candidate, marked
+
+    _, clone, home = ci
+    entry = Candidate(method="merge" if case == "head" else "squash",
+                      previous=git(clone, "rev-parse", "HEAD").strip(),
+                      pr=1, head="a" * 40, branch="feat/b", fork=None)  # fmt: skip
+    valid = marked("PR (#1)", entry)
+    message = {
+        "missing": "ordinary commit",
+        "bad": "PR\n\nfr-queue-v1: {",
+        "duplicate": valid + "\n" + valid,
+        "repeated-key": valid.replace('"pr":1', '"pr":2,"pr":1'),
+        "fork": valid.replace(',"fork":null', ""),
+    }.get(case, valid)
+    git(clone, "commit", "-q", "--allow-empty", "-m", message)
+    _slot_event(tmp_path, monkeypatch, clone, home)
+    if case == "event":
+        monkeypatch.delenv("GITHUB_EVENT_PATH")
+    if case == "sha":
+        monkeypatch.setenv("GITHUB_SHA", "c" * 40)
+    code, out = _run(clone, home, ["acceptance", "check", "--no-fetch"])
+    assert code != 0 and "queue" in out and "Traceback" not in out, out

@@ -415,6 +415,8 @@ or `rebase`. The message names the fix: `merge_method: merge` in `.fr/triage.yam
 allow them in the repository settings instead. A `merge_method` that you set wins over
 the forge's default.
 The checks must also run on pushes to `fr-queue/**`, where the driver tests each combination.
+In this repo `ci-ok` includes `fr acceptance check` on those pushes. A failure in the
+separate acceptance report alone would not block the queue.
 See spec `2026-11-19-wave-merge-queue-design.md` §D and R22.
 
 ## CI on demand

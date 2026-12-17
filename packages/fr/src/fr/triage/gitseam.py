@@ -1647,6 +1647,19 @@ class Worktree:
     def abort_pick(self) -> None:
         git_ok(["cherry-pick", "--abort"], self.path)
 
+    def mark_replay(self, message: str, avoid: set[str]) -> str:
+        """Keep the cherry-pick's author, tree and signing policy. R13 requires a fresh tip."""
+        argv = ["git", "commit", "--amend", "--quiet", "--no-verify", "--allow-empty",
+                "--cleanup=verbatim", "-m", message]  # fmt: skip
+        when = self.commit_date(self.head())
+        while True:
+            _run(argv, self.path, env={"GIT_COMMITTER_DATE": f"@{when} +0000"},
+                 timeout=GIT_TIMEOUT_SECONDS)  # fmt: skip
+            tip = self.head()
+            if tip not in avoid:
+                return tip
+            when += 1
+
     def amend(self, version_files: Sequence[str]) -> str:
         """Fold the staged and tracked changes (and *version_files*) into HEAD, keeping its
         message; the new HEAD."""

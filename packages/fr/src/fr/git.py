@@ -402,42 +402,48 @@ PULL_REQUEST_EVENTS = frozenset(
 
 
 class CiHeadUnknownError(Exception):
-    """An Actions pull_request run on this checkout whose head cannot be told (#2042): a
-    reader must not then read the merged features as the pull request's own view."""
+    """The Actions checkout's contributing heads cannot be established."""
 
 
-def ci_pull_request_head(root: Path) -> tuple[str, str | None] | None:
-    """`(head branch, fork owner or None)` of the Actions pull_request run on THIS checkout, or
-    None when this is no such run (outside CI, another checkout than `GITHUB_WORKSPACE`, an
-    event that names no pull request: a push, a schedule, a merge group).
+def ci_head_event(root: Path, prefix: str) -> str | tuple[str, str | None] | None:
+    """This checkout's PR (branch, fork owner), or the pushed commit on *prefix*.
 
-    What a detached CI checkout cannot ask git: which branch it is the pull request of (#2042).
-    The head is the event's `pull_request.head.ref`; a head repository other than the base's
-    (a fork; a deleted fork's is null) adds its owner's login, as `feature.yaml`'s `fork` names
-    one. An event file that cannot be read, or a pull request whose head or fork owner it does
-    not name, raises `CiHeadUnknownError`: never read as "no pull request"."""
+    Other workspaces and events read merged features only. A matching event with
+    unreadable identity must never be treated as one of those (#2042, #2054).
+    """
     if not in_ci():
         return None
     env = os.environ
     directory, path = env.get("GITHUB_WORKSPACE", ""), env.get("GITHUB_EVENT_PATH", "")
+    event = env.get("GITHUB_EVENT_NAME", "")
+    event_ref = env.get("GITHUB_REF", "")
+    slot = event == "push" and event_ref.startswith(prefix)
     if not directory:
-        return None
-    if not path:
-        if env.get("GITHUB_EVENT_NAME", "") in PULL_REQUEST_EVENTS:
-            raise CiHeadUnknownError(
-                f"a {env['GITHUB_EVENT_NAME']} run names no event file (GITHUB_EVENT_PATH), so "
-                "its pull request's head cannot be read"
-            )
+        if slot:
+            raise CiHeadUnknownError("queue push names no GITHUB_WORKSPACE")
         return None
     done = git_answer(root, "rev-parse", "--show-toplevel")
     if done.returncode != 0:
         raise CiHeadUnknownError(f"git cannot name this checkout's toplevel: {done.stderr.strip()}")
     if Path(directory).resolve() != Path(done.stdout.strip()).resolve():
         return None
+    if not path:
+        if event in PULL_REQUEST_EVENTS or slot:
+            raise CiHeadUnknownError(f"a {event} run names no event file (GITHUB_EVENT_PATH)")
+        return None
     try:
         data = json.loads(Path(path).read_text())
     except (OSError, ValueError, RecursionError) as e:
         raise CiHeadUnknownError(f"the Actions event file {path} cannot be read: {e}") from None
+    pushed = data.get("ref") if isinstance(data, dict) else None
+    if slot or (event == "push" and isinstance(pushed, str) and pushed.startswith(prefix)):
+        tip = env.get("GITHUB_SHA", "")
+        if event_ref != pushed or not tip or data.get("after") != tip:
+            raise CiHeadUnknownError("queue push ref or commit is inconsistent")
+        head_commit = git_answer(root, "rev-parse", "--verify", "HEAD")
+        if head_commit.returncode or head_commit.stdout.strip() != tip:
+            raise CiHeadUnknownError("queue push commit does not match the checkout")
+        return tip
     pr = data.get("pull_request") if isinstance(data, dict) else None
     if pr is None:
         return None

@@ -1587,7 +1587,9 @@ def release_to_main(repo: Path, override: str | None, cmds: Commands) -> int:
 # -- tag, notes, floors ----------------------------------------------------------
 
 
-FR_TRAILERS_RE = re.compile(r"^(fr-commit|last-final|waited|asked): .*$\n?", re.MULTILINE)
+FR_TRAILERS_RE = re.compile(
+    r"^(?:fr-commit|last-final|waited|asked): .*$\n?|^fr-queue-v1: \{.*\}\n*\Z", re.MULTILINE
+)
 
 
 def release_notes(repo: Path, version: str) -> str:
