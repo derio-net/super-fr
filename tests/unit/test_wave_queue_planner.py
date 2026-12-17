@@ -147,7 +147,7 @@ def test_ready_entries_of_any_wave_are_built_with_no_open_action() -> None:
                _batch("w2", 4, wave=2)]  # fmt: skip
     stages = {"w3": "dispatched", "w4": "pr-open", "loose": "pr-open", "w2": "merged"}
     plan = plan_queue(_qs(batches, stages))
-    assert _kinds(plan) == ["queue-build"]
+    assert _kinds(plan) == ["queue-train", "queue-build"]  # R35b: a train of what is ready
     assert set(plan.entries) == {"w4", "loose"} and plan.waiting == ()
     assert _one(plan, "queue-build").base == MAIN
 
@@ -204,7 +204,8 @@ def test_an_old_open_record_is_the_queue_and_its_events_are_still_read() -> None
     rec = _record(_open(), _built(1, "s1", "a"), halt, wave=3)
     plan = plan_queue(_qs(batches, {"a": "pr-open"}, numbers={"a": 100}, records=(rec,),
                           slots=_green("s1")))  # fmt: skip
-    assert _kinds(plan) == ["queue-land"] and _one(plan, "queue-land").entries == ("a",)
+    assert _kinds(plan) == ["queue-land", "queue-train-end"]
+    assert _one(plan, "queue-land").entries == ("a",)
     assert not any("hold" in a.detail for a in plan.actions)
 
 
@@ -269,25 +270,20 @@ def test_an_open_queue_builds_its_first_depth_entries_into_slots_on_the_base() -
     assert "queue-land" not in _kinds(plan)
 
 
-def test_both_slots_green_lands_the_prefix_at_the_second_slots_sha_and_builds_on() -> None:
+def test_both_slots_green_lands_the_prefix_at_the_second_slots_sha_and_ends_the_train() -> None:
     plan = plan_queue(_abc(_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"),
                            slots=_green("s1", "s2")))  # fmt: skip
     land = _one(plan, "queue-land")
     assert (land.entries, land.sha) == (("a", "b"), "s2")
-    build = _one(plan, "queue-build")
-    assert (build.entries, build.slots, build.base) == (("c",), (1,), "s2")
-    assert _kinds(plan) == ["queue-land", "queue-build"]
+    # R35b: c joins the next train, which the next pass closes on the landed main
+    assert _kinds(plan) == ["queue-land", "queue-train-end"]
     assert plan.entries == ("c",)
 
 
-def test_a_green_first_slot_lands_alone_and_the_second_keeps_testing_on_the_landed_main() -> None:
+def test_a_green_first_slot_waits_for_the_second_of_its_train() -> None:
     plan = plan_queue(_abc(_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"),
                            slots={"s1": GREEN, "s2": PENDING}))  # fmt: skip
-    land = _one(plan, "queue-land")
-    assert (land.entries, land.sha) == (("a",), "s1")
-    build = _one(plan, "queue-build")  # c, on main+a+b, into the slot a freed
-    assert (build.entries, build.slots, build.base) == (("c",), (1,), "s2")
-    assert plan.entries == ("b", "c")
+    assert plan.actions == ()  # R35b: the green prefix lands in one push, once decided
 
 
 def test_a_pending_first_slot_lands_nothing() -> None:
@@ -304,16 +300,16 @@ def test_after_a_recorded_landing_the_queue_goes_on_from_the_landed_main() -> No
                            stages={"a": "merged", "b": "pr-open", "c": "pr-open"}))  # fmt: skip
     land = _one(plan, "queue-land")
     assert (land.entries, land.sha) == (("b", "c"), "s3")
-    assert _kinds(plan) == ["queue-land"]
+    assert _kinds(plan) == ["queue-land", "queue-train-end"]
 
 
 def test_a_head_that_moved_since_its_build_is_built_again() -> None:
     live = {"a": _live(100, "head-a"), "b": _live(101, "head-b2"), "c": _live(102, "head-c")}
     plan = plan_queue(_abc(_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"), live=live,
                            slots=_green("s1", "s2")))  # fmt: skip
+    # R35b: the record's standing combination (a) is the train; it lands and the train ends
+    assert _kinds(plan) == ["queue-land", "queue-train-end"]
     assert _one(plan, "queue-land").entries == ("a",)
-    build = _one(plan, "queue-build")
-    assert (build.entries, build.base, build.slots) == (("b", "c"), "s1", (1, 2))
 
 
 def test_a_ci_none_repo_lands_each_built_combination_without_a_wait() -> None:
@@ -349,7 +345,7 @@ def test_a_foreign_base_move_rebuilds_every_slot_on_the_new_base_and_says_so_onc
     warn = _one(plan, "queue-warn")
     assert "f1" in warn.detail and warn.key
     again = plan_queue(_abc(*events, base="f1", warned=frozenset({warn.key})))
-    assert _kinds(again) == ["queue-rebuild"]
+    assert _kinds(again) == ["queue-train", "queue-rebuild"]  # R35d: the same train again
     for action in (*plan.actions, *again.actions):
         assert "feat/batch-" not in action.detail  # no action names a PR head ref
 
@@ -390,7 +386,7 @@ def _red_slot2(*extra: dict[str, Any], **kw: Any) -> QueuePlan:
 
 def test_a_first_red_behind_a_green_slot_is_rebuilt_once_fresh_in_its_own_slot() -> None:
     plan = _red_slot2()
-    assert _one(plan, "queue-land").entries == ("a",)
+    assert "queue-land" not in _kinds(plan)  # R35b: the train lands once its slots decide
     build = _one(plan, "queue-build")
     assert build.fresh_entry == "b" and build.entries[0] == "b" and build.slots[0] == 2
     assert build.base == "s1"
@@ -404,16 +400,17 @@ def test_a_second_red_at_the_same_tree_ejects_it_and_rebuilds_what_was_behind() 
     assert (eject.entries, eject.reason, eject.sha, eject.checks) == (("b",), "red", "s2b",
                                                                       ("test",))  # fmt: skip
     assert eject.decision == "handback" and eject.batch == "b"
-    build = _one(plan, "queue-build")  # c, on main+a
-    assert (build.entries, build.base, build.fresh_entry) == (("c",), "s1", "")
+    assert _one(plan, "queue-land").entries == ("a",)
+    assert _kinds(plan) == ["queue-land", "queue-eject", "queue-train-end"]  # c: next train
     assert plan.entries == ("c",)
 
 
 def test_only_the_retried_entry_is_named_fresh_not_the_ones_built_behind_it() -> None:
-    # p2-r3: a, b at depth 3: b's combination is red once, so b is retried fresh and c is
-    # built behind it for the first time; only b is the R13 same-tree retry.
-    events = (_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"))
-    plan = plan_queue(_abc(*events, slots={"s1": GREEN, "s2": FAIL},
+    # p2-r3: a train of a, b, c at depth 3: b's combination is red once, so b is retried
+    # fresh and c is built behind it again; only b is the R13 same-tree retry.
+    events = (_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"),
+              _built(3, "s3", "c", parent="s2"))  # fmt: skip
+    plan = plan_queue(_abc(*events, slots={"s1": GREEN, "s2": FAIL, "s3": PENDING},
                            config=QueueConfig(depth=3)))  # fmt: skip
     build = _one(plan, "queue-build")
     assert build.entries == ("b", "c") and build.fresh_entry == "b"
@@ -458,13 +455,14 @@ def test_a_pending_rebuild_ejects_nothing_and_a_green_one_lands() -> None:
 def test_a_conflict_met_at_build_ejects_the_entry_through_the_conflict_decision() -> None:
     from fr.triage.wave_queue import BuildConflict
 
-    events = (_built(1, "s1", "a"),)
+    events = ({"kind": "train_open", "at": AT, "base": MAIN,
+               "members": [{"batch": "a"}, {"batch": "b"}]}, _built(1, "s1", "a"))  # fmt: skip
     plan = plan_queue(_abc(*events, conflicts={"b": BuildConflict("head-b", ("x.py",))}))
     eject = _one(plan, "queue-eject")
     assert (eject.entries, eject.reason, eject.paths, eject.decision) == (
         ("b",), "conflict", ("x.py",), "handback")  # fmt: skip
-    build = _one(plan, "queue-build")
-    assert build.entries == ("c",) and build.base == "s1"
+    # R35b: the train goes on with a alone; c joins the next train
+    assert _kinds(plan) == ["queue-eject"] and plan.entries[0] == "a"
 
 
 def test_conflicts_sharing_a_path_wait_behind_the_first_and_a_stale_one_is_ignored() -> None:

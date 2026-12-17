@@ -58,6 +58,8 @@ from fr.triage.model import (
     QueueMergedEvent,
     QueueRecord,
     QueueSlotLostEvent,
+    QueueTrainEndEvent,
+    QueueTrainOpenEvent,
     QueueTrialEvent,
     QueueTrustedEvent,
     QueueWaitEvent,
@@ -601,6 +603,9 @@ class LandResult:
     outcome: Literal["landed", "lease", "held", "stopped", "transient", "wait"]
     main: str = ""
     detail: str = ""
+    # gates-and-queue R35d: `held` because the remote refused the push for a reason that is
+    # not a stale tip (a rule, a permission, no atomic push); a stale tip is `lease`
+    refused: bool = False
 
 
 def landings_of(built: Sequence[Built]) -> list[Landing]:
@@ -798,7 +803,7 @@ def land_push(
                 "wait",
                 detail=f"{default} requires a check that has not reported on {tip[:12]} yet",
             )
-        return LandResult("held", detail=refusal_reason(exc))
+        return LandResult("held", detail=refusal_reason(exc), refused=True)
     if record is not None:
         record(land_event(landings, tip, (now or _utcnow)()))
     return LandResult("landed", main=tip)
@@ -1021,7 +1026,8 @@ def pause_landings(plan: QueuePlan, reason: str | None) -> QueuePlan:
     and tests, but lands nothing until *reason* clears. *plan* itself when *reason* is None."""
     if reason is None:
         return plan
-    kept = tuple(a for a in plan.actions if a.kind != "queue-land")
+    # gates-and-queue R35b: a train ends only with its landing
+    kept = tuple(a for a in plan.actions if a.kind not in ("queue-land", "queue-train-end"))
     need = QueueAction(
         "queue-need", plan.repo, f"{plan.repo}'s queue lands nothing until this clears: {reason}"
     )
@@ -1637,16 +1643,20 @@ class QueueExecutor:
             QueueLandEvent(kind="queue_land", at=self.ports.now(), main=main, entries=entries)
         )
 
-    def _halt(self, state: Literal["held", "stopped"], detail: str, main: str = "") -> None:
+    def _halt(
+        self, state: Literal["held", "stopped"], detail: str, main: str = "", *,
+        refused: bool = False,
+    ) -> None:  # fmt: skip
         """R11, R22, R34: the queue lands nothing more until the operator acts
-        (`fr.triage.wave_queue.live_halt` reads it back)."""
+        (`fr.triage.wave_queue.live_halt` reads it back). A *refused* push holds until the
+        operator's retry, whatever `main` does (gates-and-queue R35d)."""
         p = self.ports
         try:
             at = main or self.main_now() or None
         except GitError:  # l-errors-r3: the halt is recorded all the same, without a main
             at = None
         p.record(QueueHaltEvent(kind="queue_halt", at=p.now(), state=state, detail=detail,
-                                land=p.config.land, main=at))  # fmt: skip
+                                land=p.config.land, main=at, refused=refused))  # fmt: skip
 
     def _slot_lost(self, slot: int, sha: str, when: str) -> str:
         """R4: another writer moved slot *slot*: recorded with what it holds now, so the
@@ -1728,18 +1738,33 @@ class QueueExecutor:
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
+        opened: str | None = None  # the base of a train this pass closed (R35b)
         for action in plan.actions:
             line = f"{action.kind} {action.repo}: {action.detail}"
             if action.kind in ("queue-held", "queue-need", "queue-warn"):
                 continue
-            if action.kind in ("queue-build", "queue-rebuild"):
+            if action.kind == "queue-train":  # gates-and-queue R35b: the train is the queue's
+                members = [ref_of(k, record) for k in action.entries]
+                event = QueueTrainOpenEvent(kind="train_open", at=self.ports.now(),
+                                            base=action.base, members=members)  # fmt: skip
+                self.ports.record(event, base=action.base)
+                opened = action.base
+                lines.append(f"{line}: closed")
+            elif action.kind == "queue-train-end":
+                if failed_tip is not None:  # its landing did not land: the train goes on
+                    lines.append(f"{line}: not ended, its landing did not land")
+                    continue
+                self.ports.record(QueueTrainEndEvent(kind="train_end", at=self.ports.now(),
+                                                     detail=action.detail))  # fmt: skip
+                lines.append(f"{line}: ended")
+            elif action.kind in ("queue-build", "queue-rebuild"):
                 if failed_tip is not None and action.base == failed_tip:
                     lines.append(f"{line}: not built, the landing it builds on did not land")
                     continue
                 # gates-and-queue R28: with no current record, the first build starts one on
                 # the base it builds on (the default branch as the planner read it)
                 queue_base = action.base if action.kind == "queue-rebuild" or record is None \
-                    else (landed or replay(record).base)  # fmt: skip
+                    else (opened or landed or replay(record).base)  # fmt: skip
                 lines.append(f"{line}: {self._build(action, queue_base)}")
             elif action.kind == "queue-land" and record is not None:
                 outcome, said = self._land(action, record)
@@ -1873,7 +1898,7 @@ class QueueExecutor:
             self._waits.clear()  # a landing or a halt ends every wait (`check_waits`)
         if result.outcome == "held" or result.outcome == "stopped":
             # R11, R22, R34: recorded, so the next pass lands nothing and says so as a Need
-            self._halt(result.outcome, result.detail, result.main)
+            self._halt(result.outcome, result.detail, result.main, refused=result.refused)
             return result, f"{result.outcome}: {result.detail}"
         said = f"landed at {result.main[:12]}"
         if p.landed is not None:

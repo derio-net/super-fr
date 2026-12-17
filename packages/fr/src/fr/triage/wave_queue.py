@@ -40,6 +40,8 @@ from fr.triage.model import (
     QueueRecord,
     QueueRetryEvent,
     QueueSlotLostEvent,
+    QueueTrainEndEvent,
+    QueueTrainOpenEvent,
 )
 from fr.triage.path_match import Expected, shared_paths
 from fr.triage.queue_handback import (
@@ -70,6 +72,8 @@ QueueActionKind = Literal[
     "queue-reissue",  # wave-queue-gaps R2: a hand-back re-issued on the new stack target
     "queue-carry",  # R4: a head carrying a dead combination, held and briefed
     "queue-trial",  # queue-overlap-authority R5: merge a waiting head onto the stack target
+    "queue-train",  # gates-and-queue R35b: a train of `entries` closes on `base`
+    "queue-train-end",  # R35b: the open train ends (recorded only if nothing failed to land)
 ]
 REPORT_KINDS: frozenset[str] = frozenset({"queue-held", "queue-need", "queue-warn"})
 """The actions that only say something: the driver runs them before the executor exists
@@ -398,6 +402,15 @@ class Combo:
 
 
 @dataclass(frozen=True)
+class Train:
+    """The open train (gates-and-queue R35b): its *members*, front first, and the `main` it was
+    closed on."""
+
+    members: tuple[str, ...]
+    base: str
+
+
+@dataclass(frozen=True)
 class Replay:
     """A queue record read in order: its base now, each slot's combination, the entries in
     the order they joined, what landed, what was ejected (at which head: "" for a conflict
@@ -411,6 +424,8 @@ class Replay:
     ejected: Mapping[str, str]
     ejected_at: Mapping[str, datetime]
     builds: Mapping[tuple[str, str, str], int]
+    train: Train | None = None  # the open train (R35b); None: no train is being run
+    trains: bool = False  # the record names a train: one written before trains has none
 
 
 def replay(record: QueueRecord) -> Replay:
@@ -423,8 +438,16 @@ def replay(record: QueueRecord) -> Replay:
     ejected_at: dict[str, datetime] = {}
     heads: dict[str, str] = {}
     builds: dict[tuple[str, str, str], int] = {}
+    train: Train | None = None
+    trains = False
     for event in record.events:
-        if isinstance(event, QueueBuiltEvent):
+        if isinstance(event, QueueTrainOpenEvent):
+            train, trains = Train(tuple(entry_key(m) for m in event.members), event.base), True
+            base = event.base
+        elif isinstance(event, QueueTrainEndEvent):
+            # R35b: slots after a red one are not kept standing; nothing stands between trains
+            train, trains, combos = None, True, {}
+        elif isinstance(event, QueueBuiltEvent):
             key = entry_key(event.entry)
             parent = event.parent or event.base
             ahead = next((c for c in combos.values() if c.sha == parent), None)
@@ -468,7 +491,8 @@ def replay(record: QueueRecord) -> Replay:
             # built again, never tested or landed as if it stood.
             if (lost := combos.get(event.slot)) is not None and lost.sha == event.sha:
                 del combos[event.slot]
-    return Replay(base, combos, tuple(order), frozenset(landed), ejected, ejected_at, builds)
+    return Replay(base, combos, tuple(order), frozenset(landed), ejected, ejected_at, builds,
+                  train, trains)  # fmt: skip
 
 
 def slot_leases(records: Sequence[QueueRecord]) -> dict[int, str | None]:
@@ -535,25 +559,24 @@ def retry_command(qs: QueueSnapshot) -> str:
 def live_halt(record: QueueRecord, qs: QueueSnapshot) -> QueueHaltEvent | None:
     """The halt that still stops *record*'s queue (R11, R22, R34): its last `queue_halt`,
     while `queue.land` is the one it was written under and the default branch has not
-    moved from where it stood (an unread base keeps it). None when there is none, or the
+    moved from where it stood (an unread base keeps it). A push the remote refused for a
+    reason other than a stale tip holds when `main` moves too, until the operator's
+    `fr triage queue retry` (gates-and-queue R35d). None when there is none, or the
     operator has acted on it."""
     halt = _last_halt(record)
-    if (
-        halt is not None
-        and halt.land == qs.config.land
-        and not (halt.main and qs.base and qs.base != halt.main)
-    ):
+    moved = bool(halt and halt.main and qs.base and qs.base != halt.main and not halt.refused)
+    if halt is not None and halt.land == qs.config.land and not moved:
         return halt
     return None
 
 
 def _halted(record: QueueRecord, qs: QueueSnapshot, halt: QueueHaltEvent) -> QueuePlan:
     """A halted queue builds and lands nothing; the operator owns it (R28)."""
+    moving = "" if halt.refused else " or move the default branch (a fix by hand)"
     detail = (
         f"{qs.repo}'s merge queue is {halt.state} and lands nothing: {halt.detail}. It "
-        "goes on once you change `queue.land` in .fr/triage.yaml or move the default "
-        f"branch (a fix by hand), or once you fix the cause and run `{retry_command(qs)}"
-        " --yes`; every combination is then rebuilt"
+        f"goes on once you change `queue.land` in .fr/triage.yaml{moving}, or once you fix "
+        f"the cause and run `{retry_command(qs)} --yes`; every combination is then rebuilt"
     )
     need = QueueAction("queue-need", qs.repo, detail)
     return QueuePlan(qs.repo, (need,), replay(record).order)
@@ -662,7 +685,31 @@ def _free(combos: Sequence[Combo], depth: int, n: int) -> tuple[int, ...]:
     return tuple(s for s in range(1, depth + 1) if s not in taken)[:n]
 
 
+def _train_of(rep: Replay, entries: Sequence[str], qs: QueueSnapshot) -> tuple[str, ...] | None:
+    """The members of the train being run (gates-and-queue R35b), front first: the record's
+    open train, or, in a record an fr without trains wrote, its standing combinations; None
+    when no train is being run."""
+    if rep.trains:
+        return rep.train.members if rep.train is not None else None
+    standing = _valid(entries, rep.base, rep.combos, qs)
+    return tuple(entries[: len(standing)]) or None
+
+
+def _train_action(qs: QueueSnapshot, members: Sequence[str], base: str, why: str) -> QueueAction:
+    return QueueAction("queue-train", qs.repo, f"train {', '.join(members)} on {base[:12]}{why}",
+                       entries=tuple(members), base=base)  # fmt: skip
+
+
+def _train_end(qs: QueueSnapshot, why: str) -> QueueAction:
+    return QueueAction("queue-train-end", qs.repo, f"the train ends: {why}")
+
+
 def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
+    """One pass of a queue that works in trains (gates-and-queue R35b): with no train being
+    run it closes one of the entries that are ready, at most `queue.depth`, and builds it; a
+    train being built or tested builds only its own members, so an entry that becomes ready
+    meanwhile joins the next train; once its slots are decided it lands the green prefix in
+    one push, hands back the first red slot's PR and ends. The next pass closes the next."""
     rep = replay(record)
     entries = _entries(rep, qs)
     depth = qs.config.depth
@@ -670,6 +717,9 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
     wave: int | None = None  # one continuous queue names no wave (gates-and-queue R28)
     held = hold_lineage(qs, entries)  # wave-queue-gaps R4, R5: never built, nor rebuilt
     actions += unread_files_warns(qs, entries, wave)  # review l-errors-r3: said once
+    train = _train_of(rep, entries, qs)
+    if train is not None:  # the train's members go first, in its own order
+        entries[:] = [*(k for k in train if k in entries), *(k for k in entries if k not in train)]
     if qs.base and qs.base != rep.base:  # R14: a move of `main` the queue did not make
         key = f"queue-base\0{qs.repo}\0{qs.base}"
         if key not in qs.warned:
@@ -677,8 +727,9 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
                 "queue-warn", qs.repo, f"{qs.repo}'s default branch moved to {qs.base[:12]} "
                 f"outside the queue (from {rep.base[:12]}): every combination is rebuilt on "
                 "it; no PR branch moves", wave=wave, key=key))  # fmt: skip
-        window = tuple(entries[:depth])
-        if window:
+        window = tuple(k for k in train or () if k in entries)
+        if window:  # R35d: the same members, built again as a new train on the new tip
+            actions.append(_train_action(qs, window, qs.base, " (main moved under it)"))
             actions.append(QueueAction(
                 "queue-rebuild", qs.repo, f"rebuild {', '.join(window)} on {qs.base[:12]}",
                 wave=wave, entries=window, slots=tuple(range(1, len(window) + 1)),
@@ -687,7 +738,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
             actions += lineage_actions(qs, moved, held, aimed(qs, moved, ()), wave)
             return _tail(record, rep, qs, actions, entries)
         # Nothing to rebuild: the queue goes on from the moved `main`.
-        rep = replace(rep, base=qs.base)
+        rep = replace(rep, base=qs.base, combos={})
     actions += _removed_ejects(rep, qs, wave)
     by_id = {b.id: b for b in qs.batches}
     earlier: list[tuple[str, Sequence[str]]] = []
@@ -707,57 +758,92 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
             "queue-eject", qs.repo, f"eject {key}: {said}",
             wave=wave, entries=(key,), reason="conflict", paths=met.paths, decision=decided,
             batch=key if batch is not None else "", head=met.head))  # fmt: skip
-    valid = _valid(entries, rep.base, rep.combos, qs)
+    members = [k for k in train or () if k in entries]
+    if train is not None and not members:
+        actions.append(_train_end(qs, "no member is left in it"))
+    valid = _valid(members, rep.base, rep.combos, qs) if members else []
     target = aimed(qs, rep, valid)  # R1: computed after this pass's ejections
-    # queue-overlap-authority R6, R7: outside the window, so `valid` and `target` stand
-    actions += trial_ejects(qs, entries, target, wave, earlier, len(valid))
+    # queue-overlap-authority R6, R7: behind the train, so `valid` and `target` stand
+    actions += trial_ejects(qs, entries, target, wave, earlier, len(members))
     actions[ejects:] = [replace(a, base=target[0], slots=target[1]) for a in actions[ejects:]]
     actions += [*lineage_actions(qs, rep, held, target, wave),
                 *reissue_actions(qs, rep, target, wave)]  # fmt: skip
+    if not members:  # no train is being run: close one of what is ready now
+        todo = tuple(entries[:depth])
+        if todo:
+            actions.append(_train_action(qs, todo, rep.base, ""))
+            actions.append(QueueAction(
+                "queue-build", qs.repo, f"build {', '.join(todo)} on {rep.base[:12]}", wave=wave,
+                entries=todo, slots=_free((), depth, len(todo)), base=rep.base))  # fmt: skip
+    elif len(valid) < len(members):  # building: a member has no standing combination
+        todo = tuple(members[len(valid) :])
+        on = valid[-1].sha if valid else rep.base
+        actions.append(QueueAction(
+            "queue-build", qs.repo, f"build {', '.join(todo)} on {on[:12]}", wave=wave,
+            entries=todo, slots=_free(valid, depth, len(todo)), base=on))  # fmt: skip
+    else:
+        entries = _decided(qs, rep, members, valid, entries, actions, by_id)
+    actions += trial_actions(qs, entries, target, wave, actions)
+    return _tail(record, rep, qs, actions, entries)
+
+
+def _decided(
+    qs: QueueSnapshot,
+    rep: Replay,
+    members: Sequence[str],
+    valid: Sequence[Combo],
+    entries: list[str],
+    actions: list[QueueAction],
+    by_id: Mapping[str, Batch],
+) -> list[str]:
+    """A train whose every member stands (R35b): nothing while a slot ahead of the first red
+    is still testing; a first red rebuilt once fresh inside the train (R13); else the green
+    prefix landed in one push, the first red slot's PR handed back and the train ended.
+    Returns the entries left after the pass."""
     green = 0
     while green < len(valid) and _verdict(valid[green], qs).verdict == "green":
         green += 1
-    base, standing = rep.base, valid
-    if green:
-        tip = valid[green - 1]
-        done = tuple(entries[:green])
-        actions.append(QueueAction("queue-land", qs.repo, f"land {', '.join(done)} at "
-                                   f"{tip.sha[:12]}", wave=wave, entries=done,
-                                   sha=tip.sha))  # fmt: skip
-        entries, base, standing = entries[green:], tip.sha, valid[green:]
-    fresh, first = "", None
-    if standing and _verdict(standing[0], qs).verdict == "failing":  # R13: every one ahead green
-        red = standing[0]
+    if green < len(valid) and _verdict(valid[green], qs).verdict == "pending":
+        return entries  # testing: a train lands only once its slots are decided
+    if green < len(valid):  # R13: every one ahead green, this one failing
+        red = valid[green]
         key, check = red.chain[-1], _verdict(red, qs)
         if rep.builds.get((red.parent, key, red.heads[-1]), 0) < 2:
-            fresh, first = key, red.slot  # once more, as a fresh commit with the same tree
-        else:
-            batch, pr = by_id.get(key), qs.live.get(key)
-            told: str = (
-                red_decision(batch.events, pr.number, pr.head, check.failing,
-                             qs.sessions.get(key, "unknown"))
-                if batch is not None and pr is not None else ""
-            )  # fmt: skip
-            entries.remove(key)
+            todo = tuple(members[green:])  # once more, as a fresh commit with the same tree
+            slots = (red.slot, *(s for s in _free(valid[:green], qs.config.depth, len(todo))
+                                 if s != red.slot))[: len(todo)]  # fmt: skip
+            on = valid[green - 1].sha if green else rep.base
             actions.append(QueueAction(
-                "queue-eject", qs.repo, f"eject {key}: combination {red.sha[:12]} failed "
-                f"twice ({', '.join(check.failing) or 'checks failing'})", wave=wave,
-                entries=(key,), reason="red", sha=red.sha, checks=check.failing,
-                decision=told, batch=key if batch is not None else "",
-                head=red.heads[-1]))  # fmt: skip
-        standing = []
-    todo = tuple(entries[len(standing) : depth])
-    if todo:
-        on = standing[-1].sha if standing else base
-        slots = _free(standing, depth, depth)
-        if first is not None:
-            slots = (first, *(s for s in slots if s != first))
+                "queue-build", qs.repo, f"build {', '.join(todo)} on {on[:12]} ({key} rebuilt "
+                "fresh, same tree)", entries=todo, slots=slots, base=on,
+                fresh_entry=key))  # fmt: skip
+            return entries
+    done = tuple(members[:green])
+    if done:
+        tip = valid[green - 1]
+        actions.append(QueueAction("queue-land", qs.repo, f"land {', '.join(done)} at "
+                                   f"{tip.sha[:12]}", entries=done, sha=tip.sha))  # fmt: skip
+        entries = [k for k in entries if k not in done]
+    if green < len(valid):
+        red = valid[green]
+        key, check = red.chain[-1], _verdict(red, qs)
+        batch, pr = by_id.get(key), qs.live.get(key)
+        told: str = (
+            red_decision(batch.events, pr.number, pr.head, check.failing,
+                         qs.sessions.get(key, "unknown"))
+            if batch is not None and pr is not None else ""
+        )  # fmt: skip
+        entries.remove(key)
         actions.append(QueueAction(
-            "queue-build", qs.repo, f"build {', '.join(todo)} on {on[:12]}"
-            + (f" ({fresh} rebuilt fresh, same tree)" if fresh else ""), wave=wave,
-            entries=todo, slots=slots[: len(todo)], base=on, fresh_entry=fresh))  # fmt: skip
-    actions += trial_actions(qs, entries, target, wave, actions)
-    return _tail(record, rep, qs, actions, entries)
+            "queue-eject", qs.repo, f"eject {key}: combination {red.sha[:12]} failed "
+            f"twice ({', '.join(check.failing) or 'checks failing'})",
+            entries=(key,), reason="red", sha=red.sha, checks=check.failing,
+            decision=told, batch=key if batch is not None else "",
+            head=red.heads[-1]))  # fmt: skip
+    landed = f"landed {', '.join(done)}" if done else "landed nothing"
+    actions.append(_train_end(qs, landed + (f", handed back {red.chain[-1]}"
+                                            if green < len(valid) else "")))  # fmt: skip
+    return entries
 
 
 def _removed_ejects(rep: Replay, qs: QueueSnapshot, wave: int | None) -> list[QueueAction]:

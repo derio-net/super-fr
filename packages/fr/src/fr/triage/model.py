@@ -1439,6 +1439,10 @@ class QueueHaltEvent(_Strict):
     detail: str = Field(min_length=1)
     land: Literal["push", "merge"]
     main: str | None = None
+    # gates-and-queue R35d: the remote refused the train's push for a reason other than a
+    # stale tip (a rule, a permission): the halt holds when `main` moves, until the operator's
+    # `fr triage queue retry`. Needs judgements schema 17.
+    refused: bool = False
 
 
 class QueueSlotLostEvent(_Strict):
@@ -1583,6 +1587,29 @@ class QueueMergedEvent(_Strict):
     main: str = Field(min_length=1)
 
 
+class QueueTrainOpenEvent(_Strict):
+    """A train closed (spec 2026-12-09-gates-and-queue R35b): *members* (entry refs, front
+    first, at most `queue.depth`) are built, tested and landed on *base*, the default branch's
+    tip when it closed; nothing else is built until it ends. A train built again on a moved
+    `main` (R35d) is a new `train_open` with the same members. Needs judgements schema 17.
+    Written by the engine only."""
+
+    kind: Literal["train_open"]
+    at: AwareDatetime
+    base: str = Field(min_length=1)
+    members: list[QueueEntryRef] = Field(min_length=1)
+
+
+class QueueTrainEndEvent(_Strict):
+    """The open train ended (R35b): it landed its green prefix and handed back its first red
+    slot's PR, or no member was left. The next pass closes the next train. Needs judgements
+    schema 17. Written by the engine only."""
+
+    kind: Literal["train_end"]
+    at: AwareDatetime
+    detail: str = ""
+
+
 QueueEvent = Annotated[
     QueueOpenEvent
     | QueueBuiltEvent
@@ -1600,7 +1627,9 @@ QueueEvent = Annotated[
     | QueueConflictEvent
     | QueueTrialEvent
     | QueueWaitEvent
-    | QueueMergedEvent,
+    | QueueMergedEvent
+    | QueueTrainOpenEvent
+    | QueueTrainEndEvent,
     Field(discriminator="kind"),
 ]
 
@@ -1690,11 +1719,12 @@ SCHEMA_16_EVENTS = frozenset({"queue_trusted"})
 """The event kinds only a schema 16 `judgements.yaml` may carry (queue-followups-2 R10)."""
 
 SCHEMA_17_EVENTS: frozenset[str] = frozenset(
-    {"queue_conflict", "queue_trial", "queue_wait", "queue_merged"}
+    {"queue_conflict", "queue_trial", "queue_wait", "queue_merged", "train_open", "train_end"}
 )
 """The event kinds only a schema 17 `judgements.yaml` may carry (gates-and-queue R34, R57): the
 facts a queue decision reads that a driver once kept in memory (build conflicts, trial results,
-check waits, read-back landings). 17's other shape change is the entry kinds (R29)."""
+check waits, read-back landings), and a train's start and end (R35b). 17's other shape changes
+are the entry kinds (R29) and a halt's `refused` (R35d)."""
 
 SCHEMA_3_EVENTS = frozenset({"closeout", "post_merge"})
 """The event kinds only a schema 3 `judgements.yaml` may carry (wave-driver §A)."""
@@ -1997,6 +2027,10 @@ class Judgements(_Strict):
             for e in b.events
         ):
             raise ValueError("a conflict's `onto` and `reissue` need schema 14")
+        if self.schema_ < 17 and any(
+            isinstance(e, QueueHaltEvent) and e.refused for q in self.queues for e in q.events
+        ):
+            raise ValueError("a halt's `refused` needs schema 17")
         carried: set[str] = {e.kind for b in self.batches for e in b.events}
         carried |= {e.kind for q in self.queues for e in q.events}
         if self.schema_ < 12 and any(

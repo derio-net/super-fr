@@ -92,8 +92,7 @@ def test_an_unreadable_lead_holds_the_entry_with_a_warning() -> None:
 def test_a_carrying_entry_is_not_built_and_yields_one_carry_action() -> None:
     plan = plan_queue(_abc(_built(1, "s1", "a"), carries={"b": ("dead" * 10,)}, **PUSH_SQUASH))
     assert "b" not in plan.entries
-    build = _one(plan, "queue-build")
-    assert "b" not in build.entries
+    assert "queue-build" not in _kinds(plan)  # gates-and-queue R35b: c joins the next train
     carry = _one(plan, "queue-carry")
     assert carry.entries == ("b",) and carry.batch == "b" and carry.head == "head-b"
     assert carry.carried == ("dead" * 10,)
@@ -197,9 +196,10 @@ def test_a_carrying_entry_is_not_rebuilt_when_main_moved() -> None:  # p1-r5
     snap = _abc(_built(1, "s1", "a"), carries={"a": ("dead" * 10,)}, base="moved" * 8,
                 **PUSH_SQUASH)  # fmt: skip
     plan = plan_queue(snap)
-    rebuild = _one(plan, "queue-rebuild")
-    assert "a" not in rebuild.entries and rebuild.entries == ("b", "c")
-    assert rebuild.slots == (1, 2)
+    # gates-and-queue R35b: a, the train, is held, so the next train closes on the new main
+    build = _one(plan, "queue-build")
+    assert "a" not in build.entries and build.entries == ("b", "c")
+    assert build.slots == (1, 2) and build.base == "moved" * 8
     assert "a" not in plan.entries
     assert _one(plan, "queue-carry").batch == "a"
 
@@ -315,7 +315,8 @@ def test_no_trial_in_a_pass_that_builds_rebuilds_or_lands() -> None:
     from tests.unit.test_wave_queue_planner import _green
 
     deeper = {"config": QueueConfig(land="push", depth=2), "method": "merge"}
-    builds = plan_queue(_trialled(**deeper))
+    builds = plan_queue(_shared(_abc(**{**PUSH_MERGE_1, **deeper}), a=("x.py",), b=("x.py",),
+                                c=("z.py",)))  # fmt: skip
     assert "queue-build" in _kinds(builds) and _trials(builds) == []
     lands = plan_queue(_trialled(slots=_green("s1")))
     assert "queue-land" in _kinds(lands) and _trials(lands) == []

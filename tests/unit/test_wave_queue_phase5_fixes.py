@@ -135,13 +135,16 @@ def test_p5_r8_a_batch_pr_based_on_another_branch_is_no_entry_and_is_a_need() ->
 
 def test_p5_r8_a_batch_pr_based_on_the_default_branch_is_built() -> None:
     plan = plan_queue(_planner("main"))
-    assert [a.kind for a in plan.actions] == ["queue-build"]  # R28: built with no open
+    assert [a.kind for a in plan.actions] == [
+        "queue-train",
+        "queue-build",
+    ]  # R28: built with no open
 
 
 def test_p5_r8_an_unread_default_branch_checks_nothing() -> None:
     qs = _planner("release")
     plan = plan_queue(QueueSnapshot(**{**qs.__dict__, "default": ""}))
-    assert [a.kind for a in plan.actions] == ["queue-build"]
+    assert [a.kind for a in plan.actions] == ["queue-train", "queue-build"]
 
 
 # ------------------------------------------------------------------ p5-r6

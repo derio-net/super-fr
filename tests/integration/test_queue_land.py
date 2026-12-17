@@ -11,11 +11,21 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ghclient import UnsupportedBatchOps
-from fr.triage.model import QueueEntryRef, QueueLandEvent
+from fr.triage.gitseam import Checkout
+from fr.triage.model import (
+    QueueBuiltEvent,
+    QueueEntryRef,
+    QueueHaltEvent,
+    QueueLandEvent,
+    QueueRetryEvent,
+    QueueTrainEndEvent,
+    QueueTrainOpenEvent,
+)
 from fr.triage.queue_exec import (
     Built,
     QueueExecutor,
@@ -26,6 +36,7 @@ from fr.triage.queue_exec import (
     landings_of,
     read_back,
 )
+from fr.triage.wave_queue import QueueConfig
 
 from tests.integration.queue_git import SCOPE, FakeForge, World, forge, git, world
 
@@ -345,3 +356,91 @@ def test_a_lease_that_cannot_be_read_again_lands_nothing_this_pass(tmp_path: Pat
     assert any("lease" in line and "network down" in line and "nothing landed" in line
                for line in lines), lines  # fmt: skip
     assert d.w.main() == main and len(d.records[-1].events) == events
+
+
+# ------------------------------------- a train is the only writer of main (gates-and-queue R35d)
+
+
+class _MovesMainFirst(Checkout):
+    """The clone, where someone pushes to `main` outside the queue just before the queue's
+    landing push, once: the push is then leased on a tip `main` has left."""
+
+    world: World | None = None
+    moved: str = ""
+
+    def push_leased(self, refspecs: Any, leases: Any, *, atomic: bool) -> None:  # type: ignore[override]
+        if (
+            self.world is not None
+            and not self.moved
+            and any(dst == "refs/heads/main" for _sha, dst in refspecs)
+        ):
+            self.moved = self.world.move_main({"f.txt": "foreign\n"})
+        super().push_leased(refspecs, leases, atomic=atomic)
+
+
+def test_a_train_pushed_onto_a_moved_main_is_refused_as_stale_and_built_again(
+    tmp_path: Path,
+) -> None:
+    """R35d: the landing is one push, leased on the tip the train was built on. A push outside
+    the queue moved `main` meanwhile, so the push is refused as stale and nothing lands; the
+    same members are built again as a new train on the new tip, which then lands."""
+    from tests.integration.test_queue_resume import Driver
+
+    w = world(tmp_path)
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.pr(2, {"c.txt": "charlie\n"})
+    w.fetch()
+    checkout = _MovesMainFirst(w.clone)
+    checkout.world = w
+    d = Driver(w, forge(w, tmp_path), config=QueueConfig(ci="none"), checkout=checkout)
+    d.one_pass()  # the train closes and is built
+    lines = d.one_pass()  # its push meets a moved main
+    assert checkout.moved and w.main() == checkout.moved
+    assert d.events(QueueLandEvent) == [] and d.events(QueueHaltEvent) == []
+    assert any("a lease failed" in line for line in lines)
+    for _ in range(3):
+        d.one_pass()
+    first, again = d.events(QueueTrainOpenEvent)[:2]
+    assert [e.batch for e in again.members] == [e.batch for e in first.members] == ["b1", "b2"]
+    assert (first.base, again.base) != (checkout.moved, checkout.moved)
+    assert again.base == checkout.moved
+    (land,) = d.events(QueueLandEvent)
+    assert [e.batch for e in land.entries] == ["b1", "b2"] and w.main() == land.main
+    assert checkout.moved in git(w.clone, "rev-list", land.main)
+    assert len(d.events(QueueTrainEndEvent)) == 1
+
+
+def test_a_push_the_hook_refuses_halts_until_retry_even_when_main_moves(tmp_path: Path) -> None:
+    """R35d: a refusal that is not a stale tip (a rule, a permission) halts the queue with a
+    Need that quotes it; no train is built on later passes, also after `main` moves (a hand
+    merge), until `fr triage queue retry` clears it."""
+    from tests.integration.test_queue_resume import Driver
+
+    w = world(tmp_path)
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.pr(2, {"c.txt": "charlie\n"})
+    w.fetch()
+    d = Driver(w, forge(w, tmp_path), config=QueueConfig(ci="none"))
+    hook = w.origin / "hooks" / "pre-receive"
+    d.one_pass()  # the train is built
+    hook.write_text('#!/bin/sh\nwhile read old new ref; do\n  [ "$ref" = refs/heads/main ] && '
+                    '{ echo "error: permission to main denied to queue-bot" >&2; exit 1; }\n'
+                    "done\nexit 0\n")  # fmt: skip
+    hook.chmod(0o755)
+    d.one_pass()  # the landing push is refused
+    (halt,) = d.events(QueueHaltEvent)
+    assert halt.refused and "permission to main denied" in halt.detail
+    hook.write_text("#!/bin/sh\nexit 0\n")
+    w.move_main({"f.txt": "a hand merge\n"})  # main moves: before R35d this lifted the halt
+    built = len(d.events(QueueBuiltEvent))
+    for _ in range(3):
+        d.one_pass()
+    assert len(d.events(QueueBuiltEvent)) == built and d.events(QueueLandEvent) == []
+    (need,) = d.last_plan.actions
+    assert need.kind == "queue-need" and "permission to main denied" in need.detail
+    assert "fr triage queue retry" in need.detail
+    d.record(QueueRetryEvent(kind="queue_retry", at=d.now(), detail="operator"))
+    for _ in range(4):
+        d.one_pass()
+    (land,) = d.events(QueueLandEvent)
+    assert [e.batch for e in land.entries] == ["b1", "b2"] and w.main() == land.main

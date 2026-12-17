@@ -41,7 +41,7 @@ def test_a_queue_repo_plans_no_merge_action_only_the_queues_own() -> None:
     assert "merge" not in {a.kind for a in got.actions}
     (plan,) = got.queues
     # gates-and-queue R28: no `queue-open` first, the ready entry is built on the first pass
-    assert plan.repo == REPO and [a.kind for a in plan.actions] == ["queue-build"]
+    assert plan.repo == REPO and [a.kind for a in plan.actions] == ["queue-train", "queue-build"]
     # a repo the pass does not drive has no queue plan, and no merge action either
     bare = drive_pass(replace(_snap(batches, {"a": "pr-open"}), wave_queues={}))
     assert bare.queues == () and not any(a.kind == "merge" for a in bare.actions)
@@ -51,7 +51,9 @@ def test_an_old_open_record_is_the_queue_and_no_report_reaches_the_actions() -> 
     batches = [_dispatched("a", 1)]
     got = drive_pass(_queued(_snap(batches, {"a": "pr-open"}), queue_records=(_record(),)))
     (plan,) = got.queues
-    assert [a.kind for a in plan.actions] == ["queue-build"] and plan.entries == ("a",)
+    assert [a.kind for a in plan.actions] == ["queue-train", "queue-build"] and plan.entries == (
+        "a",
+    )
     assert not any(a.kind.startswith("queue-") for a in got.actions)
 
 
@@ -61,7 +63,7 @@ def test_another_scopes_record_holds_nothing_here() -> None:
     got = drive_pass(_queued(_snap([_dispatched("a", 1)], {"a": "pr-open"}),
                              queue_records=(other,)))  # fmt: skip
     assert not [a for a in got.actions if a.kind == "held"]
-    assert [a.kind for a in got.queues[0].actions] == ["queue-build"]
+    assert [a.kind for a in got.queues[0].actions] == ["queue-train", "queue-build"]
 
 
 def test_every_pr_in_flight_holds_its_slot_and_dispatch_goes_lowest_wave_first() -> None:
