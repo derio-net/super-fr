@@ -118,8 +118,10 @@ steps:
         state: running
         attempts:
         - dispatched: '2026-12-17T01:50:23+00:00'
+          agent: ad596ddc30c1e246c
           agent_type: super-fr:fr-phase-executor
           harness: claude-code
+          model: claude-opus-5-5
           tier: hard
           bound: claude-opus-5-5
           session: 920e5369-edc5-44bf-8eb7-6b9c1f3e4f16
