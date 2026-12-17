@@ -10,3 +10,8 @@ Run fr acceptance check with the pushed placement history and default branch at 
 ### 4ff66e9255ee · hypothesis · The moved fragment snapshot masks the adopting run
 
 The first feature file has no branch (R7) and names eea939dc85ea. Compare the PR view with the main fold: the latter freezes every amendment at the old row date even when a later branch was proven merged.
+
+<!-- fr:journal kind=root-cause scope=debug id=621e8a4ec115 created=2026-12-17T16:10:31+00:00 -->
+### 621e8a4ec115 · root-cause · One fragment freezes twice but the fold read only its first snapshot
+
+Diagnostic with the actual pushed S4 fragment at 39a38c5160 and product first-parent refs: before #2080 the old freeze at eea939dc85ea contributed 14 rows and no amendments. Own pending added one row and 200 amendments on 46 rows, none stale. After #2080 merged at e0413fc79e9d the same old snapshot was all that remained. queue-trains reverted from ci to not-implemented, ops-gap-pin-fails-closed disappeared, wave-queue-release-hold came back. R7 adoption leaves the original freeze intact; the fold lacks a second introduction position for what the adopting branch added.
