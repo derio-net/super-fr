@@ -1,3 +1,3 @@
 schema_version: 1
 bump: patch
-summary: Keep completed plans archivable across major upgrades under quiet and stealth, and make the conversion debt check independent of the hour it runs.
+summary: Keep completed plans archivable across major upgrades under quiet and stealth, without rewriting frozen files or hiding changes to current debt.
