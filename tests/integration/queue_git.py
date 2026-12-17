@@ -86,9 +86,10 @@ class World:
         title: str | None = None,
         version: str | None = None,
         commits: int = 1,
+        links: dict[str, str] | None = None,
     ) -> None:
         """A PR branch `feat/pr-<n>` cut from main, writing *files* (and *version*) over
-        *commits* commits."""
+        *commits* commits; *links* (path -> target) are made symlinks in the first."""
         branch = f"feat/pr-{number}"
         git(self.seed, "fetch", "--quiet", "origin")
         git(self.seed, "checkout", "--quiet", "-B", branch, "origin/main")
@@ -99,6 +100,10 @@ class World:
                 target = self.seed / path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(text)
+            for path, to in (links or {}).items() if i == 0 else ():
+                target = self.seed / path
+                target.unlink(missing_ok=True)
+                target.symlink_to(to)
             if version is not None and i == commits - 1:
                 set_version(self.seed, version)
             git(self.seed, "add", "--all")

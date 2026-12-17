@@ -710,3 +710,33 @@ def test_the_program_runs_in_a_sandbox_that_shares_no_git_dir_with_the_driver(
     hooks = subprocess.run(["git", "config", "--get", "core.hooksPath"], cwd=w.checkout.path,
                            capture_output=True, text=True).stdout  # fmt: skip
     assert "planted" not in hooks
+
+
+LINK_PROGRAM = """\
+import argparse, json, pathlib, subprocess
+p = argparse.ArgumentParser()
+p.add_argument("--tree"); p.add_argument("--facts")
+a = p.parse_args()
+tree = pathlib.Path(a.tree)
+surface = tree / "package.json"
+surface.write_text(surface.read_text() + "bumped\\n")  # as version_surfaces would, by path
+git = ["git", "-c", "user.name=bot", "-c", "user.email=bot@example.invalid"]
+subprocess.run([*git, "commit", "-qam", "release: v1.0.1"], cwd=tree, check=True)
+print(json.dumps({"schema": 1, "release": "rc", "version": "1.0.1", "message": "release: v1.0.1"}))
+"""
+
+
+def test_a_version_surface_the_slot_made_a_symlink_never_reaches_the_host(tmp_path: Path) -> None:
+    """Review p9-r2: a PR that turns a file the program rewrites into a symlink to a host path
+    gets neither a read nor a write of that host file, and no slot is built: the sandbox checks
+    links out as plain files, and a change to a path that is a link in the slot is refused."""
+    host = tmp_path / "host.json"
+    host.write_text('{"version": "1.0.0"}\n')
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": LINK_PROGRAM, "package.json": '{"version": "1.0.0"}\n'})
+    w.pr(2, {"c.txt": "charlie\n"}, title="Add charlie", links={"package.json": str(host)})
+    w.fetch()
+    with pytest.raises(MergeStopError, match="package.json.*symlink"):
+        _built_on(w, w.main(), [2], release=_run())
+    assert host.read_text() == '{"version": "1.0.0"}\n'
+    assert w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None

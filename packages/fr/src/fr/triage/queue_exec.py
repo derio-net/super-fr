@@ -532,7 +532,7 @@ def _release_commit(
             refs["refs/fr-release/fr"] = inputs.fr_sha
         argv = [*run.program, "--tree", str(tree), "--facts", str(facts_file)]
         try:
-            tracked = checkout.seed_sandbox(tree, sha, refs)
+            tracked, links = checkout.seed_sandbox(tree, sha, refs)
             before = wt.snapshot_export(tree, tracked, own_git=True)
             facts_file.write_text(json.dumps(slot_facts(inputs, [e.pr for e in upto], at)))
             code, out, tail = checkout.run_release_program(argv, program, run.timeout)
@@ -547,6 +547,12 @@ def _release_commit(
             if changed:
                 raise MergeStopError("not built: the release program moved the tree for no release")
             return None
+        linked = [p for p in changed if p in links]
+        if linked:  # review p9-r2: never written through, in the sandbox or here
+            raise MergeStopError(
+                f"not built: the release program changed {', '.join(linked)}, a symlink in the "
+                "slot's tree"
+            )
         bad = [p for p in changed
                if _unsafe_path(p) or (after.get(p) or "").startswith(IRREGULAR)]  # fmt: skip
         if bad or not changed:

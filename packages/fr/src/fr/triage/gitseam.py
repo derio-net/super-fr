@@ -685,9 +685,12 @@ def seed_sandbox(src: Path, dest: Path, sha: str, refs: Mapping[str, str]) -> No
     R56; security review p9): a git dir of its own, made with no template (so no hook), that
     shares no object store, ref or config with *src*. *sha* (with its history) and each of
     *refs* (ref name -> commit) are pushed into it from *src* with no hook, and *sha* is checked
-    out detached. Every git call here runs before the program does: nothing of fr's ever runs
+    out detached with `core.symlinks=false` set in its config, so each symlink of the slot is a
+    plain file holding its target and no path the program reads or writes leads out of *dest*
+    (review p9-r2). Every git call here runs before the program does: nothing of fr's ever runs
     git in *dest* again, since the program may have changed its config, hooks and refs."""
     git(["init", "-q", "--template=", str(dest)], dest.parent)
+    git(["config", "core.symlinks", "false"], dest)
     specs = [f"{sha}:{SANDBOX_SLOT_REF}", *(f"{commit}:{ref}" for ref, commit in refs.items())]
     for i in range(0, len(specs), 200):  # bounded argv
         git(["push", "-q", "--no-verify", str(dest), *specs[i : i + 200]], src)
@@ -1304,10 +1307,14 @@ class Checkout:
         rows = (line.partition("\t") for line in out.splitlines() if line)
         return tuple((sha, subject) for sha, _, subject in rows)
 
-    def seed_sandbox(self, dest: Path, sha: str, refs: Mapping[str, str]) -> list[str]:
-        """`seed_sandbox` from this clone into *dest*; the paths *sha* tracks."""
+    def seed_sandbox(
+        self, dest: Path, sha: str, refs: Mapping[str, str]
+    ) -> tuple[list[str], frozenset[str]]:
+        """`seed_sandbox` from this clone into *dest*: the paths *sha* tracks, and those of them
+        that are symlinks in it (checked out there as plain files)."""
         seed_sandbox(self.path, dest, sha, refs)
-        return [path for _mode, _blob, path in tree_files(self.path, sha)]
+        files = tree_files(self.path, sha)
+        return [path for _m, _b, path in files], frozenset(p for m, _b, p in files if m == "120000")
 
     def run_release_program(
         self, argv: Sequence[str], cwd: Path, timeout: float
