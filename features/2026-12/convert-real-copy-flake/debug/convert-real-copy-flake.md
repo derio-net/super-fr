@@ -42,3 +42,8 @@ Replayed with main ab3aa7f17a, old a9fe7c6c89 (v9.2.8 source), converted 25599cc
 ### fix-c · finding [fixed] (reviewer: in scope) · Repair cross-feature plan metadata in memory before checking completion
 
 fce906adbf: _feature_sweep passes cross_feature to parse; _as_current runs the registered repairs (quiet-cutover R27). No frozen bytes change; floors, pins, exclusions, malformed constraints and ordinary execution stay gated. Replayed rc-c with the fix: v9.2.8 before, candidate at 9.5.0, 10.0.0rc1 and 10.0.0 after each have exactly A+B archivable, S stale, no manual_open. New RC/final and refusal tests in test_placement_merged_archive.py. 320 focused tests passed. The S4 ops-post path resolves the emitted directory and reads ops.yaml and phase blocks via load_ops, not the strict plan parser; ops stub is a different command. Static trace only.
+
+<!-- fr:journal kind=decision scope=debug id=keep-current-clock created=2026-12-17T15:51:56+00:00 -->
+### keep-current-clock · decision · Supersede fix-a: retain the current stale-membership refusal
+
+The RC ceiling failure accounts for both attempts. Date skew determined when the first check exposed it, not whether a completed plan should ever have entered stale. There is no independent reason to replace the current instant. Restored the clock argument and direct bucket comparison (R17); a loss of recent activity with a remaining older date must refuse. Retain the additional one-sided dating refusal for plans both sides already report stale. The scenario and its independent debt projection remain strict.
