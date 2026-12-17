@@ -888,3 +888,58 @@ ac4580e9c0: force-pushed, diff-changed and not-a-clean-succession refusals end w
 ### p6-r5-resolved · finding [out-of-scope] · resolves p6-r5: R33's push-time rule takes a push made seconds before the label as the labelled head even if the approver never saw it (phase 6)
 
 Not caused by this change's code: the spec's R33 orders pushes and the label by forge time, and accepts that a writer's push seconds before the label counts. Changing it is a design change to R33, not a defect of this implementation.
+
+<!-- fr:journal kind=decision scope=plan id=0ac03608e912 created=2026-12-17T02:35:42+00:00 phase=7 -->
+### 0ac03608e912 · decision · The four durable queue events carry what the executor decides on, not the plan's field list (phase 7)
+
+queue_conflict (entry, head, paths, detail, onto), queue_trial (entry, head, target, paths), queue_wait (sha) and a fourth event, queue_merged (main), which replaces the executor's _merged_landings. The plan named slot/result/checks/since; those are not the keys the executor matches on (a trial is keyed by head and target, a wait by the combination sha), so the events carry those. The state of each entry is still derived by the existing fold (states()) over these events rather than stored. Slot leases are rebuilt with wave_queue.slot_leases over the record. fr.triage.queue_facts holds the readers (durable_conflicts, durable_trials, tried, check_waits, read_back_done).
+
+<!-- fr:journal kind=decision scope=plan id=67208c2254a3 created=2026-12-17T02:35:42+00:00 phase=7 -->
+### 67208c2254a3 · decision · The executor is built fresh every pass; only the trial-warning de-dupe stays on the driver (phase 7)
+
+WaveDriver keeps no QueueExecutor across passes (_queue_execs is gone). The one in-memory thing left is which failed trial was already warned about (QueuePorts.warned, kept per repo on the driver): it decides nothing, only whether a line is said again. The trial port is on for every host driver, --single-pass included.
+
+<!-- fr:journal kind=decision scope=plan id=a36c43b8cc1a created=2026-12-17T02:35:42+00:00 phase=7 -->
+### a36c43b8cc1a · decision · The lease port is a check, read just before the landing; batch merge takes the host lease without a new line (phase 7)
+
+QueuePorts.lease is lease.check_held (the local lease must be this runner's, and the state ref, fetched, must not carry another holder's). It is called inside land_push just before the atomic push and in land_merge before the first merge, so nothing of the landing is sent once another holder has the lease. LeaseLost propagates as a DriverRefusal (exit 2) naming the holder; any other read failure is a transient result ("nothing landed"). It checks rather than renews, because the pass already renewed at its start and a renewal here would race the new holder. take_lease now refuses a driver with no lease terms (cause lease:none) before the queue is read; _host_lease returns terms for a scope with no state repo too (local lease); build_driver fills the host lease when --yes and none was given, by editing its existing lease= line, so triage_batch_cmd.py stays at 2441 lines.
+
+<!-- fr:journal kind=decision scope=plan id=67570eb66940 created=2026-12-17T02:35:42+00:00 phase=7 -->
+### 67570eb66940 · decision · The equivalence and stop-after-step tests live in tests/integration/test_queue_resume.py (phase 7)
+
+The plan put the fresh-vs-kept equivalence in tests/unit/test_queue_exec.py; it needs a real clone for builds, conflicts and trials, so it is test_an_executor_built_each_pass_decides_as_one_kept_alive beside the resume harness. test_queue_exec.py keeps the per-port unit tests (a trial once per head and target whichever process runs the pass; a wait recorded and expired over fresh executors).
+
+<!-- fr:journal kind=discovery scope=plan id=b845d5752181 created=2026-12-17T02:35:42+00:00 phase=7 -->
+### b845d5752181 · discovery · A queue record with no wave changes how the history and report pages pick a wave's queue report (phase 7)
+
+Dropping QueueRecord.wave made every WaveReport wave None. The Batches page still keeps the newest per repo; the History page's finished-wave row and detail now pick the reports and CI cycles by the wave's member batch ids (history_waves._wave_row, history._wave_detail), and wave_report attributes a deferred batch to a record by time. An old record's wave label is dropped on read (legacy.upgrade_queues), so a History page of old records no longer says "wave N" in the report heading.
+
+<!-- fr:journal kind=discovery scope=plan id=afce620c0a00 created=2026-12-17T02:35:42+00:00 phase=7 -->
+### afce620c0a00 · discovery · Making --yes batch merge hold the drive lease needs its state directory in a repository (phase 7)
+
+A scope whose state repo is set (collect mirrors it) and whose state sits in no git clone was already refused by the drive; batch merge is now refused the same way. tests/scenarios/batch-merge-skip-held.sh kept its state in a bare directory and now inits it as a repository with the state remote mapped to its bare origin.
+
+<!-- fr:journal kind=discovery scope=plan id=8df33e2f7852 created=2026-12-17T02:35:42+00:00 phase=7 -->
+### 8df33e2f7852 · discovery · The (phase 7)
+
+Phase 7 changed nothing in the wave driver's _one_feature, packages/fr/src/fr/triage/drift.py or the fr run advance cursor path.
+
+<!-- fr:journal kind=finding scope=plan id=6b9146505492 created=2026-12-17T02:35:42+00:00 phase=7 state=fixed review_scope=in -->
+### 6b9146505492 · finding [fixed] (reviewer: in scope) · tests/integration/test_queue_land.py's kind-parametrised landing test failed since phase 5 removed the close-out, archive and housekeeping kinds (phase 7)
+
+This run's phase 5 left the test parametrised over kinds that no longer exist; phase 7 narrowed it to the operator kind (commit 79238e8125).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p7-t1 created=2026-12-17T02:35:42+00:00 phase=7 -->
+### no-refactor-p7-t1 · discovery · no-refactor-because P7.T1 (phase 7)
+
+refactored in place: the executor's in-memory facts were removed and their readers extracted to fr.triage.queue_facts; nothing further to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p7-t2 created=2026-12-17T02:35:42+00:00 phase=7 -->
+### no-refactor-p7-t2 · discovery · no-refactor-because P7.T2 (phase 7)
+
+the lease check is one helper (_lease_hold) shared by land_push and land_merge and one driver method; nothing duplicated to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p7-t3 created=2026-12-17T02:35:42+00:00 phase=7 -->
+### no-refactor-p7-t3 · discovery · no-refactor-because P7.T3 (phase 7)
+
+T3 added a test and fixed no code: the resume paths already converged once T1 made every fact durable, so there was nothing to clean

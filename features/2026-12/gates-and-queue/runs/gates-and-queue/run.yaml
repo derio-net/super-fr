@@ -115,7 +115,7 @@ steps:
         evidence:
           visual: none
       phase/7/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-17T01:50:23+00:00'
           agent: ad596ddc30c1e246c
@@ -125,6 +125,10 @@ steps:
           tier: hard
           bound: claude-opus-5-5
           session: 920e5369-edc5-44bf-8eb7-6b9c1f3e4f16
+          returned: '2026-12-17T02:35:55+00:00'
+          outcome: done
+        evidence:
+          visual: none
       phase/8/implement-phase:
         state: pending
       phase/9/implement-phase:
