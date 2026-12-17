@@ -1073,3 +1073,48 @@ holds_final is the one rule in fr.gates, read by the queue and release status; t
 ### d-p8r1-envs-as-spec · decision · Supersedes d-p8-envs-no-list: with no environments list every named environment is unlisted, and release status always says the list is missing (review p8-r1) (phase 8)
 
 Supersedes d-p8-envs-no-list, which weakened R36b without amending the spec. The code now follows R36b as written: `unlisted_envs` treats a missing list as listing none, so a spec naming any environment is refused at the brainstorm and spec-review resolves and by `fr validate artifacts`, naming `fr settings init`; `fr release status` warns that the list is missing whenever the repo has none, whether or not anything waits; and `environments:` is the spec's mapping `<name>: {holds_final: <bool>}` (settings schema 4, unreleased, changed in place; names over the 29-character write limit read, up to 31, and `fr settings check` names them). This repo's own specs name no environments, so nothing of its own refuses.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r1 created=2026-12-17T04:32:05+00:00 phase=8 state=open review_scope=in -->
+### p8-r1 · finding [open] (reviewer: in scope) · R36b's no-list refusal and release-status notice were weaker than the spec, and the environments shape was a list not the spec's mapping; only a journal decision recorded it (phase 8)
+
+Raised by the phase 8 reviewer; evidence in p8-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r2 created=2026-12-17T04:32:05+00:00 phase=8 state=open review_scope=in -->
+### p8-r2 · finding [open] (reviewer: in scope) · docs/tester-gate.md stated the brainstorm refusal and release-status notice unconditionally (phase 8)
+
+Raised by the phase 8 reviewer; evidence in p8-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r3 created=2026-12-17T04:32:05+00:00 phase=8 state=open review_scope=in -->
+### p8-r3 · finding [open] (reviewer: in scope) · fr settings init accepted duplicate environment names and wrote (under --quiet pushed) a file the model refuses, and asked before init_quiet's refusals (phase 8)
+
+Raised by the phase 8 reviewer; evidence in p8-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r4 created=2026-12-17T04:32:05+00:00 phase=8 state=open review_scope=in -->
+### p8-r4 · finding [open] (reviewer: in scope) · the board's drive_snapshot passed no final_envs, so it showed PRs waiting that the driver admits (phase 8)
+
+Raised by the phase 8 reviewer; evidence in p8-review-1.
+
+<!-- fr:journal kind=review scope=plan id=p8-review-1 created=2026-12-17T04:32:05+00:00 phase=8 -->
+### p8-review-1 · review · phase 8 reviewed: four in-scope findings, all fixed (phase 8)
+
+Independent reviewer over spec R35b, R35d, R36a, R36b, plan 08.yaml and 5e4bdfb023..76e4cf1f5a. Judged correct: train open/order/landing/train_end and rebuild on main moving; a refused push halts until retry; the waiting list fails closed in every unread case; settings schema 4 refused loudly by an older fr; judgements stay at unreleased 17 with the train events gated; release status fails closed on unreadable settings. Fixed p8-r1 (code now follows R36b as written), p8-r2, p8-r3, p8-r4, plus two readiness-queue tests phase 8 left red (df94dcc687). Fast tier after fixes: 1256 passed, 3 teardown errors caused by another session re-installing fr mid-run (the three pass alone), the rest left to CI; ten named scenarios pass.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r1-resolved created=2026-12-17T04:32:05+00:00 phase=8 state=fixed resolves=p8-r1 -->
+### p8-r1-resolved · finding [fixed] · resolves p8-r1: R36b's no-list refusal and release-status notice were weaker than the spec, and the environments shape was a list not the spec's mapping; only a journal decision recorded it (phase 8)
+
+5cea7cdccd: a missing list lists none, so a spec naming any environment is refused at brainstorm/spec-review and by fr validate artifacts; fr release status always says the list is missing; environments is the spec's mapping <name>: {holds_final}. Decision d-p8r1-envs-as-spec supersedes d-p8-envs-no-list. test_policy_off_spec::test_with_no_environment_list_a_spec_naming_any_environment_is_refused, test_release_status::test_with_no_environment_list_release_status_says_so_even_when_nothing_waits, test_settings_model::test_environments_are_a_mapping_at_schema_4_saying_whether_each_holds_a_final. No spec of this repo names an environment.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r2-resolved created=2026-12-17T04:32:05+00:00 phase=8 state=fixed resolves=p8-r2 -->
+### p8-r2-resolved · finding [fixed] · resolves p8-r2: docs/tester-gate.md stated the brainstorm refusal and release-status notice unconditionally (phase 8)
+
+36ae1946e0: tester-gate.md and fr-wave-driver.md say what the code does after p8-r1 (mapping, no-list refusal, the board's reading); fr docs check current, writing standards exit 0.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r3-resolved created=2026-12-17T04:32:05+00:00 phase=8 state=fixed resolves=p8-r3 -->
+### p8-r3-resolved · finding [fixed] · resolves p8-r3: fr settings init accepted duplicate environment names and wrote (under --quiet pushed) a file the model refuses, and asked before init_quiet's refusals (phase 8)
+
+607bb6bd0f, 6972414f7e: a repeated name is refused, the rendered file is read back with StrictLoader and the model before any write or push, and init_quiet asks only after its refusals. test_settings_cmd::test_init_quiet_refuses_a_name_answered_twice_and_pushes_nothing, ::test_init_quiet_refuses_an_existing_switch_before_asking, ::test_init_checks_the_rendered_file_itself_for_a_repeated_name.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r4-resolved created=2026-12-17T04:32:05+00:00 phase=8 state=fixed resolves=p8-r4 -->
+### p8-r4-resolved · finding [fixed] · resolves p8-r4: the board's drive_snapshot passed no final_envs, so it showed PRs waiting that the driver admits (phase 8)
+
+a80f2796e8: fr.triage.final_envs.read_final_envs is the one reader for driver and board; a repo whose list was not read says so on the waiting line. tests/unit/test_triage_board_envs.py::test_with_prod_holding_no_final_the_board_and_the_driver_both_admit_the_pr.
