@@ -66,3 +66,32 @@ amendments:
     ref: super-fr:tests/unit/test_epic_publish.py#test_authoritative_block_and_fresh_outside_text
     why: Checkout and authoritative render, drift refusal and preservation of author
       text exercised locally. Protected candidate walk owed.
+  - row: epic-sub-issues
+    op: set-status
+    base: 2
+    status: walk-owed
+    notes: REST and GraphQL paging, native link checks and fallback publication covered
+      locally. Protected candidate walk owed.
+    why: REST and GraphQL paging, native link checks and fallback publication covered
+      locally. Protected candidate walk owed.
+  - row: epic-sub-issues
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_real_ghclient.py#test_graphql_sub_issues_follow_cursors_on_host
+    why: REST and GraphQL paging, native link checks and fallback publication covered
+      locally. Protected candidate walk owed.
+  - row: epic-sub-issues
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_real_ghrestclient.py#test_rest_sub_issues_exhaust_pages_and_preserve_repository
+    why: REST and GraphQL paging, native link checks and fallback publication covered
+      locally. Protected candidate walk owed.
+  - row: epic-sub-issues
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_epic_publish.py#test_online_check_all_extra_missing_and_drift
+    why: REST and GraphQL paging, native link checks and fallback publication covered
+      locally. Protected candidate walk owed.
