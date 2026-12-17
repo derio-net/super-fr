@@ -594,7 +594,7 @@ def _release_commit(
             wt.reset_hard(sha)
             raise MergeStopError(f"not built: the release could not be taken: {exc}") from None
     try:
-        message = marked(answer.message, Release(previous=sha, only=not upto))
+        message = marked(answer.message, Release(previous=sha, only=not upto), root=wt.path)
     except ValueError as exc:
         raise MergeStopError(f"not built: invalid release identity: {exc}") from None
     head = _fresh_commit(wt, released, (sha,), message, avoid)
@@ -690,7 +690,9 @@ def build(
                     branch=entry.head_ref, fork=entry.fork,
                 )  # fmt: skip
                 message = marked(
-                    checkout.message(tip) if tip else _subject(entry, method), identity
+                    checkout.message(tip) if tip else _subject(entry, method),
+                    identity,
+                    root=wt.path,
                 )
             except ValueError as exc:
                 raise MergeStopError(

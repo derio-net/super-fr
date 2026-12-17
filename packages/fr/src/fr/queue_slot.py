@@ -43,7 +43,6 @@ _RECORD: TypeAdapter[Candidate | Release] = TypeAdapter(Candidate | Release)
 
 
 _RESERVED = re.compile(r"^\s*fr-queue-v(?![a-z])", re.IGNORECASE)
-_TRAILER_LINE = re.compile(r"^[A-Za-z0-9-]+[ \t]*:", re.MULTILINE)
 
 
 def _reserved(message: str) -> list[str]:
@@ -54,19 +53,29 @@ def merge_subject(pr: int, branch: str) -> str:
     return f"Merge pull request #{pr} from {branch}"
 
 
-def marked(message: str, record: Candidate | Release) -> str:
+def marked(message: str, record: Candidate | Release, *, root: Path | None = None) -> str:
     if _reserved(message):
         raise ValueError("a supplied commit message already contains a queue identity")
     message = message.rstrip("\n")
     # Keep Git's final trailer paragraph intact (sign-offs, co-authors and release facts).
-    _, boundary, tail = message.rpartition("\n\n")
-    separator = "\n" if boundary and _TRAILER_LINE.search(tail) else "\n\n"
+    separator = "\n\n"
+    if "\n" in message:
+        try:
+            trailers = _git(
+                root or Path.cwd(),
+                ["interpret-trailers", "--parse", "--no-divider"],
+                stdin=message.encode(),
+            )
+        except ViewUnreachable as e:
+            raise ValueError(f"cannot identify existing Git trailers: {e}") from e
+        if trailers:
+            separator = "\n"
     return message + separator + TRAILER + record.model_dump_json()
 
 
-def _record(message: str) -> Candidate | Release:
+def _record(message: str, footer: str) -> Candidate | Release:
     lines = _reserved(message)
-    if len(lines) != 1 or not lines[0].startswith(TRAILER):
+    if len(lines) != 1 or not lines[0].startswith(TRAILER) or footer.rstrip("\n") != lines[0]:
         raise ValueError("missing, repeated or malformed queue identity")
     data = lines[0][len(TRAILER) :]
     record = _RECORD.validate_json(data, strict=True)
@@ -94,18 +103,17 @@ def ci_heads(root: Path, default: str | None) -> tuple[tuple[str, str | None], .
 def slot_heads(root: Path, tip: str, default: str) -> tuple[tuple[str, str | None], ...]:
     """The contributing heads, front first. Only a release alone has no heads."""
     base = _git(root, ["rev-parse", "--verify", default]).decode().strip()
-    log = _git(
-        root,
-        ["log", "--first-parent", "--no-notes", "-z", "--format=%H%x00%P%x00%B", f"{base}..{tip}"],
-    )
+    # Ask Git, not the first line or a colon heuristic, what the subject and footer are.
+    fmt = "--format=%H%x00%P%x00%s%x00%B%x00%(trailers:only,key=fr-queue-v1)"
+    log = _git(root, ["log", "--first-parent", "--no-notes", "-z", fmt, f"{base}..{tip}"])
     fields = log.decode().split("\0")
-    if fields.pop() or not fields or len(fields) % 3:
+    if fields.pop() or not fields or len(fields) % 5:
         raise ValueError("no readable slot history above the default branch")
     heads: list[tuple[str, str | None]] = []
     prs: set[int] = set()
     expected, skipping_to = tip, ""
-    for i in range(0, len(fields), 3):
-        sha, ancestry, message = fields[i : i + 3]
+    for i in range(0, len(fields), 5):
+        sha, ancestry, subject, message, footer = fields[i : i + 5]
         parents = ancestry.split()
         if sha != expected or not parents:
             raise ValueError("broken first-parent history")
@@ -116,8 +124,7 @@ def slot_heads(root: Path, tip: str, default: str) -> tuple[tuple[str, str | Non
             if expected == skipping_to:
                 skipping_to = ""
             continue
-        record = _record(message)
-        subject = message.partition("\n")[0]
+        record = _record(message, footer)
         if isinstance(record, Release):
             if (
                 i

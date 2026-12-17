@@ -749,6 +749,41 @@ def test_a_queue_push_ignores_the_live_placement_even_on_an_attached_checkout(
         effective(workspace)
 
 
+def test_an_extra_candidate_cannot_hide_a_merged_amendment_to_a_new_definition(
+    ci: tuple[Path, Path, Path], quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.acceptance.amend import branch_refusals
+    from fr.acceptance.fold import effective
+
+    from tests.unit.placement_product import _amend
+
+    _, clone, home = ci
+    rid = "future-row"
+    quiet.feature("old", amendments=[_amend(rid, 0, "unwired")])
+    quiet.merge("old")
+    quiet.feature("new", rows=[_row(rid)], amendments=[_amend(rid, 0, "walk-owed")])
+    quiet.feature("unrelated", rows=[_row("other-row")])
+    git(clone, "fetch", "-q", "origin")
+    git(clone, "checkout", "-q", "--detach", "origin/main")
+    for number, name in enumerate(("new", "unrelated"), 1):
+        _slot_entry(clone, name, number)
+        _slot_event(tmp_path, monkeypatch, clone, home)
+        assert effective(clone).revisions[rid] == 2
+        assert branch_refusals(clone, fetch=False).stale
+
+
+def test_a_manual_workflow_on_the_queue_branch_is_not_a_slot_push(
+    ci: tuple[Path, Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.acceptance.fold import effective
+
+    _, clone, home = ci
+    _slot_event(tmp_path, monkeypatch, clone, home)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    (tmp_path / "push.json").write_text('{"ref":"fr-queue/demo/slot-2","inputs":{}}')
+    assert ROW in effective(clone).owners
+
+
 @pytest.mark.parametrize("bases", [(0, 1), (0, 0), (1, 0)])
 def test_slot_checks_all_amendments_in_landing_order(
     ci: tuple[Path, Path, Path],

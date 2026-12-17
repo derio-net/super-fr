@@ -175,6 +175,32 @@ def test_a_similar_title_is_not_reserved_and_git_trailers_keep_their_meaning(
         assert parsed.startswith(trailers + "\nfr-queue-v1: ")
 
 
+def test_only_a_git_trailer_can_mark_a_release(tmp_path: Path) -> None:
+    from fr.queue_slot import Release, marked, slot_heads
+
+    w = _two(tmp_path)
+    message = marked("release: v1.2.3", Release(previous=w.main(), only=True))
+    git(w.clone, "checkout", "-q", "--detach", w.head(1))
+    git(w.clone, "commit", "-q", "--amend", "-m", message.replace("\n\n", "\n"))
+    with pytest.raises(ValueError, match="identity|release"):
+        slot_heads(w.clone, git(w.clone, "rev-parse", "HEAD"), "origin/main")
+
+
+def test_colon_in_a_prose_paragraph_is_not_a_git_trailer(tmp_path: Path) -> None:
+    from fr.queue_slot import slot_heads
+
+    w = _two(tmp_path)
+    text = "Refactor parser\n\nContext: only JSON was supported.\nThis change adds YAML."
+    git(w.seed, "checkout", "-q", w.prs[1])
+    git(w.seed, "commit", "--allow-empty", "-qm", text)
+    git(w.seed, "push", "-q", "origin", w.prs[1])
+    w.fetch()
+    one, _ = _build(w, "rebase")
+    parsed = git(w.clone, "show", "-s", "--format=%(trailers:only)", one.tip)
+    assert parsed.startswith("fr-queue-v1: ")
+    assert slot_heads(w.clone, one.tip, "origin/main") == (("feat/pr-1", None),)
+
+
 def test_release_record_keeps_git_trailers_and_does_not_change_compared_notes(
     tmp_path: Path,
 ) -> None:

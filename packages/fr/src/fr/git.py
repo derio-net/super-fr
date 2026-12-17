@@ -417,7 +417,7 @@ def ci_head_event(root: Path, prefix: str) -> str | tuple[str, str | None] | Non
     directory, path = env.get("GITHUB_WORKSPACE", ""), env.get("GITHUB_EVENT_PATH", "")
     event = env.get("GITHUB_EVENT_NAME", "")
     event_ref = env.get("GITHUB_REF", "")
-    slot = event_ref.startswith(prefix) and event not in PULL_REQUEST_EVENTS
+    slot = event == "push" and event_ref.startswith(prefix)
     if not directory:
         if slot:
             raise CiHeadUnknownError("queue push names no GITHUB_WORKSPACE")
@@ -438,7 +438,7 @@ def ci_head_event(root: Path, prefix: str) -> str | tuple[str, str | None] | Non
     pushed = data.get("ref") if isinstance(data, dict) else None
     if slot or (event == "push" and isinstance(pushed, str) and pushed.startswith(prefix)):
         tip = env.get("GITHUB_SHA", "")
-        if event != "push" or event_ref != pushed or not tip or data.get("after") != tip:
+        if event_ref != pushed or not tip or data.get("after") != tip:
             raise CiHeadUnknownError("queue push ref or commit is inconsistent")
         head_commit = git_answer(root, "rev-parse", "--verify", "HEAD")
         if head_commit.returncode or head_commit.stdout.strip() != tip:

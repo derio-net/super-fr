@@ -1180,8 +1180,11 @@ def _fold_from(
         rid = amendment.row
         # A combined slot cannot lend a later candidate's definition to an earlier
         # amendment. All parts of one candidate still share one introduction position.
-        future = rid in introduced and (
-            is_merged or (positions is not None and introduced[rid] > positions[path])
+        future = (
+            not is_merged
+            and positions is not None
+            and rid in introduced
+            and introduced[rid] > positions[path]
         )
         if future or (rid not in state and rid not in retired):
             if not is_merged:
