@@ -13,6 +13,8 @@ sandbox: the copy of the program at `main`'s tip, a throwaway repository, no cre
 
 from __future__ import annotations
 
+import re
+
 import shutil
 from collections.abc import Callable, Sequence
 from datetime import datetime
@@ -83,7 +85,9 @@ def _program_release(
     return release, checkout.message(release.sha) if release is not None else ""
 
 
-_RELEASE_SUBJECT = "release: v"
+_RELEASE_SUBJECT = re.compile(r"release: v(\d+\.\d+\.\d+(?:-rc\.\d+)?)")
+"""The whole subject of a release commit (`scripts/release_program.py`'s): a commit only titled
+`release: v...` (a PR squashed under such a title) is none (review t8-a3)."""
 _WALK = 500  # first-parent commits looked at back to a tag; beyond it, owed is the program's
 
 
@@ -102,10 +106,9 @@ def waits_for_tag(checkout: Checkout, base: str) -> str:
     for sha in line.split():
         if sha in tagged:
             return ""
-        subject = checkout.message(sha).split("\n", 1)[0]
-        if subject.startswith(_RELEASE_SUBJECT):
-            return (f"release {subject.removeprefix(_RELEASE_SUBJECT)} at {sha[:12]} waits for "
-                    "its tag")  # fmt: skip
+        subject = checkout.message(sha).split("\n", 1)[0].strip()
+        if m := _RELEASE_SUBJECT.fullmatch(subject):
+            return f"release {m.group(1)} at {sha[:12]} waits for its tag"
     return ""
 
 

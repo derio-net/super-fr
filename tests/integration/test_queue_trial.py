@@ -238,3 +238,25 @@ def test_a_landed_release_waiting_for_its_tag_is_not_owed_again(tmp_path: Path) 
     w.checkout.refresh_remote_branch("main")
     said = waits_for_tag(w.checkout, w.main())
     assert release.version in said and "tag" in said
+
+
+@pytest.mark.parametrize("subject", ["release: v1.0.1 tidy-up (#7)", "release: v1.0.1-rc.1x",
+                                     "release: version notes"])  # fmt: skip
+def test_a_commit_only_titled_like_a_release_does_not_stall_an_owed_release(
+    tmp_path: Path, subject: str
+) -> None:
+    """Review t8-a3, t8's probe flipped: a PR squashed under a title that starts `release: v`
+    is no release commit. Only the exact subject `release: vX.Y.Z[-rc.N]` waits for a tag, so
+    a real change after it still makes a release owed (R52)."""
+    from fr.triage.queue_release_exec import waits_for_tag
+
+    w = world(tmp_path)
+    git(w.seed, "tag", "v1.0.0", w.main())
+    git(w.seed, "push", "--quiet", "origin", "v1.0.0")
+    w.move_main({"a.txt": "a\n"}, message=subject)
+    w.move_main({"b.txt": "b\n"}, message="feat: a real change (#8)")
+    w.fetch()
+    assert waits_for_tag(w.checkout, w.main()) == ""
+    w.move_main({"c.txt": "c\n"}, message="release: v1.0.1")
+    w.fetch()
+    assert "release 1.0.1 at" in waits_for_tag(w.checkout, w.main())

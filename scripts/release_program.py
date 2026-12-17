@@ -57,6 +57,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -76,6 +77,16 @@ ANSWER_SCHEMA = 1
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 RELEASE_PREFIX = "release: v"
+RELEASE_SUBJECT = re.compile(r"release: v(\d+\.\d+\.\d+(?:-rc\.\d+)?)")
+"""The whole subject of a release commit; one only titled `release: v...` is none (t8-a3)."""
+
+
+def release_subject_version(subject: str) -> str | None:
+    """The version a release commit's *subject* names, None when it is no release subject."""
+    m = RELEASE_SUBJECT.fullmatch(subject.strip())
+    return m.group(1) if m else None
+
+
 GROUP_TITLES = {"major": "Major changes", "minor": "Minor changes", "patch": "Patch changes"}
 
 EXIT_REFUSED = 1  # a refusal: invalid input, stale lock, stray diff, protection

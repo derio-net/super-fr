@@ -213,6 +213,26 @@ def test_a_tip_that_is_no_release_commit_tags_nothing(repo: Path) -> None:
     assert forge.kinds() == []
 
 
+def test_a_pr_only_titled_like_a_release_is_no_release_commit(repo: Path) -> None:
+    """Review t8-a3: a PR squashed under `release: v4.23.1 tidy-up (#7)` is no release
+    commit: nothing is tagged and no issue opened. One the release bot made that only starts
+    like a release subject is still refused (`test_a_release_subject_that_names_no_version`)."""
+    (repo / "README.md").write_text("# changed\n")
+    _git(repo, "commit", "-qam", "release: v4.23.1 tidy-up (#7)")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert forge.kinds() == []
+
+
+def test_a_pr_titled_like_a_release_may_sit_anywhere_on_a_queue_branch(repo: Path) -> None:
+    base = _git(repo, "rev-parse", "HEAD").strip()
+    (repo / "README.md").write_text("# pr\n")
+    _git(repo, "commit", "-qam", "release: v4.23.1 tidy-up (#7)")
+    (repo / "README.md").write_text("# after\n")
+    _git(repo, "commit", "-qam", "after it")
+    assert rc.queue_branch(repo, base) == 0
+
+
 def test_the_daily_run_opens_and_closes_one_owed_issue(repo: Path) -> None:
     (repo / "packages/demo/src/demo/__init__.py").write_text("X = 2\n")
     _git(repo, "commit", "-qam", "feat: x")

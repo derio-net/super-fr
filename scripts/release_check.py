@@ -52,6 +52,7 @@ from release_program import (  # noqa: E402
     RELEASE_PREFIX,
     ReleaseError,
     release_diff_problems,
+    release_subject_version,
 )
 from versions import FINAL_TAG_RE, RC_TAG_RE, Version  # noqa: E402
 
@@ -143,17 +144,23 @@ def judge(
     head = _out(repo, "rev-parse", "HEAD").strip()
     message = _out(repo, "log", "-1", "--format=%B", "HEAD")
     subject = message.split("\n", 1)[0].strip()
-    if not subject.startswith(RELEASE_PREFIX):
+    names = _out(repo, "log", "-1", "--format=%an%n%cn%n%P", "HEAD").split("\n")
+    by_bot = [n.strip() for n in names[:2]] == [BOT_NAME, BOT_NAME]
+    exact = release_subject_version(subject)
+    # t8-a3: only the exact subject is a release commit; one the bot made that only starts
+    # like it is a broken release, refused, and anyone else's (a PR's title) is no release
+    if not subject.startswith(RELEASE_PREFIX) or (exact is None and not by_bot):
         return Verdict(None, "the tip of main is no release commit: nothing to tag")
     try:
-        version = Version.parse(subject.removeprefix(RELEASE_PREFIX))
+        if exact is None:
+            raise ValueError(subject)
+        version = Version.parse(exact)
     except ValueError:
         return Verdict(None, f"`{subject}` names no version", tagged=False)
     tags = _tags_at(repo)
     if tags.get(version.tag) == head:
         return Verdict(version.semver, tagged=True)
-    names = _out(repo, "log", "-1", "--format=%an%n%cn%n%P", "HEAD").split("\n")
-    if [n.strip() for n in names[:2]] != [BOT_NAME, BOT_NAME]:
+    if not by_bot:
         return Verdict(None, f"{version.tag}: the tip was not made by {BOT_NAME}")
     if len(names[2].split()) != 1:
         return Verdict(None, f"{version.tag}: the tip is not a single-parent commit")
@@ -400,7 +407,7 @@ def queue_branch(repo: Path, base: str) -> int:
     shas = _out(repo, "rev-list", "--reverse", "--first-parent", f"{base}..HEAD").split()
     for i, sha in enumerate(shas):
         subject = _out(repo, "log", "-1", "--format=%s", sha).strip()
-        if subject.startswith(RELEASE_PREFIX) and i != len(shas) - 1:
+        if release_subject_version(subject) is not None and i != len(shas) - 1:  # t8-a3
             print(f"refused: {sha[:12]} `{subject}` is a release commit that is not the "
                   "branch's last commit", file=sys.stderr)  # fmt: skip
             return 1

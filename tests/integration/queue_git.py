@@ -125,15 +125,15 @@ class World:
         git(self.seed, "checkout", "--quiet", "--detach")
         return self.head(number)
 
-    def move_main(self, files: dict[str, str]) -> str:
-        """A push to main the queue did not make."""
+    def move_main(self, files: dict[str, str], *, message: str = "foreign") -> str:
+        """A push to main the queue did not make, under *message*."""
         git(self.seed, "fetch", "--quiet", "origin")
         git(self.seed, "checkout", "--quiet", "-B", "main", "origin/main")
         for path, text in files.items():
             (self.seed / path).parent.mkdir(parents=True, exist_ok=True)
             (self.seed / path).write_text(text)
         git(self.seed, "add", "--all")
-        git(self.seed, "commit", "--quiet", "-m", "foreign")
+        git(self.seed, "commit", "--quiet", "-m", message)
         git(self.seed, "push", "--quiet", "origin", "main")
         git(self.seed, "checkout", "--quiet", "--detach")
         return self.main()
