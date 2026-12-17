@@ -15,3 +15,9 @@ In a temporary git repository, set CI=true, GITHUB_WORKSPACE to its root, GITHUB
 ### missing-entries · root-cause · Quiet CI only identifies one pull request from its event
 
 The push event has no pull_request. Slot numbers do not encode the entries, the merge subject omits fork provenance and squash/rebase do not preserve the branch. A release can be one commit above the last combination. The reader selects no pending fragments, so branch_refusals cannot detect stale bases. The independent matrix job is not part of ci-ok.
+
+<!-- fr:journal kind=finding scope=debug id=slot-fold-2054 created=2026-12-17T17:59:17+00:00 state=fixed review_scope=in -->
+### slot-fold-2054 · finding [fixed] (reviewer: in scope) · Check each contributing feature before the queue lands a slot
+
+An unidentified queue push previously read merged rows alone. CI now runs the acceptance check in the required validation path. It reads a canonical record on each first-parent combination, checks the event and ancestry, and resolves branch and fork together. The fold orders candidates before sorting amendments within each feature. Only a marked release directly on the default tip can contribute no heads.
+The detached CI regressions in test_ci_quiet_reads.py include a stale earlier candidate under an artifactless tip, reversed amendment bases, ambiguous input and a fork sharing its branch name. test_queue_build.py transports real merge, squash, rebase and release slots via a local bare remote. The published-notes regression checks that queue data stays out of notes and unrelated prose is preserved.
