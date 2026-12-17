@@ -15,9 +15,13 @@ rows:
     - spec:2026-12-fr-writer-trust#R1
     - spec:2026-12-fr-writer-trust#R2
     - spec:2026-12-fr-writer-trust#R3
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_fr_history.py#test_audit_valid_floor_across_pages
+      - super-fr:tests/unit/test_fr_history.py#test_hidden_bypass_is_unknown_unless_independent_floor_proven
+    status: ci
+    notes: Offline GitHub responses prove the paginated floor and bypass verdicts. No
+      live policy was applied.
     verify: none
   - id: fr-history-concurrency
     capability: Quiet branch history
