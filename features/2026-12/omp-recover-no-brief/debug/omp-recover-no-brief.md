@@ -65,3 +65,8 @@ Orchestrator review (t8) of 58aac044. Fix:
 ### t8-r3 · finding [fixed] (reviewer: in scope) · the page did not say a failed kill/rm after an abort is cleaned up by hand
 
 Orchestrator review (t8) of 58aac044. Fix: 
+
+<!-- fr:journal kind=finding scope=debug id=t8-r4 created=2026-12-17T00:15:03+00:00 state=fixed review_scope=in -->
+### t8-r4 · finding [fixed] (reviewer: in scope) · the PR body did not say the repair also removes claude/opencode aborted shell terminals
+
+Orchestrator review (t8) of 58aac044. Fix: 
