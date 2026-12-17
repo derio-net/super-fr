@@ -1718,3 +1718,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_release_facts.py#test_a_commit_is_never_dropped_by_its_author_or_subject
     why: 'review p9-r4: the tests the built half of the row rests on'
+  - row: release-in-train
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_queue_exec.py#test_a_slot_with_a_release_is_tested_at_its_release_commit_and_never_proven
+    why: 'review p9-r4: the tests the built half of the row rests on'
