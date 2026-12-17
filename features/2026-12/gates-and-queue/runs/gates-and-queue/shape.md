@@ -27,7 +27,7 @@ The queue: one continuous record, every fact durable, one lease, trains that end
 +  final_envs.py         # read_final_envs: which environments hold a final
 +  gated_merged.py       # merged PRs still held by a gate (the waiting list)
 -  closeout_revive.py    # the collected close-out, gone with R29/R30
-   gitseam.py            # seed_sandbox: a git-less, symlink-free release sandbox
+   gitseam.py            # seed_sandbox: a hook-less throwaway repo, links checked out as files; the program runs from a git-less copy of main
  scripts/
 +  release_program.py    # tree and facts in, a release commit or none out
 +  release_check.py      # under queue.release train the workflow only checks and tags
