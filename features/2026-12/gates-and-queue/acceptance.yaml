@@ -1286,3 +1286,37 @@ amendments:
       stops naming the holder, lands nothing and pushes nothing (p7-r5); batch merge
       releases its lease however it ends; a stale runner''s last comment is converged
       over'
+  - row: batches-unfinished-only
+    op: set-status
+    base: 0
+    status: ci
+    notes: candidate scenario history-page-ux and the Batches render tests; a queue
+      record names no wave since gates-and-queue R34, so the render test keeps the newest
+      report per repo and a finished wave's PRs are left out of it (p7-r4)
+    why: candidate scenario history-page-ux and the Batches render tests; a queue record
+      names no wave since gates-and-queue R34, so the render test keeps the newest report
+      per repo and a finished wave's PRs are left out of it (p7-r4)
+  - row: batches-unfinished-only
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_kanban_render.py#test_the_queue_section_keeps_the_newest_report_per_repo
+    why: candidate scenario history-page-ux and the Batches render tests; a queue record
+      names no wave since gates-and-queue R34, so the render test keeps the newest report
+      per repo and a finished wave's PRs are left out of it (p7-r4)
+  - row: batches-unfinished-only
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_kanban_render.py#test_a_finished_waves_prs_leave_the_report_the_batches_page_shows
+    why: candidate scenario history-page-ux and the Batches render tests; a queue record
+      names no wave since gates-and-queue R34, so the render test keeps the newest report
+      per repo and a finished wave's PRs are left out of it (p7-r4)
+  - row: batches-unfinished-only
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_kanban_render.py#test_the_queue_section_omits_finished_waves_and_keeps_the_newest_between_waves_report_per_repo
+    why: candidate scenario history-page-ux and the Batches render tests; a queue record
+      names no wave since gates-and-queue R34, so the render test keeps the newest report
+      per repo and a finished wave's PRs are left out of it (p7-r4)
