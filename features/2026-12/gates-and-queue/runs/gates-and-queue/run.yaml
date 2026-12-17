@@ -338,4 +338,12 @@ steps:
           findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-security-r2,l-security-r4,l-security-r5,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8,l-security-r3
           lenses: docs-accuracy=52:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6;errors=46:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8;security=29:l-security-r2,l-security-r3,l-security-r4,l-security-r5;tests=39:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-17T08:17:44+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-17T08:17:44+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: 920e5369-edc5-44bf-8eb7-6b9c1f3e4f16
