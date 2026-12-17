@@ -53,10 +53,21 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: pending
+    state: running
+    at: '2026-12-17T09:11:04+00:00'
     members:
     - implement-phase
     - review-phase
+    units:
+      phase/1/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-17T09:11:04+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: omp
+          tier: standard
+          bound: anthropic/claude-sonnet-4-6
+          session: 4d5471c9-fa69-4b8b-b1fa-4f7e960f688b
   journal-check:
     state: pending
   lens-review:
