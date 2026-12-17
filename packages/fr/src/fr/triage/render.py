@@ -983,10 +983,11 @@ def _needs_section(
     stops: Mapping[str, MergeStop] | None = None,
     driver: DriverView = (None, None),
     sessions: Mapping[str, str] | None = None,
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
 ) -> str:
     rows = needs_you(
         facts, judgements, session_notes, ci_none=ci_none, stops=stops,
-        driver=driver[0], last_pass=driver[1], sessions=sessions,
+        driver=driver[0], last_pass=driver[1], sessions=sessions, final_envs=final_envs,
     )  # fmt: skip
 
     def section(body: str, count: int | None) -> str:
@@ -1387,6 +1388,7 @@ def _sections(
     stops: Mapping[str, MergeStop] | None,
     driver: DriverView = (None, None),
     sessions: Mapping[str, str] | None = None,
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
 ) -> _Sections:
     show_repo = facts.kind != "repo"
     linker = Linker.from_facts(facts)
@@ -1454,7 +1456,7 @@ def _sections(
     builders: dict[str, Callable[[], str]] = {
         "since": lambda: _since_table(since),
         "needs": lambda: _needs_section(
-            facts, judgements, session_notes, ci_none, stops, driver, sessions
+            facts, judgements, session_notes, ci_none, stops, driver, sessions, final_envs
         ),
         "next-up": lambda: _next_section(facts, judgements, linker),
         "waves": lambda: _waves_section(facts, judgements, linker),
@@ -1525,6 +1527,7 @@ def render_backlog(
     rendered_at: Moment | None = None,
     driver: DriverView = (None, None),
     sessions: Mapping[str, str] | None = None,
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
 ) -> str:
     """The Backlog, the decisions (triage-pages-ux R4): same inputs, same bytes.
 
@@ -1545,7 +1548,7 @@ def render_backlog(
     """
     sections = _sections(
         facts, judgements, since, board=board, session_notes=session_notes, ci_none=ci_none,
-        stops=stops, driver=driver, sessions=sessions,
+        stops=stops, driver=driver, sessions=sessions, final_envs=final_envs,
     )  # fmt: skip
     return _page(
         "backlog", facts, judgements, sections,

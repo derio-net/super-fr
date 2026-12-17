@@ -378,7 +378,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     17; a halt's `refused` keeps it past a move of `main`), and a gated PR of a later wave is on
     `wave_queue.waiting` (R36a, fed by `fr.triage.gated_merged`), which `cap_occupants` spares;
     whether an instance holds a final is `fr.gates.holds_final` over `Settings.final_envs()`
-    (`environments:`, settings schema 4, R36b), which `fr release status` reads too.
+    (`environments:`, a mapping `<name>: {holds_final: <bool>}`, settings schema 4, R36b), which
+    `fr release status` reads too; the driver and the board read it through the one reader
+    `fr.triage.final_envs.read_final_envs` (the board for its own clone's repo, saying so elsewhere).
   - **`fr/usage`** (2026-09-25 spec, `lean-cost-aware-process` §5.A) — what a
     session or run cost, and on what, reconstructed from the harness's own
     records: `readers/` (one per harness — Claude Code transcripts, OpenCode and

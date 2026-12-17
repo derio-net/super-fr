@@ -1343,7 +1343,11 @@ def write_backlog(
     judged `ci none` from *ci_none* (the local clone's when None). *matrix* is the checkout
     whose acceptance rows the snapshot counts. Raises `TriageError` for a broken manifest.
     Takes no snapshot into the store: the caller stores the one it returns, or not."""
-    from fr.commands.triage_kanban_cmd import local_ci_none, read_sessions  # it imports this
+    from fr.commands.triage_kanban_cmd import (  # it imports this
+        board_final_envs,
+        local_ci_none,
+        read_sessions,
+    )
 
     _, facts, judgements = _load_state(scope, target, None, read_only=True)
     snap = take_snapshot(facts, judgements, acceptance=acceptance_rows(matrix))
@@ -1373,7 +1377,7 @@ def write_backlog(
         board=(target / page("batches").file).is_file(), session_notes=noted,
         ci_none=local_ci_none(facts) if ci_none is None else ci_none,
         stops=load_stops(target), present=present, notes=backlog_notes, rendered_at=now,
-        driver=view_inputs(target), sessions=sessions,
+        driver=view_inputs(target), sessions=sessions, final_envs=board_final_envs(facts),
     )  # fmt: skip
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,

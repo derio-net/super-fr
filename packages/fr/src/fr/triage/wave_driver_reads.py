@@ -342,24 +342,31 @@ class ReadsMixin(DriverState):
             self._placement_memo[repo] = found
         return self._placement_memo[repo]
 
-    def _final_envs(self, repos: set[str]) -> dict[str, Mapping[str, bool]]:
-        """repo -> its environments and whether each holds a final (gates-and-queue R36b),
-        from the same clone's settings `_placement_of` read. A repo with no list, or whose
-        settings or clone cannot be read, has no key: every instance there holds a final,
-        the side that admits fewer gated PRs (R36a)."""
-        from fr.settings import SettingsError, load_settings
+    def _final_envs(
+        self, repos: set[str]
+    ) -> tuple[dict[str, Mapping[str, bool] | None], dict[str, str]]:
+        """repo -> its environments and whether each holds a final (gates-and-queue R36b;
+        None: it lists none), from the same clone's settings `_placement_of` read, through
+        the one reader the board uses too (`read_final_envs`, p8-r4); and repo -> why they
+        were not read. Every instance of an unread repo holds a final, the side that admits
+        fewer gated PRs (R36a), and its waiting lines say so."""
+        from fr.triage.final_envs import read_final_envs
 
-        out: dict[str, Mapping[str, bool]] = {}
+        read: dict[str, Mapping[str, bool] | None] = {}
+        unread: dict[str, str] = {}
         for repo in sorted(repos):
-            if self._placement_of(repo).startswith("unread"):
+            if (placement := self._placement_of(repo)).startswith("unread"):
+                unread[repo] = placement
                 continue
             try:
-                envs = load_settings(self._fetched_reader(repo).path).settings.final_envs()
-            except GitError, TriageError, SettingsError:
-                continue
-            if envs is not None:
-                out[repo] = envs
-        return out
+                envs, why = read_final_envs(self._fetched_reader(repo).path)
+            except GitError, TriageError:
+                envs, why = None, "its clone could not be read"
+            if why is None:
+                read[repo] = envs
+            else:
+                unread[repo] = why
+        return read, unread
 
     def _quiet(self, repo: str) -> bool:
         """Whether *repo* keeps fr's artifacts off its product branch (quiet, stealth), by

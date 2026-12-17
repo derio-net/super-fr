@@ -151,6 +151,10 @@ def facts_scope_args(facts: Facts) -> tuple[str, ...]:
     return ()
 
 
+BOARD_ENVS_UNREAD = "this view reads the environments only of the clone it runs in"
+"""Why the board has no environments for a repo (p8-r4): the driver reads each repo's."""
+
+
 def drive_snapshot(
     facts: Facts,
     judgements: Judgements,
@@ -159,13 +163,17 @@ def drive_snapshot(
     ci_none: Collection[str] = (),
     scope_args: Sequence[str] | None = None,
     sessions: Mapping[str, str] | None = None,
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
 ) -> Snapshot:
     """The snapshot the driver would decide from, built from the facts alone: each
     open batch PR as the facts show it (no forge read), every stage derived, the
     release commit unknown (so a close-out falls back to the ten-minute rule). A PR of
     a repo in *ci_none* (its default branch declares `ci none`, known only from a
     clone) is green on its checks as the driver judges it (R4, p1-r2). *sessions* are the
-    batch sessions' statuses by batch id where the caller read them (none by default)."""
+    batch sessions' statuses by batch id where the caller read them (none by default).
+    *final_envs* are the environments the caller read from a clone with the driver's own
+    reader (`fr.triage.final_envs`, `board_final_envs`): a repo it holds no answer for is
+    unread here, and its waiting lines say so (gates-and-queue R36b, p8-r4)."""
     batches = judgements.batches
     repos = {b.id: r for b in batches if (r := batch_repo(b, facts)) is not None}
     stages = {b.id: derive_batch_stage(b, facts) for b in batches}
@@ -230,6 +238,8 @@ def drive_snapshot(
         dep_labels=merged_labels(batches, stages, facts),
         gated_merged=gated[0],
         gated_unread=gated[1],
+        final_envs=dict(final_envs or {}),
+        envs_unread={r: BOARD_ENVS_UNREAD for r in facts.repos if r not in (final_envs or {})},
         foreign={b.id: found for b in batches if (found := tuple(foreign_batch_prs(b, facts)))},
         awaiting=frozenset(b.id for b in batches if batch_awaits_live(b, facts)),
         rejected=rejected_by_batch(batches, facts),
@@ -352,6 +362,7 @@ def needs_you(
     driver: DriverRecord | None = None,
     last_pass: datetime | None = None,
     sessions: Mapping[str, str] | None = None,
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
 ) -> list[Need]:
     """Everything waiting on the operator, from the facts the driver reads. *session_notes*
     are blocked sessions' own notes by item id, from a runner that gives them
@@ -362,7 +373,9 @@ def needs_you(
     pass is a stopped driver, the first row (batch-train-truth R8). *sessions* are the batch
     sessions' statuses by batch id, where the caller read them: an owed hand-back's row says
     its session's (l-errors-r2)."""
-    snap = drive_snapshot(facts, judgements, ci_none=ci_none, sessions=sessions)
+    snap = drive_snapshot(
+        facts, judgements, ci_none=ci_none, sessions=sessions, final_envs=final_envs
+    )
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}
     foreign = {

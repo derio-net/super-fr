@@ -381,6 +381,25 @@ def local_ci_none(facts: Facts) -> frozenset[str]:
         return frozenset()
 
 
+def board_final_envs(facts: Facts) -> dict[str, Mapping[str, bool] | None]:
+    """The environments of the scope repo the clone this command runs in belongs to, read
+    with the driver's own reader (`fr.triage.final_envs`, gates-and-queue R36b, p8-r4), so
+    the board judges a gated PR as the driver does. A repo with no answer here (no clone,
+    another repo, unreadable settings) is unread on the board, which says so."""
+    from fr.triage.final_envs import read_final_envs
+
+    try:
+        checkout = Checkout.at(None)
+        origin = (checkout.origin_repo() or "").lower()
+        repo = next((r for r in facts.repos if r.lower() == origin), None)
+        if repo is None:
+            return {}
+        envs, why = read_final_envs(checkout.path)
+    except Exception:  # noqa: BLE001 — the board is a view; it never fails on this
+        return {}
+    return {} if why is not None else {repo: envs}
+
+
 def in_progress_note(facts: Facts, scope_args: Sequence[str]) -> str | None:
     """The board's note on closed issues still labelled `fr:in-progress` or `fr:claimed`
     (board-truth R2, post-merge truth R15): the count of `stale` and `release-pending`
@@ -498,6 +517,7 @@ def write_board(
         notes=reads.session_notes,
         ci_none=local_ci_none(facts) if ci_none is None else ci_none,
         scope_args=scope_args,
+        final_envs=board_final_envs(facts),
         overlaps=card_overlaps,
         background=reads.background,
     )  # fmt: skip

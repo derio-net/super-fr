@@ -485,10 +485,13 @@ def _default_plan(
     judgements: Judgements,
     ci_none: Collection[str] = (),
     scope_args: Sequence[str] | None = None,
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
 ) -> tuple[Snapshot, Pass]:
     """The snapshot and the pass the drive would make on these facts, selecting what it
     selects by default, at its default in-flight cap (R6): built once per board."""
-    snapshot = drive_snapshot(facts, judgements, ci_none=ci_none, scope_args=scope_args)
+    snapshot = drive_snapshot(
+        facts, judgements, ci_none=ci_none, scope_args=scope_args, final_envs=final_envs
+    )
     chosen = replace(snapshot, selected=default_selection(judgements.batches))
     return chosen, drive_pass(chosen)
 
@@ -889,6 +892,7 @@ def build_board(
     scope_args: Sequence[str] | None = None,
     overlaps: Mapping[str, tuple[str, ...]] | None = None,
     background: Collection[str] = frozenset(),
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
 ) -> Board:
     """One card per batch in eleven columns, sorted by wave (none last) then id (R2).
     *stops* are the driver's recorded merge stops (gh#987); one counts only while the
@@ -906,8 +910,8 @@ def build_board(
     expiries = _own_expiries(facts, me, now) if me and now else {}
     batches = judgements.batches
     snapshot, plan = _default_plan(
-        facts, judgements, ci_none, scope_args
-    )  # one plan per board (p1-r8)
+        facts, judgements, ci_none, scope_args, final_envs
+    )  # one plan per board (p1-r8); final_envs: the clone's, read like the driver's (p8-r4)
     actions, awaiting = _first_actions(plan), _awaiting(snapshot, plan)
     queued = _in_merge_queue(plan)
     queue_held = queue_unconfigured(snapshot, facts)

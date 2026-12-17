@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
-from fr.gates import FinalEnvs, holds_final
+from fr.gates import FinalEnvs, env_of, holds_final
 from fr.labels import held_gates
 from fr.triage.approval import ApprovalVerdict
 from fr.triage.batch import BatchStage, same_file
@@ -242,6 +242,9 @@ class QueueSnapshot:
     gated_merged: tuple[GatedMerged, ...] = ()
     gated_unread: str = ""
     final_envs: FinalEnvs = None
+    # p8-r4: why the environments were not read here (every instance then holds a final, and
+    # a waiting line that an environment's instance decides says so); "" when read
+    envs_unread: str = ""
 
 
 @dataclass(frozen=True)
@@ -394,26 +397,35 @@ def waiting(qs: QueueSnapshot) -> dict[str, str]:
     lowest wave with a gated PR ready goes first. A PR with no such gate, and an operator's
     PR (it belongs to the wave whose gates are open), is admitted from any wave. Fail closed:
     a PR whose labels were not read waits, and with the merged PRs' read unavailable no gated
-    PR is admitted. A waiting PR is no entry: nothing is built for it."""
+    PR is admitted. Where the environments were not read (`envs_unread`), every instance
+    holds a final and a line an environment's instance decides says so (p8-r4). A waiting PR
+    is no entry: nothing is built for it."""
     out: dict[str, str] = {}
     gated: dict[str, int | None] = {}
+    scoped: set[str] = set()
     for key, wave, pr in _gated_cands(qs):
         if pr.labels is None:
             out[key] = ("waiting: its labels were not read, so whether a post-merge gate holds "
                         "it is unknown")  # fmt: skip
-        elif _final_gates(pr.labels, qs):
+        elif finals := _final_gates(pr.labels, qs):
             gated[key] = wave
+            scoped.update(g for g in finals if env_of(g))
     if not gated:
         return out
     if qs.gated_unread:
         why = f"waiting: the merged PRs that wait on a gate could not be read ({qs.gated_unread})"
         return {**out, **dict.fromkeys(gated, why)}
     held = [m for m in qs.gated_merged if _final_gates([f"gate:{g}" for g in m.gates], qs)]
+    scoped.update(g for m in held for g in m.gates if env_of(g))
+    note = ""
+    if qs.envs_unread and scoped:
+        note = (f"; whether {', '.join(sorted(scoped))} hold a final was not read here "
+                f"({qs.envs_unread}), so each holds")  # fmt: skip
     waves = sorted({m.wave for m in held if m.wave is not None})
     if len(waves) > 1:  # merged PRs of two waves wait: no gated PR joins until one clears
         prs = ", ".join(f"#{m.pr}" for m in held)
-        return {**out, **dict.fromkeys(gated, f"waiting: gates of waves "
-                                              f"{', '.join(map(str, waves))} ({prs})")}  # fmt: skip
+        line = f"waiting: gates of waves {', '.join(map(str, waves))} ({prs}){note}"
+        return {**out, **dict.fromkeys(gated, line)}
     if waves:
         open_wave = waves[0]
         names = [f"#{m.pr}" for m in held]
@@ -425,7 +437,7 @@ def waiting(qs: QueueSnapshot) -> dict[str, str]:
         names = [f"#{qs.live[k].number}" for k, w in gated.items() if w == open_wave]
     for key, wave in gated.items():
         if wave is not None and wave != open_wave:
-            out[key] = f"waiting: gates of wave {open_wave} ({', '.join(names)})"
+            out[key] = f"waiting: gates of wave {open_wave} ({', '.join(names)}){note}"
     return out
 
 

@@ -326,10 +326,12 @@ class Snapshot:
     # (gates-and-queue R30 refuses only from a pass that read them, the driver's).
     placements_read: bool = True
     # gates-and-queue R36a, R36b: repo -> its merged PRs still holding a post-merge gate, why
-    # that read is unavailable (`fr.triage.gated_merged`), and its environments (no key: none)
+    # that read is unavailable (`fr.triage.gated_merged`), its environments as read
+    # (`fr.triage.final_envs`; None: it lists none) and why they were not read (p8-r4)
     gated_merged: Mapping[str, tuple[GatedMerged, ...]] = field(default_factory=dict)
     gated_unread: Mapping[str, str] = field(default_factory=dict)
-    final_envs: Mapping[str, Mapping[str, bool]] = field(default_factory=dict)
+    final_envs: Mapping[str, Mapping[str, bool] | None] = field(default_factory=dict)
+    envs_unread: Mapping[str, str] = field(default_factory=dict)
     # Collected close-outs (exit-gates R15, §D): the start markers from the judgements, read
     # only. No repo the engine serves starts one any more (gates-and-queue R30, p5-r5).
     closeouts: tuple[CollectedCloseout, ...] = ()
@@ -967,7 +969,7 @@ def queue_snapshot(
         removed=snap.queue_removed.get(repo, frozenset()),
         refused_operator=snap.queue_refused.get(repo, {}),
         gated_merged=snap.gated_merged.get(repo, ()), gated_unread=snap.gated_unread.get(repo, ""),
-        final_envs=snap.final_envs.get(repo),
+        final_envs=snap.final_envs.get(repo), envs_unread=snap.envs_unread.get(repo, ""),
     )  # fmt: skip
 
 
