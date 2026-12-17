@@ -2029,3 +2029,19 @@ amendments:
       phases 9-10) and a gated change of a later wave waits naming what it waits on
       (phase 7); the hold ref still exists until the clean-up plan removes it (R35 is
       completed by the clean-up plan, row hold-readers-removed).'
+  - row: release-without-hold
+    op: set-status
+    base: 6
+    status: unwired
+    notes: 'Half built: one rule cuts at most one release per landed train (release_program.decide,
+      phases 9-10) and a gated change of a later wave waits naming what it waits on
+      (phase 7); the hold ref still exists until the clean-up plan removes it (R35 is
+      completed by the clean-up plan, row hold-readers-removed).; The rest, removing
+      the hold ref and its readers, is S5''s clean-up (1953).'
+    issues:
+    - derio-net/super-fr#1953
+    why: 'Half built: one rule cuts at most one release per landed train (release_program.decide,
+      phases 9-10) and a gated change of a later wave waits naming what it waits on
+      (phase 7); the hold ref still exists until the clean-up plan removes it (R35 is
+      completed by the clean-up plan, row hold-readers-removed).; The rest, removing
+      the hold ref and its readers, is S5''s clean-up (1953).'
