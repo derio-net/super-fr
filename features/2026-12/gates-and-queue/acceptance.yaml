@@ -1320,3 +1320,37 @@ amendments:
     why: candidate scenario history-page-ux and the Batches render tests; a queue record
       names no wave since gates-and-queue R34, so the render test keeps the newest report
       per repo and a finished wave's PRs are left out of it (p7-r4)
+  - row: wave-queue-speculative-land
+    op: set-status
+    base: 4
+    status: ci
+    notes: 'Planner and executor are CI-tested: slots, the green prefix of a train landed
+      at the tested sha by one atomic leased push over real bare git, a foreign move
+      of main rebuilds; no merge action in drive_pass. Since gates-and-queue R35b a
+      green first slot waits for its train, so the slot-1-lands-alone test became the
+      train landing test. The live wave walk is wave-queue-live-wave''s.'
+    why: 'Planner and executor are CI-tested: slots, the green prefix of a train landed
+      at the tested sha by one atomic leased push over real bare git, a foreign move
+      of main rebuilds; no merge action in drive_pass. Since gates-and-queue R35b a
+      green first slot waits for its train, so the slot-1-lands-alone test became the
+      train landing test. The live wave walk is wave-queue-live-wave''s.'
+  - row: wave-queue-speculative-land
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_a_green_train_lands_in_one_push_and_ends_and_builds_nothing_more
+    why: 'Planner and executor are CI-tested: slots, the green prefix of a train landed
+      at the tested sha by one atomic leased push over real bare git, a foreign move
+      of main rebuilds; no merge action in drive_pass. Since gates-and-queue R35b a
+      green first slot waits for its train, so the slot-1-lands-alone test became the
+      train landing test. The live wave walk is wave-queue-live-wave''s.'
+  - row: wave-queue-speculative-land
+    op: drop-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_a_green_first_slot_lands_alone_and_the_second_keeps_testing_on_the_landed_main
+    why: 'Planner and executor are CI-tested: slots, the green prefix of a train landed
+      at the tested sha by one atomic leased push over real bare git, a foreign move
+      of main rebuilds; no merge action in drive_pass. Since gates-and-queue R35b a
+      green first slot waits for its train, so the slot-1-lands-alone test became the
+      train landing test. The live wave walk is wave-queue-live-wave''s.'
