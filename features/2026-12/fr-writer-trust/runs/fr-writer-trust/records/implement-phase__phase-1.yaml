@@ -1,0 +1,34 @@
+schema_version: 13
+run: 2026-12-fr-writer-trust
+step: implement-phase
+item: phase/1
+outcome: done
+ticks:
+  - P1.T1.S1
+  - P1.T1.S2
+  - P1.T1.S3
+  - P1.T2.S1
+  - P1.T2.S2
+  - P1.T2.S3
+refactor: {}
+journal:
+  - kind: discovery
+    id: d1
+    title: bypass_actors absent vs empty is the key distinction for the audit
+    phase: 1
+    body: |
+      GitHub may omit `bypass_actors` from a ruleset detail response when the caller
+      lacks permission to read bypass actors.  Absent is not the same as empty: an
+      absent field is indeterminate (exit 2), while an explicit empty list proves no
+      bypass exists.  The audit enforces `"bypass_actors" not in detail` → indeterminate
+      so a hidden bypass cannot be silently accepted as the floor.
+  - kind: discovery
+    id: d2
+    title: The two-clone proof needs the real quiet push path under both server restrictions
+    phase: 1
+    body: |
+      Exercise atomic_push in metadata-only and product-plus-metadata mode after
+      a second clone advances the origin. A rejected deletion or divergent push
+      paired with a valid code update must leave both refs unchanged.
+evidence: {}
+resolves: []
