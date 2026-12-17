@@ -1997,3 +1997,33 @@ amendments:
       keeps one issue for an untagged one, and the daily run one for a release owed
       past queue.release_owed_hours. Walked before merge by tests/scenarios/queue-trains.sh
       I.'
+  - row: release-without-hold
+    op: set-status
+    base: 3
+    status: unwired
+    notes: 'Half built: one rule cuts at most one release per landed train (release_program.decide,
+      phases 9-10) and a gated change of a later wave waits naming what it waits on
+      (phase 7); the hold ref still exists until the clean-up plan removes it (R35 is
+      completed by the clean-up plan, row hold-readers-removed).'
+    why: 'Half built: one rule cuts at most one release per landed train (release_program.decide,
+      phases 9-10) and a gated change of a later wave waits naming what it waits on
+      (phase 7); the hold ref still exists until the clean-up plan removes it (R35 is
+      completed by the clean-up plan, row hold-readers-removed).'
+  - row: release-without-hold
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_release_program.py
+    why: 'Half built: one rule cuts at most one release per landed train (release_program.decide,
+      phases 9-10) and a gated change of a later wave waits naming what it waits on
+      (phase 7); the hold ref still exists until the clean-up plan removes it (R35 is
+      completed by the clean-up plan, row hold-readers-removed).'
+  - row: release-without-hold
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_with_no_pr_ready_the_pass_asks_for_a_release_only_train
+    why: 'Half built: one rule cuts at most one release per landed train (release_program.decide,
+      phases 9-10) and a gated change of a later wave waits naming what it waits on
+      (phase 7); the hold ref still exists until the clean-up plan removes it (R35 is
+      completed by the clean-up plan, row hold-readers-removed).'
