@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import cast
 from urllib.parse import quote
@@ -466,12 +466,14 @@ def _wave_cells(row: WaveRow) -> str:
 
 
 def _wave_detail(
-    key: str,
+    members: Collection[str],
     table: str,
     reports: Sequence[WaveReport],
     time: WaveTime | None,
 ) -> str:
-    mine = [r for r in reports if r.wave is not None and str(r.wave) == key]
+    # A queue record names no wave (gates-and-queue R34): a wave's reports are the ones that
+    # hold one of its batches' PRs
+    mine = [r for r in reports if any(p.key in members for p in r.prs)]
     report_html = (
         "".join(report_table(r) for r in mine)
         if mine
@@ -515,6 +517,7 @@ def _finished_waves(
             prs={b.id: batch_pr(b, facts) for b in batches},
         )
         label = f"Wave {esc(key)}"
+        members = {b.id for b in batches}
         flag = " · cancelled" if rows[key].cancelled else ""
         bodies.append(
             f'<tbody><tr class="wave-row" data-wave="{esc(key)}"><th scope="row">'
@@ -522,7 +525,7 @@ def _finished_waves(
             f'aria-controls="wave-detail-{esc(key)}">{label}</button>{flag}</th>'
             f"{_wave_cells(rows[key])}</tr>"
             f'<tr class="wave-detail" id="wave-detail-{esc(key)}" hidden><td colspan="7">'
-            f"{_wave_detail(key, table, reports, times.get(key))}</td></tr></tbody>"
+            f"{_wave_detail(members, table, reports, times.get(key))}</td></tr></tbody>"
         )
     columns = (
         "Wave", "First dispatch", "End", "Merged / cancelled / other", "Wall time", "CI cycles",

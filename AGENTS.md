@@ -298,7 +298,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
      writers stamp 17 (read 1–17): 17 (2026-12-09-gates-and-queue R29) keeps one queue entry
      kind beside a batch, `operator`, and reads an older file's close-out, archive, export and
      housekeeping entries through the frozen `fr.triage.legacy.QueueRecordV16` as `legacy`
-     entries (`was` names the old kind) that are never planned; 16 added the `queue_trusted` event (2026-11-30-queue-followups-2
+     entries (`was` names the old kind) that are never planned, and (R34, R57) drops a queue
+     record's `wave` and adds the `queue_conflict`, `queue_trial`, `queue_wait` and
+     `queue_merged` events, so every fact the executor decides on is in the record
+     (`fr.triage.queue_facts`) and a `QueueExecutor` built fresh each pass decides as one
+     kept alive; the queue runs only under the drive lease, which `QueuePorts.lease`
+     (`lease.check_held`) reads again just before each landing (R34a); 16 added the `queue_trusted` event (2026-11-30-queue-followups-2
      R10: a lone entry's combination proven by its green PR merge ref, `fr.triage.queue_trust`,
      lands without waiting for its own CI) over 15's `handback_owed` event
      (2026-11-30-batch-driver-truth R8) and 14's `conflict` event `onto` and `reissue`

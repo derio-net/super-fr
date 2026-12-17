@@ -46,7 +46,11 @@ git remote add origin "$origin" && git fetch -q origin \
 quiet_clone
 
 state="$world/state"
-mkdir -p "$state"
+# gates-and-queue R34a: `batch merge` holds the scope's drive lease, so the state directory is
+# its own git repository, as a real one under ~/.cache/fr/triage is, and the scope's state ref
+# (in the scope repo, which collect names as its state repo) is the bare remote's.
+git init -q "$state" || fail "the state repository"
+git config --global url."$bare".insteadOf "https://github.com/$repo.git" || fail "insteadOf"
 cat > "$state/judgements.yaml" <<'EOF2'
 schema: 9
 tiers: [{n: 1, title: Now}]

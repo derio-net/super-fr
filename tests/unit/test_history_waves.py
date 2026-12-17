@@ -120,11 +120,11 @@ def test_batch_wall_before_dispatch_is_none() -> None:
     assert batch_wall(_the(jd2, "p"), f2, T) is None
 
 
-def _report(wave: int | None, *cycles: int) -> WaveReport:
+def _report(*prs: tuple[str, int]) -> WaveReport:
+    """A queue report: a record names no wave (gates-and-queue R34), so a wave's CI cycles
+    are those of the PRs that are its member batches."""
     return WaveReport(
-        "example-org/widgets",
-        wave,
-        tuple(PrReport(f"p{i}", "landed", cycles=c) for i, c in enumerate(cycles)),
+        "example-org/widgets", None, tuple(PrReport(k, "landed", cycles=c) for k, c in prs)
     )
 
 
@@ -158,7 +158,8 @@ def test_wave_rows_counts_merged_partial_cancelled_and_other_and_sums_cycles() -
     stages = batch_stages(f, jd)
     assert stages["m"] == "merged" and stages["p"] == "partial" and stages["c"] == "cancelled"
     # waves 1 is not terminal in the events sense: finish it by the caller's say-so
-    rows = wave_rows(f, jd, [_report(1, 2, 3)], finished=frozenset({"1", "2"}))
+    report = _report(("m", 2), ("p", 3), ("live", 7))  # one record, two waves' PRs
+    rows = wave_rows(f, jd, [report], finished=frozenset({"1", "2"}))
     assert [r.wave for r in rows] == ["1", "2"]
     one, two = rows
     assert (one.merged, one.cancelled_count, one.other) == (2, 0, 0)

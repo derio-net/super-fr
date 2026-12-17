@@ -103,7 +103,8 @@ def test_a_wave_row_expands_to_its_batches_report_and_time() -> None:
         wait=None, wait_since=t, wait_first_seen=True,
     )  # fmt: skip
     ledger = Ledger(batches={"a": entry})
-    report = WaveReport("example-org/widgets", 1, (PrReport("a", "landed", cycles=2),))
+    # a record names no wave (gates-and-queue R34): the report is wave 1's by its batch "a"
+    report = WaveReport("example-org/widgets", None, (PrReport("a", "landed", cycles=2),))
     page = render_history(
         f, jd, snapshots=[], resolved=_resolved(), notes=[], reports=[report], ledger=ledger,
         rendered_at=datetime(2026, 10, 2, 10, 0, tzinfo=UTC),
