@@ -61,6 +61,19 @@ def test_undispatch_dry_run_lists_actions_without_mutating(tmp_path, monkeypatch
     assert "dry-run" in result.output
 
 
+def test_undispatch_retains_parent_without_comment(tmp_path, monkeypatch):
+    from fr.issue_relations import QualifiedIssue
+
+    plan_dir = _dispatched_plan_repo(tmp_path)
+    gh = FakeGhClient()
+    gh.add_issue(REPO, 7)
+    gh.add_issue(REPO, 1191, parent=QualifiedIssue(REPO, 7))
+    result = _invoke(monkeypatch, tmp_path, gh, ["undispatch", str(plan_dir), "--yes"])
+    assert result.exit_code == 4 and "#1191" in result.output
+    assert gh.attempted_mutations == 0
+    assert "tracking_issue: https" in (plan_dir / "01.yaml").read_text()
+
+
 def test_undispatch_yes_closes_with_comment_and_nulls_field(tmp_path, monkeypatch):
     plan_dir = _dispatched_plan_repo(tmp_path)
     gh = FakeGhClient()

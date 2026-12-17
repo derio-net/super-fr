@@ -324,6 +324,28 @@ def test_github_tracker_transition_edits_labels_via_the_shared_projection():
     assert "fr:ready" not in gh.issues[(repo, n)].labels
 
 
+def test_done_refuses_before_label_changes_until_explicit_retry_after_final_child():
+    from fr.gh import GhError
+    from fr.issue_relations import QualifiedIssue
+    from fr.workflow.shapes import FR_GOAL_PHASE_DISPATCH
+    from fr_dispatch.item_graph import build_items
+
+    plan, repo, n = _one_phase_plan()
+    gh = FakeGhClient()
+    _ready(gh, plan, repo, (n,))
+    gh.add_issue(repo, 1191, parent=QualifiedIssue(repo, n))
+    item = build_items(FR_GOAL_PHASE_DISPATCH, plan, repo=repo)[0]
+    tracker = _github_tracker(gh)
+    before = gh.attempted_mutations
+    with pytest.raises(GhError, match="#1191"):
+        tracker.transition(item, "done")
+    assert gh.attempted_mutations == before
+    gh.edit_issue_state(repo, 1191, state="CLOSED")
+    assert gh.issues[repo, n].state == "OPEN"
+    tracker.transition(item, "done")
+    assert gh.issues[repo, n].state == "CLOSED"
+
+
 def test_github_tracker_transition_to_done_closes_the_issue():
     plan, repo, n = _one_phase_plan()
     gh = FakeGhClient()

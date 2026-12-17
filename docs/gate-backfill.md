@@ -44,8 +44,12 @@ only those of this checkout.
    under `Trackers to close`, and `--yes` closes it.
 
 **Clear the gate.** `fr gate pass --yes` swaps the label, and so does the rows-walked pass of the
-triage driver. Then it closes every open `fr:owed` tracker that fr filed and whose gate marker
+triage driver. Then it closes eligible `fr:owed` trackers that fr filed and whose gate marker
 names that PR and gate. It closes each one with the comment "Gate <g> passed on #<pr>: <notes>".
+
+An open GitHub child or an incomplete child read prevents the tracker close,
+including its closing comment. The same restriction applies to closing a duplicate
+and to printing a close command for an adopted issue. A gate that passed stays passed.
 
 The comment then states the key's real position:
 

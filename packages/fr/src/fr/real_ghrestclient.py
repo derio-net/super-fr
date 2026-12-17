@@ -46,6 +46,7 @@ from fr.ghclient import (
     next_cursor,
     permission_of,
     pr_label_names,
+    require_closable,
     run_cli,
     split_response,
 )
@@ -1395,11 +1396,20 @@ class RealGhRestClient:
     def edit_issue_state(
         self, repo: str, number: int, *, state: str, reason: str | None = None
     ) -> None:
+        self._set_state(repo, number, state, reason)
+
+    def _set_state(
+        self, repo: str, number: int, state: str, reason: str | None, comment: str | None = None
+    ) -> None:
         if state not in {"OPEN", "CLOSED"}:
             raise ValueError(f"unknown issue state: {state!r}")
         fields: dict[str, Any] = {"state": state.lower()}
         if reason:
             fields["state_reason"] = _state_reason(reason)
+        if state == "CLOSED":
+            require_closable(self, repo, number)
+        if comment is not None:
+            self.comment_issue(repo, number, comment)
         self._api(f"repos/{repo}/issues/{number}", method="PATCH", fields=fields)
 
     def edit_issue_body(self, repo: str, number: int, body: str) -> None:
@@ -1462,8 +1472,7 @@ class RealGhRestClient:
         return filter_issues_by_body(raw, search, limit)
 
     def close_issue(self, repo: str, number: int, comment: str) -> None:
-        self.comment_issue(repo, number, comment)
-        self.edit_issue_state(repo, number, state="CLOSED", reason="completed")
+        self._set_state(repo, number, "CLOSED", "completed", comment)
 
     def create_issue(self, repo: str, *, title: str, body: str, labels: frozenset[str]) -> str:
         fields: dict[str, Any] = {"title": title, "body": body}

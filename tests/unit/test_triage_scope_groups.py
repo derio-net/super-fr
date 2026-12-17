@@ -232,7 +232,14 @@ def test_check_and_render_run_over_a_two_repo_group(tmp_path: Path) -> None:
     assert "group scope" in html and "alpha" in html and "beta" in html
 
 
-def test_batch_list_and_create_work_over_a_group_and_stay_single_repo(tmp_path: Path) -> None:
+def test_batch_list_and_create_work_over_a_group_and_stay_single_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.fakes import FakeGhClient
+
+    gh = FakeGhClient()
+    gh.add_issue(ALPHA, 1)
+    monkeypatch.setattr("fr.commands.triage_batch_cmd.make_client", lambda url: gh)
     _group_state(tmp_path)
     created = CliRunner().invoke(
         app,

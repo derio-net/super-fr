@@ -293,7 +293,7 @@ def test_a_marker_less_owned_tracker_is_rewritten_and_another_prs_is_skipped() -
     rep = run(fresh, entry(other, pr=41))
     why = rep.results[0].skipped or ""
     assert "names gate:ops-post pr:42" in why and "not gate:ops-post pr:41" in why
-    assert "fix the plan entry's gate or close the tracker, then re-run" in why
+    assert "fix the plan entry's gate" in why and "close the tracker" not in why
     assert fresh.attempted_mutations == 0
 
 
@@ -427,6 +427,17 @@ def test_adopt_comments_and_labels_a_foreign_issue_and_never_edits_or_closes_it(
     n = c.attempted_mutations
     run(c, entry(decision=f"adopt {REPO}#8", walk_only=True))
     assert c.attempted_mutations == n
+
+
+def test_duplicate_parent_blocks_adoption_before_any_write() -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    c = client()
+    foreign(c, 8)
+    tracker(c, 5, t.tracker_body(KEY, "x", "ops-post", 41))
+    c.add_issue(REPO, 1191, parent=QualifiedIssue(REPO, 5))
+    run(c, entry(decision=f"adopt {REPO}#8"))
+    assert not kinds(c)
 
 
 def test_adopting_closes_the_fr_owned_duplicate() -> None:

@@ -163,9 +163,11 @@ close-out does not wait for it. A step with a gate tag is that gate's to walk, w
 its text says: `deliver` never records an outcome for it.
 
 `fr gate pass` comments what passed the gate on the pull request and swaps `gate:<g>` for
-`gate:<g>-passed`. Without `--yes` it prints what it would do. It also closes the `fr:owed`
-tracker issues fr filed for that pull request and gate. When it was the pull request's last
-gate it prints the command that cuts the final release.
+`gate:<g>-passed`. Without `--yes` it prints what it would do. It also closes eligible
+`fr:owed` trackers fr filed for that pull request and gate. **The recorded pass stands
+even if a tracker stays open.** It does not authorize closing a GitHub parent while
+a child is open or the child list cannot be verified.
+When it was the pull request's last gate it prints the command that cuts the final release.
 
 ## What gets released while a gate waits?
 

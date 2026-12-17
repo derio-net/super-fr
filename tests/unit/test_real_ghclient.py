@@ -62,6 +62,34 @@ def test_graphql_sub_issues_follow_cursors_on_host(monkeypatch: pytest.MonkeyPat
     ]
 
 
+@pytest.mark.parametrize("operation", ["state", "comment", "wrapper"])
+@pytest.mark.parametrize("partial", [False, True])
+def test_parent_close_never_writes_before_a_complete_clear_read(
+    monkeypatch: pytest.MonkeyPatch, operation: str, partial: bool
+) -> None:
+    pages = iter(_native_page(1189, n) for n in (1, 2, 3))
+    writes = []
+
+    def run(args: list[str]) -> str:
+        if args[:2] != ["api", "graphql"]:
+            writes.append(args)
+            return ""
+        if partial and "after=" in " ".join(args):
+            raise _gh.GhError("page unavailable")
+        return json.dumps(next(pages))
+
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    client = RealGhClient()
+    with pytest.raises(_gh.GhError, match="page unavailable" if partial else "#1191.*#1193"):
+        if operation == "state":
+            client.edit_issue_state(REPO, 1189, state="CLOSED")
+        elif operation == "comment":
+            client.close_issue(REPO, 1189, "done")
+        else:
+            _gh.close_issue(repo=REPO, number=1189)
+    assert writes == []
+
+
 def test_graphql_parent_and_childless_issue(monkeypatch: pytest.MonkeyPatch) -> None:
     child = _native_page(1191)
     parent = child["data"]["repository"]["issue"]["parent"]

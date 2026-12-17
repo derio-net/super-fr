@@ -442,12 +442,9 @@ def branch_closeout_brief(
         and run_extras.has_test_plan
         and run_extras.test_plan_steps
     ):
-        # l-errors-r2: an outcome that discharged an owed step printed the `Closes`
-        # line the housekeeping PR carries; without it the issue stays open (R7).
         lines.append(
-            "    its body carries every `Closes <owner/repo>#<n>` line the "
-            "`fr closeout outcome` commands above printed, or the owed issue stays "
-            "open after it merges"
+            "    its body carries the `Closes` and `Refs` lines printed by `fr closeout outcome`; "
+            "keep `Refs` non-closing until the children are resolved"
         )
     lines.append(CLOSEOUT_LINE)  # spec 2026-11-23-pr-readiness-wait R10
     lines.append(f"  fr isolation down --branch {branch}")

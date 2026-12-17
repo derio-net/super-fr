@@ -103,7 +103,7 @@ def _run(tmp_path: Path, *args: str) -> tuple[int, str]:
     return result.exit_code, result.output
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def gh(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> FakeGhClient:
     from tests.unit.test_triage_batch_dispatch import FakeCheckout
 
@@ -128,6 +128,41 @@ def _raw(tmp_path: Path) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ create
+
+
+@pytest.mark.parametrize("edit", [False, True])
+@pytest.mark.parametrize("case", ["closed-child", "index", "outsider", "missing", "unknown-author"])
+def test_admission_checks_live_parent_before_judgements_or_claims(
+    tmp_path: Path, gh: FakeGhClient, edit: bool, case: str
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    from tests.unit.fakes import valid_epic_index
+
+    _state(tmp_path)
+    if edit:
+        assert _run(tmp_path, "create", "x", "--title", "t", "--issue", "super-fr#577")[0] == 0
+    before = (tmp_path / "judgements.yaml").read_bytes()
+    if case == "closed-child":
+        gh.add_issue(REPO, 1191, state="CLOSED", parent=QualifiedIssue(REPO, 575))
+    elif case == "missing":
+        del gh.issues[REPO, 575]
+    else:
+        gh.issues[REPO, 575].body = valid_epic_index()
+        gh.issue_authors[REPO, 575] = "" if case == "unknown-author" else "outside"
+        gh.comment_association = "MEMBER" if case == "index" else "NONE"
+    cmd = ["edit", "x", "--add-issue"] if edit else ["create", "x", "--title", "t", "--issue"]
+    code, out = _run(tmp_path, *cmd, "super-fr#575", "--wave", "1", "--yes")
+    if case == "outsider":
+        assert code == 0 and "super-fr#575" in _batches(tmp_path)[0].ids, out
+    else:
+        assert code == 2 and "#575" in out, out
+        if case in {"missing", "unknown-author"}:
+            assert "cannot verify" in out
+        else:
+            assert "child" in out and ("#1191" if case == "closed-child" else "index") in out
+        assert not gh.attempted_mutations
+        assert (tmp_path / "judgements.yaml").read_bytes() == before
 
 
 def test_create_writes_the_batch_at_the_current_schema(tmp_path: Path) -> None:
@@ -1111,7 +1146,7 @@ def test_create_with_a_wave_and_no_yes_prints_the_owed_claims(
     assert [b.id for b in _batches(tmp_path)] == ["lifecycle"]
     assert "claim super-fr#577 for lifecycle" in out
     assert "fr triage claim sync --yes" in out
-    assert gh.calls == []
+    assert gh.attempted_mutations == 0
 
 
 def test_create_with_a_wave_and_yes_writes_the_claims_after_the_judgements(
@@ -1132,7 +1167,7 @@ def test_create_without_a_wave_owes_no_claim(tmp_path: Path, gh: FakeGhClient) -
     code, out = _run(tmp_path, *_CREATE, "--yes")
     assert code == 0, out
     assert "fr triage claim sync" not in out
-    assert gh.calls == []
+    assert gh.attempted_mutations == 0
 
 
 def test_edit_add_issue_or_wave_refuses_a_member_held_elsewhere(

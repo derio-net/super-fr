@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
-from fr.ghclient import HostRefusedError
+from fr.ghclient import HostRefusedError, require_closable
 from fr.issue_relations import ChildState, IssueState, QualifiedIssue
 from fr.labels import LabelDef
 
@@ -432,6 +432,9 @@ def close_issue(*, repo: str, number: int) -> None:
     if (rest := _rest()) is not None:
         rest.edit_issue_state(repo, number, state="CLOSED")
         return
+    from fr.real_ghclient import RealGhClient
+
+    require_closable(RealGhClient(host=_HOST.get()), repo, number)
     _run_gh(
         [
             "issue",

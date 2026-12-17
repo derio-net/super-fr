@@ -181,6 +181,9 @@ class _Client:
     def __init__(self, live: str | BaseException) -> None:
         self.live = live
 
+    def list_sub_issues(self, repo: str, number: int) -> tuple[()]:
+        return ()
+
     def pr_body(self, ref: str, *, cwd: Path) -> str:
         if isinstance(self.live, BaseException):
             raise self.live
@@ -207,6 +210,7 @@ def _pr_gate(
         )
         _patch(mp, "fr.record.pr_body.fr_markers", lambda _live: markers or [])
         _patch(mp, "fr.hostclient.client_for", lambda _r: _Client(live))
+        _patch(mp, "fr._hosts.origin_slug", lambda _r: "o/r")
         _patch(mp, "fr.hostclient.FORGE_ERRORS", (OSError,))
         _patch(mp, "fr.hostclient.pr_command", lambda *_a, **_k: "EDIT-PR")
         mp.setattr(module, "refuse_unclosed_owed", lambda *_a: None)
@@ -274,6 +278,7 @@ def _owed(
         from fr.record import pr_body
 
         _patch(mp, "fr.owed_refs.discharge_travels", lambda _r: True)
+        _patch(mp, "fr.hostclient.client_for", lambda _r: _Client(""))
         _patch(mp, "fr._hosts.origin_hostname", lambda _r: "example.com")
         _patch(mp, "fr.hostclient.pr_command", lambda *_a, **_k: "EDIT-PR")
         _patch(

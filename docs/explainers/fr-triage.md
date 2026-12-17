@@ -242,6 +242,12 @@ fr-debugging run for a batch created or edited with `--skill debug`) and one pul
 `drive`, `replace` and `focus` (`closeout`, `defer` and `requeue` are gone, and `queue-retry` is now `fr triage queue retry`). `dispatch`, `merge` and `cancel` write to the
 forge only with `--yes`; without it they print the plan. A `cancel` of a batch that was never
 dispatched labels and comments nothing, needs no clone, and only releases the claims of this scope.
+
+`create` and `edit` check proposed members against the forge. Use a child instead of
+an issue with native children (even closed ones) or a trusted [epic index](../epics.md).
+An unreadable relationship is not an empty child list. If an issue gains an open
+child after admission, the dispatch brief uses `Refs` rather than asking the PR to close it.
+
 `adopt` takes a session already on the batch's branch: under quiet and stealth, the only
 placements the batch engine serves, a branch name is the feature's path below the placement's
 root, and renaming one is not built yet, so `adopt` refuses a rename before it calls the forge.

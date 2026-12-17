@@ -194,13 +194,29 @@ def test_a_walk_with_an_unknown_strategy_is_refused(repo: Path) -> None:
     assert out.exit_code == 2
 
 
-def test_the_walk_that_verifies_the_last_open_row_prints_the_close_commands(repo: Path) -> None:
+@pytest.mark.parametrize("parent", [False, True])
+def test_the_walk_that_verifies_the_last_open_row_prints_only_safe_commands(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, parent: bool
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    from tests.unit.fakes import FakeGhClient
+
+    gh = FakeGhClient()
+    gh.add_issue("derio-net/demo", 7)
+    if parent:
+        gh.add_issue("derio-net/demo", 1191, parent=QualifiedIssue("derio-net/demo", 7))
+    monkeypatch.setattr("fr.hostclient.client_for", lambda _: gh)
     assert _set("--issue", "derio-net/demo#7", "--verify", "live").exit_code == 0
 
     out = _set("--walk", "walk.log", "--harness", "claude-code", "--model", "opus",
                "--strategy", "live")  # fmt: skip
 
     assert out.exit_code == 0, out.output
+    if parent:
+        assert "#1191" in out.output
+        assert "issue close" not in out.output and "--remove-label" not in out.output
+        return
     assert "gh issue close 7 --repo derio-net/demo --comment" in out.output
     assert "walk.log" in out.output
     assert "gh issue edit 7 --repo derio-net/demo --remove-label fr:awaiting-live" in out.output

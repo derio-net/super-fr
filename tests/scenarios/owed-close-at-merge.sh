@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Row owed-close-at-merge (spec 2026-11-15-owed-archive-side-effects R1-R3): what
 # `fr journal resolve --state fixed` does with an owed entry's filed issue. Off the
-# default branch it makes no forge call and prints the `Closes <owner/repo>#<n>` line
-# the branch's PR body must carry; on the default branch the same resolve closes the
+# default branch it only reads native children before printing the eligible leaf's
+# `Closes` line (epic-forge R16); on the default branch the same resolve closes the
 # issue exactly once, with the discharge note as its comment. The PR-body listing
 # and deliver's check (R4, R5) are proven by tests/unit/test_owed_close_at_merge.py
 # and tests/unit/test_deliver_closing_keywords.py, not here. The world is
@@ -32,14 +32,19 @@ expect_grep "filed: $key -> example-org/widgets#1" "$out" "the owed step is file
 [ -z "$(git status --porcelain)" ] || { git add -A && git commit -qm archive || fail "archive commit"; }
 filed="$(git rev-parse HEAD)"
 
-# 1. Off the default branch: the discharge is recorded and the forge is not called.
+# 1. Off the default branch: one read-only child query, no other forge call.
 : > "$FAKE_GH_LOG"
 run_fr out journal resolve --scope spec --slug 2026-10-11-widget --id test-plan-step-2 \
   --state fixed --note "walked live after merge: green"
 require_exit 0 "$out"
 expect_grep 'closes when this branch merges' "$out" "the close is deferred to the merge"
 expect_grep 'Closes example-org/widgets#1' "$out" "the closing line to carry is printed"
-[ ! -s "$FAKE_GH_LOG" ] || fail "resolve off the default branch called the forge: $(cat "$FAKE_GH_LOG")"
+expected='api graphql -f query=query($owner: String!, $name: String!, $number: Int!, $after: String) { '
+expected+='repository(owner: $owner, name: $name) { issue(number: $number) { '
+expected+='id number state repository { nameWithOwner } subIssues(first: 100, after: $after) { '
+expected+='totalCount nodes { number state repository { nameWithOwner } } '
+expected+='pageInfo { hasNextPage endCursor } } } } } -f owner=example-org -f name=widgets -F number=1'
+[ "$(cat "$FAKE_GH_LOG")" = "$expected" ] || fail "unexpected calls: $(cat "$FAKE_GH_LOG")"
 
 # 2. On the default branch (the archive merged, the discharge not yet): one close.
 git reset -q --hard "$filed" || fail "drop the branch's discharge"

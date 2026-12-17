@@ -930,6 +930,31 @@ def _closed_in_feature_root(repo_root: Path) -> list[str]:
     return found
 
 
+def owed_holds(repo_root: Path, state: RunState, items: Sequence[DischargedOwed]) -> dict[str, str]:
+    """The renderer and live-body requirement must agree on every non-closing line."""
+    from fr.ghclient import live_close_verdict
+    from fr.hostclient import client_for
+    from fr.issue_relations import QualifiedIssue
+    from fr.settings import forge_allows
+
+    held = dict(run_held_issues(repo_root, state))
+    permitted = forge_allows(repo_root, "issues", lenient=True)
+    client = None
+    for item in items:
+        key = item.ref.lower()
+        if key in held:
+            continue
+        if not permitted:
+            held[key] = "issue writes disabled"
+            continue
+        if client is None:
+            client = client_for(repo_root)
+        if not live_close_verdict(client, QualifiedIssue.parse(key)).allowed:
+            # Don't publish child identities or an adapter error to the PR.
+            held[key] = "open or unreadable child issues"
+    return held
+
+
 def _owed_discharged(repo_root: Path, state: RunState) -> str:
     """The section's body: "Not applicable" under quiet and stealth (R15), what
     could not be read (deliver refuses it, p2-r2), else the listing."""
@@ -955,9 +980,9 @@ def _owed_discharged(repo_root: Path, state: RunState) -> str:
     if not items:
         return "None."
     try:
-        held = run_held_issues(repo_root, state)
+        held = owed_holds(repo_root, state, items)
     except AcceptanceError, UnreadableJournalError:  # deliver's own gate refuses these
-        held = {}
+        held = {item.ref.lower(): "cannot establish closure eligibility" for item in items}
     return render_owed_discharged(items, held)
 
 

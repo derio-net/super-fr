@@ -120,6 +120,11 @@ def undispatch_command(
             state = "CLOSED"
         if state != "CLOSED":
             try:
+                from fr.ghclient import require_closable
+
+                if state != "OPEN":
+                    raise ValueError("unreadable issue state")
+                require_closable(gh, repo, issue_n)
                 if comment:  # R9: under forge.comments off the close carries no comment
                     gh.comment_issue(
                         repo,

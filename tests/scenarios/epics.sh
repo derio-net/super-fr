@@ -126,5 +126,5 @@ origin="$(mktemp -d)/origin.git"
 git init -q --bare -b main "$origin" && git remote add origin "$origin" \
   && git push -q origin HEAD:main && git remote set-head origin main \
   || fail "local default branch"
-"$(candidate_python)" "$here/fixtures/epics/publish.py" || fail "epic publication"
+"$(candidate_python)" "$here/fixtures/epics/publish.py" || fail "epic publication or close safety"
 echo "ok: epics"

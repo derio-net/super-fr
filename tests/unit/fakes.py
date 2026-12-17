@@ -60,6 +60,16 @@ class FakeIssue:
     parent: QualifiedIssue | None = None
 
 
+def valid_epic_index() -> str:
+    """A local fr-authored marker, not a forge response."""
+    import base64
+    import json
+
+    payload = json.dumps({"slug": "demo", "sub_features": []}).encode()
+    data = base64.b64encode(payload).decode()
+    return f"<!-- fr-epic:demo -->\n<!-- fr-epic-data: {data} -->\n<!-- /fr-epic -->"
+
+
 class FakeGhError(GhError):
     """The fake's forge failure: a `GhError`, as `RealGhClient` would raise."""
 
@@ -533,6 +543,10 @@ class FakeGhClient(TrustAnswers):
 
     def viewer_login(self) -> str:
         return self.comment_author
+
+    def issue_association(self, repo: str, number: int) -> str:
+        self.calls.append(("issue_association", {"repo": repo, "number": number}))
+        return self.comment_association
 
     def issue_associations(self, repo: str, state: str, limit: int) -> dict[int, str]:
         return {}

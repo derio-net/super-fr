@@ -270,6 +270,21 @@ def test_a_discharged_key_with_another_holders_marker_is_not_listed(env: Env) ->
 # --- --yes ----------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("adopted", [True, False])
+def test_child_added_after_preview_blocks_comment_close_and_advice(env: Env, adopted: bool) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    (env.adopted if adopted else env.tracked_only)(5)
+    env.dry()
+    env.fake.add_issue(REPO, 1191, parent=QualifiedIssue(REPO, 5))
+    result = env.yes()
+    assert "#1191" in result.output and "gh issue close" not in result.output
+    assert not env.writes()
+    dry = env.dry()
+    assert "#1191" in dry and "gh issue close" not in dry
+    assert not env.plan()["closes"]
+
+
 def test_yes_closes_with_the_evidence_and_a_second_run_writes_nothing(env: Env) -> None:
     env.tracked_only(5)
     env.dry()
@@ -539,6 +554,9 @@ def test_the_listing_reads_comments_once_per_foreign_owed_issue_only(env: Env) -
         ("issue_comments", 4),
     ]
     assert [c.ref for c in listing.closes] == [f"{REPO}#1"]
+    forge.close_errors[1] = OSError("incomplete page")
+    listing = list_closes(env.root, forge, evidence=merge_evidence(env.root, fetch=False))
+    assert not listing.closes and "incomplete page" in listing.notes[0]
 
 
 def test_a_failed_read_lists_nothing_and_says_so(env: Env) -> None:

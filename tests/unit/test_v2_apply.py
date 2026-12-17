@@ -56,6 +56,29 @@ def test_apply_dry_run_calls_no_mutation_methods():
     assert result.failures == ()
 
 
+@pytest.mark.parametrize("unreadable", [True, False])
+def test_apply_preflights_closes_before_labels_and_bodies(unreadable):
+    from fr.apply import apply
+    from fr.diff import Diff, IssueBodyChange, IssueLabelChange, IssueStateChange
+    from fr.issue_relations import QualifiedIssue
+
+    from tests.unit.fakes import FakeGhClient
+
+    client = FakeGhClient()
+    repo = "derio-net/super-fr"
+    if not unreadable:
+        client.add_issue(repo, 1189)
+        client.add_issue(repo, 1191, parent=QualifiedIssue(repo, 1189))
+    changes = Diff((
+        IssueLabelChange(repo, 1189, frozenset(), frozenset({"fr:ready"})),
+        IssueBodyChange(repo, 1189, "done"),
+        IssueStateChange(repo, 1189, "CLOSED"),
+    ))  # fmt: skip
+    result = apply(changes, client)
+    assert not result.applied and client.attempted_mutations == 0
+    assert any(("404" if unreadable else "#1191") in f.error for f in result.failures)
+
+
 def test_apply_creates_issue_and_returns_url():
     from fr import parse
     from fr.apply import apply

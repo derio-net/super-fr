@@ -113,6 +113,18 @@ def test_an_issue_merely_quoting_the_marker_is_not_the_debt_issue(env: tuple[Gh,
     assert _mutations(gh) == ["create_issue"]
 
 
+def test_zero_debt_cannot_close_a_parent(env: tuple[Gh, dict]) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    gh, box = env
+    box["report"] = _report(False)
+    gh.add_issue(SLUG, 1189, body=f"{render.MARKER}\n")
+    gh.add_issue(SLUG, 1191, parent=QualifiedIssue(SLUG, 1189))
+    result = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert result.exit_code == 1 and "#1191" in result.output
+    assert gh.attempted_mutations == 0
+
+
 def test_zero_debt_closes_the_issue_with_a_comment(env: tuple[Gh, dict]) -> None:
     gh, box = env
     box["report"] = _report(False)

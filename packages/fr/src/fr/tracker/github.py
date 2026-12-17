@@ -122,6 +122,10 @@ class GithubTracker:
             )
         repo, number = parse_issue_url(item.tracking)
         _require_quiet_ok(self.gh, repo, "labels", *(("issues",) if to == "done" else ()))
+        if to == "done":
+            from fr.ghclient import require_closable
+
+            require_closable(self.gh, repo, number)
         add = {label.name for label in project_github(to)}
         all_lifecycle = {label.name for state in ITEM_STATES for label in project_github(state)}
         remove = all_lifecycle - add

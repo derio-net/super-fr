@@ -68,6 +68,7 @@ def test_gh_edit_issue_builds_title_and_body_flags(monkeypatch: pytest.MonkeyPat
 def test_gh_close_issue_comments_in_one_close(monkeypatch: pytest.MonkeyPatch) -> None:
     rec = Recorder()
     monkeypatch.setattr(_gh, "_run_gh", rec)
+    monkeypatch.setattr(RealGhClient, "list_sub_issues", lambda *_: ())
     RealGhClient().close_issue(REPO, 7, "all clear")
     assert rec.calls == [["issue", "close", "7", "--repo", REPO, "--comment", "all clear"]]
 
@@ -135,7 +136,10 @@ def test_rest_edit_issue_patches_title_and_body() -> None:
     assert "title=T" in argv and "body=B" in argv
 
 
-def test_rest_close_issue_comments_then_closes_with_routes_only() -> None:
+def test_rest_close_issue_comments_then_closes_with_routes_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(RealGhRestClient, "list_sub_issues", lambda *_: ())
     client, rec = _rest()
     client.close_issue(REPO, 7, "done")
     assert len(rec.calls) == 2

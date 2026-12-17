@@ -33,6 +33,15 @@ SLUG = "2026-10-01-old-plan"
 KEY = f"plan:{SLUG}#p2"
 
 
+@pytest.fixture(autouse=True)
+def _forge(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.unit.fakes import FakeGhClient
+
+    gh = FakeGhClient()
+    gh.add_issue(OWN, 12)
+    monkeypatch.setattr("fr.hostclient.client_for", lambda _: gh)
+
+
 def _git(root: Path, *args: str) -> str:
     done = subprocess.run(
         ["git", "-c", "user.name=fr-test", "-c", "user.email=fr-test@example.invalid", *args],

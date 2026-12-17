@@ -251,7 +251,8 @@ def _dispatch_writes(client: FakeGhClient) -> int:
 
 
 def _mutations(client: FakeGhClient) -> list[str]:
-    return [name for name, _ in client.calls if name != "list_issue_comments"]
+    reads = {"list_issue_comments", "list_sub_issues"}
+    return [name for name, _ in client.calls if name not in reads]
 
 
 # ------------------------------------------------------------ intake (triage-intake R6)
@@ -1547,6 +1548,25 @@ def test_a_dispatch_preview_checks_no_label(
     code, out = _dispatch(tmp_path, "lifecycle")
     assert code == 0, out
     assert gh.label_checks == [] and "created label" not in out
+
+
+@pytest.mark.parametrize("state", ["OPEN", "CLOSED", "missing"])
+def test_old_single_parent_batch_references_member_without_starting_on_it(
+    tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout, state: str
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    single = JUDGEMENTS.replace('ids: ["super-fr#577", "super-fr#575"]', 'ids: ["super-fr#577"]')
+    _state(tmp_path, judgements=single)
+    if state == "missing":
+        del gh.issues[REPO, 577]
+    else:
+        gh.add_issue(REPO, 1191, parent=QualifiedIssue(REPO, 577), state=state)
+    code, out = _dispatch(tmp_path, "lifecycle")
+    assert code == 0 and "--issue 577" not in out, out
+    assert (f"Refs {REPO}#577" in out) == (state != "CLOSED")
+    assert (f"Closes {REPO}#577" in out) == (state == "CLOSED")
+    assert "every member closes" not in out
 
 
 def test_a_one_issue_batch_brief_starts_the_run_with_its_issue() -> None:

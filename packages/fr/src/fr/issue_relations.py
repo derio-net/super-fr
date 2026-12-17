@@ -70,6 +70,7 @@ class CloseVerdict:
     open_children: frozenset[QualifiedIssue]
     reference: str | None
     reason: str
+    has_children: bool = False
 
 
 def admission_verdict(snapshot: NativeSnapshot, trusted_index: bool = False) -> AdmissionVerdict:
@@ -87,14 +88,24 @@ def admission_verdict(snapshot: NativeSnapshot, trusted_index: bool = False) -> 
 
 def close_verdict(snapshot: NativeSnapshot) -> CloseVerdict:
     """Eligibility for an explicit close, never an instruction to close automatically."""
-    if snapshot.children is None:
+    return child_close_verdict(
+        snapshot.identity, snapshot.children, unreadable=snapshot.state is IssueState.UNKNOWN
+    )
+
+
+def child_close_verdict(
+    identity: QualifiedIssue, children: tuple[ChildState, ...] | None, *, unreadable: bool = False
+) -> CloseVerdict:
+    """Live native lists validate the parent's state as part of reading the children."""
+    if children is None:
         return CloseVerdict(True, frozenset(), None, "native links unchecked (unsupported)")
-    blocking = frozenset(c.identity for c in snapshot.children if c.state is not IssueState.CLOSED)
+    blocking = frozenset(c.identity for c in children if c.state is not IssueState.CLOSED)
     if blocking:
         why = "open or unreadable children: " + ", ".join(map(str, sorted(blocking)))
-    elif snapshot.state is IssueState.UNKNOWN:
+    elif unreadable:
         why = "unreadable issue state"
     else:
-        return CloseVerdict(True, blocking, None, "")
-    ref = f"Refs {snapshot.identity}"
-    return CloseVerdict(False, blocking, ref, f"{why}; use {ref} or resolve the blockers first")
+        return CloseVerdict(True, blocking, None, "", bool(children))
+    ref = f"Refs {identity}"
+    reason = f"{why}; use {ref} or resolve the blockers first"
+    return CloseVerdict(False, blocking, ref, reason, bool(children))

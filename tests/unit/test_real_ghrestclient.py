@@ -76,6 +76,22 @@ class _NativeGh(FixtureGh):
         return super().__call__(argv)
 
 
+@pytest.mark.parametrize("comment", [True, False])
+@pytest.mark.parametrize("partial", [True, False])
+def test_parent_close_checks_all_pages_before_even_a_comment(comment: bool, partial: bool) -> None:
+    fake = _NativeGh()
+    if partial:
+        fake.parent["sub_issues_summary"]["total"] += 1
+    client = RealGhRestClient(run=fake)
+    client.PER_PAGE = 2
+    with pytest.raises(GhError, match="incomplete" if partial else "#1191.*#1193"):
+        if comment:
+            client.close_issue(REPO, 1189, "done")
+        else:
+            client.edit_issue_state(REPO, 1189, state="CLOSED")
+    assert not any("-X" in call for call in fake.calls)
+
+
 def test_rest_sub_issues_exhaust_pages_and_preserve_repository() -> None:
     fake = _NativeGh()
 
@@ -592,7 +608,8 @@ def _call(fake: FixtureGh, method: str, route: str) -> list[str]:
     return parse_api(hits[0])[3]
 
 
-def test_issue_writes_use_the_rest_routes() -> None:
+def test_issue_writes_use_the_rest_routes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(RealGhRestClient, "list_sub_issues", lambda *_: ())
     fake = FixtureGh(writes=_writes())
     client = RealGhRestClient(run=fake)
     client.edit_issue_labels(
@@ -804,7 +821,10 @@ def test_removing_a_label_from_a_missing_issue_still_raises() -> None:
         ("reopened", "reopened"),
     ],
 )
-def test_close_reason_is_sent_in_githubs_spelling(reason: str, sent: str) -> None:
+def test_close_reason_is_sent_in_githubs_spelling(
+    monkeypatch: pytest.MonkeyPatch, reason: str, sent: str
+) -> None:
+    monkeypatch.setattr(RealGhRestClient, "list_sub_issues", lambda *_: ())
     # p1-r2: `fr undispatch` passes "not planned"; GitHub takes `not_planned`.
     fake = FixtureGh(writes=_writes())
     RealGhRestClient(run=fake).edit_issue_state(REPO, 7, state="CLOSED", reason=reason)

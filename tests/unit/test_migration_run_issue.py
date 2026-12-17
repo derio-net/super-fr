@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fr.artifacts import MIGRATIONS, run_migrations
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import ARTIFACT_KINDS, read_version
@@ -109,7 +110,82 @@ def test_a_v11_cursor_passes_the_structure_validator(tmp_path: Path) -> None:
     assert validate_run(cursor) == []
 
 
-def test_fr_run_start_records_the_issue(tmp_path: Path) -> None:
+@pytest.fixture
+def issue_forge(monkeypatch: pytest.MonkeyPatch):
+    from tests.unit.fakes import FakeGhClient
+
+    client = FakeGhClient()
+    client.add_issue("acme/widgets", 123)
+    monkeypatch.setattr("fr.triage.collect.read_config_lenient", lambda *_: (None, ()))
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda _: "acme/widgets")
+    monkeypatch.setattr("fr.hostclient.client_for", lambda _: client)
+    return client
+
+
+@pytest.mark.parametrize("trusted", [True, False])
+def test_plain_forge_still_checks_author_of_valid_index(issue_forge, trusted: bool) -> None:
+    from fr.epic.guards import admission_refusal
+    from fr.ghclient import UnsupportedBatchOps, require_closable
+
+    from tests.unit.fakes import valid_epic_index
+
+    class Plain(UnsupportedBatchOps):
+        def authenticated_login(self) -> str:
+            return "operator"
+
+        def scan_issue_bodies(self, repo: str, *, limit: int):
+            return [issue_forge.view_issue_record(repo, 123)]
+
+    repo = "acme/widgets"
+    issue_forge.issues[repo, 123].body = valid_epic_index()
+    if not trusted:
+        issue_forge.issue_authors[repo, 123] = "outsider"
+    client = Plain()
+    require_closable(client, repo, 123)
+    why = admission_refusal(client, repo, 123)
+    if trusted:
+        assert "trusted epic index" in why and "select a child" in why
+    else:
+        assert not why
+
+
+@pytest.mark.parametrize("case", ["children", "index", "failed", "incomplete"])
+def test_parent_or_unknown_issue_refuses_start_before_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, issue_forge, case: str
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    from tests.unit.fakes import valid_epic_index
+
+    repo = _repo(tmp_path)
+    shipped = tmp_path / "shipped"
+    _write_shape(shipped, "cli-only", _CLI_ONLY_SHAPE)
+    target = QualifiedIssue("acme/widgets", 123)
+    if case == "children":
+        issue_forge.add_issue(target.repo, 1191, state="CLOSED", parent=target)
+    elif case == "index":
+        issue_forge.issues[target.repo, 123].body = valid_epic_index()
+    elif case == "incomplete":
+        monkeypatch.setattr(issue_forge, "view_issue_record", lambda *_: {"number": 123})
+    else:
+        issue_forge.issues.clear()
+    monkeypatch.setattr(
+        "fr.commands.run_cmd.ensure_run_workspace", lambda *_a, **_kw: pytest.fail("provisioned")
+    )
+    result = _invoke(repo, shipped, ["run", "start", "cli-only", "--branch", "b", "--issue", "123"])
+    assert result.exit_code == 2 and "#123" in result.output, result.output
+    if case in {"children", "index"}:
+        assert ("#1191" if case == "children" else "index") in result.output
+        assert "child" in result.output
+
+
+@pytest.mark.parametrize("outsider", [False, True])
+def test_fr_run_start_records_the_issue(tmp_path: Path, issue_forge, outsider: bool) -> None:
+    if outsider:
+        from tests.unit.fakes import valid_epic_index
+
+        issue_forge.issues["acme/widgets", 123].body = valid_epic_index()
+        issue_forge.issue_authors["acme/widgets", 123] = "outsider"
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "cli-only", _CLI_ONLY_SHAPE)

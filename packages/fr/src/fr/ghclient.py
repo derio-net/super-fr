@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Final, Literal, NamedTuple, Protocol
 from urllib.parse import parse_qs, urlsplit
 
-from fr.issue_relations import ChildState, QualifiedIssue
+from fr.issue_relations import ChildState, CloseVerdict, QualifiedIssue, child_close_verdict
 from fr.triage.timestamps import parse_aware
 
 FORGE_PARITY_ISSUE = "gh#611"
@@ -958,3 +958,45 @@ def declares_unsupported(client: object, op: str) -> bool:
     so a guarded client answers as its adapter."""
     method = getattr(client, op, None)
     return getattr(method, "__func__", None) is getattr(UnsupportedBatchOps, op, object())
+
+
+def native_children(client: GhClient, repo: str, number: int) -> tuple[ChildState, ...] | None:
+    """Only an explicit capability declaration means unchecked, never a failed read."""
+    from fr.gh import GhError
+
+    if declares_unsupported(client, "list_sub_issues"):
+        return None
+    children = client.list_sub_issues(repo, number)
+    if not isinstance(children, tuple):
+        raise GhError(f"{repo}#{number}: incomplete native child list")
+    return children
+
+
+def live_close_verdict(client: GhClient, issue: QualifiedIssue) -> CloseVerdict:
+    """A read failure holds the issue just like an open child, never like unsupported."""
+    from fr.hostclient import FORGE_ERRORS
+
+    failures: tuple[type[Exception], ...] = (
+        *FORGE_ERRORS,
+        OSError,
+        ValueError,
+        UnsupportedForgeOperation,
+    )
+    try:
+        children = native_children(client, issue.repo, issue.number)
+    except failures:
+        return child_close_verdict(issue, (), unreadable=True)
+    return child_close_verdict(issue, children)
+
+
+def require_closable(client: GhClient, repo: str, number: int) -> None:
+    """Preflight before any close-related write or instruction, not just the final state edit."""
+    from fr.gh import GhError
+
+    children = native_children(client, repo, number)
+    if children is None:
+        return
+    issue = QualifiedIssue(repo, number)
+    verdict = child_close_verdict(issue, children)
+    if not verdict.allowed:
+        raise GhError(f"not closing {issue}: {verdict.reason}")

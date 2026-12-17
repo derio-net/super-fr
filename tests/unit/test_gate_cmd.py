@@ -519,6 +519,31 @@ def test_yes_closes_the_prs_trackers_after_the_pass_and_prints_the_discharge(
     assert "closed tracker #12" in result.output
 
 
+def test_pass_stands_but_parent_tracker_needs_retry_after_last_child(forge: Any) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    fake = forge(["gate:tester"])
+    _with_tracker(fake, 1189)
+    child = fake.add_issue(REPO, 1191, parent=QualifiedIssue(REPO, 1189))
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 1, result.output
+    assert "gate:tester-passed" in fake.pr_labels[(REPO, 5)]
+    assert "#1191" in result.output and "to retry the close" in result.output
+    assert not [c for c in fake.calls if c[0] in ("comment_issue", "close_issue")]
+
+    child.state = "CLOSED"
+    assert fake.issues[(REPO, 1189)].state == "OPEN"
+    fake.prs[(REPO, 5)]["labels"] = list(fake.pr_labels[(REPO, 5)])
+    fake.calls.clear()
+    retry = _pass("--gate", "tester", "--yes")
+
+    assert retry.exit_code == 0, retry.output
+    assert _writes(fake) == []
+    assert [c[1]["number"] for c in fake.calls if c[0] == "close_issue"] == [1189]
+
+
 def test_the_dry_run_lists_the_trackers_it_would_close(forge: Any) -> None:
     fake = forge(["gate:tester"])
     _with_tracker(fake)

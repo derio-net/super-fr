@@ -98,6 +98,8 @@ def _state(
 def gh(monkeypatch: pytest.MonkeyPatch) -> FakeGhClient:
     client = FakeGhClient()
     client.visibility = {OPEN_REPO: "public", SECRET: "private", REFS: "private"}
+    client.add_issue(SECRET, 7)
+    client.add_issue(SECRET, 8)
     monkeypatch.setattr(triage_batch_cmd, "make_client", lambda url: client)
     monkeypatch.setattr(triage_cmd, "make_visibility_client", lambda: client)
     return client
@@ -144,6 +146,7 @@ def test_batch_create_of_a_private_issue_into_a_public_state_repo_exits_2(
 
     assert code == 2
     _names_all(out, OPEN_REPO)
+    assert not any(n in {"list_sub_issues", "view_issue_record"} for n, _ in gh.calls)
     assert (state / "judgements.yaml").read_bytes() == before
 
 

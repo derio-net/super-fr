@@ -132,6 +132,7 @@ def _resolve(monkeypatch: pytest.MonkeyPatch, root: Path, gh: FakeGhClient, *ext
     from fr.commands import journal_cmd
 
     monkeypatch.setattr(journal_cmd, "_make_gh_client", lambda: gh)
+    monkeypatch.setattr("fr.hostclient.client_for", lambda _: gh)
     monkeypatch.chdir(root)
     return runner.invoke(
         app,
@@ -214,6 +215,30 @@ def test_p3_r5_comments_off_closes_the_owed_issue_with_no_comment(
     assert close["number"] == 12 and close["state"] == "CLOSED"
 
 
+@pytest.mark.parametrize("failed", [False, True])
+def test_no_comment_or_close_advice_on_a_blocked_discharge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed: bool
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    root = _repo(tmp_path)
+    owed = _owed()
+    _journal(root, [owed, _filed(owed, f"{OWN}#12")])
+    gh = OwnedGh()
+    _owned_issue(gh)
+    gh.add_issue(OWN, 1191, parent=QualifiedIssue(OWN, 12))
+    if failed:
+
+        def down(*args: object) -> None:
+            raise FakeGhError("incomplete read")
+
+        monkeypatch.setattr(gh, "list_sub_issues", down)
+    result = _resolve(monkeypatch, root, gh)
+    assert result.exit_code == 0 and gh.attempted_mutations == 0
+    assert ("incomplete read" if failed else "#1191") in result.output
+    assert "issue close" not in result.output and "close it yourself" not in result.output
+
+
 def test_an_unreachable_forge_prints_the_close_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -234,7 +259,7 @@ def test_an_unreachable_forge_prints_the_close_command(
     assert "12" in res.output and "close" in res.output
 
 
-def test_tracking_none_prints_the_close_command_and_asks_no_forge(
+def test_tracking_none_neither_prints_a_close_command_nor_asks_the_forge(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _repo(tmp_path)
@@ -248,7 +273,7 @@ def test_tracking_none_prints_the_close_command_and_asks_no_forge(
     res = _resolve(monkeypatch, root, gh)
     assert res.exit_code == 0, res.output
     assert gh.calls == []
-    assert "close it yourself" in res.output
+    assert "close it yourself" not in res.output and "issue close" not in res.output
 
 
 def test_an_unfiled_owed_entry_discharges_without_the_forge(
@@ -490,7 +515,7 @@ def test_an_issue_that_is_closed_is_not_closed_again(
     res = _resolve_with(monkeypatch, tmp_path, gh)
     assert res.exit_code == 0, res.output
     assert _calls(gh, "edit_issue_state") == [] and _calls(gh, "comment_issue") == []
-    assert "close it yourself" in res.output
+    assert "issue close" not in res.output
 
 
 def test_another_authors_issue_is_not_closed(
@@ -501,7 +526,7 @@ def test_another_authors_issue_is_not_closed(
     _owned_issue(gh)
     res = _resolve_with(monkeypatch, tmp_path, gh)
     assert res.exit_code == 0, res.output
-    assert _calls(gh, "edit_issue_state") == [] and "close it yourself" in res.output
+    assert _calls(gh, "edit_issue_state") == [] and "not closing" in res.output
 
 
 def test_a_wrong_marker_is_not_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -509,20 +534,35 @@ def test_a_wrong_marker_is_not_closed(tmp_path: Path, monkeypatch: pytest.Monkey
     _owned_issue(gh, body="Owed: x\n\n<!-- fr-owed:spec:other#step9 -->")
     res = _resolve_with(monkeypatch, tmp_path, gh)
     assert res.exit_code == 0, res.output
-    assert _calls(gh, "edit_issue_state") == [] and "close it yourself" in res.output
+    assert _calls(gh, "edit_issue_state") == [] and "not closing" in res.output
 
 
 # --- R1-R3: off the default branch, resolve closes nothing -------------------
 
 
-class NoForge(FakeGhClient):
-    """A forge double that refuses every call: off the default branch, resolving
-    an owed entry must not reach the forge at all (R1)."""
+def _leaf() -> FakeGhClient:
+    gh = FakeGhClient()
+    gh.add_issue(OWN, 12)
+    return gh
 
-    def __getattribute__(self, name: str):  # noqa: ANN204
-        if name in {"calls", "issues", "__class__", "__dict__"} or name.startswith("_"):
-            return object.__getattribute__(self, name)
-        raise AssertionError(f"off the default branch resolve called the forge: {name}")
+
+@pytest.mark.parametrize("unknown", [False, True])
+def test_discharge_line_references_a_parent_or_unreadable_issue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, unknown: bool
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+    from fr.record.pr_body import closing_refs
+
+    root = _repo(tmp_path, branch="feat/x")
+    owed = _owed()
+    _journal(root, [owed, _filed(owed, "#12")])
+    gh = FakeGhClient() if unknown else _leaf()
+    gh.add_issue(OWN, 1191, parent=QualifiedIssue(OWN, 12))
+    result = _resolve(monkeypatch, root, gh)
+    assert result.exit_code == 0 and f"Refs {OWN}#12" in result.output, result.output
+    assert f"Refs {OWN}#12" in result.output.splitlines()[-1].strip()
+    assert not closing_refs(result.output, as_github=True)
+    assert gh.attempted_mutations == 0
 
 
 def _off_default(tmp_path: Path, how: str) -> Path:
@@ -543,8 +583,10 @@ def test_off_the_default_branch_resolve_closes_nothing_and_prints_the_closes_lin
     root = _off_default(tmp_path, how)
     owed = _owed()
     path = _journal(root, [owed, _filed(owed, f"{OWN}#12")])
-    res = _resolve(monkeypatch, root, NoForge())
+    gh = _leaf()
+    res = _resolve(monkeypatch, root, gh)
     assert res.exit_code == 0, res.output
+    assert gh.attempted_mutations == 0 and [op for op, _ in gh.calls] == ["list_sub_issues"]
     assert open_owed_ids(parse_journal(path.read_text())) == [], "the discharge is recorded"
     assert "closes when this branch merges" in res.output
     assert f"Closes {OWN}#12" in res.output
@@ -556,7 +598,7 @@ def test_off_the_default_branch_a_short_ref_prints_the_full_closes_line(
     root = _repo(tmp_path, branch="feat/x")
     owed = _owed()
     _journal(root, [owed, _filed(owed, "#12")])
-    res = _resolve(monkeypatch, root, NoForge())
+    res = _resolve(monkeypatch, root, _leaf())
     assert res.exit_code == 0, res.output
     assert f"Closes {OWN}#12" in res.output
 
@@ -567,8 +609,10 @@ def test_off_the_default_branch_a_foreign_ref_gets_no_closes_line(
     root = _repo(tmp_path, branch="feat/x")
     owed = _owed()
     _journal(root, [owed, _filed(owed, "mallory/elsewhere#12")])
-    res = _resolve(monkeypatch, root, NoForge())
+    gh = _leaf()
+    res = _resolve(monkeypatch, root, gh)
     assert res.exit_code == 0, res.output
+    assert gh.calls == [] and gh.attempted_mutations == 0
     assert "Closes" not in res.output
     assert "not closing" in res.output and "not this repo" in res.output
 
@@ -716,14 +760,13 @@ def stealth_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     stealth.reset_caches()
 
 
-def test_under_stealth_resolve_takes_the_close_at_once_path_and_prints_the_close(
+def test_under_stealth_resolve_never_prints_unchecked_commands(
     stealth_branch: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """R15 under stealth: the discharge never travels with the PR, so resolve takes the
     close-at-once path, as on the default branch, and prints no closing line. Stealth sets
     `forge.issues: off` itself (`fr.settings.load._stealth`, R5/R24 of
-    2026-11-04-repo-feature-settings), so that path's own forge-settings check prints the
-    close command for the operator and writes nothing (R15: "same forge settings")."""
+    2026-11-04-repo-feature-settings), so no command can be authorized."""
     from fr.artifacts.paths import artifact_root
     from fr.owed_refs import discharge_travels
     from fr.placement.forge_guard import guard
@@ -740,7 +783,7 @@ def test_under_stealth_resolve_takes_the_close_at_once_path_and_prints_the_close
     assert res.exit_code == 0, res.output
     assert open_owed_ids(parse_journal(path.read_text())) == []
     assert "forge.issues: off" in res.output
-    assert f"close it yourself: gh issue close 12 --repo {OWN}" in res.output
+    assert "issue close" not in res.output
     assert [n for n, _ in fake.calls] == []  # nothing read, nothing written
     assert "closes when this branch merges" not in res.output
     assert "Closes" not in res.output

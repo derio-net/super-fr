@@ -28,6 +28,7 @@ from fr.run.writes import note_record_write, now, remember
 from fr.shape import shown_path
 
 if TYPE_CHECKING:
+    from fr.ghclient import GhClient
     from fr.record.model import QuestionRounds
 
 RECORD_ROWS: ContextVar[tuple[str, dict[str, str]] | None] = ContextVar(
@@ -303,7 +304,8 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
     # Through the forge adapter, never `fr.gh`: on GitLab/Gitea `gh` cannot
     # read the PR, and a gate that cannot read it never passes (gh#742).
     try:
-        live = client_for(repo_root).pr_body(ref, cwd=repo_root)
+        client = client_for(repo_root)
+        live = client.pr_body(ref, cwd=repo_root)
     except FORGE_ERRORS as e:
         # R12: fr's skills open every PR through `fr pr create` (always a draft).
         create = f"fr pr create --title <title> --body-file {rel}"
@@ -395,6 +397,7 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
             ),
             2,
         )
+    refuse_parent_closes(repo_root, live, client)
     refuse_premature_closes(repo_root, state, live)
     if minimal:
         # Kept, and committed with this resolve: it is what the operator reviews.
@@ -415,6 +418,47 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
     body_path.unlink()
     if tracked:
         note_record_write(repo_root, body_path)
+
+
+def refuse_parent_closes(repo_root: Path, live: str, client: GhClient) -> None:
+    """Check the live body on either PR policy, independently of any matrix or owed rows."""
+    from fr._hosts import origin_hostname, origin_slug
+    from fr.ghclient import declares_unsupported, live_close_verdict
+    from fr.issue_relations import QualifiedIssue
+    from fr.record.pr_body import closing_refs, normalize_issue_ref
+
+    closing = closing_refs(live, as_github=True)
+    if not closing or declares_unsupported(client, "list_sub_issues"):
+        return
+    slug = origin_slug(repo_root)
+    if not slug or slug.count("/") != 1:
+        raise RunRefusal(
+            (Say("refused: cannot check closing references without an owner/repo origin"),), 2
+        )
+    owner, _, repo = slug.partition("/")
+    host = origin_hostname(repo_root) or ""
+    seen: set[QualifiedIssue] = set()
+    errors: list[Say] = []
+    for _, _, written in closing:
+        key = normalize_issue_ref(written, (owner, repo), host=host)
+        if key is None:
+            if not host:
+                errors.append(Say("refused: cannot check an issue URL without the origin host"))
+            continue  # URLs on another forge never close here
+        try:
+            issue = QualifiedIssue.parse(key)
+        except ValueError:
+            errors.append(Say(f"refused: cannot check closing reference {written}", markup=False))
+            continue
+        if issue in seen:
+            continue
+        seen.add(issue)
+        verdict = live_close_verdict(client, issue)
+        if not verdict.allowed:
+            text = f"refused: not closing {issue}: {verdict.reason}"
+            errors.append(Say(text, markup=False, soft_wrap=True))
+    if errors:
+        raise RunRefusal(tuple(errors), 2)
 
 
 def refuse_unclosed_owed(repo_root: Path, state: RunState, live: str, ref: str, rel: str) -> None:
@@ -449,7 +493,7 @@ def refuse_unclosed_owed(repo_root: Path, state: RunState, live: str, ref: str, 
     if not items:
         return
     try:
-        held = pr_body.run_held_issues(repo_root, state)
+        held = pr_body.owed_holds(repo_root, state, items)
     except (AcceptanceError, pr_body.UnreadableJournalError) as e:
         raise RunRefusal(
             (

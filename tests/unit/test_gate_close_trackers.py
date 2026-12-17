@@ -41,6 +41,22 @@ def _closes(fake: FakeGhClient) -> list[int]:
     return [c[1]["number"] for c in fake.calls if c[0] == "close_issue"]
 
 
+def test_gate_pass_leaves_owned_and_adopted_parents_open_without_instructions() -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    fake = _fake()
+    _tracker(fake, 1)
+    fake.add_issue(REPO, 9, labels={"fr:owed"}, body="a human's issue")
+    fake.comment_issue(REPO, 9, t.adopt_comment(KEY, "tester", 41))
+    for n in (1, 9):
+        fake.add_issue(REPO, 100 + n, parent=QualifiedIssue(REPO, n))
+    before = fake.attempted_mutations
+    report = close_gate_trackers(fake, REPO, 41, "tester", "ok")
+    assert not report.closed and not report.adopt_commands
+    assert fake.attempted_mutations == before
+    assert all(any(f"#{n}" in msg for msg in report.errors) for n in (101, 109))
+
+
 def test_it_closes_only_the_trackers_naming_this_pr_and_gate() -> None:
     fake = _fake()
     _tracker(fake, 1)

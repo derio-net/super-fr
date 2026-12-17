@@ -257,6 +257,9 @@ class World(TrustAnswers):
                 body=body)  # fmt: skip
         return number
 
+    def list_sub_issues(self, repo: str, number: int) -> tuple[()]:
+        return ()
+
     def closing_ref(self, repo: str, number: int) -> str:
         return f"Closes {repo}#{number}"
 

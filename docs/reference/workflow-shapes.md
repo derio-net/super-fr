@@ -45,6 +45,11 @@ fr run reshape <run-id>               # move a drifted cursor onto the shape's c
 fr workflow check <shape>             # validate a shape; --all checks every one found
 ```
 
+With `fr run start --issue <number>`, choose one piece of work. An issue with any
+native children, including closed ones, or a valid [epic index](../epics.md) from
+a trusted author is refused. At `deliver`, a pull request may reference a parent
+with open children (`Refs #123`) but may not close it, even with a minimal body.
+
 `fr run dod` writes no artifact itself (the CLI-entry gate may migrate first, as for every
 `fr run` verb). fr derives the Definition of Done from the run. It holds the items
 of each post-merge gate, the plan's `[manual]` phases and the open `owed` entries of the

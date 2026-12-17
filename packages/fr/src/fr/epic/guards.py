@@ -1,0 +1,138 @@
+"""Read the issue at admission; collected facts are not a native relationship cache."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from fr.epic.index import IndexBlockError, find_index
+from fr.ghclient import (
+    GhClient,
+    HostRefusedError,
+    UnsupportedForgeOperation,
+    declares_unsupported,
+    native_children,
+)
+from fr.hostclient import FORGE_ERRORS
+from fr.issue_relations import IssueState, NativeSnapshot, QualifiedIssue, admission_verdict
+from fr.triage.errors import TriageError
+from fr.triage.intake import intake_reason, intake_trusted
+from fr.triage.model import TriageConfig
+
+_READ_ERRORS: tuple[type[Exception], ...] = (
+    *FORGE_ERRORS,
+    TriageError,
+    UnsupportedForgeOperation,
+    ValueError,
+    OSError,
+)
+
+
+def _record(client: GhClient, repo: str, number: int) -> dict[str, Any]:
+    if declares_unsupported(client, "view_issue_record"):
+        # GitLab and Gitea expose an issue-only, all-states scan instead.
+        from fr.epic.publish import SCAN_LIMIT
+
+        rows = client.scan_issue_bodies(repo, limit=SCAN_LIMIT)
+        if not isinstance(rows, list) or len(rows) >= SCAN_LIMIT:
+            raise ValueError("incomplete issue scan")
+        record: dict[str, Any] = {}
+        for row in rows:
+            if not isinstance(row, dict) or type(row.get("number")) is not int:
+                raise ValueError("incomplete issue scan")
+            if row["number"] == number:
+                if record:
+                    raise ValueError("ambiguous issue")
+                record = row
+    else:
+        record = client.view_issue_record(repo, number)
+        if not isinstance(record, dict) or not isinstance(url := record.get("url"), str):
+            raise ValueError("missing issue URL")
+        parsed = urlsplit(url)
+        if not parsed.hostname or parsed.path.lower() != f"/{repo.lower()}/issues/{number}":
+            raise ValueError("unexpected issue URL")
+    if (
+        type(record.get("number")) is not int
+        or record["number"] != number
+        or record.get("pull_request") is not None
+        or not isinstance(record.get("body"), str)
+    ):
+        raise ValueError("incomplete issue record")
+    return record
+
+
+def _trusted_index(
+    client: GhClient,
+    repo: str,
+    record: dict[str, Any],
+    config: TriageConfig | None,
+    viewer: str | None,
+) -> bool:
+    try:
+        if find_index(record["body"]) is None:
+            return False
+    except IndexBlockError:
+        return False  # reserved-looking prose alone is not a valid index
+    author = record.get("author")
+    login = author.get("login") if isinstance(author, dict) else None
+    if not isinstance(login, str) or not login:
+        raise ValueError("missing author")
+    if config is None:  # run start has no collected trust settings
+        from fr.triage.collect import ClientForge, read_config_lenient
+
+        viewer = client.authenticated_login()
+        if not viewer:
+            raise ValueError("unknown viewer")
+        if not declares_unsupported(client, "read_file_at_ref"):
+            config, _ = read_config_lenient(ClientForge(client), repo)
+    trusted = intake_trusted(config or TriageConfig(), viewer)
+    # Trust the author, not an operator's admission of the issue's text or labels.
+    if intake_reason(login, None, (), trusted) is None:
+        return True
+    association = record.get("authorAssociation")
+    if not association and (read := getattr(client, "issue_association", None)) is not None:
+        association = read(repo, record["number"])
+    if not isinstance(association, str) or not association:
+        if declares_unsupported(client, "issue_associations"):
+            return False
+        raise ValueError("missing author association")
+    return intake_reason(login, association, (), trusted) is None
+
+
+def admission_refusal(
+    client: GhClient,
+    repo: str,
+    number: int,
+    *,
+    config: TriageConfig | None = None,
+    viewer: str | None = None,
+) -> str:
+    """An empty string admits a leaf. Unknown supported reads never admit one."""
+    try:
+        children = native_children(client, repo, number)
+        if children:
+            snapshot = NativeSnapshot(QualifiedIssue(repo, number), IssueState.UNKNOWN, children)
+            return admission_verdict(snapshot).reason
+        record = _record(client, repo, number)
+        state = IssueState(str(record.get("state")).lower())
+        if state is IssueState.UNKNOWN:
+            raise ValueError("unknown issue state")
+        trusted = _trusted_index(client, repo, record, config, viewer)
+        if children is None and repo.count("/") > 1:  # a GitLab subgroup, not a native identity
+            return f"{repo}#{number}: trusted epic index; select a child instead" if trusted else ""
+        snapshot = NativeSnapshot(QualifiedIssue(repo, number), state, children)
+        return admission_verdict(snapshot, trusted).reason
+    except HostRefusedError as exc:
+        return f"{repo}#{number}: {exc}"
+    except _READ_ERRORS:
+        return f"{repo}#{number}: cannot verify children or epic index; check access and retry"
+
+
+def run_issue_refusal(root: Path, number: int) -> str:
+    from fr._hosts import origin_slug
+    from fr.hostclient import client_for
+
+    if not (repo := origin_slug(root)):
+        return f"cannot check #{number}: origin does not identify a repository"
+    return admission_refusal(client_for(root), repo, number)

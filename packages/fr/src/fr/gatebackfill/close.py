@@ -22,7 +22,7 @@ from fr.archive_followups import OWED_ISSUE_FIELDS, owned_owed_key
 from fr.artifacts.paths import KIND_DIRS
 from fr.gatebackfill import trackers
 from fr.gatebackfill.model import Manifest, PlanClose
-from fr.ghclient import GhClient
+from fr.ghclient import GhClient, require_closable
 from fr.labels import FR_OWED
 
 if TYPE_CHECKING:
@@ -409,6 +409,7 @@ def _one(run: _Pass, issue: dict[str, Any]) -> None:
 
 
 def _close_owned(run: _Pass, number: int, key: str) -> None:
+    require_closable(run.client, run.repo, number)
     if not run.dry_run:
         run.client.close_issue(run.repo, number, run.closing_comment([key]))
     run.report.closed.append(number)
@@ -452,6 +453,7 @@ def _adopted(run: _Pass, number: int) -> None:
     if to_keep:
         _keep_adopted(run, number, to_keep)
     elif here and "passed" not in here.values():  # a tracked-only comment overrides (R10)
+        require_closable(run.client, run.repo, number)
         keys = list(here)
         run.report.adopt_commands.append(close_command(number, run.repo, run.closing_comment(keys)))
         for key in keys:
@@ -601,14 +603,14 @@ def list_closes(
     for key, i in owned:
         if key in claimed:
             continue
-        shown = _shown(root, key, i, holders, reader, out)
+        shown = _shown(root, key, i, holders, reader, out, forge)
         if shown is not None:
             ref = str(i.get("ref"))
             out.closes.append(PlanClose(key=key, ref=ref, adopted=False, evidence=shown))
     for (key, ref), (_pr, i, posted) in adopted.items():
         if key in claimed:
             continue
-        shown = _shown(root, key, i, holders, reader, out)
+        shown = _shown(root, key, i, holders, reader, out, forge)
         if shown is None:
             continue
         if any(k == key for k, _ in posted):
@@ -625,6 +627,7 @@ def _shown(
     holders: dict[str, set[int]],
     reader: EvidenceReader,
     out: CloseListing,
+    forge: BackfillForge,
 ) -> str | None:
     shown = discharged_evidence(root, key, reader=reader)
     if shown is None:
@@ -632,6 +635,11 @@ def _shown(
     holder = other_holder(holders, key, issue.get("number"))
     if holder is not None:
         out.notes.append(f"{key}: discharged, but {holder} also carries its marker: not closing")
+        return None
+    try:
+        forge.check_close(int(issue["number"]))
+    except Exception as exc:  # noqa: BLE001 — leave this tracker out of the plan
+        out.notes.append(f"{key}: not closing {issue['ref']}: {exc}")
         return None
     return shown
 

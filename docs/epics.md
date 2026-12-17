@@ -178,6 +178,23 @@ With a parent number, online `check` also reports each charted child missing fro
 GitHub's links. Extra children are listed but do not fail the check. Run `publish` to
 repair missing links. `check --offline` skips both the index and native link reads.
 
+## Deliver a child, not its parent
+
+Give `fr run start --issue` or `fr triage batch create` and `edit` a child issue.
+An issue with **any** native children, even closed ones, is not a unit of work.
+A valid epic index in an issue by a trusted author also identifies a parent, even
+before the first link is attached. A marker from an untrusted author does not.
+If fr cannot check whether a supported issue is a parent, it refuses admission.
+
+Closure has a different rule. For example, while `#1191` is open under `#1189`,
+write `Closes #1191` and `Refs #1189`. A direct close of the parent is refused,
+and `deliver` rejects a closing keyword for it even in a minimal PR body or
+without an acceptance matrix. This applies to **all** GitHub parents, not just
+published epics. A failed or incomplete child read is not permission to close.
+
+Closing the last child leaves the parent open. Check the result, then close the
+parent explicitly if its other gates allow it. It still cannot enter a batch.
+
 ## The commands
 
 Run them from a normal checkout. Each verb gets the repo from the current directory.

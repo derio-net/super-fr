@@ -34,6 +34,7 @@ from fr.ghclient import (
     next_cursor,
     permission_of,
     pr_label_names,
+    require_closable,
     run_cli,
     split_response,
 )
@@ -464,6 +465,7 @@ class RealGhClient:
 
     @_hosted
     def close_issue(self, repo: str, number: int, comment: str) -> None:
+        require_closable(self, repo, number)
         _gh._run_gh(["issue", "close", str(number), "--repo", repo, "--comment", comment])
 
     @_hosted

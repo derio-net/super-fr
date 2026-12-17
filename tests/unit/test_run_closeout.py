@@ -626,10 +626,7 @@ def test_l_errors_r2_the_housekeeping_pr_carries_the_printed_closes_lines(
 
     brief = closeout_brief(tmp_path, _state())
 
-    note = (
-        "its body carries every `Closes <owner/repo>#<n>` line the `fr closeout outcome` "
-        "commands above printed, or the owed issue stays open after it merges"
-    )
+    note = "its body carries the `Closes` and `Refs` lines printed by `fr closeout outcome`"
     flat = " ".join(brief.split())
     if with_test_plan:
         assert note in flat

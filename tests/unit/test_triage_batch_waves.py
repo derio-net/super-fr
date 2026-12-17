@@ -34,6 +34,16 @@ DISPATCHED = """\
 """
 
 
+@pytest.fixture(autouse=True)
+def _issues(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.unit.fakes import FakeGhClient
+
+    client = FakeGhClient()
+    for n in (1, 2, 3, 4):
+        client.add_issue(REPO, n)
+    monkeypatch.setattr("fr.commands.triage_batch_cmd.make_client", lambda url: client)
+
+
 def _facts(*, closed: tuple[int, ...] = (), prs: list[PullRequest] | None = None) -> Facts:
     return Facts(
         viewer="operator",
