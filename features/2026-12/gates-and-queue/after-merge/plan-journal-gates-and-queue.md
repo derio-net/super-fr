@@ -32,3 +32,11 @@ op: set-release-train
 result: done
 reason: found done by its check; apply not run
 phase: post-merge
+
+<!-- fr:journal kind=op scope=plan id=op-delete-hold-ref-1 created=2026-12-17T19:35:12+00:00 -->
+### op-delete-hold-ref-1 · op · op delete-hold-ref: done
+
+op: delete-hold-ref
+result: done
+reason: applied by fr ops apply; check passed after
+phase: post-merge
