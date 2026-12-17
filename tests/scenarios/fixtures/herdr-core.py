@@ -579,6 +579,12 @@ def recover() -> None:
 
     cmd.make_client = lambda url: Forge()
     cmd.make_checkout = lambda path: Checkout()
+    # SYNTHETIC: the batch engine serves only a repo off its product branch (gates-and-queue
+    # R30); the scenario's bare checkout stands for a quiet one, whose placement is not under
+    # test here.
+    from fr.triage import placement_gate
+
+    placement_gate.read_placement = lambda root: "quiet"
 
     def invoke(bid: str, *args: str, code: int = 0) -> str:
         base = ["triage", "batch", "replace", bid, "--repo", REPO, "--dir", str(state),
