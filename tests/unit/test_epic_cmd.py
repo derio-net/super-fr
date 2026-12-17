@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.registry import ARTIFACT_KINDS
 from fr.artifacts.structure import validate_epic
 from fr.cli import app
 from fr.git import pinned_head_on_default_branch
@@ -70,7 +71,8 @@ def test_create_writes_a_valid_empty_epic_and_its_journal(repo: Path) -> None:
     ]
     assert validate_epic(epic) == []
     journal = (repo / f"{ARTIFACT_ROOT}/journals/epics/demo.md").read_text()
-    assert journal.startswith("<!-- fr:journal-schema=5 -->\n# Journal: demo\n")
+    stamp = ARTIFACT_KINDS["journal"].current_version  # the live stamp, never a literal
+    assert journal.startswith(f"<!-- fr:journal-schema={stamp} -->\n# Journal: demo\n")
     assert _invoke("check", "demo", "--offline").exit_code == 0
 
 
