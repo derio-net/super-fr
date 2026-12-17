@@ -411,3 +411,98 @@ One native child verdict handles holds, transport preconditions and safe close g
 ### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
 
 Shared live admission uses intake author trust and the validated index. Owed and brief generation and the live PR check distinguish any child from an open one, using normalized references.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-17T19:57:44+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · Live PR inherited the fork identity (phase 3)
+
+EpicPhaseThreeReview: deliver.py:400,433 looked up bare and GH- references in origin even when the explicit PR URL names upstream.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-17T19:57:44+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · Enterprise host alias hid same-forge URL (phase 3)
+
+EpicPhaseThreeReview: deliver.py:439-446 treated linked issues on the configured host as foreign when origin was an SSH alias.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-17T19:57:44+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · Shared keyword repair could propose closing a parent (phase 3)
+
+EpicPhaseThreeReview: deliver.py:382-400 proposed a new closing keyword on the tail of a shared list without checking that issue.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-17T19:57:44+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · Quoted fences outlived their quote (phase 3)
+
+EpicPhaseThreeReview: pr_body.py:277-294 skipped a later unquoted closing keyword after a fence inside a block quote.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-17T19:57:44+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · Incidental verbs and finding states blocked nonclosing mentions (phase 3)
+
+EpicPhaseThreeReview: pr_body.py:326-328 matched any keyword anywhere on a reference line, including a trailing fixed status.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-12-17T19:57:44+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · Adopted issue discharge text authorized an unchecked close (phase 3)
+
+EpicPhaseThreeReview: trackers.py:285 and close.py:470-479 used static close-by-hand guidance for a kept or already-passed issue.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7 created=2026-12-17T19:57:44+00:00 phase=3 state=open review_scope=in -->
+### p3-r7 · finding [open] (reviewer: in scope) · A stale singleton brief recommended an inadmissible issue (phase 3)
+
+EpicPhaseThreeReview: batch_dispatch.py:829-834 checked child eligibility but not a trusted live index before recommending --issue.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8 created=2026-12-17T19:57:44+00:00 phase=3 state=open review_scope=in -->
+### p3-r8 · finding [open] (reviewer: in scope) · Plain forge admission failed at the recovery scan cap (phase 3)
+
+EpicPhaseThreeReview: guards.py:33-39 scanned a whole GitLab or Gitea project and refused ordinary leaves in projects at the scan cap.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r9 created=2026-12-17T19:57:44+00:00 phase=3 state=open review_scope=in -->
+### p3-r9 · finding [open] (reviewer: in scope) · Invalid zero issue crashed owed guidance (phase 3)
+
+EpicPhaseThreeReview: journal_cmd.py:905 and pr_body.py:954 received zero from own_issue and could fail after recording a discharge.
+
+<!-- fr:journal kind=review scope=plan id=p3-independent-review created=2026-12-17T19:57:44+00:00 phase=3 -->
+### p3-independent-review · review · Independent review of R16–R17: nine in scope, all fixed (phase 3)
+
+EpicPhaseThreeReview examined the implementation from 35f0d062a9 to 62770db69c. Verified the nine returned findings against the spec and callers. Corrected in d445f29d7b. Post-fix local pytest over 22 affected files: 1,069 passed, one skipped. All 42 verdict checks passed separately with only NO_COLOR unset in pytest, the fixture host matching its PR; assertions and byte captures unchanged. Five affected advisory scenarios passed in file-only disposable fixtures: owed-close-at-merge, triage-claims-expired/held, cloud-triage-privacy-guard, printed-commands-run. Ruff on 21 files and mypy on ten modules clean, 36 docs current. No driver, live forge, queue, CI or shared writes. Protected candidate walk owed; operator hold before further workflow activity or publication.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-17T19:57:44+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: Live PR inherited the fork identity (phase 3)
+
+d445f29d7b: Use the explicit PR repository for bare references; only a branch or number falls back to origin. Upstream parent with a childless fork counterpart now refuses both forms.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-17T19:57:44+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: Enterprise host alias hid same-forge URL (phase 3)
+
+d445f29d7b: Target the resolved forge host before the origin hostname. The fixture checks the real GHE URL against the same parent and refuses a mismatched PR host before any child lookup.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-17T19:57:44+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: Shared keyword repair could propose closing a parent (phase 3)
+
+d445f29d7b: Preflight the proposed corrections through the live verdict, deduplicated with the actual closes. Both same-line and wrapped tails name the blocking child and give Refs, never an unsafe repair.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-17T19:57:44+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: Quoted fences outlived their quote (phase 3)
+
+d445f29d7b: Track quote depth at fence entry; leaving the quote ends that block before looking at the current line. Nested and blank-line cases exercise real closing refs.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-17T19:57:44+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: Incidental verbs and finding states blocked nonclosing mentions (phase 3)
+
+d445f29d7b: Use the same immediately preceding keyword test as the shared-keyword rule, preserving real references below the render marker. Refs, a rendered finding and prose do not perform child queries.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-12-17T19:57:44+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: Adopted issue discharge text authorized an unchecked close (phase 3)
+
+d445f29d7b: Durable guidance uses Refs. Only the live same-repo check in the guarded console path can suggest a manual close. Tests cover a leaf, all-closed children, an open child, unknown child state and failed reads, with no adopted close.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved created=2026-12-17T19:57:44+00:00 phase=3 state=fixed resolves=p3-r7 -->
+### p3-r7-resolved · finding [fixed] · resolves p3-r7: A stale singleton brief recommended an inadmissible issue (phase 3)
+
+d445f29d7b: After the native check, the single-member brief uses the same index and trust rule as admission. A trusted or unreadable author prevents --issue, unlike an untrusted author; explicit close eligibility is separate.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8-resolved created=2026-12-17T19:57:44+00:00 phase=3 state=fixed resolves=p3-r8 -->
+### p3-r8-resolved · finding [fixed] · resolves p3-r8: Plain forge admission failed at the recovery scan cap (phase 3)
+
+d445f29d7b: Use the issue-specific GitLab or Gitea endpoint with identity, state, body, PR and author validation. Cases beyond 10,000, malformed records, trusted indexes, untrusted authors and unknown-host denial preserve the unsupported batch capability.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r9-resolved created=2026-12-17T19:57:44+00:00 phase=3 state=fixed resolves=p3-r9 -->
+### p3-r9-resolved · finding [fixed] · resolves p3-r9: Invalid zero issue crashed owed guidance (phase 3)
+
+d445f29d7b: The shared own_issue parser refuses nonpositive or unrepresentable numbers and malformed URLs. Short, qualified and URL zero references record the discharge but trigger no forge call or PR close.
