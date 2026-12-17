@@ -25,7 +25,7 @@ SCOPE = ["--repo", REPO]
 DELIVERED_PR = pr(
     11,
     "feat/batch-a",
-    cursor={"run": "r1", "step": "deliver", "kind": "deliver-done", "unit": None},
+    cursor={"run": "r1", "step": "deliver", "kind": "deliver-done", "unit": None, "pre_ops": False},
     cursor_read="read",
 )
 
