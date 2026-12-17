@@ -7,6 +7,21 @@ schema_version: 2
 feature: 2026-12-epic-forge-2082
 repo: derio-net/super-fr
 rows:
+  - id: epic-publication-recovery
+    capability: Epics
+    acceptance: After interrupted publication, an operator can retry without duplicating
+      issues, losing author text or adopting an ambiguous issue.
+    origin:
+    - spec:2026-12-epic-forge-2082#R12
+    - spec:2026-12-epic-forge-2082#R13
+    levels: {}
+    status: not-implemented
+    notes: Partial success is a separate recovery guarantee, not just a repeat of a
+      successful publication.
+    verify: candidate
+    scenario: tests/scenarios/epics.sh
+    issues:
+    - derio-net/super-fr#2082
 amendments:
   - row: epic-issue-index
     op: set-status
