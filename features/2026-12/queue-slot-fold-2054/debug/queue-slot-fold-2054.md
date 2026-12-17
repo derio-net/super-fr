@@ -10,3 +10,8 @@ Part of #1934. For #2054, trace a cumulative queue build through a detached Acti
 ### unknown-slot · repro · Missing slot identity silently selects merged rows
 
 In a temporary git repository, set CI=true, GITHUB_WORKSPACE to its root, GITHUB_EVENT_NAME=push and GITHUB_EVENT_PATH to JSON with ref refs/heads/fr-queue/demo/slot-2 and after equal to HEAD, with GITHUB_REF and GITHUB_SHA matching. ci_pull_request_head returned None instead of refusing the unmarked commit.
+
+<!-- fr:journal kind=root-cause scope=debug id=missing-entries created=2026-12-17T17:46:33+00:00 -->
+### missing-entries · root-cause · Quiet CI only identifies one pull request from its event
+
+The push event has no pull_request. Slot numbers do not encode the entries, the merge subject omits fork provenance and squash/rebase do not preserve the branch. A release can be one commit above the last combination. The reader selects no pending fragments, so branch_refusals cannot detect stale bases. The independent matrix job is not part of ci-ok.
