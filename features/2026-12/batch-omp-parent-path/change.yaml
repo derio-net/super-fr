@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Treat an omp child with a malformed parent session path as unobservable instead of interrupting session lookup.
