@@ -34,13 +34,21 @@ steps:
           reviewer: S4Review
           findings: two-freezes,adoption-proof,d-r1,d-r2
   deliver:
-    state: running
-    at: '2026-12-17T16:28:22+00:00'
+    state: done
+    at: '2026-12-17T17:05:43+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2092
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-17T16:28:22+00:00'
           harness: omp
           session: 01a284bf-5f9e-772d-a29e-7786278c04fb
+          returned: '2026-12-17T17:04:51+00:00'
+          outcome: done
+        evidence:
+          tests: ci:c15f4d12e67d3ed6a4b0676d18ea1a3c24403be4+e0413fc79e9ddbb3f548cd736c41f8071209960f;tree=0621cb42f1da7b7244c4717b5f65986c21feef8278f6d1acb65c63edd48b7382
+          docs: e0413fc79e9ddbb3f548cd736c41f8071209960f:8a69536746628019360591dd4efcb87d7d595a82823a3e2f43750be601c16031
+          settle: fix/fix:clean/green@c15f4d12e67d3ed6a4b0676d18ea1a3c24403be4
 fr_version: 9.5.0
 pr: https://github.com/derio-net/super-fr/pull/2092
