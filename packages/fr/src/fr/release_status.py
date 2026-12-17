@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 from fr.gates import FinalEnvs, holds_final
-from fr.labels import GATE_PREFIX, held_gates, malformed_holds, pre_merge_held
+from fr.labels import held_gates, release_holds
 
 SCHEMA = 1
 """The `--json` document's version; `release.py` reads `waiting` from schema 1."""
@@ -237,18 +237,9 @@ def release_status(
     for pr in sorted(recent, key=lambda p: _when(str(p["mergedAt"]))):
         number = int(pr["number"])
         labels = forge.labels(number)
-        # a malformed hold (super-fr#1833) holds the release too, listed as its own label
-        bad = [name.removeprefix(GATE_PREFIX) for name in malformed_holds(labels)]
-        # R29a: merged while `ops-pre` was not passed holds a final like an unscoped instance
-        # (an old `gate:devops` on a merged PR is `ops-post` alone: R29b)
-        # R29c (review p3-r4): the pass counts only once verified (its marker and a
-        # write-access, non-bot adder); a forge that cannot say counts it as held
-        early = sorted(
-            g
-            for g in pre_merge_held(_verified_pass(forge, number, labels), old_pre=False)
-            if GATE_PREFIX + g in labels
-        )
-        gates = (*early, *sorted(held_gates(labels)), *bad)
+        # R29a, #1833 (`release_holds`): an unpassed ops-pre, a held instance, a malformed
+        # hold; R29c (review p3-r4): an ops-pre pass counts only once verified
+        gates = release_holds(_verified_pass(forge, number, labels))
         if not gates:
             continue
         rows = owed_rows(str(pr.get("headRefName") or ""))

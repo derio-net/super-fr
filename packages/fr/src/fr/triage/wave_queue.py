@@ -390,6 +390,13 @@ def _final_gates(labels: Sequence[str], qs: QueueSnapshot) -> tuple[str, ...]:
     return tuple(sorted(g for g in held_gates(labels) if holds_final(g, qs.final_envs)))
 
 
+def _merged_final(gates: Sequence[str], qs: QueueSnapshot) -> tuple[str, ...]:
+    """The gates of a merged PR (`fr.labels.release_holds`) that hold a final: an unpassed
+    `ops-pre` and a malformed hold always do (R29a, #1833); a held instance by its environment
+    (R36b)."""
+    return tuple(g for g in gates if not held_gates([f"gate:{g}"]) or holds_final(g, qs.final_envs))
+
+
 def _gated_cands(qs: QueueSnapshot) -> list[tuple[str, int | None, LivePr]]:
     """The PRs R36a judges: each entry the one admission rule admits but for a post-merge gate,
     or refuses only for a conflict with `main` (shown, never handed back while it waits), with
@@ -435,7 +442,7 @@ def waiting(qs: QueueSnapshot) -> dict[str, str]:
     if qs.gated_unread:
         why = f"waiting: the merged PRs that wait on a gate could not be read ({qs.gated_unread})"
         return {**out, **dict.fromkeys(gated, why)}
-    held = [m for m in qs.gated_merged if _final_gates([f"gate:{g}" for g in m.gates], qs)]
+    held = [m for m in qs.gated_merged if _merged_final(m.gates, qs)]
     scoped.update(g for m in held for g in m.gates if env_of(g))
     note = ""
     if qs.envs_unread and scoped:

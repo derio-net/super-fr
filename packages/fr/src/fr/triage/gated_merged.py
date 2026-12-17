@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from fr.labels import held_gates
+from fr.labels import release_holds
 from fr.triage.batch import batch_pr
 from fr.triage.model import Batch, Facts
 from fr.triage.wave_queue import GatedMerged
@@ -33,7 +33,7 @@ def gated_reads(
         if p.labels is None:
             unread.setdefault(p.repo, f"the labels of #{p.number} were not read")
             continue
-        if gates := tuple(sorted(held_gates(p.labels))):
+        if gates := release_holds(p.labels):  # l-errors-r5: what holds a final, R29a, #1833
             found.setdefault(p.repo, []).append(
                 GatedMerged(p.number, wave_of.get((p.repo, p.number)), gates)
             )

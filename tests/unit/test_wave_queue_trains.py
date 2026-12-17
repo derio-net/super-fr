@@ -532,3 +532,16 @@ def test_cancel_drops_an_ask_and_its_refusal() -> None:
 
 def test_the_refused_event_needs_judgements_schema_17() -> None:
     assert "release_refused" in SCHEMA_17_EVENTS
+
+
+@pytest.mark.parametrize("gates", [("ops-pre",), ("ops-post@Prod",)])
+def test_a_merged_pr_held_by_ops_pre_or_a_malformed_hold_holds_gated_prs(
+    gates: tuple[str, ...],
+) -> None:
+    """Lens l-errors-r5: such a merged PR holds a final (`fr release status`), so the queue
+    reads it as waiting, as it reads a held tester instance."""
+    from fr.triage.wave_queue import GatedMerged
+
+    both = (GatedMerged(pr=90, wave=4, gates=("tester",)), GatedMerged(pr=80, wave=3, gates=gates))
+    plan = plan_queue(_waves(gated_merged=both))
+    assert plan.entries == ("u4",) and set(plan.waiting) == {"g3", "g4"}

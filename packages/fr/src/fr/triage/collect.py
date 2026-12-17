@@ -29,7 +29,7 @@ from fr.config.space import forge_ref, rel
 from fr.gates import OLD_GATE_NAMES, POST_MERGE_OPS_GATE
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
-from fr.labels import FR_CLAIMED, FR_IN_PROGRESS, gate_held
+from fr.labels import FR_CLAIMED, FR_IN_PROGRESS, gate_held, release_holds
 from fr.triage.admit import content_digest, latest_admit
 from fr.triage.claims import read_claims, to_issue_claim
 from fr.triage.errors import ForgeError, TriageError
@@ -1106,6 +1106,7 @@ def collect_facts_counted(
 GATE_LABELS = (
     "gate:tester",
     f"gate:{POST_MERGE_OPS_GATE}",
+    "gate:ops-pre",  # l-errors-r5: merged with ops-pre unpassed holds a final (R29a)
     *(f"gate:{old}" for old in OLD_GATE_NAMES),  # R29b: a PR labelled before the split
 )
 
@@ -1116,10 +1117,14 @@ def _gate_label_names(forge: Forge, repo: str) -> list[str]:
     held only by an env instance is found by that instance's own label. A `-passed` label
     and a name that is no gate instance are not read."""
     from fr.gates import GateInstance, read_old_gate
+    from fr.labels import malformed_holds
 
     scoped: list[str] = []
     for name in forge.list_label_names(repo=repo, prefix="gate:"):
         text = name.removeprefix("gate:")
+        if malformed_holds([name]):  # l-errors-r5: a malformed hold holds a final (#1833)
+            scoped.append(name)
+            continue
         if "@" not in text or text.endswith("-passed"):
             continue
         try:
@@ -1134,7 +1139,7 @@ def _gated_prs(
     forge: Forge, repo: str, limit: int, warnings: list[Truncation]
 ) -> tuple[list[PullRequest], list[GatedUnread]]:
     """The merged PRs of *repo* still holding a gate (gate-backfill §I): one read per gate
-    label, a PR holding both kept once, only those `held_gates` says are held. A list that
+    label, a PR holding both kept once, only those `release_holds` says hold a final. A list that
     returns its limit is a truncation; a failed read (or a backend without it) is recorded
     as unread, never fatal and never an empty answer."""
     found: dict[int, PullRequest] = {}
@@ -1144,7 +1149,7 @@ def _gated_prs(
             if len(raw) == limit:
                 warnings.append(Truncation(source="gated-prs", target=repo, limit=limit))
             for pr, _ in parse_prs(repo, raw):
-                if gate_held(pr.labels):
+                if release_holds(pr.labels):  # l-errors-r5: as `fr release status` counts
                     found.setdefault(pr.number, pr)
     except ForgeError as exc:
         cause = exc.__cause__

@@ -416,6 +416,19 @@ def pre_merge_held(labels: Iterable[object] | None, *, old_pre: bool = True) -> 
     return frozenset(b for b in bases if b in PRE_MERGE_HOLD_GATES)
 
 
+def release_holds(labels: Iterable[object] | None) -> tuple[str, ...]:
+    """What holds a final on a merged PR with *labels* (gates-and-queue R29a, super-fr#1833),
+    as `fr release status` and the merge queue's waiting list both read it: an unpassed
+    `gate:ops-pre` (its own label on the PR; an old `gate:devops` there is `ops-post` alone,
+    R29b), every held post-merge instance, and each malformed hold by its label name. An
+    `ops-pre` pass label counts as given: a caller that verifies passes (R29c) drops the ones
+    it could not verify first."""
+    names = [str(n) for n in labels or ()]
+    early = sorted(g for g in pre_merge_held(names, old_pre=False) if GATE_PREFIX + g in names)
+    bad = [name.removeprefix(GATE_PREFIX) for name in malformed_holds(names)]
+    return (*early, *sorted(held_gates(names)), *bad)
+
+
 def pre_merge_passed(labels: Iterable[object] | None, *, old_pre: bool = True) -> frozenset[str]:
     """The `PRE_MERGE_HOLD_GATES` a PR's *labels* record as passed (`gate:ops-pre-passed`;
     an old `gate:devops-passed` never is one, gates-and-queue R29b, R29c)."""
