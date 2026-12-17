@@ -39,6 +39,12 @@ main="$(git -C "$FRB_REPO" rev-list -1 --first-parent --before="$when" refs/remo
 
 ORIGIN="$FRB_TOP/copy.git" WORK="$FRB_TOP/copy"
 git init -q --bare -b main "$ORIGIN" || fail "the bare copy"
+# Nothing writes the copy but this scenario: each fetch into it (and the conversion's push, by
+# receive.autogc) would start git's own gc or maintenance, detached, which repacks a copy this
+# big while the clones below hardlink its packs ("hardlink different from source at
+# .../tmp_pack_*", CI run 49976100485).
+git -C "$ORIGIN" config gc.auto 0 && git -C "$ORIGIN" config maintenance.auto false \
+  || fail "the copy's own gc"
 git -C "$ORIGIN" fetch -q --no-tags "$FRB_REPO" refs/remotes/origin/fr:refs/heads/all-of-fr \
   refs/remotes/origin/main:refs/heads/all-of-main refs/remotes/origin/fr-config:refs/heads/fr-config \
   || fail "copy the refs"

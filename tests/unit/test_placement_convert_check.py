@@ -73,7 +73,7 @@ def asked(repo: Path, built: Built, only: str | None = None,
         patch.setattr(_Check, "_files", quietly)
         for name in STAGES - {"_files", only}:
             patch.setattr(_Check, name, lambda self: None)
-    return check(repo, tip(repo), built, product=repo, placement="quiet", now=world.NOW)
+    return check(repo, tip(repo), built, product=repo, placement="quiet")
 
 
 def changed(repo: Path, built: Built, files: Mapping[str, str | None],
@@ -429,7 +429,7 @@ def waiting(tmp_path: Path, **kwargs: str) -> tuple[Path, str]:
 def test_a_spec_nobody_started_is_the_one_difference_expected(tmp_path: Path) -> None:
     repo, at = waiting(tmp_path)
     built = build(repo, at, product=repo, default_branch="main")
-    said = check(repo, at, built, product=repo, placement="quiet", now=world.NOW)
+    said = check(repo, at, built, product=repo, placement="quiet")
     assert said.problems == ()
     assert [e.partition(":")[0] for e in said.expected] == ["2026-12-waits"]
     assert "nobody ever worked on it" in said.expected[0]
@@ -464,7 +464,7 @@ def test_a_cursor_no_reader_can_read_is_searched_as_it_is(
     at = _with_newer_cursor(repo, at, names)
     monkeypatch.setattr("fr.placement.join._Started._began", lambda *_: False)
     built = build(repo, at, product=repo, default_branch="main")
-    said = check(repo, at, built, product=repo, placement="quiet", now=world.NOW)
+    said = check(repo, at, built, product=repo, placement="quiet")
     assert not [p for p in said.problems if "cannot be compared" in p], said.problems
     assert said.problems == (), said.problems
     assert [line.partition(":")[0] for line in said.unread] == [
@@ -483,7 +483,7 @@ def test_the_engines_word_that_nobody_started_is_not_enough(
     monkeypatch.setattr("fr.placement.join._Started._began", lambda *_: False)
     built = build(repo, at, product=repo, default_branch="main")
     assert built.joined.never_started == ("2026-12-waits",)
-    said = check(repo, at, built, product=repo, placement="quiet", now=world.NOW)
+    said = check(repo, at, built, product=repo, placement="quiet")
     assert any(p.startswith("2026-12-waits: it merged at no commit") for p in said.problems)
 
 
@@ -497,4 +497,48 @@ def test_a_question_that_cannot_be_asked_is_a_difference(
     monkeypatch.setattr("fr.debt.engine.compute", broken)
     assert asked(repo, built).problems == (
         "the debt cannot be compared: OSError: the disk is gone",
+    )
+
+
+def _dated(monkeypatch: pytest.MonkeyPatch, old_days: int | None, new_days: int | None) -> None:
+    """The open plan's own history, as each side's layout dates it: *old_days* and *new_days*
+    before `world.NOW` (None: no date git can find). The conversion dates a feature's files as
+    the old commit they froze at, so a plan that the old branch last touched in fr's own
+    bookkeeping (a move) is dated earlier after it: both are true, and neither is a defect."""
+    from datetime import timedelta
+
+    from fr.debt import engine
+
+    def times(placement: str, plan_dir: Path) -> list[Any]:
+        if plan_dir.name not in ("2026-12-11-open", "open"):
+            return []
+        days = new_days if "features/20" in plan_dir.as_posix() else old_days
+        return [] if days is None else [world.NOW - timedelta(days=days)]
+
+    monkeypatch.setattr(engine, "_fr_plan_times", times)
+    monkeypatch.setattr(engine, "_last_commit", lambda *_, **__: None)
+
+
+def test_a_plan_dated_otherwise_is_no_difference_whatever_the_clock_says(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Release run 50078840539: nine plans the old branch dated at their move (2026-12-03) and
+    the conversion at their merge (2026-12-02) were stale after it and not before it, for the
+    half day between the two dates' fourteenth day. Whether a plan is stale depends on the hour
+    the command runs; what the conversion decides is which plans can be."""
+    built = made(repo)
+    _dated(monkeypatch, old_days=13, new_days=15)
+    said = asked(repo, built)
+    assert said.problems == ()
+    assert said.expected == ()
+
+
+def test_a_plan_only_one_side_can_date_is_a_difference(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built = made(repo)
+    _dated(monkeypatch, old_days=13, new_days=None)
+    assert asked(repo, built).problems == (
+        "debt: the plan 2026-12-11-open has no activity git can date after the conversion, "
+        "and had before it",
     )

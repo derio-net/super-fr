@@ -24,7 +24,6 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
@@ -262,7 +261,7 @@ def _tell_default(place: Place) -> str:
 # --- the command --------------------------------------------------------------------------------
 
 
-def _made(place: Place, tip: str, emit: Callable[[str], None], now: datetime) -> Built:
+def _made(place: Place, tip: str, emit: Callable[[str], None]) -> Built:
     """The conversion of *tip*, built and compared, with the report of it; `ConvertError` when
     it says anything otherwise."""
     from fr.placement.merged import merged_features
@@ -295,7 +294,7 @@ def _made(place: Place, tip: str, emit: Callable[[str], None], now: datetime) ->
         )
     checked = convert_check.check(
         place.repo, tip, made, base=place.base, product=place.product,
-        placement=place.placement, now=now,
+        placement=place.placement,
     )  # fmt: skip
     emit("  compared with the old branch: "
          + ", ".join(f"{n} {what}" for what, n in checked.counts.items()))  # fmt: skip
@@ -369,7 +368,6 @@ def convert(
     emit: Callable[[str], None] = print,
     queue: QueueBusy | None = None,
     forge: OpenHeads | None = None,
-    now: datetime | None = None,
 ) -> None:
     """R14: say what the conversion of the branch is, and with *yes* push it. *queue* names what
     is landing or being closed out; `ConvertError` for every reason not to convert."""
@@ -377,7 +375,7 @@ def convert(
     def told(line: str) -> None:
         emit(forms.plain(line))  # it may name a file of the branch, or quote one
 
-    _convert(Path(product), yes, told, queue, forge, now)
+    _convert(Path(product), yes, told, queue, forge)
 
 
 def _convert(
@@ -386,7 +384,6 @@ def _convert(
     emit: Callable[[str], None],
     queue: QueueBusy | None,
     forge: OpenHeads | None,
-    now: datetime | None,
 ) -> None:
     from fr.placement import straggler
 
@@ -415,7 +412,7 @@ def _convert(
             raise ConvertError(
                 f"{place.name} was not converted: {len(waits)} thing(s) are in the way, named above"
             )
-        made = _made(place, tip, emit, now or datetime.now(UTC))
+        made = _made(place, tip, emit)
         if attempt == 0:
             _tell_prs(place, emit, forge)
         if not yes:

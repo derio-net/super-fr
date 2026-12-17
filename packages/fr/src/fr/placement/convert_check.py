@@ -12,7 +12,7 @@ names of the specs it found nobody had started, which it judges again for itself
 2. what each merged feature froze at its merge;
 3. the acceptance rows: what each says, its revision, which are contested, retired, or wait for a
    label, and what they will say then;
-4. the debt report, line by line;
+4. the debt report, line by line, and which plans can be stale, never which are at this hour;
 5. what holds each post-merge gate of each merged run;
 6. what `fr validate artifacts` fails.
 
@@ -31,7 +31,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from fnmatch import fnmatchcase
 from functools import cached_property
 from pathlib import Path
@@ -73,6 +73,12 @@ if TYPE_CHECKING:
 
 _ENTRY: Final = "<!-- fr:journal "
 _KEPT: Final = "README.md"
+_EVER: Final = datetime(9999, 1, 1, tzinfo=UTC)
+"""The debt is asked as of a time past every date of either side: then every plan in progress
+or unmerged is stale, and which those are is what a conversion decides. Asked at the hour the
+command runs, a plan both sides list is stale on one side only while its two last dates straddle
+the stale days: the conversion dates a feature's files as the old commit they froze at, not as
+fr's own later move of them (release run 50078840539)."""
 
 
 @dataclass(frozen=True)
@@ -109,10 +115,10 @@ class _Side:
 
         return effective(self.product, layout=self.layout)
 
-    def debt(self, now: datetime) -> DebtReport:
+    def debt(self) -> DebtReport:
         from fr.debt.engine import compute
 
-        return compute(self.product, forge=None, now=now, layout=self.layout)
+        return compute(self.product, forge=None, now=_EVER, layout=self.layout)
 
     def text(self, path: str) -> str:
         return (self.root / path).read_bytes().decode("utf-8", "surrogateescape")
@@ -138,7 +144,6 @@ def check(
     base: str = "",
     product: Path,
     placement: str,
-    now: datetime,
 ) -> Checked:
     """The conversion *made* of the commit *tip* of *repo*, whose placement root is *base*,
     against that commit. *product* is the checkout whose default branch says what merged."""
@@ -155,7 +160,6 @@ def check(
             clean_over(top, placement, product=product), top, _tree(repo, made.sha, base), product
         ),
         tuple(made.joined.never_started),
-        now,
     )
     with git_cache.scope(), one_reading():  # thousands of questions, of what nothing changes
         return work.run()
@@ -172,7 +176,6 @@ class _Check:
     new: _Side
     never: tuple[str, ...]
     """The features the engine says nobody started."""
-    now: datetime
     problems: list[str] = field(default_factory=list)
     expected: list[str] = field(default_factory=list)
     counts: dict[str, int] = field(default_factory=dict)
@@ -776,7 +779,7 @@ class _Check:
     # --- 4. the debt ----------------------------------------------------------------------------
 
     def _debts(self) -> None:
-        old, new = self.old.debt(self.now), self.new.debt(self.now)
+        old, new = self.old.debt(), self.new.debt()
         self.count("debt lines", len(old.owed) + len(old.plans.archivable) + len(old.plans.stale))
         never = self._old_plans_of(self.never)
         if old.acceptance != new.acceptance:
@@ -795,6 +798,14 @@ class _Check:
                 else:
                     self.wrong(f"debt: the plan {name} {'is' if name in now else 'is no more'} "
                                f"under {part}")  # fmt: skip
+        was, now = ({p.name: p.last_activity is None for p in d.plans.stale} for d in (old, new))
+        for name in sorted(n for n in was.keys() & now.keys() if was[n] != now[n]):
+            said = (
+                "has no activity git can date after the conversion, and had before it"
+                if now[name]
+                else "has activity git can date after the conversion, and had none before it"
+            )
+            self.wrong(f"debt: the plan {name} {said}")  # fmt: skip
 
     def _old_plans_of(self, features: Iterable[str]) -> set[str]:
         entries = self.clean.index.entries
