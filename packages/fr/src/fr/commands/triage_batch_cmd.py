@@ -1804,7 +1804,10 @@ def batch_merge_command(
         scope_args=triage_kanban_cmd.scope_args(repo, org, dir_override, workspace),
     )  # fmt: skip
     driver.queue_only, driver.method_override = True, method
-    with drive_lock(drive_lock_dir(scope, dir_override)) if yes else nullcontext():
+    with (
+        drive_lock(drive_lock_dir(scope, dir_override)) if yes else nullcontext(),
+        driver.releasing_lease(),
+    ):
         waited = 0.0
         while True:
             try:  # one_pass: under --yes each pass holds the state-write lock (R12, p4-r1)

@@ -6,6 +6,8 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -371,6 +373,16 @@ class ReachMixin(DriverState):
         self.ports.err_console(
             f"[yellow]warning:[/yellow] {escape(self.single_pass.notice)}", soft_wrap=True
         )
+
+    @contextmanager
+    def releasing_lease(self) -> Iterator[None]:
+        """`release_lease` however the body ends, a refusal or an exception too: for a command
+        that holds the lease only while it runs, such as `fr triage batch merge` (p7-r1). The
+        looping drive keeps its lease on a refusal and releases it itself."""
+        try:
+            yield
+        finally:
+            self.release_lease()
 
     def release_lease(self) -> None:
         """On a clean stop: remove this driver's lease, locally and then on the state ref

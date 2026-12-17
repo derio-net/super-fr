@@ -443,3 +443,53 @@ def test_a_second_runner_on_another_host_is_refused_naming_the_holder_before_it_
     assert f"{sid} {other}" in " ".join(result.output.split()), result.output
     assert (tmp_path / "judgements.yaml").read_bytes() == before
     assert origin.sha("refs/heads/main") == main
+
+
+# ------------------------------------- `batch merge` gives its lease back (gates-and-queue R34a)
+
+
+def _merge(tmp_path: Path, *args: str) -> tuple[int, str, BaseException | None]:
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    argv = ["triage", "batch", "merge", *args, "--repo", REPO, "--dir", str(tmp_path)]
+    result = CliRunner().invoke(app, argv)
+    exc = result.exception
+    return result.exit_code, result.output, None if isinstance(exc, SystemExit) else exc
+
+
+@pytest.mark.parametrize("ending", ["finished", "refused", "raised"])
+def test_batch_merge_releases_the_drive_lease_it_took_on_every_exit(
+    tmp_path: Path,
+    queue: tuple[Origin, QueueWorld, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    ending: str,
+) -> None:
+    """p7-r1: `batch merge --yes` takes the scope's drive lease (R34a) and gives it back
+    however it ends, so the next driver, here or on another host, is not refused by it."""
+    from fr.triage.drive_errors import DriverRefusal
+    from fr.triage.lease import load_lease
+
+    real = triage_batch_cmd.one_pass
+    taken: list[bool] = []
+
+    def one_pass(driver: Any) -> Any:
+        out = real(driver)
+        taken.append(load_lease(tmp_path) is not None)
+        if ending == "refused":
+            raise DriverRefusal("test:refused", "refused for the test", "re-run")
+        if ending == "raised":
+            raise RuntimeError("the pass blew up")
+        return out
+
+    monkeypatch.setattr(triage_batch_cmd, "one_pass", one_pass)
+    monkeypatch.setattr(triage_batch_cmd, "_sleep", lambda s: None)
+    code, out, exc = _merge(tmp_path, "--yes")
+    assert taken and taken[0], "the merge never held the lease"
+    if ending == "finished":
+        assert code == 0, out
+    elif ending == "refused":
+        assert code == 2 and "refused for the test" in out, out
+    else:
+        assert isinstance(exc, RuntimeError), (code, out)
+    assert load_lease(tmp_path) is None, out

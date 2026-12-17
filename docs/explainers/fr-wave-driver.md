@@ -591,7 +591,7 @@ you give none), and reads the forge again at the start of each. A lock file in t
 state directory refuses a second driver on the same host. The scope's drive lease refuses a
 driver on another host, naming the holder, before that driver reads the queue: there is one
 driver per scope. The merge queue runs only under the lease. `fr triage batch merge` takes
-it as the drive does, a scope with no state repo keeps its lease in its state directory, and
+it as the drive does and releases it when it ends, a refusal or an error included. A scope with no state repo keeps its lease in its state directory, and
 a driver that holds none is refused. Just before each landing the driver reads the lease
 again, on the state ref too. If another holder took it in the meantime, the driver stops with
 exit 2, names that holder, and pushes and writes nothing more; its state is pushed only on the
