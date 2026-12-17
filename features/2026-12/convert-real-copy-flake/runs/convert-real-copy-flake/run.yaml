@@ -1,0 +1,14 @@
+schema_version: 13
+run: 2026-12-convert-real-copy-flake
+workflow: fr-debugging@1
+branch: fix/convert-real-copy-flake
+started: '2026-12-17T15:14:35+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.5.0
