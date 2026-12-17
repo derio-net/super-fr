@@ -30,3 +30,24 @@ test_clean_gate_facts.py: eight red cases on d3da0dd067. A removed late head or 
 ### adoption-proof · finding [fixed] · Corroborate adoption history and cover takeover
 
 All eight additional regressions went red then green. Recover the live or late merge evidence from history, never borrow a local branch for a fork, reject an unrelated tip head, and check the placement ancestry against the record and both sides of merges. Uncertainty keeps the old freeze and reports affected rows as contested. A proven takeover of a branch that never landed contributes its additions.
+
+<!-- fr:journal kind=review scope=debug id=adoption-review created=2026-12-17T16:28:10+00:00 -->
+### adoption-review · review · Independent review of the two acceptance freezes
+
+S4Review raised two in-scope findings on converted runs and pre-merge identity. Both have regression tests.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-17T16:28:10+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · Branchless converted runs with earlier merged rows are misclassified as waiting specs and become contested.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-17T16:28:10+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · Fragment identity changes can pass pre-merge checks but break every matrix read after adoption merges.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-17T16:28:10+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: Branchless converted runs with earlier merged rows are misclassified as waiting specs and become contested.
+
+A branchless converted run retains its bookkeeping and does not qualify as a waiting spec. Covered by test_a_converted_default_branch_run_is_not_a_waiting_spec.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-17T16:28:10+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: Fragment identity changes can pass pre-merge checks but break every matrix read after adoption merges.
+
+Both sides of the merge now use frozen_fragment_edits to refuse a changed repo or feature. Covered by test_adoption_cannot_change_fragment_identity_even_before_merge.
