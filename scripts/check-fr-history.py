@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Print the quiet history ruleset offline or audit it with read-only GitHub requests.
+
+See docs/fr-writer-trust.md. Exit 0: verified; 1: policy gap or extra constraints;
+2: invalid invocation or evidence unavailable. There is deliberately no apply mode.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from typing import Any
+
+REPO = re.compile(
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}"
+)
+REF = {"include": ["refs/heads/fr"], "exclude": []}
+FLOOR = {"deletion", "non_fast_forward"}
+PROPOSAL = {
+    "name": "protect-fr-history",
+    "target": "branch",
+    "enforcement": "active",
+    "conditions": {"ref_name": REF},
+    "rules": [{"type": kind} for kind in sorted(FLOOR)],
+    "bypass_actors": [],
+}
+
+
+class EvidenceError(Exception):
+    """Evidence missing or contradictory. Only local diagnostic text is safe to show."""
+
+
+def _get(repo: str, path: str, *, pages: bool = False) -> Any:
+    args = ["gh", "api", "--hostname", "github.com", "--method", "GET"]
+    if pages:
+        args.extend(["--paginate", "--slurp"])
+    try:
+        response = subprocess.run(
+            [*args, f"repos/{repo}/{path}"], capture_output=True, timeout=30, check=True
+        )
+        return json.loads(response.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError, RecursionError) as error:
+        raise EvidenceError(f"cannot read {path}; check gh, access and the fr branch") from error
+
+
+def _kind(rule: Any) -> str:
+    kind = rule.get("type") if isinstance(rule, dict) else None
+    if not isinstance(kind, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", kind):
+        raise EvidenceError("malformed rule type")
+    return kind
+
+
+def _effective(repo: str) -> tuple[dict[int, set[str]], set[str]]:
+    pages = _get(repo, "rules/branches/fr", pages=True)
+    if not isinstance(pages, list) or not pages:
+        raise EvidenceError("missing effective rules pages")
+    local: dict[int, set[str]] = {}
+    extra: set[str] = set()
+    for page in pages:
+        if not isinstance(page, list):
+            raise EvidenceError("malformed effective rules page")
+        for rule in page:
+            kind = _kind(rule)
+            rid = rule.get("ruleset_id")
+            scope = rule.get("ruleset_source_type")
+            source = rule.get("ruleset_source")
+            if (
+                type(rid) is not int
+                or rid <= 0
+                or not isinstance(source, str)
+                or not source
+                or scope not in ("Repository", "Organization", "Enterprise")
+            ):
+                raise EvidenceError("missing or malformed effective ruleset identity")
+            if kind not in FLOOR:
+                extra.add(kind)
+            if scope == "Repository":
+                if source.lower() != repo.lower():
+                    raise EvidenceError("effective rules name a different repository")
+                local.setdefault(rid, set()).add(kind)
+    return local, extra
+
+
+def _candidate(repo: str, rid: int, effective: set[str]) -> str | None:
+    """A reason this pair is insufficient, or None for a proven floor."""
+    detail = _get(repo, f"rulesets/{rid}")
+    if (
+        not isinstance(detail, dict)
+        or type(detail.get("id")) is not int
+        or detail["id"] != rid
+        or detail.get("source_type") != "Repository"
+        or not isinstance(detail.get("source"), str)
+        or detail["source"].lower() != repo.lower()
+        or detail.get("target") != "branch"
+        or detail.get("enforcement") != "active"
+        or not isinstance(detail.get("rules"), list)
+        or {_kind(rule) for rule in detail["rules"]} != effective
+    ):
+        raise EvidenceError(f"ruleset {rid} detail contradicts the effective rules")
+    conditions = detail.get("conditions")
+    ref = conditions.get("ref_name") if isinstance(conditions, dict) else None
+    if (
+        not isinstance(ref, dict)
+        or any(
+            not isinstance(ref.get(key), list) or not all(isinstance(s, str) for s in ref[key])
+            for key in REF
+        )
+        or not ref["include"]
+    ):
+        raise EvidenceError(f"ruleset {rid} has incomplete branch conditions")
+    if ref != REF:
+        return f"ruleset {rid} is not dedicated to refs/heads/fr"
+    bypass = detail.get("bypass_actors")
+    if not isinstance(bypass, list):
+        raise EvidenceError(f"ruleset {rid} bypass actors unavailable")
+    if bypass:
+        return f"ruleset {rid} has bypass actors"
+    return None
+
+
+def audit(repo: str) -> tuple[int, str]:
+    branch = _get(repo, "branches/fr")
+    protection = branch.get("protection") if isinstance(branch, dict) else None
+    if (
+        not isinstance(protection, dict)
+        or branch.get("name") != "fr"
+        or type(protection.get("enabled")) is not bool
+    ):
+        raise EvidenceError("missing fr branch or classic protection evidence")
+    local, extra = _effective(repo)
+    constraints = ["classic protection"] if protection["enabled"] else []
+    if extra:
+        constraints.append("extra effective rules: " + ", ".join(sorted(extra)))
+    suffix = "; check direct writes: " + "; ".join(constraints) if constraints else ""
+    gaps = []
+    unknown = None
+    for rid, types in local.items():
+        if not FLOOR <= types:
+            continue
+        try:
+            gap = _candidate(repo, rid, types)
+        except EvidenceError as error:
+            # One independent no-bypass pair suffices even if a duplicate is opaque.
+            unknown = str(error)
+            continue
+        if gap is None:
+            return int(bool(constraints)), f"history floor verified by ruleset {rid}{suffix}"
+        gaps.append(gap)
+    if unknown:
+        raise EvidenceError(unknown + suffix)
+    return 1, ("; ".join(gaps) or "no repository ruleset supplies both history rules") + suffix
+
+
+def main(args: list[str]) -> int:
+    if args == ["--proposal"]:
+        print(json.dumps(PROPOSAL, indent=2))
+        return 0
+    if len(args) != 1 or not REPO.fullmatch(args[0]):
+        print("usage: check-fr-history.py OWNER/REPO | --proposal", file=sys.stderr)
+        return 2
+    try:
+        code, reason = audit(args[0])
+    except EvidenceError as error:
+        print(f"unknown: {error}", file=sys.stderr)
+        return 2
+    print(reason)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
