@@ -95,3 +95,39 @@ amendments:
     ref: super-fr:tests/unit/test_epic_publish.py#test_online_check_all_extra_missing_and_drift
     why: REST and GraphQL paging, native link checks and fallback publication covered
       locally. Protected candidate walk owed.
+  - row: epic-close-invariant
+    op: set-status
+    base: 5
+    status: walk-owed
+    notes: Parent closure, admission, live keywords and explicit retry after the last
+      child covered locally. Protected candidate walk owed.
+    why: Parent closure, admission, live keywords and explicit retry after the last
+      child covered locally. Protected candidate walk owed.
+  - row: epic-close-invariant
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_gate_cmd.py#test_pass_stands_but_parent_tracker_needs_retry_after_last_child
+    why: Parent closure, admission, live keywords and explicit retry after the last
+      child covered locally. Protected candidate walk owed.
+  - row: epic-close-invariant
+    op: add-level
+    base: 7
+    level: unit
+    ref: super-fr:tests/unit/test_migration_run_issue.py#test_parent_or_unknown_issue_refuses_start_before_workspace
+    why: Parent closure, admission, live keywords and explicit retry after the last
+      child covered locally. Protected candidate walk owed.
+  - row: epic-close-invariant
+    op: add-level
+    base: 8
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_verbs.py#test_admission_checks_live_parent_before_judgements_or_claims
+    why: Parent closure, admission, live keywords and explicit retry after the last
+      child covered locally. Protected candidate walk owed.
+  - row: epic-close-invariant
+    op: add-level
+    base: 9
+    level: unit
+    ref: super-fr:tests/unit/test_deliver_closing_keywords.py#test_1195_cannot_close_a_parent_even_without_matrix_or_narrowings
+    why: Parent closure, admission, live keywords and explicit retry after the last
+      child covered locally. Protected candidate walk owed.
