@@ -193,7 +193,7 @@ def test_the_closeout_cursor_lookup_reads_every_feature_of_the_fr_branch(quiet: 
 
     docs = _cursors(checkout.view())
 
-    assert [d["run"] for d in docs if isinstance(d, dict)] == ["r1"]
+    assert [d["run"] for _, d in docs if isinstance(d, dict)] == ["r1"]
 
 
 # --- review p2-r1: the exit's configuration is the config space's, not the product's -----

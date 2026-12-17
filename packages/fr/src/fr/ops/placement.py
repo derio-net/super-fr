@@ -65,7 +65,7 @@ def _held(
     from fr.ops.placement_writes import old_feature_root
     from fr.placement.quiet import owner_of
     from fr.placement.unconverted import reader_layout
-    from fr.run.cursors import RunLookupError, RunNotFoundError
+    from fr.run.cursors import RunLookupError, RunNotFoundError, refuse_misnamed
     from fr.settings import SettingsError
 
     try:
@@ -90,7 +90,9 @@ def _held(
     directory = old_feature_root(root, branch) or root / layout.name_of(
         layout.emitted("", feature=home.feature)
     )
-    return Located(path, _parse(path), placement, home.feature, branch, ref, feature_root=directory)
+    state = _parse(path)
+    refuse_misnamed(layout, run_id, path, state.run, feature=home.feature)
+    return Located(path, state, placement, home.feature, branch, ref, feature_root=directory)
 
 
 def _quiet(root: Path, run_id: str) -> Located:

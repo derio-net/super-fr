@@ -648,6 +648,11 @@ def test_a_record_committed_but_not_pushed_is_pushed_by_the_next_call(
     git(quiet.space.root, "add", "-A", "--", A_ROOT)
     git(quiet.space.root, "commit", "-qm", "chore(fr): close out feat/a")
     head = git(quiet.space.root, "rev-parse", "HEAD").strip()
+    # fr made that commit (the close-out's own, before its push failed): it records the sha,
+    # which is what lets a later push publish it (gh#2057)
+    from fr.git_policy.vouch import made
+
+    made(quiet.space.root, head)
 
     out = close_out(quiet.root, feature=A, forge=FakeForge())
 

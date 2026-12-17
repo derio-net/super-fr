@@ -395,6 +395,76 @@ def ci_default_branch(root: Path) -> str | None | GitRefusal:
     return None
 
 
+PULL_REQUEST_EVENTS = frozenset(
+    {"pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment"}
+)
+"""The Actions events whose run is a pull request's: one of them with no event file refuses."""
+
+
+class CiHeadUnknownError(Exception):
+    """An Actions pull_request run on this checkout whose head cannot be told (#2042): a
+    reader must not then read the merged features as the pull request's own view."""
+
+
+def ci_pull_request_head(root: Path) -> tuple[str, str | None] | None:
+    """`(head branch, fork owner or None)` of the Actions pull_request run on THIS checkout, or
+    None when this is no such run (outside CI, another checkout than `GITHUB_WORKSPACE`, an
+    event that names no pull request: a push, a schedule, a merge group).
+
+    What a detached CI checkout cannot ask git: which branch it is the pull request of (#2042).
+    The head is the event's `pull_request.head.ref`; a head repository other than the base's
+    (a fork; a deleted fork's is null) adds its owner's login, as `feature.yaml`'s `fork` names
+    one. An event file that cannot be read, or a pull request whose head or fork owner it does
+    not name, raises `CiHeadUnknownError`: never read as "no pull request"."""
+    if not in_ci():
+        return None
+    env = os.environ
+    directory, path = env.get("GITHUB_WORKSPACE", ""), env.get("GITHUB_EVENT_PATH", "")
+    if not directory:
+        return None
+    if not path:
+        if env.get("GITHUB_EVENT_NAME", "") in PULL_REQUEST_EVENTS:
+            raise CiHeadUnknownError(
+                f"a {env['GITHUB_EVENT_NAME']} run names no event file (GITHUB_EVENT_PATH), so "
+                "its pull request's head cannot be read"
+            )
+        return None
+    done = git_answer(root, "rev-parse", "--show-toplevel")
+    if done.returncode != 0:
+        raise CiHeadUnknownError(f"git cannot name this checkout's toplevel: {done.stderr.strip()}")
+    if Path(directory).resolve() != Path(done.stdout.strip()).resolve():
+        return None
+    try:
+        data = json.loads(Path(path).read_text())
+    except (OSError, ValueError, RecursionError) as e:
+        raise CiHeadUnknownError(f"the Actions event file {path} cannot be read: {e}") from None
+    pr = data.get("pull_request") if isinstance(data, dict) else None
+    if pr is None:
+        return None
+    head = pr.get("head") if isinstance(pr, dict) else None
+    ref = head.get("ref") if isinstance(head, dict) else None
+    if not isinstance(head, dict) or not isinstance(ref, str) or not ref:
+        raise CiHeadUnknownError(f"the Actions event {path} names a pull request but not its head")
+    base = pr.get("base")
+    head_repo = head.get("repo")
+    base_repo = base.get("repo") if isinstance(base, dict) else None
+    if (
+        isinstance(head_repo, dict)
+        and isinstance(base_repo, dict)
+        and isinstance(head_repo.get("full_name"), str)
+        and head_repo.get("full_name") == base_repo.get("full_name")
+    ):
+        return ref, None
+    user = head.get("user")
+    login = user.get("login") if isinstance(user, dict) else None
+    if not isinstance(login, str) or not login:
+        raise CiHeadUnknownError(
+            f"the Actions event {path} names a fork's pull request head {ref!r} but not the "
+            "fork's owner"
+        )
+    return ref, login
+
+
 def _named_for(root: Path, name: str, directory: str) -> str | None | GitRefusal:
     """*name* when *directory* is *root*'s toplevel and *name* is a branch name, else None."""
     done = git_answer(root, "rev-parse", "--show-toplevel")

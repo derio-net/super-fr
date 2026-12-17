@@ -25,6 +25,7 @@ from fr.triage.model import (
     Facts,
     Judgements,
 )
+from fr.triage.replace_runner import continues_move
 from fr.triage.snapshot import Snapshot
 from fr.triage.timestamps import parse_aware
 from fr.triage.views import batch_stages, finished_waves
@@ -76,7 +77,11 @@ def _first_sighting(b: Batch, ledger: Ledger, snapshots: Snapshots, now: datetim
 def _marks(b: Batch, facts: Facts, sighted: datetime) -> list[_Mark]:
     """The rebuild table (§C): each event that starts a column, in time order."""
     stage = derive_batch_stage(b, facts)
-    marks = [_Mark(e.at, "running") for e in b.events if isinstance(e, DispatchEvent)]
+    marks = [  # a move's own dispatch (R11) continues the run: no second running mark
+        _Mark(e.at, "running")
+        for i, e in enumerate(b.events)
+        if isinstance(e, DispatchEvent) and not continues_move(b.events, i)
+    ]
     pr = batch_pr(b, facts)
     opened = parse_aware(pr.created_at) if pr is not None else None
     if opened is not None:

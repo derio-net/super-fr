@@ -345,8 +345,48 @@ def test_adopt_list_on_the_host_still_reads_herdr(monkeypatch: pytest.MonkeyPatc
         return _Adopter()
 
     monkeypatch.setattr(triage_batch_cmd, "load_runner", load)
+    monkeypatch.setenv("HERDR_ENV", "1")
     triage_batch_cmd._list_sessions(None, driver=HOST)
     assert asked == [triage_batch_cmd.ADOPT_LIST_RUNNER] == ["herdr"]
+
+
+@pytest.mark.parametrize(
+    ("env", "want"),
+    [
+        ({"HC_TERMINAL_ID": "t9"}, "herdr-core"),
+        ({"HERDR_ENV": "1", "HC_TERMINAL_ID": "t9"}, "herdr"),
+        ({"HERDR_ENV": "1"}, "herdr"),
+        ({}, "herdr"),
+    ],
+)
+def test_adopt_list_defaults_by_host_and_a_drivers_runner_wins(
+    monkeypatch: pytest.MonkeyPatch, env: dict[str, str], want: str
+) -> None:
+    for key in ("HERDR_ENV", "HC_TERMINAL_ID"):
+        monkeypatch.delenv(key, raising=False)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    asked: list[str] = []
+
+    class _Adopter:
+        def describe(self, tab: str) -> None:
+            return None
+
+        def list_sessions(self) -> list[Any]:
+            return []
+
+        def adopt(self, item: Any, tab: str) -> str:
+            return tab
+
+    def load(name: str) -> Any:
+        asked.append(name)
+        return _Adopter()
+
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", load)
+    triage_batch_cmd._list_sessions(None, driver=HOST)
+    assert asked == [want]
+    triage_batch_cmd._list_sessions(None, driver=CLOUD)  # its own adopt_runner wins
+    assert asked[-1] == CLOUD.adopt_runner
 
 
 def test_a_runner_without_groups_ignores_the_wave_group(tmp_path: Path) -> None:

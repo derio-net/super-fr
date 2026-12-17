@@ -594,9 +594,13 @@ def subagent_model(env: Mapping[str, str], session: str | None, agent_id: str) -
     and the binding then names a model that never ran. The transcript is the
     only witness: the `agent-<id>.meta.json` companion carries no model.
     Paired by `attribute_dispatches`' exact tool_use id (`witness_transcript`),
-    so a foreign agent file is never read. Claude Code only; never raises."""
+    so a foreign agent file is never read. On omp the child's own file is read
+    (`_omp_subagent_model`); every other harness is unobservable. Never raises."""
     try:
-        if detect_harness(env) != ClaudeCodeReader.harness:
+        harness = detect_harness(env)
+        if harness == "omp":
+            return _omp_subagent_model(env, session, agent_id)
+        if harness != ClaudeCodeReader.harness:
             return None
         transcript = claude_code_session(env, session)
         found = witness_transcript(transcript, agent_id) if transcript is not None else None
@@ -609,6 +613,27 @@ def subagent_model(env: Mapping[str, str], session: str | None, agent_id: str) -
         if _is_real_model(first["message"].get("model"))
     ]
     return models[-1] if models else None
+
+
+def _omp_subagent_model(env: Mapping[str, str], session: str | None, agent_id: str) -> str | None:
+    """`subagent_model` on omp (super-fr#2041 walk3): the model child `agent_id` ran on,
+    from its own file, found the way every omp gate finds a child
+    (`fr.run.observed.OmpSession.child`: dispatched by the session, at
+    `<session file stem>/<agent id>.jsonl`, its header naming that file). `None` when the
+    session, the dispatch or the file cannot be read, and never raises."""
+    from fr.run import omp_store
+    from fr.run.observed import OmpSession, observed_session
+
+    try:
+        view = observed_session(env, session) if session else None
+        child = view.child(agent_id) if isinstance(view, OmpSession) else None
+        loaded = omp_store.load(child.path) if isinstance(child, OmpSession) else None
+        return omp_store.ran_model(loaded) if loaded is not None else None
+    except OSError, ValueError:
+        # A path omp wrote that the OS cannot take (a NUL in a header's `parentSession` makes
+        # `Path.resolve` raise ValueError, #2061) is an unobservable child, never a failed
+        # resolve: `subagent_model` never raises.
+        return None
 
 
 QUESTION_TOOL = "AskUserQuestion"
@@ -758,9 +783,35 @@ def question_rounds(
     issued at or after `start` form one round; a `neutral` call does not break
     it; any other tool call closes it. A round counts when any of its call ids
     is in `answered()` (called only when some round exists)."""
-    # (call ids, question texts, offered labels — None once any call's are unreadable)
-    groups: list[tuple[list[str], list[str], list[OfferedLabels | None]]] = []
-    open_group: tuple[list[str], list[str], list[OfferedLabels | None]] | None = None
+    return [
+        found
+        for _stamp, found in question_rounds_at(
+            events,
+            start,
+            question_tool=question_tool,
+            neutral=neutral,
+            answered=answered,
+            answers=answers,
+            pairs=pairs,
+        )
+    ]
+
+
+def question_rounds_at(
+    events: Iterable[RoundEvent],
+    start: _dt.datetime,
+    *,
+    question_tool: str,
+    neutral: frozenset[str],
+    answered: Callable[[], set[str]],
+    answers: Callable[[], Mapping[str, list[str]]] | None = None,
+    pairs: Callable[[], Mapping[str, list[tuple[str, str]]]] | None = None,
+) -> list[tuple[_dt.datetime, Round]]:
+    """`question_rounds`, each round with the stamp of its first call: what a reader
+    that also has rounds of another kind (omp's typed operator messages) orders them by."""
+    # (call ids, question texts, offered labels — None once any call's are unreadable, first stamp)
+    groups: list[tuple[list[str], list[str], list[OfferedLabels | None], _dt.datetime]] = []
+    open_group: tuple[list[str], list[str], list[OfferedLabels | None], _dt.datetime] | None = None
     for tool, call_id, texts, stamp, labels in events:
         if stamp is None or stamp < start or tool in neutral:
             continue
@@ -768,7 +819,7 @@ def question_rounds(
             open_group = None
             continue
         if open_group is None:
-            open_group = ([], [], [])
+            open_group = ([], [], [], stamp)
             groups.append(open_group)
         open_group[0].append(call_id)
         open_group[1].extend(texts)
@@ -779,19 +830,22 @@ def question_rounds(
     said = answers() if answers is not None else {}
     paired = pairs() if pairs is not None else None
     return [
-        Round(
-            question_texts=tuple(texts),
-            answer_texts=tuple(a for i in ids for a in said.get(i, ())),
-            answer_pairs=(
-                None if paired is None else tuple(p for i in ids for p in paired.get(i, ()))
-            ),
-            option_labels=(
-                None
-                if any(o is None for o in offered)
-                else tuple(p for o in offered for p in o or ())
+        (
+            first,
+            Round(
+                question_texts=tuple(texts),
+                answer_texts=tuple(a for i in ids for a in said.get(i, ())),
+                answer_pairs=(
+                    None if paired is None else tuple(p for i in ids for p in paired.get(i, ()))
+                ),
+                option_labels=(
+                    None
+                    if any(o is None for o in offered)
+                    else tuple(p for o in offered for p in o or ())
+                ),
             ),
         )
-        for ids, texts, offered in groups
+        for ids, texts, offered, first in groups
         if any(i in done for i in ids)
     ]
 

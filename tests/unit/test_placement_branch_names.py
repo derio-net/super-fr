@@ -288,6 +288,7 @@ def test_a_shared_file_that_changed_on_both_sides_is_kept_beside_and_named(
     shared = quiet.ensure_worktree(root)
     (shared / "repo/audits/2026-01-01-first.md").write_text("# first, changed there\n")
     git(shared, "commit", "-qam", "chore: there")
+    git(shared, "push", "-q", "origin", "fr")  # the other side's change, as it published it
     before = _features(root)
     said = _migrate(ws)
     at, _, files = _own(root, before)

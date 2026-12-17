@@ -56,6 +56,6 @@ expect_grep '^ok +w2:p5Z' "$out" "--grace 0 turns the age check off"
 : > "$HERDR_FAKE_LOG"
 out="$(env -u HERDR_ENV fr-herdr restart-idle --yes 2>&1)"; RC=$?
 require_exit 2 "$out"
-expect_grep 'not inside a herdr session' "$out" "the refusal names the rule"
+expect_grep 'not inside a herdr or hc terminal' "$out" "the refusal names the rule"
 [ ! -s "$HERDR_FAKE_LOG" ] || fail "herdr was called outside a herdr session"
 echo "ok: herdr-restart-idle"

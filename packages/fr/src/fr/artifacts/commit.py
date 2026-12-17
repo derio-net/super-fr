@@ -1123,6 +1123,10 @@ def _commit_paths(
     # The pathspec on `commit` is what keeps an unrelated *staged* file out:
     # without it git records the whole index. It also leaves that file staged.
     verify = ["--no-verify"] if no_verify else []
+    from fr.git_policy.vouch import fr_head, made_since
+
+    # on `fr`: what fr's commit must sit on to be recorded (gh#2057); `before` is the index's
+    fr_tip = fr_head(toplevel)
     try:
         # A commit can legitimately take longer than a read: pre-commit hooks
         # and signing run here. Still bounded, still reported.
@@ -1143,6 +1147,7 @@ def _commit_paths(
             f"the files are in your working tree but could not be committed: "
             f"{done.stderr.strip() or done.stdout.strip()}"
         )
+    made_since(toplevel, fr_tip)  # on `fr`, the push vouches for fr's own commit by its sha
     return CommitOutcome(
         committed=True,
         reason=f"committed {len(rel)} path(s): {', '.join(rel)}",

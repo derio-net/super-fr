@@ -108,5 +108,5 @@ def test_settings_paths_names_the_epic_root(kind: str, tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     import json
 
-    answers = json.loads(result.output)
+    answers = json.loads(result.stdout)  # a note for a feature not started is on stderr
     assert answers[paths.shell_name("epic")] == str(epic_root)

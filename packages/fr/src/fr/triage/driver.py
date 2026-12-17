@@ -21,6 +21,7 @@ the same `one_pass`, given one of these.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
@@ -30,6 +31,20 @@ from fr.triage.lease import DriverKind
 from fr.triage.model import Batch
 
 CLOUD_RUNNER = "claude-cloud"
+
+
+ADOPT_LIST_RUNNER = "herdr"
+"""The runner `adopt --list` reads on a classic herdr host when `--to` names none; a driver
+with a runner of its own (`Driver.adopt_runner`) reads that one instead (cloud-triage §F)."""
+
+
+def adopt_list_runner() -> str:
+    """`herdr-core` on an hc host, else `herdr` (spec 2026-12-herdr-core-runner R12). The
+    same rule as `fr_herdr.host.host_from_env`, spelled here because `fr` never imports
+    `fr_herdr`: `HERDR_ENV=1` is classic, even with `HC_TERMINAL_ID` set."""
+    if os.environ.get("HERDR_ENV") != "1" and os.environ.get("HC_TERMINAL_ID"):
+        return "herdr-core"
+    return ADOPT_LIST_RUNNER
 
 
 class _Commands(Protocol):

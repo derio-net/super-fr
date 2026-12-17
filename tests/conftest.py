@@ -179,6 +179,15 @@ def _fresh_checkout_caches() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _fresh_hc_core_identity() -> None:
+    """`fr_herdr.managed` asks `hc server status` once per process for the core id; a test's
+    fake core must never meet the id a previous test's fake gave."""
+    from fr_herdr import managed
+
+    managed._hc_core = None
+
+
+@pytest.fixture(autouse=True)
 def _fresh_git_system_config_memo() -> None:
     """`fr.git_cache._SYSTEM_MEMO` keeps git's system config path for the process, a
     failed probe (`_UNKNOWN`) included; a test that fakes git away must not make every
@@ -363,6 +372,14 @@ def _no_inherited_fr_binary_pin(monkeypatch: pytest.MonkeyPatch) -> None:
     sets the pin itself where it must."""
     monkeypatch.delenv("FR_HARNESS_FR", raising=False)
     monkeypatch.delenv("FR_SKIP_IDENTITY", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_inherited_hc_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drop `HC_TERMINAL_ID`: a suite run from a herdr-core terminal inherits it, and
+    `fr_herdr.host.host_from_env` would then answer hc for every test that clears
+    `HERDR_ENV`. A test of the hc host sets it itself."""
+    monkeypatch.delenv("HC_TERMINAL_ID", raising=False)
 
 
 @pytest.fixture(autouse=True)

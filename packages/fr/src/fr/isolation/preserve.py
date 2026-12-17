@@ -48,6 +48,7 @@ import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any, TypeGuard
 
@@ -295,11 +296,18 @@ def _own_files(layout: Layout) -> list[Path]:
 
 def _own_runs(layout: Layout, branch: str) -> list[BranchRun]:
     """*branch*'s runs in those features."""
-    cursors = {
-        run: path for fid in layout.own_parts
-        for run, path in layout.held("run", feature=fid).items()
-    }  # fmt: skip
-    return _runs_in(cursors, layout.root, branch)
+    return [run for fid in layout.own_parts for run in _feature_runs(layout, fid, branch)]
+
+
+def _feature_runs(layout: Layout, fid: str, branch: str) -> list[BranchRun]:
+    """*branch*'s runs in the feature *fid*: a cursor's `run:` is its id only where the layout
+    files that id at the cursor's own path (#2046)."""
+    from fr.artifacts.layout import names_run
+
+    def names(served: str, field: object) -> bool:
+        return names_run(layout, served, field, feature=fid)
+
+    return _runs_in(layout.held("run", feature=fid), layout.root, branch, names)
 
 
 def _raise(exc: OSError) -> None:
@@ -364,8 +372,23 @@ def branch_runs(worktree: Path, branch: str) -> list[BranchRun]:
     return _runs_in({p.stem: p for p in paths}, Path(worktree), branch)
 
 
-def _runs_in(cursors: Mapping[str, Path], root: Path, branch: str) -> list[BranchRun]:
-    """`branch_runs` of *cursors* (run id -> file), which are below *root*."""
+def _same_name(served: str, field: object) -> bool:
+    """Under `repo` a cursor's one name is its file's."""
+    return field == served
+
+
+def _runs_in(
+    cursors: Mapping[str, Path],
+    root: Path,
+    branch: str,
+    names: Callable[[str, object], bool] = _same_name,
+) -> list[BranchRun]:
+    """`branch_runs` of *cursors* (the name the layout serves it by -> file), which are below
+    *root*. A run's id is its cursor's `run:` only where *names* says the layout files that id at
+    the same path, else the served name: a cursor that names another run never holds it
+    (`fr.run.cursors.checked_run_id`, #2046)."""
+    from fr.run.cursors import checked_run_id
+
     runs: list[BranchRun] = []
     for name, path in cursors.items():
         try:
@@ -386,7 +409,7 @@ def _runs_in(cursors: Mapping[str, Path], root: Path, branch: str) -> list[Branc
         cursor = data.get("cursor")
         runs.append(
             BranchRun(
-                id=run_id if isinstance(run_id, str) and run_id else name,
+                id=checked_run_id(name, run_id, partial(names, name)),
                 cursor=cursor if isinstance(cursor, str) and cursor else "?",
                 active=any(s.get("state") != "done" for s in steps.values()),
                 file=_rel(path, root),
@@ -897,6 +920,8 @@ def commit(record: PreserveRecord, forced: bool, run: Runner = _default_run) -> 
         if path not in files:
             deleted.add(path)
     for r in record.runs:
+        for stale in [k for k, v in runs.items() if r.file and v.get("file") == r.file]:
+            del runs[stale]  # the same cursor, listed by the id an older fr gave it (#2046)
         runs[r.id] = r.to_json()
     _write_json(
         root / TOMBSTONE,

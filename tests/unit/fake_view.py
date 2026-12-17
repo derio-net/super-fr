@@ -35,6 +35,16 @@ class FakeView:
             if p.startswith(base + (f"{below.strip('/')}/" if below else ""))
         }
 
+    def names_run(
+        self, served: str, field: object, *, feature: str, commit: str | None = None
+    ) -> bool:
+        """As `ArtifactView.names_run` under `repo`: a cursor's one name is its file's."""
+        return field == served
+
+    def feature_of(self, branch: str, *, commit: str | None = None) -> str | None:
+        """As `ArtifactView.feature_of` under `repo`: the one feature, id ``""``."""
+        return ""
+
 
 class DriveView:
     """The view of a fake clone that keeps `(ref, path) -> text` files and run cursors on
@@ -61,6 +71,20 @@ class DriveView:
         return {"": files} if files else {}
 
     readable = every
+
+    def feature_of(self, branch: str, *, commit: str | None = None) -> str | None:
+        """As `ArtifactView.feature_of` under `repo`: the one feature, id ``""``."""
+        return ""
+
+    def names_run(
+        self, served: str, field: object, *, feature: str, commit: str | None = None
+    ) -> bool:
+        """As `ArtifactView.names_run` under `repo`: a cursor's one name is its file's."""
+        return field == served
+
+    def features(self, *, commit: str | None = None) -> list[Any]:
+        """As `ArtifactView.features` under `repo`, which names no feature branch here."""
+        return []
 
     def snapshot(
         self, rels: Any, dest: Path, *, branch: str, commit: str | None = None

@@ -10,7 +10,7 @@ import type { RunAnswer } from "@derio-net/fr-harness-core/src/spawn";
 import { createExtension, type ExtensionOptions } from "../src/index";
 import { dispatchModelRunner } from "../src/spawn-model";
 import { captured, ctxFor, fakeHost, toolCall, type Agent } from "./host";
-import { makeRepos, type Repos } from "./repos";
+import { bindSession, makeRepos, type Repos } from "./repos";
 
 let repos: Repos;
 let rulesDir: string;
@@ -171,16 +171,62 @@ describe("before_agent_start: the nag once and each rule once (R9, R11)", () => 
 });
 
 describe("session_stop: the idle guard (R10)", () => {
-  test("an idle run blocks the stop once per position, naming the next command", async () => {
-    const { host } = load();
+  // omp keeps the session in the base clone (its bash never moves the session directory, and
+  // fr's shell gate forbids working there), so fr is asked where the session's binding points,
+  // as fr-run-idle-guard.sh does (super-fr#2041, walk omp-live-gates 7).
+  const idleIn = (asked: string[]) => async (cwd: string) => {
+    asked.push(cwd);
+    return { code: 3, stdout: JSON.stringify({ idle: true, position: "p1", next_command: "fr run advance r1", run: "r1", detail: "advanceable" }) };
+  };
+
+  test("a bound session in the base clone is asked about its workspace, blocked once per position", async () => {
+    bindSession(repos, "sid-main");
+    const asked: string[] = [];
+    const { host } = load({ idleCheck: idleIn(asked) });
     const { event } = captured("session_stop-main.json");
     const first = (await host.answer("session_stop", event, ctxFor(repos.base))) as { decision?: string; reason?: string };
     expect(first?.decision).toBe("block");
     expect(first?.reason).toContain("fr run advance r1");
+    // The session sits in the base clone, so the nudge says where to run it (review d-r1).
+    expect(first?.reason).toContain(`now, in ${repos.workspace},`);
+    expect(asked).toEqual([repos.workspace]);
     expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
   });
 
+  test("an unbound session in the base clone is never asked, and stops", async () => {
+    const { host, calls } = load();
+    const { event } = captured("session_stop-main.json");
+    expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
+    expect(calls.idle).toBe(0);
+  });
+
+  test("another session's binding is not this session's", async () => {
+    bindSession(repos, "sid-other");
+    const { host, calls } = load();
+    const { event } = captured("session_stop-main.json");
+    expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
+    expect(calls.idle).toBe(0);
+  });
+
+  test("a binding to a workspace that is gone is no binding", async () => {
+    bindSession(repos, "sid-main", join(repos.root, "reaped"));
+    const { host, calls } = load();
+    const { event } = captured("session_stop-main.json");
+    expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
+    expect(calls.idle).toBe(0);
+  });
+
+  test("an unbound session is never asked, even in a workspace: the binding alone names it", async () => {
+    // As fr-run-idle-guard.sh: no git call on this path, so the handler stays in its budget
+    // (review d-r3); session_start binds a session that starts in a workspace.
+    const { host, calls } = load();
+    const { event } = captured("session_stop-main.json");
+    expect(await host.answer("session_stop", event, ctxFor(repos.workspace))).toBeUndefined();
+    expect(calls.idle).toBe(0);
+  });
+
   test("nothing while stop_hook_active", async () => {
+    bindSession(repos, "sid-main");
     const { host, calls } = load();
     const { event } = captured("session_stop-main.json");
     expect(await host.answer("session_stop", { ...event, stop_hook_active: true }, ctxFor(repos.base))).toBeUndefined();
@@ -188,12 +234,15 @@ describe("session_stop: the idle guard (R10)", () => {
   });
 
   test("nothing for a subagent", async () => {
-    const { host } = load();
+    bindSession(repos, "sid-sub");
+    const { host, calls } = load();
     const { event } = captured("session_stop-main.json");
     expect(await host.answer("session_stop", event, ctxFor(repos.base, "sid-sub", SUB))).toBeUndefined();
+    expect(calls.idle).toBe(0);
   });
 
   test("a hung `fr run check --idle` lets the session stop", async () => {
+    bindSession(repos, "sid-main");
     const { host } = load({ idleCheck: () => hang(), budgetMs: 100 });
     const { event } = captured("session_stop-main.json");
     expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
@@ -224,26 +273,69 @@ describe("task: the phase-executor guard (R12, super-fr#420)", () => {
 });
 
 describe("before_subagent_spawn: the bound model (R12)", () => {
+  // omp keeps every session in the base clone, on the default branch, where no run is open,
+  // so fr is asked where the session's binding points, as session_stop asks it (super-fr#2041,
+  // walk3: a mechanical-tier executor ran on the session's opus because the ask ran on main).
   const event = captured("before_subagent_spawn-plugin-agent.json").event;
+  const modelIn = (asked: Array<[string, string]>, model = "anthropic/claude-haiku-4-5") => (agent: string, cwd: string) => {
+    asked.push([agent, cwd]);
+    return ok(JSON.stringify({ model }));
+  };
 
-  test("fr-phase-executor spawns on the model fr names", async () => {
-    let asked: string[] = [];
-    const { host } = load({
-      dispatchModel: (agent, cwd) => {
-        asked = [agent, cwd];
-        return ok(JSON.stringify({ model: "anthropic/claude-sonnet-4-5" }));
-      },
+  test("a bound session in the base clone is asked about its workspace, and the executor spawns on fr's model", async () => {
+    bindSession(repos, "sid-main");
+    const asked: Array<[string, string]> = [];
+    const { host } = load({ dispatchModel: modelIn(asked) });
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.base))).toEqual({ model: "anthropic/claude-haiku-4-5" });
+    expect(asked).toEqual([["fr-phase-executor", repos.workspace]]);
+  });
+
+  test("an unbound session is never asked, in the base clone or in a workspace: omp keeps its own model", async () => {
+    // As session_stop: the binding alone names the workspace (session_start binds a session
+    // that starts in one), and an unbound session's directory holds no run fr dispatched from.
+    const asked: Array<[string, string]> = [];
+    const { host } = load({ dispatchModel: modelIn(asked) });
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.base))).toBeUndefined();
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toBeUndefined();
+    expect(asked).toEqual([]);
+  });
+
+  test("another session's binding is not this session's", async () => {
+    bindSession(repos, "sid-other");
+    const asked: Array<[string, string]> = [];
+    const { host } = load({ dispatchModel: modelIn(asked) });
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.base))).toBeUndefined();
+    expect(asked).toEqual([]);
+  });
+
+  test("a binding to a workspace that is gone is no binding", async () => {
+    bindSession(repos, "sid-main", join(repos.root, "reaped"));
+    const asked: Array<[string, string]> = [];
+    const { host } = load({ dispatchModel: modelIn(asked) });
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.base))).toBeUndefined();
+    expect(asked).toEqual([]);
+  });
+
+  test("a subagent that spawns one is asked about its top-level session's workspace", async () => {
+    bindSession(repos, "sid-main");
+    const asked: Array<[string, string]> = [];
+    const { host } = load({ dispatchModel: modelIn(asked) });
+    // omp tells the extension who the main session is before any child runs.
+    await host.answer("session_start", captured("session_start-main.json").event, ctxFor(repos.base));
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.base, "sid-sub", SUB))).toEqual({
+      model: "anthropic/claude-haiku-4-5",
     });
-    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toEqual({ model: "anthropic/claude-sonnet-4-5" });
-    expect(asked).toEqual(["fr-phase-executor", repos.workspace]);
+    expect(asked).toEqual([["fr-phase-executor", repos.workspace]]);
   });
 
   test("nothing when fr names none", async () => {
+    bindSession(repos, "sid-main");
     const { host } = load({ dispatchModel: () => ok(JSON.stringify({ model: null })) });
-    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toBeUndefined();
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.base))).toBeUndefined();
   });
 
   test("another agent is not asked about", async () => {
+    bindSession(repos, "sid-main");
     let asked = false;
     const { host } = load({
       dispatchModel: () => {
@@ -251,33 +343,37 @@ describe("before_subagent_spawn: the bound model (R12)", () => {
         return ok("{}");
       },
     });
-    expect(await host.answer("before_subagent_spawn", captured("before_subagent_spawn.json").event, ctxFor(repos.workspace))).toBeUndefined();
+    expect(await host.answer("before_subagent_spawn", captured("before_subagent_spawn.json").event, ctxFor(repos.base))).toBeUndefined();
     expect(asked).toBe(false);
   });
 
   test("a hung fr sets nothing inside the budget", async () => {
+    bindSession(repos, "sid-main");
     const { host } = load({ dispatchModel: () => hang(), budgetMs: 100 });
-    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toBeUndefined();
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.base))).toBeUndefined();
   });
 
   // l-security-r7: `fr run` is not read-only, so fr's CLI-entry gate could migrate and commit
   // stale artifacts mid-run; FR_NON_INTERACTIVE=1 makes it refuse instead.
-  test("fr is asked with FR_NON_INTERACTIVE=1 in its environment", async () => {
+  test("fr is asked with FR_NON_INTERACTIVE=1 in its environment, in the bound workspace", async () => {
+    bindSession(repos, "sid-main");
     let seen: { args: string[]; cwd?: string; env?: Record<string, string | undefined> } | undefined;
     const runner = dispatchModelRunner(1000, async (args, options) => {
       seen = { args, cwd: options.cwd, env: options.env };
       return { code: 0, stdout: JSON.stringify({ model: "anthropic/claude-sonnet-4-5" }) };
     });
     const { host } = load({ dispatchModel: runner });
-    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toEqual({ model: "anthropic/claude-sonnet-4-5" });
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.base))).toEqual({ model: "anthropic/claude-sonnet-4-5" });
     expect(seen?.args).toEqual(["run", "dispatch-model", "--agent", "fr-phase-executor", "--json"]);
+    expect(seen?.cwd).toBe(repos.workspace);
     expect(seen?.env?.FR_NON_INTERACTIVE).toBe("1");
     expect(seen?.env?.PATH).toBe(process.env.PATH);
   });
 
   test("a refusal (the artifact gate under FR_NON_INTERACTIVE) leaves omp on its own model", async () => {
+    bindSession(repos, "sid-main");
     const runner = dispatchModelRunner(1000, async () => ({ code: 2, stdout: "", stderr: "stale artifacts" }));
     const { host } = load({ dispatchModel: runner });
-    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toBeUndefined();
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.base))).toBeUndefined();
   });
 });

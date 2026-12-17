@@ -13,7 +13,7 @@ covers:
   - packages/fr-herdr/src/fr_herdr/omp.py
   - plugins/super-fr/hooks/pre/**
   - scripts/install.sh
-reviewed: 2026-12-15 first page for omp (omp-harness phase 6); written from the parity matrix notes and the plan journal, not yet checked against a live omp session
+reviewed: 2026-12-16 herdr-core-runner, the draft flags are now --discard-drafts on both commands, the old names stay as aliases; 2026-12-16 gh2041 third walk; a subagent's model is asked in the bound workspace and recorded as its own file shows; a cancelled ask was captured; the idle hold was shown live; 2026-12-16 gh2041 second walk; the idle guard asks in the bound workspace; an answered ask is an answered round; omp refuses a pinned resolve before the extension sees it; 2026-12-15 first page for omp (omp-harness phase 6); written from the parity matrix notes and the plan journal, not yet checked against a live omp session
 ---
 
 # Run super-fr under omp
@@ -103,32 +103,85 @@ most are these.
 - **Pin.** The extension adds a prefix to each model-issued `bash` command. The prefix makes the
   command run the same `fr` as the harness. omp gives the extension no way to change your own shell command.
   The same is true of the child processes of an MCP server. So those two are not pinned.
+- **omp's own commands.** The extension does not pin a command that is only `resolve`, `reject`
+  or `propose`. These commands belong to omp and start no `fr`. After a staged preview, omp
+  accepts only `resolve` or `reject`, with nothing before it. A pinned command does not match,
+  so the session cannot go on.
+- **What stays unpinned.** The command must be one of those names, then plain words or simply
+  quoted words. It must not hold `$`, a backtick, a backslash, `;` or any other shell operator. Any
+  other command keeps its pin.
+- **A pin from the model.** The session stores each command with its pin. So the model sees the
+  pin on its earlier calls, and can copy it. While a preview is pending, omp refuses a `resolve`
+  or `reject` with a pin in front of it. It does this before the extension sees the call, so the
+  extension cannot remove the pin. The preview stays pending, and the session can go on. Send
+  `resolve …` or `reject …` again, with nothing in front of it.
 - **Pipeline sentinel.** The extension arms it when a skill load starts, not when it ends. No
   live omp pipeline has shown it yet.
-- **Operator gate.** omp's `ask` tool works only in an interactive session. Its record was
-  never captured. So fr reads no question text on omp. A message that omp attributes to you,
-  sent after the gate opened, counts as the answer. For that reason the questions that need a
-  request id in their text, such as the git ask policy, always refuse on omp. Follow the
-  Hermes rule there: label the question in the reply and end the turn.
+- **Operator gate.** omp's `ask` tool works only in an interactive session. Ask the questions
+  with it. An `ask` that has an answer and no error, after the gate opened, counts as an answered
+  round. Then fr reads each question with its answer. The text of a question comes from its
+  `<legend>`. Without a legend, omp takes other text of the form. So put the label in the legend,
+  with any note that a second round may follow. Then a request id in a question, such as the one
+  for the git ask policy, is found.
+- **What is no answer.** An `ask` with an error, such as a cancel, is no answer. An `ask` that
+  timed out is no answer. The `ask.timeout` setting of omp sends the form with the options that the
+  model chose in advance, and fr refuses those. A project `.omp/config.yml` can set that timer. An
+  `ask` whose `details` hold a key that fr does not know is no answer. A cancel was captured on
+  omp 19.7.0: the operator presses Esc, and omp records an error with empty `details`. The form
+  has no other way to decline. So a cancel is no answer. A form that times out is sent with
+  the options chosen in advance. So do not mark an option as chosen in advance when the answer
+  approves something, such as `Approve <request-id>`.
+- **Options.** The options that a form offered are not read. So a second round with the reason
+  `answer-reopened-scope` is always taken as claimed on omp. fr cannot check which answer was
+  free text.
+- **No `ask`.** A session that is not interactive cannot use `ask`. Then follow the Hermes rule:
+  label each question in the reply, and end the turn. A message that omp attributes to you, sent
+  after the gate opened, counts as the answer. It counts only when no `ask` has an answer since
+  then.
+- **Idle guard.** omp keeps each session in the base clone. On the default branch there, fr finds
+  no run. So the extension asks `fr run check --idle` in the workspace that the session is bound
+  to, as the Claude Code hook does. The binding is the file `~/.cache/fr/sessions/<session-id>.json`.
+  The nudge names that workspace, so the model runs the next command there. A session with no
+  binding is not asked, and it stops. A session that starts in a workspace is bound at its start.
 
 ### A nested `ast_edit`
 
-An `ast_edit` call can sit inside a `bash` command. The extension then needs to know the
-directory that the command runs in. It trusts that directory in one case only. Every simple command
-in the parent `bash` call must be on a short allowlist of programs. Its words must be plain,
-with no options. Anything else is blocked.
+An `ast_edit` call can sit inside a `bash` command. A relative path in it then means the
+directory that the command runs in. The extension trusts that directory in one case only. Every
+simple command in the parent `bash` call must be on a short allowlist of programs. Its words must
+be plain, with no options. In any other case, the extension cannot place the parent.
 
-The cost is real. A nested `ast_edit` is blocked when its parent command quotes a pattern or
-passes an option. It is also blocked when its relative paths sit under a parent that the
-extension cannot place. Absolute paths are judged directly. A scope of more than 20,000 entries is refused.
-Set `FR_BASE_OK=1` to run one such command on purpose. The plan journal gives the reason, in decision
+An absolute path means the same file in every directory. So the extension checks each absolute
+path on its own merits, even when it cannot place the parent. A parent that quotes a pattern,
+passes an option, or uses `$`, `time` or a pipe is no problem when every path is absolute. The
+extension blocks the call when it cannot place the parent and one path is relative or starts
+with `~`.
+
+There is a known limit. The extension checks an absolute path before omp writes the file. A
+parent shell can start a loop in the background. That loop can change a link inside the path
+between the check and the write. The same race exists for a top-level write.
+
+A scope of more than 20,000 entries is refused. Set `FR_BASE_OK=1` to run one such
+command on purpose. The plan journal gives the reason for the allowlist, in decision
 `omp-nested-allowlist`: seven attempts at a denylist each failed open.
 
 ## Phases and subagents
 
 fr-goal hands each phase to the `fr-phase-executor` agent. On omp it does so through the `task`
-tool: one item, with the brief as the task. The extension sets the subagent's model from
-`fr run dispatch-model`, so the call names none. It sets none when fr names none.
+tool: one item, with the brief as the task. The call names no model. The extension sets the
+subagent's model in `before_subagent_spawn`, and omp uses it in place of the agent's own.
+
+The model comes from `fr run dispatch-model`. The extension runs it in the workspace that the
+session is bound to, as for the idle guard. In the base clone, on the default branch, no run is
+open, so fr names no model there. A subagent that starts its own subagent uses the binding of
+the nearest session above it that has one. The extension does not ask for a session with no
+binding. Then omp keeps its own model, as it does when fr names none.
+
+At `fr run resolve`, fr reads the subagent's own session file. It records the model that the
+last answer of the subagent came from, as `<provider>/<model>`. An answer that was cut off,
+failed, or used no tokens does not count. A model that the claim or the
+tier named is not kept when the file shows another. When the two models are of a different
+family, fr prints both. When fr cannot read the file, the attempt keeps what was claimed.
 
 omp offers an `isolated` flag on `task`. Do not pass it for `fr-phase-executor` or
 `fr-spec-reviewer`. It cuts a second worktree where the spec and the plan do not exist. The
@@ -150,19 +203,20 @@ the omp line reads `current`. The page [Herdr control sessions](herdr-control-se
 session ids, `--restore`, and the draft rules.
 
 fr cannot see a draft in omp's input box, and a restart discards it. So a restart of idle
-omp panes needs `--omp-discard-drafts`, and `fr triage batch replace` on an omp batch needs
-`--discard-omp-draft`.
+omp panes needs `--discard-drafts` (old name `--omp-discard-drafts`), and `fr triage batch
+replace` on an omp batch needs `--discard-drafts` (old name `--discard-omp-draft`).
 
 ## What is not proven yet
 
-Three gaps wait for a live walk on omp. The spec names the walks `omp-live-gates` and `omp-live-subagents`.
+Two gaps wait for a live walk on omp. The spec names the walks `omp-live-gates` and `omp-live-subagents`.
 
 - **`user_python`.** omp's RPC mode has no Python command, so nobody could trigger this event.
   The extension registers the same refusal as for `user_bash`, but that is untested.
-- **`ask`.** The question tool's record was never captured, so no question text is read.
 - **A retired model.** omp refuses an unknown model locally. The probe's rule for a model that a
   provider retired rests on wording from providers, not on a capture. So fr never swaps a bound
   model on omp by itself, and `omp models` gives it no catalogue to choose from.
 
-The model-issued tool calls, the stop guard and the subagent surfaces were driven through a
-fake host over captured events. No live omp session has run them yet.
+Live omp 19.7.0 sessions ran the write and shell gates, the idle hold, and an `ask` round and
+its cancel. They also ran a phase executor through `task` (super-fr#2041). In that walk the executor ran on
+the session's model. This page describes the fix, which no live session has run yet. The fake
+host and the captured events test it.

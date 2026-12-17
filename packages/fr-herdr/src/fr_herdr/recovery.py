@@ -19,7 +19,7 @@ from typing import Any, Literal
 from fr.artifacts.atomic import write_text_atomic
 from fr.git import git_answer
 from fr_dispatch.protocols import ReplacementInspection, ReplacementRequest, ReplacementResult
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from fr_herdr import managed, omp, replacement
 from fr_herdr._herdr import _run_herdr
@@ -94,32 +94,62 @@ class Intent(BaseModel):
     )
     target: managed.Descriptor | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _read_old_draft_key(cls, data: Any) -> Any:
+        """An intent fr 9.4 wrote names `discard_omp_draft`, which herdr-core renamed
+        `discard_draft` (R7): read it as the new key, so an item recovered before the rename
+        can still be replaced, recovered and repaired. Both keys with different values is
+        not an intent fr wrote, and is refused."""
+        request = data.get("request") if isinstance(data, dict) else None
+        if not isinstance(request, dict) or "discard_omp_draft" not in request:
+            return data
+        request = dict(request)
+        old = request.pop("discard_omp_draft")
+        if "discard_draft" in request and request["discard_draft"] != old:
+            raise ValueError("discard_omp_draft and discard_draft disagree")
+        request["discard_draft"] = old
+        return {**data, "request": request}
 
-def intent_path(item: str, pane: str) -> Path:
-    key = hashlib.sha256(f"{managed.server_identity()}\0{item}\0{pane}".encode()).hexdigest()
+
+def intent_path(item: str, pane: str, host: managed.Host = "herdr") -> Path:
+    key = hashlib.sha256(f"{managed.server_identity(host)}\0{item}\0{pane}".encode()).hexdigest()
     return managed.cache_dir() / f"{key}.recovery.json"
 
 
-def save_intent(intent: Intent) -> None:
-    path = intent_path(intent.request.item, intent.request.pane)
+def save_intent(intent: Intent, host: managed.Host = "herdr") -> None:
+    path = intent_path(intent.request.item, intent.request.pane, host)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(path, intent.model_dump_json(indent=2) + "\n")
 
 
-def load_intent(item: str, pane: str) -> Intent | None:
-    path = intent_path(item, pane)
+def load_intent(item: str, pane: str, host: managed.Host = "herdr") -> Intent | None:
+    path = intent_path(item, pane, host)
     try:
         intent = Intent.model_validate_json(path.read_text())
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as exc:
         raise managed.ManagedError(f"unreadable recovery intent {path}") from exc
-    if intent.server != managed.server_identity() or (intent.request.item, intent.request.pane) != (
+    if intent.server != managed.server_identity(host) or (
+        intent.request.item,
+        intent.request.pane,
+    ) != (
         item,
         pane,
     ):
         raise managed.ManagedError("recovery intent identity mismatch")
     return intent
+
+
+def keep_history(item: str, pane: str, host: managed.Host = "herdr") -> None:
+    """Keep a finished attempt's intent beside the next one's, as `<key>.<attempt>.history`."""
+    previous = load_intent(item, pane, host)
+    if previous:
+        write_text_atomic(
+            intent_path(item, pane, host).with_suffix(f".{previous.request.attempt}.history"),
+            previous.model_dump_json(indent=2) + "\n",
+        )
 
 
 def pending(item: str, pane: str) -> ReplacementRequest | None:
@@ -224,13 +254,7 @@ class Operation(replacement.Operation):
             if self.target.harness == "omp"
             else managed.reconstruct(self.target)
         )
-        previous = load_intent(self.request.item, self.request.pane)
-        if previous:
-            path = intent_path(self.request.item, self.request.pane)
-            write_text_atomic(
-                path.with_suffix(f".{previous.request.attempt}.history"),
-                previous.model_dump_json(indent=2) + "\n",
-            )
+        keep_history(self.request.item, self.request.pane)
         # The only pre-allocation durable point: loss of a response cannot authorize replay.
         intent = Intent(server=managed.server_identity(), request=self.request)
         save_intent(intent)

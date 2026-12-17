@@ -566,10 +566,20 @@ def opencode_unscoped(env: Mapping[str, str]) -> OpenCodeUnscoped:
 # --- omp -------------------------------------------------------------------
 
 OMP_OPERATOR_ROUND_NOTE = (
-    "an operator answer on omp is a message omp attributes to the user (`attribution: "
-    "user`) after the gate opened; the `ask` tool is interactive-only and its record "
-    "was not captured, so no question text or option is read"
+    "an operator answer on omp is an `ask` call issued after the gate opened whose result "
+    "carries a non-blank answer (`details.answers[]`, captured on omp 19.7.0), or a message "
+    "omp attributes to the user (`attribution: user`) after the gate opened when no `ask` "
+    "was answered since then. No answer: a failed (a cancel or an interrupt), pending or "
+    "blank `ask`, one that timed out (`details.timedOut` anything but `false`: omp submits "
+    "the model's pre-checked values) and one whose `details` holds a key fr does not know. "
+    "The question text is each answered `question` as omp reports it (the form's "
+    "`<legend>`, else other text of the form); the labels a form offered are not read, so "
+    "an answer-reopened-scope second round is always taken as claimed"
 )
+
+OMP_ROUND_NEUTRAL_TOOLS = frozenset({"todo"})
+"""omp's counterpart of `telemetry.ROUND_NEUTRAL_TOOLS`: its own todo-list tool, which
+does not close a question round."""
 
 
 @dataclass(frozen=True)
@@ -592,29 +602,48 @@ class OmpSession:
         return [i for i in file.tool_items() if i.began is not None and i.began >= since]
 
     def answered_rounds(self, since: _dt.datetime) -> list[Round] | None:
-        """One round per run of operator messages with no tool call between them,
-        at or after `since`. omp records the operator's answer as a user message,
-        so it is read as that (`OMP_OPERATOR_ROUND_NOTE`)."""
-        from fr.run.telemetry import Round
+        """The answered rounds at or after `since` (`OMP_OPERATOR_ROUND_NOTE`): the
+        `ask` calls by the shared round rule (`telemetry.question_rounds_at`, answered
+        only per `omp_store.ask_answers`). Only when no `ask` was answered since `since`
+        is each run of typed operator messages with no tool call between them a round
+        instead: the fallback of a session where `ask` cannot run. A session that asked
+        through the tool asked there, so the operator's chat beside it is no round of its
+        own, as on Claude Code and OpenCode (review d-r4)."""
+        from fr.run.telemetry import Round, question_rounds_at
 
         file = self._file()
         if file is None:
             return None
-        rounds: list[Round] = []
+        items = file.tool_items()
+        asked = question_rounds_at(
+            ((i.tool, i.call_id, omp.ask_question_texts(i), i.began, None) for i in items),
+            since,
+            question_tool=omp.ASK_TOOL,
+            neutral=OMP_ROUND_NEUTRAL_TOOLS,
+            answered=lambda: {i.call_id for i in items if omp.ask_answers(i)},
+            answers=lambda: {i.call_id: [a for _q, a in omp.ask_answers(i)] for i in items},
+            pairs=lambda: {i.call_id: list(omp.ask_answers(i)) for i in items},
+        )
+        if asked:
+            return [found for _began, found in asked]
+        typed: list[tuple[_dt.datetime, Round]] = []
         last_calls: int | None = None
         for message in file.user_messages():
             if message.at is None or message.at < since:
                 continue
-            if last_calls == message.after_calls and rounds:
-                prior = rounds[-1]
-                rounds[-1] = Round(
-                    question_texts=prior.question_texts,
-                    answer_texts=(*prior.answer_texts, message.text),
+            if last_calls == message.after_calls and typed:
+                began, prior = typed[-1]
+                typed[-1] = (
+                    began,
+                    Round(
+                        question_texts=prior.question_texts,
+                        answer_texts=(*prior.answer_texts, message.text),
+                    ),
                 )
             else:
-                rounds.append(Round(question_texts=(), answer_texts=(message.text,)))
+                typed.append((message.at, Round(question_texts=(), answer_texts=(message.text,))))
             last_calls = message.after_calls
-        return rounds
+        return [found for _began, found in typed]
 
     def dispatches(self, since: _dt.datetime) -> list[ChildDispatch] | None:
         file = self._file()

@@ -466,7 +466,7 @@ def _request(**kw: Any) -> ReplacementRequest:
         ITEM, TARGET_PANE, NAME, "feat/batch-lifecycle", CWD,
         "omp", "anthropic/old", "omp", "anthropic/new", "a1",
     )  # fmt: skip
-    kw.setdefault("discard_omp_draft", True)
+    kw.setdefault("discard_draft", True)
     return replace(base, **kw)
 
 
@@ -502,7 +502,7 @@ def test_replacement_refuses_an_omp_source_without_the_draft_acknowledgement(
     herdr: FakeHerdr,
 ) -> None:
     _running(herdr, _descriptor(TARGET_PANE))
-    op = replacement.Operation(_request(discard_omp_draft=False))
+    op = replacement.Operation(_request(discard_draft=False))
     with pytest.raises(managed.ManagedError, match="--discard-omp-draft"):
         op.inspect()
     assert herdr.calls == []
@@ -600,7 +600,7 @@ def lost(herdr: FakeHerdr, monkeypatch: pytest.MonkeyPatch) -> FakeHerdr:
 
 
 def _recover(**kw: Any) -> ReplacementRequest:
-    kw.setdefault("discard_omp_draft", False)  # the source pane is gone: no draft to lose
+    kw.setdefault("discard_draft", False)  # the source pane is gone: no draft to lose
     return _request(pane=SOURCE_PANE, recover=True, model="anthropic/new", **kw)
 
 

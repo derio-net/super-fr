@@ -135,6 +135,9 @@ class PlacementView(ArtifactView):
     def _feature(self, branch: str, commit: str | None) -> str | None:
         return self.only or self.layout(commit).feature_of_branch(branch)
 
+    def feature_of(self, branch: str, *, commit: str | None = None) -> str | None:
+        return self._feature(branch, commit)
+
     def _artifact(self, fid: str, kind: str, name: str, commit: str | None) -> str | None:
         """The id of the artifact that *name* names among those *fid* has of *kind*: an id, a
         folder's own name, or an id from before; None when it has none of that name."""
@@ -298,13 +301,19 @@ class PlacementView(ArtifactView):
     ) -> str | None:
         """Named as `show` names it, never by the key `ledger` gives: a converted feature's
         reader asks by the old name its cursor kept, which the clean layout serves by another."""
+        found = self.ledger_named(kind, name, feature=feature, commit=commit)
+        return None if found is None else found[1]
+
+    def ledger_named(
+        self, kind: str, name: str, *, feature: str, commit: str | None = None
+    ) -> tuple[str, str] | None:
         fid = self._fid(feature, commit)
         asked = name.removesuffix(PurePosixPath(name).suffix) if is_one_file(kind) else name
         artifact = self._artifact(fid, kind, asked, commit)
         if artifact is None:
             return None
         found = self._texts(kind, fid, commit, after=True, artifact=artifact)
-        return next(iter(found.values()), None)
+        return next(iter(found.items()), None)
 
     def shown_name(self, kind: str, name: str, *, feature: str) -> str:
         """The path the branch gives the file now (`features/<YYYY-MM>/<name>/spec.md`), not

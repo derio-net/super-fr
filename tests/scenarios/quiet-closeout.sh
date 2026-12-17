@@ -145,10 +145,12 @@ outcome() {
     --title "Test Plan step 1: ran" --body "Evidence: it spun"
   require_exit 0 "$out"
 }
-# start: the branch's feature directory, which asking for its paths makes
+# start: the branch's feature directory, as the first fr write of a branch makes it (asking for
+# its paths creates nothing, gh#2056)
 start() {
-  run_fr out settings paths --shell
-  require_exit 0 "$out"
+  "$(candidate_python)" -P -c 'from pathlib import Path
+from fr.artifacts.layout import layout_for
+layout_for(Path.cwd()).start()' || fail "start the feature of $(git branch --show-current)"
 }
 d="$month-d"
 enter feat/d

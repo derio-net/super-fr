@@ -41,7 +41,7 @@ from fr.triage.batch import (
     QueueEntry,
     batch_item_id,
     batch_pr,
-    last_dispatch,
+    dispatch_start,
     meets_dependency,
     recorded_branch,
 )
@@ -504,7 +504,7 @@ def idle_session(
         since = event.at
         item = event_item_id(repo, batch.id, event)
     else:
-        dispatch = last_dispatch(batch)
+        dispatch = dispatch_start(batch)  # a move's dispatch keeps the batch's age (R11)
         if dispatch is None or stage != "dispatched":
             return None
         since = dispatch.at

@@ -37,6 +37,7 @@ from fr.artifacts.layout import file_rel, repo_rel
 from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
 from fr.artifacts.view import ArtifactView, FileProblem, FragmentVersion
 from fr.config.space import SPACE_DIR
+from fr.run.cursors import check_cursor_run
 from fr.triage.batch_drive import find_run
 from fr.triage.batch_drive_types import GatedRow
 from fr.triage.errors import TriageError
@@ -137,7 +138,12 @@ def read_cursors(
     """Every live and archived run cursor at *ref* (gh#1399: the close-out archives a run
     before its post-merge gate passes, and the rows it gates still owe). A caller reading
     many branches at one ref reads them once (spec 2026-11-28-tester-gate-auto-pass); one
-    reading a single branch names it, and only that feature's cursors are read."""
+    reading a single branch names it, and only that feature's cursors are read.
+
+    A cursor's `run` in the parsed document is its checked id (`fr.run.cursors.checked_run_id`,
+    #2052): its own field where the layout files that id at the cursor's path, else the name the
+    layout serves it by. A cursor that names another run (two features of one branch, #2045) is
+    never read as that run, so no reader dedupes it into one."""
     texts: Cursors = []
     view = view_of(checkout, view)
     commit = commit_for(view, ref)
@@ -145,11 +151,12 @@ def read_cursors(
         for kind in ("run", "run-archived"):
             if branch is None:
                 problems: list[FileProblem] = []
-                found = {
-                    name: text
-                    for files in view.every(kind, commit=commit, problems=problems).values()
-                    for name, text in files.items()
-                }
+                owners: dict[str, str | None] = {}
+                found = {}
+                for fid, files in view.every(kind, commit=commit, problems=problems).items():
+                    for name, text in files.items():
+                        found[name] = text
+                        owners[name] = fid
                 for p in problems:  # R4: a malformed cursor fails every ledger read at its ref
                     if p.key.endswith(".yaml"):
                         raise TriageError(
@@ -157,6 +164,9 @@ def read_cursors(
                         )
             else:
                 found = view.files(kind, branch=branch, commit=commit)
+                # The feature `files` read them from, by the layout's rule, even when two
+                # features hold the branch (#2055): a converted cursor keeps its old id.
+                owners = dict.fromkeys(found, view.feature_of(branch, commit=commit))
             for name, text in found.items():
                 if not name.endswith(".yaml"):
                     continue
@@ -170,6 +180,7 @@ def read_cursors(
                         f"run cursor {where} at {ref} cannot be read: "
                         f"not a mapping ({type(doc).__name__})"
                     )
+                check_cursor_run(view, owners.get(name), name, doc, commit=commit)
                 texts.append((text, doc))
     return texts
 

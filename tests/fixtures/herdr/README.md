@@ -51,3 +51,8 @@
   `example-tab-<n>`; every agent `cwd` became `/work/<repo>` (the scratch one
   `/tmp/fr-adopt-scratch`), other agents' terminal titles became `claude`, and
   session ids became sequential placeholder UUIDs. Shape unchanged.
+- `server-not-running.json` — captured live 2026-12-16 (herdr 0.9.5) from the stderr of
+  `herdr pane list` with no herdr server at `HERDR_SOCKET_PATH` (exit 1; the same envelope
+  with the default socket when the variable is unset). Redaction: the socket path became
+  `/home/example/.config/herdr/herdr.sock`; shape unchanged. herdr-core's cross-host
+  recovery (spec 2026-12-herdr-core-runner R11) reads its `error.code`.

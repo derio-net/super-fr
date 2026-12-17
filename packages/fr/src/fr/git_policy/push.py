@@ -412,11 +412,14 @@ def fr_pending(root: Path, remote: str) -> bool:
     return _git(root, "rev-list", "--count", f"{tracking}..{local}").strip() != "0"
 
 
-def replay(fr_root: Path, remote: str) -> None:
-    """Fetch `<remote>/fr` and replay this checkout's own unpushed fr commits onto it, the caller
-    holding the worktree's lock. Features write disjoint paths, so the replay is clean; a
-    conflict means the same path, which is refused naming it, with the worktree put back as it
-    was."""
+def replay(fr_root: Path, remote: str, tip: str | None = None) -> str:
+    """Fetch `<remote>/fr` and replay this checkout's unpushed fr commits, up to *tip* (default:
+    the local tip; a pusher passes the one it vetted), onto it, the caller holding the
+    worktree's lock. Built
+    as git objects first (`fr.git_policy.vouch.rebuild`), so nothing moves when a commit does
+    not apply; a commit fr made stays vouched for. Features write disjoint paths, so the replay
+    is clean; a conflict means the same path, which is refused naming it. The new tip."""
+    from fr.git_policy import vouch
     from fr.placement.quiet import fr_worktree_problem
 
     problem = fr_worktree_problem(fr_root)
@@ -424,17 +427,21 @@ def replay(fr_root: Path, remote: str) -> None:
         raise PushRefusedError(f"cannot replay this feature's `{QUIET_BRANCH}` commits: {problem}")
     tracking = f"refs/remotes/{remote}/{QUIET_BRANCH}"
     _git(fr_root, "fetch", "--no-tags", remote, f"+refs/heads/{QUIET_BRANCH}:{tracking}")
-    done = run_git(fr_root, ["rebase", "--no-autostash", tracking])
-    if done.returncode == 0:
-        return
-    conflicted = run_git(fr_root, ["diff", "--name-only", "--diff-filter=U"]).stdout.split()
-    run_git(fr_root, ["rebase", "--abort"])
-    where = ", ".join(conflicted) or (done.stderr or done.stdout).strip()
-    raise PushRefusedError(
-        f"cannot replay this feature's `{QUIET_BRANCH}` commits onto {remote}/{QUIET_BRANCH}: "
-        f"another push changed the same path ({where}). Each feature writes only its own "
-        "path; resolve it on the fr worktree and push again"
-    )
+    tip = tip or _sha(fr_root, f"refs/heads/{QUIET_BRANCH}")
+    onto = _sha(fr_root, tracking)
+    if onto is None or tip is None:
+        raise PushRefusedError(f"cannot replay onto {remote}/{QUIET_BRANCH}: it cannot be read")
+    commits = _git(fr_root, "rev-list", "--reverse", tip, "--not", tracking).split()
+    try:
+        new_tip, mapping = vouch.rebuild(fr_root, onto, commits)
+    except PushRefusedError as e:
+        raise PushRefusedError(
+            f"cannot replay this feature's `{QUIET_BRANCH}` commits onto "
+            f"{remote}/{QUIET_BRANCH}: {e}; resolve it on the fr worktree and push again"
+        ) from e
+    vouch.move(fr_root, tip, new_tip)
+    vouch.carry_made(fr_root, mapping)
+    return new_tip
 
 
 def atomic_push(
@@ -493,20 +500,33 @@ def _take_back(fr_root: Path, subject: str, cause: BaseException) -> None:
 
 
 def _atomic_push(root: Path, fr_root: Path, remote: str, branch: str, *, code: bool) -> list[str]:
+    from fr.git_policy import vouch
+
+    # gh#2057: what `fr` carries is judged against origin/fr as it is now, every commit above it
+    # must be one fr can vouch for (`vouch`), and the push sends the sha that was vetted, never
+    # the branch by name: a hand commit that lands meanwhile stays local (t8-4).
+    if _sha(root, f"refs/heads/{QUIET_BRANCH}") is not None:
+        vouch.fetch(root, remote)
     for _ in range(MAX_PUSH_ATTEMPTS):
-        refs = ([branch] if code else []) + ([QUIET_BRANCH] if fr_pending(root, remote) else [])
-        if not refs:
+        pending = fr_pending(root, remote)
+        tip = vouch.vet(fr_root, remote) if pending else None
+        names = ([branch] if code else []) + ([QUIET_BRANCH] if tip else [])
+        if not names:
             return []
+        specs = ([branch] if code else []) + ([f"{tip}:refs/heads/{QUIET_BRANCH}"] if tip else [])
         argv = (
-            ["push", "--atomic", "-u", remote, *refs]
-            if len(refs) > 1
-            else ["push", "-u", remote, *refs]
+            ["push", "--atomic", "-u", remote, *specs]
+            if len(specs) > 1
+            else ["push", *(["-u"] if code else []), remote, *specs]
         )
-        if any(a in FORCE_FLAGS for a in argv):  # unreachable; a last line of defence
+        if any(a in FORCE_FLAGS or a.startswith("+") for a in argv[1:]):  # a last defence
             raise PushRefusedError(f"refusing a forced git call: git {' '.join(argv)}")
         done = run_git(root, argv)
         if done.returncode == 0:
-            return refs
+            if tip is not None:
+                run_git(root, ["update-ref", f"refs/remotes/{remote}/{QUIET_BRANCH}", tip])
+                vouch.prune(fr_root, remote)
+            return names
         detail = (done.stderr or done.stdout).strip()
         listed = run_git(root, ["ls-remote", "--heads", remote, f"refs/heads/{QUIET_BRANCH}"])
         words = listed.stdout.split()
@@ -517,9 +537,13 @@ def _atomic_push(root: Path, fr_root: Path, remote: str, branch: str, *, code: b
             fr_root, ["merge-base", "--is-ancestor", tracking, "HEAD"]
         ).returncode == 1  # fmt: skip
         moved = remote_fr != tracking or beside
-        if QUIET_BRANCH not in refs or listed.returncode != 0 or not moved:
+        if tip is None or listed.returncode != 0 or not moved:
             raise PushRefusedError(f"`git {' '.join(argv)}` failed: {detail}")
-        replay(fr_root, remote)
+        # t8-9: vet what the replay would carry against origin/fr as it is now, before anything
+        # moves; a refusal leaves the local branch exactly as it was.
+        vouch.fetch(fr_root, remote)
+        vouch.vet(fr_root, remote, tip)
+        replay(fr_root, remote, tip)
     raise PushRefusedError(
         f"{remote} rejected refs/heads/{QUIET_BRANCH} {MAX_PUSH_ATTEMPTS} times: it kept "
         "moving under other features' pushes. Nothing was forced; run `fr push` again"

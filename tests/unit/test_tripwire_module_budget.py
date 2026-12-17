@@ -51,10 +51,13 @@ BUDGETS: dict[str, int] = {
     # 2952 (#1520 step 6): adopt_batch and its helpers left for triage/batch_adopt.py; the
     # module is 2932 lines, +20 headroom. 2979 (#1520 review p6-r3): the dispatch and adopt
     # delegates spell out their keywords so mypy checks every call. 2972 (lens l-simplicity-r1,
-    # r2): a dead delegate and re-export left; 2952 lines, +20 headroom. 2461 (gates-and-queue
-    # review p5-r5): the `repo` placement's collected close-out and its verb left; 2441 lines,
-    # +20 headroom.
-    f"{SRC}commands/triage_batch_cmd.py": 2461,
+    # r2): a dead delegate and re-export left; 2952 lines, +20 headroom. 2995 (spec
+    # 2026-12-herdr-core-runner R7, R9-R11): replace takes --discard-drafts, --to and
+    # --source-gone and records a cross-host move; the runner choice itself lives in
+    # triage/replace_runner.py; 2990 lines. 2487 (gates-and-queue review p5-r5, merged with
+    # main's replace work): the `repo` placement's collected close-out and its verb left;
+    # 2467 lines, +20 headroom.
+    f"{SRC}commands/triage_batch_cmd.py": 2487,
     # isolation/local.py: 3200 -> 2125 after runner, reap, branchrefs and landing left it (#1517);
     # 2125 -> 1735 after gc moved to GcSweeper in isolation/gc.py (#1521).
     f"{SRC}isolation/local.py": 1735,

@@ -19,7 +19,11 @@ a usage report can never disagree about what a session did. Measured on omp 19.6
   command carries the fixed pin prefix the omp extension wrote (R8): `strip_pin` takes
   off exactly that and nothing else;
 - `task` returns at once (`Spawned agent `<AgentId>``); the child's completion is the
-  parent's `custom` record `job_result` (omp-h5), not the task's tool result.
+  parent's `custom` record `job_result` (omp-h5), not the task's tool result;
+- an operator round asked with the `ask` tool (omp 19.7.0, `tests/fixtures/omp/ask/`) is a
+  `toolCall` whose `arguments` are `{i, html}` (the questions are an HTML form) and a
+  `toolResult` whose `details.answers[]` holds `{name, question, answer}`: `question` is
+  the form's `<legend>` text, `answer` the chosen `<label>` text. It is no user message.
 
 Nothing here raises: a file that cannot be read is `None`, never an empty session.
 """
@@ -49,6 +53,11 @@ SESSIONS_DIR: Final = Path(".omp") / "agent" / "sessions"
 BASH_TOOL: Final = "bash"
 READ_TOOL: Final = "read"
 DISPATCH_TOOL: Final = "task"
+ASK_TOOL: Final = "ask"
+"""omp's operator-question tool (interactive sessions only)."""
+ASK_DETAILS_KEYS: Final = frozenset({"answers", "notes", "timedOut"})
+"""The `details` keys of an `ask` result fr knows. Any other key may change what the
+answers mean, so a result carrying one is no answer (fail closed)."""
 
 _ROOT_HOPS: Final = 32
 _SCAN_LIMIT: Final = 5000
@@ -250,6 +259,8 @@ class ToolItem:
     """`completed`, `error` or `running` (no result recorded)."""
     exit_code: int | None
     output: str | None
+    details: Mapping[str, Any] | None = None
+    """The result's `details` object, when it has one."""
 
 
 @dataclass(frozen=True)
@@ -559,6 +570,7 @@ def _item(
         "error" if errored or (exit_code is not None and exit_code != 0) else "completed",
         exit_code,
         _text(body) or None,
+        details if isinstance(details, Mapping) else None,
     )
 
 
@@ -574,6 +586,49 @@ def bash_command(item: ToolItem) -> str | None:
     """A `bash` call's command as the agent wrote it (the pin prefix taken off)."""
     command = item.input.get("command")
     return strip_pin(command) if item.tool == BASH_TOOL and isinstance(command, str) else None
+
+
+def ask_answers(item: ToolItem) -> tuple[tuple[str, str], ...]:
+    """(question, answer) for each question the operator ANSWERED in one `ask` call: an
+    allowlist. Only an `ask` result that is not an error, whose `details` holds no key
+    outside `ASK_DETAILS_KEYS`, whose `timedOut` (when present) is exactly `false`, and
+    which holds `details.answers` as a list counts; of it only the entries whose `question`
+    is a string and whose `answer` is a non-blank string.
+
+    A timed-out form (omp's `ask.timeout`) is submitted with the values the MODEL
+    pre-checked, with no error: those are not the operator's (t8's review of #2058). Every
+    other shape (a pending call, an error such as a cancel, no `details`, every answer
+    blank) is no answer either. A cancel was captured on omp 19.7.0 (Esc; the form has no
+    separate decline): an error with an empty `details`. No other shape is guessed to be an
+    answer."""
+    if item.tool != ASK_TOOL or item.status != "completed" or item.details is None:
+        return ()
+    if not set(item.details) <= ASK_DETAILS_KEYS:
+        return ()
+    if "timedOut" in item.details and item.details["timedOut"] is not False:
+        return ()
+    answers = item.details.get("answers")
+    if not isinstance(answers, list):
+        return ()
+    return tuple(
+        (entry["question"], entry["answer"])
+        for entry in answers
+        if isinstance(entry, Mapping)
+        and isinstance(entry.get("question"), str)
+        and isinstance(entry.get("answer"), str)
+        and entry["answer"].strip()
+    )
+
+
+def ask_question_texts(item: ToolItem) -> list[str]:
+    """The question text of one `ask` call: the `question` of each answer it holds, as omp
+    reports it. fr parses no HTML itself. omp takes that text from the question's
+    `<legend>`; lacking one, from its label, the text block before it, the section title,
+    a lone option label or the field's `name` (t8's review of #2058). So a question with a
+    legend reads as the operator saw it; one without may read text from elsewhere in the
+    form. What a request id or an announcement is looked for in; never what decides whether
+    it was answered."""
+    return [question for question, _answer in ask_answers(item)]
 
 
 def read_target(item: ToolItem, cwd: str | None) -> str | None:
@@ -599,6 +654,48 @@ class UsageEntry:
     model: str
     usage: Mapping[str, Any]
     tools: tuple[ToolItem, ...]
+
+
+_SERVED_NOTHING_STOPS: Final = frozenset({"aborted", "error"})
+"""The `stopReason`s of an assistant record no model answered: walk3 of super-fr#2041 captured
+`aborted` with every usage figure 0 (07-ask-cancel-records.jsonl)."""
+
+
+def _served_nothing(message: Mapping[str, Any]) -> bool:
+    """An assistant record that served no answer: aborted or errored, or one whose `usage`
+    says no token was served (`totalTokens`, else `output`, is 0)."""
+    if message.get("stopReason") in _SERVED_NOTHING_STOPS:
+        return True
+    usage = message.get("usage")
+    if not isinstance(usage, Mapping):
+        return False
+    served = usage.get("totalTokens", usage.get("output"))
+    return isinstance(served, int) and not isinstance(served, bool) and served == 0
+
+
+def ran_model(file: OmpFile) -> str | None:
+    """The model the session's last assistant answer was served by, named as omp names a
+    model: `<provider>/<model>` whenever the message names a provider, even when the model id
+    holds a slash itself (`openrouter` + `anthropic/claude-sonnet-4.5`), the form of
+    `model_change` (walk3: `anthropic/claude-opus-5-5` beside messages of provider
+    `anthropic`, model `claude-opus-5-5`) and of a tier binding; the bare `model` when it
+    names none. Skipped: a placeholder (`<...>`, `fr.run.telemetry._is_real_model`'s rule)
+    and a record that served nothing (`_served_nothing`). `None` when no answer is left. The
+    counterpart, for an omp child, of what `fr.run.telemetry.subagent_model` reads from a
+    Claude Code subagent (gh#637, super-fr#2041 walk3)."""
+    found: str | None = None
+    for record in file.records:
+        message = record.get("message")
+        if record.get("type") != "message" or not isinstance(message, Mapping):
+            continue
+        model = message.get("model")
+        if message.get("role") != "assistant" or not isinstance(model, str):
+            continue
+        if not model or model.startswith("<") or _served_nothing(message):
+            continue
+        provider = message.get("provider")
+        found = f"{provider}/{model}" if isinstance(provider, str) and provider else model
+    return found
 
 
 def usage_entries(file: OmpFile) -> list[UsageEntry]:

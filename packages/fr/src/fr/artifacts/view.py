@@ -455,6 +455,14 @@ class ArtifactView:
             found.append({rel.removeprefix(base): text for rel, text in texts.items()})
         return _first_wins(found)
 
+    def feature_of(self, branch: str, *, commit: str | None = None) -> str | None:
+        """The feature whose files `files(kind, branch=branch)` gives: under `repo`, the one
+        feature (id ``""``); under quiet and stealth the layout's own rule for *branch*
+        (`feature_of_branch`: the unmerged feature first, then the newest), None when no
+        feature has it, and a `SettingsError` naming the file when which one cannot be told."""
+        self._commit(commit)
+        return ""
+
     def names_run(
         self, served: str, field: object, *, feature: str, commit: str | None = None
     ) -> bool:
@@ -474,6 +482,13 @@ class ArtifactView:
         which *name* gives as `show` takes it: its id, or one it had before (a converted
         feature's old spec or plan name, #1934). None when there is none, and under `repo`,
         which records nothing so."""
+        return None
+
+    def ledger_named(
+        self, kind: str, name: str, *, feature: str, commit: str | None = None
+    ) -> tuple[str, str] | None:
+        """`ledger_of`'s file as `(the key `ledger` gives it, its text)`: what a reader needs to
+        tell which of the feature's recorded files it read (#2048). None as `ledger_of`."""
         return None
 
     def shown_name(self, kind: str, name: str, *, feature: str) -> str:

@@ -1117,7 +1117,7 @@ def adopt_run(
         # the same data `fr archive` keys on — never by a name convention.
         from fr.archive import find_run_for_plan
 
-        existing = find_run_for_plan(repo_root, Path(plan_rel), branch=resolved_branch)
+        existing = find_run_for_plan(repo_root, Path(plan_rel), branch=resolved_branch, raw=True)
         if existing is not None and not (move is not None and take_over and not supersede):
             if not supersede:
                 raise AdoptError(

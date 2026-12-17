@@ -109,7 +109,10 @@ def test_code_and_fr_go_in_one_atomic_push(ws, recorder: Recorder) -> None:
     assert result.exit_code == 0, result.output
     pushes = recorder.pushes()
     assert len(pushes) == 1
-    assert pushes[0][:2] == ["push", "--atomic"] and pushes[0][-2:] == ["feat/q", "fr"]
+    tip = git(fr_root, "rev-parse", "HEAD").strip()
+    # the vetted sha, never the branch by name (gh#2057, t8-4)
+    assert pushes[0][:2] == ["push", "--atomic"]
+    assert pushes[0][-2:] == ["feat/q", f"{tip}:refs/heads/fr"]
     assert _remote(origin, "refs/heads/feat/q") == git(wt, "rev-parse", "HEAD").strip()
     assert _remote(origin, "refs/heads/fr") == git(fr_root, "rev-parse", "HEAD").strip()
     _no_force(recorder)
@@ -155,7 +158,9 @@ def test_bookkeeping_alone_pushes_fr_alone(ws, recorder: Recorder) -> None:
     result = _push(wt)
     assert result.exit_code == 0, result.output
     pushes = recorder.pushes()
-    assert len(pushes) == 1 and "feat/q" not in pushes[0] and pushes[0][-1] == "fr"
+    tip = git(fr_root, "rev-parse", "HEAD").strip()
+    assert len(pushes) == 1 and "feat/q" not in pushes[0]
+    assert pushes[0][-1] == f"{tip}:refs/heads/fr"
     assert _remote(origin, "refs/heads/fr") == git(fr_root, "rev-parse", "HEAD").strip()
 
 
