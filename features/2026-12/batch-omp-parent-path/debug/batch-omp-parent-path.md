@@ -10,3 +10,8 @@ The header passes the nonempty string check. Path.resolve can raise ValueError, 
 ### 440bfd4df173 · repro · Child lookup raises ValueError on an embedded NUL
 
 Run the bounded pytest tier on tests/unit/test_run_observed_omp.py::test_a_child_with_a_nul_in_its_parent_path_is_unobservable. With the captured child pointing to its true parent plus NUL and a suffix, OmpSession.child raised ValueError: lstat: embedded null character in path.
+
+<!-- fr:journal kind=root-cause scope=debug id=3e1663875d52 created=2026-12-17T20:07:14+00:00 -->
+### 3e1663875d52 · root-cause · The shared child validator handles only OSError during parent resolution
+
+Path.resolve rejects an embedded NUL with ValueError at omp_store.py:521 before comparing identities. The current telemetry wrapper already translates that exception to an unknown model, but direct session readers lack its protection. Reject an unresolvable parent at the shared comparison.
