@@ -370,9 +370,9 @@ whose base branch rules include a forge merge queue is held, and the driver says
 With `queue.land: push` (the default), the driver lands each tested combination with one
 atomic `git push` straight to the default branch. The driver pushes with the driver host's
 own `gh` credential, which needs write access to the repo. A ruleset that requires the
-`ci-ok` check admits that push with no bypass: the commit the driver pushes is the tip of a
-slot branch that CI already tested, so it already carries `ci-ok` (observed on this repo
-since 2026-11-22). A ruleset that requires pull requests refuses the push. Then the
+`ci-ok` check admits that push with no bypass. The commit the driver pushes is the tip of a
+slot branch that CI already tested, so it already carries `ci-ok`. This was observed on
+this repo since 2026-11-22. A ruleset that requires pull requests refuses the push. Then the
 identity that pushes must be a bypass actor of that ruleset, or the repo must use
 `queue.land: merge`. With it, the driver merges each pull request through the forge's merge
 API. The operator's own credential is never a bypass actor.
@@ -381,17 +381,17 @@ API. The operator's own credential is never a bypass actor.
 
 With `queue.release: train` in `.fr/triage.yaml` (spec `2026-12-09-gates-and-queue` R35a,
 R51, R52), the driver makes the release commit itself. It runs the repo's release program in
-a sandbox, puts the release commit on top of the last slot of a train, and lands it with the
-rest of the train once CI is green on it. When no pull request is ready, the driver forms a
+a sandbox and puts the release commit on top of the last slot of a train. Once CI is green
+on it, the driver lands it with the rest of the train. When no pull request is ready, the driver forms a
 train that holds only the release commit. So the release commit reaches `main` already
 tested, pushed by the same identity as every landing, and nothing needs the app's bypass.
 
 `release.yml` reads `queue.release` from `origin/fr-config` in its `mode` job. Under `train`,
 its `check` job runs `scripts/release_check.py` and nothing else: no suite, no push to
-`main`, no app key and no environment. It tags and publishes the tip of `main` when the tip
-is a release commit that changes only the version values, names an `fr-commit` that
-`origin/fr` contains, has a number that follows from its recorded inputs, and, for a final,
-no gate waits that holds it. Otherwise it keeps one issue open that says why. The daily run
+`main`, no app key and no environment. It tags and publishes the tip of `main` only when
+these conditions are all true. The tip is a release commit that changes only the version
+values. It names an `fr-commit` that `origin/fr` contains. Its number follows from its
+recorded inputs. For a final, no gate waits that holds it. Otherwise it keeps one issue open that says why. The daily run
 keeps one other issue open while a release has been owed longer than
 `queue.release_owed_hours`. A `version` dispatch is refused. Ask the driver for a number
 with `fr triage queue release --version <X>` instead.
