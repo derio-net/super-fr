@@ -489,6 +489,12 @@ def test_p4_r2_a_child_file_with_no_parent_session_is_refused(tmp_path: Path) ->
     assert _view(layout).child(AGENT) is None
 
 
+def test_a_child_with_a_nul_in_its_parent_path_is_unobservable(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+    _child_header(layout, parentSession=f"{layout.main}\0other")
+    assert _view(layout).child(AGENT) is None
+
+
 def test_p4_r2_a_child_file_whose_parent_session_is_another_file_is_refused(
     tmp_path: Path,
 ) -> None:
