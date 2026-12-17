@@ -1,0 +1,15 @@
+schema_version: 13
+run: 2026-12-batch-omp-parent-path
+workflow: fr-debugging@1
+branch: fix/batch-omp-parent-path
+started: '2026-12-17T20:04:59+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 10.0.0rc3
+issue: 2061
