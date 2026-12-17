@@ -542,3 +542,14 @@ def test_a_plan_only_one_side_can_date_is_a_difference(
         "debt: the plan 2026-12-11-open has no activity git can date after the conversion, "
         "and had before it",
     )
+
+
+def test_a_plan_only_the_conversion_can_date_is_a_difference(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built = made(repo)
+    _dated(monkeypatch, old_days=None, new_days=13)
+    assert asked(repo, built).problems == (
+        "debt: the plan 2026-12-11-open has activity git can date after the conversion, "
+        "and had none before it",
+    )
