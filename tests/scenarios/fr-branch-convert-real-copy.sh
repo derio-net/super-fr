@@ -38,7 +38,7 @@ main="$(git -C "$FRB_REPO" rev-list -1 --first-parent --before="$when" refs/remo
 [ -n "$main" ] || fail "origin/main has no commit as old as $when"
 
 ORIGIN="$FRB_TOP/copy.git" WORK="$FRB_TOP/copy"
-git init -q --bare -b main "$ORIGIN" || fail "the bare copy"
+init_copy "$ORIGIN" || fail "the bare copy"
 git -C "$ORIGIN" fetch -q --no-tags "$FRB_REPO" refs/remotes/origin/fr:refs/heads/all-of-fr \
   refs/remotes/origin/main:refs/heads/all-of-main refs/remotes/origin/fr-config:refs/heads/fr-config \
   || fail "copy the refs"
