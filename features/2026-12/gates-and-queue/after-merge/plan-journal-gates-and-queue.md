@@ -40,3 +40,11 @@ op: delete-hold-ref
 result: done
 reason: applied by fr ops apply; check passed after
 phase: post-merge
+
+<!-- fr:journal kind=op scope=plan id=op-drop-app-bypass-1 created=2026-12-17T19:37:04+00:00 -->
+### op-drop-app-bypass-1 · op · op drop-app-bypass: open
+
+op: drop-app-bypass
+result: open
+reason: applied; awaiting a recorded proof
+phase: post-merge
