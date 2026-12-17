@@ -1761,3 +1761,9 @@ amendments:
       change ready (with the operator''s number).'
     scenario: tests/scenarios/queue-trains.sh
     why: 'review p9-r4: say which half is built and what phase 10 owes'
+  - row: release-in-train
+    op: add-level
+    base: 12
+    level: int
+    ref: super-fr:tests/integration/test_queue_land.py#test_a_slot_built_on_a_standing_combination_counts_the_members_ahead
+    why: 'review p9-r4: the tests the built half of the row rests on'
