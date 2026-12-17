@@ -47,3 +47,66 @@ fce906adbf: _feature_sweep passes cross_feature to parse; _as_current runs the r
 ### keep-current-clock · decision · Supersede fix-a: retain the current stale-membership refusal
 
 The RC ceiling failure accounts for both attempts. Date skew determined when the first check exposed it, not whether a completed plan should ever have entered stale. There is no independent reason to replace the current instant. Restored the clock argument and direct bucket comparison (R17); a loss of recent activity with a remaining older date must refuse. Retain the additional one-sided dating refusal for plans both sides already report stale. The scenario and its independent debt projection remain strict.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-17T15:54:47+00:00 -->
+### review-1 · review · one reviewer over d8f3b81b8e: 3 findings (d-r1, d-r2 in; d-r3 out)
+
+Far-future comparison judged stricter, not looser; no remaining now= caller; no other clock read in the check path; scenario fix complete for the observed race.
+
+<!-- fr:journal kind=review scope=debug id=review-rc created=2026-12-17T15:54:47+00:00 -->
+### review-rc · review · RC delta review (t4v, omp hard): no findings
+
+Reviewed parser, feature sweep and regression tests against eb0abe5117. The registered R27 repair runs on a scratch copy; constraints and schema validation still apply. Ordinary parsing and repo sweeps remain strict.
+
+<!-- fr:journal kind=review scope=debug id=review-final created=2026-12-17T15:54:47+00:00 -->
+### review-final · review · ReleaseVerdict reviewed the resumed fix: d-r1 to d-r6
+
+Re-evaluated the previous findings and the R27 read. Restoring current stale membership addresses d-r4. Test the actual bare copy rather than shell text, and keep the fragment consistent with the final behavior.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-17T15:54:47+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · the one-side-can't-date refusal is tested in one direction only
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-17T15:54:47+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · no .changes/ fragment in the worktree for a change under packages/fr/src
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-17T15:54:47+00:00 state=open review_scope=out -->
+### d-r3 · finding [open] (reviewer: out of scope) · the check never compares a stale plan's last_activity or its run-branch mapping; a conversion losing a plan's branch while its plan dir still dates it goes unseen (pre-existing)
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-17T15:54:47+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · A far-future comparison hides a plan that loses its recent branch activity but retains an older date.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-17T15:54:47+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · The scenario tripwire matched shell source, including commented-out Git configuration.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6 created=2026-12-17T15:54:47+00:00 state=open review_scope=in -->
+### d-r6 · finding [open] (reviewer: in scope) · The fragment still described the discarded far-future comparison.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-17T15:54:47+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: the one-side-can't-date refusal is tested in one direction only
+
+tests/unit/test_placement_convert_check.py::test_a_plan_only_the_conversion_can_date_is_a_difference pins the reverse message.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-17T15:54:47+00:00 state=refuted resolves=d-r2 -->
+### d-r2-resolved · finding [refuted] · resolves d-r2: no .changes/ fragment in the worktree for a change under packages/fr/src
+
+Under quiet the fragment lives on the fr branch, features/2026-12/convert-real-copy-flake/change.yaml (bump patch), written and pushed by `fr change add`; scripts/changes.py reads it there (spec 2026-12-12-fr-branch-layout R25).
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-17T15:54:47+00:00 state=open resolves=d-r3 out_of_scope=true -->
+### d-r3-resolved · finding [out-of-scope] · resolves d-r3: the check never compares a stale plan's last_activity or its run-branch mapping; a conversion losing a plan's branch while its plan dir still dates it goes unseen (pre-existing)
+
+Pre-existing: the conversion check did not compare the plan-to-run branch mapping or exact last activity. The date can legitimately change when files are frozen. Track preservation of branch attribution separately.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-17T15:54:47+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: A far-future comparison hides a plan that loses its recent branch activity but retains an older date.
+
+Restored the original shared clock and bucket comparison. The 13-to-15-day regression requires a stale-membership refusal.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-17T15:54:47+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: The scenario tripwire matched shell source, including commented-out Git configuration.
+
+The scenario initializes its bare origin with init_copy; the test runs that initializer and queries both local Git settings before any fetch.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-17T15:54:47+00:00 state=fixed resolves=d-r6 -->
+### d-r6-resolved · finding [fixed] · resolves d-r6: The fragment still described the discarded far-future comparison.
+
+Replaced the patch fragment with the major-upgrade fix and preservation of current debt.
