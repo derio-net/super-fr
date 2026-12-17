@@ -1724,3 +1724,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_queue_exec.py#test_a_slot_with_a_release_is_tested_at_its_release_commit_and_never_proven
     why: 'review p9-r4: the tests the built half of the row rests on'
+  - row: release-in-train
+    op: add-level
+    base: 7
+    level: int
+    ref: super-fr:tests/integration/test_queue_build.py#test_each_slot_ends_with_its_release_and_the_next_builds_on_the_merge
+    why: 'review p9-r4: the tests the built half of the row rests on'
