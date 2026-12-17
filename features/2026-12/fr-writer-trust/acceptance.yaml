@@ -47,6 +47,8 @@ rows:
     origin:
     - spec:2026-12-fr-writer-trust#R5
     levels: {}
-    status: not-implemented
-    notes: ''
+    status: manual
+    notes: 'Independent security and docs accuracy reviewers examined docs/fr-writer-trust.md
+      against the reader and proposed S4 boundary. This is a review contract only, not
+      runtime enforcement; #1971 remains open.'
     verify: none
