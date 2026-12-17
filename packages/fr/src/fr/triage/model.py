@@ -1386,6 +1386,16 @@ class QueueOpenEvent(_Strict):
     at: AwareDatetime
 
 
+class QueueSlotRelease(_Strict):
+    """The release commit a slot of a train ends with (spec 2026-12-09-gates-and-queue R35a,
+    R56): *sha*, its *kind* and *version* (semver). The slot's combination without it is the
+    event's own `sha`. Needs judgements schema 17."""
+
+    sha: str = Field(min_length=1)
+    kind: Literal["final", "rc"]
+    version: str = Field(min_length=1)
+
+
 class QueueBuiltEvent(_Strict):
     """Slot *slot* holds combination *sha*: *base*, every entry ahead, then *entry* at
     *head* with *patch_id* (spec 2026-11-19-wave-merge-queue R24, R4). Needs judgements
@@ -1403,6 +1413,9 @@ class QueueBuiltEvent(_Strict):
     # the combination of the entry ahead. The planner rebuilds each slot's chain from it
     # (`fr.triage.wave_queue`); None reads as *base*.
     parent: str | None = None
+    # R35a: the release commit on top of *sha* that the slot branch holds, CI tests and the
+    # landing pushes; None: the slot carries no release (*sha* is what was pushed)
+    release: QueueSlotRelease | None = None
 
 
 class QueueEjectEvent(_Strict):
@@ -2053,6 +2066,12 @@ class Judgements(_Strict):
             isinstance(e, QueueHaltEvent) and e.refused for q in self.queues for e in q.events
         ):
             raise ValueError("a halt's `refused` needs schema 17")
+        if self.schema_ < 17 and any(
+            isinstance(e, QueueBuiltEvent) and e.release is not None
+            for q in self.queues
+            for e in q.events
+        ):
+            raise ValueError("a slot's `release` needs schema 17")
         carried: set[str] = {e.kind for b in self.batches for e in b.events}
         carried |= {e.kind for q in self.queues for e in q.events}
         if self.schema_ < 12 and any(

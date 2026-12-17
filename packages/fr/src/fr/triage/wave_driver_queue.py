@@ -50,6 +50,7 @@ from fr.triage.queue_exec import (
     EntryInput,
     QueueExecutor,
     QueuePorts,
+    ReleaseRun,
     forge_refusal,
     held_plan,
     landing_refusal,
@@ -64,6 +65,7 @@ from fr.triage.queue_exec import (
 from fr.triage.queue_facts import durable_conflicts, durable_trials
 from fr.triage.queue_handback import handback_onto
 from fr.triage.queue_trial import trial_port
+from fr.triage.release_facts import release_run
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_execute import _GATE_WRITE_FAILURES
 from fr.triage.wave_driver_ports import DriverState
@@ -102,8 +104,23 @@ class QueueMixin(DriverState):
                              mirrors=bool(config.mirrors), warn=lambda w: self._report_once(w, w))
             if self.adapter.kind == "host" else None,  # R34: its result is durable (p2-r3)
             warned=self._queue_warned.setdefault(repo, set()), lease=self.lease_check,
+            release=self._release_run(block, ctx.client, repo),
         )  # fmt: skip
         return QueueExecutor(ports)
+
+    def _release_run(self, block: QueueBlock, client: Any, repo: str) -> ReleaseRun | None:
+        """gates-and-queue R35a, R56: under `queue.release: train`, how each slot of a train
+        gets its release commit (the program at the tip of `main`, the facts read per train)."""
+        checkout = self.checkout(repo)
+
+        def envs() -> tuple[Mapping[str, bool] | None, str | None]:
+            found, why = self._final_envs({repo})
+            return found.get(repo), why.get(repo)
+
+        return release_run(
+            queue_config(block), checkout, client, repo, checkout.default_branch(),
+            placement=lambda: self._placement_of(repo), envs=envs,
+        )  # fmt: skip
 
     def _say_queue_comment(self, line: str) -> None:
         self._report_once(f"queue-comment\0{line}", line)

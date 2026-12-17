@@ -28,6 +28,12 @@
 #      open train builds the same members again as a train on the new tip (the stale-tip
 #      rebuild); and a gated PR of a later wave waits, `waiting: gates of wave 1`, naming the
 #      merged PR it waits on, with nothing built for it.
+#   H. (row release-in-train, R35a, R56) on the installed candidate's executor over a real bare
+#      origin: a train of two PRs, the first of which changes the repo's release program, is
+#      built with `queue.release: train`; each slot ends with its release commit, made by the
+#      copy of the program at the tip of `main` (both say `v1`, though slot 1 holds `v2`), with
+#      no forge token in its environment; the landing push moves `main` to the last slot's
+#      release commit, whose one parent is that slot's merge; the next train runs `v2`.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -397,5 +403,104 @@ expect_grep '^stale: queue-rebuild a,b m9m9' "$out" "and rebuilt there"
 expect_grep '^wait: queue-train a ' "$out" "an ungated PR of wave 1 is admitted"
 refuse_grep '^wait: [a-z-]+ ([a-z,]*,)?g(,| )' "$out" "a gated PR of a later wave gets no build"
 expect_grep '^wait state: waiting: gates of wave 1 \(#90\)$' "$out" "and waits naming the merged PR"
+
+# H. A train makes the release, by the program at the tip of `main`.
+rel="$HOME/release-train" && mkdir -p "$rel"
+out="$(GH_TOKEN=scenario-secret "$(candidate_python)" -P - "$rel" <<'PY' 2>&1
+import subprocess
+import sys
+from pathlib import Path
+
+from fr.triage.gitseam import Checkout
+from fr.triage.model import QueueEntryRef
+from fr.triage.queue_exec import EntryInput, ReleaseRun, build, land_push, landings_of
+from fr.triage.queue_release import ReleaseInputs
+
+root = Path(sys.argv[1])
+PROGRAM = """\
+import argparse, json, os, pathlib, subprocess
+p = argparse.ArgumentParser(); p.add_argument("--tree"); p.add_argument("--facts")
+a = p.parse_args()
+prs = [pr["number"] for pr in json.loads(pathlib.Path(a.facts).read_text())["prs"]]
+tree = pathlib.Path(a.tree)
+token = "token" if os.environ.get("GH_TOKEN") else "no-token"
+(tree / "release.txt").write_text("MARK %s %s\\n" % (token, prs))
+git = ["git", "-c", "user.name=bot", "-c", "user.email=bot@example.invalid"]
+subprocess.run([*git, "add", "-A"], cwd=tree, check=True)
+subprocess.run([*git, "commit", "-qm", "release: v1.0.%d" % len(prs)], cwd=tree, check=True)
+sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tree, capture_output=True, text=True,
+                     check=True).stdout.strip()
+print(json.dumps({"schema": 1, "release": "rc", "version": "1.0.%d" % len(prs), "commit": sha}))
+"""
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+origin, seed, clone = root / "origin.git", root / "seed", root / "clone"
+git(root, "init", "-q", "--bare", "-b", "main", str(origin))
+git(root, "clone", "-q", str(origin), str(seed))
+git(seed, "checkout", "-qb", "main")
+(seed / "scripts").mkdir()
+(seed / "scripts" / "rel.py").write_text(PROGRAM.replace("MARK", "v1"))
+git(seed, "add", "-A")
+git(seed, "commit", "-qm", "seed")
+git(seed, "push", "-q", "origin", "main")
+for n, files in ((1, {"scripts/rel.py": PROGRAM.replace("MARK", "v2")}), (2, {"c.txt": "c\n"})):
+    git(seed, "checkout", "-qB", f"feat/pr-{n}", "origin/main")
+    for rel, text in files.items():
+        (seed / rel).write_text(text)
+    git(seed, "add", "-A")
+    git(seed, "commit", "-qm", f"pr {n}")
+    git(seed, "push", "-qf", "origin", f"feat/pr-{n}")
+git(root, "clone", "-q", str(origin), str(clone))
+checkout = Checkout(clone)
+
+
+def entry(n):
+    head = git(origin, "rev-parse", f"refs/heads/feat/pr-{n}")
+    return EntryInput(key=f"b{n}", ref=QueueEntryRef(batch=f"b{n}"), pr=n, title=f"pr {n}",
+                      head=head, head_ref=f"feat/pr-{n}")
+
+
+def inputs(entries):
+    return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={}, fr_sha=None,
+                         slot_prs={e.pr: {"number": e.pr, "labels": []} for e in entries})
+
+
+run = ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs)
+base = git(origin, "rev-parse", "refs/heads/main")
+one, two = build(checkout, base, [entry(1), entry(2)], "merge", None, scope="s-1",
+                 slots=(1, 2), scratch=root / "scratch", release=run)
+for b in (one, two):
+    print(f"slot {b.slot}:", git(origin, "show", f"{b.release.sha}:release.txt"),
+          "| pushed", git(origin, "rev-parse", f"refs/heads/fr-queue/s-1/slot-{b.slot}")
+          == b.release.sha)
+held = git(origin, "show", f"{one.release.sha}:scripts/rel.py")
+print("slot 1 holds:", "v2" if '"v2 %s' in held else "v1")
+landed = land_push(checkout, default="main", base=base, landings=landings_of([one, two]),
+                   method="merge", release=two.release.sha)
+main = git(origin, "rev-parse", "refs/heads/main")
+print("landed:", landed.outcome, main == two.release.sha,
+      git(origin, "rev-list", "--parents", "-1", main).split()[1:] == [two.sha])
+git(clone, "fetch", "-q", "origin")
+git(seed, "fetch", "-q", "origin")
+git(seed, "checkout", "-qB", "feat/pr-3", "origin/main")
+(seed / "d.txt").write_text("d\n")
+git(seed, "add", "-A")
+git(seed, "commit", "-qm", "pr 3")
+git(seed, "push", "-qf", "origin", "feat/pr-3")
+(three,) = build(checkout, main, [entry(3)], "merge", None, scope="s-1", slots=(1,),
+                 scratch=root / "scratch", release=run)
+print("next train:", git(origin, "show", f"{three.release.sha}:release.txt"))
+PY
+)" || fail "the train's release: $out"
+expect_grep '^slot 1: v1 no-token \[1\] \| pushed True$' "$out" "slot 1 ends with main's program's release, no token"
+expect_grep '^slot 2: v1 no-token \[1, 2\] \| pushed True$' "$out" "slot 2's release covers both PRs"
+expect_grep '^slot 1 holds: v2$' "$out" "though slot 1 holds the changed program"
+expect_grep '^landed: landed True True$' "$out" "main moves to the last slot's release commit"
+expect_grep '^next train: v2 no-token ' "$out" "the next train runs the program that landed"
 
 echo "ok: queue-trains"

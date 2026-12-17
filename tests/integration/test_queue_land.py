@@ -444,3 +444,66 @@ def test_a_push_the_hook_refuses_halts_until_retry_even_when_main_moves(tmp_path
         d.one_pass()
     (land,) = d.events(QueueLandEvent)
     assert [e.batch for e in land.entries] == ["b1", "b2"] and w.main() == land.main
+
+
+# ------------------------------------------------------------------ a train lands its release (R35a)
+
+
+def _released(tmp_path: Path) -> tuple[World, list[Built]]:
+    from tests.integration.test_queue_build import _built_on, _release_world, _run
+
+    w = _release_world(tmp_path)
+    return w, _built_on(w, w.main(), [1, 2], release=_run())
+
+
+def test_the_landing_push_moves_main_to_the_last_slots_release_commit(tmp_path: Path) -> None:
+    w, (one, two) = _released(tmp_path)
+    base = w.main()
+    assert one.release is not None and two.release is not None
+    result = land_push(w.checkout, default="main", base=base, landings=landings_of([one, two]),
+                       method="merge", release=two.release.sha)  # fmt: skip
+    assert result.outcome == "landed" and result.main == two.release.sha
+    assert w.main() == two.release.sha
+    assert (w.head(1), w.head(2)) == (one.entry.head, two.entry.head)  # heads pushed unchanged
+
+
+def test_a_landing_whose_release_is_not_on_the_last_combination_is_held(tmp_path: Path) -> None:
+    w, (one, two) = _released(tmp_path)
+    base = w.main()
+    assert one.release is not None
+    # slot 1's release commit is not on slot 2's combination: any other shape is refused
+    result = land_push(w.checkout, default="main", base=base, landings=landings_of([one, two]),
+                       method="merge", release=one.release.sha)  # fmt: skip
+    assert result.outcome == "held" and "release commit" in result.detail
+    assert w.main() == base
+
+
+def test_a_driven_train_lands_at_its_release_commit_and_a_resume_repushes_it(
+    tmp_path: Path,
+) -> None:
+    from tests.integration.queue_git import forge as make_forge
+    from tests.integration.test_queue_build import _release_world, _run
+    from tests.integration.test_queue_resume import Driver, KilledError
+
+    w = _release_world(tmp_path)
+    run = _run()
+
+    class TrainDriver(Driver):
+        def ports(self):  # type: ignore[no-untyped-def]
+            from dataclasses import replace as with_
+
+            return with_(super().ports(), release=run)
+
+    d = TrainDriver(w, make_forge(w, tmp_path), config=QueueConfig(ci="none"), fresh=True)
+    d.kill_on = lambda e: isinstance(e, QueueBuiltEvent)
+    with pytest.raises(KilledError):
+        d.one_pass()  # slot 1 recorded with its release, never pushed
+    d.kill_on = lambda e: False
+    for _ in range(5):
+        d.one_pass()
+    (land,) = d.events(QueueLandEvent)
+    built = [e for e in d.events(QueueBuiltEvent) if e.release is not None]
+    assert built and all(w.remote(f"refs/heads/fr-queue/{SCOPE}/slot-{e.slot}") for e in built)
+    last = next(e for e in reversed(built) if [x.batch for x in land.entries][-1] == e.entry.batch)
+    assert last.release is not None and land.main == last.release.sha == w.main()
+    assert git(w.origin, "rev-list", "--parents", "-1", w.main()).split()[1:] == [last.sha]

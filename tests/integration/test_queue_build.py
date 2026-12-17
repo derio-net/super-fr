@@ -8,13 +8,22 @@ on the sha the slot held. No PR branch moves.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
-from fr.triage.batch_merge import MergeConflictError
+from fr.triage.batch_merge import MergeConflictError, MergeStopError
 from fr.triage.gitseam import LeaseLostError
 from fr.triage.model import QueueBuiltEvent
-from fr.triage.queue_exec import VersionFailedError, build, slot_ref
+from fr.triage.queue_exec import (
+    ReleaseRun,
+    VersionFailedError,
+    build,
+    land_push,
+    landings_of,
+    slot_ref,
+)
+from fr.triage.queue_release import ReleaseInputs, ReleaseProgramError
 
 from tests.integration.queue_git import SCOPE, World, git, version_block, world
 
@@ -529,3 +538,127 @@ def test_a_tracked_symlink_to_git_cannot_make_the_command_reach_the_real_git_dir
     with pytest.raises(VersionFailedError):
         _build_one(w, block)
     assert not list(tmp_path.rglob("post-checkout"))
+
+
+# ------------------------------------------------------------------ the train's release (R35a, R56)
+
+PROGRAM = """\
+import argparse, json, os, pathlib, subprocess, sys
+p = argparse.ArgumentParser()
+p.add_argument("--tree"); p.add_argument("--facts")
+a = p.parse_args()
+facts = json.loads(pathlib.Path(a.facts).read_text())
+if facts.get("refuse"):
+    print(json.dumps({"schema": 1, "error": "refused"})); sys.exit(1)
+prs = [pr["number"] for pr in facts["prs"]]
+tree = pathlib.Path(a.tree)
+version = "1.0.%d" % len(prs)
+pyproject = tree / "pyproject.toml"
+pyproject.write_text(pyproject.read_text().replace('version = "1.0.0"', 'version = "%s"' % version))
+token = "token=present" if os.environ.get("GH_TOKEN") else "token=absent"
+(tree / "release.txt").write_text("MARK %s prs=%s\\n" % (token, prs))
+git = ["git", "-c", "user.name=bot", "-c", "user.email=bot@example.invalid",
+       "-c", "commit.gpgsign=false"]
+subprocess.run([*git, "add", "-A"], cwd=tree, check=True)
+subprocess.run([*git, "commit", "-q", "-m", "release: v" + version], cwd=tree, check=True)
+sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tree, check=True, capture_output=True,
+                     text=True).stdout.strip()
+print(json.dumps({"schema": 1, "release": "rc", "version": version, "commit": sha}))
+"""
+
+
+def _program(mark: str) -> str:
+    return PROGRAM.replace("MARK", mark)
+
+
+def _release_world(tmp_path: Path) -> World:
+    """main holds the release program (writing `v1`); PR 1 changes it to write `v2`."""
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": _program("v1")})
+    w.pr(1, {"scripts/rel.py": _program("v2")}, title="Change the release program")
+    w.pr(2, {"c.txt": "charlie\n"}, title="Add charlie")
+    w.fetch()
+    return w
+
+
+def _run(**facts: object) -> ReleaseRun:
+    def inputs(entries: object) -> ReleaseInputs:
+        slot = {e.pr: {"number": e.pr, "labels": [], "headRefName": e.head_ref}
+                for e in entries}  # type: ignore[attr-defined]  # fmt: skip
+        return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+                             fr_sha=None, slot_prs=slot, **facts)  # type: ignore[arg-type]  # fmt: skip
+
+    return ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs)
+
+
+def _built_on(w: World, base: str, numbers: list[int], **kw: object) -> list:
+    return build(
+        w.checkout, base, [w.entry(n) for n in numbers], "merge", None, scope=SCOPE,
+        slots=tuple(range(1, len(numbers) + 1)), scratch=w.scratch, **kw,  # type: ignore[arg-type]
+    )  # fmt: skip
+
+
+def _show(w: World, sha: str, path: str) -> str:
+    return git(w.origin, "show", f"{sha}:{path}")
+
+
+def test_each_slot_ends_with_its_release_and_the_next_builds_on_the_merge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = _release_world(tmp_path)
+    base = w.main()
+    monkeypatch.setenv("GH_TOKEN", "a-secret-the-program-must-not-see")
+    seen: list[QueueBuiltEvent] = []
+    one, two = _built_on(w, base, [1, 2], release=_run(), record=seen.append)
+    for b in (one, two):
+        assert b.release is not None and w.remote(slot_ref(SCOPE, b.slot)) == b.release.sha
+        assert git(w.origin, "rev-list", "--parents", "-1", b.release.sha).split()[1:] == [b.sha]
+    # slot 2 is the merge of slot 1's merge commit and PR 2's head, never of its release
+    assert git(w.origin, "rev-list", "--parents", "-1", two.sha).split()[1:] == [one.sha, w.head(2)]
+    assert _show(w, one.release.sha, "release.txt") == "v1 token=absent prs=[1]"
+    assert _show(w, two.release.sha, "release.txt") == "v1 token=absent prs=[1, 2]"
+    assert (one.release.kind, one.release.version, two.release.version) == ("rc", "1.0.1", "1.0.2")
+    assert [(e.sha, e.release) for e in seen] == [(one.sha, one.release), (two.sha, two.release)]
+
+
+def test_the_program_is_mains_copy_until_the_train_that_changed_it_lands(tmp_path: Path) -> None:
+    w = _release_world(tmp_path)
+    base = w.main()
+    one, two = _built_on(w, base, [1, 2], release=_run())
+    # PR 1 changed the program, and slot 1 holds it: this train still runs main's copy
+    assert _show(w, one.release.sha, "scripts/rel.py") == _program("v2").strip()
+    assert _show(w, one.release.sha, "release.txt").startswith("v1 ")
+    assert _show(w, two.release.sha, "release.txt").startswith("v1 ")
+    result = land_push(w.checkout, default="main", base=base, landings=landings_of([one, two]),
+                       method="merge", release=two.release.sha)  # fmt: skip
+    assert result.outcome == "landed" and w.main() == two.release.sha
+    w.pr(3, {"d.txt": "delta\n"}, title="Add delta")
+    w.fetch()
+    (three,) = _built_on(w, w.main(), [3], release=_run())
+    assert _show(w, three.release.sha, "release.txt").startswith("v2 ")
+
+
+def test_a_program_that_refuses_builds_no_slot(tmp_path: Path) -> None:
+    w = _release_world(tmp_path)
+
+    def inputs(entries: object) -> ReleaseInputs:
+        return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+                             fr_sha=None, unknown=None)  # fmt: skip
+
+    run = ReleaseRun(program=(sys.executable, "-c", "import sys; print('{}'); sys.exit(3)"),
+                     inputs=inputs)  # fmt: skip
+    with pytest.raises(MergeStopError, match="release program"):
+        _built_on(w, w.main(), [2], release=run)
+    assert w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None
+
+
+def test_unreadable_release_facts_build_no_slot(tmp_path: Path) -> None:
+    w = _release_world(tmp_path)
+
+    def inputs(entries: object) -> ReleaseInputs:
+        raise ReleaseProgramError("the tags could not be read")
+
+    run = ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs)
+    with pytest.raises(MergeStopError, match="tags could not be read"):
+        _built_on(w, w.main(), [2], release=run)
+    assert w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None

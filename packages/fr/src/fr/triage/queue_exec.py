@@ -19,6 +19,7 @@ through the `GhClient` adapter, both passed in, so this module starts no process
 from __future__ import annotations
 
 import fnmatch
+import json
 import tempfile
 import time
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -34,6 +35,7 @@ from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
 from fr.triage.batch_merge import MergeConflictError, MergeStopError, unresolvable
 from fr.triage.batch_version import bump_version, is_lockfile, read_source
+from fr.triage.errors import TriageError
 from fr.triage.gitseam import (
     AtomicUnsupportedError,
     Checkout,
@@ -58,6 +60,7 @@ from fr.triage.model import (
     QueueMergedEvent,
     QueueRecord,
     QueueSlotLostEvent,
+    QueueSlotRelease,
     QueueTrainEndEvent,
     QueueTrainOpenEvent,
     QueueTrialEvent,
@@ -67,6 +70,7 @@ from fr.triage.model import (
     VersionBlock,
 )
 from fr.triage.queue_facts import check_waits, read_back_done, tried
+from fr.triage.queue_release import ReleaseInputs, ReleaseProgramError, parse_answer, slot_facts
 from fr.triage.queue_trial import TrialFailed
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
 from fr.triage.timestamps import parse_aware
@@ -125,6 +129,13 @@ class Built:
     parent: str
     base: str
     patch_id: str
+    # gates-and-queue R35a: the release commit on *sha* the slot holds (None: none)
+    release: QueueSlotRelease | None = None
+
+    @property
+    def tip(self) -> str:
+        """What was pushed to the slot: the release commit, else the combination."""
+        return self.release.sha if self.release is not None else self.sha
 
 
 # ------------------------------------------------------------------ building (§C)
@@ -475,6 +486,66 @@ def _fresh_commit(
     return sha
 
 
+_FACT_ERRORS: tuple[type[BaseException], ...] = (TriageError, *FORGE_ERRORS)
+
+RELEASE_TIMEOUT_SECONDS = 600.0
+"""How long the release program may run for one slot (R56): past it the slot is not built."""
+
+
+@dataclass(frozen=True)
+class ReleaseRun:
+    """Under `queue.release: train` (spec 2026-12-09-gates-and-queue R35a, R56): the repo's
+    release *program* (an argument list) and *inputs*, what the driver reads once per train
+    for the entries about to be built (tags, merged PRs, labels, the `fr` commit)."""
+
+    program: tuple[str, ...]
+    inputs: Callable[[Sequence[EntryInput]], ReleaseInputs]
+    timeout: float = RELEASE_TIMEOUT_SECONDS
+
+
+def _release_commit(
+    checkout: Checkout,
+    wt: Worktree,
+    program: Worktree,
+    run: ReleaseRun,
+    inputs: ReleaseInputs,
+    upto: Sequence[EntryInput],
+    sha: str,
+    avoid: set[str],
+    facts_file: Path,
+    at: datetime,
+) -> QueueSlotRelease | None:
+    """R35a, R56: the release commit of the slot holding *upto* on combination *sha* (checked
+    out in *wt*), made by the copy of the program in *program* (the tip of `main`), or None
+    when the program says no release is due. Anything else stops the build: no slot is tested
+    without the release it should carry."""
+    facts_file.write_text(json.dumps(slot_facts(inputs, [e.pr for e in upto], at)))
+    argv = [*run.program, "--tree", str(wt.path), "--facts", str(facts_file)]
+    code, out, tail = program.run_program(argv, run.timeout)
+    try:
+        if code not in (0, 1):
+            raise ReleaseProgramError(f"the release program failed (exit {code}): {tail}")
+        answer = parse_answer(out)
+    except ReleaseProgramError as exc:
+        wt.reset_hard(sha)
+        raise MergeStopError(f"not built: {exc}") from None
+    head = wt.head()
+    if answer.kind == "none" or answer.commit is None or answer.version is None:
+        if head != sha:
+            wt.reset_hard(sha)
+            raise MergeStopError("not built: the release program moved the tree for no release")
+        return None
+    if head != answer.commit or checkout.parents(head) != (sha,):
+        wt.reset_hard(sha)
+        raise MergeStopError(
+            "not built: the release program's commit is not one commit on the combination"
+        )
+    if head in avoid:  # R13: a rebuild is a new commit, so CI runs on it again
+        head = _fresh_commit(wt, checkout.tree_of(head), (sha,), checkout.message(head), avoid)
+    kind: Literal["final", "rc"] = "rc" if answer.kind == "rc" else "final"
+    return QueueSlotRelease(sha=head, kind=kind, version=answer.version)
+
+
 def build(
     checkout: Checkout,
     base: str,
@@ -490,6 +561,7 @@ def build(
     leases: Mapping[int, str | None] | None = None,
     now: Callable[[], datetime] | None = None,
     regen: Regen | None = None,
+    release: ReleaseRun | None = None,
 ) -> list[Built]:
     """Build *entries* in order on *base* (the queue's base, or the combination ahead),
     entry i into slot *slots*[i], in *method* (R4, R5, R6): each commit on the one before
@@ -501,7 +573,12 @@ def build(
 
     *queue_base* is the queue's `main` (default: *base*); *regen* the repo's generated
     files and mirrors (2026-11-24-ci-economy R9-R11; default: none). No PR branch is
-    touched."""
+    touched.
+
+    *release* (gates-and-queue R35a, R56): each slot ends with the release commit for the
+    entries up to it, made by the copy of the repo's program at *queue_base* (the tip of
+    `main`, never a slot's copy); the slot branch, and so CI, gets that commit, and the next
+    entry is built on the combination without it."""
     if len(slots) < len(entries):
         raise MergeStopError(f"{len(entries)} entries to build into {len(slots)} slot(s)")
     queue_base = queue_base or base
@@ -509,8 +586,16 @@ def build(
     held = dict(leases) if leases is not None else {
         s: checkout.remote_sha(slot_ref(scope, s)) for s in slots[: len(entries)]
     }  # fmt: skip
+    inputs = program = None
+    if release is not None:
+        try:
+            inputs = release.inputs(entries)
+        except _FACT_ERRORS as exc:
+            raise MergeStopError(f"not built: the release facts could not be read: {exc}") from None
     where = scratch / f"build-{scope}"
     wt = checkout.add_worktree(where, base)
+    if release is not None:
+        program = checkout.add_worktree(scratch / f"program-{scope}", queue_base)
     out: list[Built] = []
     prev = base
     try:
@@ -535,21 +620,30 @@ def build(
                 parents = (prev, entry.head) if method == "merge" else (prev,)
                 sha = _fresh_commit(wt, tree, parents, _subject(entry, method), avoid)
             wt.reset_hard(sha)
+            slot_release = None
+            if release is not None and inputs is not None and program is not None:
+                slot_release = _release_commit(
+                    checkout, wt, program, release, inputs, entries[: len(out) + 1], sha,
+                    avoid, scratch / f"release-facts-{scope}.json", clock(),
+                )  # fmt: skip
             built = Built(
                 slot=slot, sha=sha, tree=checkout.tree_of(sha), entry=entry, parent=prev,
                 base=queue_base, patch_id=_patch_id(checkout, entry.head, queue_base),
+                release=slot_release,
             )  # fmt: skip
             if record is not None:  # recorded BEFORE the push: `resume` re-pushes it
                 record(built_event(built, clock()))
             try:
-                checkout.push_leased([(sha, ref)], {ref: held.get(slot)}, atomic=False)
+                checkout.push_leased([(built.tip, ref)], {ref: held.get(slot)}, atomic=False)
             except LeaseLostError as exc:
-                raise SlotLostError(str(exc), slot=slot, sha=sha, built=out) from exc
-            held[slot] = sha
+                raise SlotLostError(str(exc), slot=slot, sha=built.tip, built=out) from exc
+            held[slot] = built.tip
             out.append(built)
             prev = sha
     finally:
         checkout.remove_worktree(where)
+        if program is not None:
+            checkout.remove_worktree(scratch / f"program-{scope}")
     return out
 
 
@@ -571,6 +665,7 @@ def built_event(built: Built, at: datetime) -> QueueBuiltEvent:
     return QueueBuiltEvent(
         kind="queue_built", at=at, slot=built.slot, sha=built.sha, entry=built.entry.ref,
         head=built.entry.head, patch_id=built.patch_id, base=built.base, parent=built.parent,
+        release=built.release,
     )  # fmt: skip
 
 
@@ -743,6 +838,7 @@ def land_push(
     record: Callable[[QueueLandEvent], None] | None = None,
     now: Callable[[], datetime] | None = None,
     lease: LeaseCheck | None = None,
+    release: str | None = None,
 ) -> LandResult:
     """R10: ONE `git push --atomic` that moves *default* by fast-forward to the last
     entry's commit, leased on *base*, and every landed PR's head ref, leased on the head
@@ -751,7 +847,9 @@ def land_push(
     a commit that is not a merge of the PR's head, is held with no push. Nothing moves
     unless everything does. *record* gets the
     `queue_land` after a successful landing. *lease* is read just before the push
-    (gates-and-queue R34a)."""
+    (gates-and-queue R34a). *release* (R35a) is the train's release commit on the last entry's
+    commit: `main` moves to it, and it must be exactly one commit whose only parent is that
+    commit; any other shape is held with no push."""
     if not landings:
         return LandResult("stopped", detail="nothing to land")
     tip = landings[-1].commit
@@ -772,6 +870,14 @@ def land_push(
                 "unmerged; the queue never lands it by push",
             )
         prev = x.commit
+    if release:
+        if checkout.parents(release) != (tip,):
+            return LandResult(
+                "held",
+                detail=f"the release commit {release[:12]} is not one commit on the last "
+                f"entry's combination {tip[:12]}; the queue never lands it by push",
+            )  # fmt: skip
+        tip = release
     if (landings[0].parent and landings[0].parent != base) or not checkout.is_ancestor(base, tip):
         # p3-r7: a lease on *base* checks the remote, not the tip, and a leased push may
         # move a ref by any amount: only a tip built on *base* is a fast-forward of it.
@@ -1202,12 +1308,13 @@ def read_slots(
     needs: list[str] = []
     proofs: dict[str, Proof] = {}
     for combo in replay(record).combos.values():
-        checks = client.commit_checks(repo, combo.sha)
+        checks = client.commit_checks(repo, combo.tip)  # R35a: CI tests the release commit
         verdict, late = slot_check(
             checks, required,
             built_at=built_at.get(combo.sha, now), now=now, wait_minutes=wait_minutes,
         )  # fmt: skip
-        if verdict.verdict == "pending" and prove is not None:
+        # R35a: the merge-ref trust proves only a slot that carries no release commit
+        if verdict.verdict == "pending" and prove is not None and not combo.release:
             if (proof := prove(combo)) is not None:
                 verdict, late = SlotCheck("green"), ()
                 if combo.sha not in recorded:  # the audit event is written once (R10)
@@ -1521,6 +1628,9 @@ class QueuePorts:
     # The (entry, head) pairs whose failed trial was said already: a warning, kept by the
     # driver across passes (it moves no decision, so it is no queue fact).
     warned: set[tuple[str, str]] = field(default_factory=set)
+    # gates-and-queue R35a, R56: under `queue.release: train`, how each slot gets its release
+    # commit; None: the queue makes no release
+    release: ReleaseRun | None = None
 
 
 class QueueExecutor:
@@ -1565,18 +1675,18 @@ class QueueExecutor:
         for c in list(rep.combos.values()):
             ref = slot_ref(p.scope, c.slot)
             held = p.checkout.remote_sha(ref)
-            if held == c.sha:
+            if held == c.tip:
                 continue
-            if not p.checkout.has_commit(c.sha):
+            if not p.checkout.has_commit(c.tip):
                 # l-errors-r9: a combination this clone never had (another host built it):
                 # fetch the slot; still missing, it is built again, with no check read on it
                 try:
                     p.checkout.fetch_remote_ref(ref)
                 except GitError:
                     pass
-                if not p.checkout.has_commit(c.sha):
+                if not p.checkout.has_commit(c.tip):
                     p.record(QueueSlotLostEvent(kind="queue_slot_lost", at=p.now(), slot=c.slot,
-                                                sha=c.sha, found=held))  # fmt: skip
+                                                sha=c.tip, found=held))  # fmt: skip
                     lines.append(
                         f"queue-build {p.repo}: slot {c.slot}'s recorded combination "
                         f"{c.sha[:12]} is not in this clone or on the remote: the slot is "
@@ -1584,15 +1694,15 @@ class QueueExecutor:
                     )
                     continue
             try:
-                p.checkout.push_leased([(c.sha, ref)], {ref: _lease_before(records, c)},
+                p.checkout.push_leased([(c.tip, ref)], {ref: _lease_before(records, c)},
                                        atomic=False)  # fmt: skip
             except LeaseLostError:
-                lines.append(self._slot_lost(c.slot, c.sha, "before the driver re-pushed it"))
+                lines.append(self._slot_lost(c.slot, c.tip, "before the driver re-pushed it"))
                 continue
             except GitError as exc:
                 lines.append(f"queue-build {p.repo}: slot {c.slot} was not re-pushed: {exc}")
                 continue
-            lines.append(f"queue-build {p.repo}: slot {c.slot} re-pushed at {c.sha[:12]} "
+            lines.append(f"queue-build {p.repo}: slot {c.slot} re-pushed at {c.tip[:12]} "
                          "(recorded before the driver stopped)")  # fmt: skip
         return lines
 
@@ -1614,9 +1724,12 @@ class QueueExecutor:
         if not landed:
             return []
         combo = max(landed, key=lambda c: len(c.chain))
-        self._record_landing(record, combo.chain, combo.sha)
-        moved = "" if combo.sha == main else f"; {p.default} has moved on to {main[:12]} since"
-        return [f"queue-land {p.repo}: {', '.join(combo.chain)} had landed at {combo.sha[:12]} "
+        # R35a: a train lands its release commit; the combination alone when it did not
+        at_sha = combo.tip if p.checkout.has_commit(combo.tip) and p.checkout.is_ancestor(
+            combo.tip, at) else combo.sha  # fmt: skip
+        self._record_landing(record, combo.chain, at_sha)
+        moved = "" if at_sha == main else f"; {p.default} has moved on to {main[:12]} since"
+        return [f"queue-land {p.repo}: {', '.join(combo.chain)} had landed at {at_sha[:12]} "
                 f"before the driver stopped: recorded, not pushed again{moved}"]  # fmt: skip
 
     def _resume_merged(self, record: QueueRecord, combos: Iterable[Any]) -> list[str]:
@@ -1843,7 +1956,7 @@ class QueueExecutor:
                 p.version, scope=p.scope, slots=action.slots, scratch=p.scratch,
                 queue_base=queue_base, record=lambda e: p.record(e, base=queue_base), now=p.now,
                 leases=dict(self._leases),
-                regen=Regen(mirrors=p.mirrors, generated=p.generated),
+                regen=Regen(mirrors=p.mirrors, generated=p.generated), release=p.release,
             )  # fmt: skip
         except MergeConflictError as exc:
             dropped = "rebase would drop" in str(exc) or isinstance(exc, MirrorFailedError)
@@ -1857,13 +1970,17 @@ class QueueExecutor:
                 return f"{exc}: it leaves the queue"
             return f"{exc.batch} conflicts in {', '.join(exc.paths)}: it leaves the queue"
         except SlotLostError as exc:
-            self._leases.update({b.slot: b.sha for b in exc.built})
+            self._leases.update({b.slot: b.tip for b in exc.built})
             return self._slot_lost(exc.slot, exc.sha, "since the queue last pushed it")
         except (MergeStopError, GitError) as exc:
             return f"not built: {exc}"
         for b in built:
-            self._leases[b.slot] = b.sha
-        return "built " + ", ".join(f"slot-{b.slot} {b.sha[:12]}" for b in built)
+            self._leases[b.slot] = b.tip
+        return "built " + ", ".join(
+            f"slot-{b.slot} {b.sha[:12]}"
+            + (f" + release {b.release.version} {b.release.sha[:12]}" if b.release else "")
+            for b in built
+        )
 
     def _land(self, action: QueueAction, record: QueueRecord) -> tuple[LandResult, str]:
         p = self.ports
@@ -1884,15 +2001,18 @@ class QueueExecutor:
                 lease=p.lease,
             )
         else:
+            rep = replay(record)
+            combo = next((c for c in rep.combos.values() if c.sha == action.sha), None)
             result = land_push(
                 p.checkout,
                 default=p.default,
-                base=replay(record).base,
+                base=rep.base,
                 landings=landings,
                 method=p.method,
                 record=p.record,
                 now=p.now,
                 lease=p.lease,
+                release=combo.release if combo is not None else None,
             )
         if result.outcome == "lease":
             return result, "a lease failed: nothing landed, the queue is rebuilt next pass"

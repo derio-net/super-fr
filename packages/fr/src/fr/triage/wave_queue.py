@@ -501,6 +501,15 @@ class Combo:
     chain: tuple[str, ...]
     heads: tuple[str, ...]
     base: str
+    # gates-and-queue R35a: the release commit on top of *sha* ("" for none); the next slot is
+    # built on *sha*, never on it
+    release: str = ""
+
+    @property
+    def tip(self) -> str:
+        """What the slot branch holds, CI tests and a landing pushes: the release commit, else
+        the combination itself."""
+        return self.release or self.sha
 
 
 @dataclass(frozen=True)
@@ -556,7 +565,8 @@ def replay(record: QueueRecord) -> Replay:
             chain, at = ((*ahead.chain, key), (*ahead.heads, event.head)) if ahead else (
                 (key,), (event.head,))  # fmt: skip
             combos[event.slot] = Combo(event.slot, event.sha, parent, chain, at,
-                                       ahead.base if ahead else event.base)  # fmt: skip
+                                       ahead.base if ahead else event.base,
+                                       event.release.sha if event.release else "")  # fmt: skip
             base = event.base
             heads[key] = event.head
             builds[(parent, key, event.head)] = builds.get((parent, key, event.head), 0) + 1
@@ -572,7 +582,7 @@ def replay(record: QueueRecord) -> Replay:
                     # Its parent stays: equal to the new `main` only when the landing pushed
                     # the tested commit itself (R9), else it is rebuilt on what landed.
                     shifted[slot] = Combo(slot, c.sha, c.parent, c.chain[n:], c.heads[n:],
-                                          event.main)  # fmt: skip
+                                          event.main, c.release)  # fmt: skip
             combos = shifted
             base = event.main
             landed.update(done)
@@ -591,7 +601,8 @@ def replay(record: QueueRecord) -> Replay:
         elif isinstance(event, QueueSlotLostEvent):
             # The combination never reached its slot (R4): no CI runs on it, so it is
             # built again, never tested or landed as if it stood.
-            if (lost := combos.get(event.slot)) is not None and lost.sha == event.sha:
+            lost = combos.get(event.slot)
+            if lost is not None and event.sha in (lost.sha, lost.tip):
                 del combos[event.slot]
     return Replay(base, combos, tuple(order), frozenset(landed), ejected, ejected_at, builds,
                   train, trains)  # fmt: skip
@@ -605,8 +616,8 @@ def slot_leases(records: Sequence[QueueRecord]) -> dict[int, str | None]:
     out: dict[int, str | None] = {}
     for record in records:
         for event in record.events:
-            if isinstance(event, QueueBuiltEvent):
-                out[event.slot] = event.sha
+            if isinstance(event, QueueBuiltEvent):  # R35a: the slot holds its release commit
+                out[event.slot] = event.release.sha if event.release else event.sha
             elif isinstance(event, QueueSlotLostEvent):
                 out[event.slot] = event.found
     return out

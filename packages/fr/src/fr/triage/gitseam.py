@@ -642,6 +642,41 @@ def run_contained(command: str, cwd: Path, timeout: float, **fields: str) -> Non
     _run_isolated(argv, cwd, timeout, "version")
 
 
+def run_program(argv: Sequence[str], cwd: Path, timeout: float) -> tuple[int, str, str]:
+    """Run the repo's release program (spec 2026-12-09-gates-and-queue R56) in *cwd*, the copy
+    of the repo at the tip of its default branch, with `mirror_env` as its WHOLE environment
+    (no forge credential, no `FR_*`, an empty HOME), in a process group of its own that is
+    killed once it exits. Returns `(exit code, stdout, the tail of stderr)`; a program that
+    cannot start or runs past *timeout* seconds raises `GitError`."""
+    if not argv:
+        raise GitError("an empty release_program was declared")
+    words = shlex.join(argv)
+    with (
+        tempfile.TemporaryDirectory(prefix="fr-release-home-") as home,
+        tempfile.TemporaryFile() as out,
+        tempfile.TemporaryFile() as err,
+    ):
+        try:
+            proc = subprocess.Popen(
+                list(argv), cwd=cwd, env=mirror_env(Path(home)), stdin=subprocess.DEVNULL,
+                stdout=out, stderr=err, start_new_session=True,
+            )  # fmt: skip
+        except OSError as exc:
+            raise GitError(f"cannot run `{words}`: {exc}") from exc
+        try:
+            code = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            _kill_group(proc.pid)
+            proc.wait()
+            raise GitError(f"`{words}` timed out after {timeout:g}s") from exc
+        finally:
+            _kill_group(proc.pid)
+        out.seek(0)
+        err.seek(0)
+        tail = " ".join(err.read().decode("utf-8", "replace").split()[-40:])
+        return code, out.read().decode("utf-8", "replace"), tail
+
+
 def _regular_text(path: Path) -> str:
     return path.read_bytes().decode("utf-8", "surrogateescape")
 
@@ -1457,6 +1492,10 @@ class Worktree:
     def run_mirror(self, argv: Sequence[str], export: Path, timeout: float) -> None:
         """`run_mirror` in *export*, the git-less copy this worktree's `export_tracked` made."""
         run_mirror(argv, export, timeout)
+
+    def run_program(self, argv: Sequence[str], timeout: float) -> tuple[int, str, str]:
+        """`run_program` in this worktree (the copy of the program at the tip of `main`)."""
+        return run_program(argv, self.path, timeout)
 
     def run_contained(self, command: str, export: Path, timeout: float, **fields: str) -> None:
         """`run_contained` in *export*, the git-less copy this worktree's `export_tracked` made."""

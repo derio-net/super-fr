@@ -1116,3 +1116,82 @@ def test_with_no_trial_port_nothing_runs_and_nothing_is_recorded() -> None:
     calls: list[str] = []
     ex = QueueExecutor(_eject_ports(calls))
     assert ex.execute(_plan(_trial_action()), None) == [] and calls == []
+
+
+# ------------------------------------------------------------------ release in a train (R35a)
+
+_RELEASED = {**_BUILT, "release": {"sha": "r" * 40, "kind": "rc", "version": "1.1.0-rc.1"}}
+
+
+class _ChecksAt(_ChecksOf):
+    def __init__(self, checks: list[dict[str, Any]]) -> None:
+        super().__init__(checks)
+        self.asked: list[str] = []
+
+    def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
+        self.asked.append(sha)
+        return self.checks
+
+
+def test_a_slot_with_a_release_is_tested_at_its_release_commit_and_never_proven() -> None:
+    """R35a: CI tests the release commit, and the merge-ref trust proves only a slot that
+    carries no release commit."""
+    from fr.triage.queue_exec import read_slots
+
+    forge = _ChecksAt([_check("test", status="in_progress", conclusion="")])
+    asked: list[str] = []
+    out, _needs, proofs = read_slots(
+        forge, REPO, _record(_OPEN, _RELEASED), ["test"], now=NOW, wait_minutes=60,
+        prove=lambda combo: asked.append(combo.sha) or _proof(),
+    )  # fmt: skip
+    assert forge.asked == ["r" * 40]
+    assert out["c" * 40].verdict == "pending" and proofs == {} and asked == []
+
+
+def test_a_slot_lease_is_its_release_commit() -> None:
+    from fr.triage.wave_queue import replay, slot_leases
+
+    record = _record(_OPEN, _RELEASED)
+    assert slot_leases([record]) == {1: "r" * 40}
+    (combo,) = replay(record).combos.values()
+    assert (combo.sha, combo.tip) == ("c" * 40, "r" * 40)
+
+
+def test_a_release_on_a_slot_needs_judgements_schema_17() -> None:
+    from fr.triage.model import Judgements
+
+    queue = {"repo": REPO, "scope": "s", "base": "m" * 40, "events": [_RELEASED]}
+    Judgements.model_validate({"schema": 17, "queues": [queue]})
+    with pytest.raises(ValueError, match="release"):
+        Judgements.model_validate({"schema": 16, "queues": [queue]})
+
+
+def test_parse_answer_reads_the_programs_answer_and_refuses_anything_else() -> None:
+    from fr.triage.queue_release import ReleaseProgramError, parse_answer
+
+    ok = parse_answer('{"schema": 1, "release": "rc", "version": "1.1.0-rc.1", "commit": "abc"}')
+    assert (ok.kind, ok.version, ok.commit) == ("rc", "1.1.0-rc.1", "abc")
+    assert parse_answer('{"schema": 1, "release": "none", "commit": null}').kind == "none"
+    for bad in ("", "not json", '{"schema": 2}', '{"schema": 1, "error": "no tag"}',
+                '{"schema": 1, "release": "final", "commit": null}',
+                '{"schema": 1, "release": "none", "commit": "abc"}'):  # fmt: skip
+        with pytest.raises(ReleaseProgramError):
+            parse_answer(bad)
+
+
+def test_slot_facts_decide_what_waits_for_the_merged_prs_plus_the_slots() -> None:
+    from fr.triage.queue_release import ReleaseInputs, slot_facts
+
+    merged = [{"number": 1, "labels": ["gate:tester", "gate:tester-passed"],
+               "headRefName": "feat/a", "mergedAt": "2026-11-20T10:00:00Z"}]  # fmt: skip
+    slot = {2: {"number": 2, "labels": ["gate:tester"], "headRefName": "feat/b"},
+            3: {"number": 3, "labels": None, "headRefName": "feat/c"}}  # fmt: skip
+    inputs = ReleaseInputs(tags={"v1.0.0": "t" * 40}, last_final="v1.0.0",
+                           since="2026-11-19T00:00:00Z", merged=merged, earlier={},
+                           fr_sha=None, slot_prs=slot)  # fmt: skip
+    assert slot_facts(inputs, [], NOW)["waiting"] == []
+    waits = slot_facts(inputs, [2], NOW)
+    assert waits["waiting"] == [{"number": 2, "gates": ["tester"], "final": ["tester"]}]
+    assert [p["number"] for p in waits["prs"]] == [1, 2]
+    unread = slot_facts(inputs, [2, 3], NOW)  # a slot PR whose labels were not read
+    assert unread["waiting"] is None and "#3" in unread["unknown"]
