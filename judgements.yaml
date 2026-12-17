@@ -1,5 +1,5 @@
 schema: 16
-ranked_at: 2026-12-03
+ranked_at: 2026-12-17
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,385 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2071":
+    tier: 2
+    theme: placement
+    cx: S
+    severity: high
+    kind: defect
+    verified: true
+    detail: "At `validate-plans.sh:74-78,135-138` an unknown placement with remote configuration still falls through to product plans. Stale local plans can get a green validation. Cover the bundled copy too; #2064 only covers known quiet and stealth."
+  "super-fr#2070":
+    tier: 4
+    theme: wave-queue
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "`batch.py:832-845` strips URLs but matches the repository half of issue citations. Omit unambiguous citations without dropping real two-component paths; #1911 is about the cost of comparison, not extraction."
+  "super-fr#2069":
+    tier: 3
+    theme: herdr-runner
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "`isolation_cmd.py:63-80` needs the target in the session environment. `hc_session.launch_line` supplies no worktree choice. Dockerless dispatch fails before a run starts."
+    note: "Choose an explicit host capability before #1656 binding checks; do not silently downgrade an access profile to host isolation."
+  "super-fr#2068":
+    tier: 2
+    theme: herdr-runner
+    cx: M
+    severity: med
+    kind: defect
+    verified: true
+    distinct_from: ["super-fr#1116"]
+    detail: "`hc_session.py:153-174` keeps the brief out of shell history but expands it into process arguments. Address exposure across launch and replacement; restrict sensitive content until then."
+  "super-fr#2067":
+    tier: 2
+    theme: herdr-runner
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: false
+    detail: "The interactive shell interprets the launch command. Check command resolution with aliases and functions on each supported shell; this is independent of which bytes are in the prompt (#2068)."
+  "super-fr#2066":
+    tier: 4
+    theme: stale-fixed
+    cx: "-"
+    severity: low
+    kind: parked
+    verified: true
+    detail: "Phase 1 was incomplete, but `test_fr_herdr_cli.py:170-226` now covers the old discard alias, environment selection, explicit host override and missing host. No restart work remains for Test Plan 9."
+    note: "Recommend `gh issue close 2066 --repo derio-net/super-fr --reason completed`."
+  "super-fr#2065":
+    tier: 4
+    theme: stale-fixed
+    cx: "-"
+    severity: low
+    kind: parked
+    verified: true
+    detail: "`hc_runner.py:460-475` now removes the descriptor if the terminal is gone; uncertainty keeps it for repair. `test_hc_runner.py:646-666` exercises cleanup and the exception."
+    note: "Recommend `gh issue close 2065 --repo derio-net/super-fr --reason completed`."
+  "super-fr#2061":
+    tier: 3
+    theme: run-evidence-gates
+    cx: XS
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`run/omp_store.py:521-522` catches OSError but not ValueError for an invalid parent path. A malformed transcript should leave the model unknown rather than abort the lookup."
+  "super-fr#2060":
+    tier: 3
+    theme: isolation-lifecycle
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`isolation_cmd.py:754,789` passes the caller's root rather than the stored clone root when tearing down by branch. A successful down from the worktree can leave the shell gate armed."
+  "super-fr#2054":
+    tier: 2
+    theme: acceptance-check
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "`git.py:399-441` finds the candidate on PR events only. A queue push can miss a newly stale amendment even with green PR CI. Validate all contributing feature identities at the tested slot."
+    note: "After #1952 defines the train, before the watched landing. #2051 covered PRs, not queue pushes."
+  "super-fr#2043":
+    tier: 2
+    theme: ops-gate
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "`ops/gate.py:1241-1248` prints fold notices then checks a possibly incomplete gate set. A feature missing from the pin must stop both gate units."
+    note: "Already in #1952 R29h. Check its evidence there; no second dispatch."
+  "super-fr#2040":
+    tier: 2
+    theme: gate-provenance
+    cx: L
+    severity: high
+    kind: defect
+    verified: false
+    detail: "Model-writable transcripts and the environment selecting them do not independently attest an action. Define which observations can authorize a gate before delegating decisions to #1730."
+    note: "Pair the threat model with #1798 and #1768; a better transcript parser alone cannot separate principals."
+  "super-fr#2039":
+    tier: 4
+    theme: harness-conformance
+    cx: M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`fr-omp-extension/test/host.ts:37-38` awaits each handler sequentially. Timeout and failure isolation still need real-host evidence or a closer test host."
+  "super-fr#2038":
+    tier: 4
+    theme: test-flake
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: "`test_models_cmd.py:122-134` expects a contiguous path in formatted output. Preserve the file-identity assertion across wrapping; long-path failure not independently exercised."
+  "super-fr#2037":
+    tier: 2
+    theme: harness-neutrality
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`harness/__init__.py:68-70` assigns task tool to OpenCode, not its 2.x subagent spelling. The scanner can accept the wrong dispatch instructions and misattribute omp prose."
+  "super-fr#2035":
+    tier: 2
+    theme: git-seam
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`triage/gitseam.py:380,403` uses line-oriented path input for both hashing and index updates. Wrong-path commits are possible; current callers use controlled state names. Cover both operations together."
+  "super-fr#2032":
+    tier: 4
+    theme: test-simplicity
+    cx: S
+    severity: low
+    kind: parked
+    verified: false
+    detail: "The layout review l-tests-r4 records that isolation of individual stages is intentional. Three conversion scenarios exercise the composition. Seek a missing behavior before duplicating them at unit level."
+  "super-fr#2031":
+    tier: 4
+    theme: ci-economy
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: "Unpriced scenarios skew the shard and advisory budgets, not test correctness. Refresh from complete green shard timings, not another full local run."
+  "super-fr#2030":
+    tier: 4
+    theme: placement
+    cx: M
+    severity: low
+    kind: parked
+    verified: false
+    detail: "The measurement used an old-layout clone. `unconverted.py` caches conversions per tip; super-fr has converted. Revisit only if still costly for a migrating consumer."
+  "super-fr#2029":
+    tier: 3
+    theme: plan-tooling
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`plan_rework.py:130-191` creates the directory and writes plan files before appending the spec row. A refusal can strand an unlisted plan and obstruct a retry."
+  "super-fr#2027":
+    tier: 1
+    theme: placement
+    cx: M
+    severity: high
+    kind: defect
+    verified: false
+    detail: "Potential write outside the placement root. CleanLayout now checks components and hostile listing cases, so the original reader diagnosis is stale. Verify nested kind directories, final write targets and merged records before declaring containment complete."
+    note: "Check remaining coverage before rollout. Do not equate rejecting a linked feature root with rejecting every nested link."
+  "super-fr#2023":
+    tier: 4
+    theme: isolation-reap
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "`isolation/gc.py:75-76` maps a busy lock to an empty list; `isolation_cmd.py:1148` reports an empty inventory. Distinguish skipped from empty."
+  "super-fr#2022":
+    tier: 3
+    theme: isolation-reap
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "`isolation/gc.py:145-161,308-357` checks age on the PR path but can still reap a reopened clean workspace on old content evidence. The clean check limits the loss; #1818 concerns a different landing history."
+  "super-fr#2014":
+    tier: 3
+    theme: closeout
+    cx: M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`closeout.py:1649-1666` watches the held feature's own changes. Updating another row owner's ledger cannot wake the held feature. Keep the hold until that evidence is actually available."
+  "super-fr#2012":
+    tier: 1
+    theme: ops-gate
+    cx: M
+    severity: high
+    kind: defect
+    verified: false
+    detail: "Stage 3 can reportedly reintroduce a reverted change after a squash and a manual base merge. Check the replay set against both histories in the new #1952 gate units before carrying over the old rebase."
+  "super-fr#2010":
+    tier: 2
+    theme: placement
+    cx: S-M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "`lenses/resolve.py:66` and `debt/engine.py:89` use worktree paths; `docs/load.py:28-45` already handles a fetched configuration with no worktree. A fresh clone can silently ignore review policy and stale-day thresholds."
+  "super-fr#2007":
+    tier: 4
+    theme: stale-fixed
+    cx: "-"
+    severity: low
+    kind: parked
+    verified: true
+    detail: "#2000 R11/R12 addresses both halves. `test_run_found_anywhere.py:165,278,309` covers cross-checkout lookup and retained operations after a rename. The old path-based lookup is gone."
+    note: "Recommend `gh issue close 2007 --repo derio-net/super-fr --reason completed`."
+  "super-fr#2006":
+    tier: 1
+    theme: forge-trust
+    cx: M
+    severity: high
+    kind: feature
+    verified: true
+    distinct_from: ["super-fr#1971"]
+    detail: "The forge reports `fr` unprotected with no effective branch rules. Losing or rewriting shared work affects all features. Decide deletion, force-push and writer policy without blocking legitimate concurrent appends."
+    note: "Take the decision with #1971 and #1954 before trusting trains. Protection against rewrites alone does not authenticate a new append."
+  "super-fr#2004":
+    tier: 3
+    theme: placement
+    cx: M
+    severity: med
+    kind: feature
+    verified: true
+    detail: "`config/change.py:377` has the proposal path but the settings verbs do not expose arbitrary existing-file edits. Reuse reviewed configuration PRs for the rollout and later #1730 memory changes."
+  "super-fr#1995":
+    tier: 2
+    theme: gate-provenance
+    cx: S-M
+    severity: high
+    kind: defect
+    verified: false
+    detail: "`ops/placement.py:911-946` now includes layout aliases and old names. The #1995 test in `test_run_found_anywhere.py:360` covers walk attribution, not exclusion of the moved spec journal at a pre-conversion pin. Verify that exact case before closure."
+  "super-fr#1994":
+    tier: 4
+    theme: stale-fixed
+    cx: "-"
+    severity: low
+    kind: parked
+    verified: true
+    detail: "#2000 now joins the plan by ownership even for cursors naming main or fr. `test_placement_move_clean.py:57,97-122` covers both names and a branchless result."
+    note: "Recommend `gh issue close 1994 --repo derio-net/super-fr --reason completed`."
+  "super-fr#1986":
+    tier: 4
+    theme: stale-fixed
+    cx: "-"
+    severity: low
+    kind: parked
+    verified: true
+    detail: "`artifacts/trigger.py:525-531` calls `placement.resume.finishes_the_move` before checking staleness. The same move with matching state can finish; `test_placement_resume.py:65-102` also covers refusals."
+    note: "Recommend `gh issue close 1986 --repo derio-net/super-fr --reason completed`."
+  "super-fr#1980":
+    tier: 3
+    theme: run-evidence-gates
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`run/code_tree.py:127-133,182-193` still accounts for the ancestor of a committed deletion. Later cache writes can invalidate otherwise current suite evidence."
+  "super-fr#1971":
+    tier: 2
+    theme: release-gate
+    cx: L
+    severity: high
+    kind: defect
+    verified: true
+    detail: "Fragment branch and fork checks in `scripts/changes.py` do not attest the reviewed content. A writer on unprotected fr can change the input to a release. Bind the release to what was reviewed; distinct from deletion protection in #2006."
+  "super-fr#1959":
+    tier: 4
+    theme: git-seam
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "`triage/gitseam.py:462-484` treats transport failure as a remote refusal. Separate loss of connectivity from policy denial and a changed lease."
+  "super-fr#1954":
+    tier: 2
+    theme: gate-provenance
+    cx: L
+    severity: high
+    kind: defect
+    verified: true
+    detail: "`triage/runview.py:39-42` uses the placement tip off repo. Distinguish frozen merge inputs from legitimately later evidence and authenticate both; pinning all reads to the merge would hide real walks."
+    note: "Related to #1885, not identical: which evidence is independent versus who can alter the ledger."
+  "super-fr#1953":
+    tier: 4
+    theme: placement
+    cx: L
+    severity: high
+    kind: feature
+    verified: true
+    detail: "S5 of #1934 waits for #1952, the switch and three clean waves. R42 makes a pushed feature on origin/fr discoverable to the bridge. Use that contract for #1656, and the rollout inventory for #1191."
+    note: "Record the clean waves and prove dispatch before enabling deprecation. #1937 and #1939 are independent follow-ons."
+  "super-fr#1952":
+    tier: 3
+    theme: wave-queue
+    cx: L
+    severity: high
+    kind: feature
+    verified: true
+    detail: "Active S4 of #1934, not a second batch. The run is implementing two ops gate units, continuous admission, durable queue state and releases by train. R29e makes ops-post completion matter to dependants; R29h owns #2043."
+    note: "Reconcile #1815, #1912, #1916, #1923 and #1933 on delivery. Hand off the slot contract to #2054 before switching. Feed the two gate units into #1655."
+  "super-fr#1942":
+    tier: 2
+    theme: run-evidence-gates
+    cx: S-M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "`fr-phase-executor.md:190-197` ends a detached command with echo rather than the suite status. Preserve the process exit and an independent termination record. A bounded wait is not a timeout on the suite."
+  "super-fr#1939":
+    tier: 4
+    theme: forge-parity
+    cx: L
+    severity: med
+    kind: feature
+    verified: true
+    detail: "D23 of #1934 defers the queue forge port and GitLab adapter. `queue_exec.py:878` still holds glab and tea. Port the post-#1952 queue, not the outgoing wave engine; prove GitLab landing on a disposable project."
+  "super-fr#1938":
+    tier: 4
+    theme: cost-measurement
+    cx: M
+    severity: med
+    kind: feature
+    verified: false
+    detail: "Baseline delivered runs by size and tier, including reviewer rework and CI retries. Set the decision rule before spending on comparisons. No binding change implied; use findings for #1656 and #1730."
+  "super-fr#1937":
+    tier: 4
+    theme: triage-drive
+    cx: L
+    severity: med
+    kind: feature
+    verified: false
+    detail: "D20 of #1934 defers hosting. A supervised or scheduled driver needs a compatible version, credentials and a lease, not an autonomous approver. Reuse #1952 durable state and coordinate lease ownership with #1656."
+  "super-fr#1936":
+    tier: 4
+    theme: skill-prose
+    cx: S-M
+    severity: low
+    kind: feature
+    verified: true
+    detail: "`fr-show-me/SKILL.md:44-93` favors the first adequate view. Ask for the diagram matching the decision or state changes, not more file lists or a diagram quota."
+  "super-fr#1934":
+    tier: 4
+    theme: placement
+    cx: "-"
+    severity: high
+    kind: parked
+    verified: true
+    distinct_from: ["super-fr#1953"]
+    detail: "Tracking only. #1949, #1950, #1951 and the epic file's S6 #2000 landed. #1952 is active; switch and observe three clean waves before #1953. No umbrella dispatch or automatic close."
+    note: "Cross-link #1652 for the cursor and Router, #1189 for delivery evidence, #1798 for authority. The implementation contract is the epic on fr, not the original design alternatives."
+  "super-fr#1933":
+    tier: 3
+    theme: wave-queue
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "`operator_entries.py:108-116` can skip a PR before it reaches the queue display. #1952 R31-R32 covers explicit red and conflict reasons, hand-back and escalation. Verify both cases there."
+    note: "Do not dispatch against the outgoing queue."
   "super-fr#1923":
     tier: 3
     theme: release-gate
@@ -23,7 +402,7 @@ issues:
     verified: true
     distinct_from: ["super-fr#1916"]
     detail: "Live: the queue writes the `open` hold the moment it opens (`queue_exec.py:1854`, `_hold_write(\"open\", ...)` right after `QueueOpenEvent`), before any landing, and `scripts/release.py` cuts nothing at all, `--version` included, while an `open` hold is fresh (`release.py:24-40`, `_run_hold_decide` :431). Back-to-back waves therefore leave only the minutes between a drain and the next queue open for a final, and a post-merge gate cannot pass inside that window because its walk needs the RC the drain produced. No merged fix."
-    note: "Batch with super-fr#1916 (same hold/drain lifecycle in `wave_queue.py`/`queue_exec.py`); the 'release at the last drained base' option touches `scripts/release.py` and `fr.release_status.hold_verdict`."
+    note: "Covered by #1952 R35-R36 and R52; verify a gate pass can release without a wave drain. Do not extend the hold."
   "super-fr#1916":
     tier: 1
     theme: wave-queue
@@ -33,7 +412,7 @@ issues:
     verified: true
     distinct_from: ["super-fr#1923"]
     detail: "Live drain deadlock: a waved queue drains only once `qs.closeout_landed is not False` (`wave_queue.py:1300`, `_drained`), the wave's close-out is skipped silently while another collected close-out is under way (`batch_drive.py:1577`, `_collected_under_way` -> bare `continue`, no Need), and that earlier close-out's PR is listed only as `waiting` for a later queue (`wave_queue.py:968`, `_entries`). The only report is the generic `_closeout_need` after `stall_hours` (`wave_queue.py:1228-1250`), which never names the blocking PR. Hit twice on 2026-12-02 (waves 28 and 29, the second via #1925's archive), both broken by hand."
-    note: "Batch with super-fr#1923 (queue hold and drain); touches `wave_queue.py` and `batch_drive.py`'s R15 close-out selection."
+    note: "Reconcile under #1952 R28-R30, which removes the drain and collected close-out from the queue. No separate drain patch."
   "super-fr#1913":
     tier: 4
     theme: code-hygiene
@@ -51,7 +430,7 @@ issues:
     kind: defect
     verified: true
     detail: "Live: trial results live on `QueueExecutor.trials` (`queue_exec.py:1490`), and build conflicts on the executor's `conflicts` and the driver's `_conflicts` (`wave_driver.py:105`), all in process memory, gathered per pass at `wave_driver_queue.py:551-552`. A one-process-per-pass driver (`--once`, the cloud `drive pass`) re-runs trials every wake and never ejects a build conflict. The spec chose the in-process store (R5); persisting it is a triage-state change of its own."
-    note: "Wave-queue state work; pairs with any judgements-schema change in `fr/triage/`."
+    note: "Part of #1952 R34. Verify a fresh process makes the same decision; do not fork the schema."
   "super-fr#1911":
     tier: 4
     theme: wave-queue
@@ -128,7 +507,7 @@ issues:
     kind: defect
     verified: true
     detail: "Live: on a `First` verdict `settle_entry_approval` records the approval at the PR's live `head_oid` read this pass (`approval.py:484, 497-501`), after checking only that the label's adder has write permission; nothing ties the label to the head it was added at, so a push between the label and the next pass gets an unreviewed head approved. Predates release-app-hardening-2."
-    note: "Merge-gate trust; consider with super-fr#1798."
+    note: "#1952 R33 addresses which head was approved. #1798 remains separate: who can grant approval."
   "super-fr#1813":
     tier: 4
     theme: ci
@@ -164,7 +543,7 @@ issues:
     kind: defect
     verified: true
     detail: "Live: `batch_closeout.member_steps` (packages/fr/src/fr/triage/batch_closeout.py:221-240) emits `fr closeout outcome --ran --evidence <gate-pass comment>` for every missing step whenever `m.passed`, never reading how the gate passed; `fr gate pass` has only free-text `--notes` and `--keep` (gate_cmd.py:408-414), so a walk-owed pass becomes a `walked` row and the debt vanishes from `fr acceptance status`/`fr debt`. Needs a structured walk-owed field on the gate-pass record that the close-out reads."
-    note: "Batch with super-fr#1925 and super-fr#1899 (batch_closeout.py), and with super-fr#1869/#1880 (gate_cmd.py) for the gate-pass record field."
+    note: "Check the quiet and #1952 paths preserve walk debt. Retiring collected close-out alone is not proof of a walk."
   "super-fr#1925":
     tier: 2
     theme: closeout
@@ -173,7 +552,7 @@ issues:
     kind: defect
     verified: true
     detail: "Live: `fr archive` prints `held:` lines and exits 0 by design (archive_cmd.py:12, :497), so `batch_closeout.execute` (batch_closeout.py:447-466) sees code 0, says `<batch>: closed out on <branch>`, then `nothing to commit: no PR opened` with no `closeout_hold` event; the driver reads the batch as still owed and starts a second close-out. The step loop needs to treat an archive that moved nothing for the member (held lines) as a durable hold."
-    note: "Batch with super-fr#1932 (same module). Related to super-fr#1812 (another archive-hold misreading in close-out)."
+    note: "Verify the quiet close-out reports held rather than closed. #1952 retires the old queue path; do not rebuild it."
   "super-fr#1900":
     tier: 4
     theme: triage-board
@@ -200,7 +579,7 @@ issues:
     kind: defect
     verified: true
     detail: "Live: `operator_entries.reserved_entry` (packages/fr/src/fr/triage/operator_entries.py:47-65) refuses every `chore/archive-*` head as fr's own archive entry, while `batch_drive.attributed` (batch_drive.py:1026) attributes an archive PR only via a `CloseoutEvent` the tester walker never writes, so walker archive PRs have no owner, are re-archived by the next collected close-out, and `archive_cmd._refresh_usage` (archive_cmd.py:685-710) re-prices other runs' archived usage files, making archive PRs conflict pairwise."
-    note: "Operator currently hand-merges walker archive PRs until this lands. The usage re-pricing bullet also covers super-fr#1860's side note. Archive-side fix may batch with super-fr#1753 (open PR #1817)."
+    note: "Original path applies to repo placement. Verify the #1949 in-process close-out and #1952 removal of archive entries before retiring this."
   "super-fr#1847":
     tier: 4
     theme: triage-board
@@ -248,12 +627,12 @@ issues:
   "super-fr#1885":
     tier: 2
     theme: tester-gate
-    cx: S-M
-    severity: med
+    cx: M
+    severity: high
     kind: defect
     verified: true
-    detail: "Live: `triage/ledger._blockers` (packages/fr/src/fr/triage/ledger.py:294-324) calls `gate_blockers(root, state, instance, exit_=exit_)` with no `exclude_walks`/`exclude_outcomes`, over the default-branch snapshot, so walks and step outcomes the merged PR head itself carried still discharge the driver's automated gate pass; `fr gate pass --run` (gate_cmd.py:146) has the same gap. The stage commands exclude head evidence; these two do not."
-    note: "Original of super-fr#1830's remaining half. Batch with super-fr#1880 (gate_cmd._refuse_on_blockers) and super-fr#1869."
+    detail: "Explicitly omitted from merged PR #1935. `triage/ledger.py:618` still calls gate_blockers without excluding evidence already present at the head. Under quiet this needs the artifact pin, not a product checkout."
+    note: "Expired claim and stale dispatch from gate-truth-2. Resolve ownership explicitly before a separate run. Pair with #1954; #2043 is a different failure."
   "super-fr#1830":
     tier: 2
     theme: tester-gate
@@ -301,13 +680,13 @@ issues:
     duplicate_of: "super-fr#1753"
   "super-fr#1922":
     tier: 4
-    theme: docs-staleness
-    cx: XS
+    theme: superseded
+    cx: "-"
     severity: low
-    kind: defect
+    kind: parked
     verified: true
-    detail: "Still live: `docs/triage/README.md:4` places the state directory at `.fr/triage-state/<scope>/` (falling back to `~/.cache/fr/triage/<scope>/` only outside a clone) and the recipe at `:77` runs `python3 .fr/triage-state/derio-net--super-fr/authored-src/build.py`; since S1 R17 the state home is always `~/.cache/fr/triage/<scope>/` (`fr/triage/state_home.py`). #1914 (hygiene sweep) touched the file's neighbours but not these lines."
-    note: "Batch with super-fr#1919, #1920, #1921: one stale-wording sweep after S1."
+    detail: "The referenced docs/triage tree is no longer on main. The active authored source lives in triage state; #1193 tracks remaining content freshness."
+    note: "Recommend `gh issue close 1922 --repo derio-net/super-fr --reason 'not planned'`."
   "super-fr#1921":
     tier: 4
     theme: docs-staleness
@@ -816,7 +1195,7 @@ issues:
       reads label + no live approval as `First`, `approval.py:140`). Push-after-approval is already voided
       by patch-id pinning; what is left is the identity, the never-filed merge-gate design (signed approvals,
       second identity, credential injection) and a tripwire for ready/merge instructions.
-    note: 'Needs a brainstorm before a batch: feature group, not a wave yet.'
+    note: "Carries closed #1194's remaining asks. #1952 R33 pins the head, not the human. Establish independent approval before giving #1730 merge authority."
   super-fr#1795:
     tier: 4
     theme: docs-staleness
@@ -1090,13 +1469,11 @@ issues:
   super-fr#1748:
     tier: 4
     theme: ci-economy
-    cx: L
+    cx: M
     severity: low
     kind: feature
     verified: false
-    detail: 'Per-step run-state pushes (#1655''s direction) would multiply PR CI runs by step count. Keep
-      run state off the PR branch or add a bookkeeping lane. Design work: belongs with the epic, not a wave
-      yet.'
+    detail: "Quiet now keeps bookkeeping off product branches. Before #1655 pushes each step, reconcile the outstanding #1874 tester proof and check per-placement CI cost rather than adding the old lane back."
   super-fr#1742:
     tier: 2
     theme: triage-state
@@ -3651,8 +4028,8 @@ issues:
     severity: low
     kind: defect
     verified: true
-    detail: Still live. `docs/superpowers/implemented/usage/2026-10-06-feat-batch-forge-remainder.yaml:70` is still keyed by the raw agent id `af69d91b526d044c1`. The triage fragments have moved to `docs/triage/derio-net--super-fr/architecture/` but are not regenerated, and no CI freshness check exists.
-    note: Two unrelated asks (triage pins/fragments, usage backfill). Consider splitting.
+    detail: "The two samples still have raw keys on fr in the October batch-forge-remainder and cloud-triage run usage files at :70 and :428. Pin sources now live in triage state; its build script treats the old history page as frozen."
+    note: "Separate the architecture refresh and reproducibility check from an audited usage correction. Respect frozen records. Neither blocks #1655."
   super-fr#1184:
     tier: 4
     theme: forge-adapter
@@ -3844,14 +4221,14 @@ issues:
     detail: '`_version_tuple` (`packages/fr/src/fr/cloud.py:138-143`) returns `None` for `7.0.0rc7`, because `int(''0rc7'')` fails. `:204` then treats `have is None` as ok, so the cloud doctor reports ok on any RC install. Still live, and the repo is currently shipping RCs (v7.0.0-rc.7).'
     note: Reuse `scripts/versions.py`'s `Version` logic, or `packaging.version`.
   super-fr#1192:
-    tier: 4
-    theme: isolation-scaffold
+    tier: 3
+    theme: model-bindings
     cx: M
     severity: med
     kind: defect
     verified: true
-    detail: 'Part 1 is still live: `_orchestrator` (`packages/fr/src/fr/commands/triage_batch_cmd.py:1090-1091`, was 1051) calls `load_models` with no guard, and five call sites have no `models_errors_exit` wrapper. I did not re-verify the doctor double-registration warning or install.sh''s exit codes. `fr-worktree-remove.sh` still has no concurrency lock, only `git worktree` unlock.'
-    note: 'This bundles four unrelated leftovers. Consider splitting it: part 1 is XS (wrap `_orchestrator` callers in `models_errors_exit`), and the install.sh exit-code and real-container parts are separate.'
+    detail: "Model loading moved from triage_batch_cmd.py:1051 to `triage/batch_preflight.py:58-59`. The agent-worktree branch still returns before the lock in `fr-worktree-remove.sh:16-23`; install warnings remain at :954 and :1147."
+    note: "Fix the dispatch and drive model error path before #1656 reuses it. Track doctor registration, teardown locking and installer/container evidence independently."
   super-fr#1183:
     tier: 4
     theme: closeout
@@ -4044,12 +4421,12 @@ issues:
   super-fr#1191:
     tier: 4
     theme: artifact-migration
-    cx: S
-    severity: low
-    kind: parked
+    cx: S-M
+    severity: med
+    kind: defect
     verified: true
-    detail: 'Mostly **Fixed on main**. Item 1: `matrix_status_split.py` no longer renders reports (`:227` ''No committed report is rendered''), and the matrix kind is retired. Item 2: `has_marker` (`triage/debt.py:26-28`) now matches only a marker on its own line. Items 3 and 4 (consumer roll-out tracking, restoring #1121''s body) are operational and cannot be checked from code.'
-    note: 'Suggest closing after confirming the #1121 body and the consumer migrations, for example `gh issue close 1191 --repo derio-net/super-fr --reason completed`, or splitting off the roll-out tracking.'
+    detail: "Report rendering retired at `matrix_status_split.py:227`; `triage/debt.py:29` checks a whole line. #363 refreshed on Dec 15, but #1121 still opens with an acceptance debt table, not the original proposal."
+    note: "Recover #1121 and account for outstanding findings. Reuse #1953's consumer inventory to verify migration stamps explicitly; a quiet switch alone proves no stamp. Keep #1189 open."
   super-fr#1182:
     tier: 4
     theme: artifact-migration
@@ -5045,14 +5422,13 @@ issues:
     detail: '#1559 follow-up: `--fr-scope` with `nargs=''?''` takes a following test path as its base ref; fails loudly.'
     note: 'Feature group Local suite cost: after #1559.'
   super-fr#1576:
-    tier: 2
+    tier: 4
     theme: triage-drive
     cx: L
-    severity: high
-    kind: feature
-    verified: true
-    detail: 'Operator request 2026-11-19: a forge-independent merge queue exclusive to a wave (no update when main moves, approval pinned to content, one close-out and one release per wave). Brainstorm running in session merge-queue-1576.'
-    note: Feature group Merge flow.
+    severity: med
+    kind: parked
+    verified: false
+    detail: "The one-release-per-wave request is superseded by #1934 D7 and D14. Reconcile approval with #1952 and forge independence with #1939; do not build a second queue."
   super-fr#1577:
     tier: 3
     theme: triage-drive
@@ -5142,7 +5518,7 @@ issues:
     kind: feature
     verified: true
     detail: 'S5 of epic #1652: the Orchestrator Station (independent, resilient, Opus-or-better, resourceful) and Stations that learn with repo-level memory. Needs S4 (#1656).'
-    note: 'Feature group with the epic; spec after S4.'
+    note: "After #1656. Replace the old archive-PR end point with quiet close-out on fr. Use #1952 train and gate state for wakeups, #1937 for hosting, #1798 for authority; do not add a competing merger."
   super-fr#1731:
     tier: 3
     theme: triage-board
@@ -5340,7 +5716,7 @@ issues:
     kind: parked
     verified: false
     detail: Idea and open questions (wrap or copy, which upstream skill sets) for bundling more skill sets as workflow steps; needs S3 (#1655) first.
-    note: 'parked: design input for epic #1652, waits on #1655 and #1658'
+    note: "After #1655 defines step skills, parallel to #1656. Reuse #1658's skill experience; the Router is not a prerequisite."
   super-fr#1658:
     tier: 4
     theme: run-contracts
@@ -5357,8 +5733,8 @@ issues:
     severity: med
     kind: feature
     verified: false
-    detail: Issues filed by a split should be created as native sub-issues of their parent (REST sub_issues route) and offered to triage as a `Feature`; today the children are findable only from prose.
-    note: 'epic #1652 S2 candidate; with #1658'
+    detail: "The #1658 spec takes epic children. This remainder covers non-epic audit and journal splits, including creating a parent where only a PR or spec exists."
+    note: "Reuse #1658 plan 2's forge port and plan 3's grouping. Use #1189 as the regression example; its children are already linked."
   super-fr#1656:
     tier: 4
     theme: run-contracts
@@ -5367,7 +5743,7 @@ issues:
     kind: feature
     verified: false
     detail: 'S4 of epic #1652: stations, host bindings, `HostCapacity` admission ledger, Router port and `staffing: stations`. Depends on S3.'
-    note: 'epic #1652 slice; waits on #1655'
+    note: "Requires #1655. Coordinate quiet discovery with #1953 R42, driver capacity and leases with #1952/#1937, and host bindings with #1192 and #2069. Router assigns work, never grants approval."
   super-fr#1655:
     tier: 4
     theme: run-contracts
@@ -5375,8 +5751,8 @@ issues:
     severity: low
     kind: feature
     verified: false
-    detail: 'S3 of epic #1652: fr-debugging and ad-hoc flows become workflow manifests, steps declare stations, `staffing: solo`. Depends on S1 and S2.'
-    note: 'epic #1652 slice; waits on #1653 and #1654'
+    detail: "S1 and S2 closed. A minimal fr-debugging manifest already exists. Generalize the remaining flows, station declarations, durable step commits and solo staffing, rather than recreating the debug cursor."
+    note: "Next core #1652 work. Design against #1952 R29a-f and placement-aware pushes now; settle #1866 for planless fixes. No dependency on finishing #1189."
   super-fr#1654:
     tier: 4
     theme: placement
@@ -5398,12 +5774,12 @@ issues:
   super-fr#1652:
     tier: 4
     theme: run-contracts
-    cx: L
+    cx: "-"
     severity: low
-    kind: feature
+    kind: parked
     verified: false
-    detail: 'Epic: event-driven, a la carte super-fr; the architecture record for slices #1653-#1656.'
-    note: 'parent of #1653-#1656; with #1657, #1658, #1659, #1651'
+    detail: "Tracking only. #1653 and #1654 landed. #1655 precedes #1656, then #1730. #1659 branches from #1655. #1651 is related, not a child."
+    note: "Import the #1934 placement, gate and queue decisions when converting this umbrella under #1658. #1189 is a close-rule example, not a whole-epic dependency."
   super-fr#1651:
     tier: 4
     theme: herdr-runner
@@ -5691,8 +6067,8 @@ issues:
     severity: low
     kind: parked
     verified: false
-    detail: 'Epic reopened after #1195 delivered its own ask (verification-kind labels, post-merge Tester and DevOps gates, RC channels are on main); it closes when its sub-issues #1191-#1194 close.'
-    note: 'Parked umbrella with no work of its own; the rule that prevents a `Closes` over an open epic is proposed in #1658.'
+    detail: "Reopened tracking umbrella after #1195. #1190 and #1194 are closed. Only #1191, #1192 and #1193 remain native open children. #1194 handed approval identity to #1798."
+    note: "With #1195 in PR history, check calls this merged despite the reopened issue. Test that case in #1658 plans 2-3. Use Refs, not Closes. Reconcile #1195 tester debt (#1206, #1207) with #1934."
   super-fr#1705:
     tier: 2
     theme: merge-queue
@@ -5736,6 +6112,12 @@ issues:
     delivery: unanchored
     delivery_note: Dependabot bump of setup-uv 10.4.0, setup-python and create-github-app-token across seven workflows; no intent anchor, and release.yml and ci.yml are SHA-pinned, so it needs a pin-format check before merge.
 patterns:
+- title: "A successful check can be looking at the wrong feature"
+  ids: ["super-fr#2071", "super-fr#2054", "super-fr#2043", "super-fr#1995", "super-fr#2010"]
+  body: "Missing placement, pin, slot or configuration context can silently remove the very input a check must judge. Distinguish absent by design from unreadable."
+- title: "Write access is not independent approval"
+  ids: ["super-fr#1798", "super-fr#2006", "super-fr#1971", "super-fr#1954", "super-fr#2040"]
+  body: "A known head, label or transcript proves little about authorization if the same session can write the evidence. Decide the trusted writer at each boundary."
 - title: Archive must not infer delivery
   ids:
   - super-fr#544
@@ -37133,6 +37515,16 @@ batches:
     - super-fr#1886
 features:
 - rank: 1
+  title: "Protect reviewed release inputs and gate evidence"
+  ids: ["super-fr#2006", "super-fr#1971", "super-fr#1954", "super-fr#1885", "super-fr#1995"]
+  why: "Decide who writes fr and how to bind changes to a review or a later independent walk before trusting automatic releases."
+  start: "Decide #2006 and #1971 together; resolve the stale #1885 claim separately."
+- rank: 3
+  title: "Continuous trains and independent gate units"
+  ids: ["super-fr#1952", "super-fr#2043", "super-fr#1815", "super-fr#1912", "super-fr#1916", "super-fr#1923", "super-fr#1933", "super-fr#2054"]
+  why: "One active implementation and its regression cases, then the landing check. Avoid competing edits to the queue."
+  start: "Continue #1952; check R29h, R31-R34 and R52. Then #2054 before the switch rehearsal."
+- rank: 60
   title: Guards that switch off or trust the wrong binary
   ids:
   - super-fr#1277
@@ -37150,9 +37542,13 @@ features:
   - super-fr#1293
   - super-fr#1275
   - super-fr#1229
-  why: 'Gates read as passed or owed wrongly: archived runs drop their rows (#1399), `gate pass --yes` exits 0 on a failed close (#1389), a stray gate:tester holds releases (#1275).'
-  start: '/fr-goal gate ledger truth: #1399 #1389 #1293 #1275'
-- rank: 3
+  - super-fr#2012
+  - super-fr#2014
+  - super-fr#1866
+  - super-fr#1895
+  why: "Check the split ops units against rebase, missing plans, unreadable specs and cross-owner evidence. A hold must be enforceable and wake on its actual inputs."
+  start: "Review #2012 against #1952 first; carry #1866 into #1655."
+- rank: 61
   title: Triage correctness and intake trust
   ids:
   - super-fr#1252
@@ -37172,10 +37568,19 @@ features:
   - super-fr#1166
   - super-fr#1243
   - super-fr#1404
-  - super-fr#1192
-  why: Two branches share one worktree (#1419); scaffold from a worktree commits a wrong secrets path (#1243); resume picks the wrong backend (#1166).
-  start: '/fr-debugging #1419 #1243 #1166'
+  - super-fr#1808
+  - super-fr#2060
+  - super-fr#2022
+  - super-fr#2023
+  - super-fr#1818
+  why: "Keep clone and workspace identity stable through moves, reopens, cleanup and sentinel retirement."
+  start: "Check #2022 and #1818 together; #2060 is a separate teardown fix."
 - rank: 5
+  title: "Quiet adoption and configuration fidelity"
+  ids: ["super-fr#1953", "super-fr#2027", "super-fr#2010", "super-fr#2071", "super-fr#2004", "super-fr#1191"]
+  why: "Resolve containment and silent configuration fallbacks before rollout. Track consumer stamps and outstanding digest repairs separately."
+  start: "Take #2010 and #2071 now. #1953 waits for the switch and three clean waves."
+- rank: 62
   title: Placement follow-ups
   ids:
   - super-fr#1438
@@ -37243,8 +37648,9 @@ features:
   - super-fr#1154
   - super-fr#1394
   - super-fr#1193
-  why: Bulk adoption gives every plan one run id (#1219); debt hides stale artifacts (#1284); acceptance note cleanup (#1394).
-  start: '/fr-debugging #1219'
+  - super-fr#2029
+  why: "Keep plans, debt and historical usage attributable after a move or a failed write."
+  start: "Take #2029 separately; split #1193 into usage and triage-source checks."
 - rank: 12
   title: Docs, help and skill wording
   ids:
@@ -37393,8 +37799,8 @@ features:
   - super-fr#1657
   - super-fr#1651
   - super-fr#1730
-  why: 'Epic #1652: configuration homes (S1), à la carte settings (S2), every flow a workflow (S3), stations and the Router (S4); #1657 makes split tracking structural; #1651 cncd retirement.'
-  start: '/fr-brainstorming #1653 (S1), from branch feat/event-driven-a-la-carte'
+  why: "S1 and S2 delivered. #1655 defines solo steps, #1656 routes them and #1730 handles exceptions. Split tracking is a separate strand."
+  start: "Start #1655 from #1952's gate contracts. Coordinate #1656 with #1953 R42; keep approval independent of routing."
 - rank: 27
   title: Merge gate identity
   ids:
@@ -37408,15 +37814,14 @@ features:
   ids:
   - super-fr#1748
   - super-fr#1677
-  why: Per-step state pushes would multiply PR CI; the queue's slot-ahead hand-back and overlap-composed
-    waves are the open queue design gaps.
-  start: /fr-brainstorming derio-net/super-fr#1748
+  why: "Reconcile the #1874 walk with the move to quiet before making pushes mandatory per step."
+  start: "Check #1748 against current placement behavior for #1655."
 - rank: 29
   title: Epics and an Architect skill
   ids:
   - super-fr#1658
-  why: 'Epic #1652 lives only in an issue body; a versioned epic kind would carry it.'
-  start: /fr-brainstorming derio-net/super-fr#1658
+  why: "PR #1820 delivered only plan 1 of 4. Awaiting live hides remaining work. With PR #1195 in history, triage calls reopened #1189 merged despite three open children. Use it as the parent-state regression case."
+  start: "Track #1658 plans 2-4 separately before closing the live item. Start with the #1189 parent guard, adapt triage to #1952, then convert #1652."
 - rank: 30
   title: Codex skill links
   ids:
@@ -37430,6 +37835,66 @@ features:
   why: 'The batch-merge-live-drive walk can run once #1679 is released; pick it up with the tester-gate
     walker.'
   start: /fr-acceptance walk batch-merge-live-drive
+- rank: 32
+  title: "Evidence and authorization outside the agent"
+  ids: ["super-fr#2040", "super-fr#1908", "super-fr#1865", "super-fr#1876", "super-fr#1861"]
+  why: "Separate observations, CI policy and attestations from the principal being checked."
+- rank: 33
+  title: "Safe ops trust and gate workspace access"
+  ids: ["super-fr#1828", "super-fr#1829", "super-fr#1832", "super-fr#1887"]
+  why: "Review what a profile can read and what evidence the operator actually sees before station binding."
+- rank: 34
+  title: "Configuration and launch of dispatched sessions"
+  ids: ["super-fr#1192", "super-fr#2069", "super-fr#2067", "super-fr#2068"]
+  why: "Model errors, isolation selection, shell command resolution and brief exposure belong at admission or launch. Split installer cleanup from #1192."
+- rank: 35
+  title: "Independent test completion and freshness evidence"
+  ids: ["super-fr#1942", "super-fr#1980", "super-fr#1903", "super-fr#1904", "super-fr#2038"]
+  why: "Keep a real exit code, distinguish code changes from cache noise and make scenarios reliable across hosts."
+- rank: 36
+  title: "Ledger close-out instead of archive PRs"
+  ids: ["super-fr#1932", "super-fr#1925", "super-fr#1879", "super-fr#1899"]
+  why: "Check debt preservation, holds, ownership and permission behavior after #1949 and #1952; do not schedule patches for retired archive paths."
+- rank: 37
+  title: "Forge permissions and actor checks"
+  ids: ["super-fr#1898", "super-fr#1862", "super-fr#1851", "super-fr#1853", "super-fr#1854", "super-fr#1913"]
+  why: "Keep the repo and principal fixed across intake, claim, adoption and queue operations."
+- rank: 38
+  title: "Safe triage state writes and diagnostics"
+  ids: ["super-fr#2035", "super-fr#1863", "super-fr#1959", "super-fr#1852", "super-fr#1855"]
+  why: "Protect paths and locks, distinguish a remote refusal from transport failure, and redact error details."
+- rank: 39
+  title: "Harness evidence parity"
+  ids: ["super-fr#2061", "super-fr#2037", "super-fr#2039"]
+  why: "Handle damaged transcripts, use current tool names and distinguish simulated dispatch from a real walk."
+- rank: 40
+  title: "Accurate queue and board states"
+  ids: ["super-fr#1814", "super-fr#1816", "super-fr#1847", "super-fr#1900", "super-fr#1845"]
+  why: "Use the post-#1952 admission decision for approval, cancellation and policy holds. Check the replacement report on narrow screens."
+- rank: 41
+  title: "Driver restart and session ownership"
+  ids: ["super-fr#1937", "super-fr#1826", "super-fr#1827", "super-fr#1896", "super-fr#1897"]
+  why: "Keep recovery state durable before moving the driver off the operator host. Separate lifecycle repairs from hosting."
+- rank: 42
+  title: "Queue forge support after trains"
+  ids: ["super-fr#1939", "super-fr#1930", "super-fr#1931"]
+  why: "Separate GitLab CI onboarding from the queue adapter; port the contract that #1952 leaves."
+- rank: 43
+  title: "Review guidance and current configuration paths"
+  ids: ["super-fr#1936", "super-fr#1919", "super-fr#1920", "super-fr#1921"]
+  why: "Make the explanatory view match the behavior and name the actual switch rather than the artifact branch."
+- rank: 44
+  title: "Costs of models and CI"
+  ids: ["super-fr#1938", "super-fr#2031", "super-fr#1868", "super-fr#1824"]
+  why: "Refresh baselines before changing model tiers, work budgets or CI admission."
+- rank: 45
+  title: "Issue citations and overlap warnings"
+  ids: ["super-fr#2070", "super-fr#1911"]
+  why: "Remove spurious overlaps before optimizing the path comparison."
+- rank: 46
+  title: "Driver boundaries and bookkeeping"
+  ids: ["super-fr#1801", "super-fr#1802", "super-fr#1864", "super-fr#1894", "super-fr#1819"]
+  why: "Keep effects behind driver ports and make the owed-item fold report current obligations."
 exports:
 - wave: '1'
   repo: derio-net/super-fr
