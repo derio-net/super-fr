@@ -34,5 +34,12 @@ steps:
           reviewer: S4Review
           findings: two-freezes,adoption-proof,d-r1,d-r2
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-17T16:28:22+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-17T16:28:22+00:00'
+          harness: omp
+          session: 01a284bf-5f9e-772d-a29e-7786278c04fb
 fr_version: 9.5.0
