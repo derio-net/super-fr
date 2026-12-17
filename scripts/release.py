@@ -1416,15 +1416,29 @@ def release_to_main(repo: Path, override: str | None, cmds: Commands) -> int:
 # -- tag, notes, floors ----------------------------------------------------------
 
 
+FR_TRAILERS_RE = re.compile(r"^(fr-commit|last-final|waited|asked): .*$\n?", re.MULTILINE)
+
+
 def release_notes(repo: Path, version: str) -> str:
-    """The body of the `release: vX.Y.Z[-rc.N]` commit that made `version`, or '' if none
-    did. Found by its exact subject: an RC and its final share the `X.Y.Z` substring."""
-    subject = f"{RELEASE_PREFIX}{Version.parse(version).semver}"
+    """The body of the `release: vX.Y.Z[-rc.N]` commit that made `version`, with every fr
+    trailer stripped (review p10-r6), or '' if none did. Read from the commit the tag names
+    when that is the release commit (a train can make two commits of one subject); else the
+    newest commit of its exact subject: an RC and its final share the `X.Y.Z` substring."""
+    v = Version.parse(version)
+    subject = f"{RELEASE_PREFIX}{v.semver}"
+    tagged = _git(repo, "rev-parse", "--verify", "-q", f"refs/tags/{v.tag}^{{commit}}",
+                  check=False)  # fmt: skip
+    if tagged.returncode == 0:
+        found, _, body = _out(repo, "log", "-1", "--format=%s%x00%b",
+                              tagged.stdout.strip()).partition("\x00")  # fmt: skip
+        if found.strip() == subject:
+            return FR_TRAILERS_RE.sub("", body).strip()
+        # release.py's own rerun tags HEAD, which a later commit may be: found by subject
     log = _out(repo, "log", "--fixed-strings", f"--grep={subject}", "--format=%s%x00%b%x1e")
     for entry in log.split("\x1e"):
         found, _, body = entry.strip("\n").partition("\x00")
         if found.strip() == subject:
-            return FR_COMMIT_RE.sub("", body).strip()
+            return FR_TRAILERS_RE.sub("", body).strip()
     return ""
 
 

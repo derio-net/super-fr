@@ -437,6 +437,7 @@ def make_commit(
         f"fr-commit: {facts.fr_sha or 'none'}",
         f"last-final: {decision.last_final or 'none'}",
         f"waited: {_waited_trailer(facts.waiting)}",
+        *([f"asked: {facts.version}"] if facts.version else []),  # p10-r3: the check reads it
     ])  # fmt: skip
     message = f"{RELEASE_PREFIX}{decision.version}\n\n" + (f"{body}\n\n" if body else "") + trailers
     _git(

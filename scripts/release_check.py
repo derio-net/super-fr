@@ -62,7 +62,9 @@ OWED_TITLE = "release owed: an installable change on main has waited for its rel
 CONFIG_REF = "origin/fr-config"
 CONFIG_PATH = ".fr/triage.yaml"
 FR_REF = "origin/fr"
-_TRAILER = re.compile(r"^(fr-commit|last-final): (\S+)\s*$", re.MULTILINE)
+_TRAILER = re.compile(r"^(fr-commit|last-final|asked): (\S+)\s*$", re.MULTILINE)
+_WAITED = re.compile(r"^waited: (.+?)\s*$", re.MULTILINE)
+Merged = Callable[[], tuple[list[dict[str, object]], Callable[[str], list[dict[str, object]]]]]
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -132,8 +134,12 @@ def _tags_at(repo: Path) -> dict[str, str]:
     return tags
 
 
-def judge(repo: Path, waiting: Callable[[], list[dict[str, object]]]) -> Verdict:
-    """The tip's verdict (R51); *waiting* reads what waits on a gate now (it may raise)."""
+def judge(
+    repo: Path, waiting: Callable[[], list[dict[str, object]]], merged: Merged | None = None
+) -> Verdict:
+    """The tip's verdict (R51); *waiting* reads what waits on a gate now (it may raise), and
+    *merged* the PRs merged since the last final with the reader of earlier merges from a head
+    (under quiet, for the fragments at the recorded fr commit)."""
     head = _out(repo, "rev-parse", "HEAD").strip()
     message = _out(repo, "log", "-1", "--format=%B", "HEAD")
     subject = message.split("\n", 1)[0].strip()
@@ -184,6 +190,14 @@ def judge(repo: Path, waiting: Callable[[], list[dict[str, object]]]) -> Verdict
         return Verdict(None, f"{version.tag} is not above the last final {last.tag}")
     if version.tag in tags:
         return Verdict(None, f"{version.tag} names another commit already")
+    try:  # review p10-r3: the number the program would make from the recorded inputs
+        expected = expected_version(repo, version, message, tags, merged)
+    except (ReleaseError, release.GateStateUnknownError) as exc:
+        return Verdict(None, f"{version.tag}: its recorded inputs cannot be read: {exc}")
+    if expected != version.semver:
+        gives = "no release" if expected is None else expected
+        return Verdict(None, f"{version.tag}: its recorded inputs give {gives}, not "
+                       f"{version.semver}")  # fmt: skip
     if not version.is_rc:
         try:
             holding = sorted({f"#{w.get('number')} {g}" for w in waiting()
@@ -193,6 +207,86 @@ def judge(repo: Path, waiting: Callable[[], list[dict[str, object]]]) -> Verdict
         if holding:
             return Verdict(None, f"{version.tag}: {', '.join(holding)} still wait")
     return Verdict(version.semver)
+
+
+def _input_commit(repo: Path, subject: str) -> str:
+    """The first commit of the run of release commits named *subject* that ends at HEAD: an
+    untagged release followed by a train's new one of the same number (which changes no file)
+    was made from the same inputs as the first."""
+    first = "HEAD"
+    while True:
+        parent = _git(repo, "rev-parse", "--verify", "-q", f"{first}^1", check=False).stdout.strip()
+        if not parent:
+            return first
+        said = _out(repo, "log", "-1", "--format=%s", parent).strip()
+        if said != subject:
+            return _out(repo, "rev-parse", first).strip()
+        first = parent
+
+
+def _waiting_of(message: str) -> list[dict[str, object]] | None:
+    """The `waited:` trailer as the program's `waiting` facts (None: unknown)."""
+    found = _WAITED.search(message)
+    said = found.group(1) if found else "unknown"
+    if said == "unknown":
+        return None
+    if said == "none":
+        return []
+    out: list[dict[str, object]] = []
+    for item in said.split(", "):
+        number, _, gate = item.partition(" ")
+        if not number.startswith("#") or not gate:
+            raise ReleaseError(f"the waited: trailer names {item!r}")
+        out.append({"number": int(number[1:]), "final": [gate]})
+    return out
+
+
+def expected_version(
+    repo: Path, version: Version, message: str, tags: dict[str, str], merged: Merged | None
+) -> str | None:
+    """Review p10-r3: the release `release_program.decide` makes from the inputs the tip
+    records (the tags its input commit saw, the fragments at its `fr-commit:` or in its input
+    tree, the `waited:` verdict, an `asked:` number), by the program's own code."""
+    import tempfile
+
+    import changes
+    import release_program as rp
+
+    trailers = dict(_TRAILER.findall(message))
+    start = _input_commit(repo, message.split("\n", 1)[0].strip())
+    parent = f"{start}^1"
+    seen = dict(tags)  # every tag, as the program was handed them; the tip's own is not one
+    fr_commit = trailers["fr-commit"]
+    if fr_commit != "none":
+        if merged is None:
+            raise ReleaseError("the merged PRs are needed to read the fragments on fr")
+        prs, earlier = merged()
+        pending, _ = changes.load_released(repo, prs, fr_commit, earlier)
+    else:
+        with tempfile.TemporaryDirectory(prefix="fr-release-check-") as tmp:
+            listed = _out(repo, "ls-tree", "--name-only", parent, f"{changes.CHANGES_DIR}/")
+            for path in listed.split():
+                if path.endswith(".yaml"):
+                    target = Path(tmp) / path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(_out(repo, "show", f"{parent}:{path}"))
+            pending = changes.load_pending(Path(tmp))
+
+    def contained(tag: str) -> bool:
+        return _git(repo, "merge-base", "--is-ancestor", seen[tag], parent,
+                    check=False).returncode == 0  # fmt: skip
+
+    def installable_since(tag: str) -> bool:
+        names = _out(repo, "diff", "--name-only", "--no-renames", seen[tag], parent).splitlines()
+        return any(installable.is_installable(n) for n in names)
+
+    decision = rp.decide(tags=seen, contained=contained, pending=pending,
+                         waiting=_waiting_of(message), installable_since=installable_since,
+                         asked=trailers.get("asked"))  # fmt: skip
+    if decision.last_final != trailers.get("last-final"):
+        raise ReleaseError(f"the inputs give the last final {decision.last_final}, the tip "
+                           f"records {trailers.get('last-final')}")  # fmt: skip
+    return decision.version if decision.kind != "none" else None
 
 
 def _version_at(repo: Path, ref: str) -> str | None:
@@ -237,7 +331,11 @@ def keep_issue(cmds: release.Commands, marker: str, title: str, body: str | None
 
 def check(repo: Path, cmds: release.Commands) -> int:
     """R51, R53b: tag and publish the tip, or say why in the one issue."""
-    verdict = judge(repo, lambda: release.waiting_prs(repo, cmds))
+
+    def merged() -> tuple[list[dict[str, object]], Callable[[str], list[dict[str, object]]]]:
+        return release.merged_facts(repo, cmds)[2], lambda h: release.merged_from_head(cmds, h)
+
+    verdict = judge(repo, lambda: release.waiting_prs(repo, cmds), merged)
     if verdict.version is None and verdict.why.startswith("the tip of main is no release"):
         print(verdict.why)
         keep_issue(cmds, CHECK_MARKER, CHECK_TITLE, None)

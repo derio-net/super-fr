@@ -83,6 +83,11 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     _git(clone, "push", "-q", "origin", "fr")
     _git(clone, "checkout", "-q", "-f", "main")
     _git(clone, "fetch", "-q", "origin")
+    # a PR that changed an installable path and left a patch fragment: the release's input
+    (clone / "packages/demo/src/demo/__init__.py").write_text("X = 1\n")
+    (clone / ".changes/fix-a.yaml").write_text("bump: patch\nsummary: a fix\n")
+    _git(clone, "add", "-A")
+    _git(clone, "commit", "-q", "-m", "fix the thing")
     monkeypatch.chdir(clone)
     return clone
 
@@ -91,14 +96,16 @@ def _fr(repo: Path) -> str:
     return _git(repo, "rev-parse", "origin/fr").strip()
 
 
-def _release(repo: Path, version: str, *, fr: str | None = None, last: str = f"v{BASE}",
-             extra: str | None = None, bot: bool = True) -> str:  # fmt: skip
+def _release(repo: Path, version: str, *, fr: str = "none", last: str = f"v{BASE}",
+             extra: str | None = None, bot: bool = True, waited: str = "none") -> str:  # fmt: skip
     vs.write_version(repo, version)
     if extra:
         (repo / extra).write_text("not a release\n")
+    if "-rc." not in version and (repo / ".changes/fix-a.yaml").exists():
+        _git(repo, "rm", "-q", ".changes/fix-a.yaml")  # a final consumes its fragments
     _git(repo, "add", "-A")
     message = (f"release: v{version}\n\n### Patch changes\n\n- a fix\n\n"
-               f"fr-commit: {fr or _fr(repo)}\nlast-final: {last}\nwaited: none")  # fmt: skip
+               f"fr-commit: {fr}\nlast-final: {last}\nwaited: {waited}")  # fmt: skip
     _git(repo, "commit", "-q", "--cleanup=verbatim", "-m", message, bot=bot)
     return _git(repo, "rev-parse", "HEAD").strip()
 
@@ -146,16 +153,17 @@ def test_tagging_a_tagged_tip_changes_nothing(repo: Path) -> None:
         ({"extra": "evil.txt"}, "changes more than the version"),
         ({"bot": False}, "not made by"),
         ({"fr": "0" * 40}, "is not on origin/fr"),
+        ({"version": "99.0.0"}, "its recorded inputs give 4.23.1, not 99.0.0"),
         ({"last": "v4.22.0"}, "the newest final is v4.23.0"),
     ],
 )
 def test_a_tip_that_fails_a_check_is_not_tagged_and_kept_in_one_issue(
     repo: Path, kw: dict[str, Any], why: str
 ) -> None:
-    _release(repo, "4.23.1", **kw)
+    _release(repo, kw.pop("version", "4.23.1"), **kw)
     forge = Forge()
     assert rc.check(repo, _cmds(forge)) == 1
-    assert "v4.23.1" not in _git(repo, "tag")
+    assert "v4.23.1" not in _git(repo, "tag") and "v99" not in _git(repo, "tag")
     (create,) = [c for c in forge.calls if c[:2] == ["issue", "create"]]
     assert why in create[create.index("--body") + 1]
     # the next run edits the same issue, never opens a second
@@ -178,7 +186,7 @@ def test_a_final_waits_while_a_gate_that_holds_it_waits(repo: Path) -> None:
     assert rc.check(repo, _cmds(forge, lambda: [{"number": 5, "final": ["tester"]}])) == 1
     assert "v4.23.1" not in _git(repo, "tag")
     _git(repo, "reset", "-q", "--hard", "HEAD^")
-    _release(repo, "4.23.1-rc.1")  # a candidate does not wait
+    _release(repo, "4.23.1-rc.1", waited="#5 tester")  # a candidate does not wait
     assert rc.check(repo, _cmds(Forge(), lambda: [{"number": 5, "final": ["tester"]}])) == 0
     assert "v4.23.1-rc.1" in _git(repo, "tag")
 
@@ -204,7 +212,7 @@ def test_a_tip_that_is_no_release_commit_tags_nothing(repo: Path) -> None:
 
 
 def test_the_daily_run_opens_and_closes_one_owed_issue(repo: Path) -> None:
-    (repo / "packages/demo/src/demo/__init__.py").write_text("X = 1\n")
+    (repo / "packages/demo/src/demo/__init__.py").write_text("X = 2\n")
     _git(repo, "commit", "-qam", "feat: x")
     forge = Forge()
     later = datetime.now(UTC) + timedelta(hours=30)
@@ -263,3 +271,36 @@ def test_an_unreadable_mode_refuses(repo: Path) -> None:
     _git(repo, "fetch", "-q", "origin")
     with pytest.raises(rc.ReleaseError, match="trian"):
         rc.read_mode(repo)
+
+
+def test_a_candidate_whose_waited_trailer_says_none_is_not_the_programs(repo: Path) -> None:
+    """p10-r3: with nothing waiting the program makes the final, so an RC is refused."""
+    _release(repo, "4.23.1-rc.1")
+    verdict = rc.judge(repo, lambda: [])
+    assert verdict.version is None and "give 4.23.1, not 4.23.1-rc.1" in verdict.why
+
+
+def test_an_asked_number_recorded_by_the_program_is_tagged(repo: Path) -> None:
+    """p10-r3: the `asked:` trailer is the program's input too, judged by the same rules."""
+    vs.write_version(repo, "5.0.0")
+    _git(repo, "rm", "-q", ".changes/fix-a.yaml")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "--cleanup=verbatim", "-m", "release: v5.0.0\n\n- a fix\n\n"
+         "fr-commit: none\nlast-final: v4.23.0\nwaited: none\nasked: 5.0.0", bot=True)  # fmt: skip
+    assert rc.judge(repo, lambda: []).version == "5.0.0"
+
+
+def test_the_published_notes_are_the_tags_commit_without_any_fr_trailer(repo: Path) -> None:
+    """Review p10-r6: notes come from the tag's own commit, every fr trailer stripped, so an
+    older commit of the same subject never lends its body."""
+    import release
+
+    _release(repo, "4.23.1", waited="none")
+    msg = _git(repo, "log", "-1", "--format=%B")
+    _git(repo, "commit", "-q", "--allow-empty", "--cleanup=verbatim", "-m",
+         msg.replace("- a fix", "- the newer notes"), bot=True)  # fmt: skip
+    _git(repo, "tag", "-a", "v4.23.1", "-m", "v4.23.1")
+    notes = release.release_notes(repo, "4.23.1")
+    assert "- the newer notes" in notes and "- a fix" not in notes
+    for trailer in ("fr-commit:", "last-final:", "waited:", "asked:"):
+        assert trailer not in notes
