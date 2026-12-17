@@ -4,7 +4,7 @@ Gates: `devops` splits into `ops-pre` / `ops-post`; one reader takes the old nam
  packages/fr/src/fr/
    gates.py                    # gate vocabulary; read_old_gate, the one old-name reader
 +  artifacts/gate_names.py     # spec 4 / journal 6 migration to the new gate names
-+  artifacts/gate_pass_skips.py # gate-pass 2 only when a skip is held
++  artifacts/gate_pass_skips.py # gate-pass 1 -> 2: the recorded skips of the landing order
 +  ops/order.py                # ops-pre/ops-post landing order and R29c pass trust
    ops/gate.py                 # fr ops gate --gate ops-pre|ops-post; a dropped feature fails stage 1 (#2043)
    labels.py                   # gate labels, environment instances (<=29 written, <=31 read)
@@ -14,7 +14,7 @@ The queue: one continuous record, every fact durable, one lease, trains that end
 
 ```diff
  packages/fr/src/fr/triage/
-+  queue_record.py       # the queue record and its events (judgements 17)
++  queue_record.py       # the one writer of queue events (judgements 17), and the halt
 +  legacy.py             # frozen QueueRecordV16, read for stamps 1-16
 +  queue_facts.py        # conflicts, trials, waits, merges read back from the record (R34)
    wave_queue.py         # the pure plan: trains, states(), waiting list, refusals
