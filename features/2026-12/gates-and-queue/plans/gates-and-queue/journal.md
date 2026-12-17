@@ -943,3 +943,8 @@ the lease check is one helper (_lease_hold) shared by land_push and land_merge a
 ### no-refactor-p7-t3 · discovery · no-refactor-because P7.T3 (phase 7)
 
 T3 added a test and fixed no code: the resume paths already converged once T1 made every fact durable, so there was nothing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=ce13dd25c8ba created=2026-12-17T02:49:14+00:00 phase=7 -->
+### ce13dd25c8ba · discovery · Phase 7 left the gh-2055 lines untouched (restates 8df33e2f7852, whose title was cut at a YAML comment) (phase 7)
+
+Restates discovery 8df33e2f7852, whose title was truncated to "The" because the step record's title began "The #2055 ..." and YAML read " #" as the start of a comment. Its content, unchanged: phase 7 changed nothing in the wave driver's _one_feature, packages/fr/src/fr/triage/drift.py or the fr run advance cursor path (the lines another session fixes for gh#2055).
