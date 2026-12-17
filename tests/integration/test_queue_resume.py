@@ -69,9 +69,9 @@ class Driver:
 
     def ports(self) -> QueuePorts:
         return QueuePorts(
-            checkout=self._checkout or self.w.checkout, client=self.f, repo=REPO, scope=SCOPE, default="main",
-            method="merge", version=None, config=self.config, scratch=self.w.scratch,
-            record=self.record, entry_of=self.entry_of, pr_of=self.pr_of,
+            checkout=self._checkout or self.w.checkout, client=self.f, repo=REPO, scope=SCOPE,
+            default="main", method="merge", version=None, config=self.config,
+            scratch=self.w.scratch, record=self.record, entry_of=self.entry_of, pr_of=self.pr_of,
             post_merge=self.post_merge, now=self.now, sleep=lambda _s: None,
             trial=trial_port(self._checkout or self.w.checkout, None),
         )  # fmt: skip
