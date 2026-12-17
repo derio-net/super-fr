@@ -192,6 +192,12 @@ def issue_cmd(
     try:
         off = forge_block(root, "issues")
         comments_off = forge_block(root, "comments")
+        evidence = _quiet_evidence(root) if off is None else None
+        if evidence is not None:
+            # The same fetch can advance fr-config. A newly disabled write
+            # must stop here too, before issue lookup or a closing comment.
+            off = forge_block(root, "issues")
+            comments_off = comments_off or forge_block(root, "comments")
     except ServicesError as e:
         typer.echo(f"error: nothing written — {_clean(e, 300)}", err=True)
         raise typer.Exit(2) from e
@@ -199,7 +205,6 @@ def issue_cmd(
         # R9: the leftover debt stays in the repo's own files; `fr debt` still reports it.
         typer.echo(f"skipped: no debt issue is written — {off}")
         return
-    evidence = _quiet_evidence(root)
     slug = _identity(root)
     title = _title(slug)
     try:

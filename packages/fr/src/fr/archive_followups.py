@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Never
 
 from fr.artifacts.layout import layout_for, layout_over, repo_rel
 from fr.journal.model import (
@@ -539,6 +539,13 @@ def _matrix_identity(repo_root: Path) -> str | None:
     return None
 
 
+class _IdentityOnly:
+    """The fold may need PR labels to settle a row, never to read its repo."""
+
+    def merged_prs(self, branch: str) -> Never:
+        raise RuntimeError("no forge reads before the repository identity is verified")
+
+
 def _quiet_identity(root: Path, layout: Layout) -> str | None:
     """A snapshot has no writer. Check its merged rows and any existing branch fragment."""
     from fr.acceptance.fold import effective
@@ -550,7 +557,7 @@ def _quiet_identity(root: Path, layout: Layout) -> str | None:
     view = merged_features(layout, root)
     if not view.ref or not view.index:
         raise AcceptanceError("cannot read the default ref; fetch the default branch")
-    folded = effective(root, layout=layout)
+    folded = effective(root, layout=layout, forge=_IdentityOnly())
     if folded.dropped:
         raise AcceptanceError(f"unreadable features: {', '.join(folded.dropped)}")
     matrix = folded.matrix
@@ -575,7 +582,12 @@ def _quiet_identity(root: Path, layout: Layout) -> str | None:
     fid = layout.feature_of_branch(branch) if branch else None
     if fid is not None:
         for path in layout.held(kind, feature=fid).values():
-            repo = parse_fragment(path.read_text(), source=layout.name_of(path)).repo
+            key = layout.name_of(path)
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError as e:
+                raise AcceptanceError(f"{key}: not valid UTF-8") from e
+            repo = parse_fragment(text, source=key).repo
             if identity and identity.lower() != repo.lower():
                 raise AcceptanceError(f"acceptance fragments name {repo} and {identity}")
             identity = repo
