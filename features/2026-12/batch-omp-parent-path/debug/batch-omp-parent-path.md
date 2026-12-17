@@ -5,3 +5,8 @@
 ### 89c289621053 · hypothesis · A NUL in the parent filename escapes child validation
 
 The header passes the nonempty string check. Path.resolve can raise ValueError, which the OSError handler does not catch. Exercise subagent_model with a valid child model and only parentSession malformed.
+
+<!-- fr:journal kind=repro scope=debug id=440bfd4df173 created=2026-12-17T20:07:02+00:00 -->
+### 440bfd4df173 · repro · Child lookup raises ValueError on an embedded NUL
+
+Run the bounded pytest tier on tests/unit/test_run_observed_omp.py::test_a_child_with_a_nul_in_its_parent_path_is_unobservable. With the captured child pointing to its true parent plus NUL and a suffix, OmpSession.child raised ValueError: lstat: embedded null character in path.
