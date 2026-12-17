@@ -301,3 +301,8 @@ EpicTransports returned blocked before T2. Both clients implement list_sub_issue
 ### p2-stop-before-publication · decision · Operator hold before P2.T2; no phase completion, generation or publication (phase 2)
 
 Checkpoint 0247cf5ebf: scoped pytest --fr-ended (both clients, REST contracts and isolation, host, archive preview, write and issue-read policy, issue relations) 295 passed, one APFS skip. Ruff lint and format clean on 11 files; mypy clean on nine. Advisory only. Resume P2.T2 only after separate clearance including cli.md and renewed path reconciliation; the full review-phase, P3 and delivery remain pending.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-all-state-recovery created=2026-12-17T18:30:09+00:00 phase=2 -->
+### p2-all-state-recovery · discovery · Scan all issue states independently of batch support (phase 2)
+
+Closed issues carrying a unique trusted marker are adopted without reopening, even past page one. Incomplete and ambiguous reads block creation. The placement callback persists only the ID; retries never replay forge writes. Private T2 checkpoint 02760701d4, #2093 note preserved. Merged-base T1: 295 passed, one APFS skip. T2: 268 passed including both host-trust checks. Offline epics.sh passed using this workspace venv in a disposable credential-free fixture. No install or live mutation. Protected candidate walk remains owed for all three P2 rows. Hold before phase 3 and publication.
