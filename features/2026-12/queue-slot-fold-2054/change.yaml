@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Quiet queue CI checks every contributing feature in landing order and refuses missing or inconsistent slot identity and stale amendments.
