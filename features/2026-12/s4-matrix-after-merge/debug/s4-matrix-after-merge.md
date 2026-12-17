@@ -56,3 +56,8 @@ Both sides of the merge now use frozen_fragment_edits to refuse a changed repo o
 ### original-cut · finding [fixed] · Verify the original snapshot before applying its amendments
 
 Five more tests red then green: both backdated retirement variants now refuse naming the original freeze; a claim at or before that merge cannot borrow a gate or erase additions, and late evidence belongs to the branch at its record commit. Offline R5 still trusts a matching head and merge pair; it cannot detect both being copied together (#2006, #1971). No change to that trust policy.
+
+<!-- fr:journal kind=finding scope=debug id=restored-owner created=2026-12-17T16:38:34+00:00 state=fixed -->
+### restored-owner · finding [fixed] · Preserve an intervening takeover and reject post-merge ledger skew
+
+Both final cases reproduced before the change. Restoring the abandoned branch after a genuine late record no longer erases its successor’s debt. A descendant of a later ledger cannot supply an earlier retirement, while an earlier ledger is still accepted. Unlike an abandoned branch, a converted run that already landed cannot be taken over.
