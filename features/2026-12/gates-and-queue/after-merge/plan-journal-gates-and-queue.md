@@ -1,0 +1,7 @@
+<!-- fr:journal-schema=6 -->
+# Journal: 2026-12-gates-and-queue--gates-and-queue
+
+<!-- fr:journal kind=decision scope=plan id=op-trust-1 created=2026-12-17T19:06:28+00:00 decided_by=operator -->
+### op-trust-1 · decision · op-trust: the operator trusted this op set (audit only; never read back)
+
+sha256: 5bf26446a2c29507b004dcbc12f00e11465959373a0328f63e580c1b8b7fa36c
