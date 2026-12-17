@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-fr-writer-trust
+captures:
+- host: h-457707ff
+  harness: omp
+  mode: host-worktree
+  captured_at: '2026-12-17T09:01:18+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 4d5471c9-fa69-4b8b-b1fa-4f7e960f688b
+    unavailable: reader failed

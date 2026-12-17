@@ -1,0 +1,42 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-fr-writer-trust
+repo: derio-net/super-fr
+rows:
+  - id: fr-history-audit
+    capability: Quiet branch history
+    acceptance: An operator can obtain a narrowly scoped history policy and distinguish
+      verified rules, gaps and unverifiable protection without changing GitHub.
+    origin:
+    - spec:2026-12-fr-writer-trust#R1
+    - spec:2026-12-fr-writer-trust#R2
+    - spec:2026-12-fr-writer-trust#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: fr-history-concurrency
+    capability: Quiet branch history
+    acceptance: Normal concurrent quiet writers can publish disjoint changes without
+      losing either history, while destructive branch updates are refused under the
+      proposed restrictions.
+    origin:
+    - spec:2026-12-fr-writer-trust#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: fr-fragment-review-contract
+    capability: Quiet release trust
+    acceptance: An operator can distinguish history retention from fragment approval
+      and identify which review evidence a future release must reject.
+    origin:
+    - spec:2026-12-fr-writer-trust#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
