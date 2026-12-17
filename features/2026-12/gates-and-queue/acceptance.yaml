@@ -1230,3 +1230,21 @@ amendments:
       another host''s naming it before reading the queue; the lease is read again before
       each landing, and a runner that lost it pushes and writes nothing; a stale runner''s
       last comment is converged over'
+  - row: driver-stop-converges
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'phase 7: a driver stopped after slots pushed, CI read, landing pushed or
+      close-out written is followed by one built from the stored records: each PR lands
+      once, none is lost, no combination is pushed to its slot twice'
+    why: 'phase 7: a driver stopped after slots pushed, CI read, landing pushed or close-out
+      written is followed by one built from the stored records: each PR lands once,
+      none is lost, no combination is pushed to its slot twice'
+  - row: driver-stop-converges
+    op: add-level
+    base: 1
+    level: int
+    ref: super-fr:tests/integration/test_queue_resume.py#test_a_driver_stopped_after_any_step_is_followed_by_one_that_reaches_the_same_end
+    why: 'phase 7: a driver stopped after slots pushed, CI read, landing pushed or close-out
+      written is followed by one built from the stored records: each PR lands once,
+      none is lost, no combination is pushed to its slot twice'
