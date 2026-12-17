@@ -1,470 +1,212 @@
-"""The bounded index block: render, extract, decode and patch
-(spec 2026-11-29-epics-architect R13, plan 2026-12-epic-forge-2082 P1.T1).
-
-The block runs from ``<!-- fr-epic:<slug> -->`` to ``<!-- /fr-epic -->`` on
-their own lines. One ``<!-- fr-epic-data: <base64> -->`` machine line inside
-carries the slug and sub-feature list as compact UTF-8 JSON encoded in
-standard base64. All other body lines are human-readable text.
-
-Reserved marker prefixes must not appear in any authored field (decisions,
-sub-feature builds, questions, non-goals, brief): ``render_index`` refuses
-them with ``ValueError``. ``extract_block`` raises ``IndexBlockError`` for a
-partial block (open marker with no close). ``parse_block`` validates the data
-payload (slug match, unique IDs, acyclic needs). ``patch_index`` replaces or
-appends the block while preserving all surrounding bytes, and raises
-``IndexBlockError`` if a previously *observed* block has disappeared.
-``check_index`` returns a compact diff when the current block matches none of
-the supplied renders, ``None`` when it matches any.
-"""
+"""The human-readable epic index and its single machine-readable line (R13)."""
 
 from __future__ import annotations
 
 import base64
+import binascii
 import difflib
 import json
+import re
 from dataclasses import dataclass
-from typing import Final
+from typing import Any
 
-from fr.epic.model import Epic, brief_first_paragraph
+from fr.epic.model import Epic, SubFeature, brief_first_paragraph, needs_cycle
+from fr.issue_relations import QualifiedIssue
 
-# ---------------------------------------------------------------------------
-# Marker constants
-# ---------------------------------------------------------------------------
-
-OPEN_PREFIX: Final = "<!-- fr-epic:"
-OPEN_SUFFIX: Final = " -->"
-CLOSE_MARKER: Final = "<!-- /fr-epic -->"
-DATA_PREFIX: Final = "<!-- fr-epic-data: "
-DATA_SUFFIX: Final = " -->"
-
-# Strings whose presence in an authored field would break the block grammar
-_RESERVED_PREFIXES: Final = (OPEN_PREFIX, "<!-- /fr-epic", DATA_PREFIX[:-1])
-
-
-# ---------------------------------------------------------------------------
-# Exceptions
-# ---------------------------------------------------------------------------
+_RESERVED = re.compile(r"<!--\s*/?fr-epic\b", re.IGNORECASE)
+_OPEN = re.compile(r"<!-- fr-epic:([^\s/:#<>]+) -->")
+_CLOSE = "<!-- /fr-epic -->"
+_DATA = re.compile(r"<!-- fr-epic-data: ([A-Za-z0-9+/=]+) -->")
 
 
 class IndexBlockError(ValueError):
-    """The index block is malformed, missing data, or has disappeared."""
-
-
-# ---------------------------------------------------------------------------
-# Data structures
-# ---------------------------------------------------------------------------
+    """The body cannot safely be treated as an fr-owned index."""
 
 
 @dataclass(frozen=True)
 class SubFeatureData:
-    """The machine-readable slice of one sub-feature from the index data line."""
-
     id: str
-    issue: str | None  # canonical same-repo reference (``#NNNN``) or None
-    needs: tuple[str, ...]  # IDs of needed sub-features, in file order
+    issue: str | None
+    needs: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class IndexData:
-    """The decoded payload of the ``fr-epic-data`` machine line."""
-
     slug: str
     sub_features: tuple[SubFeatureData, ...]
 
 
 @dataclass(frozen=True)
 class ParsedBlock:
-    """An extracted, validated index block."""
-
-    slug: str
-    body: str  # the full block text from open marker to close marker inclusive
+    body: str
     data: IndexData
+    start: int
 
 
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
+def _mapping(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    mapping = dict(pairs)
+    if len(mapping) != len(pairs):
+        raise IndexBlockError("duplicate key in epic index")
+    return mapping
 
 
-def _open_marker(slug: str) -> str:
-    return f"{OPEN_PREFIX}{slug}{OPEN_SUFFIX}"
-
-
-def _check_injection(value: str, field: str) -> None:
-    """Raise ``ValueError`` if *value* contains any reserved marker prefix."""
-    for m in _RESERVED_PREFIXES:
-        if m in value:
-            raise ValueError(
-                f"reserved marker {m!r} found in {field}: "
-                "marker injection through authored fields is not allowed"
-            )
-
-
-def _encode_data(slug: str, epic: Epic) -> str:
-    """Encode the sub-feature list as compact base64 UTF-8 JSON."""
-    payload = {
-        "slug": slug,
-        "sub_features": [
-            {
-                "id": sf.id,
-                "issue": sf.issue,
-                "needs": list(sf.needs),
-            }
-            for sf in epic.sub_features
-        ],
-    }
-    raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
-    return base64.b64encode(raw.encode("utf-8")).decode("ascii")
-
-
-def _decode_data(encoded: str, slug: str) -> IndexData:
-    """Decode and validate the base64 payload. Raises ``IndexBlockError`` on any fault."""
+def _decode(encoded: str, slug: str) -> IndexData:
     try:
-        raw = base64.b64decode(encoded.encode("ascii")).decode("utf-8")
-        payload = json.loads(raw)
-    except Exception as e:  # noqa: BLE001
-        raise IndexBlockError(f"bad fr-epic-data encoding: {e}") from e
-    if not isinstance(payload, dict):
-        raise IndexBlockError("fr-epic-data payload is not a mapping")
-    got_slug = payload.get("slug")
-    if got_slug != slug:
-        raise IndexBlockError(
-            f"fr-epic-data slug {got_slug!r} does not match expected slug {slug!r}"
-        )
-    sfs_raw = payload.get("sub_features", [])
-    if not isinstance(sfs_raw, list):
-        raise IndexBlockError("fr-epic-data sub_features is not a list")
-    seen: set[str] = set()
-    sfs: list[SubFeatureData] = []
-    for item in sfs_raw:
-        if not isinstance(item, dict):
-            raise IndexBlockError("fr-epic-data sub_feature entry is not a mapping")
-        sf_id = item.get("id")
-        if not isinstance(sf_id, str):
-            raise IndexBlockError("fr-epic-data sub_feature id is not a string")
-        if sf_id in seen:
-            raise IndexBlockError(f"fr-epic-data has duplicate sub_feature id {sf_id!r}")
-        seen.add(sf_id)
-        issue = item.get("issue")
-        if issue is not None and not isinstance(issue, str):
-            raise IndexBlockError(
-                f"fr-epic-data sub_feature {sf_id!r} issue is not a string or null"
-            )
-        needs_raw = item.get("needs", [])
-        if not isinstance(needs_raw, list):
-            raise IndexBlockError(
-                f"fr-epic-data sub_feature {sf_id!r} needs is not a list"
-            )
-        sfs.append(SubFeatureData(sf_id, issue, tuple(str(n) for n in needs_raw)))
-    # Validate acyclic known dependencies
-    needs_map: dict[str, tuple[str, ...]] = {sf.id: sf.needs for sf in sfs}
-    if _has_cycle(needs_map):
-        raise IndexBlockError("fr-epic-data sub_features needs contain a cycle")
-    return IndexData(slug=slug, sub_features=tuple(sfs))
+        raw = base64.b64decode(encoded, validate=True)
+        payload = json.loads(raw.decode("utf-8"), object_pairs_hook=_mapping)
+    except (binascii.Error, ValueError, RecursionError) as e:
+        raise IndexBlockError(f"invalid fr-epic-data: {e}") from e
+    if not isinstance(payload, dict) or payload.keys() != {"slug", "sub_features"}:
+        raise IndexBlockError("invalid fr-epic-data fields")
+    if payload["slug"] != slug or not isinstance(payload["sub_features"], list):
+        raise IndexBlockError("invalid fr-epic-data slug or sub_features")
+    rows: dict[str, SubFeatureData] = {}
+    issues: set[str] = set()
+    for item in payload["sub_features"]:
+        if not isinstance(item, dict) or item.keys() != {"id", "issue", "needs"}:
+            raise IndexBlockError("invalid sub-feature fields")
+        sid, issue, needs = item["id"], item["issue"], item["needs"]
+        if not isinstance(sid, str) or not re.fullmatch(r"S[1-9][0-9]*", sid) or sid in rows:
+            raise IndexBlockError("invalid or duplicate sub-feature id")
+        if issue is not None:
+            if (
+                not isinstance(issue, str)
+                or not re.fullmatch(r"#[1-9][0-9]*", issue)
+                or issue in issues
+            ):
+                raise IndexBlockError(f"invalid or duplicate issue for {sid}")
+            issues.add(issue)
+        if not isinstance(needs, list) or not all(isinstance(n, str) for n in needs):
+            raise IndexBlockError(f"invalid needs for {sid}")
+        rows[sid] = SubFeatureData(sid, issue, tuple(needs))
+    for row in rows.values():
+        if any(n not in rows for n in row.needs):
+            raise IndexBlockError(f"unknown dependency for {row.id}")
+    if needs_cycle(SubFeature(r.id, "", r.issue, r.needs, "") for r in rows.values()):
+        raise IndexBlockError("dependency cycle in epic index")
+    return IndexData(slug, tuple(rows.values()))
 
 
-def _has_cycle(needs_map: dict[str, tuple[str, ...]]) -> bool:
-    """``True`` when the needs graph contains a cycle (DFS)."""
-    done: set[str] = set()
-    for root in needs_map:
-        if root in done:
-            continue
-        path: list[str] = [root]
-        on_path: set[str] = {root}
-        stack = [iter(needs_map.get(root, ()))]
-        while stack:
-            nxt = next(stack[-1], None)
-            if nxt is None:
-                stack.pop()
-                finished = path.pop()
-                on_path.discard(finished)
-                done.add(finished)
-            elif nxt not in needs_map or nxt in done:
-                pass
-            elif nxt in on_path:
-                return True
-            else:
-                path.append(nxt)
-                on_path.add(nxt)
-                stack.append(iter(needs_map.get(nxt, ())))
-    return False
-
-
-def _find_block_range(text: str, slug: str) -> tuple[int, int] | None:
-    """Return ``(start, end)`` byte positions of the block in *text*, or ``None`` if absent.
-
-    *start* is the position of the first byte of the open marker line.
-    *end* is the position just after the last byte of the close marker line
-    (including its trailing newline when present).
-
-    Raises ``IndexBlockError`` for a partial block (open with no close, or a
-    nested open marker before the close).
-    """
-    open_marker = _open_marker(slug)
-    pos = 0
-    block_start: int | None = None
-
-    while pos < len(text):
-        eol = text.find("\n", pos)
-        if eol == -1:
-            line = text[pos:].rstrip("\r")
-            line_end = len(text)
-        else:
-            line = text[pos:eol].rstrip("\r")
-            line_end = eol + 1
-        if line == open_marker:
-            block_start = pos
-            break
-        pos = line_end
-        if eol == -1:
-            break
-
-    if block_start is None:
+def find_index(text: str, slug: str | None = None) -> ParsedBlock | None:
+    """Validate the entire marker stream, even after the first complete block."""
+    markers = list(_RESERVED.finditer(text))
+    if not markers:
         return None
-
-    # Advance past the open marker line
-    eol = text.find("\n", block_start)
-    pos = eol + 1 if eol != -1 else len(text)
-
-    while pos < len(text):
-        eol = text.find("\n", pos)
-        if eol == -1:
-            line = text[pos:].rstrip("\r")
-            line_end = len(text)
-        else:
-            line = text[pos:eol].rstrip("\r")
-            line_end = eol + 1
-        if line == CLOSE_MARKER:
-            return (block_start, line_end)
-        if line.startswith(OPEN_PREFIX):
-            raise IndexBlockError(
-                f"malformed index block: nested open marker at byte position {pos}"
-            )
-        pos = line_end
-        if eol == -1:
-            break
-
-    raise IndexBlockError(
-        f"malformed index block: open marker found at position {block_start} "
-        "with no matching close marker"
-    )
+    if len(markers) != 3:
+        raise IndexBlockError("malformed index: expected one opening, data and closing marker")
+    lines = []
+    for match in markers:
+        start = match.start()
+        end = text.find("\n", start)
+        if start and text[start - 1] != "\n":
+            raise IndexBlockError("malformed index: marker not on its own line")
+        lines.append(text[start : end if end >= 0 else None].removesuffix("\r"))
+    opening = _OPEN.fullmatch(lines[0])
+    data = _DATA.fullmatch(lines[1])
+    if not opening or not data or lines[2] != _CLOSE:
+        raise IndexBlockError("malformed epic index delimiters or data line")
+    name = opening[1]
+    if name.startswith(".") or (slug is not None and name != slug):
+        raise IndexBlockError(f"unexpected epic slug {name!r}")
+    start = markers[0].start()
+    block = text[start : markers[-1].start() + len(_CLOSE)]
+    return ParsedBlock(block, _decode(data[1], name), start)
 
 
-def _normalize(text: str) -> str:
-    """Normalize line endings to LF for comparison."""
-    return "\n".join(line.rstrip("\r") for line in text.splitlines())
+def render_index(epic: Epic, slug: str, file_link: str, *, repo: str) -> str:
+    """Render a validated epic with same-repo issues in one canonical spelling."""
+    if not _OPEN.fullmatch(f"<!-- fr-epic:{slug} -->") or slug.startswith("."):
+        raise IndexBlockError("invalid epic slug")
+    if not file_link or "\n" in file_link or "\r" in file_link:
+        raise IndexBlockError("invalid epic file link")
+    lines = [brief_first_paragraph(epic), "", f"[{epic.title or slug}]({file_link})"]
 
+    def section(name: str, items: list[str]) -> None:
+        lines.extend(["", f"**{name}**", "", *(items or ["_(none)_"])])
 
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
-
-
-def render_index(epic: Epic, slug: str, file_link: str) -> str:
-    """Render the full bounded index block for *epic* at *slug* with *file_link*.
-
-    The block uses LF line endings and ends with ``<!-- /fr-epic -->`` (no
-    trailing newline).  Raises ``ValueError`` when any authored field contains
-    a reserved marker prefix.
-    """
-    brief = brief_first_paragraph(epic)
-    _check_injection(brief, "Brief section first paragraph")
-
-    for d in epic.decisions:
-        _check_injection(d.text, f"decision {d.id!r}")
-
+    section("Decisions", [f"- {d.id}: {d.text}" for d in epic.decisions])
+    members = []
+    rows = []
+    assigned: set[int] = set()
+    if epic.issue:
+        assigned.add(QualifiedIssue.parse(epic.issue, repo=repo).number)
     for sf in epic.sub_features:
-        _check_injection(sf.builds, f"sub-feature {sf.id!r} builds")
-        if sf.slug:
-            _check_injection(sf.slug, f"sub-feature {sf.id!r} slug")
-
+        issue = None
+        if sf.issue is not None:
+            number = QualifiedIssue.parse(sf.issue, repo=repo).number
+            if number in assigned:
+                raise IndexBlockError(f"duplicate or self-linked issue #{number}")
+            assigned.add(number)
+            issue = f"#{number}"
+        members.append({"id": sf.id, "issue": issue, "needs": sf.needs})
+        needs = f" · needs: {', '.join(sf.needs)}" if sf.needs else ""
+        rows.append(f"- {sf.id} · {sf.slug} · {issue or '—'}{needs}: {sf.builds}")
+    section("Sub-features", rows)
+    questions = []
     for q in epic.open_questions:
-        _check_injection(q.question, f"open question {q.id!r}")
-
-    non_goals = epic.sections.get("Non-goals", "").strip()
-    _check_injection(non_goals, "Non-goals section")
-
-    lines: list[str] = [_open_marker(slug)]
-
-    # Brief first paragraph
-    lines.append(brief)
-    lines.append("")
-
-    # File link
-    title = epic.title or slug
-    lines.append(f"[{title}]({file_link})")
-    lines.append("")
-
-    # Decisions
-    lines.append("**Decisions**")
-    lines.append("")
-    if epic.decisions:
-        for d in epic.decisions:
-            lines.append(f"- {d.id}: {d.text}")
-    else:
-        lines.append("_(none)_")
-    lines.append("")
-
-    # Sub-features
-    lines.append("**Sub-features**")
-    lines.append("")
-    if epic.sub_features:
-        for sf in epic.sub_features:
-            meta_parts: list[str] = [sf.id, sf.slug]
-            if sf.issue:
-                meta_parts.append(sf.issue)
-            if sf.needs:
-                meta_parts.append("needs: " + ", ".join(sf.needs))
-            meta = " · ".join(meta_parts)
-            lines.append(f"- {meta}: {sf.builds}")
-    else:
-        lines.append("_(none)_")
-    lines.append("")
-
-    # Open questions
-    lines.append("**Open questions**")
-    lines.append("")
-    if epic.open_questions:
-        for q in epic.open_questions:
-            blocks_str = (
-                " (blocks: " + ", ".join(q.blocks) + ")" if q.blocks else ""
-            )
-            lines.append(f"- {q.id}: {q.question}{blocks_str}")
-    else:
-        lines.append("_(none)_")
-    lines.append("")
-
-    # Non-goals
-    lines.append("**Non-goals**")
-    lines.append("")
-    lines.append(non_goals or "_(none)_")
-    lines.append("")
-
-    # Machine data
-    encoded = _encode_data(slug, epic)
-    lines.append(f"{DATA_PREFIX}{encoded}{DATA_SUFFIX}")
-    lines.append(CLOSE_MARKER)
-
-    return "\n".join(lines)
+        blocks = f" (blocks: {', '.join(q.blocks)})" if q.blocks else ""
+        questions.append(f"- {q.id}: {q.question}{blocks}")
+    section("Open questions", questions)
+    section("Non-goals", [epic.sections.get("Non-goals", "").strip() or "_(none)_"])
+    human = "\n".join(lines)
+    if _RESERVED.search(human) or "<!-- fr-publication:" in human:
+        raise IndexBlockError("reserved marker in authored epic content")
+    raw = json.dumps(
+        {"slug": slug, "sub_features": members}, ensure_ascii=False, separators=(",", ":")
+    )
+    encoded = base64.b64encode(raw.encode()).decode("ascii")
+    return f"<!-- fr-epic:{slug} -->\n{human}\n\n<!-- fr-epic-data: {encoded} -->\n{_CLOSE}"
 
 
-def extract_block(text: str, slug: str) -> str | None:
-    """Find and return the index block from *text* (preserving original line endings).
-
-    Returns ``None`` when no open marker for *slug* is present.  Raises
-    ``IndexBlockError`` when the open marker is present but no close marker
-    follows (partial / malformed block).
-    """
-    result = _find_block_range(text, slug)
-    if result is None:
-        return None
-    start, end = result
-    return text[start:end]
+def _lf(text: str) -> str:
+    return text.replace("\r\n", "\n")
 
 
-def parse_block(block: str, slug: str) -> ParsedBlock:
-    """Parse and validate *block*. Raises ``IndexBlockError`` on any fault.
-
-    Accepts both LF and CRLF line endings.
-    """
-    # Normalize for parsing
-    lines = [line.rstrip("\r") for line in block.splitlines()]
-    if not lines:
-        raise IndexBlockError("block is empty")
-    if lines[0] != _open_marker(slug):
-        raise IndexBlockError(
-            f"block does not start with the expected open marker for slug {slug!r}; "
-            f"got: {lines[0]!r}"
-        )
-    # Locate the data line
-    data_encoded: str | None = None
+def _diff(expected: str, actual: str) -> str:
+    lines = difflib.unified_diff(
+        expected.split("\n"), actual.split("\n"), fromfile="expected", tofile="current", lineterm=""
+    )
+    shown: list[str] = []
+    remaining = 2000
     for line in lines:
-        if line.startswith(DATA_PREFIX) and line.endswith(DATA_SUFFIX):
-            data_encoded = line[len(DATA_PREFIX) : -len(DATA_SUFFIX)]
+        if len(shown) == 40 or len(line) > remaining:
+            shown.extend([line[:remaining] if len(shown) < 40 else "", "[diff truncated]"])
             break
-    if data_encoded is None:
-        raise IndexBlockError(
-            "index block is missing the fr-epic-data machine line"
-        )
-    data = _decode_data(data_encoded, slug)
-    return ParsedBlock(slug=slug, body=block, data=data)
-
-
-def patch_index(
-    text: str,
-    epic: Epic,
-    slug: str,
-    file_link: str,
-    *,
-    observed: str | None = None,
-) -> str:
-    """Replace or append the index block in *text*.
-
-    When *observed* is not ``None`` and the current block in *text* does not
-    match it (normalized to LF), ``IndexBlockError`` is raised — the block has
-    disappeared or been concurrently changed.
-
-    Preserves all bytes outside the replaced block, including CRLF endings.
-    The new block always uses LF endings and is followed by a trailing newline.
-    """
-    new_block = render_index(epic, slug, file_link)
-
-    # Find existing block range (may raise on malformed)
-    try:
-        result = _find_block_range(text, slug)
-    except IndexBlockError:
-        result = None
-
-    if observed is not None:
-        current = text[result[0] : result[1]] if result is not None else None
-        norm_current = _normalize(current) if current is not None else None
-        norm_observed = _normalize(observed)
-        if norm_current != norm_observed:
-            raise IndexBlockError(
-                f"index block for {slug!r} has disappeared or changed since it was observed"
-            )
-
-    if result is None:
-        # Append the block
-        sep = "" if text.endswith("\n") else "\n"
-        return text + sep + "\n" + new_block + "\n"
-
-    start, end = result
-    return text[:start] + new_block + "\n" + text[end:]
+        shown.append(line)
+        remaining -= len(line)
+    return "\n".join(shown)
 
 
 def check_index(
-    text: str,
-    slug: str,
-    *canonical_renders: str,
+    text: str, slug: str, checkout: str, authoritative: str | None = None
 ) -> str | None:
-    """Return a unified diff when the block in *text* matches none of the renders.
+    """Online check: absence is not a match. Only publication may initialize."""
+    current = find_index(text, slug)
+    if current is None:
+        return f"missing index for {slug}"
+    return _drift(current.body, checkout, authoritative)
 
-    Returns ``None`` when the block is absent or matches any of
-    *canonical_renders* (normalized to LF). Raises ``IndexBlockError`` for a
-    malformed block.
 
-    Accepts two or more renders for the "alternate authoritative render" case:
-    the block is valid if it matches any of them.
-    """
-    existing = extract_block(text, slug)
-    if existing is None:
+def _drift(body: str, checkout: str, authoritative: str | None) -> str | None:
+    actual = _lf(body)
+    if actual == checkout or (authoritative is not None and actual == authoritative):
         return None
-    existing_norm = _normalize(existing)
-    for render in canonical_renders:
-        if existing_norm == _normalize(render):
-            return None
-    # Return a bounded diff against the first canonical render
-    if canonical_renders:
-        expected_norm = _normalize(canonical_renders[0])
-        lines = list(
-            difflib.unified_diff(
-                expected_norm.splitlines(),
-                existing_norm.splitlines(),
-                fromfile="expected",
-                tofile="current",
-                lineterm="",
-            )
-        )
-        return "\n".join(lines) if lines else "(content differs in whitespace)"
-    return "(no canonical render provided)"
+    return "reconcile the changed epic index before publishing:\n" + _diff(checkout, actual)
+
+
+def patch_index(
+    text: str, slug: str, checkout: str, *, authoritative: str | None, observed: str | None
+) -> str:
+    """Re-read the owned span just before writing. Retain all fresh outside text."""
+    current = find_index(text, slug)
+    if (current.body if current else None) != observed:
+        raise IndexBlockError("epic index disappeared or changed since preview")
+    if current is None:
+        separator = "" if not text else "\n" if text.endswith("\n") else "\n\n"
+        return text + separator + checkout
+    if _lf(current.body) == checkout:
+        return text
+    drift = _drift(current.body, checkout, authoritative)
+    if drift:
+        raise IndexBlockError(drift)
+    return text[: current.start] + checkout + text[current.start + len(current.body) :]

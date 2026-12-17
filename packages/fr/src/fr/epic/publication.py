@@ -1,497 +1,266 @@
-"""Publication plan from validated snapshots — pure, no I/O
-(spec 2026-11-29-epics-architect R12, plan 2026-12-epic-forge-2082 P1.T3).
-
-``plan_publication`` computes an ordered list of ``Action``s needed to publish
-an epic: creating missing issues (parent first, then children), attaching
-missing native links (or placing fallback parent lines on unsupported forges),
-and updating the index block.  It performs all preflight checks before
-proposing any mutation.
-
-``fill_issue_ref`` performs the one text-level update: writing a newly-created
-issue number into an empty Issue column of the Sub-features table, preserving
-all other bytes exactly (including CRLF endings and escaped pipe characters).
-
-Design constraints (from spec Design H):
-- Plan actions from validated snapshots — no transport, no I/O.
-- Use exact issue identities, not titles.
-- Reject duplicate children, self-links, conflicting parents and unreadable
-  relationships before mutation (preflight).
-- Return missing and extra links separately.
-- Keep the distinction between any child (admission R17) and any open child
-  (closure R16) explicit.
-- Do not write a second lifecycle or change ``closing_ref``.
-"""
+"""Pure preflight and preview. Execute only the first action, then read and plan again."""
 
 from __future__ import annotations
 
 import enum
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 
-from fr.epic.model import Epic
-from fr.issue_relations import NativeSnapshot, QualifiedIssue
+import yaml
 
-# ---------------------------------------------------------------------------
-# BranchState
-# ---------------------------------------------------------------------------
+from fr.epic.index import find_index, patch_index, render_index
+from fr.epic.model import Epic, parse_epic
+from fr.issue_relations import IssueState, NativeSnapshot, QualifiedIssue
 
 
 class BranchState(enum.Enum):
-    """The safety state of the working branch with respect to ID persistence.
-
-    Issue numbers must be committed to the epic file; that commit requires a
-    non-default, non-detached branch whose name the forge validates.
-    """
-
-    SAFE = "safe"          # non-default, known branch — IDs can be persisted
-    DEFAULT = "default"    # the product default branch — refuse if IDs missing
-    UNKNOWN = "unknown"    # branch safety cannot be determined — refuse if IDs missing
-    DETACHED = "detached"  # detached HEAD — refuse if IDs missing
+    SAFE = "safe"
+    DEFAULT = "default"
+    UNKNOWN = "unknown"
+    DETACHED = "detached"
 
 
-# ---------------------------------------------------------------------------
-# Actions
-# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class IssueEvidence:
+    native: NativeSnapshot
+    body: str
+    is_pr: bool
+    trusted_author: bool
 
 
 @dataclass(frozen=True)
 class CreateIssue:
-    """Create an issue for a role.
-
-    *role* is ``"parent"`` for the epic's parent issue or the sub-feature ID
-    (e.g. ``"S1"``) for a child issue.
-    """
-
     role: str
+    marker: str
+
+
+@dataclass(frozen=True)
+class SaveIssue:
+    role: str
+    identity: QualifiedIssue
 
 
 @dataclass(frozen=True)
 class AttachLink:
-    """Attach a native sub-issue link: set *child* as a sub-issue of *parent*."""
-
-    child: QualifiedIssue
-    parent: QualifiedIssue
+    role: str
 
 
 @dataclass(frozen=True)
 class FallbackParentLine:
-    """Add an explicit ``Part of <parent>`` reference to *child*'s body.
-
-    Used when the forge adapter does not support native sub-issue relationships.
-    The operation is idempotent: if the reference is already present the caller
-    must skip the write.
-    """
-
-    child: QualifiedIssue
-    parent: QualifiedIssue
+    role: str
 
 
 @dataclass(frozen=True)
 class UpdateIndex:
-    """Update (replace or append) the index block in the epic file."""
+    initialize: bool
+    observed: str | None
 
 
-Action = CreateIssue | AttachLink | FallbackParentLine | UpdateIndex
-
-
-# ---------------------------------------------------------------------------
-# PreflightRefusal
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class PreflightRefusal:
-    """One reason publication is refused before any mutation is attempted."""
-
-    code: str
-    message: str
-
-
-# ---------------------------------------------------------------------------
-# PublicationPlan
-# ---------------------------------------------------------------------------
+Action = CreateIssue | SaveIssue | AttachLink | FallbackParentLine | UpdateIndex
 
 
 @dataclass(frozen=True)
 class PublicationPlan:
-    """The result of ``plan_publication``.
-
-    *refusals*: non-empty → stop; do not execute *actions*.
-    *actions*: ordered; each must be executed and IDs persisted before the next
-    is computed (``plan_publication`` is called again after each write).
-    *extra_children*: native children not listed in the epic; reported,
-    not refused.
-    """
-
-    refusals: tuple[PreflightRefusal, ...]
     actions: tuple[Action, ...]
     extra_children: tuple[QualifiedIssue, ...]
+    missing_links: tuple[QualifiedIssue, ...]
+    unchecked: bool
 
 
-# ---------------------------------------------------------------------------
-# Public plan function
-# ---------------------------------------------------------------------------
+def creation_marker(repo: str, slug: str, role: str) -> str:
+    return f"<!-- fr-publication:{repo.lower()}:{slug}:{role} -->"
+
+
+def _recover(marker: str, matches: tuple[IssueEvidence, ...]) -> IssueEvidence | None:
+    if not matches:
+        return None
+    if len(matches) != 1:
+        raise ValueError(f"ambiguous recovery for {marker}")
+    candidate = matches[0]
+    markers = [line for line in candidate.body.splitlines() if "<!-- fr-publication:" in line]
+    index = find_index(candidate.body)
+    if (
+        markers != [marker]
+        or (index and marker in index.body)
+        or candidate.is_pr
+        or not candidate.trusted_author
+    ):
+        raise ValueError(f"cannot safely adopt {candidate.native.identity} for {marker}")
+    return candidate
+
+
+def _fallback_missing(body: str, parent: QualifiedIssue | None) -> bool:
+    lines = [
+        line.strip()
+        for line in body.splitlines()
+        if re.match(r"^\s*Part of\s+(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+", line, re.I)
+    ]
+    if not lines:
+        return True
+    if (
+        parent is None
+        or len(lines) != 1
+        or lines[0].lower() not in (f"part of {parent}", f"part of #{parent.number}")
+    ):
+        raise ValueError("conflicting Part of reference; reconcile the child's parent first")
+    return False
 
 
 def plan_publication(
     epic: Epic,
     slug: str,
     repo: str,
-    parent_snapshot: NativeSnapshot | None,
-    child_snapshots: dict[str, NativeSnapshot | None],
     *,
+    existing: Mapping[QualifiedIssue, IssueEvidence],
+    recovery: Mapping[str, tuple[IssueEvidence, ...]],
     file_link: str,
-    disabled: bool = False,
-    placement: str = "repo",
-    epic_closed: bool = False,
-    branch: BranchState = BranchState.SAFE,
-    stale: bool = False,
-    forge_supports_links: bool = True,
-    ambiguous_recovery: set[str] | None = None,
+    authoritative: str | None,
+    branch: BranchState,
+    placement: str,
+    writes_enabled: bool,
+    epic_closed: bool,
+    source_ready: bool,
+    native_links: bool,
 ) -> PublicationPlan:
-    """Compute the ordered publication plan from validated snapshots.
+    """Use validated epic and complete reads; omitted recovery evidence is not an empty scan.
 
-    Parameters
-    ----------
-    epic:
-        The parsed epic file (already validated by the grammar).
-    slug:
-        The epic's slug, used as the index block marker key.
-    repo:
-        The repository in ``org/repo`` form; used to qualify same-repo
-        references and check for cross-repo members.
-    parent_snapshot:
-        The native snapshot of the epic's parent issue (``epic.issue`` is set),
-        or ``None`` when no parent issue exists yet.
-    child_snapshots:
-        A mapping from sub-feature ID to its native snapshot, or ``None`` when
-        no issue exists for that sub-feature yet.  Sub-features absent from
-        this mapping are treated as having no issue.
-    file_link:
-        The repo-relative path to the epic file (for the index block).
-    disabled:
-        Issue writes are disabled in this installation.
-    placement:
-        The fr placement: ``"repo"``, ``"quiet"``, ``"stealth"``, or
-        ``"none"``.  Stealth and none placement refuse publication.
-    epic_closed:
-        The epic file has been archived/closed — refuse publication.
-    branch:
-        The safety state of the working branch with respect to ID persistence.
-        Branches that are not SAFE block publication only when issue IDs need
-        to be saved (i.e. when any issue is missing).
-    stale:
-        The epic file on disk has changed since it was read — refuse.
-    forge_supports_links:
-        ``False`` → use ``FallbackParentLine`` instead of ``AttachLink``.
-    ambiguous_recovery:
-        A set of role names (``"parent"`` or sub-feature IDs) for which the
-        recovery scan found multiple matching issues — ambiguous adoption is
-        always refused.
+    A create includes immediate reporting and saving its ID before continuing. A
+    recovered ID needs only the save. Later steps name roles, not invented numbers.
     """
-    refusals: list[PreflightRefusal] = []
-
-    # --- Hard refusals (always block) ---
-
-    if disabled:
-        refusals.append(PreflightRefusal("disabled", "issue writes are disabled"))
-
-    if placement in ("stealth", "none"):
-        refusals.append(
-            PreflightRefusal(
-                "stealth" if placement == "stealth" else "placement-none",
-                f"publication is not supported under {placement!r} placement",
-            )
-        )
-
+    if not writes_enabled or placement not in ("repo", "quiet"):
+        raise ValueError(f"issue publication disabled under {placement}")
     if epic_closed:
-        refusals.append(PreflightRefusal("closed-epic", "the epic is archived/closed"))
-
-    if stale:
-        refusals.append(
-            PreflightRefusal("stale", "the epic source has changed since it was read")
-        )
-
-    # --- Ambiguous recovery ---
-    if ambiguous_recovery:
-        for role in sorted(ambiguous_recovery):
-            refusals.append(
-                PreflightRefusal(
-                    "ambiguous-recovery",
-                    f"multiple recovery candidates found for role {role!r}; "
-                    "reconcile before retrying",
-                )
-            )
-
-    # Determine which IDs are missing
-    parent_missing = epic.issue is None
-    missing_child_ids = [
-        sf.id for sf in epic.sub_features
-        if sf.issue is None
-    ]
-    ids_missing = parent_missing or bool(missing_child_ids)
-
-    # --- Branch safety (only blocks when IDs need saving) ---
-    if ids_missing and branch in (
-        BranchState.DEFAULT, BranchState.UNKNOWN, BranchState.DETACHED
-    ):
-        code_map = {
-            BranchState.DEFAULT: "default-branch",
-            BranchState.UNKNOWN: "unknown-branch",
-            BranchState.DETACHED: "detached",
-        }
-        refusals.append(
-            PreflightRefusal(
-                code_map[branch],
-                f"issue IDs need saving but branch state is {branch.value!r}; "
-                "use a safe feature branch",
-            )
-        )
-
-    # --- Conflicting parent check ---
-    # Only possible when parent issue already exists and child snapshots are present
-    if epic.issue is not None and parent_snapshot is not None:
-        try:
-            expected_parent = QualifiedIssue.parse(epic.issue, repo=repo)
-        except ValueError:
-            expected_parent = None
-        if expected_parent is not None:
-            for sf in epic.sub_features:
-                if sf.issue is None:
-                    continue
-                snap = child_snapshots.get(sf.id)
-                if snap is None:
-                    continue
-                if snap.parent is not None and snap.parent != expected_parent:
-                    refusals.append(
-                        PreflightRefusal(
-                            "conflicting-parent",
-                            f"sub-feature {sf.id!r} issue {sf.issue!r} already has "
-                            f"a different native parent {snap.parent!r}; cannot attach",
-                        )
-                    )
-
-    # --- Stop here if any refusal ---
-    if refusals:
-        return PublicationPlan(
-            refusals=tuple(refusals),
-            actions=(),
-            extra_children=(),
-        )
-
-    # --- Build action list ---
+        raise ValueError("closed epic")
+    roles = [("parent", epic.issue), *((sf.id, sf.issue) for sf in epic.sub_features)]
+    if any(ref is None for _, ref in roles):
+        if branch is not BranchState.SAFE:
+            raise ValueError(f"cannot save issue IDs on {branch.value} branch")
+        if not source_ready:
+            raise ValueError("dirty or stale epic source")
+    checkout = render_index(epic, slug, file_link, repo=repo)
     actions: list[Action] = []
+    seen: set[QualifiedIssue] = set()
+    known: dict[str, IssueEvidence] = {}
+    for role, ref in roles:
+        if ref is None:
+            marker = creation_marker(repo, slug, role)
+            if role not in recovery:
+                raise ValueError(f"incomplete recovery scan for {role}")
+            issue = _recover(marker, recovery[role])
+            if issue is None:
+                actions.append(CreateIssue(role, marker))
+                continue
+            identity = issue.native.identity
+            actions.append(SaveIssue(role, identity))
+        else:
+            identity = QualifiedIssue.parse(ref, repo=repo)
+            issue = existing.get(identity)
+            if issue is None:
+                raise ValueError(f"missing snapshot for {role}: {identity}")
+        snap = issue.native
+        if identity.repo != repo.lower() or identity != snap.identity or issue.is_pr:
+            raise ValueError(f"wrong issue identity for {role}: {identity}")
+        if identity in seen:
+            raise ValueError(f"duplicate or self-linked issue {identity}")
+        if snap.state is IssueState.UNKNOWN or (snap.children is not None) != native_links:
+            raise ValueError(f"unreadable relationship snapshot for {identity}")
+        known[role] = issue
+        seen.add(identity)
 
-    # 1. Create parent issue if missing
-    if parent_missing:
-        actions.append(CreateIssue("parent"))
-
-    # 2. Create child issues that are missing
+    root = known.get("parent")
+    parent = root.native.identity if root else None
+    body = root.body if root else ""
+    block = find_index(body, slug)
+    observed = block.body if block else None
+    patched = patch_index(body, slug, checkout, authoritative=authoritative, observed=observed)
+    update = bool(actions) or patched != body
+    linked: set[QualifiedIssue] = set()
+    if root and root.native.children is not None:
+        for child in root.native.children:
+            if (
+                child.identity == parent
+                or child.identity in linked
+                or child.state is IssueState.UNKNOWN
+            ):
+                raise ValueError(f"invalid native child {child.identity}")
+            linked.add(child.identity)
+    missing: list[QualifiedIssue] = []
     for sf in epic.sub_features:
-        if sf.issue is None:
-            actions.append(CreateIssue(sf.id))
-
-    # 3. Link / fallback parent lines (only when parent issue exists)
-    extra_children: list[QualifiedIssue] = []
-
-    if epic.issue is not None and parent_snapshot is not None:
-        try:
-            parent_id = QualifiedIssue.parse(epic.issue, repo=repo)
-        except ValueError:
-            parent_id = None
-
-        if parent_id is not None:
-            # Build the set of expected children (sub-features that have issues)
-            expected_children: dict[QualifiedIssue, str] = {}
-            for sf in epic.sub_features:
-                if sf.issue is not None:
-                    try:
-                        qi = QualifiedIssue.parse(sf.issue, repo=repo)
-                        expected_children[qi] = sf.id
-                    except ValueError:
-                        pass
-
-            # Determine currently linked children from parent snapshot
-            if parent_snapshot.children is not None:
-                current_children = frozenset(c.identity for c in parent_snapshot.children)
-                # Extra children: in native links but not an expected sub-feature
-                for child in current_children:
-                    if child not in expected_children:
-                        extra_children.append(child)
-            else:
-                # Unsupported forge: treat as no known links
-                current_children = frozenset()
-
-            # Attach missing links
-            for child_id, sf_id in expected_children.items():
-                if child_id not in current_children:
-                    # Only add link action when the child actually exists
-                    snap = child_snapshots.get(sf_id)
-                    if snap is not None:
-                        if forge_supports_links:
-                            actions.append(AttachLink(child=child_id, parent=parent_id))
-                        else:
-                            actions.append(
-                                FallbackParentLine(child=child_id, parent=parent_id)
-                            )
-
-    # 4. Update index (always last)
-    actions.append(UpdateIndex())
-
-    return PublicationPlan(
-        refusals=(),
-        actions=tuple(actions),
-        extra_children=tuple(extra_children),
-    )
-
-
-# ---------------------------------------------------------------------------
-# Text-level helper: fill a missing issue reference
-# ---------------------------------------------------------------------------
-
-# Matches a Sub-features table row: pipe-delimited, at least 5 columns.
-# Group 1: everything up to and including "| <id> | <slug> | "
-# Group 2: the existing issue cell content (may be empty or whitespace)
-# Group 3: everything from the closing " |" of the issue cell onward
-_SUB_FEATURE_ROW_RE = re.compile(
-    r"(?m)^(\|[ \t]*([^|\r\n]+?)[ \t]*\|[ \t]*([^|\r\n]+?)[ \t]*\|[ \t]*)"
-    r"([^|\r\n]*?)"
-    r"([ \t]*\|.*)$"
-)
-
-
-def fill_issue_ref(text: str, sub_feature_id: str, issue_ref: str) -> str:
-    """Fill the Issue column for *sub_feature_id* in the Sub-features table.
-
-    Finds the row in the ``Sub-features`` table whose ID column matches
-    *sub_feature_id*, verifies the Issue column is currently empty, and sets
-    it to *issue_ref*.  Every other byte in *text* is preserved, including
-    CRLF line endings and escaped pipe characters in adjacent cells.
-
-    Raises ``ValueError`` when:
-    - *sub_feature_id* is not found in the table, or
-    - the Issue column is already set (non-empty after strip).
-    """
-    # Locate the Sub-features section
-    # Find the section header to narrow the search range
-    section_match = re.search(r"(?m)^## Sub-features[ \t]*\r?$", text)
-    if section_match is None:
-        raise ValueError(
-            f"Sub-features section not found while looking for {sub_feature_id!r}"
-        )
-    section_start = section_match.start()
-
-    # Find the next ## section or end of file to bound the table search
-    next_section = re.search(r"(?m)^## ", text[section_match.end() :])
-    section_end = (
-        section_match.end() + next_section.start() if next_section else len(text)
-    )
-    table_text = text[section_start:section_end]
-
-    # We use a line-by-line approach to handle CRLF and escaped pipes robustly.
-    # Split lines preserving endings.
-    lines = table_text.splitlines(keepends=True)
-
-    target_line_offset: int | None = None  # index within `lines`
-    new_line: str | None = None
-
-    for idx, line in enumerate(lines):
-        # Strip line ending for cell parsing
-        bare = line.rstrip("\r\n")
-        if not bare.startswith("|"):
+        child_issue = known.get(sf.id)
+        if not native_links:
+            if not child_issue or _fallback_missing(child_issue.body, parent):
+                actions.append(FallbackParentLine(sf.id))
             continue
-        # Split on unescaped pipes
-        cells = _split_cells(bare)
-        if len(cells) < 3:
-            continue
-        row_id = cells[0].strip()
-        if row_id != sub_feature_id:
-            continue
-        # Found the row
-        issue_cell = cells[2].strip()
-        if issue_cell:
-            raise ValueError(
-                f"sub-feature {sub_feature_id!r} already has an issue reference "
-                f"{issue_cell!r}; fill_issue_ref only fills empty cells"
-            )
-        # Reconstruct the line with the issue cell filled
-        ending = line[len(bare):]  # preserves \r\n or \n
-        new_line = _replace_cell(bare, 2, issue_ref) + ending
-        target_line_offset = idx
-        break
-
-    if target_line_offset is None:
-        raise ValueError(
-            f"sub-feature {sub_feature_id!r} not found in the Sub-features table"
-        )
-
-    # Rebuild the table text with the modified line
-    lines[target_line_offset] = new_line
-    new_table_text = "".join(lines)
-
-    return text[:section_start] + new_table_text + text[section_end:]
+        if child_issue:
+            child_snapshot = child_issue.native
+            if child_snapshot.parent is not None and child_snapshot.parent != parent:
+                raise ValueError(f"{sf.id} already has a different native parent")
+            if root and (
+                root.native.parent == child_snapshot.identity
+                or any(c.identity == parent for c in child_snapshot.children or ())
+            ):
+                raise ValueError(f"{sf.id} would create a native parent cycle")
+            if (child_snapshot.identity in linked) != (child_snapshot.parent is not None):
+                raise ValueError(f"inconsistent native parent and child reads for {sf.id}")
+            if child_snapshot.identity in linked:
+                linked.remove(child_snapshot.identity)
+                continue
+            missing.append(child_snapshot.identity)
+        actions.append(AttachLink(sf.id))
+    if update:
+        actions.append(UpdateIndex(block is None, observed))
+    return PublicationPlan(tuple(actions), tuple(sorted(linked)), tuple(missing), not native_links)
 
 
-# ---------------------------------------------------------------------------
-# Cell parsing helpers (shared by fill_issue_ref)
-# ---------------------------------------------------------------------------
+def _parent_text(text: str, epic: Epic, ref: str) -> str:
+    if epic.issue is not None:
+        raise ValueError("parent already has an issue")
+    QualifiedIssue.parse(ref)
+    front = re.match(r"---(\r?\n)(.*?)\r?\n---\r?\n", text, re.DOTALL)
+    if not front:
+        raise ValueError("missing front matter")
+    source = front[2]
+    node = yaml.compose(source, Loader=yaml.SafeLoader)
+    if not isinstance(node, yaml.MappingNode):
+        raise ValueError("expected a front matter mapping")
+    if "issue" in epic.front_matter:
+        entries = [(k, v) for k, v in node.value if k.value == "issue"]
+        if len(entries) != 1:
+            raise ValueError("ambiguous parent issue field")
+        key, value = entries[0]
+        if value.start_mark.index < key.end_mark.index:
+            raise ValueError("cannot replace an aliased parent issue")
+        start = front.start(2) + value.start_mark.index
+        end = front.start(2) + value.end_mark.index
+        return text[:start] + (" " if start == end else "") + ref + text[end:]
+    if node.flow_style:
+        pos = front.start(2) + node.start_mark.index + 1
+        return text[:pos] + f"issue: {ref}, " + text[pos:]
+    indent = " " * node.start_mark.column
+    return text[: front.start(2)] + f"{indent}issue: {ref}" + front[1] + text[front.start(2) :]
 
-_UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
 
-
-def _split_cells(line: str) -> list[str]:
-    """Split a table row on unescaped pipes, stripping outer pipes."""
-    body = line.strip()
-    if body.startswith("|"):
-        body = body[1:]
-    if body.endswith("|") and not body.endswith("\\|"):
-        body = body[:-1]
-    return _UNESCAPED_PIPE_RE.split(body)
-
-
-def _replace_cell(line: str, cell_index: int, new_value: str) -> str:
-    """Replace cell at *cell_index* (0-based after outer pipes are stripped).
-
-    Preserves whitespace padding in adjacent cells.
-    """
-    body = line.strip()
-    has_leading = body.startswith("|")
-    has_trailing = body.endswith("|") and not body.endswith("\\|")
-
-    if has_leading:
-        body = body[1:]
-    if has_trailing:
-        body = body[:-1]
-
-    # Find the unescaped pipe positions to do a targeted replacement
-    pipe_positions = [m.start() for m in _UNESCAPED_PIPE_RE.finditer(body)]
-
-    if cell_index == 0:
-        start = 0
-        end = pipe_positions[0] if pipe_positions else len(body)
-    elif cell_index < len(pipe_positions):
-        start = pipe_positions[cell_index - 1] + 1
-        end = pipe_positions[cell_index] if cell_index < len(pipe_positions) else len(body)
+def fill_issue_ref(text: str, role: str, issue_ref: str) -> str:
+    """Write exactly one absent ID. Use the same parsed row the reader saw, not examples."""
+    epic = parse_epic(text)
+    if role == "parent":
+        updated = _parent_text(text, epic, issue_ref)
+        actual = parse_epic(updated).issue
     else:
-        # Cell index beyond existing pipes — append
-        return line + f" {new_value} |"
-
-    # Preserve padding: detect leading/trailing spaces in the original cell
-    original_cell = body[start:end]
-    lpad = len(original_cell) - len(original_cell.lstrip(" \t"))
-    rpad = len(original_cell) - len(original_cell.rstrip(" \t"))
-    lspace = original_cell[:lpad] if lpad else " "
-    rspace = original_cell[len(original_cell) - rpad:] if rpad else " "
-
-    new_cell = lspace + new_value + rspace
-    new_body = body[:start] + new_cell + body[end:]
-
-    result = new_body
-    if has_leading:
-        result = "|" + result
-    if has_trailing:
-        result = result + "|"
-
-    # Restore original indentation from the stripped line
-    indent = line[: len(line) - len(line.lstrip())]
-    return indent + result
+        if not re.fullmatch(r"(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[1-9][0-9]*", issue_ref):
+            raise ValueError(f"invalid issue reference {issue_ref!r}")
+        rows = [sf for sf in epic.sub_features if sf.id == role]
+        if len(rows) != 1 or rows[0].issue is not None:
+            raise ValueError(f"expected a single unassigned row for {role}")
+        lines = text.splitlines(keepends=True)
+        index = rows[0].line - 1
+        line = lines[index]
+        pipes = re.finditer(r"(?<!\\)\|", line)
+        start, end = [m.end() for m in pipes][2:4]
+        lines[index] = line[:start] + f" {issue_ref} " + line[end - 1 :]
+        updated = "".join(lines)
+        actual = next(sf.issue for sf in parse_epic(updated).sub_features if sf.id == role)
+    if actual != issue_ref:
+        raise ValueError(f"could not persist {role} as {issue_ref}")
+    return updated

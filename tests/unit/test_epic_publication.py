@@ -1,520 +1,287 @@
-"""Publication plan from validated snapshots — pure, no I/O
-(spec 2026-11-29-epics-architect R12, plan 2026-12-epic-forge-2082 P1.T3).
-
-The plan is computed from the current epic file and native snapshots. No forge
-calls are made here: the planner decides what actions are needed; the
-executor does the writes.
-"""
+"""Pure preflight and replay of each acknowledged publication action (R12–15)."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import Any
+
 import pytest
+from fr.epic.index import render_index
 from fr.epic.model import parse_epic
 from fr.epic.publication import (
     AttachLink,
     BranchState,
     CreateIssue,
     FallbackParentLine,
+    IssueEvidence,
+    PublicationPlan,
+    SaveIssue,
     UpdateIndex,
+    creation_marker,
     fill_issue_ref,
     plan_publication,
 )
 from fr.issue_relations import ChildState, IssueState, NativeSnapshot, QualifiedIssue
 
+from tests.unit.epic_helpers import EPIC
+
 REPO = "derio-net/super-fr"
-
-EPIC_NO_IDS = """\
----
-fr_schema: 1
----
-# My epic
-
-## Brief
-Brief text.
-
-## Vocabulary
-Words.
-
-## Decisions
-| ID | Decision | Journal |
-|----|----------|---------|
-| D1 | A decision. | d1 |
-
-## Sub-features
-| ID | Slug | Issue | Needs | Builds |
-|----|------|-------|-------|--------|
-| S1 | feat-a | | | Feature A. |
-| S2 | feat-b | | | Feature B. |
-
-## Open questions
-| ID | Question | Blocks |
-|----|----------|--------|
-
-## Non-goals
-None.
-"""
-
-EPIC_WITH_PARENT = """\
----
-fr_schema: 1
-issue: derio-net/super-fr#200
----
-# My epic
-
-## Brief
-Brief text.
-
-## Vocabulary
-Words.
-
-## Decisions
-| ID | Decision | Journal |
-|----|----------|---------|
-| D1 | A decision. | d1 |
-
-## Sub-features
-| ID | Slug | Issue | Needs | Builds |
-|----|------|-------|-------|--------|
-| S1 | feat-a | | | Feature A. |
-| S2 | feat-b | | | Feature B. |
-
-## Open questions
-| ID | Question | Blocks |
-|----|----------|--------|
-
-## Non-goals
-None.
-"""
-
-EPIC_ALL_IDS = """\
----
-fr_schema: 1
-issue: derio-net/super-fr#200
----
-# My epic
-
-## Brief
-Brief text.
-
-## Vocabulary
-Words.
-
-## Decisions
-| ID | Decision | Journal |
-|----|----------|---------|
-| D1 | A decision. | d1 |
-
-## Sub-features
-| ID | Slug | Issue | Needs | Builds |
-|----|------|-------|-------|--------|
-| S1 | feat-a | #201 | | Feature A. |
-| S2 | feat-b | #202 | | Feature B. |
-
-## Open questions
-| ID | Question | Blocks |
-|----|----------|--------|
-
-## Non-goals
-None.
-"""
-
-PARENT = QualifiedIssue(REPO, 200)
-CHILD_201 = QualifiedIssue(REPO, 201)
-CHILD_202 = QualifiedIssue(REPO, 202)
-CHILD_999 = QualifiedIssue(REPO, 999)  # extra, not a known sub-feature
+LINK = "https://github.com/derio-net/super-fr/blob/main/docs/fr/epics/demo.md"
+P, A, B, EXTRA = (QualifiedIssue(REPO, n) for n in (200, 201, 202, 999))
+WITH_PARENT = EPIC.replace("fr_schema: 1", f"issue: {P}\nfr_schema: 1")
+ALL = WITH_PARENT.replace("first | |", "first | #201 |").replace("second | |", "second | #202 |")
 
 
-def _parent_snapshot(children: tuple[ChildState, ...] = ()) -> NativeSnapshot:
-    return NativeSnapshot(identity=PARENT, state=IssueState.OPEN, children=children)
+def issue(
+    identity: QualifiedIssue,
+    body: str = "",
+    *,
+    children: tuple[QualifiedIssue, ...] | None = (),
+    parent: QualifiedIssue | None = None,
+) -> IssueEvidence:
+    kids = None if children is None else tuple(ChildState(c, IssueState.OPEN) for c in children)
+    return IssueEvidence(NativeSnapshot(identity, IssueState.OPEN, kids, parent), body, False, True)
 
 
-def _child_snaps(*pairs: tuple[QualifiedIssue, IssueState]) -> dict[str, NativeSnapshot | None]:
-    """Build child_snapshots for S1→CHILD_201 and S2→CHILD_202."""
-    _map = {CHILD_201: "S1", CHILD_202: "S2"}
-    return {
-        _map[qi]: NativeSnapshot(qi, state, ())
-        for qi, state in pairs
-        if qi in _map
-    }
-
-
-# ---------------------------------------------------------------------------
-# P1.T3.S1  RED: preflight refusals
-# ---------------------------------------------------------------------------
-
-
-def test_disabled_issue_writes_refuses() -> None:
-    epic = parse_epic(EPIC_NO_IDS)
-    plan = plan_publication(
-        epic, "my-epic", REPO, None, {},
-        file_link="docs/fr/epics/my-epic.md",
-        disabled=True,
+def plan(text: str, *issues: IssueEvidence, **options: Any) -> PublicationPlan:
+    defaults: dict[str, Any] = dict(
+        file_link=LINK,
+        branch=BranchState.SAFE,
+        placement="repo",
+        writes_enabled=True,
+        source_ready=True,
+        epic_closed=False,
+        native_links=True,
+        authoritative=None,
+        recovery={"parent": (), "S1": (), "S2": ()},
     )
-    assert any(r.code == "disabled" for r in plan.refusals)
-    assert plan.actions == ()
-
-
-def test_stealth_placement_refuses() -> None:
-    epic = parse_epic(EPIC_NO_IDS)
-    plan = plan_publication(
-        epic, "my-epic", REPO, None, {},
-        file_link="docs/fr/epics/my-epic.md",
-        placement="stealth",
+    return plan_publication(
+        parse_epic(text),
+        "demo",
+        REPO,
+        existing={i.native.identity: i for i in issues},
+        **(defaults | options),
     )
-    assert any(r.code == "stealth" for r in plan.refusals)
 
 
-def test_closed_epic_refuses() -> None:
-    epic = parse_epic(EPIC_NO_IDS)
-    plan = plan_publication(
-        epic, "my-epic", REPO, None, {},
-        file_link="docs/fr/epics/my-epic.md",
-        epic_closed=True,
+@pytest.mark.parametrize(
+    ("options", "reason"),
+    [
+        ({"writes_enabled": False}, "disabled"),
+        ({"placement": "stealth"}, "disabled"),
+        ({"epic_closed": True}, "closed epic"),
+        ({"source_ready": False}, "dirty or stale"),
+        ({"recovery": {}}, "incomplete"),
+    ],
+)
+def test_refuse_before_creation(options: dict[str, Any], reason: str) -> None:
+    with pytest.raises(ValueError, match=reason):
+        plan(EPIC, **options)
+
+
+@pytest.mark.parametrize("placement", ["repo", "quiet"])
+@pytest.mark.parametrize("branch", [BranchState.DEFAULT, BranchState.UNKNOWN, BranchState.DETACHED])
+def test_unsafe_branch_blocks_id_writes_not_refresh(branch: BranchState, placement: str) -> None:
+    with pytest.raises(ValueError, match="cannot save"):
+        plan(WITH_PARENT, issue(P), branch=branch, placement=placement)
+    refresh = plan(
+        ALL,
+        issue(P, children=(A, B)),
+        issue(A, parent=P),
+        issue(B, parent=P),
+        branch=branch,
+        placement=placement,
     )
-    assert any(r.code == "closed-epic" for r in plan.refusals)
+    assert refresh.actions == (UpdateIndex(True, None),)
 
 
-def test_default_branch_refuses_when_ids_missing() -> None:
-    epic = parse_epic(EPIC_NO_IDS)
-    plan = plan_publication(
-        epic, "my-epic", REPO, None, {},
-        file_link="docs/fr/epics/my-epic.md",
-        branch=BranchState.DEFAULT,
+def test_recover_each_interrupted_create_then_replan_until_no_writes() -> None:
+    text = EPIC
+    saved: list[IssueEvidence] = []
+    for role, identity in [("parent", P), ("S1", A), ("S2", B)]:
+        preview = plan(text, *saved)
+        create = preview.actions[0]
+        assert isinstance(create, CreateIssue) and create.role == role
+        assert preview.actions[-1] == UpdateIndex(True, None)
+        created = issue(identity, "authored\n" + create.marker)
+        scan = {"parent": (), "S1": (), "S2": (), role: (created,)}
+        retry = plan(text, *saved, recovery=scan)
+        assert retry.actions[0] == SaveIssue(role, identity)
+        assert create not in retry.actions
+        text = fill_issue_ref(text, role, str(identity))
+        saved.append(created)
+    assert plan(text, *saved).actions == (
+        AttachLink("S1"),
+        AttachLink("S2"),
+        UpdateIndex(True, None),
     )
-    assert any(r.code == "default-branch" for r in plan.refusals)
-
-
-def test_unknown_branch_refuses_when_ids_missing() -> None:
-    epic = parse_epic(EPIC_NO_IDS)
-    plan = plan_publication(
-        epic, "my-epic", REPO, None, {},
-        file_link="docs/fr/epics/my-epic.md",
-        branch=BranchState.UNKNOWN,
+    linked = plan(text, issue(P, children=(A, EXTRA)), issue(A, parent=P), issue(B))
+    assert linked.extra_children == (EXTRA,) and linked.missing_links == (B,)
+    assert linked.actions == (AttachLink("S2"), UpdateIndex(True, None))
+    index = render_index(parse_epic(text), "demo", LINK, repo=REPO)
+    done = plan(
+        text,
+        issue(P, "authored\n" + index, children=(B, A)),
+        issue(A, parent=P),
+        issue(B, parent=P),
     )
-    assert any(r.code == "unknown-branch" for r in plan.refusals)
+    assert done.actions == () and not done.missing_links and not done.unchecked
 
 
-def test_detached_head_refuses_when_ids_missing() -> None:
-    epic = parse_epic(EPIC_NO_IDS)
-    plan = plan_publication(
-        epic, "my-epic", REPO, None, {},
-        file_link="docs/fr/epics/my-epic.md",
-        branch=BranchState.DETACHED,
+def test_recovery_identity_cannot_come_from_index_content() -> None:
+    marker = creation_marker(REPO, "other", "S1")
+    with pytest.raises(ValueError, match="reserved marker"):
+        render_index(parse_epic(WITH_PARENT.replace("The brief.", marker)), "demo", LINK, repo=REPO)
+    index = render_index(parse_epic(EPIC), "demo", LINK, repo=REPO)
+    injected = index.replace("The brief.", creation_marker(REPO, "demo", "S1"))
+    with pytest.raises(ValueError, match="adopt"):
+        plan(WITH_PARENT, issue(P), recovery={"S1": (issue(A, injected),), "S2": ()})
+
+
+def test_contradictory_native_reads_and_reverse_edges_refuse_before_writes() -> None:
+    for root, child in [(issue(P, children=(A,)), issue(A)), (issue(P), issue(A, parent=P))]:
+        with pytest.raises(ValueError, match="inconsistent"):
+            plan(ALL, root, child, issue(B))
+    with pytest.raises(ValueError, match="cycle"):
+        plan(ALL, issue(P, parent=A), issue(A, children=(P,)), issue(B))
+
+
+def test_duplicate_canonical_issue_is_not_renderable() -> None:
+    with pytest.raises(ValueError, match="duplicate"):
+        render_index(
+            parse_epic(ALL.replace("#202", "Derio-Net/super-fr#201")), "demo", LINK, repo=REPO
+        )
+
+
+def test_ambiguous_untrusted_wrong_role_and_pr_recovery_refuse() -> None:
+    match = issue(P, creation_marker(REPO, "demo", "parent"))
+    for candidates in [
+        (match, match),
+        (replace(match, is_pr=True),),
+        (replace(match, trusted_author=False),),
+        (issue(P, creation_marker(REPO, "demo", "S1")),),
+        (issue(P, "same title"),),
+        (issue(QualifiedIssue("foreign/repo", 200), match.body),),
+    ]:
+        with pytest.raises(ValueError, match="ambiguous|adopt|identity"):
+            plan(EPIC, recovery={"parent": candidates, "S1": (), "S2": ()})
+
+
+@pytest.mark.parametrize(
+    "bad", ["#200", "#201", "Derio-Net/super-fr#201", "foreign/repo#202", "#0", "garbage"]
+)
+def test_reject_invalid_self_and_duplicate_members(bad: str) -> None:
+    with pytest.raises(ValueError):
+        plan(ALL.replace("#202", bad), issue(P), issue(A), issue(B))
+
+
+def test_no_parent_creation_when_existing_child_cannot_be_reparented() -> None:
+    for text in [ALL, ALL.replace(f"issue: {P}\n", "")]:
+        with pytest.raises(ValueError, match="different native parent"):
+            plan(text, issue(P), issue(A, parent=EXTRA), issue(B))
+
+
+def test_missing_or_unreadable_is_not_unsupported() -> None:
+    for evidence in [
+        (issue(A), issue(B)),
+        (issue(P), issue(A)),
+        (issue(P), issue(A, children=None), issue(B)),
+        (issue(P, children=(A, A)), issue(A), issue(B)),
+        (issue(P, children=(P,)), issue(A), issue(B)),
+        (issue(P), replace(issue(A), native=NativeSnapshot(A, IssueState.UNKNOWN, ())), issue(B)),
+    ]:
+        with pytest.raises(ValueError, match="snapshot|invalid native"):
+            plan(ALL, *evidence)
+    with pytest.raises(ValueError, match="identity"):
+        plan_publication(
+            parse_epic(ALL),
+            "demo",
+            REPO,
+            existing={P: issue(P), A: issue(B), B: issue(B)},
+            recovery={},
+            file_link=LINK,
+            authoritative=None,
+            branch=BranchState.SAFE,
+            placement="repo",
+            writes_enabled=True,
+            epic_closed=False,
+            source_ready=True,
+            native_links=True,
+        )
+
+
+def test_drift_precedes_child_creation_and_link_writes() -> None:
+    old = render_index(parse_epic(EPIC), "demo", LINK, repo=REPO)
+    divergent = old.replace("The brief.", "Manual edit.")
+    with pytest.raises(ValueError, match="reconcile"):
+        plan(WITH_PARENT, issue(P, divergent), authoritative=old)
+    with pytest.raises(ValueError, match="malformed"):
+        plan(WITH_PARENT, issue(P, "<!-- fr-epic:demo -->"))
+    preview = plan(ALL, issue(P, old), issue(A), issue(B), authoritative=old)
+    assert preview.actions[-1] == UpdateIndex(False, old)
+
+
+def test_unsupported_uses_one_parent_line_and_rejects_conflicts() -> None:
+    index = render_index(parse_epic(ALL), "demo", LINK, repo=REPO)
+    parent = issue(P, index, children=None)
+    first = issue(A, "author\nPart of #200", children=None)
+    missing = plan(
+        ALL,
+        parent,
+        first,
+        issue(B, "Part of the migration is complete.", children=None),
+        native_links=False,
     )
-    assert any(r.code == "detached" for r in plan.refusals)
+    assert missing.unchecked and missing.actions == (FallbackParentLine("S2"),)
+    complete = plan(ALL, parent, first, issue(B, f"Part of {P}", children=None), native_links=False)
+    assert complete.actions == ()
+    with pytest.raises(ValueError, match="conflicting"):
+        plan(ALL, parent, first, issue(B, "Part of #300", children=None), native_links=False)
+    with pytest.raises(ValueError, match="conflicting"):
+        plan(
+            ALL,
+            parent,
+            first,
+            issue(B, "Part of #200\nPart of #200", children=None),
+            native_links=False,
+        )
 
 
-def test_no_ids_missing_allows_non_default_branch() -> None:
-    """When all IDs are present, branch state doesn't block publication."""
-    epic = parse_epic(EPIC_ALL_IDS)
-    snap = _parent_snapshot((
-        ChildState(CHILD_201, IssueState.OPEN),
-        ChildState(CHILD_202, IssueState.OPEN),
-    ))
-    plan = plan_publication(
-        epic, "my-epic", REPO,
-        snap,
-        _child_snaps((CHILD_201, IssueState.OPEN), (CHILD_202, IssueState.OPEN)),
-        file_link="docs/fr/epics/my-epic.md",
-        branch=BranchState.DEFAULT,
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_preserve_indented_front_matter(newline: str) -> None:
+    text = EPIC.replace("fr_schema", "  fr_schema").replace("\n", newline)
+    assert fill_issue_ref(text, "parent", str(P)) == text.replace(
+        "  fr_schema", f"  issue: {P}{newline}  fr_schema"
     )
-    # No IDs missing, so branch state doesn't trigger refusal
-    assert not any(r.code == "default-branch" for r in plan.refusals)
 
 
-def test_stale_source_refuses() -> None:
-    epic = parse_epic(EPIC_NO_IDS)
-    plan = plan_publication(
-        epic, "my-epic", REPO, None, {},
-        file_link="docs/fr/epics/my-epic.md",
-        stale=True,
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize(
+    "field", ["", "issue:  # no parent yet\n", "issue: null # no parent yet\n"]
+)
+def test_parent_write_preserves_yaml_comments_and_reparses(newline: str, field: str) -> None:
+    source = EPIC.replace("fr_schema: 1", field + "fr_schema: 1 # keep").replace("\n", newline)
+    result = fill_issue_ref(source, "parent", str(P))
+    assert parse_epic(result).issue == str(P)
+    assert result.replace(str(P), "", 1) == (
+        source.replace("issue: null", "issue: ")
+        if "null" in field
+        else source.replace("issue:", "issue: ")
+        if field
+        else source.replace("fr_schema", "issue: " + newline + "fr_schema")
     )
-    assert any(r.code == "stale" for r in plan.refusals)
+    with pytest.raises(ValueError, match="already"):
+        fill_issue_ref(result, "parent", str(A))
 
 
-def test_conflicting_parent_refuses() -> None:
-    """A sub-feature issue already has a different native parent."""
-    epic = parse_epic(EPIC_ALL_IDS)
-    different_parent = QualifiedIssue(REPO, 999)
-    snap_s1_conflict = NativeSnapshot(
-        identity=CHILD_201,
-        state=IssueState.OPEN,
-        children=(),
-        parent=different_parent,
-    )
-    plan = plan_publication(
-        epic, "my-epic", REPO,
-        _parent_snapshot(),
-        {"S1": snap_s1_conflict, "S2": None},
-        file_link="docs/fr/epics/my-epic.md",
-    )
-    assert any(r.code == "conflicting-parent" for r in plan.refusals)
-
-
-# ---------------------------------------------------------------------------
-# P1.T3.S1  RED: action ordering
-# ---------------------------------------------------------------------------
-
-
-def test_missing_parent_produces_create_parent_first() -> None:
-    epic = parse_epic(EPIC_NO_IDS)
-    plan = plan_publication(
-        epic, "my-epic", REPO, None, {},
-        file_link="docs/fr/epics/my-epic.md",
-    )
-    assert plan.refusals == ()
-    # First action must be CreateIssue for parent
-    assert isinstance(plan.actions[0], CreateIssue)
-    assert plan.actions[0].role == "parent"
-
-
-def test_missing_children_produce_create_child_actions() -> None:
-    epic = parse_epic(EPIC_NO_IDS)
-    plan = plan_publication(
-        epic, "my-epic", REPO, None, {},
-        file_link="docs/fr/epics/my-epic.md",
-    )
-    roles = [a.role for a in plan.actions if isinstance(a, CreateIssue)]
-    assert "parent" in roles
-    assert "S1" in roles
-    assert "S2" in roles
-
-
-def test_parent_created_before_children() -> None:
-    """Parent CreateIssue appears before child CreateIssue actions."""
-    epic = parse_epic(EPIC_NO_IDS)
-    plan = plan_publication(
-        epic, "my-epic", REPO, None, {},
-        file_link="docs/fr/epics/my-epic.md",
-    )
-    create_roles = [a.role for a in plan.actions if isinstance(a, CreateIssue)]
-    assert create_roles.index("parent") < create_roles.index("S1")
-
-
-def test_update_index_is_last_action() -> None:
-    epic = parse_epic(EPIC_NO_IDS)
-    plan = plan_publication(
-        epic, "my-epic", REPO, None, {},
-        file_link="docs/fr/epics/my-epic.md",
-    )
-    assert isinstance(plan.actions[-1], UpdateIndex)
-
-
-def test_missing_links_produce_attach_actions() -> None:
-    """When IDs are present but native links are missing, AttachLink is planned."""
-    epic = parse_epic(EPIC_ALL_IDS)
-    # Parent exists but has no children in native links
-    snap = _parent_snapshot(())
-    plan = plan_publication(
-        epic, "my-epic", REPO,
-        snap,
-        _child_snaps((CHILD_201, IssueState.OPEN), (CHILD_202, IssueState.OPEN)),
-        file_link="docs/fr/epics/my-epic.md",
-    )
-    assert plan.refusals == ()
-    attach = [a for a in plan.actions if isinstance(a, AttachLink)]
-    assert len(attach) == 2
-    child_set = {a.child for a in attach}
-    assert CHILD_201 in child_set and CHILD_202 in child_set
-
-
-def test_existing_links_produce_no_attach_actions() -> None:
-    """When native links already exist, no AttachLink is planned."""
-    epic = parse_epic(EPIC_ALL_IDS)
-    snap = _parent_snapshot((
-        ChildState(CHILD_201, IssueState.OPEN),
-        ChildState(CHILD_202, IssueState.OPEN),
-    ))
-    plan = plan_publication(
-        epic, "my-epic", REPO,
-        snap,
-        _child_snaps((CHILD_201, IssueState.OPEN), (CHILD_202, IssueState.OPEN)),
-        file_link="docs/fr/epics/my-epic.md",
-    )
-    attach = [a for a in plan.actions if isinstance(a, AttachLink)]
-    assert attach == []
-
-
-def test_extra_children_reported_not_refused() -> None:
-    """Extra native children are reported but do not block publication."""
-    epic = parse_epic(EPIC_ALL_IDS)
-    snap = _parent_snapshot((
-        ChildState(CHILD_201, IssueState.OPEN),
-        ChildState(CHILD_202, IssueState.OPEN),
-        ChildState(CHILD_999, IssueState.OPEN),  # extra
-    ))
-    plan = plan_publication(
-        epic, "my-epic", REPO,
-        snap,
-        _child_snaps((CHILD_201, IssueState.OPEN), (CHILD_202, IssueState.OPEN)),
-        file_link="docs/fr/epics/my-epic.md",
-    )
-    assert plan.refusals == ()
-    assert CHILD_999 in plan.extra_children
-
-
-def test_partial_progress_only_creates_missing_issues() -> None:
-    """When parent exists but some children are missing, only missing ones are created."""
-    epic = parse_epic(EPIC_WITH_PARENT)
-    # Parent exists; S1 not yet created, S2 not yet created
-    snap = _parent_snapshot(())
-    plan = plan_publication(
-        epic, "my-epic", REPO,
-        snap,
-        {},
-        file_link="docs/fr/epics/my-epic.md",
-    )
-    assert plan.refusals == ()
-    create_roles = {a.role for a in plan.actions if isinstance(a, CreateIssue)}
-    assert "parent" not in create_roles  # parent already exists
-    assert "S1" in create_roles and "S2" in create_roles
-
-
-def test_partial_progress_no_attach_when_child_missing() -> None:
-    """No AttachLink when child issue doesn't exist yet."""
-    epic = parse_epic(EPIC_WITH_PARENT)
-    snap = _parent_snapshot(())
-    plan = plan_publication(
-        epic, "my-epic", REPO, snap, {},
-        file_link="docs/fr/epics/my-epic.md",
-    )
-    # No AttachLink since children don't exist yet
-    assert not any(isinstance(a, AttachLink) for a in plan.actions)
-
-
-def test_unsupported_forge_uses_fallback_parent_line() -> None:
-    """When forge doesn't support native links, use FallbackParentLine instead of AttachLink."""
-    epic = parse_epic(EPIC_ALL_IDS)
-    snap = NativeSnapshot(
-        identity=PARENT,
-        state=IssueState.OPEN,
-        children=None,  # unsupported
-    )
-    plan = plan_publication(
-        epic, "my-epic", REPO,
-        snap,
-        {
-            "S1": NativeSnapshot(CHILD_201, IssueState.OPEN, None),
-            "S2": NativeSnapshot(CHILD_202, IssueState.OPEN, None),
-        },
-        file_link="docs/fr/epics/my-epic.md",
-        forge_supports_links=False,
-    )
-    fallback = [a for a in plan.actions if isinstance(a, FallbackParentLine)]
-    assert len(fallback) == 2
-
-
-def test_trusted_exact_recovery_no_new_create() -> None:
-    """When a recovery candidate is provided, CreateIssue is replaced by that candidate."""
-    # Scenario: parent issue was created but ID not saved; recovered as #200
-    # We model this by passing the epic WITH the parent ID already filled
-    epic = parse_epic(EPIC_WITH_PARENT)
-    snap = _parent_snapshot(())
-    plan = plan_publication(
-        epic, "my-epic", REPO, snap, {},
-        file_link="docs/fr/epics/my-epic.md",
-    )
-    # Parent is known from epic.issue, so no CreateIssue("parent")
-    create_roles = {a.role for a in plan.actions if isinstance(a, CreateIssue)}
-    assert "parent" not in create_roles
-
-
-def test_ambiguous_recovery_refuses() -> None:
-    """Ambiguous recovery candidate (multiple matches) causes a preflight refusal."""
-    epic = parse_epic(EPIC_NO_IDS)
-    plan = plan_publication(
-        epic, "my-epic", REPO, None, {},
-        file_link="docs/fr/epics/my-epic.md",
-        ambiguous_recovery={"parent"},
-    )
-    assert any(r.code == "ambiguous-recovery" for r in plan.refusals)
-
-
-# ---------------------------------------------------------------------------
-# P1.T3.S2  GREEN: fill_issue_ref text update
-# ---------------------------------------------------------------------------
-
-
-def test_fill_issue_ref_updates_empty_cell() -> None:
-    text = EPIC_NO_IDS
+def test_use_parser_line_not_fenced_example_and_preserve_padding() -> None:
+    text = EPIC.replace("The brief.", "```\n## Sub-features\n| S1 | fake | | | example |\n```")
+    text = text.replace(
+        "| S1 | first | | | The first. |", "  | S1 | a\\|b | | | A\\|B |   "
+    ).replace("\n", "\r\n")
     result = fill_issue_ref(text, "S1", "#201")
-    assert "| S1 | feat-a | #201 |" in result
-
-
-def test_fill_issue_ref_preserves_other_rows() -> None:
-    text = EPIC_NO_IDS
-    result = fill_issue_ref(text, "S1", "#201")
-    assert "| S2 | feat-b |" in result
-    # S2 still has empty issue cell
-    assert "| S2 | feat-b | |" in result or "| S2 | feat-b |  |" in result
-
-
-def test_fill_issue_ref_preserves_all_other_bytes() -> None:
-    """Every byte outside the modified cell is preserved exactly."""
-    text = EPIC_NO_IDS
-    result = fill_issue_ref(text, "S1", "#201")
-    # Front matter and other sections unchanged
-    assert text.split("## Sub-features")[0] == result.split("## Sub-features")[0]
-
-
-def test_fill_issue_ref_preserves_crlf() -> None:
-    text = EPIC_NO_IDS.replace("\n", "\r\n")
-    result = fill_issue_ref(text, "S1", "#201")
-    assert "#201" in result
-    # CRLF preserved in rest of file
-    assert "\r\n" in result
-
-
-def test_fill_issue_ref_raises_for_unknown_id() -> None:
-    with pytest.raises(ValueError, match="S99"):
-        fill_issue_ref(EPIC_NO_IDS, "S99", "#201")
-
-
-def test_fill_issue_ref_raises_when_already_set() -> None:
-    with pytest.raises(ValueError, match="S1"):
-        fill_issue_ref(EPIC_ALL_IDS, "S1", "#999")
-
-
-def test_fill_issue_ref_result_is_valid_epic() -> None:
-    """The result of fill_issue_ref re-parses cleanly."""
-    text = EPIC_NO_IDS
-    result = fill_issue_ref(text, "S1", "#201")
-    epic = parse_epic(result)
-    s1 = next(sf for sf in epic.sub_features if sf.id == "S1")
-    assert s1.issue == "#201"
-
-
-def test_fill_issue_ref_handles_escaped_pipes() -> None:
-    """Escaped pipes in adjacent cells are not confused for cell separators."""
-    text = EPIC_NO_IDS.replace(
-        "| S1 | feat-a | | | Feature A. |",
-        "| S1 | feat\\|a | | | Feature A. |",
-    )
-    result = fill_issue_ref(text, "S1", "#201")
-    # The issue cell is updated and slug preserved
-    assert "#201" in result
-    assert "feat\\|a" in result
-
-
-# ---------------------------------------------------------------------------
-# P1.T3.S3  REFACTOR: convergence after replay
-# ---------------------------------------------------------------------------
-
-
-def test_replay_converges_to_no_changes() -> None:
-    """After each action is applied and IDs persisted, replanning yields UpdateIndex only."""
-    epic_text = EPIC_ALL_IDS
-    epic = parse_epic(epic_text)
-    snap = _parent_snapshot((
-        ChildState(CHILD_201, IssueState.OPEN),
-        ChildState(CHILD_202, IssueState.OPEN),
-    ))
-    plan = plan_publication(
-        epic, "my-epic", REPO,
-        snap,
-        _child_snaps((CHILD_201, IssueState.OPEN), (CHILD_202, IssueState.OPEN)),
-        file_link="docs/fr/epics/my-epic.md",
-    )
-    # Only UpdateIndex should remain when all IDs and links are present
-    non_update = [a for a in plan.actions if not isinstance(a, UpdateIndex)]
-    assert non_update == []
+    assert result == text.replace("a\\|b | |", "a\\|b | #201 |")
+    assert parse_epic(result).sub_features[0].issue == "#201"
+    for role in ["S1", "S99"]:
+        with pytest.raises(ValueError, match=role):
+            fill_issue_ref(result, role, "#299")
