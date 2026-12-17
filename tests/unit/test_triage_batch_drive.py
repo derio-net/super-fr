@@ -25,7 +25,6 @@ from fr.triage.batch_drive import (
     action_line,
     attributed,
     checks_verdict,
-    closeout_brief,
     closeout_item_id,
     default_selection,
     drive_pass,
@@ -469,13 +468,6 @@ def test_find_run_picks_the_cursor_naming_the_batch_branch() -> None:
     ]
     assert find_run(cursors, "feat/batch-x") == ("r-x", "2026-10-01-x")
     assert find_run(cursors, "fix/batch-y") is None
-
-
-def test_the_brief_uses_run_for_a_cursor_else_branch() -> None:
-    goal = closeout_brief(_merged("x", 1), run="r-x", checkout=Path("/w/x"))
-    assert "fr pickup --run r-x" in goal and "/w/x" in goal
-    debug = closeout_brief(_merged("y", 2, skill="debug"), run=None, checkout=Path("/w/y"))
-    assert "fr pickup --branch fix/batch-y" in debug
 
 
 def test_housekeeping_branch_mirrors_closeout_naming() -> None:
@@ -1314,14 +1306,6 @@ def test_recorded_branch_is_the_last_dispatch_branch_else_the_batch_branch() -> 
     assert recorded_branch(_batch("x", 1)) == "feat/batch-x"
     assert recorded_branch(_batch("y", 2, skill="debug")) == "fix/batch-y"
     assert recorded_branch(_adopted("z", 3, branch="feat/hand-started")) == "feat/hand-started"
-
-
-def test_the_closeout_brief_names_the_recorded_branch() -> None:
-    b = _adopted("x", 1, branch="feat/hand-started")
-    assert "fr pickup --branch feat/hand-started" in closeout_brief(
-        b, run=None, checkout=Path("/w/x")
-    )
-    assert "on feat/hand-started has merged" in closeout_brief(b, run="r", checkout=Path("/w"))
 
 
 def test_archive_attribution_by_head_uses_the_recorded_branch() -> None:

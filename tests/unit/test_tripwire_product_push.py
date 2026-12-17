@@ -352,16 +352,7 @@ GUARDED_BY: Mapping[Site, tuple[Site, str]] = {
     ("fr.commands.ops_gate_cmd", "OpsWorkspace.push"): (("fr.ops.gate", "Gate.publish"), "push"),
 }  # fmt: skip
 
-CONDITIONAL_APPROVAL: Mapping[Site, str] = {
-    ("fr.triage.batch_closeout", "execute"): (
-        "`gate` defaults to None for its tests; its one production caller, `fr triage batch "
-        "closeout --yes` (`triage_batch_cmd`), always passes the verb's gate and has already "
-        "approved both writes before it builds the worktree. The unattended driver never "
-        "calls it: it starts a session that runs the verb, and holds a repo whose settings "
-        "ask (`unattended_hold`) before it does. "
-        "`test_a_conditional_approval_is_always_given_its_gate` checks the caller"
-    ),
-}
+CONDITIONAL_APPROVAL: Mapping[Site, str] = {}
 """Sites whose approval runs only when their gate is not None, each with why that is safe.
 Any other site approving only under a None check fails the posture check."""
 
@@ -627,43 +618,6 @@ def test_every_asking_posture_is_true_in_its_body() -> None:
             f"{site} is reached as `{via}` from {sorted(reached - {guard[1]})} too, not only "
             f"behind its guard {guard}"
         )
-
-
-def test_a_conditional_approval_is_always_given_its_gate() -> None:
-    """`CONDITIONAL_APPROVAL`'s word, checked: every call of an allowlisted function from
-    another module (through a `from <package> import <module> [as alias]`) passes a `gate=`
-    that is not the literal None, and nothing imports the function by name."""
-    assert CONDITIONAL_APPROVAL, "the allowlist is empty: drop this check with it"
-    for (module, func), reason in CONDITIONAL_APPROVAL.items():
-        assert reason.strip(), (module, func)
-        package, _, leaf = module.rpartition(".")
-        calls: list[tuple[str, ast.Call]] = []
-        for where, tree in _sources():
-            aliases = {
-                alias.asname or alias.name
-                for node in ast.walk(tree)
-                if isinstance(node, ast.ImportFrom) and node.module == package
-                for alias in node.names
-                if alias.name == leaf
-            }
-            named = any(
-                isinstance(node, ast.ImportFrom) and node.module == module
-                and any(a.name == func for a in node.names)
-                for node in ast.walk(tree)
-            )  # fmt: skip
-            assert not named, f"{where} imports {module}.{func} by name: check its gate"
-            calls += [
-                (where, node) for node in ast.walk(tree)
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                and node.func.attr == func and isinstance(node.func.value, ast.Name)
-                and node.func.value.id in aliases
-            ]  # fmt: skip
-        assert calls, f"nothing calls {module}.{func}: the check is blind"
-        for where, call in calls:
-            gate = next((k.value for k in call.keywords if k.arg == "gate"), None)
-            assert gate is not None and not (
-                isinstance(gate, ast.Constant) and gate.value is None
-            ), f"{where} calls {module}.{func} without its gate"
 
 
 def test_a_shared_callers_kind_matches_its_own_entry() -> None:

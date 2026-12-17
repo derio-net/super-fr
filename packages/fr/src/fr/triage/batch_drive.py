@@ -25,7 +25,7 @@ import shlex
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from fr.artifacts.emitted import emitted_in
@@ -33,7 +33,6 @@ from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.checkstate import bucket_verdict
 from fr.labels import awaiting_ops_pre, gate_held
-from fr.settle.managed import MANAGED_SENTENCE
 from fr.triage.approval import ApprovalVerdict
 from fr.triage.batch import (
     UNSATISFIABLE,
@@ -46,7 +45,6 @@ from fr.triage.batch import (
     meets_dependency,
     recorded_branch,
 )
-from fr.triage.batch_dispatch import title_block
 from fr.triage.batch_drive_types import (  # noqa: F401 - re-exported, triage-leaves-split R1
     CONFLICTING,
     EXPORT_PREFIX,
@@ -722,20 +720,6 @@ def housekeeping_branch(branch: str, run: str | None, plan: str | None) -> str:
     if run is not None:
         return f"chore/archive-{plan}" if plan else f"chore/closeout-{run}"
     return f"chore/closeout-{branch.replace('/', '-')}"
-
-
-def closeout_brief(batch: Batch, *, run: str | None, checkout: Path) -> str:
-    """The close-out work item's brief: the `fr pickup` instruction for the batch."""
-    branch = recorded_branch(batch)
-    pickup = f"fr pickup --run {run}" if run else f"fr pickup --branch {branch}"
-    # Without a run the PR head is the managed `chore/closeout-<batch branch>`; with one
-    # it is the unmanaged archive head, which the pickup brief settles.
-    managed = f"{MANAGED_SENTENCE}\n" if run is None else ""
-    return (
-        f"Close out batch {batch.id}: its PR on {branch} has merged.\n"
-        f"In {checkout}, run `{pickup}` and follow the brief it prints, in order.\n"
-        f"{managed}" + "\n".join(title_block(batch))
-    )
 
 
 def attributed(pr: LivePr, batch: Batch, event: CloseoutEvent) -> bool:
