@@ -1252,7 +1252,7 @@ def test_a_forks_pr_on_the_closeout_head_is_never_adopted(
     assert _lines(out, "adopt") == []
 
 
-def test_a_failing_post_merge_holds_the_closeout_every_pass(
+def test_a_failing_post_merge_is_said_and_retried_every_pass(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
     world.config = {"post_merge": ["./scripts/install.sh"]}
@@ -1262,7 +1262,7 @@ def test_a_failing_post_merge_holds_the_closeout_every_pass(
     for _ in range(2):  # retried every pass
         code, out = _drive(tmp_path, "--once", "--yes")
         assert _lines(out, "post-merge") == [
-            "post-merge b1: post_merge failed, close-out held: install.sh: exit 1"
+            "post-merge b1: post_merge failed, tried again next pass: install.sh: exit 1"
         ]
     assert runner.dispatched == []
     assert "post_merge" not in _events(tmp_path, "b1")

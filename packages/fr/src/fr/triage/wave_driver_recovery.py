@@ -492,8 +492,9 @@ class RecoveryMixin(DriverState):
     ) -> tuple[str, bool]:
         """p4-r2: the repo's `post_merge`, at merge and apart from the close-out, so a
         gated batch's merged build is installed for its walk. From the fast-forwarded
-        clone, through the driver adapter (R20); recorded as a `post_merge` event, which
-        the close-out waits for. A failure is said and retried next pass. The wave merge
+        clone, through the driver adapter (R20); recorded as a `post_merge` event. The
+        close-out does not wait for it (it writes the placement branch, in process; review
+        p5-r5). A failure is said and retried next pass. The wave merge
         queue runs it once per landing (wave-merge-queue R33): *also* are the landing's
         other batches, each recorded as done by the one run."""
         foreign = self.adapter.refusal(batch)
@@ -516,7 +517,7 @@ class RecoveryMixin(DriverState):
         try:
             ran = self.adapter.post_merge(checkout, command)  # the host's (R20)
         except TriageError as exc:
-            return f"post_merge failed, close-out held: {exc}", False
+            return f"post_merge failed, tried again next pass: {exc}", False
         if not ran:
             return "post_merge is not this driver's to run", False
         self._append(
