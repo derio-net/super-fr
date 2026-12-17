@@ -25,3 +25,8 @@ The replay first showed the lost pending delta. The first unclaimed feature file
 ### 56fc1793bcb9 · repro · Eight additional adoption histories fail before hardening
 
 test_clean_gate_facts.py: eight red cases on d3da0dd067. A removed late head or a missing or malformed live claim hides debt. An unrelated tip head can retire a row, a fork can borrow local evidence, a side merge can hide an addition and a clock-skewed root edit can import a walk. A takeover of an abandoned converted branch also loses its changes.
+
+<!-- fr:journal kind=finding scope=debug id=adoption-proof created=2026-12-17T16:27:41+00:00 state=fixed -->
+### adoption-proof · finding [fixed] · Corroborate adoption history and cover takeover
+
+All eight additional regressions went red then green. Recover the live or late merge evidence from history, never borrow a local branch for a fork, reject an unrelated tip head, and check the placement ancestry against the record and both sides of merges. Uncertainty keeps the old freeze and reports affected rows as contested. A proven takeover of a branch that never landed contributes its additions.
