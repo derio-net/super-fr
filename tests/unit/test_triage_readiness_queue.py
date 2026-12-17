@@ -56,7 +56,8 @@ def test_an_approved_green_draft_still_delivering_is_no_entry() -> None:
 
 def test_the_same_draft_delivered_is_built() -> None:
     plan = plan_queue(_draft(DONE))
-    assert _kinds(plan) == ["queue-build"]  # gates-and-queue R28: no `queue-open` first
+    # gates-and-queue R28: no `queue-open` first; R35b: the build opens a train
+    assert _kinds(plan) == ["queue-train", "queue-build"]
     assert plan.readiness["a"].admits
     assert plan.entries == ("a",)
     assert (plan.readiness["a"].kind, plan.readiness["a"].verdict) == (
@@ -159,7 +160,7 @@ def _op_qs(**pr_kw: Any) -> Any:
     from fr.triage.wave_queue import OtherEntry
 
     pr = LivePr(**{"number": 7, "state": "OPEN", "draft": False, "head": "h7", "checks": "green",
-                   "head_ref": "fix/x", "base": "", **pr_kw})  # fmt: skip
+                   "head_ref": "fix/x", "base": "", "labels": (), **pr_kw})  # fmt: skip
     qs = _qs([], {})
     return replace(qs, live={"operator#7": pr}, others=(OtherEntry("operator#7", 7),))
 
