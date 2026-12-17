@@ -98,4 +98,3 @@ def _batch_run(
     """`_run_found` for *batch*'s branch."""
     last = last_dispatch(batch)
     return _run_found(get_view, last.branch if last else batch_branch(batch))
-
