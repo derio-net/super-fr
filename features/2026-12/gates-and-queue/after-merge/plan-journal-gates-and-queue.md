@@ -24,3 +24,11 @@ op: install-release
 result: done
 reason: found done by its check; apply not run
 phase: post-merge
+
+<!-- fr:journal kind=op scope=plan id=op-set-release-train-1 created=2026-12-17T19:34:07+00:00 -->
+### op-set-release-train-1 · op · op set-release-train: done
+
+op: set-release-train
+result: done
+reason: found done by its check; apply not run
+phase: post-merge
