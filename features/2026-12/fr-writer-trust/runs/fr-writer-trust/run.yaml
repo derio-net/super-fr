@@ -60,15 +60,20 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-17T09:11:04+00:00'
           agent: TrustImplementation
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-sonnet-4-6
           tier: standard
           bound: anthropic/claude-sonnet-4-6
           session: 4d5471c9-fa69-4b8b-b1fa-4f7e960f688b
+          returned: '2026-12-17T09:37:51+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
