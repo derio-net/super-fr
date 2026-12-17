@@ -307,7 +307,7 @@ class SnapshotMixin(DriverState):
         idle = self._idle(facts, chosen, repos, stages, archives, now) if self.yes else ()
         session_status = self._batch_sessions(facts, chosen, repos, live) if self.yes else {}
         ledgers = self._ledgers(facts, judgements, stages, repos, ids, {*unread, *carried})
-        since, since_unread = self._final_since(set(qrepos.values()))  # t8-b1: the window
+        since, since_unread = self._final_since(set(qrepos.values()), unread)  # t8-b1
         gated_merged, gated_unread = gated_reads(
             facts,
             judgements.batches,
@@ -315,7 +315,7 @@ class SnapshotMixin(DriverState):
             since_unread=since_unread,
             vouch=self._gate_vouch(facts),  # t8-a2: a pass counts only when vouched
         )  # R36a
-        final_envs, envs_unread = self._final_envs(set(qrepos.values()))  # R36b, p8-r4
+        final_envs, envs_unread = self._final_envs(set(qrepos.values()), unread)  # R36b, p8-r4
         return Snapshot(
             gated_merged=gated_merged,
             gated_unread=gated_unread,

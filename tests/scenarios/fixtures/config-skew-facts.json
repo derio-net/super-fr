@@ -30,6 +30,7 @@
   },
   "gated_prs": [],
   "gated_unread": [],
+  "passed_prs": [],
   "ignored_claims": [],
   "state_repo_declared": {}
 }

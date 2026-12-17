@@ -344,16 +344,21 @@ class ReadsMixin(DriverState):
             self._placement_memo[repo] = found
         return self._placement_memo[repo]
 
-    def _final_since(self, repos: set[str]) -> tuple[dict[str, str | None], dict[str, str]]:
+    def _final_since(
+        self, repos: set[str], skip: Mapping[str, str] | None = None
+    ) -> tuple[dict[str, str | None], dict[str, str]]:
         """repo -> the commit time of its last final tag (None: it has none), read from its
         clone (`fr.triage.release_facts.final_since`, the window `fr release status` reads;
         review t8-b1), and repo -> why it was not read: the waiting list then leaves that
-        repo unread, fail closed."""
+        repo unread, fail closed. A repo in *skip* (the pass's unread repos: no clone, or
+        collect skipped it) is unread with that reason and never opened, so no read falls
+        back to the current directory's clone."""
         from fr.triage import release_facts
 
         read: dict[str, str | None] = {}
-        unread: dict[str, str] = {}
-        for repo in sorted(repos):
+        skip = skip or {}
+        unread: dict[str, str] = {r: skip[r] for r in repos if r in skip}
+        for repo in sorted(repos - set(skip)):
             try:
                 read[repo] = release_facts.final_since(self._fetched_reader(repo))
             except (GitError, TriageError) as exc:
@@ -374,18 +379,20 @@ class ReadsMixin(DriverState):
         return vouch
 
     def _final_envs(
-        self, repos: set[str]
+        self, repos: set[str], skip: Mapping[str, str] | None = None
     ) -> tuple[dict[str, Mapping[str, bool] | None], dict[str, str]]:
         """repo -> its environments and whether each holds a final (gates-and-queue R36b;
         None: it lists none), from the same clone's settings `_placement_of` read, through
         the one reader the board uses too (`read_final_envs`, p8-r4); and repo -> why they
         were not read. Every instance of an unread repo holds a final, the side that admits
-        fewer gated PRs (R36a), and its waiting lines say so."""
+        fewer gated PRs (R36a), and its waiting lines say so. A repo in *skip* is unread with
+        its reason and never opened (`_final_since`)."""
         from fr.triage.final_envs import read_final_envs
 
         read: dict[str, Mapping[str, bool] | None] = {}
-        unread: dict[str, str] = {}
-        for repo in sorted(repos):
+        skip = skip or {}
+        unread: dict[str, str] = {r: skip[r] for r in repos if r in skip}
+        for repo in sorted(repos - set(skip)):
             if (placement := self._placement_of(repo)).startswith("unread"):
                 unread[repo] = placement
                 continue

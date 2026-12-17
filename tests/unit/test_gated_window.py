@@ -361,3 +361,22 @@ def test_the_board_reads_its_clones_window_and_vouch_like_the_driver(monkeypatch
     assert got.since == {} and "example-org/widgets" in got.since_unread
     mp.setattr(kc.Checkout, "at", staticmethod(lambda _p: Clone("other/repo")))  # type: ignore[attr-defined]
     assert kc.board_gated(f) == kc.GatedInputs()  # type: ignore[arg-type]
+
+
+def test_a_repo_the_pass_left_unread_is_never_opened_for_its_window_or_environments() -> None:
+    """A repo with no clone (or one collect skipped) is unread with that reason; neither read
+    opens a clone for it, so none falls back to the current directory's."""
+    from fr.triage import wave_driver_reads
+
+    class NoOpen:
+        def _fetched_reader(self, repo: str) -> object:
+            raise AssertionError(f"opened a clone for {repo}")
+
+        def _placement_of(self, repo: str) -> str:
+            raise AssertionError(f"read the placement of {repo}")
+
+    skip = {"o/gone": "drive has no clone of it"}
+    since, unread = wave_driver_reads.ReadsMixin._final_since(NoOpen(), {"o/gone"}, skip)  # type: ignore[arg-type]
+    assert since == {} and unread == skip
+    envs, unread = wave_driver_reads.ReadsMixin._final_envs(NoOpen(), {"o/gone"}, skip)  # type: ignore[arg-type]
+    assert envs == {} and unread == skip
