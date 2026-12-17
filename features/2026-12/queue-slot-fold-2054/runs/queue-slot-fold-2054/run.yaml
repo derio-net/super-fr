@@ -34,5 +34,12 @@ steps:
           reviewer: SlotReceipt
           findings: slot-fold-2054,d-r3,initial-d-r1,initial-d-r2,slot-transport-review
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-17T18:11:57+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-17T18:11:57+00:00'
+          harness: omp
+          session: a5e1468d-dee3-4174-a196-01b84dbd6158
 fr_version: 10.0.0rc1
