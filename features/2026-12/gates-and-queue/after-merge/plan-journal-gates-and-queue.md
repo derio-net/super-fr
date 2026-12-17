@@ -11,3 +11,8 @@ sha256: 5bf26446a2c29507b004dcbc12f00e11465959373a0328f63e580c1b8b7fa36c
 
 head: a64be17556ec2a1b51f10e2a818949753c2455fc
 pre-merge ops closed on chore/ops-2026-12-gates-and-queue--gates-and-queue
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-3 created=2026-12-17T19:08:45+00:00 -->
+### gate-stage-3 · decision · DevOps stage 3 done: verify-merge, rebase, ready
+
+merge verified; chore/ops-2026-12-gates-and-queue--gates-and-queue reset to main; ready
