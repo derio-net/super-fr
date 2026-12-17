@@ -34,6 +34,7 @@ from tests.unit.test_wave_queue_planner import (
     _approved,
     _batch,
     _built,
+    _eject,
     _green,
     _kinds,
     _land,
@@ -545,3 +546,49 @@ def test_a_merged_pr_held_by_ops_pre_or_a_malformed_hold_holds_gated_prs(
     both = (GatedMerged(pr=90, wave=4, gates=("tester",)), GatedMerged(pr=80, wave=3, gates=gates))
     plan = plan_queue(_waves(gated_merged=both))
     assert plan.entries == ("u4",) and set(plan.waiting) == {"g3", "g4"}
+
+
+# -- review t8-b2 (R34b): a driver stopped between the land and the eject of a red slot ----
+
+
+def _stopped_after(release: str, *, ejected: bool) -> Any:
+    """a and b land, c failed twice (R13's one fresh rebuild included); the driver stopped
+    right after the land (and, with *ejected*, after the eject too), before `train_end`."""
+    from fr.triage.wave_queue import QueueConfig
+
+    rel = lambda v, sha: {"sha": sha, "kind": "rc", "version": v}  # noqa: E731
+    train = release == "train"
+    s1 = {**_built(1, "s1", "a"), **({"release": rel("1.0.1-rc.1", "r1")} if train else {})}
+    s2 = {**_built(2, "s2", "b", parent="s1"),
+          **({"release": rel("1.0.1-rc.2", "r2")} if train else {})}  # fmt: skip
+    s3 = _built(3, "s3", "c", parent="s2")
+    s3b = _built(3, "s3b", "c", parent="s2")
+    main_after = "r2" if train else "s2"
+    events = [_open("a", "b", "c"), s1, s2, s3, s3b, _land(main_after, "a", "b")]
+    if ejected:
+        events.append(_eject("c", head="head-c"))
+    config = QueueConfig(depth=3, release=release,  # type: ignore[arg-type]
+                         release_program=("python3", "x.py") if train else ())  # fmt: skip
+    return plan_queue(_abc(*events, config=config, base=main_after,
+                           stages={"a": "merged", "b": "merged", "c": "pr-open"},
+                           slots={"s1": SlotCheck("green"), "s2": SlotCheck("green"),
+                                  "s3": FAIL, "s3b": FAIL}))  # fmt: skip
+
+
+@pytest.mark.parametrize("release", ["workflow", "train"])
+def test_a_red_slot_recorded_before_a_stop_is_ejected_never_retested(release: str) -> None:
+    """t8's probe, flipped: under a train release the land pushes the release commit, so the
+    new `main` is the landed slot's release, not its combination. c's red result is durable:
+    the next pass ejects it and builds nothing for it, as without a release."""
+    kinds = _kinds(_stopped_after(release, ejected=False))
+    assert "queue-eject" in kinds, kinds
+    assert not [a for a in _stopped_after(release, ejected=False).actions
+                if a.kind == "queue-build" and "c" in a.entries]  # fmt: skip
+
+
+@pytest.mark.parametrize("release", ["workflow", "train"])
+def test_a_slot_ejected_before_a_stop_is_neither_rebuilt_nor_handed_back_again(
+    release: str,
+) -> None:
+    plan = _stopped_after(release, ejected=True)
+    assert not [a for a in plan.actions if "c" in a.entries], plan.actions

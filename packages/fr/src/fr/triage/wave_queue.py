@@ -632,14 +632,26 @@ def replay(record: QueueRecord) -> Replay:
                 order.append(key)
         elif isinstance(event, QueueLandEvent):
             done = tuple(entry_key(e) for e in event.entries)
+            # Review t8-b2 (R34b): under a train release the landing pushes the landed slot's
+            # release commit, not its combination; a slot built on that combination was
+            # tested on what landed but for the release, so its recorded result stands and
+            # its parent (and its builds, R13) moves to the new `main` with its base.
+            released_as = {x.sha: x.tip for x in combos.values() if x.release}
             shifted: dict[int, Combo] = {}
             for slot, c in combos.items():
                 if c.chain[: len(done)] == done and len(c.chain) > len(done):
                     n = len(done)
                     # Its parent stays: equal to the new `main` only when the landing pushed
                     # the tested commit itself (R9), else it is rebuilt on what landed.
+                    parent = c.parent
+                    if released_as.get(c.parent) == event.main:
+                        parent = event.main
+                        for (was, key, head), count in list(builds.items()):
+                            if was == c.parent:
+                                moved = (parent, key, head)
+                                builds[moved] = max(builds.get(moved, 0), count)
                     shifted[slot] = replace(
-                        c, chain=c.chain[n:], heads=c.heads[n:], base=event.main
+                        c, chain=c.chain[n:], heads=c.heads[n:], base=event.main, parent=parent
                     )
             combos = shifted
             base = event.main

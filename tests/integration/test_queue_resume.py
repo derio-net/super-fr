@@ -600,3 +600,121 @@ def test_a_driver_stopped_after_any_step_is_followed_by_one_that_reaches_the_sam
     ran = [k for keys in d.post_merges for k in keys]
     assert sorted(ran) == ["b1", "b2"], d.post_merges  # once per landed PR, after its landing
     assert len(checkout.ci_runs) == len(set(checkout.ci_runs)), checkout.ci_runs
+
+
+# ---------------- under a train release, a red slot's result survives a stop (t8-b2, R34b)
+
+_REL = """import argparse, json, pathlib, subprocess
+p = argparse.ArgumentParser()
+p.add_argument("--tree"); p.add_argument("--facts")
+a = p.parse_args()
+prs = [pr["number"] for pr in json.loads(pathlib.Path(a.facts).read_text())["prs"]]
+tree = pathlib.Path(a.tree)
+version = "1.0.%d" % (len(prs) + 1)
+py = tree / "pyproject.toml"
+py.write_text(py.read_text().replace('version = "1.0.0"', 'version = "%s"' % version))
+git = ["git", "-c", "user.name=bot", "-c", "user.email=bot@example.invalid",
+       "-c", "commit.gpgsign=false"]
+subprocess.run([*git, "add", "-A"], cwd=tree, check=True)
+subprocess.run([*git, "commit", "-q", "-m", "release: v" + version], cwd=tree, check=True)
+sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tree, check=True, capture_output=True,
+                     text=True).stdout.strip()
+print(json.dumps({"schema": 1, "release": "rc", "version": version, "commit": sha,
+                  "message": "release: v" + version}))
+"""
+
+
+class _TrainDriver(Driver):
+    """`Driver` whose slots carry a release commit (`queue.release: train`)."""
+
+    def ports(self) -> QueuePorts:
+        import sys
+
+        from fr.triage.queue_exec import ReleaseRun
+        from fr.triage.queue_release import ReleaseInputs
+
+        def inputs(entries: Any) -> ReleaseInputs:
+            slot = {e.pr: {"number": e.pr, "labels": [], "headRefName": e.head_ref}
+                    for e in entries}  # fmt: skip
+            return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+                                 fr_sha=None, slot_prs=slot)  # fmt: skip
+
+        from dataclasses import replace as _replace
+
+        return _replace(
+            super().ports(),
+            release=ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs),
+        )
+
+    def snapshot(self) -> QueueSnapshot:
+        snap = super().snapshot()
+        if not self.records:
+            return snap
+        red = getattr(self, "red", set())
+        slots = {}
+        for c in replay(self.records[-1]).combos.values():
+            if c.chain and c.chain[-1] in red:
+                slots[c.sha] = SlotCheck("failing", ("test",))
+            else:
+                slots[c.sha] = snap.slots.get(c.sha, SlotCheck("pending"))
+        from dataclasses import replace as _replace
+
+        return _replace(snap, slots=slots)
+
+
+TRAIN_STEPS = ("landing pushed", "eject recorded")
+
+
+@pytest.mark.parametrize("step", TRAIN_STEPS)
+def test_a_train_release_stopped_after_its_land_ejects_its_red_slot_without_retesting_it(
+    tmp_path: Path, step: str
+) -> None:
+    """t8-b2 (R34b): a train of b1, b2, b3 under `queue.release: train`; b3 is red. The driver
+    is stopped right after *step*; the next one, from the stored records alone, lands b1 and
+    b2 once, ejects b3 once, and sends no combination to CI twice."""
+    from fr.triage.model import QueueEjectEvent
+
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": _REL})
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.pr(2, {"c.txt": "charlie\n"})
+    w.pr(3, {"d.txt": "delta\n"})
+    w.fetch()
+    checkout = _Stopping(w.clone)
+    config = QueueConfig(ci="push", depth=3, release="train", land="push",
+                         release_program=("python3", "scripts/rel.py"))  # fmt: skip
+    d = _TrainDriver(w, forge(w, tmp_path), config=config, fresh=True, checkout=checkout)
+    d.red = {"b3"}  # type: ignore[attr-defined]
+    reads: list[str] = []
+    stopped = [False]
+
+    def green(sha: str) -> bool:
+        reads.append(sha)
+        return reads.count(sha) >= 2
+
+    def stop_after(refspecs: list[tuple[str, str]]) -> bool:
+        if step == "landing pushed" and any(dst == "refs/heads/main" for _s, dst in refspecs):
+            if not stopped[0]:
+                stopped[0] = True
+                return True
+        return False
+
+    d.kill_on = lambda e: (  # type: ignore[method-assign]
+        step == "eject recorded" and isinstance(e, QueueEjectEvent) and not stopped[0]
+        and not stopped.__setitem__(0, True)
+    )  # fmt: skip
+    d.green = green
+    checkout.stop_after = stop_after  # type: ignore[method-assign]
+    for _ in range(10):
+        try:
+            d.one_pass()
+        except KilledError:
+            pass
+    assert stopped[0], f"the driver was never stopped after {step}"
+    landed = [e.batch for land in d.events(QueueLandEvent) for e in land.entries]
+    assert sorted(landed) == ["b1", "b2"], landed
+    ejects = [e.entry.batch for e in d.events(QueueEjectEvent)]
+    assert ejects == ["b3"], ejects
+    built_b3 = [e for e in d.events(QueueBuiltEvent) if e.entry.batch == "b3"]
+    assert len(built_b3) == 2, [e.sha for e in built_b3]  # its build and R13's one rebuild
+    assert len(checkout.ci_runs) == len(set(checkout.ci_runs)), checkout.ci_runs
