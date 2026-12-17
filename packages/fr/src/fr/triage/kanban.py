@@ -68,7 +68,7 @@ from fr.triage.stage import Stage
 from fr.triage.views import batch_stages, drive_snapshot, queue_unconfigured
 from fr.triage.waits import Wait, wait_of
 from fr.triage.wave_queue import queue_line
-from fr.triage.wave_report import WaveReport, wave_report
+from fr.triage.wave_report import WaveReport, wave_report, without
 
 BoardStatus = Literal["working", "blocked", "idle", "done", "unknown", "absent"]
 """One session's live state as the board shows it; `absent` when the runner holds none."""
@@ -963,9 +963,11 @@ def build_board(
     )
     held = _held_issues(facts, me, now) if me and now else ()
     mine = scope_queues(judgements, snapshot.scope_id)
+    finished = finished_waves(batches, batch_stages(facts, judgements))
+    done = {b.id for b in batches if b.wave is not None and str(b.wave) in finished}
     return Board(
         scope=facts.scope, collected_at=facts.collected_at, columns=columns, held=held,
         queue_lines=tuple(queue_line(q) for q in plan.queues),
-        wave_reports=wave_report(mine, batches), others=others.get("", ()),
-        finished=finished_waves(batches, batch_stages(facts, judgements)),
+        wave_reports=without(wave_report(mine, batches), done), others=others.get("", ()),
+        finished=finished,
     )  # fmt: skip

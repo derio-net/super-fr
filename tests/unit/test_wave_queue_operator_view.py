@@ -527,3 +527,25 @@ def test_a_stale_runners_last_comment_is_converged_over_by_the_new_holder() -> N
     assert {n: [c["body"] for c in t] for n, t in raced.comments.items()} == {
         n: [c["body"] for c in t] for n, t in clean.comments.items()
     }
+
+
+def test_a_deferral_in_another_repo_of_the_scope_is_not_in_this_repos_report() -> None:
+    """p7-r3: a record names no wave, so a deferral is attributed to a record by its time; in
+    an org scope it must also be of the record's repo, or repo A's deferral shows in B's."""
+    from fr.triage.wave_report import wave_report
+
+    record = _record(
+        {"kind": "queue_open", "at": "2026-11-20T10:00:00Z"},
+        {**_built(1, "s1" * 20, "a"), "at": "2026-11-20T10:01:00Z"},
+        {"kind": "queue_land", "at": "2026-11-20T10:30:00Z", "main": "s1" * 20,
+         "entries": [{"batch": "a"}]},
+    )  # fmt: skip
+    deferral = [{"kind": "deferred", "at": "2026-11-20T10:05:00Z", "wave": 1}]
+    here = Batch.model_validate(
+        {"id": "here", "title": "h", "ids": ["super-fr#4"], "wave": 1, "events": deferral}
+    )
+    there = Batch.model_validate(
+        {"id": "there", "title": "t", "ids": ["other-repo#4"], "wave": 1, "events": deferral}
+    )
+    (report,) = wave_report([record], [here, there])
+    assert {p.key: p.outcome for p in report.prs} == {"a": "landed", "here": "deferred"}

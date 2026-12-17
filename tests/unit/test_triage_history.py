@@ -104,7 +104,7 @@ def test_a_wave_row_expands_to_its_batches_report_and_time() -> None:
     )  # fmt: skip
     ledger = Ledger(batches={"a": entry})
     # a record names no wave (gates-and-queue R34): the report is wave 1's by its batch "a"
-    report = WaveReport("example-org/widgets", None, (PrReport("a", "landed", cycles=2),))
+    report = WaveReport("example-org/widgets", (PrReport("a", "landed", cycles=2),))
     page = render_history(
         f, jd, snapshots=[], resolved=_resolved(), notes=[], reports=[report], ledger=ledger,
         rendered_at=datetime(2026, 10, 2, 10, 0, tzinfo=UTC),
@@ -125,7 +125,7 @@ def test_between_waves_reports_fold_after_the_table_per_repo() -> None:
     from fr.triage.wave_report import PrReport, WaveReport
 
     def rep(repo: str, key: str) -> WaveReport:
-        return WaveReport(repo, None, (PrReport(key, "landed"),))
+        return WaveReport(repo, (PrReport(key, "landed"),))
 
     f, jd = _finished()
     page = render_history(
@@ -146,7 +146,7 @@ def test_with_no_older_between_waves_report_there_is_no_fold() -> None:
     f, jd = _finished()
     page = render_history(
         f, jd, snapshots=[], resolved=_resolved(), notes=[],
-        reports=[WaveReport("a/one", None, (PrReport("sole-report-key", "landed"),))],
+        reports=[WaveReport("a/one", (PrReport("sole-report-key", "landed"),))],
     )  # fmt: skip
     assert 'id="between-waves"' not in page and "sole-report-key" not in page
 
@@ -624,3 +624,31 @@ def test_the_legend_lists_only_waves_on_the_board_that_have_started(tmp_path: Pa
         "console.log(JSON.stringify(legendWaves(waves, on, at)));\n"
     )
     assert _probe(tmp_path, ["span", "legendWaves"], probe) == ["Wave 1: 5h 0m", "Wave 2: 2h 0m"]
+
+
+def test_a_waves_detail_shows_only_its_own_prs_of_a_record_two_waves_share() -> None:
+    """p7-r2: a continuous record holds PRs of several waves; each finished wave's detail
+    shows only its own batches' PRs, headed with that wave, never the whole table."""
+    from fr.triage.wave_report import PrReport, WaveReport
+
+    f, jd = _finished()
+    shared = WaveReport(
+        "example-org/widgets",
+        (PrReport("a", "landed", cycles=2), PrReport("b", "landed", cycles=1),
+         PrReport("c", "landed", cycles=5)),
+    )  # fmt: skip
+    page = render_history(
+        f, jd, snapshots=[], resolved=_resolved(), notes=[], reports=[shared],
+        rendered_at=datetime(2026, 10, 2, 10, 0, tzinfo=UTC),
+    )  # fmt: skip
+    sect = _waves_section(page)
+    start = sect.index('<tr class="wave-detail" id="wave-detail-1" hidden>')
+    mid = sect.index('<tr class="wave-detail" id="wave-detail-2" hidden>')
+    one, two = sect[start:mid], sect[mid:]
+
+    def keys(html: str) -> list[str]:
+        return re.findall(r'<td class="mono">([^<]+)</td>', html)
+
+    assert keys(one) == ["a"] and "example-org/widgets, wave 1" in one
+    assert keys(two) == ["b"] and "example-org/widgets, wave 2" in two
+    assert "between waves" not in sect

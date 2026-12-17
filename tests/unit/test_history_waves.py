@@ -123,9 +123,7 @@ def test_batch_wall_before_dispatch_is_none() -> None:
 def _report(*prs: tuple[str, int]) -> WaveReport:
     """A queue report: a record names no wave (gates-and-queue R34), so a wave's CI cycles
     are those of the PRs that are its member batches."""
-    return WaveReport(
-        "example-org/widgets", None, tuple(PrReport(k, "landed", cycles=c) for k, c in prs)
-    )
+    return WaveReport("example-org/widgets", tuple(PrReport(k, "landed", cycles=c) for k, c in prs))
 
 
 def _two_waves() -> tuple[Facts, Judgements]:

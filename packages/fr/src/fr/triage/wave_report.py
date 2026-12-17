@@ -7,8 +7,8 @@ Batches page and `fr triage history` print the same report from the same events.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -46,13 +46,25 @@ class PrReport:
 
 @dataclass(frozen=True)
 class WaveReport:
-    """One queue record's report: its repo and wave, every PR's line and the release the
-    drain asked for ("": the queue has not drained)."""
+    """One queue record's report: its repo, every PR's line and the release the drain asked
+    for ("": the queue has not drained). A record names no wave (gates-and-queue R34), so a
+    report names none: a wave's part of it is `only(report, <the wave's batch ids>)`."""
 
     repo: str
-    wave: int | None
     prs: tuple[PrReport, ...]
     release: str = ""
+
+
+def only(report: WaveReport, keys: Collection[str]) -> WaveReport:
+    """*report* with only the PRs *keys* name (a wave's batch ids)."""
+    return replace(report, prs=tuple(p for p in report.prs if p.key in keys))
+
+
+def without(reports: Sequence[WaveReport], keys: Collection[str]) -> tuple[WaveReport, ...]:
+    """*reports* with the PRs *keys* name left out (a finished wave's batches, which the
+    Batches page no longer shows; history-page-ux R1), and any report left empty dropped."""
+    out = (replace(r, prs=tuple(p for p in r.prs if p.key not in keys)) for r in reports)
+    return tuple(r for r in out if r.prs or r.release)
 
 
 def _key(ref_batch: str | None, kind: str | None, pr: int | None) -> str:
@@ -120,7 +132,7 @@ def _wave_report(record: QueueRecord, batches: Sequence[Batch]) -> WaveReport:
     release = ""
     if drained:
         release = f"asked at {drained[:12]}" + (f", {cleared}" if cleared else ", not cleared yet")
-    return WaveReport(record.repo, None, tuple(prs), release)  # R28: a record names no wave
+    return WaveReport(record.repo, tuple(prs), release)
 
 
 def _wall(first: dict[str, datetime], last: dict[str, datetime], key: str) -> timedelta | None:
@@ -128,9 +140,10 @@ def _wall(first: dict[str, datetime], last: dict[str, datetime], key: str) -> ti
 
 
 def _deferred_during(batch: Batch, record: QueueRecord) -> bool:
-    """Whether *batch* was deferred while *record* was being written (its first event to its
-    last): an older fr's deferral of a batch the queue never built."""
-    if not record.events:
+    """Whether *batch*, of *record*'s repo, was deferred while *record* was being written (its
+    first event to its last): an older fr's deferral of a batch the queue never built. The repo
+    is compared because a scope's batches span its repos (p7-r3)."""
+    if not record.events or batch.repo_name.lower() != record.repo.rpartition("/")[2].lower():
         return False
     start, end = record.events[0].at, record.events[-1].at
     return any(isinstance(e, DeferredEvent) and start <= e.at <= end for e in batch.events)
