@@ -1877,3 +1877,123 @@ amendments:
       under queue.release train release.yml''s check job tags a bot release tip that
       changes only the version and runs no suite. Walked before merge by tests/scenarios/queue-trains.sh
       H and I.'
+  - row: train-failures-recover
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'Built (phase 10): a red slot that carried a release is tested again without
+      it, so a release that breaks the tests ends the train after landing the slots
+      before it, and two in a row block releases (fr triage queue release --retry) while
+      PRs still land; a release whose kind, number or notes changed while tested rebuilds
+      the train, and another tree halts it; a push a rule refuses halts until retry
+      (phase 8); release_check.py tags only the newest release commit at the tip and
+      keeps one issue for an untagged one, and the daily run one for a release owed
+      past queue.release_owed_hours. Walked before merge by tests/scenarios/queue-trains.sh
+      I.'
+    why: 'Built (phase 10): a red slot that carried a release is tested again without
+      it, so a release that breaks the tests ends the train after landing the slots
+      before it, and two in a row block releases (fr triage queue release --retry) while
+      PRs still land; a release whose kind, number or notes changed while tested rebuilds
+      the train, and another tree halts it; a push a rule refuses halts until retry
+      (phase 8); release_check.py tags only the newest release commit at the tip and
+      keeps one issue for an untagged one, and the daily run one for a release owed
+      past queue.release_owed_hours. Walked before merge by tests/scenarios/queue-trains.sh
+      I.'
+  - row: train-failures-recover
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_green_without_its_release_the_release_is_at_fault_and_the_slots_before_land
+    why: 'Built (phase 10): a red slot that carried a release is tested again without
+      it, so a release that breaks the tests ends the train after landing the slots
+      before it, and two in a row block releases (fr triage queue release --retry) while
+      PRs still land; a release whose kind, number or notes changed while tested rebuilds
+      the train, and another tree halts it; a push a rule refuses halts until retry
+      (phase 8); release_check.py tags only the newest release commit at the tip and
+      keeps one issue for an untagged one, and the daily run one for a release owed
+      past queue.release_owed_hours. Walked before merge by tests/scenarios/queue-trains.sh
+      I.'
+  - row: train-failures-recover
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_while_a_release_is_blocked_trains_carry_none_prs_land_and_one_need_says_so
+    why: 'Built (phase 10): a red slot that carried a release is tested again without
+      it, so a release that breaks the tests ends the train after landing the slots
+      before it, and two in a row block releases (fr triage queue release --retry) while
+      PRs still land; a release whose kind, number or notes changed while tested rebuilds
+      the train, and another tree halts it; a push a rule refuses halts until retry
+      (phase 8); release_check.py tags only the newest release commit at the tip and
+      keeps one issue for an untagged one, and the daily run one for a release owed
+      past queue.release_owed_hours. Walked before merge by tests/scenarios/queue-trains.sh
+      I.'
+  - row: train-failures-recover
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_queue_exec.py#test_a_landing_whose_release_changed_ends_the_train_and_lands_nothing
+    why: 'Built (phase 10): a red slot that carried a release is tested again without
+      it, so a release that breaks the tests ends the train after landing the slots
+      before it, and two in a row block releases (fr triage queue release --retry) while
+      PRs still land; a release whose kind, number or notes changed while tested rebuilds
+      the train, and another tree halts it; a push a rule refuses halts until retry
+      (phase 8); release_check.py tags only the newest release commit at the tip and
+      keeps one issue for an untagged one, and the daily run one for a release owed
+      past queue.release_owed_hours. Walked before merge by tests/scenarios/queue-trains.sh
+      I.'
+  - row: train-failures-recover
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_release_check.py#test_an_untagged_release_followed_by_a_newer_one_of_the_same_number_tags_only_the_newer
+    why: 'Built (phase 10): a red slot that carried a release is tested again without
+      it, so a release that breaks the tests ends the train after landing the slots
+      before it, and two in a row block releases (fr triage queue release --retry) while
+      PRs still land; a release whose kind, number or notes changed while tested rebuilds
+      the train, and another tree halts it; a push a rule refuses halts until retry
+      (phase 8); release_check.py tags only the newest release commit at the tip and
+      keeps one issue for an untagged one, and the daily run one for a release owed
+      past queue.release_owed_hours. Walked before merge by tests/scenarios/queue-trains.sh
+      I.'
+  - row: train-failures-recover
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_release_check.py#test_a_tip_that_fails_a_check_is_not_tagged_and_kept_in_one_issue
+    why: 'Built (phase 10): a red slot that carried a release is tested again without
+      it, so a release that breaks the tests ends the train after landing the slots
+      before it, and two in a row block releases (fr triage queue release --retry) while
+      PRs still land; a release whose kind, number or notes changed while tested rebuilds
+      the train, and another tree halts it; a push a rule refuses halts until retry
+      (phase 8); release_check.py tags only the newest release commit at the tip and
+      keeps one issue for an untagged one, and the daily run one for a release owed
+      past queue.release_owed_hours. Walked before merge by tests/scenarios/queue-trains.sh
+      I.'
+  - row: train-failures-recover
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_release_check.py#test_the_daily_run_opens_and_closes_one_owed_issue
+    why: 'Built (phase 10): a red slot that carried a release is tested again without
+      it, so a release that breaks the tests ends the train after landing the slots
+      before it, and two in a row block releases (fr triage queue release --retry) while
+      PRs still land; a release whose kind, number or notes changed while tested rebuilds
+      the train, and another tree halts it; a push a rule refuses halts until retry
+      (phase 8); release_check.py tags only the newest release commit at the tip and
+      keeps one issue for an untagged one, and the daily run one for a release owed
+      past queue.release_owed_hours. Walked before merge by tests/scenarios/queue-trains.sh
+      I.'
+  - row: train-failures-recover
+    op: add-level
+    base: 7
+    level: int
+    ref: super-fr:tests/integration/test_queue_land.py#test_a_push_the_hook_refuses_halts_until_retry_even_when_main_moves
+    why: 'Built (phase 10): a red slot that carried a release is tested again without
+      it, so a release that breaks the tests ends the train after landing the slots
+      before it, and two in a row block releases (fr triage queue release --retry) while
+      PRs still land; a release whose kind, number or notes changed while tested rebuilds
+      the train, and another tree halts it; a push a rule refuses halts until retry
+      (phase 8); release_check.py tags only the newest release commit at the tip and
+      keeps one issue for an untagged one, and the daily run one for a release owed
+      past queue.release_owed_hours. Walked before merge by tests/scenarios/queue-trains.sh
+      I.'
