@@ -243,3 +243,16 @@ def test_init_writes_the_environments_mapping_that_settings_reads(
     runner.invoke(app, ["settings", "init"], input="staging\ny\n")
     text = (repo / ".fr" / "settings.yaml").read_text()
     assert "  staging: {holds_final: true}" in text
+
+
+def test_init_checks_the_rendered_file_itself_for_a_repeated_name(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p8-r3: YAML keeps the last of two equal keys without a word, so the written file is
+    read back with the strict loader, whatever the asking let through."""
+    from fr.commands import settings_cmd
+
+    monkeypatch.setattr(settings_cmd, "_ask_environments", lambda: [("qa", True), ("qa", False)])
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2 and "qa" in result.output
+    assert not (repo / ".fr" / "settings.yaml").exists()

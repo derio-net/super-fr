@@ -84,9 +84,14 @@ def _checked_text(placement: str, environments: list[tuple[str, bool]] | None) -
     from fr.settings.check import env_names_too_long
     from fr.settings.model import parse_settings
     from fr.settings.render import render_init
+    from fr.yamlio import StrictLoader
 
     text = render_init(placement, environments=environments)
-    settings = parse_settings(yaml.safe_load(text), source="the answers")
+    try:  # strict: YAML keeps the last of two equal keys without a word
+        raw = yaml.load(text, Loader=StrictLoader)  # noqa: S506 - a safe loader
+    except yaml.YAMLError as e:
+        raise SettingsError(f"the answers make a settings file fr refuses: {e}") from e
+    settings = parse_settings(raw, source="the answers")
     if too_long := env_names_too_long(settings):
         raise SettingsError(f"environment {too_long[0]!r} is over 29 characters")
     return text
