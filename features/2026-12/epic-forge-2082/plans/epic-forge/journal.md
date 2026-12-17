@@ -306,3 +306,88 @@ Checkpoint 0247cf5ebf: scoped pytest --fr-ended (both clients, REST contracts an
 ### p2-all-state-recovery · discovery · Scan all issue states independently of batch support (phase 2)
 
 Closed issues carrying a unique trusted marker are adopted without reopening, even past page one. Incomplete and ambiguous reads block creation. The placement callback persists only the ID; retries never replay forge writes. Private T2 checkpoint 02760701d4, #2093 note preserved. Merged-base T1: 295 passed, one APFS skip. T2: 268 passed including both host-trust checks. Offline epics.sh passed using this workspace venv in a disposable credential-free fixture. No install or live mutation. Protected candidate walk remains owed for all three P2 rows. Hold before phase 3 and publication.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-17T18:43:44+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · A guessed conventional branch can authorize ID commits on the actual product default branch. (phase 2)
+
+EpicPhaseTwoReview: With origin/main present, default release and no origin HEAD, a conventional-name fallback authorized writes.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-17T18:43:44+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · GitLab and Gitea publication skips write authorization, and Gitea accepts unknown issue availability. (phase 2)
+
+EpicPhaseTwoReview: A user able to create but not edit could strand a child before the parent edit fails.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-17T18:43:44+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · Lossy body projections can erase author text or hide recovery evidence on malformed forge responses. (phase 2)
+
+EpicPhaseTwoReview: A fresh REST issue without body was treated as blank. Malformed falsey fallback bodies hid markers.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-17T18:43:44+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · Deterministically unsavable YAML issue fields are discovered only after creating the issue. (phase 2)
+
+EpicPhaseTwoReview: Aliased and duplicate null parent fields can parse but cannot be safely edited.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-17T18:43:44+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · Indirect native parent cycles are not rejected before creating and committing other issues. (phase 2)
+
+EpicPhaseTwoReview: A proposed parent may be below a charted child through another project.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-17T18:43:44+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · Publication uses the SSH remote hostname instead of the canonical forge web base for links and create validation. (phase 2)
+
+EpicPhaseTwoReview: Enterprise aliases and HTTP Gitea web ports gave incorrect links and uncertain create acknowledgements.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-17T18:43:44+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · Quiet online checks require a writer worktree and fail on detached reader snapshots. (phase 2)
+
+EpicPhaseTwoReview: The comparison requested the writer home even when it needed only the tracking ref.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-17T18:43:44+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · Render and publication preview can migrate and commit stale artifacts before reaching their no-write paths. (phase 2)
+
+EpicPhaseTwoReview: The root migration callback ran before the new preview verbs.
+
+<!-- fr:journal kind=review scope=plan id=p2-independent-review created=2026-12-17T18:43:44+00:00 phase=2 -->
+### p2-independent-review · review · Forge transport and publication review: eight findings addressed (phase 2)
+
+EpicPhaseTwoReview raised p2-r1 through p2-r8, all in scope, repaired at 4a4fcd465b. Scoped pytest --fr-ended: 81 publication and host cases plus 599 related CLI, trigger, adapter and contract cases passed; APFS skipped one archive filename case. Ruff lint/format clean and mypy clean for seven product files. Wider test typing reported 83 unrelated existing diagnostics across five files. Docs check: 36 current. Offline advisory epics.sh passed using the workspace venv in a disposable fixture. Protected candidate evidence remains owed. No publication or phase 3 authorization.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-17T18:43:44+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: A guessed conventional branch can authorize ID commits on the actual product default branch. (phase 2)
+
+Require positive origin HEAD or checkout-bound CI evidence matching the verified remote ref for ID saves. Both repo and quiet regression cases leave the forge untouched.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-17T18:43:44+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: GitLab and Gitea publication skips write authorization, and Gitea accepts unknown issue availability. (phase 2)
+
+Require explicitly enabled issues and project write evidence from the guarded GitLab project endpoint or Gitea repository. Real-adapter denials, positive previews, GitLab unknown-host refusal before process launch and separate unsupported batch reads passed.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-17T18:43:44+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: Lossy body projections can erase author text or hide recovery evidence on malformed forge responses. (phase 2)
+
+Validate raw presence and string or null before projecting REST view and scans, GitLab descriptions and Gitea bodies. Missing and false fresh reads refuse the edit; null initializes. Corrupt fallback scans refuse creation.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-17T18:43:44+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: Deterministically unsavable YAML issue fields are discovered only after creating the issue. (phase 2)
+
+Exercise the same insertion and reparse in memory for every missing ID before applying the plan. Both uneditable sources refuse before creation.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-17T18:43:44+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: Indirect native parent cycles are not rejected before creating and committing other issues. (phase 2)
+
+Follow parent reads to the root, tracking charted, recovered and visited identities. Charted ancestors, repeated nodes and failed reads stop before mutation; unrelated ancestry succeeds.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-17T18:43:44+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: Publication uses the SSH remote hostname instead of the canonical forge web base for links and create validation. (phase 2)
+
+Use declared host over SSH alias and fallback project web identity for rendering and issue URL validation. Enterprise alias and HTTP Gitea non-default web port exercised through the CLI.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-17T18:43:44+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: Quiet online checks require a writer worktree and fail on detached reader snapshots. (phase 2)
+
+Resolve snapshot-relative paths and fetch the quiet ref through the product repository. Detached online check verified links without creating a worktree.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-17T18:43:44+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: Render and publication preview can migrate and commit stale artifacts before reaching their no-write paths. (phase 2)
+
+Classify only epic render and publish without an effective --yes under existing dry-run refusals. Root CLI tests verified unchanged stale files and HEAD in interactive, CI and noninteractive contexts, option boundaries, real apply and other verbs still migrating.
