@@ -1,0 +1,56 @@
+schema_version: 13
+run: 2026-12-gates-and-queue
+step: implement-phase
+item: phase/10
+outcome: done
+ticks: [P10.T1.S1, P10.T1.S2, P10.T2.S1, P10.T2.S2, P10.T2.S3]
+refactor:
+  P10.T1: "the release-only train's executor went into its own module (queue_release_exec.py) and push_landing was extracted from land_push as the work went green; nothing further to clean"
+  P10.T2: "release_check.py reuses release.py's tag, Release and gate-read code and release_program's commit check, so there was no duplicate to fold"
+journal:
+  - kind: decision
+    id: d-p10-retest
+    phase: 10
+    title: "R53: builds are counted per train, and the train end and the retest build carry the fault"
+    body: "A red slot that carried a release is built once more without it (QueueBuiltEvent.retest_of, retest_checks); green there ends the train with train_end.release_fault and checks after landing the slots before it, red hands the PR back. Two faults in a row write release_blocked; a block holds whatever the version until `fr triage queue release --retry`. These fields are shape changes inside judgements 17, which is unreleased, so no new stamp. An R53a rebuild loses that train's fault count (rare). The phase 9 test test_a_red_slot_rebuilt_on_the_green_one_counts_the_members_ahead became test_a_red_slot_is_tested_again_without_its_release_on_the_green_one, and the row ref moved with it."
+  - kind: decision
+    id: d-p10-release-train
+    phase: 10
+    title: "R52: a release-only train is a release_train event, landed as a queue_land with no entries"
+    body: "With no PR ready and no block, the pass emits queue-release-train; the executor asks the program and does nothing when no release is owed, so an idle pass reads the forge for the program's facts each pass. `--version X` is a release_retry with a version (the program refuses a taken number, one not above the last final, and a final a gate holds; an older program that ignores `version` is refused by the version check). The release train counts as driver work through QueuePlan.releasing, so batch_drive.py is untouched. _lease_before now uses release tips, fixing a phase 9 inconsistency."
+  - kind: decision
+    id: d-p10-r53a
+    phase: 10
+    title: "R53a compares kind, number and notes, the notes being the message without its fr-commit trailer"
+    body: "Just before the landing push the release is made again from the same inputs; a difference ends the train and builds it again. The fr-commit trailer moves with every fr write, so it is not part of the notes compared."
+  - kind: finding
+    id: f-p10-sec-planted-release
+    phase: 10
+    review_scope: in
+    state: fixed
+    title: "security review (HIGH): a release-only train landed a sha read from the queue record after checking only its parent"
+    body: "The queue record is on the triage state branch, which anyone who can push it can write, so a planted release_train event could name any commit on main's tip and the driver would push it unreviewed. Fixed: release_changed makes the release again in the sandbox from the same inputs and raises ReleaseTamperedError when the recorded commit is not one commit on its combination or its tree differs from the one main's program makes now; the executor turns that into a named halt that lands nothing (tests: test_queue_trial.py::test_a_recorded_release_whose_tree_is_not_the_programs_is_refused, test_queue_exec.py::test_a_planted_release_halts_the_queue_and_lands_nothing). The tree comparison subsumes the version-surfaces-only diff check, since the program's own commit already passed verify_staged."
+  - kind: finding
+    id: f-p10-sec-release-without-program
+    phase: 10
+    review_scope: in
+    state: fixed
+    title: "security review (MEDIUM): a combination whose record carries a release landed it in a queue that makes no releases"
+    body: "Outside `queue.release: train` with `land: push` the release cannot be made again, so a recorded release commit was unverified. Fixed: _release_changed raises ReleaseTamperedError for any recorded release (release-only or a slot's) there, a halt that lands nothing (test_queue_exec.py::test_a_recorded_release_in_a_queue_that_makes_none_is_refused). The other paths that read a release sha from the record were checked: resume re-pushes a recorded combination only to its slot branch, never main, and _resume_landing/_resume_release only record a commit main already holds; every push to main goes through the queue-land branch, which runs the check."
+  - kind: decision
+    id: d-p10-workflow-train
+    phase: 10
+    title: "security: under train release.yml's check job holds the workflow token alone"
+    body: "A secretless `mode` job (contents read) reads queue.release from origin/fr-config:.fr/triage.yaml with pinned pyyaml and fails the run on a file it cannot read, so no path is guessed. The `check` job needs guard and mode, names no environment and no app key, and has contents/issues write and pull-requests read: it pushes only a tag (protect release tags refuses only update and deletion) and writes the issue and Release; fr's gate decision runs credential-free as in release.py. A planted fr-config switching to train only narrows the workflow to tagging a commit that passes every check; switching away runs today's guarded path. prepare and the suite are skipped under train; a version dispatch is refused by env, never interpolated."
+  - kind: decision
+    id: d-p10-check-rules
+    phase: 10
+    title: "release_check.py: what follows from the recorded inputs, the notes and the owed test"
+    body: "The number follows when the last-final trailer is the newest final tag, the number is above it and no tag names it on another commit; a final also needs no holding gate now (release.waiting_prs). Notes are the release commit's body without its trailers, which the program wrote from the fragments at the fr commit. Owed means a commit since the newest tag changed an installable path and is older than queue.release_owed_hours; it can over-report while a gate holds a final. Only the tip is ever tagged, so an untagged older release commit of the same number is never tagged. version-sync runs `release_check.py queue-branch` on fr-queue/** pushes only, accepting a release commit as the last commit; change-fragment stays pull_request-only (pinned)."
+  - kind: decision
+    id: d-p10-r35e
+    phase: 10
+    title: "R35e: setup-release-app.sh --train keeps require ci-ok with no bypass; release.py's refusal names no bypass"
+    body: "The mode is a flag, not read from fr-config, because the script runs from the operator's shell with gh only. Under --train the require step needs no app-pushed release, writes require ci-ok with no bypass actor (removing the app's), and names the identity that pushes a train: the driver host's gh credential with write access, admitted because a train's tip already carries ci-ok. docs/merge-protection.md corrects the statement that a required-checks rule refuses the driver's push."
+resolves: []
+evidence: {}
