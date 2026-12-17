@@ -1293,3 +1293,93 @@ the release-only train's executor went into its own module (queue_release_exec.p
 ### no-refactor-p10-t2 · discovery · no-refactor-because P10.T2 (phase 10)
 
 release_check.py reuses release.py's tag, Release and gate-read code and release_program's commit check, so there was no duplicate to fold
+
+<!-- fr:journal kind=finding scope=plan id=p10-r1 created=2026-12-17T07:12:49+00:00 phase=10 state=open review_scope=in -->
+### p10-r1 · finding [open] (reviewer: in scope) · an asked --version the program refuses kept the ask and blocked every PR train forever, with no Need and no cancel (phase 10)
+
+Raised by the phase 10 reviewer; evidence in p10-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r2 created=2026-12-17T07:12:49+00:00 phase=10 state=open review_scope=in -->
+### p10-r2 · finding [open] (reviewer: in scope) · release.yml's schedule run skipped the check step (phase 10)
+
+Raised by the phase 10 reviewer; evidence in p10-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r3 created=2026-12-17T07:12:49+00:00 phase=10 state=open review_scope=in -->
+### p10-r3 · finding [open] (reviewer: in scope) · release_check.judge did not derive the number from the recorded inputs (phase 10)
+
+Raised by the phase 10 reviewer; evidence in p10-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r4 created=2026-12-17T07:12:49+00:00 phase=10 state=open review_scope=in -->
+### p10-r4 · finding [open] (reviewer: in scope) · setup-release-app.sh took the mode from a --train flag instead of fr-config (phase 10)
+
+Raised by the phase 10 reviewer; evidence in p10-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r5 created=2026-12-17T07:12:49+00:00 phase=10 state=open review_scope=in -->
+### p10-r5 · finding [open] (reviewer: in scope) · release_check.owed timed the wait by commit date without --first-parent (phase 10)
+
+Raised by the phase 10 reviewer; evidence in p10-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r6 created=2026-12-17T07:12:49+00:00 phase=10 state=open review_scope=in -->
+### p10-r6 · finding [open] (reviewer: in scope) · published release notes carried fr trailers and were found by subject (phase 10)
+
+Raised by the phase 10 reviewer; evidence in p10-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r7 created=2026-12-17T07:12:49+00:00 phase=10 state=open review_scope=in -->
+### p10-r7 · finding [open] (reviewer: in scope) · an untagged landed release was owed again and every idle pass ran the program (phase 10)
+
+Raised by the phase 10 reviewer; evidence in p10-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r8 created=2026-12-17T07:12:49+00:00 phase=10 state=open review_scope=in -->
+### p10-r8 · finding [open] (reviewer: in scope) · fr gate pass read queue.release from the cwd repo, not the PR's (phase 10)
+
+Raised by the phase 10 reviewer; evidence in p10-review-1.
+
+<!-- fr:journal kind=review scope=plan id=p10-review-1 created=2026-12-17T07:12:49+00:00 phase=10 -->
+### p10-review-1 · review · phase 10 reviewed: eight in-scope findings, all fixed (phase 10)
+
+Independent reviewer over spec R35e, R36, R51-R53c, plan 10.yaml and 8777702679..b87206da39. Verified the two security fixes (a recorded release lands only when main's program rebuilds the same tree on the leased base; a recorded release outside a train+push queue is refused) and release.yml's check job (workflow token only, no environment, no new trigger). Fixed all eight findings; release_refused and release_retry.cancel stay inside unreleased judgements 17. Fast tier after the fixes: 1650 passed, 3969 left to CI; queue_trains passes.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r1-resolved created=2026-12-17T07:12:49+00:00 phase=10 state=fixed resolves=p10-r1 -->
+### p10-r1-resolved · finding [fixed] · resolves p10-r1: an asked --version the program refuses kept the ask and blocked every PR train forever, with no Need and no cancel (phase 10)
+
+1bbc97aae2, 2ae010b19f: a durable release_refused event drops the ask, PR trains go on, one Need names it; fr triage queue release --cancel drops a pending or refused ask. test_wave_queue_trains.py::test_a_refused_asked_release_lets_pr_trains_go_on_and_one_need_names_it, ::test_cancel_drops_an_ask_and_its_refusal; test_queue_exec.py::test_an_asked_release_the_program_refuses_is_recorded_as_refused.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r2-resolved created=2026-12-17T07:12:49+00:00 phase=10 state=fixed resolves=p10-r2 -->
+### p10-r2-resolved · finding [fixed] · resolves p10-r2: release.yml's schedule run skipped the check step (phase 10)
+
+69030c6b3f, 5e7c920d38: check-and-tag runs on every event (workflow token only); owed runs after a refused check too. test_release_workflow.py::test_the_daily_run_checks_and_tags_the_tip_too.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r3-resolved created=2026-12-17T07:12:49+00:00 phase=10 state=fixed resolves=p10-r3 -->
+### p10-r3-resolved · finding [fixed] · resolves p10-r3: release_check.judge did not derive the number from the recorded inputs (phase 10)
+
+41b386dec3, 851ff0dfa3: expected_version runs release_program.decide over the recorded tags, fragments at fr-commit, waited: and asked: trailers; a mismatch is refused. test_release_check.py::test_a_tip_that_fails_a_check_is_not_tagged_and_kept_in_one_issue (v99.0.0 refused), ::test_a_candidate_whose_waited_trailer_says_none_is_not_the_programs.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r4-resolved created=2026-12-17T07:12:49+00:00 phase=10 state=fixed resolves=p10-r4 -->
+### p10-r4-resolved · finding [fixed] · resolves p10-r4: setup-release-app.sh took the mode from a --train flag instead of fr-config (phase 10)
+
+8374ecfb5f: reads queue.release from fr-config, refuses an unreadable value and a disagreeing flag before any write. test_setup_release_app.py::test_a_flag_that_disagrees_with_fr_config_refuses_and_writes_nothing, ::test_an_unreadable_queue_release_refuses.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r5-resolved created=2026-12-17T07:12:49+00:00 phase=10 state=fixed resolves=p10-r5 -->
+### p10-r5-resolved · finding [fixed] · resolves p10-r5: release_check.owed timed the wait by commit date without --first-parent (phase 10)
+
+e1fc064487: owed age counts from the landing on main's first parent. test_release_check.py::test_the_owed_age_is_counted_from_the_landing_on_main.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r6-resolved created=2026-12-17T07:12:49+00:00 phase=10 state=fixed resolves=p10-r6 -->
+### p10-r6-resolved · finding [fixed] · resolves p10-r6: published release notes carried fr trailers and were found by subject (phase 10)
+
+41b386dec3: notes come from the tag's own commit with every fr trailer stripped. test_release_check.py::test_the_published_notes_are_the_tags_commit_without_any_fr_trailer.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r7-resolved created=2026-12-17T07:12:49+00:00 phase=10 state=fixed resolves=p10-r7 -->
+### p10-r7-resolved · finding [fixed] · resolves p10-r7: an untagged landed release was owed again and every idle pass ran the program (phase 10)
+
+206c831ac3: queue_release_exec.waits_for_tag; an idle pass with a release waiting for its tag runs no program and builds no train. test_queue_trial.py::test_a_landed_release_waiting_for_its_tag_is_not_owed_again, test_queue_exec.py::test_an_idle_pass_with_a_release_waiting_for_its_tag_runs_no_program.
+
+<!-- fr:journal kind=finding scope=plan id=p10-r8-resolved created=2026-12-17T07:12:49+00:00 phase=10 state=fixed resolves=p10-r8 -->
+### p10-r8-resolved · finding [fixed] · resolves p10-r8: fr gate pass read queue.release from the cwd repo, not the PR's (phase 10)
+
+6382d82463: target_release_mode reads it only from a checkout of the PR's repo, else says it cannot tell. test_gate_cmd.py::test_the_release_mode_is_read_only_from_a_checkout_of_the_prs_repo.
+
+<!-- fr:journal kind=finding scope=plan id=ff11816e4b09-resolved-2 created=2026-12-17T07:13:13+00:00 phase=4 state=open resolves=ff11816e4b09 tracked_by=https://github.com/derio-net/super-fr/issues/2079 answered_by=operator -->
+### ff11816e4b09-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2079] · resolves ff11816e4b09: batch adopt cannot rename a branch under quiet or stealth: the quiet rename needs its own design (phase 4)
+
+Handed off by the operator as https://github.com/derio-net/super-fr/issues/2079.
