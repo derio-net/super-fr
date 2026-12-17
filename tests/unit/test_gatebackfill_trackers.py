@@ -79,9 +79,8 @@ def test_discharge_command_per_key_kind(tmp_path: Path) -> None:
     _write_plan(tmp_path, "2026-10-20-ops", [("manual", False)])
     plan = t.discharge_command("plan:2026-10-20-ops#p1", repo_root=tmp_path)
     assert plan.startswith(f"fr plan edit {ARTIFACT_ROOT}/plans/2026-10-20-ops --tick P1.")
-    assert t.discharge_command("issue:example-org/widgets#9", repo_root=tmp_path) == (
-        "close example-org/widgets#9 by hand"
-    )
+    unchecked = t.discharge_command("issue:example-org/widgets#9", repo_root=tmp_path)
+    assert "Refs example-org/widgets#9" in unchecked and "close " not in unchecked
     key = "row:ops-journal"
     entry = JournalEntry(
         kind="owed", scope="spec", id="owed-1", created="2026-10-11T10:00:00+00:00",

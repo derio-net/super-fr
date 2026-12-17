@@ -24,6 +24,8 @@ from fr.acceptance.amend import feature_flag
 from fr.artifacts.layout import layout_for
 from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.gates import read_old_gate
+from fr.ghclient import GhClient, live_close_verdict
+from fr.issue_relations import QualifiedIssue
 
 _GATE = r"[a-z][a-z0-9-]*(?:@[a-z][a-z0-9-]*)?"
 """A gate instance in a marker (`tester`, `ops-post@prod`; spec 2026-11-29-tester-gate-walker
@@ -252,9 +254,11 @@ def _journal_resolve(root: Path, key: str) -> str | None:
     return None
 
 
-def discharge_command(key: str, *, repo_root: Path) -> str:
-    """The command(s) that discharge the owed *key* itself (spec §H step 4), one per line. Pure
-    over the checkout; never raises: a key it has no command for says how to close it by hand."""
+def discharge_command(
+    key: str, *, repo_root: Path, check: tuple[GhClient, str] | None = None
+) -> str:
+    """The commands that discharge the owed key itself. Only a live, same-repo check
+    can authorize a manual close. Durable tracker text carries no such permission."""
     from fr.gatebackfill.candidates import find_spec, split_key
     from fr.gatebackfill.render import _unticked, plan_ref, spec_ref
 
@@ -282,7 +286,15 @@ def discharge_command(key: str, *, repo_root: Path) -> str:
             return "\n".join(f"fr plan edit {plan_dir} --tick {sid}{tail}" for sid in steps)
         return f"{key}: nothing to tick ({why or 'every step is ticked'}); close it by hand"
     ref = key.partition(":")[2]
-    return f"close {ref or key} by hand"
+    if kind == "issue" and check is not None:
+        client, repo = check
+        try:
+            issue = QualifiedIssue.parse(ref, repo=repo)
+        except ValueError:
+            return f"{key}: cannot verify this issue in {repo}"
+        verdict = live_close_verdict(client, issue)
+        return verdict.reference or f"close {ref} by hand"
+    return f"Refs {ref or key}; check child issues before deciding how to discharge it"
 
 
 def tracker_body(key: str, title: str, gate: str, pr: int, *, run_id: str | None = None) -> str:
@@ -307,11 +319,12 @@ def tracker_body(key: str, title: str, gate: str, pr: int, *, run_id: str | None
 # No gate pass reaches a tracked-only tracker, so its text says what closes it (gh#1328, R13). The
 # wording names no `fr` command: the backfill's two steps are in the operator doc.
 _OWNED_CLOSE_LINE = (
-    "Once it is discharged, the next gate backfill (dry run, then --yes) closes this issue."
+    "Once it is discharged, the next gate backfill (dry run, then --yes) closes this issue "
+    "only if no outstanding children block it."
 )
 _ADOPTED_CLOSE_LINE = (
     "Once it is discharged, the next gate backfill (dry run, then --yes) says so here and prints "
-    "the close command; fr never closes this issue, so closing it is yours."
+    "the close command only if no outstanding children block it; fr never closes this issue."
 )
 
 

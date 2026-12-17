@@ -831,6 +831,12 @@ def dispatch_batch(
         # A parent with only closed children can close but cannot anchor a run.
         if not verdict.allowed or verdict.has_children:
             start_with_issue = False
+        elif len(batch.ids) == 1:
+            from fr.epic.guards import index_refusal
+
+            start_with_issue = not index_refusal(
+                client, owner_repo, number, config=facts.config_for(owner_repo), viewer=facts.viewer
+            )
     brief = render_brief(  # step 3
         batch,
         judgements,

@@ -349,7 +349,7 @@ class _Pass:
         """Print *key*'s discharge command, unless it is already discharged."""
         if self.root is None or self.shown(key) is not None:
             return
-        line = trackers.discharge_command(key, repo_root=self.root)
+        line = trackers.discharge_command(key, repo_root=self.root, check=(self.client, self.repo))
         if line not in self.report.discharge:
             self.report.discharge.append(line)
 

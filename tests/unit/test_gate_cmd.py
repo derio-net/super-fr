@@ -859,6 +859,29 @@ def test_keep_converts_the_tracker_after_the_pass(keep_forge: Any) -> None:
     assert "kept #12 open" in result.output
 
 
+@pytest.mark.parametrize("state", ["OPEN", "UNKNOWN", "CLOSED"])
+def test_kept_adopted_issue_only_gets_live_close_guidance_when_eligible(
+    keep_forge: Any, state: str
+) -> None:
+    from fr.gatebackfill import trackers
+    from fr.issue_relations import QualifiedIssue
+
+    fake = keep_forge(["gate:tester"])
+    key = f"issue:{REPO}#1189"
+    fake.add_issue(REPO, 1189, labels={"fr:owed"})
+    fake.issue_authors[REPO, 1189] = "someone-else"
+    fake.add_issue(REPO, 1191, state=state, parent=QualifiedIssue(REPO, 1189))
+    fake.comment_issue(REPO, 1189, trackers.adopt_comment(key, "tester", 5))
+    result = _pass("--gate", "tester", "--keep", key, "--yes")
+    assert result.exit_code == 0, result.output
+    message = fake.issue_comments[REPO, 1189][-1]["body"]
+    assert trackers.fr_adopt_passed_marker(message) == (key, "tester", 5)
+    assert f"close {REPO}#1189" not in message and f"Refs {REPO}#1189" in message
+    assert (f"close {REPO}#1189 by hand" in result.output) == (state == "CLOSED")
+    assert (f"Refs {REPO}#1189" in result.output) == (state != "CLOSED")
+    assert fake.issues[REPO, 1189].state == "OPEN"
+
+
 def test_keep_dry_run_writes_nothing(keep_forge: Any) -> None:
     fake = keep_forge(["gate:tester"])
     _with_tracker(fake)

@@ -497,6 +497,34 @@ def test_p2_r2_notes_are_not_writes() -> None:
     assert rep.writes == 1 and "n1" in rep.lines()[0]
 
 
+@pytest.mark.parametrize("case", ["leaf", "parent", "failed"])
+def test_passed_backfill_checks_the_key_before_suggesting_manual_closure(
+    case: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    c = client()
+    passed(c, "tester")
+    foreign(c, 8)
+    if case == "parent":
+        c.add_issue(REPO, 9, parent=QualifiedIssue(REPO, 8))
+    elif case == "failed":
+
+        def unavailable(*_args: object) -> None:
+            raise FakeGhError("HTTP 403")
+
+        monkeypatch.setattr(c, "list_sub_issues", unavailable)
+    e = entry(f"issue:{REPO}#8", gate="tester", issue=8, decision=f"adopt {REPO}#8")
+    result = run(c, e)
+    assert result.failed == 0
+    [message] = c.issue_comments[REPO, 8]
+    assert f"Refs {REPO}#8" in message["body"] and f"close {REPO}#8" not in message["body"]
+    out = "\n".join(result.lines())
+    assert (f"close {REPO}#8 by hand" in out) == (case == "leaf")
+    assert (f"Refs {REPO}#8" in out) == (case != "leaf")
+    assert "close_issue" not in names(c)
+
+
 def test_p2_r2_adopting_the_open_issue_key_is_the_idempotent_route() -> None:
     c = client()
     foreign(c, 8)

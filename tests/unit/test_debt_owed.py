@@ -603,6 +603,25 @@ def test_off_the_default_branch_a_short_ref_prints_the_full_closes_line(
     assert f"Closes {OWN}#12" in res.output
 
 
+@pytest.mark.parametrize("ref", ["#0", f"{OWN}#0", f"https://github.com/{OWN}/issues/0"])
+def test_invalid_filing_never_becomes_a_close_instruction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ref: str
+) -> None:
+    from fr.record.pr_body import discharged_owed
+
+    root = _repo(tmp_path, branch="feat/x")
+    owed = _owed()
+    path = _journal(root, [owed, _filed(owed, ref)])
+    gh = FakeGhClient()
+    result = _resolve(monkeypatch, root, gh)
+    assert result.exit_code == 0 and "not closing" in result.output, result.output
+    assert not gh.calls and "Closes " not in result.output
+    assert not open_owed_ids(parse_journal(path.read_text()))
+    _git(root, "add", str(path))
+    _git(root, "commit", "--allow-empty", "-qm", "record discharge")
+    assert discharged_owed(root) == []
+
+
 def test_off_the_default_branch_a_foreign_ref_gets_no_closes_line(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

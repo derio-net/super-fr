@@ -272,16 +272,21 @@ def _prose_lines(body: str, *, as_github: bool = False) -> Iterator[tuple[str, s
     a finding title below the marker reading `Fixes #959` closes #959 on merge
     all the same."""
     fence: str | None = None  # the open fence's run, e.g. "````"
+    quote_depth = 0
     scanned = body if as_github else body.split(_RENDER_MARKER, 1)[0]
     for raw in scanned.splitlines():
         m = _FENCE.match(raw)
+        if fence and quote_depth and not re.match(rf"^(?:\s*>){{{quote_depth}}}", raw):
+            # A fenced code block can't continue beyond its block quote.
+            fence = None
         if fence is None and m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
             fence = m.group(1)
+            quote_depth = raw.count(">", 0, m.start(1))
             yield None
             continue
         if fence is not None:
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence):
-                if not m.group(2).strip():
+                if not m.group(2).strip() and raw.count(">", 0, m.start(1)) == quote_depth:
                     fence = None
             yield None
             continue
@@ -314,17 +319,19 @@ def _closing_lines(
 
 
 def closing_refs(body: str, *, as_github: bool = False) -> list[tuple[str, str, str]]:
-    """`(line, keyword, ref)` for every issue reference on a closing-keyword
-    line of `body` — the keyword nearest before it, as written, and the
+    """`(line, keyword, ref)` for every issue reference immediately following
+    a closing keyword in `body` — the keyword as written, and the
     reference as written (`#n`, `owner/repo#n` or an issue URL). The same
     code-fence, inline-code and fr-marker skipping as `shared_closing_keywords`
     — unless `as_github`, which reads the whole body and `GH-<n>` too
     (`_closing_lines`)."""
     out: list[tuple[str, str, str]] = []
-    for raw, _line, keywords, refs in _closing_lines(body, as_github=as_github):
+    for raw, line, _keywords, refs in _closing_lines(body, as_github=as_github):
+        start = 0
         for r in refs:
-            before = [k for k in keywords if k.end() <= r.start()]
-            out.append((raw.strip(), (before[-1] if before else keywords[0]).group(1), r.group(0)))
+            if keyword := _KEYWORD_BEFORE.search(line, start, r.start()):
+                out.append((raw.strip(), keyword.group(1), r.group(0)))
+            start = r.end()
     return out
 
 

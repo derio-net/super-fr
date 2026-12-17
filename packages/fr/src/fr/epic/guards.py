@@ -31,20 +31,11 @@ _READ_ERRORS: tuple[type[Exception], ...] = (
 
 def _record(client: GhClient, repo: str, number: int) -> dict[str, Any]:
     if declares_unsupported(client, "view_issue_record"):
-        # GitLab and Gitea expose an issue-only, all-states scan instead.
-        from fr.epic.publish import SCAN_LIMIT
-
-        rows = client.scan_issue_bodies(repo, limit=SCAN_LIMIT)
-        if not isinstance(rows, list) or len(rows) >= SCAN_LIMIT:
-            raise ValueError("incomplete issue scan")
-        record: dict[str, Any] = {}
-        for row in rows:
-            if not isinstance(row, dict) or type(row.get("number")) is not int:
-                raise ValueError("incomplete issue scan")
-            if row["number"] == number:
-                if record:
-                    raise ValueError("ambiguous issue")
-                record = row
+        # Plain forges can read one issue without supporting batch intake.
+        read = getattr(client, "admission_issue", None)
+        if read is None:
+            raise ValueError("no single-issue read")
+        record: dict[str, Any] = read(repo, number)
     else:
         record = client.view_issue_record(repo, number)
         if not isinstance(record, dict) or not isinstance(url := record.get("url"), str):
@@ -53,7 +44,8 @@ def _record(client: GhClient, repo: str, number: int) -> dict[str, Any]:
         if not parsed.hostname or parsed.path.lower() != f"/{repo.lower()}/issues/{number}":
             raise ValueError("unexpected issue URL")
     if (
-        type(record.get("number")) is not int
+        not isinstance(record, dict)
+        or type(record.get("number")) is not int
         or record["number"] != number
         or record.get("pull_request") is not None
         or not isinstance(record.get("body"), str)
@@ -114,14 +106,31 @@ def admission_refusal(
         if children:
             snapshot = NativeSnapshot(QualifiedIssue(repo, number), IssueState.UNKNOWN, children)
             return admission_verdict(snapshot).reason
+        return index_refusal(client, repo, number, config=config, viewer=viewer)
+    except HostRefusedError as exc:
+        return f"{repo}#{number}: {exc}"
+    except _READ_ERRORS:
+        return f"{repo}#{number}: cannot verify children or epic index; check access and retry"
+
+
+def index_refusal(
+    client: GhClient,
+    repo: str,
+    number: int,
+    *,
+    config: TriageConfig | None,
+    viewer: str | None,
+) -> str:
+    """The remaining admission check once the live child read has allowed a leaf."""
+    try:
         record = _record(client, repo, number)
         state = IssueState(str(record.get("state")).lower())
         if state is IssueState.UNKNOWN:
             raise ValueError("unknown issue state")
         trusted = _trusted_index(client, repo, record, config, viewer)
-        if children is None and repo.count("/") > 1:  # a GitLab subgroup, not a native identity
+        if repo.count("/") > 1:  # a GitLab subgroup, not a native identity
             return f"{repo}#{number}: trusted epic index; select a child instead" if trusted else ""
-        snapshot = NativeSnapshot(QualifiedIssue(repo, number), state, children)
+        snapshot = NativeSnapshot(QualifiedIssue(repo, number), state, ())
         return admission_verdict(snapshot, trusted).reason
     except HostRefusedError as exc:
         return f"{repo}#{number}: {exc}"

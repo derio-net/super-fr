@@ -203,6 +203,85 @@ def test_1195_cannot_close_a_parent_even_without_matrix_or_narrowings(
     assert gh.attempted_mutations == 0
 
 
+@pytest.mark.parametrize(
+    "written", ["#1189", "GH-1189", "https://ghe.example/up/stream/issues/1189"]
+)
+def test_closes_are_relative_to_the_pr_not_a_fork_or_ssh_alias(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, written: str
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+    from fr.run.deliver import refuse_parent_closes
+    from fr.run.verdict import RunRefusal
+
+    from tests.unit.fakes import FakeGhClient
+
+    client = FakeGhClient()
+    client.add_issue("my/fork", 1189)
+    client.add_issue("up/stream", 1189)
+    client.add_issue("up/stream", 1191, parent=QualifiedIssue("up/stream", 1189))
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda _: "my/fork")
+    monkeypatch.setattr("fr._hosts.origin_hostname", lambda _: "ssh-alias")
+    monkeypatch.setattr("fr._hosts.host_for", lambda _: "ghe.example")
+    with pytest.raises(RunRefusal) as exc:
+        refuse_parent_closes(
+            tmp_path, f"Fixes: {written}", client, ref="https://ghe.example/up/stream/pull/1195"
+        )
+    text = "\n".join(line.text for line in exc.value.lines)
+    assert "up/stream#1191" in text and "Refs up/stream#1189" in text
+    assert not client.attempted_mutations
+    client.calls.clear()
+    with pytest.raises(RunRefusal):
+        refuse_parent_closes(
+            tmp_path, "Closes #1189", client, ref="https://other.example/up/stream/pull/1"
+        )
+    assert not client.calls
+
+
+@pytest.mark.parametrize("tail", [" and #1189", ",\n#1189"])
+def test_a_shared_keyword_never_recommends_closing_a_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, live: dict[str, str], tail: str
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    from tests.unit.fakes import FakeGhClient
+
+    repo = "derio-net/super-fr"
+    gh = FakeGhClient()
+    gh.add_issue(repo, 1189)
+    gh.add_issue(repo, 1191, parent=QualifiedIssue(repo, 1189))
+    monkeypatch.setattr(
+        "fr.real_ghclient.RealGhClient.list_sub_issues", staticmethod(gh.list_sub_issues)
+    )
+    root = _at_deliver(tmp_path)
+    live["body"] = f"Closes #1191{tail}\n\n{_rendered(root, live)}"
+    rec, out = _deliver(root)
+    assert out.exit_code == 2 and rec.exists(), out.output
+    assert f"Refs {repo}#1189" in out.output and f"{repo}#1191" in out.output
+    assert "Closes #1189" not in out.output and not gh.attempted_mutations
+
+
+@pytest.mark.parametrize("quote", ["> ```\n\n", "> > ~~~\n> "])
+def test_a_quoted_fence_ends_with_the_quote(quote: str) -> None:
+    from fr.record.pr_body import closing_refs
+
+    assert [ref for _, _, ref in closing_refs(quote + "Closes #1189", as_github=True)] == ["#1189"]
+
+
+def test_a_finding_state_or_incidental_verb_does_not_close_a_parent(tmp_path: Path) -> None:
+    from fr.run.deliver import refuse_parent_closes
+
+    from tests.unit.fakes import FakeGhClient
+
+    gh = FakeGhClient()
+    refuse_parent_closes(
+        tmp_path,
+        "Refs #1189 — fixed elsewhere\n<!-- rendered by fr for run r -->\n"
+        "Crash in #1189 handler — **fixed**\nFix crash in #1189",
+        gh,
+    )
+    assert not gh.calls
+
+
 def test_normalized_live_refs_check_each_target_only_on_the_origin_host(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

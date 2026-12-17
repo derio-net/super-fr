@@ -330,6 +330,21 @@ class RealGlabClient(UnsupportedBatchOps):
         )
 
     @_hosted
+    def admission_issue(self, repo: str, number: int) -> dict[str, Any]:
+        """One project issue by IID; not a batch or native-link capability."""
+        out = self._api(f"projects/{quote(repo, safe='')}/issues/{number}")
+        raw = _glab._loads(out, "`glab api` issue output")
+        if not isinstance(raw, dict) or not isinstance(raw.get("description", False), str | None):
+            raise _glab.GlabError("incomplete GitLab issue")
+        author = raw.get("author")
+        return {
+            "number": raw.get("iid"),
+            "state": "open" if raw.get("state") == "opened" else raw.get("state"),
+            "body": raw["description"] or "",
+            "author": {"login": author.get("username") if isinstance(author, dict) else None},
+        }
+
+    @_hosted
     def scan_issue_bodies(self, repo: str, *, limit: int) -> list[dict[str, Any]]:
         return self._issue_bodies(repo, "all", limit)
 

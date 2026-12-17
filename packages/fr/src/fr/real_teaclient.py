@@ -240,6 +240,22 @@ class RealTeaClient(UnsupportedBatchOps):
     ) -> list[dict[str, Any]]:
         return filter_issues_by_body(self._issue_bodies(repo, "open", limit), search, limit)
 
+    def admission_issue(self, repo: str, number: int) -> dict[str, Any]:
+        """Gitea returns PRs from the single issue route as well."""
+        raw = _tea.api_json(f"/repos/{repo}/issues/{number}")
+        if (
+            not isinstance(raw, dict)
+            or raw.get("pull_request") is not None
+            or not isinstance(raw.get("body", False), str | None)
+        ):
+            raise _tea.TeaError("incomplete Gitea issue or pull request")
+        return {
+            "number": raw.get("number"),
+            "state": raw.get("state"),
+            "body": raw["body"] or "",
+            "author": {"login": _login(raw.get("user"))},
+        }
+
     def scan_issue_bodies(self, repo: str, *, limit: int) -> list[dict[str, Any]]:
         return self._issue_bodies(repo, "all", limit)
 

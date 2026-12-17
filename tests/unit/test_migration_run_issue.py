@@ -133,8 +133,8 @@ def test_plain_forge_still_checks_author_of_valid_index(issue_forge, trusted: bo
         def authenticated_login(self) -> str:
             return "operator"
 
-        def scan_issue_bodies(self, repo: str, *, limit: int):
-            return [issue_forge.view_issue_record(repo, 123)]
+        def admission_issue(self, repo: str, number: int):
+            return issue_forge.view_issue_record(repo, number)
 
     repo = "acme/widgets"
     issue_forge.issues[repo, 123].body = valid_epic_index()

@@ -1569,6 +1569,23 @@ def test_old_single_parent_batch_references_member_without_starting_on_it(
     assert "every member closes" not in out
 
 
+@pytest.mark.parametrize("author", ["operator", "stranger", ""])
+def test_single_batch_rechecks_the_live_index_before_naming_a_run_issue(
+    tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout, author: str
+) -> None:
+    from tests.unit.fakes import valid_epic_index
+
+    single = JUDGEMENTS.replace('ids: ["super-fr#577", "super-fr#575"]', 'ids: ["super-fr#577"]')
+    _state(tmp_path, judgements=single)
+    gh.issues[REPO, 577].body = valid_epic_index()
+    gh.issue_authors[REPO, 577] = author
+    code, out = _dispatch(tmp_path, "lifecycle")
+    assert code == 0, out
+    assert ("--issue 577" in out) == (author == "stranger"), out
+    assert f"Closes {REPO}#577" in out  # admission and closure are different decisions
+    assert not gh.attempted_mutations
+
+
 def test_a_one_issue_batch_brief_starts_the_run_with_its_issue() -> None:
     """Repo settings R14: triage batch dispatch records the batch's issue on the run
     when the batch has exactly one member, so fr's commits use `with_issue`."""

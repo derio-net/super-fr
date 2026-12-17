@@ -379,6 +379,9 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
     # gh#821: one keyword closes one reference, so `Closes #a and #b` would
     # leave #b open after its fix merges. Checked on the body already read.
     shared = shared_closing_keywords(live)
+    # Check the proposed corrections too: a wrapped tail might name a parent.
+    proposed = "\n".join(line for _, fixed in shared for line in fixed)
+    refuse_parent_closes(repo_root, live, client, ref=ref, proposed=proposed)
     if shared:
         fixes = "\n".join(
             f"  {bad!r} — write instead:\n" + "\n".join(f"    {f}" for f in fixed)
@@ -397,7 +400,6 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
             ),
             2,
         )
-    refuse_parent_closes(repo_root, live, client)
     refuse_premature_closes(repo_root, state, live)
     if minimal:
         # Kept, and committed with this resolve: it is what the operator reviews.
@@ -420,23 +422,47 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
         note_record_write(repo_root, body_path)
 
 
-def refuse_parent_closes(repo_root: Path, live: str, client: GhClient) -> None:
+def _closing_target(repo_root: Path, ref: str) -> tuple[str | None, str]:
+    """Bare references belong to the PR's repo, not necessarily the checkout's fork."""
+    from urllib.parse import urlsplit
+
+    from fr._hosts import host_for, origin_hostname, origin_slug
+    from fr.run.adopt import _pr_repo
+
+    host = host_for(repo_root) or origin_hostname(repo_root) or ""
+    if not ref.strip().startswith(("https://", "http://")):
+        return origin_slug(repo_root), host
+    try:
+        url = urlsplit(ref.strip())
+        slug = _pr_repo(url._replace(query="", fragment="").geturl())
+        if slug and url.hostname and url.hostname.lower() == (host or "github.com").lower():
+            return slug, url.hostname
+    except ValueError:
+        pass
+    raise RunRefusal((Say("refused: cannot verify the PR repository on this forge host"),), 2)
+
+
+def refuse_parent_closes(
+    repo_root: Path, live: str, client: GhClient, *, ref: str = "", proposed: str = ""
+) -> None:
     """Check the live body on either PR policy, independently of any matrix or owed rows."""
-    from fr._hosts import origin_hostname, origin_slug
     from fr.ghclient import declares_unsupported, live_close_verdict
     from fr.issue_relations import QualifiedIssue
     from fr.record.pr_body import closing_refs, normalize_issue_ref
 
-    closing = closing_refs(live, as_github=True)
-    if not closing or declares_unsupported(client, "list_sub_issues"):
+    if declares_unsupported(client, "list_sub_issues"):
         return
-    slug = origin_slug(repo_root)
+    closing = closing_refs(live, as_github=True)
+    if proposed:
+        closing.extend(closing_refs(proposed, as_github=True))
+    if not closing:
+        return
+    slug, host = _closing_target(repo_root, ref)
     if not slug or slug.count("/") != 1:
         raise RunRefusal(
             (Say("refused: cannot check closing references without an owner/repo origin"),), 2
         )
     owner, _, repo = slug.partition("/")
-    host = origin_hostname(repo_root) or ""
     seen: set[QualifiedIssue] = set()
     errors: list[Say] = []
     for _, _, written in closing:

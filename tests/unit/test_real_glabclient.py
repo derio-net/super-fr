@@ -71,6 +71,37 @@ GLAB_STDERR_UNAUTHENTICATED = "   ERROR  \n          \n  Unauthenticated."
 GLAB_STDOUT_UNAUTHENTICATED = ""
 
 
+@pytest.mark.parametrize("case", ["leaf", "index", "missing", "wrong"])
+def test_admission_reads_only_the_requested_project_issue_beyond_the_scan_cap(monkeypatch, case):
+    from fr.epic.guards import admission_refusal
+    from fr.triage.model import TriageConfig
+
+    from tests.unit.fakes import valid_epic_index
+
+    data = {"iid": 10001, "state": "opened", "description": None, "author": {"username": "op"}}
+    if case == "index":
+        data["description"] = valid_epic_index()
+    elif case == "missing":
+        del data["description"]
+    elif case == "wrong":
+        data["iid"] = 1
+    route = ("api", "projects/group%2Fsub%2Frepo/issues/10001")
+    monkeypatch.setattr(_glab, "_run_glab", _fake_run_glab_factory({route: json.dumps(data)}))
+    why = admission_refusal(
+        RealGlabClient(host="gl.corp.com"),
+        "group/sub/repo",
+        10001,
+        config=TriageConfig(),
+        viewer="op",
+    )
+    if case == "leaf":
+        assert not why
+    elif case == "index":
+        assert "trusted epic index" in why
+    else:
+        assert "cannot verify" in why
+
+
 class TestViewIssue:
     def test_coerces_opened_state_and_plain_string_labels(self, monkeypatch):
         """GitLab's REST/CLI issue shape uses lowercase opened/closed and

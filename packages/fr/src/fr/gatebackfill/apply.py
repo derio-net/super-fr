@@ -286,7 +286,9 @@ class _Apply:
             if issue_state == "CLOSED" and e.issue is not None:
                 self._link(e, ref, res)
         if passed:
-            cmd = trackers.discharge_command(e.key, repo_root=self.root)
+            cmd = trackers.discharge_command(
+                e.key, repo_root=self.root, check=(self.client, self.repo) if tracked else None
+            )
             res.notes.append("discharge the key itself: " + cmd.replace("\n", "; "))
 
     def _own(

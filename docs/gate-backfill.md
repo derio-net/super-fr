@@ -196,7 +196,9 @@ The backfill still files, reuses or adopts the item's tracker, in a "tracked onl
 - `closeout outcome --ran` for a spec step;
 - the `--tick` lines for a plan phase;
 - `journal resolve` for a journal entry;
-- "close it by hand" for an issue.
+- `Refs owner/repo#n` for an issue. The tracker itself never grants permission to
+  close it. The live backfill or `gate pass --keep` output tells you to close it by
+  hand only after checking that no open or unreadable child blocks it.
 
 Because it has no gate marker, a re-run of `fr gate pass` on that PR never closes it. The
 backfill closes it when its key is discharged (below). Trackers filed before this form existed keep
