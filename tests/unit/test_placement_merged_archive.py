@@ -179,6 +179,50 @@ def test_debt_lists_a_merged_feature_plan_with_its_archive_command(quiet: CleanP
     assert plan.merged_at is not None
 
 
+@pytest.mark.parametrize("installed", ["10.0.0rc1", "10.0.0"])
+def test_debt_reads_a_merged_plan_past_its_ceiling_without_rewriting_it(
+    quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch, installed: str
+) -> None:
+    """Release 50078840539: a completed plan became stale at the next major."""
+    from fr.debt.engine import compute
+    from fr.parser import PlanSchemaError, parse
+
+    quiet.feature("a")
+    plan = quiet.complete_plan("a")
+    meta = plan / "_meta.yaml"
+    data = yaml.safe_load(meta.read_text())
+    data["fr_version"] = ">=4.20.0,<10.0.0"
+    original = yaml.safe_dump(data)
+    meta.write_text(original)
+    _seed(quiet, "a", quiet.space.root)
+    quiet.merge("a")
+    monkeypatch.setattr("fr.parser.INSTALLED_FR_VERSION", installed)
+
+    plans = compute(quiet.root, forge=None, now=datetime(2100, 1, 1, tzinfo=UTC)).plans
+
+    assert [p.name for p in plans.archivable] == [OWN_PLAN]
+    assert not plans.stale and not plans.manual_open
+    assert meta.read_text() == original
+    with pytest.raises(PlanSchemaError, match="requires fr_version"):
+        parse(plan)  # executing a plan still requires a compatible version
+
+
+@pytest.mark.parametrize("constraint", [">=11.0.0", "==9.5.0", "!=10.0.0", "broken"])
+def test_cross_feature_read_still_refuses_other_version_exclusions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, constraint: str
+) -> None:
+    from fr.parser import PlanSchemaError, parse
+
+    plan = _complete_plan(tmp_path)
+    meta = plan / "_meta.yaml"
+    data = yaml.safe_load(meta.read_text())
+    data["fr_version"] = constraint
+    meta.write_text(yaml.safe_dump(data))
+    monkeypatch.setattr("fr.parser.INSTALLED_FR_VERSION", "10.0.0")
+    with pytest.raises(PlanSchemaError, match="fr_version"):
+        parse(plan, cross_feature=True)
+
+
 # --- stealth -----------------------------------------------------------------------
 
 
