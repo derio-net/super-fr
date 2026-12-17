@@ -1618,3 +1618,8 @@ d72e207eb0: ModeUnknown(why) printed; reader keeps its sanitised error. test_tri
 ### l-security-r3-resolved · finding [out-of-scope] · resolves l-security-r3: land_push lands queue-recorded combination commits checking only their parents, never their tree
 
 Not caused by this change: main's land_push already lands a recorded combination by its parents alone. Filed as a follow-up at deliver (Part of #1934).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved-2 created=2026-12-17T08:35:49+00:00 state=open resolves=l-security-r3 tracked_by=https://github.com/derio-net/super-fr/issues/2081 -->
+### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2081] · resolves l-security-r3: land_push lands queue-recorded combination commits checking only their parents, never their tree
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2081.
