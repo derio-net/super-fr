@@ -601,10 +601,10 @@ def closeout_due(
     or ten minutes passed since the merge with none. An unknown merge time is not
     yet due (review rg-9): the caller supplies when it first saw the merge.
 
-    *queued* (a `queue_land` of its repo names the batch) is due at once: the queue's hold
-    blocks any release until the drain, which waits for this close-out, so waiting for
-    one only costs the fallback (R5 of spec 2026-11-27-queue-followups). The same value
-    gates the repo's `post_merge`, which the queue's landing normally ran already."""
+    *queued* (a `queue_land` of its repo names the batch) is due at once: the queue landed
+    it and ran the repo's `post_merge`, and a release follows on the queue's own terms
+    (a train's, or the workflow's), so waiting for one only costs the fallback. The same
+    value gates the repo's `post_merge`, which the queue's landing normally ran already."""
     if released or queued:
         return True
     return merged_at is not None and now - merged_at >= CLOSEOUT_FALLBACK
