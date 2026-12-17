@@ -1013,3 +1013,58 @@ b76118b196: field and between-waves branches removed; the Batches page shows eac
 ### p7-r6-resolved · finding [fixed] · resolves p7-r6: plan journal discovery 8df33e2f7852 had a truncated title (phase 7)
 
 fr ee58dc0b94: discovery ce13dd25c8ba restates it with a full title (the original was cut where YAML read ' #' as a comment).
+
+<!-- fr:journal kind=decision scope=plan id=d-p8-schema17 created=2026-12-17T03:57:44+00:00 phase=8 -->
+### d-p8-schema17 · decision · The train events and the halt's refused flag stay inside the unreleased judgements schema 17 (phase 8)
+
+train_open, train_end and QueueHaltEvent.refused are new shapes in the judgements file. Every released fr writes 16 and reads up to 16, so none reads a 17 file; they are added to SCHEMA_17_EVENTS (and a refused halt below 17 is refused) instead of moving the schema again. A record with no train event reads its standing valid combinations as an implicit train, so a record written before trains lands as one.
+
+<!-- fr:journal kind=decision scope=plan id=d-p8-retry-in-train created=2026-12-17T03:57:44+00:00 phase=8 -->
+### d-p8-retry-in-train · decision · R13's fresh retry of a first red slot happens inside its train (phase 8)
+
+A first red slot with fewer than two builds is rebuilt fresh inside the same train (slots after it with it). On the second red, the green prefix lands in one push, the red PR is handed back and the train ends; the slots after it join the next train, which the next pass closes on the landed tip.
+
+<!-- fr:journal kind=decision scope=plan id=d-p8-waiting-fail-closed created=2026-12-17T03:57:44+00:00 phase=8 -->
+### d-p8-waiting-fail-closed · decision · The waiting list fails closed on every read it depends on (phase 8)
+
+A PR whose labels were not read (LivePr.labels None) waits with that reason. When the merged gated PRs cannot be read (Facts.gated_unread, a gated-prs truncation, a skipped repo, a PR with unread labels) no gated PR is admitted and the state says why. A gated PR with no wave (an operator's PR, or a batch with no wave) is not held back: it belongs to the wave whose gates are open (R36a). Unreadable repo settings read as no environment list, so every instance holds a final, the side that admits fewer gated PRs.
+
+<!-- fr:journal kind=decision scope=plan id=d-p8-envs-no-list created=2026-12-17T03:57:44+00:00 phase=8 -->
+### d-p8-envs-no-list · decision · With no environments list, a spec may name any environment and release status warns only when one is held (phase 8)
+
+R36b says fr has no default and that until the list exists every instance holds a final. The brainstorm-resolve check (spec_policy_problems, fr.verification.spec_section.unlisted_envs) refuses an unlisted environment only once the repo lists some; with no list nothing is refused, so repos that use environments today keep working. fr release status adds its missing-list warning only when a waiting instance names an environment, so a repo without environments gets no new warning on every run.
+
+<!-- fr:journal kind=decision scope=plan id=d-p8-settings-schema4 created=2026-12-17T03:57:44+00:00 phase=8 -->
+### d-p8-settings-schema4 · decision · The environments list is settings schema 4; an older fr refuses a schema-4 file (phase 8)
+
+Settings.environments is a list of {name, holds_final} (name by the instance grammar, at most ENV_MAX characters, each once; holds_final a strict bool), allowed only at schema 4. SCHEMAS is (1, 2, 3, 4). A released fr reads up to 3 and refuses a file stamped 4 as newer, which is the phase note: a repo that adds the list needs every host on this fr. The release status JSON gains `final` per waiting PR and a `closeout_only` list additively (schema 1 stays, as `held` did); release.py reads only `waiting`, from which a PR holding only close-out instances is left out.
+
+<!-- fr:journal kind=discovery scope=plan id=x-p8-renamed-row-ref created=2026-12-17T03:57:44+00:00 phase=8 -->
+### x-p8-renamed-row-ref · discovery · A merged wave-merge-queue row cited the slot-1-lands-alone test that trains removed (phase 8)
+
+wave-queue-speculative-land (feature 2026-11-19-wave-merge-queue) cited test_a_green_first_slot_lands_alone_and_the_second_keeps_testing_on_the_landed_main, renamed in this phase because a green first slot now waits for its train. It is amended from this feature (set-status, same status ci) to cite test_wave_queue_trains.py#test_a_green_train_lands_in_one_push_and_ends_and_builds_nothing_more.
+
+<!-- fr:journal kind=finding scope=plan id=f-p8-ops-writing-standard created=2026-12-17T03:57:44+00:00 phase=8 state=fixed review_scope=in -->
+### f-p8-ops-writing-standard · finding [fixed] (reviewer: in scope) · docs/ops.md broke the ste writing standard after phase 3 of this run (phase 8)
+
+scripts/check-writing-standards.sh failed on eight sentences of docs/ops.md over 25 words, all added by this run's phase 3 commits; main's copy passes. Split here, with the meaning kept; the check now exits 0.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p8-t1 created=2026-12-17T03:57:44+00:00 phase=8 -->
+### no-refactor-p8-t1 · discovery · no-refactor-because P8.T1 (phase 8)
+
+the train state is two events and one replay field beside the existing combos; _plan_open was rewritten in the green step around _train_of and _decided, so no second pass was left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p8-t2 created=2026-12-17T03:57:44+00:00 phase=8 -->
+### no-refactor-p8-t2 · discovery · no-refactor-because P8.T2 (phase 8)
+
+the refused halt is one field threaded from LandResult to QueueHaltEvent and one guard in live_halt; nothing duplicated to fold
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p8-t3 created=2026-12-17T03:57:44+00:00 phase=8 -->
+### no-refactor-p8-t3 · discovery · no-refactor-because P8.T3 (phase 8)
+
+the waiting list is one function, wave_queue.waiting, read by _cands, states and cap_occupants; the merged-PR read went to its own module (fr.triage.gated_merged) in the green step to keep batch_drive under its budget
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p8-t4 created=2026-12-17T03:57:44+00:00 phase=8 -->
+### no-refactor-p8-t4 · discovery · no-refactor-because P8.T4 (phase 8)
+
+holds_final is the one rule in fr.gates, read by the queue and release status; the settings field, the spec check and the init prompt are each a few lines with no repetition
