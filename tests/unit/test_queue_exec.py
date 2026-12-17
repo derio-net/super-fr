@@ -1318,3 +1318,24 @@ def test_a_recorded_release_in_a_queue_that_makes_none_is_refused(
     land = QueueAction("queue-land", REPO, "land 1", entries=("a",), sha="s1")
     with pytest.raises(ReleaseTamperedError, match="makes no release"):
         ex._release_changed(land, QueueRecord(repo=REPO, scope="s", base="b0"))
+
+
+def test_an_asked_release_the_program_refuses_is_recorded_as_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review p10-r1: the refusal is durable, so the ask no longer stands before every train."""
+    from fr.triage import queue_release_exec
+    from fr.triage.queue_exec import MergeStopError
+
+    ex, events = _recording()
+    ex.ports = replace(ex.ports, release=object())
+
+    def refuse(*a: Any, **k: Any) -> Any:
+        raise MergeStopError("the asked 9.6.0 exists already")
+
+    monkeypatch.setattr(queue_release_exec, "build_release_train", refuse)
+    act = QueueAction("queue-release-train", REPO, "release 9.6.0", base="b0", version="9.6.0")
+    (line,) = ex.execute(_plan(act), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert [e.kind for e in events] == ["release_refused"]
+    assert events[0].version == "9.6.0" and "exists already" in events[0].reason
+    assert "refused" in line

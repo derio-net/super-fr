@@ -2228,12 +2228,28 @@ class QueueExecutor:
             )  # fmt: skip
         except SlotLostError as exc:
             return self._slot_lost(exc.slot, exc.sha, "before the release train was pushed")
-        except (MergeStopError, GitError) as exc:
+        except MergeStopError as exc:
+            if action.version:  # p10-r1: a refused ask is durable, so PR trains go on
+                return self._ask_refused(action, str(exc))
+            return f"not built: {exc}"
+        except GitError as exc:  # transient: the ask stands, the next pass tries again
             return f"not built: {exc}"
         if release is None:
+            if action.version:
+                return self._ask_refused(action, "the release program made no release")
             return "no release is owed for main as it stands"
         self._leases[1] = release.sha
         return f"built slot-1 release {release.version} {release.sha[:12]}"
+
+    def _ask_refused(self, action: QueueAction, reason: str) -> str:
+        """p10-r1: record that the asked release *action.version* was refused, and why."""
+        from fr.triage.model import QueueReleaseRefusedEvent
+
+        p = self.ports
+        p.record(QueueReleaseRefusedEvent(kind="release_refused", at=p.now(),
+                                          version=action.version, reason=reason),
+                 base=action.base)  # fmt: skip
+        return f"refused: the asked release {action.version}: {reason}"
 
     def _release_changed(self, action: QueueAction, record: QueueRecord) -> str:
         """R53a: just before the landing push, the landing slot's release computed again; how

@@ -41,6 +41,7 @@ from fr.triage.model import (
     QueueLandEvent,
     QueueRecord,
     QueueReleaseBlockedEvent,
+    QueueReleaseRefusedEvent,
     QueueReleaseRetryEvent,
     QueueReleaseTrainEvent,
     QueueRetryEvent,
@@ -563,6 +564,7 @@ class Replay:
     faults: int = 0  # R53: trains in a row that ended with their release at fault
     blocked: QueueReleaseBlockedEvent | None = None  # R53: until a `release_retry`
     asked: str | None = None  # R52: the version `fr triage queue release --version` asked for
+    refused: QueueReleaseRefusedEvent | None = None  # p10-r1: until asked again or cancelled
 
 
 def replay(record: QueueRecord) -> Replay:
@@ -579,6 +581,7 @@ def replay(record: QueueRecord) -> Replay:
     trains = False
     release_train: Combo | None = None
     faults, blocked, asked = 0, None, None
+    refused: QueueReleaseRefusedEvent | None = None
     for event in record.events:
         if isinstance(event, QueueTrainOpenEvent):
             train, trains = Train(tuple(entry_key(m) for m in event.members), event.base), True
@@ -595,7 +598,14 @@ def replay(record: QueueRecord) -> Replay:
         elif isinstance(event, QueueReleaseBlockedEvent):
             blocked = event
         elif isinstance(event, QueueReleaseRetryEvent):
-            blocked, faults, asked = None, 0, event.version or asked
+            if event.cancel:  # p10-r1: the ask is dropped; a block stays until --retry
+                asked, refused = None, None
+            else:
+                blocked, faults = None, 0
+                asked = event.version or asked
+                refused = None if event.version else refused
+        elif isinstance(event, QueueReleaseRefusedEvent):
+            asked, refused = None, event  # p10-r1: PR trains go on; a Need names it
         elif isinstance(event, QueueBuiltEvent):
             key = entry_key(event.entry)
             parent = event.parent or event.base
@@ -650,7 +660,7 @@ def replay(record: QueueRecord) -> Replay:
             if release_train is not None and event.sha == release_train.tip:
                 release_train = None  # R52: the release train never reached its slot
     return Replay(base, combos, tuple(order), frozenset(landed), ejected, ejected_at, builds,
-                  train, trains, release_train, faults, blocked, asked)  # fmt: skip
+                  train, trains, release_train, faults, blocked, asked, refused)  # fmt: skip
 
 
 def slot_leases(records: Sequence[QueueRecord]) -> dict[int, str | None]:
@@ -906,6 +916,18 @@ def _blocked_need(qs: QueueSnapshot, rep: Replay) -> list[QueueAction]:
         f"`{release_command(qs, '--retry')} --yes`")]  # fmt: skip
 
 
+def _refused_need(qs: QueueSnapshot, rep: Replay) -> list[QueueAction]:
+    """p10-r1: an asked release the program refused, said once per pass until asked again or
+    cancelled; PR trains go on meanwhile."""
+    r = rep.refused
+    if r is None or not _releases(qs):
+        return []
+    return [QueueAction(
+        "queue-need", qs.repo, f"{qs.repo}'s asked release {r.version} was refused: {r.reason}. "
+        f"Ask for another number with `{release_command(qs, '--version <X>')} --yes`, or drop "
+        f"it with `{release_command(qs, '--cancel')} --yes`")]  # fmt: skip
+
+
 def _plan_release_train(rep: Replay, qs: QueueSnapshot) -> list[QueueAction]:
     """R52: the open release-only train: nothing while it is tested; green, it lands its
     release commit alone; red, its release is at fault (R53); `main` moved under it, it ends
@@ -958,7 +980,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
     rep = replay(record)
     entries = _entries(rep, qs)
     depth = qs.config.depth
-    actions: list[QueueAction] = [*_blocked_need(qs, rep)]
+    actions: list[QueueAction] = [*_blocked_need(qs, rep), *_refused_need(qs, rep)]
     wave: int | None = None  # one continuous queue names no wave (gates-and-queue R28)
     if rep.release_train is not None:  # R52: nothing else is built while it runs
         ending = _plan_release_train(rep, qs)

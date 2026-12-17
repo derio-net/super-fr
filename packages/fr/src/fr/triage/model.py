@@ -1689,6 +1689,19 @@ class QueueReleaseRetryEvent(_Strict):
     at: AwareDatetime
     version: str | None = None
     by: str = ""
+    # review p10-r1: `--cancel` drops an asked release (pending or refused); no block is lifted
+    cancel: bool = False
+
+
+class QueueReleaseRefusedEvent(_Strict):
+    """The release program refused the release the operator asked for (review p10-r1): the ask
+    is dropped so PR trains go on, and one Need names *reason* until the operator asks again or
+    runs `fr triage queue release --cancel`. Needs judgements schema 17. Written by the driver."""
+
+    kind: Literal["release_refused"]
+    at: AwareDatetime
+    version: str = Field(min_length=1)
+    reason: str
 
 
 QueueEvent = Annotated[
@@ -1713,7 +1726,8 @@ QueueEvent = Annotated[
     | QueueTrainEndEvent
     | QueueReleaseTrainEvent
     | QueueReleaseBlockedEvent
-    | QueueReleaseRetryEvent,
+    | QueueReleaseRetryEvent
+    | QueueReleaseRefusedEvent,
     Field(discriminator="kind"),
 ]
 
@@ -1813,12 +1827,13 @@ SCHEMA_17_EVENTS: frozenset[str] = frozenset(
         "release_train",
         "release_blocked",
         "release_retry",
+        "release_refused",
     }
 )
 """The event kinds only a schema 17 `judgements.yaml` may carry (gates-and-queue R34, R57): the
 facts a queue decision reads that a driver once kept in memory (build conflicts, trial results,
 check waits, read-back landings), a train's start and end (R35b), a release-only train (R52) and
-a release's block and retry (R53). 17's other shape changes are the entry kinds (R29), a halt's
+a release's block and retry (R53) and an asked release's refusal (review p10-r1). 17's other shape changes are the entry kinds (R29), a halt's
 `refused` (R35d), a slot's `release` and retest (R35a, R53), a train end's `release_fault` and a
 landing with no entry (R52)."""
 

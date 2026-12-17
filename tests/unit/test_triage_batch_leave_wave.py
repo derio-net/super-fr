@@ -201,3 +201,18 @@ def test_queue_release_needs_exactly_one_valid_request(
     _state(tmp_path, [QUEUE_OPEN])
     code, _ = _run(tmp_path, "release", *args, group="queue")
     assert code == 2
+
+
+def test_queue_release_cancel_drops_a_pending_or_refused_ask(tmp_path: Path) -> None:
+    """Review p10-r1: an asked release can be dropped; with no ask there is nothing to drop."""
+    from fr.triage.wave_queue import replay
+
+    asked = {"kind": "release_retry", "at": "2026-11-20T11:00:00Z", "version": "9.6.0"}
+    _state(tmp_path, [{"repo": REPO, "base": "b" * 40, "events": [asked]}])
+    path = tmp_path / "judgements.yaml"
+    path.write_text(path.read_text().replace("schema: 13", "schema: 17", 1))
+    code, out = _run(tmp_path, "release", REPO, "--cancel", "--yes", group="queue")
+    assert code == 0, out
+    assert replay(load_judgements(path).queues[-1]).asked is None
+    code, out = _run(tmp_path, "release", REPO, "--cancel", "--yes", group="queue")
+    assert code == 1 and "no asked release" in out

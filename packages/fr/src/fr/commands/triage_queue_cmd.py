@@ -441,6 +441,9 @@ def queue_release_command(
         str | None,
         typer.Option("--version", help="Form a release-only train with this X.Y.Z[-rc.N] (R52)."),
     ] = None,
+    cancel: Annotated[
+        bool, typer.Option("--cancel", help="Drop an asked release, pending or refused.")
+    ] = False,
     yes: Annotated[bool, typer.Option("--yes", help="Act; without it, print the plan.")] = False,
     repo: RepoOpt = None,
     org: OrgOpt = None,
@@ -453,13 +456,15 @@ def queue_release_command(
     R52, R53). `--retry` lifts a release that two trains in a row found at fault, so the next
     train carries a release commit again. `--version X` makes the next pass form a train that
     holds only the release commit of X: it replaces the release workflow's `version` input. A
-    final still needs no holding gate to wait; the release program refuses it otherwise. Writes
-    one `release_retry` event to the repo's queue record."""
+    final still needs no holding gate to wait; the release program refuses it otherwise, and the
+    queue then records the refusal and goes on landing PRs. `--cancel` drops an asked release,
+    pending or refused. Writes one `release_retry` event to the repo's queue record."""
     from fr.triage.model import QueueReleaseRetryEvent
     from fr.triage.queue_record import blocked_releases, queue_repos, queue_writer
+    from fr.triage.wave_queue import latest_record, replay
 
-    if retry == (version is not None):
-        fail("name exactly one of --retry and --version X", code=2)
+    if sum((retry, version is not None, cancel)) != 1:
+        fail("name exactly one of --retry, --version X and --cancel", code=2)
     if version is not None and not _VERSION.match(version):
         fail(f"--version {version!r} is not X.Y.Z or X.Y.Z-rc.N", code=2)
     scope = _scope(repo, org)
@@ -480,6 +485,13 @@ def queue_release_command(
             fail(f"{name}'s release is not blocked; nothing to retry", code=1)
         said = (f"lift {name}'s blocked release {block.version}: the next train carries a "
                 "release commit again")  # fmt: skip
+    elif cancel:  # p10-r1: drop an asked release, pending or refused
+        current = latest_record(records, sid, name)
+        rep = replay(current) if current is not None else None
+        what = (rep.asked or (rep.refused.version if rep.refused else None)) if rep else None
+        if what is None:
+            fail(f"{name}'s queue has no asked release to cancel", code=1)
+        said = f"drop the release {what} asked of {name}'s queue"
     else:
         said = f"ask {name}'s queue for release {version}: the next pass forms a train of it"
     console.print(f"{said} (a release_retry event)", markup=False)
@@ -489,7 +501,11 @@ def queue_release_command(
     try:
         queue_writer(target, name, sid)(
             QueueReleaseRetryEvent(
-                kind="release_retry", at=datetime.now(UTC), version=version, by="operator"
+                kind="release_retry",
+                at=datetime.now(UTC),
+                version=version,
+                by="operator",
+                cancel=cancel,
             )
         )
     except TriageError as exc:

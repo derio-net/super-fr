@@ -501,3 +501,34 @@ def test_a_release_only_train_that_lands_clears_the_asked_version() -> None:
     rep = replay(_record_of((asked, RT, {"kind": "queue_land", "at": LATER, "main": "rt",
                                           "entries": []}, _end(at=LATER))))  # fmt: skip
     assert rep.asked is None and rep.release_train is None and rep.base == "rt"
+
+
+# ------------------------------------------------ a refused asked release (review p10-r1)
+
+ASKED = {"kind": "release_retry", "at": AT, "version": "9.6.0", "by": "op"}
+REFUSED = {"kind": "release_refused", "at": LATER, "version": "9.6.0",
+           "reason": "the asked 9.6.0 exists already"}  # fmt: skip
+
+
+def test_a_refused_asked_release_lets_pr_trains_go_on_and_one_need_names_it() -> None:
+    plan = plan_queue(_abc(ASKED, REFUSED, config=TRAIN))
+    assert "queue-release-train" not in _kinds(plan)
+    assert "queue-train" in _kinds(plan)  # the PRs land
+    (need,) = [a for a in plan.actions if a.kind == "queue-need"]
+    assert "9.6.0" in need.detail and "exists already" in need.detail
+    assert "--cancel" in need.detail
+    rep = replay(_record_of((ASKED, REFUSED)))
+    assert rep.asked is None and rep.refused is not None
+
+
+def test_cancel_drops_an_ask_and_its_refusal() -> None:
+    cancel = {"kind": "release_retry", "at": "2026-11-20T11:00:00Z", "cancel": True, "by": "op"}
+    rep = replay(_record_of((ASKED, cancel)))
+    assert rep.asked is None
+    rep = replay(_record_of((ASKED, REFUSED, cancel)))
+    assert rep.refused is None
+    assert "queue-need" not in _kinds(plan_queue(_abc(ASKED, REFUSED, cancel, config=TRAIN)))
+
+
+def test_the_refused_event_needs_judgements_schema_17() -> None:
+    assert "release_refused" in SCHEMA_17_EVENTS
