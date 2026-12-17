@@ -19,6 +19,7 @@ from fr.triage.approval import (
     settle_approvals,
 )
 from fr.triage.approval import _comments_off as _real_comments_off
+from fr.triage.labelled_head import RELABEL
 from fr.triage.model import ApprovalEvent, Batch, BatchEvent, UpdateEvent
 
 from tests.unit.triage_driver_helpers import make_driver
@@ -1026,7 +1027,12 @@ def test_a_head_that_changed_the_diff_after_the_label_is_unapproved() -> None:
     got, written, said = _settle_clean(forge, {"A": "p1", "B": "p2"})
 
     assert written == [] and forge.label_edits == []
-    assert got == {"a": Unlabelled("head moved after the approval: the diff changed")}
+    assert got == {
+        "a": Unlabelled(
+            "head moved after the approval: the diff changed; "
+            "remove the approval label and add it again at the current head"
+        )
+    }
     assert any("head moved after the approval" in line for line in said)
 
 
@@ -1037,6 +1043,7 @@ def test_a_head_that_is_not_a_clean_succession_is_unapproved() -> None:
 
     assert written == []
     assert isinstance(got["a"], Unlabelled) and "clean succession" in got["a"].why
+    assert RELABEL in got["a"].why
 
 
 def test_a_succession_git_cannot_read_is_unapproved_never_guessed() -> None:
@@ -1063,6 +1070,7 @@ def test_a_force_push_after_the_label_is_unapproved_even_with_the_same_patch_id(
 
     assert written == [] and forge.label_edits == []
     assert isinstance(got["a"], Unlabelled) and "force-push" in got["a"].why
+    assert RELABEL in got["a"].why
 
 
 def test_a_push_and_the_label_at_the_same_time_cannot_be_ordered() -> None:
