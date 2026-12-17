@@ -1,0 +1,9 @@
+schema_version: 13
+run: 2026-12-gates-and-queue
+step: deliver
+outcome: done
+emitted:
+  pr: https://github.com/derio-net/super-fr/pull/2080
+evidence:
+  tests: ci
+  walk: none
