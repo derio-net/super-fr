@@ -1749,8 +1749,15 @@ amendments:
     ref: super-fr:tests/integration/test_queue_build.py#test_a_version_surface_the_slot_made_a_symlink_never_reaches_the_host
     why: 'review p9-r4: the tests the built half of the row rests on'
   - row: release-in-train
-    op: add-level
+    op: set-status
     base: 11
-    level: int
-    ref: super-fr:tests/integration/test_queue_land.py#test_the_landing_push_moves_main_to_the_last_slots_release_commit
-    why: 'review p9-r4: the tests the built half of the row rests on'
+    status: unwired
+    notes: 'Half built (phase 9): under queue.release: train each slot ends with its
+      release commit, made by the copy of the release program at the tip of main in
+      a throwaway repository with no forge credential, counting every PR of the train
+      up to the slot; the landing moves main to the last green slot''s release commit.
+      Owed by phase 10, which moves the row: the release workflow that tags the release
+      commit and runs no suite, and the release-only train for a final owed with no
+      change ready (with the operator''s number).'
+    scenario: tests/scenarios/queue-trains.sh
+    why: 'review p9-r4: say which half is built and what phase 10 owes'
