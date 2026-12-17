@@ -1638,3 +1638,8 @@ x
 ### t8-b1-resolved · finding [fixed] · resolves t8-b1: the queue's waiting list counted every merged PR still holding a gate, however old
 
 t8 review of PR 2080 (B1). Fixed f64ba4c78a, 5e9a7fd40a: the waiting list counts only PRs merged since the last final, in the driver and the board; spec R36a amended (fr d5192dd7fd). tests/unit/test_gated_window.py.
+
+<!-- fr:journal kind=finding scope=plan id=t8-a3 created=2026-12-17T10:14:30+00:00 state=fixed review_scope=in -->
+### t8-a3 · finding [fixed] (reviewer: in scope) · a first-parent subject merely starting with release: v read as a release commit
+
+t8 review (A3). Fixed d7c15c17ee.
