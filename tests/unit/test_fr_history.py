@@ -178,6 +178,29 @@ def test_contradictory_or_incomplete_detail_is_unknown(api, change):
     assert history.main(["owner/repo"]) == 2
 
 
+def test_unprotected_flag_contradicts_effective_floor(api):
+    api["branches/fr"]["protected"] = False
+    assert history.main(["owner/repo"]) == 2
+    api["rules/branches/fr"] = [[]]
+    assert history.main(["owner/repo"]) == 1
+
+
+@pytest.mark.parametrize("bad_id", [42, 43])
+@pytest.mark.parametrize("unavailable", [True, False])
+def test_valid_pair_cannot_mask_failed_or_contradictory_reads(api, bad_id, unavailable):
+    api["rules/branches/fr"].append([rule("deletion", 43), rule("non_fast_forward", 43)])
+    api["rulesets/43"] = {**api["rulesets/42"], "id": 43}
+    if unavailable:
+        api[f"rulesets/{bad_id}"] = subprocess.TimeoutExpired("gh", 30)
+    else:
+        api[f"rulesets/{bad_id}"]["rules"] = [
+            {"type": "deletion"},
+            {"type": "non_fast_forward"},
+            {"type": "pull_request"},
+        ]
+    assert history.main(["owner/repo"]) == 2
+
+
 def test_hidden_bypass_is_unknown_unless_independent_floor_proven(api):
     del api["rulesets/42"]["bypass_actors"]
     assert history.main(["owner/repo"]) == 2

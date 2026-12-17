@@ -43,8 +43,9 @@ The audit checks the `fr` branch name and classic `protection.enabled`, all page
 `rules/branches/fr`, and repository `rulesets/{id}` details for effective pairs. A
 `protected` badge, inherited or broader rules, or the right rules split between two
 rulesets don't prove this specific policy. A hidden bypass list isn't empty. One
-independent proven pair suffices even if a duplicate's bypass list is hidden. These are
-point-in-time reads, not a transaction; repeat after policy changes.
+independent proven pair suffices even if a duplicate's bypass list is hidden. It cannot
+override failed or contradictory reads, including an unprotected branch reporting a
+floor. These are point-in-time reads, not a transaction; repeat after policy changes.
 
 ## What still needs trust
 

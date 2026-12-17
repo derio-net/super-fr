@@ -32,6 +32,10 @@ class EvidenceError(Exception):
     """Evidence missing or contradictory. Only local diagnostic text is safe to show."""
 
 
+class HiddenBypassError(EvidenceError):
+    """A second independent floor can prove protection despite this omission."""
+
+
 def _get(repo: str, path: str, *, pages: bool = False) -> Any:
     args = ["gh", "api", "--hostname", "github.com", "--method", "GET"]
     if pages:
@@ -112,9 +116,11 @@ def _candidate(repo: str, rid: int, effective: set[str]) -> str | None:
         raise EvidenceError(f"ruleset {rid} has incomplete branch conditions")
     if ref != REF:
         return f"ruleset {rid} is not dedicated to refs/heads/fr"
-    bypass = detail.get("bypass_actors")
+    if "bypass_actors" not in detail:
+        raise HiddenBypassError(f"ruleset {rid} bypass actors unavailable")
+    bypass = detail["bypass_actors"]
     if not isinstance(bypass, list):
-        raise EvidenceError(f"ruleset {rid} bypass actors unavailable")
+        raise EvidenceError(f"ruleset {rid} has malformed bypass actors")
     if bypass:
         return f"ruleset {rid} has bypass actors"
     return None
@@ -126,30 +132,36 @@ def audit(repo: str) -> tuple[int, str]:
     if (
         not isinstance(protection, dict)
         or branch.get("name") != "fr"
+        or type(branch.get("protected")) is not bool
         or type(protection.get("enabled")) is not bool
     ):
         raise EvidenceError("missing fr branch or classic protection evidence")
     local, extra = _effective(repo)
+    if not branch["protected"] and (protection["enabled"] or local or extra):
+        raise EvidenceError("fr is marked unprotected despite active protection")
     constraints = ["classic protection"] if protection["enabled"] else []
     if extra:
         constraints.append("extra effective rules: " + ", ".join(sorted(extra)))
     suffix = "; check direct writes: " + "; ".join(constraints) if constraints else ""
     gaps = []
-    unknown = None
+    hidden = None
+    verified = None
     for rid, types in local.items():
         if not FLOOR <= types:
             continue
         try:
             gap = _candidate(repo, rid, types)
-        except EvidenceError as error:
-            # One independent no-bypass pair suffices even if a duplicate is opaque.
-            unknown = str(error)
+        except HiddenBypassError as error:
+            hidden = str(error)
             continue
         if gap is None:
-            return int(bool(constraints)), f"history floor verified by ruleset {rid}{suffix}"
-        gaps.append(gap)
-    if unknown:
-        raise EvidenceError(unknown + suffix)
+            verified = rid
+        else:
+            gaps.append(gap)
+    if verified is not None:
+        return int(bool(constraints)), f"history floor verified by ruleset {verified}{suffix}"
+    if hidden:
+        raise EvidenceError(hidden + suffix)
     return 1, ("; ".join(gaps) or "no repository ruleset supplies both history rules") + suffix
 
 
