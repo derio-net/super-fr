@@ -703,6 +703,31 @@ def refusal_reason(exc: PushRefusedError | AtomicUnsupportedError) -> str:
     return f"the remote refused the queue's landing push: {words}"
 
 
+LeaseCheck = Callable[[], None]
+"""The drive lease read again just before a landing (gates-and-queue R34a): returns while this
+runner holds it, raises `fr.triage.lease.LeaseLost` when another holder took it, and another
+`TriageError` when it cannot be read."""
+
+
+def _lease_hold(lease: LeaseCheck | None) -> LandResult | None:
+    """None when the landing may go on. A lease that cannot be read lands nothing this pass
+    (a transient result); `LeaseLost` is not caught: the runner stops and pushes nothing."""
+    from fr.triage.errors import TriageError
+    from fr.triage.lease import LeaseLost
+
+    if lease is None:
+        return None
+    try:
+        lease()
+    except LeaseLost:
+        raise
+    except TriageError as exc:
+        return LandResult(
+            "transient", detail=f"the drive lease could not be read again ({exc}): nothing landed"
+        )
+    return None
+
+
 def land_push(
     checkout: Checkout,
     *,
@@ -712,6 +737,7 @@ def land_push(
     method: Method,
     record: Callable[[QueueLandEvent], None] | None = None,
     now: Callable[[], datetime] | None = None,
+    lease: LeaseCheck | None = None,
 ) -> LandResult:
     """R10: ONE `git push --atomic` that moves *default* by fast-forward to the last
     entry's commit, leased on *base*, and every landed PR's head ref, leased on the head
@@ -719,7 +745,8 @@ def land_push(
     still fails the lease). Only a merge commit lands (R2, gh#1705): any other *method*, or
     a commit that is not a merge of the PR's head, is held with no push. Nothing moves
     unless everything does. *record* gets the
-    `queue_land` after a successful landing."""
+    `queue_land` after a successful landing. *lease* is read just before the push
+    (gates-and-queue R34a)."""
     if not landings:
         return LandResult("stopped", detail="nothing to land")
     tip = landings[-1].commit
@@ -755,6 +782,8 @@ def land_push(
         ref = f"refs/heads/{x.head_ref}"
         refspecs.append((x.head, ref))
         leases[ref] = x.head
+    if (held := _lease_hold(lease)) is not None:
+        return held
     try:
         checkout.push_leased(refspecs, leases, atomic=True)
     except LeaseLostError as exc:
@@ -790,12 +819,16 @@ def land_merge(
     method: Method,
     record: Callable[[QueueLandEvent], None] | None = None,
     now: Callable[[], datetime] | None = None,
+    lease: LeaseCheck | None = None,
 ) -> LandResult:
     """R11: merge each landed PR through the forge's merge API at its pinned head, in
     queue order, with *method*; then `main`'s tree must equal the tested combination's
     (*tip*). A refusal stops at that PR; a mismatch stops the queue. Neither is ever
     retried in a way that lands an untested tree. What did merge is recorded (*record*)
-    as landed, at the `main` the forge left."""
+    as landed, at the `main` the forge left. *lease* is read before the first merge
+    (gates-and-queue R34a)."""
+    if (held := _lease_hold(lease)) is not None:
+        return held
     done: list[Landing] = []
     stop = ""
     for x in landings:
@@ -1449,6 +1482,9 @@ class QueuePorts:
     # combination's generated-file conflicts are regenerated rather than handed back.
     mirrors: tuple[tuple[str, ...], ...] = ()
     generated: tuple[str, ...] = ()
+    # gates-and-queue R34a: the drive lease read again just before each landing (`LeaseCheck`);
+    # None only where no driver runs (a test of the executor alone)
+    lease: LeaseCheck | None = None
     # Pauses between a landing's read-backs (R4); tests pass a recorder, or replace
     # `read_back_pause` for a driver they cannot reach.
     sleep: Callable[[float], None] = field(default_factory=lambda: read_back_pause)
@@ -1800,6 +1836,7 @@ class QueueExecutor:
                 method=p.method,
                 record=p.record,
                 now=p.now,
+                lease=p.lease,
             )
         else:
             result = land_push(
@@ -1810,6 +1847,7 @@ class QueueExecutor:
                 method=p.method,
                 record=p.record,
                 now=p.now,
+                lease=p.lease,
             )
         if result.outcome == "lease":
             return result, "a lease failed: nothing landed, the queue is rebuilt next pass"

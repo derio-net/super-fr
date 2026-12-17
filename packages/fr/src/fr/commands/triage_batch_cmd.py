@@ -2296,7 +2296,7 @@ def build_driver(
         scope_args=scope_args,
         driver=adapter,
         statuses=statuses,
-        lease=lease,
+        lease=lease or (_host_lease(scope, target, DEFAULT_INTERVAL) if yes else None),  # R34a
         single_pass=single_pass,
         ports=command_ports(),
     )

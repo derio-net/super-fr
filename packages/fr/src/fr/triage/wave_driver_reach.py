@@ -32,12 +32,12 @@ from fr.triage.batch_drive import wave_group
 from fr.triage.batch_merge import MergeContext, choose_method_source
 from fr.triage.batch_preflight import _host_of as _host_of
 from fr.triage.cursor import answer_at
-from fr.triage.drive_errors import classify
+from fr.triage.drive_errors import DriverRefusal, classify
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.label_trust import TrustReader
-from fr.triage.lease import acquire, mark_pass, release
+from fr.triage.lease import LeaseLost, acquire, check_held, mark_pass, release
 from fr.triage.model import Batch, CursorAnswer, Facts, PullRequest, TriageConfig
 from fr.triage.operation_lock import driver_state_lock, pass_state_lock
 from fr.triage.privacy import VisibilityUnreadable
@@ -300,9 +300,16 @@ class ReachMixin(DriverState):
         as a compare-and-swap (R9, R12), so a second driver loses before it acts. A lease
         another driver holds, or a lost push, refuses (exit 2). It holds the state-write
         lock like a pass (R12): inside a pass it takes nothing more; a renewal while the loop
-        waits takes it for the renewal alone."""
+        waits takes it for the renewal alone. A driver with no lease terms is refused here,
+        before it reads the queue: the queue runs only under the scope's lease
+        (gates-and-queue R34a)."""
         if self.lease is None:
-            return
+            raise DriverRefusal(
+                "lease:none",
+                "this driver holds no drive lease of the scope, and the merge queue runs only "
+                "under one (gates-and-queue R34a); nothing was read or written",
+                "run `fr triage batch drive --yes` (or `batch merge --yes`), which takes it",
+            )
         terms, scope, target = self.lease, self.scope, self.target
         with pass_state_lock(target, yes=True, say=self.ports.say, what="lease renewal"):
             try:
@@ -321,6 +328,21 @@ class ReachMixin(DriverState):
             except TriageError as exc:
                 raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
         self.leased = True
+
+    def lease_check(self) -> None:
+        """The queue's lease port (gates-and-queue R34a), read just before each landing: the
+        lease this driver renewed at the pass's start must still be its own, here and on the
+        state ref. Another holder's is a `DriverRefusal` naming it: the driver stops, pushes
+        nothing and writes no state. One that cannot be read raises the `TriageError`, which
+        the landing turns into "nothing landed this pass"."""
+        if self.lease is None:
+            raise LeaseLost("this driver holds no drive lease", "")
+        try:
+            check_held(self.target, self.lease.identity, scope_id=scope_id(self.scope))
+        except LeaseLost as exc:
+            raise DriverRefusal(
+                "lease:lost", f"{exc}", "stop this driver; the lease's holder drives the scope"
+            ) from exc
 
     def save_pass(self) -> None:
         """After a pass: record it on the lease and push the state ref, every pass of a

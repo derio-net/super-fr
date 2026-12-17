@@ -412,3 +412,34 @@ def test_the_drive_writes_no_hold_ref_while_it_lands(
     assert not [r for r in refs if "fr-hold" in r], refs
     kinds = {e.kind for e in _queue(tmp_path).events}
     assert not kinds & {"queue_open", "queue_drain"}, kinds
+
+
+# ------------------------------------------- one runner per scope (gates-and-queue R34a)
+
+
+@pytest.mark.parametrize("verb", [["drive", "--once", "--yes"], ["merge", "--yes"]])
+def test_a_second_runner_on_another_host_is_refused_naming_the_holder_before_it_reads(
+    tmp_path: Path, queue: tuple[Origin, QueueWorld, Path], verb: list[str]
+) -> None:
+    """R34a: another host's live lease refuses `batch drive` and `batch merge` alike, with
+    the holder's name, before the queue is read: nothing is built, nothing is written."""
+    from datetime import UTC, datetime, timedelta
+
+    from fr.cli import app
+    from fr.triage.lease import driver_identity, take_or_renew
+    from fr.triage.model import Scope
+    from fr.triage.scope_config import scope_id
+    from typer.testing import CliRunner
+
+    origin, _qw, _log = queue
+    sid = scope_id(Scope(kind="repo", target=REPO))
+    other = driver_identity("host", "fedcba9876543210")
+    take_or_renew(tmp_path, other, datetime.now(UTC), scope_id=sid, duration=timedelta(hours=1))
+    before = (tmp_path / "judgements.yaml").read_bytes()
+    main = origin.sha("refs/heads/main")
+    argv = ["triage", "batch", *verb, "--repo", REPO, "--dir", str(tmp_path)]
+    result = CliRunner().invoke(app, argv)
+    assert result.exit_code == 2, result.output
+    assert f"{sid} {other}" in " ".join(result.output.split()), result.output
+    assert (tmp_path / "judgements.yaml").read_bytes() == before
+    assert origin.sha("refs/heads/main") == main

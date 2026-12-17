@@ -18,6 +18,7 @@ from fr.ghclient import UnsupportedBatchOps
 from fr.triage.model import QueueEntryRef, QueueLandEvent
 from fr.triage.queue_exec import (
     Built,
+    QueueExecutor,
     build,
     forge_refusal,
     land_merge,
@@ -292,3 +293,55 @@ def test_a_combination_built_in_squash_is_held_when_landed_as_merge(tmp_path: Pa
     result = _land(w, built, "merge")
     assert result.outcome == "held" and "second parent" in result.detail
     assert w.main() == main and (w.head(1), w.head(2)) == heads
+
+
+# ------------------------------------ the lease read again before the landing (R34a)
+
+
+def test_a_runner_whose_lease_was_taken_before_its_landing_push_pushes_nothing(
+    tmp_path: Path,
+) -> None:
+    """gates-and-queue R34a: between the runner's read and its landing push another holder
+    took the lease. The runner pushes nothing, records nothing and stops naming the holder;
+    the new holder lands the same train."""
+    from fr.triage.lease import LeaseLost
+
+    from tests.integration.test_queue_resume import _driver
+
+    d = _driver(tmp_path)
+    d.one_pass()  # both built
+    main, events = d.w.main(), len(d.records[-1].events)
+
+    def taken() -> None:
+        raise LeaseLost("the drive lease was taken by s host:other", "s host:other")
+
+    d.lease = taken
+    d.executor = QueueExecutor(d.ports())
+    with pytest.raises(LeaseLost, match="host:other"):
+        d.one_pass()
+    assert d.w.main() == main and len(d.records[-1].events) == events  # nothing pushed or written
+    d.lease = None  # the new holder, from the same stored state
+    d.executor = QueueExecutor(d.ports())
+    d.one_pass()
+    (land,) = d.events(QueueLandEvent)
+    assert [e.batch for e in land.entries] == ["b1", "b2"] and d.w.main() == land.main
+
+
+def test_a_lease_that_cannot_be_read_again_lands_nothing_this_pass(tmp_path: Path) -> None:
+    from fr.triage.errors import TriageError
+
+    from tests.integration.test_queue_resume import _driver
+
+    d = _driver(tmp_path)
+    d.one_pass()
+    main, events = d.w.main(), len(d.records[-1].events)
+
+    def unread() -> None:
+        raise TriageError("the state ref could not be read: network down")
+
+    d.lease = unread
+    d.executor = QueueExecutor(d.ports())
+    lines = d.one_pass()
+    assert any("lease" in line and "network down" in line and "nothing landed" in line
+               for line in lines), lines  # fmt: skip
+    assert d.w.main() == main and len(d.records[-1].events) == events

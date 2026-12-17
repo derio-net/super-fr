@@ -101,7 +101,7 @@ class QueueMixin(DriverState):
             trial=trial_port(self.checkout(repo), ctx.version, generated=tuple(config.generated),
                              mirrors=bool(config.mirrors), warn=lambda w: self._report_once(w, w))
             if self.adapter.kind == "host" else None,  # R34: its result is durable (p2-r3)
-            warned=self._queue_warned.setdefault(repo, set()),
+            warned=self._queue_warned.setdefault(repo, set()), lease=self.lease_check,
         )  # fmt: skip
         return QueueExecutor(ports)
 

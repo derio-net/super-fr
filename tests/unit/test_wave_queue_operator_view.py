@@ -492,3 +492,38 @@ def test_forge_comments_off_posts_no_queue_comment(
     clone_policy_from_forge(monkeypatch, world, REPO)
     _drive_twice(world, tmp_path)
     assert _marker_bodies(world) == [] and "comment_pr 101" not in world.calls
+
+
+def test_a_stale_runners_last_comment_is_converged_over_by_the_new_holder() -> None:
+    """gates-and-queue R34a, R34b: a runner whose lease was taken may still have edited a PR's
+    marker comment in its last moment. That write is not prevented; the new holder, starting
+    with no memory of what was written, ends with the same comment as if it had never been."""
+    from fr.triage.queue_comment import CommentBook, sync
+
+    batches = [_batch("a", 1), _batch("b", 2)]
+    testing = _record({"kind": "queue_open", "at": AT}, _built(1, "s1" * 20, "a"))
+    landed = _record(
+        {"kind": "queue_open", "at": AT}, _built(1, "s1" * 20, "a"),
+        {"kind": "queue_land", "at": AT, "main": "s1" * 20, "entries": [{"batch": "a"}]},
+    )  # fmt: skip
+
+    class Forge(_FakeForge):  # one id per comment across PRs, as a forge gives
+        def comment_pr(self, repo: str, pr: int, body: str) -> None:
+            self.calls.append(f"create {pr}")
+            n = sum(len(t) for t in self.comments.values())
+            self.comments.setdefault(pr, []).append({"id": 1000 + n, "body": body,
+                                                     "author": "bot"})  # fmt: skip
+
+    def holder(forge: _FakeForge) -> None:
+        book = CommentBook(REPO)  # a new process: it knows nothing a comment says
+        sync(forge, REPO, _states(landed, batches), allowed=True, seen=book.seen,
+             trusted=TRUSTED)  # fmt: skip
+
+    raced = Forge()
+    sync(raced, REPO, _states(testing, batches), allowed=True, trusted=TRUSTED)  # the stale one
+    holder(raced)
+    clean = Forge()
+    holder(clean)
+    assert {n: [c["body"] for c in t] for n, t in raced.comments.items()} == {
+        n: [c["body"] for c in t] for n, t in clean.comments.items()
+    }
