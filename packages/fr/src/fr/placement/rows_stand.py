@@ -57,17 +57,25 @@ class _Said:
     them left none, for then nothing says which of them the rows came from."""
     parts: tuple[MergeRecordPart, ...] = ()
     """Those there are, whether or not each left one."""
+    waiting: bool = False
+    """A spec with no branch yet (R7), not a conversion that joined a run to its rows."""
+    owner: _Claim | None = None
+    """A converted branch that may later be given up for another one (R7)."""
 
 
 def _said(file: FeatureFile | RepoFormerly | None) -> _Said:
     if isinstance(file, RepoFormerly):
         return _Said(file.acceptance_merged)
-    kept = file.formerly if file is not None else None
-    if kept is None:
+    if file is None or file.formerly is None:
         return _Said()
+    kept = file.formerly
     whole = len(kept.merge_records) == len(kept.features) - 1
     parts = tuple(kept.merge_records)
-    return _Said(kept.acceptance_merged, parts if whole else (), parts)
+    # A converted run on the default branch has no branch name either, but keeps
+    # its base, heads and run names. Only a spec nobody started has none of them.
+    waiting = file.branch is None and file.base is None and not file.heads and not kept.runs
+    owner = _claim(file) if file.branch else None
+    return _Said(kept.acceptance_merged, parts if whole else (), parts, waiting, owner)
 
 
 @dataclass
@@ -81,6 +89,8 @@ class Stand:
     """Feature id -> (the earliest merge known for its rows, "" for none; why it cannot be told
     which they stand at)."""
     notices: list[str] = field(default_factory=list)
+    adoptions: dict[str, str] = field(default_factory=dict)
+    """Feature id -> the placement commit at which the adopting branch's additions froze."""
 
 
 def stand(layout: CleanLayout, view: MergedView) -> Stand:
@@ -90,6 +100,8 @@ def stand(layout: CleanLayout, view: MergedView) -> Stand:
     now = {fid: (f"{e.rel}/{FEATURE_FILE}", _said(e.file)) for fid, e in entries.items()}
     now[REPO_DIR] = (f"{REPO_DIR}/{FORMERLY_FILE}", _said(layout.index.repo_formerly))
     out = Stand()
+    adopted: list[MergedFeature] = []
+    originals: dict[str, str] = {}
     past = _past(layout, view, {fid: path for fid, (path, _) in now.items()})
     line = list(view.index)
     for fid, (path, said) in now.items():
@@ -102,14 +114,25 @@ def stand(layout: CleanLayout, view: MergedView) -> Stand:
         known = sorted((m for m in merges if m in view.index), key=lambda m: view.index[m or ""])
         earliest = (known[0] or "") if known else ""
         wrong = next((v for v in versions if isinstance(v, str)), None)
-        if wrong is not None or len(told) > 1:
+        if (
+            wrong is not None
+            or len(told) > 1
+            or len({(v.waiting, v.owner) for v in versions if isinstance(v, _Said) and v.merge}) > 1
+        ):
             why = wrong or "the history of the branch holds two first versions that differ"
             out.untold[fid] = earliest, f"{key} cannot be told: {why}"
             continue
         was = next(v for v in versions if isinstance(v, _Said))
         entry = entries.get(fid)
         file = entry.file if entry is not None else None
-        moved = _moved(view, own, file, past[fid]) if fid in past and fid != REPO_DIR else None
+        adoption = was.merge is not None and fid in past and _adoptable(view, was, past[fid])
+        if adoption and was.merge is not None and was.merge in view.index:
+            originals[fid] = was.merge
+        moved = (
+            _moved(view, own, file, past[fid], adoption=adoption)
+            if fid in past and fid != REPO_DIR
+            else None
+        )
         broken = entry.problems if entry is not None and entry.file is None else ()
         if was.merge != said.merge and not broken:
             out.notices.append(
@@ -121,7 +144,7 @@ def stand(layout: CleanLayout, view: MergedView) -> Stand:
             at, why = moved
             places = [n for n in (at, view.index.get(was.merge or "")) if n is not None]
             out.untold[fid] = (
-                line[min(places)] if places else "",
+                originals.get(fid, line[min(places)] if places else ""),
                 f"{path}: where {fid} merged cannot be told: {why}",
             )
         elif was.merge is None:
@@ -158,7 +181,117 @@ def stand(layout: CleanLayout, view: MergedView) -> Stand:
             )
         else:
             out.merges[fid] = was.merge
+            if adoption and own is not None:
+                if own.position > view.index[was.merge]:
+                    adopted.append(own)
+                else:
+                    out.untold[fid] = (
+                        out.merges.pop(fid),
+                        f"whether {fid} was adopted cannot be told: the claimed merge is "
+                        "no later than the original rows",
+                    )
+    if originals:
+        _adoptions(layout, view, originals, adopted, out)
     return out
+
+
+def _adoptable(view: MergedView, was: _Said, past: _Past) -> bool:
+    """A later claim anywhere in history counts, even if the first owner is restored.
+    But a converted run that already landed cannot be given up under R7."""
+    if was.waiting:
+        return True
+    first = was.owner
+    if first is None or not any(
+        c.branch and (c.branch, c.fork) != (first.branch, first.fork) for c in past.claims
+    ):
+        return False
+    return view.landed(first.base, first.heads, ()) is None
+
+
+def _adoptions(
+    layout: CleanLayout,
+    view: MergedView,
+    originals: Mapping[str, str],
+    adopted: list[MergedFeature],
+    out: Stand,
+) -> None:
+    """Prove the adoption from the pushed snapshot itself, not just today's claim."""
+    from fr.artifacts.view import ViewUnreachable
+    from fr.placement.refhistory import commit_times, history
+
+    repo, tip, base = layout._commit()
+    past = history(repo, tip)
+    prefix = f"{base}/" if base else ""
+    times = commit_times(layout._product(), [*originals.values(), *(f.sha for f in adopted)])
+
+    def intact(fid: str, merge: str, snapshot: str | None = None) -> bool:
+        top, _, name = (prefix + layout.index.entries[fid].rel).rpartition("/")
+        when = times.get(merge)
+        if when is None:
+            return False
+        sha = snapshot or past.last(top, name, when)
+        if not sha:
+            return False
+        rows = layout.name_of(layout.path("acceptance-fragment", fid, feature=fid))
+        records = layout.name_of(layout.after_merge(fid, MERGED))
+        return past.intact_freeze(
+            top,
+            name,
+            sha,
+            when,
+            prefix + rows,
+            prefix + records,
+            f"{top}/{name}/{FEATURE_FILE}",
+        )
+
+    # Contested rows still replay their original amendments. Never feed that replay
+    # a backdated descendant of the adoption, even if the adoption itself is disputed.
+    for fid, merge in originals.items():
+        if not intact(fid, merge):
+            raise ViewUnreachable(
+                f"{layout.index.entries[fid].rel} ({fid}): placement history cannot establish "
+                f"the original freeze at {merge[:12]}"
+            )
+    if not adopted:
+        return
+    frozen = layout.frozen_commits(adopted, "feature")
+    wants = {fid: (fid, sha, "feature") for fid, (sha, _) in frozen.items() if sha}
+    got = layout.files(wants.values())
+    for feature in adopted:
+        fid = feature.feature
+        files = got[wants[fid]] if fid in wants else None
+        entry = layout.index.entries[fid]
+        now = entry.file
+        why = "the claim at the merge does not establish that head"
+        if isinstance(files, dict) and files and now is not None and now.branch:
+            then, _ = problems_of(next(iter(files.values())))
+            if then and _confirmed(view, feature, then, now, entry.records or ""):
+                sha = wants[fid][1]
+                if intact(fid, feature.sha, sha):
+                    out.adoptions[fid] = sha
+                    continue
+                why = "the placement history contradicts the snapshot at the merge"
+        out.untold[fid] = (
+            out.merges.pop(fid),
+            f"whether {fid} was claimed by {feature.branch} at its merge cannot be told: {why}",
+        )
+
+
+def _confirmed(
+    view: MergedView, feature: MergedFeature, then: FeatureFile, now: FeatureFile, records: str
+) -> bool:
+    """Only frozen heads, the branch itself or a late head in its merge record can
+    establish the adopting merge. A fork has no live branch in this repository."""
+    from fr.artifacts.clean_layout import late_heads
+    from fr.placement.merged import parse_cache
+
+    if (then.branch, then.fork, then.base) != (now.branch, now.fork, now.base):
+        return False
+    live = () if then.fork else view.live(then.branch)
+    read = parse_cache(records)[0]
+    confirmed = {r.head for r in read if r.merged == feature.sha}
+    late = [h for h in late_heads(records) if h in confirmed]
+    return view.landed(then.base, (*then.heads, *live, *late), read) == feature.position
 
 
 def _name(merge: str | None) -> str:
@@ -217,7 +350,12 @@ def _claim(file: FeatureFile | None) -> _Claim | None:
 
 
 def _moved(
-    view: MergedView, own: MergedFeature | None, now: FeatureFile | None, past: _Past
+    view: MergedView,
+    own: MergedFeature | None,
+    now: FeatureFile | None,
+    past: _Past,
+    *,
+    adoption: bool,
 ) -> tuple[int | None, str] | None:
     """(the earliest merge known, None for none; why) when the versions of a feature's file and
     of its merge records do not agree with what the tip is judged by. None when they do.
@@ -233,19 +371,27 @@ def _moved(
     a live head may show that it merged earlier than what was recorded, while a later one is of
     a branch name used again. (A merge that the forge alone knows is in no version, and no fold
     asks the forge for one: its rows count as merged only once a record says it.)"""
+    from fr.artifacts.clean_layout import late_heads
     from fr.placement.merged import parse_cache
 
     claims = past.claims
-    read = [parse_cache(text)[0] for text in dict.fromkeys(past.records)]
+    read = [
+        (parse_cache(text)[0], late_heads(text) if adoption else [], owner)
+        for text, owner in dict.fromkeys(past.records)
+    ]
 
     def places(claim: _Claim, *live: str) -> set[int]:
         heads = (*claim.heads, *live)
-        each = [view.landed(claim.base, heads, ()), *(view.landed(claim.base, heads, r)
-                                                      for r in read)]  # fmt: skip
+        each = [view.landed(claim.base, heads, ())]
+        for records, late, owner in read:
+            # R5 appends a late head for the branch holding the feature then, not
+            # every branch that ever held it before an R7 takeover.
+            added = late if owner == claim else ()
+            each.append(view.landed(claim.base, (*heads, *added), records))
         return {place for place in each if place is not None}
 
     tip = _claim(now)
-    others = [c for c in claims if tip is not None and not c.goes_on_as(tip)]
+    others = [c for c in claims if (not c.goes_on_as(tip) if tip is not None else adoption)]
     mine = own.position if own is not None else None
     before = {p for c in others for p in places(c, *(view.live(c.branch) if not c.fork else ()))}
     if before:
@@ -274,13 +420,14 @@ class _Past:
     history has two beginnings."""
     claims: set[_Claim] = field(default_factory=set)
     """What its versions say, where they can differ from what the tip is judged by."""
-    records: list[str] = field(default_factory=list)
-    """Every text its merge records had."""
+    records: list[tuple[str, _Claim | None]] = field(default_factory=list)
+    """Every text its merge records had, and the claim when a late head was written."""
 
 
 def _past(layout: CleanLayout, view: MergedView, files: Mapping[str, str]) -> dict[str, _Past]:
     """For each of *files* (id -> path) the branch ever held. One version there is of a file
     was read already, so a branch nobody changed costs no more."""
+    from fr.artifacts.clean_layout import late_heads
     from fr.artifacts.view import _cat_each
     from fr.placement.refhistory import history
 
@@ -314,6 +461,7 @@ def _past(layout: CleanLayout, view: MergedView, files: Mapping[str, str]) -> di
             each[fid] = [(c.sha, prefix + path) for c in commits]
             noted[fid] = [(c.sha, records) for c in kept]
     wants = [w for asked in (firsts, each, noted) for some in asked.values() for w in some]
+    wants.extend((sha, prefix + files[fid]) for fid, writes in noted.items() for sha, _ in writes)
     texts = _cat_each(repo, wants)
     for fid, some in firsts.items():
         out[fid].first = [
@@ -327,7 +475,12 @@ def _past(layout: CleanLayout, view: MergedView, files: Mapping[str, str]) -> di
             for text in dict.fromkeys(texts[w] for w in some if w in texts)
         }
         out[fid].claims = {c for c in read if c is not None}
-        out[fid].records = [texts[w] for w in noted[fid] if w in texts]
+        for w in noted[fid]:
+            if w in texts:
+                text = texts[w]
+                owner = texts.get((w[0], prefix + files[fid]))
+                claim = _claim(problems_of(owner)[0]) if owner and late_heads(text) else None
+                out[fid].records.append((text, claim))
     return out
 
 

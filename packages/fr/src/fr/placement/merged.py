@@ -106,6 +106,9 @@ class MergedFeature:
     rows_untold: str = ""
     """Why the merge its rows stand at cannot be told; "" when it can. Then `rows_at` is the
     earliest merge known for them, "" for none, and every one of them is owed."""
+    adoption_commit: str | None = None
+    """Pushed placement snapshot at this branch's merge, when it adopted a waiting spec
+    whose original rows already stand at `rows_at`. Only additions belong to this merge."""
 
 
 Landed = Callable[[str | None, Sequence[str], Sequence["CacheRecord"]], int | None]

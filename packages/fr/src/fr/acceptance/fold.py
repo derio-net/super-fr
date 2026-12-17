@@ -770,8 +770,10 @@ def _outside_fold(
     for key, frag in merged.items():
         fid = of[key].feature
         slugs[fid] = slugs.get(fid, frozenset()) | {frag.feature}
+        split = found.original_count.get(key, len(frag.amendments))
         for k in range(len(frag.amendments)):
-            intro[(key, k)] = (of[key].position, 0, 0, 0)
+            position = of[key].position if k < split else view.index[of[key].sha]
+            intro[(key, k)] = (position, 0, 0, 0)
     frozen_repos = {frag.repo for frag in merged.values()}
     admit = Admission(root, view, layout, UNSET if forge is None else forge)  # type: ignore[arg-type]
     dropped = list(found.dropped)
@@ -916,6 +918,21 @@ class _Merged:
     notices: tuple[str, ...]
     dropped: tuple[str, ...] = ()
     """The features none of whose fragments could be read (no frozen commit)."""
+    original_count: dict[str, int] = field(default_factory=dict)
+    """For an adopted fragment, how many amendments belong to its spec's earlier merge."""
+
+
+def _adopted_fragment(key: str, original: str, adopted: str | None) -> int:
+    """The second freeze may add rows and append amendments, never replace history.
+    Apply the same immutability rule as the pre-merge check, before using that snapshot."""
+    from fr.acceptance.amend import frozen_fragment_edits
+
+    before = parse_fragment(original, source=key)
+    after = parse_fragment(adopted, source=key) if adopted is not None else None
+    errors = frozen_fragment_edits(key, before, after, "the earlier merge")
+    if errors:
+        raise FoldError("; ".join(errors))
+    return len(before.amendments)
 
 
 def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = None) -> _Merged:
@@ -950,21 +967,35 @@ def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = No
         for f in read
         if (commit := found[f.feature][0]) and not (f.rows_untold and not f.rows_at)
     }
-    got = layout.files(at.values())
+    adopted = {f.feature: (f.feature, f.adoption_commit, KIND) for f in read if f.adoption_commit}
+    got = layout.files([*at.values(), *adopted.values()])
+    original_count: dict[str, int] = {}
     for feature in read:
         why = found[feature.feature][1]
         if why:
             notices.append(why)
             dropped.append(feature.feature)
         frozen[feature.feature] = {}
-        if feature.feature not in at:
+        fid = feature.feature
+        if fid not in at:
+            if fid in adopted:
+                raise FoldError(f"{fid}: cannot read the original freeze before adoption: {why}")
             continue
-        texts = got[at[feature.feature]]
+        texts = got[at[fid]]
         if isinstance(texts, ViewUnreachable):
             msg = f"{feature.feature}'s merged fragments cannot be read: {texts}"
             raise FoldError(msg) from texts
-        frozen[feature.feature] = dict(texts)
-    return _Merged(view, frozen, versions, tuple(notices), tuple(dropped))
+        if fid in adopted:
+            later = got[adopted[fid]]
+            if isinstance(later, ViewUnreachable):
+                raise FoldError(f"{fid}'s adopted fragment cannot be read: {later}") from later
+            for key, original in texts.items():
+                original_count[key] = _adopted_fragment(key, original, later.get(key))
+            for key in later.keys() - texts.keys():
+                original_count[key] = 0
+            texts = later
+        frozen[fid] = texts
+    return _Merged(view, frozen, versions, tuple(notices), tuple(dropped), original_count)
 
 
 def merged_row_ids(
