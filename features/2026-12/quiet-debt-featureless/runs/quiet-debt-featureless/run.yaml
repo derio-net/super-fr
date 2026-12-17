@@ -3,17 +3,21 @@ run: 2026-12-quiet-debt-featureless
 workflow: fr-debugging@1
 branch: fix/quiet-debt-featureless
 started: '2026-12-17T17:12:59+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-17T17:13:25+00:00'
+    state: done
+    at: '2026-12-17T17:18:09+00:00'
+    emitted:
+      debug: debug/quiet-debt-featureless.md
     units:
       step/debug:
         attempts:
         - dispatched: '2026-12-17T17:13:25+00:00'
           harness: omp
           session: 01a284fd-86bd-715c-b66f-61966fae7150
+          returned: '2026-12-17T17:18:09+00:00'
+          outcome: done
   review:
     state: pending
   deliver:

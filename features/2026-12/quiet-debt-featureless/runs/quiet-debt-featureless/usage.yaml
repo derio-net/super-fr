@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-quiet-debt-featureless
+captures:
+- host: h-dea6143c
+  harness: omp
+  mode: host-worktree
+  captured_at: '2026-12-17T17:18:09+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 01a284fd-86bd-715c-b66f-61966fae7150
+    unavailable: reader failed

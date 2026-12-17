@@ -10,3 +10,8 @@ Part of #1934. Runs 50109831712 and 50078840624: acceptance-report.yml:94 refuse
 ### featureless-identity · root-cause · The origin guard asked a featureless checkout for its own fragment
 
 Local preview exited 2 with “this checkout writes no feature” before any recording-client call. A configured GitHub-style origin (insteadOf a local bare remote) reaches owed_identity; the plain local URL in the CI comparison test stops earlier. _matrix_identity asks CleanLayout.held for a feature-local fragment, but the main snapshot owns no feature. The matrix job uses the merged fold instead.
+
+<!-- fr:journal kind=finding scope=debug id=debt-identity created=2026-12-17T17:18:07+00:00 state=fixed -->
+### debt-identity · finding [fixed] · Check merged acceptance identity without claiming a feature
+
+Part of #1934. The preview that exited 2 with no client calls now reports the merged debt. Use the read-only layout and effective matrix on a featureless quiet checkout. Refuse an origin mismatch, unreadable fragment or dropped feature before issue lookup. No workflow or forge policy change. All four local preview cases, the debt issue tests and the stealth refusal passed (27 tests).
