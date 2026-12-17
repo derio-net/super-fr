@@ -1773,3 +1773,9 @@ amendments:
     level: int
     ref: super-fr:tests/integration/test_queue_land.py#test_a_red_slot_rebuilt_on_the_green_one_counts_the_members_ahead
     why: 'review p9-r4: the tests the built half of the row rests on'
+  - row: release-in-train
+    op: add-level
+    base: 14
+    level: int
+    ref: super-fr:tests/integration/test_scenarios.py#test_queue_trains
+    why: 'review p9-r4: the tests the built half of the row rests on'
