@@ -10,22 +10,31 @@ off in the copy before anything is fetched into it (and before the conversion's 
 
 from __future__ import annotations
 
-import re
+import subprocess
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scenarios" / "fr-branch-convert-real-copy.sh"
+SCENARIOS = Path(__file__).resolve().parents[1] / "scenarios"
 
 
-def _first(lines: list[str], pattern: str) -> int:
-    found = [n for n, line in enumerate(lines) if re.search(pattern, line)]
-    assert found, f"{SCRIPT.name} has no line matching {pattern!r}"
-    return found[0]
+def test_the_bare_copy_disables_automatic_pack_writers_before_fetch(tmp_path: Path) -> None:
+    origin = tmp_path / "copy.git"
+    subprocess.run(
+        [
+            "bash",
+            "-ec",
+            '. "$1/_common.sh"; . "$1/_fr_branch.sh"; init_copy "$2"',
+            "bash",
+            str(SCENARIOS),
+            str(origin),
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
 
+    def config(key: str) -> str:
+        return subprocess.check_output(
+            ["git", "-C", str(origin), "config", "--local", "--get", key], text=True
+        ).strip()
 
-def test_the_copy_runs_no_gc_and_no_maintenance_of_its_own_before_its_first_fetch() -> None:
-    lines = SCRIPT.read_text().splitlines()
-    made = _first(lines, r'git init -q --bare .*"\$ORIGIN"')
-    fetched = _first(lines, r'git -C "\$ORIGIN" fetch')
-    between = "\n".join(lines[made:fetched])
-    assert re.search(r'git -C "\$ORIGIN" config gc\.auto 0', between), between
-    assert re.search(r'git -C "\$ORIGIN" config maintenance\.auto false', between), between
+    assert config("gc.auto") == "0"
+    assert config("maintenance.auto") == "false"
