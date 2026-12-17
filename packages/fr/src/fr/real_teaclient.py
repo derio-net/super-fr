@@ -219,14 +219,22 @@ class RealTeaClient(UnsupportedBatchOps):
     def list_open_issues_with_body(
         self, repo: str, *, search: tuple[str, ...], limit: int
     ) -> list[dict[str, Any]]:
+        return filter_issues_by_body(self._issue_bodies(repo, "open", limit), search, limit)
+
+    def scan_issue_bodies(self, repo: str, *, limit: int) -> list[dict[str, Any]]:
+        return self._issue_bodies(repo, "all", limit)
+
+    def _issue_bodies(self, repo: str, state: str, limit: int) -> list[dict[str, Any]]:
         # The API, not `tea issues list`: tea renders `index` as a string and
         # `labels` space-separated, and a Gitea label name may contain a space.
         # `type=issues` keeps PRs out (Gitea lists them as issues otherwise).
-        got = _tea.api_pages(f"/repos/{repo}/issues?state=open&type=issues", max_items=limit)
+        got = _tea.api_pages(f"/repos/{repo}/issues?state={state}&type=issues", max_items=limit)
         raw: list[dict[str, Any]] = []
         for i in got:
-            if not isinstance(i, dict):
-                continue
+            if not isinstance(i, dict) or i.get("pull_request") is not None:
+                raise _tea.TeaError("incomplete Gitea issue listing")
+            if state == "all" and "body" not in i:
+                raise _tea.TeaError("missing Gitea issue body")
             labels = [str(lbl["name"]) for lbl in i.get("labels") or [] if isinstance(lbl, dict)]
             raw.append(
                 {
@@ -237,7 +245,9 @@ class RealTeaClient(UnsupportedBatchOps):
                     "author": {"login": _login(i.get("user"))},
                 }
             )
-        return filter_issues_by_body(raw, search, limit)
+            if state == "all":
+                raw[-1]["state"] = i.get("state")
+        return raw
 
     def create_issue(
         self,

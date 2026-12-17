@@ -1,4 +1,4 @@
-"""Pure preflight and preview. Execute only the first action, then read and plan again."""
+"""Pure preflight and preview for publication or a retry from the last saved ID."""
 
 from __future__ import annotations
 
@@ -90,11 +90,16 @@ def _recover(marker: str, matches: tuple[IssueEvidence, ...]) -> IssueEvidence |
     return candidate
 
 
-def _fallback_missing(body: str, parent: QualifiedIssue | None) -> bool:
+def fallback_missing(body: str, parent: QualifiedIssue | None) -> bool:
     lines = [
         line.strip()
         for line in body.splitlines()
-        if re.match(r"^\s*Part of\s+(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+", line, re.I)
+        if re.match(
+            r"^\s*Part of\s+(?:(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+"
+            r"|https?://\S+/(?:issues|work_items)/[0-9]+)",
+            line,
+            re.I,
+        )
     ]
     if not lines:
         return True
@@ -189,7 +194,7 @@ def plan_publication(
     for sf in epic.sub_features:
         child_issue = known.get(sf.id)
         if not native_links:
-            if not child_issue or _fallback_missing(child_issue.body, parent):
+            if fallback_missing(child_issue.body if child_issue else sf.builds, parent):
                 actions.append(FallbackParentLine(sf.id))
             continue
         if child_issue:

@@ -118,6 +118,14 @@ cd "$HOME/.cache/fr/worktrees/$repo/feat__a" || fail "no worktree for feat/a: $o
 bare="$origin" ref=fr pfx=""
 walk
 
+run_fr out epic create publication
+require_exit 0 "$out"
+product_head="$(git rev-parse HEAD)"
+"$(candidate_python)" "$here/fixtures/epics/publish.py" quiet || fail "quiet publication"
+on_fr "epics/publication/epic.md" | grep -q '^issue: example/payments#1' \
+  || fail "quiet did not save the parent on fr"
+[ "$(git rev-parse HEAD)" = "$product_head" ] || fail "quiet wrote to the product branch"
+
 # --- stealth: the tracking repo's main, below local--origin/ ---------------------------
 fixture "$(mktemp -d)/target"
 track="$(mktemp -d)/track.git"
@@ -133,6 +141,10 @@ require_exit 0 "$out"
 cd "$HOME/.cache/fr/worktrees/$repo/feat__s" || fail "no worktree for feat/s: $out"
 bare="$track" ref=main pfx="local--origin/"
 walk
+run_fr out epic publish demo --yes
+require_exit 2 "$out"
+expect_grep 'stealth' "$out" "stealth refuses publication"
+refuse_grep "$track" "$out" "stealth leaked the tracking location"
 git --git-dir="$origin" for-each-ref --format='%(refname)' | grep -qv '^refs/heads/main$' \
   && fail "the stealth target's origin holds a ref other than main"
 echo "ok: epics-quiet"

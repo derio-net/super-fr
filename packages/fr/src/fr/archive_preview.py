@@ -31,6 +31,7 @@ READS = frozenset(
         "pr_status_by_url",
         "pr_body",
         "list_open_issues_with_body",
+        "scan_issue_bodies",
         "file_exists",
         "list_dir",
         "repo_variable",

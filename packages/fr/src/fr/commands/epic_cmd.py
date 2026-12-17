@@ -1,9 +1,6 @@
 """`fr epic` — epics as a first-class artifact (spec 2026-11-29-epics-architect R1, R26).
 
-Verbs in this module: `create`, `check`, `status`, `close`, and, under quiet and stealth,
-`edit` and `save`. `render` and `publish` are not
-registered here: they arrive with the forge plan (the issue index, sub-issues), which adds
-them to this group.
+`render`, `publish` and online `check` share the epic index and forge adapter.
 
 The group writes a registered artifact kind, so it is NOT in
 `fr.artifacts.trigger.READ_ONLY_COMMANDS`: the migration gate runs before it. Under the
@@ -26,7 +23,8 @@ from fr._hosts import origin_slug
 from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import outside_repo
 from fr.commands.common import resolve_repo_root
-from fr.epic.check import check_epic, check_spec_links
+from fr.epic import publish
+from fr.epic.check import check_epic, check_spec_links, load_epic
 from fr.epic.close import apply_close, close_plan
 from fr.epic.create import create_epic
 from fr.epic.model import EpicError
@@ -40,7 +38,7 @@ if TYPE_CHECKING:
 
 epic_app = typer.Typer(
     help="Epics: a charted design with decisions and sub-features (create, check, status, "
-    "close, edit, save).",
+    "render, publish, close, edit, save).",
     no_args_is_help=True,
 )
 
@@ -53,7 +51,7 @@ def _make_gh_client() -> GhClient:
     """Factory hook — tests monkeypatch this (same seam as archive_cmd)."""
     from fr.hostclient import client_for
 
-    return client_for(Path.cwd())
+    return client_for(resolve_repo_root())
 
 
 def _die(message: str) -> NoReturn:
@@ -110,6 +108,30 @@ def create_cmd(
     typer.echo(f"fr epic: wrote {shown[0]} and {shown[1]}")
 
 
+@epic_app.command("render")
+def render_cmd(slug: Annotated[str, typer.Argument(help="An epic's slug.")]) -> None:
+    """Print the epic's issue index without writing it."""
+    try:
+        typer.echo(publish.render(resolve_repo_root(), slug))
+    except publish.ERRORS as e:
+        _die(str(e))
+
+
+@epic_app.command("publish")
+def publish_cmd(
+    slug: Annotated[str, typer.Argument(help="An epic's slug.")],
+    yes: Annotated[
+        bool,
+        typer.Option("--yes", help="Create issues, commit their IDs, link and update the index."),
+    ] = False,
+) -> None:
+    """Preview issue creation, links and index updates; publish only with --yes."""
+    try:
+        publish.publish(resolve_repo_root(), slug, _make_gh_client, yes=yes, report=typer.echo)
+    except publish.ERRORS as e:
+        _die(str(e))
+
+
 @epic_app.command("check")
 def check_cmd(
     slug: Annotated[
@@ -129,13 +151,22 @@ def check_cmd(
         slugs = [slug] if slug is not None else _live_slugs(root)
         found: list[str] = []
         for name in slugs:
-            for problem in check_epic(
+            problems = check_epic(
                 root,
                 name,
                 ready_for=ready,
                 issues=_issues(root, offline) if ready is not None else None,
-            ):
-                found.append(f"{name}: {problem.code}: {problem.message}")
+            )
+            if not offline and not any(p.code == "structure" for p in problems):
+                try:
+                    if load_epic(root, name).epic.issue:
+                        live, notes = publish.online_check(root, name, _make_gh_client)
+                        problems.extend(live)
+                        for note in notes:
+                            typer.echo(f"{name}: {note}")
+                except publish.ERRORS as e:
+                    found.append(f"{name}: publication: {e}")
+            found.extend(f"{name}: {p.code}: {p.message}" for p in problems)
         found += [f"specs: {p.code}: {p.message}" for p in check_spec_links(root)]
     except (EpicError, SettingsError) as e:
         _die(str(e))

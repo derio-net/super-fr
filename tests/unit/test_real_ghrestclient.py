@@ -31,7 +31,7 @@ from tests.unit.github_rest_support import (
 SHA_1080 = "095092b8f4ec27dffd445d5c8f1f717f9cd216e0"
 
 READS = (
-    "list_sub_issues parent_issue "
+    "list_sub_issues parent_issue scan_issue_bodies "
     "view_issue view_issue_record list_issues list_prs list_open_prs list_prs_by_head pr_view "
     "list_merged_prs_by_label "
     "pr_checks pr_required_checks pr_status_by_url pr_body list_issue_comments list_linked_prs "
@@ -292,6 +292,32 @@ def test_list_issues_pages_explicitly_and_drops_pull_requests(
     assert [i["number"] for i in got] == [i["number"] for i in issues]
     assert all(sorted(i) == sorted(ISSUE_LIST_FIELDS.split(",")) for i in got)
     assert fake.routes() == [f"{R}/issues?state=open&per_page=2&page={n}" for n in (1, 2)]
+
+
+def test_recovery_scan_keeps_closed_issues_after_page_one_and_rejects_a_blank_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(RealGhRestClient, "PER_PAGE", 2)
+    first = load(f"{R}/issues?state=open&per_page=2&page=1")
+    closed = load(f"{R}/issues/530")
+    pages = [json.dumps(first), json.dumps([closed])]
+
+    def read(args: list[str]) -> str:
+        route = f"{R}/issues?state=all&sort=created&direction=asc&per_page=2&page="
+        assert args[0] == "api" and args[1].startswith(route)
+        return pages[int(args[1].removeprefix(route)) - 1]
+
+    client = RealGhRestClient(run=read)
+    rows = client.scan_issue_bodies(REPO, limit=100)
+    assert [row["number"] for row in rows] == [
+        item["number"] for item in [*first, closed] if "pull_request" not in item
+    ]
+    assert rows[-1]["state"] == "closed"
+    assert rows[-1]["body"] == closed["body"]
+    assert rows[-1]["author"]["login"] == closed["user"]["login"]
+    pages[1] = ""
+    with pytest.raises(GhError, match="incomplete"):
+        client.scan_issue_bodies(REPO, limit=100)
 
 
 def test_list_issues_honours_its_limit_without_reading_a_needless_page(
@@ -663,6 +689,7 @@ def _every_call(client: RealGhRestClient, repo_dir: Path, run: Any) -> dict[str,
         ),
         "view_issue_record": lambda: client.view_issue_record(REPO, 1),
         "list_issues": lambda: client.list_issues(REPO, "open", 5),
+        "scan_issue_bodies": lambda: client.scan_issue_bodies(REPO, limit=5),
         "list_prs": lambda: client.list_prs(REPO, "all", 5),
         "list_open_prs": lambda: client.list_open_prs(REPO, 5),
         "list_merged_prs_by_label": lambda: client.list_merged_prs_by_label(REPO, "x", 5),

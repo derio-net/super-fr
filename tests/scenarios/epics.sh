@@ -121,5 +121,10 @@ require_exit 2 "$out"
 expect_grep 'S2 \(second\) is not delivered' "$out" "close names the undelivered sub-feature"
 [ -f ${ART}/epics/demo.md ] || fail "a refused close moved the epic"
 
-# --- every verb refuses outside the repo placement is pinned by tests/unit/test_epic_cmd.py
+# --- publish through the installed app with a recording issue store --------------------
+origin="$(mktemp -d)/origin.git"
+git init -q --bare -b main "$origin" && git remote add origin "$origin" \
+  && git push -q origin HEAD:main && git remote set-head origin main \
+  || fail "local default branch"
+"$(candidate_python)" "$here/fixtures/epics/publish.py" || fail "epic publication"
 echo "ok: epics"

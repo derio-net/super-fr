@@ -175,6 +175,19 @@ class FakeGhClient(TrustAnswers):
 
     # ---- read methods ----
 
+    has_issues = True
+
+    def issues_enabled(self, repo: str | None = None) -> bool:
+        return self.has_issues
+
+    def ref_kind(self, repo: str, number: int) -> str | None:
+        if (repo, number) in self.prs:
+            return "pr"
+        return "issue" if (repo, number) in self.issues else None
+
+    def scan_issue_bodies(self, repo: str, *, limit: int) -> list[dict[str, Any]]:
+        return self.list_issues(repo, "all", limit)
+
     def _issue(self, issue: QualifiedIssue) -> FakeIssue:
         try:
             return self.issues[(issue.repo, issue.number)]
@@ -205,6 +218,7 @@ class FakeGhClient(TrustAnswers):
             "number": number,
             "title": self.issue_titles.get((repo, number), ""),
             "body": i.body,
+            "author": {"login": self.issue_authors.get((repo, number), self.comment_author)},
             "state": i.state,
             "labels": [{"name": n} for n in sorted(i.labels)],
             "url": f"https://github.com/{repo}/issues/{number}",

@@ -55,6 +55,10 @@ GATED: dict[str, str] = {
         "hand_off itself: require_forge(issues, labels) first; quiet files nothing",
     "fr/src/fr/commands/acceptance_cmd.py::comment_cmd":
         "forge.report_comment must be on, and forge_block(comments) refuses; --yes writes",
+    "fr/src/fr/epic/publish.py::_create":
+        "publish: require_forge(issues), no labels; preview stops before _apply",
+    "fr/src/fr/epic/publish.py::_apply":
+        "publish: require_forge(issues) before native attachment and body updates with --yes",
     "fr/src/fr/commands/debt_cmd.py::issue_cmd":
         "forge_block(issues) refuses; forge_block(comments) makes the zero-debt close bare",
     "fr/src/fr/commands/journal_cmd.py::_close_owed_issue":

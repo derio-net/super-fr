@@ -444,6 +444,13 @@ class RealGhClient:
         )
 
     @_hosted
+    def scan_issue_bodies(self, repo: str, *, limit: int) -> list[dict[str, Any]]:
+        # As for open-body searches, page oldest first on either transport.
+        from fr.real_ghrestclient import RealGhRestClient
+
+        return RealGhRestClient(host=self._host).scan_issue_bodies(repo, limit=limit)
+
+    @_hosted
     def list_open_issues_with_body(
         self, repo: str, *, search: tuple[str, ...], limit: int
     ) -> list[dict[str, Any]]:

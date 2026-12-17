@@ -1,0 +1,146 @@
+"""Run the installed app against a recording issue store, never an external forge."""
+
+import sys
+from pathlib import Path
+
+from fr import _hosts, hostclient
+from fr.cli import app
+from fr.issue_relations import ChildState, IssueState, QualifiedIssue
+from typer.testing import CliRunner
+
+REPO = "example/payments"
+
+
+class RecordingForge:
+    def __init__(self):
+        self.issues = {}
+        self.parents = {}
+        self.events = []
+
+    def authenticated_login(self):
+        return "operator"
+
+    def issues_enabled(self, repo):
+        return repo == REPO
+
+    def repo_permission(self, repo, login):
+        assert repo == REPO and login == "operator"
+        return "write"
+
+    def ref_kind(self, repo, number):
+        assert repo == REPO and number in self.issues
+        return "issue"
+
+    def scan_issue_bodies(self, repo, *, limit):
+        assert repo == REPO and len(self.issues) < limit
+        self.events.append(("scan", repo))
+        return list(self.issues.values())
+
+    def view_issue_record(self, repo, number):
+        assert repo == REPO
+        self.events.append(("view", number))
+        return self.issues[number].copy()
+
+    def list_sub_issues(self, repo, number):
+        self.events.append(("children", number))
+        return tuple(
+            ChildState(child, IssueState(self.issues[child.number]["state"].lower()))
+            for child, parent in self.parents.items()
+            if parent == QualifiedIssue(repo, number)
+        )
+
+    def parent_issue(self, repo, number):
+        self.events.append(("parent", number))
+        return self.parents.get(QualifiedIssue(repo, number))
+
+    def attach_sub_issue(self, parent, child):
+        assert child not in self.parents
+        self.events.append(("attach", child.number))
+        self.parents[child] = parent
+
+    def create_issue(self, repo, *, title, body, labels):
+        assert repo == REPO and not labels
+        number = len(self.issues) + 1
+        self.events.append(("create", number))
+        url = f"https://github.com/{repo}/issues/{number}"
+        self.issues[number] = dict(
+            number=number,
+            title=title,
+            body=body,
+            author={"login": "operator"},
+            state="OPEN",
+            url=url,
+        )
+        return url
+
+    def edit_issue_body(self, repo, number, body):
+        assert repo == REPO
+        self.events.append(("edit", number))
+        self.issues[number]["body"] = body
+
+    def edit_issue_state(self, repo, number, *, state, reason):
+        assert repo == REPO and state == "CLOSED"
+        self.events.append(("close", number))
+        self.issues[number]["state"] = state
+
+    def writes(self):
+        return [event for event in self.events if event[0] in {"create", "attach", "edit", "close"}]
+
+
+def run(*args, code=0):
+    result = CliRunner().invoke(app, ["epic", *args])
+    if result.exception and not isinstance(result.exception, SystemExit):
+        raise result.exception
+    assert result.exit_code == code, (args, result.exit_code, result.output)
+    return result.output
+
+
+forge = RecordingForge()
+hostclient.client_for = lambda root: forge
+# The remote in quiet is a disposable bare repo on disk; only its web identity is simulated.
+_hosts.origin_slug = lambda root: REPO
+_hosts.origin_hostname = lambda root: "github.com"
+if sys.argv[1:] == ["quiet"]:
+    run("publish", "publication", "--yes")
+    run("publish", "publication", "--yes")
+    assert forge.writes() == [("create", 1), ("edit", 1)]
+    assert "/blob/fr/epics/publication/epic.md" in forge.issues[1]["body"]
+    run("check", "publication")
+    sys.exit(0)
+
+publish = ("publish", "demo", "--yes")
+assert "--yes" in run("publish", "demo") and not forge.writes()
+hook = Path(".git/hooks/pre-commit")
+with hook.open("x") as f:
+    f.write("#!/bin/sh\nexit 1\n")
+hook.chmod(0o755)
+try:
+    assert f"{REPO}#1" in run(*publish, code=2)
+finally:
+    hook.unlink()
+assert forge.writes() == [("create", 1)]
+forge.issues[1]["body"] += "\nAuthor note."
+forge.edit_issue_state(REPO, 1, state="CLOSED", reason="completed")
+run(*publish)
+first = forge.writes()
+run(*publish)
+assert first == forge.writes()
+assert [n for op, n in first if op == "create"] == [1, 2, 3]
+assert [n for op, n in first if op == "attach"] == [2, 3]
+assert [n for op, n in first if op == "edit"] == [1]
+assert {"children", "parent"} <= {op for op, _ in forge.events}
+run("check", "demo")
+parent = forge.issues[1]
+assert "Author note." in parent["body"] and parent["state"] == "CLOSED"
+child = QualifiedIssue(REPO, 2)
+del forge.parents[child]
+assert str(child) in run("check", code=1)
+run(*publish)
+assert forge.parents[child] == QualifiedIssue(REPO, 1)
+parent["body"] = parent["body"].replace("One brief paragraph.", "Edited online.")
+before = forge.writes()
+assert "reconcile" in run("check", "demo", code=1)
+assert "reconcile" in run(*publish, code=2)
+assert before == forge.writes()
+run("check", "demo", "--offline")
+print("ok: epic publication, interruption, recovery, links and drift", forge.writes())

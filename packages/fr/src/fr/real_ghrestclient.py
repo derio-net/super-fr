@@ -1408,6 +1408,41 @@ class RealGhRestClient:
             f"repos/{repo}/issues/{number}", method="PATCH", fields={"title": title, "body": body}
         )
 
+    def scan_issue_bodies(self, repo: str, *, limit: int) -> list[dict[str, Any]]:
+        # A blank, malformed or repeated page is not evidence that a creation
+        # marker is absent. Count PRs for pagination but never for adoption.
+        route = f"repos/{repo}/issues?state=all&sort=created&direction=asc"
+        seen: set[int] = set()
+        rows: list[dict[str, Any]] = []
+        page = 1
+        while len(rows) < limit:
+            items = self._api(f"{route}&per_page={self.PER_PAGE}&page={page}")
+            if not isinstance(items, list) or len(items) > self.PER_PAGE:
+                raise GhError(f"{repo}: incomplete issue listing")
+            for item in items:
+                number = item.get("number") if isinstance(item, dict) else None
+                if type(number) is not int or number in seen:
+                    raise GhError(f"{repo}: invalid or repeated issue in listing")
+                seen.add(number)
+                if "pull_request" in item:
+                    continue
+                if "body" not in item:
+                    raise GhError(f"{repo}#{number}: missing issue body")
+                rows.append(
+                    {
+                        "number": number,
+                        "body": item["body"] if item["body"] is not None else "",
+                        "state": item.get("state"),
+                        "author": _author(item.get("user")),
+                    }
+                )
+                if len(rows) == limit:
+                    break
+            if len(items) < self.PER_PAGE:
+                break
+            page += 1
+        return rows
+
     def list_open_issues_with_body(
         self, repo: str, *, search: tuple[str, ...], limit: int
     ) -> list[dict[str, Any]]:
@@ -1430,6 +1465,8 @@ class RealGhRestClient:
         if labels:
             fields["labels"] = sorted(labels)
         made = self._api(f"repos/{repo}/issues", method="POST", fields=fields)
+        if not isinstance(made, dict) or not isinstance(made.get("html_url"), str):
+            raise GhError(f"{repo}: issue creation did not return an issue URL")
         return str(made["html_url"])
 
     def ensure_labels(self, repo: str, labels: list[Any]) -> None:

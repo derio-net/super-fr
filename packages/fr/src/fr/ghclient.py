@@ -354,6 +354,13 @@ class GhClient(Protocol):
         """Replace an Issue's title and body in one call (`fr debt issue`, R26)."""
         ...
 
+    def scan_issue_bodies(self, repo: str, *, limit: int) -> list[dict[str, Any]]:
+        """Issue-only discovery, including closed issues, with number, body, state
+        and author.login. A result of *limit* rows is incomplete, never an absence.
+        Separate from the batch operations: every issue tracker supports recovery.
+        """
+        ...
+
     def list_open_issues_with_body(
         self, repo: str, *, search: tuple[str, ...], limit: int
     ) -> list[dict[str, Any]]:

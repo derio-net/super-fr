@@ -18,9 +18,11 @@ from pathlib import Path
 from fr.acceptance.logical import EPIC_KINDS, resolve_logical_at
 from fr.acceptance.model import AcceptanceError
 from fr.artifacts.layout import layout_for
+from fr.epic.index import check_index
 from fr.epic.model import Epic, EpicError, parse_epic
 from fr.epic.ready import IssueStates, OfflineIssues, ready
 from fr.epic.speclink import SpecLink, malformed_keys, spec_links, spec_name, specs_naming
+from fr.issue_relations import IssueState, NativeSnapshot, QualifiedIssue
 from fr.journal.model import (
     JournalEntry,
     JournalParseError,
@@ -107,6 +109,37 @@ def check_epic(
     if ready_for is not None:
         problems += _readiness(root, slug, epic, ready_for, issues or OfflineIssues())
     return problems
+
+
+def check_published(
+    epic: Epic,
+    slug: str,
+    checkout: str,
+    authoritative: str | None,
+    body: str,
+    parent: NativeSnapshot,
+) -> tuple[list[Problem], list[str]]:
+    """Compare only the owned span and charted edges. Extra children are informative."""
+    problems: list[Problem] = []
+    notes: list[str] = []
+    if why := check_index(body, slug, checkout, authoritative):
+        problems.append(Problem("index", why))
+    if parent.children is None:
+        return problems, ["native links unchecked: this forge has no sub-issues"]
+    linked: set[QualifiedIssue] = set()
+    for child in parent.children:
+        if child.state is IssueState.UNKNOWN or child.identity in linked:
+            raise EpicError(f"unreadable native child {child.identity}")
+        linked.add(child.identity)
+    for sf in epic.sub_features:
+        if sf.issue is not None:
+            identity = QualifiedIssue.parse(sf.issue, repo=parent.identity.repo)
+            if identity not in linked:
+                problems.append(Problem("missing-link", f"{sf.id}: {identity} is not linked"))
+            else:
+                linked.remove(identity)
+    notes.extend(f"extra child: {identity}" for identity in sorted(linked))
+    return problems, notes
 
 
 def _structure(path: Path) -> list[Problem]:
