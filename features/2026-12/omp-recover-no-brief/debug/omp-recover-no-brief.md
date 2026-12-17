@@ -55,3 +55,8 @@ f149965c8c rewords the omp sessions paragraph. A restart sends no brief. A repla
 ### t8-r1 · finding [fixed] (reviewer: in scope) · an omp HOLD wait that runs out (or a send hc refuses before typing) left submission-uncertain, which every --repair refused
 
 Orchestrator review (t8) of 58aac044. Fix: 
+
+<!-- fr:journal kind=finding scope=debug id=t8-r2 created=2026-12-17T00:14:21+00:00 state=fixed review_scope=in -->
+### t8-r2 · finding [fixed] (reviewer: in scope) · the done path sent the HOLD unguarded after re-reading status only; an exited omp with hc still reporting done would have its shell typed into; HerdrCoreRunner.message had the same pattern
+
+Orchestrator review (t8) of 58aac044. Fix: 
