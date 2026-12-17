@@ -1187,8 +1187,8 @@ newest final and, for a final, no holding gate waits; else one issue, `<!-- fr-r
 -->`) and `owed` daily (one issue while an installable change waited longer than
 `queue.release_owed_hours`); a `version` dispatch is refused naming the queue verb; `prepare`
 and the suite do not run. `version-sync` accepts a release commit only as an `fr-queue/**`
-branch's last commit. `scripts/setup-release-app.sh --train` keeps `require ci-ok` with no bypass
-actor (R35e): a train's tip already carries `ci-ok`, which admits any identity with write access.
+branch's last commit. `scripts/setup-release-app.sh` reads `queue.release` from `fr-config` and under
+`train` keeps `require ci-ok` with no bypass actor (R35e; `--train`/`--no-train` only confirm it): a train's tip already carries `ci-ok`, which admits any identity with write access.
 
 An RC is spelled `X.Y.ZrcN` (PEP 440) in `pyproject.toml`/`uv.lock` and
 `X.Y.Z-rc.N` everywhere else. `scripts/versions.py`'s `Version` is the one
