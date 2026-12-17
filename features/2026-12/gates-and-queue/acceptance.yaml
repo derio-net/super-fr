@@ -1584,3 +1584,81 @@ amendments:
       list, an unscoped one always holds, with no list every instance holds and release
       status warns; a spec naming an unlisted environment is refused at the brainstorm
       resolve; fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: set-status
+    base: 10
+    status: ci
+    notes: 'CI-tested: .fr/settings.yaml schema 4 maps each environment to holds_final
+      (names of at most 29 characters, read up to 31); an instance at one that holds
+      no final is closeout_only in fr release status and not counted by the queue''s
+      waiting list, on the driver and on the board alike (one reader); an unscoped one
+      always holds. With no list every instance holds, release status says the list
+      is missing, and a spec naming any environment is refused at the brainstorm resolve
+      (review p8-r1); fr settings init asks at a terminal.'
+    why: 'CI-tested: .fr/settings.yaml schema 4 maps each environment to holds_final
+      (names of at most 29 characters, read up to 31); an instance at one that holds
+      no final is closeout_only in fr release status and not counted by the queue''s
+      waiting list, on the driver and on the board alike (one reader); an unscoped one
+      always holds. With no list every instance holds, release status says the list
+      is missing, and a spec naming any environment is refused at the brainstorm resolve
+      (review p8-r1); fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: add-level
+    base: 11
+    level: unit
+    ref: super-fr:tests/unit/test_settings_model.py#test_environments_are_a_mapping_at_schema_4_saying_whether_each_holds_a_final
+    why: 'CI-tested: .fr/settings.yaml schema 4 maps each environment to holds_final
+      (names of at most 29 characters, read up to 31); an instance at one that holds
+      no final is closeout_only in fr release status and not counted by the queue''s
+      waiting list, on the driver and on the board alike (one reader); an unscoped one
+      always holds. With no list every instance holds, release status says the list
+      is missing, and a spec naming any environment is refused at the brainstorm resolve
+      (review p8-r1); fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: add-level
+    base: 12
+    level: unit
+    ref: super-fr:tests/unit/test_policy_off_spec.py#test_with_no_environment_list_a_spec_naming_any_environment_is_refused
+    why: 'CI-tested: .fr/settings.yaml schema 4 maps each environment to holds_final
+      (names of at most 29 characters, read up to 31); an instance at one that holds
+      no final is closeout_only in fr release status and not counted by the queue''s
+      waiting list, on the driver and on the board alike (one reader); an unscoped one
+      always holds. With no list every instance holds, release status says the list
+      is missing, and a spec naming any environment is refused at the brainstorm resolve
+      (review p8-r1); fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: add-level
+    base: 13
+    level: unit
+    ref: super-fr:tests/unit/test_release_status.py#test_with_no_environment_list_release_status_says_so_even_when_nothing_waits
+    why: 'CI-tested: .fr/settings.yaml schema 4 maps each environment to holds_final
+      (names of at most 29 characters, read up to 31); an instance at one that holds
+      no final is closeout_only in fr release status and not counted by the queue''s
+      waiting list, on the driver and on the board alike (one reader); an unscoped one
+      always holds. With no list every instance holds, release status says the list
+      is missing, and a spec naming any environment is refused at the brainstorm resolve
+      (review p8-r1); fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: add-level
+    base: 14
+    level: unit
+    ref: super-fr:tests/unit/test_triage_board_envs.py#test_with_prod_holding_no_final_the_board_and_the_driver_both_admit_the_pr
+    why: 'CI-tested: .fr/settings.yaml schema 4 maps each environment to holds_final
+      (names of at most 29 characters, read up to 31); an instance at one that holds
+      no final is closeout_only in fr release status and not counted by the queue''s
+      waiting list, on the driver and on the board alike (one reader); an unscoped one
+      always holds. With no list every instance holds, release status says the list
+      is missing, and a spec naming any environment is refused at the brainstorm resolve
+      (review p8-r1); fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: drop-level
+    base: 15
+    level: unit
+    ref: super-fr:tests/unit/test_settings_model.py#test_environments_need_schema_4_and_say_whether_each_holds_a_final
+    why: 'CI-tested: .fr/settings.yaml schema 4 maps each environment to holds_final
+      (names of at most 29 characters, read up to 31); an instance at one that holds
+      no final is closeout_only in fr release status and not counted by the queue''s
+      waiting list, on the driver and on the board alike (one reader); an unscoped one
+      always holds. With no list every instance holds, release status says the list
+      is missing, and a spec naming any environment is refused at the brainstorm resolve
+      (review p8-r1); fr settings init asks at a terminal.'
