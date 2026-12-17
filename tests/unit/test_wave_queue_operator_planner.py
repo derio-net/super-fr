@@ -44,7 +44,8 @@ def _batch(bid: str, n: int, *, wave: int | None = 1) -> Batch:
 
 
 def _live(n: int, head: str = "", checks: str = "green") -> LivePr:
-    return LivePr(number=n, state="OPEN", draft=False, head=head or f"head-{n}", checks=checks)
+    return LivePr(number=n, state="OPEN", draft=False, head=head or f"head-{n}", checks=checks,
+                  labels=())  # fmt: skip
 
 
 def _ref(key: str) -> dict[str, Any]:

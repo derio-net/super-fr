@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 from fr.cli import app
-from fr.settings.model import parse_settings
+from fr.settings.model import SCHEMA_VERSION, SCHEMAS, parse_settings
 from typer.testing import CliRunner
 
 from tests.unit.settings_repo import land_on_main, make_repo
@@ -60,7 +60,7 @@ def test_the_commented_file_uncommented_still_parses_to_the_defaults(repo: Path)
         ln[1:] if ln.startswith("#") and not ln.startswith("##") else ln for ln in text.splitlines()
     ]
     assert parse_settings(yaml.safe_load("\n".join(lines)), source="x") == parse_settings(
-        {"schema": 3}, source="x"
+        {"schema": SCHEMA_VERSION}, source="x"
     )
 
 
@@ -70,8 +70,8 @@ def test_the_disabled_list_uncommented_parses_back_to_an_empty_list(repo: Path) 
     text = (repo / ".fr" / "settings.yaml").read_text()
     (line,) = [ln for ln in text.splitlines() if ln.lstrip("#").strip().startswith("disabled:")]
     assert yaml.safe_load(line.lstrip("#")) == {"disabled": []}
-    assert "#schema: 3" in text
-    assert "1, 2, 3" in text
+    assert f"#schema: {SCHEMA_VERSION}" in text
+    assert ", ".join(map(str, SCHEMAS)) in text
 
 
 def test_init_does_not_commit_and_refuses_to_overwrite(repo: Path) -> None:

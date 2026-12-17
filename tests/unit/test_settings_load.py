@@ -320,3 +320,11 @@ def test_an_unpushed_local_main_is_not_read_when_origin_exists(repo: Path) -> No
     eff = load_settings(repo)
     assert eff.settings.artifacts.gates == "on"
     assert eff.pending_edit is not None
+
+
+def test_the_environments_list_is_read_from_the_default_branch(repo: Path) -> None:
+    _land_on_main(repo, "schema: 4\nenvironments:\n  - {name: staging, holds_final: true}\n"
+                        "  - {name: prod, holds_final: false}\n")  # fmt: skip
+    eff = load_settings(repo)
+    assert eff.settings.final_envs() == {"staging": True, "prod": False}
+    assert eff.sources["environments"] == "repo"

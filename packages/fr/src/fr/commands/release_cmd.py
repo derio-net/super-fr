@@ -130,6 +130,18 @@ def _fail(message: str, code: int) -> NoReturn:
     raise typer.Exit(code=code)
 
 
+def _final_envs(root: Path) -> tuple[dict[str, bool] | None, str | None]:
+    """The repo's environments and whether each holds a final (gates-and-queue R36b), read
+    from its settings on the default branch; (None, why) when they cannot be read, which
+    makes every instance hold a final."""
+    from fr.settings import SettingsError, load_settings
+
+    try:
+        return load_settings(root).settings.final_envs(), None
+    except SettingsError as exc:
+        return None, " ".join(str(exc).split()) or type(exc).__name__
+
+
 def _from_facts(root: Path, path: Path) -> ReleaseStatus:
     """The decision over *path*'s facts: no forge, no credential (exit-gates R21)."""
     try:
@@ -139,6 +151,7 @@ def _from_facts(root: Path, path: Path) -> ReleaseStatus:
     prs = facts.get("prs") if isinstance(facts, dict) else None
     if not isinstance(prs, list) or not all(isinstance(p, dict) for p in prs):
         _fail(f"{path} has no `prs` list of PR records", 2)
+    envs, envs_unread = _final_envs(root)
     try:
         return release_status(
             repo=str(facts.get("repo") or ""),
@@ -147,6 +160,8 @@ def _from_facts(root: Path, path: Path) -> ReleaseStatus:
             forge=FactsReleaseForge(prs),
             owed_rows=owed_rows_reader(root, "HEAD"),
             hold=facts.get("hold") if isinstance(facts.get("hold"), dict) else None,
+            final_envs=envs,
+            envs_unread=envs_unread,
         )
     except (KeyError, TypeError, ValueError) as exc:
         _fail(f"{path} holds a malformed PR record: {exc}", 2)
@@ -169,6 +184,7 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
     except TriageError as exc:
         _fail(str(exc), 2)
     slug, forge_host = resolve_target(repo, host, root)
+    envs, envs_unread = _final_envs(root)
     forge = None
     try:
         client = client_for_url(f"https://{forge_host}/{slug}")
@@ -181,6 +197,8 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
             owed_rows=owed_rows_reader(root),
             hold=None,  # gates-and-queue R28, R35: the queue keeps no hold; none is read
             hold_unread=None,
+            final_envs=envs,
+            envs_unread=envs_unread,
         )
     except _FORGE_FAILURES as exc:
         _fail(f"cannot read {slug}'s merged PRs on {forge_host}: {exc}", 1)
@@ -253,10 +271,7 @@ def status_command(
     if status.held is not None:
         typer.echo(status.held.line())
         return
-    if not status.waiting:
-        typer.echo("nothing waits on a post-merge gate: a final may be cut")
-        return
-    for w in status.waiting:
+    for w in (*status.waiting, *status.closeout_only):
         typer.echo(f"#{w.number} {w.title} ({w.url})")
         for gate in w.gates:
             rows = None if w.owed_rows is None else w.owed_rows.get(gate, ())
@@ -264,7 +279,12 @@ def status_command(
             if gate in PRE_MERGE_HOLD_GATES:  # R29a: it merged before this gate passed
                 typer.echo(f"  gate:{gate}: merged before its pre-merge gate passed")
                 continue
-            typer.echo(f"  gate:{gate} owes: {owed}")
+            # R36b: each waiting instance holds the final or the close-out only
+            role = "holds the final" if gate in w.final else "holds the close-out only"
+            typer.echo(f"  gate:{gate} ({role}) owes: {owed}")
+    if not status.waiting:
+        typer.echo("nothing waits on a post-merge gate that holds a final: a final may be cut")
+        return
     typer.echo(f"{len(status.waiting)} PR(s) wait: a release now is an RC")
 
 

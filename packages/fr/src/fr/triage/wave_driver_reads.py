@@ -342,6 +342,25 @@ class ReadsMixin(DriverState):
             self._placement_memo[repo] = found
         return self._placement_memo[repo]
 
+    def _final_envs(self, repos: set[str]) -> dict[str, Mapping[str, bool]]:
+        """repo -> its environments and whether each holds a final (gates-and-queue R36b),
+        from the same clone's settings `_placement_of` read. A repo with no list, or whose
+        settings or clone cannot be read, has no key: every instance there holds a final,
+        the side that admits fewer gated PRs (R36a)."""
+        from fr.settings import SettingsError, load_settings
+
+        out: dict[str, Mapping[str, bool]] = {}
+        for repo in sorted(repos):
+            if self._placement_of(repo).startswith("unread"):
+                continue
+            try:
+                envs = load_settings(self._fetched_reader(repo).path).settings.final_envs()
+            except GitError, TriageError, SettingsError:
+                continue
+            if envs is not None:
+                out[repo] = envs
+        return out
+
     def _quiet(self, repo: str) -> bool:
         """Whether *repo* keeps fr's artifacts off its product branch (quiet, stealth), by
         `_placement_of`; an unread placement counts as off it (fail closed: no archive PR is

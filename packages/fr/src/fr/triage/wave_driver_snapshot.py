@@ -61,6 +61,7 @@ from fr.triage.claim_sync import ClaimEnv, ClaimOp, plan_sync
 from fr.triage.claims import held_map, held_members
 from fr.triage.dedupe import candidates
 from fr.triage.errors import TriageError
+from fr.triage.gated_merged import gated_reads
 from fr.triage.intake import rejected_by_batch
 from fr.triage.ledger import LedgerRead, gated_rows_at
 from fr.triage.model import Batch, CancelEvent, Facts, Judgements
@@ -306,7 +307,11 @@ class SnapshotMixin(DriverState):
         idle = self._idle(facts, chosen, repos, stages, archives, now) if self.yes else ()
         session_status = self._batch_sessions(facts, chosen, repos, live) if self.yes else {}
         ledgers = self._ledgers(facts, judgements, stages, repos, ids, {*unread, *carried})
+        gated_merged, gated_unread = gated_reads(facts, judgements.batches)  # R36a
         return Snapshot(
+            gated_merged=gated_merged,
+            gated_unread=gated_unread,
+            final_envs=self._final_envs(set(qrepos.values())),
             closeouts=tuple(judgements.closeouts),
             approvals=approvals,
             cursors=fact_cursors(queue),

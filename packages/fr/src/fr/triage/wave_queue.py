@@ -20,6 +20,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
+from fr.gates import FinalEnvs, holds_final
+from fr.labels import held_gates
 from fr.triage.approval import ApprovalVerdict
 from fr.triage.batch import BatchStage, same_file
 from fr.triage.batch_drive_types import LivePr
@@ -174,6 +176,17 @@ class OtherEntry:
 
 
 @dataclass(frozen=True)
+class GatedMerged:
+    """A merged PR of the repo whose labels still hold a post-merge gate (gates-and-queue
+    R36a): its number, the wave of the batch it delivered (None: no batch's, or a batch with
+    no wave) and the instances it holds unpassed."""
+
+    pr: int
+    wave: int | None
+    gates: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class QueueSnapshot:
     """Everything one repo's queue decides from. Built fresh each pass, never stored."""
 
@@ -224,6 +237,11 @@ class QueueSnapshot:
     removed: frozenset[str] = frozenset()
     # l-errors-r2: the pending operator entries their trust rule refuses, with why
     refused_operator: Mapping[str, str] = field(default_factory=dict)
+    # gates-and-queue R36a: the merged PRs still holding a post-merge gate, and why that read
+    # is unavailable ("": it was read whole); R36b: the repo's environments (None: no list)
+    gated_merged: tuple[GatedMerged, ...] = ()
+    gated_unread: str = ""
+    final_envs: FinalEnvs = None
 
 
 @dataclass(frozen=True)
@@ -257,8 +275,8 @@ class QueuePlan:
     repo: str
     actions: tuple[QueueAction, ...]
     entries: tuple[str, ...] = ()  # the queue's entries in order, after this plan
-    # ready entries the queue does not take yet: none since R28 (every ready entry is one);
-    # kept for the states plan 8 adds
+    # the gated PRs on the waiting list (gates-and-queue R36a): no entry, nothing built for
+    # them, no session slot held (`batch_drive.cap_occupants`), no conflict handed back
     waiting: tuple[str, ...] = ()
     view: QueueView | None = None  # the queue as R25 reads it, set by `plan_queue`
     # batch id -> its readiness verdict (2026-11-24-batch-merge-readiness R4, R5), for every
@@ -335,9 +353,79 @@ def _operator_ready(o: OtherEntry, qs: QueueSnapshot) -> bool:
 
 
 def _cands(qs: QueueSnapshot) -> list[_Cand]:
-    """Every ready entry, batch or operator, whatever its batch's wave (gates-and-queue R28)."""
-    out = [_Cand(b.id, _ready_at(b, qs.live[b.id]), b.order) for b in qs.batches if _ready(b, qs)]
-    out += [_Cand(o.key, o.at) for o in qs.others if _operator_ready(o, qs)]
+    """Every ready entry, batch or operator, whatever its batch's wave (gates-and-queue R28),
+    less the gated PRs on the waiting list (R36a)."""
+    off = waiting(qs)
+    out = [_Cand(b.id, _ready_at(b, qs.live[b.id]), b.order) for b in qs.batches
+           if b.id not in off and _ready(b, qs)]  # fmt: skip
+    out += [_Cand(o.key, o.at) for o in qs.others if o.key not in off and _operator_ready(o, qs)]
+    return out
+
+
+def _final_gates(labels: Sequence[str], qs: QueueSnapshot) -> tuple[str, ...]:
+    """The held post-merge gate instances among *labels* that hold a final (R36b)."""
+    return tuple(sorted(g for g in held_gates(labels) if holds_final(g, qs.final_envs)))
+
+
+def _gated_cands(qs: QueueSnapshot) -> list[tuple[str, int | None, LivePr]]:
+    """The PRs R36a judges: each entry the one admission rule admits but for a post-merge gate,
+    or refuses only for a conflict with `main` (shown, never handed back while it waits), with
+    its batch's wave (None: an operator's PR, or a batch with no wave)."""
+    from fr.triage.readiness import batch_readiness, operator_readiness
+
+    out: list[tuple[str, int | None, LivePr]] = []
+    for b in qs.batches:
+        pr = qs.live.get(b.id)
+        if pr is not None and pr.state == "OPEN":
+            r = batch_readiness(b, qs)
+            if r.admits or r.kind == "conflicting":
+                out.append((b.id, b.wave, pr))
+    for o in qs.others:
+        pr, r = qs.live.get(o.key), operator_readiness(o.key, qs)
+        if pr is not None and (r.admits or r.kind == "conflicting"):
+            out.append((o.key, None, pr))
+    return out
+
+
+def waiting(qs: QueueSnapshot) -> dict[str, str]:
+    """The waiting list (spec 2026-12-09-gates-and-queue R36a), entry key -> its state: a PR
+    with a post-merge gate instance that holds a final (R36b) is admitted only while every
+    merged PR still waiting on such a gate belongs to its own wave; with none waiting, the
+    lowest wave with a gated PR ready goes first. A PR with no such gate, and an operator's
+    PR (it belongs to the wave whose gates are open), is admitted from any wave. Fail closed:
+    a PR whose labels were not read waits, and with the merged PRs' read unavailable no gated
+    PR is admitted. A waiting PR is no entry: nothing is built for it."""
+    out: dict[str, str] = {}
+    gated: dict[str, int | None] = {}
+    for key, wave, pr in _gated_cands(qs):
+        if pr.labels is None:
+            out[key] = ("waiting: its labels were not read, so whether a post-merge gate holds "
+                        "it is unknown")  # fmt: skip
+        elif _final_gates(pr.labels, qs):
+            gated[key] = wave
+    if not gated:
+        return out
+    if qs.gated_unread:
+        why = f"waiting: the merged PRs that wait on a gate could not be read ({qs.gated_unread})"
+        return {**out, **dict.fromkeys(gated, why)}
+    held = [m for m in qs.gated_merged if _final_gates([f"gate:{g}" for g in m.gates], qs)]
+    waves = sorted({m.wave for m in held if m.wave is not None})
+    if len(waves) > 1:  # merged PRs of two waves wait: no gated PR joins until one clears
+        prs = ", ".join(f"#{m.pr}" for m in held)
+        return {**out, **dict.fromkeys(gated, f"waiting: gates of waves "
+                                              f"{', '.join(map(str, waves))} ({prs})")}  # fmt: skip
+    if waves:
+        open_wave = waves[0]
+        names = [f"#{m.pr}" for m in held]
+    else:
+        ready = [w for w in gated.values() if w is not None]
+        if not ready:
+            return out
+        open_wave = min(ready)
+        names = [f"#{qs.live[k].number}" for k, w in gated.items() if w == open_wave]
+    for key, wave in gated.items():
+        if wave is not None and wave != open_wave:
+            out[key] = f"waiting: gates of wave {open_wave} ({', '.join(names)})"
     return out
 
 
@@ -980,7 +1068,7 @@ def plan_queue(qs: QueueSnapshot) -> QueuePlan:
     needs = (*needs, *heads, *(a for a in operator_needs(qs) if not set(a.entries) & said))
     plan = replace(plan, actions=(*plan.actions, *needs)) if needs else plan
     view = queue_view(plan, qs=qs, known=known)
-    return replace(plan, view=view, readiness=_readiness(plan, qs))
+    return replace(plan, view=view, readiness=_readiness(plan, qs), waiting=tuple(waiting(qs)))
 
 
 def _readiness(plan: QueuePlan, qs: QueueSnapshot) -> dict[str, Readiness]:
@@ -1141,6 +1229,7 @@ def _state_of(
     leaving: Mapping[str, str] | None,
     batches: Mapping[str, Batch],
     others: frozenset[str],
+    wait: Mapping[str, str] | None = None,
 ) -> str | None:
     """*key*'s one state (R31), first match wins; None for a PR the queue no longer knows
     (closed or merged unlanded, p5-r1)."""
@@ -1170,6 +1259,8 @@ def _state_of(
         r = operator_readiness(key, qs)
     else:
         return None
+    if wait and key in wait:  # R36a: the waiting list; a conflict is shown, not handed back
+        return wait[key] + (f"; conflicts: {r.reason}" if r.kind == "conflicting" else "")
     if r.kind in _HELD_FIRST:
         return _verdict_state(r, pr)
     met = qs.conflicts.get(key)
@@ -1206,10 +1297,11 @@ def states(qs: QueueSnapshot, leaving: Mapping[str, str] | None = None) -> dict[
     order = [*train, *_entries(rep, qs), *open_batches, *operators,
              *(k for k in index.refs if k not in index.lands), *index.lands]  # fmt: skip
     out: dict[str, str] = {}
+    wait = waiting(qs)
     for key in dict.fromkeys(order):
         if key in qs.removed:
             continue
-        state = _state_of(key, qs, rep, index, leaving, batches, others)
+        state = _state_of(key, qs, rep, index, leaving, batches, others, wait)
         if state is not None:
             out[key] = state
     return out

@@ -102,6 +102,7 @@ from fr.triage.pr_gates import gate_actions
 if TYPE_CHECKING:  # `fr.triage.readiness` imports this module; both read at run time lazily
     from fr.triage.wave_queue import (
         BuildConflict,
+        GatedMerged,
         QueueConfig,
         QueuePlan,
         QueueSnapshot,
@@ -324,6 +325,11 @@ class Snapshot:
     # False for the board's offline snapshot, which reads no clone: it judges no placement
     # (gates-and-queue R30 refuses only from a pass that read them, the driver's).
     placements_read: bool = True
+    # gates-and-queue R36a, R36b: repo -> its merged PRs still holding a post-merge gate, why
+    # that read is unavailable (`fr.triage.gated_merged`), and its environments (no key: none)
+    gated_merged: Mapping[str, tuple[GatedMerged, ...]] = field(default_factory=dict)
+    gated_unread: Mapping[str, str] = field(default_factory=dict)
+    final_envs: Mapping[str, Mapping[str, bool]] = field(default_factory=dict)
     # Collected close-outs (exit-gates R15, §D): the start markers from the judgements, read
     # only. No repo the engine serves starts one any more (gates-and-queue R30, p5-r5).
     closeouts: tuple[CollectedCloseout, ...] = ()
@@ -960,6 +966,8 @@ def queue_snapshot(
         carries=_carries(snap, repo, mine), pending_operator=snap.queue_pending.get(repo, {}),
         removed=snap.queue_removed.get(repo, frozenset()),
         refused_operator=snap.queue_refused.get(repo, {}),
+        gated_merged=snap.gated_merged.get(repo, ()), gated_unread=snap.gated_unread.get(repo, ""),
+        final_envs=snap.final_envs.get(repo),
     )  # fmt: skip
 
 
@@ -993,12 +1001,17 @@ def _queue_plans(
             for repo in sorted(snap.wave_queues) if repo not in off]  # fmt: skip
 
 
-def cap_occupants(snap: Snapshot, stages: Mapping[str, BatchStage]) -> frozenset[str]:
+def cap_occupants(
+    snap: Snapshot, stages: Mapping[str, BatchStage], waiting: Iterable[str] = ()
+) -> frozenset[str]:
     """The batches holding an in-flight slot: the ONE rule the planner's dispatch cap and
-    the executor's both read (spec 2026-11-30-batch-driver-truth R1). With one continuous
-    queue no PR waits on a later one, so every batch in flight holds its slot until it lands
-    (gates-and-queue R28)."""
-    return frozenset(b.id for b in snap.batches if stages.get(b.id) in IN_FLIGHT)
+    the executor's both read (spec 2026-11-30-batch-driver-truth R1). Every batch in flight
+    holds its slot until it lands (gates-and-queue R28), but a gated PR on the waiting list
+    (*waiting*, R36a), whose session has nothing left to do until its wave's gates open."""
+    off = frozenset(waiting)
+    return frozenset(
+        b.id for b in snap.batches if stages.get(b.id) in IN_FLIGHT and b.id not in off
+    )
 
 
 def drive_pass(snap: Snapshot) -> Pass:
@@ -1222,14 +1235,17 @@ def drive_pass(snap: Snapshot) -> Pass:
         actions.extend(queue_reports(qplan))
     slotted = frozenset(k for q in queues for k in q.entries)
     for repo in sorted(by_repo):
-        actions.extend(_conflict_probes(by_repo[repo], snap, slotted))
+        # R36a: a waiting PR's conflict is shown on its line, never handed back while it waits
+        actions.extend(
+            _conflict_probes(by_repo[repo], snap, slotted | {k for q in queues for k in q.waiting})
+        )
 
     # 4. Dispatch.
     # The cap counts every batch in flight, selected or not (review rg-3); the
     # summary's own figure is the selection's, which is what this drive waits on.
     from fr.triage.wave_queue import operator_work
 
-    occupants = set(cap_occupants(snap, stages))
+    occupants = set(cap_occupants(snap, stages, (k for q in queues for k in q.waiting)))
     before = frozenset(occupants)
     driven = {b.id for b in chosen}
     in_flight = sum(1 for b in driven if stages.get(b) in IN_FLIGHT)

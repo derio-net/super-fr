@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
+from fr.gates import FinalEnvs, env_of, holds_final
 from fr.labels import GATE_PREFIX, held_gates, malformed_holds, pre_merge_held
 
 SCHEMA = 1
@@ -81,6 +82,9 @@ class Waiting:
     merged_at: str
     gates: tuple[str, ...]
     owed_rows: OwedRows | None
+    # gates-and-queue R36b: the held instances among `gates` that hold a final (the rest hold
+    # the feature's close-out only); every one while the repo lists no environments
+    final: tuple[str, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -89,6 +93,7 @@ class Waiting:
             "url": self.url,
             "merged_at": self.merged_at,
             "gates": list(self.gates),
+            "final": list(self.final),  # additive: release.py reads `waiting`, schema 1 stays
             "owed_rows": (
                 None
                 if self.owed_rows is None
@@ -131,6 +136,8 @@ class ReleaseStatus:
     held: Held | None = None
     warnings: tuple[str, ...] = ()
     hold_unknown: str | None = None  # why the hold could not be read: no final can be confirmed
+    # R36b: merged PRs whose every held instance holds the close-out only: no final waits on them
+    closeout_only: tuple[Waiting, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -142,6 +149,7 @@ class ReleaseStatus:
             "held": None if self.held is None else self.held.to_json(),
             "warnings": list(self.warnings),
             "hold_unknown": self.hold_unknown,
+            "closeout_only": [w.to_json() for w in self.closeout_only],
         }
 
 
@@ -198,11 +206,18 @@ def release_status(
     hold: Mapping[str, Any] | None = None,
     hold_unread: str | None = None,
     now: datetime | None = None,
+    final_envs: FinalEnvs = None,
+    envs_unread: str | None = None,
 ) -> ReleaseStatus:
     """Every PR merged after *since* (the last final tag's commit time; None: every
     merged PR) whose labels hold a post-merge gate, oldest merge first. Only PRs merged
     after *since* have their labels read. *hold* is the repo's merge queue hold, if any;
-    *hold_unread* says why it could not be read, which leaves the hold unknown."""
+    *hold_unread* says why it could not be read, which leaves the hold unknown.
+
+    *final_envs* is the repo's environments (gates-and-queue R36b; None: no list, or
+    *envs_unread* says why it could not be read): a PR whose every held instance is at an
+    environment that holds no final is listed in `closeout_only`, not `waiting`. With no list
+    every instance holds, said once as a warning when a waiting instance names an environment."""
     after = _when(since) if since else None
     recent = [
         p
@@ -210,6 +225,7 @@ def release_status(
         if p.get("mergedAt") and (after is None or _when(str(p["mergedAt"])) > after)
     ]
     waiting: list[Waiting] = []
+    closeout: list[Waiting] = []
     for pr in sorted(recent, key=lambda p: _when(str(p["mergedAt"]))):
         number = int(pr["number"])
         labels = forge.labels(number)
@@ -228,7 +244,9 @@ def release_status(
         if not gates:
             continue
         rows = owed_rows(str(pr.get("headRefName") or ""))
-        waiting.append(
+        # R36b: an early ops-pre and a malformed hold always hold; a held instance by its env
+        final = tuple(g for g in gates if g not in held_gates(labels) or holds_final(g, final_envs))
+        (waiting if final else closeout).append(
             Waiting(
                 number=number,
                 title=str(pr.get("title") or ""),
@@ -236,13 +254,23 @@ def release_status(
                 merged_at=str(pr["mergedAt"]),
                 gates=gates,
                 owed_rows=None if rows is None else {g: tuple(rows.get(g, ())) for g in gates},
+                final=final,
             )
         )
     held, warnings = hold_verdict(hold, now)
+    if final_envs is None and any(env_of(g) for w in waiting for g in w.gates):
+        why = f"could not be read ({envs_unread})" if envs_unread else "lists none"
+        warnings = (
+            *warnings,
+            f"the repo's environments list (`environments:` in .fr/settings.yaml) {why}: "
+            "every gate instance holds a final until it does",
+        )
     if hold_unread is not None:
         warnings = (
             *warnings,
             f"the merge queue hold could not be read ({hold_unread}): whether a queue holds "
             "the release is unknown, so no final can be confirmed",
         )
-    return ReleaseStatus(repo, last_final, since, tuple(waiting), held, warnings, hold_unread)
+    return ReleaseStatus(
+        repo, last_final, since, tuple(waiting), held, warnings, hold_unread, tuple(closeout)
+    )

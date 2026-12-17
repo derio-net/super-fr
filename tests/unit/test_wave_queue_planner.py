@@ -53,8 +53,10 @@ def _batch(bid: str, n: int, *, wave: int | None = 1, events: Sequence[dict[str,
 
 
 def _live(n: int, head: str = "", **kw: Any) -> LivePr:
+    # labels read and none held unless told: an unread one waits (gates-and-queue R36a)
     return LivePr(number=n, state=kw.pop("state", "OPEN"), draft=kw.pop("draft", False),
-                  head=head or f"head-{n}", checks=kw.pop("checks", "green"), **kw)  # fmt: skip
+                  head=head or f"head-{n}", checks=kw.pop("checks", "green"),
+                  labels=kw.pop("labels", ()), **kw)  # fmt: skip
 
 
 def _record(*events: dict[str, Any], wave: int | None = 1, base: str = MAIN,

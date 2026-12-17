@@ -82,8 +82,10 @@ DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done")
 
 
 def _live(n: int, head: str, **kw: Any) -> LivePr:
+    # labels read and none held unless told: an unread one waits (gates-and-queue R36a)
     return LivePr(number=n, state=kw.pop("state", "OPEN"), draft=kw.pop("draft", False),
-                  head=head, checks=kw.pop("checks", "green"), **kw)  # fmt: skip
+                  head=head, checks=kw.pop("checks", "green"),
+                  labels=kw.pop("labels", ()), **kw)  # fmt: skip
 
 
 MAIN_SHA = "m" * 40
@@ -261,7 +263,8 @@ def test_a_ready_green_pr_is_built_at_once_and_plans_no_merge() -> None:
     got = drive_pass(_snap([b], {"x": "pr-open"}, bases={REPO: MAIN_SHA}))
     assert got.actions == ()  # R22: no merge action exists; the queue lands it by push
     (plan,) = got.queues
-    assert [a.kind for a in plan.actions] == ["queue-build"]  # R28: no `queue-open` first
+    # R28: no `queue-open` first; R35b: the PR closes a train, which is built at once
+    assert [a.kind for a in plan.actions] == ["queue-train", "queue-build"]
     unread = drive_pass(_snap([b], {"x": "pr-open"}))  # `main` unread: nothing is built
     assert unread.queues[0].actions == () and unread.queues[0].entries == ("x",)
 
@@ -712,7 +715,8 @@ def test_only_selected_batches_are_acted_on() -> None:
                            bases={REPO: MAIN_SHA}))  # fmt: skip
     assert _kinds(got.actions) == [("dispatch", "p")]
     (plan,) = got.queues
-    assert [a.entries for a in plan.actions] == [("in",)] and plan.waiting == ()
+    assert [a.entries for a in plan.actions] == [("in",), ("in",)]  # its train, then its build
+    assert plan.waiting == ()
 
 
 def test_unknown_merge_time_is_not_yet_due() -> None:

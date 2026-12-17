@@ -175,3 +175,21 @@ def ordered_instances(gates: Iterable[str], envs: tuple[str, ...]) -> tuple[str,
             continue
     order = [str(i) for i in instance_order(envs)]
     return (*(i for i in order if i in names), *sorted(names - set(order)))
+
+
+FinalEnvs = Mapping[str, bool] | None
+"""A repo's environments, each with whether its gate instances hold a final (spec
+2026-12-09-gates-and-queue R36b: `environments:` in `.fr/settings.yaml`); None while the repo
+lists none."""
+
+
+def holds_final(instance: str, envs: FinalEnvs) -> bool:
+    """R36b's one rule: whether a held post-merge gate *instance* holds a final release. The
+    unscoped instances (`tester`, `ops-post`) always do; one at an environment does when the
+    repo lists that environment with `holds_final: true`, and every one does while the repo
+    lists none. An environment the list does not name holds it (fail closed: a spec may name
+    only listed ones, so such an instance was written before the list)."""
+    env = env_of(instance)
+    if env is None or envs is None:
+        return True
+    return envs.get(env, True)

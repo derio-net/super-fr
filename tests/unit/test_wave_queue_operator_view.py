@@ -71,7 +71,7 @@ def _built(slot: int, sha: str, bid: str, parent: str = MAIN) -> dict[str, Any]:
 def _qs(batches: Sequence[Batch], record: QueueRecord, **kw: Any) -> QueueSnapshot:
     stages = {b.id: "pr-open" for b in batches}
     live = {b.id: LivePr(number=100 + i, state="OPEN", draft=False, head=f"head-{b.id}",
-                         checks="green") for i, b in enumerate(batches)}  # fmt: skip
+                         checks="green", labels=()) for i, b in enumerate(batches)}  # fmt: skip
     return QueueSnapshot(
         repo=REPO, scope=ME, config=QueueConfig(), now=NOW, batches=tuple(batches),
         stages=stages,  # type: ignore[arg-type]

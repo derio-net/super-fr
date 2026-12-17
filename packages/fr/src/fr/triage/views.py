@@ -211,6 +211,9 @@ def drive_snapshot(
     from fr.triage.operator_entries import offline_operator
 
     pending, removed = offline_operator(facts, judgements, queue_cfg, driven_by)
+    from fr.triage.gated_merged import gated_reads
+
+    gated = gated_reads(facts, batches)  # R36a: the board reads the waiting list like the driver
     return Snapshot(
         batches=tuple(batches),
         stages=stages,
@@ -225,6 +228,8 @@ def drive_snapshot(
         max_inflight=max_inflight,
         merged_at=merged_at,
         dep_labels=merged_labels(batches, stages, facts),
+        gated_merged=gated[0],
+        gated_unread=gated[1],
         foreign={b.id: found for b in batches if (found := tuple(foreign_batch_prs(b, facts)))},
         awaiting=frozenset(b.id for b in batches if batch_awaits_live(b, facts)),
         rejected=rejected_by_batch(batches, facts),

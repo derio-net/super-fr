@@ -229,3 +229,112 @@ def test_a_record_with_no_train_event_and_nothing_standing_closes_a_train() -> N
                                       "base": MAIN, "events": []})  # fmt: skip
     snap = replace(_abc(), records=(rec,))
     assert _kinds(plan_queue(snap)) == ["queue-train", "queue-build"]
+
+
+# --------------------------------- the waiting list for gated PRs (gates-and-queue R36a)
+
+
+def _waves(**kw: Any) -> QueueSnapshot:
+    """Ready PRs of waves 3 and 4: g3 and g4 gated (`gate:tester`), u4 ungated."""
+    batches = [_batch("g3", 1, wave=3, events=[_approved(100, 10)]),
+               _batch("g4", 2, wave=4, events=[_approved(101, 20)]),
+               _batch("u4", 3, wave=4, events=[_approved(102, 30)])]  # fmt: skip
+    live = {"g3": _live(100, "head-g3", labels=("gate:tester",)),
+            "g4": _live(101, "head-g4", labels=("gate:tester@staging",)),
+            "u4": _live(102, "head-u4", labels=())}  # fmt: skip
+    from tests.unit.test_wave_queue_planner import _qs
+
+    return _qs(batches, dict.fromkeys(live, "pr-open"), live=live,
+               config=QueueConfig(depth=3), **kw)  # fmt: skip
+
+
+def test_with_no_merged_pr_waiting_the_lowest_waves_gated_prs_go_first() -> None:
+    plan = plan_queue(_waves())
+    assert set(plan.entries) == {"g3", "u4"} and plan.waiting == ("g4",)
+    assert _one(plan, "queue-build").entries == ("g3", "u4")
+    known = states(_waves())
+    assert known["g4"] == "waiting: gates of wave 3 (#100)"
+
+
+def test_a_gated_pr_is_admitted_only_while_every_waiting_merged_pr_is_of_its_own_wave() -> None:
+    from fr.triage.wave_queue import GatedMerged
+
+    waiting4 = (GatedMerged(pr=90, wave=4, gates=("tester",)),)
+    plan = plan_queue(_waves(gated_merged=waiting4))
+    assert set(plan.entries) == {"g4", "u4"} and plan.waiting == ("g3",)
+    assert states(_waves(gated_merged=waiting4))["g3"] == "waiting: gates of wave 4 (#90)"
+
+
+def test_merged_prs_of_two_waves_waiting_admit_no_gated_pr() -> None:
+    from fr.triage.wave_queue import GatedMerged
+
+    both = (GatedMerged(pr=90, wave=4, gates=("tester",)),
+            GatedMerged(pr=80, wave=3, gates=("ops-post",)))  # fmt: skip
+    plan = plan_queue(_waves(gated_merged=both))
+    assert plan.entries == ("u4",) and set(plan.waiting) == {"g3", "g4"}
+
+
+def test_a_pr_with_no_post_merge_gate_is_admitted_from_any_wave() -> None:
+    from fr.triage.wave_queue import GatedMerged
+
+    plan = plan_queue(_waves(gated_merged=(GatedMerged(pr=90, wave=9, gates=("tester",)),)))
+    assert plan.entries == ("u4",)
+
+
+def test_an_instance_that_does_not_hold_a_final_is_not_counted() -> None:
+    """R36b: `tester@prod` holds the close-out only, so neither a merged PR nor a ready one is
+    waited on for it."""
+    from fr.triage.wave_queue import GatedMerged
+
+    envs = {"staging": True, "prod": False}
+    merged = (GatedMerged(pr=90, wave=9, gates=("tester@prod",)),)
+    plan = plan_queue(_waves(gated_merged=merged, final_envs=envs))
+    assert set(plan.entries) == {"g3", "u4"} and plan.waiting == ("g4",)  # lowest first
+    prod = _waves(final_envs=envs)
+    live = {**prod.live, "g4": _live(101, "head-g4", labels=("gate:tester@prod",))}
+    plan = plan_queue(replace(prod, live=live))
+    assert set(plan.entries) == {"g3", "g4", "u4"}
+
+
+def test_a_waiting_pr_holds_no_session_slot() -> None:
+    from fr.triage.batch_drive import cap_occupants
+
+    from tests.unit.test_triage_driver_cap import _wave28_snapshot
+
+    snap, ids = _wave28_snapshot()
+    assert cap_occupants(snap, snap.stages, waiting={"w28a"}) == frozenset(ids) - {"w28a"}
+
+
+def test_a_waiting_prs_conflict_is_shown_and_not_handed_back() -> None:
+    snap = _waves()
+    live = {**snap.live, "g4": replace(snap.live["g4"], mergeable="CONFLICTING")}
+    snap = replace(snap, live=live)
+    plan = plan_queue(snap)
+    assert "g4" in plan.waiting
+    state = states(snap)["g4"]
+    assert state.startswith("waiting: gates of wave 3") and "conflicts" in state
+
+
+def test_an_operator_gated_pr_belongs_to_the_wave_whose_gates_are_open() -> None:
+    from fr.triage.wave_queue import GatedMerged, OtherEntry
+
+    snap = _waves(gated_merged=(GatedMerged(pr=90, wave=4, gates=("tester",)),))
+    op = _live(200, "head-op", labels=("gate:tester",))
+    snap = replace(snap, live={**snap.live, "operator#200": op},
+                   others=(OtherEntry("operator#200", 200),))  # fmt: skip
+    plan = plan_queue(snap)
+    assert "operator#200" in plan.entries and "operator#200" not in plan.waiting
+
+
+def test_with_the_gated_pr_read_unavailable_no_gated_pr_is_admitted_and_says_why() -> None:
+    snap = _waves(gated_unread="the label list of derio-net/super-fr failed: HTTP 502")
+    plan = plan_queue(snap)
+    assert plan.entries == ("u4",) and set(plan.waiting) == {"g3", "g4"}
+    assert "HTTP 502" in states(snap)["g3"] and states(snap)["g3"].startswith("waiting:")
+
+
+def test_a_pr_whose_labels_were_not_read_waits_and_says_why() -> None:
+    snap = _waves()
+    snap = replace(snap, live={**snap.live, "u4": replace(snap.live["u4"], labels=None)})
+    assert "u4" in plan_queue(snap).waiting
+    assert "labels were not read" in states(snap)["u4"]

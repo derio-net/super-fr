@@ -37,7 +37,10 @@ def _allowed(name: str, field: FieldInfo) -> str | None:
         usable = PLACEHOLDERS if name == "with_issue" else PLACEHOLDERS - {"issue"}
         return "text using " + " ".join(f"{{{p}}}" for p in sorted(usable))
     if name == "schema_":
-        return "1, 2, 3 (2 is needed by the triage section, 3 by workflows and forge.pr_sections)"
+        return (
+            "1, 2, 3, 4 (2 is needed by the triage section, 3 by workflows and "
+            "forge.pr_sections, 4 by environments)"
+        )
     return None
 
 

@@ -147,7 +147,8 @@ def _batch(bid: str, n: int) -> Batch:
 
 def _live(view: dict[str, Any], n: int, files: dict[int, tuple[str, ...]] | None = None) -> LivePr:
     return LivePr(number=n, state=view["state"], draft=False, head=view["head_oid"],
-                  head_ref=view["head_ref"], files=(files or {}).get(n, ()))  # fmt: skip
+                  head_ref=view["head_ref"], files=(files or {}).get(n, ()),
+                  labels=tuple(view.get("labels") or ()))  # fmt: skip  # read: R36a waits on None
 
 
 def _driver(tmp_path: Path, config: QueueConfig | None = None) -> Driver:

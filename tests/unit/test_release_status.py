@@ -139,12 +139,14 @@ def test_the_json_shape_is_pinned() -> None:
                 "url": "u",
                 "merged_at": "2026-10-03T00:00:00Z",
                 "gates": ["tester"],
+                "final": [],  # gates-and-queue R36b: additive, schema 1 stays
                 "owed_rows": {"tester": ["row-a"]},
             }
         ],
         "held": None,  # the queue hold (R18): additive, schema 1 stays
         "warnings": [],
         "hold_unknown": None,
+        "closeout_only": [],
     }
 
 
@@ -592,3 +594,67 @@ def test_the_client_forge_verifies_an_ops_pre_pass_by_its_adder_and_marker() -> 
     )
     assert status.waiting == ()
     assert not ClientReleaseForge(FakeClient([], labels), REPO, 100).ops_pre_verified(9)  # type: ignore[arg-type]
+
+
+# -- environments that hold a final (spec 2026-12-09-gates-and-queue R36a, R36b) --------
+
+
+def _env_forge() -> FakeForge:
+    return FakeForge(
+        [_pr(2, "2026-10-03T00:00:00Z"), _pr(3, "2026-10-03T01:00:00Z")],
+        {2: ["gate:tester@prod"], 3: ["gate:tester@staging", "gate:ops-post@prod"]},
+    )
+
+
+def _env_status(envs: dict[str, bool] | None) -> ReleaseStatus:
+    return release_status(repo=REPO, last_final="v5.26.0", since="2026-10-02T00:00:00+00:00",
+                          forge=_env_forge(), owed_rows=lambda b: {}, final_envs=envs)  # fmt: skip
+
+
+def test_an_instance_at_an_environment_that_holds_no_final_holds_the_close_out_only() -> None:
+    status = _env_status({"staging": True, "prod": False})
+    assert [w.number for w in status.waiting] == [3]  # #2 holds no final: a final may be cut
+    assert status.waiting[0].final == ("tester@staging",)
+    assert [w.number for w in status.closeout_only] == [2]
+    assert status.warnings == ()
+
+
+def test_with_no_environment_list_every_instance_holds_a_final_and_it_says_so() -> None:
+    status = _env_status(None)
+    assert [w.number for w in status.waiting] == [2, 3]
+    assert status.waiting[1].final == ("ops-post@prod", "tester@staging")
+    assert any("environments" in w and "every gate instance holds a final" in w
+               for w in status.warnings)  # fmt: skip
+
+
+def test_an_unscoped_instance_always_holds_a_final() -> None:
+    forge = FakeForge([_pr(2, "2026-10-03T00:00:00Z")], {2: ["gate:tester"]})
+    status = release_status(repo=REPO, last_final=None, since=None, forge=forge,
+                            owed_rows=lambda b: {}, final_envs={"prod": False})  # fmt: skip
+    assert status.waiting[0].final == ("tester",) and status.warnings == ()
+
+
+def test_the_json_names_each_instance_as_holding_the_final_or_not() -> None:
+    data = _env_status({"staging": True, "prod": False}).to_json()
+    assert [w["number"] for w in data["waiting"]] == [3]  # release.py reads only `waiting`
+    assert data["waiting"][0]["final"] == ["tester@staging"]
+    assert [w["number"] for w in data["closeout_only"]] == [2]
+
+
+def test_the_text_says_which_instance_holds_the_final(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (checkout / ".fr").mkdir()
+    (checkout / ".fr" / "settings.yaml").write_text(
+        "schema: 4\nenvironments:\n  - {name: staging, holds_final: true}\n"
+        "  - {name: prod, holds_final: false}\n"
+    )
+    _git(checkout, "add", "-A")
+    _git(checkout, "commit", "-qm", "settings")  # the default branch's settings are read
+    client = FakeClient([_pr(7, "2026-10-03T00:00:00Z")],
+                        {7: ["gate:tester@staging", "gate:ops-post@prod"]})  # fmt: skip
+    _install(monkeypatch, client)
+    result = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
+    assert result.exit_code == 0, result.output
+    assert "gate:tester@staging (holds the final)" in result.output
+    assert "gate:ops-post@prod (holds the close-out only)" in result.output
