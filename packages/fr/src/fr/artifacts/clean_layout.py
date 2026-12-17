@@ -719,6 +719,8 @@ class CleanLayout:
     )
     starter: Callable[[], str] | None = field(default=None, repr=False)
     """What makes this checkout's own directory, on a writer's layout alone (`start`)."""
+    candidates: tuple[tuple[str, ...], ...] = ()
+    """On a CI snapshot, the parts of each contributing feature, in landing order."""
     _given: set[str] = field(default_factory=set, init=False, repr=False)
     """The ids `feature_for_branch` gave: theirs may have no directory yet."""
 
@@ -752,6 +754,8 @@ class CleanLayout:
 
     @property
     def own_parts(self) -> tuple[str, ...]:
+        if self.candidates:
+            return tuple(part for group in self.candidates for part in group)
         if self.own_id is None:
             return ()
         entries = self.index.entries

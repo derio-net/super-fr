@@ -343,8 +343,9 @@ def _clean_part(repo: Path, base: str, files: str, pushed: str) -> str:
 _LAYOUTS: dict[tuple[str, ...], Path] = {}
 """(repository, commit, directory, pushed commit) -> the copy made of it in this process."""
 
-_READ: dict[tuple[Path, Path, str | None, str | None], CleanLayout] = {}
-"""(a copy, the product checkout, its branch, the fork owner) -> the layout over it. A copy
+Heads = tuple[tuple[str, str | None], ...]
+_READ: dict[tuple[Path, Path, Heads], CleanLayout] = {}
+"""(a copy, the product checkout, its ordered branch/fork pairs) -> the layout over it. A copy
 never changes, so neither do the features read from it."""
 
 
@@ -425,12 +426,17 @@ def reader_layout(product: Path, placement: str, root: Path | None = None) -> Cl
     from fr.placement.merged import default_ref, pushed_ref
 
     product = Path(product)
-    space = (
-        paths.live_space(product) if root is None else paths.ArtifactSpace(placement, root, None)
-    )
+    ref, _ = default_ref(product)
+    event = _ci_heads(product, ref) if root is None else None
+    # Actions can leave an attached checkout and a local placement worktree.
+    # Neither the slot's branch name nor unpushed artifacts describe the push.
+    space = None
+    if root is not None:
+        space = paths.ArtifactSpace(placement, root, None)
+    elif event is None:
+        space = paths.live_space(product)
     if space is not None and space.refused is None and _is_clean(space.root, placement):
         return clean_over(space.root, placement, space.feature, product=product)
-    ref, _ = default_ref(product)
     default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1] if ref else None
     if space is None:
         view = view_for(product)
@@ -460,37 +466,40 @@ def reader_layout(product: Path, placement: str, root: Path | None = None) -> Cl
     # named as the pushed ones are, for the two are compared by name
     like = history if pushed and pushed not in (history, files) else ""
     here = converted(files, like) if files else ""
-    branch, fork = (
-        (_branch_for(product), None) if space is not None else _ci_head(product)
-    ) if root is None else (None, None)  # fmt: skip
+    branch = _branch_for(product) if space is not None and root is None else None
+    heads = ((branch, None),) if branch else event or ()
     if space is not None and here == files == disk and history == pushed:
         return _layout(space.root, placement, product, branch, converted=False)
     top = _copy(repo, here, base, history)
-    key = (top, product, branch, fork)
+    key = (top, product, heads)
     if key not in _READ:
-        # A CI checkout reads a feature its head already has; it never names a new one, which a
-        # branch fr cannot make a name of would refuse in a PR that wrote no artifact.
-        _READ[key] = _layout(
-            top, placement, product, branch, converted=here != files, fork=fork,
-            mint=space is not None,
-        )  # fmt: skip
+        if space is not None:
+            layout = _layout(top, placement, product, branch, converted=here != files)
+        else:
+            # Resolve each identity independently, without minting a feature for a
+            # branch with no artifacts. Keep split parts of one claim together.
+            layout = clean_over(top, placement, product=product)
+            groups = []
+            for name, fork in heads:
+                own = _layout(top, placement, product, name, converted=here != files,
+                              fork=fork, mint=False)  # fmt: skip
+                if own.own is not None:
+                    groups.append(own.own_parts)
+            if groups:
+                layout.own_id = groups[0][0]
+                layout.candidates = tuple(groups)
+        _READ[key] = layout
     return _READ[key]
 
 
-def _ci_head(product: Path) -> tuple[str | None, str | None]:
-    """The (branch, fork owner) whose feature a CI checkout of a pull request reads as its own
-    (#2042): no `fr` worktree is there and HEAD is detached, so only the forge's event names
-    it. (None, None) where the run is no pull request's; a head it cannot tell refuses."""
-    from fr.git import CiHeadUnknownError, ci_pull_request_head
-    from fr.settings import SettingsError
+def _ci_heads(product: Path, default: str | None) -> Heads | None:
+    from fr.git import CiHeadUnknownError
+    from fr.queue_slot import ci_heads
 
     try:
-        found = ci_pull_request_head(product)
+        return ci_heads(product, default)
     except CiHeadUnknownError as e:
-        raise SettingsError(
-            f"which feature this pull request's CI reads as its own cannot be told: {e}"
-        ) from e
-    return found if found is not None else (None, None)
+        raise SettingsError(f"cannot identify this pull request or queue slot in CI: {e}") from e
 
 
 def _branch_for(product: Path) -> str | None:
