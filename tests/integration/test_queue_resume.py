@@ -55,6 +55,7 @@ class Driver:
         self._checkout = checkout  # None: the world's clone, as it is when the ports are built
         self.files: dict[int, tuple[str, ...]] = {}  # the files each PR changes, as read
         self.green: Callable[[str], bool] | None = None  # combination sha -> its CI is green
+        self.lease: Callable[[], None] | None = None  # the drive lease read again (R34a)
         self.records: list[QueueRecord] = []
         self.batches = {f"b{n}": _batch(f"b{n}", n) for n in w.prs}
         self.post_merges: list[tuple[str, ...]] = []
@@ -73,7 +74,7 @@ class Driver:
             default="main", method="merge", version=None, config=self.config,
             scratch=self.w.scratch, record=self.record, entry_of=self.entry_of, pr_of=self.pr_of,
             post_merge=self.post_merge, now=self.now, sleep=lambda _s: None,
-            trial=trial_port(self._checkout or self.w.checkout, None),
+            trial=trial_port(self._checkout or self.w.checkout, None), lease=self.lease,
         )  # fmt: skip
 
     def record(self, event: Any, *, base: str = "") -> None:
@@ -516,3 +517,85 @@ def test_an_executor_built_each_pass_decides_as_one_kept_alive(tmp_path: Path) -
     assert fresh_events == alive_events
     for kind in ("queue_conflict", "queue_trial", "queue_wait", "queue_halt", "queue_land"):
         assert kind in alive_events, (kind, alive)
+
+
+# ------------------------------------ a driver stopped after any step converges (R34b)
+
+
+class _Stopping(Checkout):
+    """The clone, which stops the driver (`KilledError`) right after a push *stop_after*
+    picks, and counts every push to a slot (each one starts the slot's CI)."""
+
+    stop_after: Callable[[list[tuple[str, str]]], bool] = staticmethod(lambda refspecs: False)
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(path)
+        self.ci_runs: list[str] = []
+
+    def push_leased(self, refspecs: Any, leases: Any, *, atomic: bool) -> None:  # type: ignore[override]
+        super().push_leased(refspecs, leases, atomic=atomic)
+        self.ci_runs += [sha for sha, dst in refspecs if "/slot-" in dst]
+        if self.stop_after(list(refspecs)):
+            raise KilledError("stopped after a push")
+
+
+STEPS = ("slots pushed", "CI read", "landing pushed", "close-out written")
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_a_driver_stopped_after_any_step_is_followed_by_one_that_reaches_the_same_end(
+    tmp_path: Path, step: str
+) -> None:
+    """gates-and-queue R34b: the driver is stopped right after *step*, a new executor is
+    built from the stored records, and the run ends with every PR landed exactly once, none
+    lost, `post_merge` run once, and no combination sent to CI (pushed to its slot) twice."""
+    w = world(tmp_path)
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.pr(2, {"c.txt": "charlie\n"})
+    w.fetch()
+    checkout = _Stopping(w.clone)
+    d = Driver(w, forge(w, tmp_path), config=QueueConfig(ci="push"), fresh=True,
+               checkout=checkout)  # fmt: skip
+    reads: list[str] = []
+    stopped = [False]
+
+    def green(sha: str) -> bool:  # each combination's CI is green from its second read on
+        reads.append(sha)
+        if step == "CI read" and reads.count(sha) == 2 and not stopped[0]:
+            stopped[0] = True
+            raise KilledError("stopped after the CI read")
+        return reads.count(sha) >= 2
+
+    def stop_after(refspecs: list[tuple[str, str]]) -> bool:
+        main = any(dst == "refs/heads/main" for _s, dst in refspecs)
+        hit = (step == "slots pushed" and not main) or (step == "landing pushed" and main)
+        if hit and not stopped[0]:
+            stopped[0] = True
+            return True
+        return False
+
+    real_post_merge = d.post_merge
+
+    def post_merge(keys: tuple[str, ...]) -> str | None:
+        said = real_post_merge(keys)
+        if step == "close-out written" and not stopped[0]:
+            stopped[0] = True
+            raise KilledError("stopped after the close-out")
+        return said
+
+    d.green = green
+    checkout.stop_after = stop_after  # type: ignore[method-assign]
+    d.post_merge = post_merge  # type: ignore[method-assign]
+    for _ in range(8):
+        try:
+            d.one_pass()
+        except KilledError:
+            pass  # the driver died; the next pass is a new one, from the stored state alone
+    assert stopped[0], f"the driver was never stopped after {step}"
+    landed = [e.batch for land in d.events(QueueLandEvent) for e in land.entries]
+    assert sorted(landed) == ["b1", "b2"] and len(landed) == 2  # each once, none lost
+    assert [d.f.pr_view(REPO, n)["state"] for n in (1, 2)] == ["MERGED"] * 2
+    assert d.w.main() == d.events(QueueLandEvent)[-1].main
+    ran = [k for keys in d.post_merges for k in keys]
+    assert sorted(ran) == ["b1", "b2"], d.post_merges  # once per landed PR, after its landing
+    assert len(checkout.ci_runs) == len(set(checkout.ci_runs)), checkout.ci_runs
