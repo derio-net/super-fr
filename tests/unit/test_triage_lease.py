@@ -384,3 +384,26 @@ def test_a_driver_with_no_lease_terms_is_refused_before_it_reads_anything(tmp_pa
     with pytest.raises(DriverRefusal, match="no drive lease") as raised:
         driver.take_lease()
     assert raised.value.cause == "lease:none" and list(tmp_path.iterdir()) == []
+
+
+def test_check_held_reads_a_moved_ref_by_the_lease_it_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-tests-r3: a ref that moved but still names this runner is held; one that moved
+    with no lease is released; a lease the ref holds that cannot be parsed refuses."""
+    from fr.triage import state_ref
+    from fr.triage.errors import TriageError
+    from fr.triage.lease import LEASE_FILE, LeaseLost, check_held
+
+    mine = tmp_path / "mine"
+    take_or_renew(mine, HOST, NOW, scope_id=SID)
+    own = (mine / LEASE_FILE).read_bytes()
+    monkeypatch.setattr(state_ref, "ref_lease", lambda d: (True, own))
+    check_held(mine, HOST, scope_id=SID)
+    monkeypatch.setattr(state_ref, "ref_lease", lambda d: (True, None))
+    with pytest.raises(LeaseLost, match="holds no drive lease now"):
+        check_held(mine, HOST, scope_id=SID)
+    monkeypatch.setattr(state_ref, "ref_lease", lambda d: (True, b"holder: [unclosed"))
+    with pytest.raises(TriageError, match="could not be read") as raised:
+        check_held(mine, HOST, scope_id=SID)
+    assert not isinstance(raised.value, LeaseLost)
