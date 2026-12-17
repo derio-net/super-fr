@@ -5,9 +5,10 @@ proxy refuses GitHub GraphQL with HTTP 403 and allows REST), with `gh api`
 2.89.0 against `derio-net/super-fr`, for the REST-only GitHub backend (spec
 `2026-10-07-cloud-triage` §A, plan phase 1, P1.T3.S1).
 
-**Every REST file is one command's stdout, byte for byte.** `index.json` maps
+**Every REST success is a byte-for-byte response.** `index.json` maps
 the exact request to its file: the key is the `gh api` route, prefixed with the
-`-H` header when one was sent. The command was
+`-H` header when one was sent through `gh`. Except for the four anonymous GETs
+described below, the command was
 `gh api [-H <header>] <route>`. A request that failed is stored as
 `*.error.json`: `{exit, stdout, stderr}` exactly as gh gave them, and flagged
 `"error": true` in the index. Nothing was subset, re-serialised or edited.
@@ -91,9 +92,27 @@ pages by cursor and ignores `page=` (the answer of `page=2` is page 1 again): th
 route at `per_page=2`, the second and third read with the `after` cursor of the previous
 answer's `Link: <...>; rel="next"` header (the third holds the branch's creation).
 
-**The GraphQL side.** The plan asked for the matching GraphQL-backed `gh --json`
-outputs "for the same moment" from a host session into `graphql/`. No host
-session was available to this capture, so **there is no `graphql/` directory**.
+**Native sub-issues (#2082).** Captured 2026-12-17 on a host, read-only against
+public `derio-net/super-fr`. The three pages of issue 1189's children at
+`per_page=2` and issue 1191's parent are unmodified anonymous HTTPS response
+bodies, not `gh` stdout. Python `urllib.request` sent GETs to
+`https://api.github.com/<route>` with `Accept: application/vnd.github+json`
+and `User-Agent: super-fr-public-fixture`, without credentials, so the embedded
+repository has no viewer permissions. `gh` 2.101.0 captured issue 1191 itself,
+the specific "No parent issue found" 404 for 1189, and the GraphQL pages.
+`graphql/sub_issues_<number>_page_<n>.json`
+is the raw stdout of `gh api graphql -F number=<number> -f query='<query>'`
+for the same two issues, adding `-f after=<previous endCursor>` after page 1:
+
+```graphql
+query($number:Int!,$after:String){repository(owner:"derio-net",name:"super-fr"){issue(number:$number){id number state repository{nameWithOwner} parent{number repository{nameWithOwner}} subIssues(first:2,after:$after){totalCount nodes{number state repository{nameWithOwner}} pageInfo{hasNextPage endCursor}}}}}
+```
+
+No attach operation was run.
+
+**The original GraphQL comparison.** The plan asked for the matching GraphQL-backed `gh --json`
+outputs "for the same moment" from a host session. No host session was available
+for the original cloud capture.
 The contract test compares against the GraphQL captures already in the repo
 (`../triage/*.json`, `../gh/pr-view-adopt.json`) where they cover the same
 records, and says per record why the two moments agree (a closed PR, a finished

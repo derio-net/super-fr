@@ -17,6 +17,7 @@ from typing import Any
 
 from fr.gh import GhError
 from fr.ghclient import BaseRules, HeadChange
+from fr.issue_relations import ChildState, IssueState, QualifiedIssue
 
 
 class TrustAnswers:
@@ -56,6 +57,7 @@ class FakeIssue:
     assignees: tuple[str, ...] = ()
     body: str = ""
     linked_prs: list[dict[str, Any]] = field(default_factory=list)
+    parent: QualifiedIssue | None = None
 
 
 class FakeGhError(GhError):
@@ -157,6 +159,7 @@ class FakeGhClient(TrustAnswers):
         assignees: tuple[str, ...] = (),
         body: str = "",
         linked_prs: list[dict[str, Any]] | None = None,
+        parent: QualifiedIssue | None = None,
     ) -> FakeIssue:
         issue = FakeIssue(
             number=number,
@@ -165,11 +168,32 @@ class FakeGhClient(TrustAnswers):
             assignees=assignees,
             body=body,
             linked_prs=list(linked_prs or []),
+            parent=parent,
         )
         self.issues[(repo, number)] = issue
         return issue
 
     # ---- read methods ----
+
+    def _issue(self, issue: QualifiedIssue) -> FakeIssue:
+        try:
+            return self.issues[(issue.repo, issue.number)]
+        except KeyError as exc:
+            raise FakeGhError(f"HTTP 404: issue {issue} not found") from exc
+
+    def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
+        self.calls.append(("list_sub_issues", {"repo": repo, "number": number}))
+        parent = QualifiedIssue(repo, number)
+        self._issue(parent)
+        return tuple(
+            ChildState(QualifiedIssue(owner, n), IssueState(child.state.lower()))
+            for (owner, n), child in self.issues.items()
+            if child.parent == parent
+        )
+
+    def parent_issue(self, repo: str, number: int) -> QualifiedIssue | None:
+        self.calls.append(("parent_issue", {"repo": repo, "number": number}))
+        return self._issue(QualifiedIssue(repo, number)).parent
 
     def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
         """The raw record: title and body as the forge holds them now."""
@@ -241,6 +265,19 @@ class FakeGhClient(TrustAnswers):
         self.attempted_mutations += 1
         if self.fail_on_mutation is not None and idx == self.fail_on_mutation:
             raise FakeGhError(f"configured failure on mutation {idx}")
+
+    def attach_sub_issue(self, parent: QualifiedIssue, child: QualifiedIssue) -> None:
+        member = self._issue(child)
+        self._issue(parent)
+        if parent == child:
+            raise FakeGhError(f"{child}: cannot attach an issue to itself")
+        if member.parent == parent:
+            return
+        if member.parent is not None:
+            raise FakeGhError(f"{child}: already attached to {member.parent}")
+        self._gate()
+        member.parent = parent
+        self.calls.append(("attach_sub_issue", {"parent": parent, "child": child}))
 
     def edit_issue_labels(
         self,

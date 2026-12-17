@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Final, Literal, NamedTuple, Protocol
 from urllib.parse import parse_qs, urlsplit
 
+from fr.issue_relations import ChildState, QualifiedIssue
 from fr.triage.timestamps import parse_aware
 
 FORGE_PARITY_ISSUE = "gh#611"
@@ -256,6 +257,22 @@ def run_cli(
 
 
 class GhClient(Protocol):
+    def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
+        """Every direct child, including closed issues and issues in other repositories.
+
+        An incomplete or failed read raises. Only explicitly unsupported adapters
+        raise UnsupportedForgeOperation.
+        """
+        ...
+
+    def parent_issue(self, repo: str, number: int) -> QualifiedIssue | None:
+        """The direct parent, or None only for an issue known to have no parent."""
+        ...
+
+    def attach_sub_issue(self, parent: QualifiedIssue, child: QualifiedIssue) -> None:
+        """Attach once on this host. Never replace a different parent."""
+        ...
+
     def view_issue(self, repo: str, number: int) -> dict[str, Any]:
         """Return Issue state, labels, assignees as a dict."""
         ...
@@ -746,6 +763,15 @@ class UnsupportedBatchOps:
 
     def _unsupported(self, op: str) -> UnsupportedForgeOperation:
         return UnsupportedForgeOperation(op, self.backend)
+
+    def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
+        raise self._unsupported("list_sub_issues")
+
+    def parent_issue(self, repo: str, number: int) -> QualifiedIssue | None:
+        raise self._unsupported("parent_issue")
+
+    def attach_sub_issue(self, parent: QualifiedIssue, child: QualifiedIssue) -> None:
+        raise self._unsupported("attach_sub_issue")
 
     def edit_pr_labels(
         self, repo: str, pr: int, *, add: frozenset[str], remove: frozenset[str]

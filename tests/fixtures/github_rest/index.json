@@ -227,6 +227,25 @@
     "file": "repo_branches_main_protection.error.json",
     "error": true
   },
+  "repos/derio-net/super-fr/issues/1189/parent": {
+    "file": "repo_issues_1189_parent.error.json",
+    "error": true
+  },
+  "repos/derio-net/super-fr/issues/1189/sub_issues?per_page=2&page=1": {
+    "file": "repo_issues_1189_sub_issues-per_page-2-page-1.json"
+  },
+  "repos/derio-net/super-fr/issues/1189/sub_issues?per_page=2&page=2": {
+    "file": "repo_issues_1189_sub_issues-per_page-2-page-2.json"
+  },
+  "repos/derio-net/super-fr/issues/1189/sub_issues?per_page=2&page=3": {
+    "file": "repo_issues_1189_sub_issues-per_page-2-page-3.json"
+  },
+  "repos/derio-net/super-fr/issues/1191": {
+    "file": "repo_issues_1191.json"
+  },
+  "repos/derio-net/super-fr/issues/1191/parent": {
+    "file": "repo_issues_1191_parent.json"
+  },
   "repos/derio-net/super-fr/issues/1797/events?per_page=100&page=1": {
     "file": "repo_issues_1797_events-per_page-100-page-1.json"
   },

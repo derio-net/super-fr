@@ -49,6 +49,7 @@ from fr.ghclient import (
     run_cli,
     split_response,
 )
+from fr.issue_relations import ChildState, QualifiedIssue
 from fr.labels import LabelDef
 
 GhRun = Callable[[list[str]], str]
@@ -689,6 +690,88 @@ class RealGhRestClient:
         return self._paged(f"repos/{repo}/pulls?head={head}&state=all")
 
     # ---- GhClient: issues ----
+
+    def _related_issue(self, raw: dict[str, Any]) -> ChildState:
+        # The issues API also returns PRs. Never reinterpret one as a childless issue.
+        if not isinstance(raw, dict) or "pull_request" in raw:
+            raise GhError("GitHub did not return an issue")
+        url = raw["repository_url"]
+        host = self._web_host.lower()
+        if host == GITHUB_HOST or host.endswith(".ghe.com"):
+            prefix = f"https://api.{host}/repos/"
+        else:
+            prefix = f"https://{host}/api/v3/repos/"
+        if not isinstance(url, str) or not url.lower().startswith(prefix):
+            raise GhError(f"GitHub returned an invalid issue repository on {host}")
+        issue = _gh.related_issue(url[len(prefix) :], raw["number"])
+        if raw["url"] != f"{url}/issues/{issue.number}":
+            raise GhError(f"{issue}: inconsistent issue URL")
+        return ChildState(issue, _gh.related_state(raw["state"]))
+
+    def _native_issue(self, issue: QualifiedIssue) -> dict[str, Any]:
+        raw = self._api(f"repos/{issue.repo}/issues/{issue.number}")
+        if not isinstance(raw, dict) or self._related_issue(raw).identity != issue:
+            raise GhError(f"{issue}: GitHub did not return the requested issue")
+        return raw
+
+    def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
+        issue = QualifiedIssue(repo, number)
+        with _gh.relationship_response(issue):
+            raw = self._native_issue(issue)
+            children = _gh.SubIssues(issue, raw["sub_issues_summary"]["total"])
+            route = f"repos/{issue.repo}/issues/{number}/sub_issues"
+            page = 1
+            while True:
+                items = self._api(f"{route}?per_page={self.PER_PAGE}&page={page}")
+                if not isinstance(items, list) or len(items) > self.PER_PAGE:
+                    raise GhError(f"{issue}: invalid sub-issue page")
+                for item in items:
+                    child = self._related_issue(item)
+                    if item.get("parent_issue_url", raw["url"]) != raw["url"]:
+                        raise GhError(f"{child.identity}: inconsistent parent issue")
+                    children.add(child)
+                if len(items) < self.PER_PAGE:
+                    return children.finish()
+                page += 1
+
+    def _parent_of(self, issue: QualifiedIssue, expected_url: str | None) -> QualifiedIssue | None:
+        try:
+            parent = self._api(f"repos/{issue.repo}/issues/{issue.number}/parent")
+        except GhError as exc:
+            # GitHub masks inaccessible issues as generic 404s. Only this specific
+            # response on an otherwise readable issue proves absence.
+            if "HTTP 404" in exc.stderr and expected_url is None:
+                error = json.loads(exc.stdout)
+                if error["status"] == "404" and error["message"] == "No parent issue found":
+                    return None
+            raise
+        identity = self._related_issue(parent).identity
+        if identity == issue or (expected_url is not None and expected_url != parent["url"]):
+            raise GhError(f"{issue}: inconsistent parent issue")
+        return identity
+
+    def parent_issue(self, repo: str, number: int) -> QualifiedIssue | None:
+        issue = QualifiedIssue(repo, number)
+        with _gh.relationship_response(issue):
+            return self._parent_of(issue, self._native_issue(issue).get("parent_issue_url"))
+
+    def attach_sub_issue(self, parent: QualifiedIssue, child: QualifiedIssue) -> None:
+        with _gh.relationship_response(child):
+            raw = self._native_issue(child)
+            existing = self._parent_of(child, raw.get("parent_issue_url"))
+            if not _gh.needs_attachment(parent, child, existing):
+                return
+            target = self._native_issue(parent)
+            if not _run_id(raw["id"]):
+                raise GhError(f"{child}: invalid GitHub issue ID")
+            self._api(
+                f"repos/{parent.repo}/issues/{parent.number}/sub_issues",
+                method="POST",
+                fields={"sub_issue_id": raw["id"], "replace_parent": False},
+            )
+            # The REST write returns an issue, not both endpoints of the link.
+            # Verify the edge itself, without replaying an uncertain mutation.
+            self._parent_of(child, target["url"])
 
     def view_issue(self, repo: str, number: int) -> dict[str, Any]:
         raw = self._api(f"repos/{repo}/issues/{number}")

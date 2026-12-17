@@ -23,6 +23,7 @@ from fr.settings import SettingsError
 
 WRITE_METHODS: Final = frozenset(
     {
+        "attach_sub_issue",
         "close_issue",
         "close_pr",
         "comment_issue",

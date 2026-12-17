@@ -37,6 +37,7 @@ from fr.ghclient import (
     run_cli,
     split_response,
 )
+from fr.issue_relations import ChildState, QualifiedIssue
 from fr.labels import LabelDef
 
 # Re-exported for `fr.triage.collect`, which reads the forge only through the
@@ -84,6 +85,67 @@ def _hosted[**P, R](
 
     wrapper.__fr_hosted__ = True  # type: ignore[attr-defined]
     return wrapper
+
+
+_ISSUE_FIELDS = "id number state repository { nameWithOwner }"
+_PARENT_QUERY = (
+    "query($owner: String!, $name: String!, $number: Int!) { "
+    "repository(owner: $owner, name: $name) { issue(number: $number) { "
+    + _ISSUE_FIELDS
+    + " parent { number repository { nameWithOwner } } } } }"
+)
+_CHILDREN_QUERY = (
+    "query($owner: String!, $name: String!, $number: Int!, $after: String) { "
+    "repository(owner: $owner, name: $name) { issue(number: $number) { "
+    + _ISSUE_FIELDS
+    + " subIssues(first: 100, after: $after) { "
+    "totalCount nodes { number state repository { nameWithOwner } } "
+    "pageInfo { hasNextPage endCursor } } } } }"
+)
+_ATTACH_MUTATION = (
+    "mutation($parent: ID!, $child: ID!) { "
+    "addSubIssue(input: {issueId: $parent, subIssueId: $child, replaceParent: false}) "
+    "{ issue { id } subIssue { id } } }"
+)
+
+
+def _relationship_data(args: list[str]) -> dict[str, Any]:
+    result = json.loads(_gh._run_gh(args))
+    if not isinstance(result, dict) or result.get("errors", []) != []:
+        raise _gh.GhError("GitHub returned errors reading or attaching sub-issues")
+    data = result["data"]
+    if not isinstance(data, dict):
+        raise _gh.GhError("GitHub returned no issue data")
+    return data
+
+
+def _identity(node: dict[str, Any]) -> QualifiedIssue:
+    return _gh.related_issue(node["repository"]["nameWithOwner"], node["number"])
+
+
+def _issue_node(issue: QualifiedIssue, query: str, after: str | None = None) -> dict[str, Any]:
+    owner, name = issue.repo.split("/")
+    args = ["api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}",
+            "-f", f"name={name}", "-F", f"number={issue.number}"]  # fmt: skip
+    if after is not None:
+        args += ["-f", f"after={after}"]
+    node = _relationship_data(args)["repository"]["issue"]
+    if not isinstance(node, dict) or _identity(node) != issue:
+        raise _gh.GhError(f"{issue}: GitHub did not return the requested issue")
+    if not isinstance(node["id"], str) or not node["id"].strip():
+        raise _gh.GhError(f"{issue}: missing GitHub issue ID")
+    _gh.related_state(node["state"])
+    return node
+
+
+def _parent_of(issue: QualifiedIssue, node: dict[str, Any]) -> QualifiedIssue | None:
+    parent = node["parent"]
+    if parent is None:
+        return None
+    identity = _identity(parent)
+    if identity == issue:
+        raise _gh.GhError(f"{identity}: GitHub returned a self-linked parent")
+    return identity
 
 
 _COMMENT_ID = re.compile(r"#issuecomment-(\d+)$")
@@ -151,6 +213,70 @@ class RealGhClient:
 
     def __init__(self, host: str | None = None) -> None:
         self._host = host
+
+    @_hosted
+    def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
+        issue = QualifiedIssue(repo, number)
+        with _gh.relationship_response(issue):
+            node = _issue_node(issue, _CHILDREN_QUERY)
+            children = _gh.SubIssues(issue, node["subIssues"]["totalCount"])
+            seen: set[str] = set()
+            while True:
+                conn = node["subIssues"]
+                items, page = conn["nodes"], conn["pageInfo"]
+                if not isinstance(items, list) or type(page["hasNextPage"]) is not bool:
+                    raise _gh.GhError(f"{issue}: invalid sub-issue page")
+                for item in items:
+                    children.add(ChildState(_identity(item), _gh.related_state(item["state"])))
+                if not page["hasNextPage"]:
+                    return children.finish()
+                cursor = page["endCursor"]
+                if (
+                    children.complete
+                    or not items
+                    or not isinstance(cursor, str)
+                    or not cursor.strip()
+                    or cursor in seen
+                ):
+                    raise _gh.GhError(f"{issue}: sub-issue pagination did not advance")
+                seen.add(cursor)
+                following = _issue_node(issue, _CHILDREN_QUERY, cursor)
+                total = following["subIssues"]["totalCount"]
+                if (
+                    node["id"] != following["id"]
+                    or type(total) is not int
+                    or total != children.total
+                ):
+                    raise _gh.GhError(f"{issue}: sub-issues changed while reading")
+                node = following
+
+    @_hosted
+    def parent_issue(self, repo: str, number: int) -> QualifiedIssue | None:
+        issue = QualifiedIssue(repo, number)
+        with _gh.relationship_response(issue):
+            return _parent_of(issue, _issue_node(issue, _PARENT_QUERY))
+
+    @_hosted
+    def attach_sub_issue(self, parent: QualifiedIssue, child: QualifiedIssue) -> None:
+        with _gh.relationship_response(child):
+            member = _issue_node(child, _PARENT_QUERY)
+            if not _gh.needs_attachment(parent, child, _parent_of(child, member)):
+                return
+            target = _issue_node(parent, _PARENT_QUERY)
+            result = _relationship_data(
+                [
+                    "api",
+                    "graphql",
+                    "-f",
+                    f"query={_ATTACH_MUTATION}",
+                    "-f",
+                    f"parent={target['id']}",
+                    "-f",
+                    f"child={member['id']}",
+                ]
+            )["addSubIssue"]
+            if result["issue"]["id"] != target["id"] or result["subIssue"]["id"] != member["id"]:
+                raise _gh.GhError(f"{child}: GitHub did not confirm attachment to {parent}")
 
     @_hosted
     def view_issue(self, repo: str, number: int) -> dict[str, Any]:
