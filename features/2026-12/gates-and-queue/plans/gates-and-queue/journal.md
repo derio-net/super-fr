@@ -1673,3 +1673,8 @@ A design change for another PR, as the reviewer asked; tracked by issue 2085, pa
 ### p6-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2087] · resolves p6-r5: R33's push-time rule takes a push made seconds before the label as the labelled head even if the approver never saw it (phase 6)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2087.
+
+<!-- fr:journal kind=finding scope=plan id=f-p9-release-py-skip-resolved-2 created=2026-12-17T10:56:17+00:00 phase=9 state=open resolves=f-p9-release-py-skip tracked_by=https://github.com/derio-net/super-fr/issues/2088 -->
+### f-p9-release-py-skip-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2088] · resolves f-p9-release-py-skip: release.py's logged_pr_dates still drops commits by author name or subject (phase 9)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2088.
