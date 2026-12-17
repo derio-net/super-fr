@@ -1457,7 +1457,7 @@ def _landed_by_queue(*bids: str) -> Any:
     from fr.triage.model import QueueRecord
 
     return QueueRecord.model_validate({
-        "repo": REPO, "wave": 1, "scope": SID, "base": "base-sha",
+        "repo": REPO, "scope": SID, "base": "base-sha",
         "events": [{"kind": "queue_land", "at": "2026-10-02T11:59:00Z", "main": "main-sha",
                     "entries": [{"batch": b} for b in bids]}],
     })  # fmt: skip
@@ -1488,7 +1488,7 @@ def test_queue_landed_by_repo_scopes_each_landing_to_its_repo() -> None:
     from fr.triage.model import QueueRecord
 
     other = QueueRecord.model_validate({
-        "repo": "derio-net/other", "wave": 1, "scope": SID, "base": "b",
+        "repo": "derio-net/other", "scope": SID, "base": "b",
         "events": [{"kind": "queue_land", "at": "2026-10-02T11:59:00Z", "main": "m",
                     "entries": [{"batch": "z"}]}],
     })  # fmt: skip

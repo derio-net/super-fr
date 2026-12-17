@@ -83,11 +83,10 @@ def entry_comments(
         for event in rec.events:
             if not isinstance(event, QueueLandEvent):
                 continue
-            where = "between waves" if rec.wave is None else f"wave {rec.wave}"
             for ref in event.entries:
                 key = entry_key(ref)
                 if key in numbers:
-                    text = f"landed at {event.main[:12]} ({where})"
+                    text = f"landed at {event.main[:12]}"
                     out = [c for c in out if c.key != key] + [
                         EntryComment(key, numbers[key], _body(text))
                     ]

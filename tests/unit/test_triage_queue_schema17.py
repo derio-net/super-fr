@@ -87,7 +87,8 @@ def test_a_schema_16_file_already_carrying_legacy_reads_as_the_upgrade_gives_it(
 
 def test_an_operator_entry_reads_the_same_at_16_and_17() -> None:
     old = Judgements.model_validate({"schema": 16, "queues": [_record("operator")]})
-    new = Judgements.model_validate({"schema": 17, "queues": [_record("operator")]})
+    current = {k: v for k, v in _record("operator").items() if k != "wave"}  # R28: no wave
+    new = Judgements.model_validate({"schema": 17, "queues": [current]})
     assert old.queues == new.queues
 
 

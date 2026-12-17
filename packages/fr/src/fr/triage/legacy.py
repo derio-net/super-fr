@@ -5,7 +5,8 @@ Schema 17 keeps one entry kind beside a batch, the PR the operator added (`opera
 kinds R29 removes (`closeout`, `export`, `archive`, `housekeeping`) are still read from an older
 file: `upgrade_queues` validates each record against the shape that shipped, `QueueRecordV16`,
 and turns each entry of a removed kind into `{pr, kind: legacy, was: <kind>}`, which the live
-model reads and the planner never plans. Every other byte of the event is kept.
+model reads and the planner never plans. Every other byte of the event is kept; the record's
+`wave` is dropped, since a schema 17 record names none (R28).
 
 The models here are a capture, not code under maintenance: their vocabularies are inlined, and
 `tests/unit/test_triage_queue_schema17.py` pins their source. A later removal freezes a `…V17`
@@ -92,5 +93,6 @@ def upgrade_queues(raw: object) -> object:
             if isinstance(new.get("entries"), list):
                 new["entries"] = [_entry(e) for e in new["entries"]]
             events.append(new)
-        out.append({**record.model_dump(exclude={"events"}), "events": events})
+        # R28, R57: schema 17's record names no wave; an older record's is dropped
+        out.append({**record.model_dump(exclude={"events", "wave"}), "events": events})
     return out

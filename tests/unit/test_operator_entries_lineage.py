@@ -72,7 +72,7 @@ def _built(slot: int, sha: str, bid: str, base: str = MAIN) -> dict[str, Any]:
 
 
 def _record(*events: dict[str, Any], base: str = MAIN, wave: int = 1) -> QueueRecord:
-    return QueueRecord.model_validate({"repo": REPO, "wave": wave, "scope": "me", "base": base,
+    return QueueRecord.model_validate({"repo": REPO, "scope": "me", "base": base,
                                        "events": [{"kind": "queue_open", "at": AT},
                                                   *events]})  # fmt: skip
 

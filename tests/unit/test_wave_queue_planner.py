@@ -60,7 +60,7 @@ def _live(n: int, head: str = "", **kw: Any) -> LivePr:
 def _record(*events: dict[str, Any], wave: int | None = 1, base: str = MAIN,
             scope: str = ME) -> QueueRecord:  # fmt: skip
     return QueueRecord.model_validate(
-        {"repo": REPO, "wave": wave, "scope": scope, "base": base, "events": list(events)}
+        {"repo": REPO, "scope": scope, "base": base, "events": list(events)}
     )
 
 
@@ -752,7 +752,7 @@ def test_a_legacy_entry_standing_in_a_slot_is_never_planned_or_landed() -> None:
     whatever its combination's checks say."""
     built = _built(1, "s1", "x", head="head-9") | {
         "entry": {"pr": 9, "kind": "legacy", "was": "closeout"}}  # fmt: skip
-    rec = QueueRecord.model_validate({"repo": REPO, "wave": None, "scope": ME, "base": MAIN,
+    rec = QueueRecord.model_validate({"repo": REPO, "scope": ME, "base": MAIN,
                                       "events": [built]})  # fmt: skip
     entry, live = _o(7)
     plan = plan_queue(

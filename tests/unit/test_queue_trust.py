@@ -278,7 +278,7 @@ def test_not_proven_unless_the_run_names_the_default_branch_as_the_pr_base(bases
 
 def _record(base: str, *events: dict[str, Any]) -> QueueRecord:
     return QueueRecord.model_validate(
-        {"repo": REPO, "wave": 1, "scope": "s", "base": base, "events": list(events)}
+        {"repo": REPO, "scope": "s", "base": base, "events": list(events)}
     )
 
 

@@ -24,7 +24,6 @@ def _record(wave: int | None = 1) -> QueueRecord:
     return QueueRecord.model_validate(
         {
             "repo": REPO,
-            "wave": wave,
             "scope": SID,
             "base": MAIN,
             "events": [{"kind": "queue_open", "at": "2026-10-02T10:00:00Z"}],

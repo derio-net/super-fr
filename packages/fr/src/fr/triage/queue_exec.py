@@ -49,22 +49,26 @@ from fr.triage.model import (
     PostMergeEvent,
     QueueBlock,
     QueueBuiltEvent,
+    QueueConflictEvent,
     QueueEjectEvent,
     QueueEntryRef,
     QueueEvent,
     QueueHaltEvent,
     QueueLandEvent,
+    QueueMergedEvent,
     QueueRecord,
     QueueSlotLostEvent,
+    QueueTrialEvent,
     QueueTrustedEvent,
+    QueueWaitEvent,
     TriageConfig,
     VersionBlock,
 )
+from fr.triage.queue_facts import check_waits, read_back_done, tried
 from fr.triage.queue_trial import TrialFailed
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_queue import (
-    BuildConflict,
     Combo,
     QueueAction,
     QueueConfig,
@@ -1406,7 +1410,7 @@ class QueueWriter(Protocol):
     judgements writer; with no current record, an event given a *base* starts one there
     (gates-and-queue R28; R24)."""
 
-    def __call__(self, event: QueueEvent, *, wave: int | None = None, base: str = "") -> None: ...
+    def __call__(self, event: QueueEvent, *, base: str = "") -> None: ...
 
 
 @dataclass
@@ -1452,29 +1456,28 @@ class QueuePorts:
     # scratch worktree (`fr.triage.queue_trial`): the paths left conflicted, a `TrialFailed`
     # naming the cause when git failed. None (no port): no trial runs.
     trial: Callable[[QueueAction], tuple[str, ...] | TrialFailed] | None = None
+    # The (entry, head) pairs whose failed trial was said already: a warning, kept by the
+    # driver across passes (it moves no decision, so it is no queue fact).
+    warned: set[tuple[str, str]] = field(default_factory=set)
 
 
 class QueueExecutor:
-    """Executes one repo's `QueuePlan` (§A). It keeps only the conflicts met building an
-    entry (the planner's `QueueSnapshot.conflicts`), which a restarted driver meets again
-    on its next build; everything else is read back from the events and the remote."""
+    """Executes one repo's `QueuePlan` (§A). It keeps nothing a later decision reads (spec
+    2026-12-09-gates-and-queue R34): a conflict met building an entry, a trial's result, when
+    a landing began to wait on a check, a landing read back merged and each slot's lease are
+    events of the queue record, written before the executor acts on them and folded back from
+    the records (`fr.triage.queue_facts`, `slot_leases`). A driver that builds a new executor
+    each pass decides as one that keeps it."""
 
     def __init__(self, ports: QueuePorts) -> None:
         self.ports = ports
-        self.conflicts: dict[str, BuildConflict] = {}
-        # queue-overlap-authority R5, R6: (batch, head, target) -> a trial's conflicted paths,
-        # the next pass's `QueueSnapshot.trials`; each (head, target) is tried once (R5)
-        self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}
-        self._tried: set[tuple[str, str]] = set()
-        self._trial_warned: set[tuple[str, str]] = set()
         # review p2-r3: the lines of this `execute` that moved nothing (a trial's): they never
         # make a pass count as having acted
         self.quiet: set[str] = set()
-        # gh#1905 review d-r2: when this process first waited on each tip's required check
-        self._waits: dict[str, datetime] = {}
+        # rebuilt from the records at the start of each `execute`, kept current as it writes
         self._leases: dict[int, str | None] = {}
-        # The landings whose PRs all read merged: never read back again (l-errors-r3).
-        self._merged_landings: set[tuple[datetime, str]] = set()
+        self._tried: set[tuple[str, str]] = set()
+        self._waits: dict[str, datetime] = {}
 
     # ---------------------------------------------------------- resumption (R24)
 
@@ -1512,7 +1515,6 @@ class QueueExecutor:
                 if not p.checkout.has_commit(c.sha):
                     p.record(QueueSlotLostEvent(kind="queue_slot_lost", at=p.now(), slot=c.slot,
                                                 sha=c.sha, found=held))  # fmt: skip
-                    self._leases[c.slot] = held
                     lines.append(
                         f"queue-build {p.repo}: slot {c.slot}'s recorded combination "
                         f"{c.sha[:12]} is not in this clone or on the remote: the slot is "
@@ -1654,7 +1656,7 @@ class QueueExecutor:
                     f"{', '.join(owed)}: {failed}; it runs again next pass",
                 )
         land = last_landing(record)
-        if land is None or (land.at, land.main) in self._merged_landings:
+        if land is None or read_back_done(record, land):
             return plan
         numbers = [known[0] for ref in land.entries if (known := p.pr_of(entry_key(ref)))]
         unmerged, unread = read_back_split(p.client, p.repo, numbers)
@@ -1667,8 +1669,8 @@ class QueueExecutor:
             prs = ", ".join(f"#{n}" for n in unmerged)
             reason = (f"the forge did not mark {prs} merged after the queue landed it; check "
                       "the PR (on Gitea, enable \"autodetect manual merge\")")  # fmt: skip
-        else:
-            self._merged_landings.add((land.at, land.main))
+        else:  # R34: recorded, so no later pass reads it back again
+            p.record(QueueMergedEvent(kind="queue_merged", at=p.now(), main=land.main))
             return plan
         if lands:
             return pause_landings(plan, reason)
@@ -1683,7 +1685,9 @@ class QueueExecutor:
         """Run *plan*'s writes in order, one line each. *history* is this scope's records of
         the repo, oldest first (default *record* alone): each slot push is leased on the sha
         they last record for it (R4)."""
-        self._leases = slot_leases(list(history) or ([record] if record else []))
+        records = list(history) or ([record] if record else [])
+        self._leases = slot_leases(records)
+        self._tried, self._waits = tried(records), check_waits(records)
         self.quiet = set()
         lines: list[str] = []
         landed: str | None = None
@@ -1722,18 +1726,28 @@ class QueueExecutor:
     def _trial(self, action: QueueAction) -> str:
         """R5, R8: run *action*'s trial once per (head, target) and keep its result. A trial
         git could not run keeps nothing and holds nothing: said once per (entry, head)."""
-        if self.ports.trial is None or (action.head, action.base) in self._tried:
+        p = self.ports
+        if p.trial is None or (action.head, action.base) in self._tried:
             return ""
-        paths = self.ports.trial(action)
+        paths = p.trial(action)
         if not isinstance(paths, TrialFailed):  # a failed one is tried again (review p2-r4)
+            # R34: the result is the queue's, read back by the next pass's planner
+            event = QueueTrialEvent(
+                kind="queue_trial",
+                at=p.now(),
+                entry=ref_of(action.batch, None),
+                head=action.head,
+                target=action.base,
+                paths=list(paths),
+            )
+            p.record(event, base=action.base)
             self._tried.add((action.head, action.base))
-            self.trials[(action.batch, action.head, action.base)] = paths
             return (f"conflicts in {', '.join(paths)}: judged on the next pass while its head "
                     "and target hold" if paths
                     else "clean: it waits for its build")  # fmt: skip
-        if (action.batch, action.head) in self._trial_warned:
+        if (action.batch, action.head) in p.warned:  # a warning, said once per driver
             return ""
-        self._trial_warned.add((action.batch, action.head))
+        p.warned.add((action.batch, action.head))
         return (f"the trial could not run ({paths.reason}): {action.batch} "
                 "waits as if it were clean")  # fmt: skip
 
@@ -1752,9 +1766,12 @@ class QueueExecutor:
             )  # fmt: skip
         except MergeConflictError as exc:
             dropped = "rebase would drop" in str(exc) or isinstance(exc, MirrorFailedError)
-            self.conflicts[exc.batch] = BuildConflict(exc.head, exc.paths,
-                                                      str(exc) if dropped else "",
-                                                      exc.onto)  # fmt: skip
+            # R34: recorded, so the next pass's planner ejects it (R6) whichever process runs it
+            p.record(QueueConflictEvent(kind="queue_conflict", at=p.now(),
+                                        entry=ref_of(exc.batch, None), head=exc.head,
+                                        paths=list(exc.paths), onto=exc.onto or "",
+                                        detail=str(exc) if dropped else ""),
+                     base=queue_base)  # fmt: skip
             if dropped:
                 return f"{exc}: it leaves the queue"
             return f"{exc.batch} conflicts in {', '.join(exc.paths)}: it leaves the queue"
@@ -1764,7 +1781,6 @@ class QueueExecutor:
         except (MergeStopError, GitError) as exc:
             return f"not built: {exc}"
         for b in built:
-            self.conflicts.pop(b.entry.key, None)
             self._leases[b.slot] = b.sha
         return "built " + ", ".join(f"slot-{b.slot} {b.sha[:12]}" for b in built)
 
@@ -1800,19 +1816,23 @@ class QueueExecutor:
         if result.outcome == "transient":  # l-errors-r1: no halt, the next pass tries again
             return result, f"warning: {result.detail}; nothing recorded, tried again next pass"
         if result.outcome == "wait":  # gh#1905: no halt, the next pass tries again
-            since = self._waits.setdefault(action.sha, p.now())
+            since = self._waits.get(action.sha)
+            if since is None:  # R34: when it began to wait is the queue's, not this process's
+                since = self._waits[action.sha] = p.now()
+                p.record(QueueWaitEvent(kind="queue_wait", at=since, sha=action.sha))
             limit = p.config.check_wait_minutes
             if p.now() - since < timedelta(minutes=limit):
-                return result, f"waiting: {result.detail}; nothing recorded, tried again next pass"
+                return result, f"waiting: {result.detail}; tried again next pass"
             # review d-r2: a check that never reports on the pushed commit is the operator's
-            self._waits.pop(action.sha, None)
+            self._waits.clear()
             detail = (
                 f"{result.detail} after {limit} minutes of tries (`queue.check_wait_minutes`): "
                 f"the check {p.default} requires never reported on the commit the queue pushes"
             )
             self._halt("held", detail)
             return result, f"held: {detail}"
-        self._waits.pop(action.sha, None)
+        if result.outcome in ("landed", "held", "stopped"):
+            self._waits.clear()  # a landing or a halt ends every wait (`check_waits`)
         if result.outcome == "held" or result.outcome == "stopped":
             # R11, R22, R34: recorded, so the next pass lands nothing and says so as a Need
             self._halt(result.outcome, result.detail, result.main)
@@ -1854,7 +1874,6 @@ class QueueExecutor:
                                  detail=action.detail, head=action.head or None,
                                  checks=list(action.checks) if reason == "red" else []),
                  base=action.base)  # fmt: skip
-        self.conflicts.pop(key, None)
         if p.hand_back is None or reason == "operator":  # wave-queue-gaps R12: no hand-back
             return "ejected"
         return f"ejected; {p.hand_back(action)}"

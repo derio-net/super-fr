@@ -70,7 +70,7 @@ def _qs(batch: Batch, *, pr: LivePr | None = None, approved: Any = "yes",
 
 def _record(*events: dict[str, Any]) -> QueueRecord:
     return QueueRecord.model_validate(
-        {"repo": REPO, "wave": 1, "scope": ME, "base": "m" * 40, "events": list(events)}
+        {"repo": REPO, "scope": ME, "base": "m" * 40, "events": list(events)}
     )
 
 

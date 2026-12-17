@@ -57,7 +57,7 @@ def _batch(bid: str, n: int, *, wave: int | None = 1) -> Batch:
 
 def _record(*events: dict[str, Any], wave: int | None = 1) -> QueueRecord:
     return QueueRecord.model_validate(
-        {"repo": REPO, "wave": wave, "scope": ME, "base": MAIN, "events": list(events)}
+        {"repo": REPO, "scope": ME, "base": MAIN, "events": list(events)}
     )
 
 
@@ -159,7 +159,7 @@ def _board(*record_events: dict[str, Any]) -> tuple[Any, Any]:
     f = facts([issue(1, prs=[p])], schema=12, config={REPO_B: {"queue": {"ci": "push"}}})
     jd = judgements({"widgets#1": j(1)}, [mk("a", [1], events=[dispatch("a")])])
     record = QueueRecord.model_validate({
-        "repo": REPO_B, "wave": None, "scope": scope_id(f.scope), "base": MAIN,
+        "repo": REPO_B, "scope": scope_id(f.scope), "base": MAIN,
         "events": list(record_events),
     })  # fmt: skip
     return f, jd.model_copy(update={"queues": [record]})
@@ -322,7 +322,7 @@ def test_the_marker_comment_is_created_once_and_edited_in_place_through_every_st
     assert "queued at position 1" in seen[0]
     assert f"in train {MAIN[:12]} slot 1 (position 1)" in seen[1]
     assert "red at head-a: its combination failed" in seen[2] and "re-enters" in seen[2]
-    assert "landed at s1s1s1s1s1s1 (wave 1)" in seen[3]
+    assert "landed at s1s1s1s1s1s1" in seen[3] and "(wave" not in seen[3]  # R28: no wave
     # one comment on PR 100, created once and edited three times, never a second one
     assert (
         forge.calls.count("create 100") == 1 and sum(c.startswith("edit") for c in forge.calls) == 3
@@ -463,9 +463,7 @@ def _drive_twice(world: Any, tmp_path: Any) -> tuple[int, str]:
     _pr_open(world, tmp_path)
     assert _drive(tmp_path, "--once", "--yes")[0] in (0, 1, 3)
     sid = scope_id(_scope(DRIVE_REPO, None))
-    queue_writer(tmp_path, DRIVE_REPO, sid)(
-        QueueOpenEvent(kind="queue_open", at=NOW), wave=1, base=MAIN
-    )
+    queue_writer(tmp_path, DRIVE_REPO, sid)(QueueOpenEvent(kind="queue_open", at=NOW), base=MAIN)
     return _drive(tmp_path, "--once", "--yes")
 
 

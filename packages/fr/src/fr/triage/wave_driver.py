@@ -30,7 +30,6 @@ from fr.triage.ledger import LedgerRead
 from fr.triage.model import Batch, CursorAnswer, Facts, Judgements, Scope
 from fr.triage.pacing import Pacer
 from fr.triage.queue_comment import CommentBook
-from fr.triage.queue_exec import QueueExecutor
 from fr.triage.quota import Pace
 from fr.triage.wave_driver_archive import ArchiveConflictMixin
 from fr.triage.wave_driver_execute import ExecuteMixin
@@ -123,9 +122,9 @@ class WaveDriver(
         self._restart: dict[str, Any] = {}
         self._pass_started: datetime = ports.now()  # reset where each pass begins (R1)
         self._merge: dict[str, MergeContext] = {}
-        # The wave merge queue: repo -> its executor (it outlives a pass), and per pass the
-        # live PRs the snapshot read and each repo's Needs from its combinations' checks.
-        self._queue_execs: dict[str, QueueExecutor] = {}
+        # The wave merge queue: an executor is built afresh for each use and keeps nothing
+        # (gates-and-queue R34); per repo, the failed trials already said (a warning only).
+        self._queue_warned: dict[str, set[tuple[str, str]]] = {}
         # `batch merge` (R23): the foreground drive of one repo's queue acts on nothing but the
         # queue, merges by *method_override* when given, and reads the last pass back.
         self.queue_only = False

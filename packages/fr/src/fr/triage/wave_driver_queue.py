@@ -61,6 +61,7 @@ from fr.triage.queue_exec import (
     record_trusted,
     required_names,
 )
+from fr.triage.queue_facts import durable_conflicts, durable_trials
 from fr.triage.queue_handback import handback_onto
 from fr.triage.queue_trial import trial_port
 from fr.triage.scope_config import scope_id
@@ -74,9 +75,10 @@ class QueueMixin(DriverState):
     """The wave merge queue section of `WaveDriver`, and the close-outs it ends in."""
 
     def _queue_executor(self, facts: Facts, repo: str) -> QueueExecutor | None:
-        """*repo*'s queue executor, its ports refreshed for this pass; None while the repo
-        is held (R13). The executor itself outlives a pass: it keeps the conflicts its
-        builds met, which the next pass's planner ejects (R6)."""
+        """*repo*'s queue executor, built afresh over this pass's ports; None while the repo
+        is held (R13). It keeps nothing: every fact a later decision reads is an event of the
+        queue record (gates-and-queue R34), so a driver that runs one process per pass, the
+        trial included, decides as a long-lived one does."""
         block = self._queue_block(facts, repo)
         ctx = self._ctx_or_hold(facts, repo)
         if ctx is None:
@@ -98,13 +100,10 @@ class QueueMixin(DriverState):
             mirrors=tuple(tuple(m) for m in config.mirrors), generated=tuple(config.generated),
             trial=trial_port(self.checkout(repo), ctx.version, generated=tuple(config.generated),
                              mirrors=bool(config.mirrors), warn=lambda w: self._report_once(w, w))
-            if self.single_pass is None and self.adapter.kind == "host" else None,  # p2-r3
+            if self.adapter.kind == "host" else None,  # R34: its result is durable (p2-r3)
+            warned=self._queue_warned.setdefault(repo, set()),
         )  # fmt: skip
-        executor = self._queue_execs.get(repo)
-        if executor is None:
-            executor = self._queue_execs[repo] = QueueExecutor(ports)
-        executor.ports = ports
-        return executor
+        return QueueExecutor(ports)
 
     def _say_queue_comment(self, line: str) -> None:
         self._report_once(f"queue-comment\0{line}", line)
@@ -432,8 +431,12 @@ class QueueMixin(DriverState):
         sid, write = scope_id(self.scope), self.ports.queue_writer  # R10: after the read
         record_trusted(trusted, yes=self.yes, say=self.ports.say,
                        writer_of=lambda r: write(self.target, r, sid))  # fmt: skip
-        conflicts = {k: v for ex in self._queue_execs.values() for k, v in ex.conflicts.items()}
-        trials = {k: v for ex in self._queue_execs.values() for k, v in ex.trials.items()}  # R6
+        conflicts: dict[str, Any] = {}  # R34: read from the records, never from a process
+        trials: dict[tuple[str, str, str], tuple[str, ...]] = {}  # R6
+        for repo in queues:
+            history = self._queue_records(judgements, repo)
+            conflicts.update(durable_conflicts(history))
+            trials.update(durable_trials(history))
         return {
             "wave_queues": queues,
             "queue_records": tuple(judgements.queues),

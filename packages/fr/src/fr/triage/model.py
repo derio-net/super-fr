@@ -1533,6 +1533,56 @@ class QueueTrustedEvent(_Strict):
     checks: list[str] = Field(min_length=1)
 
 
+class QueueConflictEvent(_Strict):
+    """Building *entry* at *head* onto *onto* met a conflict in *paths* (*detail*: why it
+    cannot be built at all, "" for a plain conflict). The planner ejects it on the next pass
+    while its head holds (spec 2026-11-19-wave-merge-queue R6). Durable since
+    2026-12-09-gates-and-queue R34, so a driver that runs one process per pass meets it as a
+    long-lived one does. Needs judgements schema 17. Written by the engine only."""
+
+    kind: Literal["queue_conflict"]
+    at: AwareDatetime
+    entry: QueueEntryRef
+    head: str = Field(min_length=1)
+    paths: list[str] = []
+    detail: str = ""
+    onto: str = ""
+
+
+class QueueTrialEvent(_Strict):
+    """A trial merge of *entry*'s *head* onto *target* left *paths* conflicted (none: clean),
+    queue-overlap-authority R5, R6; each (head, target) is tried once. Durable since
+    2026-12-09-gates-and-queue R34. Needs judgements schema 17. Written by the engine only."""
+
+    kind: Literal["queue_trial"]
+    at: AwareDatetime
+    entry: QueueEntryRef
+    head: str = Field(min_length=1)
+    target: str = Field(min_length=1)
+    paths: list[str] = []
+
+
+class QueueWaitEvent(_Strict):
+    """The landing push of *sha* first waited, at `at`, on a check the default branch
+    requires and that has not reported on it yet (gh#1905); after `queue.check_wait_minutes`
+    the queue is held. Durable since 2026-12-09-gates-and-queue R34. A landing or a halt ends
+    every wait. Needs judgements schema 17. Written by the engine only."""
+
+    kind: Literal["queue_wait"]
+    at: AwareDatetime
+    sha: str = Field(min_length=1)
+
+
+class QueueMergedEvent(_Strict):
+    """Every PR of the landing that moved the default branch to *main* read merged on the
+    forge, so it is never read back again (wave-merge-queue R35, l-errors-r3). Durable since
+    2026-12-09-gates-and-queue R34. Needs judgements schema 17. Written by the engine only."""
+
+    kind: Literal["queue_merged"]
+    at: AwareDatetime
+    main: str = Field(min_length=1)
+
+
 QueueEvent = Annotated[
     QueueOpenEvent
     | QueueBuiltEvent
@@ -1546,7 +1596,11 @@ QueueEvent = Annotated[
     | QueueReleaseEvent
     | QueuePostmergeDoneEvent
     | QueueApprovalEvent
-    | QueueTrustedEvent,
+    | QueueTrustedEvent
+    | QueueConflictEvent
+    | QueueTrialEvent
+    | QueueWaitEvent
+    | QueueMergedEvent,
     Field(discriminator="kind"),
 ]
 
@@ -1592,12 +1646,13 @@ def _time_ordered(events: list[Any], what: str) -> list[Any]:
 
 
 class QueueRecord(_Strict):
-    """One wave merge queue (spec 2026-11-19-wave-merge-queue R24): *repo*'s queue for
-    *wave* (None between waves) in *scope*, started from *base*, and its events in order.
-    A restarted driver resumes from these and the forge. Needs judgements schema 13."""
+    """One merge queue (spec 2026-11-19-wave-merge-queue R24): *repo*'s queue in *scope*,
+    started from *base*, and its events in order. A restarted driver resumes from these and
+    the forge. Needs judgements schema 13. Since schema 17 a record names no wave (one
+    continuous queue per repo, 2026-12-09-gates-and-queue R28, R57): an older file's `wave`
+    is dropped by `fr.triage.legacy`."""
 
     repo: str = Field(min_length=1)  # OWNER/REPO
-    wave: int | None = None
     scope: str = Field(min_length=1)
     base: str = Field(min_length=1)
     events: list[QueueEvent] = []
@@ -1634,10 +1689,12 @@ SCHEMA_15_EVENTS = frozenset({"handback_owed"})
 SCHEMA_16_EVENTS = frozenset({"queue_trusted"})
 """The event kinds only a schema 16 `judgements.yaml` may carry (queue-followups-2 R10)."""
 
-SCHEMA_17_EVENTS: frozenset[str] = frozenset()
-"""The event kinds only a schema 17 `judgements.yaml` may carry (gates-and-queue): none yet;
-17's own shape is the entry kinds (R29), and the later phases of that spec add their events
-here while 17 is unreleased."""
+SCHEMA_17_EVENTS: frozenset[str] = frozenset(
+    {"queue_conflict", "queue_trial", "queue_wait", "queue_merged"}
+)
+"""The event kinds only a schema 17 `judgements.yaml` may carry (gates-and-queue R34, R57): the
+facts a queue decision reads that a driver once kept in memory (build conflicts, trial results,
+check waits, read-back landings). 17's other shape change is the entry kinds (R29)."""
 
 SCHEMA_3_EVENTS = frozenset({"closeout", "post_merge"})
 """The event kinds only a schema 3 `judgements.yaml` may carry (wave-driver §A)."""

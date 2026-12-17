@@ -56,7 +56,7 @@ def _ref(key: str) -> dict[str, Any]:
 
 def _record(*events: dict[str, Any], wave: int | None = 1) -> QueueRecord:
     return QueueRecord.model_validate(
-        {"repo": REPO, "wave": wave, "scope": ME, "base": MAIN,
+        {"repo": REPO, "scope": ME, "base": MAIN,
          "events": [{"kind": "queue_open", "at": AT}, *events]}
     )  # fmt: skip
 

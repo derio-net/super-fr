@@ -26,15 +26,14 @@ def queue_writer(target: Path, repo: str, scope: str) -> QueueWriter:
     *base* starts one there (gates-and-queue R28); one given none is refused. An event older
     than the record's last is stamped at that time."""
 
-    def write(event: Any, *, wave: int | None = None, base: str = "") -> None:
+    def write(event: Any, *, base: str = "") -> None:
         judgements = load_judgements(target / "judgements.yaml")
         queues = list(judgements.queues)
         mine = [i for i, q in enumerate(queues) if q.repo == repo and q.scope == scope]
         if latest_record(queues, scope, repo) is None:  # none, or drained: the shared rule
             mine = []
         if not mine and base:
-            queues.append(QueueRecord(repo=repo, wave=wave, scope=scope, base=base,
-                                      events=[event]))  # fmt: skip
+            queues.append(QueueRecord(repo=repo, scope=scope, base=base, events=[event]))
         else:
             if not mine:
                 raise TriageError(f"no queue record of {repo} in scope {scope} to append to")

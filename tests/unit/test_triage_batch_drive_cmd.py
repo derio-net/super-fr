@@ -4977,13 +4977,13 @@ def test_the_queue_writer_appends_through_the_one_judgements_writer(
     _pr_open(world, tmp_path)
     before = load_judgements(tmp_path / "judgements.yaml").batches
     write = triage_batch_cmd.queue_writer(tmp_path, REPO, "s-1")
-    write(QueueOpenEvent(kind="queue_open", at=NOW), wave=1, base="m" * 40)
+    write(QueueOpenEvent(kind="queue_open", at=NOW), base="m" * 40)
     write(QueueBuiltEvent(kind="queue_built", at=NOW, slot=1, sha="c" * 40,
                           entry=QueueEntryRef(batch="b1"), head="sha-101", patch_id="p",
                           base="m" * 40, parent="m" * 40))  # fmt: skip
     judgements = load_judgements(tmp_path / "judgements.yaml")
     (record,) = judgements.queues
-    assert (record.repo, record.wave, record.scope, record.base) == (REPO, 1, "s-1", "m" * 40)
+    assert (record.repo, record.scope, record.base) == (REPO, "s-1", "m" * 40)
     assert [e.kind for e in record.events] == ["queue_open", "queue_built"]
     assert judgements.batches == before
     other = triage_batch_cmd.queue_writer(tmp_path, REPO, "s-2")  # no record of its own
@@ -5421,7 +5421,7 @@ def _queued_b1(tmp_path: Path, world: World, *events: Any, conflict: str = "") -
     _at_14(tmp_path)
     write = triage_batch_cmd.queue_writer(tmp_path, REPO, scope_id(Scope(kind="repo",
                                                                         target=REPO)))  # fmt: skip
-    write(QueueOpenEvent(kind="queue_open", at=NOW), wave=1, base=FETCHED_MAIN)
+    write(QueueOpenEvent(kind="queue_open", at=NOW), base=FETCHED_MAIN)
     for event in events:
         write(event)
 

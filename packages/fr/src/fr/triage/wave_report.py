@@ -99,7 +99,7 @@ def _wave_report(record: QueueRecord, batches: Sequence[Batch]) -> WaveReport:
         )
     deferred: dict[str, datetime] = {}  # out of this wave by the operator, not undone
     for batch in batches:
-        when = _deferred_from(batch, record.wave)
+        when = _deferred_from(batch)
         if when is not None and batch.id not in landed:
             deferred[batch.id] = when
     for key, when in list(deferred.items()):  # a PR is listed once, in the state it ended in
@@ -120,19 +120,28 @@ def _wave_report(record: QueueRecord, batches: Sequence[Batch]) -> WaveReport:
     release = ""
     if drained:
         release = f"asked at {drained[:12]}" + (f", {cleared}" if cleared else ", not cleared yet")
-    return WaveReport(record.repo, record.wave, tuple(prs), release)
+    return WaveReport(record.repo, None, tuple(prs), release)  # R28: a record names no wave
 
 
 def _wall(first: dict[str, datetime], last: dict[str, datetime], key: str) -> timedelta | None:
     return last[key] - first[key] if key in first and key in last else None
 
 
-def _deferred_from(batch: Batch, wave: int | None) -> datetime | None:
-    """When *batch* was deferred out of *wave*, if a `deferred` event names it and no later
-    `requeued` undoes it."""
+def _deferred_during(batch: Batch, record: QueueRecord) -> bool:
+    """Whether *batch* was deferred while *record* was being written (its first event to its
+    last): an older fr's deferral of a batch the queue never built."""
+    if not record.events:
+        return False
+    start, end = record.events[0].at, record.events[-1].at
+    return any(isinstance(e, DeferredEvent) and start <= e.at <= end for e in batch.events)
+
+
+def _deferred_from(batch: Batch) -> datetime | None:
+    """When *batch* was deferred, if a `deferred` event names it and no later `requeued`
+    undoes it. The deferral's wave is not compared: a record names none (R28)."""
     when: datetime | None = None
     for event in batch.events:
-        if isinstance(event, DeferredEvent) and event.wave == wave:
+        if isinstance(event, DeferredEvent):
             when = event.at
         elif isinstance(event, RequeuedEvent):
             when = None
@@ -148,17 +157,21 @@ def wave_report(
     """One report per queue record of *records* (of *repo* when given), oldest first, with the
     deferred PRs read from *batches*. A record with nothing to report is left out."""
     out = [
-        _wave_report(r, [b for b in batches if _in_wave(b, r.wave)])
+        _wave_report(r, [b for b in batches if b.id in _named(r) or _deferred_during(b, r)])
         for r in records
         if repo is None or r.repo == repo
     ]
     return tuple(r for r in out if r.prs or r.release)
 
 
-def _in_wave(batch: Batch, wave: int | None) -> bool:
-    return any(isinstance(e, DeferredEvent) and e.wave == wave for e in batch.events) or (
-        wave is not None and batch.wave == wave
-    )
+def _named(record: QueueRecord) -> frozenset[str]:
+    """The batches *record*'s events name. A record names no wave since judgements schema 17
+    (gates-and-queue R28, R57), so a batch belongs to the records that name it."""
+    out: set[str] = set()
+    for event in record.events:
+        refs = [*getattr(event, "entries", ()), getattr(event, "entry", None)]
+        out |= {r.batch for r in refs if r is not None and r.batch is not None}
+    return frozenset(out)
 
 
 def span(wall: timedelta | None) -> str:

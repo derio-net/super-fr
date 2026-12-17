@@ -46,13 +46,14 @@ def _land(w: World, built: list[Built], method: str, **kw: object):  # type: ign
                      landings=landings_of(built), method=method, **kw)  # type: ignore[arg-type]  # fmt: skip
 
 
-@pytest.mark.parametrize("kind", ["closeout", "archive", "export", "housekeeping"])
+@pytest.mark.parametrize("kind", ["operator"])
 def test_another_entry_lands_in_the_same_push_and_is_recorded_by_its_kind(
     tmp_path: Path, kind: str
 ) -> None:
-    """R32: a close-out, archive, export or housekeeping PR is an entry like a batch's. It is
-    built behind the batch, lands in the same one atomic push, reads MERGED afterwards and is
-    recorded as `{pr, kind}`; the forge's merge API is never called under `land: push`."""
+    """R32: a PR the operator added is an entry like a batch's (since gates-and-queue R29 the
+    one other kind). It is built behind the batch, lands in the same one atomic push, reads
+    MERGED afterwards and is recorded as `{pr, kind}`; the forge's merge API is never called
+    under `land: push`."""
     w = world(tmp_path)
     w.pr(1, {"b.txt": "bravo\n"}, title="Add bravo")
     w.pr(2, {f"{ARTIFACT_ROOT}/implemented/plans/p.md": "archived\n"}, title="chore: archive p")

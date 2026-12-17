@@ -177,7 +177,7 @@ def test_the_resume_pass_writes_nothing_to_a_repo_under_ask(
     from fr.triage.model import Judgements, QueueRecord, Scope
     from fr.triage.scope_config import scope_id
 
-    record = QueueRecord(repo=REPO, wave=None, base="m" * 40,
+    record = QueueRecord(repo=REPO, base="m" * 40,
                          scope=scope_id(Scope(kind="repo", target=REPO)))  # fmt: skip
     judgements = Judgements.model_validate({"schema": 15, "queues": [record.model_dump()]})
     assert driver._queue_resume(world.facts(), judgements, ()) is False

@@ -196,7 +196,7 @@ class DriverState(Protocol):
     _conflicts: dict[str, list[tuple[str, tuple[str, ...]]]]
     _restart: dict[str, Any]
     _pass_started: datetime
-    _queue_execs: dict[str, QueueExecutor]
+    _queue_warned: dict[str, set[tuple[str, str]]]
     queue_only: bool
     _queue_admitted: dict[str, Admitted]
     last_queues: list[QueuePlan]

@@ -92,7 +92,7 @@ def test_a_built_entry_is_in_its_train_and_a_landed_one_landed() -> None:
 def test_an_old_records_removed_kind_is_legacy() -> None:
     built = _built(1, "s1", "x", head="head-9") | {
         "entry": {"pr": 9, "kind": "legacy", "was": "archive"}}  # fmt: skip
-    rec = QueueRecord.model_validate({"repo": REPO, "wave": None, "scope": ME, "base": MAIN,
+    rec = QueueRecord.model_validate({"repo": REPO, "scope": ME, "base": MAIN,
                                       "events": [built]})  # fmt: skip
     assert states(_qs([], {}, live={}, records=(rec,))) == {"legacy#9": "legacy"}
 

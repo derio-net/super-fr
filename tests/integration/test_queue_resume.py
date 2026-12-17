@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from fr.triage.approval import First
 from fr.triage.batch_drive import LivePr
+from fr.triage.gitseam import Checkout, PushRefusedError
 from fr.triage.model import (
     Batch,
     CursorPosition,
@@ -25,10 +26,13 @@ from fr.triage.model import (
     QueueHaltEvent,
     QueueLandEvent,
     QueueRecord,
+    QueueRetryEvent,
     QueueSlotLostEvent,
 )
 from fr.triage.queue_exec import EntryInput, QueueExecutor, QueuePorts, slot_ref
-from fr.triage.wave_queue import QueueConfig, QueueSnapshot, plan_queue
+from fr.triage.queue_facts import durable_conflicts, durable_trials
+from fr.triage.queue_trial import trial_port
+from fr.triage.wave_queue import QueueConfig, QueueSnapshot, SlotCheck, plan_queue, replay
 
 from tests.integration.queue_git import REPO, SCOPE, FakeForge, World, forge, git, world
 
@@ -40,8 +44,17 @@ class KilledError(Exception):
 
 
 class Driver:
-    def __init__(self, w: World, f: FakeForge, *, config: QueueConfig) -> None:
+    def __init__(
+        self, w: World, f: FakeForge, *, config: QueueConfig, fresh: bool = False,
+        checkout: Checkout | None = None,
+    ) -> None:  # fmt: skip
         self.w, self.f, self.config = w, f, config
+        # gates-and-queue R34: a driver that runs one process per pass builds its executor
+        # afresh each pass from the stored records alone
+        self.fresh = fresh
+        self._checkout = checkout  # None: the world's clone, as it is when the ports are built
+        self.files: dict[int, tuple[str, ...]] = {}  # the files each PR changes, as read
+        self.green: Callable[[str], bool] | None = None  # combination sha -> its CI is green
         self.records: list[QueueRecord] = []
         self.batches = {f"b{n}": _batch(f"b{n}", n) for n in w.prs}
         self.post_merges: list[tuple[str, ...]] = []
@@ -56,17 +69,18 @@ class Driver:
 
     def ports(self) -> QueuePorts:
         return QueuePorts(
-            checkout=self.w.checkout, client=self.f, repo=REPO, scope=SCOPE, default="main",
+            checkout=self._checkout or self.w.checkout, client=self.f, repo=REPO, scope=SCOPE, default="main",
             method="merge", version=None, config=self.config, scratch=self.w.scratch,
             record=self.record, entry_of=self.entry_of, pr_of=self.pr_of,
             post_merge=self.post_merge, now=self.now, sleep=lambda _s: None,
+            trial=trial_port(self._checkout or self.w.checkout, None),
         )  # fmt: skip
 
-    def record(self, event: Any, *, wave: int | None = None, base: str = "") -> None:
+    def record(self, event: Any, *, base: str = "") -> None:
         """As `fr.triage.queue_record.queue_writer`: with no current record (gates-and-queue
         R28: no `queue_open`), an event given a base starts one there."""
         if not self.records and base:
-            self.records.append(QueueRecord(repo=REPO, wave=wave, scope=SCOPE, base=base))
+            self.records.append(QueueRecord(repo=REPO, scope=SCOPE, base=base))
         last = self.records[-1]
         self.records[-1] = last.model_copy(update={"events": [*last.events, event]})
         if self.kill_on(event):
@@ -90,19 +104,26 @@ class Driver:
         return None
 
     def snapshot(self) -> QueueSnapshot:
-        live = {k: _live(self.f.pr_view(REPO, int(k[1:])), int(k[1:])) for k in self.batches}
+        live = {k: _live(self.f.pr_view(REPO, int(k[1:])), int(k[1:]), self.files)
+                for k in self.batches}  # fmt: skip
+        slots = {}
+        if self.green is not None and self.records:
+            slots = {c.sha: SlotCheck("green" if self.green(c.sha) else "pending")
+                     for c in replay(self.records[-1]).combos.values()}  # fmt: skip
         stages = {k: "merged" if pr.state == "MERGED" else "pr-open" for k, pr in live.items()}
         return QueueSnapshot(
             repo=REPO, scope=SCOPE, config=self.config, now=self.clock,
             batches=tuple(self.batches.values()), stages=stages,  # type: ignore[arg-type]
             live=live, approvals={k: First(pr.head) for k, pr in live.items()},
-            records=tuple(self.records), base=self.w.main(),
-            conflicts=dict(self.executor.conflicts),
+            records=tuple(self.records), base=self.w.main(), slots=slots, method="merge",
+            conflicts=durable_conflicts(self.records), trials=durable_trials(self.records),
             # every PR's run delivered (batch-merge-readiness R1): the queue is under test
             cursors={k: (pr.head, DELIVERED, "read") for k, pr in live.items()},
         )  # fmt: skip
 
     def one_pass(self) -> list[str]:
+        if self.fresh:
+            self.executor = QueueExecutor(self.ports())
         record = self.records[-1] if self.records else None
         lines = self.executor.resume(record, self.records)
         record = self.records[-1] if self.records else None
@@ -123,9 +144,9 @@ def _batch(bid: str, n: int) -> Batch:
     })  # fmt: skip
 
 
-def _live(view: dict[str, Any], n: int) -> LivePr:
+def _live(view: dict[str, Any], n: int, files: dict[int, tuple[str, ...]] | None = None) -> LivePr:
     return LivePr(number=n, state=view["state"], draft=False, head=view["head_oid"],
-                  head_ref=view["head_ref"])  # fmt: skip
+                  head_ref=view["head_ref"], files=(files or {}).get(n, ()))  # fmt: skip
 
 
 def _driver(tmp_path: Path, config: QueueConfig | None = None) -> Driver:
@@ -425,3 +446,73 @@ def test_after_the_wave_s_last_landing_an_unmerged_pr_is_read_again_and_its_reme
     d.f.pr_view = lambda repo, n: read.append(n) or real(repo, n)  # type: ignore[method-assign]
     d.executor.gate(plan, d.records[-1], d.batches.values())
     assert read == []  # read merged once: never read again
+
+
+# ------------------------------------- one process per pass decides as one kept alive (R34)
+
+CHECK_PENDING = (
+    "error: GH013: Repository rule violations found for refs/heads/main. remote: - Required "
+    'status check "ci-ok" is expected. remote: To origin ! [remote rejected] main (push '
+    "declined due to repository rule violations)"
+)
+
+
+class _PendingMain(Checkout):
+    """The clone, whose landing push the default branch refuses while *pending* is set: a
+    required check that has not reported on the pushed commit yet (gh#1905)."""
+
+    pending = False
+
+    def push_leased(self, refspecs: Any, leases: Any, *, atomic: bool) -> None:  # type: ignore[override]
+        if self.pending and any(dst == "refs/heads/main" for _sha, dst in refspecs):
+            raise PushRefusedError(CHECK_PENDING)
+        return super().push_leased(refspecs, leases, atomic=atomic)
+
+
+_SHA = __import__("re").compile(r"\b[0-9a-f]{12,40}\b")
+
+
+def _sequence(tmp_path: Path, *, fresh: bool) -> tuple[list[list[str]], list[str]]:
+    """One run over four PRs, depth 2: b2 conflicts with b1 at its build, b4 with b3 in a trial
+    merge ahead of its build, the landing waits on a check until `check_wait_minutes` holds the
+    queue, the operator retries, and the queue lands. Each pass's lines (shas masked) and every
+    event kind the records hold."""
+    tmp_path.mkdir()
+    w = world(tmp_path)
+    w.pr(1, {"a.txt": "one\n"})
+    w.pr(2, {"a.txt": "two\n"})
+    w.pr(3, {"c.txt": "three\n"})
+    w.pr(4, {"c.txt": "four\n"})
+    w.fetch()
+    checkout = _PendingMain(w.clone)
+    config = QueueConfig(ci="push", depth=2, check_wait_minutes=2)
+    d = Driver(w, forge(w, tmp_path), config=config, fresh=fresh, checkout=checkout)
+    d.files = {1: ("a.txt",), 3: ("c.txt",), 4: ("c.txt",)}  # b2's files unread: built, met
+    green_from: dict[str, int] = {}
+    passes = [0]
+
+    def green(sha: str) -> bool:  # each combination's CI reports two passes after it stands
+        green_from.setdefault(sha, passes[0] + 2)
+        return passes[0] >= green_from[sha]
+
+    d.green = green
+    checkout.pending = True
+    out: list[list[str]] = []
+    for n in range(14):
+        passes[0] = n
+        if n == 10:  # the operator fixed the rule and retries the held queue
+            checkout.pending = False
+            d.record(QueueRetryEvent(kind="queue_retry", at=d.now(), detail="operator"))
+        d.clock += timedelta(minutes=1)
+        out.append([_SHA.sub("<sha>", line) for line in d.one_pass()])
+    return out, [e.kind for r in d.records for e in r.events]
+
+
+def test_an_executor_built_each_pass_decides_as_one_kept_alive(tmp_path: Path) -> None:
+    alive, alive_events = _sequence(tmp_path / "alive", fresh=False)
+    fresh, fresh_events = _sequence(tmp_path / "fresh", fresh=True)
+
+    assert fresh == alive
+    assert fresh_events == alive_events
+    for kind in ("queue_conflict", "queue_trial", "queue_wait", "queue_halt", "queue_land"):
+        assert kind in alive_events, (kind, alive)

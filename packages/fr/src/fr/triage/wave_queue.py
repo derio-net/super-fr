@@ -555,7 +555,7 @@ def _halted(record: QueueRecord, qs: QueueSnapshot, halt: QueueHaltEvent) -> Que
         f"branch (a fix by hand), or once you fix the cause and run `{retry_command(qs)}"
         " --yes`; every combination is then rebuilt"
     )
-    need = QueueAction("queue-need", qs.repo, detail, wave=record.wave)
+    need = QueueAction("queue-need", qs.repo, detail)
     return QueuePlan(qs.repo, (need,), replay(record).order)
 
 
@@ -667,7 +667,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
     entries = _entries(rep, qs)
     depth = qs.config.depth
     actions: list[QueueAction] = []
-    wave = record.wave
+    wave: int | None = None  # one continuous queue names no wave (gates-and-queue R28)
     held = hold_lineage(qs, entries)  # wave-queue-gaps R4, R5: never built, nor rebuilt
     actions += unread_files_warns(qs, entries, wave)  # review l-errors-r3: said once
     if qs.base and qs.base != rep.base:  # R14: a move of `main` the queue did not make
@@ -848,7 +848,7 @@ def _ejected_other_needs(record: QueueRecord, rep: Replay, qs: QueueSnapshot) ->
             "queue-need", qs.repo, f"{o.kind} PR #{o.pr} was ejected from {qs.repo}'s merge "
             f"queue at {head[:12]} (it conflicts or its combination failed): the queue holds "
             f"it out until its head moves; fix it on its branch, or close it{merge}",
-            wave=record.wave, entries=(o.key,)))  # fmt: skip
+            entries=(o.key,)))  # fmt: skip
     return out
 
 
@@ -921,7 +921,7 @@ def _plan_queue(qs: QueueSnapshot) -> QueuePlan:
     if record is None:
         if not qs.base or not qs.scope:
             return QueuePlan(qs.repo, (), tuple(_entries(replay(_EMPTY), qs)))
-        record = QueueRecord(repo=qs.repo, wave=None, scope=qs.scope, base=qs.base)
+        record = QueueRecord(repo=qs.repo, scope=qs.scope, base=qs.base)
     halt = live_halt(record, qs)
     return _halted(record, qs, halt) if halt is not None else _plan_open(record, qs)
 

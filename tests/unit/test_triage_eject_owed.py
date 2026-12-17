@@ -426,7 +426,7 @@ def test_a_real_red_eject_owes_then_ejects_then_hands_back_and_the_next_pass_owe
 
     ports = _pass_then_ports(tmp_path, world)
     messenger.status[BATCH_ITEM_B1] = "idle"
-    ports.record(QueueOpenEvent(kind="queue_open", at=T0), wave=1, base="m0" * 20)
+    ports.record(QueueOpenEvent(kind="queue_open", at=T0), base="m0" * 20)
     order: list[str] = []
 
     def spy(name: str, real: Any) -> Any:
