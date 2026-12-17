@@ -1,0 +1,72 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Read-only quiet history audit and operator trust boundary (R1–R5)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - fr-history-audit
+  - fr-history-concurrency
+  - fr-fragment-review-contract
+  tier: standard
+  files:
+  - scripts/check-fr-history.py
+  - tests/unit/test_fr_history.py
+  - docs/fr-writer-trust.md
+  estimate_lines: 480
+tasks:
+- number: 1
+  title: Distinguish a proven direct-write floor from gaps and unknowns (R1–R3)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: exercise the script via offline fixture responses, checking proposal scope, no network in proposal mode, exact GETs, missing, partial, inherited, extra and classic policies, bypass visibility, malformed input, pagination, wrong identities, access failure and secret-safe diagnostics. A missing tool cannot produce the policy.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: implement the stdlib command and JSON proposal, strict owner/repo handling, GET-only GitHub evidence with bounded failures, and explicit verdicts 0, 1 and 2. Require an effective pair tied to its exact visible no-bypass ruleset.
+  - id: P1.T1.S3
+    text: |-
+      REFACTOR: share the scope and rule vocabulary between proposal and audit; keep transport separate from policy and avoid extra API calls.
+- number: 2
+  title: Preserve quiet push behavior and explain the remaining trust decision (R4–R5)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: specify the disposable Git cases for destructive vs ordinary updates; use receive.denyDeletes and receive.denyNonFastForwards on a local bare remote only. Reuse tests/unit/test_push_quiet.py for atomic success, replay, conflict and bounds where covered.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: complete the local two-writer proof including a rejected atomic update leaving both refs intact. Write docs/fr-writer-trust.md with covers and reviewed fields, commands, exit meanings, limitations, adoption, rollback and the future pin contract (including substitution, replay, fork and unrelated movement cases). No live operation.
+  - id: P1.T2.S3
+    text: |-
+      REFACTOR: eliminate duplicate fixtures, check examples against the CLI and separate current evidence from the post-S4 contract. Run pytest --no-cov -q tests/unit/test_fr_history.py tests/unit/test_push_quiet.py with the existing environment; record real evidence for the rows.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
