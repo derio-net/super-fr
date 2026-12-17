@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-omp-parent-path
+captures:
+- host: h-1b5a5161
+  harness: omp
+  mode: host-worktree
+  captured_at: '2026-12-17T20:09:45+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: e346b8a3-7475-4a11-93ba-fa3215c0ee76
+    unavailable: reader failed

@@ -15,3 +15,8 @@ Run the bounded pytest tier on tests/unit/test_run_observed_omp.py::test_a_child
 ### 3e1663875d52 · root-cause · The shared child validator handles only OSError during parent resolution
 
 Path.resolve rejects an embedded NUL with ValueError at omp_store.py:521 before comparing identities. The current telemetry wrapper already translates that exception to an unknown model, but direct session readers lack its protection. Reject an unresolvable parent at the shared comparison.
+
+<!-- fr:journal kind=finding scope=debug id=parent-path created=2026-12-17T20:09:43+00:00 state=fixed -->
+### parent-path · finding [fixed] · Reject malformed parent paths at child validation
+
+Handle ValueError alongside OSError only around the path comparison. The new session regression uses a real parent filename followed by NUL and a suffix; the existing model regression checks that observation returns None and retains the claim.
