@@ -1833,7 +1833,8 @@ SCHEMA_17_EVENTS: frozenset[str] = frozenset(
 """The event kinds only a schema 17 `judgements.yaml` may carry (gates-and-queue R34, R57): the
 facts a queue decision reads that a driver once kept in memory (build conflicts, trial results,
 check waits, read-back landings), a train's start and end (R35b), a release-only train (R52) and
-a release's block and retry (R53) and an asked release's refusal (review p10-r1). 17's other shape changes are the entry kinds (R29), a halt's
+a release's block and retry (R53) and an asked release's refusal (review p10-r1).
+17's other shape changes are the entry kinds (R29), a halt's
 `refused` (R35d), a slot's `release` and retest (R35a, R53), a train end's `release_fault` and a
 landing with no entry (R52)."""
 
