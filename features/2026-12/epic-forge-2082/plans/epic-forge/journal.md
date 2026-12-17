@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=5 -->
+<!-- fr:journal-schema=6 -->
 # Journal: 2026-12-epic-forge-2082--epic-forge
 
 <!-- fr:journal kind=decision scope=plan id=integration-stop created=2026-12-17T14:53:30+00:00 -->
