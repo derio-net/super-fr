@@ -37602,6 +37602,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: openai-codex/gpt-6.3-astra
+  events:
+  - kind: dispatch
+    at: '2026-12-17T20:03:24.130577Z'
+    runner: herdr-core
+    handle: t7m
+    branch: fix/batch-omp-parent-path
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
