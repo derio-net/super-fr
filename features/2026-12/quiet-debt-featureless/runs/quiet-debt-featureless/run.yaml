@@ -34,13 +34,21 @@ steps:
           reviewer: DebtGuardReview
           findings: debt-identity,d-r1,d-r2,d-r3,d-r4,d-r5
   deliver:
-    state: running
-    at: '2026-12-17T17:33:47+00:00'
+    state: done
+    at: '2026-12-17T17:47:33+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2093
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-17T17:33:47+00:00'
           harness: omp
           session: 01a284fd-86bd-715c-b66f-61966fae7150
+          returned: '2026-12-17T17:46:32+00:00'
+          outcome: done
+        evidence:
+          tests: ci:f6881ff1d0a828d5fea4bf84be14d4e46ff06c95+ab7159b6976fa4e363fea560528df7d306d9d0a6;tree=1e91dc8fa0862a4aeba38a0afdab13a4b826b9f062c04ed33d6bb5afcf16a9da
+          docs: 060f632bdab428759cbfa983b44824fd6ec56b11:8a69536746628019360591dd4efcb87d7d595a82823a3e2f43750be601c16031
+          settle: fix/fix:clean/green@f6881ff1d0a828d5fea4bf84be14d4e46ff06c95
 fr_version: 9.5.0
 pr: https://github.com/derio-net/super-fr/pull/2093
