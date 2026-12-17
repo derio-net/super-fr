@@ -265,3 +265,6 @@ t4d coordinated after #2080 merged at e0413fc79e9d; product prepared at 4b98f2a2
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-epic-forge-p3-1 created=2026-12-17T17:44:00+00:00 -->
 ### phase-split-epic-forge-p3-1 · decision · tier: preserve the guarded placement and publication integration as its own hard phase until required CLI generation is clear.
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-epic-forge-p4 created=2026-12-17T17:44:05+00:00 -->
+### phase-split-epic-forge-p4 · decision · tier: keep the original hard admission and closure gate review separate after publication because it touches all direct and keyword paths.
