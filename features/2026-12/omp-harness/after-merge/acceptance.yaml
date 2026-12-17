@@ -51,3 +51,22 @@ amendments:
     why: 'Classic herdr is retired on the operator''s host; herdr-core (hc) replaced
       it as the batch runner (#2049, merged in #2059). The omp lifecycle is now proven
       on herdr-core, by the same walk as herdr-core-live''s omp leg.'
+  - row: herdr-omp-live
+    op: set-status
+    base: 1
+    status: walked
+    notes: 'client-live walk on real hc (herdr-core-live walk, omp leg): an omp batch
+      was dispatched, its status read, restarted with the acknowledgement, replaced
+      on a new model and recovered after its terminal was killed, the run carrying on
+      each time (fr 9.5.0rc5)'
+    walk:
+      strategy: client-live
+      harness: omp
+      model: anthropic/claude-sonnet-4-6
+      outcome: pass
+      at: '2026-12-17T01:03:37Z'
+      evidence: /private/tmp/claude-502/s/566131598251/scratchpad/walk/evidence/omp-leg-summary.md
+    why: 'client-live walk on real hc (herdr-core-live walk, omp leg): an omp batch
+      was dispatched, its status read, restarted with the acknowledgement, replaced
+      on a new model and recovered after its terminal was killed, the run carrying on
+      each time (fr 9.5.0rc5)'
