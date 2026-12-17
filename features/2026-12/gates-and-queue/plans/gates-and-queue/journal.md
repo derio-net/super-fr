@@ -1183,3 +1183,63 @@ scripts/release.py logged_pr_dates (the gh#1333 cross-check) skips a first-paren
 ### no-refactor-p9-t1 · discovery · no-refactor-because P9.T1 (phase 9)
 
 The program was written new as a stdlib script, and the one refactor it called for, moving the shared commit check, notes, bot identity and artifact trees out of release.py into release_program.py, was part of making it green; nothing duplicated was left to clean.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r1 created=2026-12-17T05:52:27+00:00 phase=9 state=open review_scope=in -->
+### p9-r1 · finding [open] (reviewer: in scope) · a slot built on an existing combination got release facts without the train members ahead of it, so a final could be cut while their gate waits (phase 9)
+
+Raised by the phase 9 reviewer; evidence in p9-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r2 created=2026-12-17T05:52:27+00:00 phase=9 state=open review_scope=in -->
+### p9-r2 · finding [open] (reviewer: in scope) · the sandbox checked the slot tree out with symlinks, and main's release program followed them outside the throwaway repo (phase 9)
+
+Raised by the phase 9 reviewer; evidence in p9-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r3 created=2026-12-17T05:52:27+00:00 phase=9 state=open review_scope=in -->
+### p9-r3 · finding [open] (reviewer: in scope) · fr-wave-driver.md misstated who reads the fragments and what an unread label does (phase 9)
+
+Raised by the phase 9 reviewer; evidence in p9-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r4 created=2026-12-17T05:52:27+00:00 phase=9 state=open review_scope=in -->
+### p9-r4 · finding [open] (reviewer: in scope) · release-in-train was unwired with no level ref (phase 9)
+
+Raised by the phase 9 reviewer; evidence in p9-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r5 created=2026-12-17T05:52:27+00:00 phase=9 state=open review_scope=out -->
+### p9-r5 · finding [open] (reviewer: out of scope) · release.py logged_pr_dates skips commits by author or subject, unchanged on origin/main (phase 9)
+
+Reviewer-tagged out of scope: origin/main's scripts/release.py already has the skip (L774); this run only moved BOT_NAME and RELEASE_PREFIX into release_program.py. Same issue as f-p9-release-py-skip.
+
+<!-- fr:journal kind=review scope=plan id=p9-review-1 created=2026-12-17T05:52:27+00:00 phase=9 -->
+### p9-review-1 · review · phase 9 reviewed: four in-scope findings fixed, one out of scope (phase 9)
+
+Independent reviewer over spec R35a, R56, plan 09.yaml and 36ae1946e0..092f4b8b61. Verified the two security fixes (program from main's git-less tip, credential-free env, fresh hook-less repo, take-back refusing links and unsafe paths, bounded time; release facts never drop a commit by author/subject), slot chaining, the one-commit landing shape, queue.release refusals, and the unchanged release.yml credential discipline. Fixed p9-r1 (facts missed members ahead, a fail-open final), p9-r2 (symlinks followed by the program), p9-r3, p9-r4. Out of scope: p9-r5 / f-p9-release-py-skip, by the operator's answer filed as a follow-up. Fast tier after the fixes: 1333 passed, 4001 left to CI.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r1-resolved created=2026-12-17T05:52:27+00:00 phase=9 state=fixed resolves=p9-r1 -->
+### p9-r1-resolved · finding [fixed] · resolves p9-r1: a slot built on an existing combination got release facts without the train members ahead of it, so a final could be cut while their gate waits (phase 9)
+
+3113b942a0: _build reads the PRs already in the base combination's chain from the queue record and passes them as build(ahead=...); an unreadable chain builds nothing. tests/integration/test_queue_land.py::test_a_slot_built_on_a_standing_combination_counts_the_members_ahead, ::test_a_red_slot_rebuilt_on_the_green_one_counts_the_members_ahead (both red before; now RC with prs=[1,2], waiting=[1]).
+
+<!-- fr:journal kind=finding scope=plan id=p9-r2-resolved created=2026-12-17T05:52:27+00:00 phase=9 state=fixed resolves=p9-r2 -->
+### p9-r2-resolved · finding [fixed] · resolves p9-r2: the sandbox checked the slot tree out with symlinks, and main's release program followed them outside the throwaway repo (phase 9)
+
+f0b0b211ca: core.symlinks=false before checkout; a program change to a path that is a symlink in the slot stops the build naming it. tests/integration/test_queue_build.py::test_a_version_surface_the_slot_made_a_symlink_never_reaches_the_host.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r3-resolved created=2026-12-17T05:52:27+00:00 phase=9 state=fixed resolves=p9-r3 -->
+### p9-r3-resolved · finding [fixed] · resolves p9-r3: fr-wave-driver.md misstated who reads the fragments and what an unread label does (phase 9)
+
+8777702679: the page says the driver reads tags and first-parent PRs from git and PR records/labels from the forge, the program reads fragments from git, an unread PR or label gives an RC at most, and what stops a build. fr docs check current.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r4-resolved created=2026-12-17T05:52:27+00:00 phase=9 state=fixed resolves=p9-r4 -->
+### p9-r4-resolved · finding [fixed] · resolves p9-r4: release-in-train was unwired with no level ref (phase 9)
+
+fr cd425d479c..466cf2da31, c8cc90ccbc: 3 unit and 8 integration refs added; stays unwired with notes naming the half phase 9 built and what phase 10 owes.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r5-resolved created=2026-12-17T05:52:27+00:00 phase=9 state=open resolves=p9-r5 out_of_scope=true -->
+### p9-r5-resolved · finding [out-of-scope] · resolves p9-r5: release.py logged_pr_dates skips commits by author or subject, unchanged on origin/main (phase 9)
+
+Not caused by this change: origin/main's scripts/release.py logged_pr_dates already skips by author/subject (L774); this run only moved two constants and the train release path does not use it. The operator answered (question in this session) to file a follow-up issue, Part of #1934, at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=f-p9-release-py-skip-resolved created=2026-12-17T05:52:27+00:00 phase=9 state=open resolves=f-p9-release-py-skip out_of_scope=true answered_by=operator -->
+### f-p9-release-py-skip-resolved · finding [out-of-scope] · resolves f-p9-release-py-skip: release.py's logged_pr_dates still drops commits by author name or subject (phase 9)
+
+Not caused by this change: origin/main's scripts/release.py logged_pr_dates already skips by author/subject (L774); this run only moved two constants and the train release path does not use it. The operator answered (question in this session) to file a follow-up issue, Part of #1934, at deliver.
