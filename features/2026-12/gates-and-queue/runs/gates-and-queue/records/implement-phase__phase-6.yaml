@@ -9,9 +9,16 @@ refactor:
   P6.T2: "the new logic went straight into labelled_head.py and one labelled_first helper both settle functions share; approval.py gained no second copy"
 journal:
   - kind: decision
-    id: p6-forced-same-diff
-    title: A force-push after the label that keeps the patch-id is recorded at the live head
-    body: A force-push leaves no ancestry for clean_since to follow, so the approval cannot stay at the labelled head without the next pass voiding it. When the labelled head and the live head read the same patch-id, the approval is recorded at the live head; a differing patch-id is refused (R33).
+    id: p6-forced-is-refused
+    title: A force-push after the label leaves the approval refused, whatever the patch-id
+    body: With no ancestry to follow, a patch-id says the diff text is equal, not what else changed; this is wave-merge-queue R12 and l-security-r1. Spec R33 asks for a clean succession by patch-id, which a force-push cannot be. The approver labels again.
+    phase: 6
+  - kind: finding
+    id: p6-sec-forced-keeps-approval
+    title: first_head kept an approval across a force-push on patch-id equality alone
+    body: The first version recorded at the live head when a forced push followed the label and the patch-ids matched, against R12 and l-security-r1. Fixed, with a red test first (label at A, force-push to B with the same patch-id is unapproved).
+    state: fixed
+    review_scope: in
     phase: 6
   - kind: decision
     id: p6-refused-keeps-label
