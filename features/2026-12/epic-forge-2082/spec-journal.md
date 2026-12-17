@@ -273,3 +273,8 @@ t4d coordinated after #2080 merged at e0413fc79e9d; product prepared at 4b98f2a2
 ### phase-split-epic-forge-p3-2 · decision · review-size: retain original phase 3 for closure and admission; no phase split on the coordination hold.
 
 Supersedes the proposed phase 3/4 split (no fourth phase). t4d explicitly cleared only P2.T1 and its captures in tests/fixtures/github_rest. Keep T2 in phase 2 unchanged and unticked; no generation, shared stamps or delivery. Stop with an incomplete phase.
+
+<!-- fr:journal kind=decision scope=spec id=private-p2-t2-clearance created=2026-12-17T18:10:35+00:00 -->
+### private-p2-t2-clearance · decision · Resume only P2.T2 and formal P2 review on private #2093 base
+
+t4d cleared the prior publication inventory including normal CLI reference generation after ab0596442f68, merged privately as 53567bb0008d. Preserve the hand-owned debt issue note. T1 recheck: 295 passed, one APFS skip. All #2054 reservations, P3 and publication holds remain. The pinned release change to 10.0.0rc1 in this worktree was explicitly confirmed.
