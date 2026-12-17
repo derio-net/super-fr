@@ -418,6 +418,19 @@ def queue_release_mode(root: Path) -> str | None:
     return "workflow" if queue is None or queue.release is None else str(queue.release)
 
 
+def target_release_mode(repo: str, root: Path | None) -> str | None:
+    """Review p10-r8: `queue.release` of the PR's repo *repo*, read from the checkout at *root*
+    only when its origin is that repo; None (cannot tell) otherwise."""
+    from fr import _hosts
+
+    if root is None:
+        return None
+    origin = _hosts.origin_slug(root)
+    if origin is None or origin.lower() != repo.lower():
+        return None
+    return queue_release_mode(root)
+
+
 def release_line(repo: str, mode: str | None) -> str:
     """What `fr gate pass` says once it passed a PR's last gate: under `queue.release: train`
     the driver makes the final on its next pass (R36, R52), with no workflow to dispatch."""
@@ -652,8 +665,7 @@ def pass_command(
     if left:  # p4-r9: no final while a post-merge gate still holds this PR
         typer.echo(f"{', '.join(f'gate:{g}' for g in left)} still holds PR #{pr}: no release yet")
     else:
-        here = _repo_root()
-        typer.echo(release_line(repo, queue_release_mode(here) if here is not None else None))
+        typer.echo(release_line(repo, target_release_mode(repo, _repo_root())))
     if not yes:
         typer.echo("nothing done; re-run with --yes to act")
     elif report.errors or ledger_failed:  # gh#1389: the pass stands, the rest is still owed

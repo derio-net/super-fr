@@ -1262,7 +1262,7 @@ def test_under_a_train_the_last_gate_says_the_driver_releases_on_its_next_pass(
     from fr.commands import gate_cmd
 
     forge(["gate:tester"])
-    monkeypatch.setattr(gate_cmd, "queue_release_mode", lambda root: "train")
+    monkeypatch.setattr(gate_cmd, "target_release_mode", lambda repo, root: "train")
     result = _pass("--gate", "tester", "--yes")
     assert result.exit_code == 0, result.output
     assert "driver makes the final on its next pass" in result.output
@@ -1289,3 +1289,18 @@ def test_the_release_mode_is_read_from_the_repos_triage_config(
     assert gate_cmd.queue_release_mode(tmp_path) == want
     line = gate_cmd.release_line("o/r", want)
     assert ("gh workflow run" in line) == (want != "train")
+
+
+def test_the_release_mode_is_read_only_from_a_checkout_of_the_prs_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p10-r8: `--repo` names another repo than the checkout's origin: its setting is
+    not read from here, and the line says it could not tell rather than a wrong one."""
+    from fr import _hosts
+    from fr.commands import gate_cmd
+
+    monkeypatch.setattr(_hosts, "origin_slug", lambda root: "o/elsewhere")
+    monkeypatch.setattr(gate_cmd, "queue_release_mode", lambda root: "train")
+    assert gate_cmd.target_release_mode("o/r", tmp_path) is None
+    assert gate_cmd.target_release_mode("O/Elsewhere", tmp_path) == "train"
+    assert gate_cmd.target_release_mode("o/r", None) is None
