@@ -1,0 +1,28 @@
+schema_version: 13
+run: 2026-12-epic-forge-2082
+workflow: fr-goal@1
+branch: feat/epic-forge-2082
+started: '2026-12-17T10:39:33+00:00'
+cursor: brainstorm
+steps:
+  brainstorm:
+    state: pending
+  spec-review:
+    state: pending
+  plan:
+    state: pending
+  plan-review:
+    state: pending
+  implement:
+    state: pending
+    members:
+    - implement-phase
+    - review-phase
+  journal-check:
+    state: pending
+  lens-review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.5.0
+issue: 2082
