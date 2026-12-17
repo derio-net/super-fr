@@ -1668,3 +1668,8 @@ t8 review (A4, unconfirmed). Not fixed here: under the rebase landing method eve
 ### t8-a4-resolved · finding [deferred → derio-net/super-fr#2085] · resolves t8-a4: train release facts read merged PRs from first-parent subjects only, so a squash that lost its PR number is invisible to the gate verdict
 
 A design change for another PR, as the reviewer asked; tracked by issue 2085, part of epic 1934.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r5-resolved-2 created=2026-12-17T10:55:59+00:00 phase=6 state=open resolves=p6-r5 tracked_by=https://github.com/derio-net/super-fr/issues/2087 -->
+### p6-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2087] · resolves p6-r5: R33's push-time rule takes a push made seconds before the label as the labelled head even if the approver never saw it (phase 6)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2087.
