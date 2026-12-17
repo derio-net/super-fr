@@ -70,3 +70,8 @@ Orchestrator review (t8) of 58aac044. Fix:
 ### t8-r4 · finding [fixed] (reviewer: in scope) · the PR body did not say the repair also removes claude/opencode aborted shell terminals
 
 Orchestrator review (t8) of 58aac044. Fix: 
+
+<!-- fr:journal kind=decision scope=debug id=t8-r5 created=2026-12-17T00:15:23+00:00 -->
+### t8-r5 · decision · the HOLD goes only after the resumed omp turn ends: kept
+
+t8 R5: documented design (as classic herdr); left as is.
