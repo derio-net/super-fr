@@ -51,3 +51,238 @@ This avoids blocking `fr epic publish` for the common re-check/update case.
 
 Approved base preparation only after clean P1 checkpoint: private main e0413fc79e9d, non-rewriting merge, stop on drift, conflict or refusal. No publication.
 Hold integration pending final coordination. Exclude triage/queue_exec.py, triage/wave_queue.py, git.py, placement/unconverted.py, acceptance/fold.py, CI and queue-build and CI-quiet-reads tests. Defer docs/explainers/fr-{triage,acceptance}.md and docs/reference/acceptance-matrix.md to #2054 and reconcile currency on approved latest base.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r1 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r1 · finding [open] (reviewer: in scope) · Model trusted recovery and persistence before creating missing issues. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r1: Model trusted recovery and persistence before creating missing issues.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r2 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r2 · finding [open] (reviewer: in scope) · Reject duplicate, self-linked, invalid and foreign issue identities. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r2: Reject duplicate, self-linked, invalid and foreign issue identities.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r3 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r3 · finding [open] (reviewer: in scope) · Refuse incomplete or identity-mismatched relationship snapshots. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r3: Refuse incomplete or identity-mismatched relationship snapshots.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r4 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r4 · finding [open] (reviewer: in scope) · Check existing child parentage before proposing parent creation. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r4: Check existing child parentage before proposing parent creation.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r5 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r5 · finding [open] (reviewer: in scope) · Plan index initialization, drift refusal and unchanged replay distinctly. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r5: Plan index initialization, drift refusal and unchanged replay distinctly.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r6 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r6 · finding [open] (reviewer: in scope) · Make fallback references idempotent and reject conflicting parent text. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r6: Make fallback references idempotent and reject conflicting parent text.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r7 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r7 · finding [open] (reviewer: in scope) · Support parent front-matter identity persistence. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r7: Support parent front-matter identity persistence.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r8 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r8 · finding [open] (reviewer: in scope) · Edit the parsed child row exactly and reparse the result. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r8: Edit the parsed child row exactly and reparse the result.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r9 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r9 · finding [open] (reviewer: in scope) · Reject ambiguous, foreign and partial index boundaries. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r9: Reject ambiguous, foreign and partial index boundaries.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r10 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r10 · finding [open] (reviewer: in scope) · Validate the complete machine payload and known dependency graph. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r10: Validate the complete machine payload and known dependency graph.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r11 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r11 · finding [open] (reviewer: in scope) · Require exactly one machine line inside a complete block. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r11: Require exactly one machine line inside a complete block.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r12 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r12 · finding [open] (reviewer: in scope) · Distinguish a missing live index from a matching index. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r12: Distinguish a missing live index from a matching index.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r13 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r13 · finding [open] (reviewer: in scope) · Canonicalize same-repository references in rendered data. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r13: Canonicalize same-repository references in rendered data.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r14 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r14 · finding [open] (reviewer: in scope) · Reject reserved marker injection through the epic title. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r14: Reject reserved marker injection through the epic title.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r15 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r15 · finding [open] (reviewer: in scope) · Bound reconciliation diff output. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r15: Bound reconciliation diff output.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r16 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r16 · finding [open] (reviewer: in scope) · Preserve the protected parent in generated Refs. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r16: Preserve the protected parent in generated Refs.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r17 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### core-review-p1-r17 · finding [open] (reviewer: in scope) · Refuse closure on unknown supported issue state. (phase 1)
+
+EpicCoreReview (plain-text report) p1-r17: Refuse closure on unknown supported issue state.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r1 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### p1b-r1 · finding [open] (reviewer: in scope) · Authored epic content can inject a recovery marker and cause adoption of an unrelated trusted issue. (phase 1)
+
+PhaseOneWitness p1b-r1: Authored epic content can inject a recovery marker and cause adoption of an unrelated trusted issue.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r2 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### p1b-r2 · finding [open] (reviewer: in scope) · Contradictory native parent and child reads can suppress a missing link or schedule a duplicate attachment. (phase 1)
+
+PhaseOneWitness p1b-r2: Contradictory native parent and child reads can suppress a missing link or schedule a duplicate attachment.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r3 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### p1b-r3 · finding [open] (reviewer: in scope) · Publication preflight proposes a cyclic attachment when the proposed parent is already a child of the member. (phase 1)
+
+PhaseOneWitness p1b-r3: Publication preflight proposes a cyclic attachment when the proposed parent is already a child of the member.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r4 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### p1b-r4 · finding [open] (reviewer: in scope) · Parent ID insertion breaks valid indented YAML front matter. (phase 1)
+
+PhaseOneWitness p1b-r4: Parent ID insertion breaks valid indented YAML front matter.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r5 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### p1b-r5 · finding [open] (reviewer: in scope) · Rendering duplicate canonical child references produces an index the machine reader rejects. (phase 1)
+
+PhaseOneWitness p1b-r5: Rendering duplicate canonical child references produces an index the machine reader rejects.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r6 created=2026-12-17T15:25:45+00:00 phase=1 state=open review_scope=in -->
+### p1b-r6 · finding [open] (reviewer: in scope) · Unsupported-forge fallback mistakes ordinary prose beginning Part of for a conflicting parent reference. (phase 1)
+
+PhaseOneWitness p1b-r6: Unsupported-forge fallback mistakes ordinary prose beginning Part of for a conflicting parent reference.
+
+<!-- fr:journal kind=review scope=plan id=p1-independent-review created=2026-12-17T15:25:45+00:00 phase=1 -->
+### p1-independent-review · review · Index, publication replay and parent decisions: 23 findings addressed (phase 1)
+
+EpicCoreReview returned 17 findings as plain text; the reviewer role could not emit the required fenced evidence. Recorded each with its original id in the body. PhaseOneWitness independently reviewed the corrected implementation and returned six more findings. All fixed in the same six paths. Earlier discoveries about _find_block_range and heading regex are superseded by find_index and parsed row coordinates. Scoped checks: 84 passed; Ruff and mypy clean. No adapter or installed walk evidence.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r1-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r1 -->
+### core-review-p1-r1-resolved · finding [fixed] · resolves core-review-p1-r1: Model trusted recovery and persistence before creating missing issues. (phase 1)
+
+Require a complete per-role scan and one trusted exact marker; SaveIssue precedes dependent actions. Test each create-to-save interruption.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r2-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r2 -->
+### core-review-p1-r2-resolved · finding [fixed] · resolves core-review-p1-r2: Reject duplicate, self-linked, invalid and foreign issue identities. (phase 1)
+
+Canonical positive IDs, case-normalized repo, unique members including parent; invalid and foreign refs refuse.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r3-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r3 -->
+### core-review-p1-r3-resolved · finding [fixed] · resolves core-review-p1-r3: Refuse incomplete or identity-mismatched relationship snapshots. (phase 1)
+
+Every existing ID needs matching readable non-PR evidence of the promised capability; missing, wrong and unknown snapshots refuse.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r4-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r4 -->
+### core-review-p1-r4-resolved · finding [fixed] · resolves core-review-p1-r4: Check existing child parentage before proposing parent creation. (phase 1)
+
+Test child parentage before returning even the first create, including no parent ID.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r5-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r5 -->
+### core-review-p1-r5-resolved · finding [fixed] · resolves core-review-p1-r5: Plan index initialization, drift refusal and unchanged replay distinctly. (phase 1)
+
+Validate live drift before proposing actions, distinguish initialization and replacement, and leave an empty plan on replay.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r6-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r6 -->
+### core-review-p1-r6-resolved · finding [fixed] · resolves core-review-p1-r6: Make fallback references idempotent and reject conflicting parent text. (phase 1)
+
+Read fallback lines from child evidence; accept one correct parent, refuse conflicts and skip duplicates on replay.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r7-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r7 -->
+### core-review-p1-r7-resolved · finding [fixed] · resolves core-review-p1-r7: Support parent front-matter identity persistence. (phase 1)
+
+Persist parent in front matter, preserving comments, existing null fields and CRLF, and reparse.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r8-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r8 -->
+### core-review-p1-r8-resolved · finding [fixed] · resolves core-review-p1-r8: Edit the parsed child row exactly and reparse the result. (phase 1)
+
+Use parsed row line and issue span, not a heading search. Fenced example, indentation and trailing bytes are covered.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r9-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r9 -->
+### core-review-p1-r9-resolved · finding [fixed] · resolves core-review-p1-r9: Reject ambiguous, foreign and partial index boundaries. (phase 1)
+
+One marker stream across the entire body: refuse duplicate, nested, foreign, orphan or incomplete blocks.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r10-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r10 -->
+### core-review-p1-r10-resolved · finding [fixed] · resolves core-review-p1-r10: Validate the complete machine payload and known dependency graph. (phase 1)
+
+Strict base64, UTF-8 and closed JSON shape; reject duplicate keys, invalid IDs, unknown dependencies and cycles.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r11-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r11 -->
+### core-review-p1-r11-resolved · finding [fixed] · resolves core-review-p1-r11: Require exactly one machine line inside a complete block. (phase 1)
+
+Exactly one data line inside one complete block is required even for admission evidence.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r12-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r12 -->
+### core-review-p1-r12-resolved · finding [fixed] · resolves core-review-p1-r12: Distinguish a missing live index from a matching index. (phase 1)
+
+Report missing index at check; only patch can initialize an unmarked body.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r13-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r13 -->
+### core-review-p1-r13-resolved · finding [fixed] · resolves core-review-p1-r13: Canonicalize same-repository references in rendered data. (phase 1)
+
+Render same-repo issues as #N in both readable and encoded forms.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r14-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r14 -->
+### core-review-p1-r14-resolved · finding [fixed] · resolves core-review-p1-r14: Reject reserved marker injection through the epic title. (phase 1)
+
+Check the whole rendered human section including the title for reserved markers.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r15-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r15 -->
+### core-review-p1-r15-resolved · finding [fixed] · resolves core-review-p1-r15: Bound reconciliation diff output. (phase 1)
+
+Bound displayed unified diff by lines and characters with explicit truncation.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r16-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r16 -->
+### core-review-p1-r16-resolved · finding [fixed] · resolves core-review-p1-r16: Preserve the protected parent in generated Refs. (phase 1)
+
+Use Refs of the protected parent; blocking children remain separate and named.
+
+<!-- fr:journal kind=finding scope=plan id=core-review-p1-r17-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=core-review-p1-r17 -->
+### core-review-p1-r17-resolved · finding [fixed] · resolves core-review-p1-r17: Refuse closure on unknown supported issue state. (phase 1)
+
+Refuse an unknown supported snapshot even without children. Unsupported is explicitly unchecked.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r1-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=p1b-r1 -->
+### p1b-r1-resolved · finding [fixed] · resolves p1b-r1: Authored epic content can inject a recovery marker and cause adoption of an unrelated trusted issue. (phase 1)
+
+Reject recovery markers in authored rendering and inside an existing index during adoption.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r2-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=p1b-r2 -->
+### p1b-r2-resolved · finding [fixed] · resolves p1b-r2: Contradictory native parent and child reads can suppress a missing link or schedule a duplicate attachment. (phase 1)
+
+Refuse either disagreement between exhaustive native children and the child parent lookup before writes.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r3-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=p1b-r3 -->
+### p1b-r3-resolved · finding [fixed] · resolves p1b-r3: Publication preflight proposes a cyclic attachment when the proposed parent is already a child of the member. (phase 1)
+
+Check both known reverse edges before planning an attachment.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r4-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=p1b-r4 -->
+### p1b-r4-resolved · finding [fixed] · resolves p1b-r4: Parent ID insertion breaks valid indented YAML front matter. (phase 1)
+
+Carry the mapping indentation through parent insertion and verify LF and CRLF.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r5-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=p1b-r5 -->
+### p1b-r5-resolved · finding [fixed] · resolves p1b-r5: Rendering duplicate canonical child references produces an index the machine reader rejects. (phase 1)
+
+Reject canonical duplicates including qualified and bare spellings at render.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r6-resolved created=2026-12-17T15:25:45+00:00 phase=1 state=fixed resolves=p1b-r6 -->
+### p1b-r6-resolved · finding [fixed] · resolves p1b-r6: Unsupported-forge fallback mistakes ordinary prose beginning Part of for a conflicting parent reference. (phase 1)
+
+Match issue references, not ordinary Part of prose. Reject duplicate and conflicting references.
