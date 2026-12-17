@@ -38,8 +38,10 @@ from fr.ghclient import (
     MERGE_METHODS,
     BaseRules,
     CommandRunner,
+    HeadChange,
     HostRefusedError,
     filter_issues_by_body,
+    head_changes_of,
     label_event_records,
     permission_of,
     pr_label_names,
@@ -737,6 +739,16 @@ class RealGhRestClient:
 
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
         return label_event_records(self._paged(f"repos/{repo}/issues/{number}/events"))
+
+    def head_changes(self, repo: str, number: int) -> list[HeadChange] | None:
+        pull = self._pull(repo, number)
+        branch = urllib.parse.quote(str((pull.get("head") or {}).get("ref") or ""), safe="/")
+        route = f"repos/{repo}/activity?ref=refs/heads/{branch}"
+
+        def page(n: int) -> list[Any]:
+            return list(self._api(f"{route}&per_page={self.PER_PAGE}&page={n}") or [])
+
+        return head_changes_of(pull, page, self.PER_PAGE)
 
     def repo_permission(self, repo: str, login: str) -> str:
         route = f"repos/{repo}/collaborators/{urllib.parse.quote(login, safe='')}/permission"

@@ -28,6 +28,8 @@ from fr.ghclient import (
     MERGE_METHODS,
     BaseRules,
     CommandRunner,
+    HeadChange,
+    head_changes_of,
     label_event_records,
     permission_of,
     pr_label_names,
@@ -46,6 +48,10 @@ _CHECKS_PENDING_EXIT = 8
 # all yet, as every head does for a moment after a push; gh#952, gh#947).
 _NO_CHECKS = ("no required checks reported", "no checks reported")
 _PR_URL = re.compile(r"/pull/(\d+)\s*$", re.MULTILINE)
+
+
+def _activity_route(repo: str, quoted_branch: str) -> str:
+    return f"repos/{repo}/activity?ref=refs/heads/{quoted_branch}"
 
 
 def workflow_run_args(repo: str, workflow: str, inputs: dict[str, str]) -> list[str]:
@@ -480,6 +486,21 @@ class RealGhClient:
             if len(items) < self.PER_PAGE:
                 return label_event_records(raw)
             page += 1
+
+    @_hosted
+    def head_changes(self, repo: str, number: int) -> list[HeadChange] | None:
+        # REST on purpose, as the REST client reads it: the activity log has no GraphQL twin.
+        raw = _gh._run_gh(["api", f"repos/{repo}/pulls/{number}"])
+        pull = json.loads(raw) if raw.strip() else {}
+        branch = urllib.parse.quote(str((pull.get("head") or {}).get("ref") or ""), safe="/")
+
+        def page(n: int) -> list[Any]:
+            out = _gh._run_gh(
+                ["api", f"{_activity_route(repo, branch)}&per_page={self.PER_PAGE}&page={n}"]
+            )
+            return json.loads(out) if out.strip() else []
+
+        return head_changes_of(pull, page, self.PER_PAGE)
 
     @_hosted
     def repo_permission(self, repo: str, login: str) -> str:

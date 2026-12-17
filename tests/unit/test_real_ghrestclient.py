@@ -1066,3 +1066,102 @@ def test_label_events_pages_and_reads_a_deleted_actor_as_empty(
         {"event": "labeled", "label": "x", "actor": "b", "created_at": "t3"},
     ]
     assert asked == [f"{R}/issues/5/events?per_page=2&page={n}" for n in (1, 2, 3)]
+
+
+# ------------------------------- the pushes of a PR's head branch (gates-and-queue R33)
+
+# Captured byte for byte from derio-net's own public repo: PR 2078's head branch, already
+# deleted when the activity list was read (its last entry is the deletion), and the PR's
+# timeline. See tests/fixtures/github_rest/README.md.
+
+ACTIVITY = f"{R}/activity?ref=refs/heads/fix/omp-recover-no-brief&per_page=100&page=1"
+CREATION_SHA = "4092723ec68c6bf6223250c3c82a1ede8e168d80"
+LATE_SHA = "f149965c8cdaa8ed0b3c8de8413cc6f1d17d231a"
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["rest", "gh"])
+def test_head_changes_lists_the_pushes_of_a_deleted_head_branch_oldest_first(
+    which: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.ghclient import HeadChange
+
+    fake = FixtureGh()
+    client = _both(fake, monkeypatch)[which]
+    got = client.head_changes(REPO, 2078)
+    assert got is not None
+    # the branch's creation, then four pushes; the deletion is no move of the head
+    assert [(c.before, c.after, c.forced) for c in got][:2] == [
+        ("0" * 40, CREATION_SHA, False),
+        (CREATION_SHA, LATE_SHA, False),
+    ]
+    assert all(isinstance(c, HeadChange) for c in got) and len(got) == 5
+    assert [c.at for c in got] == sorted(c.at for c in got)
+    assert got[1].at == "2026-12-16T23:43:03Z"
+    assert fake.routes() == [f"{R}/pulls/2078", ACTIVITY]
+    _assert_rest_only(fake)
+
+
+def test_the_pr_timeline_does_not_say_when_a_head_was_pushed() -> None:
+    """A commit event carries the commit's own date: `f149965` is dated 23:41:42, before the
+    `ci:run` label of 23:42:56, and the activity list shows it pushed at 23:43:03, after
+    it. `head_changes` follows the activity list, so the head the label named is the
+    earlier one."""
+    timeline = load(f"{R}/issues/2078/timeline?per_page=100&page=1")
+    dated = next(e for e in timeline if e.get("sha") == LATE_SHA)
+    label = next(
+        e for e in timeline if e.get("event") == "labeled" and e["label"]["name"] == "ci:run"
+    )
+    assert dated["committer"]["date"] < label["created_at"]
+    pushes = {e["after"]: e["timestamp"] for e in load(ACTIVITY)}
+    assert pushes[LATE_SHA] > label["created_at"]
+
+
+def test_head_changes_is_none_when_the_order_cannot_be_told() -> None:
+    from fr.ghclient import head_changes_of
+
+    pull = load(f"{R}/pulls/2078")
+    activity = load(ACTIVITY)
+
+    def pages(items: list[Any]) -> Any:
+        return lambda n: items if n == 1 else []
+
+    assert head_changes_of(pull, pages(activity), 100) is not None
+    # a PR from a fork: the activity of the base repository says nothing of its head
+    fork = {**pull, "head": {**pull["head"], "repo": {"full_name": "someone/super-fr"}}}
+    assert head_changes_of(fork, pages(activity), 100) is None
+    # a head repository that is gone
+    gone = {**pull, "head": {**pull["head"], "repo": None}}
+    assert head_changes_of(gone, pages(activity), 100) is None
+    # a list that stops before the PR's creation and holds no creation of the branch
+    short = [e for e in activity if e["activity_type"] == "push"][:2]
+    assert head_changes_of(pull, pages(short), 100) is None
+    # one full page, no creation on it, and nothing on the next
+    assert head_changes_of(pull, pages(short), 2) is None
+
+
+def test_head_changes_pages_back_until_the_prs_creation(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fr.ghclient import head_changes_of
+
+    pull = load(f"{R}/pulls/2078")
+    activity = load(ACTIVITY)
+    asked: list[int] = []
+
+    def fetch(n: int) -> list[Any]:
+        asked.append(n)
+        return activity[(n - 1) * 2 : n * 2]
+
+    got = head_changes_of(pull, fetch, 2)
+    assert got is not None and len(got) == 5
+    assert asked == [1, 2, 3]  # it stops on the page that holds the branch's creation
+
+
+@pytest.mark.parametrize("backend", ["glab", "tea"])
+def test_glab_and_tea_keep_no_push_record(backend: str) -> None:
+    from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation
+
+    class Stub(UnsupportedBatchOps):
+        pass
+
+    Stub.backend = backend  # type: ignore[attr-defined]
+    with pytest.raises(UnsupportedForgeOperation):
+        Stub().head_changes(REPO, 1)

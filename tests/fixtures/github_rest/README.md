@@ -77,6 +77,16 @@ an account that is no collaborator), the route `repo_permission` reads; and
 user" (exit 1) that `repo_permission` reads as `none`. Both GitHub clients' tests answer
 from them (`tests/unit/test_real_ghrestclient.py`).
 
+Captured 2026-12-17 from a host session with `gh api` against `derio-net/super-fr`,
+byte for byte (spec `2026-12-07-gates-and-queue` R33, the pushes of a PR's head
+branch): `repo_activity_fix_omp-recover-no-brief-per_page-100-page-1.json`, the
+repository activity log of PR 2078's head branch, already deleted when it was read
+(its newest entry is the deletion); `repo_pulls_2078.json`, the PR (head and base
+repository, creation time); and `repo_issues_2078_timeline-per_page-100-page-1.json`,
+its timeline, kept because its `committed` event for `f149965` is dated 23:41:42, before
+the `ci:run` label of 23:42:56, while the activity log shows that commit pushed at
+23:43:03: a commit's own date is not a push time. `head_changes` follows the log.
+
 **The GraphQL side.** The plan asked for the matching GraphQL-backed `gh --json`
 outputs "for the same moment" from a host session into `graphql/`. No host
 session was available to this capture, so **there is no `graphql/` directory**.

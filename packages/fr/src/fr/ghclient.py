@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import os
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, Literal, Protocol
+from typing import Any, Final, Literal, NamedTuple, Protocol
 
 FORGE_PARITY_ISSUE = "gh#611"
 """Where the missing non-GitHub implementations are tracked (spec
@@ -47,6 +47,55 @@ def label_event_records(raw: Sequence[Any]) -> list[dict[str, Any]]:
             "created_at": str(e.get("created_at") or ""),
         })  # fmt: skip
     return out
+
+
+class HeadChange(NamedTuple):
+    """One move of a PR's head branch (spec 2026-12-07-gates-and-queue R33): when the push
+    happened (`at`, as the forge gives it), the head before and after it, and whether it
+    was forced. A branch's creation is one, with `before` empty."""
+
+    at: str
+    before: str
+    after: str
+    forced: bool
+
+
+_ACTIVITY_KINDS = {"push": False, "force_push": True, "branch_creation": False}
+
+
+def head_changes_of(
+    pull: Mapping[str, Any], fetch_page: Callable[[int], Sequence[Any]], per_page: int
+) -> list[HeadChange] | None:
+    """The head moves of the PR whose `pulls/<n>` answer is *pull*, oldest first, from the
+    repository activity log (newest first, one page per `fetch_page(n)` call, *per_page*
+    a full page): None when the order cannot be told, which is a PR from a fork or from a
+    repository that is gone, and an activity list that does not reach back to the PR's
+    creation (an entry at or before it, or the branch's creation). Paged only that far."""
+    head = pull.get("head") or {}
+    head_repo = str((head.get("repo") or {}).get("full_name") or "").lower()
+    base_repo = str(((pull.get("base") or {}).get("repo") or {}).get("full_name") or "").lower()
+    created = str(pull.get("created_at") or "")
+    if not head_repo or head_repo != base_repo or not created:
+        return None
+    seen: list[HeadChange] = []
+    page = 1
+    while True:
+        items = list(fetch_page(page))
+        for item in items:
+            if not isinstance(item, dict):
+                return None
+            at = str(item.get("timestamp") or "")
+            kind = str(item.get("activity_type") or "")
+            if not at:
+                return None
+            if kind in _ACTIVITY_KINDS:
+                before, after = str(item.get("before") or ""), str(item.get("after") or "")
+                seen.append(HeadChange(at, before, after, _ACTIVITY_KINDS[kind]))
+            if at <= created or kind == "branch_creation":
+                return seen[::-1]
+        if len(items) < per_page:
+            return None
+        page += 1
 
 
 def permission_of(raw: Any) -> str | None:
@@ -335,6 +384,15 @@ class GhClient(Protocol):
         `{event, label, actor, created_at}` (`repos/<repo>/issues/<n>/events`, paged; a
         deleted actor is `""`): who added a trust label (spec
         2026-11-29-release-app-hardening-2 R1). Raises on any failure."""
+        ...
+
+    def head_changes(self, repo: str, number: int) -> list[HeadChange] | None:
+        """The pushes of PR *number*'s head branch, oldest first, from the repository
+        activity log (`repos/<repo>/activity?ref=refs/heads/<branch>`, REST only, paged back
+        to the PR's creation; it answers for a deleted branch too): None when the order
+        cannot be told (a PR from a fork, a log that does not reach the PR's creation, a
+        forge without one: glab and tea raise `UnsupportedForgeOperation`; the caller maps
+        it to None). Raises on any other failure (spec 2026-12-07-gates-and-queue R33)."""
         ...
 
     def repo_permission(self, repo: str, login: str) -> str:
@@ -661,6 +719,9 @@ class UnsupportedBatchOps:
 
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
         raise self._unsupported("label_events")
+
+    def head_changes(self, repo: str, number: int) -> list[HeadChange] | None:
+        raise self._unsupported("head_changes")
 
     def repo_permission(self, repo: str, login: str) -> str:
         raise self._unsupported("repo_permission")
