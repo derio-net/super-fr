@@ -1383,3 +1383,238 @@ e1fc064487: owed age counts from the landing on main's first parent. test_releas
 ### ff11816e4b09-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2079] · resolves ff11816e4b09: batch adopt cannot rename a branch under quiet or stealth: the quiet rename needs its own design (phase 4)
 
 Handed off by the operator as https://github.com/derio-net/super-fr/issues/2079.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-triage.md still listed `fr triage batch closeout`
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-triage SKILL.md described wave queues, drain, hold, defer/requeue/queue-retry and export entries
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · fr-exit-gates.md said the queue keeps a release hold that fr release status names
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · fr-wave-driver.md and fr-devops-gate.md described a draining wave and a drain report with deferrals
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · fr-devops-gate SKILL.md stage-7 row still said devops
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · shape file put the env-name limits in labels.py
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · release-time ops-pre pass verification was not bound to the merged head
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-security-r4 · finding [open] (reviewer: in scope) · release_facts docstring still said release-bot commits are skipped
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r5 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-security-r5 · finding [open] (reviewer: in scope) · shape file called the release sandbox git-less and symlink-free
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · release_facts.release_inputs/release_run had no test
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · release_check.judge refusals untested
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · lease.check_held moved-ref branches untested
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · labelled_head.first_head refusals asserted only a non-empty reason
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · R29h refusals tested only on the engine function
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · a failed ops-pre read became 'not verified' with the gate state known
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · an old tester hold with a 30-31 char env could not be passed and crashed the driver
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · release program exit 1 without JSON lost its stderr
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · stage 3 read an old gate:devops as ops-pre although the plan has no pre-merge op
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · the queue's waiting list dropped PRs held by ops-pre or a malformed label
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · queue_release_mode and the environments reader dropped why a read failed
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · _has_pre_op turned any doubt into pre_ops with no cause
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8 created=2026-12-17T08:17:30+00:00 state=open review_scope=in -->
+### l-errors-r8 · finding [open] (reviewer: in scope) · earlier_open ignored case-variant and malformed ops-post holds
+
+Raised by the lens review; evidence in lens-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-17T08:17:30+00:00 state=open review_scope=out -->
+### l-security-r3 · finding [open] (reviewer: out of scope) · land_push lands queue-recorded combination commits checking only their parents, never their tree
+
+Raised by the security lens. Base land_push on main (queue_exec.py at the merge-base) has the same parents-only check; phase 10's tree re-check covers release commits only. Limited by the required ci-ok and by write access already allowing a direct push.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-17T08:17:30+00:00 -->
+### lens-review-1 · review · lens review: docs-accuracy, errors, security, tests over the whole diff
+
+Four reviewers, one per lens, over 4a2ea23e1e..HEAD and the shape file. 23 findings: 22 in scope, all fixed with tests (plus three automated security-scan follow-ups folded into l-security-r2 and l-errors-r7: second parents judged against main before the landing; no raw author or error text stored in a reason); l-security-r3 out of scope (pre-existing on main), filed at deliver. Fast tier after the fixes: 1632 passed, 4167 left to CI.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-triage.md still listed `fr triage batch closeout`
+
+f7e5633912: page corrected; fr docs check current.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-triage SKILL.md described wave queues, drain, hold, defer/requeue/queue-retry and export entries
+
+f7e5633912: rewritten for the one continuous queue; OpenCode and Hermes mirrors synced.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: fr-exit-gates.md said the queue keeps a release hold that fr release status names
+
+f7e5633912: says only release.py reads an older driver's hold.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: fr-wave-driver.md and fr-devops-gate.md described a draining wave and a drain report with deferrals
+
+f7e5633912, 4301f69bb5: corrected.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: fr-devops-gate SKILL.md stage-7 row still said devops
+
+f7e5633912: ops-post; mirrors synced.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: shape file put the env-name limits in labels.py
+
+Shape file corrected on the fr branch: ENV_MAX/ENV_READ_MAX are in gates.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: release-time ops-pre pass verification was not bound to the merged head
+
+9112596af2, 3146f70a9c, 38823d3ef9: the marker head must be the merged head or followed by a clean succession whose merges bring in only main as it stood before the landing (landing_base); unreadable is unknown. tests/unit/test_ops_pre_pass.py, test_release_script.py::test_an_ops_pre_pass_is_bound_to_the_merged_head, test_ops_gate_cmd.py::test_stage_3s_succession_is_judged_against_main_before_the_landing.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-security-r4 -->
+### l-security-r4-resolved · finding [fixed] · resolves l-security-r4: release_facts docstring still said release-bot commits are skipped
+
+9112596af2: sentence removed.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r5-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-security-r5 -->
+### l-security-r5-resolved · finding [fixed] · resolves l-security-r5: shape file called the release sandbox git-less and symlink-free
+
+Shape file corrected on the fr branch: a hook-less throwaway repo, links checked out as files, the program run from a git-less copy of main.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: release_facts.release_inputs/release_run had no test
+
+9112596af2: test_release_facts.py covers pr_view failure, labels None, unknown reads, stealth refusal, HEAD_LIMIT, release_run.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: release_check.judge refusals untested
+
+65451666cb: test_release_check.py covers merge-commit tip, waiting() raising, tag on another commit, no version.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: lease.check_held moved-ref branches untested
+
+9aeaa260fb: test_triage_lease.py covers a moved ref still ours, released and unparsable.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: labelled_head.first_head refusals asserted only a non-empty reason
+
+52b4ad9b2e: tests/unit/test_labelled_head.py names each reason, unreadable times included.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: R29h refusals tested only on the engine function
+
+9577dfff95: test_ops_gap_quiet_fold.py::test_a_refused_ops_gap_check_stops_each_unit_at_stage_1; row ops-gap-pin-fails-closed re-pointed.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: a failed ops-pre read became 'not verified' with the gate state known
+
+9112596af2, ff9af6ea01: OpsPreUnreadError/GateStateUnknownError make it unknown with sanitised text; test_release_status.py::test_an_ops_pre_pass_the_forge_cannot_verify_makes_the_gate_state_unknown.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: an old tester hold with a 30-31 char env could not be passed and crashed the driver
+
+22e25c4f54: passes in its own spelling; a refused write is reported once, fails no pass. test_triage_drive_loose.py::test_a_gate_label_fr_may_not_write_is_reported_once_and_fails_no_pass.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: release program exit 1 without JSON lost its stderr
+
+dd0a019c87, ff9af6ea01: sanitised stderr tail named. test_queue_exec.py::test_a_release_program_that_answers_no_json_names_its_stderr.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: stage 3 read an old gate:devops as ops-pre although the plan has no pre-merge op
+
+ba9cf35f6a: old_pre=has_pre. test_ops_gate.py::test_stage_3_takes_an_old_devops_hold_as_ops_post_when_the_plan_has_no_pre_merge_op.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: the queue's waiting list dropped PRs held by ops-pre or a malformed label
+
+c4289cf0a0: one predicate fr.labels.release_holds for release status, gated_merged and collect. test_wave_queue_trains.py::test_a_merged_pr_held_by_ops_pre_or_a_malformed_hold_holds_gated_prs.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: queue_release_mode and the environments reader dropped why a read failed
+
+d72e207eb0: ModeUnknown(why) printed; reader keeps its sanitised error. test_triage_board_envs.py::test_an_unreadable_clone_keeps_its_error_in_the_environments_read.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: _has_pre_op turned any doubt into pre_ops with no cause
+
+8f8928d611, ff9af6ea01: a fixed cause class carried to the board and driver, no raw names or exception text. test_gate_split.py::test_each_doubt_about_the_plan_carries_its_cause, tests/unit/test_reason_text_safety.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8-resolved created=2026-12-17T08:17:30+00:00 state=fixed resolves=l-errors-r8 -->
+### l-errors-r8-resolved · finding [fixed] · resolves l-errors-r8: earlier_open ignored case-variant and malformed ops-post holds
+
+3fcfb446d4: read as unscoped ops-post, fail closed. test_ops_gate_units.py::test_an_earlier_malformed_or_case_variant_hold_holds_every_instance.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-17T08:17:30+00:00 state=open resolves=l-security-r3 out_of_scope=true -->
+### l-security-r3-resolved · finding [out-of-scope] · resolves l-security-r3: land_push lands queue-recorded combination commits checking only their parents, never their tree
+
+Not caused by this change: main's land_push already lands a recorded combination by its parents alone. Filed as a follow-up at deliver (Part of #1934).
