@@ -373,7 +373,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     placement: `fr.triage.placement_gate` is the one rule the pure pass, dispatch, adopt and
     `fr triage queue add` refuse by, an unread placement refused as unread. Old `update` and
     `enqueue` events are still read (the approval verdict's `reaches` keeps judging an
-    approval recorded before schema 13); nothing writes them.
+    approval recorded before schema 13); nothing writes them. The queue works in trains
+    (spec 2026-12-09-gates-and-queue R35b, R35d: `train_open`/`train_end` events, judgements
+    17; a halt's `refused` keeps it past a move of `main`), and a gated PR of a later wave is on
+    `wave_queue.waiting` (R36a, fed by `fr.triage.gated_merged`), which `cap_occupants` spares;
+    whether an instance holds a final is `fr.gates.holds_final` over `Settings.final_envs()`
+    (`environments:`, settings schema 4, R36b), which `fr release status` reads too.
   - **`fr/usage`** (2026-09-25 spec, `lean-cost-aware-process` §5.A) — what a
     session or run cost, and on what, reconstructed from the harness's own
     records: `readers/` (one per harness — Claude Code transcripts, OpenCode and
