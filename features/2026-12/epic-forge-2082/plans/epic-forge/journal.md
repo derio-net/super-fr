@@ -291,3 +291,13 @@ Match issue references, not ordinary Part of prose. Reject duplicate and conflic
 ### transport-only · decision · Private phase 2 task 1 only: both transports, guard classifications, tests and cleared captures (phase 2)
 
 S4 landed, both inventories reconciled; t4d explicitly cleared T1 only. No partial phase completion, T2 stays pending including all CLI generation; no publication. Use only public derio-net/super-fr reads for fixtures. No other external actions.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-native-transports created=2026-12-17T17:59:45+00:00 phase=2 -->
+### p2-native-transports · discovery · Native GitHub operations: private T1 checkpoint 0247cf5ebf only (phase 2)
+
+EpicTransports returned blocked before T2. Both clients implement list_sub_issues, parent_issue and attach_sub_issue; preview and stealth block the write. Only the specific no-parent 404 for a readable issue denotes absence. Counts and GraphQL cursor progress detect short reads. No reparent or retry. Task review found REST needed to confirm the edge after POST, now covered on both outcomes. Public captures: six REST and four GraphQL, including four anonymous REST GETs; byte and privacy checks passed. No live mutations.
+
+<!-- fr:journal kind=decision scope=plan id=p2-stop-before-publication created=2026-12-17T17:59:45+00:00 phase=2 -->
+### p2-stop-before-publication · decision · Operator hold before P2.T2; no phase completion, generation or publication (phase 2)
+
+Checkpoint 0247cf5ebf: scoped pytest --fr-ended (both clients, REST contracts and isolation, host, archive preview, write and issue-read policy, issue relations) 295 passed, one APFS skip. Ruff lint and format clean on 11 files; mypy clean on nine. Advisory only. Resume P2.T2 only after separate clearance including cli.md and renewed path reconciliation; the full review-phase, P3 and delivery remain pending.
