@@ -262,3 +262,6 @@ run_kind: candidate
 ### private-p2-coordination · decision · Private P2 clearance: disjoint transport work only
 
 t4d coordinated after #2080 merged at e0413fc79e9d; product prepared at 4b98f2a29a14. Main through 2fef9bec8c82 changes 31 paths; no transport overlap. Reserve the #2054 queue, git, placement, fold, CI, tests and shared pages including fr-wave-driver. #2093 owns all cli.md, debt_cmd, archive_followups, debt and CI quiet-read tests. No generation or command changes, extra paths require clearance. No publication or external writes.
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-epic-forge-p3-1 created=2026-12-17T17:44:00+00:00 -->
+### phase-split-epic-forge-p3-1 · decision · tier: preserve the guarded placement and publication integration as its own hard phase until required CLI generation is clear.
