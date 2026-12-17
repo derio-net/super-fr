@@ -1663,3 +1663,8 @@ t8 review (A2). Fixed 3e82336180 and 5e9a7fd40a: only a write-access non-bot add
 ### t8-a4 · finding [open] (reviewer: in scope) · train release facts read merged PRs from first-parent subjects only, so a squash that lost its PR number is invisible to the gate verdict
 
 t8 review (A4, unconfirmed). Not fixed here: under the rebase landing method every replayed commit names no PR, so a correct rule needs the landing method and a record of the queue landings, a design change.
+
+<!-- fr:journal kind=finding scope=plan id=t8-a4-resolved created=2026-12-17T10:15:58+00:00 state=open resolves=t8-a4 tracked_by=derio-net/super-fr#2085 -->
+### t8-a4-resolved · finding [deferred → derio-net/super-fr#2085] · resolves t8-a4: train release facts read merged PRs from first-parent subjects only, so a squash that lost its PR number is invisible to the gate verdict
+
+A design change for another PR, as the reviewer asked; tracked by issue 2085, part of epic 1934.
