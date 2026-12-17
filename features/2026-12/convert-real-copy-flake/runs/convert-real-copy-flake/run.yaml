@@ -36,5 +36,12 @@ steps:
           reviewer: ReleaseVerdict
           findings: fix-a,fix-b,fix-c,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-17T15:55:05+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-17T15:55:05+00:00'
+          harness: omp
+          session: 01a284a3-1437-744b-8553-fdfea18de2c5
 fr_version: 9.5.0
