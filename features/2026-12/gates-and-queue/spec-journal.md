@@ -168,3 +168,6 @@ Round 1 questions 4 and 5. Old: unbound; new: hard=claude-opus-5-5, standard=cla
 
 <!-- fr:journal kind=decision scope=spec id=leftovers-feat-gates-and-queue-851ff0dfa3f0-33d6f825 created=2026-12-17T07:10:28+00:00 decided_by=operator -->
 ### leftovers-feat-gates-and-queue-851ff0dfa3f0-33d6f825 · decision · Hand off leftovers-feat-gates-and-queue-851ff0dfa3f0-33d6f825
+
+<!-- fr:journal kind=decision scope=spec id=leftovers-feat-gates-and-queue-851ff0dfa3f0-33d6f825-2 created=2026-12-17T07:12:35+00:00 decided_by=operator -->
+### leftovers-feat-gates-and-queue-851ff0dfa3f0-33d6f825-2 · decision · Hand off
