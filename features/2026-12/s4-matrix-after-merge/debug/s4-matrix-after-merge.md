@@ -51,3 +51,8 @@ A branchless converted run retains its bookkeeping and does not qualify as a wai
 ### d-r2-resolved · finding [fixed] · resolves d-r2: Fragment identity changes can pass pre-merge checks but break every matrix read after adoption merges.
 
 Both sides of the merge now use frozen_fragment_edits to refuse a changed repo or feature. Covered by test_adoption_cannot_change_fragment_identity_even_before_merge.
+
+<!-- fr:journal kind=finding scope=debug id=original-cut created=2026-12-17T16:33:44+00:00 state=fixed -->
+### original-cut · finding [fixed] · Verify the original snapshot before applying its amendments
+
+Five more tests red then green: both backdated retirement variants now refuse naming the original freeze; a claim at or before that merge cannot borrow a gate or erase additions, and late evidence belongs to the branch at its record commit. Offline R5 still trusts a matching head and merge pair; it cannot detect both being copied together (#2006, #1971). No change to that trust policy.
