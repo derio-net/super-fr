@@ -1182,3 +1182,51 @@ amendments:
       read-back landings, slot leases) is an event of the record; an executor built
       fresh each pass decides as one kept alive, and --once passes trial once and use
       the result'
+  - row: queue-one-runner
+    op: set-status
+    base: 1
+    status: ci
+    notes: 'phase 7: batch drive and batch merge take the scope''s drive lease and refuse
+      another host''s naming it before reading the queue; the lease is read again before
+      each landing, and a runner that lost it pushes and writes nothing; a stale runner''s
+      last comment is converged over'
+    why: 'phase 7: batch drive and batch merge take the scope''s drive lease and refuse
+      another host''s naming it before reading the queue; the lease is read again before
+      each landing, and a runner that lost it pushes and writes nothing; a stale runner''s
+      last comment is converged over'
+  - row: queue-one-runner
+    op: add-level
+    base: 2
+    level: int
+    ref: super-fr:tests/integration/test_queue_drive_cmd.py#test_a_second_runner_on_another_host_is_refused_naming_the_holder_before_it_reads
+    why: 'phase 7: batch drive and batch merge take the scope''s drive lease and refuse
+      another host''s naming it before reading the queue; the lease is read again before
+      each landing, and a runner that lost it pushes and writes nothing; a stale runner''s
+      last comment is converged over'
+  - row: queue-one-runner
+    op: add-level
+    base: 3
+    level: int
+    ref: super-fr:tests/integration/test_queue_land.py#test_a_runner_whose_lease_was_taken_before_its_landing_push_pushes_nothing
+    why: 'phase 7: batch drive and batch merge take the scope''s drive lease and refuse
+      another host''s naming it before reading the queue; the lease is read again before
+      each landing, and a runner that lost it pushes and writes nothing; a stale runner''s
+      last comment is converged over'
+  - row: queue-one-runner
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_lease.py#test_a_runner_whose_lease_another_holder_took_is_refused_naming_it
+    why: 'phase 7: batch drive and batch merge take the scope''s drive lease and refuse
+      another host''s naming it before reading the queue; the lease is read again before
+      each landing, and a runner that lost it pushes and writes nothing; a stale runner''s
+      last comment is converged over'
+  - row: queue-one-runner
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_operator_view.py#test_a_stale_runners_last_comment_is_converged_over_by_the_new_holder
+    why: 'phase 7: batch drive and batch merge take the scope''s drive lease and refuse
+      another host''s naming it before reading the queue; the lease is read again before
+      each landing, and a runner that lost it pushes and writes nothing; a stale runner''s
+      last comment is converged over'
