@@ -123,6 +123,9 @@ from fr.triage.stage import Stage, derive_stage
 # and `release_owed_hours`, dumped by `to_json`, and (lens l-errors-r7)
 # `CursorPosition.pre_ops_unread`, the doubt behind a True `pre_ops`; `release_workflow` and
 # `release_wait_hours` (R28 removed their use) are read from a file of any number and ignored.
+# The same unreleased 24 (review t8-a2) adds `passed_prs`, the merged PRs whose gates only a
+# pass label settles; a file below 24 reads it as `[]`, so the waiting list reads no such PR
+# until the next collect.
 FACTS_SCHEMA: Final[int] = 24
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # The version this fr WRITES: every engine write stamps 17 (2026-12-09-gates-and-queue R29: a
@@ -899,6 +902,10 @@ class Facts(_Strict):
     # (gate-backfill §I, schema 13).
     gated_prs: list[PullRequest] = []
     gated_unread: list[GatedUnread] = []
+    # Merged PRs whose every final-holding gate a `gate:*-passed` label settles (review t8-a2,
+    # schema 24): the waiting list holds one again when its pass was not added by a
+    # write-access, non-bot account. No gated card shows them.
+    passed_prs: list[PullRequest] = []
     # Claim markers ignored as untrusted, per issue (2026-11-22-triage-hardening R7, schema 17).
     ignored_claims: list[IgnoredClaims] = []
     # OWNER/REPO -> the state repo that repo's `.fr/settings.yaml` names as
@@ -908,8 +915,8 @@ class Facts(_Strict):
 
     def collected_prs(self, repo: str | None = None) -> list[PullRequest]:
         """Every PR collect filed, of every state: top-level `prs`, each issue's `prs`,
-        `batch_prs`, `judged_prs` and `gated_prs`, in that order, each (repo, number) once
-        with the first copy winning. *repo* filters case-blind. Callers filter by state
+        `batch_prs`, `judged_prs`, `gated_prs` and `passed_prs`, in that order, each (repo,
+        number) once with the first copy winning. *repo* filters case-blind. Callers filter by state
         (spec 2026-12-01-restart-fresh-sessions R10)."""
         want = repo.lower() if repo is not None else None
         seen: set[tuple[str, int]] = set()
@@ -920,6 +927,7 @@ class Facts(_Strict):
             self.batch_prs,
             self.judged_prs,
             self.gated_prs,
+            self.passed_prs,
         )
         for pool in pools:
             for pr in pool:

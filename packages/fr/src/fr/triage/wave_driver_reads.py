@@ -6,7 +6,7 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
@@ -44,6 +44,7 @@ from fr.triage.batch_preflight import _with_runner as _with_runner
 from fr.triage.ci_rerun import gates_for, read_verdict
 from fr.triage.drive_errors import DriverRefusal, classify
 from fr.triage.errors import TriageError
+from fr.triage.gated_merged import Vouch
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import (
     Batch,
@@ -358,6 +359,19 @@ class ReadsMixin(DriverState):
             except (GitError, TriageError) as exc:
                 unread[repo] = exc_reason(exc)
         return read, unread
+
+    def _gate_vouch(self, facts: Facts) -> Vouch:
+        """The waiting list's vouch reader (review t8-a2): a merged PR's post-merge pass labels
+        that a write-access, non-bot account added, through the one reader the release reads
+        (`fr.triage.ops_pre_pass.vouched_passes`) on the repo's client. `gated_reads` asks it
+        only for a PR inside the window that carries a pass; a failed read raises, and the
+        repo is then unread with its reason."""
+        from fr.triage import ops_pre_pass
+
+        def vouch(repo: str, number: int, labels: Sequence[str]) -> Sequence[str]:
+            return ops_pre_pass.vouched_passes(self.client(facts, repo), repo, number, labels)
+
+        return vouch
 
     def _final_envs(
         self, repos: set[str]

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from fr.triage.batch_drive import queue_snapshot
+from fr.triage.gated_merged import GatedInputs
 from fr.triage.views import drive_snapshot
 from fr.triage.wave_queue import plan_queue, states
 
@@ -27,6 +28,7 @@ from tests.unit.triage_board_fixtures import (
 from tests.unit.triage_board_fixtures import batch as mk_batch
 
 PROD_OFF = {"staging": True, "prod": False}
+NO_FINAL = GatedInputs(since={REPO: None})  # the window read: no final yet, every merge counts
 
 
 def _world() -> Any:
@@ -64,7 +66,7 @@ def test_with_prod_holding_no_final_the_board_and_the_driver_both_admit_the_pr()
 
 def test_a_board_that_read_no_environments_says_so_on_the_waiting_line() -> None:
     f, jd = _world()
-    board = drive_snapshot(f, jd)  # no clone read
+    board = drive_snapshot(f, jd, gated=NO_FINAL)  # no environments read
     qs = _queue(board)
     assert "a" in plan_queue(qs).waiting  # fail closed: every instance holds
     line = states(qs)["a"]
@@ -74,7 +76,7 @@ def test_a_board_that_read_no_environments_says_so_on_the_waiting_line() -> None
 
 def test_with_no_list_read_every_instance_holds_and_nothing_is_said() -> None:
     f, jd = _world()
-    board = drive_snapshot(f, jd, final_envs={REPO: None})  # read: the repo lists none
+    board = drive_snapshot(f, jd, final_envs={REPO: None}, gated=NO_FINAL)  # read: lists none
     qs = _queue(board)
     assert "a" in plan_queue(qs).waiting and "not read" not in states(qs)["a"]
 

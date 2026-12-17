@@ -1352,6 +1352,7 @@ def write_backlog(
     Takes no snapshot into the store: the caller stores the one it returns, or not."""
     from fr.commands.triage_kanban_cmd import (  # it imports this
         board_final_envs,
+        board_gated,
         local_ci_none,
         read_sessions,
     )
@@ -1385,6 +1386,7 @@ def write_backlog(
         ci_none=local_ci_none(facts) if ci_none is None else ci_none,
         stops=load_stops(target), present=present, notes=backlog_notes, rendered_at=now,
         driver=view_inputs(target), sessions=sessions, final_envs=board_final_envs(facts),
+        gated=board_gated(facts),
     )  # fmt: skip
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,

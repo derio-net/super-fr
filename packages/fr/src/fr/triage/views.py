@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
 
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
@@ -151,7 +152,11 @@ def facts_scope_args(facts: Facts) -> tuple[str, ...]:
     return ()
 
 
+if TYPE_CHECKING:
+    from fr.triage.gated_merged import GatedInputs
+
 BOARD_ENVS_UNREAD = "this view reads the environments only of the clone it runs in"
+BOARD_SINCE_UNREAD = "this view reads it only from the clone it runs in"
 """Why the board has no environments for a repo (p8-r4): the driver reads each repo's."""
 
 
@@ -164,6 +169,7 @@ def drive_snapshot(
     scope_args: Sequence[str] | None = None,
     sessions: Mapping[str, str] | None = None,
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
+    gated: GatedInputs | None = None,
 ) -> Snapshot:
     """The snapshot the driver would decide from, built from the facts alone: each
     open batch PR as the facts show it (no forge read), every stage derived, the
@@ -173,7 +179,10 @@ def drive_snapshot(
     batch sessions' statuses by batch id where the caller read them (none by default).
     *final_envs* are the environments the caller read from a clone with the driver's own
     reader (`fr.triage.final_envs`, `board_final_envs`): a repo it holds no answer for is
-    unread here, and its waiting lines say so (gates-and-queue R36b, p8-r4)."""
+    unread here, and its waiting lines say so (gates-and-queue R36b, p8-r4). *gated* is the
+    waiting list's window and vouch reader, read as the driver reads them (`board_gated`,
+    review t8 leftovers B1, A2): a repo it has no window for holds every gated PR, and says
+    so."""
     batches = judgements.batches
     repos = {b.id: r for b in batches if (r := batch_repo(b, facts)) is not None}
     stages = {b.id: derive_batch_stage(b, facts) for b in batches}
@@ -219,9 +228,16 @@ def drive_snapshot(
     from fr.triage.operator_entries import offline_operator
 
     pending, removed = offline_operator(facts, judgements, queue_cfg, driven_by)
-    from fr.triage.gated_merged import gated_reads
+    from fr.triage.gated_merged import GatedInputs, gated_reads
 
-    gated = gated_reads(facts, batches)  # R36a: the board reads the waiting list like the driver
+    read = gated or GatedInputs()
+    since_unread = {
+        **{r: BOARD_SINCE_UNREAD for r in facts.repos if r not in read.since},
+        **read.since_unread,
+    }  # t8 leftover B1: no window is never "every merged PR" here, as no read is in the driver
+    gated_lists = gated_reads(
+        facts, batches, since=read.since, since_unread=since_unread, vouch=read.vouch
+    )  # R36a: the board reads the waiting list like the driver
     return Snapshot(
         batches=tuple(batches),
         stages=stages,
@@ -236,8 +252,8 @@ def drive_snapshot(
         max_inflight=max_inflight,
         merged_at=merged_at,
         dep_labels=merged_labels(batches, stages, facts),
-        gated_merged=gated[0],
-        gated_unread=gated[1],
+        gated_merged=gated_lists[0],
+        gated_unread=gated_lists[1],
         final_envs=dict(final_envs or {}),
         envs_unread={r: BOARD_ENVS_UNREAD for r in facts.repos if r not in (final_envs or {})},
         foreign={b.id: found for b in batches if (found := tuple(foreign_batch_prs(b, facts)))},
@@ -363,6 +379,7 @@ def needs_you(
     last_pass: datetime | None = None,
     sessions: Mapping[str, str] | None = None,
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
+    gated: GatedInputs | None = None,
 ) -> list[Need]:
     """Everything waiting on the operator, from the facts the driver reads. *session_notes*
     are blocked sessions' own notes by item id, from a runner that gives them
@@ -372,9 +389,15 @@ def needs_you(
     is the scope's `driver.yaml` and *last_pass* the lease's: a refusal newer than the last
     pass is a stopped driver, the first row (batch-train-truth R8). *sessions* are the batch
     sessions' statuses by batch id, where the caller read them: an owed hand-back's row says
-    its session's (l-errors-r2)."""
+    its session's (l-errors-r2). *gated* is the waiting list's window and vouch reader
+    (`drive_snapshot`)."""
     snap = drive_snapshot(
-        facts, judgements, ci_none=ci_none, sessions=sessions, final_envs=final_envs
+        facts,
+        judgements,
+        ci_none=ci_none,
+        sessions=sessions,
+        final_envs=final_envs,
+        gated=gated,
     )
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}

@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from fr.triage.claim_sync import ClaimEnv, SyncResult
     from fr.triage.code_identity import CodeIdentity, IdentityUnread
     from fr.triage.driver import Driver
+    from fr.triage.gated_merged import Vouch
     from fr.triage.gitseam import Checkout, GitError
     from fr.triage.label_trust import TrustReader
     from fr.triage.ledger import LedgerRead
@@ -287,6 +288,8 @@ class DriverState(Protocol):
     ) -> tuple[dict[str, Mapping[str, bool] | None], dict[str, str]]: ...
 
     def _final_since(self, repos: set[str]) -> tuple[dict[str, str | None], dict[str, str]]: ...
+
+    def _gate_vouch(self, facts: Facts) -> Vouch: ...
 
     def _quiet(self, repo: str) -> bool: ...
 

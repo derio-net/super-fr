@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from fr.triage.batch import (
     BatchStage,
@@ -69,6 +69,9 @@ from fr.triage.views import batch_stages, drive_snapshot, queue_unconfigured
 from fr.triage.waits import Wait, wait_of
 from fr.triage.wave_queue import queue_line
 from fr.triage.wave_report import WaveReport, wave_report, without
+
+if TYPE_CHECKING:
+    from fr.triage.gated_merged import GatedInputs
 
 BoardStatus = Literal["working", "blocked", "idle", "done", "unknown", "absent"]
 """One session's live state as the board shows it; `absent` when the runner holds none."""
@@ -486,11 +489,17 @@ def _default_plan(
     ci_none: Collection[str] = (),
     scope_args: Sequence[str] | None = None,
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
+    gated: GatedInputs | None = None,
 ) -> tuple[Snapshot, Pass]:
     """The snapshot and the pass the drive would make on these facts, selecting what it
     selects by default, at its default in-flight cap (R6): built once per board."""
     snapshot = drive_snapshot(
-        facts, judgements, ci_none=ci_none, scope_args=scope_args, final_envs=final_envs
+        facts,
+        judgements,
+        ci_none=ci_none,
+        scope_args=scope_args,
+        final_envs=final_envs,
+        gated=gated,
     )
     chosen = replace(snapshot, selected=default_selection(judgements.batches))
     return chosen, drive_pass(chosen)
@@ -893,6 +902,7 @@ def build_board(
     overlaps: Mapping[str, tuple[str, ...]] | None = None,
     background: Collection[str] = frozenset(),
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
+    gated: GatedInputs | None = None,
 ) -> Board:
     """One card per batch in eleven columns, sorted by wave (none last) then id (R2).
     *stops* are the driver's recorded merge stops (gh#987); one counts only while the
@@ -910,8 +920,8 @@ def build_board(
     expiries = _own_expiries(facts, me, now) if me and now else {}
     batches = judgements.batches
     snapshot, plan = _default_plan(
-        facts, judgements, ci_none, scope_args, final_envs
-    )  # one plan per board (p1-r8); final_envs: the clone's, read like the driver's (p8-r4)
+        facts, judgements, ci_none, scope_args, final_envs, gated
+    )  # one plan per board (p1-r8); final_envs, gated: read like the driver's (p8-r4, t8-b1)
     actions, awaiting = _first_actions(plan), _awaiting(snapshot, plan)
     queued = _in_merge_queue(plan)
     queue_held = queue_unconfigured(snapshot, facts)
@@ -949,10 +959,10 @@ def build_board(
     if overlaps:
         cards = [replace(c, overlaps=overlaps.get(c.batch.id, ())) for c in cards]
     cards.sort(key=lambda c: (c.batch.wave is None, c.batch.wave or 0, c.batch.id))
-    gated: dict[str, list[GatedCard]] = {}
+    gated_cards: dict[str, list[GatedCard]] = {}
     for g in unlisted_gated_prs(batches, facts, live):
         if (placed := gated_pr_lane(g)) is not None:
-            gated.setdefault(placed.lane, []).append(
+            gated_cards.setdefault(placed.lane, []).append(
                 GatedCard(g.repo, g.number, g.title, g.url, placed.reason)
             )
     columns = tuple(
@@ -960,7 +970,7 @@ def build_board(
             key,
             COLUMN_TITLES[key],
             tuple(c for c in cards if c.column == key),
-            tuple(gated.get(key, ())),
+            tuple(gated_cards.get(key, ())),
             _lane_owners(facts, key),
         )
         for key in COLUMNS

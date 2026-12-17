@@ -113,3 +113,251 @@ def test_the_driver_reads_each_repos_window_from_its_clone(tmp_path: Path) -> No
         rf.final_since = original
     since, unread = wave_driver_reads.ReadsMixin._final_since(Bad(), {"o/r"})  # type: ignore[arg-type]
     assert since == {} and TOKEN not in unread["o/r"]
+
+
+# -- the board reads the same window and the same vouch as the driver (t8 leftovers B1, A2) --
+
+WINDOW = "2026-12-10T00:00:00+00:00"
+
+
+def _board_world(merged_labels: list[str], merged_at: str = "2026-10-02T11:00:00Z") -> object:
+    """Batch m (wave 1) merged on *merged_at* with *merged_labels*; batch a (wave 2) open,
+    approved, delivered and holding `gate:tester`."""
+    from tests.unit.triage_board_fixtures import (
+        DELIVERED,
+        dispatch,
+        facts,
+        issue,
+        j,
+        judgements,
+        pr,
+    )
+    from tests.unit.triage_board_fixtures import batch as mk_batch
+
+    merged = pr(10, "feat/batch-m", state="MERGED", merged_at=merged_at, labels=merged_labels)
+    open_ = pr(11, "feat/batch-a", labels=["approved-fr", "gate:tester"], **DELIVERED)
+    held = bool(release_holds_of(merged_labels))
+    f = facts([issue(1, prs=[merged]), issue(2, prs=[open_])], schema=13,
+              config={"example-org/widgets": {"queue": {"ci": "push"}}},
+              gated_prs=[merged] if held else [],
+              passed_prs=[] if held else [merged])  # fmt: skip
+    jd = judgements(
+        {"widgets#1": j(1), "widgets#2": j(1)},
+        [mk_batch("m", [1], wave=1, events=[dispatch("m")]),
+         mk_batch("a", [2], wave=2, events=[dispatch("a")])],
+    )  # fmt: skip
+    return f, jd
+
+
+def release_holds_of(labels: list[str]) -> tuple[str, ...]:
+    from fr.labels import release_holds
+
+    return tuple(release_holds(labels))
+
+
+def _waiting(snap: object) -> dict[str, str]:
+    from fr.triage.batch_drive import queue_snapshot
+    from fr.triage.wave_queue import waiting
+
+    from tests.unit.triage_board_fixtures import REPO
+
+    return waiting(queue_snapshot(snap, REPO))  # type: ignore[arg-type]
+
+
+def _driver_view(f: object, jd: object, board: object, inputs: object) -> object:
+    """The driver's snapshot of the same world: the board's, with the waiting list read by
+    `gated_reads` from the driver's own reads (the window and the vouch, `inputs`)."""
+    from dataclasses import replace
+
+    from fr.triage.gated_merged import gated_reads
+
+    found, unread = gated_reads(
+        f, jd.batches, since=inputs.since, since_unread=inputs.since_unread,  # type: ignore[attr-defined]
+        vouch=inputs.vouch,  # type: ignore[attr-defined]
+    )  # fmt: skip
+    return replace(board, gated_merged=found, gated_unread=unread)  # type: ignore[type-var]
+
+
+def test_the_board_and_the_driver_agree_on_an_old_held_gate() -> None:
+    """B1: #10 merged before the last final still holds gate:tester. The driver leaves it out
+    of the window and admits a; the board, given the same window, admits a too."""
+    from fr.triage.gated_merged import GatedInputs
+    from fr.triage.views import drive_snapshot
+
+    from tests.unit.triage_board_fixtures import REPO
+
+    f, jd = _board_world(["gate:tester"])  # type: ignore[misc]
+    inputs = GatedInputs(since={REPO: WINDOW}, since_unread={})
+    board = drive_snapshot(f, jd, gated=inputs)
+    assert "a" not in _waiting(board)
+    assert _waiting(_driver_view(f, jd, board, inputs)) == _waiting(board)
+    # merged after the last final, the same gate holds a on both
+    f2, _ = _board_world(["gate:tester"], merged_at="2026-12-12T10:00:00Z")  # type: ignore[misc]
+    board = drive_snapshot(f2, jd, gated=inputs)
+    assert _waiting(board)["a"].startswith("waiting: gates of wave 1")
+    assert _waiting(_driver_view(f2, jd, board, inputs)) == _waiting(board)
+
+
+def test_a_board_whose_window_read_failed_says_so_on_the_waiting_line() -> None:
+    from fr.triage.gated_merged import GatedInputs
+    from fr.triage.views import drive_snapshot
+
+    from tests.unit.triage_board_fixtures import REPO
+
+    f, jd = _board_world(["gate:tester"])  # type: ignore[misc]
+    why = f"\x1b[31mfatal: https://user:{TOKEN}@git.example.invalid/o/r.git"
+    line = _waiting(drive_snapshot(f, jd, gated=GatedInputs(since={}, since_unread={REPO: why})))[
+        "a"
+    ]
+    assert "last final release could not be read" in line
+    assert TOKEN not in line and "\x1b" not in line
+    # a board that read no window at all says so, and holds (fail closed)
+    line = _waiting(drive_snapshot(f, jd))["a"]
+    assert "last final release could not be read" in line and "clone it runs in" in line
+
+
+def _vouched(*passes: str) -> tuple[list[tuple[str, int]], object]:
+    calls: list[tuple[str, int]] = []
+
+    def vouch(repo: str, number: int, labels: object) -> tuple[str, ...]:
+        calls.append((repo, number))
+        return passes
+
+    return calls, vouch
+
+
+def test_an_unvouched_pass_on_an_earlier_wave_keeps_the_later_gated_pr_waiting() -> None:
+    """A2 in the waiting list: #10's gate:tester-passed counts only when a write-access,
+    non-bot account added it; the driver and the board read the vouch the same way."""
+    from fr.triage.gated_merged import GatedInputs
+    from fr.triage.views import drive_snapshot
+
+    from tests.unit.triage_board_fixtures import REPO
+
+    labels = ["gate:tester", "gate:tester-passed"]
+    f, jd = _board_world(labels, merged_at="2026-12-12T10:00:00Z")  # type: ignore[misc]
+    calls, unvouched = _vouched()
+    inputs = GatedInputs(since={REPO: WINDOW}, since_unread={}, vouch=unvouched)  # type: ignore[arg-type]
+    board = drive_snapshot(f, jd, gated=inputs)
+    assert _waiting(board)["a"].startswith("waiting: gates of wave 1 (#10)")
+    assert _waiting(_driver_view(f, jd, board, inputs)) == _waiting(board)
+    assert calls and set(calls) == {(REPO, 10)}
+    _, vouched = _vouched("gate:tester-passed")
+    inputs = GatedInputs(since={REPO: WINDOW}, since_unread={}, vouch=vouched)  # type: ignore[arg-type]
+    board = drive_snapshot(f, jd, gated=inputs)
+    assert "a" not in _waiting(board)
+    assert _waiting(_driver_view(f, jd, board, inputs)) == _waiting(board)
+
+
+def test_a_failed_vouch_read_keeps_the_gated_pr_waiting_with_a_safe_reason() -> None:
+    from fr.triage.gated_merged import GatedInputs
+    from fr.triage.views import drive_snapshot
+
+    from tests.unit.triage_board_fixtures import REPO
+
+    def broken(repo: str, number: int, labels: object) -> tuple[str, ...]:
+        raise RuntimeError(f"\x1b[31mHTTP 502 https://user:{TOKEN}@api.example.invalid/x")
+
+    f, jd = _board_world(["gate:tester", "gate:tester-passed"], merged_at="2026-12-12T10:00:00Z")  # type: ignore[misc]
+    inputs = GatedInputs(since={REPO: WINDOW}, since_unread={}, vouch=broken)
+    line = _waiting(drive_snapshot(f, jd, gated=inputs))["a"]
+    assert "could not be read" in line and "#10" in line
+    assert TOKEN not in line and "\x1b" not in line
+
+
+def test_the_vouch_is_read_only_inside_the_window_and_only_for_a_pass() -> None:
+    """Bounded forge reads: a PR merged before the last final, or one with no pass label,
+    is never asked about."""
+    from fr.triage.gated_merged import gated_reads
+
+    facts = _facts(
+        (1915, "2026-12-03T10:00:00Z", ["gate:tester", "gate:tester-passed"]),
+        (2001, "2026-12-12T10:00:00Z", ["gate:tester"]),
+        (2002, "2026-12-12T11:00:00Z", ["gate:tester", "gate:ops-post", "gate:tester-passed"]),
+    )
+    calls, vouch = _vouched()
+    found, unread = gated_reads(facts, [], since={GATED_REPO: WINDOW}, vouch=vouch)  # type: ignore[arg-type]
+    assert calls == [(GATED_REPO, 2002)] and unread == {}
+    # unvouched, #2002's tester pass is no pass: both gates hold
+    assert set({m.pr: m.gates for m in found[GATED_REPO]}[2002]) == {"tester", "ops-post"}
+
+
+def test_collect_lists_a_merged_pr_whose_gates_only_a_label_passed(tmp_path: Path) -> None:
+    """The waiting list needs the PRs whose every gate a pass label settles: an unvouched
+    pass holds again. They are kept apart (`passed_prs`), so no gated card shows them."""
+    from fr.triage.collect import collect_facts
+
+    from tests.unit.test_triage_collect import _gated_pr
+
+    forge = _gated_forge(
+        gated={
+            GATED_REPO: [
+                _gated_pr(1, ["gate:tester"]),
+                _gated_pr(3, ["gate:tester", "gate:tester-passed"]),
+            ]
+        }  # fmt: skip
+    )
+    facts = collect_facts(forge, GATED_SCOPE, now=NOW)
+    assert [p.number for p in facts.gated_prs] == [1]
+    assert [p.number for p in facts.passed_prs] == [3]
+    assert {p.number for p in facts.collected_prs(GATED_REPO)} >= {1, 3}
+
+
+def test_the_driver_vouches_through_the_one_reader(monkeypatch: object) -> None:
+    from fr.triage import ops_pre_pass, wave_driver_reads
+
+    seen: list[tuple[object, str, int]] = []
+
+    def fake(client: object, repo: str, number: int, labels: object) -> tuple[str, ...]:
+        seen.append((client, repo, number))
+        return ("gate:tester-passed",)
+
+    monkeypatch.setattr(ops_pre_pass, "vouched_passes", fake)  # type: ignore[attr-defined]
+
+    class Driver:
+        def client(self, facts: object, repo: str) -> str:
+            return f"client:{repo}"
+
+    vouch = wave_driver_reads.ReadsMixin._gate_vouch(Driver(), object())  # type: ignore[arg-type]
+    assert vouch("o/r", 7, ["gate:tester-passed"]) == ("gate:tester-passed",)
+    assert seen == [("client:o/r", "o/r", 7)]
+
+
+def test_the_board_reads_its_clones_window_and_vouch_like_the_driver(monkeypatch: object) -> None:
+    """`board_gated`: the clone's own repo gets its last final from the driver's reader and
+    the vouch from the release's; another repo, or a failed read, holds and says so."""
+    from fr.commands import triage_kanban_cmd as kc
+    from fr.triage import ops_pre_pass, release_facts
+    from fr.triage.gitseam import GitError
+
+    f, _ = _board_world(["gate:tester"])  # type: ignore[misc]
+
+    class Clone:
+        path = Path(".")
+
+        def __init__(self, origin: str) -> None:
+            self.origin = origin
+
+        def origin_repo(self) -> str:
+            return self.origin
+
+    mp = monkeypatch
+    mp.setattr(kc.Checkout, "at", staticmethod(lambda _p: Clone("Example-Org/Widgets")))  # type: ignore[attr-defined]
+    mp.setattr(release_facts, "final_since", lambda checkout: WINDOW)  # type: ignore[attr-defined]
+    mp.setattr(kc, "make_client", lambda url: f"client:{url}")  # type: ignore[attr-defined]
+    seen: list[tuple[object, int]] = []
+    mp.setattr(ops_pre_pass, "vouched_passes",  # type: ignore[attr-defined]
+               lambda client, repo, n, labels: seen.append((client, n)) or ())  # fmt: skip
+    got = kc.board_gated(f)  # type: ignore[arg-type]
+    assert dict(got.since) == {"example-org/widgets": WINDOW} and dict(got.since_unread) == {}
+    assert got.vouch is not None and got.vouch("example-org/widgets", 10, []) == ()
+    assert seen == [("client:https://github.com/example-org/widgets", 10)]
+
+    def broken(checkout: object) -> str:
+        raise GitError(f"fatal: https://user:{TOKEN}@git.example.invalid/o/r.git")
+
+    mp.setattr(release_facts, "final_since", broken)  # type: ignore[attr-defined]
+    got = kc.board_gated(f)  # type: ignore[arg-type]
+    assert got.since == {} and "example-org/widgets" in got.since_unread
+    mp.setattr(kc.Checkout, "at", staticmethod(lambda _p: Clone("other/repo")))  # type: ignore[attr-defined]
+    assert kc.board_gated(f) == kc.GatedInputs()  # type: ignore[arg-type]
