@@ -1251,3 +1251,41 @@ def test_p4_r9_under_quiet_with_comments_off_the_ledger_records_owed_before_the_
     git(repo, "fetch", "-q", "origin")
     data = yaml.safe_load(git(repo, "show", f"origin/fr:{_passes()}"))
     assert data["passes"][0]["walks"] == "owed"
+
+
+# ------------------------------------------------ who releases (gates-and-queue R36, R52)
+
+
+def test_under_a_train_the_last_gate_says_the_driver_releases_on_its_next_pass(
+    forge: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import gate_cmd
+
+    forge(["gate:tester"])
+    monkeypatch.setattr(gate_cmd, "queue_release_mode", lambda root: "train")
+    result = _pass("--gate", "tester", "--yes")
+    assert result.exit_code == 0, result.output
+    assert "driver makes the final on its next pass" in result.output
+    assert "gh workflow run" not in result.output
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("queue:\n  release: train\n  release_program: [python3, x.py]\n  land: push\n", "train"),
+        ("queue:\n  release: none\n", "none"),
+        ("tiers: []\n", "workflow"),
+        ("queue: [not, a, block]\n", None),
+    ],
+)
+def test_the_release_mode_is_read_from_the_repos_triage_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str, want: str | None
+) -> None:
+    from fr.commands import gate_cmd
+
+    (tmp_path / ".fr").mkdir()
+    (tmp_path / ".fr" / "triage.yaml").write_text(text)
+    monkeypatch.setattr("fr.config.space.located", lambda root, kind: root / ".fr" / "triage.yaml")
+    assert gate_cmd.queue_release_mode(tmp_path) == want
+    line = gate_cmd.release_line("o/r", want)
+    assert ("gh workflow run" in line) == (want != "train")

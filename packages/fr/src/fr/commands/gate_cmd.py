@@ -394,8 +394,40 @@ def _check_keep(client: Any, repo: str, pr: int, gate: str, keep: list[str]) -> 
 
 
 def release_command(repo: str) -> str:
-    """The dispatch that cuts the final once the last gate passed (R20)."""
+    """The dispatch that cuts the final once the last gate passed (R20), on a repo whose
+    queue does not make its releases."""
     return f"gh workflow run {RELEASE_WORKFLOW} --repo {repo}"
+
+
+def queue_release_mode(root: Path) -> str | None:
+    """`queue.release` of the repo at *root* (spec 2026-12-09-gates-and-queue R35a), read from
+    its configuration space; None when it cannot be read."""
+    import yaml
+
+    from fr.config.space import located
+    from fr.triage.model import parse_triage_config
+
+    try:
+        path = located(root, "triage")
+        if not path.is_file():
+            return "workflow"  # no `queue:` block: the repo's own release path
+        config, _ = parse_triage_config(yaml.safe_load(path.read_text("utf-8")))
+    except Exception:  # noqa: BLE001 - any read that fails says so, never a guessed mode
+        return None
+    queue = config.queue
+    return "workflow" if queue is None or queue.release is None else str(queue.release)
+
+
+def release_line(repo: str, mode: str | None) -> str:
+    """What `fr gate pass` says once it passed a PR's last gate: under `queue.release: train`
+    the driver makes the final on its next pass (R36, R52), with no workflow to dispatch."""
+    last = "release: this was the PR's last gate"
+    if mode == "train":
+        return f"{last}; the queue's driver makes the final on its next pass (queue.release: train)"
+    if mode is None:
+        return (f"{last}; under queue.release: train the driver makes the final on its next "
+                f"pass, else cut it: {release_command(repo)}")  # fmt: skip
+    return f"{last}; cut the final: {release_command(repo)}"
 
 
 def resolve_target(repo: str | None, host: str | None, root: Path) -> tuple[str, str]:
@@ -620,7 +652,8 @@ def pass_command(
     if left:  # p4-r9: no final while a post-merge gate still holds this PR
         typer.echo(f"{', '.join(f'gate:{g}' for g in left)} still holds PR #{pr}: no release yet")
     else:
-        typer.echo(f"release: this was the PR's last gate; cut the final: {release_command(repo)}")
+        here = _repo_root()
+        typer.echo(release_line(repo, queue_release_mode(here) if here is not None else None))
     if not yes:
         typer.echo("nothing done; re-run with --yes to act")
     elif report.errors or ledger_failed:  # gh#1389: the pass stands, the rest is still owed

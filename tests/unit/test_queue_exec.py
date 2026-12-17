@@ -1267,3 +1267,32 @@ def test_a_retest_build_records_the_release_it_left_out(monkeypatch: pytest.Monk
     ex._build(action, "b0", QueueRecord(repo=REPO, scope="s", base="b0"))
     assert seen["release"] is None  # tested without its release
     assert events[0].retest_of == rel and events[0].retest_checks == ["test"]
+
+
+def test_a_planted_release_halts_the_queue_and_lands_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Security review (phase 10): a recorded release that main's program does not make is a
+    named halt; nothing is pushed."""
+    from fr.triage.queue_release_exec import ReleaseTamperedError
+
+    ex, events = _recording()
+
+    def tampered(self: Any, action: Any, record: Any) -> str:
+        raise ReleaseTamperedError("another tree")
+
+    monkeypatch.setattr(type(ex), "_release_changed", tampered)
+    monkeypatch.setattr(type(ex), "_land", lambda *a: pytest.fail("must not land"))
+    land = QueueAction("queue-land", REPO, "land release", sha="rt", reason="release")
+    lines = ex.execute(_plan(land), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert [e.kind for e in events] == ["queue_halt"] and "another tree" in events[0].detail
+    assert "held" in lines[0]
+
+
+def test_a_release_only_landing_without_a_release_program_is_refused() -> None:
+    from fr.triage.queue_release_exec import ReleaseTamperedError
+
+    ex, _ = _recording()
+    land = QueueAction("queue-land", REPO, "land release", sha="rt", reason="release")
+    with pytest.raises(ReleaseTamperedError):
+        ex._release_changed(land, QueueRecord(repo=REPO, scope="s", base="b0"))

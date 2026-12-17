@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fr.triage import queue_trial
@@ -178,3 +179,42 @@ def test_notes_ignore_where_the_fragments_were_read() -> None:
     one = "release: v1.0.0\n\nMinor changes:\n- a\n\nfr-commit: aaa\nlast-final: v0.9.0"
     two = one.replace("fr-commit: aaa", "fr-commit: bbb")
     assert notes_of(one) == notes_of(two) != notes_of(one.replace("- a", "- b"))
+
+
+def test_a_recorded_release_whose_tree_is_not_the_programs_is_refused(tmp_path: Path) -> None:
+    """Security review (phase 10): the release sha comes from the queue record, which anyone
+    who can push the state branch can write. A planted commit on main with the right message
+    but an extra file is not the program's release: refused, never landed."""
+    from fr.triage.queue_release_exec import ReleaseTamperedError, release_changed
+
+    from tests.integration.test_queue_build import _release_world, _run
+
+    w = _release_world(tmp_path)
+    base = w.main()
+    real = build_release_only(w)
+    git(w.clone, "checkout", "-q", real.sha)
+    (w.clone / "evil.txt").write_text("not a release\n")
+    git(w.clone, "add", "evil.txt")
+    git(w.clone, "-c", "user.name=x", "-c", "user.email=x@example.invalid", "-c",
+        "commit.gpgsign=false", "commit", "-q", "--amend", "--no-edit")  # fmt: skip
+    planted = git(w.clone, "rev-parse", "HEAD").strip()
+    git(w.clone, "checkout", "-q", "--detach", base)
+    from fr.triage.model import QueueSlotRelease
+
+    tested = QueueSlotRelease(sha=planted, kind=real.kind, version=real.version)
+    with pytest.raises(ReleaseTamperedError, match="tree"):
+        release_changed(w.checkout, scratch=w.scratch, scope=SCOPE, run=_run(), main=base,
+                        combo_sha=base, tested=tested, upto=[], at=_now())  # fmt: skip
+    assert w.main() == base
+
+
+def build_release_only(w: World) -> Any:
+    from fr.triage.queue_release_exec import build_release_train
+
+    from tests.integration.test_queue_build import _run
+
+    release = build_release_train(w.checkout, w.main(), scope=SCOPE, scratch=w.scratch,
+                                  run=_run(), slot=1, lease=None, now=_now,
+                                  record=lambda e: None)  # fmt: skip
+    assert release is not None
+    return release

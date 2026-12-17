@@ -39,6 +39,12 @@ NOTES_TRAILERS = ("fr-commit:",)
 move of the `fr` branch alone does not change a release (R53a compares kind, number, notes)."""
 
 
+class ReleaseTamperedError(MergeStopError):
+    """The recorded release commit is not the one the program makes now from the same inputs
+    (security review, phase 10): its tree differs, so the queue record that named it cannot
+    be trusted. The queue halts and lands nothing."""
+
+
 def notes_of(message: str) -> str:
     """A release commit message without the trailers that only say where it was read."""
     return "\n".join(
@@ -124,7 +130,12 @@ def release_changed(
 ) -> str:
     """R53a: how the release of the slot holding *upto* on *combo_sha* differs now from the
     *tested* one ("" when kind, number and notes are the same). A release that cannot be
-    computed again is a difference: the train is built again, never landed unchecked."""
+    computed again is a difference: the train is built again, never landed unchecked.
+
+    *tested* is read from the queue record, which whoever can push the state branch can write
+    (security review, phase 10): the same kind, number and notes with another tree, or a
+    recorded commit that is not one commit on *combo_sha*, raises `ReleaseTamperedError`, so
+    only the tree main's program makes now is ever landed."""
     try:
         now, message = _program_release(
             checkout, scratch=scratch, scope=scope, run=run, main=main, on=combo_sha,
@@ -138,6 +149,17 @@ def release_changed(
         return f"it is now {now.kind} {now.version}, not the tested {tested.kind} {tested.version}"
     if notes_of(message) != notes_of(checkout.message(tested.sha)):
         return f"the notes of {tested.version} changed since it was tested"
+    if checkout.parents(tested.sha) != (combo_sha,):
+        raise ReleaseTamperedError(
+            f"the recorded release commit {tested.sha[:12]} of "
+            f"{tested.version} is not one commit on {combo_sha[:12]}"
+        )
+    if checkout.tree_of(tested.sha) != checkout.tree_of(now.sha):
+        raise ReleaseTamperedError(
+            f"the recorded release commit {tested.sha[:12]} of {tested.version} has another "
+            "tree than the one the release program makes from the same inputs; the queue "
+            "record that names it is not trusted"
+        )
     return ""
 
 

@@ -2000,7 +2000,14 @@ class QueueExecutor:
                     else (opened or landed or replay(record).base)  # fmt: skip
                 lines.append(f"{line}: {self._build(action, queue_base, record)}")
             elif action.kind == "queue-land" and record is not None:
-                if changed := self._release_changed(action, record):  # R53a
+                try:
+                    changed = self._release_changed(action, record)
+                except MergeStopError as exc:  # a planted release: halt, land nothing
+                    self._halt("held", f"not landed: {exc}", replay(record).base)
+                    failed_tip = action.sha
+                    lines.append(f"{line}: held: {exc}")
+                    continue
+                if changed:  # R53a
                     self.ports.record(QueueTrainEndEvent(
                         kind="train_end", at=self.ports.now(),
                         detail=f"not landed: the release changed: {changed}"))  # fmt: skip
@@ -2231,15 +2238,22 @@ class QueueExecutor:
     def _release_changed(self, action: QueueAction, record: QueueRecord) -> str:
         """R53a: just before the landing push, the landing slot's release computed again; how
         it differs from the tested one, "" when it does not (or the slot carries none)."""
-        from fr.triage.queue_release_exec import release_changed
+        from fr.triage.queue_release_exec import ReleaseTamperedError, release_changed
 
         p = self.ports
-        if p.release is None or p.config.land != "push":
-            return ""
         rep = replay(record)
         alone = action.reason == "release"
+        if p.release is None or p.config.land != "push":
+            if alone:  # never land a recorded release commit that cannot be made again
+                raise ReleaseTamperedError(
+                    "a release-only train lands only under "
+                    "`queue.release: train` with `queue.land: push`"
+                )
+            return ""
         combo = rep.release_train if alone else next(
             (c for c in rep.combos.values() if c.sha == action.sha), None)  # fmt: skip
+        if alone and (combo is None or combo.released is None or combo.tip != action.sha):
+            raise ReleaseTamperedError("the release-only train's commit is not the recorded one")
         if combo is None or combo.released is None:
             return ""
         upto = [p.entry_of(k) for k in combo.chain]
