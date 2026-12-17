@@ -147,6 +147,163 @@ def test_an_unfetched_artifact_branch_refuses_naming_the_ref_and_the_fetch(
     assert not (home / ".cache/fr/worktrees").exists()
 
 
+def _debt_origin(clone: Path, slug: str) -> None:
+    # A local path alone is refused before the matrix guard. Keep every fetch local.
+    bare = git(clone, "remote", "get-url", "origin").strip()
+    url = f"https://github.com/{slug}.git"
+    git(clone, "config", f"url.{bare}.insteadOf", url)
+    git(clone, "config", "remote.origin.url", url)
+
+
+@pytest.mark.parametrize("case", ["mismatch", "invalid-bytes"])
+def test_debt_identity_checks_an_existing_branch_without_a_worktree(
+    ci: tuple[Path, Path, Path], quiet: Product, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    from fr.archive_followups import owed_identity
+
+    from tests.unit.placement_product import REPO
+
+    _, clone, home = ci
+    quiet.feature("b")
+    fragment = quiet.write_fragment("b")
+    if case == "invalid-bytes":
+        fragment.write_bytes(b"repo: bad/\xff\n")
+    else:
+        fragment.write_text(fragment.read_text().replace(REPO, "other/widgets"))
+    quiet.fr_commit("b")
+    git(clone, "fetch", "-q", "origin")
+    git(clone, "checkout", "-q", "feat/b")
+    _debt_origin(clone, REPO)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("CI", raising=False)
+
+    slug, why = owed_identity(clone)
+
+    assert slug is None, why
+    if case == "invalid-bytes":
+        assert "acceptance.yaml" in why and "UTF-8" in why, why
+    else:
+        assert "fragments name other/widgets" in why, why
+    assert not (home / ".cache/fr/worktrees").exists()
+
+
+@pytest.mark.parametrize(
+    "case", ["match", "mismatch", "stale", "no-default", "unreadable", "disputed", "dropped"]
+)
+def test_debt_issue_preview_checks_the_merged_identity_without_a_feature(
+    ci: tuple[Path, Path, Path], quiet: Product, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    from fr.commands import debt_cmd
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.placement_product import REPO
+
+    _, clone, home = ci
+    if case in ("unreadable", "disputed"):
+        quiet.feature("b")
+        (quiet.feature_root("b") / "acceptance.yaml").write_text("repo: [\n")
+        quiet.fr_commit("b")
+        quiet.merge("b")
+        if case == "disputed":
+            directory = quiet.feature_root("b")
+            (directory / "feature.yaml").write_text("fr_schema: [\n")
+            quiet.wt_commit(directory, "break metadata after merge")
+        git(clone, "fetch", "-q", "origin")
+    elif case == "stale":
+        # The placement ref already holds a; only the debt fetch learns it merged.
+        git(clone, "update-ref", "refs/remotes/origin/main", "origin/main~1")
+    elif case == "no-default":
+        git(clone, "update-ref", "-d", "refs/remotes/origin/main")
+        git(clone, "config", "remote.origin.fetch", "+refs/heads/fr:refs/remotes/origin/fr")
+    elif case == "dropped":
+        from tests.unit.test_ops_gap_quiet_fold import _drop_feature
+
+        _drop_feature(monkeypatch, "a")
+
+    slug = "other/widgets" if case in ("mismatch", "stale") else REPO
+    _debt_origin(clone, slug)
+    forge = FakeGhClient()
+    monkeypatch.setattr(debt_cmd, "_client", lambda root: forge)
+
+    code, out = _run(clone, home, ["debt", "issue"])
+
+    assert not (home / ".cache/fr/worktrees").exists()
+    if case == "match":
+        assert code == 0 and "preview" in out and ROW in out, out
+        assert [args["repo"] for op, args in forge.calls if op == "list_open_issues_with_body"] == [
+            REPO
+        ]
+    else:
+        assert code == 1 and not forge.calls, out
+        if case in ("mismatch", "stale"):
+            assert f"fragments name {REPO} but the origin remote is {slug}" in out
+        else:
+            assert "cannot verify the acceptance" in out
+
+
+@pytest.mark.parametrize("case", ["invalid-origin", "issues-off"])
+def test_debt_issue_guards_run_before_fetch(
+    ci: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    from fr import archive, settings
+
+    from tests.unit.placement_product import REPO
+
+    _, clone, home = ci
+    if case == "issues-off":
+        _debt_origin(clone, REPO)
+        monkeypatch.setattr(settings, "forge_block", lambda root, kind: "issues off")
+    monkeypatch.setattr(archive, "_fetch", lambda *args: pytest.fail("unexpected fetch"))
+
+    code, out = _run(clone, home, ["debt", "issue"])
+
+    if case == "issues-off":
+        assert code == 0 and "skipped" in out, out
+    else:
+        assert code == 1 and "does not name an owner/repo" in out, out
+
+
+def test_debt_issue_honours_a_fetched_issue_refusal(
+    ci: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import debt_cmd
+
+    from tests.unit.placement_product import REPO
+
+    workspace, clone, home = ci
+    _debt_origin(clone, REPO)
+    git(workspace, "checkout", "-q", "--detach", "origin/fr-config")
+    settings = workspace / ".fr/settings.yaml"
+    settings.write_text(settings.read_text() + "  issues: off\n")
+    git(workspace, "commit", "-qam", "disable issues")
+    git(workspace, "push", "-q", "origin", "HEAD:fr-config")
+    monkeypatch.setattr(debt_cmd, "_client", lambda root: pytest.fail("unexpected issue lookup"))
+
+    code, out = _run(clone, home, ["debt", "issue"])
+
+    assert code == 0 and "skipped" in out and "forge.issues: off" in out, out
+
+
+def test_debt_identity_never_asks_the_forge_for_ledger_labels(
+    ci: tuple[Path, Path, Path], quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.placement import merged
+
+    from tests.unit.placement_product import _amend, _gated, _ledger_write
+
+    _, clone, home = ci
+    quiet.feature("b", rows=[_gated("beta-spins")])
+    quiet.merge("b")
+    _ledger_write(quiet, "b", [_amend("beta-spins", 0, "ci")])
+    git(clone, "fetch", "-q", "origin")
+    _debt_origin(clone, "other/widgets")
+    monkeypatch.setattr(merged, "forge_for", lambda root: pytest.fail("unexpected PR lookup"))
+
+    code, out = _run(clone, home, ["debt", "issue"])
+
+    assert code == 1 and "but the origin remote is other/widgets" in out, out
+
+
 def test_the_archive_sweep_is_a_no_op_on_a_quiet_ci_checkout(
     ci: tuple[Path, Path, Path],
 ) -> None:
