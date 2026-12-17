@@ -1,0 +1,14 @@
+schema_version: 13
+run: 2026-12-queue-slot-fold-2054
+workflow: fr-debugging@1
+branch: fix/queue-slot-fold-2054
+started: '2026-12-17T17:42:04+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 10.0.0rc1
