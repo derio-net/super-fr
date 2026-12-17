@@ -101,15 +101,18 @@ is true now, not from what it remembers. In order, a pass:
    **your** `approved-fr` label (fr counts it only when the account that last added it
    holds write, maintain or admin permission on the repo, never a bot account; otherwise it
    says so, and someone with write permission removes the label and adds it again), and its
-   run has delivered. The approval is for the head you labelled: fr takes the newest head
-   pushed before the label from the forge's record of pushes to the branch. A head pushed
-   after the label counts only when it keeps the same change. When the forge cannot say
-   which head came first, as for a pull request from a fork, the pull request shows
-   `unapproved` and fr says why: every run cursor at the pull
+   run has delivered: every run cursor at the pull
    request's head that names its branch records `deliver` done. In a repo that keeps its
    run files on the `fr` branch (placement quiet or stealth), the driver reads the cursors
    from that branch by the pull request's head branch. A repo whose `fr` branch it cannot
-   read is a refusal with the fetch that fixes it, never "no cursor". The driver marks nothing ready for you before you approve it: it holds an
+   read is a refusal with the fetch that fixes it, never "no cursor". Your approval is for the
+   head you labelled: fr takes the newest head pushed before the label from the forge's record
+   of pushes to the branch, and the record must end at the head the pull request has now. A head
+   pushed after the label counts only when it follows the labelled head and keeps the same
+   change. A force-pushed head never counts. When the forge cannot say which head came first
+   (a pull request from a fork, or a record that does not reach back to the pull request), the
+   pull request shows `unapproved` and fr says why. After a head that does not count, you
+   remove the label and add it again at the current head. The driver marks nothing ready for you before you approve it: it holds an
    unapproved pull request as awaiting approval, and the queue goes on without it. It holds
    an approved pull request whose run has not delivered as "approved, not delivered", and
    never marks it ready or merges it. A pull
