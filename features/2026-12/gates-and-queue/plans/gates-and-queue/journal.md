@@ -1658,3 +1658,8 @@ t8 review (A1, R29a). Fixed dcc1c9e99c: readiness.plan_holds holds on pre_ops at
 ### t8-a2 · finding [fixed] (reviewer: in scope) · post-merge pass labels counted whoever added them
 
 t8 review (A2). Fixed 3e82336180 and 5e9a7fd40a: only a write-access non-bot adder vouches a pass, in the release facts, release status, release.py and release_check, and the driver and board waiting list. Spec R36b amended in fr 0d51756cd4. Tests in test_release_facts.py, test_release_status.py, test_release_script.py and test_gated_window.py.
+
+<!-- fr:journal kind=finding scope=plan id=t8-a4 created=2026-12-17T10:15:44+00:00 state=open review_scope=in -->
+### t8-a4 · finding [open] (reviewer: in scope) · train release facts read merged PRs from first-parent subjects only, so a squash that lost its PR number is invisible to the gate verdict
+
+t8 review (A4, unconfirmed). Not fixed here: under the rebase landing method every replayed commit names no PR, so a correct rule needs the landing method and a record of the queue landings, a design change.
