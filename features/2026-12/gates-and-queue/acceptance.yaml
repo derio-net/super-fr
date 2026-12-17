@@ -1730,3 +1730,9 @@ amendments:
     level: int
     ref: super-fr:tests/integration/test_queue_build.py#test_each_slot_ends_with_its_release_and_the_next_builds_on_the_merge
     why: 'review p9-r4: the tests the built half of the row rests on'
+  - row: release-in-train
+    op: add-level
+    base: 8
+    level: int
+    ref: super-fr:tests/integration/test_queue_build.py#test_the_program_is_mains_copy_until_the_train_that_changed_it_lands
+    why: 'review p9-r4: the tests the built half of the row rests on'
