@@ -1,0 +1,42 @@
+schema_version: 13
+run: 2026-12-gates-and-queue
+step: implement-phase
+item: phase/6
+outcome: done
+ticks: [P6.T1.S1, P6.T1.S2, P6.T2.S1, P6.T2.S2]
+refactor:
+  P6.T1: "head_changes_of is one pure function both GitHub clients call with their own page reader; nothing to fold further"
+  P6.T2: "the new logic went straight into labelled_head.py and one labelled_first helper both settle functions share; approval.py gained no second copy"
+journal:
+  - kind: decision
+    id: p6-forced-same-diff
+    title: A force-push after the label that keeps the patch-id is recorded at the live head
+    body: A force-push leaves no ancestry for clean_since to follow, so the approval cannot stay at the labelled head without the next pass voiding it. When the labelled head and the live head read the same patch-id, the approval is recorded at the live head; a differing patch-id is refused (R33).
+    phase: 6
+  - kind: decision
+    id: p6-refused-keeps-label
+    title: A refused first approval records nothing, keeps the label and reads unapproved with the reason
+    body: The cases the push record cannot order (fork, no record, an equal time, a record that does not end at the live head, an unreadable patch-id or succession) and a head that moved after the label without a clean succession all return Unlabelled(why). The label is not removed, so nothing is lost on a log lag; the reason is said once per head.
+    phase: 6
+  - kind: discovery
+    id: p6-activity-capture
+    title: The activity log was captured from PR 2078 (deleted head branch), with its pulls and timeline routes
+    body: The branch creation, four pushes and the deletion are the captured shape; the PR timeline's committed event for f149965 is dated before the ci:run label while the log shows it pushed after, which pins why the timeline does not serve (R33). Everything is derio-net's own public data.
+    phase: 6
+  - kind: discovery
+    id: p6-scope-2054-2055
+    title: "#2054 is not in phase 6's plan; the #2055 lines were left alone"
+    body: The fr-queue/** push run folding the landing PR's own feature is not in phase 6; _one_feature, triage/drift.py and the fr run advance overwrite path were not touched.
+    phase: 6
+  - kind: discovery
+    id: no-refactor-p6-t1
+    title: no-refactor-because P6.T1
+    body: see the record's refactor reason
+    phase: 6
+  - kind: discovery
+    id: no-refactor-p6-t2
+    title: no-refactor-because P6.T2
+    body: see the record's refactor reason
+    phase: 6
+resolves: []
+evidence: {}
