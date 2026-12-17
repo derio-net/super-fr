@@ -3,7 +3,7 @@ run: 2026-12-queue-slot-fold-2054
 workflow: fr-debugging@1
 branch: fix/queue-slot-fold-2054
 started: '2026-12-17T17:42:04+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,14 +19,20 @@ steps:
           returned: '2026-12-17T17:59:19+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-17T17:59:24+00:00'
+    state: done
+    at: '2026-12-17T18:11:46+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-17T17:59:24+00:00'
           harness: omp
           session: a5e1468d-dee3-4174-a196-01b84dbd6158
+          returned: '2026-12-17T18:11:46+00:00'
+          outcome: done
+        evidence:
+          review: slot-review
+          reviewer: SlotReceipt
+          findings: slot-fold-2054,d-r3,initial-d-r1,initial-d-r2,slot-transport-review
   deliver:
     state: pending
 fr_version: 10.0.0rc1
