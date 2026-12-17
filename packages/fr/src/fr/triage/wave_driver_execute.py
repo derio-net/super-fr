@@ -754,6 +754,12 @@ class ExecuteMixin(DriverState):
                 return "", False
             self.warned.add(key)
             return line, False
+        except ValueError as exc:  # l-errors-r2: no label fr may write; the operator's, once
+            key = f"gate-spelling\0{repo}\0{action.pr}\0{action.gate}"
+            if key in self.warned:
+                return "", False
+            self.warned.add(key)
+            return f"PR #{action.pr}: gate:{action.gate} not passed: {exc}", False
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
             return f"gate pass failed, retried next pass: {exc}", False

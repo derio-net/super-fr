@@ -255,14 +255,19 @@ PRE_PASS_LABELS = (OPS_PRE_PASSED.name, QUEUE_RELEASE.name)
 """The labels read as the pass of `ops-pre`, the new one first."""
 
 
+LABEL_MAX = 50
+"""The forge's label length limit (GitHub's): fr writes no longer label name."""
+
+
 def pass_spelling(gate: str, labels: Iterable[object]) -> tuple[str, str]:
     """The held and passed label names a pass of instance *gate* swaps on a PR carrying
     *labels* (R14): `gate:<gate>` and `gate:<gate>-passed`. An instance whose environment is
     longer than `fr.gates.ENV_MAX` has no new label that fits the forge's 50 (gates-and-queue
     R29a); only an old `gate:devops@<env>` hold has one, its own old `-passed`, which passes
-    the same `ops-post` instance (R29b), so that is the swap (p1-r5). Any other raises
-    `ValueError` naming the limit: fr never writes it."""
-    from fr.gates import ENV_LIMIT, OLD_GATE_NAMES, GateInstance, env_fits
+    the same `ops-post` instance (R29b), so that is the swap (p1-r5); an old hold under its
+    own name (`gate:tester@<env>`) passes as `-passed` when that fits `LABEL_MAX`. Any other
+    raises `ValueError` naming the gate, the limit and the pass by hand: fr never writes it."""
+    from fr.gates import ENV_MAX, OLD_GATE_NAMES, GateInstance, env_fits
 
     instance = GateInstance.parse(gate)
     if instance.env is None or env_fits(instance.env):
@@ -272,9 +277,17 @@ def pass_spelling(gate: str, labels: Iterable[object]) -> tuple[str, str]:
         held = f"{GATE_PREFIX}{old}@{instance.env}"
         if new == instance.gate and (held in have or f"{held}{PASSED_SUFFIX}" in have):
             return held, f"{held}{PASSED_SUFFIX}"
+    # lens l-errors-r2: a hold fr wrote before R29a, under the name it still has (tester),
+    # passes in its own spelling while that fits the forge's limit
+    held = f"{GATE_PREFIX}{gate}"
+    passed = f"{held}{PASSED_SUFFIX}"
+    if (held in have or passed in have) and len(passed) <= LABEL_MAX:
+        return held, passed
     raise ValueError(
-        f"environment {instance.env!r} has {len(instance.env)} characters: {ENV_LIMIT}; "
-        f"fr writes no `{GATE_PREFIX}{gate}{PASSED_SUFFIX}`"
+        f"environment {instance.env!r} of {instance.gate} has {len(instance.env)} characters, "
+        f"over the {ENV_MAX} characters a new label allows: `{passed}` would not fit the "
+        f"forge's label limit of {LABEL_MAX}, so fr writes no such label. To pass it by "
+        f"hand, a write-access holder removes `{held}` from the PR and comments why"
     )
 
 

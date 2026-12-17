@@ -8,6 +8,7 @@ op is therefore not held before its merge.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
@@ -140,7 +141,7 @@ def test_a_30_character_environment_is_refused_by_gate_pass(
     from fr.cli import app
     from typer.testing import CliRunner
 
-    monkeypatch.chdir(tmp_path)  # type: ignore[attr-defined]
+    _fake_forge(monkeypatch, tmp_path, ["gate:tester"])  # no old hold of that environment
 
     res = CliRunner().invoke(
         app,
@@ -391,3 +392,65 @@ def test_the_driver_keys_its_cursor_memo_on_the_placement_commit(
     for _ in range(3):
         reach.ReachMixin.cursor_at(driver, pr)  # type: ignore[arg-type]
     assert len(reads) == 2, "read again once the placement commit moved"
+
+
+# -- lens l-errors-r2: an old long tester hold passes when its `-passed` fits ---------------
+
+
+def test_an_old_long_tester_hold_passes_in_its_own_spelling() -> None:
+    """`gate:tester@<31>-passed` is 50 characters: it fits, so a hold fr wrote before R29a
+    passes; without that hold the refusal names tester and the way out, never ops-post."""
+    import pytest
+    from fr.labels import pass_spelling
+
+    hold = f"gate:tester@{ENV_31}"
+    assert pass_spelling(f"tester@{ENV_31}", [hold]) == (hold, f"{hold}-passed")
+    assert len(f"{hold}-passed") == 50
+    with pytest.raises(ValueError) as raised:
+        pass_spelling(f"tester@{ENV_31}", [])
+    assert "tester" in str(raised.value) and "ops-post" not in str(raised.value)
+    assert "by hand" in str(raised.value)
+    with pytest.raises(ValueError, match="by hand"):  # 51 characters: never written
+        pass_spelling(f"ops-post@{ENV_30}", [f"gate:ops-post@{ENV_30}"])
+
+
+def _fake_forge(monkeypatch: Any, tmp_path: Path, labels: list[str]) -> Any:
+    """A merged PR #5 of o/r carrying *labels*, run from an empty checkout."""
+    import subprocess
+
+    from fr.commands import gate_cmd
+
+    from tests.unit.fakes import FakeGhClient
+
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(checkout)], check=True)
+    monkeypatch.chdir(checkout)
+    fake = FakeGhClient()
+    fake.prs[("o/r", 5)] = {
+        "state": "MERGED", "draft": False, "head_ref": "feat/x", "base_ref": "main",
+        "mergeable": "UNKNOWN", "title": "t", "body": "b", "labels": list(labels),
+    }  # fmt: skip
+    monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: fake)
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: None)
+    return fake
+
+
+def test_gate_pass_passes_an_old_long_tester_hold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    hold = f"gate:tester@{ENV_30}"
+    fake = _fake_forge(monkeypatch, tmp_path, [hold])
+    res = CliRunner().invoke(app, ["gate", "pass", "--repo", "o/r", "--pr", "5", "--notes", "n",
+                                   "--gate", f"tester@{ENV_30}", "--yes"])  # fmt: skip
+    # the environment's length no longer refuses up front: the pass goes on to the gate order
+    assert "29 characters" not in res.output and "no run resolves" in res.output, res.output
+    from fr.verification.labels import pass_gate
+
+    pass_gate(fake, "o/r", 5, f"tester@{ENV_30}", why="w", comment=False,
+              labels=[hold], envs=(ENV_30,))  # fmt: skip
+    edits = [(c[1]["add"], c[1]["remove"]) for c in fake.calls if c[0] == "edit_pr_labels"]
+    assert edits == [(frozenset({f"{hold}-passed"}), frozenset({hold}))]

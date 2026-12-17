@@ -534,7 +534,7 @@ def pass_command(
     if yes:
         _refuse_under_stealth("`fr gate pass --yes`")
     kept = list(dict.fromkeys(keep or []))
-    from fr.gates import ENV_LIMIT, env_fits, gate_of, read_old_gate
+    from fr.gates import gate_of, read_old_gate
     from fr.labels import pass_spelling
 
     gate = read_old_gate(gate)  # R29b: the old name passes the instance it now names
@@ -550,9 +550,7 @@ def pass_command(
         gate = str(GateInstance.parse(gate))
     except ValueError as exc:
         _refuse(str(exc))
-    env = GateInstance.parse(gate).env
-    if env is not None and not env_fits(env) and base != OPS:  # p1-r5: only an old hold has one
-        _refuse(f"environment {env!r} has {len(env)} characters: {ENV_LIMIT}")
+    # p1-r5, l-errors-r2: a long environment passes only an old hold, by `pass_spelling`
     repo, forge_host = resolve_target(repo, host, Path.cwd())
     root = _evidence_root(repo)
     if kept and root is None:
