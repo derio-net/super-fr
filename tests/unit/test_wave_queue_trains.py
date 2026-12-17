@@ -338,3 +338,166 @@ def test_a_pr_whose_labels_were_not_read_waits_and_says_why() -> None:
     snap = replace(snap, live={**snap.live, "u4": replace(snap.live["u4"], labels=None)})
     assert "u4" in plan_queue(snap).waiting
     assert "labels were not read" in states(snap)["u4"]
+
+
+# ------------------------------------------------ a red release (gates-and-queue R53, R52)
+
+TRAIN = QueueConfig(release="train", release_program=("python3", "release_program.py"))
+LATER = "2026-11-20T10:30:00Z"
+
+
+def _rel(version: str = "9.6.0", sha: str = "") -> dict[str, Any]:
+    return {"sha": sha or f"rel-{version}", "kind": "final", "version": version}
+
+
+def _built_r(slot: int, sha: str, bid: str, *, parent: str = MAIN, at: str = AT,
+             release: dict[str, Any] | None = None, retest: dict[str, Any] | None = None,
+             checks: tuple[str, ...] = ()) -> dict[str, Any]:  # fmt: skip
+    doc = {**_built(slot, sha, bid, parent=parent, at=at)}
+    if release is not None:
+        doc["release"] = release
+    if retest is not None:
+        doc["retest_of"], doc["retest_checks"] = retest, list(checks)
+    return doc
+
+
+def _released_train(**kw: Any) -> QueueSnapshot:
+    events = (_open("a", "b"), _built_r(1, "s1", "a", release=_rel(sha="r1")),
+              _built_r(2, "s2", "b", parent="s1", release=_rel(sha="r2")))  # fmt: skip
+    extra = kw.pop("extra", ())
+    return _abc(*events, *extra, config=TRAIN, **kw)
+
+
+def test_a_red_slot_that_carried_a_release_is_tested_once_more_without_it() -> None:
+    plan = plan_queue(_released_train(slots={"s1": GREEN, "s2": FAIL}))
+    build = _one(plan, "queue-build")
+    assert (build.entries, build.fresh_entry, build.no_release) == (("b",), "b", True)
+    assert build.retest_of is not None and build.retest_of.version == "9.6.0"
+    assert build.checks == ("test",)
+    assert _kinds(plan) == ["queue-build"]
+
+
+def test_red_again_without_its_release_the_pr_is_handed_back_as_today() -> None:
+    retest = _built_r(2, "s2b", "b", parent="s1", at=LATER, retest=_rel(sha="r2"),
+                      checks=("test",))  # fmt: skip
+    plan = plan_queue(_released_train(extra=(retest,), slots={"s1": GREEN, "s2b": FAIL},
+                                      sessions={"b": "idle"}))  # fmt: skip
+    assert _kinds(plan) == ["queue-land", "queue-eject", "queue-train-end"]
+    assert _one(plan, "queue-land").entries == ("a",)
+    assert _one(plan, "queue-train-end").release_fault == ""
+
+
+def test_green_without_its_release_the_release_is_at_fault_and_the_slots_before_land() -> None:
+    retest = _built_r(2, "s2b", "b", parent="s1", at=LATER, retest=_rel(sha="r2"),
+                      checks=("test",))  # fmt: skip
+    plan = plan_queue(_released_train(extra=(retest,), slots={"s1": GREEN, "s2b": GREEN}))
+    assert _kinds(plan) == ["queue-land", "queue-train-end"]
+    land = _one(plan, "queue-land")
+    assert (land.entries, land.sha) == (("a",), "s1")  # its release rides on s1's tip
+    end = _one(plan, "queue-train-end")
+    assert (end.release_fault, end.checks) == ("9.6.0", ("test",))
+    assert "b" in plan.entries  # not handed back: it joins the next train
+
+
+def test_the_next_train_carries_a_release_again_and_a_second_fault_blocks_it() -> None:
+    first = (_open("b"), _built_r(1, "t1", "b", release=_rel(sha="q1")),
+             _built_r(1, "t1b", "b", at=LATER, retest=_rel(sha="q1"), checks=("test",)),
+             {**_end(at=LATER), "release_fault": "9.6.0", "checks": ["test"]})  # fmt: skip
+    nxt = plan_queue(_abc(*first, config=TRAIN, stages={"a": "merged", "b": "pr-open",
+                                                        "c": "pr-open"}))  # fmt: skip
+    assert replay(nxt_record := _record_of(first)).faults == 1 and nxt_record
+    assert not _one(nxt, "queue-build").no_release  # the next train carries it once more
+    second = (*first, {**_open("b"), "at": "2026-11-20T11:00:00Z"},
+              _built_r(1, "u1", "b", at="2026-11-20T11:00:00Z", release=_rel(sha="v1")),
+              _built_r(1, "u1b", "b", at="2026-11-20T11:30:00Z", retest=_rel(sha="v1"),
+                       checks=("test",)))  # fmt: skip
+    plan = plan_queue(_abc(*second, config=TRAIN, slots={"u1b": GREEN},
+                           stages={"a": "merged", "b": "pr-open", "c": "pr-open"}))  # fmt: skip
+    block = _one(plan, "queue-release-block")
+    assert (block.version, block.checks) == ("9.6.0", ("test",))
+
+
+def _record_of(events: tuple[dict[str, Any], ...]) -> QueueRecord:
+    from tests.unit.test_wave_queue_planner import _record
+
+    return _record(*events, wave=None)
+
+
+BLOCKED = {"kind": "release_blocked", "at": AT, "version": "9.6.0", "checks": ["test"]}
+
+
+def test_while_a_release_is_blocked_trains_carry_none_prs_land_and_one_need_says_so() -> None:
+    plan = plan_queue(_abc(BLOCKED, config=TRAIN))
+    assert _one(plan, "queue-build").no_release
+    need = [a for a in plan.actions if a.kind == "queue-need"]
+    assert len(need) == 1 and "9.6.0 is blocked" in need[0].detail
+    assert "fr triage queue release" in need[0].detail and "--retry" in need[0].detail
+    assert replay(_record_of((BLOCKED,))).blocked is not None
+
+
+def test_release_retry_lifts_the_block() -> None:
+    retry = {"kind": "release_retry", "at": LATER, "by": "op"}
+    rep = replay(_record_of((BLOCKED, retry)))
+    assert rep.blocked is None and rep.faults == 0
+    plan = plan_queue(_abc(BLOCKED, retry, config=TRAIN))
+    assert not _one(plan, "queue-build").no_release
+    assert "queue-need" not in _kinds(plan)
+
+
+def test_the_release_events_need_judgements_schema_17() -> None:
+    assert {"release_train", "release_blocked", "release_retry"} <= SCHEMA_17_EVENTS
+
+
+# ------------------------------------------------ a release-only train (R52)
+
+
+def _idle(*events: dict[str, Any], **kw: Any) -> QueueSnapshot:
+    return _abc(*events, config=kw.pop("config", TRAIN),
+                stages=dict.fromkeys("abc", "merged"), live={}, **kw)  # fmt: skip
+
+
+def test_with_no_pr_ready_the_pass_asks_for_a_release_only_train() -> None:
+    plan = plan_queue(_idle())
+    act = _one(plan, "queue-release-train")
+    assert (act.base, act.version) == (MAIN, "")
+    assert plan_queue(_idle(config=QueueConfig())).actions == ()  # no release under workflow
+
+
+def test_a_ready_pr_goes_in_a_train_of_its_own_and_no_release_only_train_forms() -> None:
+    assert "queue-release-train" not in _kinds(plan_queue(_abc(config=TRAIN)))
+
+
+def test_an_asked_version_forms_a_release_only_train_even_with_prs_ready() -> None:
+    asked = {"kind": "release_retry", "at": AT, "version": "10.0.0", "by": "op"}
+    act = _one(plan_queue(_abc(asked, config=TRAIN)), "queue-release-train")
+    assert act.version == "10.0.0"
+
+
+def test_no_release_only_train_forms_while_a_release_is_blocked() -> None:
+    assert "queue-release-train" not in _kinds(plan_queue(_idle(BLOCKED)))
+
+
+RT = {"kind": "release_train", "at": AT, "base": MAIN, "slot": 1,
+      "release": {"sha": "rt", "kind": "final", "version": "9.6.0"}}  # fmt: skip
+
+
+def test_a_release_only_train_waits_lands_alone_when_green_and_ends() -> None:
+    assert plan_queue(_idle(RT, slots={"rt": PENDING})).actions == ()
+    assert plan_queue(_idle(RT, slots={"rt": PENDING})).releasing
+    plan = plan_queue(_idle(RT, slots={"rt": GREEN}))
+    assert _kinds(plan) == ["queue-land", "queue-train-end"]
+    land = _one(plan, "queue-land")
+    assert (land.entries, land.sha, land.reason) == ((), "rt", "release")
+
+
+def test_a_red_release_only_train_ends_with_its_release_at_fault() -> None:
+    plan = plan_queue(_idle(RT, slots={"rt": FAIL}))
+    end = _one(plan, "queue-train-end")
+    assert (end.release_fault, end.checks) == ("9.6.0", ("test",))
+
+
+def test_a_release_only_train_that_lands_clears_the_asked_version() -> None:
+    asked = {"kind": "release_retry", "at": AT, "version": "9.6.0", "by": "op"}
+    rep = replay(_record_of((asked, RT, {"kind": "queue_land", "at": LATER, "main": "rt",
+                                          "entries": []}, _end(at=LATER))))  # fmt: skip
+    assert rep.asked is None and rep.release_train is None and rep.base == "rt"

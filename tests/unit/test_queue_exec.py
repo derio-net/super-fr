@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fr.triage.model import Batch, QueueRecord, TriageConfig, parse_triage_config
+from fr.triage.model import Batch, QueueBuiltEvent, QueueRecord, TriageConfig, parse_triage_config
 from fr.triage.queue_exec import (
     gate_checks_of,
     landing_refusal,
@@ -1198,3 +1198,72 @@ def test_slot_facts_decide_what_waits_for_the_merged_prs_plus_the_slots() -> Non
     assert [p["number"] for p in waits["prs"]] == [1, 2]
     unread = slot_facts(inputs, [2, 3], NOW)  # a slot PR whose labels were not read
     assert unread["waiting"] is None and "#3" in unread["unknown"]
+
+
+# ---------------------------------------- a release at fault (gates-and-queue R53, R53a)
+
+
+def _recording() -> tuple[Any, list[Any]]:
+    from fr.triage.queue_exec import QueueExecutor
+
+    events: list[Any] = []
+    ports = replace(_eject_ports([]), record=lambda e, **_: events.append(e))
+    return QueueExecutor(ports), events
+
+
+def test_a_train_end_records_the_release_it_found_at_fault_and_a_block() -> None:
+    ex, events = _recording()
+    end = QueueAction("queue-train-end", REPO, "the train ends", release_fault="9.6.0",
+                      checks=("test",))  # fmt: skip
+    block = QueueAction("queue-release-block", REPO, "block", version="9.6.0", checks=("test",))
+    ex.execute(_plan(end, block), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert [(e.kind, getattr(e, "release_fault", None)) for e in events] == [
+        ("train_end", "9.6.0"), ("release_blocked", None)]  # fmt: skip
+    assert events[0].checks == ["test"] and events[1].version == "9.6.0"
+
+
+def test_a_landing_whose_release_changed_ends_the_train_and_lands_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ex, events = _recording()
+    monkeypatch.setattr(type(ex), "_release_changed", lambda self, a, r: "it is now final 9.6.0")
+    land = QueueAction("queue-land", REPO, "land a", entries=("a",), sha="s1")
+    end = QueueAction("queue-train-end", REPO, "the train ends: landed a")
+    lines = ex.execute(_plan(land, end), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert [e.kind for e in events] == ["train_end"]
+    assert "the release changed" in events[0].detail and "built again" in lines[0]
+    assert len(lines) == 1  # the planned end is not written a second time
+
+
+def test_a_retest_build_records_the_release_it_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fr.triage import queue_exec
+    from fr.triage.model import QueueSlotRelease
+
+    ex, events = _recording()
+    seen: dict[str, Any] = {}
+
+    def fake_build(*args: Any, **kw: Any) -> list[Any]:
+        seen["release"] = kw["release"]
+        kw["record"](QueueBuiltEvent.model_validate({
+            "kind": "queue_built", "at": NOW, "slot": 2, "sha": "s2b", "entry": {"batch": "b"},
+            "head": "head-b", "patch_id": "p", "base": "b0", "parent": "s1"}))  # fmt: skip
+        return []
+
+    monkeypatch.setattr(queue_exec, "build", fake_build)
+    ex.ports = replace(ex.ports, entry_of=lambda k: object(), release=object())
+    rel = QueueSlotRelease(sha="r2", kind="final", version="9.6.0")
+    action = QueueAction(
+        "queue-build",
+        REPO,
+        "build b",
+        entries=("b",),
+        slots=(2,),
+        base="s1",
+        fresh_entry="b",
+        no_release=True,
+        retest_of=rel,
+        checks=("test",),
+    )
+    ex._build(action, "b0", QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert seen["release"] is None  # tested without its release
+    assert events[0].retest_of == rel and events[0].retest_checks == ["test"]

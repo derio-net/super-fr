@@ -586,8 +586,9 @@ def test_a_slot_built_on_a_standing_combination_counts_the_members_ahead(tmp_pat
     assert {e.release.kind for e in d.events(QueueBuiltEvent) if e.release} == {"rc"}
 
 
-def test_a_red_slot_rebuilt_on_the_green_one_counts_the_members_ahead(tmp_path: Path) -> None:
-    """Review p9-r1: R13's fresh rebuild of a red slot 2 on green slot 1 still counts PR 1."""
+def test_a_red_slot_is_tested_again_without_its_release_on_the_green_one(tmp_path: Path) -> None:
+    """gates-and-queue R53: R13's fresh rebuild of a red slot 2 that carried a release, built on
+    green slot 1, is tested without it, recording the release it left out and its checks."""
     from fr.triage.wave_queue import SlotCheck
 
     d = _facts_driver(tmp_path, ci="push")
@@ -606,4 +607,7 @@ def test_a_red_slot_rebuilt_on_the_green_one_counts_the_members_ahead(tmp_path: 
     builds = [e for e in d.events(QueueBuiltEvent) if e.slot == 2]
     assert len(builds) == 2, builds
     said = _slot_two_said(d)
-    assert said == ["prs=[1, 2] waiting=[1]"] * 2, said
+    assert said == ["prs=[1, 2] waiting=[1]"], said  # the program ran for the first build only
+    assert builds[0].release is not None and builds[1].release is None
+    assert builds[1].retest_of == builds[0].release and builds[1].retest_checks == ["test"]
+    assert builds[1].parent == next(e.sha for e in d.events(QueueBuiltEvent) if e.slot == 1)

@@ -16,6 +16,7 @@ the collected facts alone and prints each PR the queue knows with its one state.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, NoReturn
@@ -424,3 +425,73 @@ def queue_retry_command(
         except TriageError as exc:
             fail(f"cannot retry {name}'s merge queue: {exc}", code=2)
     console.print(f"retried {len(stopped)} halted queue(s)", markup=False)
+
+
+_VERSION = re.compile(r"^\d+\.\d+\.\d+(-rc\.[1-9]\d*)?$")
+
+
+@queue_app.command("release")
+def queue_release_command(
+    queue_repo: Annotated[
+        str | None,
+        typer.Argument(help="OWNER/REPO whose release to act on (default: the scope's one queue)."),
+    ] = None,
+    retry: Annotated[bool, typer.Option("--retry", help="Lift a blocked release (R53).")] = False,
+    version: Annotated[
+        str | None,
+        typer.Option("--version", help="Form a release-only train with this X.Y.Z[-rc.N] (R52)."),
+    ] = None,
+    yes: Annotated[bool, typer.Option("--yes", help="Act; without it, print the plan.")] = False,
+    repo: RepoOpt = None,
+    org: OrgOpt = None,
+    dir_override: DirOpt = None,
+    workspace: WorkspaceOpt = None,
+) -> None:
+    """Lift a blocked release, or ask the queue for a release with a number you name.
+
+    Under `queue.release: train` the queue makes every release (spec 2026-12-09-gates-and-queue
+    R52, R53). `--retry` lifts a release that two trains in a row found at fault, so the next
+    train carries a release commit again. `--version X` makes the next pass form a train that
+    holds only the release commit of X: it replaces the release workflow's `version` input. A
+    final still needs no holding gate to wait; the release program refuses it otherwise. Writes
+    one `release_retry` event to the repo's queue record."""
+    from fr.triage.model import QueueReleaseRetryEvent
+    from fr.triage.queue_record import blocked_releases, queue_repos, queue_writer
+
+    if retry == (version is not None):
+        fail("name exactly one of --retry and --version X", code=2)
+    if version is not None and not _VERSION.match(version):
+        fail(f"--version {version!r} is not X.Y.Z or X.Y.Z-rc.N", code=2)
+    scope = _scope(repo, org)
+    target, _, judgements = _load_state(scope, dir_override, workspace)
+    sid = scope_id(scope)
+    records = list(judgements.queues)
+    names = queue_repos(records, sid, queue_repo)
+    if not names:
+        where = f" of {queue_repo}" if queue_repo else ""
+        fail(f"no merge queue record{where} in scope {sid}: the driver starts one on its first "
+             "pass", code=1)  # fmt: skip
+    if len(names) > 1:
+        fail(f"scope {sid} has queues of {', '.join(names)}: name one", code=2)
+    (name,) = names
+    if retry:
+        block = blocked_releases(records, sid, name).get(name)
+        if block is None:
+            fail(f"{name}'s release is not blocked; nothing to retry", code=1)
+        said = (f"lift {name}'s blocked release {block.version}: the next train carries a "
+                "release commit again")  # fmt: skip
+    else:
+        said = f"ask {name}'s queue for release {version}: the next pass forms a train of it"
+    console.print(f"{said} (a release_retry event)", markup=False)
+    if not yes:
+        console.print("nothing written; re-run with --yes to act", markup=False)
+        return
+    try:
+        queue_writer(target, name, sid)(
+            QueueReleaseRetryEvent(
+                kind="release_retry", at=datetime.now(UTC), version=version, by="operator"
+            )
+        )
+    except TriageError as exc:
+        fail(f"cannot write {name}'s queue record: {exc}", code=2)
+    console.print("written", markup=False)

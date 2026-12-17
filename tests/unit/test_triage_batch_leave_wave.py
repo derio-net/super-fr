@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 from fr.cli import app
 from fr.commands.triage_cmd import _scope
@@ -160,3 +161,43 @@ def test_a_retry_the_writer_refuses_is_a_named_refusal(tmp_path: Path, monkeypat
     monkeypatch.setattr(queue_record, "queue_writer", refusing)
     code, out = _run(tmp_path, "retry", "--yes", group="queue")
     assert code == 2 and "no queue record" in out, out
+
+
+# ------------------------------------------------ queue release (gates-and-queue R52, R53)
+
+BLOCKED = {"kind": "release_blocked", "at": "2026-11-20T11:00:00Z", "version": "9.6.0",
+           "checks": ["test"]}  # fmt: skip
+
+
+def test_queue_release_retry_lifts_a_blocked_release_only_with_yes(tmp_path: Path) -> None:
+    from fr.triage.wave_queue import replay
+
+    _state(tmp_path, [{"repo": REPO, "base": "b" * 40, "events": [BLOCKED]}])
+    path = tmp_path / "judgements.yaml"
+    path.write_text(path.read_text().replace("schema: 13", "schema: 17", 1))
+    code, out = _run(tmp_path, "release", REPO, "--retry", group="queue")
+    assert code == 0 and "9.6.0" in out and "nothing written" in out, out
+    code, out = _run(tmp_path, "release", REPO, "--retry", "--yes", group="queue")
+    assert code == 0, out
+    rep = replay(load_judgements(tmp_path / "judgements.yaml").queues[-1])
+    assert rep.blocked is None
+    code, out = _run(tmp_path, "release", REPO, "--retry", "--yes", group="queue")
+    assert code == 1 and "not blocked" in out
+
+
+def test_queue_release_version_asks_for_a_release_only_train(tmp_path: Path) -> None:
+    from fr.triage.wave_queue import replay
+
+    _state(tmp_path, [QUEUE_OPEN])
+    code, out = _run(tmp_path, "release", "--version", "10.0.0", "--yes", group="queue")
+    assert code == 0, out
+    assert replay(load_judgements(tmp_path / "judgements.yaml").queues[-1]).asked == "10.0.0"
+
+
+@pytest.mark.parametrize("args", [(), ("--retry", "--version", "1.0.0"), ("--version", "v1")])
+def test_queue_release_needs_exactly_one_valid_request(
+    tmp_path: Path, args: tuple[str, ...]
+) -> None:
+    _state(tmp_path, [QUEUE_OPEN])
+    code, _ = _run(tmp_path, "release", *args, group="queue")
+    assert code == 2

@@ -40,8 +40,12 @@ from fr.triage.model import (
     QueueHaltEvent,
     QueueLandEvent,
     QueueRecord,
+    QueueReleaseBlockedEvent,
+    QueueReleaseRetryEvent,
+    QueueReleaseTrainEvent,
     QueueRetryEvent,
     QueueSlotLostEvent,
+    QueueSlotRelease,
     QueueTrainEndEvent,
     QueueTrainOpenEvent,
 )
@@ -76,6 +80,8 @@ QueueActionKind = Literal[
     "queue-trial",  # queue-overlap-authority R5: merge a waiting head onto the stack target
     "queue-train",  # gates-and-queue R35b: a train of `entries` closes on `base`
     "queue-train-end",  # R35b: the open train ends (recorded only if nothing failed to land)
+    "queue-release-train",  # R52: a train of the release commit alone, on `base`
+    "queue-release-block",  # R53: the release at `version` is blocked until `--retry`
 ]
 REPORT_KINDS: frozenset[str] = frozenset({"queue-held", "queue-need", "queue-warn"})
 """The actions that only say something: the driver runs them before the executor exists
@@ -266,13 +272,22 @@ class QueueAction:
     # combination (R13); the entries behind it are ordinary builds. "": none
     fresh_entry: str = ""
     head: str = ""  # eject: the head the entry leaves at, recorded on `queue_eject` (R6, R13)
-    reason: str = ""  # eject: conflict | red
+    reason: str = ""  # eject: conflict | red; land: `release` for a release-only train (R52)
     checks: tuple[str, ...] = ()  # eject (red): the failing check names
     paths: tuple[str, ...] = ()  # eject (conflict): the paths
     decision: str = ""  # eject: `red_decision`'s or `conflict_decision`'s kind
     batch: str = ""  # need, eject: the batch it is about
     key: str = ""  # warn: the report key, said once
     carried: tuple[str, ...] = ()  # carry: the dead combinations the head reaches (R4)
+    # gates-and-queue R53: build: no slot of it carries a release commit (the second test of a
+    # red slot, or a release blocked); `retest_of` the release the red slot carried (its
+    # failing checks in `checks`)
+    no_release: bool = False
+    retest_of: QueueSlotRelease | None = None
+    # train-end: the version of the release found at fault (its checks in `checks`); release
+    # train and block: the version ("" for the program's own)
+    release_fault: str = ""
+    version: str = ""
 
 
 @dataclass(frozen=True)
@@ -287,6 +302,8 @@ class QueuePlan:
     # batch id -> its readiness verdict (2026-11-24-batch-merge-readiness R4, R5), for every
     # batch of the repo with an open PR, placed in this plan's entry order; set by `plan_queue`
     readiness: Mapping[str, Readiness] = field(default_factory=dict)
+    # gates-and-queue R52: a release-only train is being tested: the driver's work, like an entry
+    releasing: bool = False
 
 
 # ------------------------------------------------------------------ reading
@@ -504,6 +521,10 @@ class Combo:
     # gates-and-queue R35a: the release commit on top of *sha* ("" for none); the next slot is
     # built on *sha*, never on it
     release: str = ""
+    released: QueueSlotRelease | None = None  # what *release* is (kind, version)
+    # R53: built as the second test of a red slot without the release it carried
+    retest_of: QueueSlotRelease | None = None
+    retest_checks: tuple[str, ...] = ()
 
     @property
     def tip(self) -> str:
@@ -537,6 +558,11 @@ class Replay:
     builds: Mapping[tuple[str, str, str], int]
     train: Train | None = None  # the open train (R35b); None: no train is being run
     trains: bool = False  # the record names a train: one written before trains has none
+    # gates-and-queue R52: the open release-only train's slot (chain empty), else None
+    release_train: Combo | None = None
+    faults: int = 0  # R53: trains in a row that ended with their release at fault
+    blocked: QueueReleaseBlockedEvent | None = None  # R53: until a `release_retry`
+    asked: str | None = None  # R52: the version `fr triage queue release --version` asked for
 
 
 def replay(record: QueueRecord) -> Replay:
@@ -551,13 +577,25 @@ def replay(record: QueueRecord) -> Replay:
     builds: dict[tuple[str, str, str], int] = {}
     train: Train | None = None
     trains = False
+    release_train: Combo | None = None
+    faults, blocked, asked = 0, None, None
     for event in record.events:
         if isinstance(event, QueueTrainOpenEvent):
             train, trains = Train(tuple(entry_key(m) for m in event.members), event.base), True
             base = event.base
+            builds = {}  # R53: a red slot is tested once more in each train
         elif isinstance(event, QueueTrainEndEvent):
             # R35b: slots after a red one are not kept standing; nothing stands between trains
-            train, trains, combos = None, True, {}
+            train, trains, combos, release_train = None, True, {}, None
+            faults = faults + 1 if event.release_fault else 0
+        elif isinstance(event, QueueReleaseTrainEvent):  # R52: the release commit alone
+            train, trains, combos, base = Train((), event.base), True, {}, event.base
+            release_train = Combo(event.slot, event.base, event.base, (), (), event.base,
+                                  event.release.sha, event.release)  # fmt: skip
+        elif isinstance(event, QueueReleaseBlockedEvent):
+            blocked = event
+        elif isinstance(event, QueueReleaseRetryEvent):
+            blocked, faults, asked = None, 0, event.version or asked
         elif isinstance(event, QueueBuiltEvent):
             key = entry_key(event.entry)
             parent = event.parent or event.base
@@ -566,7 +604,9 @@ def replay(record: QueueRecord) -> Replay:
                 (key,), (event.head,))  # fmt: skip
             combos[event.slot] = Combo(event.slot, event.sha, parent, chain, at,
                                        ahead.base if ahead else event.base,
-                                       event.release.sha if event.release else "")  # fmt: skip
+                                       event.release.sha if event.release else "",
+                                       event.release, event.retest_of,
+                                       tuple(event.retest_checks))  # fmt: skip
             base = event.base
             heads[key] = event.head
             builds[(parent, key, event.head)] = builds.get((parent, key, event.head), 0) + 1
@@ -581,10 +621,13 @@ def replay(record: QueueRecord) -> Replay:
                     n = len(done)
                     # Its parent stays: equal to the new `main` only when the landing pushed
                     # the tested commit itself (R9), else it is rebuilt on what landed.
-                    shifted[slot] = Combo(slot, c.sha, c.parent, c.chain[n:], c.heads[n:],
-                                          event.main, c.release)  # fmt: skip
+                    shifted[slot] = replace(
+                        c, chain=c.chain[n:], heads=c.heads[n:], base=event.main
+                    )
             combos = shifted
             base = event.main
+            if not done and release_train is not None:  # R52: the release-only train landed
+                asked, release_train = None, None
             landed.update(done)
             order = [k for k in order if k not in done]
         elif isinstance(event, QueueEjectEvent):
@@ -604,8 +647,10 @@ def replay(record: QueueRecord) -> Replay:
             lost = combos.get(event.slot)
             if lost is not None and event.sha in (lost.sha, lost.tip):
                 del combos[event.slot]
+            if release_train is not None and event.sha == release_train.tip:
+                release_train = None  # R52: the release train never reached its slot
     return Replay(base, combos, tuple(order), frozenset(landed), ejected, ejected_at, builds,
-                  train, trains)  # fmt: skip
+                  train, trains, release_train, faults, blocked, asked)  # fmt: skip
 
 
 def slot_leases(records: Sequence[QueueRecord]) -> dict[int, str | None]:
@@ -618,6 +663,8 @@ def slot_leases(records: Sequence[QueueRecord]) -> dict[int, str | None]:
         for event in record.events:
             if isinstance(event, QueueBuiltEvent):  # R35a: the slot holds its release commit
                 out[event.slot] = event.release.sha if event.release else event.sha
+            elif isinstance(event, QueueReleaseTrainEvent):  # R52: the release commit alone
+                out[event.slot] = event.release.sha
             elif isinstance(event, QueueSlotLostEvent):
                 out[event.slot] = event.found
     return out
@@ -813,8 +860,93 @@ def _train_action(qs: QueueSnapshot, members: Sequence[str], base: str, why: str
                        entries=tuple(members), base=base)  # fmt: skip
 
 
-def _train_end(qs: QueueSnapshot, why: str) -> QueueAction:
-    return QueueAction("queue-train-end", qs.repo, f"the train ends: {why}")
+def _train_end(qs: QueueSnapshot, why: str, fault: Combo | None = None,
+               checks: Sequence[str] = ()) -> QueueAction:  # fmt: skip
+    version = fault.released.version if fault is not None and fault.released else ""
+    return QueueAction("queue-train-end", qs.repo, f"the train ends: {why}",
+                       release_fault=version, checks=tuple(checks))  # fmt: skip
+
+
+def release_command(qs: QueueSnapshot, flag: str) -> str:
+    """What the operator runs to act on *qs*'s release (gates-and-queue R52, R53)."""
+    return f"fr triage queue release {qs.repo} {flag}" + "".join(f" {a}" for a in qs.scope_args)
+
+
+def _releases(qs: QueueSnapshot) -> bool:
+    return qs.config.release == "train"
+
+
+def _release_fault(qs: QueueSnapshot, rep: Replay, version: str,
+                   checks: Sequence[str]) -> list[QueueAction]:  # fmt: skip
+    """R53: a release at fault in a second train in a row is blocked, with a Need."""
+    if rep.faults < 1:
+        return []
+    failing = ", ".join(checks) or "checks"
+    return [
+        QueueAction(
+            "queue-release-block",
+            qs.repo,
+            f"block release {version}: {failing} failed with it and "
+            "passed without it in two trains in a row",
+            version=version,
+            checks=tuple(checks),
+        )
+    ]
+
+
+def _blocked_need(qs: QueueSnapshot, rep: Replay) -> list[QueueAction]:
+    """R53: while a release is blocked, one Need says so; trains carry no release meanwhile."""
+    b = rep.blocked
+    if b is None or not _releases(qs):
+        return []
+    return [QueueAction(
+        "queue-need", qs.repo, f"{qs.repo}'s release {b.version} is blocked: "
+        f"{', '.join(b.checks) or 'its checks'} failed with it and passed without it in two "
+        "trains in a row. PRs keep landing without a release; land the fix, then run "
+        f"`{release_command(qs, '--retry')} --yes`")]  # fmt: skip
+
+
+def _plan_release_train(rep: Replay, qs: QueueSnapshot) -> list[QueueAction]:
+    """R52: the open release-only train: nothing while it is tested; green, it lands its
+    release commit alone; red, its release is at fault (R53); `main` moved under it, it ends
+    and the next pass forms another if a release is still owed."""
+    c = rep.release_train
+    assert c is not None
+    if qs.base and qs.base != rep.base:
+        return [_train_end(qs, f"main moved to {qs.base[:12]} under the release train")]
+    check = SlotCheck("green") if qs.config.ci == "none" else qs.slots.get(
+        c.tip, SlotCheck("pending"))  # fmt: skip
+    version = c.released.version if c.released else ""
+    if check.verdict == "pending":
+        return []
+    if check.verdict == "green":
+        return [QueueAction("queue-land", qs.repo, f"land release {version} at {c.tip[:12]}",
+                            sha=c.tip, base=rep.base, reason="release", version=version),
+                _train_end(qs, f"landed release {version}")]  # fmt: skip
+    return [_train_end(qs, f"release {version} is red on its own", c, check.failing),
+            *_release_fault(qs, rep, version, check.failing)]  # fmt: skip
+
+
+def _form_release_train(rep: Replay, qs: QueueSnapshot, ready: bool) -> list[QueueAction]:
+    """R52: with no train being run and no release blocked, a release-only train when the
+    operator asked for a number, or when no PR is ready (the executor asks the release program
+    whether one is owed for `main` as it stands, and closes nothing when none is)."""
+    if not _releases(qs) or rep.blocked is not None or not rep.base:
+        return []
+    if rep.asked:
+        return [
+            QueueAction(
+                "queue-release-train",
+                qs.repo,
+                f"release {rep.asked} on {rep.base[:12]} (asked)",
+                base=rep.base,
+                version=rep.asked,
+            )
+        ]
+    if ready:
+        return []
+    return [QueueAction("queue-release-train", qs.repo,
+                        f"release what is owed on {rep.base[:12]}", base=rep.base)]  # fmt: skip
 
 
 def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
@@ -826,8 +958,13 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
     rep = replay(record)
     entries = _entries(rep, qs)
     depth = qs.config.depth
-    actions: list[QueueAction] = []
+    actions: list[QueueAction] = [*_blocked_need(qs, rep)]
     wave: int | None = None  # one continuous queue names no wave (gates-and-queue R28)
+    if rep.release_train is not None:  # R52: nothing else is built while it runs
+        ending = _plan_release_train(rep, qs)
+        actions += ending
+        return replace(_tail(record, rep, qs, actions, entries), releasing=not ending)
+    bare = rep.blocked is not None  # R53: a blocked release rides on no train
     held = hold_lineage(qs, entries)  # wave-queue-gaps R4, R5: never built, nor rebuilt
     actions += unread_files_warns(qs, entries, wave)  # review l-errors-r3: said once
     train = _train_of(rep, entries, qs)
@@ -846,7 +983,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
             actions.append(QueueAction(
                 "queue-rebuild", qs.repo, f"rebuild {', '.join(window)} on {qs.base[:12]}",
                 wave=wave, entries=window, slots=tuple(range(1, len(window) + 1)),
-                base=qs.base))  # fmt: skip
+                base=qs.base, no_release=bare))  # fmt: skip
             moved = replace(rep, base=qs.base, combos={})  # nothing stands on the moved base
             actions += lineage_actions(qs, moved, held, aimed(qs, moved, ()), wave)
             return _tail(record, rep, qs, actions, entries)
@@ -883,17 +1020,22 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
                 *reissue_actions(qs, rep, target, wave)]  # fmt: skip
     if not members:  # no train is being run: close one of what is ready now
         todo = tuple(entries[:depth])
-        if todo:
+        release = _form_release_train(rep, qs, bool(todo))
+        if release:  # R52: a release-only train goes first
+            actions += release
+        elif todo:
             actions.append(_train_action(qs, todo, rep.base, ""))
             actions.append(QueueAction(
                 "queue-build", qs.repo, f"build {', '.join(todo)} on {rep.base[:12]}", wave=wave,
-                entries=todo, slots=_free((), depth, len(todo)), base=rep.base))  # fmt: skip
+                entries=todo, slots=_free((), depth, len(todo)), base=rep.base,
+                no_release=bare))  # fmt: skip
     elif len(valid) < len(members):  # building: a member has no standing combination
         todo = tuple(members[len(valid) :])
         on = valid[-1].sha if valid else rep.base
         actions.append(QueueAction(
             "queue-build", qs.repo, f"build {', '.join(todo)} on {on[:12]}", wave=wave,
-            entries=todo, slots=_free(valid, depth, len(todo)), base=on))  # fmt: skip
+            entries=todo, slots=_free(valid, depth, len(todo)), base=on,
+            no_release=bare or any(c.retest_of is not None for c in valid)))  # fmt: skip
     else:
         entries = _decided(qs, rep, members, valid, entries, actions, by_id)
     actions += trial_actions(qs, entries, target, wave, actions)
@@ -914,11 +1056,14 @@ def _decided(
     prefix landed in one push, the first red slot's PR handed back and the train ended.
     Returns the entries left after the pass."""
     green = 0
-    while green < len(valid) and _verdict(valid[green], qs).verdict == "green":
+    while (green < len(valid) and _verdict(valid[green], qs).verdict == "green"
+           and valid[green].retest_of is None):  # fmt: skip
         green += 1
     if green < len(valid) and _verdict(valid[green], qs).verdict == "pending":
         return entries  # testing: a train lands only once its slots are decided
-    if green < len(valid):  # R13: every one ahead green, this one failing
+    fault = valid[green] if green < len(valid) and valid[green].retest_of is not None and \
+        _verdict(valid[green], qs).verdict == "green" else None  # fmt: skip
+    if green < len(valid) and fault is None:  # R13: every one ahead green, this one failing
         red = valid[green]
         key, check = red.chain[-1], _verdict(red, qs)
         if rep.builds.get((red.parent, key, red.heads[-1]), 0) < 2:
@@ -926,10 +1071,13 @@ def _decided(
             slots = (red.slot, *(s for s in _free(valid[:green], qs.config.depth, len(todo))
                                  if s != red.slot))[: len(todo)]  # fmt: skip
             on = valid[green - 1].sha if green else rep.base
+            # R53: a slot that carried a release is tested once more without it
+            without = f", without release {red.released.version}" if red.released else ""
             actions.append(QueueAction(
                 "queue-build", qs.repo, f"build {', '.join(todo)} on {on[:12]} ({key} rebuilt "
-                "fresh, same tree)", entries=todo, slots=slots, base=on,
-                fresh_entry=key))  # fmt: skip
+                f"fresh, same tree{without})", entries=todo, slots=slots, base=on,
+                fresh_entry=key, no_release=bool(red.released) or rep.blocked is not None,
+                retest_of=red.released, checks=check.failing if red.released else ()))  # fmt: skip
             return entries
     done = tuple(members[:green])
     if done:
@@ -937,6 +1085,15 @@ def _decided(
         actions.append(QueueAction("queue-land", qs.repo, f"land {', '.join(done)} at "
                                    f"{tip.sha[:12]}", entries=done, sha=tip.sha))  # fmt: skip
         entries = [k for k in entries if k not in done]
+    if fault is not None and fault.retest_of is not None:  # R53: green without its release
+        version, checks = fault.retest_of.version, fault.retest_checks
+        landed = f"landed {', '.join(done)}" if done else "landed nothing"
+        actions.append(QueueAction(
+            "queue-train-end", qs.repo, f"the train ends: {landed}; release {version} is at "
+            f"fault ({', '.join(checks) or 'checks failing'} failed with it, {fault.chain[-1]} "
+            "is green without it)", release_fault=version, checks=checks))  # fmt: skip
+        actions += _release_fault(qs, rep, version, checks)
+        return entries
     if green < len(valid):
         red = valid[green]
         key, check = red.chain[-1], _verdict(red, qs)
@@ -1016,7 +1173,9 @@ def operator_work(pending: Mapping[str, Mapping[str, datetime]], plans: Sequence
     whose batches have all finished keeps running while an added PR has yet to land."""
     stalled = {(q.repo, k) for q in plans for a in q.actions if a.kind == "queue-need"
                for k in a.entries}  # fmt: skip
-    return sum((repo, k) not in stalled for repo, keys in pending.items() for k in keys)
+    releasing = sum(q.releasing for q in plans)  # gates-and-queue R52: a release train in CI
+    return releasing + sum((repo, k) not in stalled for repo, keys in pending.items()
+                           for k in keys)  # fmt: skip
 
 
 def _tail(

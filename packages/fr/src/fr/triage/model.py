@@ -1416,6 +1416,11 @@ class QueueBuiltEvent(_Strict):
     # R35a: the release commit on top of *sha* that the slot branch holds, CI tests and the
     # landing pushes; None: the slot carries no release (*sha* is what was pushed)
     release: QueueSlotRelease | None = None
+    # gates-and-queue R53: this build is the second test of a red slot without the release
+    # it carried (*retest_of*), whose checks *retest_checks* failed with it; green, the
+    # release is at fault. Needs judgements schema 17.
+    retest_of: QueueSlotRelease | None = None
+    retest_checks: list[str] = []
 
 
 class QueueEjectEvent(_Strict):
@@ -1446,7 +1451,9 @@ class QueueLandEvent(_Strict):
     kind: Literal["queue_land"]
     at: AwareDatetime
     main: str = Field(min_length=1)
-    entries: list[QueueEntryRef] = Field(min_length=1)
+    # none: a release-only train landed its release commit alone (gates-and-queue R52;
+    # schema 17)
+    entries: list[QueueEntryRef] = []
 
 
 class QueueDrainEvent(_Strict):
@@ -1643,6 +1650,45 @@ class QueueTrainEndEvent(_Strict):
     kind: Literal["train_end"]
     at: AwareDatetime
     detail: str = ""
+    # R53: the release (its version) the train found at fault, and the checks that failed with
+    # it; "" when no release was at fault
+    release_fault: str = ""
+    checks: list[str] = []
+
+
+class QueueReleaseTrainEvent(_Strict):
+    """A release-only train closed (spec 2026-12-09-gates-and-queue R52): a release was owed for
+    `main` as it stood at *base* while no PR was ready, so slot *slot* holds the release commit
+    *release* on *base* alone. It is tested and landed like any train and ends with `train_end`.
+    Needs judgements schema 17. Written by the engine only."""
+
+    kind: Literal["release_train"]
+    at: AwareDatetime
+    base: str = Field(min_length=1)
+    slot: int = Field(ge=1)
+    release: QueueSlotRelease
+
+
+class QueueReleaseBlockedEvent(_Strict):
+    """The release at *version* was found at fault by two trains in a row (R53): *checks*
+    failed with it and passed without it. Until a `release_retry`, a train carries no release
+    commit, so PRs keep landing. Needs judgements schema 17. Written by the engine only."""
+
+    kind: Literal["release_blocked"]
+    at: AwareDatetime
+    version: str = Field(min_length=1)
+    checks: list[str] = []
+
+
+class QueueReleaseRetryEvent(_Strict):
+    """The operator's `fr triage queue release` (R52, R53): `--retry` lifts a release block;
+    `--version` (*version*, semver) asks for a release-only train with that number, which the
+    next pass forms. Needs judgements schema 17. Written by the verb only."""
+
+    kind: Literal["release_retry"]
+    at: AwareDatetime
+    version: str | None = None
+    by: str = ""
 
 
 QueueEvent = Annotated[
@@ -1664,7 +1710,10 @@ QueueEvent = Annotated[
     | QueueWaitEvent
     | QueueMergedEvent
     | QueueTrainOpenEvent
-    | QueueTrainEndEvent,
+    | QueueTrainEndEvent
+    | QueueReleaseTrainEvent
+    | QueueReleaseBlockedEvent
+    | QueueReleaseRetryEvent,
     Field(discriminator="kind"),
 ]
 
@@ -1754,12 +1803,24 @@ SCHEMA_16_EVENTS = frozenset({"queue_trusted"})
 """The event kinds only a schema 16 `judgements.yaml` may carry (queue-followups-2 R10)."""
 
 SCHEMA_17_EVENTS: frozenset[str] = frozenset(
-    {"queue_conflict", "queue_trial", "queue_wait", "queue_merged", "train_open", "train_end"}
+    {
+        "queue_conflict",
+        "queue_trial",
+        "queue_wait",
+        "queue_merged",
+        "train_open",
+        "train_end",
+        "release_train",
+        "release_blocked",
+        "release_retry",
+    }
 )
 """The event kinds only a schema 17 `judgements.yaml` may carry (gates-and-queue R34, R57): the
 facts a queue decision reads that a driver once kept in memory (build conflicts, trial results,
-check waits, read-back landings), and a train's start and end (R35b). 17's other shape changes
-are the entry kinds (R29) and a halt's `refused` (R35d)."""
+check waits, read-back landings), a train's start and end (R35b), a release-only train (R52) and
+a release's block and retry (R53). 17's other shape changes are the entry kinds (R29), a halt's
+`refused` (R35d), a slot's `release` and retest (R35a, R53), a train end's `release_fault` and a
+landing with no entry (R52)."""
 
 SCHEMA_3_EVENTS = frozenset({"closeout", "post_merge"})
 """The event kinds only a schema 3 `judgements.yaml` may carry (wave-driver §A)."""
@@ -2072,6 +2133,13 @@ class Judgements(_Strict):
             for e in q.events
         ):
             raise ValueError("a slot's `release` needs schema 17")
+        if self.schema_ < 17 and any(
+            (isinstance(e, QueueBuiltEvent) and e.retest_of is not None)
+            or (isinstance(e, QueueLandEvent) and not e.entries)
+            for q in self.queues
+            for e in q.events
+        ):
+            raise ValueError("a slot's retest and a landing with no entry need schema 17")
         carried: set[str] = {e.kind for b in self.batches for e in b.events}
         carried |= {e.kind for q in self.queues for e in q.events}
         if self.schema_ < 12 and any(

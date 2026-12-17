@@ -3,7 +3,8 @@
 `queue_writer` appends one queue event to the scope's current record of a repo through the
 one judgements writer (`save_queues`). Since spec 2026-12-09-gates-and-queue R28 there is no
 `queue_open`: with no current record, an event given a base starts one there. `halted` is what
-`fr triage queue retry` lifts (wave-merge-queue R28).
+`fr triage queue retry` lifts (wave-merge-queue R28); `blocked_releases` what `fr triage queue
+release --retry` lifts (gates-and-queue R53).
 """
 
 from __future__ import annotations
@@ -14,9 +15,9 @@ from typing import Any
 from fr.triage.batch import save_queues
 from fr.triage.batch_dispatch import ForgeReadError
 from fr.triage.errors import TriageError
-from fr.triage.model import QueueHaltEvent, QueueRecord, load_judgements
+from fr.triage.model import QueueHaltEvent, QueueRecord, QueueReleaseBlockedEvent, load_judgements
 from fr.triage.queue_exec import QueueWriter
-from fr.triage.wave_queue import halted_queue, latest_record
+from fr.triage.wave_queue import halted_queue, latest_record, replay
 
 
 def queue_writer(target: Path, repo: str, scope: str) -> QueueWriter:
@@ -63,3 +64,24 @@ def halted(
         for r, q in current.items()
         if q is not None and (halt := halted_queue(q)) is not None
     }
+
+
+def queue_repos(records: list[QueueRecord], scope: str, repo: str | None = None) -> list[str]:
+    """The repos with a current queue record of *scope* (*repo* alone, when named)."""
+    names = {r.repo for r in records if r.scope == scope and (repo is None or r.repo == repo)}
+    return sorted(n for n in names if latest_record(records, scope, n) is not None)
+
+
+def blocked_releases(
+    records: list[QueueRecord], scope: str, repo: str | None = None
+) -> dict[str, QueueReleaseBlockedEvent]:
+    """Each repo whose current record of *scope* has a release blocked (spec
+    2026-12-09-gates-and-queue R53), with the block: what `fr triage queue release --retry`
+    lifts."""
+    out: dict[str, QueueReleaseBlockedEvent] = {}
+    for name in queue_repos(records, scope, repo):
+        record = latest_record(records, scope, name)
+        blocked = replay(record).blocked if record is not None else None
+        if blocked is not None:
+            out[name] = blocked
+    return out

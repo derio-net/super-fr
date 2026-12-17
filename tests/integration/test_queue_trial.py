@@ -9,6 +9,7 @@ the repo keeps where it was.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -82,3 +83,98 @@ def test_a_triage_error_returns_its_cause(tmp_path: Path, monkeypatch: pytest.Mo
     monkeypatch.setattr(queue_trial, "trial_conflicts", refuse)
     failed = trial_port(w.checkout, None)(_action(w.head(2), slot))
     assert failed == TrialFailed("the version source could not be read")
+
+
+# ---------------------------------------- a release's own trials (gates-and-queue R52, R53a)
+
+
+def _now() -> object:
+    from datetime import UTC, datetime
+
+    return datetime(2026, 12, 17, tzinfo=UTC)
+
+
+def test_a_release_only_train_is_recorded_pushed_and_lands_alone(tmp_path: Path) -> None:
+    from fr.triage.queue_exec import slot_ref
+    from fr.triage.queue_release_exec import build_release_train, land_release
+
+    from tests.integration.test_queue_build import _release_world, _run
+
+    w = _release_world(tmp_path)
+    base, seen = w.main(), []
+    release = build_release_train(w.checkout, base, scope=SCOPE, scratch=w.scratch, run=_run(),
+                                  slot=1, lease=None, now=_now, record=seen.append)  # fmt: skip
+    assert release is not None and release.version == "1.0.0"
+    assert w.remote(slot_ref(SCOPE, 1)) == release.sha
+    assert git(w.origin, "rev-list", "--parents", "-1", release.sha).split()[1:] == [base]
+    assert [(e.kind, e.base, e.release) for e in seen] == [("release_train", base, release)]
+    landed: list = []
+    result = land_release(w.checkout, default="main", base=base, release=release.sha,
+                          lease=None, record=landed.append, now=_now)  # fmt: skip
+    assert result.outcome == "landed" and w.main() == release.sha
+    assert [(e.main, e.entries) for e in landed] == [(release.sha, [])]
+
+
+def test_a_release_commit_not_on_main_is_never_landed(tmp_path: Path) -> None:
+    from fr.triage.queue_release_exec import land_release
+
+    from tests.integration.test_queue_build import _built_on, _release_world
+
+    w = _release_world(tmp_path)
+    (merge,) = _built_on(w, w.main(), [2])  # a merge commit: two parents, not one on main
+    result = land_release(w.checkout, default="main", base=w.main(), release=merge.sha,
+                          lease=None, record=lambda e: None, now=_now)  # fmt: skip
+    assert result.outcome == "held" and w.main() != merge.sha
+
+
+def test_an_asked_number_the_program_does_not_make_builds_nothing(tmp_path: Path) -> None:
+    from fr.triage.batch_merge import MergeStopError
+    from fr.triage.queue_exec import slot_ref
+    from fr.triage.queue_release_exec import build_release_train
+
+    from tests.integration.test_queue_build import _release_world, _run
+
+    w = _release_world(tmp_path)
+    seen: list = []
+    with pytest.raises(MergeStopError, match="not the asked 9.9.9"):
+        build_release_train(w.checkout, w.main(), scope=SCOPE, scratch=w.scratch, run=_run(),
+                            slot=1, lease=None, now=_now, record=seen.append,
+                            version="9.9.9")  # fmt: skip
+    assert seen == [] and w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None
+
+
+def test_the_landing_slots_release_is_computed_again_before_the_push(tmp_path: Path) -> None:
+    """R53a: the same inputs give the same release; changed ones are said, and land nothing."""
+    from fr.triage.queue_release import ReleaseInputs
+    from fr.triage.queue_release_exec import release_changed
+
+    from tests.integration.test_queue_build import _built_on, _release_world, _run
+
+    w = _release_world(tmp_path)
+    (two,) = _built_on(w, w.main(), [2], release=_run())
+    assert two.release is not None
+    same = release_changed(w.checkout, scratch=w.scratch, scope=SCOPE, run=_run(),
+                           main=w.main(), combo_sha=two.sha, tested=two.release,
+                           upto=[w.entry(2)], at=_now())  # fmt: skip
+    assert same == ""
+    from fr.triage.queue_exec import ReleaseRun
+
+    base_run = _run()
+
+    def inputs(entries: object) -> ReleaseInputs:
+        known = base_run.inputs(entries)  # type: ignore[arg-type]
+        return replace(known, merged=[{"number": 9, "labels": [], "headRefName": "x"}])
+
+    more = ReleaseRun(program=base_run.program, inputs=inputs)
+    changed = release_changed(w.checkout, scratch=w.scratch, scope=SCOPE, run=more,
+                              main=w.main(), combo_sha=two.sha, tested=two.release,
+                              upto=[w.entry(2)], at=_now())  # fmt: skip
+    assert "1.0.2" in changed and "1.0.1" in changed
+
+
+def test_notes_ignore_where_the_fragments_were_read() -> None:
+    from fr.triage.queue_release_exec import notes_of
+
+    one = "release: v1.0.0\n\nMinor changes:\n- a\n\nfr-commit: aaa\nlast-final: v0.9.0"
+    two = one.replace("fr-commit: aaa", "fr-commit: bbb")
+    assert notes_of(one) == notes_of(two) != notes_of(one.replace("- a", "- b"))

@@ -78,11 +78,14 @@ def _fragment_record(pr: Mapping[str, Any]) -> dict[str, Any]:
     return {k: pr[k] for k in keys if k in pr}
 
 
-def slot_facts(inputs: ReleaseInputs, prs: Sequence[int], at: datetime) -> dict[str, Any]:
+def slot_facts(
+    inputs: ReleaseInputs, prs: Sequence[int], at: datetime, *, version: str | None = None
+) -> dict[str, Any]:
     """The facts for a slot holding the PRs *prs* (front first), each read as merged at *at*
     (the slot's build): the merged PRs since the last final plus the slot's. A slot PR whose
     labels were not read, or a gate state already unknown, makes `waiting` null (R35a: an
-    unknown gate state gives a candidate, never a final)."""
+    unknown gate state gives a candidate, never a final). *version*: the number the operator
+    asked for (`fr triage queue release --version`, R52), else none."""
     stamp = at.isoformat().replace("+00:00", "Z")
     slot = []
     unread = inputs.unknown
@@ -105,7 +108,9 @@ def slot_facts(inputs: ReleaseInputs, prs: Sequence[int], at: datetime) -> dict[
             for w in status.waiting
         ]
     heads = {str(p.get("headRefName")) for p in every if p.get("headRefName")}
+    extra = {} if version is None else {"version": version}
     return {
+        **extra,
         "schema": FACTS_SCHEMA,
         "tags": dict(inputs.tags),
         "waiting": waiting,

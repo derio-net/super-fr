@@ -306,3 +306,38 @@ def test_a_program_is_an_argument_list_never_a_string() -> None:
 def test_the_retired_workflow_keys_are_read_and_ignored() -> None:
     block = _block(release="none", release_workflow="release.yml", release_wait_hours=2)
     assert "release_workflow" not in block.model_dump()
+
+
+# ------------------------------------------------ an asked number (gates-and-queue R52)
+
+
+def test_an_asked_version_is_made_with_that_number(tmp_path: Path, tree: Path) -> None:
+    code, answer = _run(tmp_path, tree, {"tags": _tags(tree, "v4.23.0"), "waiting": [],
+                                         "version": "5.0.0"})  # fmt: skip
+    assert code == 0, answer
+    assert (answer["release"], answer["version"]) == ("final", "5.0.0")
+    assert "fr-commit: none" in answer["message"]
+
+
+@pytest.mark.parametrize(
+    ("version", "waiting", "why"),
+    [
+        ("4.23.0", [], "exists already"),  # a tag is never made twice
+        ("4.22.0", [], "not above"),  # nor a number below the last final
+        ("5.0.0", WAITS, "still wait"),  # an asked final still needs no holding gate waiting
+        ("5.0.0", None, "cannot be read"),
+        ("five", [], "not a version"),
+    ],
+)
+def test_an_asked_version_that_cannot_be_released_refuses(
+    tmp_path: Path, tree: Path, version: str, waiting: Any, why: str
+) -> None:
+    code, answer = _run(tmp_path, tree, {"tags": _tags(tree, "v4.23.0"), "waiting": waiting,
+                                         "version": version})  # fmt: skip
+    assert code == 1 and why in answer["error"]
+
+
+def test_an_asked_candidate_is_made_while_a_gate_waits(tmp_path: Path, tree: Path) -> None:
+    code, answer = _run(tmp_path, tree, {"tags": _tags(tree, "v4.23.0"), "waiting": WAITS,
+                                         "version": "5.0.0-rc.1"})  # fmt: skip
+    assert code == 0 and (answer["release"], answer["version"]) == ("rc", "5.0.0-rc.1")

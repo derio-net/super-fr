@@ -30,6 +30,10 @@ files it left and makes the release commit itself, with the `message` the answer
                   isCrossRepository, headRepositoryOwner
     earlier       {head branch: [the PRs ever merged from it]}: a reused branch name does not
                   inherit the last PR's fragment (p5-r2); a head missing here refuses
+    version       optional: the number the operator asked for (`fr triage queue release
+                  --version`, R52). It is made, or the program refuses: it must be above the
+                  last final and no existing tag, and a final still needs no holding gate to
+                  wait (a candidate number gives a candidate)
 
 The rule (R35a): when no gate instance that holds a final waits, a final, if a fragment is
 pending or the newest tag the tree contains is a release candidate; when one waits or the gate
@@ -215,6 +219,7 @@ def decide(
     pending: list[changes.Fragment],
     waiting: list[Mapping[str, object]] | None,
     installable_since: Callable[[str], bool],
+    asked: str | None = None,
 ) -> Decision:
     """R35a's rule over the tags (`tags`, every one; `contained(tag)`: whether the tree's HEAD
     contains it), the pending fragments, what waits (None: unknown) and whether anything
@@ -230,6 +235,8 @@ def decide(
     bump = changes.aggregate(pending)
     holding = sorted(_waited(waiting))
     waits = waiting is None or bool(holding)
+    if asked is not None:
+        return _asked(asked, last, taken, waits, waiting, holding, pending)
     if bump is not None:
         target = last.bumped(bump)
         while target in taken:  # a manual tag: bump past it, never re-tag
@@ -257,6 +264,33 @@ def decide(
     return Decision("rc", target.with_rc(n).semver, reason, last.tag)
 
 
+def _asked(
+    asked: str,
+    last: Version,
+    taken: set[Version],
+    waits: bool,
+    waiting: list[Mapping[str, object]] | None,
+    holding: list[str],
+    pending: list[changes.Fragment],
+) -> Decision:
+    """R52: the number the operator asked for, or a refusal that says why it cannot be made."""
+    try:
+        target = Version.parse(asked)
+    except ValueError:
+        raise ReleaseError(f"the asked {asked!r} is not a version X.Y.Z or X.Y.Z-rc.N") from None
+    if target in taken:
+        raise ReleaseError(f"the asked {target.tag} exists already")
+    if not target.final > last:
+        raise ReleaseError(f"the asked {target.semver} is not above the last final {last.tag}")
+    if target.is_rc:
+        return Decision("rc", target.semver, f"{target.semver} was asked for", last.tag)
+    if waits:
+        why = ("the gate state cannot be read" if waiting is None
+               else f"{', '.join(holding)} still wait")  # fmt: skip
+        raise ReleaseError(f"the asked final {target.semver} cannot be made: {why}")
+    return Decision("final", target.semver, f"{target.semver} was asked for", last.tag, pending)
+
+
 def _waited(waiting: list[Mapping[str, object]] | None) -> set[str]:
     """`#<n> <instance>` for every waiting instance that holds a final."""
     out: set[str] = set()
@@ -278,6 +312,7 @@ class Facts:
     fr_sha: str | None
     prs: list[dict[str, object]]
     earlier: dict[str, list[dict[str, object]]]
+    version: str | None = None
 
 
 def read_facts(path: Path) -> Facts:
@@ -304,7 +339,10 @@ def read_facts(path: Path) -> Facts:
         raise ReleaseError(f"{path}: `earlier` is not a map of head branch to PRs")
     if fr_sha is not None and not isinstance(fr_sha, str):
         raise ReleaseError(f"{path}: `fr_sha` is neither a commit nor null")
-    return Facts(dict(tags), waiting, fr_sha, prs, earlier)
+    version = raw.get("version")
+    if version is not None and not isinstance(version, str):
+        raise ReleaseError(f"{path}: `version` is neither a version nor absent")
+    return Facts(dict(tags), waiting, fr_sha, prs, earlier, version)
 
 
 def pending_fragments(tree: Path, facts: Facts) -> list[changes.Fragment]:
@@ -419,6 +457,7 @@ def run(tree: Path, facts_path: Path) -> dict[str, object]:
         pending=pending,
         waiting=facts.waiting,
         installable_since=_installable_since(tree, facts.tags),
+        asked=facts.version,
     )
     commit = message = None
     if decision.kind != "none":
