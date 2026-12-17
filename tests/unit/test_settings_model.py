@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from fr.gates import ENV_MAX, ENV_READ_MAX
 from fr.settings import SettingsError
 from fr.settings.model import SCHEMA_VERSION, parse_settings
 
@@ -149,40 +150,42 @@ def test_the_placement_description_says_what_is_true() -> None:
 # -- environments: which gate instances hold a final (spec 2026-12-09-gates-and-queue R36b) --
 
 
-def test_environments_need_schema_4_and_say_whether_each_holds_a_final() -> None:
-    envs = [{"name": "staging", "holds_final": True}, {"name": "prod", "holds_final": False}]
-    data = {"schema": SCHEMA_VERSION, "environments": envs}
-    s = parse_settings(data, source="x")
+def test_environments_are_a_mapping_at_schema_4_saying_whether_each_holds_a_final() -> None:
+    """R36b's shape: `<name>: {holds_final: <bool>}`, so a name is listed once by construction."""
+    envs = {"staging": {"holds_final": True}, "prod": {"holds_final": False}}
+    s = parse_settings({"schema": SCHEMA_VERSION, "environments": envs}, source="x")
     assert s.final_envs() == {"staging": True, "prod": False}
     assert parse_settings({}, source="x").final_envs() is None  # no list: every instance holds
     with pytest.raises(SettingsError, match="environments needs schema: 4"):
-        parse_settings({"schema": 3, "environments": []}, source="x")
+        parse_settings({"schema": 3, "environments": {}}, source="x")
 
 
 @pytest.mark.parametrize(
     ("envs", "match"),
     [
-        ([{"name": "a" * 30, "holds_final": True}], "30 characters"),
-        ([{"name": "Prod!", "holds_final": True}], "environment"),
-        (
-            [{"name": "prod", "holds_final": True}, {"name": "prod", "holds_final": False}],
-            "prod.*twice",
-        ),
-        ([{"name": "prod"}], "holds_final"),
-        ([{"name": "prod", "holds_final": "yes"}], "holds_final"),
+        ({"a" * (ENV_READ_MAX + 1): {"holds_final": True}}, "environment"),
+        ({"Prod!": {"holds_final": True}}, "environment"),
+        ({"prod": {}}, "holds_final"),
+        ({"prod": {"holds_final": "yes"}}, "holds_final"),
+        ({"prod": True}, "environments"),
+        ([{"name": "prod", "holds_final": True}], "environments"),  # the list shape is refused
     ],
 )
-def test_a_bad_environment_list_is_refused_naming_it(envs: list[Any], match: str) -> None:
+def test_a_bad_environments_mapping_is_refused_naming_it(envs: Any, match: str) -> None:
     with pytest.raises(SettingsError, match=match):
         parse_settings({"schema": 4, "environments": envs}, source="x")
 
 
-def test_a_29_character_environment_fits() -> None:
-    from fr.gates import ENV_MAX
+def test_a_name_over_the_write_limit_reads_and_settings_check_names_it() -> None:
+    """R29a: fr reads up to ENV_READ_MAX characters and writes ENV_MAX; `fr settings check`
+    refuses the longer name where it is written, the repo's list."""
+    from fr.settings.check import env_names_too_long
 
-    envs = [{"name": "a" * ENV_MAX, "holds_final": True}]
-    s = parse_settings({"schema": 4, "environments": envs}, source="x")
-    assert s.final_envs() == {"a" * ENV_MAX: True}
+    s = parse_settings({"schema": 4, "environments": {"a" * ENV_MAX: {"holds_final": True},
+                                                      "b" * ENV_READ_MAX: {"holds_final": True}}},
+                       source="x")  # fmt: skip
+    assert s.final_envs() == {"a" * ENV_MAX: True, "b" * ENV_READ_MAX: True}
+    assert env_names_too_long(s) == ("b" * ENV_READ_MAX,)
 
 
 def test_an_older_schema_list_reads_schema_4_as_newer() -> None:

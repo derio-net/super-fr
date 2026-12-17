@@ -427,7 +427,7 @@ def test_from_json_reports_the_hold_and_exits_clean(
     assert result.exit_code == 0, result.output
     data = json.loads(result.stdout)
     assert data["held"]["scope"] == "s-9" and data["held"]["wave"] == 2
-    assert data["warnings"] == []
+    assert not [w for w in data["warnings"] if "queue hold" in w]  # a fresh hold warns nothing
     text = CliRunner().invoke(app, ["release", "status", "--from-json", str(facts)])
     assert "held: the merge queue of scope s-9 (wave 2)" in text.output
 
@@ -608,7 +608,8 @@ def _env_forge() -> FakeForge:
 
 def _env_status(envs: dict[str, bool] | None) -> ReleaseStatus:
     return release_status(repo=REPO, last_final="v5.26.0", since="2026-10-02T00:00:00+00:00",
-                          forge=_env_forge(), owed_rows=lambda b: {}, final_envs=envs)  # fmt: skip
+                          forge=_env_forge(), owed_rows=lambda b: {}, final_envs=envs,
+                          envs_missing=None if envs is not None else "lists none")  # fmt: skip
 
 
 def test_an_instance_at_an_environment_that_holds_no_final_holds_the_close_out_only() -> None:
@@ -646,8 +647,7 @@ def test_the_text_says_which_instance_holds_the_final(
 ) -> None:
     (checkout / ".fr").mkdir()
     (checkout / ".fr" / "settings.yaml").write_text(
-        "schema: 4\nenvironments:\n  - {name: staging, holds_final: true}\n"
-        "  - {name: prod, holds_final: false}\n"
+        "schema: 4\nenvironments:\n  staging: {holds_final: true}\n  prod: {holds_final: false}\n"
     )
     _git(checkout, "add", "-A")
     _git(checkout, "commit", "-qm", "settings")  # the default branch's settings are read
@@ -658,3 +658,15 @@ def test_the_text_says_which_instance_holds_the_final(
     assert result.exit_code == 0, result.output
     assert "gate:tester@staging (holds the final)" in result.output
     assert "gate:ops-post@prod (holds the close-out only)" in result.output
+
+
+def test_with_no_environment_list_release_status_says_so_even_when_nothing_waits(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R36b: until the list exists every instance holds a final, which release status says
+    whenever the repo has none (the checkout has no .fr/settings.yaml)."""
+    _install(monkeypatch, FakeClient([_pr(7, "2026-10-03T00:00:00Z")], {7: ["gate:tester-passed"]}))
+    result = CliRunner().invoke(app, ["release", "status", "--json", "--repo", REPO])
+    assert result.exit_code == 0, result.output
+    warnings = json.loads(result.stdout)["warnings"]
+    assert any("environments" in w and "lists none" in w for w in warnings)

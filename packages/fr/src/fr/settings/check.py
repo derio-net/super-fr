@@ -95,6 +95,18 @@ def _driven_triage(root: Path, settings: Settings) -> tuple[str, ...]:
     )
 
 
+def env_names_too_long(settings: Settings) -> tuple[str, ...]:
+    """R29a: the environments the repo lists with a name over `ENV_MAX` characters. fr reads
+    them (up to `ENV_READ_MAX`) and refuses them here, where the list is written."""
+    from fr.gates import env_fits
+
+    return tuple(n for n in settings.final_envs() or () if not env_fits(n))
+
+
+def _env_too_long(_root: Path, settings: Settings) -> tuple[str, ...]:
+    return env_names_too_long(settings)
+
+
 def _report_without_comments(_root: Path, settings: Settings) -> tuple[str, ...]:
     forge = settings.forge
     if forge.report_comment == "on" and forge.comments == "off":
@@ -190,6 +202,12 @@ RULES: Final[tuple[tuple[str, Predicate, Message], ...]] = (
         "than stealth's own (forge labels, comments and issues off, pr_body minimal; git "
         "push and pr ask): stealth sets those keys itself and refuses a contrary value "
         "rather than ignoring it; remove the key from the tracking repo's settings file",
+    ),
+    (
+        "environment-name-too-long",
+        _env_too_long,
+        "environments lists {detail}, over 29 characters: `gate:ops-post@<env>-passed` would "
+        "not fit the forge's label limit of 50; rename it (gates-and-queue R29a)",
     ),
     (
         "unknown-disabled-shape",

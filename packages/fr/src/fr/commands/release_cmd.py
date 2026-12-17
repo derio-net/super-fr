@@ -132,14 +132,15 @@ def _fail(message: str, code: int) -> NoReturn:
 
 def _final_envs(root: Path) -> tuple[dict[str, bool] | None, str | None]:
     """The repo's environments and whether each holds a final (gates-and-queue R36b), read
-    from its settings on the default branch; (None, why) when they cannot be read, which
-    makes every instance hold a final."""
+    from its settings on the default branch, or (None, why there is no list): the repo
+    lists none, or its settings could not be read. Every instance then holds a final."""
     from fr.settings import SettingsError, load_settings
 
     try:
-        return load_settings(root).settings.final_envs(), None
+        envs = load_settings(root).settings.final_envs()
     except SettingsError as exc:
-        return None, " ".join(str(exc).split()) or type(exc).__name__
+        return None, f"could not be read ({' '.join(str(exc).split()) or type(exc).__name__})"
+    return envs, None if envs is not None else "lists none"
 
 
 def _from_facts(root: Path, path: Path) -> ReleaseStatus:
@@ -161,7 +162,7 @@ def _from_facts(root: Path, path: Path) -> ReleaseStatus:
             owed_rows=owed_rows_reader(root, "HEAD"),
             hold=facts.get("hold") if isinstance(facts.get("hold"), dict) else None,
             final_envs=envs,
-            envs_unread=envs_unread,
+            envs_missing=envs_unread,
         )
     except (KeyError, TypeError, ValueError) as exc:
         _fail(f"{path} holds a malformed PR record: {exc}", 2)
@@ -198,7 +199,7 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
             hold=None,  # gates-and-queue R28, R35: the queue keeps no hold; none is read
             hold_unread=None,
             final_envs=envs,
-            envs_unread=envs_unread,
+            envs_missing=envs_unread,
         )
     except _FORGE_FAILURES as exc:
         _fail(f"cannot read {slug}'s merged PRs on {forge_host}: {exc}", 1)

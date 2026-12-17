@@ -183,7 +183,7 @@ def test_p2_r5_resolve_refuses_the_spec_at_spec_review(
 
 
 ENV_SPEC = "# S\n\n## Verification\n\nstrategy: none\nenvironments: staging, qa\ngate: tester\n"
-ENVS = "schema: 4\nenvironments:\n  - {name: staging, holds_final: true}\n"
+ENVS = "schema: 4\nenvironments:\n  staging: {holds_final: true}\n"
 
 
 def test_a_spec_naming_an_environment_the_repo_does_not_list_is_refused(repo: Path) -> None:
@@ -197,6 +197,13 @@ def test_a_spec_naming_an_environment_the_repo_does_not_list_is_refused(repo: Pa
     assert spec_policy_problems(repo, _spec(repo, ok)) == []
 
 
-def test_with_no_environment_list_a_spec_may_name_any(repo: Path) -> None:
-    """Until the list exists every instance holds a final (R36b), so nothing is refused."""
-    assert spec_policy_problems(repo, _spec(repo, ENV_SPEC)) == []
+def test_with_no_environment_list_a_spec_naming_any_environment_is_refused(repo: Path) -> None:
+    """R36b: fr has no default, so with no list every environment a spec names is unlisted;
+    the refusal names the fix."""
+    (problem,) = spec_policy_problems(repo, _spec(repo, ENV_SPEC))
+    assert "staging" in problem and "qa" in problem
+    assert "lists none" in problem and "fr settings init" in problem
+
+
+def test_a_spec_naming_no_environment_needs_no_list(repo: Path) -> None:
+    assert spec_policy_problems(repo, _spec(repo, GATE_SPEC)) == []

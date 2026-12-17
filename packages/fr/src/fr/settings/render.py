@@ -124,7 +124,7 @@ def render_init(
     if placement == "stealth":
         out = [_stealth_forge(line) for line in out]
     if environments:
-        live = [f"  - {{name: {n}, holds_final: {str(f).lower()}}}" for n, f in environments]
+        live = [f"  {n}: {{holds_final: {str(f).lower()}}}" for n, f in environments]
         out = [f"schema: {SCHEMA_VERSION}" if line == f"#schema: {SCHEMA_VERSION}" else line
                for line in out]  # fmt: skip
         at = out.index("#environments: null")

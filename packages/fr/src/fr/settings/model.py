@@ -320,13 +320,16 @@ class Workflows(_Closed):
 
 
 def _env_name(value: object) -> str:
-    """An environment name (R29a, R36b): the instance grammar's, at most `ENV_MAX` characters."""
-    from fr.gates import ENV_LIMIT, env_fits, is_env
+    """An environment name as fr reads it (R29a, R36b): the instance grammar, up to
+    `ENV_READ_MAX` characters. `fr settings check` refuses one over `ENV_MAX`, the limit fr
+    writes (`fr.settings.check.env_names_too_long`)."""
+    from fr.gates import is_env
 
     if not isinstance(value, str) or not is_env(value):
-        raise ValueError(f"{value!r} is not an environment name (lowercase letters, digits, -)")
-    if not env_fits(value):
-        raise ValueError(f"environment {value!r} has {len(value)} characters: {ENV_LIMIT}")
+        raise ValueError(
+            f"{value!r} is not an environment name (a lowercase letter, then letters, digits "
+            "or -, not ending in -passed)"
+        )
     return value
 
 
@@ -337,20 +340,22 @@ def _strict_bool(value: object) -> object:
 
 
 class Environment(_Closed):
-    name: Annotated[str, BeforeValidator(_env_name)] = Field(
-        description="The environment's name, as a spec's `environments:` line names it."
-    )
     holds_final: Annotated[bool, BeforeValidator(_strict_bool)] = Field(
         description="Whether a gate instance at it (`tester@<name>`) holds a final release."
     )
 
 
-def _unique_envs(value: list[Environment] | None) -> list[Environment] | None:
-    seen: set[str] = set()
-    for env in value or ():
-        if env.name in seen:
-            raise ValueError(f"environment {env.name!r} is listed twice")
-        seen.add(env.name)
+def _env_names(value: object) -> object:
+    """`environments:` is a mapping of names (R36b); each key is checked as a name."""
+    if value is None:
+        return value
+    if not isinstance(value, dict):
+        raise ValueError(
+            "environments must be a mapping `<name>: {holds_final: true|false}`, "
+            f"got {type(value).__name__}"
+        )
+    for name in value:
+        _env_name(name)
     return value
 
 
@@ -381,12 +386,13 @@ class Settings(_Closed):
         default_factory=Workflows,
         description="Which workflow shapes this repo offers (schema 3 only).",
     )
-    environments: Annotated[list[Environment] | None, AfterValidator(_unique_envs)] = Field(
+    environments: Annotated[dict[str, Environment] | None, BeforeValidator(_env_names)] = Field(
         None,
-        description="Default: no list; every gate instance holds a final release, and\n"
-        "`fr release status` says the list is missing. A list of `{name, holds_final}`\n"
-        "(schema 4): the repo's environments, each name at most 29 characters and listed\n"
-        "once. `holds_final: false` (e.g. prod, walked after its release) makes an\n"
+        description="Default: no list; every gate instance holds a final release,\n"
+        "`fr release status` says the list is missing, and a spec that names an\n"
+        "environment is refused at its brainstorm. A mapping (schema 4)\n"
+        "`<name>: {holds_final: true|false}`: the repo's environments, each name at most\n"
+        "29 characters. `holds_final: false` (e.g. prod, walked after its release) makes an\n"
         "instance there hold the feature's close-out only. A spec's `environments:` line\n"
         "must name listed ones. The unscoped instances (`tester`, `ops-post`) always hold.",
     )
@@ -395,7 +401,7 @@ class Settings(_Closed):
         """environment -> whether its instances hold a final (R36b); None with no list."""
         if self.environments is None:
             return None
-        return {e.name: e.holds_final for e in self.environments}
+        return {name: e.holds_final for name, e in self.environments.items()}
 
     @model_validator(mode="before")
     @classmethod

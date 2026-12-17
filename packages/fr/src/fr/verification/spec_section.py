@@ -106,17 +106,20 @@ class Section:
 
 def unlisted_envs(envs: tuple[str, ...], listed: Collection[str] | None) -> str | None:
     """Spec 2026-12-09-gates-and-queue R36b: the refusal of a spec whose `environments:`
-    line names one the repo does not list, naming the setting; None when every one is
-    listed, or the repo lists none yet (then every instance holds a final)."""
-    if listed is None:
-        return None
-    missing = [e for e in envs if e not in listed]
+    line names one the repo does not list, naming the setting and the fix; None when every
+    one is listed. fr has no default: with no list (*listed* None) every named environment
+    is unlisted."""
+    missing = [e for e in envs if listed is None or e not in listed]
     if not missing:
         return None
+    if listed is None:
+        where = "lists none (run `fr settings init` at a terminal, or add `environments:` at "
+        where += "settings schema 4)"
+    else:
+        where = f"lists {', '.join(listed) or 'none'}: add it there, or name a listed one"
     return (
         f"the spec's `environments:` line names {', '.join(missing)}, which the repo does not "
-        f"list (`environments:` in .fr/settings.yaml lists {', '.join(listed) or 'none'}): "
-        "add it there, or name a listed one"
+        f"list (`environments:` in .fr/settings.yaml {where})"
     )
 
 

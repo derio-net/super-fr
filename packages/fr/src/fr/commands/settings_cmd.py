@@ -54,7 +54,7 @@ def _ask_environments() -> list[tuple[str, bool]] | None:
     settings model refuses is a `SettingsError` naming it."""
     if not _at_terminal():
         return None
-    from fr.settings.model import Environment
+    from fr.settings.model import _env_name
 
     answer = typer.prompt(
         "Environments a gate is walked in, comma-separated (empty: none yet)",
@@ -65,7 +65,7 @@ def _ask_environments() -> list[tuple[str, bool]] | None:
     out: list[tuple[str, bool]] = []
     for name in names:
         try:
-            Environment.model_validate({"name": name, "holds_final": True})
+            _env_name(name)
         except ValueError as e:
             raise SettingsError(f"environment {name!r}: {e}") from e
     for name in names:

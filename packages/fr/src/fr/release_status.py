@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from fr.gates import FinalEnvs, env_of, holds_final
+from fr.gates import FinalEnvs, holds_final
 from fr.labels import GATE_PREFIX, held_gates, malformed_holds, pre_merge_held
 
 SCHEMA = 1
@@ -207,17 +207,18 @@ def release_status(
     hold_unread: str | None = None,
     now: datetime | None = None,
     final_envs: FinalEnvs = None,
-    envs_unread: str | None = None,
+    envs_missing: str | None = None,
 ) -> ReleaseStatus:
     """Every PR merged after *since* (the last final tag's commit time; None: every
     merged PR) whose labels hold a post-merge gate, oldest merge first. Only PRs merged
     after *since* have their labels read. *hold* is the repo's merge queue hold, if any;
     *hold_unread* says why it could not be read, which leaves the hold unknown.
 
-    *final_envs* is the repo's environments (gates-and-queue R36b; None: no list, or
-    *envs_unread* says why it could not be read): a PR whose every held instance is at an
-    environment that holds no final is listed in `closeout_only`, not `waiting`. With no list
-    every instance holds, said once as a warning when a waiting instance names an environment."""
+    *final_envs* is the repo's environments (gates-and-queue R36b; None: no list): a PR
+    whose every held instance is at an environment that holds no final is listed in
+    `closeout_only`, not `waiting`. *envs_missing* says why there is no list (the repo lists
+    none, or its settings could not be read): every instance then holds a final, which is a
+    warning whether or not anything waits."""
     after = _when(since) if since else None
     recent = [
         p
@@ -258,12 +259,12 @@ def release_status(
             )
         )
     held, warnings = hold_verdict(hold, now)
-    if final_envs is None and any(env_of(g) for w in waiting for g in w.gates):
-        why = f"could not be read ({envs_unread})" if envs_unread else "lists none"
+    if final_envs is None and envs_missing:
         warnings = (
             *warnings,
-            f"the repo's environments list (`environments:` in .fr/settings.yaml) {why}: "
-            "every gate instance holds a final until it does",
+            f"the repo's environments list (`environments:` in .fr/settings.yaml) "
+            f"{envs_missing}: every gate instance holds a final until it lists them "
+            "(`fr settings init` asks at a terminal)",
         )
     if hold_unread is not None:
         warnings = (
