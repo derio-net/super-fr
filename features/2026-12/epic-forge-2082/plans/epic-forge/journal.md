@@ -286,3 +286,8 @@ Reject canonical duplicates including qualified and bare spellings at render.
 ### p1b-r6-resolved · finding [fixed] · resolves p1b-r6: Unsupported-forge fallback mistakes ordinary prose beginning Part of for a conflicting parent reference. (phase 1)
 
 Match issue references, not ordinary Part of prose. Reject duplicate and conflicting references.
+
+<!-- fr:journal kind=decision scope=plan id=transport-only created=2026-12-17T17:45:35+00:00 phase=2 -->
+### transport-only · decision · Private phase 2 task 1 only: both transports, guard classifications, tests and cleared captures (phase 2)
+
+S4 landed, both inventories reconciled; t4d explicitly cleared T1 only. No partial phase completion, T2 stays pending including all CLI generation; no publication. Use only public derio-net/super-fr reads for fixtures. No other external actions.
