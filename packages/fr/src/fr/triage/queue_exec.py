@@ -34,6 +34,7 @@ import yaml
 from fr.checkstate import Verdict, is_superseded, verdict_of
 from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
+from fr.queue_slot import PREFIX, Candidate, Release, marked
 from fr.reason_text import safe_reason
 from fr.triage.batch_merge import MergeConflictError, MergeStopError, unresolvable
 from fr.triage.batch_version import bump_version, is_lockfile, read_source
@@ -101,7 +102,7 @@ if TYPE_CHECKING:  # queue_trust reads `slot_check` from this module
 
 Method = Literal["merge", "squash", "rebase"]
 
-SLOT_PREFIX = "refs/heads/fr-queue"
+SLOT_PREFIX = PREFIX.rstrip("/")
 FORGE_PARITY = "gh#611"
 PROTECTION_CODES = ("GH006", "GH013")
 """GitHub's words for a push its protection refused: classic protection (`GH006`) and a
@@ -125,6 +126,8 @@ class EntryInput:
     head: str
     head_ref: str
     bump: Bump | None = None
+    # Admission requires a known same-repository head (batch.distrust).
+    fork: str | None = None
 
 
 @dataclass(frozen=True)
@@ -590,7 +593,11 @@ def _release_commit(
         except (GitError, OSError) as exc:
             wt.reset_hard(sha)
             raise MergeStopError(f"not built: the release could not be taken: {exc}") from None
-    head = _fresh_commit(wt, released, (sha,), answer.message, avoid)  # R13: never a held sha
+    try:
+        message = marked(answer.message, Release(previous=sha, only=not upto))
+    except ValueError as exc:
+        raise MergeStopError(f"not built: invalid release identity: {exc}") from None
+    head = _fresh_commit(wt, released, (sha,), message, avoid)
     wt.reset_hard(head)
     kind: Literal["final", "rc"] = "rc" if answer.kind == "rc" else "final"
     return QueueSlotRelease(sha=head, kind=kind, version=answer.version)
@@ -677,13 +684,25 @@ def build(
             # commit, its push a no-op that checks no lease and starts no CI.
             remote_now = checkout.remote_sha(ref)
             avoid = {s for s in (*held.values(), remote_now) if s}
-            if tip:  # rebase: replayed already
-                sha = tip if tip not in avoid else _fresh_commit(
-                    wt, checkout.tree_of(tip), checkout.parents(tip), checkout.message(tip),
-                    avoid)  # fmt: skip
+            try:
+                identity = Candidate(
+                    method=method, previous=prev, pr=entry.pr, head=entry.head,
+                    branch=entry.head_ref, fork=entry.fork,
+                )  # fmt: skip
+                message = marked(
+                    checkout.message(tip) if tip else _subject(entry, method), identity
+                )
+            except ValueError as exc:
+                raise MergeStopError(
+                    f"not built: PR #{entry.pr} has no safe identity: {exc}"
+                ) from None
+            if tip:  # amend only the last replay, preserving its author and all parents
+                if tip == prev:
+                    raise MergeStopError(f"not built: PR #{entry.pr} has no commits to replay")
+                sha = wt.mark_replay(message, avoid)
             else:
                 parents = (prev, entry.head) if method == "merge" else (prev,)
-                sha = _fresh_commit(wt, tree, parents, _subject(entry, method), avoid)
+                sha = _fresh_commit(wt, tree, parents, message, avoid)
             wt.reset_hard(sha)
             slot_release = None
             if release is not None and inputs is not None and program is not None:

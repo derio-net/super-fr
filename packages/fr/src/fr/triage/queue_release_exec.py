@@ -13,12 +13,12 @@ sandbox: the copy of the program at `main`'s tip, a throwaway repository, no cre
 
 from __future__ import annotations
 
-import re
 import shutil
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 
+from fr.queue_slot import RELEASE_SUBJECT, TRAILER
 from fr.triage.batch_merge import MergeStopError
 from fr.triage.gitseam import Checkout, GitError, LeaseLostError
 from fr.triage.model import QueueLandEvent, QueueReleaseTrainEvent, QueueSlotRelease
@@ -35,7 +35,7 @@ from fr.triage.queue_exec import (
     slot_ref,
 )
 
-NOTES_TRAILERS = ("fr-commit:",)
+NOTES_TRAILERS = ("fr-commit:", TRAILER)
 """The release commit's lines that record where its inputs were read, not what it releases: a
 move of the `fr` branch alone does not change a release (R53a compares kind, number, notes)."""
 
@@ -84,9 +84,6 @@ def _program_release(
     return release, checkout.message(release.sha) if release is not None else ""
 
 
-_RELEASE_SUBJECT = re.compile(r"release: v(\d+\.\d+\.\d+(?:-rc\.\d+)?)")
-"""The whole subject of a release commit (`scripts/release_program.py`'s): a commit only titled
-`release: v...` (a PR squashed under such a title) is none (review t8-a3)."""
 _WALK = 500  # first-parent commits looked at back to a tag; beyond it, owed is the program's
 
 
@@ -106,7 +103,7 @@ def waits_for_tag(checkout: Checkout, base: str) -> str:
         if sha in tagged:
             return ""
         subject = checkout.message(sha).split("\n", 1)[0].strip()
-        if m := _RELEASE_SUBJECT.fullmatch(subject):
+        if m := RELEASE_SUBJECT.fullmatch(subject):
             return f"release {m.group(1)} at {sha[:12]} waits for its tag"
     return ""
 

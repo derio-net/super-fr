@@ -138,6 +138,12 @@ is true now, not from what it remembers. In order, a pass:
     the base branch and on the ones ahead of it, tests that combination on a branch of its
     own, and lands the longest green run with one atomic push.
 
+    On `fr-queue/**` pushes, quiet CI reads each combination's `fr-queue-v1` trailer
+    back to the fetched default branch. Each names its predecessor and the pull request,
+    head, branch and fork owner, or identifies a release on top. The trailer name is
+    reserved: do not use it in a pull request title or replayed commit message. A slot
+    built by an older driver without that record must be rebuilt by the current driver.
+
     The queue works in **trains**. When no train is being tested or landed, it takes the
     ready pull requests, up to its depth, as one train and builds their combinations. A pull
     request that becomes ready while a train is tested waits for the next train, and nothing

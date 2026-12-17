@@ -39,6 +39,12 @@ commit that merged it. They are read as they were pushed at that merge. A featur
 not merged yet adds its own amendments only to its own branch's view. `fr acceptance
 check` does not accept an in-place edit of its merged row.
 
+For a quiet queue push, the branch view includes every contributing pull request's
+pending fragments, in queue order. The branch and fork owner together identify a feature.
+A known head without artifacts adds nothing. Missing or inconsistent queue identity fails
+the check rather than silently checking merged rows alone. An explicitly release-only
+slot directly on the default branch has no pending features.
+
 A moved spec can have merged rows before a branch adopts it. Those rows and
 amendments keep their original merge order. Only new rows and amendments enter
 when the adopting branch merges. The same rule applies if it takes over from a

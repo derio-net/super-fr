@@ -412,6 +412,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: fr validate artifacts --allow-migratable
+      # The separate acceptance report is not a dependency of ci-ok. A stale
+      # amendment anywhere in this combination must prevent its landing.
+      - name: Check all queue candidates against the fetched acceptance history
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fr-queue/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: fr acceptance check --no-fetch
 
   opencode-plugin-test:
     needs: classify

@@ -54,6 +54,8 @@ Walk the normal path against real GitHub state:
 4. Authorize the ordinary next run, again with no version input. Capture the full
    staged-suite result, final commit/tag, non-prerelease publication and fragment consumption.
    Make sure that the release-status list of PRs that wait is empty.
+   For a release built by the queue, check that its published notes omit the
+   `fr-queue-v1` trailer from the commit.
 5. In disposable install prefixes, make sure that explicit RC selection and default final
    selection resolve the fixture's actual releases.
    Current bootstrap code can be unable to target the fixture without an edit that changes behavior.
