@@ -11,10 +11,17 @@ hc_restart's building blocks:
   harness is wrapped in `<hc from=...>`). Claude and OpenCode start a fresh session on the
   reconstructed brief, which the shell reads from a file in fr's cache; omp is replaced only
   by omp and restores its recorded session, with no brief.
+- **omp's restore takes no prompt (#2077).** omp 19.7.0 refuses one with `--restore`, and a
+  restored session goes on with its interrupted turn. So an omp target is launched with no
+  brief, confirmed in front on its session (idle or working), and the one brief it can owe, a
+  recovery HOLD, is sent to it with `hc send --if idle` once it takes input, as classic herdr
+  recovery does (`_restore_omp`).
 - **Recovery (R10).** A positively absent source is recovered into a NEW terminal, labelled as
   dispatch labels one, whose launch line is sent with one `hc send`, as dispatch sends it: a
   fresh terminal's shell takes a send plain. The recovery HOLD brief is read by that line
-  from a private file, never sent on it.
+  from a private file, never sent on it (omp: sent to the restored session, above). A
+  recovery repair that confirms the new terminal holds only its shell aborts the recovery and
+  removes that terminal, so a new `--recover` finds the item absent again.
 - **Cross-host recovery (R11).** `CrossHostRecovery` moves a classic herdr batch whose server
   is gone onto hc. Absence is proved from the classic descriptor's server, never from
   herdr's rosters; the classic intent store, `HERDR_WORKSPACE_ID` and herdr's omp integration
@@ -316,11 +323,12 @@ class Operation:
         if hc_session.shell_name(shell) not in hc_session.SHELLS:
             raise managed.ManagedError("the terminal's shell is not bash or zsh")
         cd = (hc_session.foreground(shell) or {}).get("cwd") != t.checkout
-        argv, flag = _brief_argv(t, resume=t.harness == "omp")
-        if self.brief:
+        restore = t.harness == "omp"
+        argv, flag = _brief_argv(t, resume=restore)
+        if self.brief and not restore:
             path = hc_restart._write_brief(t.pane, self.brief)
             line = hc_restart.brief_line(t.checkout, argv, flag, path, cd)
-        else:
+        else:  # an omp restore takes no prompt: its HOLD, if owed, is sent once it is up
             line = hc_session.shell_line(argv)
             if cd:
                 line = f"cd {hc_session.shell_word(t.checkout)} && {line}"
@@ -328,40 +336,116 @@ class Operation:
         if not hc_session.shell_in_front(before_launch):
             raise managed.ManagedError("shell-not-in-front: a program took the terminal")
         self._checkpoint("launch-started")
-        in_line = bool(self.brief)
-        if in_line:
-            self._checkpoint("submission-started")  # the brief rides the line
+        if restore:
+            hc_session.type_line(t.pane, line)
+            self._restore_omp()
+            return ReplacementResult(True, "uptake-confirmed", "target", session=t.session)
+        self._checkpoint("submission-started")  # the brief rides the line
         hc_session.type_line(t.pane, line)
         # hc's turn count carries over a relaunch: the new turn is one above this.
-        self._take(in_line=in_line, after=hc_session.turn_count(before_launch))
+        self._take(after=hc_session.turn_count(before_launch))
         return ReplacementResult(True, "uptake-confirmed", "target", session=self.target.session)
 
-    def _take(self, *, in_line: bool, after: int = 0) -> None:
-        """Wait for the launched harness to take its brief; checkpoint each step. With the
-        brief *in_line* (every harness's argv, OpenCode's `--prompt` included: OpenCode v2.4.4
-        runs it at launch, gh#2072) the wait is for the turn above *after*, the terminal's count
-        before the launch; an OpenCode that only fills its box gets enter. Without a brief (an
-        omp restore) the wait is for the harness to be ready."""
+    def _take(self, *, after: int = 0) -> None:
+        """Wait for the launched harness to take the brief on its argv (OpenCode's `--prompt`
+        included: OpenCode v2.4.4 runs it at launch, gh#2072); checkpoint each step. The wait is
+        for the turn above *after*, the terminal's count before the launch; an OpenCode that
+        only fills its box gets enter."""
         t = self.target
-        if not in_line:
-            hc_session.wait_ready(t.pane, t.harness, t.session)
-            self._checkpoint("target-ready")
-        else:
-            try:
-                if t.harness == "opencode":
-                    hc_session.wait_prompt_taken(
-                        t.pane,
-                        t.session,
-                        after=after,
-                        on_enter=lambda: hc_session.drop_brief(t.pane),
-                    )
-                else:
-                    hc_session.wait_turn_started(t.pane, t.harness, t.session, after=after)
-            except Exception:
-                self._checkpoint("submission-uncertain")
-                raise
+        try:
+            if t.harness == "opencode":
+                hc_session.wait_prompt_taken(
+                    t.pane,
+                    t.session,
+                    after=after,
+                    on_enter=lambda: hc_session.drop_brief(t.pane),
+                )
+            else:
+                hc_session.wait_turn_started(t.pane, t.harness, t.session, after=after)
+        except Exception:
+            self._checkpoint("submission-uncertain")
+            raise
         hc_session.drop_brief(t.pane)
         self._checkpoint("uptake-confirmed")
+
+    def _restore_omp(self) -> None:
+        """Confirm a launched `omp --restore` and send it the HOLD it owes, if any (#2077).
+
+        omp 19.7.0 takes no prompt with `--restore`, and the restored session goes on with its
+        interrupted turn, so it may report idle or working: it is up once it is in front on its
+        session with either (`target-ready`). A recovery HOLD then waits for input, up to
+        `omp.INPUT_TIMEOUT`, and goes through `_send_hold`. A wait that runs out leaves
+        `target-ready`, nothing sent, which --repair completes (`_unsent_hold`)."""
+        t = self.target
+        hc_session.wait_running(t.pane, "omp", t.session)
+        self._checkpoint("target-ready")
+        if self.brief:
+            info = hc_session.wait_ready(t.pane, "omp", t.session, timeout=omp.INPUT_TIMEOUT)
+            self._send_hold(info)
+        self._checkpoint("uptake-confirmed")
+
+    def _send_hold(self, info: dict[str, Any]) -> None:
+        """Send the HOLD to the omp *info* read ready (t8 R1, R2). A `done` session is read again
+        first and must still be done with omp in front on its session (hc has no `--if done`);
+        an idle one goes with `--if idle`. `submission-started` is written only just before
+        `hc send`: a send hc refused before typing (`NothingSentError`) goes back to `target-ready`,
+        and any other failure is `submission-uncertain`: repair, never replay."""
+        t = self.target
+        state = hc_session.status_state(info)
+        if state == "done":
+            why = hc_session.done_still(t.pane, "omp", t.session)
+            if why:
+                raise hc_session.SessionError(f"omp in {t.pane} {why}; nothing was sent")
+        elif state != "idle":
+            raise hc_session.SessionError(f"omp in {t.pane} is {state}; nothing was sent")
+        self._checkpoint("submission-started")
+        try:
+            hc_session.submit(t.pane, self.brief, if_status="idle" if state == "idle" else None)
+        except hc_session.NothingSentError:
+            self._checkpoint("target-ready")
+            raise
+        except Exception:
+            self._checkpoint("submission-uncertain")
+            raise
+
+    def _unsent_hold(self) -> bool | None:
+        """Repair of an omp HOLD that was never sent (t8 R1): None unless the target is an omp
+        restore owing the HOLD at `target-ready` with omp in front on its session. Then an omp
+        that takes input is sent the HOLD, under ownership only (True); without it (a --repair
+        with no --yes) nothing is sent (False). An omp still working refuses, naming both ways
+        on: repair again once it is idle, or stop it, after which repair aborts the recovery."""
+        t = self.target
+        if not (t.harness == "omp" and t.recovery_hold and t.checkpoint == "target-ready"):
+            return None
+        info = hc_session.get(t.pane)
+        if not _holds(info, t):
+            return None
+        state = hc_session.status_state(info)
+        if state not in hc_session.READY:
+            raise managed.ManagedError(
+                f"omp in {t.pane} is {state}: the HOLD was never sent (checkpoint target-ready); "
+                "run --repair again once it is idle, or stop omp (C-c C-c) and --repair aborts "
+                "the recovery"
+            )
+        if not self.owned:
+            return False
+        self.brief = omp.brief(t)
+        hc_session.check_launch_text("omp", t.model, self.brief)
+        self._send_hold(info)
+        self._checkpoint("uptake-confirmed")
+        return True
+
+    def _hold_result(self, sent: bool) -> ReplacementResult:
+        t = self.target
+        if sent:
+            return ReplacementResult(True, t.checkpoint, "target", session=t.session)
+        return ReplacementResult(
+            False,
+            t.checkpoint,
+            "target",
+            "the HOLD was never sent; --repair --yes sends it once omp takes input",
+            session=t.session,
+        )
 
     def _restored_source(self) -> managed.Descriptor | None:
         """A completed failure restoration is distinct from a pending target descriptor."""
@@ -382,6 +466,9 @@ class Operation:
         d = self._pending()
         if d.pane == os.environ.get("HC_TERMINAL_ID"):
             raise managed.ManagedError("caller-self session")
+        sent = self._unsent_hold()
+        if sent is not None:
+            return self._hold_result(sent)
         survivor = _survivor(d.pane, d, self.source)
         if survivor == "target":
             if d.checkpoint not in _SETTLED:
@@ -464,7 +551,8 @@ class Recovery(Operation):
 
     The source's recorded session is reopened where fr recorded one for the same harness
     (Claude `--resume`, omp `--restore`); otherwise the harness starts fresh (OpenCode always,
-    as under herdr). Every recovery submits the HOLD brief on its launch line. The durable
+    as under herdr). Every recovery submits the HOLD brief: Claude and OpenCode on their launch
+    line, omp to the restored session once it takes input (`_restore_omp`, #2077). The durable
     intent, keyed by the hc core, the item and the source handle, is saved before `hc run`.
     """
 
@@ -728,17 +816,26 @@ class Recovery(Operation):
                 managed.save(self.target)
             t = self.target
             after = hc_session.turn_count(hc_session.get(t.pane))
+            restore = t.harness == "omp"
             self._checkpoint("launch-started")
-            in_line = bool(self.brief) or t.harness != "opencode"
-            if in_line:
+            if not restore:
                 self._checkpoint("submission-started")  # the HOLD brief rides the launch
             # A fresh terminal's shell takes a send plain, as dispatch sends its launch; the
-            # brief is read from a private file, never sent on the line (shell history).
+            # brief is read from a private file, never sent on the line (shell history). An
+            # omp restore takes no prompt: its HOLD is sent once it is up.
             line = hc_session.launch_line(
-                t.pane, t.harness, str(t.session), t.model, self.brief, resume=self.resume
+                t.pane,
+                t.harness,
+                str(t.session),
+                t.model,
+                "" if restore else self.brief,
+                resume=self.resume,
             )
             _hc._run_hc(["send", t.pane, line])
-            self._take(in_line=in_line, after=after)
+            if restore:
+                self._restore_omp()
+            else:
+                self._take(after=after)
         except Exception as exc:  # noqa: BLE001 - the checkpoint is the reconciliation point
             return ReplacementResult(
                 False,
@@ -754,6 +851,10 @@ class Recovery(Operation):
             True, "uptake-confirmed", "target", pane=self.target.pane, session=self.target.session
         )
 
+    def _hold_result(self, sent: bool) -> ReplacementResult:
+        result = super()._hold_result(sent)
+        return replace(result, pane=self.target.pane)
+
     def reconcile(self) -> ReplacementResult:
         if not self._discover():
             return ReplacementResult(
@@ -762,6 +863,9 @@ class Recovery(Operation):
                 "absent",
                 "confirmed absent allocation; abort, then a new explicit recovery is required",
             )
+        sent = self._unsent_hold()
+        if sent is not None:
+            return self._hold_result(sent)
         info = hc_session.get(self.target.pane)
         if _holds(info, self.target):
             if self.target.checkpoint not in _SETTLED or not self.target.session:
@@ -780,7 +884,8 @@ class Recovery(Operation):
                 False,
                 self.target.checkpoint,
                 "shell",
-                "confirmed shell; abort, no launch/input",
+                "confirmed shell; abort, no launch/input; the abort removes the terminal fr "
+                "opened, then a new --recover may run",
                 pane=self.target.pane,
             )
         raise managed.ManagedError("unknown observation of the target terminal; repair refused")
@@ -805,6 +910,42 @@ class Recovery(Operation):
             ),
             "hc",
         )
+        if not success and result.survivor == "shell" and self.target_pane:
+            self._remove_aborted_target()
+
+    def _remove_aborted_target(self) -> None:
+        """Kill and remove the terminal an aborted recovery opened (#2077), once fr reads it
+        again as the item's (its `fr_item` label) with only its shell in front: left live, it
+        holds the item's label and every later `--recover` reads the source as not absent.
+        The abort is recorded first; a removal hc refuses raises, naming the commands. A
+        terminal an earlier try killed reads `finished` with its label: only `hc rm` is owed,
+        as `HerdrCoreRunner.close` does (review d-r1)."""
+        pane, item = self.target.pane, self.request.item
+        try:
+            info = hc_session.get(pane)
+        except _hc.HcError as exc:
+            if exc.kind in ("not_found", "finished"):
+                return
+            raise managed.ManagedError(f"aborted target {pane} is unreadable: {exc}") from exc
+        labels = info.get("labels")
+        finished = info.get("state") == "finished"  # killed by an earlier try: rm is owed
+        if (labels.get("fr_item") if isinstance(labels, dict) else None) != item or not (
+            finished or hc_session.shell_in_front(info)
+        ):
+            raise managed.ManagedError(
+                f"aborted target {pane} is no longer {item}'s shell; it was left in place: "
+                "inspect it"
+            )
+        for verb in ("rm",) if finished else ("kill", "rm"):
+            try:
+                _hc._run_hc([verb, pane])
+            except _hc.HcError as exc:
+                if exc.kind == "not_found" or (verb == "kill" and exc.kind == "finished"):
+                    continue
+                raise managed.ManagedError(
+                    f"recovery aborted, but `hc {verb} {pane}` failed ({exc}): run `hc kill "
+                    f"{pane}` and `hc rm {pane}` before a new --recover"
+                ) from exc
 
 
 class _UntellableError(Exception):

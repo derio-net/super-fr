@@ -49,6 +49,17 @@ class SessionError(Exception):
     """The harness did not come up, or did not take the brief; the message says why."""
 
 
+class NothingSentError(SessionError):
+    """hc refused a send before typing anything (`--if` saw another status), or fr refused it
+    before asking hc: nothing reached the terminal, so the send may be made again."""
+
+
+RESTORE_NO_PROMPT = (
+    "omp's --restore takes no prompt (omp 19.7.0: the session goes on with its interrupted "
+    "turn); a restored session is sent its brief once it takes input"
+)
+
+
 def quote(argv: list[str]) -> str:
     """One shell command line: every argument shell-quoted, so a model with spaces or
     quotes stays one argument."""
@@ -100,11 +111,14 @@ def launch_argv(
     *brief*, when given, is the harness's first prompt in the argv (spec R3): Claude's
     positional prompt (run as typed, a leading slash command included), OpenCode's
     `--prompt` (run at launch on OpenCode v2.4.4, measured; `wait_prompt_taken` also serves an
-    OpenCode that only fills its box with it) and omp's positional message. An `hc send` into
-    a running harness arrives wrapped in `<hc from=...>`, so it cannot carry a slash command.
-    A line given to a shell never holds the brief itself: `launch_line` reads it from a
-    private file into that same place.
+    OpenCode that only fills its box with it) and omp's positional message on a fresh start.
+    omp's `--restore` takes none (`RESTORE_NO_PROMPT`, #2077): a restored session is sent its
+    brief once it takes input. An `hc send` into a running harness arrives wrapped in
+    `<hc from=...>`, so it cannot carry a slash command. A line given to a shell never holds
+    the brief itself: `launch_line` reads it from a private file into that same place.
     """
+    if harness == "omp" and resume and brief:
+        raise SessionError(RESTORE_NO_PROMPT)
     if harness == "claude":
         argv = ["claude", "--model", model, "--resume" if resume else "--session-id", session]
         return [*argv, "--", brief] if brief else argv
@@ -151,6 +165,8 @@ def launch_line(
 ) -> str:
     """The line a fresh terminal's shell is sent to start the harness (dispatch, recovery):
     with a brief, the brief is written to the terminal's brief file and the line reads it."""
+    if harness == "omp" and resume and brief:
+        raise SessionError(RESTORE_NO_PROMPT)
     argv = launch_argv(harness, session, model, resume=resume)
     if not brief:
         return shell_line(argv)
@@ -277,6 +293,43 @@ def wait_ready(
             f"(status {status_state(seen)!r})" + (f"; its last lines:\n{tail}" if tail else "")
         )
     return ready
+
+
+RUNNING = READY | {"working"}
+
+
+def wait_running(
+    address: str,
+    harness: str,
+    session: str | None,
+    *,
+    timeout: float = READY_TIMEOUT,
+    sleep: Callable[[float], None] | None = None,
+    clock: Callable[[], float] | None = None,
+) -> dict[str, Any]:
+    """Wait for a restored harness to be the foreground on *session* and report a status:
+    ready, or working on the turn it resumed (an omp `--restore` goes on with its interrupted
+    turn, #2077). A dialog raises; a stall puts the terminal's last lines in the error."""
+    seen: dict[str, Any] = {}
+
+    def check() -> dict[str, Any] | None:
+        info = get(address)
+        seen.clear()
+        seen.update(info)
+        _refuse_blocked(info, harness, address)
+        if status_state(info) in RUNNING and harness_in_foreground(info, harness, session):
+            return info
+        return None
+
+    up = poll(check, timeout=timeout, clock=clock or _clock, sleep=sleep or _sleep, interval=1.0)
+    if up is None:
+        tail = _tail(address)
+        raise SessionError(
+            f"{harness} in {address} did not come up on session {session} within "
+            f"{timeout:.0f}s (status {status_state(seen)!r}); nothing was sent"
+            + (f"; its last lines:\n{tail}" if tail else "")
+        )
+    return up
 
 
 def _tail(address: str, lines: int = 12) -> str:
@@ -433,6 +486,27 @@ def wait_prompt_taken(
     )
 
 
+def reported_harness(info: dict[str, Any]) -> str | None:
+    """The harness hc's status reports for the terminal (`status.app`), else None."""
+    status = info.get("status")
+    app = status.get("app") if isinstance(status, dict) else None
+    return APPS.get(str(app)) if app else None
+
+
+def done_still(address: str, harness: str | None, session: str | None = None) -> str | None:
+    """Why text must not be sent to a terminal read `done` a moment ago, else None. hc has no
+    `--if done`, so the terminal is read again: it must still be `done` AND have *harness* (on
+    *session*) in front. A harness that exited while hc still reports `done` would leave the
+    text to its shell, typed as a command line (t8 R2)."""
+    info = get(address)
+    state = status_state(info)
+    if state != "done":
+        return f"is {state} now"
+    if not harness or not harness_in_foreground(info, harness, session):
+        return f"has no {harness or 'harness'} in front now (its shell may be)"
+    return None
+
+
 def submit(address: str, text: str, *, if_status: str | None = None) -> None:
     """Send *text* to the harness; hc must report the turn started. A stall is never
     retried blindly: the text may already sit in the input box. *if_status* makes hc type
@@ -444,7 +518,9 @@ def submit(address: str, text: str, *, if_status: str | None = None) -> None:
         reply = _hc._run_hc(args)
     except _hc.HcError as exc:
         if exc.kind == "status_mismatch":
-            raise SessionError(f"{address} is no longer {if_status}; nothing was typed") from exc
+            raise NothingSentError(
+                f"{address} is no longer {if_status}; nothing was typed"
+            ) from exc
         raise
     if reply.get("started") is not True:
         raise SessionError(
