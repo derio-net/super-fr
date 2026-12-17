@@ -1480,3 +1480,107 @@ amendments:
       real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
       gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
       walks it on the installed candidate.'
+  - row: final-gates-by-environment
+    op: set-status
+    base: 1
+    status: ci
+    notes: 'CI-tested: .fr/settings.yaml schema 4 lists environments with holds_final
+      (names of at most 29 characters, each once); an instance at one that holds no
+      final is closeout_only in fr release status and not counted by the queue''s waiting
+      list, an unscoped one always holds, with no list every instance holds and release
+      status warns; a spec naming an unlisted environment is refused at the brainstorm
+      resolve; fr settings init asks at a terminal.'
+    why: 'CI-tested: .fr/settings.yaml schema 4 lists environments with holds_final
+      (names of at most 29 characters, each once); an instance at one that holds no
+      final is closeout_only in fr release status and not counted by the queue''s waiting
+      list, an unscoped one always holds, with no list every instance holds and release
+      status warns; a spec naming an unlisted environment is refused at the brainstorm
+      resolve; fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_release_status.py#test_an_instance_at_an_environment_that_holds_no_final_holds_the_close_out_only
+    why: 'CI-tested: .fr/settings.yaml schema 4 lists environments with holds_final
+      (names of at most 29 characters, each once); an instance at one that holds no
+      final is closeout_only in fr release status and not counted by the queue''s waiting
+      list, an unscoped one always holds, with no list every instance holds and release
+      status warns; a spec naming an unlisted environment is refused at the brainstorm
+      resolve; fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_release_status.py#test_with_no_environment_list_every_instance_holds_a_final_and_it_says_so
+    why: 'CI-tested: .fr/settings.yaml schema 4 lists environments with holds_final
+      (names of at most 29 characters, each once); an instance at one that holds no
+      final is closeout_only in fr release status and not counted by the queue''s waiting
+      list, an unscoped one always holds, with no list every instance holds and release
+      status warns; a spec naming an unlisted environment is refused at the brainstorm
+      resolve; fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_release_status.py#test_an_unscoped_instance_always_holds_a_final
+    why: 'CI-tested: .fr/settings.yaml schema 4 lists environments with holds_final
+      (names of at most 29 characters, each once); an instance at one that holds no
+      final is closeout_only in fr release status and not counted by the queue''s waiting
+      list, an unscoped one always holds, with no list every instance holds and release
+      status warns; a spec naming an unlisted environment is refused at the brainstorm
+      resolve; fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_release_status.py#test_the_text_says_which_instance_holds_the_final
+    why: 'CI-tested: .fr/settings.yaml schema 4 lists environments with holds_final
+      (names of at most 29 characters, each once); an instance at one that holds no
+      final is closeout_only in fr release status and not counted by the queue''s waiting
+      list, an unscoped one always holds, with no list every instance holds and release
+      status warns; a spec naming an unlisted environment is refused at the brainstorm
+      resolve; fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_settings_model.py#test_environments_need_schema_4_and_say_whether_each_holds_a_final
+    why: 'CI-tested: .fr/settings.yaml schema 4 lists environments with holds_final
+      (names of at most 29 characters, each once); an instance at one that holds no
+      final is closeout_only in fr release status and not counted by the queue''s waiting
+      list, an unscoped one always holds, with no list every instance holds and release
+      status warns; a spec naming an unlisted environment is refused at the brainstorm
+      resolve; fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: add-level
+    base: 7
+    level: unit
+    ref: super-fr:tests/unit/test_policy_off_spec.py#test_a_spec_naming_an_environment_the_repo_does_not_list_is_refused
+    why: 'CI-tested: .fr/settings.yaml schema 4 lists environments with holds_final
+      (names of at most 29 characters, each once); an instance at one that holds no
+      final is closeout_only in fr release status and not counted by the queue''s waiting
+      list, an unscoped one always holds, with no list every instance holds and release
+      status warns; a spec naming an unlisted environment is refused at the brainstorm
+      resolve; fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: add-level
+    base: 8
+    level: unit
+    ref: super-fr:tests/unit/test_settings_cmd.py#test_init_at_a_terminal_asks_for_the_environments
+    why: 'CI-tested: .fr/settings.yaml schema 4 lists environments with holds_final
+      (names of at most 29 characters, each once); an instance at one that holds no
+      final is closeout_only in fr release status and not counted by the queue''s waiting
+      list, an unscoped one always holds, with no list every instance holds and release
+      status warns; a spec naming an unlisted environment is refused at the brainstorm
+      resolve; fr settings init asks at a terminal.'
+  - row: final-gates-by-environment
+    op: add-level
+    base: 9
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_an_instance_that_does_not_hold_a_final_is_not_counted
+    why: 'CI-tested: .fr/settings.yaml schema 4 lists environments with holds_final
+      (names of at most 29 characters, each once); an instance at one that holds no
+      final is closeout_only in fr release status and not counted by the queue''s waiting
+      list, an unscoped one always holds, with no list every instance holds and release
+      status warns; a spec naming an unlisted environment is refused at the brainstorm
+      resolve; fr settings init asks at a terminal.'
