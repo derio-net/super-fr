@@ -391,3 +391,23 @@ Resolve snapshot-relative paths and fetch the quiet ref through the product repo
 ### p2-r8-resolved · finding [fixed] · resolves p2-r8: Render and publication preview can migrate and commit stale artifacts before reaching their no-write paths. (phase 2)
 
 Classify only epic render and publish without an effective --yes under existing dry-run refusals. Root CLI tests verified unchanged stale files and HEAD in interactive, CI and noninteractive contexts, option boundaries, real apply and other verbs still migrating.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-owed-guidance created=2026-12-17T19:41:21+00:00 phase=3 -->
+### p3-owed-guidance · discovery · Choosing Closes or Refs off the default branch needs a child read (phase 3)
+
+The inherited owed-close-at-merge row promises no off-default close. The older 2026-11-15-owed-archive-side-effects spec also said no forge call (lines 77 and 233). Under R16 the child check supersedes that no-read expectation, not the mutation ban. The off-default scenario records the exact read for example-org/widgets#1; open or unknown children require Refs, and the default-branch leaf still closes exactly once.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-private-proof created=2026-12-17T19:41:21+00:00 phase=3 -->
+### p3-private-proof · discovery · Local proof of the parent invariant; protected candidate walk still owed (phase 3)
+
+EpicClosure returned blocked on environment-specific ANSI comparisons and the parent-owned verification. After 23 red T1 and 24 red T2 tests the private implementation is a046038405, documentation stamps 62770db69c. Other scoped files: 1,839 passed and one skipped. Inherited NO_COLOR removed ANSI in five captures (37/42); all 42 passed with only NO_COLOR unset in that pytest subprocess. Inherited omp identity overrode the Claude fixtures (280/287: two session, two model and three transcript mismatches); the authorized isolated CLI pytest subprocess started with PI_SESSION_ID, PI_SESSION_FILE and FR_HARNESS unset and passed 287/287. Host workflow unchanged. A combined 460s invocation timed out; results are from the complete split files. Ruff check and format: 56 files; mypy: 23 product files; docs check: 36 current. Nine local advisory scenarios passed in disposable credential-free repos with file-only git, including both privacy-denied pairs and private membership, gates and the last child. No installed candidate or live forge evidence. Acceptance epic-close-invariant remains walk-owed.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-17T19:41:21+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+One native child verdict handles holds, transport preconditions and safe close guidance. Caller preflight still precedes its first issue write.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-12-17T19:41:21+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+Shared live admission uses intake author trust and the validated index. Owed and brief generation and the live PR check distinguish any child from an open one, using normalized references.
