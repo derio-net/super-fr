@@ -19,7 +19,14 @@ steps:
           returned: '2026-12-17T20:09:45+00:00'
           outcome: done
   review:
-    state: pending
+    state: running
+    at: '2026-12-17T20:09:49+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2026-12-17T20:09:49+00:00'
+          harness: omp
+          session: e346b8a3-7475-4a11-93ba-fa3215c0ee76
   deliver:
     state: pending
 fr_version: 10.0.0rc3
