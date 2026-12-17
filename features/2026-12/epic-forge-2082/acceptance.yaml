@@ -1,0 +1,34 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-epic-forge-2082
+repo: derio-net/super-fr
+rows:
+amendments:
+  - row: epic-issue-index
+    op: set-status
+    base: 4
+    status: not-implemented
+    notes: 'Awaiting #2082 publication and drift coverage; candidate required.'
+    verify: candidate
+    scenario: tests/scenarios/epics.sh
+    why: Plan 2 owns publication and drift under current placement rules.
+  - row: epic-sub-issues
+    op: set-status
+    base: 1
+    status: not-implemented
+    notes: 'Awaiting #2082 native and fallback checks; candidate required.'
+    verify: candidate
+    scenario: tests/scenarios/epics.sh
+    why: Plan 2 covers both GitHub transports and unsupported forges.
+  - row: epic-close-invariant
+    op: set-status
+    base: 4
+    status: not-implemented
+    notes: 'Awaiting #2082 direct and keyword close coverage; candidate required.'
+    verify: candidate
+    scenario: tests/scenarios/epics.sh
+    why: Plan 2 protects all parents and rejects umbrella work.
