@@ -343,6 +343,22 @@ class ReadsMixin(DriverState):
             self._placement_memo[repo] = found
         return self._placement_memo[repo]
 
+    def _final_since(self, repos: set[str]) -> tuple[dict[str, str | None], dict[str, str]]:
+        """repo -> the commit time of its last final tag (None: it has none), read from its
+        clone (`fr.triage.release_facts.final_since`, the window `fr release status` reads;
+        review t8-b1), and repo -> why it was not read: the waiting list then leaves that
+        repo unread, fail closed."""
+        from fr.triage import release_facts
+
+        read: dict[str, str | None] = {}
+        unread: dict[str, str] = {}
+        for repo in sorted(repos):
+            try:
+                read[repo] = release_facts.final_since(self._fetched_reader(repo))
+            except (GitError, TriageError) as exc:
+                unread[repo] = exc_reason(exc)
+        return read, unread
+
     def _final_envs(
         self, repos: set[str]
     ) -> tuple[dict[str, Mapping[str, bool] | None], dict[str, str]]:

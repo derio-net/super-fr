@@ -34,6 +34,15 @@ _ERRORS: tuple[type[BaseException], ...] = (*FORGE_ERRORS, TriageError)
 _PR_SUBJECT = re.compile(r"\(#(\d+)\)\s*$|^Merge pull request #(\d+)\b")
 
 
+def final_since(checkout: Checkout) -> str | None:
+    """The commit time of origin's last final tag (`last_final_tag`, as `fr release status`
+    names it), fetched now; None when there is none (review t8-b1: the waiting list's
+    window). Raises `GitError` when git cannot say."""
+    tags = read_tags(checkout)
+    last = last_final_tag(tags)
+    return checkout.committed_at(tags[last]) if last else None
+
+
 def read_tags(checkout: Checkout) -> dict[str, str]:
     """Every `v*` tag of origin, fetched now, by the commit it names (peeled)."""
     git(["fetch", "--quiet", "--force", "--tags", "origin"], checkout.path)
