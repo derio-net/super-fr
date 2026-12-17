@@ -34,13 +34,21 @@ steps:
           reviewer: SlotReceipt
           findings: slot-fold-2054,d-r3,initial-d-r1,initial-d-r2,slot-transport-review
   deliver:
-    state: running
-    at: '2026-12-17T18:11:57+00:00'
+    state: done
+    at: '2026-12-17T18:29:40+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2095
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-17T18:11:57+00:00'
           harness: omp
           session: a5e1468d-dee3-4174-a196-01b84dbd6158
+          returned: '2026-12-17T18:28:44+00:00'
+          outcome: done
+        evidence:
+          tests: ci:34d935a6c84f03fff06859bdb9bcf58f97408a29+ab0596442f68dce4a9d110d9d2dd2b43bb7c60a1;tree=957216de8a7b5ecb61b3d45bc8ebaa135722c86cc3e78b47958981cc05591cb3
+          docs: ab0596442f68dce4a9d110d9d2dd2b43bb7c60a1:8983807448c1ba3d2353260ce92f533f6311af618e9f1d5bbcfc9de6c6f18df6
+          settle: fix/fix:clean/green@34d935a6c84f03fff06859bdb9bcf58f97408a29
 fr_version: 10.0.0rc1
 pr: https://github.com/derio-net/super-fr/pull/2095
