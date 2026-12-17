@@ -121,3 +121,4 @@ steps:
           session: 4d5471c9-fa69-4b8b-b1fa-4f7e960f688b
 fr_version: 9.5.0
 issue: 2006
+pr: https://github.com/derio-net/super-fr/pull/2086
