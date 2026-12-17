@@ -1248,3 +1248,41 @@ amendments:
     why: 'phase 7: a driver stopped after slots pushed, CI read, landing pushed or close-out
       written is followed by one built from the stored records: each PR lands once,
       none is lost, no combination is pushed to its slot twice'
+  - row: queue-one-runner
+    op: set-status
+    base: 6
+    status: ci
+    notes: 'phase 7: batch drive and batch merge take the scope''s drive lease and refuse
+      another host''s naming it before reading the queue; the lease is read again before
+      each landing, and a real drive whose lease is taken between renewal and landing
+      stops naming the holder, lands nothing and pushes nothing (p7-r5); batch merge
+      releases its lease however it ends; a stale runner''s last comment is converged
+      over'
+    why: 'phase 7: batch drive and batch merge take the scope''s drive lease and refuse
+      another host''s naming it before reading the queue; the lease is read again before
+      each landing, and a real drive whose lease is taken between renewal and landing
+      stops naming the holder, lands nothing and pushes nothing (p7-r5); batch merge
+      releases its lease however it ends; a stale runner''s last comment is converged
+      over'
+  - row: queue-one-runner
+    op: add-level
+    base: 7
+    level: int
+    ref: super-fr:tests/integration/test_queue_drive_cmd.py#test_a_driver_whose_lease_is_taken_after_its_renewal_lands_nothing_and_stops_naming_the_holder
+    why: 'phase 7: batch drive and batch merge take the scope''s drive lease and refuse
+      another host''s naming it before reading the queue; the lease is read again before
+      each landing, and a real drive whose lease is taken between renewal and landing
+      stops naming the holder, lands nothing and pushes nothing (p7-r5); batch merge
+      releases its lease however it ends; a stale runner''s last comment is converged
+      over'
+  - row: queue-one-runner
+    op: add-level
+    base: 8
+    level: int
+    ref: super-fr:tests/integration/test_queue_drive_cmd.py#test_batch_merge_releases_the_drive_lease_it_took_on_every_exit
+    why: 'phase 7: batch drive and batch merge take the scope''s drive lease and refuse
+      another host''s naming it before reading the queue; the lease is read again before
+      each landing, and a real drive whose lease is taken between renewal and landing
+      stops naming the holder, lands nothing and pushes nothing (p7-r5); batch merge
+      releases its lease however it ends; a stale runner''s last comment is converged
+      over'
