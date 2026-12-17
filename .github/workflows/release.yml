@@ -223,8 +223,9 @@ jobs:
           ref: main
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Every run, the daily one too (review p10-r2): a tag push that failed, or a final
+      # refused while a gate waited, is tagged once a later run passes.
       - name: Check the tip of main and tag it
-        if: github.event_name != 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
           FR_RELEASE_STATUS_TOKEN: ${{ github.token }}

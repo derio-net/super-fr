@@ -661,3 +661,13 @@ def test_a_version_dispatch_under_the_train_is_refused_naming_the_queue_verb() -
     assert "inputs.version != ''" in refuse["if"]
     assert "fr triage queue release --version" in refuse["run"]
     assert "${{" not in refuse["run"]  # through env, never interpolated
+
+
+def test_the_daily_run_checks_and_tags_the_tip_too() -> None:
+    """Review p10-r2: a tag push that failed, or a final refused while a gate waited, is tagged
+    by the next daily run once it passes; the owed report rides on the schedule alone."""
+    (tag,) = [s for s in _job_steps("check") if "release_check.py check" in str(s.get("run", ""))]
+    assert "if" not in tag
+    assert tag["env"]["GH_TOKEN"] == "${{ github.token }}"
+    (owed,) = [s for s in _job_steps("check") if "release_check.py owed" in str(s.get("run", ""))]
+    assert owed["if"] == "github.event_name == 'schedule'"
