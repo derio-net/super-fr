@@ -43,7 +43,7 @@ class Repo:
 
     def convert(self, yes: bool = True, queue: Callable[[Path], list[str]] | None = None) -> str:
         self.said = []
-        convert(self.product, yes=yes, emit=self.said.append, queue=queue)
+        convert(self.product, yes=yes, emit=self.said.append, queue=queue, now=world.NOW)
         return "\n".join(self.said)
 
     def tip(self) -> str:
@@ -358,7 +358,7 @@ def test_the_open_pull_requests_are_listed(repo: Repo) -> None:
     git(repo.product, "config", f"url.{repo.origin}.insteadOf", "https://github.com/o/p")
     git(repo.product, "remote", "set-url", "origin", "https://github.com/o/p")
     said: list[str] = []
-    convert(repo.product, yes=False, emit=said.append,
+    convert(repo.product, yes=False, emit=said.append, now=world.NOW,
             forge=lambda slug: [f"{slug}-two", "feat/one"])  # fmt: skip
     assert any("2 open PR(s)" in line and "feat/one, o/p-two" in line for line in said)
 
@@ -366,7 +366,7 @@ def test_the_open_pull_requests_are_listed(repo: Repo) -> None:
         raise RuntimeError("the forge is down")
 
     said.clear()
-    convert(repo.product, yes=False, emit=said.append, forge=down)
+    convert(repo.product, yes=False, emit=said.append, now=world.NOW, forge=down)
     assert any("could not be read (the forge is down)" in line for line in said)
 
 

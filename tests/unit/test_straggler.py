@@ -23,6 +23,7 @@ from fr.placement.straggler import StragglerError, fold_in
 from fr.settings import SettingsError
 from typer.testing import CliRunner
 
+from tests.unit import old_answers as world
 from tests.unit.old_branch import DAY, FR, T0, git
 from tests.unit.placement_product import Product, _home, _row, stealthy
 from tests.unit.test_placement_convert_refuses import Repo, repo
@@ -67,7 +68,7 @@ def converted_elsewhere(repo: Repo) -> str:
     other = repo.origin.parent / "other"
     if not other.exists():
         git(repo.origin.parent, "clone", "-q", str(repo.origin), str(other))
-    convert(other, yes=True, emit=lambda _: None)
+    convert(other, yes=True, emit=lambda _: None, now=world.NOW)
     return repo.tip()
 
 
