@@ -37,6 +37,13 @@ class HiddenBypassError(EvidenceError):
     """A second independent floor can prove protection despite this omission."""
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise EvidenceError("duplicate field in GitHub evidence")
+    return obj
+
+
 def _get(repo: str, path: str, *, pages: bool = False) -> Any:
     args = ["gh", "api", "--hostname", "github.com", "--method", "GET"]
     if pages:
@@ -45,7 +52,7 @@ def _get(repo: str, path: str, *, pages: bool = False) -> Any:
         response = subprocess.run(
             [*args, f"repos/{repo}/{path}"], capture_output=True, timeout=30, check=True
         )
-        return json.loads(response.stdout)
+        return json.loads(response.stdout, object_pairs_hook=_unique_object)
     except (OSError, subprocess.SubprocessError, ValueError, RecursionError) as error:
         raise EvidenceError(f"cannot read {path}; check gh, access and the fr branch") from error
 
@@ -62,6 +69,7 @@ def _effective(repo: str, protected: bool) -> tuple[dict[int, set[str]], set[str
     if not isinstance(pages, list) or not pages:
         raise EvidenceError("missing effective rules pages")
     local: dict[int, set[str]] = {}
+    owners: dict[int, tuple[str, str]] = {}
     extra: set[str] = set()
     for page in pages:
         if not isinstance(page, list):
@@ -81,6 +89,9 @@ def _effective(repo: str, protected: bool) -> tuple[dict[int, set[str]], set[str
                 or scope not in ("Repository", "Organization", "Enterprise")
             ):
                 raise EvidenceError("missing or malformed effective ruleset identity")
+            identity = (scope, source.lower())
+            if owners.setdefault(rid, identity) != identity:
+                raise EvidenceError(f"conflicting sources for ruleset {rid}")
             if kind not in FLOOR:
                 extra.add(kind)
             if scope == "Repository":
@@ -90,13 +101,16 @@ def _effective(repo: str, protected: bool) -> tuple[dict[int, set[str]], set[str
     return local, extra
 
 
-def _matches_fr(pattern: str) -> bool:
-    # Only for cross-checking effective rules. A glob never proves the dedicated floor.
-    if pattern == "~ALL":
-        return True
-    if pattern == "~DEFAULT_BRANCH":
+def _matches_fr(patterns: list[str]) -> bool:
+    # A definite match settles the whole list, regardless of selector order.
+    # A glob can explain an effective rule but never proves the dedicated floor.
+    for pattern in patterns:
+        glob = pattern.removeprefix("refs/heads/").removeprefix("**/")
+        if pattern == "~ALL" or fnmatchcase("fr", glob):
+            return True
+    if "~DEFAULT_BRANCH" in patterns:
         raise EvidenceError("cannot confirm a default-branch condition on fr")
-    return fnmatchcase("fr", pattern.removeprefix("refs/heads/").removeprefix("**/"))
+    return False
 
 
 def _candidate(repo: str, rid: int, effective: set[str]) -> str | None:
@@ -126,16 +140,15 @@ def _candidate(repo: str, rid: int, effective: set[str]) -> str | None:
         or not ref["include"]
     ):
         raise EvidenceError(f"ruleset {rid} has incomplete branch conditions")
+    if "bypass_actors" in detail and not isinstance(detail["bypass_actors"], list):
+        raise EvidenceError(f"ruleset {rid} has malformed bypass actors")
     if ref != REF:
-        if not any(map(_matches_fr, ref["include"])) or any(map(_matches_fr, ref["exclude"])):
+        if not _matches_fr(ref["include"]) or _matches_fr(ref["exclude"]):
             raise EvidenceError(f"ruleset {rid} branch conditions contradict effective rules")
         return f"ruleset {rid} is not dedicated to refs/heads/fr"
     if "bypass_actors" not in detail:
         raise HiddenBypassError(f"ruleset {rid} bypass actors unavailable")
-    bypass = detail["bypass_actors"]
-    if not isinstance(bypass, list):
-        raise EvidenceError(f"ruleset {rid} has malformed bypass actors")
-    if bypass:
+    if detail["bypass_actors"]:
         return f"ruleset {rid} has bypass actors"
     return None
 

@@ -208,6 +208,9 @@ def test_valid_pair_cannot_mask_failed_or_contradictory_reads(api, bad_id, unava
         (["~ALL"], ["refs/heads/fr"], 2),
         (["refs/heads/*"], ["refs/heads/f?"], 2),
         (["refs/heads/f*"], ["refs/heads/fr-config"], 0),
+        (["~DEFAULT_BRANCH", "refs/heads/fr"], [], 0),
+        (["refs/heads/fr", "~DEFAULT_BRANCH"], [], 0),
+        (["~DEFAULT_BRANCH"], [], 2),
     ],
 )
 def test_duplicate_must_actually_cover_fr(api, include, exclude, expected):
@@ -218,6 +221,29 @@ def test_duplicate_must_actually_cover_fr(api, include, exclude, expected):
         "conditions": {"ref_name": {"include": include, "exclude": exclude}},
     }
     assert history.main(["owner/repo"]) == expected
+
+
+def test_broader_pair_cannot_hide_malformed_bypass_evidence(api):
+    api["rules/branches/fr"].append([rule("deletion", 43), rule("non_fast_forward", 43)])
+    api["rulesets/43"] = {
+        **api["rulesets/42"],
+        "id": 43,
+        "conditions": {"ref_name": {"include": ["~ALL"], "exclude": []}},
+        "bypass_actors": None,
+    }
+    assert history.main(["owner/repo"]) == 2
+
+
+def test_repeated_bypass_key_cannot_hide_an_exception(api, capsys):
+    detail = json.dumps(api["rulesets/42"])
+    api["rulesets/42"] = ('{"bypass_actors":[{"actor_id":12345}],' + detail[1:]).encode()
+    assert history.main(["owner/repo"]) == 2
+    assert "12345" not in capsys.readouterr().err
+
+
+def test_source_scope_cannot_change_across_pages_for_the_same_ruleset(api):
+    api["rules/branches/fr"].append([rule("deletion", 42, "Organization", "owner")])
+    assert history.main(["owner/repo"]) == 2
 
 
 def test_inherited_history_rule_contradicts_unprotected_flag(api):
