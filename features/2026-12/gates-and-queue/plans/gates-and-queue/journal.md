@@ -1628,3 +1628,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2081.
 ### t8-b3 · finding [fixed] (reviewer: in scope) · closeout_due docstring still said the queue hold blocks a release
 
 t8 review of 2080 (B3). Fixed 16ee980fc3.
+
+<!-- fr:journal kind=finding scope=plan id=t8-b1 created=2026-12-17T10:12:34+00:00 state=fixed review_scope=in -->
+### t8-b1 · finding [fixed] (reviewer: in scope) · the queue's waiting list counted every merged PR still holding a gate, however old
+
+x
