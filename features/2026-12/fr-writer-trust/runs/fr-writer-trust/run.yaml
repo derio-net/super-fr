@@ -63,6 +63,7 @@ steps:
         state: running
         attempts:
         - dispatched: '2026-12-17T09:11:04+00:00'
+          agent: TrustImplementation
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
