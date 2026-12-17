@@ -1748,3 +1748,9 @@ amendments:
     level: int
     ref: super-fr:tests/integration/test_queue_build.py#test_a_version_surface_the_slot_made_a_symlink_never_reaches_the_host
     why: 'review p9-r4: the tests the built half of the row rests on'
+  - row: release-in-train
+    op: add-level
+    base: 11
+    level: int
+    ref: super-fr:tests/integration/test_queue_land.py#test_the_landing_push_moves_main_to_the_last_slots_release_commit
+    why: 'review p9-r4: the tests the built half of the row rests on'
