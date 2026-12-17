@@ -46,8 +46,8 @@ from tests.unit.test_triage_ledger_quiet import BRANCH, quiet_feature
 
 __all__ = ["_home", "quiet"]
 
-PASSED = "gate:devops-passed"
-HELD = "gate:devops"
+PASSED = "gate:ops-post-passed"
+HELD = "gate:ops-post"
 AGAIN = {**WALK, "at": "2026-12-12T12:00:00Z", "evidence": "it spun again"}
 
 
@@ -83,7 +83,7 @@ def test_two_walks_recorded_before_the_label_contest_nothing(quiet: Product) -> 
     _record_walk(quiet, "two")
     held = _fold(quiet.root, _forge(quiet, sha, HELD))
     assert _st(held) == "not-implemented" and ROW not in held.contested
-    assert _owed(quiet, "devops") == []
+    assert _owed(quiet, "ops-post") == []
     passed = _fold(quiet.root, _forge(quiet, sha, PASSED))
     assert _st(passed) == "walked" and ROW not in passed.contested
     assert [w.evidence for w in _row(passed).walks] == ["one", "two"]
@@ -133,7 +133,7 @@ def test_a_link_after_a_waiting_walk_keeps_the_walk(quiet: Product, note: tuple[
     sha = _merged_a(quiet, f"gate: {ROW}=devops")
     _record_walk(quiet, "one")
     _link(quiet, "o/r#9", *note)
-    assert _owed(quiet, "devops") == []
+    assert _owed(quiet, "ops-post") == []
     held = _row(_fold(quiet.root, _forge(quiet, sha, HELD)))
     assert (held.status, held.issues) == ("not-implemented", ("o/r#9",)), "the link counts now"
     folded = _fold(quiet.root, _forge(quiet, sha, PASSED))
@@ -158,7 +158,7 @@ def test_a_status_restated_by_hand_still_takes_the_walk_back(quiet: Product) -> 
     sha = _merged_a(quiet, f"gate: {ROW}=devops")
     _record_walk(quiet, "one")
     _set_status(quiet, "--status", "not-implemented", "--notes", "wrong build", "--issue", "o/r#9")
-    assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
+    assert _owed(quiet, "ops-post") == [f"row {ROW} (ops-post)"]
     assert _st(_fold(quiet.root, _forge(quiet, sha, PASSED))) == "not-implemented"
 
 
@@ -183,8 +183,8 @@ def test_a_closeouts_tracker_link_keeps_a_waiting_walk(
 
     sha = _merged_a(quiet, f"gate: {ROW}=devops")
     _record_walk(quiet, "one")
-    monkeypatch.setattr(closeout, "_gated_rows", lambda *a: (GatedRow(ROW, "devops", False, ()),))
-    reading = closeout._Reading(owed={"devops": "o/r#9"}, spec_slug=SPEC)
+    monkeypatch.setattr(closeout, "_gated_rows", lambda *a: (GatedRow(ROW, "ops-post", False, ()),))
+    reading = closeout._Reading(owed={"ops-post": "o/r#9"}, spec_slug=SPEC)
     space = space_for(quiet.root)
     assert (
         closeout._link_owed_rows(quiet.root, space, quiet.feature_id("a"), "feat/a", reading)
@@ -591,7 +591,7 @@ def test_a_later_failing_walk_in_the_runs_own_copy_wins(
     _delivered(quiet)
     labels = HELD if waiting else PASSED
     sha = git(quiet.root, "rev-parse", "origin/main").strip()
-    prs = FakeForge({"feat/a": [MergedPr(7, None, sha, (labels.replace("devops", "tester"),))]})
+    prs = FakeForge({"feat/a": [MergedPr(7, None, sha, (labels.replace("ops-post", "tester"),))]})
     monkeypatch.setattr(merged, "forge_for", lambda root: (prs, ""))
     _ledger_walks(quiet, _set("r-live", 0, "walked", walk=WALK))
     assert [r.walked for r in _driver_read(quiet).rows] == [True]

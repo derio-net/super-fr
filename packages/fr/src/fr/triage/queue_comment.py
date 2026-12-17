@@ -14,8 +14,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from fr.triage.claims import trusted_author
-from fr.triage.model import QueueEjectEvent, QueueLandEvent, QueueRecord
-from fr.triage.wave_queue import QueuePlan, entry_key, queue_view, replay
+from fr.triage.model import QueueLandEvent, QueueRecord
+from fr.triage.wave_queue import QueuePlan, entry_key, queue_view, state_kind
 
 MARKER = "<!-- fr-queue -->"
 """What opens the comment's body: the one handle by which the driver finds its own."""
@@ -23,8 +23,8 @@ MARKER = "<!-- fr-queue -->"
 EJECT_ADVICE = {
     "conflict": "it conflicts with the default branch or an entry ahead of it: merge the default "
     "branch into it, resolve, and push; it then re-enters the queue",
-    "red": "its combination failed the required checks: fix it on its branch and push; it then "
-    "re-enters the queue",
+    "red": "its own head or its combination failed the required checks: fix it on its branch "
+    "and push; it then re-enters the queue",
     "operator": "it was taken out by hand: push to its branch to re-enter the queue",
 }
 
@@ -66,39 +66,27 @@ def entry_comments(
     no comment. The states are the pass's own `plan.view`: the comment and the pass's line
     agree."""
     view = plan.view or queue_view(plan, record)
-    rep = replay(record) if record is not None else None
     out: list[EntryComment] = []
     position = 0
     for key, state in view.entries:
-        if key not in numbers or state == "waiting":
+        kind = state_kind(state)
+        if key not in numbers or kind in ("waiting", "legacy"):
             continue
-        if state == "ejected":
-            reason = _ejected_reason(record, key)
-            text = f"ejected ({reason}): {EJECT_ADVICE.get(reason, 'see the driver')}"
-        else:
+        if kind in ("ready", "in train"):
             position += 1
-            combo = next((c for c in rep.combos.values() if key in c.chain), None) if rep else None
-            if state == "barrier":
-                text = (
-                    f"queued at position {position} "
-                    "(a DevOps barrier: it lands as the last entry of its push)"
-                )
-            elif state == "building" or combo is None:
-                text = f"queued at position {position}"
-            else:
-                text = f"testing in combination {combo.sha[:12]}" + (
-                    ", green" if state == "green" else ""
-                )
+            text = (f"queued at position {position}" if kind == "ready"
+                    else f"{state} (position {position})")  # fmt: skip
+        else:
+            text = _held_text(state)
         out.append(EntryComment(key, numbers[key], _body(text)))
     for rec in history or ((record,) if record is not None else ()):
         for event in rec.events:
             if not isinstance(event, QueueLandEvent):
                 continue
-            where = "between waves" if rec.wave is None else f"wave {rec.wave}"
             for ref in event.entries:
                 key = entry_key(ref)
                 if key in numbers:
-                    text = f"landed at {event.main[:12]} ({where})"
+                    text = f"landed at {event.main[:12]}"
                     out = [c for c in out if c.key != key] + [
                         EntryComment(key, numbers[key], _body(text))
                     ]
@@ -150,11 +138,18 @@ class CommentBook:
         return [*out, *self.left.values()]
 
 
-def _ejected_reason(record: QueueRecord | None, key: str) -> str:
-    for event in reversed(record.events if record is not None else ()):
-        if isinstance(event, QueueEjectEvent) and entry_key(event.entry) == key:
-            return event.reason
-    return "red"
+def _held_text(state: str) -> str:
+    """What a PR the queue holds out reads in its comment: its state (R31) and what to do."""
+    kind = state_kind(state)
+    if kind == "red":
+        return f"{state}: {EJECT_ADVICE['red']}"
+    if kind == "conflicts":
+        return f"{state}: {EJECT_ADVICE['conflict']}"
+    if kind == "landed":
+        return state
+    if kind == "gated":
+        return f"{state}: it enters the queue once the gate is passed"
+    return f"{state}: it enters the queue once approved at its head"
 
 
 def _marked(

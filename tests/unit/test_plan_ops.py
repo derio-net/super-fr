@@ -683,7 +683,7 @@ def test_an_alias_into_the_replaced_block_falls_back_instead_of_raising(tmp_path
 
 # --- the ops gap and op pointers (spec 2026-11-01-ops-gate-probes R3, R7) ---------------
 
-_GATED = "\n## Verification\n\nstrategy: none\ngate: devops\n\n## Test Plan\n\n"
+_GATED = "\n## Verification\n\nstrategy: none\ngate: ops-post\n\n## Test Plan\n\n"
 
 
 def _gated_plan(tmp_path, monkeypatch, *steps: str, ops_yaml: str | None = None):
@@ -753,7 +753,7 @@ def test_an_op_whose_check_is_still_todo_is_an_error(tmp_path, monkeypatch):
 def test_an_unreadable_verification_section_skips_the_gap_warning(tmp_path, monkeypatch):
     plan = _gated_plan(tmp_path, monkeypatch, "- run `pulumi up`")
     spec = tmp_path / f"{ARTIFACT_ROOT}/specs/2026-10-22-toy.md"
-    spec.write_text(spec.read_text().replace("gate: devops", "gate: devops\ngate: nonsense!"))
+    spec.write_text(spec.read_text().replace("gate: ops-post", "gate: ops-post\ngate: nonsense!"))
     from fr.verification.exit import exit_for_spec
     from fr.verification.spec_section import SectionError
 
@@ -765,8 +765,8 @@ def test_an_unreadable_verification_section_skips_the_gap_warning(tmp_path, monk
 def test_self_review_reports_the_todo_check_of_a_stubbed_plan(tmp_path, monkeypatch):
     from fr.ops.stub import append_ops, propose
 
-    spec = "## Test Plan\n\n1. [devops] converge `pulumi up --yes`\n"
-    ops, _ = propose(spec, set(), {"devops"})
+    spec = "## Test Plan\n\n1. [ops-post] converge `pulumi up --yes`\n"
+    ops, _ = propose(spec, set(), {"ops-post"})
     plan = _gated_plan(
         tmp_path, monkeypatch, "- (op: step-1) run it", ops_yaml=append_ops(None, ops)
     )

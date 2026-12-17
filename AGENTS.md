@@ -30,7 +30,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     records folds to exactly what it did before `resolve` existed. fr-goal &
     fr-debugging write it as they run. The matrix's counterpart verb is
     `fr acceptance set-status` (in-place, beside `add`): a registry of CURRENT
-    state, deliberately not a log. The `journal` kind is at version 5: `owed` (2),
+    state, deliberately not a log. The `journal` kind is at version 6: `owed` (2),
     `op` (3) and `lens` (4, spec `2026-11-12-review-lenses` §3.B) are entry kinds a
     lower stamp cannot hold, so the write that appends one stamps the journal. A
     `lens` entry (`lens=<id>`, `step=<step>` when a step record added it, title = the
@@ -40,7 +40,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     two header tokens valid only on an epic-scope `decision`: `supersedes=<entry id>`
     (the decision it replaces) and `imported=<scope>:<slug>#<entry id>` (the entry it
     was copied from); `input` is valid on an epic-scope `discovery` too. An epic-scope
-    entry, or one carrying either token, stamps the journal 5 on write.
+    entry, or one carrying either token, stamps the journal at the current version on write.
+    Version 6 (spec `2026-12-09-gates-and-queue` R29b, R57) writes the gate `ops-post` where
+    5 wrote `devops`, in a `gate=` token and the `exit-baseline` block; its hop
+    (`fr.artifacts.gate_names`) rewrites them, and a write that raises a lower stamp rewrites
+    them in the same write.
   - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
     (`docs/fr/epics/<slug>.md`, stamp `fr_schema` in the front matter, born
     at 1): `model.py` (`parse_epic`, `Epic`, the three tables, `needs_cycle`), its
@@ -101,7 +105,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     sibling of `fr/workflow`, not inside it; `fr_dispatch.capabilities` is
     a two-line re-export kept for import back-compat.
   - **Gate names** (`fr/gates.py`, 2026-11-16 spec `architecture-review-sweep`): `Gate` is the
-    vocabulary and `PostMergeGate` (`tester`, `devops`) the post-merge subset. The step tag of a Test
+    vocabulary and `PostMergeGate` (`tester`, `ops-post`) the post-merge subset; `ops-pre` holds
+    a merge and is never written by hand, and the old name `devops` reads as `ops-post` through
+    `read_old_gate` alone (spec `2026-12-09-gates-and-queue` R29a, R29b). `fr migrate artifacts`
+    rewrites it in the live carriers (`fr.artifacts.gate_names`, R57: spec 3 -> 4, journal 5 -> 6,
+    a strategy manifest by a `Repair`); a merged feature's frozen root keeps it on disk and is
+    rewritten in memory when read across features. The step tag of a Test
     Plan line (`fr.spec.StepGate`, `_TAG_RE`), the ops stub's leading tag, a strategy manifest's `gate:`
     and a triage `exit:` remap value all derive from them (`tests/unit/test_gate_vocabulary.py`).
   - **`fr/verification`** (2026-10-06 spec, `verification-strategies`) — how a change
@@ -226,7 +235,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     {list,create,edit,cancel,suggest,dispatch,merge,drive}`
     (`commands/triage_batch_cmd.py`) turn a group of judged issues into one
     fr-goal run with one PR. `judgements.yaml` carries `batches:` with
-     engine-appended `events` (fr reads schemas 1–16 and writes 16, see
+     engine-appended `events` (fr reads schemas 1–17 and writes 17, see
     the waves paragraph below) and `facts.json` schema 8
     (open-PR join with `files`/`head_oid`, `batch_prs`, per-repo `config` from
     the target repo's `.fr/triage.yaml`). The engine is `fr/triage/batch.py`
@@ -286,7 +295,15 @@ uv workspace monorepo, version lockstepped across every manifest (see
      `archive_conflict` (merge-truth R12); 12 recovery ownership/session audit metadata;
      13 the wave merge queue's `queues:` list, the batch `deferred`/`requeued` events and
      the `patch_id` of an approval and an update (wave-merge-queue R12, R24); current
-     writers stamp 16 (read 1–16), adding the `queue_trusted` event (2026-11-30-queue-followups-2
+     writers stamp 17 (read 1–17): 17 (2026-12-09-gates-and-queue R29) keeps one queue entry
+     kind beside a batch, `operator`, and reads an older file's close-out, archive, export and
+     housekeeping entries through the frozen `fr.triage.legacy.QueueRecordV16` as `legacy`
+     entries (`was` names the old kind) that are never planned, and (R34, R57) drops a queue
+     record's `wave` and adds the `queue_conflict`, `queue_trial`, `queue_wait` and
+     `queue_merged` events, so every fact the executor decides on is in the record
+     (`fr.triage.queue_facts`) and a `QueueExecutor` built fresh each pass decides as one
+     kept alive; the queue runs only under the drive lease, which `QueuePorts.lease`
+     (`lease.check_held`) reads again just before each landing (R34a); 16 added the `queue_trusted` event (2026-11-30-queue-followups-2
      R10: a lone entry's combination proven by its green PR merge ref, `fr.triage.queue_trust`,
      lands without waiting for its own CI) over 15's `handback_owed` event
      (2026-11-30-batch-driver-truth R8) and 14's `conflict` event `onto` and `reissue`
@@ -297,7 +314,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
      loop never reads `done` over an undrained queue.
     `fr triage batch replace` owns scope then pane locks, checkpoints and cross-store
     repair, never replaying uncertain submission; `drive` runs waves to completion.
-    `batch_drive.py` is the pure pass (a `Snapshot` in, ordered `closeout`,
+    `batch_drive.py` is the pure pass (a `Snapshot` in, ordered `closeout-fr`,
     `dispatch`, `blocked`, `warn` actions and one `QueuePlan` per repo out; no
     `fr_dispatch`, no git, no process, the clock passed in); the command
     re-collects facts each pass (`triage_cmd.collect_into`), executes the queue
@@ -323,8 +340,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `close_out`'s sorted reasons joined by `; `) and a Need; it is tried again only once the
     feature's root (its `after-merge/` included) on the placement ref has a commit newer than the hold
     (`close_out_inputs_changed`, `ArtifactView.last_change`), or after a hand-run `fr
-    closeout feature` the driver adopts (under `repo` the hold still waits for `fr triage
-    batch closeout <id>`). After a feature merged, what is recorded for it (a Test Plan
+    closeout feature` the driver adopts. The collected close-out (one session and one
+    housekeeping PR per wave, `fr triage batch closeout`) and the per-batch close-out tab are
+    gone (gates-and-queue R30, review p5-r5): the engine refuses a `repo` repo, so
+    `batch_closeout.py` keeps only `quiet_closeout`; old `closeouts:` markers are only read
+    (`collected_under_way` holds a placement move). After a feature merged, what is recorded for it (a Test Plan
     outcome, a walk) goes to its `after-merge/` directory: `fr.placement.ledger.own_merged`,
     `fr.journal.model.ledger_journal_path`; `journal_entries` and `close_out` read the
     feature's journal, then the `after-merge/` one. The gate walker that passes the last held
@@ -335,16 +355,32 @@ uv workspace monorepo, version lockstepped across every manifest (see
     train, the forge merge-queue mode, the `enqueue` executor and the update path are
     gone, and `batch_merge.py` keeps only what the queue shares (the merge method choice,
     the required-checks rule, `unresolvable`). Every merge is an entry of
-    `fr.triage.wave_queue`: a batch PR, or an `OtherEntry` (a collected close-out, an
-    attributed archive PR, a DevOps housekeeping PR) that the
-    pure pass admits under its own trust rule (`Admitted`: `review_reasons`,
-    `attributed` plus `archive_allowed`, or `approved-fr` recorded
-    as a queue `approval`, settled by `approval.settle_entry_approval`); `_archive` and
-    `_export_merge` are gone. A repo with no `queue.ci`, a forge merge queue on its base,
+    `fr.triage.wave_queue`: a batch PR, or since spec `2026-12-09-gates-and-queue` R29 an
+    `OtherEntry` that is a PR the operator added with `fr triage queue add` (`Admitted`, its
+    `approved-fr` recorded as a queue `approval`, settled by `approval.settle_entry_approval`).
+    Every entry is admitted by one rule (`readiness.operator_readiness` / `batch_readiness`):
+    open, approved at a recorded head, its own head green, not conflicting, `gate:ops-pre`
+    settled. No close-out, archive, export or housekeeping PR is an entry; `closeout_revive.py`
+    is gone. Each PR the
+    queue knows has one state (R31, `wave_queue.states`, `STATE_KINDS`), which the queue line,
+    the board, the PR marker comment and `fr triage queue list` print; an operator entry whose
+    own head is red or conflicting is a Need at once (R32). A repo with no `queue.ci`, a forge merge queue on its base,
     or a forge that is glab or tea is `queue-held` with the reason. `fr triage batch merge`
-    drives the same engine in the foreground (`WaveDriver.queue_only`). Old `update` and
+    drives the same engine in the foreground (`WaveDriver.queue_only`). Since spec `2026-12-09-gates-and-queue`
+    R28 that queue is one continuous queue per repo (`fr.triage.wave_queue.current_record`: the
+    scope's latest record unless an older fr drained it; the first event with a base starts the
+    next, `fr.triage.queue_record.queue_writer`), and R30 serves only a repo off the `repo`
+    placement: `fr.triage.placement_gate` is the one rule the pure pass, dispatch, adopt and
+    `fr triage queue add` refuse by, an unread placement refused as unread. Old `update` and
     `enqueue` events are still read (the approval verdict's `reaches` keeps judging an
-    approval recorded before schema 13); nothing writes them.
+    approval recorded before schema 13); nothing writes them. The queue works in trains
+    (spec 2026-12-09-gates-and-queue R35b, R35d: `train_open`/`train_end` events, judgements
+    17; a halt's `refused` keeps it past a move of `main`), and a gated PR of a later wave is on
+    `wave_queue.waiting` (R36a, fed by `fr.triage.gated_merged`), which `cap_occupants` spares;
+    whether an instance holds a final is `fr.gates.holds_final` over `Settings.final_envs()`
+    (`environments:`, a mapping `<name>: {holds_final: <bool>}`, settings schema 4, R36b), which
+    `fr release status` reads too; the driver and the board read it through the one reader
+    `fr.triage.final_envs.read_final_envs` (the board for its own clone's repo, saying so elsewhere).
   - **`fr/usage`** (2026-09-25 spec, `lean-cost-aware-process` §5.A) — what a
     session or run cost, and on what, reconstructed from the harness's own
     records: `readers/` (one per harness — Claude Code transcripts, OpenCode and
@@ -592,12 +628,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     checkable, runnable records. `model.py` (`Op`, strict; `LegacyOp`, the
     `# manual-operation` step-block reader), `load.py` (`ops.yaml` plus step blocks plus
     the `.fr/ops.yaml` runbook; `plan_has_ops`, which `fr.verification.exit` reads to add
-    `devops` to a run's gates), `engine.py` (`status`/`order` over an injected runner),
+    `ops-pre` and `ops-post` to a run's gates by the ops' phase), `engine.py` (`status`/`order` over an injected runner),
     `apply.py`, `attest.py`, `evidence.py` (`op` plan-journal entries, `recorded_close`),
     `trust.py` (R19: the operator's grant, OUTSIDE the repo), `probe.py`/`mask.py`
     (minimal-env, bounded probes; every reason sanitised), `profile.py` (`ops: true`
     profiles), `helpers.py` (`seal`/`secret`/`clip`/`scratch`), `holds.py` (what still
-    holds a devops gate, by recorded evidence) and `gate.py`, the DevOps stage's
+    holds an ops gate, by recorded evidence) and `gate.py`, the DevOps stage's
     sequencer: eight stages as data over host/workspace/forge/prompt ports, its state
     host-side (`HostGateState`); the ops workspace is PR-controlled, so an op closes
     there only by its live status and a journal closure or Test Plan outcome only when
@@ -1059,7 +1095,8 @@ its labels, through `gh` (the workflow token, `FR_RELEASE_STATUS_TOKEN`), and as
 `fr release status --from-json <facts> --json`, run with **no forge credential**
 in its environment, which of those PRs merged since the last **final** tag
 (`vX.Y.Z` exactly; an RC tag never counts) still carry `gate:tester` or
-`gate:devops` without the `-passed` label. While any do, a run cuts a release
+`gate:ops-post` (or the old `gate:devops`) without the `-passed` label, or merged while
+`gate:ops-pre` was still held. While any do, a run cuts a release
 candidate instead: `release: vX.Y.Z-rc.N`, tagged and published as a GitHub
 pre-release, **consuming no fragment**, or nothing at all when nothing
 **installable** changed since the newest RC tag (the last final when no RC is above
@@ -1094,11 +1131,14 @@ below; the hold's fetch stays credential-free). The bump, `uv lock --check`, the
 other git command run credential-free; the suite jobs get a read-only
 `GITHUB_TOKEN`, used only by checkout and never persisted, and no forge token in
 the suite's env.
-**The merge queue's hold** (spec `2026-11-19-wave-merge-queue` R17-R19, R27). A repo whose
-wave queue is landing keeps one ref, `refs/heads/fr-hold/queue`, a commit whose message is
-`fr-hold: <open|drained|cleared> scope <id> wave <N|-> opened <ISO> refreshed <ISO>`
-(`fr.triage.wave_queue.parse_hold`). The driver pushes it (`queue_exec`'s `push_hold`, the one
-leased hold writer): `open` at queue open and refreshed once an hour, `drained` after the last
+**The merge queue's hold** (spec `2026-11-19-wave-merge-queue` R17-R19, R27). Since spec
+`2026-12-09-gates-and-queue` R28 the queue is continuous (no waves, no open or drained phase)
+and fr writes no hold: the planner, the executor, `fr release status` and `fr placement convert`
+read none, and the rest of this paragraph describes what an older driver wrote and
+`scripts/release.py` still reads until its own plan (a missing ref reads as not held). A repo whose
+wave queue was landing kept one ref, `refs/heads/fr-hold/queue`, a commit whose message is
+`fr-hold: <open|drained|cleared> scope <id> wave <N|-> opened <ISO> refreshed <ISO>`. The driver
+pushed it: `open` at queue open and refreshed once an hour, `drained` after the last
 landing, `cleared` itself under `queue.release: none`. Every write after the first is a merge
 commit (first parent: the base, or the drained `main`; second: the hold it replaces), so each push
 is a fast-forward; readers read the first parent only. A write the remote refuses is a
@@ -1114,6 +1154,44 @@ also runs on pushes to `fr-hold/**`, but there only its `hold-relay` job runs, f
 hold's commit message and never for a deletion: it dispatches `release.yml` on `main` with
 `actions: write` alone. `prepare` never runs on the hold ref, so the hold branch's own workflow
 file never reaches the main-only `release` environment, and every drain starts a release.
+
+**A train makes the release** (spec `2026-12-09-gates-and-queue` R35a, R56).
+Under `queue.release: train` (needs `land: push`, a `queue.release_program`
+argument list and no `version:` block; `release_workflow` and `release_wait_hours` are dropped
+on read) each slot of a train ends with the release commit for the PRs up to it, and the landing
+moves `main` to the last green slot's release commit; the next slot builds on the slot's merge.
+The program is `scripts/release_program.py` here (stdlib only; `release.py` imports its shared
+pieces from it: the bot identity, the artifact trees, `verify_staged`, the notes). The driver
+runs it from a git-less copy of `main`'s tip against a throwaway repository of its own
+(`gitseam.seed_sandbox`), with `mirror_env` as its whole environment (no forge token), and reads
+the facts for it (tags, the PRs the first-parent log names since the last final with their
+labels, the `fr` commit; `fr.triage.release_facts`, a commit never dropped by its author or
+subject). It takes back only the files the program left and makes the commit itself. This is no
+OS sandbox: the program keeps the user, the filesystem and the network. A merge-ref proof never
+counts for a slot with a release commit.
+A red slot that carried a release is built again without it (R53, `QueueBuiltEvent.retest_of`):
+red again hands the PR back, green ends the train with `release_fault` after landing the slots
+before it; two faults in a row are a `release_blocked` event, after which trains carry no
+release until `fr triage queue release --retry` (`release_retry`). Before the landing push the
+release is made again (R53a, `queue_release_exec.release_changed`): another kind, number or
+notes rebuilds the train, another tree is `ReleaseTamperedError`, a halt that lands nothing (the
+record is on the state branch, which is not reviewed), and a queue that is not `train` with
+`land: push` lands no recorded release commit. With no PR ready and no block the driver asks the
+program whether a release is owed and forms a release-only train (`release_train`, R52;
+`--version X` asks for that number; a refused ask is a `release_refused` event and a Need, PR trains
+go on, and `--cancel` drops it; a landed release with no tag yet is not owed again,
+`queue_release_exec.waits_for_tag`). **Under `train`, `release.yml` only checks and tags**
+(R51): its secretless `mode` job reads `queue.release` from `origin/fr-config`, and its `check`
+job, which holds the workflow token alone (no environment, no app key), runs
+`scripts/release_check.py check` on pushes to main (tag the tip when it is a bot release commit
+that changes only the version, names an `fr-commit` on `origin/fr`, a `last-final` that is the
+newest final, a number `release_program.decide` makes from its recorded inputs (fragments, the
+`waited:` and `asked:` trailers) and, for a final, no holding gate waits; else one issue, `<!-- fr-release-check
+-->`) and `owed` daily (one issue while an installable change waited longer than
+`queue.release_owed_hours`); a `version` dispatch is refused naming the queue verb; `prepare`
+and the suite do not run. `version-sync` accepts a release commit only as an `fr-queue/**`
+branch's last commit. `scripts/setup-release-app.sh` reads `queue.release` from `fr-config` and under
+`train` keeps `require ci-ok` with no bypass actor (R35e; `--train`/`--no-train` only confirm it): a train's tip already carries `ci-ok`, which admits any identity with write access.
 
 An RC is spelled `X.Y.ZrcN` (PEP 440) in `pyproject.toml`/`uv.lock` and
 `X.Y.Z-rc.N` everywhere else. `scripts/versions.py`'s `Version` is the one

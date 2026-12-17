@@ -11,8 +11,8 @@ def _steps(*items: str) -> list[Step]:
 
 
 def test_a_literal_devops_or_tester_tag_takes_the_gate_and_leaves_the_text() -> None:
-    devops, tester = _steps("- [devops] walk the stage", "1. [tester] click the page")
-    assert (devops.gate, devops.text) == ("devops", "walk the stage")
+    devops, tester = _steps("- [ops-post] walk the stage", "1. [tester] click the page")
+    assert (devops.gate, devops.text) == ("ops-post", "walk the stage")
     assert (tester.gate, tester.text) == ("tester", "click the page")
 
 
@@ -23,9 +23,9 @@ def test_any_other_leading_bracket_stays_text() -> None:
 
 
 def test_only_the_exact_lowercase_tag_counts() -> None:
-    steps = _steps("- [DevOps] x", "- [devops]x", "- [operator] x", "- prose [devops] later")
+    steps = _steps("- [DevOps] x", "- [ops-post]x", "- [operator] x", "- prose [ops-post] later")
     assert [s.gate for s in steps] == [None, None, None, None]
-    assert steps[0].text == "[DevOps] x" and steps[3].text == "prose [devops] later"
+    assert steps[0].text == "[DevOps] x" and steps[3].text == "prose [ops-post] later"
 
 
 def test_an_untagged_step_reads_byte_identically_to_before() -> None:
@@ -35,17 +35,17 @@ def test_an_untagged_step_reads_byte_identically_to_before() -> None:
 
 
 def test_a_prose_only_section_is_one_untagged_step() -> None:
-    (step,) = test_plan_steps("## Test Plan\n\n[devops] prose only.\n")
-    assert step.gate is None and step.text == "[devops] prose only."
+    (step,) = test_plan_steps("## Test Plan\n\n[ops-post] prose only.\n")
+    assert step.gate is None and step.text == "[ops-post] prose only."
 
 
 def test_effective_gate_tag_wins_then_devops_then_tester_then_none() -> None:
     tagged = Step(1, "x", "tester")
     plain = Step(2, "y")
-    both = frozenset({"developer", "devops", "tester"})
+    both = frozenset({"developer", "ops-post", "tester"})
     assert effective_step_gate(tagged, both) == "tester"
-    assert effective_step_gate(Step(1, "x", "devops"), frozenset()) == "devops"
-    assert effective_step_gate(plain, both) == "devops"
+    assert effective_step_gate(Step(1, "x", "ops-post"), frozenset()) == "ops-post"
+    assert effective_step_gate(plain, both) == "ops-post"
     assert effective_step_gate(plain, frozenset({"tester", "developer"})) == "tester"
     assert effective_step_gate(plain, frozenset({"developer"})) is None
 
@@ -54,8 +54,8 @@ def test_effective_gate_tag_wins_then_devops_then_tester_then_none() -> None:
 
 
 def test_a_pointer_after_the_tag_names_the_op_and_leaves_the_text() -> None:
-    (step,) = _steps("- [devops] (op: guest-verify) Run it")
-    assert step == Step(1, gate="devops", op="guest-verify", text="Run it")
+    (step,) = _steps("- [ops-post] (op: guest-verify) Run it")
+    assert step == Step(1, gate="ops-post", op="guest-verify", text="Run it")
 
 
 def test_a_pointer_without_a_tag_still_names_the_op() -> None:
@@ -74,7 +74,7 @@ def test_a_pointer_mid_text_is_not_one() -> None:
 
 
 def test_raw_keeps_the_items_lines_as_written_fences_included() -> None:
-    lines = ["- [devops] converge", "    ```bash", "    pulumi up --yes", "    ```"]
+    lines = ["- [ops-post] converge", "    ```bash", "    pulumi up --yes", "    ```"]
     first, second = _steps(*lines, "- next")
     assert first.raw == tuple(lines)
     assert second.raw == ("- next",)
@@ -85,8 +85,8 @@ def test_raw_keeps_the_items_lines_as_written_fences_included() -> None:
 
 
 def test_a_rows_pointer_after_the_tag_and_op_names_the_rows() -> None:
-    (step,) = _steps("- [devops] (op: x) (rows: a, b) text")
-    assert (step.gate, step.op, step.rows, step.text) == ("devops", "x", ("a", "b"), "text")
+    (step,) = _steps("- [ops-post] (op: x) (rows: a, b) text")
+    assert (step.gate, step.op, step.rows, step.text) == ("ops-post", "x", ("a", "b"), "text")
 
 
 def test_a_rows_pointer_alone_names_the_rows() -> None:

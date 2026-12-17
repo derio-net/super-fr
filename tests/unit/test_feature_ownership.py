@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 import yaml
 from fr.artifacts.feature_kind import FeatureFile, parse_feature
+from fr.artifacts.registry import ARTIFACT_KINDS
 from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.journal.model import journal_header
@@ -89,8 +90,9 @@ class Shop:
         git(at, "push", "-q", "origin", self.ref)
 
 
+SPEC_STAMP = ARTIFACT_KINDS["spec"].current_version  # the live stamp: a spec at it is current
 SPEC = {f"{HERE}/feature.yaml": "fr_schema: 1\n",
-        f"{HERE}/spec.md": "---\nfr_schema: 3\n---\n# An idea\n"}  # fmt: skip
+        f"{HERE}/spec.md": f"---\nfr_schema: {SPEC_STAMP}\n---\n# An idea\n"}  # fmt: skip
 PLAN = {f"{HERE}/plans/idea/_meta.yaml": META, f"{HERE}/plans/idea/01.yaml": PHASE,
         f"{HERE}/plans/idea/_prose.md": "# Idea\n"}  # fmt: skip
 
@@ -288,15 +290,15 @@ def test_a_merged_feature_whose_files_changed_after_its_merge_is_named(
     quiet = clean_quiet
     for name in ("a", "b"):
         quiet.feature(name)
-        quiet.write(name, {"spec.md": f"---\nfr_schema: 3\n---\n# {name}\n"})
+        quiet.write(name, {"spec.md": f"---\nfr_schema: {SPEC_STAMP}\n---\n# {name}\n"})
     quiet.merge("a")
     git(quiet.root, "checkout", "-q", "feat/view")
     quiet.write("a", {"after-merge/spec-journal.md": journal_header("a")})
-    quiet.write("b", {"spec.md": "---\nfr_schema: 3\n---\n# b, as it is built\n"})
+    quiet.write("b", {"spec.md": f"---\nfr_schema: {SPEC_STAMP}\n---\n# b, as it is built\n"})
     code, said = _validate(quiet)
     assert code == 0, said
 
-    spec = {"spec.md": "---\nfr_schema: 3\n---\n# a, told differently\n"}
+    spec = {"spec.md": f"---\nfr_schema: {SPEC_STAMP}\n---\n# a, told differently\n"}
     quiet.write("a", spec | {"evidence/new.txt": "x\n"})
 
     code, said = _validate(quiet)
@@ -310,7 +312,8 @@ def test_a_file_gone_after_the_merge_is_named_too(clean_quiet: CleanProduct) -> 
     quiet = clean_quiet
     quiet.feature("a")
     quiet.write(
-        "a", {"spec.md": "---\nfr_schema: 3\n---\n# a\n", "debug/x.md": journal_header("x")}
+        "a",
+        {"spec.md": f"---\nfr_schema: {SPEC_STAMP}\n---\n# a\n", "debug/x.md": journal_header("x")},
     )
     quiet.merge("a")
     git(quiet.root, "checkout", "-q", "feat/view")

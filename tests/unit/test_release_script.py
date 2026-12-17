@@ -523,7 +523,7 @@ def test_a_base_moved_before_publish_is_superseded_without_attempting_the_push(
     ],
     ids=["gh006-classic", "gh013-ruleset", "generic-remote-rejected"],
 )
-def test_a_protection_refusal_fails_at_once_naming_the_bypass_actor(
+def test_a_protection_refusal_fails_at_once_naming_the_ruleset_and_the_app(
     world: World, capsys: pytest.CaptureFixture[str], refusal: str
 ) -> None:
     world.fragment("fix-a", "patch", "fix the thing")
@@ -536,15 +536,16 @@ def test_a_protection_refusal_fails_at_once_naming_the_bypass_actor(
     assert code != 0
     assert len(world.bump_calls) == 1  # never retried as a lost race
     err = capsys.readouterr().err
-    assert "bypass actor" in err
+    assert "bypass" not in err  # gates-and-queue R35e: the message names no bypass
     assert "super-fr-release" in err
     assert "FR_AUTOMATION_APP_ID" in err
     assert "protection" in err
     assert "lost the push race" not in err
     # The split protection (spec 2026-11-21-release-app-hardening R12, R14): the
-    # bypass belongs on "require ci-ok", and the setup script is the new one.
+    # identity goes on "require ci-ok", and the setup script is the new one.
     assert "'require ci-ok' ruleset" in err
-    assert "never on 'protect main'" in err
+    assert "never one on 'protect main'" in err
+    assert "queue.release: train" in err
     assert "scripts/setup-release-app.sh" in err
     assert "configure-main-protection" not in err
 
@@ -1775,7 +1776,7 @@ def test_publish_still_raises_a_protection_refusal(
     assert _publish(world, out, plan) == release.EXIT_REFUSED
 
     err = capsys.readouterr().err
-    assert "bypass actor" in err and "superseded" not in err
+    assert "'require ci-ok' ruleset" in err and "superseded" not in err
     assert _gh_writes(world) == []
 
 
@@ -3141,3 +3142,197 @@ def test_a_fragment_listing_git_cannot_give_refuses_the_release(
     monkeypatch.setattr(release.changes, "load_released", broken)
     with pytest.raises(release.ReleaseError, match="could not be read.*fatal: broken"):
         release.quiet_fragments(tmp_path, None)
+
+
+def _gh_answers(
+    answers: dict[str, object],
+) -> Callable[[list[str]], subprocess.CompletedProcess[str]]:
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        key = next((k for k in answers if any(k in a for a in args)), None)
+        if key is None:
+            return subprocess.CompletedProcess(args, 1, "", "no such read")
+        return subprocess.CompletedProcess(args, 0, json.dumps(answers[key]), "")
+
+    return read
+
+
+def _ops_pre_pr(head: str = "a") -> dict[str, object]:
+    return {"number": 9, "headRefOid": head,
+            "labels": [{"name": "gate:ops-pre"}, {"name": "gate:ops-pre-passed"}]}  # fmt: skip
+
+
+def test_an_ops_pre_pass_is_verified_by_its_adder_and_marker() -> None:
+    """Review p3-r4 (R29c): the pass counts only when the label's last adder and a marker
+    comment's author are no bot and hold write permission; a bare label is no pass."""
+    labeled = [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
+                 "actor": {"login": "op"}}]]  # fmt: skip
+    marker = [
+        [{"body": "<!-- fr:gate-pass ops-pre head=a patch-id=b -->", "user": {"login": "op"}}]
+    ]
+    ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
+    cmds = release.Commands(gh_read=_gh_answers(ok))
+    assert release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr())
+    for broken in (
+        {**ok, "/comments": [[]]},  # no marker
+        {**ok, "/permission": {"permission": "read"}},  # no write access
+    ):
+        assert not release.ops_pre_pass_verified(
+            release.Commands(gh_read=_gh_answers(broken)), "o/r", _ops_pre_pr()
+        )
+    for unread in ("/events", "/comments", "/permission"):  # lens l-errors-r1: unknown
+        with pytest.raises(release.GateStateUnknownError, match="no such read"):
+            release.ops_pre_pass_verified(
+                release.Commands(gh_read=_gh_answers({k: v for k, v in ok.items() if k != unread})),
+                "o/r", _ops_pre_pr(),
+            )  # fmt: skip
+    bot = {**ok, "/events": [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
+                               "actor": {"login": "x[bot]"}}]]}  # fmt: skip
+    assert not release.ops_pre_pass_verified(
+        release.Commands(gh_read=_gh_answers(bot)), "o/r", _ops_pre_pr()
+    )
+
+
+def _succession_repo(tmp_path: Path) -> tuple[Path, str, str, str]:
+    """A repo with a head A, an empty commit after it (a clean succession) and a commit that
+    changes a file (no clean succession)."""
+    repo = tmp_path / "r"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+
+    def commit(*args: str) -> str:
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run(["git", "-C", str(repo), *who, "commit", "-q", *args], check=True)
+        return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()  # fmt: skip
+
+    (repo / "f").write_text("1\n")
+    subprocess.run(["git", "-C", str(repo), "add", "f"], check=True)
+    a = commit("-m", "a")
+    empty = commit("--allow-empty", "-m", "empty")
+    (repo / "f").write_text("2\n")
+    changed = commit("-am", "changed")
+    return repo, a, empty, changed
+
+
+def test_an_ops_pre_pass_is_bound_to_the_merged_head(tmp_path: Path) -> None:
+    """Lens l-security-r2: a marker at head A, a push B that changes the diff, merged at B, is
+    no pass; merged at A, or at a head A leads to by a clean succession, is one."""
+    repo, a, empty, changed = _succession_repo(tmp_path)
+    labeled = [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
+                 "actor": {"login": "op"}}]]  # fmt: skip
+    marker = [[{"body": f"<!-- fr:gate-pass ops-pre head={a} patch-id=c -->",
+                "user": {"login": "op"}}]]  # fmt: skip
+    ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
+    cmds = release.Commands(gh_read=_gh_answers(ok))
+    assert release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(a), repo)
+    assert release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(empty), repo)
+    assert not release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(changed), repo)
+    with pytest.raises(release.GateStateUnknownError, match="merged head"):
+        release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(""), repo)
+
+
+def test_a_repo_slug_that_cannot_be_read_makes_the_gate_state_unknown(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Lens l-errors-r1: with a pass label to verify and no OWNER/NAME, nothing is verified,
+    and that is unknown, never a held PR."""
+    pr = {**_ops_pre_pr(), "title": "t", "url": "u", "mergedAt": "2026-12-01T00:00:00Z"}
+    monkeypatch.setattr(release, "last_final", lambda repo: None)
+    monkeypatch.setattr(release, "_repo_slug", lambda cmds: "")
+    cmds = release.Commands(gh_read=lambda args: subprocess.CompletedProcess(
+        args, 0, json.dumps([pr]), ""))  # fmt: skip
+    with pytest.raises(release.GateStateUnknownError, match="OWNER/NAME"):
+        release.merged_facts(tmp_path, cmds)
+
+
+def _landed_pr(tmp_path: Path, bring_in: str) -> tuple[Path, str, str]:
+    """A PR at head A (its pass), then a clean merge of *bring_in* (`main` as it then stood, or
+    the author's own `side` branch), then landed on main by a merge commit, `origin/main`
+    published. Returns the repo, A and the merged head."""
+    repo, base, _empty, _changed = _succession_repo(tmp_path)
+
+    def git(*args: str) -> str:
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        return subprocess.run(["git", "-C", str(repo), *who, *args], check=True,
+                              capture_output=True, text=True).stdout.strip()  # fmt: skip
+
+    git("checkout", "-q", "-b", "feat", base)
+    (repo / "g").write_text("the PR's change\n")
+    git("add", "g")
+    git("commit", "-q", "-m", "feat")
+    a = git("rev-parse", "HEAD")
+    git("checkout", "-q", "-b", "side", base)
+    (repo / "evil").write_text("unreviewed\n")
+    git("add", "evil")
+    git("commit", "-q", "-m", "side")
+    git("checkout", "-q", "feat")
+    git("merge", "-q", "--no-edit", bring_in)
+    merged = git("rev-parse", "HEAD")
+    git("checkout", "-q", "main")
+    git("merge", "-q", "--no-ff", "--no-edit", "feat")
+    git("update-ref", "refs/remotes/origin/main", "main")
+    return repo, a, merged
+
+
+def test_an_ops_pre_pass_survives_a_merge_of_main_only(tmp_path: Path) -> None:
+    """Lens l-security-r2: after the PR merged, a clean merge of the author's own side branch
+    after the pass is no pass, though the side branch is reachable from main through the PR's
+    landing; a clean merge of main as it stood before the landing keeps it; with no
+    `origin/main` to judge the merge by, it is unknown."""
+    labeled = [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
+                 "actor": {"login": "op"}}]]  # fmt: skip
+
+    def cmds_for(a: str) -> Any:
+        marker = [[{"body": f"<!-- fr:gate-pass ops-pre head={a} patch-id=c -->",
+                    "user": {"login": "op"}}]]  # fmt: skip
+        ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
+        return release.Commands(gh_read=_gh_answers(ok))
+
+    repo, a, merged = _landed_pr(tmp_path / "main", "main")
+    assert release.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
+    repo, a, merged = _landed_pr(tmp_path / "side", "side")
+    assert not release.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
+    subprocess.run(["git", "-C", str(repo), "update-ref", "-d", "refs/remotes/origin/main"],
+                   check=True)  # fmt: skip
+    with pytest.raises(release.GateStateUnknownError, match="origin/main"):
+        release.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
+
+
+def _post_pass_pr() -> dict[str, object]:
+    names = ("gate:tester", "gate:tester-passed", "gate:ops-post@prod", "gate:ops-post@prod-passed")
+    return {"number": 9, "headRefOid": "a", "labels": [{"name": n} for n in names]}
+
+
+def test_a_post_merge_pass_is_vouched_for_only_by_a_writer() -> None:
+    """Review t8-a2 (R36b): `gate:<g>-passed` on a merged PR counts only when the newest add
+    of that label is by a write-access, non-bot account; `release.py` records which, for
+    `fr release status --from-json` to read. A failed read is unknown."""
+    events = [[{"event": "labeled", "label": {"name": "gate:tester-passed"},
+                "actor": {"login": "op"}},
+               {"event": "labeled", "label": {"name": "gate:ops-post@prod-passed"},
+                "actor": {"login": "triager"}}]]  # fmt: skip
+
+    def perms(login: str) -> dict[str, str]:
+        return {"permission": {"op": "write", "triager": "triage"}[login]}
+
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        url = next(a for a in args if a.startswith("repos/"))
+        if url.endswith("/events"):
+            return subprocess.CompletedProcess(args, 0, json.dumps(events), "")
+        login = url.split("/collaborators/")[1].removesuffix("/permission")
+        return subprocess.CompletedProcess(args, 0, json.dumps(perms(login)), "")
+
+    cmds = release.Commands(gh_read=read)
+    assert release.gate_passes_vouched(cmds, "o/r", _post_pass_pr()) == ["gate:tester-passed"]
+    removed = [[*events[0], {"event": "unlabeled", "label": {"name": "gate:tester-passed"},
+                             "actor": {"login": "op"}}]]  # fmt: skip
+    answers = {"/events": removed, "/permission": {"permission": "write"}}
+    gone = release.Commands(gh_read=_gh_answers(answers))
+    assert release.gate_passes_vouched(gone, "o/r", _post_pass_pr()) == [
+        "gate:ops-post@prod-passed"
+    ]
+    with pytest.raises(release.GateStateUnknownError, match="no such read"):
+        release.gate_passes_vouched(
+            release.Commands(gh_read=_gh_answers({})), "o/r", _post_pass_pr()
+        )
+    assert release.gate_passes_vouched(release.Commands(gh_read=_gh_answers({})), "o/r",
+                                       _ops_pre_pr()) == []  # fmt: skip

@@ -15,6 +15,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
+from fr.ghclient import HeadChange, UnsupportedForgeOperation
+
 WRITE_PERMISSIONS: Final = frozenset({"admin", "write"})
 """The permissions `repos/<repo>/collaborators/<login>/permission` reports for an account
 that may push: maintain reads as `write`."""
@@ -40,6 +42,13 @@ def label_adder(events: Sequence[Mapping[str, Any]], label: str) -> str | None:
     removed it (the events then disagree with a view that shows the label, review p1-r3)."""
     e = _newest(events, label)
     return str(e.get("actor") or "") if e is not None and e.get("event") == "labeled" else None
+
+
+def label_added_at(events: Sequence[Mapping[str, Any]], label: str) -> str | None:
+    """When the newest event for *label* added it (its `created_at`); None when no event
+    added it, or the newest one removed it (`label_adder`'s rule)."""
+    e = _newest(events, label)
+    return str(e.get("created_at") or "") if e is not None and e.get("event") == "labeled" else None
 
 
 REMEDY = "a write-permission holder removes the label and adds it again"
@@ -105,6 +114,7 @@ class TrustReader:
         self.repo = repo
         self._events: dict[int, list[dict[str, Any]] | Unread] = {}
         self._perms: dict[str, str | Unread] = {}
+        self._changes: dict[int, list[HeadChange] | None | Unread] = {}
 
     def events(self, number: int) -> list[dict[str, Any]] | Unread:
         if number not in self._events:
@@ -115,6 +125,22 @@ class TrustReader:
                     f"could not read the label events of PR #{number} in {self.repo}: {exc}"
                 )
         return self._events[number]
+
+    def changes(self, number: int) -> list[HeadChange] | None | Unread:
+        """The pushes of PR #*number*'s head branch (R33): None when the forge cannot tell
+        (a fork, glab and tea, a log that does not reach back), `Unread` on a failed read;
+        cached like the events."""
+        if number not in self._changes:
+            try:
+                got = self.client.head_changes(self.repo, number)
+                self._changes[number] = None if got is None else list(got)
+            except UnsupportedForgeOperation:
+                self._changes[number] = None
+            except Exception as exc:  # R3: an unread answer records nothing, never raises
+                self._changes[number] = Unread(
+                    f"could not read the pushes of PR #{number}'s branch in {self.repo}: {exc}"
+                )
+        return self._changes[number]
 
     def permission(self, login: str) -> str | Unread:
         if login not in self._perms:

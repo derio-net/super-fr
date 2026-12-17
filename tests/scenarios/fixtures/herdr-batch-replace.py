@@ -184,6 +184,12 @@ def scenario():
 
     cmd.make_client = lambda url: Forge()
     cmd.make_checkout = lambda path: Checkout()
+    # The faked clone stands for a quiet one: `batch replace` serves only a repo off the `repo`
+    # placement (gates-and-queue R30), and its placement is the one thing this fixture does
+    # not build. The refusal itself is walked by queue-trains.sh and the unit tests.
+    from fr.triage import placement_gate
+
+    placement_gate.read_placement = lambda root: "quiet"
     base = [
         "triage",
         "batch",

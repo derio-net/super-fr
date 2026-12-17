@@ -6,6 +6,8 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -32,15 +34,16 @@ from fr.triage.batch_drive import wave_group
 from fr.triage.batch_merge import MergeContext, choose_method_source
 from fr.triage.batch_preflight import _host_of as _host_of
 from fr.triage.cursor import answer_at
-from fr.triage.drive_errors import classify
+from fr.triage.drive_errors import DriverRefusal, classify
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.label_trust import TrustReader
-from fr.triage.lease import acquire, mark_pass, release
+from fr.triage.lease import LeaseLost, acquire, check_held, mark_pass, release
 from fr.triage.model import Batch, CursorAnswer, Facts, PullRequest, TriageConfig
 from fr.triage.operation_lock import driver_state_lock, pass_state_lock
 from fr.triage.privacy import VisibilityUnreadable
+from fr.triage.runview import placement_tip
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_ports import DriverPorts, DriverState, RunnerLike
 
@@ -163,16 +166,27 @@ class ReachMixin(DriverState):
 
     def cursor_at(self, pr: PullRequest) -> CursorAnswer:
         """*pr*'s head cursor and read status (`cursor.answer_at`, R1): a read head is cached,
-        an `unread` one is read again next call, its cause said once per head (l-errors-r2)."""
-        key = (pr.repo, pr.head_oid)
-        if key in self._cursors:
-            return self._cursors[key]
+        an `unread` one is read again next call, its cause said once per head (l-errors-r2).
+        The memo is keyed on the placement's commit beside the head (gates-and-queue R29b): the
+        answer carries the plan's verdict, which a later commit there may change."""
         has_clone = self.path_of(pr.repo) is not None
-        got = answer_at(pr, (lambda: self._reader(pr.repo)) if has_clone else None)
+        clone: Checkout | None = None
+        tip: str | None = ""
+        if has_clone:
+            try:
+                clone = self._reader(pr.repo)
+                tip = placement_tip(clone)
+            except TriageError:
+                tip = None  # cannot tell the commit: read, and keep nothing
+        key = (pr.repo, f"{pr.head_oid}@{tip}")
+        if tip is not None and key in self._cursors:
+            return self._cursors[key]
+        opened = clone
+        got = answer_at(pr, (lambda: opened or self._reader(pr.repo)) if has_clone else None)
         if got.read == "unread":
             said = f"{pr.repo}#{pr.number}: run cursor not read: {got.detail}"
             self._report_once(f"cursor\0{pr.repo}\0{pr.head_oid}", said)
-        if got.read == "read":
+        if got.read == "read" and tip is not None:
             self._cursors[key] = got
         return got
 
@@ -288,9 +302,16 @@ class ReachMixin(DriverState):
         as a compare-and-swap (R9, R12), so a second driver loses before it acts. A lease
         another driver holds, or a lost push, refuses (exit 2). It holds the state-write
         lock like a pass (R12): inside a pass it takes nothing more; a renewal while the loop
-        waits takes it for the renewal alone."""
+        waits takes it for the renewal alone. A driver with no lease terms is refused here,
+        before it reads the queue: the queue runs only under the scope's lease
+        (gates-and-queue R34a)."""
         if self.lease is None:
-            return
+            raise DriverRefusal(
+                "lease:none",
+                "this driver holds no drive lease of the scope, and the merge queue runs only "
+                "under one (gates-and-queue R34a); nothing was read or written",
+                "run `fr triage batch drive --yes` (or `batch merge --yes`), which takes it",
+            )
         terms, scope, target = self.lease, self.scope, self.target
         with pass_state_lock(target, yes=True, say=self.ports.say, what="lease renewal"):
             try:
@@ -309,6 +330,21 @@ class ReachMixin(DriverState):
             except TriageError as exc:
                 raise classify(exc) from exc  # the loop's boundary decides (R2, R3)
         self.leased = True
+
+    def lease_check(self) -> None:
+        """The queue's lease port (gates-and-queue R34a), read just before each landing: the
+        lease this driver renewed at the pass's start must still be its own, here and on the
+        state ref. Another holder's is a `DriverRefusal` naming it: the driver stops, pushes
+        nothing and writes no state. One that cannot be read raises the `TriageError`, which
+        the landing turns into "nothing landed this pass"."""
+        if self.lease is None:
+            raise LeaseLost("this driver holds no drive lease", "")
+        try:
+            check_held(self.target, self.lease.identity, scope_id=scope_id(self.scope))
+        except LeaseLost as exc:
+            raise DriverRefusal(
+                "lease:lost", f"{exc}", "stop this driver; the lease's holder drives the scope"
+            ) from exc
 
     def save_pass(self) -> None:
         """After a pass: record it on the lease and push the state ref, every pass of a
@@ -337,6 +373,16 @@ class ReachMixin(DriverState):
         self.ports.err_console(
             f"[yellow]warning:[/yellow] {escape(self.single_pass.notice)}", soft_wrap=True
         )
+
+    @contextmanager
+    def releasing_lease(self) -> Iterator[None]:
+        """`release_lease` however the body ends, a refusal or an exception too: for a command
+        that holds the lease only while it runs, such as `fr triage batch merge` (p7-r1). The
+        looping drive keeps its lease on a refusal and releases it itself."""
+        try:
+            yield
+        finally:
+            self.release_lease()
 
     def release_lease(self) -> None:
         """On a clean stop: remove this driver's lease, locally and then on the state ref

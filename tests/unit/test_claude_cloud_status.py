@@ -414,7 +414,7 @@ def test_the_cloud_driver_never_loads_a_runner_it_does_not_carry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A host-dispatched (herdr) batch, merged and owing its close-out, in a cloud scope:
-    the close-out is left to the host's driver, and herdr is never even loaded, not for
+    its close-out runs in this driver, in process, and herdr is never even loaded, not for
     its preflight, its existing dispatches, its sessions or the board."""
     asked: list[str] = []
 
@@ -446,7 +446,9 @@ def test_the_cloud_driver_never_loads_a_runner_it_does_not_carry(
     assert set(asked) <= {"claude-cloud"}, asked
     assert queued and not world.merged
     said = " ".join(second.output.split())
-    assert "closeout b3: left to the driver of runner herdr" in said
+    # the close-out runs in process, with no session (gates-and-queue review p5-r5); this
+    # world is a `repo` placement, which `fr closeout feature` does not serve
+    assert "serves quiet and stealth only" in said and "left to the driver" not in said
 
 
 # ------------------------------------------ p5-r8: render reads notes, writes nothing

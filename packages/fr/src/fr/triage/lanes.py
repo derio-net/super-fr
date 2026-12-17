@@ -14,9 +14,11 @@ from dataclasses import dataclass
 from typing import Literal
 
 from fr.gatebackfill.trackers import pass_command
+from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.gates import GateInstance
 from fr.labels import (
-    awaiting_devops,
+    PRE_PASS_LABELS,
+    awaiting_ops_pre,
     held_gates,
     malformed_gate_labels,
     malformed_holds,
@@ -57,8 +59,26 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
             )
         if stop is not None:
             return LaneVerdict("needs-reviewer", f"merge stopped: {stop.reason}")
-        if pre_merge_held(pr.labels):  # fr-ops R14: the DevOps stage owns the merge
-            return LaneVerdict("needs-devops", awaiting_devops(pr.number) + malformed_note(pr))
+        # fr-ops R14: the DevOps stage owns the merge; an old `gate:devops` holds it only by the
+        # plan's verdict at this head (gates-and-queue R29b), fail closed when unread
+        old = cursor is None or pr.cursor_read != "read" or cursor.pre_ops
+        # R29c (review p3-r4): the board cannot verify a pass (marker, write-access adder,
+        # current diff); only the driver's settlement admits it, so a pass label alone holds
+        unverified = [n for n in pr.labels or [] if n not in PRE_PASS_LABELS]
+        # review t8-a1 (R29a): a delivered run whose plan has a pre-merge op (or could not be
+        # read) waits for ops-pre with no label, as the queue holds it (`readiness.plan_holds`)
+        planned = (cursor is not None and pr.cursor_read == "read"
+                   and cursor.kind == "deliver-done" and cursor.pre_ops)  # fmt: skip
+        labelled = bool(pre_merge_held(unverified, old_pre=old))
+        if labelled or planned:
+            why = awaiting_ops_pre(pr.number) + malformed_note(pr)
+            doubt = cursor.pre_ops_unread if cursor is not None else None
+            if not labelled:
+                why += (f"; its run's plan could not be read: {doubt}" if doubt
+                        else "; its run's plan has a pre-merge op, label or not")  # fmt: skip
+            elif doubt and not pre_merge_held(unverified, old_pre=False):  # l-errors-r7
+                why += f"; an old gate label holds it because {doubt}"
+            return LaneVerdict("needs-devops", why)
         if cursor is not None and cursor.kind == "deliver-done":
             waits = conflict_waits(batch.events, pr.head_oid, pr.mergeable, pr.merge_state)
             verdict = approval_verdict(batch.events, pr.number, pr.head_oid, pr.labels, waits=waits)
@@ -98,8 +118,8 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
         # Review p2-r4: with an environment in play the pass order is R3's (unscoped devops,
         # unscoped tester, then devops before tester per environment). The board reads no
         # spec, so environments are grouped by name: within one environment the lane never
-        # leads with a tester instance its devops instance still blocks.
-        gates = sorted(held, key=lambda i: (i.env is not None, i.env or "", i.gate != "devops"))
+        # leads with a tester instance its ops-post instance still blocks.
+        gates = sorted(held, key=lambda i: (i.env is not None, i.env or "", i.gate != OPS))
     if not gates:
         bad = malformed_holds(pr.labels)
         if not bad:

@@ -62,19 +62,23 @@ def test_a_plan_without_ops_keeps_its_exit_exactly(tmp_path: Path) -> None:
     assert not plan_has_ops(tmp_path, tmp_path / PLAN)
 
 
-@pytest.mark.parametrize("phase", ["pre-merge", "post-merge"])
-def test_any_op_adds_devops_beside_the_declared_gate(tmp_path: Path, phase: str) -> None:
+@pytest.mark.parametrize(("phase", "gate"), [("pre-merge", "ops-pre"), ("post-merge", "ops-post")])
+def test_any_op_adds_its_ops_gate_beside_the_declared_gate(
+    tmp_path: Path, phase: str, gate: str
+) -> None:
+    """Spec 2026-12-09-gates-and-queue R29a: a pre-merge op adds `ops-pre`, a post-merge
+    one `ops-post`. `is_gated` is R6's post-merge question, so `ops-pre` alone is not."""
     state = _repo(tmp_path, ops=phase)
     exit_ = run_exit(tmp_path, state)
-    assert exit_.gates == frozenset({"developer", "devops"})
-    assert exit_.run_gate == "developer" and exit_.is_gated
+    assert exit_.gates == frozenset({"developer", gate})
+    assert exit_.run_gate == "developer" and exit_.is_gated == (gate == "ops-post")
     names = {lb.name for lb in desired_labels(exit_.kinds, exit_.gates)}
-    assert "gate:devops" in names
+    assert f"gate:{gate}" in names
 
 
 def test_a_declared_tester_gate_is_kept_beside_devops(tmp_path: Path) -> None:
     state = _repo(tmp_path, gate="tester", ops="post-merge")
-    assert run_exit(tmp_path, state).gates == frozenset({"tester", "devops"})
+    assert run_exit(tmp_path, state).gates == frozenset({"tester", "ops-post"})
 
 
 def test_a_legacy_step_block_counts_as_an_op(tmp_path: Path) -> None:
@@ -85,7 +89,7 @@ def test_a_legacy_step_block_counts_as_an_op(tmp_path: Path) -> None:
         + "\n"
     )
     assert plan_has_ops(tmp_path, tmp_path / PLAN)
-    assert "devops" in run_exit(tmp_path, state).gates
+    assert "ops-post" in run_exit(tmp_path, state).gates
 
 
 def test_an_archived_plan_still_promotes(tmp_path: Path) -> None:
@@ -93,21 +97,23 @@ def test_an_archived_plan_still_promotes(tmp_path: Path) -> None:
     archived = tmp_path / f"{ARTIFACT_ROOT}/implemented/plans/p"
     archived.parent.mkdir(parents=True)
     (tmp_path / PLAN).rename(archived)
-    assert "devops" in run_exit(tmp_path, state).gates
+    assert "ops-post" in run_exit(tmp_path, state).gates
 
 
 def test_an_unreadable_ops_yaml_holds_rather_than_drops_the_gate(tmp_path: Path) -> None:
     state = _repo(tmp_path)
     (tmp_path / PLAN / "ops.yaml").write_text("schema_version: 1\nops: [ {id: \n")
-    assert "devops" in run_exit(tmp_path, state).gates
+    assert "ops-post" in run_exit(tmp_path, state).gates
 
 
 def test_the_gate_constants() -> None:
-    assert PRE_MERGE_HOLD_GATES == frozenset({"devops"})
-    assert POST_MERGE_GATES == frozenset({"tester", "devops"})
+    assert PRE_MERGE_HOLD_GATES == frozenset({"ops-pre"})
+    assert POST_MERGE_GATES == frozenset({"tester", "ops-post"})
 
 
-def _queue_view(labels: tuple[str, ...]) -> tuple[list[str], list[str]]:
+def _queue_view(
+    labels: tuple[str, ...], released: frozenset[str] = frozenset()
+) -> tuple[list[str], list[str]]:
     """What the pass does with a green, approved batch PR carrying *labels*: the queue's
     entries and the held reports (the retired train's `held` lines, kept: R22)."""
     from datetime import UTC, datetime
@@ -131,32 +137,44 @@ def _queue_view(labels: tuple[str, ...]) -> tuple[list[str], list[str]]:
         batches=(batch,), stages={"b1": "pr-open"}, queue=(QueueEntry(batch, pr),),
         live={"b1": live}, repos={"b1": "o/r"}, now=datetime(2026, 11, 20, 12, tzinfo=UTC),
         approvals={"b1": Approved("h1")}, wave_queues={"o/r": QueueConfig()},
-        cursors={"b1": ("h1", CursorPosition(run="r", step="deliver", kind="deliver-done"),
-                        "read")},
+        cursors={"b1": ("h1", CursorPosition(run="r", step="deliver", kind="deliver-done",
+                                             pre_ops=False), "read")},
+        queue_released=released, scope_id="s-1", bases={"o/r": "m" * 40},  # R28: built at once
     )  # fmt: skip
     plan = drive_pass(snap)
-    opened = [a.kind for q in plan.queues for a in q.actions if a.kind == "queue-open"]
+    opened = [a.kind for q in plan.queues for a in q.actions if a.kind == "queue-build"]
     return opened, [a.detail for a in plan.actions if a.kind == "held"]
 
 
-def test_the_merge_path_holds_a_pr_labelled_gate_devops() -> None:
-    entries, held = _queue_view(("approved-fr", "gate:devops"))
+def test_the_merge_path_holds_a_pr_labelled_gate_ops_pre() -> None:
+    entries, held = _queue_view(("approved-fr", "gate:ops-pre"))
     assert entries == []  # the DevOps stage owns that merge, not the queue
-    assert any("gate:devops" in h and "fr ops gate" in h for h in held)
+    assert any("gate:ops-pre" in h and "fr ops gate" in h for h in held)
 
 
-def test_the_merge_path_lets_a_passed_devops_gate_through() -> None:
-    entries, held = _queue_view(("approved-fr", "gate:devops", "gate:devops-passed"))
-    assert entries == ["queue-open"] and held == []
+def test_the_merge_path_lets_a_settled_ops_pre_pass_through() -> None:
+    """R29c: the pass admits once the driver settled it (its label from a write-access adder
+    with its marker, at the current diff); the label alone admits nothing."""
+    labels = ("approved-fr", "gate:ops-pre", "gate:ops-pre-passed")
+    entries, held = _queue_view(labels, released=frozenset({"b1"}))
+    assert entries == ["queue-build"] and held == []
+    entries, held = _queue_view(labels)
+    assert entries == [] and any("gate:ops-pre" in h for h in held)
+
+
+def test_the_merge_path_does_not_hold_on_ops_post() -> None:
+    """R29a: `ops-post` is walked after the merge, so it holds no merge."""
+    entries, held = _queue_view(("approved-fr", "gate:ops-post"))
+    assert entries == ["queue-build"] and held == []
 
 
 def test_a_gate_tester_label_does_not_hold_the_merge() -> None:
     entries, held = _queue_view(("approved-fr", "gate:tester"))
-    assert entries == ["queue-open"] and held == []
+    assert entries == ["queue-build"] and held == []
 
 
 def test_p2_r5_gates_off_promotes_no_devops_gate(tmp_path: Path) -> None:
-    """R8: under `gates: off` a plan with ops is still not promoted to `devops`."""
+    """R8: under `gates: off` a plan with ops is still not promoted to `ops-post`."""
     from fr.verification.exit import _promote
 
     from tests.unit.settings_repo import git
@@ -169,7 +187,7 @@ def test_p2_r5_gates_off_promotes_no_devops_gate(tmp_path: Path) -> None:
     git(tmp_path, "add", "-A")
     git(tmp_path, "commit", "-qm", "settings")
     exit_ = run_exit(tmp_path, state)
-    assert "devops" not in exit_.gates and exit_.ops_promoted is False
+    assert "ops-post" not in exit_.gates and exit_.ops_promoted is False
     assert _promote(exit_, tmp_path, state) is exit_
 
 
@@ -198,15 +216,15 @@ def _env_repo(tmp_path: Path, ops: str, gate: str = "developer") -> RunState:
 
 def test_env_scoped_ops_promote_their_instances_only(tmp_path: Path) -> None:
     exit_ = run_exit(tmp_path, _env_repo(tmp_path, ENV_OPS))
-    assert exit_.gates == frozenset({"developer", "devops@staging", "devops@prod"})
-    assert "devops" not in exit_.gates
+    assert exit_.gates == frozenset({"developer", "ops-post@staging", "ops-post@prod"})
+    assert "ops-post" not in exit_.gates
     assert exit_.is_gated and exit_.ops_promoted
 
 
-def test_an_unscoped_op_still_promotes_devops(tmp_path: Path) -> None:
+def test_an_unscoped_pre_merge_op_promotes_ops_pre(tmp_path: Path) -> None:
     ops = ENV_OPS + "  - id: seal\n    summary: seal it\n    phase: pre-merge\n"
     exit_ = run_exit(tmp_path, _env_repo(tmp_path, ops))
-    assert exit_.gates == frozenset({"developer", "devops", "devops@staging", "devops@prod"})
+    assert exit_.gates == frozenset({"developer", "ops-pre", "ops-post@staging", "ops-post@prod"})
 
 
 def test_exit_gated_holds_for_a_run_gated_only_by_tester_at_prod(tmp_path: Path) -> None:
@@ -224,6 +242,6 @@ def test_an_unreadable_ops_carrier_marks_the_promotion_unknown(tmp_path: Path) -
     state = _repo(tmp_path)
     (tmp_path / PLAN / "ops.yaml").write_text("ops: [\n")
     exit_ = run_exit(tmp_path, state)
-    assert "devops" in exit_.gates and exit_.promotion_unknown
+    assert "ops-post" in exit_.gates and exit_.promotion_unknown
     ok = tmp_path / "ok"
     assert not run_exit(ok, _repo(ok, ops="post-merge")).promotion_unknown

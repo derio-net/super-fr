@@ -231,7 +231,7 @@ def test_a_pass_acts_writes_the_runners_requests_to_the_outbox_and_exits_0(
     result = _pass(state, outbox, "--statuses", str(statuses))
 
     assert result.exit_code == 0, result.output
-    assert any(a.kind == "queue-open" for a in world.queue_plans)  # forge actions: fr's own
+    assert any(a.kind == "queue-build" for a in world.queue_plans)  # forge actions: fr's own
     cloud = runners.cloud
     assert cloud.opened[0] == (state, {"derio-net/super-fr/run/batch-b3": "working"})
     requests = json.loads(outbox.read_text())["requests"]

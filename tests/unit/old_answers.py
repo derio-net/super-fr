@@ -261,7 +261,7 @@ def answers(root: Path, layout: Any = None) -> dict[str, Any]:
                 held = {
                     gate: [list(dataclasses.astuple(i))
                            for i in gate_items(root, state, gate, exit_=exit_, **of)]
-                    for gate in sorted(exit_.gates) if gate.startswith(("tester", "devops"))
+                    for gate in sorted(exit_.gates) if gate.startswith(("tester", "ops-post"))
                 }  # fmt: skip
             except Exception as e:  # noqa: BLE001 — that it refuses is an answer too
                 held = f"{type(e).__name__}: {e}"

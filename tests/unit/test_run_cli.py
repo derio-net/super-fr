@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.registry import ARTIFACT_KINDS
 from fr.cli import app
 from fr.run import cli_step, units
 from fr.run.model import load_run_state
@@ -5698,8 +5699,9 @@ def _plan_with_tags(
     specs = repo / ARTIFACT_ROOT / "specs"
     specs.mkdir(parents=True, exist_ok=True)
     spec_rel = f"{ARTIFACT_ROOT}/specs/{slug}-design.md"
+    # the live spec stamp: a real `fr` (the idle guard's) must not find it stale
     (repo / spec_rel).write_text(
-        "---\nfr_schema: 3\n---\n"  # current spec kind: a real `fr` must not refuse it
+        f"---\nfr_schema: {ARTIFACT_KINDS['spec'].current_version}\n---\n"
         "# Tagged\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|------|------|------|------------|\n" + DESIGN_SHAPE_SECTION

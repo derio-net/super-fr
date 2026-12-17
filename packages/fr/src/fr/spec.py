@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Final, Literal
 import yaml
 
 from fr import refs
-from fr.gates import ENV_RE, TAG_ALTERNATION, PostMergeGate
+from fr.gates import ENV_RE, READ_TAG_ALTERNATION, PostMergeGate, read_old_gate
 from fr.parser import _PHASE_FILE_RE, PlanSchemaError, parse
 from fr.render import plan_locally_complete
 from fr.types import PhaseDoc
@@ -564,8 +564,9 @@ FENCE_RE = re.compile(r"^\s*(```|~~~)")
 
 
 StepGate = PostMergeGate
-_TAG_RE = re.compile(rf"^\[((?:{TAG_ALTERNATION})(?:@{ENV_RE.pattern})?)\]\s+(\S.*)$")
-"""A step's gate tag (spec 2026-10-22-fr-ops R12): exactly `[devops]` or `[tester]`
+_TAG_RE = re.compile(rf"^\[((?:{READ_TAG_ALTERNATION})(?:@{ENV_RE.pattern})?)\]\s+(\S.*)$")
+"""A step's gate tag (spec 2026-10-22-fr-ops R12): exactly `[ops-post]` or `[tester]` (or
+the old name, read through `read_old_gate`, R29b)
 leading the item, then whitespace, or a gate instance, `[tester@<env>]` (spec
 2026-11-29-tester-gate-walker R2). A checkbox or a Markdown link is not one."""
 
@@ -600,7 +601,7 @@ class Step:
     n: int
     text: str
     gate: str | None = None
-    """The gate instance its tag names (`tester`, `devops@prod`), if any."""
+    """The gate instance its tag names (`tester`, `ops-post@prod`), if any."""
     raw: tuple[str, ...] = field(default=(), compare=False)
     op: str | None = None
     line: int | None = field(default=None, compare=False)
@@ -615,7 +616,7 @@ class Step:
 def _step(n: int, text: str, raw: tuple[str, ...] = (), line: int | None = None) -> Step:
     gate: str | None = None
     if (tag := _TAG_RE.match(text)) is not None:
-        gate, text = tag.group(1), tag.group(2)
+        gate, text = read_old_gate(tag.group(1)), tag.group(2)
     op: str | None = None
     if (pointer := _POINTER_RE.match(text)) is not None:
         op, text = pointer.group("id"), pointer.group("rest")

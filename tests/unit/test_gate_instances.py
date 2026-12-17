@@ -6,7 +6,7 @@ from fr import gates
 
 
 def test_post_merge_gates_are_still_tester_and_devops() -> None:
-    assert gates.POST_MERGE_GATES == {"tester", "devops"}
+    assert gates.POST_MERGE_GATES == {"tester", "ops-post"}
 
 
 def test_parse_and_format_round_trip() -> None:
@@ -16,10 +16,10 @@ def test_parse_and_format_round_trip() -> None:
     assert tester == GateInstance("tester", None)
     assert str(tester) == "tester"
     assert tester.gate == "tester"
-    prod = GateInstance.parse("devops@prod")
-    assert prod == GateInstance("devops", "prod")
-    assert str(prod) == "devops@prod"
-    assert prod.gate == "devops"
+    prod = GateInstance.parse("ops-post@prod")
+    assert prod == GateInstance("ops-post", "prod")
+    assert str(prod) == "ops-post@prod"
+    assert prod.gate == "ops-post"
 
 
 def test_parse_refuses_a_pre_merge_gate_an_unknown_gate_and_a_bad_env() -> None:
@@ -35,23 +35,26 @@ def test_instance_order() -> None:
     from fr.gates import instance_order
 
     assert [str(i) for i in instance_order(("staging", "prod"))] == [
-        "devops",
+        "ops-post",
         "tester",
-        "devops@staging",
+        "ops-post@staging",
         "tester@staging",
-        "devops@prod",
+        "ops-post@prod",
         "tester@prod",
     ]
-    assert [str(i) for i in instance_order(())] == ["devops", "tester"]
+    assert [str(i) for i in instance_order(())] == ["ops-post", "tester"]
 
 
 def test_the_longest_env_fits_the_label_limit() -> None:
-    from fr.gates import ENV_RE
+    from fr.gates import ENV_RE, env_fits
 
-    env = "a" * 31
-    assert ENV_RE.fullmatch(env)
-    assert not ENV_RE.fullmatch("a" * 32)
-    assert len("gate:devops@" + env + "-passed") <= 50
+    env = "a" * 29  # spec 2026-12-09-gates-and-queue R29a: the longest written
+    assert ENV_RE.fullmatch(env) and env_fits(env)
+    assert not env_fits("a" * 30)
+    assert len("gate:ops-post@" + env + "-passed") <= 50
+    # read: the 31 fr wrote before (p1-r5), whose old `-passed` label still fits
+    assert ENV_RE.fullmatch("a" * 31) and not ENV_RE.fullmatch("a" * 32)
+    assert len("gate:dev" + "ops@" + "a" * 31 + "-passed") <= 50
 
 
 def test_parse_envs_refuses_a_repeat_and_a_malformed_name() -> None:

@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from fr.ghclient import BaseRules, GhClient
     from fr.git_policy.writer import RemoteWriteGate
     from fr.settings.remote import RepoPolicy
-    from fr.triage.approval import ApprovalVerdict, EventWriter, PatchIdOf
+    from fr.triage.approval import EventWriter, PatchIdOf
     from fr.triage.batch import BatchStage
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot
     from fr.triage.batch_drive_types import Action, Admitted, LivePr, LooseLedger
@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from fr.triage.claim_sync import ClaimEnv, SyncResult
     from fr.triage.code_identity import CodeIdentity, IdentityUnread
     from fr.triage.driver import Driver
+    from fr.triage.gated_merged import Vouch
     from fr.triage.gitseam import Checkout, GitError
     from fr.triage.label_trust import TrustReader
     from fr.triage.ledger import LedgerRead
@@ -196,7 +197,7 @@ class DriverState(Protocol):
     _conflicts: dict[str, list[tuple[str, tuple[str, ...]]]]
     _restart: dict[str, Any]
     _pass_started: datetime
-    _queue_execs: dict[str, QueueExecutor]
+    _queue_warned: dict[str, set[tuple[str, str]]]
     queue_only: bool
     _queue_admitted: dict[str, Admitted]
     last_queues: list[QueuePlan]
@@ -282,6 +283,16 @@ class DriverState(Protocol):
 
     def _placement_of(self, repo: str) -> str: ...
 
+    def _final_envs(
+        self, repos: set[str], skip: Mapping[str, str] | None = None
+    ) -> tuple[dict[str, Mapping[str, bool] | None], dict[str, str]]: ...
+
+    def _final_since(
+        self, repos: set[str], skip: Mapping[str, str] | None = None
+    ) -> tuple[dict[str, str | None], dict[str, str]]: ...
+
+    def _gate_vouch(self, facts: Facts) -> Vouch: ...
+
     def _quiet(self, repo: str) -> bool: ...
 
     def _quiet_inputs_moved(self, repo: str, batch: Batch) -> bool: ...
@@ -295,12 +306,6 @@ class DriverState(Protocol):
     def _existing(
         self, facts: Facts, closing: list[Batch], repos: dict[str, str], *, soft: bool = False
     ) -> tuple[frozenset[str], frozenset[str]]: ...
-
-    def _closeout_approval(
-        self, facts: Facts, judgements: Judgements, repo: str, number: int, view: dict[str, Any]
-    ) -> ApprovalVerdict: ...
-
-    def _closeout_waits(self, due: Sequence[Batch], repos: Mapping[str, str]) -> dict[str, str]: ...
 
     def _sessions(
         self, facts: Facts, finished: list[Batch], repos: dict[str, str]
@@ -330,7 +335,7 @@ class DriverState(Protocol):
 
     def _placements(self, repos: Mapping[str, str], skip: Iterable[str]) -> dict[str, str]: ...
 
-    def _barrier_reads(
+    def _ops_pre_reads(
         self,
         facts: Facts,
         judgements: Judgements,
@@ -338,11 +343,7 @@ class DriverState(Protocol):
         queue: Iterable[Any],
         live: Mapping[str, LivePr],
         skip: Iterable[str],
-    ) -> tuple[frozenset[str], dict[str, str]]: ...
-
-    def _housekeeping_reads(
-        self, facts: Facts, judgements: Judgements, repos: Mapping[str, str], skip: Iterable[str]
-    ) -> dict[str, tuple[tuple[LivePr, datetime | None], ...]]: ...
+    ) -> frozenset[str]: ...
 
     def _stopped_line(
         self, batch: Batch, action: Action, exc: MergeStopError | GitError, *, failed: bool = True
@@ -370,25 +371,7 @@ class DriverState(Protocol):
 
     def _queue_gate(self, qplan: QueuePlan, facts: Facts) -> QueuePlan: ...
 
-    def _close_out(
-        self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
-    ) -> tuple[str, bool]: ...
-
-    def _collected_close_out(
-        self, action: Action, facts: Facts, judgements: Judgements, repo: str
-    ) -> tuple[str, bool]: ...
-
-    def _collected_record(
-        self, action: Action, facts: Facts, judgements: Judgements, repo: str
-    ) -> str: ...
-
-    def _closeout_hand_back(
-        self, action: Action, facts: Facts, judgements: Judgements, repo: str
-    ) -> tuple[str, bool]: ...
-
-    def _dispatch_failed(
-        self, batch: Batch, message: str, cause: BaseException | None, also: str = ""
-    ) -> str: ...
+    def _dispatch_failed(self, batch: Batch, message: str, cause: BaseException | None) -> str: ...
 
     def cursor_at(self, pr: PullRequest) -> CursorAnswer: ...
 
@@ -397,6 +380,10 @@ class DriverState(Protocol):
     def ledger_off(self, facts: Facts, repo: str, kind: str) -> str | None: ...
 
     def release_lease(self) -> None: ...
+
+    def releasing_lease(self) -> AbstractContextManager[None]: ...
+
+    def lease_check(self) -> None: ...
 
     def _base_rules(self, facts: Facts, repo: str) -> BaseRules: ...
 
@@ -484,7 +471,6 @@ class DriverPorts:
     release_now: Callable[..., tuple[str, str]]
     queue_writer: Callable[[Path, str, str], QueueWriter]
     event_writer: Callable[..., EventWriter]
-    save_marker: Callable[..., None]
     recollect: Callable[..., Mapping[str, tuple[str, ...]]]
     installed_code: Callable[[], CodeIdentity | IdentityUnread | None]
     claim_env: Callable[[Path, Facts], ClaimEnv]

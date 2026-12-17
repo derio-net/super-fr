@@ -3,8 +3,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from fr.triage.batch_dispatch import (
     UNTRUSTED_CLOSE,
@@ -14,7 +12,6 @@ from fr.triage.batch_dispatch import (
     dispatch_comment,
     red_brief,
 )
-from fr.triage.batch_drive import closeout_brief
 from fr.triage.model import Batch
 
 # every line break `str.splitlines` knows, not only "\n" (a quoter that split on "\n" alone
@@ -44,13 +41,12 @@ def _briefs(sep: str = "\n") -> dict[str, str]:
             mirrors=(),
         ),  # fmt: skip
         "archive": archive_conflict_brief(b, pr=2, head="abc", branch="c/a", base="origin/main"),
-        "closeout": closeout_brief(b, run=None, checkout=Path("/w")),
         "comment": dispatch_comment(b, "item", "super-fr#1"),
     }
 
 
 @pytest.mark.parametrize("sep", BREAKS, ids=["lf", "crlf", "cr", "ls", "nel"])
-@pytest.mark.parametrize("name", ["red", "conflict", "archive", "closeout", "comment"])
+@pytest.mark.parametrize("name", ["red", "conflict", "archive", "comment"])
 def test_a_hostile_title_only_appears_inside_the_quoted_block(name: str, sep: str) -> None:
     text = _briefs(sep)[name]
     before, opened, rest = text.partition(UNTRUSTED_OPEN)

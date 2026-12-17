@@ -17,7 +17,13 @@ COLLECTED = "2026-10-02T12:00:00+00:00"
 
 
 DELIVERED: dict[str, Any] = {
-    "cursor": {"run": "r1", "step": "deliver", "kind": "deliver-done", "unit": None},
+    "cursor": {
+        "run": "r1",
+        "step": "deliver",
+        "kind": "deliver-done",
+        "unit": None,
+        "pre_ops": False,
+    },
     "cursor_read": "read",
 }
 """`pr(..., **DELIVERED)`: the run cursor at the PR's head records `deliver` done
@@ -243,7 +249,7 @@ def id_ancestors(page: str) -> dict[str, tuple[tuple[str, str | None], ...]]:
 
 
 NO_BLOCKERS: dict[str, tuple[str, ...]] = {
-    f"{gate}{env}": () for gate in ("tester", "devops") for env in ("", "@staging", "@prod")
+    f"{gate}{env}": () for gate in ("tester", "ops-post") for env in ("", "@staging", "@prod")
 }
 """A gate-blockers read (spec 2026-12-01-gate-blockers-shared R1) that found nothing holding
 any post-merge instance: what a ledger carries for a gate its recorded evidence closes."""

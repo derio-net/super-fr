@@ -705,3 +705,39 @@ def test_the_workspace_tells_a_default_branch_commit_from_one_this_run_added(
     ws = OpsWorkspace(clone)
     assert ws.in_default(on_main, "main") is True
     assert ws.in_default(ops, "main") is False
+
+
+@pytest.mark.parametrize(("bring_in", "counts"), [("main", True), ("side", False)])
+def test_stage_3s_succession_is_judged_against_main_before_the_landing(
+    tmp_path: Path, bring_in: str, counts: bool
+) -> None:
+    """Lens l-security-r2, at stage 3 (`merged_head`): after the PR merged, a clean merge of the
+    author's own side branch after the verified head is no succession, while a merge of main as
+    it then stood is one."""
+    from fr.commands.ops_gate_cmd import HostCheckout
+
+    from tests.unit.test_gitseam_patch_id import _commit, _git, _land, _publish_main
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(root, "init", "--quiet", "--initial-branch=main")
+    for k, v in (("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
+        _git(root, "config", k, v)
+    (root / "code.py").write_text("x = 1\n")
+    _commit(root, "seed")
+    _git(root, "checkout", "--quiet", "-b", "feat")
+    (root / "code.py").write_text("x = 2\n")
+    verified = _commit(root, "feat")
+    _git(root, "checkout", "--quiet", "-b", "side", "main")
+    (root / "side.txt").write_text("unreviewed\n")
+    _commit(root, "side")
+    _git(root, "checkout", "--quiet", "main")
+    (root / "other.txt").write_text("main moved\n")
+    _commit(root, "main moves")
+    _publish_main(root)
+    _git(root, "checkout", "--quiet", "feat")
+    _git(root, "merge", "--quiet", "--no-edit", bring_in)
+    merged = _git(root, "rev-parse", "HEAD")
+    _land(root)
+
+    assert HostCheckout(root).clean_succession(verified, merged) is counts

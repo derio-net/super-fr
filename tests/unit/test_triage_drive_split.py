@@ -22,8 +22,7 @@ TYPES_NAMES = ("ChecksVerdict", "ActionKind", "LivePr", "Admitted", "Action", "C
 HANDBACK_NAMES = ("conflict_at", "fresh_conflicts", "conflict_item_id",
                   "ARCHIVE_HANDBACKS_PER_CLOSEOUT", "ArchiveConflictKind",
                   "archive_conflict_decision", "held_archive_conflict", "_held_archive_conflict",
-                  "archive_conflict_item_id", "CLOSEOUT_HANDBACKS", "CloseoutDecisionKind",
-                  "closeout_handback_decision")  # fmt: skip
+                  "archive_conflict_item_id")  # fmt: skip
 
 
 def _is_type_checking(test: ast.expr) -> bool:

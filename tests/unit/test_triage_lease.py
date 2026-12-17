@@ -300,3 +300,110 @@ def test_a_bumped_generation_survives_a_renewal_and_a_newer_session_raises_it(
     assert renewed.generation == 1, "an older session's renewal never lowers it"
     raised = take_or_renew(tmp_path, CLOUD, NOW, scope_id=SID, generation=3)
     assert raised.generation == 3
+
+
+# --------------------------- the lease read again before a landing (gates-and-queue R34a)
+
+
+def _state_repo(state: Path) -> None:
+    from fr.triage.scope_config import load_durable, write_durable
+
+    write_durable(state, load_durable(state).model_copy(update={"state_repo": "o/r"}))
+
+
+def _taken_over(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """Runner *a* holds the lease on a real bare state remote; runner *b*, on another host,
+    then takes it (the operator's `lease take --yes`) and pushes. *a* has read nothing since."""
+    tmp_path.mkdir(exist_ok=True)
+    remote = tmp_path / "state.git"
+    _git(tmp_path, "init", "--quiet", "--bare", str(remote))
+    a, b = _workspace(tmp_path, "a"), _workspace(tmp_path, "b")
+    (a / "judgements.yaml").write_text("schema: 6\n")
+    _state_repo(a)
+    acquire(a, HOST, NOW, scope_id=SID, push=_pusher(a, remote))
+    assert fetch_state(b, str(remote), SID) is not None
+    acquire(b, OTHER, NOW + timedelta(minutes=1), scope_id=SID, push=_pusher(b, remote),
+            force=True)  # fmt: skip
+    return remote, a, b
+
+
+def test_a_runner_still_holding_its_lease_passes_the_check(tmp_path: Path) -> None:
+    from fr.triage.lease import check_held
+
+    remote = tmp_path / "state.git"
+    _git(tmp_path, "init", "--quiet", "--bare", str(remote))
+    a = _workspace(tmp_path, "a")
+    _state_repo(a)
+    acquire(a, HOST, NOW, scope_id=SID, push=_pusher(a, remote))
+    check_held(a, HOST, scope_id=SID)  # the ref still holds this runner's lease
+    local = tmp_path / "local"  # a scope with no state repo: its lease is local alone
+    take_or_renew(local, HOST, NOW, scope_id=SID)
+    check_held(local, HOST, scope_id=SID)
+
+
+def test_a_runner_whose_lease_another_holder_took_is_refused_naming_it(tmp_path: Path) -> None:
+    from fr.triage.lease import LeaseLost, check_held
+
+    remote, a, _b = _taken_over(tmp_path)
+    with pytest.raises(LeaseLost, match=f"{SID} {OTHER}") as raised:
+        check_held(a, HOST, scope_id=SID)
+    assert raised.value.holder == f"{SID} {OTHER}"
+    # and its state is written only by compare-and-swap on the commit its lease was pushed at
+    (a / "judgements.yaml").write_text("schema: 6\n# the stale runner's last write\n")
+    with pytest.raises(StateRefConflict):
+        _pusher(a, remote)()
+    assert f"{SID} {OTHER}" in _git(remote, "show", f"{ref_name(SID)}:lease.yaml")
+
+
+def test_a_lease_this_runner_never_held_or_cannot_read_is_no_lease(tmp_path: Path) -> None:
+    from fr.triage.errors import TriageError
+    from fr.triage.lease import LeaseLost, check_held
+
+    with pytest.raises(LeaseLost, match="no drive lease"):
+        check_held(tmp_path / "none", HOST, scope_id=SID)
+    take_or_renew(tmp_path / "theirs", OTHER, NOW, scope_id=SID)
+    with pytest.raises(LeaseLost, match=OTHER):
+        check_held(tmp_path / "theirs", HOST, scope_id=SID)
+    remote, a, _b = _taken_over(tmp_path / "gone")
+    subprocess.run(["rm", "-rf", str(remote)], check=True)  # the remote cannot be read
+    with pytest.raises(TriageError) as raised:
+        check_held(a, HOST, scope_id=SID)
+    assert not isinstance(raised.value, LeaseLost)
+    assert "could not be read" in str(raised.value)
+
+
+def test_a_driver_with_no_lease_terms_is_refused_before_it_reads_anything(tmp_path: Path) -> None:
+    """gates-and-queue R34a: the queue runs only under the scope's lease, so a driver built
+    with none is refused at the lease step, before the pass reads the queue."""
+    from fr.triage.drive_errors import DriverRefusal
+
+    from tests.unit.triage_driver_helpers import make_driver
+
+    driver = make_driver(Scope(kind="repo", target="o/r"), tmp_path, named=None, checkouts={},
+                         max_inflight=1, yes=True)  # fmt: skip
+    with pytest.raises(DriverRefusal, match="no drive lease") as raised:
+        driver.take_lease()
+    assert raised.value.cause == "lease:none" and list(tmp_path.iterdir()) == []
+
+
+def test_check_held_reads_a_moved_ref_by_the_lease_it_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-tests-r3: a ref that moved but still names this runner is held; one that moved
+    with no lease is released; a lease the ref holds that cannot be parsed refuses."""
+    from fr.triage import state_ref
+    from fr.triage.errors import TriageError
+    from fr.triage.lease import LEASE_FILE, LeaseLost, check_held
+
+    mine = tmp_path / "mine"
+    take_or_renew(mine, HOST, NOW, scope_id=SID)
+    own = (mine / LEASE_FILE).read_bytes()
+    monkeypatch.setattr(state_ref, "ref_lease", lambda d: (True, own))
+    check_held(mine, HOST, scope_id=SID)
+    monkeypatch.setattr(state_ref, "ref_lease", lambda d: (True, None))
+    with pytest.raises(LeaseLost, match="holds no drive lease now"):
+        check_held(mine, HOST, scope_id=SID)
+    monkeypatch.setattr(state_ref, "ref_lease", lambda d: (True, b"holder: [unclosed"))
+    with pytest.raises(TriageError, match="could not be read") as raised:
+        check_held(mine, HOST, scope_id=SID)
+    assert not isinstance(raised.value, LeaseLost)

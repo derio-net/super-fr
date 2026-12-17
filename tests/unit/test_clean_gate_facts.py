@@ -318,7 +318,7 @@ def gated_apart(branch: Branch) -> None:
 def test_the_spec_is_found_by_the_name_it_had(branch: Branch) -> None:
     gated_apart(branch)
     assert branch.status() == "walk-owed"
-    assert "gate:devops-passed" in branch.said()
+    assert "gate:ops-post-passed" in branch.said()
 
 
 @pytest.mark.parametrize("taken", [False, True], ids=["by none", "by another"])
@@ -335,7 +335,7 @@ def test_a_former_name_changed_after_the_merge_moves_no_gate(
                                            formerly={"spec": OLD_SPEC})
         }  # fmt: skip
     branch.write(T0 + 21 * DAY, changed)
-    branch.labels["feat/c"] = ("gate:devops-passed",)
+    branch.labels["feat/c"] = ("gate:ops-post-passed",)
     assert branch.status() == "walk-owed"
     assert "cannot be told" in branch.said() and A in branch.said()
 
@@ -347,7 +347,7 @@ def test_a_name_two_features_claim_is_an_unknown_gate(branch: Branch) -> None:
                                        formerly={"spec": OLD_SPEC}),
         at(B, "spec.md"): GATED,
     })  # fmt: skip
-    branch.labels["feat/c"] = ("gate:devops-passed",)
+    branch.labels["feat/c"] = ("gate:ops-post-passed",)
     assert branch.status() == "walk-owed"
     assert A in branch.said() and B in branch.said()
 
@@ -358,7 +358,7 @@ def test_an_id_another_feature_claims_breaks_no_read(branch: Branch) -> None:
     branch.write(T0 + 21 * DAY, {
         at(B, "feature.yaml"): feature(branch.facts["feat/b"], "feat/b", formerly={"spec": C})
     })  # fmt: skip
-    branch.labels["feat/c"] = ("gate:devops-passed",)
+    branch.labels["feat/c"] = ("gate:ops-post-passed",)
     assert branch.status() == "walk-owed"
 
 
@@ -685,7 +685,7 @@ def test_no_other_branchs_label_frees_a_row(branch: Branch, more: dict[str, Any]
     """The label is on the pull request of `feat/c`, whose branch is still there."""
     f = branch.facts
     live(branch, "feat/c", "feat/c")
-    branch.labels["feat/c"] = ("gate:devops-passed",)
+    branch.labels["feat/c"] = ("gate:ops-post-passed",)
     branch.write(T0, {
         at(A, "feature.yaml"): feature(f["feat/a"], "feat/a", formerly={"spec": OLD_SPEC}),
         at(A, "spec.md"): GATED, at(A, "acceptance.yaml"): fragment(),

@@ -932,17 +932,17 @@ def test_the_cutoff_script_hides_the_marked_wave_blocks_too() -> None:
 # ------------------------------- finished waves leave the page (history-page-ux R1)
 
 
-def _report(repo: str, wave: int | None, key: str) -> WaveReport:
+def _report(repo: str, key: str) -> WaveReport:
     from fr.triage.wave_report import PrReport
 
-    return WaveReport(repo, wave, (PrReport(key, "landed", cycles=1),))
+    return WaveReport(repo, (PrReport(key, "landed", cycles=1),))
 
 
 def _queue_html(page: str) -> str:
     return page[page.index('<section class="queue">') :].split("</section>")[0]
 
 
-def test_the_queue_section_omits_finished_waves_and_keeps_the_newest_between_waves_report_per_repo() -> None:  # noqa: E501  # fmt: skip
+def test_the_queue_section_keeps_the_newest_report_per_repo() -> None:
     from fr.triage.kanban import ColumnView
 
     board = Board(
@@ -950,18 +950,26 @@ def test_the_queue_section_omits_finished_waves_and_keeps_the_newest_between_wav
         collected_at="2026-10-05T00:00:00Z",
         columns=(ColumnView(key="done", title="Done", cards=()),),
         wave_reports=(
-            _report("a/one", 1, "w1-pr"),
-            _report("a/one", 2, "w2-pr"),
-            _report("a/one", None, "a-early"),
-            _report("b/two", None, "b-only"),
-            _report("a/one", None, "a-late"),
+            _report("a/one", "a-early"),
+            _report("b/two", "b-only"),
+            _report("a/one", "a-late"),
         ),
-        finished=frozenset({"1"}),
     )
     page = render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
     queue = _queue_html(page)
-    assert "w2-pr" in queue and "a-late" in queue and "b-only" in queue
-    assert "w1-pr" not in queue and "a-early" not in queue
+    assert "a-late" in queue and "b-only" in queue and "a-early" not in queue
+    assert "<h3>a/one</h3>" in queue  # a report names no wave (gates-and-queue R34)
+
+
+def test_a_finished_waves_prs_leave_the_report_the_batches_page_shows() -> None:
+    """history-page-ux R1 under a continuous record (p7-r4): the record holds every wave's
+    PRs; the Batches page leaves out a finished wave's, and drops a report left empty."""
+    from fr.triage.wave_report import PrReport, without
+
+    shared = WaveReport("a/one", (PrReport("w1", "landed"), PrReport("w2", "landed")))
+    gone = WaveReport("b/two", (PrReport("w1b", "landed"),))
+    (kept,) = without([shared, gone], {"w1", "w1b"})
+    assert [p.key for p in kept.prs] == ["w2"]
 
 
 def test_time_per_wave_omits_finished_waves() -> None:

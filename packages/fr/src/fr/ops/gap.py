@@ -1,8 +1,8 @@
 """The ops gap (spec 2026-11-01-ops-gate-probes R1, R2, §A).
 
-A run has an ops gap when its effective gates include `devops`, its plan declares no
+A run has an ops gap when its effective gates include `ops-post`, its plan declares no
 op (in `ops.yaml` or a `# manual-operation` step block; the runbook is excluded) and no
-`none:` acknowledgement, and at least one Test Plan step owned by the devops gate
+`none:` acknowledgement, and at least one Test Plan step owned by the ops-post gate
 carries a command. Such a run would reach `fr ops gate` stage 5 with nothing to run:
 every command step becomes a prose question.
 
@@ -26,6 +26,7 @@ from collections.abc import Iterator, Sequence, Set
 from dataclasses import dataclass
 from pathlib import Path
 
+from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.gates import GateInstance, is_instance
 from fr.ops.testplan import steps_gated
 from fr.spec import FENCE_RE, Step, test_plan_steps
@@ -139,10 +140,8 @@ def step_apply_parts(step: Step) -> tuple[list[str], str]:
 
 
 def command_steps(steps: Sequence[Step], exit_gates: Set[str]) -> list[CommandStep]:
-    """The steps a devops instance owns under `exit_gates` that carry a command."""
-    devops = sorted(
-        g for g in exit_gates if is_instance(g) and GateInstance.parse(g).gate == "devops"
-    )
+    """The steps a ops-post instance owns under `exit_gates` that carry a command."""
+    devops = sorted(g for g in exit_gates if is_instance(g) and GateInstance.parse(g).gate == OPS)
     owned = [s for g in devops for s in steps_gated(steps, exit_gates, g)]
     found = ((s, step_commands(s)) for s in sorted(owned, key=lambda s: s.n))
     return [CommandStep(s.n, s.text, cmds) for s, cmds in found if cmds]
@@ -156,7 +155,7 @@ def ops_gap(
     contradict its `none:` acknowledgement."""
     from fr.ops.load import ops_none, plan_has_ops
 
-    if not any(is_instance(g) and GateInstance.parse(g).gate == "devops" for g in exit_gates):
+    if not any(is_instance(g) and GateInstance.parse(g).gate == OPS for g in exit_gates):
         return []
     if plan_dir is not None:
         plan_dir = plan_dir if plan_dir.is_absolute() else root / plan_dir
@@ -175,13 +174,13 @@ def gap_message(steps: list[CommandStep], *, has_plan: bool) -> str:
     and both fixes."""
     if has_plan:
         head = (
-            "ops gap: this run is devops-gated and its plan declares no op, but these "
+            "ops gap: this run is ops-post-gated and its plan declares no op, but these "
             "Test Plan steps run commands:"
         )
         where = "the plan's ops.yaml"
     else:
         head = (
-            "ops gap: this run is devops-gated and these Test Plan steps run commands, "
+            "ops gap: this run is ops-post-gated and these Test Plan steps run commands, "
             "so they will need ops:"
         )
         where = "the plan's ops.yaml once it is written"

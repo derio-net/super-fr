@@ -67,6 +67,9 @@ m1="$(git -C "$seed" rev-parse HEAD)"
 # The driver's clone: this fixture.
 git remote add origin "$origin" && git fetch -q origin \
   && git remote set-head origin main && git checkout -q -B main origin/main || fail "the clone"
+# gates-and-queue R30: the batch engine serves only a repo off the `repo` placement, so this
+# clone is made quiet (origin/fr-config says so); the forge reads `.fr/triage.yaml` on main.
+quiet_clone "$config"
 
 state="$world/state"
 mkdir -p "$state"

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, get_args
 
 from fr.triage.batch import DependencyState
 from fr.triage.lanes import LaneVerdict
@@ -21,12 +21,9 @@ Role = Literal["developer", "reviewer", "tester", "devops"]
 PARTIES: tuple[Party, ...] = ("you", "agent", "background", "ci", "queue", "dependency")
 """The closed set (R1), in the order the page lists them."""
 
-_ROLE_OF_LANE: Mapping[str, Role] = {
-    "needs-developer": "developer",
-    "needs-reviewer": "reviewer",
-    "needs-tester": "tester",
-    "needs-devops": "devops",
-}
+_ROLE_OF_LANE: Mapping[str, Role] = {f"needs-{role}": role for role in get_args(Role)}
+"""Each `needs-<role>` lane's role: the role is spelled once, in `Role` (gates-and-queue
+p1-r6: the old gate's name stands as a role nowhere else)."""
 _DEAD: frozenset[DependencyState] = frozenset({"unsatisfiable", "unknown"})
 
 

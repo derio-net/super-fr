@@ -19,6 +19,8 @@ through the `GhClient` adapter, both passed in, so this module starts no process
 from __future__ import annotations
 
 import fnmatch
+import json
+import shutil
 import tempfile
 import time
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -32,8 +34,10 @@ import yaml
 from fr.checkstate import Verdict, is_superseded, verdict_of
 from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
+from fr.reason_text import safe_reason
 from fr.triage.batch_merge import MergeConflictError, MergeStopError, unresolvable
 from fr.triage.batch_version import bump_version, is_lockfile, read_source
+from fr.triage.errors import TriageError
 from fr.triage.gitseam import (
     AtomicUnsupportedError,
     Checkout,
@@ -49,38 +53,45 @@ from fr.triage.model import (
     PostMergeEvent,
     QueueBlock,
     QueueBuiltEvent,
-    QueueClearedEvent,
-    QueueDrainEvent,
+    QueueConflictEvent,
     QueueEjectEvent,
     QueueEntryRef,
     QueueEvent,
     QueueHaltEvent,
     QueueLandEvent,
-    QueueOpenEvent,
+    QueueMergedEvent,
     QueueRecord,
+    QueueReleaseBlockedEvent,
+    QueueReleaseTrainEvent,
     QueueSlotLostEvent,
+    QueueSlotRelease,
+    QueueTrainEndEvent,
+    QueueTrainOpenEvent,
+    QueueTrialEvent,
     QueueTrustedEvent,
+    QueueWaitEvent,
     TriageConfig,
     VersionBlock,
+)
+from fr.triage.queue_facts import check_waits, read_back_done, tried
+from fr.triage.queue_release import (
+    ReleaseInputs,
+    ReleaseProgramError,
+    ReleaseRefusedError,
+    parse_answer,
+    slot_facts,
 )
 from fr.triage.queue_trial import TrialFailed
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_queue import (
-    HOLD_HALT,
-    HOLD_REF,
-    BuildConflict,
     Combo,
-    Hold,
     QueueAction,
     QueueConfig,
     QueuePlan,
     SlotCheck,
     entry_key,
-    hold_halt_live,
-    hold_message,
     is_check_pending,
-    parse_hold,
     replay,
     slot_leases,
 )
@@ -128,6 +139,13 @@ class Built:
     parent: str
     base: str
     patch_id: str
+    # gates-and-queue R35a: the release commit on *sha* the slot holds (None: none)
+    release: QueueSlotRelease | None = None
+
+    @property
+    def tip(self) -> str:
+        """What was pushed to the slot: the release commit, else the combination."""
+        return self.release.sha if self.release is not None else self.sha
 
 
 # ------------------------------------------------------------------ building (§C)
@@ -478,6 +496,118 @@ def _fresh_commit(
     return sha
 
 
+_FACT_ERRORS: tuple[type[BaseException], ...] = (TriageError, *FORGE_ERRORS)
+
+RELEASE_TIMEOUT_SECONDS = 600.0
+"""How long the release program may run for one slot (R56): past it the slot is not built."""
+
+
+@dataclass(frozen=True)
+class ReleaseRun:
+    """Under `queue.release: train` (spec 2026-12-09-gates-and-queue R35a, R56): the repo's
+    release *program* (an argument list) and *inputs*, what the driver reads once per train
+    for the entries about to be built (tags, merged PRs, labels, the `fr` commit)."""
+
+    program: tuple[str, ...]
+    inputs: Callable[[Sequence[EntryInput]], ReleaseInputs]
+    timeout: float = RELEASE_TIMEOUT_SECONDS
+
+
+def _release_commit(
+    checkout: Checkout,
+    wt: Worktree,
+    program: Path,
+    run: ReleaseRun,
+    inputs: ReleaseInputs,
+    upto: Sequence[EntryInput],
+    sha: str,
+    avoid: set[str],
+    at: datetime,
+    version: str | None = None,
+) -> QueueSlotRelease | None:
+    """R35a, R56: the release commit of the slot holding *upto* on combination *sha* (checked
+    out in *wt*), or None when the program says no release is due. Anything else stops the
+    build: no slot is tested without the release it should carry.
+
+    The program never touches the driver's clone (security review p9). It runs from
+    *program*, a git-less copy of the tip of `main`, against a throwaway repository of its own
+    (`gitseam.seed_sandbox`: *sha* checked out, the tags and the `fr` commit as refs), with
+    `mirror_env` as its whole environment. fr then reads only the files it left there, never
+    running git in it again, copies the changed ones into *wt* (`take_generated`, no symlink
+    followed) and makes the release commit itself, on *sha*, with the program's message."""
+    with tempfile.TemporaryDirectory(prefix="fr-release-") as where:
+        tree, facts_file = Path(where) / "tree", Path(where) / "facts.json"
+        refs = {f"refs/tags/{name}": commit for name, commit in inputs.tags.items()}
+        if inputs.fr_sha:
+            refs["refs/fr-release/fr"] = inputs.fr_sha
+        argv = [*run.program, "--tree", str(tree), "--facts", str(facts_file)]
+        try:
+            tracked, links = checkout.seed_sandbox(tree, sha, refs)
+            before = wt.snapshot_export(tree, tracked, own_git=True)
+            facts_file.write_text(json.dumps(slot_facts(inputs, [e.pr for e in upto], at,
+                                                        version=version)))  # fmt: skip
+            code, out, tail = checkout.run_release_program(argv, program, run.timeout)
+            tail = safe_reason(tail, 300)  # it reaches a queue halt on the board (security scan)
+            after = wt.snapshot_export(tree, tracked, own_git=True)
+            if code not in (0, 1):
+                raise ReleaseProgramError(f"the release program failed (exit {code}): {tail}")
+            try:
+                answer = parse_answer(out)
+            except ReleaseRefusedError:
+                raise
+            except ReleaseProgramError as exc:  # l-errors-r3: no answer of its own: say stderr
+                if code == 0:
+                    raise
+                raise ReleaseProgramError(f"{exc} (exit {code}): {tail}") from None
+        except (GitError, OSError, ReleaseProgramError) as exc:
+            raise MergeStopError(f"not built: {exc}") from None
+        changed = sorted(p for p in {*before, *after} if before.get(p) != after.get(p))
+        if answer.kind == "none" or answer.version is None or answer.message is None:
+            if changed:
+                raise MergeStopError("not built: the release program moved the tree for no release")
+            if version:  # R52: an asked number is made, or nothing is built
+                raise MergeStopError(f"not built: the release program made no release {version} "
+                                     f"({answer.why or 'none is due'})")  # fmt: skip
+            return None
+        if version and answer.version != version:
+            raise MergeStopError(f"not built: the release program answered {answer.version}, not "
+                                 f"the asked {version}")  # fmt: skip
+        linked = [p for p in changed if p in links]
+        if linked:  # review p9-r2: never written through, in the sandbox or here
+            raise MergeStopError(
+                f"not built: the release program changed {', '.join(linked)}, a symlink in the "
+                "slot's tree"
+            )
+        bad = [p for p in changed
+               if _unsafe_path(p) or (after.get(p) or "").startswith(IRREGULAR)]  # fmt: skip
+        if bad or not changed:
+            why = f"left {', '.join(bad)} as no regular file" if bad else "changed no file"
+            raise MergeStopError(f"not built: the release program {why}")
+        try:
+            wt.take_generated(tree, changed)
+            wt.stage_paths(changed)
+            released = wt.write_tree()
+        except (GitError, OSError) as exc:
+            wt.reset_hard(sha)
+            raise MergeStopError(f"not built: the release could not be taken: {exc}") from None
+    head = _fresh_commit(wt, released, (sha,), answer.message, avoid)  # R13: never a held sha
+    wt.reset_hard(head)
+    kind: Literal["final", "rc"] = "rc" if answer.kind == "rc" else "final"
+    return QueueSlotRelease(sha=head, kind=kind, version=answer.version)
+
+
+def export_program(checkout: Checkout, scratch: Path, scope: str, main: str) -> Path:
+    """A git-less copy of *main*'s tracked files in a new temporary directory, the release
+    program's only source (R56): the caller removes it."""
+    program = Path(tempfile.mkdtemp(prefix="fr-release-program-"))
+    source = checkout.add_worktree(scratch / f"program-{scope}", main)
+    try:
+        source.export_tracked(program)
+    finally:
+        checkout.remove_worktree(scratch / f"program-{scope}")
+    return program
+
+
 def build(
     checkout: Checkout,
     base: str,
@@ -493,6 +623,8 @@ def build(
     leases: Mapping[int, str | None] | None = None,
     now: Callable[[], datetime] | None = None,
     regen: Regen | None = None,
+    release: ReleaseRun | None = None,
+    ahead: Sequence[EntryInput] = (),
 ) -> list[Built]:
     """Build *entries* in order on *base* (the queue's base, or the combination ahead),
     entry i into slot *slots*[i], in *method* (R4, R5, R6): each commit on the one before
@@ -504,7 +636,14 @@ def build(
 
     *queue_base* is the queue's `main` (default: *base*); *regen* the repo's generated
     files and mirrors (2026-11-24-ci-economy R9-R11; default: none). No PR branch is
-    touched."""
+    touched.
+
+    *release* (gates-and-queue R35a, R56): each slot ends with the release commit for the
+    entries up to it, made by the copy of the repo's program at *queue_base* (the tip of
+    `main`, never a slot's copy); the slot branch, and so CI, gets that commit, and the next
+    entry is built on the combination without it. *ahead* are the entries *base* already holds
+    (the chain of the combination it is, in order; none on the queue's base): a slot's release
+    facts count them too, whichever build call made the slot (review p9-r1)."""
     if len(slots) < len(entries):
         raise MergeStopError(f"{len(entries)} entries to build into {len(slots)} slot(s)")
     queue_base = queue_base or base
@@ -512,7 +651,15 @@ def build(
     held = dict(leases) if leases is not None else {
         s: checkout.remote_sha(slot_ref(scope, s)) for s in slots[: len(entries)]
     }  # fmt: skip
+    inputs = program = None
+    if release is not None:
+        try:
+            inputs = release.inputs([*ahead, *entries])
+        except _FACT_ERRORS as exc:
+            raise MergeStopError(f"not built: the release facts could not be read: {exc}") from None
     where = scratch / f"build-{scope}"
+    if release is not None:  # a git-less copy of `main`'s tip: no slot's copy is run (R56)
+        program = export_program(checkout, scratch, scope, queue_base)
     wt = checkout.add_worktree(where, base)
     out: list[Built] = []
     prev = base
@@ -538,21 +685,31 @@ def build(
                 parents = (prev, entry.head) if method == "merge" else (prev,)
                 sha = _fresh_commit(wt, tree, parents, _subject(entry, method), avoid)
             wt.reset_hard(sha)
+            slot_release = None
+            if release is not None and inputs is not None and program is not None:
+                slot_release = _release_commit(
+                    checkout, wt, program, release, inputs,
+                    [*ahead, *entries[: len(out) + 1]], sha,
+                    avoid, clock(),
+                )  # fmt: skip
             built = Built(
                 slot=slot, sha=sha, tree=checkout.tree_of(sha), entry=entry, parent=prev,
                 base=queue_base, patch_id=_patch_id(checkout, entry.head, queue_base),
+                release=slot_release,
             )  # fmt: skip
             if record is not None:  # recorded BEFORE the push: `resume` re-pushes it
                 record(built_event(built, clock()))
             try:
-                checkout.push_leased([(sha, ref)], {ref: held.get(slot)}, atomic=False)
+                checkout.push_leased([(built.tip, ref)], {ref: held.get(slot)}, atomic=False)
             except LeaseLostError as exc:
-                raise SlotLostError(str(exc), slot=slot, sha=sha, built=out) from exc
-            held[slot] = sha
+                raise SlotLostError(str(exc), slot=slot, sha=built.tip, built=out) from exc
+            held[slot] = built.tip
             out.append(built)
             prev = sha
     finally:
         checkout.remove_worktree(where)
+        if program is not None:
+            shutil.rmtree(program, ignore_errors=True)
     return out
 
 
@@ -574,6 +731,7 @@ def built_event(built: Built, at: datetime) -> QueueBuiltEvent:
     return QueueBuiltEvent(
         kind="queue_built", at=at, slot=built.slot, sha=built.sha, entry=built.entry.ref,
         head=built.entry.head, patch_id=built.patch_id, base=built.base, parent=built.parent,
+        release=built.release,
     )  # fmt: skip
 
 
@@ -606,6 +764,9 @@ class LandResult:
     outcome: Literal["landed", "lease", "held", "stopped", "transient", "wait"]
     main: str = ""
     detail: str = ""
+    # gates-and-queue R35d: `held` because the remote refused the push for a reason that is
+    # not a stale tip (a rule, a permission, no atomic push); a stale tip is `lease`
+    refused: bool = False
 
 
 def landings_of(built: Sequence[Built]) -> list[Landing]:
@@ -651,10 +812,26 @@ def _lease_before(records: Sequence[QueueRecord], combo: Any) -> str | None:
             if isinstance(event, QueueBuiltEvent):
                 if event.slot == combo.slot and event.sha == combo.sha:
                     return held.get(event.slot)
-                held[event.slot] = event.sha
+                held[event.slot] = event.release.sha if event.release else event.sha
+            elif isinstance(event, QueueReleaseTrainEvent):  # R52
+                if event.slot == combo.slot and event.release.sha == combo.tip:
+                    return held.get(event.slot)
+                held[event.slot] = event.release.sha
             elif isinstance(event, QueueSlotLostEvent):
                 held[event.slot] = event.found
     return held.get(combo.slot)
+
+
+def ref_of(key: str, record: QueueRecord | None) -> QueueEntryRef:
+    """The entry *key* names: as *record* recorded it, else a batch id, or `<kind>#<pr>` for
+    another PR (`entry_key`'s inverse), for an entry no event of the record named yet."""
+    known = _refs(record).get(key) if record is not None else None
+    if known is not None:
+        return known
+    kind, hash_, n = key.rpartition("#")
+    if hash_ and n.isdigit():
+        return QueueEntryRef.model_validate({"pr": int(n), "kind": kind})
+    return QueueEntryRef(batch=key)
 
 
 def _refs(record: QueueRecord) -> dict[str, QueueEntryRef]:
@@ -696,6 +873,31 @@ def refusal_reason(exc: PushRefusedError | AtomicUnsupportedError) -> str:
     return f"the remote refused the queue's landing push: {words}"
 
 
+LeaseCheck = Callable[[], None]
+"""The drive lease read again just before a landing (gates-and-queue R34a): returns while this
+runner holds it, raises `fr.triage.lease.LeaseLost` when another holder took it, and another
+`TriageError` when it cannot be read."""
+
+
+def _lease_hold(lease: LeaseCheck | None) -> LandResult | None:
+    """None when the landing may go on. A lease that cannot be read lands nothing this pass
+    (a transient result); `LeaseLost` is not caught: the runner stops and pushes nothing."""
+    from fr.triage.errors import TriageError
+    from fr.triage.lease import LeaseLost
+
+    if lease is None:
+        return None
+    try:
+        lease()
+    except LeaseLost:
+        raise
+    except TriageError as exc:
+        return LandResult(
+            "transient", detail=f"the drive lease could not be read again ({exc}): nothing landed"
+        )
+    return None
+
+
 def land_push(
     checkout: Checkout,
     *,
@@ -705,6 +907,8 @@ def land_push(
     method: Method,
     record: Callable[[QueueLandEvent], None] | None = None,
     now: Callable[[], datetime] | None = None,
+    lease: LeaseCheck | None = None,
+    release: str | None = None,
 ) -> LandResult:
     """R10: ONE `git push --atomic` that moves *default* by fast-forward to the last
     entry's commit, leased on *base*, and every landed PR's head ref, leased on the head
@@ -712,7 +916,10 @@ def land_push(
     still fails the lease). Only a merge commit lands (R2, gh#1705): any other *method*, or
     a commit that is not a merge of the PR's head, is held with no push. Nothing moves
     unless everything does. *record* gets the
-    `queue_land` after a successful landing."""
+    `queue_land` after a successful landing. *lease* is read just before the push
+    (gates-and-queue R34a). *release* (R35a) is the train's release commit on the last entry's
+    commit: `main` moves to it, and it must be exactly one commit whose only parent is that
+    commit; any other shape is held with no push."""
     if not landings:
         return LandResult("stopped", detail="nothing to land")
     tip = landings[-1].commit
@@ -733,6 +940,14 @@ def land_push(
                 "unmerged; the queue never lands it by push",
             )
         prev = x.commit
+    if release:
+        if checkout.parents(release) != (tip,):
+            return LandResult(
+                "held",
+                detail=f"the release commit {release[:12]} is not one commit on the last "
+                f"entry's combination {tip[:12]}; the queue never lands it by push",
+            )  # fmt: skip
+        tip = release
     if (landings[0].parent and landings[0].parent != base) or not checkout.is_ancestor(base, tip):
         # p3-r7: a lease on *base* checks the remote, not the tip, and a leased push may
         # move a ref by any amount: only a tip built on *base* is a fast-forward of it.
@@ -748,8 +963,29 @@ def land_push(
         ref = f"refs/heads/{x.head_ref}"
         refspecs.append((x.head, ref))
         leases[ref] = x.head
+    if (refused := push_landing(checkout, refspecs, leases, tip=tip, default=default,
+                                lease=lease)) is not None:  # fmt: skip
+        return refused
+    if record is not None:
+        record(land_event(landings, tip, (now or _utcnow)()))
+    return LandResult("landed", main=tip)
+
+
+def push_landing(
+    checkout: Checkout,
+    refspecs: Sequence[tuple[str, str]],
+    leases: Mapping[str, str | None],
+    *,
+    tip: str,
+    default: str,
+    lease: LeaseCheck | None,
+) -> LandResult | None:
+    """The one atomic landing push (R10, R34a, R35d): None when it moved everything, else
+    what it did instead."""
+    if (held := _lease_hold(lease)) is not None:
+        return held
     try:
-        checkout.push_leased(refspecs, leases, atomic=True)
+        checkout.push_leased(list(refspecs), dict(leases), atomic=True)
     except LeaseLostError as exc:
         return LandResult("lease", detail=f"a lease failed, nothing landed: {exc}")
     except TransientPushError as exc:
@@ -762,10 +998,8 @@ def land_push(
                 "wait",
                 detail=f"{default} requires a check that has not reported on {tip[:12]} yet",
             )
-        return LandResult("held", detail=refusal_reason(exc))
-    if record is not None:
-        record(land_event(landings, tip, (now or _utcnow)()))
-    return LandResult("landed", main=tip)
+        return LandResult("held", detail=refusal_reason(exc), refused=True)
+    return None
 
 
 class MergingForge(Protocol):
@@ -783,12 +1017,16 @@ def land_merge(
     method: Method,
     record: Callable[[QueueLandEvent], None] | None = None,
     now: Callable[[], datetime] | None = None,
+    lease: LeaseCheck | None = None,
 ) -> LandResult:
     """R11: merge each landed PR through the forge's merge API at its pinned head, in
     queue order, with *method*; then `main`'s tree must equal the tested combination's
     (*tip*). A refusal stops at that PR; a mismatch stops the queue. Neither is ever
     retried in a way that lands an untested tree. What did merge is recorded (*record*)
-    as landed, at the `main` the forge left."""
+    as landed, at the `main` the forge left. *lease* is read before the first merge
+    (gates-and-queue R34a)."""
+    if (held := _lease_hold(lease)) is not None:
+        return held
     done: list[Landing] = []
     stop = ""
     for x in landings:
@@ -900,7 +1138,8 @@ def queue_config(block: QueueBlock, repo: TriageConfig | None = None) -> QueueCo
         check_wait_minutes=block.check_wait_minutes,
         release="workflow" if block.release is None else block.release,
         release_stated=block.release is not None,
-        release_workflow=block.release_workflow, release_wait_hours=block.release_wait_hours,
+        release_program=tuple(block.release_program or ()),
+        release_owed_hours=block.release_owed_hours,
         stall_hours=block.stall_hours, trust_merge_ref=block.trust_merge_ref,
     )  # fmt: skip
 
@@ -921,6 +1160,25 @@ def queue_refusal(block: QueueBlock, *, ci_none: bool, versioned: bool = False) 
             "`ci none`: its required checks must run on the combinations. Set `ci: push` and "
             "run them on pushes to fr-queue/**"
         )
+    if block.release == "train":
+        if block.land != "push":
+            return (
+                "`queue.release: train` needs `queue.land: push` in .fr/triage.yaml: a train's "
+                "last commit is its release commit, which only the queue's own push lands "
+                "(spec 2026-12-09-gates-and-queue R35a)"
+            )
+        if not block.release_program:
+            return (
+                "`queue.release: train` needs `queue.release_program` in .fr/triage.yaml, the "
+                "repo's release program as an argument list (for example `[python3, "
+                "scripts/release_program.py]`): it makes each slot's release commit (R56)"
+            )
+        if versioned:
+            return (
+                "`queue.release: train` cannot be used with a `version:` block in "
+                ".fr/triage.yaml: under a train the slot's version comes from its release "
+                "commit alone (R35a). Drop the `version:` block"
+            )
     if block.land == "merge" and versioned:
         # p3-r2: the forge merges each PR's own head, which never carries the reserved
         # version slot the tested combination does (R4, R6): the tree check would fail.
@@ -981,10 +1239,11 @@ def pause_landings(plan: QueuePlan, reason: str | None) -> QueuePlan:
     and tests, but lands nothing until *reason* clears. *plan* itself when *reason* is None."""
     if reason is None:
         return plan
-    kept = tuple(a for a in plan.actions if a.kind != "queue-land")
-    need = QueueAction("queue-need", plan.repo,
-                       f"{plan.repo}'s queue lands nothing until this clears: {reason}",
-                       wave=plan.wave)  # fmt: skip
+    # gates-and-queue R35b: a train ends only with its landing
+    kept = tuple(a for a in plan.actions if a.kind not in ("queue-land", "queue-train-end"))
+    need = QueueAction(
+        "queue-need", plan.repo, f"{plan.repo}'s queue lands nothing until this clears: {reason}"
+    )
     return replace(plan, actions=(*kept, need))
 
 
@@ -1135,18 +1394,21 @@ def read_slots(
     out: dict[str, SlotCheck] = {}
     needs: list[str] = []
     proofs: dict[str, Proof] = {}
-    for combo in replay(record).combos.values():
-        checks = client.commit_checks(repo, combo.sha)
+    rep = replay(record)
+    standing = [*rep.combos.values(), *([rep.release_train] if rep.release_train else [])]
+    for combo in standing:
+        checks = client.commit_checks(repo, combo.tip)  # R35a: CI tests the release commit
         verdict, late = slot_check(
             checks, required,
             built_at=built_at.get(combo.sha, now), now=now, wait_minutes=wait_minutes,
         )  # fmt: skip
-        if verdict.verdict == "pending" and prove is not None:
+        # R35a: the merge-ref trust proves only a slot that carries no release commit
+        if verdict.verdict == "pending" and prove is not None and not combo.release:
             if (proof := prove(combo)) is not None:
                 verdict, late = SlotCheck("green"), ()
                 if combo.sha not in recorded:  # the audit event is written once (R10)
                     proofs[combo.sha] = proof
-        out[combo.sha] = verdict
+        out[combo.tip if not combo.chain else combo.sha] = verdict  # R52: a release train's tip
         reported = {str(c.get("name")) for c in checks}
         missing = [n for n in late if n not in reported]
         cancelled = [n for n in late if n in reported]
@@ -1395,41 +1657,15 @@ def post_merge_owed(record: QueueRecord, batches: Iterable[Batch]) -> tuple[str,
     return tuple(owed)
 
 
-# ------------------------------------------------------------------ the hold (§G)
-
-
-_DISPATCH_ERRORS: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeOperation, OSError)
-"""What a failed `queue.release_workflow` dispatch raises: a forge failure, a forge that
-cannot dispatch (glab, tea), a missing CLI. Each is a warning (R19), nothing else is."""
-
-
-def read_hold(checkout: Checkout) -> Hold | None:
-    """The repo's hold as origin has it now (R17): fetched, its message parsed, its parent
-    and sha filled in; None when there is none. A ref that is no hold message (someone's
-    own branch under the name) reads as an `open` hold of scope `unreadable`, so it holds
-    the queue and every release until the operator clears it."""
-    sha = checkout.fetch_remote_ref(HOLD_REF)
-    if sha is None:
-        return None
-    parents = checkout.parents(sha)
-    hold = parse_hold(checkout.message(sha)) or Hold("open", "unreadable", None, "")
-    return replace(hold, parent=parents[0] if parents else "", sha=sha)
-
-
-def push_hold(checkout: Checkout, sha: str, lease: str | None) -> None:
-    """Push hold commit *sha* to the hold ref, leased on *lease* (None: the ref must be
-    absent): every state change of the hold is such a push and never a force (R17)."""
-    checkout.push_leased([(sha, HOLD_REF)], {HOLD_REF: lease}, atomic=False)
-
-
 # ------------------------------------------------------------------ the executor (§A)
 
 
 class QueueWriter(Protocol):
     """Appends *event* to this scope's current queue record of the repo, through the one
-    judgements writer; a `queue_open` starts a new record for *wave* at *base* (R24)."""
+    judgements writer; with no current record, an event given a *base* starts one there
+    (gates-and-queue R28; R24)."""
 
-    def __call__(self, event: QueueEvent, *, wave: int | None = None, base: str = "") -> None: ...
+    def __call__(self, event: QueueEvent, *, base: str = "") -> None: ...
 
 
 @dataclass
@@ -1468,6 +1704,9 @@ class QueuePorts:
     # combination's generated-file conflicts are regenerated rather than handed back.
     mirrors: tuple[tuple[str, ...], ...] = ()
     generated: tuple[str, ...] = ()
+    # gates-and-queue R34a: the drive lease read again just before each landing (`LeaseCheck`);
+    # None only where no driver runs (a test of the executor alone)
+    lease: LeaseCheck | None = None
     # Pauses between a landing's read-backs (R4); tests pass a recorder, or replace
     # `read_back_pause` for a driver they cannot reach.
     sleep: Callable[[float], None] = field(default_factory=lambda: read_back_pause)
@@ -1475,29 +1714,31 @@ class QueuePorts:
     # scratch worktree (`fr.triage.queue_trial`): the paths left conflicted, a `TrialFailed`
     # naming the cause when git failed. None (no port): no trial runs.
     trial: Callable[[QueueAction], tuple[str, ...] | TrialFailed] | None = None
+    # The (entry, head) pairs whose failed trial was said already: a warning, kept by the
+    # driver across passes (it moves no decision, so it is no queue fact).
+    warned: set[tuple[str, str]] = field(default_factory=set)
+    # gates-and-queue R35a, R56: under `queue.release: train`, how each slot gets its release
+    # commit; None: the queue makes no release
+    release: ReleaseRun | None = None
 
 
 class QueueExecutor:
-    """Executes one repo's `QueuePlan` (§A). It keeps only the conflicts met building an
-    entry (the planner's `QueueSnapshot.conflicts`), which a restarted driver meets again
-    on its next build; everything else is read back from the events and the remote."""
+    """Executes one repo's `QueuePlan` (§A). It keeps nothing a later decision reads (spec
+    2026-12-09-gates-and-queue R34): a conflict met building an entry, a trial's result, when
+    a landing began to wait on a check, a landing read back merged and each slot's lease are
+    events of the queue record, written before the executor acts on them and folded back from
+    the records (`fr.triage.queue_facts`, `slot_leases`). A driver that builds a new executor
+    each pass decides as one that keeps it."""
 
     def __init__(self, ports: QueuePorts) -> None:
         self.ports = ports
-        self.conflicts: dict[str, BuildConflict] = {}
-        # queue-overlap-authority R5, R6: (batch, head, target) -> a trial's conflicted paths,
-        # the next pass's `QueueSnapshot.trials`; each (head, target) is tried once (R5)
-        self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}
-        self._tried: set[tuple[str, str]] = set()
-        self._trial_warned: set[tuple[str, str]] = set()
         # review p2-r3: the lines of this `execute` that moved nothing (a trial's): they never
         # make a pass count as having acted
         self.quiet: set[str] = set()
-        # gh#1905 review d-r2: when this process first waited on each tip's required check
-        self._waits: dict[str, datetime] = {}
+        # rebuilt from the records at the start of each `execute`, kept current as it writes
         self._leases: dict[int, str | None] = {}
-        # The landings whose PRs all read merged: never read back again (l-errors-r3).
-        self._merged_landings: set[tuple[datetime, str]] = set()
+        self._tried: set[tuple[str, str]] = set()
+        self._waits: dict[str, datetime] = {}
 
     # ---------------------------------------------------------- resumption (R24)
 
@@ -1513,29 +1754,28 @@ class QueueExecutor:
         now, leased on what the slot held before it (*history*: this scope's records of
         the repo, oldest first; default *record* alone); a lost lease is recorded, never
         overwritten."""
-        if record is None or not any(isinstance(e, QueueOpenEvent) for e in record.events):
+        if record is None or not record.events:
             return []
         lines = self._resume_landing(record)
         if lines:
             return lines
         p, rep = self.ports, replay(record)
         records = list(history) or [record]
-        for c in list(rep.combos.values()):
+        for c in [*rep.combos.values(), *([rep.release_train] if rep.release_train else [])]:
             ref = slot_ref(p.scope, c.slot)
             held = p.checkout.remote_sha(ref)
-            if held == c.sha:
+            if held == c.tip:
                 continue
-            if not p.checkout.has_commit(c.sha):
+            if not p.checkout.has_commit(c.tip):
                 # l-errors-r9: a combination this clone never had (another host built it):
                 # fetch the slot; still missing, it is built again, with no check read on it
                 try:
                     p.checkout.fetch_remote_ref(ref)
                 except GitError:
                     pass
-                if not p.checkout.has_commit(c.sha):
+                if not p.checkout.has_commit(c.tip):
                     p.record(QueueSlotLostEvent(kind="queue_slot_lost", at=p.now(), slot=c.slot,
-                                                sha=c.sha, found=held))  # fmt: skip
-                    self._leases[c.slot] = held
+                                                sha=c.tip, found=held))  # fmt: skip
                     lines.append(
                         f"queue-build {p.repo}: slot {c.slot}'s recorded combination "
                         f"{c.sha[:12]} is not in this clone or on the remote: the slot is "
@@ -1543,15 +1783,15 @@ class QueueExecutor:
                     )
                     continue
             try:
-                p.checkout.push_leased([(c.sha, ref)], {ref: _lease_before(records, c)},
+                p.checkout.push_leased([(c.tip, ref)], {ref: _lease_before(records, c)},
                                        atomic=False)  # fmt: skip
             except LeaseLostError:
-                lines.append(self._slot_lost(c.slot, c.sha, "before the driver re-pushed it"))
+                lines.append(self._slot_lost(c.slot, c.tip, "before the driver re-pushed it"))
                 continue
             except GitError as exc:
                 lines.append(f"queue-build {p.repo}: slot {c.slot} was not re-pushed: {exc}")
                 continue
-            lines.append(f"queue-build {p.repo}: slot {c.slot} re-pushed at {c.sha[:12]} "
+            lines.append(f"queue-build {p.repo}: slot {c.slot} re-pushed at {c.tip[:12]} "
                          "(recorded before the driver stopped)")  # fmt: skip
         return lines
 
@@ -1559,6 +1799,8 @@ class QueueExecutor:
         """The landing a killed driver made and never recorded, recorded now (R24)."""
         p, rep = self.ports, replay(record)
         main = self.main_now()
+        if main and main != rep.base and rep.release_train is not None and p.config.land == "push":
+            return self._resume_release(rep.release_train.tip)
         if not main or main == rep.base or not rep.combos:
             return []
         if p.config.land == "merge":
@@ -1573,10 +1815,23 @@ class QueueExecutor:
         if not landed:
             return []
         combo = max(landed, key=lambda c: len(c.chain))
-        self._record_landing(record, combo.chain, combo.sha)
-        moved = "" if combo.sha == main else f"; {p.default} has moved on to {main[:12]} since"
-        return [f"queue-land {p.repo}: {', '.join(combo.chain)} had landed at {combo.sha[:12]} "
+        # R35a: a train lands its release commit; the combination alone when it did not
+        at_sha = combo.tip if p.checkout.has_commit(combo.tip) and p.checkout.is_ancestor(
+            combo.tip, at) else combo.sha  # fmt: skip
+        self._record_landing(record, combo.chain, at_sha)
+        moved = "" if at_sha == main else f"; {p.default} has moved on to {main[:12]} since"
+        return [f"queue-land {p.repo}: {', '.join(combo.chain)} had landed at {at_sha[:12]} "
                 f"before the driver stopped: recorded, not pushed again{moved}"]  # fmt: skip
+
+    def _resume_release(self, tip: str) -> list[str]:
+        """R52, R24: a release-only train's landing made and never recorded, recorded now."""
+        p = self.ports
+        p.checkout.refresh_remote_branch(p.default)
+        if not (p.checkout.has_commit(tip) and p.checkout.is_ancestor(tip, f"origin/{p.default}")):
+            return []
+        p.record(QueueLandEvent(kind="queue_land", at=p.now(), main=tip, entries=[]))
+        return [f"queue-land {p.repo}: the release commit {tip[:12]} had landed before the "
+                "driver stopped: recorded, not pushed again"]  # fmt: skip
 
     def _resume_merged(self, record: QueueRecord, combos: Iterable[Any]) -> list[str]:
         """`land: merge` (R11): the front entries of the deepest combination whose PRs the
@@ -1622,16 +1877,20 @@ class QueueExecutor:
             QueueLandEvent(kind="queue_land", at=self.ports.now(), main=main, entries=entries)
         )
 
-    def _halt(self, state: Literal["held", "stopped"], detail: str, main: str = "") -> None:
+    def _halt(
+        self, state: Literal["held", "stopped"], detail: str, main: str = "", *,
+        refused: bool = False,
+    ) -> None:  # fmt: skip
         """R11, R22, R34: the queue lands nothing more until the operator acts
-        (`fr.triage.wave_queue.live_halt` reads it back)."""
+        (`fr.triage.wave_queue.live_halt` reads it back). A *refused* push holds until the
+        operator's retry, whatever `main` does (gates-and-queue R35d)."""
         p = self.ports
         try:
             at = main or self.main_now() or None
         except GitError:  # l-errors-r3: the halt is recorded all the same, without a main
             at = None
         p.record(QueueHaltEvent(kind="queue_halt", at=p.now(), state=state, detail=detail,
-                                land=p.config.land, main=at))  # fmt: skip
+                                land=p.config.land, main=at, refused=refused))  # fmt: skip
 
     def _slot_lost(self, slot: int, sha: str, when: str) -> str:
         """R4: another writer moved slot *slot*: recorded with what it holds now, so the
@@ -1652,130 +1911,6 @@ class QueueExecutor:
             "is built again"
         )
 
-    # ---------------------------------------------------------- the hold (R17, R19, R27)
-
-    def _hold_free(self) -> str | None:
-        """Why the hold is another scope's, or unreadable: None when this scope may take it
-        (absent, cleared, or its own)."""
-        p = self.ports
-        try:
-            current = read_hold(p.checkout)
-        except GitError as exc:
-            return f"the hold could not be read: {exc}"
-        if current is None or current.state == "cleared" or current.scope == p.scope:
-            return None
-        return f"the hold is {current.state} for scope {current.scope}"
-
-    def _hold_write(
-        self,
-        state: Literal["open", "drained", "cleared"],
-        *,
-        wave: int | None,
-        parent: str,
-        opened: datetime | None = None,
-        may_replace: tuple[str, ...] = ("open",),
-        record: QueueRecord | None = None,
-    ) -> tuple[bool, str]:
-        """Write the hold as *state* on *parent*, leased on the sha it holds now (absent, or
-        a cleared one, or this scope's own in *may_replace*): whether it wrote, and the
-        words. The new commit is a merge whose second parent is the hold it replaces, so
-        every write is a fast-forward (R17). Another writer's hold, or a lease that lost its
-        race, is reported and never forced (R27, R31); a push the remote refuses is
-        recorded as a halt (`_hold_refused`; a fetch or transport failure is a warning, not a
-        refusal), and the queue lands nothing until a hold write
-        succeeds."""
-        p = self.ports
-        try:
-            current = read_hold(p.checkout)
-        except GitError as exc:
-            return False, f"the hold was not written: {exc}"
-        if (
-            current is not None
-            and current.state != "cleared"
-            and not (current.scope == p.scope and current.state in may_replace)
-        ):
-            return False, f"the hold is {current.state} for scope {current.scope}: not written"
-        try:
-            if not p.checkout.has_commit(parent):
-                p.checkout.refresh_remote_branch(p.default)
-            now = p.now()
-            mine = current is not None and current.scope == p.scope
-            kept = current.opened if mine and current is not None else None
-            sha = p.checkout.ref_commit(
-                parent,
-                hold_message(state, p.scope, wave, opened or kept or now, now),
-                previous=current.sha if current is not None else None,
-            )
-            push_hold(p.checkout, sha, current.sha if current is not None else None)
-        except LeaseLostError:
-            return False, "another writer moved the hold: not written, never forced"
-        except PushRefusedError as exc:
-            self._hold_refused(f"{state} hold: {exc}", record, current)
-            return False, f"the hold was not written: {exc}"
-        except GitError as exc:  # l-errors-r2: a fetch or transport failure refused nothing
-            return False, f"warning: the hold was not written, tried again next pass: {exc}"
-        return True, f"hold {state}"
-
-    def _hold_refused(self, words: str, record: QueueRecord | None, current: Hold | None) -> None:
-        """A hold write the remote refused: a halt (R17), once until a hold write succeeds."""
-        if record is not None and hold_halt_live(record, current) is not None:
-            return
-        self._halt("held", f"{HOLD_HALT}: the {words}")
-
-    def _release_signal(
-        self, parent: str, wave: int | None, record: QueueRecord | None = None
-    ) -> str:
-        """After the `drained` push: clear the hold under `release: none` (R17), else
-        dispatch `queue.release_workflow` when one is named; a failed dispatch only warns
-        (R19). The words that follow the drain's own."""
-        p = self.ports
-        if p.config.release == "none":
-            ok, said = self._hold_write("cleared", wave=wave, parent=parent,
-                                        may_replace=("drained",), record=record)  # fmt: skip
-            if ok:
-                p.record(
-                    QueueClearedEvent(
-                        kind="queue_cleared",
-                        at=p.now(),
-                        detail="release: none, the driver cleared it",
-                    )
-                )
-            return f"; {said}"
-        name = p.config.release_workflow
-        if not name:
-            return ""
-        try:
-            p.client.dispatch_workflow(p.repo, name, inputs={})
-        except _DISPATCH_ERRORS as exc:
-            return f"; warning: dispatching {name} failed ({exc}); the hold's push starts a run"
-        return f"; dispatched {name}"
-
-    def _hold_action(self, action: QueueAction, record: QueueRecord | None) -> str:
-        """Execute one of the hold's actions (`queue-hold`, `queue-cleared`, and the
-        hold half of `queue-drain`); the words."""
-        p = self.ports
-        if action.kind == "queue-hold" and record is not None:
-            opened = next((e.at for e in record.events if isinstance(e, QueueOpenEvent)), None)
-            rearm = action.reason == "rearm"
-            ok, said = self._hold_write("open", wave=action.wave, parent=record.base,
-                                        opened=opened if rearm else None,
-                                        record=record)  # fmt: skip
-            return said if ok else f"not {action.reason}ed: {said}"
-        if action.kind == "queue-cleared":
-            try:
-                current = read_hold(p.checkout)
-            except GitError as exc:
-                return f"the hold could not be read: {exc}"
-            if current is not None and current.state != "cleared":
-                if (current.scope == p.scope and current.state == "drained"
-                        and p.config.release == "none"):  # fmt: skip
-                    return self._release_signal(current.parent, action.wave, record).lstrip("; ")
-                return f"left alone: the hold is {current.state} for scope {current.scope}"
-            p.record(QueueClearedEvent(kind="queue_cleared", at=p.now(),
-                                       detail="the release cleared the hold"))  # fmt: skip
-            return "recorded"
-        return "nothing to write"
-
     # ---------------------------------------------------------- gating (R33, R35)
 
     def gate(
@@ -1783,26 +1918,25 @@ class QueueExecutor:
     ) -> QueuePlan:
         """Before any landing: the last landing's `post_merge`, run once if it is owed
         (R33), and its PRs read back from the forge (R35). Either one unfinished pauses
-        the landings with a Need. The read-back runs every pass, whatever the phase and
-        whether anything lands, until the landing's PRs all read merged (l-errors-r3): after
-        a wave's last landing nothing waits on it, so a PR still unmerged is a Need that
-        names the forge-side remedy without pausing anything."""
+        the landings with a Need. The read-back runs every pass, whether anything lands or
+        not, until the landing's PRs all read merged (l-errors-r3): with nothing landing,
+        a PR still unmerged is a Need that names the forge-side remedy without pausing
+        anything."""
         if record is None:
             return plan
         p = self.ports
-        lands = plan.phase == "open" and any(a.kind == "queue-land" for a in plan.actions)
-        if plan.phase == "open":
-            owed = post_merge_owed(record, batches) if p.post_merge is not None else ()
-            if owed and p.post_merge is not None:
-                failed = p.post_merge(owed)
-                if failed is not None:
-                    return pause_landings(
-                        plan,
-                        f"post_merge failed after the landing of "
-                        f"{', '.join(owed)}: {failed}; it runs again next pass",
-                    )
+        lands = any(a.kind == "queue-land" for a in plan.actions)
+        owed = post_merge_owed(record, batches) if p.post_merge is not None else ()
+        if owed and p.post_merge is not None:
+            failed = p.post_merge(owed)
+            if failed is not None:
+                return pause_landings(
+                    plan,
+                    f"post_merge failed after the landing of "
+                    f"{', '.join(owed)}: {failed}; it runs again next pass",
+                )
         land = last_landing(record)
-        if land is None or (land.at, land.main) in self._merged_landings:
+        if land is None or read_back_done(record, land):
             return plan
         numbers = [known[0] for ref in land.entries if (known := p.pr_of(entry_key(ref)))]
         unmerged, unread = read_back_split(p.client, p.repo, numbers)
@@ -1815,12 +1949,12 @@ class QueueExecutor:
             prs = ", ".join(f"#{n}" for n in unmerged)
             reason = (f"the forge did not mark {prs} merged after the queue landed it; check "
                       "the PR (on Gitea, enable \"autodetect manual merge\")")  # fmt: skip
-        else:
-            self._merged_landings.add((land.at, land.main))
+        else:  # R34: recorded, so no later pass reads it back again
+            p.record(QueueMergedEvent(kind="queue_merged", at=p.now(), main=land.main))
             return plan
         if lands:
             return pause_landings(plan, reason)
-        need = QueueAction("queue-need", plan.repo, f"{plan.repo}: {reason}", wave=plan.wave)
+        need = QueueAction("queue-need", plan.repo, f"{plan.repo}: {reason}")
         return replace(plan, actions=(*plan.actions, need))
 
     # ---------------------------------------------------------- executing (§C, §D)
@@ -1831,43 +1965,78 @@ class QueueExecutor:
         """Run *plan*'s writes in order, one line each. *history* is this scope's records of
         the repo, oldest first (default *record* alone): each slot push is leased on the sha
         they last record for it (R4)."""
-        self._leases = slot_leases(list(history) or ([record] if record else []))
+        records = list(history) or ([record] if record else [])
+        self._leases = slot_leases(records)
+        self._tried, self._waits = tried(records), check_waits(records)
         self.quiet = set()
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
+        opened: str | None = None  # the base of a train this pass closed (R35b)
+        rebuilt = False  # R53a: the landing slot's release changed, so its train ended
         for action in plan.actions:
             line = f"{action.kind} {action.repo}: {action.detail}"
             if action.kind in ("queue-held", "queue-need", "queue-warn"):
                 continue
-            if action.kind == "queue-open":
-                taken = self._hold_free()
-                if taken is not None:  # R31: nothing opens while another scope holds the repo
-                    lines.append(f"{line}: not opened: {taken}")
+            if action.kind == "queue-train":  # gates-and-queue R35b: the train is the queue's
+                members = [ref_of(k, record) for k in action.entries]
+                event = QueueTrainOpenEvent(kind="train_open", at=self.ports.now(),
+                                            base=action.base, members=members)  # fmt: skip
+                self.ports.record(event, base=action.base)
+                opened = action.base
+                lines.append(f"{line}: closed")
+            elif action.kind == "queue-train-end":
+                if rebuilt:  # R53a: ended already, to be built again
                     continue
-                base = self.main_now()
-                opened = self.ports.now()
-                self.ports.record(QueueOpenEvent(kind="queue_open", at=opened),
-                                  wave=action.wave, base=base)  # fmt: skip
-                # recorded first: a hold that is not written (a lost lease, a refused push)
-                # leaves an open queue with no hold, which the next pass re-arms (R27)
-                _, said = self._hold_write("open", wave=action.wave, parent=base, opened=opened)
-                lines.append(f"{line}: opened at {base[:12]}; {said}")
-            elif action.kind in ("queue-build", "queue-rebuild") and record is not None:
+                if failed_tip is not None:  # its landing did not land: the train goes on
+                    lines.append(f"{line}: not ended, its landing did not land")
+                    continue
+                self.ports.record(QueueTrainEndEvent(
+                    kind="train_end", at=self.ports.now(), detail=action.detail,
+                    release_fault=action.release_fault, checks=list(action.checks)))  # fmt: skip
+                lines.append(f"{line}: ended")
+            elif action.kind == "queue-release-block":  # R53
+                self.ports.record(QueueReleaseBlockedEvent(
+                    kind="release_blocked", at=self.ports.now(), version=action.version,
+                    checks=list(action.checks)))  # fmt: skip
+                lines.append(f"{line}: blocked until `fr triage queue release --retry`")
+            elif action.kind == "queue-release-train":  # R52
+                said = self._release_train(action, record)
+                lines.append(f"{line}: {said}")
+                if said.startswith("no release"):
+                    self.quiet.add(lines[-1])
+            elif action.kind in ("queue-build", "queue-rebuild"):
                 if failed_tip is not None and action.base == failed_tip:
                     lines.append(f"{line}: not built, the landing it builds on did not land")
                     continue
-                queue_base = action.base if action.kind == "queue-rebuild" else (
-                    landed or replay(record).base)  # fmt: skip
-                lines.append(f"{line}: {self._build(action, queue_base)}")
+                # gates-and-queue R28: with no current record, the first build starts one on
+                # the base it builds on (the default branch as the planner read it)
+                queue_base = action.base if action.kind == "queue-rebuild" or record is None \
+                    else (opened or landed or replay(record).base)  # fmt: skip
+                lines.append(f"{line}: {self._build(action, queue_base, record)}")
             elif action.kind == "queue-land" and record is not None:
+                try:
+                    changed = self._release_changed(action, record)
+                except MergeStopError as exc:  # a planted release: halt, land nothing
+                    self._halt("held", f"not landed: {exc}", replay(record).base)
+                    failed_tip = action.sha
+                    lines.append(f"{line}: held: {exc}")
+                    continue
+                if changed:  # R53a
+                    self.ports.record(QueueTrainEndEvent(
+                        kind="train_end", at=self.ports.now(),
+                        detail=f"not landed: the release changed: {changed}"))  # fmt: skip
+                    failed_tip, rebuilt = action.sha, True
+                    lines.append(f"{line}: not landed, the release changed ({changed}): the "
+                                 "train is built again")  # fmt: skip
+                    continue
                 outcome, said = self._land(action, record)
                 if outcome.outcome == "landed":
                     landed = outcome.main
                 else:
                     failed_tip = action.sha
                 lines.append(f"{line}: {said}")
-            elif action.kind == "queue-eject" and record is not None:
+            elif action.kind == "queue-eject":
                 lines.append(f"{line}: {self._eject(action, record)}")
             elif action.kind == "queue-trial":  # queue-overlap-authority R5, R8
                 if said := self._trial(action):
@@ -1876,72 +2045,101 @@ class QueueExecutor:
             elif action.kind in ("queue-reissue", "queue-carry"):  # wave-queue-gaps R2, R4
                 said = self.ports.hand_back(action) if self.ports.hand_back else "no hand-back"
                 lines.append(f"{line}: {said}")
-            elif action.kind == "queue-drain":
-                again = record is not None and any(
-                    isinstance(e, QueueDrainEvent) for e in record.events)  # fmt: skip
-                if not again:  # recorded first, as the open is: a killed driver re-pushes
-                    self.ports.record(QueueDrainEvent(kind="queue_drain", at=self.ports.now(),
-                                                      main=action.sha or None))  # fmt: skip
-                parent = action.sha or self.main_now()
-                ok, said = self._hold_write(
-                    "drained", wave=action.wave, parent=parent, record=record
-                )
-                signal = self._release_signal(parent, action.wave, record) if ok else ""
-                lines.append(f"{line}: {'drain pushed' if again else 'drained'}; {said}{signal}")
-            else:  # queue-hold, queue-cleared: the hold handshake
-                lines.append(f"{line}: {self._hold_action(action, record)}")
         return lines
 
     def _trial(self, action: QueueAction) -> str:
         """R5, R8: run *action*'s trial once per (head, target) and keep its result. A trial
         git could not run keeps nothing and holds nothing: said once per (entry, head)."""
-        if self.ports.trial is None or (action.head, action.base) in self._tried:
+        p = self.ports
+        if p.trial is None or (action.head, action.base) in self._tried:
             return ""
-        paths = self.ports.trial(action)
+        paths = p.trial(action)
         if not isinstance(paths, TrialFailed):  # a failed one is tried again (review p2-r4)
+            # R34: the result is the queue's, read back by the next pass's planner
+            event = QueueTrialEvent(
+                kind="queue_trial",
+                at=p.now(),
+                entry=ref_of(action.batch, None),
+                head=action.head,
+                target=action.base,
+                paths=list(paths),
+            )
+            p.record(event, base=action.base)
             self._tried.add((action.head, action.base))
-            self.trials[(action.batch, action.head, action.base)] = paths
             return (f"conflicts in {', '.join(paths)}: judged on the next pass while its head "
                     "and target hold" if paths
                     else "clean: it waits for its build")  # fmt: skip
-        if (action.batch, action.head) in self._trial_warned:
+        if (action.batch, action.head) in p.warned:  # a warning, said once per driver
             return ""
-        self._trial_warned.add((action.batch, action.head))
+        p.warned.add((action.batch, action.head))
         return (f"the trial could not run ({paths.reason}): {action.batch} "
                 "waits as if it were clean")  # fmt: skip
 
-    def _build(self, action: QueueAction, queue_base: str) -> str:
+    def _build(self, action: QueueAction, queue_base: str, record: QueueRecord | None) -> str:
         p = self.ports
         inputs = [p.entry_of(k) for k in action.entries]
         if any(i is None for i in inputs):
             return "not built: an entry's PR is not readable now"
+        ahead: list[EntryInput] = []
+        release = None if action.no_release else p.release  # R53: blocked, or a retest
+
+        def record_built(event: QueueBuiltEvent) -> None:
+            if action.retest_of is not None and entry_key(event.entry) == action.fresh_entry:
+                event = event.model_copy(update={"retest_of": action.retest_of,
+                                                 "retest_checks": list(action.checks)})  # fmt: skip
+            p.record(event, base=queue_base)
+
+        if release is not None and action.base != queue_base:
+            # review p9-r1: a slot built on a standing combination (the partial build, R13's
+            # rebuild of a red slot) releases for the whole chain, read from the records
+            combo = next((c for c in replay(record).combos.values() if c.sha == action.base),
+                         None) if record is not None else None  # fmt: skip
+            chain = [p.entry_of(k) for k in combo.chain] if combo is not None else [None]
+            if any(i is None for i in chain):
+                return "not built: the entries its base combination holds cannot be told"
+            ahead = [i for i in chain if i is not None]
         try:
             built = build(
                 p.checkout, action.base, [i for i in inputs if i is not None], p.method,
                 p.version, scope=p.scope, slots=action.slots, scratch=p.scratch,
-                queue_base=queue_base, record=p.record, now=p.now, leases=dict(self._leases),
-                regen=Regen(mirrors=p.mirrors, generated=p.generated),
+                queue_base=queue_base, record=record_built, now=p.now,
+                leases=dict(self._leases),
+                regen=Regen(mirrors=p.mirrors, generated=p.generated), release=release,
+                ahead=ahead,
             )  # fmt: skip
         except MergeConflictError as exc:
             dropped = "rebase would drop" in str(exc) or isinstance(exc, MirrorFailedError)
-            self.conflicts[exc.batch] = BuildConflict(exc.head, exc.paths,
-                                                      str(exc) if dropped else "",
-                                                      exc.onto)  # fmt: skip
+            # R34: recorded, so the next pass's planner ejects it (R6) whichever process runs it
+            p.record(QueueConflictEvent(kind="queue_conflict", at=p.now(),
+                                        entry=ref_of(exc.batch, None), head=exc.head,
+                                        paths=list(exc.paths), onto=exc.onto or "",
+                                        detail=str(exc) if dropped else ""),
+                     base=queue_base)  # fmt: skip
             if dropped:
                 return f"{exc}: it leaves the queue"
             return f"{exc.batch} conflicts in {', '.join(exc.paths)}: it leaves the queue"
         except SlotLostError as exc:
-            self._leases.update({b.slot: b.sha for b in exc.built})
+            self._leases.update({b.slot: b.tip for b in exc.built})
             return self._slot_lost(exc.slot, exc.sha, "since the queue last pushed it")
         except (MergeStopError, GitError) as exc:
             return f"not built: {exc}"
         for b in built:
-            self.conflicts.pop(b.entry.key, None)
-            self._leases[b.slot] = b.sha
-        return "built " + ", ".join(f"slot-{b.slot} {b.sha[:12]}" for b in built)
+            self._leases[b.slot] = b.tip
+        return "built " + ", ".join(
+            f"slot-{b.slot} {b.sha[:12]}"
+            + (f" + release {b.release.version} {b.release.sha[:12]}" if b.release else "")
+            for b in built
+        )
 
     def _land(self, action: QueueAction, record: QueueRecord) -> tuple[LandResult, str]:
         p = self.ports
+        if action.reason == "release":  # R52: a release-only train
+            from fr.triage.queue_release_exec import land_release
+
+            result = land_release(p.checkout, default=p.default, base=replay(record).base,
+                                  release=action.sha, lease=p.lease,
+                                  record=p.record, now=p.now)  # fmt: skip
+            return result, self._landed_said(action, result, [])
         landings = landings_from(record, action.sha, p.pr_of)
         if not landings:
             return LandResult("stopped"), "not landed: an entry's PR is not readable now"
@@ -1956,40 +2154,58 @@ class QueueExecutor:
                 method=p.method,
                 record=p.record,
                 now=p.now,
+                lease=p.lease,
             )
         else:
+            rep = replay(record)
+            combo = next((c for c in rep.combos.values() if c.sha == action.sha), None)
             result = land_push(
                 p.checkout,
                 default=p.default,
-                base=replay(record).base,
+                base=rep.base,
                 landings=landings,
                 method=p.method,
                 record=p.record,
                 now=p.now,
+                lease=p.lease,
+                release=combo.release if combo is not None else None,
             )
+        return result, self._landed_said(action, result, landings)
+
+    def _landed_said(
+        self, action: QueueAction, result: LandResult, landings: Sequence[Landing]
+    ) -> str:
+        """What a landing did, its waits and halts recorded (R34), its read-back done."""
+        p = self.ports
         if result.outcome == "lease":
-            return result, "a lease failed: nothing landed, the queue is rebuilt next pass"
+            return "a lease failed: nothing landed, the queue is rebuilt next pass"
         if result.outcome == "transient":  # l-errors-r1: no halt, the next pass tries again
-            return result, f"warning: {result.detail}; nothing recorded, tried again next pass"
+            return f"warning: {result.detail}; nothing recorded, tried again next pass"
         if result.outcome == "wait":  # gh#1905: no halt, the next pass tries again
-            since = self._waits.setdefault(action.sha, p.now())
+            since = self._waits.get(action.sha)
+            if since is None:  # R34: when it began to wait is the queue's, not this process's
+                since = self._waits[action.sha] = p.now()
+                p.record(QueueWaitEvent(kind="queue_wait", at=since, sha=action.sha))
             limit = p.config.check_wait_minutes
             if p.now() - since < timedelta(minutes=limit):
-                return result, f"waiting: {result.detail}; nothing recorded, tried again next pass"
+                return f"waiting: {result.detail}; tried again next pass"
             # review d-r2: a check that never reports on the pushed commit is the operator's
-            self._waits.pop(action.sha, None)
+            self._waits.clear()
             detail = (
                 f"{result.detail} after {limit} minutes of tries (`queue.check_wait_minutes`): "
                 f"the check {p.default} requires never reported on the commit the queue pushes"
             )
             self._halt("held", detail)
-            return result, f"held: {detail}"
-        self._waits.pop(action.sha, None)
+            return f"held: {detail}"
+        if result.outcome in ("landed", "held", "stopped"):
+            self._waits.clear()  # a landing or a halt ends every wait (`check_waits`)
         if result.outcome == "held" or result.outcome == "stopped":
             # R11, R22, R34: recorded, so the next pass lands nothing and says so as a Need
-            self._halt(result.outcome, result.detail, result.main)
-            return result, f"{result.outcome}: {result.detail}"
+            self._halt(result.outcome, result.detail, result.main, refused=result.refused)
+            return f"{result.outcome}: {result.detail}"
         said = f"landed at {result.main[:12]}"
+        if not landings:  # R52: a release commit alone lands no PR
+            return said
         if p.landed is not None:
             p.landed(landings)
         keys = tuple(x.key for x in landings if x.ref.batch is not None)
@@ -2009,20 +2225,101 @@ class QueueExecutor:
                 "; could not read " + ", ".join(f"#{n}" for n in sorted(unread)) + " (read "
                 "again next pass)"
             )
-        return result, said
+        return said
 
-    def _eject(self, action: QueueAction, record: QueueRecord) -> str:
+    def _release_train(self, action: QueueAction, record: QueueRecord | None) -> str:
+        """R52: a release-only train on *action*'s base, when the program says one is owed (or
+        the operator asked for its number); slot 1 holds it."""
+        from fr.triage import queue_release_exec as qre
+
+        p = self.ports
+        if p.release is None:
+            return "no release: the queue makes none (`queue.release` is not `train`)"
+        if not action.version:  # p10-r7: a landed release waiting for its tag is not owed
+            try:
+                pending = qre.waits_for_tag(p.checkout, action.base)
+            except GitError as exc:
+                return f"not built: {exc}"
+            if pending:
+                return f"no release is owed: {pending}"
+        try:
+            release = qre.build_release_train(
+                p.checkout, action.base, scope=p.scope, scratch=p.scratch, run=p.release,
+                slot=1, lease=self._leases.get(1), now=p.now,
+                record=lambda e: p.record(e, base=action.base), version=action.version or None,
+            )  # fmt: skip
+        except SlotLostError as exc:
+            return self._slot_lost(exc.slot, exc.sha, "before the release train was pushed")
+        except MergeStopError as exc:
+            if action.version:  # p10-r1: a refused ask is durable, so PR trains go on
+                return self._ask_refused(action, str(exc))
+            return f"not built: {exc}"
+        except GitError as exc:  # transient: the ask stands, the next pass tries again
+            return f"not built: {exc}"
+        if release is None:
+            if action.version:
+                return self._ask_refused(action, "the release program made no release")
+            return "no release is owed for main as it stands"
+        self._leases[1] = release.sha
+        return f"built slot-1 release {release.version} {release.sha[:12]}"
+
+    def _ask_refused(self, action: QueueAction, reason: str) -> str:
+        """p10-r1: record that the asked release *action.version* was refused, and why."""
+        from fr.triage.model import QueueReleaseRefusedEvent
+
+        p = self.ports
+        p.record(QueueReleaseRefusedEvent(kind="release_refused", at=p.now(),
+                                          version=action.version, reason=reason),
+                 base=action.base)  # fmt: skip
+        return f"refused: the asked release {action.version}: {reason}"
+
+    def _release_changed(self, action: QueueAction, record: QueueRecord) -> str:
+        """R53a: just before the landing push, the landing slot's release computed again; how
+        it differs from the tested one, "" when it does not (or the slot carries none)."""
+        from fr.triage.queue_release_exec import ReleaseTamperedError, release_changed
+
+        p = self.ports
+        rep = replay(record)
+        alone = action.reason == "release"
+        combo = rep.release_train if alone else next(
+            (c for c in rep.combos.values() if c.sha == action.sha), None)  # fmt: skip
+        if p.release is None or p.config.land != "push":
+            # never land a recorded release commit that cannot be made again (security
+            # review, phase 10): only a combination that carries none lands here
+            if alone or (combo is not None and combo.released is not None):
+                raise ReleaseTamperedError(
+                    "the record names a release commit, but this queue makes no release it "
+                    "could check it against (`queue.release: train` with `queue.land: push`)"
+                )
+            return ""
+        if alone and (combo is None or combo.released is None or combo.tip != action.sha):
+            raise ReleaseTamperedError("the release-only train's commit is not the recorded one")
+        if combo is None or combo.released is None:
+            return ""
+        upto = [p.entry_of(k) for k in combo.chain]
+        if any(i is None for i in upto):
+            return "an entry's PR is not readable now"
+        return release_changed(
+            p.checkout, scratch=p.scratch, scope=p.scope, run=p.release, main=rep.base,
+            combo_sha=combo.sha, tested=combo.released, upto=[i for i in upto if i is not None],
+            at=p.now(), version=rep.asked if alone else None,
+        )  # fmt: skip
+
+    def _eject(self, action: QueueAction, record: QueueRecord | None) -> str:
+        """Record *action*'s ejection; with no current record (a conflict met by the build
+        that would have started it), it starts one at the action's base (R28)."""
         p = self.ports
         key = action.entries[0]
-        ref = _refs(record).get(key) or QueueEntryRef(batch=key)
+        ref = ref_of(key, record)
         reason: Literal["conflict", "red", "operator"] = (
             "conflict" if action.reason == "conflict"
             else "operator" if action.reason == "operator" else "red")  # fmt: skip
         if p.owe is not None and reason != "operator" and action.decision != "skip":
             p.owe(action)  # R8: owed first, so a crash between the two still retries it
         p.record(QueueEjectEvent(kind="queue_eject", at=p.now(), entry=ref, reason=reason,
-                                 detail=action.detail, head=action.head or None))  # fmt: skip
-        self.conflicts.pop(key, None)
+                                 detail=action.detail, head=action.head or None,
+                                 checks=list(action.checks) if reason == "red" else []),
+                 base=action.base)  # fmt: skip
         if p.hand_back is None or reason == "operator":  # wave-queue-gaps R12: no hand-back
             return "ejected"
         return f"ejected; {p.hand_back(action)}"

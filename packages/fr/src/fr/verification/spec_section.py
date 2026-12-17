@@ -41,9 +41,17 @@ a section holding only them (and prose) is still no `## Verification` section to
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
-from fr.gates import GATES, GateInstance, parse_envs
+from fr.gates import (
+    GATES,
+    PRE_MERGE_GATE,
+    PRE_MERGE_NOT_WRITTEN,
+    GateInstance,
+    parse_envs,
+    read_old_gate,
+)
 
 _HEADING = re.compile(r"^##\s+Verification\s*$")
 _ANY_H2 = re.compile(r"^##\s")
@@ -64,8 +72,10 @@ SETTLE_KEYS = frozenset({"conflicts", "ci"})
 SETTLE_OVERRIDE_MODES = frozenset({"off", "report", "fix"})
 """`fr.settings.model.SETTLE_MODES`, restated so the spec grammar reads no settings model
 (`tests/unit/test_spec_section_settle.py` pins the two equal)."""
-GATE_NAMES = GATES | {"none"}
-"""What a `gate:` line may name: the closed vocabulary, or `none` (no gate)."""
+GATE_NAMES = (GATES - {PRE_MERGE_GATE}) | {"none"}
+"""What a `gate:` line may name: the closed vocabulary, or `none` (no gate). Never
+`ops-pre`: it comes from the plan's pre-merge ops alone (spec 2026-12-09-gates-and-queue
+R29b)."""
 
 
 class SectionError(ValueError):
@@ -92,6 +102,25 @@ class Section:
     row_gates: dict[str, str] = field(default_factory=dict)
     settle: dict[str, SettleOverride] = field(default_factory=dict)
     envs: tuple[str, ...] = ()
+
+
+def unlisted_envs(envs: tuple[str, ...], listed: Collection[str] | None) -> str | None:
+    """Spec 2026-12-09-gates-and-queue R36b: the refusal of a spec whose `environments:`
+    line names one the repo does not list, naming the setting and the fix; None when every
+    one is listed. fr has no default: with no list (*listed* None) every named environment
+    is unlisted."""
+    missing = [e for e in envs if listed is None or e not in listed]
+    if not missing:
+        return None
+    if listed is None:
+        where = "lists none (run `fr settings init` at a terminal, or add `environments:` at "
+        where += "settings schema 4)"
+    else:
+        where = f"lists {', '.join(listed) or 'none'}: add it there, or name a listed one"
+    return (
+        f"the spec's `environments:` line names {', '.join(missing)}, which the repo does not "
+        f"list (`environments:` in .fr/settings.yaml {where})"
+    )
 
 
 def _section_span(text: str) -> tuple[int, list[tuple[int, str]]] | None:
@@ -169,7 +198,10 @@ def _envs(lines: list[tuple[int, str]]) -> tuple[str, ...]:
 
 def _gate_value(n: int, raw: str, gate: str, envs: tuple[str, ...]) -> str:
     """A `gate:` line's gate, checked: a gate name, or a post-merge gate instance whose
-    environment the section declares (R2)."""
+    environment the section declares (R2). An old name reads as its new one (R29b)."""
+    gate = read_old_gate(gate)
+    if gate.partition("@")[0] == PRE_MERGE_GATE:
+        raise SectionError(f"line {n}: `gate:` line {raw!r} names {PRE_MERGE_NOT_WRITTEN}")
     if "@" not in gate:
         if gate not in GATE_NAMES:
             raise SectionError(

@@ -103,7 +103,7 @@ def test_batch_merge_drives_the_queue_in_the_foreground_until_the_batches_landed
     naps = _land_on_the_second_nap(monkeypatch, world, 101, 102)
     code, out = _merge(tmp_path, "b1", "b2", "--yes")
     assert code == 0, out
-    assert "queue-open" in out and "merged 2 batches" in out
+    assert "queue-build" in out and "merged 2 batches" in out
     assert len(naps) >= 2  # it waited while the combinations ran
     assert not [c for c in world.calls if c.startswith("pr_merge")] and world.merged == []
     batches = load_judgements(tmp_path / "judgements.yaml").batches
@@ -116,7 +116,7 @@ def test_batch_merge_without_yes_prints_the_queues_plan_and_writes_nothing(
     _ready(world, tmp_path, 1)
     code, out = _merge(tmp_path)
     assert code == 0, out
-    assert "queue-open" in out and "nothing done" in out
+    assert "queue-build" in out and "nothing done" in out
     assert world.queue_plans == [] and load_judgements(tmp_path / "judgements.yaml").queues == []
 
 
@@ -523,3 +523,31 @@ def test_batch_merge_on_an_unenforced_lock_stops_with_exit_2(
     assert code == 2, out
     assert "does not enforce" in " ".join(out.split())
     assert world.queue_plans == []
+
+
+# ------------------------------------------------------------------ R30: the placement gate
+
+
+@pytest.mark.placement_strict
+@pytest.mark.parametrize("placement", ["repo", "unread: settings.yaml is not valid"])
+def test_batch_merge_refuses_a_repo_the_engine_does_not_serve_at_once_and_writes_nothing(
+    tmp_path: Path, world: World, clone: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    placement: str,
+) -> None:  # fmt: skip
+    """gates-and-queue R30: the foreground queue of a refused repo can never land, so `batch
+    merge --yes` refuses (exit 2) before its first pass instead of waiting on it."""
+    from fr.triage import placement_gate
+
+    monkeypatch.setattr(placement_gate, "read_placement", lambda root: placement)
+    _ready(world, tmp_path, 1)
+    before = (tmp_path / "judgements.yaml").read_bytes()
+
+    def _nap(seconds: float) -> None:
+        raise AssertionError("batch merge waited on a queue that cannot land")
+
+    monkeypatch.setattr(triage_batch_cmd, "_sleep", _nap)
+    code, out = _merge(tmp_path, "b1", "--yes", "--checkout", str(clone.path))
+    assert code == 2, out
+    assert (placement_gate.MOVE in out) is (placement == "repo")
+    assert world.queue_plans == [] and world.merged == []  # type: ignore[attr-defined]
+    assert (tmp_path / "judgements.yaml").read_bytes() == before

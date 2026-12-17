@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from pydantic import BaseModel
@@ -37,7 +38,10 @@ def _allowed(name: str, field: FieldInfo) -> str | None:
         usable = PLACEHOLDERS if name == "with_issue" else PLACEHOLDERS - {"issue"}
         return "text using " + " ".join(f"{{{p}}}" for p in sorted(usable))
     if name == "schema_":
-        return "1, 2, 3 (2 is needed by the triage section, 3 by workflows and forge.pr_sections)"
+        return (
+            "1, 2, 3, 4 (2 is needed by the triage section, 3 by workflows and "
+            "forge.pr_sections, 4 by environments)"
+        )
     return None
 
 
@@ -73,10 +77,14 @@ QUIET_PROTECTION = (
 )
 
 
-def render_init(placement: str = "repo") -> str:
+def render_init(
+    placement: str = "repo", environments: Sequence[tuple[str, bool]] | None = None
+) -> str:
     """The commented defaults file: `.fr/settings.yaml`, or (quiet) the switch, which
     says `placement: quiet` and nothing else. fr writes the same bytes to two places
-    (`fr.config.space.write_settings`), so the prose names both."""
+    (`fr.config.space.write_settings`), so the prose names both. *environments* (name,
+    holds_final), asked at a terminal (gates-and-queue R36b), are written live, with
+    the schema they need."""
     if placement == "quiet":
         out = [
             "## fr settings for this repo's QUIET placement (spec "
@@ -115,6 +123,12 @@ def render_init(placement: str = "repo") -> str:
         out = [f"placement: {placement}" if line == "#placement: repo" else line for line in out]
     if placement == "stealth":
         out = [_stealth_forge(line) for line in out]
+    if environments:
+        live = [f"  {n}: {{holds_final: {str(f).lower()}}}" for n, f in environments]
+        out = [f"schema: {SCHEMA_VERSION}" if line == f"#schema: {SCHEMA_VERSION}" else line
+               for line in out]  # fmt: skip
+        at = out.index("#environments: null")
+        out[at : at + 1] = ["environments:", *live]
     return "\n".join(out) + "\n"
 
 

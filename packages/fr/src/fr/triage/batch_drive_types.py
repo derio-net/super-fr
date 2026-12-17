@@ -14,7 +14,6 @@ from typing import Literal
 
 ChecksVerdict = Literal["green", "pending", "failing"]
 ActionKind = Literal[
-    "closeout",
     "adopt",
     "dispatch",
     "blocked",
@@ -36,16 +35,6 @@ ActionKind = Literal[
     "post-merge",
     "closeout-held",
     "eject-handback",
-    "closeout-handback",
-    "closeout-stuck",
-    "closeout-unrecorded",
-    "closeout-reopened",
-    "closeout-adopt",
-    "closeout-duplicate",
-    "closeout-merged",
-    "closeout-pr-closed",
-    "closeout-needs-review",
-    "closeout-abandoned",
     "closeout-fr",
     "ci-rerun",
 ]
@@ -88,12 +77,11 @@ class LivePr:
     # The branch the PR merges into, as the forge says now; "" when not read. An archive
     # PR is merged only into the default branch.
     base: str = ""
-    # Its labels as read now; None when not read. `gate:devops` without `-passed` holds
+    # Its labels as read now; None when not read. `gate:ops-pre` without `-passed` holds
     # the merge (fr-ops R14): the planner plans no merge or enqueue for it.
     labels: tuple[str, ...] | None = None
     # GitHub's `mergeable` (MERGEABLE | CONFLICTING | UNKNOWN) and `mergeStateStatus`, ""
-    # when not read. A CONFLICTING archive PR is never merged (merge-truth R12);
-    # a collected close-out's PR merges only once `MERGEABLE` (exit-gates R15).
+    # when not read. A CONFLICTING archive PR is never merged (merge-truth R12).
     mergeable: str = ""
     merge_state: str = ""
     url: str = ""  # the PR's page; "" when not read (batch-merge-readiness R6's links)
@@ -104,23 +92,18 @@ class LivePr:
 
 @dataclass(frozen=True)
 class Admitted:
-    """A non-batch PR its own trust rule admitted to its repo's queue (R32): a collected
-    close-out (`review_reasons` empty), an attributed archive PR (`archive_allowed`) or a
-    housekeeping PR with `approved-fr`
-    recorded on the queue's events. *pr* is the PR at the head the rule judged, which is the
-    head the queue builds; *batch* is the batch it is about, *wave* the wave whose queue it
-    joins (None: between waves) and *at* when it was admitted, which orders it."""
+    """An operator entry whose `approved-fr` the driver recorded on the queue's events
+    (spec 2026-12-09-gates-and-queue R29: the one non-batch entry). *pr* is the PR at the head
+    the approval was settled at, which is the head the queue builds; *at* is when it was
+    approved, which orders it."""
 
-    kind: Literal["closeout", "archive", "housekeeping", "operator"]
     repo: str
     pr: LivePr
-    batch: str = ""
-    wave: int | None = None
     at: datetime | None = None
 
     @property
     def key(self) -> str:
-        return f"{self.kind}#{self.pr.number}"
+        return f"operator#{self.pr.number}"
 
 
 @dataclass(frozen=True)
@@ -130,15 +113,12 @@ class Action:
     detail: str
     pr: int | None = None
     head: str = ""
-    recorded: bool = False  # closeout: the runner holds the tab; record the event only
     archived: int | None = None  # adopt: the close-out event's `archived`
-    # close: the item ids whose sessions to close; closeout, closeout-handback,
-    # closeout-stuck of a collected close-out: its member batch ids
+    # close: the item ids whose sessions to close
     items: tuple[str, ...] = ()
     # a wave key
     wave: str | None = None
-    # claim, refresh, release, settle: the issue key; a collected close-out's actions: its
-    # name, `closeout-<date>-<n>`
+    # claim, refresh, release, settle: the issue key; a close-out's: the feature or hold item
     key: str = ""
     red: bool = False  # warn: a failing batch PR, which the driver tries to recover (§C)
     checks: tuple[str, ...] = ()  # warn (red): the failing check names
@@ -184,11 +164,11 @@ class GateLedger:
     # inherits is never passed by walked rows, only by `fr gate pass`.
     run_gate: str = "none"
     run_gate_inherited: bool = False
-    # fr-ops R13: `devops` holds because the run's plan has ops, so walked rows never pass it.
+    # fr-ops R13: `ops-post` holds because the run's plan has ops, so walked rows never pass it.
     ops_promoted: bool = False
-    # The devops instances the ops promote (tester-gate-walker R2a): never passed by rows.
+    # The ops-post instances the ops promote (tester-gate-walker R2a): never passed by rows.
     promoted: frozenset[str] = frozenset()
-    # The plan's ops could not be read (l-errors-r4): no devops instance passes by rows.
+    # The plan's ops could not be read (l-errors-r4): no ops-post instance passes by rows.
     promotion_unknown: bool = False
     run: str | None = None  # the run id, for a refused pass's walker command
     # The run's spec's environment order (tester-gate-walker R6a); None: no run read.

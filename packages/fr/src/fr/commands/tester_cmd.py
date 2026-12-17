@@ -143,7 +143,7 @@ def gate(
         ops_engine.HostGateState(ops_engine.gate_state_path(target.primary, state.run)),
         remote=_remote_gate(target.primary, prompt),
         root=root,
-        devops=devops,
+        ops_post=devops,
         tester=tester,
     )
     if artifact_pin is not None:

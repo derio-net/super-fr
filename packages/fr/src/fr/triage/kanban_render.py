@@ -575,10 +575,11 @@ def _held(held: Sequence[HeldIssue]) -> str:
     )
 
 
-def report_table(report: WaveReport) -> str:
+def report_table(report: WaveReport, label: str = "") -> str:
     """One queue report: its PRs with outcome, CI cycles, wall time and approvals, and the
-    release the drain asked for. The Batches page and the History page print the same bytes."""
-    which = "between waves" if report.wave is None else f"wave {report.wave}"
+    release the drain asked for, headed by its repo and *label* (a wave, when the History page
+    shows the wave's part of it). The Batches page and the History page print the same bytes."""
+    head = f"{report.repo}, {label}" if label else report.repo
     rows = "".join(
         f'<tr><td class="mono">{esc(p.key)}</td><td>{esc(p.outcome)}</td>'
         f"<td>{p.cycles}</td><td>{esc(span(p.wall))}</td><td>{p.approvals}</td>"
@@ -586,45 +587,33 @@ def report_table(report: WaveReport) -> str:
         for p in report.prs
     )
     return (
-        f'<div class="wave-report"><h3>{esc(report.repo)}, {which}</h3>'
+        f'<div class="wave-report"><h3>{esc(head)}</h3>'
         "<table><thead><tr><th>PR</th><th>outcome</th><th>CI cycles</th><th>wall time</th>"
         f"<th>approvals</th><th>detail</th></tr></thead><tbody>{rows}</tbody></table>"
         f'<p class="meta">Release: {esc(report.release or "none asked yet")}</p></div>'
     )
 
 
-def newest_between_waves(reports: Sequence[WaveReport]) -> list[WaveReport]:
-    """Per repo, the last `wave is None` report in record order, in the order those repos
-    first appear."""
+def newest_per_repo(reports: Sequence[WaveReport]) -> list[WaveReport]:
+    """Per repo, the last report in record order, in the order those repos first appear: the
+    ones the Batches page shows (history-page-ux R1)."""
     last: dict[str, WaveReport] = {}
     for report in reports:
-        if report.wave is None:
-            last[report.repo] = report
+        last[report.repo] = report
     return list(last.values())
 
 
-def older_between_waves(reports: Sequence[WaveReport]) -> list[WaveReport]:
-    """The `wave is None` reports the Batches page drops (history-page-ux R1, R3): every one
-    but each repo's newest, in record order. The History page folds these."""
-    newest = {id(r) for r in newest_between_waves(reports)}
-    return [r for r in reports if r.wave is None and id(r) not in newest]
-
-
-def _unfinished_reports(board: Board) -> list[WaveReport]:
-    """The reports the Batches page keeps (history-page-ux R1): none of a finished wave's,
-    and per repo only the newest between-waves one, each at its place in record order."""
-    keep = {id(r) for r in newest_between_waves(board.wave_reports)}
-    return [
-        r
-        for r in board.wave_reports
-        if (id(r) in keep if r.wave is None else str(r.wave) not in board.finished)
-    ]
+def older_per_repo(reports: Sequence[WaveReport]) -> list[WaveReport]:
+    """The reports the Batches page drops (history-page-ux R1, R3): every one but each repo's
+    newest, in record order. The History page folds these."""
+    newest = {id(r) for r in newest_per_repo(reports)}
+    return [r for r in reports if id(r) not in newest]
 
 
 def _queue_section(board: Board) -> str:
     """The merge queue's line per repo (R25) and the report of each unfinished wave its queue
     ran (R28; history-page-ux R1)."""
-    reports_kept = _unfinished_reports(board)
+    reports_kept = newest_per_repo(board.wave_reports)  # a finished wave's PRs left out
     if not board.queue_lines and not reports_kept and not board.others:
         return ""
     lines = "".join(f'<li class="queue-line mono">{esc(line)}</li>' for line in board.queue_lines)

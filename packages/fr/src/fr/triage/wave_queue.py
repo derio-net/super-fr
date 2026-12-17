@@ -1,10 +1,11 @@
-"""The wave merge queue's planner, as a pure function (spec 2026-11-19-wave-merge-queue §A,
-§B, §C, §M).
+"""The merge queue's planner, as a pure function (spec 2026-11-19-wave-merge-queue §A, §C,
+§M), as spec 2026-12-09-gates-and-queue R28 leaves it: one continuous queue per repo, with no
+waves, no open or drained phase and no hold.
 
-`plan_queue(snapshot)` returns what one driver pass does with one repo's queue: open it
-for a wave, build combinations into its slots, land the longest green prefix, rebuild on a
-foreign move of `main`, eject a red or conflicting entry, drain a finished wave, and the
-Needs the operator owns. The command layer builds the `QueueSnapshot` from the judgements,
+`plan_queue(snapshot)` returns what one driver pass does with one repo's queue: build ready
+entries, whatever their batch's wave, into its slots, land the longest green prefix, rebuild
+on a foreign move of `main`, eject a red or conflicting entry, and the Needs the operator
+owns. The command layer builds the `QueueSnapshot` from the judgements,
 the forge and the clone, and executes the actions; this module only decides.
 
 Like `fr.triage.batch_drive`, it runs no git, reaches no forge and reads no clock: the time
@@ -14,47 +15,40 @@ is `QueueSnapshot.now`. `tests/unit/test_wave_queue_planner.py` pins that.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
-from fr.labels import pre_merge_held
+from fr.gates import FinalEnvs, env_of, holds_final
+from fr.labels import held_gates
 from fr.triage.approval import ApprovalVerdict
 from fr.triage.batch import BatchStage, same_file
 from fr.triage.batch_drive_types import LivePr
-from fr.triage.handback_rules import (
-    HANDBACKS_PER_DISPATCH,
-    RED_HANDBACKS_PER_DISPATCH,
-    conflict_decision,
-    handbacks_since,
-    held_conflict,
-    red_decision,
-    spends_handback,
-)
+from fr.triage.handback_rules import conflict_decision, red_decision
 from fr.triage.model import (
     ApprovalEvent,
     Batch,
     ConflictEvent,
     CursorPosition,
     CursorRead,
-    DeferredEvent,
     QueueBuiltEvent,
-    QueueClearedEvent,
     QueueDrainEvent,
     QueueEjectEvent,
     QueueEntryKind,
     QueueEntryRef,
     QueueHaltEvent,
     QueueLandEvent,
-    QueueOpenEvent,
-    QueuePostmergeDoneEvent,
     QueueRecord,
-    QueueReleaseEvent,
+    QueueReleaseBlockedEvent,
+    QueueReleaseRefusedEvent,
+    QueueReleaseRetryEvent,
+    QueueReleaseTrainEvent,
     QueueRetryEvent,
     QueueSlotLostEvent,
-    RedHandbackEvent,
-    RequeuedEvent,
+    QueueSlotRelease,
+    QueueTrainEndEvent,
+    QueueTrainOpenEvent,
 )
 from fr.triage.path_match import Expected, shared_paths
 from fr.triage.queue_handback import (
@@ -73,24 +67,22 @@ from fr.triage.regen import is_generated
 if TYPE_CHECKING:
     from fr.triage.readiness import Readiness
 
-QueuePhase = Literal["open", "releasing", "idle"]
-HoldState = Literal["open", "drained", "cleared"]
 QueueActionKind = Literal[
-    "queue-open",
-    "queue-hold",
     "queue-build",
     "queue-land",
     "queue-eject",
     "queue-rebuild",
     "queue-post-merge",
-    "queue-drain",
-    "queue-cleared",
     "queue-held",
     "queue-need",
     "queue-warn",
     "queue-reissue",  # wave-queue-gaps R2: a hand-back re-issued on the new stack target
     "queue-carry",  # R4: a head carrying a dead combination, held and briefed
     "queue-trial",  # queue-overlap-authority R5: merge a waiting head onto the stack target
+    "queue-train",  # gates-and-queue R35b: a train of `entries` closes on `base`
+    "queue-train-end",  # R35b: the open train ends (recorded only if nothing failed to land)
+    "queue-release-train",  # R52: a train of the release commit alone, on `base`
+    "queue-release-block",  # R53: the release at `version` is blocked until `--retry`
 ]
 REPORT_KINDS: frozenset[str] = frozenset({"queue-held", "queue-need", "queue-warn"})
 """The actions that only say something: the driver runs them before the executor exists
@@ -99,7 +91,7 @@ REPORT_KINDS: frozenset[str] = frozenset({"queue-held", "queue-need", "queue-war
 TERMINAL_STAGES: frozenset[str] = frozenset(
     {"merged", "partial", "cancelled", "abandoned", "obsolete", "left-scope"}
 )
-"""A batch at one of these, or deferred out of its wave, never holds its wave open (R2;
+"""A batch at one of these is done with the queue (R2;
 `obsolete`, a never-dispatched batch whose members all closed: 2026-11-22-triage-hardening R8;
 `left-scope`, whose repo left the scope: 2026-11-27-closeout-state R5)."""
 
@@ -112,9 +104,11 @@ class QueueConfig:
     depth: int = 2
     land: Literal["push", "merge"] = "push"
     check_wait_minutes: int = 60
-    release: Literal["workflow", "none"] = "workflow"
-    release_workflow: str | None = None
-    release_wait_hours: int = 6
+    release: Literal["workflow", "none", "train"] = "workflow"
+    # gates-and-queue R56: the repo's release program, an argument list run from the copy at
+    # the tip of `main` once per slot of a train (`release: train` only)
+    release_program: tuple[str, ...] = ()
+    release_owed_hours: int = 24
     release_stated: bool = True  # False: `queue.release` was left out (R5), read as `workflow`
     stall_hours: int = 4
     # R8e: the merge-ref witness runs only when the repo says its PR CI tests the merge commit.
@@ -125,20 +119,9 @@ class QueueConfig:
     versioned: tuple[str, ...] = ()
 
 
-HOLD_REF = "refs/heads/fr-hold/queue"
-"""The one hold per repo, across every scope that contains it (R17, R31)."""
-HOLD_REFRESH_AFTER = timedelta(hours=1)
-"""An `open` hold is refreshed once its last refresh is this old, not on every pass: each push
-to `fr-hold/**` starts a release run, so a refresh per pass would run one a minute. A tenth
-of R18's 24 hours, so a driver that skips a few passes never lets it expire."""
-HOLD_EXPIRES_AFTER = timedelta(hours=24)
-"""R18: an `open` hold older than this holds no release, and R27 re-arms it."""
-CLEAR_COMMAND = "git push origin --delete fr-hold/queue"
-"""What clears a hold by hand (R19): the ref is deleted, and a deletion starts no release run."""
-HOLD_HALT = "hold write refused"
-"""A `queue_halt` whose detail starts so is the hold's: a hold write the remote still refused
-(R17). It stops landing until a hold write succeeds, not until `queue.land` or the default
-branch changes."""
+_OLD_HOLD_HALT = "hold write refused"
+"""How an older fr's `queue_halt` for a refused hold write began: read, and stopping nothing,
+since no hold exists (gates-and-queue R28)."""
 
 _VIOLATIONS = re.compile(
     r"rule violations found for \S+(.*?)(?:!\s*\[remote rejected\]|$)", re.I | re.S
@@ -160,61 +143,6 @@ def is_check_pending(detail: str) -> bool:
     body = re.sub(r"\bTo \S+\s*$", "", body.strip())
     bullets = [b.strip() for b in re.split(r"(?:^|\s)-\s+", body) if b.strip(" .")]
     return bool(bullets) and all(_ONE_PENDING.fullmatch(b) for b in bullets)
-
-
-@dataclass(frozen=True)
-class Hold:
-    """The repo's `refs/heads/fr-hold/queue` commit, as read (R17): its state, the scope and
-    wave it names, its parent, and when it was opened and last refreshed. *sha* is the hold
-    commit itself, the sha every write of the hold is leased on."""
-
-    state: HoldState
-    scope: str
-    wave: int | None
-    parent: str
-    opened: datetime | None = None
-    refreshed: datetime | None = None
-    sha: str = ""
-
-
-_HOLD_RE = re.compile(
-    r"^fr-hold: (open|drained|cleared) scope (\S+) wave (\d+|-) opened (\S+) refreshed (\S+)\s*$"
-)
-
-
-def _stamp(at: datetime) -> str:
-    return at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def hold_message(
-    state: HoldState, scope: str, wave: int | None, opened: datetime, refreshed: datetime
-) -> str:
-    """The commit message of a hold (R17)."""
-    w = "-" if wave is None else str(wave)
-    return (
-        f"fr-hold: {state} scope {scope} wave {w} opened {_stamp(opened)} "
-        f"refreshed {_stamp(refreshed)}"
-    )
-
-
-def parse_hold(message: str) -> Hold | None:
-    """The hold *message* (a commit's, first line read) names, with no parent or sha;
-    None when it is not a hold message (R17)."""
-    first = message.strip().splitlines()[0] if message.strip() else ""
-    m = _HOLD_RE.match(first)
-    if m is None:
-        return None
-    state, scope, wave, opened, refreshed = m.groups()
-    try:
-        at = datetime.fromisoformat(opened.replace("Z", "+00:00"))
-        seen = datetime.fromisoformat(refreshed.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if at.tzinfo is None or seen.tzinfo is None:
-        return None
-    return Hold(state=state, scope=scope,  # type: ignore[arg-type]
-                wave=None if wave == "-" else int(wave), parent="", opened=at,
-                refreshed=seen)  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -240,21 +168,31 @@ class BuildConflict:
 
 @dataclass(frozen=True)
 class OtherEntry:
-    """A queue entry that is no batch (R32): a collected close-out, a legacy archive PR or a
-    DevOps housekeeping PR. The command admits it under its own
-    trust rule (`review_reasons`, `attributed` and `archive_allowed`,
-    or `approved-fr` recorded on the queue's events) and lists it here only then; its PR is
-    in `QueueSnapshot.live` under *key* (`entry_key`: `<kind>#<pr>`), at the head the rule
-    judged. *wave* is the wave whose queue it joins (None: between waves, R2); *at* is when
-    it was admitted, which orders it among the entries (R3); *batch* is the batch it is
-    about (a close-out's first member), for the Needs."""
+    """The one queue entry that is no batch (spec 2026-12-09-gates-and-queue R29): a PR the
+    operator added with `fr triage queue add`, whose `approved-fr` the driver recorded on the
+    queue's events. Its PR is in `QueueSnapshot.live` under *key* (`entry_key`:
+    `operator#<pr>`), at the head the approval was settled at; *at* is when it was approved,
+    which orders it among the entries (R3). No close-out, archive, export or housekeeping PR
+    is an entry: an older record's are read as `legacy` and never planned."""
 
     key: str
-    kind: QueueEntryKind
     pr: int
-    wave: int | None = None
     at: datetime | None = None
-    batch: str = ""
+
+    @property
+    def kind(self) -> QueueEntryKind:
+        return "operator"
+
+
+@dataclass(frozen=True)
+class GatedMerged:
+    """A merged PR of the repo whose labels still hold a post-merge gate (gates-and-queue
+    R36a): its number, the wave of the batch it delivered (None: no batch's, or a batch with
+    no wave) and the instances it holds unpassed."""
+
+    pr: int
+    wave: int | None
+    gates: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -265,15 +203,11 @@ class QueueSnapshot:
     scope: str  # this driver's scope id
     config: QueueConfig
     now: datetime
-    batches: tuple[Batch, ...]  # every batch of this repo: the wave choice reads them all
+    batches: tuple[Batch, ...]  # every batch of this repo
     stages: Mapping[str, BatchStage]
     live: Mapping[str, LivePr]  # batch id -> its PR as read now
     approvals: Mapping[str, ApprovalVerdict] = field(default_factory=dict)
     records: tuple[QueueRecord, ...] = ()  # this repo's queue records, oldest first
-    hold: Hold | None = None
-    hold_read: bool = False  # the hold ref was read: None then means absent, not unread
-    releases: tuple[str, ...] = ()  # `v1.2.3 at abc123` cut on the default branch since the
-    # open queue's base: what R27 names when it re-arms a hold
     base: str = ""  # the default branch's sha now; "" when unread
     slots: Mapping[str, SlotCheck] = field(default_factory=dict)  # combination sha -> checks
     conflicts: Mapping[str, BuildConflict] = field(default_factory=dict)  # entry key ->
@@ -285,18 +219,12 @@ class QueueSnapshot:
     eligible: frozenset[str] | None = None
     sessions: Mapping[str, str] = field(default_factory=dict)  # batch id -> session status
     head_changed: Mapping[str, datetime] = field(default_factory=dict)  # batch id -> when
-    # The open wave's close-out: None, it has none; False, not landed yet; True, landed.
-    closeout_landed: bool | None = None
-    others: tuple[OtherEntry, ...] = ()  # the non-batch entries admitted this pass (R32)
-    # The candidates a trust rule refused (batch-merge-readiness R8): never entries, only
-    # verdicts. `refused` is key -> the rule's reason; `refused_entries` says what each is.
-    refused: Mapping[str, str] = field(default_factory=dict)
-    refused_entries: tuple[OtherEntry, ...] = ()
+    others: tuple[OtherEntry, ...] = ()  # the operator entries approved this pass (R29)
     warned: frozenset[str] = frozenset()  # report keys said already
-    # R26: the entries whose `fr-queue:release` label is settled to a `queue_release` at the
-    # patch-id they have now. A `gate:devops` entry is ready only then.
+    # R29c: the entries whose `gate:ops-pre-passed` (or old `fr-queue:release`) label is
+    # settled to a `queue_release` at the patch-id they have now. A `gate:ops-pre` entry is
+    # ready only then.
     released: frozenset[str] = frozenset()
-    runs: Mapping[str, str] = field(default_factory=dict)  # entry key -> its run id, for the Need
     scope_args: tuple[str, ...] = ()  # the drive's own scope arguments, for pasted commands
     default: str = ""  # the repo's default branch; "": unread, no entry is base-checked
     # batch id -> (the head the run cursor was read at, its folded position, the read status),
@@ -313,11 +241,19 @@ class QueueSnapshot:
     leads: Mapping[str, bool | None] = field(default_factory=dict)
     carries: Mapping[str, tuple[str, ...] | None] = field(default_factory=dict)
     # wave-queue-gaps R12, R15: each operator entry added, open and not removed, with its add
-    # time (a wave's drain waits on it), and the operator entries removed since (ejected)
+    # time, and the operator entries removed since (ejected)
     pending_operator: Mapping[str, datetime] = field(default_factory=dict)
     removed: frozenset[str] = frozenset()
     # l-errors-r2: the pending operator entries their trust rule refuses, with why
     refused_operator: Mapping[str, str] = field(default_factory=dict)
+    # gates-and-queue R36a: the merged PRs still holding a post-merge gate, and why that read
+    # is unavailable ("": it was read whole); R36b: the repo's environments (None: no list)
+    gated_merged: tuple[GatedMerged, ...] = ()
+    gated_unread: str = ""
+    final_envs: FinalEnvs = None
+    # p8-r4: why the environments were not read here (every instance then holds a final, and
+    # a waiting line that an environment's instance decides says so); "" when read
+    envs_unread: str = ""
 
 
 @dataclass(frozen=True)
@@ -337,96 +273,53 @@ class QueueAction:
     # combination (R13); the entries behind it are ordinary builds. "": none
     fresh_entry: str = ""
     head: str = ""  # eject: the head the entry leaves at, recorded on `queue_eject` (R6, R13)
-    reason: str = ""  # eject: conflict | red
+    reason: str = ""  # eject: conflict | red; land: `release` for a release-only train (R52)
     checks: tuple[str, ...] = ()  # eject (red): the failing check names
     paths: tuple[str, ...] = ()  # eject (conflict): the paths
     decision: str = ""  # eject: `red_decision`'s or `conflict_decision`'s kind
     batch: str = ""  # need, eject: the batch it is about
     key: str = ""  # warn: the report key, said once
-    scope: str = ""  # held: the scope holding the hold
     carried: tuple[str, ...] = ()  # carry: the dead combinations the head reaches (R4)
+    # gates-and-queue R53: build: no slot of it carries a release commit (the second test of a
+    # red slot, or a release blocked); `retest_of` the release the red slot carried (its
+    # failing checks in `checks`)
+    no_release: bool = False
+    retest_of: QueueSlotRelease | None = None
+    # train-end: the version of the release found at fault (its checks in `checks`); release
+    # train and block: the version ("" for the program's own)
+    release_fault: str = ""
+    version: str = ""
 
 
 @dataclass(frozen=True)
 class QueuePlan:
     repo: str
-    phase: QueuePhase
-    wave: int | None  # the open queue's wave, or the wave this pass opens
     actions: tuple[QueueAction, ...]
     entries: tuple[str, ...] = ()  # the queue's entries in order, after this plan
-    waiting: tuple[str, ...] = ()  # ready entries that wait on a later queue
+    # the gated PRs on the waiting list (gates-and-queue R36a): no entry, nothing built for
+    # them, no session slot held (`batch_drive.cap_occupants`), no conflict handed back
+    waiting: tuple[str, ...] = ()
     view: QueueView | None = None  # the queue as R25 reads it, set by `plan_queue`
     # batch id -> its readiness verdict (2026-11-24-batch-merge-readiness R4, R5), for every
     # batch of the repo with an open PR, placed in this plan's entry order; set by `plan_queue`
     readiness: Mapping[str, Readiness] = field(default_factory=dict)
+    # gates-and-queue R52: a release-only train is being tested: the driver's work, like an entry
+    releasing: bool = False
 
 
 # ------------------------------------------------------------------ reading
 
 
-def effective_wave(batch: Batch) -> int | None:
-    """The wave *batch* queues in: the one its latest `requeued` event names (None: between
-    waves), else its own (R29)."""
-    for event in reversed(batch.events):
-        if isinstance(event, RequeuedEvent):
-            return event.wave
-        if isinstance(event, DeferredEvent):
-            break
-    return batch.wave
-
-
-def is_deferred(batch: Batch) -> bool:
-    """*batch* was deferred out of its wave and not requeued since (R29)."""
-    for event in reversed(batch.events):
-        if isinstance(event, RequeuedEvent):
-            return False
-        if isinstance(event, DeferredEvent):
-            return True
-    return False
-
-
-def is_terminal(batch: Batch, stage: str | None) -> bool:
-    """Landed, cancelled, abandoned, obsolete, left-scope or deferred: it holds no wave open
-    (R2, R30)."""
-    return stage in TERMINAL_STAGES or is_deferred(batch)
-
-
-def queue_phase(records: Sequence[QueueRecord], hold: Hold | None) -> QueuePhase:
-    """§B: `open` from `queue_open` to `queue_drain`; `releasing` while the hold reads
-    `drained`; `idle` once it is `cleared` or gone. *records* and *hold* are this scope's."""
-    if hold is not None and hold.state == "drained":
-        return "releasing"
-    current = records[-1] if records else None
-    if current is not None:
-        opened = any(isinstance(e, QueueOpenEvent) for e in current.events)
-        drained = any(isinstance(e, QueueDrainEvent) for e in current.events)
-        if opened and not drained:
-            return "open"
-    return "idle"
-
-
-def wave_queue_opened(records: Sequence[QueueRecord], repo: str, wave: int) -> bool:
-    """*repo*'s queue for *wave* has opened: some record of it, in any scope, holds a
-    `queue_open`, drained since or not (R29: `requeue --wave N` is refused once it has)."""
-    return any(
-        r.repo == repo and r.wave == wave and any(isinstance(e, QueueOpenEvent) for e in r.events)
-        for r in records
-    )
-
-
-def next_queue_wave(records: Sequence[QueueRecord], repo: str, waves: Iterable[int]) -> int | None:
-    """What `requeue` without --wave means (R29): the lowest of *waves* (the waves *repo*'s
-    batches name) whose queue has not opened yet; None, the between-waves queue, when every
-    one has."""
-    return next((w for w in sorted(set(waves)) if not wave_queue_opened(records, repo, w)), None)
+def is_terminal(stage: str | None) -> bool:
+    """Landed, cancelled, abandoned, obsolete or left-scope: done with the queue (R2). An old
+    `deferred` event no longer counts: there is no wave to leave (gates-and-queue R28)."""
+    return stage in TERMINAL_STAGES
 
 
 def halted_queue(record: QueueRecord | None) -> QueueHaltEvent | None:
     """The `queue_halt` *record*'s queue was last stopped by and the operator has not retried
-    (`queue_retry`, R28): what `fr triage batch queue-retry` lifts."""
-    if record is None:
-        return None
-    return _last_halt(record, hold=False) or _last_halt(record, hold=True)
+    (`queue_retry`, R28): what `fr triage queue retry` lifts."""
+    return None if record is None else _last_halt(record)
 
 
 def _ready_at(batch: Batch, pr: LivePr) -> datetime | None:
@@ -439,9 +332,8 @@ def _ready_at(batch: Batch, pr: LivePr) -> datetime | None:
 
 def base_refusal(pr: LivePr, qs: QueueSnapshot) -> str:
     """Why *pr* is no entry of this queue for its base branch, "" when it is one. The queue
-    lands only onto the default branch; an unread default admits anything, and a PR whose
-    base was not read (an archive or close-out PR: the executor reads it) is not judged
-    here."""
+    lands only onto the default branch; an unread default, or a PR whose base was not read,
+    is not judged here (the executor reads it)."""
     if not qs.default or not pr.base or pr.base == qs.default:
         return ""
     return f"is based on {pr.base}, not {qs.default}"
@@ -455,54 +347,15 @@ def _ready(batch: Batch, qs: QueueSnapshot) -> bool:
     return batch_readiness(batch, qs).admits
 
 
-def held_by_other(qs: QueueSnapshot) -> Hold | None:
-    """R31: the repo's hold when another scope holds it, `open` or `drained`."""
-    hold = qs.hold
-    return None if hold is None or hold.state == "cleared" or hold.scope == qs.scope else hold
-
-
 def queue_held_reason(qs: QueueSnapshot) -> str:
-    """Why *qs*'s queue lands nothing now, "" when it may (batch-merge-readiness R5): another
-    scope holds its hold (R31), this scope's open queue is halted (R11, R28), or the repo's
-    `.fr/triage.yaml` names no `queue.ci`, so the driver plans no queue for it (R7, R22)."""
+    """Why *qs*'s queue lands nothing now, "" when it may (batch-merge-readiness R5): this
+    scope's queue is halted (R11, R28), or the repo's `.fr/triage.yaml` names no `queue.ci`,
+    so the driver plans no queue for it (R7, R22)."""
     if qs.config.ci is None:
         return "queue not configured: no `queue.ci` in .fr/triage.yaml, so nothing merges"
-    hold = held_by_other(qs)
-    if hold is not None:
-        return f"held by scope {hold.scope} (hold {hold.state})"
-    mine = [r for r in qs.records if r.scope == qs.scope]
-    halt = live_halt(mine[-1], qs) if mine and queue_phase(mine, qs.hold) == "open" else None
+    record = current_record(qs)
+    halt = live_halt(record, qs) if record is not None else None
     return f"{halt.state}: {halt.detail}" if halt is not None else ""
-
-
-def barrier_keys(records: Sequence[QueueRecord]) -> frozenset[str]:
-    """R26: every entry the DevOps stage released to the queue whose release is live (its
-    last `queue_release` in any record of the scope is not a void): a gate:devops entry,
-    which lands as the last entry of its push."""
-    last: dict[str, QueueReleaseEvent] = {}
-    for r in records:
-        for e in r.events:
-            if isinstance(e, QueueReleaseEvent):
-                last[entry_key(e.entry)] = e
-    return frozenset(k for k, e in last.items() if not e.voided)
-
-
-def postmerge_done_keys(records: Sequence[QueueRecord]) -> frozenset[str]:
-    """R26: the released entries whose post-merge ops the DevOps stage completed."""
-    return frozenset(
-        entry_key(e.entry)
-        for r in records
-        for e in r.events
-        if isinstance(e, QueuePostmergeDoneEvent)
-    )
-
-
-def barrier_open(records: Sequence[QueueRecord]) -> tuple[str, ...]:
-    """R26: the released entries the queue landed whose post-merge ops are not done: nothing
-    lands behind them, and the wave does not drain, until each is."""
-    done = postmerge_done_keys(records)
-    landed = landed_keys(records)
-    return tuple(sorted(k for k in barrier_keys(records) if k in landed and k not in done))
 
 
 @dataclass(frozen=True)
@@ -510,46 +363,108 @@ class _Cand:
     """A ready entry as the queue orders it: a batch or an `OtherEntry`, by key."""
 
     key: str
-    wave: int | None
     at: datetime | None
     order: int | None = None
-    last: bool = False  # R15: a wave's close-out is its queue's last entry
-    operator: bool = False  # wave-queue-gaps R14: any queue's, and it may open one between waves
 
 
-def _other_ready(o: OtherEntry, qs: QueueSnapshot) -> bool:
-    """R3, R32: its trust rule admitted it (it is listed), its PR is open and its own
-    head's checks are green. Decided by `fr.triage.readiness.other_readiness` alone."""
-    from fr.triage.readiness import other_readiness
+def _operator_ready(o: OtherEntry, qs: QueueSnapshot) -> bool:
+    """R29's one rule for an operator entry. Decided by `fr.triage.readiness.operator_readiness`
+    alone."""
+    from fr.triage.readiness import operator_readiness
 
-    return other_readiness(o.key, qs).admits
-
-
-def _unfinished_waves(qs: QueueSnapshot) -> frozenset[int]:
-    return frozenset(
-        w for b in qs.batches if not is_terminal(b, qs.stages.get(b.id))
-        if (w := effective_wave(b)) is not None
-    )  # fmt: skip
+    return operator_readiness(o.key, qs).admits
 
 
-def _cands(qs: QueueSnapshot, open_wave: int | None = None) -> list[_Cand]:
-    """Every ready entry, batch or other, with the wave it queues in. An other entry of a
-    wave that is neither unfinished nor *open_wave* (the open queue's) queues between
-    waves: its own wave is done, and a late close-out waits for the next idle moment."""
-    out = [
-        _Cand(b.id, effective_wave(b), _ready_at(b, qs.live[b.id]), b.order)
-        for b in qs.batches if _ready(b, qs)
-    ]  # fmt: skip
-    live_waves = _unfinished_waves(qs)
+def _cands(qs: QueueSnapshot) -> list[_Cand]:
+    """Every ready entry, batch or operator, whatever its batch's wave (gates-and-queue R28),
+    less the gated PRs on the waiting list (R36a)."""
+    off = waiting(qs)
+    out = [_Cand(b.id, _ready_at(b, qs.live[b.id]), b.order) for b in qs.batches
+           if b.id not in off and _ready(b, qs)]  # fmt: skip
+    out += [_Cand(o.key, o.at) for o in qs.others if o.key not in off and _operator_ready(o, qs)]
+    return out
+
+
+def _final_gates(labels: Sequence[str], qs: QueueSnapshot) -> tuple[str, ...]:
+    """The held post-merge gate instances among *labels* that hold a final (R36b)."""
+    return tuple(sorted(g for g in held_gates(labels) if holds_final(g, qs.final_envs)))
+
+
+def _merged_final(gates: Sequence[str], qs: QueueSnapshot) -> tuple[str, ...]:
+    """The gates of a merged PR (`fr.labels.release_holds`) that hold a final: an unpassed
+    `ops-pre` and a malformed hold always do (R29a, #1833); a held instance by its environment
+    (R36b)."""
+    return tuple(g for g in gates if not held_gates([f"gate:{g}"]) or holds_final(g, qs.final_envs))
+
+
+def _gated_cands(qs: QueueSnapshot) -> list[tuple[str, int | None, LivePr]]:
+    """The PRs R36a judges: each entry the one admission rule admits but for a post-merge gate,
+    or refuses only for a conflict with `main` (shown, never handed back while it waits), with
+    its batch's wave (None: an operator's PR, or a batch with no wave)."""
+    from fr.triage.readiness import batch_readiness, operator_readiness
+
+    out: list[tuple[str, int | None, LivePr]] = []
+    for b in qs.batches:
+        pr = qs.live.get(b.id)
+        if pr is not None and pr.state == "OPEN":
+            r = batch_readiness(b, qs)
+            if r.admits or r.kind == "conflicting":
+                out.append((b.id, b.wave, pr))
     for o in qs.others:
-        if not _other_ready(o, qs):
-            continue
-        if o.kind == "operator":  # wave-queue-gaps R14: the open queue's, whatever its wave
-            out.append(_Cand(o.key, open_wave, o.at, operator=True))
-            continue
-        wave = o.wave if o.wave is not None and (o.wave in live_waves or o.wave == open_wave) \
-            else None  # fmt: skip
-        out.append(_Cand(o.key, wave, o.at, last=o.kind == "closeout"))
+        pr, r = qs.live.get(o.key), operator_readiness(o.key, qs)
+        if pr is not None and (r.admits or r.kind == "conflicting"):
+            out.append((o.key, None, pr))
+    return out
+
+
+def waiting(qs: QueueSnapshot) -> dict[str, str]:
+    """The waiting list (spec 2026-12-09-gates-and-queue R36a), entry key -> its state: a PR
+    with a post-merge gate instance that holds a final (R36b) is admitted only while every
+    merged PR still waiting on such a gate belongs to its own wave; with none waiting, the
+    lowest wave with a gated PR ready goes first. A PR with no such gate, and an operator's
+    PR (it belongs to the wave whose gates are open), is admitted from any wave. Fail closed:
+    a PR whose labels were not read waits, and with the merged PRs' read unavailable no gated
+    PR is admitted. Where the environments were not read (`envs_unread`), every instance
+    holds a final and a line an environment's instance decides says so (p8-r4). A waiting PR
+    is no entry: nothing is built for it."""
+    out: dict[str, str] = {}
+    gated: dict[str, int | None] = {}
+    scoped: set[str] = set()
+    for key, wave, pr in _gated_cands(qs):
+        if pr.labels is None:
+            out[key] = ("waiting: its labels were not read, so whether a post-merge gate holds "
+                        "it is unknown")  # fmt: skip
+        elif finals := _final_gates(pr.labels, qs):
+            gated[key] = wave
+            scoped.update(g for g in finals if env_of(g))
+    if not gated:
+        return out
+    if qs.gated_unread:
+        why = f"waiting: the merged PRs that wait on a gate could not be read ({qs.gated_unread})"
+        return {**out, **dict.fromkeys(gated, why)}
+    held = [m for m in qs.gated_merged if _merged_final(m.gates, qs)]
+    scoped.update(g for m in held for g in m.gates if env_of(g))
+    note = ""
+    if qs.envs_unread and scoped:
+        note = (f"; whether {', '.join(sorted(scoped))} hold a final was not read here "
+                f"({qs.envs_unread}), so each holds")  # fmt: skip
+    waves = sorted({m.wave for m in held if m.wave is not None})
+    if len(waves) > 1:  # merged PRs of two waves wait: no gated PR joins until one clears
+        prs = ", ".join(f"#{m.pr}" for m in held)
+        line = f"waiting: gates of waves {', '.join(map(str, waves))} ({prs}){note}"
+        return {**out, **dict.fromkeys(gated, line)}
+    if waves:
+        open_wave = waves[0]
+        names = [f"#{m.pr}" for m in held]
+    else:
+        ready = [w for w in gated.values() if w is not None]
+        if not ready:
+            return out
+        open_wave = min(ready)
+        names = [f"#{qs.live[k].number}" for k, w in gated.items() if w == open_wave]
+    for key, wave in gated.items():
+        if wave is not None and wave != open_wave:
+            out[key] = f"waiting: gates of wave {open_wave} ({', '.join(names)}){note}"
     return out
 
 
@@ -559,16 +474,16 @@ def _by_readiness(
     behind: frozenset[str] = frozenset(),
 ) -> list[_Cand]:
     """*cands* in the order they became ready (R3): the latest approval, or a later
-    ejection (*since*) it re-entered after; unknown last, then by wave order. Those
+    ejection (*since*) it re-entered after; unknown last, then by batch order. Those
     *behind* (queue-overlap-authority R3: sharing a file with an entry ahead) come after the
-    rest, the close-out last of all."""
+    rest."""
 
-    def key(c: _Cand) -> tuple[bool, bool, bool, datetime | str, int, int, str]:
+    def key(c: _Cand) -> tuple[bool, bool, datetime | str, int, int, str]:
         at = c.at
         floor = (since or {}).get(c.key)
         if floor is not None and (at is None or floor > at):
             at = floor
-        return (c.last, c.key in behind, at is None, at or "", c.order is None, c.order or 0,
+        return (c.key in behind, at is None, at or "", c.order is None, c.order or 0,
                 c.key)  # fmt: skip
 
     return sorted(cands, key=key)
@@ -577,108 +492,21 @@ def _by_readiness(
 # ------------------------------------------------------------------ planning
 
 
-def _held(qs: QueueSnapshot) -> QueuePlan | None:
-    """R31: another scope holds the repo's hold, `open` or `drained`."""
-    hold = held_by_other(qs)
-    if hold is None:
+def latest_record(
+    records: Sequence[QueueRecord], scope: str, repo: str | None = None
+) -> QueueRecord | None:
+    """The one rule for *scope*'s current queue record (of *repo*, when named): its latest,
+    unless an older fr drained that one (a `queue_drain`), which ends it; None then, and with
+    none (gates-and-queue R28). The planner, the writer and `fr triage queue retry` read it."""
+    mine = [r for r in records if r.scope == scope and (repo is None or r.repo == repo)]
+    if not mine or any(isinstance(e, QueueDrainEvent) for e in mine[-1].events):
         return None
-    wave = "-" if hold.wave is None else str(hold.wave)
-    why = (
-        f"{qs.repo}'s merge queue is held by scope {hold.scope} (wave {wave}, hold "
-        f"{hold.state}): this scope opens and lands nothing there until it is cleared"
-    )
-    action = QueueAction("queue-held", qs.repo, why, wave=hold.wave, scope=hold.scope)
-    return QueuePlan(qs.repo, "idle", None, (action,))
+    return mine[-1]
 
 
-def _drain_event(record: QueueRecord) -> QueueDrainEvent | None:
-    return next((e for e in record.events if isinstance(e, QueueDrainEvent)), None)
-
-
-def _after_drain(qs: QueueSnapshot, mine: Sequence[QueueRecord]) -> tuple[QueueAction, ...]:
-    """What a queue this scope drained still owes its hold (R17, R19, R24): the `drained`
-    push a driver killed after recording the drain never made (our `open` hold is still
-    there), or the `queue_cleared` event once the release cleared the hold. Said with the
-    hold read; nothing while it was not."""
-    last = mine[-1] if mine else None
-    drain = _drain_event(last) if last is not None else None
-    if last is None or drain is None or not (qs.hold_read or qs.hold is not None):
-        return ()
-    hold = qs.hold
-    if hold is not None and hold.state == "open" and hold.scope == qs.scope:
-        which = "between waves" if last.wave is None else f"wave {last.wave}"
-        push = QueueAction("queue-drain", qs.repo, f"push {qs.repo}'s drained hold for {which}: "
-                           "the drain was recorded and the hold never written", wave=last.wave,
-                           sha=drain.main or last.base)  # fmt: skip
-        halt = hold_halt(last, qs)
-        if halt is None:
-            return (push,)
-        return (push, QueueAction("queue-need", qs.repo, _hold_halt_need(qs, halt),
-                                  wave=last.wave))  # fmt: skip
-    if (hold is None or hold.state == "cleared") and not any(
-        isinstance(e, QueueClearedEvent) for e in last.events
-    ):
-        return (QueueAction("queue-cleared", qs.repo, f"{qs.repo}'s hold was cleared: record it",
-                            wave=last.wave),)  # fmt: skip
-    return ()
-
-
-def _plan_idle(qs: QueueSnapshot) -> QueuePlan:
-    mine = tuple(r for r in qs.records if r.scope == qs.scope)
-    owed = _after_drain(qs, mine)
-    plan = _plan_idle_open(qs)
-    if not owed:
-        return plan
-    return replace(plan, actions=(*owed, *plan.actions))
-
-
-def _plan_idle_open(qs: QueueSnapshot) -> QueuePlan:
-    """§B: the lowest wave with a non-terminal batch opens once its first entry is ready;
-    until then nothing opens and no hold is written, so a wave still being developed never
-    holds the repo's releases (plan decision p2-queue-opens-on-first-ready). With no waved
-    batch unfinished, a one-entry queue for the oldest ready between-waves entry (a batch
-    with no wave, or any other entry of R32). A ready operator entry opens such a queue
-    even while a wave is unfinished, unless the lowest one has a ready entry: that wave
-    opens, and the operator entry joins it (wave-queue-gaps R14)."""
-    unfinished = sorted(_unfinished_waves(qs))
-    ready = _by_readiness(_cands(qs))
-    # An entry a between-waves queue ejected is ejected, not waiting, until its head moves:
-    # it opens none again meanwhile, or a drain, a release and a re-open would loop on the
-    # same conflict (p2-r6).
-    ready = [c for c in ready if c.wave is not None or not _ejected_before(c.key, qs)]
-    wave: int | None = unfinished[0] if unfinished else None
-    entries: tuple[str, ...] = ()
-    if unfinished and any(c.wave == wave for c in ready):
-        why = f"open {qs.repo}'s merge queue for wave {wave}"
-    else:
-        # wave-queue-gaps R14: an operator entry opens a queue between waves at once, even
-        # while a wave is unfinished; any other loose entry only once every wave is done
-        loose = [c for c in ready if c.wave is None and (c.operator or not unfinished)]
-        if not loose:
-            return QueuePlan(qs.repo, "idle", None, (), waiting=tuple(c.key for c in ready))
-        wave, entries = None, (loose[0].key,)
-        why = f"open {qs.repo}'s merge queue between waves for {loose[0].key}"
-    if qs.hold is not None and qs.hold.state != "cleared":
-        # Our own `open` hold with no open record: the hold's writer settles it (R27).
-        return QueuePlan(qs.repo, "idle", None, ())
-    waiting = tuple(
-        c.key for c in ready
-        if c.key not in entries and (wave is None or c.wave != wave)
-    )  # fmt: skip
-    action = QueueAction("queue-open", qs.repo, why, wave=wave, entries=entries)
-    return QueuePlan(qs.repo, "idle", wave, (action,), entries=entries, waiting=waiting)
-
-
-def _ejected_before(key: str, qs: QueueSnapshot) -> bool:
-    """*key*'s latest ejection in this scope's between-waves queues was at its live head."""
-    by_id = {b.id: b for b in qs.batches}
-    for record in reversed([r for r in qs.records if r.scope == qs.scope and r.wave is None]):
-        rep = replay(record)
-        if key in rep.landed:
-            return False
-        if (head := _ejected_head(key, rep, by_id)) is not None:
-            return head == _head(key, qs)
-    return False
+def current_record(qs: QueueSnapshot) -> QueueRecord | None:
+    """This scope's queue record for the repo (`latest_record`)."""
+    return latest_record(qs.records, qs.scope)
 
 
 def entry_key(ref: QueueEntryRef) -> str:
@@ -698,6 +526,28 @@ class Combo:
     chain: tuple[str, ...]
     heads: tuple[str, ...]
     base: str
+    # gates-and-queue R35a: the release commit on top of *sha* ("" for none); the next slot is
+    # built on *sha*, never on it
+    release: str = ""
+    released: QueueSlotRelease | None = None  # what *release* is (kind, version)
+    # R53: built as the second test of a red slot without the release it carried
+    retest_of: QueueSlotRelease | None = None
+    retest_checks: tuple[str, ...] = ()
+
+    @property
+    def tip(self) -> str:
+        """What the slot branch holds, CI tests and a landing pushes: the release commit, else
+        the combination itself."""
+        return self.release or self.sha
+
+
+@dataclass(frozen=True)
+class Train:
+    """The open train (gates-and-queue R35b): its *members*, front first, and the `main` it was
+    closed on."""
+
+    members: tuple[str, ...]
+    base: str
 
 
 @dataclass(frozen=True)
@@ -714,6 +564,14 @@ class Replay:
     ejected: Mapping[str, str]
     ejected_at: Mapping[str, datetime]
     builds: Mapping[tuple[str, str, str], int]
+    train: Train | None = None  # the open train (R35b); None: no train is being run
+    trains: bool = False  # the record names a train: one written before trains has none
+    # gates-and-queue R52: the open release-only train's slot (chain empty), else None
+    release_train: Combo | None = None
+    faults: int = 0  # R53: trains in a row that ended with their release at fault
+    blocked: QueueReleaseBlockedEvent | None = None  # R53: until a `release_retry`
+    asked: str | None = None  # R52: the version `fr triage queue release --version` asked for
+    refused: QueueReleaseRefusedEvent | None = None  # p10-r1: until asked again or cancelled
 
 
 def replay(record: QueueRecord) -> Replay:
@@ -726,15 +584,46 @@ def replay(record: QueueRecord) -> Replay:
     ejected_at: dict[str, datetime] = {}
     heads: dict[str, str] = {}
     builds: dict[tuple[str, str, str], int] = {}
+    train: Train | None = None
+    trains = False
+    release_train: Combo | None = None
+    faults, blocked, asked = 0, None, None
+    refused: QueueReleaseRefusedEvent | None = None
     for event in record.events:
-        if isinstance(event, QueueBuiltEvent):
+        if isinstance(event, QueueTrainOpenEvent):
+            train, trains = Train(tuple(entry_key(m) for m in event.members), event.base), True
+            base = event.base
+            builds = {}  # R53: a red slot is tested once more in each train
+        elif isinstance(event, QueueTrainEndEvent):
+            # R35b: slots after a red one are not kept standing; nothing stands between trains
+            train, trains, combos, release_train = None, True, {}, None
+            faults = faults + 1 if event.release_fault else 0
+        elif isinstance(event, QueueReleaseTrainEvent):  # R52: the release commit alone
+            train, trains, combos, base = Train((), event.base), True, {}, event.base
+            release_train = Combo(event.slot, event.base, event.base, (), (), event.base,
+                                  event.release.sha, event.release)  # fmt: skip
+        elif isinstance(event, QueueReleaseBlockedEvent):
+            blocked = event
+        elif isinstance(event, QueueReleaseRetryEvent):
+            if event.cancel:  # p10-r1: the ask is dropped; a block stays until --retry
+                asked, refused = None, None
+            else:
+                blocked, faults = None, 0
+                asked = event.version or asked
+                refused = None if event.version else refused
+        elif isinstance(event, QueueReleaseRefusedEvent):
+            asked, refused = None, event  # p10-r1: PR trains go on; a Need names it
+        elif isinstance(event, QueueBuiltEvent):
             key = entry_key(event.entry)
             parent = event.parent or event.base
             ahead = next((c for c in combos.values() if c.sha == parent), None)
             chain, at = ((*ahead.chain, key), (*ahead.heads, event.head)) if ahead else (
                 (key,), (event.head,))  # fmt: skip
             combos[event.slot] = Combo(event.slot, event.sha, parent, chain, at,
-                                       ahead.base if ahead else event.base)  # fmt: skip
+                                       ahead.base if ahead else event.base,
+                                       event.release.sha if event.release else "",
+                                       event.release, event.retest_of,
+                                       tuple(event.retest_checks))  # fmt: skip
             base = event.base
             heads[key] = event.head
             builds[(parent, key, event.head)] = builds.get((parent, key, event.head), 0) + 1
@@ -743,16 +632,31 @@ def replay(record: QueueRecord) -> Replay:
                 order.append(key)
         elif isinstance(event, QueueLandEvent):
             done = tuple(entry_key(e) for e in event.entries)
+            # Review t8-b2 (R34b): under a train release the landing pushes the landed slot's
+            # release commit, not its combination; a slot built on that combination was
+            # tested on what landed but for the release, so its recorded result stands and
+            # its parent (and its builds, R13) moves to the new `main` with its base.
+            released_as = {x.sha: x.tip for x in combos.values() if x.release}
             shifted: dict[int, Combo] = {}
             for slot, c in combos.items():
                 if c.chain[: len(done)] == done and len(c.chain) > len(done):
                     n = len(done)
                     # Its parent stays: equal to the new `main` only when the landing pushed
                     # the tested commit itself (R9), else it is rebuilt on what landed.
-                    shifted[slot] = Combo(slot, c.sha, c.parent, c.chain[n:], c.heads[n:],
-                                          event.main)  # fmt: skip
+                    parent = c.parent
+                    if released_as.get(c.parent) == event.main:
+                        parent = event.main
+                        for (was, key, head), count in list(builds.items()):
+                            if was == c.parent:
+                                moved = (parent, key, head)
+                                builds[moved] = max(builds.get(moved, 0), count)
+                    shifted[slot] = replace(
+                        c, chain=c.chain[n:], heads=c.heads[n:], base=event.main, parent=parent
+                    )
             combos = shifted
             base = event.main
+            if not done and release_train is not None:  # R52: the release-only train landed
+                asked, release_train = None, None
             landed.update(done)
             order = [k for k in order if k not in done]
         elif isinstance(event, QueueEjectEvent):
@@ -769,9 +673,13 @@ def replay(record: QueueRecord) -> Replay:
         elif isinstance(event, QueueSlotLostEvent):
             # The combination never reached its slot (R4): no CI runs on it, so it is
             # built again, never tested or landed as if it stood.
-            if (lost := combos.get(event.slot)) is not None and lost.sha == event.sha:
+            lost = combos.get(event.slot)
+            if lost is not None and event.sha in (lost.sha, lost.tip):
                 del combos[event.slot]
-    return Replay(base, combos, tuple(order), frozenset(landed), ejected, ejected_at, builds)
+            if release_train is not None and event.sha == release_train.tip:
+                release_train = None  # R52: the release train never reached its slot
+    return Replay(base, combos, tuple(order), frozenset(landed), ejected, ejected_at, builds,
+                  train, trains, release_train, faults, blocked, asked, refused)  # fmt: skip
 
 
 def slot_leases(records: Sequence[QueueRecord]) -> dict[int, str | None]:
@@ -782,8 +690,10 @@ def slot_leases(records: Sequence[QueueRecord]) -> dict[int, str | None]:
     out: dict[int, str | None] = {}
     for record in records:
         for event in record.events:
-            if isinstance(event, QueueBuiltEvent):
-                out[event.slot] = event.sha
+            if isinstance(event, QueueBuiltEvent):  # R35a: the slot holds its release commit
+                out[event.slot] = event.release.sha if event.release else event.sha
+            elif isinstance(event, QueueReleaseTrainEvent):  # R52: the release commit alone
+                out[event.slot] = event.release.sha
             elif isinstance(event, QueueSlotLostEvent):
                 out[event.slot] = event.found
     return out
@@ -814,20 +724,17 @@ def landed_keys(records: Sequence[QueueRecord]) -> frozenset[str]:
     )
 
 
-def is_hold_halt(event: QueueHaltEvent) -> bool:
-    return event.detail.startswith(HOLD_HALT)
-
-
-def _last_halt(record: QueueRecord, *, hold: bool) -> QueueHaltEvent | None:
-    """The last `queue_halt` of *record* of the hold-write kind (*hold*) or the other, unless
-    the operator's `queue_retry` came after it (R28): a retry lifts every halt before it. A
-    halt an older fr wrote for a required check still expected (`is_check_pending`) stops
-    nothing: its cause clears by itself, so the landing is tried again (gh#1905)."""
+def _last_halt(record: QueueRecord) -> QueueHaltEvent | None:
+    """The last `queue_halt` of *record*, unless the operator's `queue_retry` came after it
+    (R28): a retry lifts every halt before it. A halt an older fr wrote for a required check
+    still expected (`is_check_pending`) stops nothing: its cause clears by itself, so the
+    landing is tried again (gh#1905). One it wrote for a refused hold write stops nothing
+    either: there is no hold (gates-and-queue R28)."""
     for event in reversed(record.events):
         if isinstance(event, QueueRetryEvent):
             return None
-        if isinstance(event, QueueHaltEvent) and is_hold_halt(event) is hold:
-            if not hold and is_check_pending(event.detail):
+        if isinstance(event, QueueHaltEvent):
+            if event.detail.startswith(_OLD_HOLD_HALT) or is_check_pending(event.detail):
                 continue
             return event
     return None
@@ -835,65 +742,33 @@ def _last_halt(record: QueueRecord, *, hold: bool) -> QueueHaltEvent | None:
 
 def retry_command(qs: QueueSnapshot) -> str:
     """What the operator pastes to make a halted queue try again (R28)."""
-    return f"fr triage batch queue-retry {qs.repo}" + "".join(f" {a}" for a in qs.scope_args)
-
-
-def hold_halt_live(record: QueueRecord, hold: Hold | None) -> QueueHaltEvent | None:
-    """The last hold-write halt of *record*, while no hold write has succeeded after it (the
-    hold reads a `refreshed` at or after the halt: the hold's stamps have whole seconds)."""
-    halt = _last_halt(record, hold=True)
-    if halt is None:
-        return None
-    if hold is not None and hold.refreshed is not None:
-        if hold.refreshed >= halt.at.replace(microsecond=0):
-            return None
-    return halt
-
-
-def hold_halt(record: QueueRecord, qs: QueueSnapshot) -> QueueHaltEvent | None:
-    """The hold-write halt that still stops *record*'s queue (R17); an unread hold keeps it."""
-    return hold_halt_live(record, qs.hold)
+    return f"fr triage queue retry {qs.repo}" + "".join(f" {a}" for a in qs.scope_args)
 
 
 def live_halt(record: QueueRecord, qs: QueueSnapshot) -> QueueHaltEvent | None:
     """The halt that still stops *record*'s queue (R11, R22, R34): its last `queue_halt`,
     while `queue.land` is the one it was written under and the default branch has not
-    moved from where it stood (an unread base keeps it). None when there is none, or the
-    operator has acted on it. A hold-write halt (`hold_halt`) is lifted by a hold write
-    instead, and is the one that shows when no other halt does."""
-    halt = _last_halt(record, hold=False)
-    if (
-        halt is not None
-        and halt.land == qs.config.land
-        and not (halt.main and qs.base and qs.base != halt.main)
-    ):
+    moved from where it stood (an unread base keeps it). A push the remote refused for a
+    reason other than a stale tip holds when `main` moves too, until the operator's
+    `fr triage queue retry` (gates-and-queue R35d). None when there is none, or the
+    operator has acted on it."""
+    halt = _last_halt(record)
+    moved = bool(halt and halt.main and qs.base and qs.base != halt.main and not halt.refused)
+    if halt is not None and halt.land == qs.config.land and not moved:
         return halt
-    return hold_halt(record, qs)
+    return None
 
 
 def _halted(record: QueueRecord, qs: QueueSnapshot, halt: QueueHaltEvent) -> QueuePlan:
     """A halted queue builds and lands nothing; the operator owns it (R28)."""
-    if is_hold_halt(halt):
-        detail = _hold_halt_need(qs, halt)
-    else:
-        detail = (
-            f"{qs.repo}'s merge queue is {halt.state} and lands nothing: {halt.detail}. It "
-            "goes on once you change `queue.land` in .fr/triage.yaml or move the default "
-            f"branch (a fix by hand), or once you fix the cause and run `{retry_command(qs)}"
-            " --yes`; every combination is then rebuilt"
-        )
-    rep = replay(record)
-    need = QueueAction("queue-need", qs.repo, detail, wave=record.wave)
-    return QueuePlan(qs.repo, "open", record.wave, (need,), rep.order)
-
-
-def _hold_halt_need(qs: QueueSnapshot, halt: QueueHaltEvent) -> str:
-    return (
-        f"{qs.repo}'s merge queue lands nothing: {halt.detail}. The driver tries the hold "
-        "write again each pass and the queue goes on once one succeeds; if the remote will "
-        "never accept it, fix the push permission or the branch rule for `fr-hold/**`, then "
-        f"`{retry_command(qs)} --yes` makes the driver try at once"
+    moving = "" if halt.refused else " or move the default branch (a fix by hand)"
+    detail = (
+        f"{qs.repo}'s merge queue is {halt.state} and lands nothing: {halt.detail}. It "
+        f"goes on once you change `queue.land` in .fr/triage.yaml{moving}, or once you fix "
+        f"the cause and run `{retry_command(qs)} --yes`; every combination is then rebuilt"
     )
+    need = QueueAction("queue-need", qs.repo, detail)
+    return QueuePlan(qs.repo, (need,), replay(record).order)
 
 
 def _verdict(combo: Combo, qs: QueueSnapshot) -> SlotCheck:
@@ -939,35 +814,22 @@ def _ejected_head(key: str, rep: Replay, by_id: Mapping[str, Batch]) -> str | No
     return met.head if met is not None else ""
 
 
-def _entries(record: QueueRecord, rep: Replay, qs: QueueSnapshot) -> tuple[list[str], list[str]]:
-    """The queue's entries in order (R3: the order they became ready), and the ready
-    entries that wait on a later queue. An ejected entry re-enters once its head moves;
-    until then it is ejected, neither an entry nor waiting (R25)."""
+def _entries(rep: Replay, qs: QueueSnapshot) -> list[str]:
+    """The queue's entries in order (R3: the order they became ready): every ready entry,
+    whatever its batch's wave (gates-and-queue R28). An ejected entry re-enters once its head
+    moves; until then it is ejected, not an entry (R25)."""
     by_id = {b.id: b for b in qs.batches}
-    ready = _cands(qs, record.wave)
-    mine = [c for c in ready if c.wave == record.wave]
-    if record.wave is None:  # one entry between waves: the one built, else the oldest
-        if rep.landed:
-            mine = []
-        else:
-            names = {c.key for c in mine}
-            built = [k for k in rep.order if k in names]
-            mine = [c for c in mine if c.key == built[0]] if built else _by_readiness(mine)[:1]
-    keep = {c.key for c in mine}
-    queued = [k for k in rep.order if k in keep]
-    out = {c.key for c in ready if c.wave == record.wave
-           and _ejected_head(c.key, rep, by_id) == _head(c.key, qs)}  # fmt: skip
-    unbuilt = [c for c in mine if c.key not in queued]
+    ready = _cands(qs)
+    queued = [k for k in rep.order if k in {c.key for c in ready}]
+    out = {c.key for c in ready if _ejected_head(c.key, rep, by_id) == _head(c.key, qs)}
+    unbuilt = [c for c in ready if c.key not in queued]
     behind = _behind(queued, [c.key for c in _by_readiness(unbuilt, rep.ejected_at)
                               if c.key not in rep.landed and c.key not in out], qs)  # fmt: skip
     fresh = [
         c.key for c in _by_readiness(unbuilt, rep.ejected_at, behind)
         if c.key not in rep.landed and c.key not in out
     ]  # fmt: skip
-    entries = [*queued, *fresh]
-    waiting = [c.key for c in _by_readiness(ready) if c.key not in entries
-               and c.key not in rep.landed and c.key not in out]  # fmt: skip
-    return entries, waiting
+    return [*queued, *fresh]
 
 
 def entry_files(key: str, qs: QueueSnapshot) -> Expected | None:
@@ -998,9 +860,12 @@ def _behind(queued: Sequence[str], fresh: Sequence[str], qs: QueueSnapshot) -> f
     return frozenset(out)
 
 
-def _is_barrier(key: str, qs: QueueSnapshot) -> bool:
-    pr = qs.live.get(key)
-    return key in qs.released and pr is not None and bool(pre_merge_held(pr.labels))
+def old_pre(qs: QueueSnapshot, key: str, pr: LivePr) -> bool:
+    """Whether an old `gate:devops` on *pr* holds its merge (spec 2026-12-09-gates-and-queue
+    R29b, p1-r4): the verdict of the cursor read at *pr*'s live head (`pre_ops`), True when
+    none was read there, fail closed."""
+    head, position, read = qs.cursors.get(key, ("", None, None))
+    return position is None or read != "read" or head != pr.head or position.pre_ops
 
 
 def _free(combos: Sequence[Combo], depth: int, n: int) -> tuple[int, ...]:
@@ -1009,14 +874,143 @@ def _free(combos: Sequence[Combo], depth: int, n: int) -> tuple[int, ...]:
     return tuple(s for s in range(1, depth + 1) if s not in taken)[:n]
 
 
+def _train_of(rep: Replay, entries: Sequence[str], qs: QueueSnapshot) -> tuple[str, ...] | None:
+    """The members of the train being run (gates-and-queue R35b), front first: the record's
+    open train, or, in a record an fr without trains wrote, its standing combinations; None
+    when no train is being run."""
+    if rep.trains:
+        return rep.train.members if rep.train is not None else None
+    standing = _valid(entries, rep.base, rep.combos, qs)
+    return tuple(entries[: len(standing)]) or None
+
+
+def _train_action(qs: QueueSnapshot, members: Sequence[str], base: str, why: str) -> QueueAction:
+    return QueueAction("queue-train", qs.repo, f"train {', '.join(members)} on {base[:12]}{why}",
+                       entries=tuple(members), base=base)  # fmt: skip
+
+
+def _train_end(qs: QueueSnapshot, why: str, fault: Combo | None = None,
+               checks: Sequence[str] = ()) -> QueueAction:  # fmt: skip
+    version = fault.released.version if fault is not None and fault.released else ""
+    return QueueAction("queue-train-end", qs.repo, f"the train ends: {why}",
+                       release_fault=version, checks=tuple(checks))  # fmt: skip
+
+
+def release_command(qs: QueueSnapshot, flag: str) -> str:
+    """What the operator runs to act on *qs*'s release (gates-and-queue R52, R53)."""
+    return f"fr triage queue release {qs.repo} {flag}" + "".join(f" {a}" for a in qs.scope_args)
+
+
+def _releases(qs: QueueSnapshot) -> bool:
+    return qs.config.release == "train"
+
+
+def _release_fault(qs: QueueSnapshot, rep: Replay, version: str,
+                   checks: Sequence[str]) -> list[QueueAction]:  # fmt: skip
+    """R53: a release at fault in a second train in a row is blocked, with a Need."""
+    if rep.faults < 1:
+        return []
+    failing = ", ".join(checks) or "checks"
+    return [
+        QueueAction(
+            "queue-release-block",
+            qs.repo,
+            f"block release {version}: {failing} failed with it and "
+            "passed without it in two trains in a row",
+            version=version,
+            checks=tuple(checks),
+        )
+    ]
+
+
+def _blocked_need(qs: QueueSnapshot, rep: Replay) -> list[QueueAction]:
+    """R53: while a release is blocked, one Need says so; trains carry no release meanwhile."""
+    b = rep.blocked
+    if b is None or not _releases(qs):
+        return []
+    return [QueueAction(
+        "queue-need", qs.repo, f"{qs.repo}'s release {b.version} is blocked: "
+        f"{', '.join(b.checks) or 'its checks'} failed with it and passed without it in two "
+        "trains in a row. PRs keep landing without a release; land the fix, then run "
+        f"`{release_command(qs, '--retry')} --yes`")]  # fmt: skip
+
+
+def _refused_need(qs: QueueSnapshot, rep: Replay) -> list[QueueAction]:
+    """p10-r1: an asked release the program refused, said once per pass until asked again or
+    cancelled; PR trains go on meanwhile."""
+    r = rep.refused
+    if r is None or not _releases(qs):
+        return []
+    return [QueueAction(
+        "queue-need", qs.repo, f"{qs.repo}'s asked release {r.version} was refused: {r.reason}. "
+        f"Ask for another number with `{release_command(qs, '--version <X>')} --yes`, or drop "
+        f"it with `{release_command(qs, '--cancel')} --yes`")]  # fmt: skip
+
+
+def _plan_release_train(rep: Replay, qs: QueueSnapshot) -> list[QueueAction]:
+    """R52: the open release-only train: nothing while it is tested; green, it lands its
+    release commit alone; red, its release is at fault (R53); `main` moved under it, it ends
+    and the next pass forms another if a release is still owed."""
+    c = rep.release_train
+    assert c is not None
+    if qs.base and qs.base != rep.base:
+        return [_train_end(qs, f"main moved to {qs.base[:12]} under the release train")]
+    check = SlotCheck("green") if qs.config.ci == "none" else qs.slots.get(
+        c.tip, SlotCheck("pending"))  # fmt: skip
+    version = c.released.version if c.released else ""
+    if check.verdict == "pending":
+        return []
+    if check.verdict == "green":
+        return [QueueAction("queue-land", qs.repo, f"land release {version} at {c.tip[:12]}",
+                            sha=c.tip, base=rep.base, reason="release", version=version),
+                _train_end(qs, f"landed release {version}")]  # fmt: skip
+    return [_train_end(qs, f"release {version} is red on its own", c, check.failing),
+            *_release_fault(qs, rep, version, check.failing)]  # fmt: skip
+
+
+def _form_release_train(rep: Replay, qs: QueueSnapshot, ready: bool) -> list[QueueAction]:
+    """R52: with no train being run and no release blocked, a release-only train when the
+    operator asked for a number, or when no PR is ready (the executor asks the release program
+    whether one is owed for `main` as it stands, and closes nothing when none is)."""
+    if not _releases(qs) or rep.blocked is not None or not rep.base:
+        return []
+    if rep.asked:
+        return [
+            QueueAction(
+                "queue-release-train",
+                qs.repo,
+                f"release {rep.asked} on {rep.base[:12]} (asked)",
+                base=rep.base,
+                version=rep.asked,
+            )
+        ]
+    if ready:
+        return []
+    return [QueueAction("queue-release-train", qs.repo,
+                        f"release what is owed on {rep.base[:12]}", base=rep.base)]  # fmt: skip
+
+
 def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
+    """One pass of a queue that works in trains (gates-and-queue R35b): with no train being
+    run it closes one of the entries that are ready, at most `queue.depth`, and builds it; a
+    train being built or tested builds only its own members, so an entry that becomes ready
+    meanwhile joins the next train; once its slots are decided it lands the green prefix in
+    one push, hands back the first red slot's PR and ends. The next pass closes the next."""
     rep = replay(record)
-    entries, waiting = _entries(record, rep, qs)
+    entries = _entries(rep, qs)
     depth = qs.config.depth
-    actions: list[QueueAction] = []
-    wave = record.wave
+    actions: list[QueueAction] = [*_blocked_need(qs, rep), *_refused_need(qs, rep)]
+    wave: int | None = None  # one continuous queue names no wave (gates-and-queue R28)
+    if rep.release_train is not None:  # R52: nothing else is built while it runs
+        ending = _plan_release_train(rep, qs)
+        actions += ending
+        return replace(_tail(record, rep, qs, actions, entries), releasing=not ending)
+    bare = rep.blocked is not None  # R53: a blocked release rides on no train
     held = hold_lineage(qs, entries)  # wave-queue-gaps R4, R5: never built, nor rebuilt
     actions += unread_files_warns(qs, entries, wave)  # review l-errors-r3: said once
+    train = _train_of(rep, entries, qs)
+    if train is not None:  # the train's members go first, in its own order
+        entries[:] = [*(k for k in train if k in entries), *(k for k in entries if k not in train)]
     if qs.base and qs.base != rep.base:  # R14: a move of `main` the queue did not make
         key = f"queue-base\0{qs.repo}\0{qs.base}"
         if key not in qs.warned:
@@ -1024,18 +1018,18 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
                 "queue-warn", qs.repo, f"{qs.repo}'s default branch moved to {qs.base[:12]} "
                 f"outside the queue (from {rep.base[:12]}): every combination is rebuilt on "
                 "it; no PR branch moves", wave=wave, key=key))  # fmt: skip
-        window = tuple(entries[:depth])
-        if window:
+        window = tuple(k for k in train or () if k in entries)
+        if window:  # R35d: the same members, built again as a new train on the new tip
+            actions.append(_train_action(qs, window, qs.base, " (main moved under it)"))
             actions.append(QueueAction(
                 "queue-rebuild", qs.repo, f"rebuild {', '.join(window)} on {qs.base[:12]}",
                 wave=wave, entries=window, slots=tuple(range(1, len(window) + 1)),
-                base=qs.base))  # fmt: skip
+                base=qs.base, no_release=bare))  # fmt: skip
             moved = replace(rep, base=qs.base, combos={})  # nothing stands on the moved base
             actions += lineage_actions(qs, moved, held, aimed(qs, moved, ()), wave)
-            return _tail(record, rep, qs, actions, entries, waiting)
-        # Nothing to rebuild: the queue's base is the moved `main`, and it drains or stalls
-        # there like any other pass (an empty window must not hold the hold open forever).
-        rep = replace(rep, base=qs.base)
+            return _tail(record, rep, qs, actions, entries)
+        # Nothing to rebuild: the queue goes on from the moved `main`.
+        rep = replace(rep, base=qs.base, combos={})
     actions += _removed_ejects(rep, qs, wave)
     by_id = {b.id: b for b in qs.batches}
     earlier: list[tuple[str, Sequence[str]]] = []
@@ -1055,64 +1049,112 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
             "queue-eject", qs.repo, f"eject {key}: {said}",
             wave=wave, entries=(key,), reason="conflict", paths=met.paths, decision=decided,
             batch=key if batch is not None else "", head=met.head))  # fmt: skip
-    valid = _valid(entries, rep.base, rep.combos, qs)
+    members = [k for k in train or () if k in entries]
+    if train is not None and not members:
+        actions.append(_train_end(qs, "no member is left in it"))
+    valid = _valid(members, rep.base, rep.combos, qs) if members else []
     target = aimed(qs, rep, valid)  # R1: computed after this pass's ejections
-    # queue-overlap-authority R6, R7: outside the window, so `valid` and `target` stand
-    actions += trial_ejects(qs, entries, target, wave, earlier, len(valid))
+    # queue-overlap-authority R6, R7: behind the train, so `valid` and `target` stand
+    actions += trial_ejects(qs, entries, target, wave, earlier, len(members))
     actions[ejects:] = [replace(a, base=target[0], slots=target[1]) for a in actions[ejects:]]
     actions += [*lineage_actions(qs, rep, held, target, wave),
                 *reissue_actions(qs, rep, target, wave)]  # fmt: skip
+    if not members:  # no train is being run: close one of what is ready now
+        todo = tuple(entries[:depth])
+        release = _form_release_train(rep, qs, bool(todo))
+        if release:  # R52: a release-only train goes first
+            actions += release
+        elif todo:
+            actions.append(_train_action(qs, todo, rep.base, ""))
+            actions.append(QueueAction(
+                "queue-build", qs.repo, f"build {', '.join(todo)} on {rep.base[:12]}", wave=wave,
+                entries=todo, slots=_free((), depth, len(todo)), base=rep.base,
+                no_release=bare))  # fmt: skip
+    elif len(valid) < len(members):  # building: a member has no standing combination
+        todo = tuple(members[len(valid) :])
+        on = valid[-1].sha if valid else rep.base
+        actions.append(QueueAction(
+            "queue-build", qs.repo, f"build {', '.join(todo)} on {on[:12]}", wave=wave,
+            entries=todo, slots=_free(valid, depth, len(todo)), base=on,
+            no_release=bare or any(c.retest_of is not None for c in valid)))  # fmt: skip
+    else:
+        entries = _decided(qs, rep, members, valid, entries, actions, by_id)
+    actions += trial_actions(qs, entries, target, wave, actions)
+    return _tail(record, rep, qs, actions, entries)
+
+
+def _decided(
+    qs: QueueSnapshot,
+    rep: Replay,
+    members: Sequence[str],
+    valid: Sequence[Combo],
+    entries: list[str],
+    actions: list[QueueAction],
+    by_id: Mapping[str, Batch],
+) -> list[str]:
+    """A train whose every member stands (R35b): nothing while a slot ahead of the first red
+    is still testing; a first red rebuilt once fresh inside the train (R13); else the green
+    prefix landed in one push, the first red slot's PR handed back and the train ended.
+    Returns the entries left after the pass."""
     green = 0
-    while green < len(valid) and _verdict(valid[green], qs).verdict == "green":
+    while (green < len(valid) and _verdict(valid[green], qs).verdict == "green"
+           and valid[green].retest_of is None):  # fmt: skip
         green += 1
-    base, standing = rep.base, valid
-    mine = [r for r in qs.records if r.scope == qs.scope]
-    waiting_on = barrier_open(mine)
-    if waiting_on:  # R26: nothing lands behind a landed barrier until its post-merge ops are done
-        green = 0
-    else:  # a released gate:devops entry is the last entry of its push
-        stop = next((i for i in range(green) if _is_barrier(entries[i], qs)), None)
-        green = green if stop is None else stop + 1
-    if green:
-        tip = valid[green - 1]
-        done = tuple(entries[:green])
-        actions.append(QueueAction("queue-land", qs.repo, f"land {', '.join(done)} at "
-                                   f"{tip.sha[:12]}", wave=wave, entries=done,
-                                   sha=tip.sha))  # fmt: skip
-        entries, base, standing = entries[green:], tip.sha, valid[green:]
-    fresh, first = "", None
-    if standing and _verdict(standing[0], qs).verdict == "failing":  # R13: every one ahead green
-        red = standing[0]
+    if green < len(valid) and _verdict(valid[green], qs).verdict == "pending":
+        return entries  # testing: a train lands only once its slots are decided
+    fault = valid[green] if green < len(valid) and valid[green].retest_of is not None and \
+        _verdict(valid[green], qs).verdict == "green" else None  # fmt: skip
+    if green < len(valid) and fault is None:  # R13: every one ahead green, this one failing
+        red = valid[green]
         key, check = red.chain[-1], _verdict(red, qs)
         if rep.builds.get((red.parent, key, red.heads[-1]), 0) < 2:
-            fresh, first = key, red.slot  # once more, as a fresh commit with the same tree
-        else:
-            batch, pr = by_id.get(key), qs.live.get(key)
-            told: str = (
-                red_decision(batch.events, pr.number, pr.head, check.failing,
-                             qs.sessions.get(key, "unknown"))
-                if batch is not None and pr is not None else ""
-            )  # fmt: skip
-            entries.remove(key)
+            todo = tuple(members[green:])  # once more, as a fresh commit with the same tree
+            slots = (red.slot, *(s for s in _free(valid[:green], qs.config.depth, len(todo))
+                                 if s != red.slot))[: len(todo)]  # fmt: skip
+            on = valid[green - 1].sha if green else rep.base
+            # R53: a slot that carried a release is tested once more without it
+            without = f", without release {red.released.version}" if red.released else ""
             actions.append(QueueAction(
-                "queue-eject", qs.repo, f"eject {key}: combination {red.sha[:12]} failed "
-                f"twice ({', '.join(check.failing) or 'checks failing'})", wave=wave,
-                entries=(key,), reason="red", sha=red.sha, checks=check.failing,
-                decision=told, batch=key if batch is not None else "",
-                head=red.heads[-1]))  # fmt: skip
-        standing = []
-    todo = tuple(entries[len(standing) : depth])
-    if todo:
-        on = standing[-1].sha if standing else base
-        slots = _free(standing, depth, depth)
-        if first is not None:
-            slots = (first, *(s for s in slots if s != first))
+                "queue-build", qs.repo, f"build {', '.join(todo)} on {on[:12]} ({key} rebuilt "
+                f"fresh, same tree{without})", entries=todo, slots=slots, base=on,
+                fresh_entry=key, no_release=bool(red.released) or rep.blocked is not None,
+                retest_of=red.released, checks=check.failing if red.released else ()))  # fmt: skip
+            return entries
+    done = tuple(members[:green])
+    if done:
+        tip = valid[green - 1]
+        actions.append(QueueAction("queue-land", qs.repo, f"land {', '.join(done)} at "
+                                   f"{tip.sha[:12]}", entries=done, sha=tip.sha))  # fmt: skip
+        entries = [k for k in entries if k not in done]
+    if fault is not None and fault.retest_of is not None:  # R53: green without its release
+        version, checks = fault.retest_of.version, fault.retest_checks
+        landed = f"landed {', '.join(done)}" if done else "landed nothing"
         actions.append(QueueAction(
-            "queue-build", qs.repo, f"build {', '.join(todo)} on {on[:12]}"
-            + (f" ({fresh} rebuilt fresh, same tree)" if fresh else ""), wave=wave,
-            entries=todo, slots=slots[: len(todo)], base=on, fresh_entry=fresh))  # fmt: skip
-    actions += trial_actions(qs, entries, target, wave, actions)
-    return _tail(record, rep, qs, actions, entries, waiting)
+            "queue-train-end", qs.repo, f"the train ends: {landed}; release {version} is at "
+            f"fault ({', '.join(checks) or 'checks failing'} failed with it, {fault.chain[-1]} "
+            "is green without it)", release_fault=version, checks=checks))  # fmt: skip
+        actions += _release_fault(qs, rep, version, checks)
+        return entries
+    if green < len(valid):
+        red = valid[green]
+        key, check = red.chain[-1], _verdict(red, qs)
+        batch, pr = by_id.get(key), qs.live.get(key)
+        told: str = (
+            red_decision(batch.events, pr.number, pr.head, check.failing,
+                         qs.sessions.get(key, "unknown"))
+            if batch is not None and pr is not None else ""
+        )  # fmt: skip
+        entries.remove(key)
+        actions.append(QueueAction(
+            "queue-eject", qs.repo, f"eject {key}: combination {red.sha[:12]} failed "
+            f"twice ({', '.join(check.failing) or 'checks failing'})",
+            entries=(key,), reason="red", sha=red.sha, checks=check.failing,
+            decision=told, batch=key if batch is not None else "",
+            head=red.heads[-1]))  # fmt: skip
+    landed = f"landed {', '.join(done)}" if done else "landed nothing"
+    actions.append(_train_end(qs, landed + (f", handed back {red.chain[-1]}"
+                                            if green < len(valid) else "")))  # fmt: skip
+    return entries
 
 
 def _removed_ejects(rep: Replay, qs: QueueSnapshot, wave: int | None) -> list[QueueAction]:
@@ -1143,30 +1185,25 @@ def operator_needs(qs: QueueSnapshot) -> tuple[QueueAction, ...]:
     naming `queue remove`, whatever the queue's state: at once when its trust rule refuses it,
     else once it has been pending for `stall_hours` since the later of its add and the queue's
     last landing. A Need is blocked, so a drive whose only work is such an entry can end."""
-    mine = [r for r in qs.records if r.scope == qs.scope]
-    last = mine[-1] if mine else None
+    last = current_record(qs)
     lands = [e.at for e in last.events if isinstance(e, QueueLandEvent)] if last else []
-    holding = (last is not None and last.wave is not None and _drain_event(last) is None
-               and queue_phase(mine, qs.hold) == "open")  # fmt: skip
-    drain = f", holding wave {last.wave}'s drain" if holding and last is not None else ""
     args = "".join(f" {a}" for a in qs.scope_args)
     out = []
     for key, added_at in sorted(_operator_pending(qs).items()):
         n = key.rpartition("#")[2]
         remove = f"`fr triage queue remove --pr {n}{args}`"
-        wave = last.wave if holding and last is not None else None
         if (why := qs.refused_operator.get(key)) is not None:
             out.append(QueueAction(
                 "queue-need", qs.repo, f"{key} was added to {qs.repo}'s merge queue but is "
-                f"not admitted ({why}){drain}: take it out with {remove}", wave=wave,
+                f"not admitted ({why}): take it out with {remove}",
                 entries=(key,)))  # fmt: skip
             continue
         if qs.now - max([added_at, *lands]) < timedelta(hours=qs.config.stall_hours):
             continue
         out.append(QueueAction(
             "queue-need", qs.repo, f"{key} was added to {qs.repo}'s merge queue and has not "
-            f"landed for {qs.config.stall_hours} h{drain}: land it (a valid approved-fr, green "
-            f"checks), or take it out with {remove}", wave=wave, entries=(key,)))  # fmt: skip
+            f"landed for {qs.config.stall_hours} h: land it (a valid approved-fr, green "
+            f"checks), or take it out with {remove}", entries=(key,)))  # fmt: skip
     return tuple(out)
 
 
@@ -1174,11 +1211,12 @@ def operator_work(pending: Mapping[str, Mapping[str, datetime]], plans: Sequence
     """How many operator entries are the driver's work this pass (review p2-r2, R14, R15):
     every pending one (added, not removed, open, not landed) but those whose stall Need
     *plans* report, which count as the operator's (a `queue-need` is blocked). So a drive
-    whose batches have all finished keeps running while an added PR has yet to land: a
-    wave queue it holds open still drains, and a between-waves queue still lands."""
+    whose batches have all finished keeps running while an added PR has yet to land."""
     stalled = {(q.repo, k) for q in plans for a in q.actions if a.kind == "queue-need"
                for k in a.entries}  # fmt: skip
-    return sum((repo, k) not in stalled for repo, keys in pending.items() for k in keys)
+    releasing = sum(q.releasing for q in plans)  # gates-and-queue R52: a release train in CI
+    return releasing + sum((repo, k) not in stalled for repo, keys in pending.items()
+                           for k in keys)  # fmt: skip
 
 
 def _tail(
@@ -1187,70 +1225,14 @@ def _tail(
     qs: QueueSnapshot,
     actions: list[QueueAction],
     entries: Sequence[str],
-    waiting: Sequence[str],
 ) -> QueuePlan:
-    """Every open pass ends here, a foreign move's included: drain the finished wave, else
-    propose the batch that stalls it (§B, R30)."""
-    landing = any(a.kind == "queue-land" for a in actions)
-    waiting_on = barrier_open([r for r in qs.records if r.scope == qs.scope])
-    drained = None if entries or landing or waiting_on else _drained(record, rep, qs)
-    if drained is not None and record.wave is not None and _operator_pending(qs):
-        pass  # wave-queue-gaps R15: the drain waits on an operator entry (its Need: plan_queue)
-    elif drained is not None:
-        actions.append(drained)
-    elif (need := _stall_need(record, qs, entries)) is not None:
-        actions.append(need)
-    elif (need := _closeout_need(record, qs, entries)) is not None:
-        actions.append(need)
-    actions.extend(_barrier_needs(record, qs, waiting_on))
+    """Every pass that builds ends here, a foreign move's included."""
     actions.extend(_ejected_other_needs(record, rep, qs))
-    return QueuePlan(qs.repo, "open", record.wave, tuple(actions), tuple(entries),
-                     tuple(waiting))  # fmt: skip
-
-
-def _barrier_needs(
-    record: QueueRecord, qs: QueueSnapshot, waiting_on: Sequence[str]
-) -> list[QueueAction]:
-    """R26: a landed barrier's post-merge ops are the operator's: the stage resumes at stage 3
-    once the PR reads merged, and its stage 4 lifts the barrier."""
-    out: list[QueueAction] = []
-    for key in waiting_on:
-        run = qs.runs.get(key)
-        command = f"fr ops gate --run {run}" if run else "fr ops gate --run <run-id>"
-        out.append(QueueAction(
-            "queue-need", qs.repo, f"{key} landed as a DevOps barrier in {qs.repo}'s merge "
-            f"queue: nothing lands behind it until its post-merge ops are done; run `{command}` "
-            "(it resumes at stage 3)", wave=record.wave, batch=key if key in {b.id for b in
-            qs.batches} else ""))  # fmt: skip
-    return out
-
-
-def _closeout_need(
-    record: QueueRecord, qs: QueueSnapshot, entries: Sequence[str]
-) -> QueueAction | None:
-    """R15, R30: every batch of the open wave is terminal and nothing is left to land, but the
-    wave's close-out has not landed, and the queue has done nothing for `stall_hours`: its
-    drain waits on a session or a PR only the operator can move, so the driver says so. Never a
-    write."""
-    wave = record.wave
-    if wave is None or entries or qs.closeout_landed is not False or not record.events:
-        return None
-    mine = [b for b in qs.batches if effective_wave(b) == wave]
-    if not all(is_terminal(b, qs.stages.get(b.id)) for b in mine):
-        return None
-    last = max(e.at for e in record.events)
-    if qs.now - last < timedelta(hours=qs.config.stall_hours):
-        return None
-    return QueueAction(
-        "queue-need", qs.repo, f"{qs.repo}'s queue for wave {wave} has landed every batch and "
-        f"waits on the wave's close-out, which has not landed for {qs.config.stall_hours} h: "
-        "see its collected close-out PR and session under Needs you now, or "
-        "`fr triage batch closeout --yes` for a batch it held; the hold stays open until it "
-        "lands", wave=wave)  # fmt: skip
+    return QueuePlan(qs.repo, tuple(actions), tuple(entries))
 
 
 def _ejected_other_needs(record: QueueRecord, rep: Replay, qs: QueueSnapshot) -> list[QueueAction]:
-    """R32: a non-batch entry ejected at the head it still has has no session to hand it
+    """R32: an operator entry ejected at the head it still has has no session to hand it
     back to, so it is a Need until its head moves or it is closed."""
     out: list[QueueAction] = []
     target = aimed(qs, rep, tuple(rep.combos.values()))
@@ -1265,99 +1247,8 @@ def _ejected_other_needs(record: QueueRecord, rep: Replay, qs: QueueSnapshot) ->
             "queue-need", qs.repo, f"{o.kind} PR #{o.pr} was ejected from {qs.repo}'s merge "
             f"queue at {head[:12]} (it conflicts or its combination failed): the queue holds "
             f"it out until its head moves; fix it on its branch, or close it{merge}",
-            wave=record.wave, batch=o.batch))  # fmt: skip
+            entries=(o.key,)))  # fmt: skip
     return out
-
-
-def _drained(record: QueueRecord, rep: Replay, qs: QueueSnapshot) -> QueueAction | None:
-    """§B: a wave drains once every batch of it is terminal (deferral included) and its
-    close-out, if it has one, has landed; a between-waves queue once its one entry landed,
-    or once nothing is left to land: every entry it named left (terminal, or no longer an
-    open PR) or was ejected at the head it still has. Like a drain by deferral (R29) it
-    drains at the base, so the hold reaches a release that clears it (p2-r6)."""
-    wave = record.wave
-    if wave is None:
-        by_id = {b.id: b for b in qs.batches}
-        named = {*rep.order, *rep.ejected}
-
-        others = {o.key for o in qs.others}
-
-        def gone(key: str) -> bool:
-            batch = by_id.get(key)
-            if batch is None:  # another entry (R32): gone once it is no open PR it admits
-                pr = qs.live.get(key)
-                if key not in others or pr is None or pr.state != "OPEN":
-                    return True
-                return _ejected_head(key, rep, by_id) == _head(key, qs)
-            if is_terminal(batch, qs.stages.get(key)):
-                return True
-            if qs.stages.get(key) != "pr-open" or key not in qs.live:
-                return True
-            return _ejected_head(key, rep, by_id) == _head(key, qs)
-
-        done = bool(rep.landed) or all(gone(k) for k in named)
-    else:
-        done = qs.closeout_landed is not False and all(
-            is_terminal(b, qs.stages.get(b.id)) for b in qs.batches if effective_wave(b) == wave
-        )
-    if not done:
-        return None
-    which = "between waves" if wave is None else f"wave {wave}"
-    return QueueAction("queue-drain", qs.repo, f"{qs.repo}'s queue for {which} is done: "
-                       f"drain it at {rep.base[:12]}", wave=wave, sha=rep.base)  # fmt: skip
-
-
-def _budget_spent(batch: Batch) -> bool:
-    """Its conflict or red hand-backs since its dispatch are spent (R22, R10)."""
-    red = handbacks_since(
-        batch.events, lambda e: isinstance(e, RedHandbackEvent) and e.delivered == "session"
-    )
-    conflicts = handbacks_since(batch.events, spends_handback)
-    return (red >= RED_HANDBACKS_PER_DISPATCH or conflicts >= HANDBACKS_PER_DISPATCH
-            or held_conflict(batch) is not None)  # fmt: skip
-
-
-def _stall_need(
-    record: QueueRecord, qs: QueueSnapshot, entries: Sequence[str]
-) -> QueueAction | None:
-    """R30: every other batch of the open wave is terminal, and the one left, which is not
-    in the queue (*entries*: those move by building and landing), has spent its hand-back
-    budget or made no progress (no new head, no event) for `stall_hours`. The driver
-    proposes; the operator defers or requeues. Never a write."""
-    wave = record.wave
-    if wave is None:
-        return None
-    left = [b for b in qs.batches
-            if effective_wave(b) == wave and not is_terminal(b, qs.stages.get(b.id))]  # fmt: skip
-    if len(left) != 1 or left[0].id in entries:
-        return None
-    batch = left[0]
-    stall = timedelta(hours=qs.config.stall_hours)
-    mine = [e.at for e in record.events
-            if (ref := getattr(e, "entry", None)) is not None and entry_key(ref) == batch.id
-            or isinstance(e, QueueLandEvent) and batch.id in map(entry_key, e.entries)]  # fmt: skip
-    last = max([e.at for e in batch.events] + mine, default=None)
-    head = qs.head_changed.get(batch.id)
-    if _budget_spent(batch):
-        why = "its hand-back budget is spent"
-    elif last is not None and qs.now - last >= stall and (head is None or qs.now - head >= stall):
-        why = f"it has made no progress for {qs.config.stall_hours} h"
-    else:
-        return None
-    args = "".join(f" {a}" for a in qs.scope_args)
-    detail = (
-        f"{batch.id} is the last batch holding wave {wave}'s drain and {why}: take it out of "
-        f"the wave with `fr triage batch defer {batch.id}{args}`, or move it to a later "
-        f"queue with `fr triage batch requeue {batch.id}{args}`"
-    )
-    return QueueAction("queue-need", qs.repo, detail, wave=wave, batch=batch.id)
-
-
-def waits_on_queue(batch: Batch, stage: str | None, *, open_wave: int | None) -> bool:
-    """R36: *batch*'s PR is delivered (`pr-open`) and waits on a later queue than the open
-    one (wave *open_wave*): it takes no in-flight slot, so the open wave's undispatched
-    batches are never starved by later waves' finished work."""
-    return stage == "pr-open" and effective_wave(batch) != open_wave
 
 
 def _base_needs(qs: QueueSnapshot) -> tuple[QueueAction, ...]:
@@ -1365,7 +1256,7 @@ def _base_needs(qs: QueueSnapshot) -> tuple[QueueAction, ...]:
     and nothing else would say so."""
     out = []
     for key, pr in sorted(qs.live.items()):
-        why = base_refusal(pr, qs) if pr.state == "OPEN" and key not in qs.refused else ""
+        why = base_refusal(pr, qs) if pr.state == "OPEN" else ""
         if why:
             out.append(QueueAction("queue-need", qs.repo,
                                    f"PR #{pr.number} ({key}) {why}; the queue never merges it",
@@ -1373,30 +1264,46 @@ def _base_needs(qs: QueueSnapshot) -> tuple[QueueAction, ...]:
     return tuple(out)
 
 
+def _operator_head_needs(qs: QueueSnapshot, known: Mapping[str, str]) -> tuple[QueueAction, ...]:
+    """gates-and-queue R32: an operator entry whose own head is red or conflicting has no
+    session to hand it back to, so it is a Need at once, naming the checks or the paths. It
+    leaves the Needs when its head moves to a green, clean one. *known* is `states(qs)`."""
+    out = []
+    args = "".join(f" {a}" for a in qs.scope_args)
+    for o in qs.others:
+        state = known.get(o.key, "")
+        if not state or state_kind(state) not in ("red", "conflicts"):
+            continue
+        out.append(QueueAction(
+            "queue-need", qs.repo, f"{o.key} is {state}: the queue holds it out until its head "
+            f"moves; fix it on its branch, or take it out with `fr triage queue remove --pr "
+            f"{o.pr}{args}`", entries=(o.key,)))  # fmt: skip
+    return tuple(out)
+
+
 def plan_queue(qs: QueueSnapshot) -> QueuePlan:
-    """One pass of one repo's queue (§A)."""
+    """One pass of one repo's queue (§A). Every known PR's state (R31) is read once and
+    serves both the operator entries' head Needs (R32) and the view."""
     plan = _plan_queue(qs)
+    known = states(qs, _leaving(plan.actions))
     needs = () if any(a.kind == "queue-held" for a in plan.actions) else _base_needs(qs)
-    needs = (*needs, *operator_needs(qs))  # l-errors-r2: whatever the queue's state
+    named = {k for a in plan.actions if a.kind == "queue-need" for k in a.entries}
+    heads = tuple(a for a in _operator_head_needs(qs, known) if not set(a.entries) & named)
+    said = {k for a in heads for k in a.entries}
+    needs = (*needs, *heads, *(a for a in operator_needs(qs) if not set(a.entries) & said))
     plan = replace(plan, actions=(*plan.actions, *needs)) if needs else plan
-    return replace(plan, view=queue_view(plan, qs=qs), readiness=_readiness(plan, qs))
+    view = queue_view(plan, qs=qs, known=known)
+    return replace(plan, view=view, readiness=_readiness(plan, qs), waiting=tuple(waiting(qs)))
 
 
 def _readiness(plan: QueuePlan, qs: QueueSnapshot) -> dict[str, Readiness]:
     """batch-merge-readiness R4, R5: every open batch PR's verdict, an approved one placed in
-    the plan's own entry order (its entries, then the entries waiting on a later queue)."""
-    from fr.triage.readiness import batch_readiness, in_queue_order, other_readiness
+    the plan's own entry order."""
+    from fr.triage.readiness import batch_readiness, in_queue_order, operator_readiness
 
     order = (*plan.entries, *(k for k in plan.waiting if k not in plan.entries))
-    if plan.phase == "idle" and any(a.kind == "queue-open" for a in plan.actions) \
-            and plan.wave is not None and not plan.entries:  # fmt: skip
-        # a wave's queue opens first and is built on the next pass: its ready entries are
-        # the ones it will take, in the order it will take them
-        opening = [c.key for c in _by_readiness(_cands(qs, plan.wave)) if c.wave == plan.wave]
-        order = (*opening, *(k for k in order if k not in opening))
     out: dict[str, Readiness] = {
-        o.key: in_queue_order(other_readiness(o.key, qs), o.key, order, qs)
-        for o in (*qs.others, *qs.refused_entries)
+        o.key: in_queue_order(operator_readiness(o.key, qs), o.key, order, qs) for o in qs.others
     }
     for b in qs.batches:
         pr = qs.live.get(b.id)
@@ -1406,200 +1313,298 @@ def _readiness(plan: QueuePlan, qs: QueueSnapshot) -> dict[str, Readiness]:
 
 
 def _plan_queue(qs: QueueSnapshot) -> QueuePlan:
-    held = _held(qs)
-    if held is not None:
-        return held
-    mine = tuple(r for r in qs.records if r.scope == qs.scope)
-    phase = queue_phase(mine, qs.hold)
-    if phase == "releasing":
-        return _plan_releasing(mine, qs)
-    if phase == "idle":
-        return _plan_idle(qs)
-    halt = live_halt(mine[-1], qs)
-    plan = _halted(mine[-1], qs, halt) if halt is not None else _plan_open(mine[-1], qs)
-    hold = _hold_actions(mine[-1], qs)
-    return replace(plan, actions=(*hold, *plan.actions)) if hold else plan
+    """gates-and-queue R28: the scope's current record, or a new one on the default branch as
+    read now. With neither (no record, and `main` unread or no scope to own a record) nothing
+    is built: the ready entries are listed only."""
+    record = current_record(qs)
+    if record is None:
+        if not qs.base or not qs.scope:
+            return QueuePlan(qs.repo, (), tuple(_entries(replay(_EMPTY), qs)))
+        record = QueueRecord(repo=qs.repo, scope=qs.scope, base=qs.base)
+    halt = live_halt(record, qs)
+    return _halted(record, qs, halt) if halt is not None else _plan_open(record, qs)
 
 
-def _plan_releasing(mine: Sequence[QueueRecord], qs: QueueSnapshot) -> QueuePlan:
-    """§G: the hold reads `drained`. Under `release: none` the driver clears it itself
-    (R17); otherwise the release does, and one that has not within `release_wait_hours` is
-    a Need naming the command that clears it by hand (R19)."""
-    hold = qs.hold
-    wave = mine[-1].wave if mine else None
-    actions: list[QueueAction] = []
-    halt = hold_halt(mine[-1], qs) if mine else None
-    if halt is not None:
-        actions.append(QueueAction("queue-need", qs.repo, _hold_halt_need(qs, halt), wave=wave))
-    if hold is not None and qs.config.release == "none":
-        actions.append(QueueAction("queue-cleared", qs.repo, f"{qs.repo}'s release is none: "
-                                   "clear the drained hold", wave=wave))  # fmt: skip
-    elif hold is not None and not qs.config.release_stated:
-        actions.append(QueueAction("queue-need", qs.repo, (
-            f"{qs.repo}'s hold reads drained and its queue leaves `release:` out of "
-            "`.fr/triage.yaml`, so it waits for a release workflow: add `release: none` "
-            "for a repo that cuts no releases, or `release: workflow` with a release "
-            "workflow that runs on pushes to `fr-hold/**`; to release it now, clear it by "
-            f"hand with `{CLEAR_COMMAND}` in the clone"
-        ), wave=wave))  # fmt: skip
-    elif hold is not None and hold.refreshed is not None:
-        waited = qs.now - hold.refreshed
-        if waited >= timedelta(hours=qs.config.release_wait_hours):
-            actions.append(QueueAction("queue-need", qs.repo, (
-                f"{qs.repo}'s hold has read drained since {_stamp(hold.refreshed)} and no "
-                f"release has cleared it (release_wait_hours {qs.config.release_wait_hours}): "
-                f"run the release, or clear it by hand with `{CLEAR_COMMAND}` in the clone"
-            ), wave=wave))  # fmt: skip
-    return QueuePlan(qs.repo, "releasing", wave, tuple(actions))
-
-
-def _hold_actions(record: QueueRecord, qs: QueueSnapshot) -> tuple[QueueAction, ...]:
-    """§G, R27: an open queue keeps its hold `open`. A hold that vanished, was cleared by
-    the release, or expired is re-armed, and said once as a Need naming any release cut
-    from the partly landed wave. A fresh one is refreshed once it is `HOLD_REFRESH_AFTER`
-    old. Nothing while the hold was not read."""
-    if not (qs.hold_read or qs.hold is not None):
-        return ()
-    hold = qs.hold
-    wave = record.wave
-    if hold is not None and hold.state == "open" and hold.refreshed is not None:
-        age = qs.now - hold.refreshed
-        if age < HOLD_EXPIRES_AFTER:
-            if age < HOLD_REFRESH_AFTER:
-                return ()
-            return (QueueAction("queue-hold", qs.repo, f"refresh {qs.repo}'s hold "
-                                f"(refreshed {_stamp(hold.refreshed)})", wave=wave,
-                                reason="refresh"),)  # fmt: skip
-        why = f"expired (last refreshed {_stamp(hold.refreshed)})"
-    elif hold is None:
-        why = "gone"
-    elif hold.state == "cleared":
-        why = "cleared by the release while the queue was open"
-    elif hold.state == "open":
-        return ()  # no refresh time to judge: left alone
-    else:
-        return ()  # drained: queue_phase reads that as releasing, never open
-    cut = (f"; a release was cut from the partly landed wave: {', '.join(qs.releases)}"
-           if qs.releases else "; no release was cut from it")  # fmt: skip
-    which = "between waves" if wave is None else f"wave {wave}"
-    detail = (f"{qs.repo}'s hold for {which} was {why}: re-armed{cut}; see it with "
-              f"`git ls-remote origin {HOLD_REF}`")  # fmt: skip
-    return (
-        QueueAction("queue-hold", qs.repo, f"re-arm {qs.repo}'s hold ({why})", wave=wave,
-                    reason="rearm"),
-        QueueAction("queue-need", qs.repo, detail, wave=wave),
-    )  # fmt: skip
+_EMPTY = QueueRecord(repo="-", scope="-", base="-")
+"""A record of no queue: what an unread `main` replays, so nothing stands and nothing landed."""
 
 
 # ------------------------------------------------------------------ lines
 
 
-EntryState = Literal["building", "testing", "green", "ejected", "waiting", "barrier"]
+STATE_KINDS: tuple[str, ...] = (
+    "unapproved",
+    "ready",
+    "red",
+    "conflicts",
+    "gated",
+    "waiting",
+    "in train",
+    "landed",
+    "legacy",
+)
+"""The closed set of entry states (spec 2026-12-09-gates-and-queue R31), each a word or the
+head of a line: `unapproved`, `ready`, `red at <sha>: <checks>`, `conflicts: <paths>`,
+`gated: <gate>`, `waiting: <why>` (what the admission rule refuses for a reason the set has no
+other word for: another base, CI running, not delivered, a held queue, outside the selection;
+R36a adds `waiting: gates of wave <N>`), `in train <id> slot <k>`, `landed <sha>` and `legacy`
+(an entry of a kind R29 removed, read from an older record)."""
+
+
+def state_kind(state: str) -> str:
+    """The kind of the closed set *state* is (`STATE_KINDS`); ValueError for any other."""
+    for kind in STATE_KINDS:
+        if state == kind or state.startswith((f"{kind} ", f"{kind}:")):
+            return kind
+    raise ValueError(f"{state!r} is no queue entry state")
+
+
+@dataclass(frozen=True)
+class _Index:
+    """One read of a queue record (p5-r10): the order its events name entries in, the `main`
+    each landed entry landed at, and each entry's last build or eject."""
+
+    refs: tuple[str, ...]
+    lands: Mapping[str, str]
+    last: Mapping[str, QueueBuiltEvent | QueueEjectEvent]
+
+
+def _index(record: QueueRecord | None) -> _Index:
+    refs: list[str] = []
+    lands: dict[str, str] = {}
+    last: dict[str, QueueBuiltEvent | QueueEjectEvent] = {}
+    for event in record.events if record is not None else ():
+        if isinstance(event, QueueLandEvent):
+            lands.update({entry_key(e): event.main for e in event.entries})
+        elif isinstance(event, QueueBuiltEvent | QueueEjectEvent):
+            last[entry_key(event.entry)] = event
+        refs.extend(entry_key(ref) for ref in _refs(event))
+    return _Index(tuple(dict.fromkeys(refs)), lands, last)
+
+
+def _eject_at(key: str, head: str, index: _Index) -> QueueEjectEvent | None:
+    """*key*'s eject (not by the operator) at *head*, if it is the record's last word on it:
+    a later build means it re-entered."""
+    event = index.last.get(key)
+    if not isinstance(event, QueueEjectEvent) or event.reason == "operator":
+        return None
+    return event if event.head is None or event.head == head else None
+
+
+def _leaving(actions: Sequence[QueueAction]) -> dict[str, str]:
+    """The state of each entry *actions* eject this pass, from the eject itself: its record
+    is not written yet, and an ejected PR re-enters only once its head moves (R6)."""
+    out: dict[str, str] = {}
+    for a in actions:
+        if a.kind != "queue-eject" or a.reason == "operator":
+            continue
+        for key in a.entries:
+            out[key] = _ejected_state(a.reason, a.head, a.checks, a.paths)
+    return out
+
+
+def _ejected_state(reason: str, head: str, checks: Sequence[str], paths: Sequence[str]) -> str:
+    if reason == "conflict":
+        return f"conflicts: {', '.join(paths) or 'paths unknown'}"
+    return f"red at {head[:12]}: {', '.join(checks) or 'its combination failed'}"
+
+
+_PARENS = re.compile(r"\(([^()]*)\)\s*$")
+"""An eject written before p5-r11 names its failing checks only in its detail's last
+parentheses; a newer one carries them in `checks`."""
+
+
+def _eject_state(event: QueueEjectEvent, head: str) -> str:
+    checks: tuple[str, ...] = tuple(event.checks)
+    if not checks and event.reason == "red" and (said := _PARENS.search(event.detail)):
+        checks = tuple(said.group(1).split(", "))
+    return _ejected_state(event.reason, head, checks, ())
+
+
+_HELD_FIRST = ("ci-red", "conflicting", "gate-held")
+"""The verdicts that name the PR's own head: they win over an eject at that head."""
+
+
+def _verdict_state(r: Readiness, pr: LivePr) -> str:
+    """The R31 state of a readiness verdict (`fr.triage.readiness`: the one admission rule).
+    What the rule refuses for a reason the closed set has no word for is `waiting: <why>`."""
+    kind = r.kind
+    if kind == "ci-red":
+        return f"red at {pr.head[:12]}: {r.reason}"
+    if kind == "conflicting":
+        return f"conflicts: {r.reason}"
+    if kind == "gate-held":
+        return "gated: ops-pre"
+    if kind in ("approval-voided", "ready-for-approval"):
+        return "unapproved"
+    if kind in ("approved-not-delivered", "not-delivered"):
+        return f"waiting: not delivered: {r.reason}"
+    if kind == "ci-running":
+        return "waiting: CI running"
+    if kind in ("queue-held", "other-base"):
+        return f"waiting: {r.reason}"
+    return "ready" if r.admits else "waiting: not admitted"
+
+
+def _state_of(
+    key: str,
+    qs: QueueSnapshot,
+    rep: Replay,
+    index: _Index,
+    leaving: Mapping[str, str] | None,
+    batches: Mapping[str, Batch],
+    others: frozenset[str],
+    wait: Mapping[str, str] | None = None,
+) -> str | None:
+    """*key*'s one state (R31), first match wins; None for a PR the queue no longer knows
+    (closed or merged unlanded, p5-r1)."""
+    from fr.triage.readiness import batch_readiness, operator_readiness
+
+    if key.startswith("legacy#"):
+        return "legacy"
+    if key in index.lands:
+        return f"landed {index.lands[key][:12]}"
+    if leaving and key in leaving:
+        return leaving[key]
+    pr = qs.live.get(key)
+    head = pr.head if pr is not None else ""
+    eject = _eject_at(key, head, index)
+    if eject is None and pr is not None:
+        for combo in rep.combos.values():
+            if key in combo.chain and combo.heads[combo.chain.index(key)] == head:
+                return f"in train {combo.base[:12]} slot {combo.slot}"
+    if key in qs.pending_operator and key not in others:
+        return "unapproved"  # added; its approval at its head is not recorded yet
+    if pr is None or pr.state != "OPEN":
+        return None
+    batch = batches.get(key)
+    if batch is not None:
+        r = batch_readiness(batch, qs)
+    elif key in others:
+        r = operator_readiness(key, qs)
+    else:
+        return None
+    if wait and key in wait:  # R36a: the waiting list; a conflict is shown, not handed back
+        return wait[key] + (f"; conflicts: {r.reason}" if r.kind == "conflicting" else "")
+    if r.kind in _HELD_FIRST:
+        return _verdict_state(r, pr)
+    met = qs.conflicts.get(key)
+    if met is not None and met.head == head:  # the executor met it at this head
+        return f"conflicts: {', '.join(met.paths) or 'paths unknown'}"
+    if eject is not None:  # R6: back once its head moves
+        return _eject_state(eject, head)
+    if r.kind == "merges-next" and batch is not None and not r.admits:
+        if qs.stages.get(key) != "pr-open":
+            return f"waiting: stage {qs.stages.get(key) or 'unknown'}"
+        if qs.eligible is not None and key not in qs.eligible:
+            return "waiting: outside this pass's selection"
+    return _verdict_state(r, pr)
+
+
+def states(qs: QueueSnapshot, leaving: Mapping[str, str] | None = None) -> dict[str, str]:
+    """Every PR *qs*'s queue knows, in queue order, with exactly one state from `STATE_KINDS`
+    (spec 2026-12-09-gates-and-queue R31): its batches with an open PR, the operator's PRs
+    added and not removed, and every entry the current record built, landed or holds as
+    `legacy`, less a PR that closed unlanded. A state is the readiness verdict's
+    (`fr.triage.readiness`, the one admission rule), so what the rule refuses never reads
+    `ready`. The queue line, the board, `fr triage queue list` and the PR comments read it.
+    *leaving* are the states of the entries the pass ejects now (`_leaving`). Pure: no
+    clock, no forge, no git; the record is read once (`_index`)."""
+    record = current_record(qs)
+    rep = replay(record) if record is not None else replay(_EMPTY)
+    index = _index(record)
+    batches = {b.id: b for b in qs.batches}
+    others = frozenset(o.key for o in qs.others)
+    open_batches = [b.id for b in qs.batches
+                    if (p := qs.live.get(b.id)) is not None and p.state == "OPEN"]  # fmt: skip
+    operators = [*(o.key for o in qs.others), *sorted(qs.pending_operator)]
+    train = [k for c in sorted(rep.combos.values(), key=lambda c: c.slot) for k in c.chain]
+    order = [*train, *_entries(rep, qs), *open_batches, *operators,
+             *(k for k in index.refs if k not in index.lands), *index.lands]  # fmt: skip
+    out: dict[str, str] = {}
+    wait = waiting(qs)
+    for key in dict.fromkeys(order):
+        if key in qs.removed:
+            continue
+        state = _state_of(key, qs, rep, index, leaving, batches, others, wait)
+        if state is not None:
+            out[key] = state
+    return out
+
+
+def _refs(event: object) -> tuple[QueueEntryRef, ...]:
+    """The entries a queue *event* names."""
+    entry = getattr(event, "entry", None)
+    entries = getattr(event, "entries", None)
+    if isinstance(entry, QueueEntryRef):
+        return (entry,)
+    return tuple(entries) if isinstance(entries, list) else ()
 
 
 @dataclass(frozen=True)
 class QueueView:
-    """One repo's queue as the operator reads it (R25): the wave, the base, each entry with
-    its state, what landed and the hold's state. Built by `queue_view`, rendered by
+    """One repo's queue as the operator reads it (R25, gates-and-queue R31): the base, every
+    known PR with its one state (`states`) and what landed. Built by `queue_view`, rendered by
     `queue_line`; the Batches page, the pass and the PR comment read the same one."""
 
     repo: str
-    phase: QueuePhase
-    wave: int | None
     base: str
-    entries: tuple[tuple[str, EntryState], ...] = ()
+    entries: tuple[tuple[str, str], ...] = ()
     landed: tuple[str, ...] = ()
-    hold: str = "none"
     halted: str = ""  # "": the queue is not halted; else `held` or `stopped`
 
 
-def _hold_state(
-    record: QueueRecord | None, hold: Hold | None, *, read: bool = False, idle: bool = False
-) -> str:
-    """The hold as the view names it: its own state; when the pass read the ref and it is
-    absent, `missing` (R27: the state a re-arm answers) while a queue is open or releasing,
-    `none` while idle. Only an unread ref falls back to what the record's events say."""
-    if hold is not None:
-        return hold.state
-    if read:
-        return "none" if idle else "missing"
-    state = "none"
-    for event in record.events if record is not None else ():
-        if isinstance(event, QueueOpenEvent):
-            state = "open"
-        elif isinstance(event, QueueDrainEvent):
-            state = "drained"
-        elif isinstance(event, QueueClearedEvent):
-            state = "cleared"
-    return state
-
-
 def queue_view(
-    plan: QueuePlan, record: QueueRecord | None = None, qs: QueueSnapshot | None = None
+    plan: QueuePlan,
+    record: QueueRecord | None = None,
+    qs: QueueSnapshot | None = None,
+    leaving: Mapping[str, str] | None = None,
+    known: Mapping[str, str] | None = None,
 ) -> QueueView:
-    """*plan*'s queue read as R25 says. With *qs* (the driver's pass) the entries' checks and
-    the live hold are known; without it (the Batches page) the state comes from *record*, the
-    repo's queue record, alone: a built combination reads `testing`."""
+    """*plan*'s queue read as R31 says. With *qs* (the driver's pass, the board) every known
+    PR's state is `states(qs)` (or *known*, already read); without it (a reader with the
+    record alone) *plan*'s entries read `in train` or `ready` and the record's ejected
+    entries the state of their eject."""
     if record is None and qs is not None:
-        mine = [r for r in qs.records if r.scope == qs.scope]
-        record = mine[-1] if mine else None
+        record = current_record(qs)
     rep = replay(record) if record is not None else None
-    states: list[tuple[str, EntryState]] = []
-    for key in plan.entries:
-        state: EntryState = "building"
-        if qs is not None and _is_barrier(key, qs):
-            state = "barrier"
-        elif rep is not None:
-            combo = next((c for c in rep.combos.values() if key in c.chain), None)
-            if combo is not None:
-                check = qs.slots.get(combo.sha) if qs is not None else None
-                state = ("green" if check is not None and check.verdict == "green"
-                         else "ejected" if check is not None and check.verdict == "failing"
-                         else "testing")  # fmt: skip
-        states.append((key, state))
-    if rep is not None:
-        states += [(k, "ejected") for k in rep.ejected if k not in plan.entries
-                   and k not in rep.landed]  # fmt: skip
-    states += [(k, "waiting") for k in plan.waiting if k not in plan.entries]
-    landed: list[str] = []
-    for event in record.events if record is not None else ():
-        if isinstance(event, QueueLandEvent):
-            landed += [entry_key(e) for e in event.entries]
+    index = _index(record)
+    if qs is not None:
+        got = known if known is not None else states(qs, leaving)
+        entries = tuple((k, v) for k, v in got.items() if state_kind(v) != "landed")
+    else:
+        found: list[tuple[str, str]] = []
+        for key in plan.entries:
+            combo = next((c for c in rep.combos.values() if key in c.chain), None) if rep else None
+            found.append((key, f"in train {combo.base[:12]} slot {combo.slot}" if combo
+                          else "ready"))  # fmt: skip
+        for k, head in rep.ejected.items() if rep is not None else ():
+            eject = _eject_at(k, head, index)
+            if k in plan.entries or k in index.lands or eject is None:
+                continue
+            found.append((k, _eject_state(eject, head)))
+        entries = tuple(found)
     halt = live_halt(record, qs) if record is not None and qs is not None else None
-    read = qs is not None and qs.hold_read
-    hold = _hold_state(record, qs.hold if qs is not None else None, read=read,
-                       idle=plan.phase == "idle")  # fmt: skip
     base = (rep.base if rep else "") or (qs.base if qs else "")
-    return QueueView(
-        plan.repo,
-        plan.phase,
-        plan.wave,
-        base,
-        tuple(states),
-        tuple(landed),
-        hold,
-        halt.state if halt is not None else "",
-    )
+    halted = halt.state if halt is not None else ""
+    return QueueView(plan.repo, base, entries, tuple(index.lands), halted)
 
 
 def queue_line(
     plan: QueuePlan, record: QueueRecord | None = None, qs: QueueSnapshot | None = None
 ) -> str:
-    """One repo's queue in one line (R25): `queue <repo>: open wave 3 on abc123 · a building,
-    b testing, c waiting · landed x · hold open`."""
+    """One repo's queue in one line (R25, gates-and-queue R31): `queue <repo>: on abc123 ·
+    a in train abc123 slot 1, b ready, c red at def456: lint · landed x`."""
     view = (
         plan.view if plan.view and record is None and qs is None else queue_view(plan, record, qs)
     )
-    wave = "between waves" if view.wave is None else f"wave {view.wave}"
-    head = view.phase if view.phase != "open" else f"open {wave}"
-    parts = [head + (f" on {view.base[:12]}" if view.base else "")]
+    parts = [f"on {view.base[:12]}" if view.base else "on an unread base"]
     if view.halted:
         parts.append(f"halted ({view.halted})")
     if view.entries:
         parts.append(", ".join(f"{k} {state}" for k, state in view.entries))
     if view.landed:
         parts.append("landed " + ", ".join(view.landed))
-    parts.append(f"hold {view.hold}")
     return f"queue {view.repo}: " + " · ".join(parts)
 
 

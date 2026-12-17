@@ -1,7 +1,7 @@
 """`fr gate` — the post-merge gate ledger's explicit route (spec 2026-10-14-exit-gates R14,
 §D).
 
-A post-merge gate (`tester`, `devops`) passes in one of two ways, and both do the same
+A post-merge gate (`tester`, `ops-post`) passes in one of two ways, and both do the same
 thing: comment what passed it on the PR, then swap its `gate:<g>` label for
 `gate:<g>-passed`. The driver does it when every row the gate gates reads `walked` on
 the default branch and nothing recorded still holds it; `fr gate pass` is the route for a
@@ -24,15 +24,18 @@ tester` passes as before.
 from __future__ import annotations
 
 import shlex
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
 
 from fr.gates import GATES, POST_MERGE_GATES, GateInstance
+from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
-from fr.labels import gate_label, held_gates
+from fr.labels import held_gates, passed_gates
+from fr.reason_text import exc_reason
 from fr.run.cursors import (  # re-exported: gate_cmd's callers and tests name them here
     RunLookupError as RunLookupError,
 )
@@ -81,7 +84,7 @@ def _cursor_label(feature: str, run_id: str) -> str:
 
 
 def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:
-    """The run whose devops evidence the pass folds: `--run` (live or archived), else the
+    """The run whose ops-post evidence the pass folds: `--run` (live or archived), else the
     one run whose `branch` is the PR's head ref; `None` when none is. Several matches, or
     a cursor that cannot be read, are refusals: an unreadable cursor may be the run.
 
@@ -147,7 +150,7 @@ def _devops_evidence(
     run: str | None, head_ref: str, gate: str, *, no_run_evidence: bool, walks: str = "ran"
 ) -> tuple[bool, RunState | None]:
     """R14: refuse (exit 2, listing them) while recorded evidence leaves anything open for
-    the devops instance *gate*, and whenever no run resolves unless `--no-run-evidence` says
+    the ops-post instance *gate*, and whenever no run resolves unless `--no-run-evidence` says
     the gate is row-only. Returns whether the escape was used, for the pass comment, and the
     run."""
     if no_run_evidence and run is not None:
@@ -156,16 +159,16 @@ def _devops_evidence(
     if root is None:
         _refuse(
             "not inside a checkout, so no run's op evidence can be folded: run this from the "
-            f"repo with --run <id> (or {NO_RUN_EVIDENCE} for a row-only devops gate)"
+            f"repo with --run <id> (or {NO_RUN_EVIDENCE} for a row-only ops-post gate)"
         )
     state = _run_for(root, run, head_ref)
     if state is None:
         if no_run_evidence:
-            typer.echo(f"{NO_RUN_EVIDENCE}: no run's op evidence folded (a row-only devops gate)")
+            typer.echo(f"{NO_RUN_EVIDENCE}: no run's op evidence folded (a row-only ops-post gate)")
             return True, None
         _refuse(
             f"no run here names the PR's head ref {head_ref or '(none)'!r}: pass --run <id> "
-            f"(or {NO_RUN_EVIDENCE} for a row-only devops gate on a repo with no run)"
+            f"(or {NO_RUN_EVIDENCE} for a row-only ops-post gate on a repo with no run)"
         )
     if no_run_evidence:
         _refuse(
@@ -201,7 +204,7 @@ def _refuse_on_blockers(root: Path, state: RunState, gate: str, walks: str = "ra
         _refuse(f"run {state.run}: {exc}")
     except (SectionError, AcceptanceError, SettingsError, OSError) as exc:  # l-errors-r6
         _refuse(f"run {state.run}: its exit cannot be read: {exc}")
-    devops = GateInstance.parse(gate).gate == "devops"
+    devops = GateInstance.parse(gate).gate == OPS
     if blockers:
         lines = "\n".join(f"  {b}" for b in blockers)
         where = (
@@ -214,7 +217,9 @@ def _refuse_on_blockers(root: Path, state: RunState, gate: str, walks: str = "ra
             f"(nothing was probed):\n{lines}\nclose them {where}, then pass again"
         )
     owns = (
-        "every op, devops step and devops row" if devops else ("every tester step and tester row")
+        "every op, ops-post step and ops-post row"
+        if devops
+        else ("every tester step and tester row")
     )
     typer.echo(f"run {state.run}: {owns} is recorded closed")
 
@@ -391,8 +396,65 @@ def _check_keep(client: Any, repo: str, pr: int, gate: str, keep: list[str]) -> 
 
 
 def release_command(repo: str) -> str:
-    """The dispatch that cuts the final once the last gate passed (R20)."""
+    """The dispatch that cuts the final once the last gate passed (R20), on a repo whose
+    queue does not make its releases."""
     return f"gh workflow run {RELEASE_WORKFLOW} --repo {repo}"
+
+
+@dataclass(frozen=True)
+class ModeUnknown:
+    """`queue.release` could not be told, and *why* (lens l-errors-r6): never a guessed mode."""
+
+    why: str
+
+
+ReleaseMode = str | ModeUnknown
+
+
+def queue_release_mode(root: Path) -> ReleaseMode:
+    """`queue.release` of the repo at *root* (spec 2026-12-09-gates-and-queue R35a), read from
+    its configuration space; `ModeUnknown` with the error when it cannot be read."""
+    import yaml
+
+    from fr.config.space import located
+    from fr.triage.model import parse_triage_config
+
+    try:
+        path = located(root, "triage")
+        if not path.is_file():
+            return "workflow"  # no `queue:` block: the repo's own release path
+        config, _ = parse_triage_config(yaml.safe_load(path.read_text("utf-8")))
+    except Exception as exc:  # noqa: BLE001 - any read that fails says so, never a guessed mode
+        return ModeUnknown(f"its .fr/triage.yaml could not be read: {exc_reason(exc)}")
+    queue = config.queue
+    return "workflow" if queue is None or queue.release is None else str(queue.release)
+
+
+def target_release_mode(repo: str, root: Path | None) -> ReleaseMode:
+    """Review p10-r8: `queue.release` of the PR's repo *repo*, read from the checkout at *root*
+    only when its origin is that repo; `ModeUnknown` saying why otherwise."""
+    from fr import _hosts
+
+    if root is None:
+        return ModeUnknown(f"this is no checkout of {repo}")
+    origin = _hosts.origin_slug(root)
+    if origin is None or origin.lower() != repo.lower():
+        return ModeUnknown(f"this checkout's origin is {origin or 'not set'}, not {repo}")
+    return queue_release_mode(root)
+
+
+def release_line(repo: str, mode: ReleaseMode) -> str:
+    """What `fr gate pass` says once it passed a PR's last gate: under `queue.release: train`
+    the driver makes the final on its next pass (R36, R52), with no workflow to dispatch."""
+    last = "release: this was the PR's last gate"
+    if mode == "train":
+        return f"{last}; the queue's driver makes the final on its next pass (queue.release: train)"
+    if isinstance(mode, ModeUnknown):
+        return (
+            f"{last}; queue.release cannot be told ({mode.why}): under train the driver "
+            f"makes the final on its next pass, else cut it: {release_command(repo)}"
+        )
+    return f"{last}; cut the final: {release_command(repo)}"
 
 
 def resolve_target(repo: str | None, host: str | None, root: Path) -> tuple[str, str]:
@@ -432,7 +494,7 @@ def pass_command(
     gate: Annotated[
         str,
         typer.Option(
-            "--gate", help="The post-merge gate instance: tester | devops, or <gate>@<env>."
+            "--gate", help="The post-merge gate instance: tester | ops-post, or <gate>@<env>."
         ),
     ],
     notes: Annotated[str, typer.Option("--notes", help="What passed it (the PR comment).")],
@@ -448,7 +510,7 @@ def pass_command(
         str | None,
         typer.Option(
             "--run",
-            help="The run whose recorded evidence must be closed: devops ops, steps and "
+            help="The run whose recorded evidence must be closed: ops-post ops, steps and "
             "rows; tester steps and rows (default: the run whose branch is the PR's head ref).",
         ),
     ] = None,
@@ -456,7 +518,7 @@ def pass_command(
         bool,
         typer.Option(
             NO_RUN_EVIDENCE,
-            help="devops: pass a row-only gate on a repo with no run (recorded in the comment).",
+            help="ops-post: pass a row-only gate on a repo with no run (recorded in the comment).",
         ),
     ] = False,
     keep: Annotated[
@@ -486,8 +548,10 @@ def pass_command(
     if yes:
         _refuse_under_stealth("`fr gate pass --yes`")
     kept = list(dict.fromkeys(keep or []))
-    from fr.gates import gate_of
+    from fr.gates import gate_of, read_old_gate
+    from fr.labels import pass_spelling
 
+    gate = read_old_gate(gate)  # R29b: the old name passes the instance it now names
     base = gate_of(gate)  # an instance, `tester@staging` (tester-gate-walker R6)
     if base not in GATES:
         _refuse(f"unknown gate {gate!r}: one of {', '.join(sorted(GATES))}")
@@ -500,6 +564,7 @@ def pass_command(
         gate = str(GateInstance.parse(gate))
     except ValueError as exc:
         _refuse(str(exc))
+    # p1-r5, l-errors-r2: a long environment passes only an old hold, by `pass_spelling`
     repo, forge_host = resolve_target(repo, host, Path.cwd())
     root = _evidence_root(repo)
     if kept and root is None:
@@ -517,7 +582,6 @@ def pass_command(
             root=root, dry_run=dry_run, keep=frozenset(kept), read=read,
         )  # fmt: skip
 
-    held, passed = gate_label(gate).name, gate_label(gate, passed=True).name
     try:
         client = client_for_url(f"https://{forge_host}/{repo}")
         view = client.pr_view(repo, pr)
@@ -529,7 +593,14 @@ def pass_command(
     if state != "MERGED":
         _refuse(f"PR #{pr} of {repo} is {state}, not merged: a post-merge gate passes on a merge")
     labels = {str(n) for n in view.get("labels") or []}
-    if held not in labels and passed in labels:
+    try:  # p1-r5: an old long-env hold passes in its own spelling; a longer new one never
+        held, passed = pass_spelling(gate, labels)
+    except ValueError as exc:
+        _refuse(str(exc))
+        return
+    # R29b: an old hold and a new pass cancel; an old label is the instance it now names
+    is_held, is_passed = gate in held_gates(labels), gate in passed_gates(labels)
+    if not is_held and is_passed:
         # R12's retry: the gate already passed, so only the tracker close is owed. But only
         # when fr passed it (p3-r3): a label set by hand proves nothing was recorded.
         # Under forge.comments off no pass leaves a comment, so there is none to ask for.
@@ -544,7 +615,7 @@ def pass_command(
         elif report.errors:
             raise typer.Exit(code=1)
         return
-    if held not in labels:
+    if not is_held:
         have = ", ".join(sorted(n for n in labels if n.startswith("gate:"))) or "no gate label"
         _refuse(f"PR #{pr} of {repo} does not carry {held} ({have}): nothing to pass")
     head_ref = str(view.get("head_ref") or "")
@@ -554,7 +625,7 @@ def pass_command(
             "quiet placement records the pass otherwise (`after-merge/gate-passes.yaml`): here "
             "nothing would say the walks are owed, so close-out would record them as run"
         )
-    if base == "devops":
+    if base == OPS:
         escaped, pr_run = _devops_evidence(
             run, head_ref, gate, no_run_evidence=no_run_evidence, walks=walks
         )
@@ -606,7 +677,7 @@ def pass_command(
     if left:  # p4-r9: no final while a post-merge gate still holds this PR
         typer.echo(f"{', '.join(f'gate:{g}' for g in left)} still holds PR #{pr}: no release yet")
     else:
-        typer.echo(f"release: this was the PR's last gate; cut the final: {release_command(repo)}")
+        typer.echo(release_line(repo, target_release_mode(repo, _repo_root())))
     if not yes:
         typer.echo("nothing done; re-run with --yes to act")
     elif report.errors or ledger_failed:  # gh#1389: the pass stands, the rest is still owed

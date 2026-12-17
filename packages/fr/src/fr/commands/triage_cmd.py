@@ -1004,8 +1004,9 @@ def check_command(
         )
     console.print(
         f"[bold]queue release unstated[/bold] ({len(result.release_unstated)}) — the repo's "
-        "`queue:` block leaves `release:` out; add `release: none`, or `release: workflow` "
-        "with a workflow that runs on pushes to fr-hold/**"
+        "`queue:` block leaves `release:` out; add `release: train` (each train ends with "
+        "its release commit, made by `release_program`) or `release: none`; `release: "
+        "workflow` stays only until the clean-up (the queue keeps no hold)"
     )
     for repo_name in result.release_unstated:
         console.print(f"  {escape(repo_name)}  add `release:` under `queue:`", soft_wrap=True)
@@ -1349,7 +1350,12 @@ def write_backlog(
     judged `ci none` from *ci_none* (the local clone's when None). *matrix* is the checkout
     whose acceptance rows the snapshot counts. Raises `TriageError` for a broken manifest.
     Takes no snapshot into the store: the caller stores the one it returns, or not."""
-    from fr.commands.triage_kanban_cmd import local_ci_none, read_sessions  # it imports this
+    from fr.commands.triage_kanban_cmd import (  # it imports this
+        board_final_envs,
+        board_gated,
+        local_ci_none,
+        read_sessions,
+    )
 
     _, facts, judgements = _load_state(scope, target, None, read_only=True)
     snap = take_snapshot(facts, judgements, acceptance=acceptance_rows(matrix))
@@ -1379,7 +1385,8 @@ def write_backlog(
         board=(target / page("batches").file).is_file(), session_notes=noted,
         ci_none=local_ci_none(facts) if ci_none is None else ci_none,
         stops=load_stops(target), present=present, notes=backlog_notes, rendered_at=now,
-        driver=view_inputs(target), sessions=sessions,
+        driver=view_inputs(target), sessions=sessions, final_envs=board_final_envs(facts),
+        gated=board_gated(facts),
     )  # fmt: skip
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,

@@ -45,7 +45,7 @@ def test_it_closes_only_the_trackers_naming_this_pr_and_gate() -> None:
     fake = _fake()
     _tracker(fake, 1)
     _tracker(fake, 2, pr=42)
-    _tracker(fake, 3, gate="devops")
+    _tracker(fake, 3, gate="ops-post")
     fake.add_issue(REPO, 4, labels={"fr:owed"}, body=t.tracker_body(KEY, "t", "tester", 41))
     fake.issue_authors[(REPO, 4)] = STRANGER  # foreign: marker is only text
     fake.add_issue(REPO, 5, labels=set(), body=t.tracker_body(KEY, "t", "tester", 41))
@@ -326,7 +326,7 @@ def test_r10_a_tracked_only_comment_for_another_gate_or_pr_does_not_override(
     fake = _fake()
     _adopted(fake, 9)
     root = _checkout(tmp_path)
-    fake.comment_issue(REPO, 9, t.adopt_passed_comment(KEY, "devops", 41, repo_root=root))
+    fake.comment_issue(REPO, 9, t.adopt_passed_comment(KEY, "ops-post", 41, repo_root=root))
     fake.comment_issue(REPO, 9, t.adopt_passed_comment(KEY, "tester", 99, repo_root=root))
     assert len(close_gate_trackers(fake, REPO, 41, "tester", "ok", root=root).adopt_commands) == 1
 
@@ -366,7 +366,7 @@ def test_r11_held_keys_counts_held_and_tracked_only_for_this_pr_and_gate(tmp_pat
         body=t.passed_tracker_body("row:tracked", "t", "tester", 41, repo_root=root),
     )  # fmt: skip
     _tracker(fake, 3, key="row:other-pr", pr=42)
-    _tracker(fake, 4, key="row:other-gate", gate="devops")
+    _tracker(fake, 4, key="row:other-gate", gate="ops-post")
     _adopted(fake, 5, "row:adopted")
     fake.add_issue(REPO, 6, labels={"fr:owed"}, body="x")
     fake.issue_authors[(REPO, 6)] = STRANGER
@@ -538,7 +538,7 @@ def test_parse_gate_pass_reads_the_new_marker_and_the_old_one_and_nothing_else()
     assert parse_gate_pass(ran) == GatePass("tester@prod", "ran", None)
     # the old marker meant the walks ran
     assert parse_gate_pass("<!-- fr:gate-pass devops -->\nThe gate passed") == GatePass(
-        "devops", "ran", None
+        "ops-post", "ran", None
     )
     for body in (
         "",

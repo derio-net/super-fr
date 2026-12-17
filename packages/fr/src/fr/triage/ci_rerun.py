@@ -29,7 +29,7 @@ from fr.ci_request import _FORGE_FAILURES, _attempt, _finished, _rerunnable, gat
 from fr.ghclient import UnsupportedForgeOperation
 from fr.run.ci_evidence import CiEvidenceRefused
 from fr.triage.batch_drive_types import RerunVerdict
-from fr.triage.model import CloseoutHandbackEvent, RedHandbackEvent
+from fr.triage.model import RedHandbackEvent
 
 if TYPE_CHECKING:
     from fr.triage.batch_drive_types import Action
@@ -203,13 +203,3 @@ def gates_for(root: Path | None, client: Any, repo: str, base: str) -> list[str]
 def batch_handed_back(events: Iterable[object], pr: int, head: str) -> bool:
     """Whether a `red_handback` is recorded for PR *pr* at *head* (nothing is read then)."""
     return any(isinstance(e, RedHandbackEvent) and (e.pr, e.head) == (pr, head) for e in events)
-
-
-def closeout_handed_back(
-    events: Iterable[object], item: str, head: str, handed: Iterable[str] = ()
-) -> bool:
-    """Whether collected close-out *item* was handed back at *head*, by an event on a member
-    or by the marker's own count (*handed*)."""
-    return head in set(handed) or any(
-        isinstance(e, CloseoutHandbackEvent) and e.item == item and e.head == head for e in events
-    )

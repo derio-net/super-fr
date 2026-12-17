@@ -74,32 +74,36 @@ def rrunner_fixture(monkeypatch: pytest.MonkeyPatch) -> RestartingRunner:
     return fake
 
 
-def _two_merged(world: World, tmp_path: Path) -> None:
+def _two_merged(world: World, tmp_path: Path, *, starts: bool = False) -> None:
+    """b1 and b2 landed (their post_merge owed). With *starts*, b3 of wave 2 is dispatched in
+    the same pass: the one session the pass starts, since a close-out runs in process and
+    starts none (gates-and-queue review p5-r5)."""
     for n in (1, 2):
         world.issues[n] = "closed"
         world.pr(100 + n, f"feat/batch-b{n}", [n], state="MERGED",
                  merged_at=(NOW - timedelta(minutes=2)).isoformat())  # fmt: skip
-    _state(
-        tmp_path, world,
-        _batch("b1", 1, events=_dispatch_event("b1")),
-        _batch("b2", 2, events=_dispatch_event("b2")),
-    )  # fmt: skip
+    batches = [_batch("b1", 1, events=_dispatch_event("b1")),
+               _batch("b2", 2, events=_dispatch_event("b2"))]  # fmt: skip
+    if starts:
+        world.issues[3] = "open"
+        batches.append(_batch("b3", 3, wave=2))
+    _state(tmp_path, world, *batches)
 
 
 def _opted_in(world: World) -> None:
     world.config = {"post_merge": POST_MERGE, "post_merge_restart": "idle"}
 
 
-def test_two_closeouts_in_one_pass_restart_once_after_both_started(
+def test_two_post_merges_in_one_pass_restart_once_after_its_sessions_started(
     tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner
 ) -> None:
     _opted_in(world)
-    _two_merged(world, tmp_path)
+    _two_merged(world, tmp_path, starts=True)
     checkout.released = True
-    code, out = _drive(tmp_path, "--once", "--yes")
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert code == 0, out
-    assert len(rrunner.dispatched) == 1  # one collected close-out takes both (R15)
-    assert rrunner.restarts == [("w2:p1K",)]  # the close-out it just started is spared
+    assert [i.id for i in rrunner.dispatched] == [f"{REPO}/run/batch-b3"]
+    assert rrunner.restarts == [("w2:p1K",)]  # the session it just started is spared
     last_dispatch = max(i for i, c in enumerate(rrunner.calls) if c == "dispatch")
     assert rrunner.calls.index("restart_idle") > last_dispatch
     assert "restart: 2 ok, 1 skipped, 0 failed" in out
@@ -148,7 +152,7 @@ def test_a_failed_post_merge_never_restarts(
     assert rrunner.restarts == []
 
 
-def test_a_runner_that_cannot_restart_is_reported_once_and_closeouts_still_start(
+def test_a_runner_that_cannot_restart_is_reported_once(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     sleeps: list[float], monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
@@ -157,7 +161,6 @@ def test_a_runner_that_cannot_restart_is_reported_once_and_closeouts_still_start
     checkout.released = True
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
-    assert len(runner.dispatched) == 1  # one collected close-out takes both (R15)
     assert out.count("cannot restart sessions") == 1
 
 
@@ -181,7 +184,6 @@ def test_a_runner_that_refuses_preflight_is_reported_and_not_restarted(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert rrunner.restarts == []
-    assert len(rrunner.dispatched) == 1  # one collected close-out takes both (R15)
     assert out.count("cannot restart sessions: no herdr") == 1
     assert probes and all(i.id.startswith(f"{REPO}/run/closeout-") for i in probes)
     assert all(str(i.payload["group"]).endswith("-wave-1") for i in probes)
@@ -197,7 +199,6 @@ def test_a_restart_that_raises_is_reported_and_the_exit_code_is_unaffected(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert "herdr gone" in out
-    assert len(rrunner.dispatched) == 1  # one collected close-out takes both (R15)
 
 
 def test_the_restart_happens_before_the_exec_restart(
@@ -242,7 +243,6 @@ def test_a_runner_that_cannot_restart_is_reported_once_across_passes(
     driver.run_pass()
     seen = capsys.readouterr()
     assert (seen.out + seen.err).count("cannot restart sessions") == 1
-    assert len(runner.dispatched) == 1  # one collected close-out takes both (R15)
 
 
 def test_a_refusal_is_reported_once_across_passes(
@@ -265,19 +265,6 @@ def test_a_refusal_is_reported_once_across_passes(
     assert rrunner.restarts == []
 
 
-def test_a_recorded_closeout_never_restarts(
-    tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner
-) -> None:
-    # the close-out tab is already live: it is recorded, and no post_merge ran this pass
-    _opted_in(world)
-    _two_merged(world, tmp_path)
-    checkout.released = True
-    rrunner.live.update({f"{REPO}/run/closeout-b1", f"{REPO}/run/closeout-b2"})
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert rrunner.dispatched == [] and rrunner.restarts == []
-
-
 def test_a_post_merge_that_is_not_owed_never_restarts(
     tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner
 ) -> None:
@@ -285,7 +272,7 @@ def test_a_post_merge_that_is_not_owed_never_restarts(
     _two_merged(world, tmp_path)
     checkout.released = True
     first = _driver(tmp_path)
-    first.run_pass()  # post_merge runs, close-outs start, one restart
+    first.run_pass()  # post_merge runs, one restart
     rrunner.restarts.clear()
     rrunner.calls.clear()
     second = _driver(tmp_path)
@@ -296,13 +283,13 @@ def test_a_post_merge_that_is_not_owed_never_restarts(
 def test_a_pass_that_aborts_after_a_post_merge_still_restarts_once(
     tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner
 ) -> None:
-    # p2-r1: both post_merges succeed; the runner then refuses the collected close-out
-    # (`_fail`), aborting the pass. The restart is owed and must still run.
+    # p2-r1: both post_merges succeed; the runner then refuses b3's dispatch, aborting the
+    # pass. The restart is owed and must still run.
     _opted_in(world)
-    _two_merged(world, tmp_path)
+    _two_merged(world, tmp_path, starts=True)
     checkout.released = True
     rrunner.can_dispatch = lambda item: False  # type: ignore[method-assign]
-    code, out = _drive(tmp_path, "--once", "--yes")
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert code != 0, out
     assert rrunner.dispatched == []
     assert rrunner.restarts == [()]
@@ -393,10 +380,10 @@ def test_the_restart_excludes_the_closeout_the_same_pass_started(
     tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner
 ) -> None:
     _opted_in(world)
-    _two_merged(world, tmp_path)
+    _two_merged(world, tmp_path, starts=True)
     checkout.released = True
     rrunner.handle = "w1:p6"
-    code, out = _drive(tmp_path, "--once", "--yes")
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert code == 0, out
     (exclude,) = rrunner.restarts
     assert "w1:p6" in exclude
@@ -418,9 +405,9 @@ def test_a_pass_longer_than_the_grace_still_excludes_what_it_started(
     rrunner.dispatch = _slow  # type: ignore[method-assign]
     rrunner.handle = "w1:p6"
     _opted_in(world)
-    _two_merged(world, tmp_path)
+    _two_merged(world, tmp_path, starts=True)
     checkout.released = True
-    code, out = _drive(tmp_path, "--once", "--yes")
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert code == 0, out
     (exclude,) = rrunner.restarts
     assert "w1:p6" in exclude

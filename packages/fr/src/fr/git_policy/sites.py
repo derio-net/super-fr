@@ -44,9 +44,9 @@ class Posture:
 
 
 _QUEUE = (
-    "the wave merge queue's slot pushes and atomic landing (wave-merge-queue R4, R10) and its "
-    "hold ref (R17), run only by the unattended driver and `fr triage batch merge`, which "
-    "hold a repo whose settings ask (`queue-held`) before any of them (R8)"
+    "the merge queue's slot pushes and atomic landing (wave-merge-queue R4, R10; no hold ref "
+    "since gates-and-queue R28), run only by the unattended driver and `fr triage batch merge`, "
+    "which hold a repo whose settings ask (`queue-held`) before any of them (R8)"
 )
 
 WRITE_SITES: Final[Mapping[Site, Posture]] = {
@@ -79,11 +79,6 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
     ("fr.triage.batch_adopt", "adopt_batch._create"): Posture(
         "terminal-ask", "`fr triage batch adopt --yes` approves its publish and PR first (R5)"
     ),
-    ("fr.triage.batch_closeout", "execute"): Posture(
-        "terminal-ask",
-        "`fr triage batch closeout --yes` approves before its push and PR (R5); the driver "
-        "never calls it: it starts a session that runs the verb, and holds a repo that asks",
-    ),
     ("fr.commands.debt_cmd", "_push"): Posture(
         "terminal-ask", "`fr debt archive-pr --yes` approves its push first (R6)"
     ),
@@ -110,7 +105,6 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "shared",
         "a scratch worktree's push of an fr-owned branch",
         {
-            ("fr.triage.batch_closeout", "execute"): "terminal-ask",
             # calls `.push` on its ops tree (an OpsWorkspace), which the tripwire's name
             # reading cannot tell from a Worktree; it approves first either way (R7).
             # Under quiet and stealth `Gate.publish` (and `Gate.finish`, from stage 3 on)
@@ -136,9 +130,13 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         _QUEUE,
         {
             ("fr.triage.queue_exec", "build"): "unattended-refused",
-            ("fr.triage.queue_exec", "land_push"): "unattended-refused",
+            # the one atomic landing push, shared by `land_push` and the train's landing
+            # (gates-and-queue R10, R35d)
+            ("fr.triage.queue_exec", "push_landing"): "unattended-refused",
             ("fr.triage.queue_exec", "QueueExecutor.resume"): "unattended-refused",
-            ("fr.triage.queue_exec", "push_hold"): "unattended-refused",
+            # a release-only train's slot push of its release commit (gates-and-queue R52),
+            # run by the same executor pass, under the same `queue-held` refusal
+            ("fr.triage.queue_release_exec", "build_release_train"): "unattended-refused",
         },
     ),
     # ---------------------------------------------------------------- exempt
@@ -181,6 +179,11 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "when the configuration app serves the repo, `fr-config-proposal/<kind>-<hash>` for "
         "the app's workflow to copy (R21), never a product branch; the PR it heads asks "
         "through git.pr (`_forge_open_pr`, or `open_change` before the dispatch)",
+    ),
+    ("fr.triage.gitseam", "seed_sandbox"): Posture(
+        "exempt",
+        "pushes refs into a throwaway local git dir it has just made, the release program's "
+        "sandbox (gates-and-queue R56); never a remote, a product branch or a PR",
     ),
     ("fr.triage.gitseam", "push_ref_cas"): Posture(
         "exempt",

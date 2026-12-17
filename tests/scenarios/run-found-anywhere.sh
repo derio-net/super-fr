@@ -76,7 +76,7 @@ elif what == "held":
     from fr.ops.holds import gate_items
     from fr.run.cursors import find_run
 
-    for item in gate_items(here, find_run(here, sys.argv[2]), "devops"):
+    for item in gate_items(here, find_run(here, sys.argv[2]), "ops-post"):
         print("closed" if item.discharged else "open", item.line)
 else:
     from fr.cli import app

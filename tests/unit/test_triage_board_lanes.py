@@ -8,7 +8,7 @@ import pytest
 from fr.triage.kanban import COLUMN_TITLES, COLUMNS, build_board, column_of
 from fr.triage.lanes import lane_of
 from fr.triage.merge_stops import MergeStop
-from fr.triage.mergeability import CONFLICT_HANDED_BACK_HINT, CONFLICT_HINT, conflicting
+from fr.triage.mergeability import CONFLICT_HANDED_BACK_HINT, conflicting
 from fr.triage.views import needs_you
 
 from tests.unit.triage_board_fixtures import (
@@ -28,7 +28,8 @@ CLOSEOUT = {"kind": "closeout", "at": "2026-10-01T13:00:00Z", "runner": "fake", 
 
 
 def _cursor(kind: str, step: str = "implement-phase", unit: str | None = None) -> dict[str, Any]:
-    return {"run": "r1", "step": step, "kind": kind, "unit": unit}
+    # a plan read with no pre-merge op: one that has one holds for ops-pre (t8-a1)
+    return {"run": "r1", "step": step, "kind": kind, "unit": unit, "pre_ops": False}
 
 
 def _open(cursor: dict[str, Any] | None, **kw: Any) -> Any:
@@ -71,12 +72,13 @@ def test_conflicting_is_true_for_conflicting_or_dirty_only(
 
 
 def test_a_conflicting_pr_never_reads_merge_ready() -> None:
+    """gates-and-queue R29, R32: an approved PR whose own head conflicts is no queue entry;
+    the pass probes the conflict to hand it back, and the card says so."""
     f, jd = _open(
         _cursor("deliver-done", "deliver"), labels=["approved-fr"], mergeable="CONFLICTING"
     )
     card = build_board(f, jd, {}).card("a")
-    assert card.hint == CONFLICT_HINT
-    assert CONFLICT_HINT == "conflicting — the queue ejects it and hands it back to its session"
+    assert card.hint == "conflicting; the drive trial-merges it"
 
 
 def test_a_blocked_pr_still_reads_merge_ready() -> None:
@@ -86,14 +88,16 @@ def test_a_blocked_pr_still_reads_merge_ready() -> None:
     assert card.readiness is not None and card.readiness.verdict == "Approved, merges next"
 
 
-def test_the_pass_still_counts_a_conflicting_pr_ready_for_the_queue() -> None:
+def test_the_pass_never_counts_a_conflicting_pr_ready_for_the_queue() -> None:
+    """gates-and-queue R29: not conflicting is part of the one admission rule."""
     from fr.triage.kanban import _default_plan
 
     f, jd = _open(
         _cursor("deliver-done", "deliver"), labels=["approved-fr"], mergeable="CONFLICTING"
     )
     _, plan = _default_plan(f, jd)
-    assert "a" in plan.ready  # the queue meets the conflict at build and hands it back (R6)
+    assert "a" not in plan.ready
+    assert any(a.kind == "conflict-probe" and a.batch == "a" for a in plan.actions)
 
 
 # ----------------------------------------------------------------- R17 columns
@@ -163,7 +167,7 @@ def test_a_landed_tester_gated_batch_is_needs_tester() -> None:
 
 
 def test_a_landed_devops_gated_batch_is_needs_devops() -> None:
-    assert _col(*_merged(["gate:devops"])) == "needs-devops"
+    assert _col(*_merged(["gate:ops-post"])) == "needs-devops"
 
 
 def test_a_passed_gate_is_not_a_lane() -> None:
@@ -191,7 +195,7 @@ def test_needs_you_emits_one_need_per_card_in_a_lane() -> None:
         (*_open(_cursor("gate"), checks={"pass": 0, "fail": 0, "pending": 1}), "needs-developer"),
         (*_open(_cursor("deliver-done", "deliver")), "needs-reviewer"),
         (*_merged(["gate:tester"]), "needs-tester"),
-        (*_merged(["gate:devops"]), "needs-devops"),
+        (*_merged(["gate:ops-post"]), "needs-devops"),
     ):
         rows = [n for n in needs_you(f, jd) if n.ref == "a"]
         assert len(rows) == 1, col
@@ -259,11 +263,11 @@ def test_p5_r5_hint_and_column_agree_when_a_stop_meets_a_gate() -> None:
 
 
 def test_p5_r6_the_reason_names_every_held_gate_and_what_is_owed() -> None:
-    f, jd = _merged(["gate:tester", "gate:devops"])
+    f, jd = _merged(["gate:tester", "gate:ops-post"])
     reason = lane_of(jd.batches[0], f).reason  # type: ignore[union-attr]
-    assert "tester" in reason and "devops" in reason
+    assert "tester" in reason and "ops-post" in reason
     assert "fr gate pass --pr 10 --gate tester" in reason
-    assert "fr gate pass --pr 10 --gate devops" in reason
+    assert "fr gate pass --pr 10 --gate ops-post" in reason
     assert "fr tester gate --run <run>" in reason
 
 
@@ -271,31 +275,43 @@ def test_p5_r7_the_conflicting_hint_replaces_merge_ready() -> None:
     f, jd = _open(
         _cursor("deliver-done", "deliver"), labels=["approved-fr"], mergeable="CONFLICTING"
     )
-    assert build_board(f, jd, {}).card("a").hint == CONFLICT_HINT
+    hint = build_board(f, jd, {}).card("a").hint
+    assert hint.startswith("conflicting") and "merges next" not in hint
 
 
 # ------------------------------------------- fr-ops R14 (p3-r9): the devops pre-merge hold
 
 
-def test_p3_r9_a_pr_held_by_gate_devops_is_awaiting_devops_on_the_board() -> None:
+def test_p3_r9_a_pr_held_by_gate_devops_is_awaiting_ops_pre_on_the_board() -> None:
     from fr.triage.kanban import first_actions
 
-    f, jd = _open(_cursor("none"), labels=["approved-fr", "gate:devops"])
+    # spec 2026-12-09-gates-and-queue R29a: the pre-merge hold is `ops-pre`; an old
+    # `gate:devops` still holds here, since the board reads no plan (R29b, fail closed)
+    unread = {**_cursor("none"), "pre_ops": True}  # the plan was not read: fail closed
+    old = _open(unread, labels=["approved-fr", "gate:dev" + "ops"])
+    assert _col(*old) == "needs-devops"
+    f, jd = _open(_cursor("none"), labels=["approved-fr", "gate:ops-pre"])
     assert _col(f, jd) == "needs-devops"
     (need,) = [n for n in needs_you(f, jd) if n.ref == "a"]
     assert need.kind == "needs-devops" and "awaiting DevOps" in need.text
     assert first_actions(f, jd)["a"].kind == "held"
 
 
-def test_p3_r9_a_passed_devops_gate_merges_as_before() -> None:
-
+def test_p3_r9_a_pass_label_alone_is_not_ready_on_the_board() -> None:
+    """gates-and-queue R29c: `gate:ops-pre-passed` admits only once the driver settled it
+    (write-access adder, marker, current diff); the board's plan reads no such settlement, so
+    the label alone keeps the PR out of `ready`."""
     f, jd = _open(
         _cursor("deliver-done", "deliver"),
-        labels=["approved-fr", "gate:devops", "gate:devops-passed"],
+        labels=["approved-fr", "gate:ops-pre", "gate:ops-pre-passed", "gate:ops-post"],
     )
     from fr.triage.kanban import _default_plan
 
-    assert _col(f, jd) == "pr-open" and "a" in _default_plan(f, jd)[1].ready
+    assert "a" not in _default_plan(f, jd)[1].ready
+    # review p3-r4: the board's lane reads the same rule, so the PR stays in needs-devops
+    assert _col(f, jd) == "needs-devops"
+    lane = lane_of(jd.batches[0], f)
+    assert lane is not None and lane.lane == "needs-devops", lane
 
 
 # ------------------------------- gate-labelled merged PRs outside batches (gate-backfill R13)
@@ -323,10 +339,10 @@ def _gated_pr_of(number: int, labels: list[str] | None) -> Any:
 def test_gated_pr_lane_is_tester_first_then_devops_then_none() -> None:
     from fr.triage.lanes import gated_pr_lane
 
-    both = gated_pr_lane(_gated_pr_of(1, ["gate:tester", "gate:devops"]))
+    both = gated_pr_lane(_gated_pr_of(1, ["gate:tester", "gate:ops-post"]))
     assert both is not None and both.lane == "needs-tester"
-    assert "gate:tester" in both.reason and "gate:devops" in both.reason
-    dev = gated_pr_lane(_gated_pr_of(2, ["gate:devops"]))
+    assert "gate:tester" in both.reason and "gate:ops-post" in both.reason
+    dev = gated_pr_lane(_gated_pr_of(2, ["gate:ops-post"]))
     assert dev is not None and dev.lane == "needs-devops"
     assert gated_pr_lane(_gated_pr_of(3, ["gate:tester", "gate:tester-passed"])) is None
     assert gated_pr_lane(_gated_pr_of(4, [])) is None
@@ -334,17 +350,17 @@ def test_gated_pr_lane_is_tester_first_then_devops_then_none() -> None:
 
 
 def test_a_gate_labelled_pr_outside_every_batch_is_one_need_with_the_pass_command() -> None:
-    f, jd = _only_gated(_gated(30, ["gate:devops"]))
+    f, jd = _only_gated(_gated(30, ["gate:ops-post"]))
     (need,) = needs_you(f, jd)
     assert (need.kind, need.ref) == ("needs-devops", "example-org/widgets#30")
     assert need.href == "https://github.com/example-org/widgets/pull/30"
-    assert "merged, held by gate:devops (`fr gate pass" in need.text
-    assert 'fr gate pass --pr 30 --gate devops --notes "' in need.text
+    assert "merged, held by gate:ops-post (`fr gate pass" in need.text
+    assert 'fr gate pass --pr 30 --gate ops-post --notes "' in need.text
     assert "--no-run-evidence" in need.text
 
 
 def test_the_board_lists_the_gated_pr_in_its_lane_column() -> None:
-    f, jd = _only_gated(_gated(30, ["gate:tester"]), _gated(31, ["gate:devops"]))
+    f, jd = _only_gated(_gated(30, ["gate:tester"]), _gated(31, ["gate:ops-post"]))
     board = build_board(f, jd, {})
     assert [g.number for g in board.column("needs-tester").gated] == [30]
     assert [g.number for g in board.column("needs-devops").gated] == [31]
@@ -412,13 +428,13 @@ def test_the_rendered_board_shows_a_gated_pr_card() -> None:
 
 
 def test_p4_r2_a_batch_card_devops_command_names_neither_run_flag() -> None:
-    f, jd = _merged(["gate:devops"])
+    f, jd = _merged(["gate:ops-post"])
     verdict = lane_of(jd.batches[0], f)
     assert verdict is not None and verdict.lane == "needs-devops"
-    assert "fr gate pass --pr 10 --gate devops" in verdict.reason
+    assert "fr gate pass --pr 10 --gate ops-post" in verdict.reason
     assert "--no-run-evidence" not in verdict.reason and "--run" not in verdict.reason
     # outside a batch the board has no run to name, so the escape stays
-    f2, jd2 = _only_gated(_gated(30, ["gate:devops"]))
+    f2, jd2 = _only_gated(_gated(30, ["gate:ops-post"]))
     (need,) = needs_you(f2, jd2)
     assert "--no-run-evidence" in need.text
 
@@ -426,14 +442,14 @@ def test_p4_r2_a_batch_card_devops_command_names_neither_run_flag() -> None:
 def test_p4_r3_the_reason_groups_each_gate_with_its_command() -> None:
     from fr.triage.lanes import gated_pr_lane
 
-    both = gated_pr_lane(_gated_pr_of(1, ["gate:tester", "gate:devops"]))
+    both = gated_pr_lane(_gated_pr_of(1, ["gate:tester", "gate:ops-post"]))
     assert both is not None
     assert both.reason.startswith(
         "merged, held by gate:tester (record its Test Plan steps and rows: "
         "fr tester gate --run <run>"
     )
     assert "when an fr run delivered it; or `fr gate pass --pr 1 --gate tester" in both.reason
-    assert "); gate:devops (`fr gate pass --pr 1 --gate devops" in both.reason
+    assert "); gate:ops-post (`fr gate pass --pr 1 --gate ops-post" in both.reason
     assert both.reason.endswith("`)")
 
 
@@ -493,9 +509,12 @@ def test_p4_r1_the_board_page_shows_unread_repos_and_gated_truncations() -> None
 # ------------------------------------- batch-train-truth R18: never approve a conflicting PR
 
 
-def _conflict_at(head: str, delivered: str) -> dict[str, Any]:
-    return {"kind": "conflict", "at": "2026-10-01T12:00:00Z", "head": head,
+def _conflict_at(head: str, delivered: str, at: str = "2026-10-01T12:00:00Z") -> dict[str, Any]:
+    return {"kind": "conflict", "at": at, "head": head,
             "paths": ["src/a.py"], "delivered": delivered}  # fmt: skip
+
+
+FRESH = "2026-10-02T11:55:00Z"  # five minutes before the board's clock: within R32's grace
 
 
 def _green(*events: Any, **kw: Any) -> Any:
@@ -514,10 +533,12 @@ def test_r18_a_green_pr_with_no_conflict_is_asked_for_approval() -> None:
 
 
 def test_r18_a_delivered_conflict_at_the_head_is_no_approval_and_a_card_hint() -> None:
-    f, jd = _green(_conflict_at("sha-11", "session"))
+    f, jd = _green(_conflict_at("sha-11", "session", FRESH))
     assert _kinds(f, jd) == []
     assert build_board(f, jd, {}).card("a").hint == CONFLICT_HANDED_BACK_HINT
     assert CONFLICT_HANDED_BACK_HINT == "conflicting — handed back"
+    # gates-and-queue R32 (p5-r4): past the grace with its head unchanged, it is a Need
+    assert _kinds(*_green(_conflict_at("sha-11", "session"))) == ["merge-conflict"]
 
 
 def test_r18_a_held_conflict_at_the_head_is_exactly_one_row() -> None:

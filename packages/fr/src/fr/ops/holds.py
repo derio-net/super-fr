@@ -1,9 +1,9 @@
 """What still holds a run's post-merge gate, by recorded evidence only (spec
 2026-10-22-fr-ops R14; for both gates and their rows, spec 2026-11-27-ops-gate-truth R10).
 
-`fr gate pass --gate devops --run <id>` refuses while any of the run's plan ops is not
+`fr gate pass --gate ops-post --run <id>` refuses while any of the run's plan ops is not
 DONE/N/A by the evidence recorded in this checkout, or any Test Plan step whose
-effective gate is `devops` has no `ran`/`n/a` outcome (`owed` does not close one).
+effective gate is `ops-post` has no `ran`/`n/a` outcome (`owed` does not close one).
 Nothing here runs a probe: a pass is a statement about what was recorded, never a
 fresh look at the live system.
 """
@@ -20,7 +20,8 @@ from fr.acceptance.model import AcceptanceError, Row, Walk
 from fr.acceptance.walks import head_free_walks, owed_harnesses, row_walked
 from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import plan_id
-from fr.gates import GateInstance
+from fr.gates import POST_MERGE_OPS_GATE as OPS
+from fr.gates import GateInstance, read_old_gate
 from fr.journal.model import (
     JournalEntry,
     JournalScope,
@@ -33,6 +34,7 @@ from fr.spec import Step
 
 if TYPE_CHECKING:
     from fr.artifacts.layout import Layout
+    from fr.ops.model import Op
     from fr.run.model import RunState
     from fr.verification.exit import Exit
 
@@ -185,7 +187,7 @@ def gate_items(
     layout: Layout | None = None,
 ) -> list[GateItem]:
     """Every thing `state`'s *gate* owns, discharged or not (R10). *gate* is an instance
-    (spec 2026-11-29-tester-gate-walker R6): each plan op (devops only) whose `env` is the
+    (spec 2026-11-29-tester-gate-walker R6): each plan op (ops-post only) whose `env` is the
     instance's (none for the unscoped instance), each Test Plan step whose effective gate
     is *gate*, and each row whose effective gate is *gate* (none under `acceptance: off`).
     A walk in
@@ -198,39 +200,14 @@ def gate_items(
     2026-12-01-gate-blockers-shared R1). *layout*: where the run's artifacts are (default: the
     checkout's own). Raises
     `fr.ops.load.OpsLoadError` when the plan's ops cannot be read."""
-    from fr.ops.evidence import JournalEvidence, recorded_close, recorded_state
-    from fr.ops.load import load_ops
-    from fr.verification.exit import run_exit, run_plan, run_plan_dir
+    from fr.verification.exit import run_exit
 
-    out: list[GateItem] = []
+    gate = read_old_gate(gate)  # R29b: a caller may still hold the old name
     instance = GateInstance.parse(gate)
-    plan_dir = run_plan_dir(repo_root, state, layout=layout) if instance.gate == "devops" else None
-    if instance.gate == "devops" and plan_dir is None and run_plan(state) is not None:
-        raise AcceptanceError(
-            f"run {state.run}'s plan {run_plan(state)} is not here, live or archived, so which "
-            "ops its gate holds cannot be told"
-        )
-    if plan_dir is not None:
-        journals = run_journals(repo_root, "plan", plan_dir, layout=layout)
-        journal = JournalEvidence(repo_root, plan_id(plan_dir), journals)
-        plan_problem = _journal_problem(repo_root, journals)
-        for lo in load_ops(plan_dir, repo_root).ops:
-            if lo.runbook or lo.op.env != instance.env:  # R2: never in the R14 set; R6: its env
-                continue
-            ev = journal.latest(lo.op.id, runbook=False)
-            if (
-                ev is not None
-                and exclude_op_entries
-                and ev.entry_id in exclude_op_entries(lo.op.id)
-            ):
-                why = "closed only by evidence the PR head carries, or from before a refresh"
-                out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", False, why))
-                continue
-            closed = recorded_close(lo, ev) is not None
-            state_why = recorded_state(lo, ev)
-            if not closed and plan_problem:  # #1886: unreadable, never "never checked"
-                state_why = _unreadable(plan_problem)
-            out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", closed, state_why))
+    out: list[GateItem] = []
+    if instance.gate == OPS:
+        env = instance.env
+        out = _op_items(repo_root, state, lambda op: op.env == env, exclude_op_entries, layout)
     exit_ = exit_ if exit_ is not None else run_exit(repo_root, state, layout=layout)
     spec_problem = _spec_journal_problem(repo_root, state, layout)
     for step, kind in _gated_steps(
@@ -257,6 +234,63 @@ def gate_items(
         if done and row.id in exit_.awaiting:
             why = f"walked; it counts everywhere once gate:{gate}-passed is on the PR"
         out.append(GateItem(f"row {row.id} ({gate})", done, why))
+    return out
+
+
+def pre_merge_op_items(
+    repo_root: Path,
+    state: RunState,
+    *,
+    exclude_op_entries: Callable[[str], Set[str]] | None = None,
+    layout: Layout | None = None,
+) -> list[GateItem]:
+    """The `ops-pre` gate's items (spec 2026-12-09-gates-and-queue R29a): each plan op of
+    `phase: pre-merge`, discharged or not, read as `gate_items` reads an op. Raises
+    `fr.ops.load.OpsLoadError` when the plan's ops cannot be read."""
+    return _op_items(
+        repo_root, state, lambda op: op.phase == "pre-merge", exclude_op_entries, layout
+    )
+
+
+def _op_items(
+    repo_root: Path,
+    state: RunState,
+    keep: Callable[[Op], bool],
+    exclude_op_entries: Callable[[str], Set[str]] | None,
+    layout: Layout | None,
+) -> list[GateItem]:
+    """One item per plan op *keep* selects (a runbook op never: R2), closed by its latest
+    plan-journal entry unless `exclude_op_entries` names it."""
+    from fr.ops.evidence import JournalEvidence, recorded_close, recorded_state
+    from fr.ops.load import load_ops
+    from fr.verification.exit import run_plan, run_plan_dir
+
+    plan_dir = run_plan_dir(repo_root, state, layout=layout)
+    if plan_dir is None:
+        if run_plan(state) is not None:
+            raise AcceptanceError(
+                f"run {state.run}'s plan {run_plan(state)} is not here, live or archived, so "
+                "which ops its gate holds cannot be told"
+            )
+        return []
+    out: list[GateItem] = []
+    journals = run_journals(repo_root, "plan", plan_dir, layout=layout)
+    journal = JournalEvidence(repo_root, plan_id(plan_dir), journals)
+    plan_problem = _journal_problem(repo_root, journals)
+    for lo in load_ops(plan_dir, repo_root).ops:
+        if lo.runbook or not keep(lo.op):  # R2: never in the R14 set; R6: its env
+            continue
+        what = f"op {lo.op.id} [{lo.op.phase}]"
+        ev = journal.latest(lo.op.id, runbook=False)
+        if ev is not None and exclude_op_entries and ev.entry_id in exclude_op_entries(lo.op.id):
+            why = "closed only by evidence the PR head carries, or from before a refresh"
+            out.append(GateItem(what, False, why))
+            continue
+        closed = recorded_close(lo, ev) is not None
+        state_why = recorded_state(lo, ev)
+        if not closed and plan_problem:  # #1886: unreadable, never "never checked"
+            state_why = _unreadable(plan_problem)
+        out.append(GateItem(what, closed, state_why))
     return out
 
 
@@ -301,10 +335,10 @@ def gate_blockers(
 
 
 def devops_blockers(repo_root: Path, state: RunState) -> list[str]:
-    """One line per thing holding `state`'s devops gate; `[]` when nothing does
-    (`gate_blockers(..., "devops")`). Raises `fr.ops.load.OpsLoadError` when the plan's
+    """One line per thing holding `state`'s ops-post gate; `[]` when nothing does
+    (`gate_blockers(..., "ops-post")`). Raises `fr.ops.load.OpsLoadError` when the plan's
     ops cannot be read."""
-    return gate_blockers(repo_root, state, "devops")
+    return gate_blockers(repo_root, state, OPS)
 
 
 def gated_steps(

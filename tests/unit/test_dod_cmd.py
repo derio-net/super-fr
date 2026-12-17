@@ -43,7 +43,7 @@ def test_an_owed_run_prints_each_group_and_exits_1(tmp_path: Path) -> None:
     before = _snapshot(root)
     result = _invoke(root, ["run", "dod", "run-1"])
     assert result.exit_code == 1, result.output
-    for name in ("gate:devops", "gate:tester", "manual phases", "owed"):
+    for name in ("gate:ops-post", "gate:tester", "manual phases", "owed"):
         assert name in result.output
     assert "[owed] phase 2 [manual]" in result.output
     assert _snapshot(root) == before, "fr run dod changes no file"
@@ -64,7 +64,7 @@ def test_json_emits_the_groups(tmp_path: Path) -> None:
     data = json.loads(result.output)
     assert data["run"] == "run-1" and data["discharged"] is False
     names = [g["name"] for g in data["groups"]]
-    assert names == ["gate:devops", "gate:tester", "manual phases", "owed"]
+    assert names == ["gate:ops-post", "gate:tester", "manual phases", "owed"]
     manual = next(g for g in data["groups"] if g["name"] == "manual phases")
     assert manual["items"][0] == {"what": "phase 2 [manual]", "discharged": False,
                                   "why": "not ticked — Walk it live 2"}  # fmt: skip

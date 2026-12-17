@@ -992,12 +992,12 @@ def _gated_forge(**kw: Any) -> FakeForge:
 
 
 def test_collect_keeps_gate_labelled_merged_prs_once_each() -> None:
-    both = _gated_pr(1, ["gate:tester", "gate:devops"])
+    both = _gated_pr(1, ["gate:tester", "gate:ops-post"])
     forge = _gated_forge(
         gated={
             GATED_REPO: [
                 both,
-                _gated_pr(2, ["gate:devops"]),
+                _gated_pr(2, ["gate:ops-post"]),
                 _gated_pr(3, ["gate:tester", "gate:tester-passed"]),  # settled
             ]
         }
@@ -1005,10 +1005,12 @@ def test_collect_keeps_gate_labelled_merged_prs_once_each() -> None:
     facts = collect_facts(forge, GATED_SCOPE, now=NOW)
     assert [(p.repo, p.number) for p in facts.gated_prs] == [(GATED_REPO, 1), (GATED_REPO, 2)]
     assert facts.gated_prs[0].state == "MERGED"
-    assert facts.gated_prs[0].labels == ["gate:tester", "gate:devops"]
+    assert facts.gated_prs[0].labels == ["gate:tester", "gate:ops-post"]
     assert facts.gated_unread == []
     labels = sorted(kw["label"] for kw in forge.called("list_merged_prs_by_label"))
-    assert labels == ["gate:devops", "gate:tester"]
+    # the old name is still listed (spec 2026-12-09-gates-and-queue R29b)
+    # and `gate:ops-pre`, which holds a final when a PR merged unpassed (l-errors-r5)
+    assert labels == ["gate:dev" + "ops", "gate:ops-post", "gate:ops-pre", "gate:tester"]
 
 
 def test_a_gated_list_returning_its_limit_is_a_truncation() -> None:
@@ -1727,3 +1729,40 @@ def test_a_schema_21_file_loads_with_outside_pr_titles_withheld(tmp_path: Path) 
     titles = {p.number: p.title for p in load_facts(path).prs}
     # The outsider's title is withheld; the viewer's (a trusted author) survives the load.
     assert titles == {10: "", 11: "what a schema-21 writer kept for #11"}
+
+
+def test_collect_keeps_a_merged_pr_held_by_ops_pre_or_a_malformed_hold() -> None:
+    """Lens l-errors-r5 (R29a, #1833): what `fr release status` counts as holding a final is
+    in the waiting list too: an unpassed `gate:ops-pre`, and a malformed hold, listed by its
+    own label, which the forge matches exactly."""
+    forge = _gated_forge(
+        gated={
+            GATED_REPO: [
+                _gated_pr(4, ["gate:ops-pre"]),
+                _gated_pr(5, ["gate:ops-post@Prod"]),
+                _gated_pr(6, ["gate:ops-pre", "gate:ops-pre-passed"]),  # settled
+            ]
+        }
+    )
+    facts = collect_facts(forge, GATED_SCOPE, now=NOW)
+    assert [p.number for p in facts.gated_prs] == [4, 5]
+    labels = {kw["label"] for kw in forge.called("list_merged_prs_by_label")}
+    assert {"gate:ops-pre", "gate:ops-post@Prod"} <= labels
+
+
+def test_the_queues_waiting_list_reads_ops_pre_and_malformed_holds() -> None:
+    from fr.triage.gated_merged import gated_reads
+    from fr.triage.model import PullRequest
+
+    def merged(n: int, labels: list[str]) -> PullRequest:
+        return PullRequest(repo=GATED_REPO, number=n, title="t", state="MERGED", is_draft=False,
+                           merged_at="2026-10-02T00:00:00Z", head_ref=f"feat/{n}",
+                           url=f"https://example.invalid/{n}", labels=labels,
+                           cross_repo=False)  # fmt: skip
+
+    facts = collect_facts(_gated_forge(), GATED_SCOPE, now=NOW).model_copy(
+        update={"gated_prs": [merged(4, ["gate:ops-pre"]), merged(5, ["gate:ops-post@Prod"])]}
+    )
+    found, unread = gated_reads(facts, [])
+    assert unread == {}
+    assert {m.pr: m.gates for m in found[GATED_REPO]} == {4: ("ops-pre",), 5: ("ops-post@Prod",)}

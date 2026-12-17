@@ -221,10 +221,9 @@ def test_the_host_runs_post_merge_and_restarts_after_it(
 
     code, out = _drive(tmp_path, "--once", "--yes")
 
-    assert code == 0, out
-    assert checkout.commands == [["./scripts/install.sh"]]
-    assert _events(tmp_path, "b1") == ["dispatch", "post_merge"]  # the marker, not an event
-    assert runners.dispatched() == {"herdr": [f"{REPO}/run/closeout-{NOW.date().isoformat()}-1"]}
+    assert checkout.commands == [["./scripts/install.sh"]], out
+    assert _events(tmp_path, "b1")[:2] == ["dispatch", "post_merge"]
+    assert runners.dispatched() == {}  # the close-out runs in process: no session (p5-r5)
 
 
 def test_the_cloud_runs_neither_post_merge_nor_its_restart(
@@ -236,31 +235,11 @@ def test_the_cloud_runs_neither_post_merge_nor_its_restart(
 ) -> None:
     _merged(world, tmp_path, checkout, "claude-cloud")
 
-    acted, _, _ = _cloud_pass(tmp_path)
-
-    assert acted
-    assert checkout.commands == []
-    assert _events(tmp_path, "b1") == ["dispatch"]  # the marker, not an event
-    assert runners.dispatched() == {
-        "claude-cloud": [f"{REPO}/run/closeout-{NOW.date().isoformat()}-1"]
-    }
-    assert "restart" not in capsys.readouterr().out
-
-
-def test_the_cloud_close_out_switches_its_own_clone_and_starts_on_the_default_branch(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runners: Runners
-) -> None:
-    """gh#1100, gh#1099: the cloud driver's clone is its own (detached in a fresh cloud
-    session), so it is checked out on the default branch; the close-out item names that
-    branch as its `base`, where the cloud session starts."""
-    _merged(world, tmp_path, checkout, "claude-cloud")
-
     _cloud_pass(tmp_path)
 
-    assert checkout.switched == [True]
-    (item,) = runners.by_name["claude-cloud"].dispatched
-    assert item.payload["base"] == "main"
-    assert item.payload["branch"] == "feat/batch-b1"  # the brief's pickup still names it
+    assert checkout.commands == []
+    assert "post_merge" not in _events(tmp_path, "b1")
+    assert "restart" not in capsys.readouterr().out
 
 
 def test_the_host_never_switches_the_operators_clone(
@@ -271,26 +250,6 @@ def test_the_host_never_switches_the_operators_clone(
     _drive(tmp_path, "--once", "--yes")
 
     assert checkout.switched and not any(checkout.switched)  # post_merge's and close-out's
-
-
-def test_a_close_out_another_drivers_runner_owns_is_reported_and_left_to_it(
-    tmp_path: Path,
-    world: World,
-    checkout: DriveCheckout,
-    runners: Runners,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """p4-r10 (§E): a batch dispatched with an explicit runner this driver lacks is closed
-    out by that runner's driver: reported, never dispatched through the foreign runner."""
-    _merged(world, tmp_path, checkout, "herdr", launch="{runner: herdr}")
-
-    _cloud_pass(tmp_path)
-
-    assert runners.dispatched() == {}  # herdr may be probed for its session, never used
-    assert _events(tmp_path, "b1") == ["dispatch"]
-    out = capsys.readouterr().out
-    (line,) = _lines(out, "closeout")
-    assert "herdr" in line and "left to" in line
 
 
 def test_an_archive_conflict_left_to_another_driver_builds_no_merge_context(

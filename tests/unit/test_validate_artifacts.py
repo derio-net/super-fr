@@ -1312,11 +1312,11 @@ def test_a_spec_stamped_past_two_is_still_refused_for_a_list_line(tmp_path: Path
     from fr.artifacts.structure import validate_spec
 
     path = tmp_path / "s-design.md"
-    path.write_text("---\nfr_schema: 4\n---\n# S\n\n## Requirements\n\nR1. x\n")
+    path.write_text("---\nfr_schema: 5\n---\n# S\n\n## Requirements\n\nR1. x\n")
     [problem] = validate_spec(path)
-    assert problem.startswith(f"line {_line_of(path, 'R1. x')}: stamped fr_schema 4")
+    assert problem.startswith(f"line {_line_of(path, 'R1. x')}: stamped fr_schema 5")
     [issue] = [str(i) for i in validate_artifact(artifact_kind("spec"), path)]
-    assert "written for spec artifact version 4" in issue and "upgrade fr" in issue
+    assert "written for spec artifact version 5" in issue and "upgrade fr" in issue
 
 
 # --- the gate-pass kind (spec 2026-12-03-metadata-off-product-branch R7) ----------------

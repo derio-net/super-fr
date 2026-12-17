@@ -52,9 +52,9 @@ def _doc(schema: int, *events: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def test_judgements_schema_reads_1_to_16() -> None:
-    assert JUDGEMENTS_SCHEMA == 16
-    assert JUDGEMENTS_READS == tuple(range(1, 17))
+def test_judgements_schema_reads_1_to_17() -> None:
+    assert JUDGEMENTS_SCHEMA == 17
+    assert JUDGEMENTS_READS == tuple(range(1, 18))
 
 
 def test_a_queue_trusted_event_round_trips_at_schema_16(tmp_path: Path) -> None:
@@ -63,13 +63,13 @@ def test_a_queue_trusted_event_round_trips_at_schema_16(tmp_path: Path) -> None:
     assert isinstance(event, QueueTrustedEvent)
     assert event.sha == COMBO and event.checks == ["ci-ok"]
 
-    # an engine write of a schema-15 file stamps 16 and keeps the event
+    # an engine write of a schema-15 file stamps 17 and keeps the event
     path = tmp_path / "judgements.yaml"
     path.write_text(yaml.safe_dump(_doc(15)), encoding="utf-8")
     read = load_judgements(path).queues
     record = read[0].model_copy(update={"events": [*read[0].events, event]})
     save_queues(path, [record], read=read)
-    assert yaml.safe_load(path.read_text())["schema"] == 16
+    assert yaml.safe_load(path.read_text())["schema"] == 17
     assert load_judgements(path).queues[0].events[-1] == event
 
 

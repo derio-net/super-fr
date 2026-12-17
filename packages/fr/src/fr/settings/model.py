@@ -25,11 +25,13 @@ from pydantic.config import JsonDict
 
 from fr.settings import SettingsError
 
-SCHEMA_VERSION: Final = 3
-SCHEMAS: Final = (1, 2, 3)
+SCHEMA_VERSION: Final = 4
+SCHEMAS: Final = (1, 2, 3, 4)
 """The settings schemas this fr reads. Schema 2 adds the `triage` section (spec 2026-11-19
 R20); schema 3 adds `workflows` and `forge.pr_sections` (spec 2026-11-28-alacarte-settings
-R1). A file that names no key of a later schema may stay at an earlier one."""
+R1); schema 4 adds `environments` (spec 2026-12-09-gates-and-queue R36b), which an fr that
+reads up to 3 refuses as newer. A file that names no key of a later schema may stay at an
+earlier one."""
 
 
 PLACEMENTS: Final = frozenset({"repo", "quiet", "stealth"})
@@ -142,7 +144,7 @@ class Artifacts(_Closed):
     gates: OnOffType = _choice(
         "on",
         ON_OFF,
-        description="Default: tester and devops exit gates hold a merged PR's release.\n"
+        description="Default: tester and ops-post exit gates hold a merged PR's release.\n"
         "Off: no gate labels are applied; manual operations in a live plan are then "
         "refused, as nothing would hold them.",
     )
@@ -317,8 +319,48 @@ class Workflows(_Closed):
     )
 
 
+def _env_name(value: object) -> str:
+    """An environment name as fr reads it (R29a, R36b): the instance grammar, up to
+    `ENV_READ_MAX` characters. `fr settings check` refuses one over `ENV_MAX`, the limit fr
+    writes (`fr.settings.check.env_names_too_long`)."""
+    from fr.gates import is_env
+
+    if not isinstance(value, str) or not is_env(value):
+        raise ValueError(
+            f"{value!r} is not an environment name (a lowercase letter, then letters, digits "
+            "or -, not ending in -passed)"
+        )
+    return value
+
+
+def _strict_bool(value: object) -> object:
+    if not isinstance(value, bool):
+        raise ValueError(f"holds_final must be true or false, got {value!r}")
+    return value
+
+
+class Environment(_Closed):
+    holds_final: Annotated[bool, BeforeValidator(_strict_bool)] = Field(
+        description="Whether a gate instance at it (`tester@<name>`) holds a final release."
+    )
+
+
+def _env_names(value: object) -> object:
+    """`environments:` is a mapping of names (R36b); each key is checked as a name."""
+    if value is None:
+        return value
+    if not isinstance(value, dict):
+        raise ValueError(
+            "environments must be a mapping `<name>: {holds_final: true|false}`, "
+            f"got {type(value).__name__}"
+        )
+    for name in value:
+        _env_name(name)
+    return value
+
+
 class Settings(_Closed):
-    schema_: Annotated[Literal[1, 2, 3], BeforeValidator(_strict_int)] = Field(
+    schema_: Annotated[Literal[1, 2, 3, 4], BeforeValidator(_strict_int)] = Field(
         1, alias="schema", description="The settings schema version this file is written for."
     )
     placement: PlacementType = _choice(
@@ -344,6 +386,22 @@ class Settings(_Closed):
         default_factory=Workflows,
         description="Which workflow shapes this repo offers (schema 3 only).",
     )
+    environments: Annotated[dict[str, Environment] | None, BeforeValidator(_env_names)] = Field(
+        None,
+        description="Default: no list; every gate instance holds a final release,\n"
+        "`fr release status` says the list is missing, and a spec that names an\n"
+        "environment is refused at its brainstorm. A mapping (schema 4)\n"
+        "`<name>: {holds_final: true|false}`: the repo's environments, each name at most\n"
+        "29 characters. `holds_final: false` (e.g. prod, walked after its release) makes an\n"
+        "instance there hold the feature's close-out only. A spec's `environments:` line\n"
+        "must name listed ones. The unscoped instances (`tester`, `ops-post`) always hold.",
+    )
+
+    def final_envs(self) -> dict[str, bool] | None:
+        """environment -> whether its instances hold a final (R36b); None with no list."""
+        if self.environments is None:
+            return None
+        return {name: e.holds_final for name, e in self.environments.items()}
 
     @model_validator(mode="before")
     @classmethod
@@ -358,8 +416,11 @@ class Settings(_Closed):
         if isinstance(forge, dict) and "pr_sections" in forge:
             named.append("forge.pr_sections")
         schema = data.get("schema")
-        if named and not (schema == 3 and isinstance(schema, int) and not isinstance(schema, bool)):
+        level = schema if isinstance(schema, int) and not isinstance(schema, bool) else 0
+        if named and level < 3:
             raise ValueError(f"{named[0]} needs schema: 3")
+        if "environments" in data and level < 4:
+            raise ValueError("environments needs schema: 4 (gates-and-queue R36b)")
         return data
 
     @model_validator(mode="after")

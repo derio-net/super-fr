@@ -226,35 +226,27 @@ def test_nothing_of_the_branch_changes_what_the_terminal_shows(repo: Repo, odd: 
     assert repr(odd)[1:-1] in shown and "now \\x1b[2K" in shown
 
 
-HOLD = "fr-hold: {} scope s-1 wave 3 opened 2026-12-13T09:00:00Z refreshed 2026-12-13T09:30:00Z"
+HOLD = "fr-hold: open scope s-1 wave 3 opened 2026-12-13T09:00:00Z refreshed 2026-12-13T09:30:00Z"
 
 
-@pytest.mark.parametrize(
-    ("message", "blocks"),
-    [(HOLD.format("open"), "wave 3 of scope s-1"), (HOLD.format("drained"), None),
-     (HOLD.format("cleared"), None), ("something else", "no hold fr can read")],
-)  # fmt: skip
-def test_the_merge_queues_hold_is_asked_of_the_origin(
-    repo: Repo, message: str, blocks: str | None, monkeypatch: pytest.MonkeyPatch
+def test_an_old_merge_queue_hold_on_the_origin_is_in_no_way(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """gates-and-queue R28, R35: the queue keeps no hold, so a hold an older driver left is no
+    sign that a wave is landing and is not read (the switch op deletes it)."""
     tree = git(repo.origin, "rev-parse", "refs/heads/main^{tree}")
     who = ("-c", "user.name=x", "-c", "user.email=x@example.com")
-    sha = git(repo.origin, *who, "commit-tree", tree, "-m", message)
+    sha = git(repo.origin, *who, "commit-tree", tree, "-m", HOLD)
     git(repo.origin, "update-ref", "refs/heads/fr-hold/queue", sha)
     before = repo.state()
     monkeypatch.chdir(repo.product)
-    done = CliRunner().invoke(app, ["placement", "convert", *(["--yes"] if blocks else [])])
+    done = CliRunner().invoke(app, ["placement", "convert"])
     assert repo.state() == before
-    assert done.exit_code == (2 if blocks else 0), done.output
-    assert ("in the way: " in done.output) is (blocks is not None)
-    assert (blocks or "") in done.output
+    assert done.exit_code == 0, done.output
+    assert "in the way: " not in done.output and "hold" not in done.output
+    from fr.triage import move_blockers
 
-
-def test_a_hold_that_cannot_be_read_is_in_the_way(repo: Repo) -> None:
-    from fr.triage.move_blockers import held
-
-    git(repo.product, "remote", "set-url", "origin", str(repo.origin.parent / "gone.git"))
-    assert "could not be read" in held(repo.product)[0]
+    assert not hasattr(move_blockers, "held")
 
 
 def test_killed_before_its_push_it_leaves_the_branch_as_it_was(

@@ -79,7 +79,7 @@ _PROSE_SUFFIXES = frozenset({".py", ".sh", ".ts", ".md", ".yaml", ".yml", ".json
 # the value, on ONE line of this shape, and `test_every_copy_equals_the_constant` pins it.
 PINNED_COPIES: dict[str, str] = {
     "scripts/ci_lane.py": r'^ARTIFACT_ROOT = "([^"]+)"$',
-    "scripts/release.py": r'^ARTIFACT_ROOT = "([^"]+)"$',
+    "scripts/release_program.py": r'^ARTIFACT_ROOT = "([^"]+)"$',
     "scripts/changes.py": r'^ARTIFACT_ROOT = "([^"]+)"$',
     "packages/fr-harness-core/test/artifact-root.ts": (
         r'^export const ARTIFACT_ROOT = "([^"]+)";$'

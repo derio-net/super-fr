@@ -1,0 +1,218 @@
+"""The queue's release writes beyond a slot's own (spec 2026-12-09-gates-and-queue R52, R53a).
+
+`build_release_train` makes a release-only train: the release commit on `main` alone, pushed to
+a slot and recorded (`release_train`) when the repo's release program says one is owed, or asked
+for (`fr triage queue release --version`). `land_release` lands it: one atomic push of that one
+commit onto the `main` it was made on. `release_changed` computes a landing slot's release again
+just before its push, from the tags, labels and fragments as they then stand, and says how it
+differs from the tested one (R53a).
+
+Every program run goes through `fr.triage.queue_exec._release_commit`, so these share its
+sandbox: the copy of the program at `main`'s tip, a throwaway repository, no credential.
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+from collections.abc import Callable, Sequence
+from datetime import datetime
+from pathlib import Path
+
+from fr.triage.batch_merge import MergeStopError
+from fr.triage.gitseam import Checkout, GitError, LeaseLostError
+from fr.triage.model import QueueLandEvent, QueueReleaseTrainEvent, QueueSlotRelease
+from fr.triage.queue_exec import (
+    _FACT_ERRORS,
+    EntryInput,
+    LandResult,
+    LeaseCheck,
+    ReleaseRun,
+    SlotLostError,
+    _release_commit,
+    export_program,
+    push_landing,
+    slot_ref,
+)
+
+NOTES_TRAILERS = ("fr-commit:",)
+"""The release commit's lines that record where its inputs were read, not what it releases: a
+move of the `fr` branch alone does not change a release (R53a compares kind, number, notes)."""
+
+
+class ReleaseTamperedError(MergeStopError):
+    """The recorded release commit is not the one the program makes now from the same inputs
+    (security review, phase 10): its tree differs, so the queue record that named it cannot
+    be trusted. The queue halts and lands nothing."""
+
+
+def notes_of(message: str) -> str:
+    """A release commit message without the trailers that only say where it was read."""
+    return "\n".join(
+        line for line in message.splitlines() if not line.startswith(NOTES_TRAILERS)
+    ).strip()
+
+
+def _program_release(
+    checkout: Checkout,
+    *,
+    scratch: Path,
+    scope: str,
+    run: ReleaseRun,
+    main: str,
+    on: str,
+    upto: Sequence[EntryInput],
+    avoid: set[str],
+    at: datetime,
+    version: str | None,
+) -> tuple[QueueSlotRelease | None, str]:
+    """The release of the slot holding *upto* on *on*, made by the program at *main*, and its
+    commit message ("" for none). Raises `MergeStopError` when it cannot be told."""
+    try:
+        inputs = run.inputs(list(upto))
+    except _FACT_ERRORS as exc:
+        raise MergeStopError(f"the release facts could not be read: {exc}") from None
+    program = export_program(checkout, scratch, scope, main)
+    where = scratch / f"release-{scope}"
+    wt = checkout.add_worktree(where, on)
+    try:
+        release = _release_commit(checkout, wt, program, run, inputs, upto, on, avoid, at,
+                                  version=version)  # fmt: skip
+    finally:
+        checkout.remove_worktree(where)
+        shutil.rmtree(program, ignore_errors=True)
+    return release, checkout.message(release.sha) if release is not None else ""
+
+
+_RELEASE_SUBJECT = re.compile(r"release: v(\d+\.\d+\.\d+(?:-rc\.\d+)?)")
+"""The whole subject of a release commit (`scripts/release_program.py`'s): a commit only titled
+`release: v...` (a PR squashed under such a title) is none (review t8-a3)."""
+_WALK = 500  # first-parent commits looked at back to a tag; beyond it, owed is the program's
+
+
+def waits_for_tag(checkout: Checkout, base: str) -> str:
+    """Review p10-r7: why no release can be owed for *base* now, "" when one may be. A release
+    commit on *base*'s first-parent line newer than every tag waits for the release workflow
+    to tag it, so the program would only make it again; and *base* itself tagged has nothing
+    to release. Read before the program runs, so an idle pass runs it only when one may be."""
+    from fr.triage.gitseam import git
+    from fr.triage.release_facts import read_tags
+
+    tagged = set(read_tags(checkout).values())
+    if base in tagged:
+        return f"{base[:12]} is tagged: nothing to release"
+    line = git(["rev-list", "--first-parent", f"--max-count={_WALK}", base], checkout.path)
+    for sha in line.split():
+        if sha in tagged:
+            return ""
+        subject = checkout.message(sha).split("\n", 1)[0].strip()
+        if m := _RELEASE_SUBJECT.fullmatch(subject):
+            return f"release {m.group(1)} at {sha[:12]} waits for its tag"
+    return ""
+
+
+def build_release_train(
+    checkout: Checkout,
+    base: str,
+    *,
+    scope: str,
+    scratch: Path,
+    run: ReleaseRun,
+    slot: int,
+    lease: str | None,
+    now: Callable[[], datetime],
+    record: Callable[[QueueReleaseTrainEvent], None],
+    version: str | None = None,
+) -> QueueSlotRelease | None:
+    """R52: the release commit owed for *base* (`main` as it stands), recorded and pushed to
+    *slot* (leased on *lease*), or None when the program says none is owed. Raises
+    `MergeStopError` (nothing recorded) or `SlotLostError` (recorded, not pushed)."""
+    ref = slot_ref(scope, slot)
+    avoid = {s for s in (lease, checkout.remote_sha(ref)) if s}
+    release, _ = _program_release(checkout, scratch=scratch, scope=scope, run=run, main=base,
+                                  on=base, upto=(), avoid=avoid, at=now(),
+                                  version=version)  # fmt: skip
+    if release is None:
+        return None
+    record(QueueReleaseTrainEvent(kind="release_train", at=now(), base=base, slot=slot,
+                                  release=release))  # fmt: skip
+    try:
+        checkout.push_leased([(release.sha, ref)], {ref: lease}, atomic=False)
+    except LeaseLostError as exc:
+        raise SlotLostError(str(exc), slot=slot, sha=release.sha, built=[]) from exc
+    return release
+
+
+def release_changed(
+    checkout: Checkout,
+    *,
+    scratch: Path,
+    scope: str,
+    run: ReleaseRun,
+    main: str,
+    combo_sha: str,
+    tested: QueueSlotRelease,
+    upto: Sequence[EntryInput],
+    at: datetime,
+    version: str | None = None,
+) -> str:
+    """R53a: how the release of the slot holding *upto* on *combo_sha* differs now from the
+    *tested* one ("" when kind, number and notes are the same). A release that cannot be
+    computed again is a difference: the train is built again, never landed unchecked.
+
+    *tested* is read from the queue record, which whoever can push the state branch can write
+    (security review, phase 10): the same kind, number and notes with another tree, or a
+    recorded commit that is not one commit on *combo_sha*, raises `ReleaseTamperedError`, so
+    only the tree main's program makes now is ever landed."""
+    try:
+        now, message = _program_release(
+            checkout, scratch=scratch, scope=scope, run=run, main=main, on=combo_sha,
+            upto=upto, avoid={tested.sha}, at=at, version=version,
+        )  # fmt: skip
+    except (MergeStopError, GitError, OSError) as exc:
+        return f"it could not be computed again ({exc})"
+    if now is None:
+        return f"no release is owed now (the train tested {tested.version})"
+    if (now.kind, now.version) != (tested.kind, tested.version):
+        return f"it is now {now.kind} {now.version}, not the tested {tested.kind} {tested.version}"
+    if notes_of(message) != notes_of(checkout.message(tested.sha)):
+        return f"the notes of {tested.version} changed since it was tested"
+    if checkout.parents(tested.sha) != (combo_sha,):
+        raise ReleaseTamperedError(
+            f"the recorded release commit {tested.sha[:12]} of "
+            f"{tested.version} is not one commit on {combo_sha[:12]}"
+        )
+    if checkout.tree_of(tested.sha) != checkout.tree_of(now.sha):
+        raise ReleaseTamperedError(
+            f"the recorded release commit {tested.sha[:12]} of {tested.version} has another "
+            "tree than the one the release program makes from the same inputs; the queue "
+            "record that names it is not trusted"
+        )
+    return ""
+
+
+def land_release(
+    checkout: Checkout,
+    *,
+    default: str,
+    base: str,
+    release: str,
+    lease: LeaseCheck | None,
+    record: Callable[[QueueLandEvent], None],
+    now: Callable[[], datetime],
+) -> LandResult:
+    """R52: a release-only train lands its release commit alone, one commit on *base*, in one
+    atomic push leased on *base*; any other shape is held with no push."""
+    if checkout.parents(release) != (base,):
+        return LandResult(
+            "held",
+            detail=f"the release commit {release[:12]} is not one commit "
+            f"on {default}'s {base[:12]}; the queue never lands it by push",
+        )
+    main_ref = f"refs/heads/{default}"
+    refused = push_landing(checkout, [(release, main_ref)], {main_ref: base}, tip=release,
+                           default=default, lease=lease)  # fmt: skip
+    if refused is not None:
+        return refused
+    record(QueueLandEvent(kind="queue_land", at=now(), main=release, entries=[]))
+    return LandResult("landed", main=release)

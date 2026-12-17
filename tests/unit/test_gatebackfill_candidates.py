@@ -68,7 +68,7 @@ def test_manual_and_agentic_open_phases_get_devops_and_no_gate(tmp_path: Path) -
     cands, _ = _collect(repo, forge)
 
     manual = cands["plan:2026-10-20-ops#p2"]
-    assert manual.gate == "devops" and manual.decision == "owed" and manual.ticked == "0/1"
+    assert manual.gate == "ops-post" and manual.decision == "owed" and manual.ticked == "0/1"
     agentic = cands["plan:2026-10-21-code#p1"]
     assert agentic.gate is None and agentic.decision == "review"
     assert "unfinished agentic phase" in agentic.why
@@ -83,7 +83,7 @@ def test_a_stale_manual_phase_defaults_to_review_with_its_age(tmp_path: Path) ->
 
     c = cands["plan:2026-04-02-fleet#p1"]
     assert c.decision == "review" and c.age_days == 213 and c.ticked == "0/1"
-    assert "stale" in c.why and c.gate == "devops"
+    assert "stale" in c.why and c.gate == "ops-post"
 
 
 def _spec(repo: Path, slug: str, verification: str) -> None:
@@ -96,7 +96,7 @@ def _spec(repo: Path, slug: str, verification: str) -> None:
 
 def test_an_owed_test_plan_step_is_devops_when_the_spec_gate_is_devops(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
-    _spec(repo, "ops-thing", "strategy: candidate\ngate: devops")
+    _spec(repo, "ops-thing", "strategy: candidate\ngate: ops-post")
     _spec(repo, "walk-thing", "strategy: candidate\ngate: tester")
     _publish_at(repo, "2026-10-30T00:00:00+00:00")
     forge = FakeForge()
@@ -107,7 +107,7 @@ def test_an_owed_test_plan_step_is_devops_when_the_spec_gate_is_devops(tmp_path:
 
     cands, _ = _collect(repo, forge)
 
-    assert cands["spec:2026-05-01-ops-thing#step1"].gate == "devops"
+    assert cands["spec:2026-05-01-ops-thing#step1"].gate == "ops-post"
     assert cands["spec:2026-05-01-walk-thing#step1"].gate == "tester"
     assert cands["spec:2026-05-01-ops-thing#step1"].tracker_ref == f"{REPO}#5"
 
@@ -131,7 +131,7 @@ def test_a_manifest_adds_entries_and_a_fold_key_is_an_error(tmp_path: Path) -> N
     manifest = parse_manifest(
         "schema: 1\nitems:\n"
         f"  - {{key: 'issue:{REPO}#37', kind: closed-issue, title: t, issue: 37, pr: 89}}\n"
-        "  - {key: 'row:gap', kind: audit-gap, title: u, gate: devops}\n"
+        "  - {key: 'row:gap', kind: audit-gap, title: u, gate: ops-post}\n"
         "  - {key: 'plan:2026-01-01-x#p1', kind: op, title: v}\n"
     )
 
@@ -140,8 +140,8 @@ def test_a_manifest_adds_entries_and_a_fold_key_is_an_error(tmp_path: Path) -> N
     closed = cands[f"issue:{REPO}#37"]
     assert closed.gate == "tester" and closed.walk_only and closed.manifest_pr == 89
     assert closed.issue_number == 37
-    assert cands["row:gap"].gate == "devops" and not cands["row:gap"].walk_only
-    assert cands["plan:2026-01-01-x#p1"].gate == "devops"
+    assert cands["row:gap"].gate == "ops-post" and not cands["row:gap"].walk_only
+    assert cands["plan:2026-01-01-x#p1"].gate == "ops-post"
 
     clash = parse_manifest("schema: 1\nitems:\n  - {key: 'row:r1', kind: walk, title: t}\n")
     with pytest.raises(BackfillError, match="row:r1"):
@@ -157,7 +157,9 @@ def test_tracker_issues_are_not_candidates_of_their_own(tmp_path: Path) -> None:
         issue(61, "adopted one", "x"),
         issue(62, "fleet phase 3 manual run", "2026-10-20-fleet: phase 3"),
         issue(
-            63, "backfill tracker", "Owed.\n<!-- fr-gate:devops pr:41 -->\n<!-- fr-owed:bad key -->"
+            63,
+            "backfill tracker",
+            "Owed.\n<!-- fr-gate:ops-post pr:41 -->\n<!-- fr-owed:bad key -->",
         ),
         issue(64, "plain one", "unrelated"),
         issue(
@@ -201,9 +203,9 @@ def test_a_failed_issue_read_degrades_look_alikes_only(tmp_path: Path) -> None:
 
 def test_gate_for_is_the_spec_table() -> None:
     assert gate_for("row:a") == "tester"
-    assert gate_for("plan:p#p1", manual_phase=True) == "devops"
+    assert gate_for("plan:p#p1", manual_phase=True) == "ops-post"
     assert gate_for("plan:p#p1", manual_phase=False) is None
-    assert gate_for("spec:s#step1", spec_run_gate="devops") == "devops"
+    assert gate_for("spec:s#step1", spec_run_gate="ops-post") == "ops-post"
     assert gate_for("spec:s#step1", spec_run_gate="tester") == "tester"
     assert gate_for("spec:s#step1") is None
     assert gate_for(f"issue:{REPO}#3") is None
@@ -224,7 +226,7 @@ def test_only_our_own_labelled_issues_are_trackers_or_hide_a_candidate(tmp_path:
         issue(
             73,
             "foreign gate marker",
-            "y\n<!-- fr-gate:devops pr:41 -->\n<!-- fr-owed:no key -->",
+            "y\n<!-- fr-gate:ops-post pr:41 -->\n<!-- fr-owed:no key -->",
             author=STRANGER,
         ),
     ]
@@ -320,12 +322,12 @@ def test_p2_r3_a_manifest_takes_back_a_key_only_fr_s_tracker_holds(tmp_path: Pat
     forge = FakeForge()
     forge.issues = [issue(72, "ours", "x\n\n<!-- fr-owed:row:gap -->")]
     manifest = parse_manifest(
-        "schema: 1\nitems:\n  - {key: 'row:gap', kind: audit-gap, title: t, gate: devops}\n"
+        "schema: 1\nitems:\n  - {key: 'row:gap', kind: audit-gap, title: t, gate: ops-post}\n"
     )
 
     cands, _ = _collect(repo, forge, manifest=manifest)
 
-    assert cands["row:gap"].source == "manifest" and cands["row:gap"].gate == "devops"
+    assert cands["row:gap"].source == "manifest" and cands["row:gap"].gate == "ops-post"
 
 
 def test_gh1369_a_manifest_override_sets_pr_and_gate_of_a_key_fr_debt_holds(
@@ -418,7 +420,7 @@ def test_r7_a_manifest_named_issue_still_matches_when_it_carries_a_marker(tmp_pa
     forge.issues = [issue(73, "unrelated title", f"{DIGEST}", labels=())]
     manifest = parse_manifest(
         "schema: 1\nitems:\n"
-        "  - {key: 'row:gap', kind: audit-gap, title: u, gate: devops, issue: 73}\n"
+        "  - {key: 'row:gap', kind: audit-gap, title: u, gate: ops-post, issue: 73}\n"
     )
 
     cands, _ = _collect(repo, forge, manifest=manifest)

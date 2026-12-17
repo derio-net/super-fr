@@ -22,7 +22,10 @@ export PATH="$here/fixtures/triage-adopt/bin:$PATH"
 "$GIT_REAL" -C "$work/clone" commit -q --allow-empty -m init
 "$GIT_REAL" -C "$work/clone" push -q origin main
 "$GIT_REAL" -C "$work/clone" remote set-head origin main 2>/dev/null || true
-"$GIT_REAL" -C "$work/clone" worktree add -q -b feat/hand-started "$work/wt"
+# gates-and-queue R30: adopt serves only a repo off the `repo` placement, and under quiet it
+# renames no branch, so the session's worktree already carries the batch's branch name.
+"$GIT_REAL" -C "$work/clone" worktree add -q -b feat/batch-lifecycle "$work/wt"
+( cd "$work/clone" && fr settings init --quiet >/dev/null 2>&1 ) || fail "the quiet switch"
 
 state="$work/state"
 mkdir -p "$state"
@@ -48,7 +51,7 @@ batches:
 YAML
 
 adopt() {
-  run_fr out triage batch adopt lifecycle --tab w7:t5 --branch feat/hand-started \
+  run_fr out triage batch adopt lifecycle --tab w7:t5 --branch feat/batch-lifecycle \
     --checkout "$work/clone" --repo example-org/widgets --dir "$state" "$@"
 }
 

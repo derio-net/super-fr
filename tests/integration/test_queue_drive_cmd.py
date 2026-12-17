@@ -236,7 +236,7 @@ def test_a_resumed_landing_is_reloaded_before_the_pass_plans(
     `_queue_resume`, and the pass then plans from the reloaded judgements: it lands nothing
     again and runs the landing's `post_merge` once."""
     origin, qw, log = queue
-    _passes(tmp_path, 2)  # open, build
+    _passes(tmp_path, 1)  # build (R28: no open pass)
     from fr.triage import queue_exec
 
     real = queue_exec.land_push
@@ -294,7 +294,7 @@ def test_a_failed_post_merge_pauses_the_next_landing_and_runs_once_a_pass(
     fail = [sys.executable, "-c", f"open({str(log)!r}, 'a').write('ran\\n'); raise SystemExit(4)"]
     qw.config = {"queue": {"ci": "none", "depth": 1}, "post_merge": fail}
     origin.configure(qw.config)
-    outs = _passes(tmp_path, 3)  # open, build b1, land b1: post_merge fails
+    outs = _passes(tmp_path, 2)  # build b1, land b1: post_merge fails
     joined = "\n".join(outs)
     assert any("post_merge failed" in line for line in _lines(joined, "queue-land")), joined
     assert log.read_text().splitlines() == ["ran"]
@@ -399,23 +399,175 @@ def _closed_out_by_hand(tmp_path: Path) -> None:
     path.write_text(text, "utf-8")
 
 
-def test_the_drive_holds_the_repos_releases_open_then_drained(
+def test_the_drive_writes_no_hold_ref_while_it_lands(
     tmp_path: Path, queue: tuple[Origin, QueueWorld, Path]
 ) -> None:
-    """R17: the command reads the hold into each pass's snapshot and the executor writes
-    it: `open` on the base the queue opened on, `drained` with the drained main as parent
-    once the last entry landed, with no re-arm in between."""
+    """gates-and-queue R28: the queue keeps no `fr-hold/queue` ref (and no open or drain):
+    the drive builds and lands, and the remote never holds the ref."""
     origin, _, _ = queue
-    _closed_out_by_hand(tmp_path)  # R15: a wave drains once its close-out landed
-    base = origin.sha("refs/heads/main")
-    first = _passes(tmp_path, 1)
-    hold = origin.sha("refs/heads/fr-hold/queue")
-    assert _git(origin.bare, "rev-parse", f"{hold}^") == base
-    assert _git(origin.bare, "log", "-1", "--format=%B", hold).startswith("fr-hold: open scope ")
-    rest = _passes(tmp_path, 4)
-    drained = origin.sha("refs/heads/fr-hold/queue")
-    assert _git(origin.bare, "log", "-1", "--format=%B", drained).startswith(
-        "fr-hold: drained scope "
-    )
-    assert _git(origin.bare, "rev-parse", f"{drained}^") == origin.sha("refs/heads/main")
-    assert not any("re-arm" in out for out in (*first, *rest))
+    _closed_out_by_hand(tmp_path)
+    _passes(tmp_path, 4)
+    assert [e for e in _queue(tmp_path).events if isinstance(e, QueueLandEvent)]
+    refs = _git(origin.bare, "for-each-ref", "--format=%(refname)").split()
+    assert not [r for r in refs if "fr-hold" in r], refs
+    kinds = {e.kind for e in _queue(tmp_path).events}
+    assert not kinds & {"queue_open", "queue_drain"}, kinds
+
+
+# ------------------------------------------- one runner per scope (gates-and-queue R34a)
+
+
+@pytest.mark.parametrize("verb", [["drive", "--once", "--yes"], ["merge", "--yes"]])
+def test_a_second_runner_on_another_host_is_refused_naming_the_holder_before_it_reads(
+    tmp_path: Path, queue: tuple[Origin, QueueWorld, Path], verb: list[str]
+) -> None:
+    """R34a: another host's live lease refuses `batch drive` and `batch merge` alike, with
+    the holder's name, before the queue is read: nothing is built, nothing is written."""
+    from datetime import UTC, datetime, timedelta
+
+    from fr.cli import app
+    from fr.triage.lease import driver_identity, take_or_renew
+    from fr.triage.model import Scope
+    from fr.triage.scope_config import scope_id
+    from typer.testing import CliRunner
+
+    origin, _qw, _log = queue
+    sid = scope_id(Scope(kind="repo", target=REPO))
+    other = driver_identity("host", "fedcba9876543210")
+    take_or_renew(tmp_path, other, datetime.now(UTC), scope_id=sid, duration=timedelta(hours=1))
+    before = (tmp_path / "judgements.yaml").read_bytes()
+    main = origin.sha("refs/heads/main")
+    argv = ["triage", "batch", *verb, "--repo", REPO, "--dir", str(tmp_path)]
+    result = CliRunner().invoke(app, argv)
+    assert result.exit_code == 2, result.output
+    assert f"{sid} {other}" in " ".join(result.output.split()), result.output
+    assert (tmp_path / "judgements.yaml").read_bytes() == before
+    assert origin.sha("refs/heads/main") == main
+
+
+# ------------------------------------- `batch merge` gives its lease back (gates-and-queue R34a)
+
+
+def _merge(tmp_path: Path, *args: str) -> tuple[int, str, BaseException | None]:
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    argv = ["triage", "batch", "merge", *args, "--repo", REPO, "--dir", str(tmp_path)]
+    result = CliRunner().invoke(app, argv)
+    exc = result.exception
+    return result.exit_code, result.output, None if isinstance(exc, SystemExit) else exc
+
+
+@pytest.mark.parametrize("ending", ["finished", "refused", "raised"])
+def test_batch_merge_releases_the_drive_lease_it_took_on_every_exit(
+    tmp_path: Path,
+    queue: tuple[Origin, QueueWorld, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    ending: str,
+) -> None:
+    """p7-r1: `batch merge --yes` takes the scope's drive lease (R34a) and gives it back
+    however it ends, so the next driver, here or on another host, is not refused by it."""
+    from fr.triage.drive_errors import DriverRefusal
+    from fr.triage.lease import load_lease
+
+    real = triage_batch_cmd.one_pass
+    taken: list[bool] = []
+
+    def one_pass(driver: Any) -> Any:
+        out = real(driver)
+        taken.append(load_lease(tmp_path) is not None)
+        if ending == "refused":
+            raise DriverRefusal("test:refused", "refused for the test", "re-run")
+        if ending == "raised":
+            raise RuntimeError("the pass blew up")
+        return out
+
+    monkeypatch.setattr(triage_batch_cmd, "one_pass", one_pass)
+    monkeypatch.setattr(triage_batch_cmd, "_sleep", lambda s: None)
+    code, out, exc = _merge(tmp_path, "--yes")
+    assert taken and taken[0], "the merge never held the lease"
+    if ending == "finished":
+        assert code == 0, out
+    elif ending == "refused":
+        assert code == 2 and "refused for the test" in out, out
+    else:
+        assert isinstance(exc, RuntimeError), (code, out)
+    assert load_lease(tmp_path) is None, out
+
+
+def test_a_driver_whose_lease_is_taken_after_its_renewal_lands_nothing_and_stops_naming_the_holder(
+    tmp_path: Path, queue: tuple[Origin, QueueWorld, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p7-r5, R34a, queue-one-runner's race: the real `batch drive --once --yes` against a real
+    bare state remote. Between the pass's lease renewal and its landing another host takes the
+    lease (the operator's `lease take --yes`) and pushes it. The landing reads the lease again:
+    the driver stops with exit 2 naming the new holder, `main` does not move, and the state
+    ref stays the new holder's commit (nothing of this driver's is pushed over it)."""
+    from datetime import UTC, datetime
+
+    from fr.commands import triage_cmd
+    from fr.triage.lease import acquire, driver_identity
+    from fr.triage.model import Scope
+    from fr.triage.scope_config import load_durable, scope_id, write_durable
+    from fr.triage.state_ref import fetch_state, push_state, read_base, ref_name
+    from fr.triage.wave_driver import WaveDriver
+
+    class Private:
+        def repo_visibility(self, repo: str) -> str:
+            return "private"
+
+    origin, _qw, _log = queue
+    bare = tmp_path / "state-remote.git"
+    _git(tmp_path, "init", "--quiet", "--bare", str(bare))
+    _git(tmp_path, "init", "--quiet")  # the state directory is a clone, as ~/.cache/fr/triage is
+    write_durable(tmp_path, load_durable(tmp_path).model_copy(update={"state_repo": REPO}))
+    monkeypatch.setattr(triage_cmd, "state_remote", lambda repo: str(bare))
+    monkeypatch.setattr(triage_cmd, "make_visibility_client", lambda: Private())
+    sid = scope_id(Scope(kind="repo", target=REPO))
+    ref = ref_name(sid)
+
+    def built() -> bool:
+        path = tmp_path / "judgements.yaml"
+        return any(isinstance(e, QueueBuiltEvent)
+                   for q in load_judgements(path).queues for e in q.events)  # fmt: skip
+
+    for _ in range(4):  # until both combinations are built; the landing is the next pass
+        code, out = _drive(tmp_path, "--once", "--yes")
+        assert code in (0, 3), out
+        if built():
+            break
+    assert built() and not _queue(tmp_path).events[-1].kind == "queue_land"
+    main = origin.sha("refs/heads/main")
+
+    other = driver_identity("host", "fedcba9876543210")
+    taker = tmp_path / "other-host"
+    _git(tmp_path, "init", "--quiet", str(taker))
+    state_b = taker / "state"
+    state_b.mkdir()
+    real_take = WaveDriver.take_lease
+    taken: list[str] = []
+
+    def take_then_lose(self: WaveDriver) -> None:
+        real_take(self)  # this driver renewed its lease and pushed it
+        assert fetch_state(state_b, str(bare), sid) is not None
+
+        def push() -> str:
+            return push_state(
+                state_b, str(bare), sid,
+                expected_old=read_base(state_b, remote=str(bare), ref=ref),
+                scope=Scope(kind="repo", target=REPO), state_repo=REPO, client=Private(),
+                repo=taker,
+            )  # fmt: skip
+
+        acquire(state_b, other, datetime.now(UTC), scope_id=sid, push=push, force=True)
+        taken.append(_git(bare, "rev-parse", ref))
+
+    monkeypatch.setattr(WaveDriver, "take_lease", take_then_lose)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert taken, out  # the race was run
+    assert code == 2, out
+    assert f"{sid} {other}" in " ".join(out.split()), out
+    assert origin.sha("refs/heads/main") == main  # nothing landed
+    assert not any(e.kind == "queue_land" for e in _queue(tmp_path).events)
+    assert other in _git(bare, "show", f"{ref}:lease.yaml")
+    assert _git(bare, "rev-parse", ref) == taken[0]  # no push of this driver's over it

@@ -13,7 +13,7 @@ from fr.triage.batch import QueueEntry
 from fr.triage.batch_drive import LivePr, Pass, Snapshot, _conflict_probes, drive_pass
 from fr.triage.model import Batch, CursorPosition, PullRequest
 
-DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done")
+DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
 
 REPO = "derio-net/super-fr"
 NOW = datetime(2026, 11, 19, 12, 0, tzinfo=UTC)
