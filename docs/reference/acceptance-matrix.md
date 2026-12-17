@@ -39,6 +39,21 @@ commit that merged it. They are read as they were pushed at that merge. A featur
 not merged yet adds its own amendments only to its own branch's view. `fr acceptance
 check` does not accept an in-place edit of its merged row.
 
+A moved spec can have merged rows before a branch adopts it. Those rows and
+amendments keep their original merge order. Only new rows and amendments enter
+when the adopting branch merges. The same rule applies if it takes over from a
+branch that never merged.
+
+The check rejects changes to the original rows, fragment identity or amendment
+history. A hidden adoption or a conflicting merge date leaves the affected rows
+visible as contested debt. If the original snapshot is suspect, fr names the
+feature and stops. This prevents a suspect amendment from retiring a row.
+
+The offline check trusts a matching late head and merge record written for the
+branch holding the feature at that time. It cannot distinguish an authentic pair
+from one copied together from another branch. This is the existing placement
+trust boundary (#2006, #1971), not independent proof from the forge.
+
 After a feature merges, its files are frozen. A later status change for that feature
 goes to `after-merge/acceptance.yaml` in its directory.
 `fr acceptance set-status --feature <slug>` writes it there and pushes it, from any branch.

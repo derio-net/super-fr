@@ -29,6 +29,7 @@ read, not the one that was installed globally.
 | `fr status` | Read-only report on every plan: phases, steps, tracking issues. Never writes. |
 | `fr apply <plan>` | Mirror a plan to tracking issues. Dry run unless you add `--yes`; `--to <runner>` also queues its phases. See [dispatch](../explainers/fr-dispatch.md). |
 | `fr acceptance status` | The open acceptance debt in one screen. See [the acceptance matrix](acceptance-matrix.md). |
+| `fr debt issue` | Preview the Technical debt issue. In a quiet checkout on the default branch, fr checks the merged acceptance fragments against `origin` without creating a feature. |
 | `fr run status <run-id>` | Where a workflow run's cursor is. See [workflow shapes](workflow-shapes.md). |
 | `fr docs check` | Fail when code a page covers changed and the page did not. See [docs currency](../docs-currency.md). |
 | `fr archive` | Move finished plans and their specs under `implemented/`. |

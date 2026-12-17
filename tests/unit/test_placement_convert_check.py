@@ -498,3 +498,50 @@ def test_a_question_that_cannot_be_asked_is_a_difference(
     assert asked(repo, built).problems == (
         "the debt cannot be compared: OSError: the disk is gone",
     )
+
+
+def _dated(monkeypatch: pytest.MonkeyPatch, old_days: int | None, new_days: int | None) -> None:
+    """Activity of the open plan on either side, in days before `world.NOW` (None: undated)."""
+    from datetime import timedelta
+
+    from fr.debt import engine
+
+    def times(placement: str, plan_dir: Path) -> list[Any]:
+        if plan_dir.name not in ("2026-12-11-open", "open"):
+            return []
+        days = new_days if "features/20" in plan_dir.as_posix() else old_days
+        return [] if days is None else [world.NOW - timedelta(days=days)]
+
+    monkeypatch.setattr(engine, "_fr_plan_times", times)
+    monkeypatch.setattr(engine, "_last_commit", lambda *_, **__: None)
+
+
+def test_losing_recent_activity_must_not_make_an_open_plan_stale(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A date on both sides does not suffice: compare current debt, not eventual debt."""
+    built = made(repo)
+    _dated(monkeypatch, old_days=13, new_days=15)
+    assert asked(repo, built).problems == ("debt: the plan 2026-12-11-open is under stale",)
+
+
+def test_a_plan_only_one_side_can_date_is_a_difference(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built = made(repo)
+    _dated(monkeypatch, old_days=15, new_days=None)
+    assert asked(repo, built).problems == (
+        "debt: the plan 2026-12-11-open has no activity git can date after the conversion, "
+        "and had before it",
+    )
+
+
+def test_a_plan_only_the_conversion_can_date_is_a_difference(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built = made(repo)
+    _dated(monkeypatch, old_days=None, new_days=15)
+    assert asked(repo, built).problems == (
+        "debt: the plan 2026-12-11-open has activity git can date after the conversion, "
+        "and had none before it",
+    )
