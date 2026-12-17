@@ -1662,3 +1662,47 @@ amendments:
       always holds. With no list every instance holds, release status says the list
       is missing, and a spec naming any environment is refused at the brainstorm resolve
       (review p8-r1); fr settings init asks at a terminal.'
+  - row: release-in-train
+    op: set-status
+    base: 0
+    status: unwired
+    notes: 'phase 9: under queue.release: train each slot ends with its release commit,
+      made by the copy of the release program at the tip of main in a throwaway repository
+      with no forge credential; the landing moves main to the last green slot''s release
+      commit (integration tests on a bare remote, scenario queue-trains H). Unwired
+      until phase 10 carries the release workflow over to the train.'
+    why: 'phase 9: under queue.release: train each slot ends with its release commit,
+      made by the copy of the release program at the tip of main in a throwaway repository
+      with no forge credential; the landing moves main to the last green slot''s release
+      commit (integration tests on a bare remote, scenario queue-trains H). Unwired
+      until phase 10 carries the release workflow over to the train.'
+  - row: release-in-train
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/integration/test_queue_build.py#test_each_slot_ends_with_its_release_and_the_next_builds_on_the_merge
+    why: 'phase 9: under queue.release: train each slot ends with its release commit,
+      made by the copy of the release program at the tip of main in a throwaway repository
+      with no forge credential; the landing moves main to the last green slot''s release
+      commit (integration tests on a bare remote, scenario queue-trains H). Unwired
+      until phase 10 carries the release workflow over to the train.'
+  - row: release-in-train
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/integration/test_queue_land.py#test_the_landing_push_moves_main_to_the_last_slots_release_commit
+    why: 'phase 9: under queue.release: train each slot ends with its release commit,
+      made by the copy of the release program at the tip of main in a throwaway repository
+      with no forge credential; the landing moves main to the last green slot''s release
+      commit (integration tests on a bare remote, scenario queue-trains H). Unwired
+      until phase 10 carries the release workflow over to the train.'
+  - row: release-in-train
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/integration/test_queue_build.py#test_the_program_runs_in_a_sandbox_that_shares_no_git_dir_with_the_driver
+    why: 'phase 9: under queue.release: train each slot ends with its release commit,
+      made by the copy of the release program at the tip of main in a throwaway repository
+      with no forge credential; the landing moves main to the last green slot''s release
+      commit (integration tests on a bare remote, scenario queue-trains H). Unwired
+      until phase 10 carries the release workflow over to the train.'
