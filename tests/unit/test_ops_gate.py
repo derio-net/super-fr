@@ -3183,3 +3183,18 @@ def test_r14_any_other_remote_head_keeps_the_recorded_lease(ops_root: Path) -> N
     tree.remote[gate.branch] = "c" * 40  # not in the local history
     gate.publish(tree)
     assert tree.leases == [None]  # the real tree refuses a first push over a foreign head
+
+
+def test_stage_3_takes_an_old_devops_hold_as_ops_post_when_the_plan_has_no_pre_merge_op(
+    ops_root: Path,
+) -> None:
+    """Lens l-errors-r4 (R29b): an old `gate:devops` on a merged PR whose plan, read at the
+    pin, has no pre-merge op holds `ops-post` alone; it is no unpassed `ops-pre`."""
+    from fr.ops.gate import merged_head
+
+    _no_pre_merge_op(ops_root)
+    forge = FakeForge(state="MERGED")
+    forge.pr["head_oid"] = "f" * 40
+    forge.pr["labels"] = ["gate:dev" + "ops"]
+    gate, host, tree, *_ = _gate(ops_root, up=True, forge=forge)
+    assert merged_head(gate, tree) == "f" * 40

@@ -1721,7 +1721,11 @@ def merged_head(gate: Gate, tree: OpsTree) -> str:
             )
     names = [str(n) for n in view.get("labels") or ()]
     has_pre = _has_pre_merge_op_at_pin(gate, tree)
-    held = has_pre or bool(pre_merge_held([n for n in names if n not in PRE_PASS_LABELS]))
+    # l-errors-r4 (R29b): the plan was read, so an old `gate:devops` holds ops-pre only when
+    # it has a pre-merge op, as `fr release status` reads it
+    held = has_pre or bool(
+        pre_merge_held([n for n in names if n not in PRE_PASS_LABELS], old_pre=has_pre)
+    )
     if not held:
         return merged
     label = next((n for n in PRE_PASS_LABELS if n in names), None)
