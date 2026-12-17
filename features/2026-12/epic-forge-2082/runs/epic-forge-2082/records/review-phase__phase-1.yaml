@@ -1,0 +1,246 @@
+schema_version: 13
+run: 2026-12-epic-forge-2082
+step: review-phase
+item: phase/1
+outcome: done
+journal:
+- kind: finding
+  id: core-review-p1-r1
+  phase: 1
+  title: Model trusted recovery and persistence before creating missing issues.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r1: Model trusted recovery and persistence before creating missing issues.'
+- kind: finding
+  id: core-review-p1-r2
+  phase: 1
+  title: Reject duplicate, self-linked, invalid and foreign issue identities.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r2: Reject duplicate, self-linked, invalid and foreign issue identities.'
+- kind: finding
+  id: core-review-p1-r3
+  phase: 1
+  title: Refuse incomplete or identity-mismatched relationship snapshots.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r3: Refuse incomplete or identity-mismatched relationship snapshots.'
+- kind: finding
+  id: core-review-p1-r4
+  phase: 1
+  title: Check existing child parentage before proposing parent creation.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r4: Check existing child parentage before proposing parent creation.'
+- kind: finding
+  id: core-review-p1-r5
+  phase: 1
+  title: Plan index initialization, drift refusal and unchanged replay distinctly.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r5: Plan index initialization, drift refusal and unchanged replay distinctly.'
+- kind: finding
+  id: core-review-p1-r6
+  phase: 1
+  title: Make fallback references idempotent and reject conflicting parent text.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r6: Make fallback references idempotent and reject conflicting parent text.'
+- kind: finding
+  id: core-review-p1-r7
+  phase: 1
+  title: Support parent front-matter identity persistence.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r7: Support parent front-matter identity persistence.'
+- kind: finding
+  id: core-review-p1-r8
+  phase: 1
+  title: Edit the parsed child row exactly and reparse the result.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r8: Edit the parsed child row exactly and reparse the result.'
+- kind: finding
+  id: core-review-p1-r9
+  phase: 1
+  title: Reject ambiguous, foreign and partial index boundaries.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r9: Reject ambiguous, foreign and partial index boundaries.'
+- kind: finding
+  id: core-review-p1-r10
+  phase: 1
+  title: Validate the complete machine payload and known dependency graph.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r10: Validate the complete machine payload and known dependency graph.'
+- kind: finding
+  id: core-review-p1-r11
+  phase: 1
+  title: Require exactly one machine line inside a complete block.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r11: Require exactly one machine line inside a complete block.'
+- kind: finding
+  id: core-review-p1-r12
+  phase: 1
+  title: Distinguish a missing live index from a matching index.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r12: Distinguish a missing live index from a matching index.'
+- kind: finding
+  id: core-review-p1-r13
+  phase: 1
+  title: Canonicalize same-repository references in rendered data.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r13: Canonicalize same-repository references in rendered data.'
+- kind: finding
+  id: core-review-p1-r14
+  phase: 1
+  title: Reject reserved marker injection through the epic title.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r14: Reject reserved marker injection through the epic title.'
+- kind: finding
+  id: core-review-p1-r15
+  phase: 1
+  title: Bound reconciliation diff output.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r15: Bound reconciliation diff output.'
+- kind: finding
+  id: core-review-p1-r16
+  phase: 1
+  title: Preserve the protected parent in generated Refs.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r16: Preserve the protected parent in generated Refs.'
+- kind: finding
+  id: core-review-p1-r17
+  phase: 1
+  title: Refuse closure on unknown supported issue state.
+  review_scope: in
+  state: open
+  body: 'EpicCoreReview (plain-text report) p1-r17: Refuse closure on unknown supported issue state.'
+- kind: finding
+  id: p1b-r1
+  phase: 1
+  title: Authored epic content can inject a recovery marker and cause adoption of an unrelated trusted issue.
+  review_scope: in
+  state: open
+  body: 'PhaseOneWitness p1b-r1: Authored epic content can inject a recovery marker and cause adoption of an unrelated trusted issue.'
+- kind: finding
+  id: p1b-r2
+  phase: 1
+  title: Contradictory native parent and child reads can suppress a missing link or schedule a duplicate attachment.
+  review_scope: in
+  state: open
+  body: 'PhaseOneWitness p1b-r2: Contradictory native parent and child reads can suppress a missing link or schedule a duplicate attachment.'
+- kind: finding
+  id: p1b-r3
+  phase: 1
+  title: Publication preflight proposes a cyclic attachment when the proposed parent is already a child of the member.
+  review_scope: in
+  state: open
+  body: 'PhaseOneWitness p1b-r3: Publication preflight proposes a cyclic attachment when the proposed parent is already a child of the member.'
+- kind: finding
+  id: p1b-r4
+  phase: 1
+  title: Parent ID insertion breaks valid indented YAML front matter.
+  review_scope: in
+  state: open
+  body: 'PhaseOneWitness p1b-r4: Parent ID insertion breaks valid indented YAML front matter.'
+- kind: finding
+  id: p1b-r5
+  phase: 1
+  title: Rendering duplicate canonical child references produces an index the machine reader rejects.
+  review_scope: in
+  state: open
+  body: 'PhaseOneWitness p1b-r5: Rendering duplicate canonical child references produces an index the machine reader rejects.'
+- kind: finding
+  id: p1b-r6
+  phase: 1
+  title: Unsupported-forge fallback mistakes ordinary prose beginning Part of for a conflicting parent reference.
+  review_scope: in
+  state: open
+  body: 'PhaseOneWitness p1b-r6: Unsupported-forge fallback mistakes ordinary prose beginning Part of for a conflicting parent reference.'
+- kind: review
+  id: p1-independent-review
+  phase: 1
+  title: 'Index, publication replay and parent decisions: 23 findings addressed'
+  body: 'EpicCoreReview returned 17 findings as plain text; the reviewer role could not emit the required fenced evidence. Recorded each with its original id in the body. PhaseOneWitness independently reviewed the corrected implementation and returned six more findings. All fixed in the same six paths. Earlier discoveries about _find_block_range and heading regex are superseded by find_index and parsed row coordinates. Scoped checks: 84 passed; Ruff and mypy clean. No adapter or installed walk evidence.'
+resolves:
+- id: core-review-p1-r1
+  state: fixed
+  body: Require a complete per-role scan and one trusted exact marker; SaveIssue precedes dependent actions. Test each create-to-save interruption.
+- id: core-review-p1-r2
+  state: fixed
+  body: Canonical positive IDs, case-normalized repo, unique members including parent; invalid and foreign refs refuse.
+- id: core-review-p1-r3
+  state: fixed
+  body: Every existing ID needs matching readable non-PR evidence of the promised capability; missing, wrong and unknown snapshots refuse.
+- id: core-review-p1-r4
+  state: fixed
+  body: Test child parentage before returning even the first create, including no parent ID.
+- id: core-review-p1-r5
+  state: fixed
+  body: Validate live drift before proposing actions, distinguish initialization and replacement, and leave an empty plan on replay.
+- id: core-review-p1-r6
+  state: fixed
+  body: Read fallback lines from child evidence; accept one correct parent, refuse conflicts and skip duplicates on replay.
+- id: core-review-p1-r7
+  state: fixed
+  body: Persist parent in front matter, preserving comments, existing null fields and CRLF, and reparse.
+- id: core-review-p1-r8
+  state: fixed
+  body: Use parsed row line and issue span, not a heading search. Fenced example, indentation and trailing bytes are covered.
+- id: core-review-p1-r9
+  state: fixed
+  body: 'One marker stream across the entire body: refuse duplicate, nested, foreign, orphan or incomplete blocks.'
+- id: core-review-p1-r10
+  state: fixed
+  body: Strict base64, UTF-8 and closed JSON shape; reject duplicate keys, invalid IDs, unknown dependencies and cycles.
+- id: core-review-p1-r11
+  state: fixed
+  body: Exactly one data line inside one complete block is required even for admission evidence.
+- id: core-review-p1-r12
+  state: fixed
+  body: Report missing index at check; only patch can initialize an unmarked body.
+- id: core-review-p1-r13
+  state: fixed
+  body: 'Render same-repo issues as #N in both readable and encoded forms.'
+- id: core-review-p1-r14
+  state: fixed
+  body: Check the whole rendered human section including the title for reserved markers.
+- id: core-review-p1-r15
+  state: fixed
+  body: Bound displayed unified diff by lines and characters with explicit truncation.
+- id: core-review-p1-r16
+  state: fixed
+  body: Use Refs of the protected parent; blocking children remain separate and named.
+- id: core-review-p1-r17
+  state: fixed
+  body: Refuse an unknown supported snapshot even without children. Unsupported is explicitly unchecked.
+- id: p1b-r1
+  state: fixed
+  body: Reject recovery markers in authored rendering and inside an existing index during adoption.
+- id: p1b-r2
+  state: fixed
+  body: Refuse either disagreement between exhaustive native children and the child parent lookup before writes.
+- id: p1b-r3
+  state: fixed
+  body: Check both known reverse edges before planning an attachment.
+- id: p1b-r4
+  state: fixed
+  body: Carry the mapping indentation through parent insertion and verify LF and CRLF.
+- id: p1b-r5
+  state: fixed
+  body: Reject canonical duplicates including qualified and bare spellings at render.
+- id: p1b-r6
+  state: fixed
+  body: Match issue references, not ordinary Part of prose. Reject duplicate and conflicting references.
+evidence:
+  review: p1-independent-review
+  reviewer: PhaseOneWitness
+  model: openai-codex/gpt-6.3-astra
