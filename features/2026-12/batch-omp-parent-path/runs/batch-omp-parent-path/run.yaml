@@ -34,7 +34,14 @@ steps:
           reviewer: OmpParentRecheck
           findings: parent-path,rejected-child-usage
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-17T20:14:54+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-17T20:14:54+00:00'
+          harness: omp
+          session: e346b8a3-7475-4a11-93ba-fa3215c0ee76
 fr_version: 10.0.0rc3
 issue: 2061
 pr: https://github.com/derio-net/super-fr/pull/2097
