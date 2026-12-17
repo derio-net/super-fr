@@ -1057,7 +1057,7 @@ class Checkout:
         fields = out.decode("ascii", "replace").split()
         return fields[0] if fields else ""
 
-    def clean_succession(self, approved: str, head: str) -> bool:
+    def clean_succession(self, approved: str, head: str, *, base: Callable[[], str]) -> bool:
         """Whether *head* follows *approved* only by moves that cannot change the PR's diff
         (spec 2026-11-19-wave-merge-queue R12, l-security-r1): *approved* is an ancestor of
         *head*, and every commit on the first-parent chain between them is either an empty
@@ -1066,9 +1066,12 @@ class Checkout:
         commit that changes a tree, or a head that does not descend from *approved* is not.
         `git patch-id` ignores hunk positions, so this is what keeps a moved hunk from
         passing for the approved one. A merge brings in the default branch only: its second
-        parent must be reachable from `origin/<default>` (gates-and-queue l-security-r2), or a
-        clean merge of any other branch would change the diff. Raises `GitError` when git
-        cannot run or the default ref cannot be read."""
+        parent must be an ancestor of *base*, the caller's answer to "main as it stood" (gates-
+        and-queue l-security-r2), or a clean merge of any other branch would change the diff.
+        For a PR not merged yet that is `default_ref`; for a merged one `landing_base`, since
+        every commit of a merged PR is reachable from main through its own landing. *base* is
+        asked only when the chain holds a merge. Raises `GitError` when git cannot run or
+        *base* cannot be told."""
         if approved == head:
             return True
         if not git_ok(["merge-base", "--is-ancestor", approved, head], self.path):
@@ -1095,17 +1098,44 @@ class Checkout:
                 )  # fmt: skip
                 if code != 0 or out.split() == [] or out.split()[0] != tree:
                     return False
-                if not git_ok(["merge-base", "--is-ancestor", parents[1], self._default_ref()],
-                              self.path):  # fmt: skip
+                if not git_ok(["merge-base", "--is-ancestor", parents[1], base()], self.path):
                     return False
             else:
                 return False
         return True
 
-    def _default_ref(self) -> str:
+    def default_ref(self) -> str:
         """`origin/<default>`'s commit; raises `GitError` when it cannot be read."""
         ref = f"refs/remotes/origin/{self.default_branch()}"
         return git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], self.path).strip()
+
+    def landing_base(self, approved: str) -> str:
+        """Main as it stood before the PR whose head descends from *approved* landed (gates-
+        and-queue l-security-r2): on `origin/<default>`'s first-parent line, the commit before
+        the first one that holds *approved*. For a merge landing that is the landing's first
+        parent; for a fast-forward one, *approved*'s own first parent, which lets no merge
+        after *approved* bring anything in. Raises `GitError` when *approved* is not on main
+        or the line has no commit before it."""
+        main = self.default_ref()
+        line = git(["rev-list", "--first-parent", main], self.path).split()
+        lo, hi = 0, len(line)  # line[:k] holds approved, line[k:] does not (monotone)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if git_ok(["merge-base", "--is-ancestor", approved, line[mid]], self.path):
+                lo = mid + 1
+            else:
+                hi = mid
+        if lo == 0:
+            raise GitError(f"{approved[:12]} is not on origin/{self.default_branch()}: the main "
+                           "it landed on cannot be told")  # fmt: skip
+        if lo >= len(line):
+            raise GitError(f"origin/{self.default_branch()} has no commit before {approved[:12]} "
+                           "landed")  # fmt: skip
+        return line[lo]
+
+    def landed_succession(self, approved: str, head: str) -> bool:
+        """`clean_succession` for a merged PR: judged against `landing_base`."""
+        return self.clean_succession(approved, head, base=lambda: self.landing_base(approved))
 
     def refresh_remote_branch(self, branch: str) -> None:
         """Fetch origin's *branch* into `origin/<branch>` now (forced: the remote is the

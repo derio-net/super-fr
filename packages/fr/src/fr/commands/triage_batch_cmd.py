@@ -419,7 +419,7 @@ def patch_id_reader(checkout: Checkout, branches: Mapping[int, str]) -> PatchIdO
         try:
             if not checkout.reach_commit(head, branches.get(pr, "")):
                 return None
-            return checkout.clean_succession(approved, head)
+            return checkout.clean_succession(approved, head, base=checkout.default_ref)
         except GitError:
             return None
 

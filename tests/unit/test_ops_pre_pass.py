@@ -139,8 +139,18 @@ def _publish_main(root: Path) -> None:
     _git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 
 
+def _land(root: Path) -> str:
+    """Merge `feat` into `main` (the PR lands) and publish it; the merged head is returned."""
+    merged = _git(root, "rev-parse", "feat")
+    _git(root, "checkout", "-q", "main")
+    _git(root, "merge", "-q", "--no-ff", "--no-edit", "feat")
+    _publish_main(root)
+    return merged
+
+
 def test_a_clean_merge_of_another_branch_after_the_pass_is_not_verified(tmp_path: Path) -> None:
-    """l-security-r2: pass at A, merge an unrelated branch cleanly, merged there: no pass."""
+    """l-security-r2: pass at A, merge the author's own side branch cleanly, merged there: no
+    pass, though the side branch is reachable from main through the PR's own landing."""
     from fr.triage.gitseam import Checkout
 
     root, a = _repo(tmp_path)
@@ -150,9 +160,8 @@ def test_a_clean_merge_of_another_branch_after_the_pass_is_not_verified(tmp_path
     _git(root, "commit", "-q", "-m", "side")
     _git(root, "checkout", "-q", "feat")
     _git(root, "merge", "-q", "--no-edit", "side")
-    _publish_main(root)
-    merged = _git(root, "rev-parse", "HEAD")
-    follows = Checkout(root).clean_succession
+    merged = _land(root)
+    follows = Checkout(root).landed_succession
     assert not ops_pre_verified(Client(a), REPO, 9, LABELS, merged_head=merged, follows=follows)
 
 
@@ -166,8 +175,8 @@ def test_a_clean_merge_of_origin_main_after_the_pass_is_verified(tmp_path: Path)
     _publish_main(root)
     _git(root, "checkout", "-q", "feat")
     _git(root, "merge", "-q", "--no-edit", "origin/main")
-    merged = _git(root, "rev-parse", "HEAD")
-    follows = Checkout(root).clean_succession
+    merged = _land(root)
+    follows = Checkout(root).landed_succession
     assert ops_pre_verified(Client(a), REPO, 9, LABELS, merged_head=merged, follows=follows)
     _git(root, "update-ref", "-d", "refs/remotes/origin/HEAD")  # no default ref: unknown
     _git(root, "update-ref", "-d", "refs/remotes/origin/main")

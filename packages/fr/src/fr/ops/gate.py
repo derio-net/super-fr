@@ -153,8 +153,8 @@ class GateHost(Protocol):
 
     def clean_succession(self, verified: str, head: str) -> bool:
         """Whether *head* follows *verified* only by moves that cannot change the PR's diff
-        (`fr.triage.gitseam.Checkout.clean_succession`), in the base checkout; False when git
-        cannot say."""
+        (`fr.triage.gitseam.Checkout.landed_succession`: a merge brings in only main as it
+        stood before the PR landed), in the base checkout; False when git cannot say."""
         ...
 
     def queue_configured(self, default: str) -> bool:

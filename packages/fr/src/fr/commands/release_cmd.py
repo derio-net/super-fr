@@ -54,7 +54,7 @@ class ClientReleaseForge:
     ) -> None:
         self.client, self.repo, self.limit = client, repo, limit
         # l-security-r2: whether a merged head follows the head a pass verified, without
-        # changing the diff (a checkout's `clean_succession`); None: only the same head counts
+        # changing the diff (a checkout's `landed_succession`); None: only the same head counts
         self.follows = follows or (lambda verified, merged: False)
         self.read = 0  # how many merged PRs the list returned
 
@@ -232,7 +232,7 @@ def _follows(root: Path) -> Callable[[str, str], bool]:
     """Whether a merged head follows a verified one by a clean succession, in *root*."""
     from fr.triage.gitseam import Checkout
 
-    return Checkout(root).clean_succession
+    return Checkout(root).landed_succession
 
 
 def _last_final(root: Path) -> tuple[str | None, str | None]:

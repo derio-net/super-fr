@@ -22,7 +22,8 @@ from fr.triage.label_trust import Trust, Trusted, TrustReader, Unread, author_tr
 
 Follows = Callable[[str, str], bool]
 """`follows(verified, merged)`: whether *merged* follows *verified* by a clean succession
-(`fr.triage.gitseam.Checkout.clean_succession`); raises when git cannot say."""
+(`fr.triage.gitseam.Checkout.landed_succession`: main as it stood before the PR landed);
+raises when git cannot say."""
 
 
 class OpsPreUnreadError(TriageError):

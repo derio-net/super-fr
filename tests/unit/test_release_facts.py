@@ -66,7 +66,7 @@ class FakeCheckout:
     def rev_parse(self, ref: str) -> str:
         return "f" * 40
 
-    def clean_succession(self, a: str, b: str) -> bool:
+    def landed_succession(self, a: str, b: str) -> bool:
         return self.follows
 
 

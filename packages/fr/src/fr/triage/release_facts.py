@@ -118,7 +118,7 @@ def release_inputs(
             try:  # l-security-r2: at the merged head; l-errors-r1: a failed read is unknown
                 if ops_pre_verified(client, repo, number, record["labels"],
                                     merged_head=str(view.get("head_oid") or ""),
-                                    follows=checkout.clean_succession):  # fmt: skip
+                                    follows=checkout.landed_succession):  # fmt: skip
                     record["opsPrePass"] = "verified"
             except _ERRORS as exc:
                 unknown = unknown or f"PR #{number}'s ops-pre pass could not be verified ({exc})"

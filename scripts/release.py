@@ -855,6 +855,31 @@ _OPS_PRE_MARKER_RE = re.compile(
 )
 
 
+def _landing_base(repo: Path, verified: str) -> str:
+    """`fr.triage.gitseam.Checkout.landing_base`: on `origin/main`'s first-parent line, the
+    commit before the first that holds *verified*. Raises `GateStateUnknownError` when
+    `origin/main` cannot be read, does not hold *verified*, or has nothing before it."""
+    r = _git(repo, "rev-list", "--first-parent", f"refs/remotes/origin/{BRANCH}", check=False)
+    if r.returncode != 0:
+        raise GateStateUnknownError(
+            f"origin/{BRANCH} could not be read, so the main the PR landed on is unknown: "
+            f"{r.stderr.strip()}"
+        )
+    line = r.stdout.split()
+    lo, hi = 0, len(line)  # line[:k] holds verified, line[k:] does not
+    while lo < hi:
+        mid = (lo + hi) // 2
+        got = _git(repo, "merge-base", "--is-ancestor", verified, line[mid], check=False)
+        if got.returncode not in (0, 1):
+            raise GateStateUnknownError(f"git could not read {verified}: {got.stderr.strip()}")
+        lo, hi = (mid + 1, hi) if got.returncode == 0 else (lo, mid)
+    if lo == 0 or lo >= len(line):
+        raise GateStateUnknownError(
+            f"the landing of {verified} on origin/{BRANCH}, and the main before it, cannot be told"
+        )
+    return line[lo]
+
+
 def ops_pre_pass_verified(
     cmds: Commands, slug: str, pr: dict[str, object], repo: Path | None = None
 ) -> bool:
@@ -914,8 +939,10 @@ def _clean_succession(repo: Path, verified: str, merged: str) -> bool:
     """Whether *merged* follows *verified* only by commits that cannot change the PR's diff
     (`fr.triage.gitseam.Checkout.clean_succession`'s rule): on the first-parent chain, empty
     commits and merges whose tree is the clean automatic merge of their parents and whose
-    second parent is on `origin/main` (lens l-security-r2: a merge brings main in, nothing
-    else). Raises `GateStateUnknownError` when git cannot say, or `origin/main` is unread."""
+    second parent is on main as it stood before the PR landed (`_landing_base`; lens
+    l-security-r2: a merge brings main in, nothing else, and every commit of a merged PR is on
+    today's main through its landing). Raises `GateStateUnknownError` when git cannot say,
+    or the landing cannot be told."""
     anc = _git(repo, "merge-base", "--is-ancestor", verified, merged, check=False)
     if anc.returncode == 1:
         return False
@@ -927,6 +954,7 @@ def _clean_succession(repo: Path, verified: str, merged: str) -> bool:
                  f"{verified}..{merged}").splitlines()  # fmt: skip
     if not chain or chain[-1].split()[1:2] != [verified]:
         return False
+    before: str | None = None  # main as it stood before the PR landed, read at the first merge
     for line in chain:
         commit, *parents = line.split()
         tree = _out(repo, "rev-parse", f"{commit}^{{tree}}").strip()
@@ -937,15 +965,9 @@ def _clean_succession(repo: Path, verified: str, merged: str) -> bool:
             r = _git(repo, "merge-tree", "--write-tree", "--no-messages", *parents, check=False)
             if r.returncode != 0 or r.stdout.split()[:1] != [tree]:
                 return False
-            base = _git(repo, "rev-parse", "--verify", "--quiet",
-                        f"refs/remotes/origin/{BRANCH}^{{commit}}", check=False)  # fmt: skip
-            if base.returncode != 0:
-                raise GateStateUnknownError(
-                    f"origin/{BRANCH} could not be read, so whether {commit} brings in only "
-                    f"{BRANCH} is unknown"
-                )
-            on_main = _git(repo, "merge-base", "--is-ancestor", parents[1], base.stdout.strip(),
-                           check=False)  # fmt: skip
+            if before is None:
+                before = _landing_base(repo, verified)
+            on_main = _git(repo, "merge-base", "--is-ancestor", parents[1], before, check=False)
             if on_main.returncode == 1:
                 return False
             if on_main.returncode != 0:

@@ -343,7 +343,7 @@ class HostCheckout:
         from fr.triage.gitseam import Checkout, GitError
 
         try:
-            return Checkout.at(self.primary).clean_succession(verified, head)
+            return Checkout.at(self.primary).landed_succession(verified, head)
         except GitError:
             return False
 

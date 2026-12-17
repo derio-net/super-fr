@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -420,8 +421,11 @@ class DriveCheckout:
     # head -> whether it follows the approved head by diff-neutral moves only (default yes)
     clean: dict[str, bool] = {}  # noqa: RUF012 - replaced per instance by a test
 
-    def clean_succession(self, approved: str, head: str) -> bool:
+    def clean_succession(self, approved: str, head: str, *, base: Callable[[], str]) -> bool:
         return self.clean.get(head, True)
+
+    def default_ref(self) -> str:
+        return "sha-main"
 
     def refresh_remote_branch(self, branch: str) -> None:
         self.refreshed += 1

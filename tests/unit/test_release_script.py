@@ -3244,10 +3244,10 @@ def test_a_repo_slug_that_cannot_be_read_makes_the_gate_state_unknown(
         release.merged_facts(tmp_path, cmds)
 
 
-def test_an_ops_pre_pass_survives_a_merge_of_main_only(tmp_path: Path) -> None:
-    """Lens l-security-r2: a clean merge of a branch that is not on `origin/main` after the
-    pass changes the diff, so it is no pass; a clean merge of `origin/main` keeps it; with no
-    `origin/main` to judge the merge by, it is unknown."""
+def _landed_pr(tmp_path: Path, bring_in: str) -> tuple[Path, str, str]:
+    """A PR at head A (its pass), then a clean merge of *bring_in* (`main` as it then stood, or
+    the author's own `side` branch), then landed on main by a merge commit, `origin/main`
+    published. Returns the repo, A and the merged head."""
     repo, base, _empty, _changed = _succession_repo(tmp_path)
 
     def git(*args: str) -> str:
@@ -3259,25 +3259,39 @@ def test_an_ops_pre_pass_survives_a_merge_of_main_only(tmp_path: Path) -> None:
     (repo / "g").write_text("the PR's change\n")
     git("add", "g")
     git("commit", "-q", "-m", "feat")
-    a = git("rev-parse", "HEAD")  # the head the pass verified
+    a = git("rev-parse", "HEAD")
     git("checkout", "-q", "-b", "side", base)
     (repo / "evil").write_text("unreviewed\n")
     git("add", "evil")
     git("commit", "-q", "-m", "side")
     git("checkout", "-q", "feat")
-    git("merge", "-q", "--no-edit", "side")
-    via_side = git("rev-parse", "HEAD")
-    git("reset", "-q", "--hard", a)
-    git("merge", "-q", "--no-edit", "main")  # main moved on since the PR branched
-    via_main = git("rev-parse", "HEAD")
+    git("merge", "-q", "--no-edit", bring_in)
+    merged = git("rev-parse", "HEAD")
+    git("checkout", "-q", "main")
+    git("merge", "-q", "--no-ff", "--no-edit", "feat")
+    git("update-ref", "refs/remotes/origin/main", "main")
+    return repo, a, merged
+
+
+def test_an_ops_pre_pass_survives_a_merge_of_main_only(tmp_path: Path) -> None:
+    """Lens l-security-r2: after the PR merged, a clean merge of the author's own side branch
+    after the pass is no pass, though the side branch is reachable from main through the PR's
+    landing; a clean merge of main as it stood before the landing keeps it; with no
+    `origin/main` to judge the merge by, it is unknown."""
     labeled = [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
                  "actor": {"login": "op"}}]]  # fmt: skip
-    marker = [[{"body": f"<!-- fr:gate-pass ops-pre head={a} patch-id=c -->",
-                "user": {"login": "op"}}]]  # fmt: skip
-    ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
-    cmds = release.Commands(gh_read=_gh_answers(ok))
+
+    def cmds_for(a: str) -> Any:
+        marker = [[{"body": f"<!-- fr:gate-pass ops-pre head={a} patch-id=c -->",
+                    "user": {"login": "op"}}]]  # fmt: skip
+        ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
+        return release.Commands(gh_read=_gh_answers(ok))
+
+    repo, a, merged = _landed_pr(tmp_path / "main", "main")
+    assert release.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
+    repo, a, merged = _landed_pr(tmp_path / "side", "side")
+    assert not release.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
+    subprocess.run(["git", "-C", str(repo), "update-ref", "-d", "refs/remotes/origin/main"],
+                   check=True)  # fmt: skip
     with pytest.raises(release.GateStateUnknownError, match="origin/main"):
-        release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(via_main), repo)
-    git("update-ref", "refs/remotes/origin/main", "main")
-    assert release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(via_main), repo)
-    assert not release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(via_side), repo)
+        release.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
