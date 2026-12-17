@@ -115,3 +115,8 @@ Replaced the patch fragment with the major-upgrade fix and preservation of curre
 ### d-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2090] · resolves d-r3: the check never compares a stale plan's last_activity or its run-branch mapping; a conversion losing a plan's branch while its plan dir still dates it goes unseen (pre-existing)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2090.
+
+<!-- fr:journal kind=discovery scope=debug id=final-evidence created=2026-12-17T16:09:36+00:00 -->
+### final-evidence · discovery · RC replay, edge refusals and final real-copy verification
+
+At main ab3aa7f17a, old a9fe7c6c89 and converted 25599cc37d01, offline compute with the RC parser gave identical sorted plan lists at 14:52:33Z, 15:12:39Z and 15:26:51Z Dec 17 (15 archivable, 0 stale, 0 manual). At Dec 25 the raw buckets are 15/2/0 on both sides. Sorted lists also identical for v9.2.8 before versus 9.5, 10.0rc1 and final after at Dec 25. Four red tests (commented constraints on RC and final; malformed phase; missing newer-stamp notice) passed after the repair. Focused tests 374 passed, real Git bare-copy settings passed, docs current. At eb5bd72fea the host test_fr_branch_convert_real_copy passed in 680.42s, bounded --fr-ended tier 1078 passed / 3 skipped. An intermediate run spanning a shell-script edit is discarded; both final scripts pass bash -n. CI is the suite witness.
