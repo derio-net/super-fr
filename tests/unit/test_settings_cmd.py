@@ -190,3 +190,56 @@ def test_init_refuses_a_bad_environment_name_at_the_terminal(
 def test_init_off_a_terminal_asks_nothing(repo: Path) -> None:
     result = runner.invoke(app, ["settings", "init"])
     assert result.exit_code == 0 and "nvironments" not in result.output
+
+
+def test_init_refuses_a_name_answered_twice_and_writes_nothing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p8-r3: the answers are checked as the file they make before anything is written."""
+    from fr.commands import settings_cmd
+
+    monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
+    result = runner.invoke(app, ["settings", "init"], input="prod, prod\ny\ny\n")
+    assert result.exit_code == 2 and "prod" in result.output and "twice" in result.output
+    assert not (repo / ".fr" / "settings.yaml").exists()
+
+
+def test_init_quiet_refuses_a_name_answered_twice_and_pushes_nothing(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import settings_cmd
+
+    from tests.unit.settings_repo import git
+
+    monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
+    result = runner.invoke(app, ["settings", "init", "--quiet"], input="qa, qa\n")
+    assert result.exit_code == 2 and "twice" in result.output
+    assert git(tmp_path / "origin.git", "branch", "--list", "fr-config", "fr").strip() == ""
+
+
+def test_init_quiet_refuses_an_existing_switch_before_asking(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import settings_cmd
+
+    from tests.unit.test_placement_quiet import push_config_branch, push_fr_branch
+
+    asked: list[str] = []
+    monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
+    monkeypatch.setattr(settings_cmd, "_ask_environments", lambda: asked.append("x"))
+    push_config_branch(repo, "placement: quiet\n")
+    push_fr_branch(repo, "placement: quiet\n")
+    result = runner.invoke(app, ["settings", "init", "--quiet"])
+    assert result.exit_code == 2 and "fr-config" in result.output
+    assert asked == []
+
+
+def test_init_writes_the_environments_mapping_that_settings_reads(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import settings_cmd
+
+    monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
+    runner.invoke(app, ["settings", "init"], input="staging\ny\n")
+    text = (repo / ".fr" / "settings.yaml").read_text()
+    assert "  staging: {holds_final: true}" in text
