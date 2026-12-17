@@ -18470,7 +18470,7 @@
     "tests/unit/test_triage_batch_drive_cmd.py::test_a_failing_check_warns_once_per_head_across_loop_passes": 0.9497587930000577,
     "tests/unit/test_triage_batch_drive_cmd.py::test_a_failing_fetch_holds_the_repo_and_a_second_use_does_not_fetch_again": 0.012622641999996631,
     "tests/unit/test_triage_batch_drive_cmd.py::test_a_failing_git_command_mid_execute_does_not_end_the_loop": 0.5812967210000579,
-    "tests/unit/test_triage_batch_drive_cmd.py::test_a_failing_post_merge_holds_the_closeout_every_pass": 1.5093097600000078,
+    "tests/unit/test_triage_batch_drive_cmd.py::test_a_failing_post_merge_is_said_and_retried_every_pass": 1.5093097600000078,
     "tests/unit/test_triage_batch_drive_cmd.py::test_a_failing_probe_hand_back_says_so_once_across_passes": 0.6761283330000083,
     "tests/unit/test_triage_batch_drive_cmd.py::test_a_failing_publish_leaves_a_once_drive_exit_code_alone": 0.32838073400000667,
     "tests/unit/test_triage_batch_drive_cmd.py::test_a_failing_publish_warns_once_per_cause_and_changes_no_exit_code": 0.7579708879999885,
