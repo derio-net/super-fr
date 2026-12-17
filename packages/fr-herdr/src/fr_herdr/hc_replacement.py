@@ -374,26 +374,78 @@ class Operation:
         omp 19.7.0 takes no prompt with `--restore`, and the restored session goes on with its
         interrupted turn, so it may report idle or working: it is up once it is in front on its
         session with either (`target-ready`). A recovery HOLD then waits for input, up to
-        `omp.INPUT_TIMEOUT`, and goes with `hc send --if idle` (a `done` session is read again
-        just before, as `HerdrCoreRunner.message` does); hc must report the turn started. Any
-        failure after `submission-started` is `submission-uncertain`: repair, never replay."""
+        `omp.INPUT_TIMEOUT`, and goes through `_send_hold`. A wait that runs out leaves
+        `target-ready`, nothing sent, which --repair completes (`_unsent_hold`)."""
         t = self.target
         hc_session.wait_running(t.pane, "omp", t.session)
         self._checkpoint("target-ready")
         if self.brief:
-            self._checkpoint("submission-started")
-            try:
-                info = hc_session.wait_ready(t.pane, "omp", t.session, timeout=omp.INPUT_TIMEOUT)
-                state = hc_session.status_state(info)
-                if state == "done" and hc_session.status_state(hc_session.get(t.pane)) != "done":
-                    raise hc_session.SessionError(
-                        f"omp in {t.pane} left done before the HOLD was sent; nothing was sent"
-                    )
-                hc_session.submit(t.pane, self.brief, if_status="idle" if state == "idle" else None)
-            except Exception:
-                self._checkpoint("submission-uncertain")
-                raise
+            info = hc_session.wait_ready(t.pane, "omp", t.session, timeout=omp.INPUT_TIMEOUT)
+            self._send_hold(info)
         self._checkpoint("uptake-confirmed")
+
+    def _send_hold(self, info: dict[str, Any]) -> None:
+        """Send the HOLD to the omp *info* read ready (t8 R1, R2). A `done` session is read again
+        first and must still be done with omp in front on its session (hc has no `--if done`);
+        an idle one goes with `--if idle`. `submission-started` is written only just before
+        `hc send`: a send hc refused before typing (`NothingSentError`) goes back to `target-ready`,
+        and any other failure is `submission-uncertain`: repair, never replay."""
+        t = self.target
+        state = hc_session.status_state(info)
+        if state == "done":
+            why = hc_session.done_still(t.pane, "omp", t.session)
+            if why:
+                raise hc_session.SessionError(f"omp in {t.pane} {why}; nothing was sent")
+        elif state != "idle":
+            raise hc_session.SessionError(f"omp in {t.pane} is {state}; nothing was sent")
+        self._checkpoint("submission-started")
+        try:
+            hc_session.submit(t.pane, self.brief, if_status="idle" if state == "idle" else None)
+        except hc_session.NothingSentError:
+            self._checkpoint("target-ready")
+            raise
+        except Exception:
+            self._checkpoint("submission-uncertain")
+            raise
+
+    def _unsent_hold(self) -> bool | None:
+        """Repair of an omp HOLD that was never sent (t8 R1): None unless the target is an omp
+        restore owing the HOLD at `target-ready` with omp in front on its session. Then an omp
+        that takes input is sent the HOLD, under ownership only (True); without it (a --repair
+        with no --yes) nothing is sent (False). An omp still working refuses, naming both ways
+        on: repair again once it is idle, or stop it, after which repair aborts the recovery."""
+        t = self.target
+        if not (t.harness == "omp" and t.recovery_hold and t.checkpoint == "target-ready"):
+            return None
+        info = hc_session.get(t.pane)
+        if not _holds(info, t):
+            return None
+        state = hc_session.status_state(info)
+        if state not in hc_session.READY:
+            raise managed.ManagedError(
+                f"omp in {t.pane} is {state}: the HOLD was never sent (checkpoint target-ready); "
+                "run --repair again once it is idle, or stop omp (C-c C-c) and --repair aborts "
+                "the recovery"
+            )
+        if not self.owned:
+            return False
+        self.brief = omp.brief(t)
+        hc_session.check_launch_text("omp", t.model, self.brief)
+        self._send_hold(info)
+        self._checkpoint("uptake-confirmed")
+        return True
+
+    def _hold_result(self, sent: bool) -> ReplacementResult:
+        t = self.target
+        if sent:
+            return ReplacementResult(True, t.checkpoint, "target", session=t.session)
+        return ReplacementResult(
+            False,
+            t.checkpoint,
+            "target",
+            "the HOLD was never sent; --repair --yes sends it once omp takes input",
+            session=t.session,
+        )
 
     def _restored_source(self) -> managed.Descriptor | None:
         """A completed failure restoration is distinct from a pending target descriptor."""
@@ -414,6 +466,9 @@ class Operation:
         d = self._pending()
         if d.pane == os.environ.get("HC_TERMINAL_ID"):
             raise managed.ManagedError("caller-self session")
+        sent = self._unsent_hold()
+        if sent is not None:
+            return self._hold_result(sent)
         survivor = _survivor(d.pane, d, self.source)
         if survivor == "target":
             if d.checkpoint not in _SETTLED:
@@ -796,6 +851,10 @@ class Recovery(Operation):
             True, "uptake-confirmed", "target", pane=self.target.pane, session=self.target.session
         )
 
+    def _hold_result(self, sent: bool) -> ReplacementResult:
+        result = super()._hold_result(sent)
+        return replace(result, pane=self.target.pane)
+
     def reconcile(self) -> ReplacementResult:
         if not self._discover():
             return ReplacementResult(
@@ -804,6 +863,9 @@ class Recovery(Operation):
                 "absent",
                 "confirmed absent allocation; abort, then a new explicit recovery is required",
             )
+        sent = self._unsent_hold()
+        if sent is not None:
+            return self._hold_result(sent)
         info = hc_session.get(self.target.pane)
         if _holds(info, self.target):
             if self.target.checkpoint not in _SETTLED or not self.target.session:

@@ -542,7 +542,9 @@ class HerdrCoreRunner:
 
         An idle session is sent to with `--if idle`, so hc itself refuses when it started
         working meanwhile. hc has no such guard for `done`: the status is read again just
-        before the send and the send goes only if it is still done. The race that remains
+        before the send and the send goes only if it is still done with the harness in front (a
+        harness that exited while hc still says done would leave the text to its shell). The
+        race that remains
         is the instant between that read and hc's own typing; a message landing in a turn
         that began in it is queued by the harness, as any send to a working one is.
         """
@@ -561,10 +563,13 @@ class HerdrCoreRunner:
                 if d.checkpoint != "active":
                     raise hc_session.SessionError("managed message has an unresolved operation")
             if status == "done":
-                latest = status_of(hc_session.get(address))
-                if latest != "done":
+                # The harness must still be in front too: hc has no `--if done` (t8 R2).
+                ours = d is not None and d.item == item.id
+                harness = d.harness if ours and d else hc_session.reported_harness(info)
+                why = hc_session.done_still(address, harness, d.session if ours and d else None)
+                if why:
                     raise hc_session.SessionError(
-                        f"{item.id} is {latest} now: a message goes only to an idle or done session"
+                        f"{item.id} {why}: a message goes only to an idle or done session"
                     )
             if d is not None and d.item == item.id and managed.is_handback(text):
                 managed.save(managed.handback(d, text))

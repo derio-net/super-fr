@@ -30,14 +30,22 @@ class ReplaceWorld(World):
     omp is omp 19.7.0 (#2077): `--restore` with a prompt prints `--restore takes no prompt` and
     exits, leaving the shell in front; a restore comes up idle, or, with `omp_turn_reads`,
     working on its interrupted turn for that many reads of the terminal. `hc send` to a harness
-    in front is a message (`send-started-omp.json`), refused under `--if` by another status."""
+    in front is a message (`send-started-omp.json`), refused under `--if` by another status.
+
+    `omp_up_as` is the status a restore comes up in (`done` after a turn); a terminal in
+    `busy_on_send` starts working just before a guarded send (hc refuses it, nothing typed);
+    one in `exits` sees omp exit on that read of it while hc goes on reporting `done` (t8 R2)."""
 
     omp_turn_reads = 0
+    omp_up_as = "idle"
 
     def __init__(self, tmp: Path) -> None:
         super().__init__(tmp)
         self.messages: list[tuple[str, str, str | None]] = []  # (address, text, --if)
         self.resuming: dict[str, int] = {}
+        self.busy_on_send: set[str] = set()
+        self.exits: dict[str, int] = {}
+        self.stale_done: set[str] = set()
 
     def info(self, term: Term) -> dict[str, Any]:
         left = self.resuming.get(term.address, 0)
@@ -45,12 +53,24 @@ class ReplaceWorld(World):
             self.resuming[term.address] = left - 1
             if left == 1:
                 term.state = "idle"  # the resumed turn ended
-        return super().info(term)
+        reads = self.exits.get(term.address, 0)
+        if reads:
+            self.exits[term.address] = reads - 1
+            if reads == 1:
+                term.fg = None  # omp exited: its shell is in front again
+                self.stale_done.add(term.address)
+        out = super().info(term)
+        if term.address in self.stale_done and term.fg is None:
+            out["status"] = {"app": "omp", "state": "done"}  # hc still reports omp's turn
+        return out
 
     def _message(self, term: Term, args: list[str]) -> dict[str, Any]:
         from fr_herdr import _hc
 
         guard = args[args.index("--if") + 1] if "--if" in args else None
+        if guard is not None and term.address in self.busy_on_send:
+            self.busy_on_send.discard(term.address)
+            term.state = "working"
         if guard is not None and term.state != guard:
             raise _hc.HcError(f"terminal is {term.state}, not {guard}", "status_mismatch")
         self.messages.append((term.address, args[2], guard))
@@ -75,6 +95,7 @@ class ReplaceWorld(World):
                 term.launches[-1]["refused"] = "--restore takes no prompt"
                 term.fg = None  # omp exited 1: the shell is back in front
                 return
+            term.state = self.omp_up_as
             if self.omp_turn_reads:
                 term.state = "working"
                 self.resuming[term.address] = self.omp_turn_reads
@@ -721,20 +742,104 @@ def test_an_omp_recovery_that_resumes_its_turn_sends_the_hold_only_when_it_ends(
     assert rworld.messages == [(target.address, BRIEF, "idle")]
 
 
-def test_an_omp_restore_that_never_takes_input_leaves_the_hold_uncertain(
-    rworld: RecoverWorld,
-) -> None:
-    """A resumed turn that outlasts the wait: nothing is sent, and the checkpoint is
-    submission-uncertain, which repair reads and never replays."""
-    rworld.omp_turn_reads = 10**6
+def _held_at_target_ready(rworld: RecoverWorld) -> tuple[Term, Any]:
+    """An omp recovery whose HOLD was never sent: execute failed at `target-ready`."""
     source = _gone(rworld, "omp")
     op = hc_replacement.operation(_recover(source, "omp"))
     with op.ownership():
         op.inspect()
         op.prepare()
         result = op.execute()
-    assert not result.ok and result.phase == "submission-uncertain", result
-    assert rworld.messages == [] and "NEVER replay" in result.detail
+    assert not result.ok and result.phase == "target-ready", result
+    assert rworld.messages == []
+    target, _ = _launched(rworld)
+    d = managed.load(target.address, "hc")
+    assert d is not None and d.checkpoint == "target-ready"
+    return source, target
+
+
+def _repair(source: Term, *, owned: bool = True) -> Any:
+    pending = HerdrCoreRunner().replacement_pending(source.d.item, source.address)
+    assert pending is not None and pending.recover
+    op = hc_replacement.operation(pending)
+    if not owned:
+        return op, op.reconcile()
+    with op.ownership():
+        result = op.reconcile()
+        if result.ok:
+            op.activate(success=True)
+    return op, result
+
+
+def test_an_omp_restore_that_never_takes_input_sends_nothing_and_stays_repairable(
+    rworld: RecoverWorld,
+) -> None:
+    """t8 R1: a resumed turn that outlasts the wait leaves `target-ready`, nothing sent. A
+    --repair while omp still works refuses and says what to do; one once it is idle sends the
+    HOLD and the recovery completes; one without --yes (not the owner) sends nothing."""
+    rworld.omp_turn_reads = 10**6
+    source, target = _held_at_target_ready(rworld)
+    pending = HerdrCoreRunner().replacement_pending(source.d.item, source.address)
+    assert pending is not None
+    with pytest.raises(managed.ManagedError, match="--repair again once it is idle"):
+        hc_replacement.operation(pending).reconcile()
+    rworld.resuming[target.address] = 0
+    target.state = "idle"  # the resumed turn ended
+    _, dry = _repair(source, owned=False)
+    assert not dry.ok and "--yes" in dry.detail and rworld.messages == []
+    _, result = _repair(source)
+    assert result.ok, result
+    assert rworld.messages == [(target.address, BRIEF, "idle")]
+    d = managed.load(target.address, "hc")
+    assert d is not None and d.checkpoint == "active"
+    intent = recovery.load_intent(source.d.item, source.address, "hc")
+    assert intent is not None and intent.checkpoint == "active"
+
+
+def test_a_hold_hc_refuses_before_typing_leaves_target_ready(rworld: RecoverWorld) -> None:
+    """t8 R1: omp started working between fr's read and hc's `--if idle`: hc typed nothing, so
+    the checkpoint goes back to `target-ready` and --repair sends the HOLD once omp is idle."""
+    real = rworld._open
+
+    def busy(args: list[str]) -> dict[str, Any]:
+        out = real(args)
+        rworld.busy_on_send.add(out["address"])
+        return out
+
+    rworld._open = busy  # type: ignore[method-assign]
+    source, target = _held_at_target_ready(rworld)
+    target.state = "idle"
+    _, result = _repair(source)
+    assert result.ok, result
+    assert rworld.messages == [(target.address, BRIEF, "idle")]
+
+
+def test_a_hold_is_never_sent_into_a_shell_that_took_back_a_done_terminal(
+    rworld: RecoverWorld,
+) -> None:
+    """t8 R2: omp came up `done`; it exited before the HOLD went, and hc still reports `done`.
+    The re-read finds the shell in front, so nothing is sent (hc has no `--if done`)."""
+    rworld.omp_up_as = "done"
+    real = rworld._open
+
+    def exits(args: list[str]) -> dict[str, Any]:
+        out = real(args)
+        rworld.exits[out["address"]] = (
+            5  # the read after wrong_shell, turn count, wait_running, wait_ready
+        )
+        return out
+
+    rworld._open = exits  # type: ignore[method-assign]
+    source = _gone(rworld, "omp")
+    op = hc_replacement.operation(_recover(source, "omp"))
+    with op.ownership():
+        op.inspect()
+        op.prepare()
+        result = op.execute()
+    target, _ = _launched(rworld)
+    assert not result.ok and result.phase == "target-ready", result
+    assert "in front" in result.detail
+    assert rworld.messages == [] and [c for c in rworld.calls if c[0] == "send"][1:] == []
 
 
 def test_a_recovered_omp_replaced_in_place_restores_with_no_prompt_then_sends_the_hold(

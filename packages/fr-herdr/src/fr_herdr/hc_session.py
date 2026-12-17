@@ -49,6 +49,11 @@ class SessionError(Exception):
     """The harness did not come up, or did not take the brief; the message says why."""
 
 
+class NothingSentError(SessionError):
+    """hc refused a send before typing anything (`--if` saw another status), or fr refused it
+    before asking hc: nothing reached the terminal, so the send may be made again."""
+
+
 RESTORE_NO_PROMPT = (
     "omp's --restore takes no prompt (omp 19.7.0: the session goes on with its interrupted "
     "turn); a restored session is sent its brief once it takes input"
@@ -481,6 +486,27 @@ def wait_prompt_taken(
     )
 
 
+def reported_harness(info: dict[str, Any]) -> str | None:
+    """The harness hc's status reports for the terminal (`status.app`), else None."""
+    status = info.get("status")
+    app = status.get("app") if isinstance(status, dict) else None
+    return APPS.get(str(app)) if app else None
+
+
+def done_still(address: str, harness: str | None, session: str | None = None) -> str | None:
+    """Why text must not be sent to a terminal read `done` a moment ago, else None. hc has no
+    `--if done`, so the terminal is read again: it must still be `done` AND have *harness* (on
+    *session*) in front. A harness that exited while hc still reports `done` would leave the
+    text to its shell, typed as a command line (t8 R2)."""
+    info = get(address)
+    state = status_state(info)
+    if state != "done":
+        return f"is {state} now"
+    if not harness or not harness_in_foreground(info, harness, session):
+        return f"has no {harness or 'harness'} in front now (its shell may be)"
+    return None
+
+
 def submit(address: str, text: str, *, if_status: str | None = None) -> None:
     """Send *text* to the harness; hc must report the turn started. A stall is never
     retried blindly: the text may already sit in the input box. *if_status* makes hc type
@@ -492,7 +518,9 @@ def submit(address: str, text: str, *, if_status: str | None = None) -> None:
         reply = _hc._run_hc(args)
     except _hc.HcError as exc:
         if exc.kind == "status_mismatch":
-            raise SessionError(f"{address} is no longer {if_status}; nothing was typed") from exc
+            raise NothingSentError(
+                f"{address} is no longer {if_status}; nothing was typed"
+            ) from exc
         raise
     if reply.get("started") is not True:
         raise SessionError(

@@ -1342,6 +1342,28 @@ def test_a_message_to_a_done_session_rereads_the_status_and_sends_only_if_still_
     assert hc.sent == []
 
 
+@pytest.mark.parametrize("fixture", ["claude-done-or-idle.json", "omp-done.json"])
+def test_a_message_to_a_done_session_whose_shell_took_the_terminal_back_sends_nothing(
+    hc: FakeHc, fixture: str
+) -> None:
+    """t8 R2: hc has no `--if done`, so the re-read must find the harness in front, not only
+    the status: a harness that exited while hc still reports `done` would leave the text to
+    be typed into its shell as a command line."""
+    done = _item(run_id="batch-exited")
+    address = _put(hc, done, fixture)
+    hc._gets = 0
+
+    def harness_exits() -> None:  # between the lookup's get and the re-read
+        info = hc.terminals[address]
+        shell = {"argv": info["argv"], "cwd": "/", "name": "zsh", "pid": info["pid"]}
+        hc.terminals[address] = {**info, "foreground": shell}
+
+    hc.after_get[1] = harness_exits
+    with pytest.raises(hc_session.SessionError, match="in front"):
+        HerdrCoreRunner().message(done, "late")
+    assert hc.sent == []
+
+
 def test_close_contract_and_close_outcomes(hc: FakeHc) -> None:
     runner = HerdrCoreRunner()
     check_close_contract(runner, _item(run_id="batch-nothing"))
