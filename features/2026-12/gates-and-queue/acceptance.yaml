@@ -1779,3 +1779,101 @@ amendments:
     level: int
     ref: super-fr:tests/integration/test_scenarios.py#test_queue_trains
     why: 'review p9-r4: the tests the built half of the row rests on'
+  - row: release-in-train
+    op: set-status
+    base: 15
+    status: ci
+    notes: 'Built (phases 9, 10): each slot of a train ends with its release commit,
+      made by main''s copy of the release program in a throwaway repository with no
+      forge credential; the landing moves main to the last green slot''s release commit,
+      made again first and halted on another tree; with no PR ready a release-only train
+      lands an owed release, and fr triage queue release --version names its number;
+      under queue.release train release.yml''s check job tags a bot release tip that
+      changes only the version and runs no suite. Walked before merge by tests/scenarios/queue-trains.sh
+      H and I.'
+    why: 'Built (phases 9, 10): each slot of a train ends with its release commit, made
+      by main''s copy of the release program in a throwaway repository with no forge
+      credential; the landing moves main to the last green slot''s release commit, made
+      again first and halted on another tree; with no PR ready a release-only train
+      lands an owed release, and fr triage queue release --version names its number;
+      under queue.release train release.yml''s check job tags a bot release tip that
+      changes only the version and runs no suite. Walked before merge by tests/scenarios/queue-trains.sh
+      H and I.'
+  - row: release-in-train
+    op: add-level
+    base: 16
+    level: int
+    ref: super-fr:tests/integration/test_queue_land.py#test_a_red_slot_is_tested_again_without_its_release_on_the_green_one
+    why: 'Built (phases 9, 10): each slot of a train ends with its release commit, made
+      by main''s copy of the release program in a throwaway repository with no forge
+      credential; the landing moves main to the last green slot''s release commit, made
+      again first and halted on another tree; with no PR ready a release-only train
+      lands an owed release, and fr triage queue release --version names its number;
+      under queue.release train release.yml''s check job tags a bot release tip that
+      changes only the version and runs no suite. Walked before merge by tests/scenarios/queue-trains.sh
+      H and I.'
+  - row: release-in-train
+    op: add-level
+    base: 17
+    level: int
+    ref: super-fr:tests/integration/test_queue_trial.py#test_a_recorded_release_whose_tree_is_not_the_programs_is_refused
+    why: 'Built (phases 9, 10): each slot of a train ends with its release commit, made
+      by main''s copy of the release program in a throwaway repository with no forge
+      credential; the landing moves main to the last green slot''s release commit, made
+      again first and halted on another tree; with no PR ready a release-only train
+      lands an owed release, and fr triage queue release --version names its number;
+      under queue.release train release.yml''s check job tags a bot release tip that
+      changes only the version and runs no suite. Walked before merge by tests/scenarios/queue-trains.sh
+      H and I.'
+  - row: release-in-train
+    op: add-level
+    base: 18
+    level: unit
+    ref: super-fr:tests/unit/test_release_check.py#test_a_release_tip_that_changes_only_the_version_is_tagged_with_no_suite
+    why: 'Built (phases 9, 10): each slot of a train ends with its release commit, made
+      by main''s copy of the release program in a throwaway repository with no forge
+      credential; the landing moves main to the last green slot''s release commit, made
+      again first and halted on another tree; with no PR ready a release-only train
+      lands an owed release, and fr triage queue release --version names its number;
+      under queue.release train release.yml''s check job tags a bot release tip that
+      changes only the version and runs no suite. Walked before merge by tests/scenarios/queue-trains.sh
+      H and I.'
+  - row: release-in-train
+    op: add-level
+    base: 19
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py#test_under_a_train_the_workflow_checks_and_tags_and_runs_no_suite
+    why: 'Built (phases 9, 10): each slot of a train ends with its release commit, made
+      by main''s copy of the release program in a throwaway repository with no forge
+      credential; the landing moves main to the last green slot''s release commit, made
+      again first and halted on another tree; with no PR ready a release-only train
+      lands an owed release, and fr triage queue release --version names its number;
+      under queue.release train release.yml''s check job tags a bot release tip that
+      changes only the version and runs no suite. Walked before merge by tests/scenarios/queue-trains.sh
+      H and I.'
+  - row: release-in-train
+    op: add-level
+    base: 20
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_with_no_pr_ready_the_pass_asks_for_a_release_only_train
+    why: 'Built (phases 9, 10): each slot of a train ends with its release commit, made
+      by main''s copy of the release program in a throwaway repository with no forge
+      credential; the landing moves main to the last green slot''s release commit, made
+      again first and halted on another tree; with no PR ready a release-only train
+      lands an owed release, and fr triage queue release --version names its number;
+      under queue.release train release.yml''s check job tags a bot release tip that
+      changes only the version and runs no suite. Walked before merge by tests/scenarios/queue-trains.sh
+      H and I.'
+  - row: release-in-train
+    op: drop-level
+    base: 21
+    level: int
+    ref: super-fr:tests/integration/test_queue_land.py#test_a_red_slot_rebuilt_on_the_green_one_counts_the_members_ahead
+    why: 'Built (phases 9, 10): each slot of a train ends with its release commit, made
+      by main''s copy of the release program in a throwaway repository with no forge
+      credential; the landing moves main to the last green slot''s release commit, made
+      again first and halted on another tree; with no PR ready a release-only train
+      lands an owed release, and fr triage queue release --version names its number;
+      under queue.release train release.yml''s check job tags a bot release tip that
+      changes only the version and runs no suite. Walked before merge by tests/scenarios/queue-trains.sh
+      H and I.'
