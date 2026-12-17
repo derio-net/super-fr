@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Keep new acceptance rows and amendments when the branch that adopted a moved spec merges, without rewriting the original rows.
