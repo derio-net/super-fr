@@ -493,3 +493,81 @@ def test_batch_merge_releases_the_drive_lease_it_took_on_every_exit(
     else:
         assert isinstance(exc, RuntimeError), (code, out)
     assert load_lease(tmp_path) is None, out
+
+
+def test_a_driver_whose_lease_is_taken_after_its_renewal_lands_nothing_and_stops_naming_the_holder(
+    tmp_path: Path, queue: tuple[Origin, QueueWorld, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p7-r5, R34a, queue-one-runner's race: the real `batch drive --once --yes` against a real
+    bare state remote. Between the pass's lease renewal and its landing another host takes the
+    lease (the operator's `lease take --yes`) and pushes it. The landing reads the lease again:
+    the driver stops with exit 2 naming the new holder, `main` does not move, and the state
+    ref stays the new holder's commit (nothing of this driver's is pushed over it)."""
+    from datetime import UTC, datetime
+
+    from fr.commands import triage_cmd
+    from fr.triage.lease import acquire, driver_identity
+    from fr.triage.model import Scope
+    from fr.triage.scope_config import load_durable, scope_id, write_durable
+    from fr.triage.state_ref import fetch_state, push_state, read_base, ref_name
+    from fr.triage.wave_driver import WaveDriver
+
+    class Private:
+        def repo_visibility(self, repo: str) -> str:
+            return "private"
+
+    origin, _qw, _log = queue
+    bare = tmp_path / "state-remote.git"
+    _git(tmp_path, "init", "--quiet", "--bare", str(bare))
+    _git(tmp_path, "init", "--quiet")  # the state directory is a clone, as ~/.cache/fr/triage is
+    write_durable(tmp_path, load_durable(tmp_path).model_copy(update={"state_repo": REPO}))
+    monkeypatch.setattr(triage_cmd, "state_remote", lambda repo: str(bare))
+    monkeypatch.setattr(triage_cmd, "make_visibility_client", lambda: Private())
+    sid = scope_id(Scope(kind="repo", target=REPO))
+    ref = ref_name(sid)
+
+    def built() -> bool:
+        path = tmp_path / "judgements.yaml"
+        return any(isinstance(e, QueueBuiltEvent)
+                   for q in load_judgements(path).queues for e in q.events)  # fmt: skip
+
+    for _ in range(4):  # until both combinations are built; the landing is the next pass
+        code, out = _drive(tmp_path, "--once", "--yes")
+        assert code in (0, 3), out
+        if built():
+            break
+    assert built() and not _queue(tmp_path).events[-1].kind == "queue_land"
+    main = origin.sha("refs/heads/main")
+
+    other = driver_identity("host", "fedcba9876543210")
+    taker = tmp_path / "other-host"
+    _git(tmp_path, "init", "--quiet", str(taker))
+    state_b = taker / "state"
+    state_b.mkdir()
+    real_take = WaveDriver.take_lease
+    taken: list[str] = []
+
+    def take_then_lose(self: WaveDriver) -> None:
+        real_take(self)  # this driver renewed its lease and pushed it
+        assert fetch_state(state_b, str(bare), sid) is not None
+
+        def push() -> str:
+            return push_state(
+                state_b, str(bare), sid,
+                expected_old=read_base(state_b, remote=str(bare), ref=ref),
+                scope=Scope(kind="repo", target=REPO), state_repo=REPO, client=Private(),
+                repo=taker,
+            )  # fmt: skip
+
+        acquire(state_b, other, datetime.now(UTC), scope_id=sid, push=push, force=True)
+        taken.append(_git(bare, "rev-parse", ref))
+
+    monkeypatch.setattr(WaveDriver, "take_lease", take_then_lose)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert taken, out  # the race was run
+    assert code == 2, out
+    assert f"{sid} {other}" in " ".join(out.split()), out
+    assert origin.sha("refs/heads/main") == main  # nothing landed
+    assert not any(e.kind == "queue_land" for e in _queue(tmp_path).events)
+    assert other in _git(bare, "show", f"{ref}:lease.yaml")
+    assert _git(bare, "rev-parse", ref) == taken[0]  # no push of this driver's over it
