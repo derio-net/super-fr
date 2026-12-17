@@ -66,7 +66,11 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
         # current diff); only the driver's settlement admits it, so a pass label alone holds
         unverified = [n for n in pr.labels or [] if n not in PRE_PASS_LABELS]
         if pre_merge_held(unverified, old_pre=old):
-            return LaneVerdict("needs-devops", awaiting_ops_pre(pr.number) + malformed_note(pr))
+            why = awaiting_ops_pre(pr.number) + malformed_note(pr)
+            doubt = cursor.pre_ops_unread if cursor is not None else None
+            if doubt and not pre_merge_held(unverified, old_pre=False):  # l-errors-r7
+                why += f"; an old gate label holds it because {doubt}"
+            return LaneVerdict("needs-devops", why)
         if cursor is not None and cursor.kind == "deliver-done":
             waits = conflict_waits(batch.events, pr.head_oid, pr.mergeable, pr.merge_state)
             verdict = approval_verdict(batch.events, pr.number, pr.head_oid, pr.labels, waits=waits)

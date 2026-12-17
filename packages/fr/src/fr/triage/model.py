@@ -120,8 +120,9 @@ from fr.triage.stage import Stage, derive_stage
 # reader rejects; a file below 24 reads it as True, so an old `gate:devops` on an open PR holds
 # its merge until the next collect, fail closed. The same unreleased 24 (gates-and-queue R35a,
 # R56, R57; decision d-p9-facts24) adds `queue.release: train`, `QueueBlock.release_program`
-# and `release_owed_hours`, dumped by `to_json`; `release_workflow` and `release_wait_hours`
-# (R28 removed their use) are read from a file of any number and ignored.
+# and `release_owed_hours`, dumped by `to_json`, and (lens l-errors-r7)
+# `CursorPosition.pre_ops_unread`, the doubt behind a True `pre_ops`; `release_workflow` and
+# `release_wait_hours` (R28 removed their use) are read from a file of any number and ignored.
 FACTS_SCHEMA: Final[int] = 24
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # The version this fr WRITES: every engine write stamps 17 (2026-12-09-gates-and-queue R29: a
@@ -344,6 +345,9 @@ class CursorPosition(_Strict):
     (spec 2026-12-09-gates-and-queue R29a, R29b; `fr.triage.cursor.plan_pre_ops`): what an
     old `gate:devops` on the open PR means before its merge. True unless read False, so a
     cursor that does not say holds the merge, fail closed."""
+    pre_ops_unread: str | None = None
+    """Why `pre_ops` is True by doubt rather than by a pre-merge op read in the plan (lens
+    l-errors-r7): the board and the queue name it on the hold; None when the plan was read."""
 
 
 CursorRead = Literal["read", "unread", "no-clone"]

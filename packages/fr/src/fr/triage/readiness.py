@@ -207,6 +207,18 @@ GATED_WHY = "gate:ops-pre is not passed (`fr ops gate --run <id> --gate ops-pre`
 """The reason a gated entry is not admitted (R29c), as the readiness verdict carries it."""
 
 
+def gated_why(key: str, pr: LivePr, qs: QueueSnapshot) -> str:
+    """`GATED_WHY`, plus the plan read that failed when only that doubt makes an old
+    `gate:devops` hold (lens l-errors-r7)."""
+    labels = [n for n in pr.labels or () if str(n) != OPS_PRE_PASSED.name]
+    head, position, read = qs.cursors.get(key, ("", None, None))
+    if pre_merge_held(labels, old_pre=False) or position is None:
+        return GATED_WHY
+    if read == "read" and head == pr.head and position.pre_ops_unread:
+        return f"{GATED_WHY}; an old gate label holds it because {position.pre_ops_unread}"
+    return GATED_WHY
+
+
 def gated(key: str, pr: LivePr, qs: QueueSnapshot) -> bool:
     """R29c: a gate:ops-pre entry waits for the pass of the pre-merge unit, as the driver
     settled it (`qs.released`: a write-access adder, the unit's marker, the same diff). A
@@ -362,7 +374,7 @@ def _decide(batch: Batch, pr: LivePr, qs: QueueSnapshot, d: Delivered,
     if pr.checks != "green":
         return "ci-running", ""
     if gated(batch.id, pr, qs):
-        return "gate-held", GATED_WHY
+        return "gate-held", gated_why(batch.id, pr, qs)
     refused = base_refusal(pr, qs)
     if refused:
         return "other-base", refused.removeprefix("is ")
@@ -494,7 +506,7 @@ def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:
     elif pr.checks != "green":
         kind, reason = "ci-running", ""
     elif gated(key, pr, qs):
-        kind, reason = "gate-held", GATED_WHY
+        kind, reason = "gate-held", gated_why(key, pr, qs)
     elif refused:
         kind, reason = "other-base", refused.removeprefix("is ")
     elif conflicting(pr.mergeable, pr.merge_state):

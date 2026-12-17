@@ -71,13 +71,16 @@ def _pr() -> PullRequest:
                        head_ref=BRANCH, head_oid=HEAD)  # fmt: skip
 
 
+# a run that emitted no plan holds an old `gate:devops`, and says so (lens l-errors-r7)
+NO_PLAN = "run r1 emitted no plan"
 DONE = CursorPosition(run="r1", step="deliver", kind="deliver-done")
+READ_DONE = DONE.model_copy(update={"pre_ops_unread": NO_PLAN})
 
 
 def test_every_cursor_delivered_reads_delivered() -> None:
     files = {"r1.yaml": _doc("r1", "deliver", deliver="done"),
              "r2.yaml": _doc("r2", "deliver", deliver="done")}  # fmt: skip
-    assert _read(FakeCheckout(files)) == (DONE, "read", "")  # type: ignore[arg-type]
+    assert _read(FakeCheckout(files)) == (READ_DONE, "read", "")  # type: ignore[arg-type]
 
 
 def test_one_cursor_still_delivering_is_not_delivered() -> None:
@@ -85,7 +88,8 @@ def test_one_cursor_still_delivering_is_not_delivered() -> None:
     files = {"r1.yaml": _doc("r1", "deliver", deliver="done"),
              "r2.yaml": _doc("r2", "deliver", deliver="running")}  # fmt: skip
     got = _read(FakeCheckout(files))
-    assert got == (CursorPosition(run="r2", step="deliver", kind="none"), "read", "")
+    want = CursorPosition(run="r2", step="deliver", kind="none", pre_ops_unread=NO_PLAN)
+    assert got == (want, "read", "")
 
 
 def test_no_cursor_naming_the_branch_reads_none() -> None:
@@ -209,8 +213,12 @@ def test_the_drivers_reader_says_no_clone_and_caches_by_head(tmp_path: Path) -> 
     # the second clone holds no cursor: a second read would answer (None, "read")
     clones = [FakeCheckout(files), FakeCheckout({})]
     driver._reader = lambda repo: calls.append(repo) or clones[len(calls) - 1]  # type: ignore[method-assign]
-    assert driver.cursor_at(_pr()) == (DONE, "read", "")
-    assert driver.cursor_at(_pr()) == (DONE, "read", "")  # the memo, by head and placement commit
+    assert driver.cursor_at(_pr()) == (READ_DONE, "read", "")
+    assert driver.cursor_at(_pr()) == (
+        READ_DONE,
+        "read",
+        "",
+    )  # the memo, by head and placement commit
     assert calls == [REPO, REPO]  # each call opens the clone once, for the placement commit
 
 
@@ -228,7 +236,7 @@ def test_the_drivers_reader_never_caches_an_unread_head_and_says_its_cause_once(
     first = driver.cursor_at(_pr())
     assert first.read == "unread" and "network down" in first.detail
     assert driver.cursor_at(_pr()).read == "unread"
-    assert driver.cursor_at(_pr()) == (DONE, "read", "")
+    assert driver.cursor_at(_pr()) == (READ_DONE, "read", "")
     assert calls == [REPO, REPO, REPO]
     err = capsys.readouterr().err
     assert err.count("network down") == 1 and f"{REPO}#41" in err

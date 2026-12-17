@@ -143,9 +143,8 @@ def read_cursor(
         return CursorAnswer(None, "unread", f"reading {RUNS_DIR} at {at} failed: {exc}")
     folded = fold_positions(found)
     if folded is not None:  # gates-and-queue R29b (p1-r4): what an old `gate:devops` means
-        folded = folded.model_copy(
-            update={"pre_ops": plan_pre_ops(view, pr.head_ref, commit, plans)}
-        )
+        pre_ops, unread = plan_pre_ops_read(view, pr.head_ref, commit, plans)
+        folded = folded.model_copy(update={"pre_ops": pre_ops, "pre_ops_unread": unread})
     return CursorAnswer(folded, "read")
 
 
@@ -172,44 +171,70 @@ def plan_pre_ops(
     commit: str | None,
     runs: Sequence[tuple[str, Sequence[str]]],
 ) -> bool:
+    """Whether the plans of *runs* hold an op of `phase: pre-merge`: `plan_pre_ops_read`'s
+    verdict alone."""
+    return plan_pre_ops_read(view, branch, commit, runs)[0]
+
+
+def plan_pre_ops_read(
+    view: ArtifactView,
+    branch: str,
+    commit: str | None,
+    runs: Sequence[tuple[str, Sequence[str]]],
+) -> tuple[bool, str | None]:
     """Whether the plans of *runs* (each cursor naming *branch*: its run and every plan its
     steps emitted) hold an op of `phase: pre-merge` (spec 2026-12-09-gates-and-queue R29a,
-    R29b), read through *view* at *commit*, the commit the cursor was read at. Fail closed:
-    False only when every run emitted a plan, every plan is the run's own (`_own_plan`), and
-    each was read whole with no pre-merge op. A run with no plan, a plan of another feature
-    or of no plan folder, one the view does not hold or cannot read, ops that cannot be read,
-    and any error at all while reading them are True: nothing here raises into a reader."""
+    R29b), read through *view* at *commit*, the commit the cursor was read at, and why it
+    could not tell (lens l-errors-r7; None when it read every plan). Fail closed: False only
+    when every run emitted a plan, every plan is the run's own (`_own_plan`), and each was
+    read whole with no pre-merge op. A run with no plan, a plan of another feature or of no
+    plan folder, one the view does not hold or cannot read, ops that cannot be read, and any
+    error at all while reading them are True with the cause: nothing here raises into a
+    reader."""
     if not runs:
-        return True
+        return True, "no run names the branch"
     for run, plans in runs:
         if not plans:
-            return True
+            return True, f"run {run} emitted no plan"
         for plan in plans:
             slug = _own_plan(run, plan)
-            if slug is None or _has_pre_op(view, branch, commit, slug):
-                return True
-    return False
+            if slug is None:
+                return True, f"{plan} is not the run's own plan"
+            held, why = _has_pre_op(view, branch, commit, slug)
+            if held:
+                return True, why
+    return False, None
 
 
-def _has_pre_op(view: ArtifactView, branch: str, commit: str | None, slug: str) -> bool:
-    """Whether the plan folder *slug* has a pre-merge op; True on any doubt or error."""
+def _has_pre_op(
+    view: ArtifactView, branch: str, commit: str | None, slug: str
+) -> tuple[bool, str | None]:
+    """Whether the plan folder *slug* has a pre-merge op, and the doubt when it could not
+    tell; True on any doubt or error."""
     from fr.gates import PRE_MERGE_GATE
     from fr.ops import load
 
     try:
         files = view.files("plan", branch=branch, commit=commit, below=slug)
         mine = {n.partition("/")[2]: t for n, t in files.items()}
-        if not mine or any(not _PLAN_FILE.fullmatch(n) for n in mine):
-            return True  # not there, or a shape no plan folder has: never "no pre-merge op"
+        if not mine:
+            return True, f"plan {slug} is not there"
+        if odd := sorted(n for n in mine if not _PLAN_FILE.fullmatch(n)):
+            return True, f"plan {slug} holds {odd[0]}, which no plan folder has"
         with tempfile.TemporaryDirectory() as tmp:
             plan_dir = Path(tmp) / slug
             plan_dir.mkdir()
             for name, text in mine.items():
                 (plan_dir / name).write_text(text, encoding="utf-8")
             gates, unknown = load.plan_op_promotion(Path(tmp), plan_dir)
-    except Exception:  # noqa: BLE001 - fail closed: an unread plan holds the merge
-        return True
-    return unknown or PRE_MERGE_GATE in gates
+    except Exception as exc:  # noqa: BLE001 - fail closed: an unread plan holds the merge
+        return (
+            True,
+            f"plan {slug} could not be read: {' '.join(str(exc).split()) or type(exc).__name__}",
+        )
+    if unknown:
+        return True, f"the ops of plan {slug} could not be read"
+    return PRE_MERGE_GATE in gates, None
 
 
 def answer_at(pr: PullRequest, open_clone: Callable[[], Checkout] | None) -> CursorAnswer:

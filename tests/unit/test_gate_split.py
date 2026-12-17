@@ -454,3 +454,56 @@ def test_gate_pass_passes_an_old_long_tester_hold(
               labels=[hold], envs=(ENV_30,))  # fmt: skip
     edits = [(c[1]["add"], c[1]["remove"]) for c in fake.calls if c[0] == "edit_pr_labels"]
     assert edits == [(frozenset({f"{hold}-passed"}), frozenset({hold}))]
+
+
+# -- lens l-errors-r7: a doubt that holds the merge says what could not be read -------------
+
+
+def test_each_doubt_about_the_plan_carries_its_cause(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`plan_pre_ops_read` keeps failing closed (True) on every doubt, and names it; a plan
+    that has a pre-merge op holds with no doubt at all."""
+    import fr.ops.load
+    from fr.triage.cursor import plan_pre_ops_read
+
+    view = _PlanView({"2026-12-x--a": _POST, "2026-12-x--b": _PRE})
+    own = [(_RUN, [_plan("2026-12-x--a")])]
+    assert plan_pre_ops_read(view, "feat/x", "c", own) == (False, None)  # type: ignore[arg-type]
+    pre = [(_RUN, [_plan("2026-12-x--b")])]
+    assert plan_pre_ops_read(view, "feat/x", "c", pre) == (True, None)  # type: ignore[arg-type]
+    for runs, cause in [
+        ([], "no run"),
+        ([(_RUN, [])], "emitted no plan"),
+        ([(_RUN, [_plan("2026-12-other--a")])], "not the run's own"),
+        ([(_RUN, [_plan("2026-12-x--gone")])], "2026-12-x--gone"),
+    ]:
+        held, why = plan_pre_ops_read(view, "feat/x", "c", runs)  # type: ignore[arg-type]
+        assert held is True and why is not None and cause in why, (runs, why)
+
+    def boom(*_a: object, **_k: object) -> object:
+        raise RuntimeError("the ops file is torn")
+
+    monkeypatch.setattr(fr.ops.load, "plan_op_promotion", boom)
+    held, why = plan_pre_ops_read(view, "feat/x", "c", own)  # type: ignore[arg-type]
+    assert held is True and why is not None and "the ops file is torn" in why
+
+
+def test_the_board_and_the_queue_name_the_plan_read_that_failed() -> None:
+    from fr.triage.lanes import lane_of
+    from fr.triage.model import CursorPosition
+    from fr.triage.readiness import gated_why
+
+    from tests.unit.test_triage_board_lanes import _cursor, _open
+    from tests.unit.test_wave_queue_planner import _batch, _live, _qs
+
+    cursor = {**_cursor("none"), "pre_ops": True, "pre_ops_unread": "plan a: HTTP 502"}
+    f, jd = _open(cursor, labels=["approved-fr", _OLD_HOLD])
+    verdict = lane_of(jd.batches[0], f)
+    assert verdict is not None and "plan a: HTTP 502" in verdict.reason
+
+    d = _batch("d", 2)
+    live = {"d": _live(101, "head-d", labels=(_OLD_HOLD,))}
+    position = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=True,
+                              pre_ops_unread="plan a: HTTP 502")  # fmt: skip
+    qs = _qs([d], {"d": "pr-open"}, live=live, numbers={"d": 101},
+             cursors={"d": ("head-d", position, "read")})  # fmt: skip
+    assert "plan a: HTTP 502" in gated_why(d.id, live["d"], qs)  # type: ignore[arg-type]
