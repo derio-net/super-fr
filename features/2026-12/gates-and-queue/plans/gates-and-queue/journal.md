@@ -1678,3 +1678,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2087.
 ### f-p9-release-py-skip-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2088] · resolves f-p9-release-py-skip: release.py's logged_pr_dates still drops commits by author name or subject (phase 9)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2088.
+
+<!-- fr:journal kind=finding scope=plan id=p9-r5-resolved-2 created=2026-12-17T10:56:32+00:00 state=open resolves=p9-r5 tracked_by=derio-net/super-fr#2088 -->
+### p9-r5-resolved-2 · finding [deferred → derio-net/super-fr#2088] · resolves p9-r5: release.py logged_pr_dates skips commits by author or subject, unchanged on origin/main
+
+The same release.py skip as f-p9-release-py-skip, filed once as issue 2088 on the operator's answer.
