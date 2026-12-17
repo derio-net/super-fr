@@ -670,4 +670,4 @@ def test_the_daily_run_checks_and_tags_the_tip_too() -> None:
     assert "if" not in tag
     assert tag["env"]["GH_TOKEN"] == "${{ github.token }}"
     (owed,) = [s for s in _job_steps("check") if "release_check.py owed" in str(s.get("run", ""))]
-    assert owed["if"] == "github.event_name == 'schedule'"
+    assert owed["if"] == "!cancelled() && github.event_name == 'schedule'"  # after a refusal too

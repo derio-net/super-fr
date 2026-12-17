@@ -231,7 +231,7 @@ jobs:
           FR_RELEASE_STATUS_TOKEN: ${{ github.token }}
         run: uv run --no-project python scripts/release_check.py check
       - name: Say when a release has been owed too long
-        if: github.event_name == 'schedule'
+        if: "!cancelled() && github.event_name == 'schedule'"
         env:
           GH_TOKEN: ${{ github.token }}
           OWED_HOURS: ${{ needs.mode.outputs.owed_hours }}
