@@ -1354,3 +1354,129 @@ amendments:
       of main rebuilds; no merge action in drive_pass. Since gates-and-queue R35b a
       green first slot waits for its train, so the slot-1-lands-alone test became the
       train landing test. The live wave walk is wave-queue-live-wave''s.'
+  - row: queue-trains
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'CI-tested: the planner closes a train of the ready PRs, lands its green
+      prefix in one push and ends it, a PR ready meanwhile joins the next train on the
+      landed tip, a foreign move of main builds the same train again; a stale-tip push
+      over real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
+      gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
+      walks it on the installed candidate.'
+    why: 'CI-tested: the planner closes a train of the ready PRs, lands its green prefix
+      in one push and ends it, a PR ready meanwhile joins the next train on the landed
+      tip, a foreign move of main builds the same train again; a stale-tip push over
+      real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
+      gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
+      walks it on the installed candidate.'
+  - row: queue-trains
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_with_no_train_the_pass_closes_one_of_the_ready_prs_up_to_the_depth
+    why: 'CI-tested: the planner closes a train of the ready PRs, lands its green prefix
+      in one push and ends it, a PR ready meanwhile joins the next train on the landed
+      tip, a foreign move of main builds the same train again; a stale-tip push over
+      real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
+      gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
+      walks it on the installed candidate.'
+  - row: queue-trains
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_a_green_train_lands_in_one_push_and_ends_and_builds_nothing_more
+    why: 'CI-tested: the planner closes a train of the ready PRs, lands its green prefix
+      in one push and ends it, a PR ready meanwhile joins the next train on the landed
+      tip, a foreign move of main builds the same train again; a stale-tip push over
+      real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
+      gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
+      walks it on the installed candidate.'
+  - row: queue-trains
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_the_next_pass_closes_the_next_train_on_the_new_tip
+    why: 'CI-tested: the planner closes a train of the ready PRs, lands its green prefix
+      in one push and ends it, a PR ready meanwhile joins the next train on the landed
+      tip, a foreign move of main builds the same train again; a stale-tip push over
+      real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
+      gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
+      walks it on the installed candidate.'
+  - row: queue-trains
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_a_foreign_move_of_main_builds_the_same_members_again_as_a_new_train
+    why: 'CI-tested: the planner closes a train of the ready PRs, lands its green prefix
+      in one push and ends it, a PR ready meanwhile joins the next train on the landed
+      tip, a foreign move of main builds the same train again; a stale-tip push over
+      real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
+      gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
+      walks it on the installed candidate.'
+  - row: queue-trains
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_a_gated_pr_is_admitted_only_while_every_waiting_merged_pr_is_of_its_own_wave
+    why: 'CI-tested: the planner closes a train of the ready PRs, lands its green prefix
+      in one push and ends it, a PR ready meanwhile joins the next train on the landed
+      tip, a foreign move of main builds the same train again; a stale-tip push over
+      real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
+      gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
+      walks it on the installed candidate.'
+  - row: queue-trains
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_a_waiting_pr_holds_no_session_slot
+    why: 'CI-tested: the planner closes a train of the ready PRs, lands its green prefix
+      in one push and ends it, a PR ready meanwhile joins the next train on the landed
+      tip, a foreign move of main builds the same train again; a stale-tip push over
+      real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
+      gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
+      walks it on the installed candidate.'
+  - row: queue-trains
+    op: add-level
+    base: 7
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_trains.py#test_with_the_gated_pr_read_unavailable_no_gated_pr_is_admitted_and_says_why
+    why: 'CI-tested: the planner closes a train of the ready PRs, lands its green prefix
+      in one push and ends it, a PR ready meanwhile joins the next train on the landed
+      tip, a foreign move of main builds the same train again; a stale-tip push over
+      real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
+      gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
+      walks it on the installed candidate.'
+  - row: queue-trains
+    op: add-level
+    base: 8
+    level: int
+    ref: super-fr:tests/integration/test_queue_land.py#test_a_train_pushed_onto_a_moved_main_is_refused_as_stale_and_built_again
+    why: 'CI-tested: the planner closes a train of the ready PRs, lands its green prefix
+      in one push and ends it, a PR ready meanwhile joins the next train on the landed
+      tip, a foreign move of main builds the same train again; a stale-tip push over
+      real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
+      gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
+      walks it on the installed candidate.'
+  - row: queue-trains
+    op: add-level
+    base: 9
+    level: int
+    ref: super-fr:tests/integration/test_queue_land.py#test_a_push_the_hook_refuses_halts_until_retry_even_when_main_moves
+    why: 'CI-tested: the planner closes a train of the ready PRs, lands its green prefix
+      in one push and ends it, a PR ready meanwhile joins the next train on the landed
+      tip, a foreign move of main builds the same train again; a stale-tip push over
+      real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
+      gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
+      walks it on the installed candidate.'
+  - row: queue-trains
+    op: add-level
+    base: 10
+    level: int
+    ref: super-fr:tests/integration/test_scenarios.py#test_queue_trains
+    why: 'CI-tested: the planner closes a train of the ready PRs, lands its green prefix
+      in one push and ends it, a PR ready meanwhile joins the next train on the landed
+      tip, a foreign move of main builds the same train again; a stale-tip push over
+      real bare git lands nothing and is rebuilt, a rule refusal halts until retry;
+      gated PRs of a later wave wait with no build, CI or slot; tests/scenarios/queue-trains.sh
+      walks it on the installed candidate.'
