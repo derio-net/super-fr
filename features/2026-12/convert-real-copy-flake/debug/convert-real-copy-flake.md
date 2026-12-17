@@ -110,3 +110,8 @@ The scenario initializes its bare origin with init_copy; the test runs that init
 ### d-r6-resolved · finding [fixed] · resolves d-r6: The fragment still described the discarded far-future comparison.
 
 Replaced the patch fragment with the major-upgrade fix and preservation of current debt.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved-2 created=2026-12-17T15:55:35+00:00 state=open resolves=d-r3 tracked_by=https://github.com/derio-net/super-fr/issues/2090 -->
+### d-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2090] · resolves d-r3: the check never compares a stale plan's last_activity or its run-branch mapping; a conversion losing a plan's branch while its plan dir still dates it goes unseen (pre-existing)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2090.
