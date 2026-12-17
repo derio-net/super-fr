@@ -14,6 +14,80 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2086":
+    tier: 2
+    theme: forge-trust
+    cx: M
+    severity: high
+    kind: feature
+    verified: false
+    detail: "Draft audit, proposal and review-pin contract, not live enforcement."
+    delivery: partial
+    delivery_note: "The audit script, tests and guide cover the agreed read-only scope. #2006 still needs operator adoption and #1971 needs train enforcement after #2080."
+  "super-fr#2085":
+    tier: 2
+    theme: release-gate
+    cx: M
+    severity: high
+    kind: defect
+    verified: false
+    detail: "S4 draft a64be175 reads first-parent subjects in `triage/release_facts.py:63-67,116`. A squash without a number can disappear from the gate decision; rebases need a landing record, not a blanket hold on every unnumbered commit."
+    note: "Reconcile train membership with forge evidence and the final tag check. Separate follow-up to #2080, not another queue."
+  "super-fr#2084":
+    tier: 4
+    theme: run-contracts
+    cx: L
+    severity: med
+    kind: feature
+    verified: false
+    detail: "Plan 4 of #1658: deliver fr-wayfinding, skill handoffs and #1652 conversion with decision provenance. Use the clean placement layout."
+    note: "After #2083. Only a released build after plan 4 can prove epic-forge-live; #1820 alone cannot."
+  "super-fr#2083":
+    tier: 2
+    theme: triage
+    cx: L
+    severity: med
+    kind: feature
+    verified: false
+    detail: "Plan 3 of #1658: trust and collect epic relationships, derive group membership and warn on missing prerequisites. Reopened #1189 must not read as settled through #1195."
+    note: "After #2082. Use current schemas after #1952, not the historical proposal numbers. Compare both PR history windows."
+  "super-fr#2082":
+    tier: 2
+    theme: forge-adapter
+    cx: L
+    severity: high
+    kind: feature
+    verified: false
+    detail: "Plan 2 of #1658: publish and check the index, link native children, protect open parents from direct and keyword closure. Cover #1189 and #1195."
+    note: "Independent work started. Defer integration in #2080-owned files until S4 lands. #1657 can reuse the forge port."
+  "super-fr#2081":
+    tier: 2
+    theme: wave-queue
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "Main `triage/queue_exec.py:728` compares the combination parents. Identical parents do not establish the tree. S4’s release wrapper check is separate."
+    note: "Test a different tree with the same parents at landing. #2054 covers which artifact inputs are validated by slot CI."
+  "super-fr#2080":
+    tier: 3
+    theme: wave-queue
+    cx: L
+    severity: high
+    kind: feature
+    verified: false
+    detail: "S4 draft for #1934 and #1952. Do not duplicate the active run."
+    delivery: delivers
+    delivery_note: "The queue, release, gate and close-out changes cover the split ops lifecycle, continuous trains and #2043. CI and operator switch are separate; #2079, #2081 and #2085 remain follow-ups."
+  "super-fr#2079":
+    tier: 3
+    theme: placement
+    cx: L
+    severity: med
+    kind: feature
+    verified: true
+    detail: "`isolation/rename.py:128-134` refuses a real rename outside repo placement. S4 refuses this adoption before forge writes; a same-name session is not the missing case."
+    note: "Design branch, feature identity, aliases, cursor and isolation updates together. Coordinate the real rename walk in #1363 after S4."
   "super-fr#2071":
     tier: 2
     theme: placement
@@ -248,7 +322,7 @@ issues:
     verified: true
     distinct_from: ["super-fr#1971"]
     detail: "The forge reports `fr` unprotected with no effective branch rules. Losing or rewriting shared work affects all features. Decide deletion, force-push and writer policy without blocking legitimate concurrent appends."
-    note: "Take the decision with #1971 and #1954 before trusting trains. Protection against rewrites alone does not authenticate a new append."
+    note: "Review #2086's proposed history floor. No live rule applied. Protection against rewrites alone does not authenticate a new append (#1971, #1954)."
   "super-fr#2004":
     tier: 3
     theme: placement
@@ -299,6 +373,7 @@ issues:
     kind: defect
     verified: true
     detail: "Fragment branch and fork checks in `scripts/changes.py` do not attest the reviewed content. A writer on unprotected fr can change the input to a release. Bind the release to what was reviewed; distinct from deletion protection in #2006."
+    note: "Draft #2086 specifies a protected review pin. Keep open for train and tag enforcement after #2080."
   "super-fr#1959":
     tier: 4
     theme: git-seam
@@ -632,7 +707,7 @@ issues:
     kind: defect
     verified: true
     detail: "Explicitly omitted from merged PR #1935. `triage/ledger.py:618` still calls gate_blockers without excluding evidence already present at the head. Under quiet this needs the artifact pin, not a product checkout."
-    note: "Expired claim and stale dispatch from gate-truth-2. Resolve ownership explicitly before a separate run. Pair with #1954; #2043 is a different failure."
+    note: "Expired gate-truth-2 claim released and stale progress label removed Dec 17. Design started with #1954 baseline; no overlapping implementation before S4 lands. #2043 is distinct."
   "super-fr#1830":
     tier: 2
     theme: tester-gate
@@ -5724,8 +5799,8 @@ issues:
     severity: low
     kind: feature
     verified: false
-    detail: 'Epics as a registered, versioned artifact kind with an `epic` journal scope and an Architect skill; today the epic lives only in #1652''s body.'
-    note: 'epic #1652 family; with #1657, #1659'
+    detail: "Plan 1 shipped in #1820. The remaining implementation is #2082 → #2083 → #2084, not merely a missing walk."
+    note: "Keep this parent open until its children and the final live publication into #1652 are reconciled."
   super-fr#1657:
     tier: 4
     theme: forge-adapter
@@ -37518,10 +37593,10 @@ features:
   title: "Protect reviewed release inputs and gate evidence"
   ids: ["super-fr#2006", "super-fr#1971", "super-fr#1954", "super-fr#1885", "super-fr#1995"]
   why: "Decide who writes fr and how to bind changes to a review or a later independent walk before trusting automatic releases."
-  start: "Decide #2006 and #1971 together; resolve the stale #1885 claim separately."
+  start: "Review #2086. Coordinate the #1885 design with #1954 and keep #1971 enforcement separate from S4."
 - rank: 3
   title: "Continuous trains and independent gate units"
-  ids: ["super-fr#1952", "super-fr#2043", "super-fr#1815", "super-fr#1912", "super-fr#1916", "super-fr#1923", "super-fr#1933", "super-fr#2054"]
+  ids: ["super-fr#1952", "super-fr#2043", "super-fr#1815", "super-fr#1912", "super-fr#1916", "super-fr#1923", "super-fr#1933", "super-fr#2054", "super-fr#2081", "super-fr#2085"]
   why: "One active implementation and its regression cases, then the landing check. Avoid competing edits to the queue."
   start: "Continue #1952; check R29h, R31-R34 and R52. Then #2054 before the switch rehearsal."
 - rank: 60
@@ -37573,6 +37648,7 @@ features:
   - super-fr#2022
   - super-fr#2023
   - super-fr#1818
+  - super-fr#2079
   why: "Keep clone and workspace identity stable through moves, reopens, cleanup and sentinel retirement."
   start: "Check #2022 and #1818 together; #2060 is a separate teardown fix."
 - rank: 5
@@ -37820,8 +37896,11 @@ features:
   title: Epics and an Architect skill
   ids:
   - super-fr#1658
+  - super-fr#2082
+  - super-fr#2083
+  - super-fr#2084
   why: "PR #1820 delivered only plan 1 of 4. Awaiting live hides remaining work. With PR #1195 in history, triage calls reopened #1189 merged despite three open children. Use it as the parent-state regression case."
-  start: "Track #1658 plans 2-4 separately before closing the live item. Start with the #1189 parent guard, adapt triage to #1952, then convert #1652."
+  start: "Start #2082 outside S4 files, then #2083, then #2084 and the released-build publication walk."
 - rank: 30
   title: Codex skill links
   ids:
