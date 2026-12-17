@@ -22,11 +22,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
 
 from fr.artifacts.layout import Layout, layout_for, repo_rel
 from fr.artifacts.paths import KIND_DIRS
-from fr.gates import GATES
+from fr.gates import GATES, read_old_gate
 from fr.run.model import AnsweredBy
 from fr.run.review_return import reviewer_id_grammars
 
@@ -216,6 +216,12 @@ class JournalEntry(BaseModel):
     # `decided_by=operator`). Header tokens, appended last, serialized only when set.
     supersedes: str | None = None
     imported: str | None = None
+
+    @field_validator("gate", mode="before")
+    @classmethod
+    def _old_gate_name(cls, v: object) -> object:
+        """An old gate name reads as its new one (spec 2026-12-09-gates-and-queue R29b)."""
+        return read_old_gate(v) if isinstance(v, str) else v
 
     @model_validator(mode="after")
     def _one_kind_tokens(self) -> JournalEntry:
@@ -741,6 +747,7 @@ def _gate_token(value: str | None) -> str | None:
     """A `gate=` role this fr does not know (a newer vocabulary) reads as ABSENT,
     as `review_scope=` does: the token is a record, and one unknown role must not
     make the whole journal unparseable."""
+    value = read_old_gate(value) if value is not None else None  # R29b
     return value if value in GATES else None
 
 
@@ -1129,7 +1136,9 @@ def appended_journal_text(prior: str | None, slug: str, entry: JournalEntry) -> 
     block = serialize_entry(entry)
     if prior is None:
         return f"{journal_header(slug)}\n{block}"
-    if entry.kind in _STAMPING_KINDS or is_epic_material(entry):
+    # An owner gate (`gate=`) stamps too (gates-and-queue review p2-r3): a released fr reads
+    # `gate=ops-post` as no owner gate at all, so the write must say the journal is past it.
+    if entry.kind in _STAMPING_KINDS or is_epic_material(entry) or entry.gate is not None:
         prior = _at_current_stamp(prior)
     sep = "" if prior.endswith("\n\n") else ("\n" if prior.endswith("\n") else "\n\n")
     return prior + sep + block
@@ -1151,8 +1160,19 @@ def _at_current_stamp(text: str) -> str:
     if m is not None:
         if int(m.group(1)) >= current:
             return text
-        return text[: m.start()] + _journal_stamp_line(current) + text[m.end() :]
-    return _journal_stamp_line(current) + "\n" + text
+        stamped = text[: m.start()] + _journal_stamp_line(current) + text[m.end() :]
+        return _gate_names_rewritten(stamped)
+    return _gate_names_rewritten(_journal_stamp_line(current) + "\n" + text)
+
+
+def _gate_names_rewritten(text: str) -> str:
+    """*text*, already stamped, with the old gate name rewritten (gates-and-queue R29b): a
+    stamp of 6 or more certifies a body with none. It runs after the stamp is written, so no
+    offset taken before it is reused; the rewrite touches only header `gate=` tokens and
+    the exit baseline, never the stamp line."""
+    from fr.artifacts.gate_names import rewrite_journal
+
+    return rewrite_journal(text)
 
 
 def journal_header(slug: str) -> str:

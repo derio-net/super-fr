@@ -28,8 +28,11 @@ def is_installable(path: str) -> bool:
     return "/" in path or not path.endswith(".md")
 
 
-def installable_changed(repo: Path, tag: str, *, env: Mapping[str, str] | None = None) -> bool:
-    """Whether any installable path differs between *tag* and HEAD.
+def installable_changed(
+    repo: Path, tag: str, *, env: Mapping[str, str] | None = None, ref: str | None = None
+) -> bool:
+    """Whether any installable path differs between *tag* and HEAD (*ref*: the commit to
+    compare with instead of `refs/tags/<tag>`, for a tree that holds no tags).
 
     A two-dot diff compares the trees, so a revert to the tag's tree is no change.
     `--no-renames` lists both sides of a move, so a file moved out of `plugins/` into
@@ -40,7 +43,16 @@ def installable_changed(repo: Path, tag: str, *, env: Mapping[str, str] | None =
     "nothing changed", because a wrong no-op stops releases and nothing goes red.
     """
     diff = subprocess.run(
-        ["git", "diff", "--no-renames", "--name-only", "-z", f"refs/tags/{tag}", "HEAD", "--"],
+        [
+            "git",
+            "diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            ref or f"refs/tags/{tag}",
+            "HEAD",
+            "--",
+        ],
         cwd=repo,
         check=True,
         capture_output=True,

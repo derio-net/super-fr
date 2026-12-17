@@ -489,9 +489,17 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: pyproject.toml / plugin.json / marketplace.json agree
         run: uv run --no-project python scripts/bump-version.py --check
+      # gates-and-queue R51: a train's slot ends in its release commit, so on an `fr-queue/**`
+      # push a release commit is accepted as the branch's last commit and nowhere else. A PR
+      # never sees one: `change-fragment` (pull_request only) refuses a version change there.
+      - name: A queue branch carries a release commit only as its last commit
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fr-queue/')
+        run: uv run --no-project python scripts/release_check.py queue-branch --base origin/main
 
   change-fragment:
     needs: classify

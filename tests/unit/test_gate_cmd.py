@@ -118,7 +118,7 @@ def test_with_yes_it_swaps_the_label_and_comments(forge: Any) -> None:
     [
         ("qa", ["gate:tester"], "unknown gate"),
         ("owner", ["gate:owner"], "not a post-merge gate"),
-        ("devops", ["gate:tester"], "does not carry gate:devops"),
+        ("ops-post", ["gate:tester"], "does not carry gate:ops-post"),
     ],
 )
 def test_it_refuses_what_is_not_a_held_post_merge_gate(
@@ -170,13 +170,13 @@ def test_p4_r5_it_refuses_a_pr_that_is_not_merged(forge: Any) -> None:
 
 
 def test_p4_r9_no_release_command_while_another_gate_still_holds(forge: Any) -> None:
-    forge(["gate:tester", "gate:devops"])
+    forge(["gate:tester", "gate:ops-post"])
 
     result = _pass("--gate", "tester", "--yes")
 
     assert result.exit_code == 0, result.output
     assert "gh workflow run" not in result.output
-    assert "gate:devops still holds" in result.output
+    assert "gate:ops-post still holds" in result.output
 
 
 def test_p4_r6_the_host_is_the_named_one_or_the_checkouts_origin(
@@ -304,7 +304,7 @@ def test_the_dry_run_writes_the_plan_file_keeps_edited_decisions_and_never_the_f
     assert _only_reads(fake) == []
 
 
-@pytest.mark.parametrize("gate", ["tester", "devops"])
+@pytest.mark.parametrize("gate", ["tester", "ops-post"])
 def test_gh1322_the_dry_run_says_a_passed_gate_is_tracked_only_and_never_re_gated(
     backfill_env: Any, tmp_path: Path, gate: str
 ) -> None:
@@ -337,7 +337,7 @@ def test_gh1322_the_dry_run_says_a_passed_gate_is_tracked_only_and_never_re_gate
     ]  # the delivery read is reused: no second read per PR
 
 
-@pytest.mark.parametrize(("other", "gate"), [("devops", "tester"), ("tester", "devops")])
+@pytest.mark.parametrize(("other", "gate"), [("ops-post", "tester"), ("tester", "ops-post")])
 def test_gh1322_the_dry_run_does_not_call_another_gates_pass_this_ones(
     backfill_env: Any, tmp_path: Path, other: str, gate: str
 ) -> None:
@@ -393,7 +393,7 @@ def _applied_env(backfill_env: Any, tmp_path: Path) -> tuple[Any, FakeGhClient, 
     manifest.write_text(
         "schema: 1\nitems:\n"
         "  - {key: 'plan:2026-04-02-fleet#p3', kind: audit-gap, title: fleet,"
-        " pr: 12, gate: devops}\n"
+        " pr: 12, gate: ops-post}\n"
     )
     fake.add_pr(BACKFILL_REPO, 12, state="MERGED", head_ref="feat/r1")
     first = CliRunner().invoke(app, ["gate", "backfill", "--from", str(manifest)])
@@ -411,7 +411,7 @@ def test_yes_applies_the_plan_once_and_a_second_run_writes_nothing(
     result = CliRunner().invoke(app, args)
 
     assert result.exit_code == 0, result.output
-    assert fake.pr_labels[(BACKFILL_REPO, 12)] == {"gate:devops"}
+    assert fake.pr_labels[(BACKFILL_REPO, 12)] == {"gate:ops-post"}
     assert fake.issues[(BACKFILL_REPO, 1)].labels == {"fr:owed"}
     before = fake.attempted_mutations
     again = CliRunner().invoke(app, args)
@@ -427,7 +427,7 @@ def test_yes_under_tracking_none_labels_the_pr_only(backfill_env: Any, tmp_path:
     result = CliRunner().invoke(app, ["gate", "backfill", "--from", str(manifest), "--yes"])
 
     assert result.exit_code == 0, result.output
-    assert fake.pr_labels[(BACKFILL_REPO, 12)] == {"gate:devops"} and not fake.issues
+    assert fake.pr_labels[(BACKFILL_REPO, 12)] == {"gate:ops-post"} and not fake.issues
 
 
 def test_yes_under_forge_labels_off_refuses_before_any_write(
@@ -773,14 +773,14 @@ def test_gh1369_a_manifest_pr_resolves_an_ambiguous_key_fr_debt_holds(
     assert dry.exit_code == 0, dry.output
     (after,) = yaml.safe_load(plan.read_text())["entries"]
     assert after["pr"] == {"number": 22, "basis": "manifest", "planning": False}
-    assert after["decision"] == "owed" and after["gate"] == "devops" and after["ambiguous"] == []
+    assert after["decision"] == "owed" and after["gate"] == "ops-post" and after["ambiguous"] == []
 
     result = CliRunner().invoke(
         app, ["gate", "backfill", "--from", str(manifest), "--yes", *never_stale]
     )
 
     assert result.exit_code == 0, result.output
-    assert fake.pr_labels.get((BACKFILL_REPO, 22)) == {"gate:devops"}
+    assert fake.pr_labels.get((BACKFILL_REPO, 22)) == {"gate:ops-post"}
     assert (BACKFILL_REPO, 21) not in fake.pr_labels
     assert [i.labels for i in fake.issues.values()] == [{"fr:owed"}]
 
@@ -854,7 +854,7 @@ def test_keep_of_a_key_no_tracker_holds_is_refused_before_the_pass_writes(keep_f
 def test_keep_of_a_key_of_another_pr_or_gate_is_refused(keep_forge: Any) -> None:
     fake = keep_forge(["gate:tester"])
     _with_tracker(fake, pr=6)
-    _with_tracker(fake, 13, gate="devops")
+    _with_tracker(fake, 13, gate="ops-post")
     result = _pass("--gate", "tester", "--keep", KEEP, "--yes")
     assert result.exit_code == 2 and _keep_writes(fake) == []
 
@@ -1160,7 +1160,7 @@ def test_under_quiet_the_pass_appends_a_record_to_the_ledger_root(
     assert [c[0] for c in fake.calls if c[0] == "comment_pr"]
     git(repo, "fetch", "-q", "origin")
     data = yaml.safe_load(git(repo, "show", f"origin/fr:{_passes()}"))
-    assert data["schema_version"] == 1
+    assert data["schema_version"] == 1  # no skip: a released fr reads it (p3-r6)
     (entry,) = data["passes"]
     assert (entry["gate"], entry["walks"], entry["tracker"], entry["pr"]) == (
         "tester", "owed", "derio-net/example#7", 5,
@@ -1251,3 +1251,64 @@ def test_p4_r9_under_quiet_with_comments_off_the_ledger_records_owed_before_the_
     git(repo, "fetch", "-q", "origin")
     data = yaml.safe_load(git(repo, "show", f"origin/fr:{_passes()}"))
     assert data["passes"][0]["walks"] == "owed"
+
+
+# ------------------------------------------------ who releases (gates-and-queue R36, R52)
+
+
+def test_under_a_train_the_last_gate_says_the_driver_releases_on_its_next_pass(
+    forge: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import gate_cmd
+
+    forge(["gate:tester"])
+    monkeypatch.setattr(gate_cmd, "target_release_mode", lambda repo, root: "train")
+    result = _pass("--gate", "tester", "--yes")
+    assert result.exit_code == 0, result.output
+    assert "driver makes the final on its next pass" in result.output
+    assert "gh workflow run" not in result.output
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("queue:\n  release: train\n  release_program: [python3, x.py]\n  land: push\n", "train"),
+        ("queue:\n  release: none\n", "none"),
+        ("tiers: []\n", "workflow"),
+        ("queue: [not, a, block]\n", None),
+    ],
+)
+def test_the_release_mode_is_read_from_the_repos_triage_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str, want: str | None
+) -> None:
+    from fr.commands import gate_cmd
+
+    (tmp_path / ".fr").mkdir()
+    (tmp_path / ".fr" / "triage.yaml").write_text(text)
+    monkeypatch.setattr("fr.config.space.located", lambda root, kind: root / ".fr" / "triage.yaml")
+    got = gate_cmd.queue_release_mode(tmp_path)
+    if want is None:  # lens l-errors-r6: unread says why, and the line names it
+        assert isinstance(got, gate_cmd.ModeUnknown) and got.why
+        line = gate_cmd.release_line("o/r", got)
+        assert got.why in line and "gh workflow run" in line
+        return
+    assert got == want
+    line = gate_cmd.release_line("o/r", want)
+    assert ("gh workflow run" in line) == (want != "train")
+
+
+def test_the_release_mode_is_read_only_from_a_checkout_of_the_prs_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p10-r8: `--repo` names another repo than the checkout's origin: its setting is
+    not read from here, and the line says it could not tell rather than a wrong one."""
+    from fr import _hosts
+    from fr.commands import gate_cmd
+
+    monkeypatch.setattr(_hosts, "origin_slug", lambda root: "o/elsewhere")
+    monkeypatch.setattr(gate_cmd, "queue_release_mode", lambda root: "train")
+    other = gate_cmd.target_release_mode("o/r", tmp_path)
+    assert isinstance(other, gate_cmd.ModeUnknown) and "o/elsewhere" in other.why
+    assert gate_cmd.target_release_mode("O/Elsewhere", tmp_path) == "train"
+    none = gate_cmd.target_release_mode("o/r", None)
+    assert isinstance(none, gate_cmd.ModeUnknown) and "checkout" in none.why

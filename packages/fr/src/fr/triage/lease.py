@@ -46,9 +46,11 @@ __all__ = [
     "Lease",
     "LeaseExpired",
     "LeaseHeld",
+    "LeaseLost",
     "TriageError",
     "acquire",
     "bump_generation",
+    "check_held",
     "driver_identity",
     "holder_of",
     "lease_duration",
@@ -88,6 +90,15 @@ class LeaseExpired(TriageError):  # noqa: N818 - the name the plan and spec use
     def __init__(self, message: str, lease: Lease) -> None:
         super().__init__(message)
         self.lease = lease
+
+
+class LeaseLost(TriageError):  # noqa: N818 - beside LeaseHeld and LeaseExpired
+    """This runner no longer holds the drive lease (gates-and-queue R34a): *holder* is the one
+    that does, "" when none does."""
+
+    def __init__(self, message: str, holder: str) -> None:
+        super().__init__(message)
+        self.holder = holder
 
 
 def driver_identity(kind: DriverKind, host: str) -> str:
@@ -240,3 +251,35 @@ def release(state_dir: Path, identity: str, *, scope_id: str) -> bool:
         return False
     (state_dir / LEASE_FILE).unlink(missing_ok=True)
     return True
+
+
+def check_held(state_dir: Path, identity: str, *, scope_id: str) -> None:
+    """Read the lease again, just before a landing push (gates-and-queue R34a): this runner
+    must hold it, in *state_dir* and on the scope's state ref, which is fetched now. Raises
+    `LeaseLost` naming the holder when another runner took it (the caller stops and pushes
+    nothing), and `TriageError` when either cannot be read: a lost or unreadable lease lands
+    nothing. Renews nothing: the lease is renewed, and pushed, only at a pass's start."""
+    from fr.triage.state_ref import ref_lease
+
+    mine = holder_of(scope_id, identity)
+    local = load_lease(state_dir)
+    if local is None:
+        raise LeaseLost(f"{state_dir / LEASE_FILE}: this runner holds no drive lease", "")
+    if local.holder != mine:
+        raise LeaseLost(f"the drive lease is held by {local.holder}, not this runner", local.holder)
+    remote = ref_lease(state_dir)
+    if remote is None or not remote[0]:
+        return  # no state ref, or it still holds what this runner last pushed
+    raw = remote[1]
+    if raw is None:
+        raise LeaseLost("the state ref holds no drive lease now: another runner released it", "")
+    try:
+        theirs = Lease.model_validate(yaml.safe_load(raw.decode("utf-8")))
+    except (ValueError, yaml.YAMLError, ValidationError) as exc:
+        raise TriageError(f"the state ref's drive lease could not be read: {exc}") from exc
+    if theirs.holder != mine:
+        raise LeaseLost(
+            f"the drive lease was taken by {theirs.holder} (started "
+            f"{theirs.started.isoformat()}): this runner stops and pushes nothing",
+            theirs.holder,
+        )

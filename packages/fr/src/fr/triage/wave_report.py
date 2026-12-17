@@ -2,13 +2,13 @@
 landed, ejected and deferred, what each PR cost, and the release the drain asked for.
 
 Pure: `wave_report` reads queue records (and the batches' own events) and nothing else, so the
-close-out PR's body and the Batches page print the same report from the same events.
+Batches page and `fr triage history` print the same report from the same events.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -28,10 +28,6 @@ from fr.triage.model import (
 
 Outcome = Literal["landed", "ejected", "deferred", "queued"]
 
-REPORT_TITLE = "## Wave merge queue report"
-"""The PR body section's heading. `review_reasons` reads only the body's `Closes` lines, so a
-section without one is ignored by it (R28)."""
-
 
 @dataclass(frozen=True)
 class PrReport:
@@ -50,13 +46,25 @@ class PrReport:
 
 @dataclass(frozen=True)
 class WaveReport:
-    """One queue record's report: its repo and wave, every PR's line and the release the
-    drain asked for ("": the queue has not drained)."""
+    """One queue record's report: its repo, every PR's line and the release the drain asked
+    for ("": the queue has not drained). A record names no wave (gates-and-queue R34), so a
+    report names none: a wave's part of it is `only(report, <the wave's batch ids>)`."""
 
     repo: str
-    wave: int | None
     prs: tuple[PrReport, ...]
     release: str = ""
+
+
+def only(report: WaveReport, keys: Collection[str]) -> WaveReport:
+    """*report* with only the PRs *keys* name (a wave's batch ids)."""
+    return replace(report, prs=tuple(p for p in report.prs if p.key in keys))
+
+
+def without(reports: Sequence[WaveReport], keys: Collection[str]) -> tuple[WaveReport, ...]:
+    """*reports* with the PRs *keys* name left out (a finished wave's batches, which the
+    Batches page no longer shows; history-page-ux R1), and any report left empty dropped."""
+    out = (replace(r, prs=tuple(p for p in r.prs if p.key not in keys)) for r in reports)
+    return tuple(r for r in out if r.prs or r.release)
 
 
 def _key(ref_batch: str | None, kind: str | None, pr: int | None) -> str:
@@ -103,7 +111,7 @@ def _wave_report(record: QueueRecord, batches: Sequence[Batch]) -> WaveReport:
         )
     deferred: dict[str, datetime] = {}  # out of this wave by the operator, not undone
     for batch in batches:
-        when = _deferred_from(batch, record.wave)
+        when = _deferred_from(batch)
         if when is not None and batch.id not in landed:
             deferred[batch.id] = when
     for key, when in list(deferred.items()):  # a PR is listed once, in the state it ended in
@@ -124,19 +132,29 @@ def _wave_report(record: QueueRecord, batches: Sequence[Batch]) -> WaveReport:
     release = ""
     if drained:
         release = f"asked at {drained[:12]}" + (f", {cleared}" if cleared else ", not cleared yet")
-    return WaveReport(record.repo, record.wave, tuple(prs), release)
+    return WaveReport(record.repo, tuple(prs), release)
 
 
 def _wall(first: dict[str, datetime], last: dict[str, datetime], key: str) -> timedelta | None:
     return last[key] - first[key] if key in first and key in last else None
 
 
-def _deferred_from(batch: Batch, wave: int | None) -> datetime | None:
-    """When *batch* was deferred out of *wave*, if a `deferred` event names it and no later
-    `requeued` undoes it."""
+def _deferred_during(batch: Batch, record: QueueRecord) -> bool:
+    """Whether *batch*, of *record*'s repo, was deferred while *record* was being written (its
+    first event to its last): an older fr's deferral of a batch the queue never built. The repo
+    is compared because a scope's batches span its repos (p7-r3)."""
+    if not record.events or batch.repo_name.lower() != record.repo.rpartition("/")[2].lower():
+        return False
+    start, end = record.events[0].at, record.events[-1].at
+    return any(isinstance(e, DeferredEvent) and start <= e.at <= end for e in batch.events)
+
+
+def _deferred_from(batch: Batch) -> datetime | None:
+    """When *batch* was deferred, if a `deferred` event names it and no later `requeued`
+    undoes it. The deferral's wave is not compared: a record names none (R28)."""
     when: datetime | None = None
     for event in batch.events:
-        if isinstance(event, DeferredEvent) and event.wave == wave:
+        if isinstance(event, DeferredEvent):
             when = event.at
         elif isinstance(event, RequeuedEvent):
             when = None
@@ -148,29 +166,25 @@ def wave_report(
     batches: Sequence[Batch] = (),
     *,
     repo: str | None = None,
-    closeout: str = "",
 ) -> tuple[WaveReport, ...]:
     """One report per queue record of *records* (of *repo* when given), oldest first, with the
-    deferred PRs read from *batches*. A record with nothing to report is left out. *closeout*
-    names the close-out entry whose PR body this report becomes: that body is written before
-    the drain, so the entry is not queued yet, and the last report lists it as `queued`."""
+    deferred PRs read from *batches*. A record with nothing to report is left out."""
     out = [
-        _wave_report(r, [b for b in batches if _in_wave(b, r.wave)])
+        _wave_report(r, [b for b in batches if b.id in _named(r) or _deferred_during(b, r)])
         for r in records
         if repo is None or r.repo == repo
     ]
-    kept = [r for r in out if r.prs or r.release]
-    if closeout and kept:
-        last = kept[-1]
-        entry = PrReport(closeout, "queued", detail="this close-out: the queue lands it next")
-        kept[-1] = WaveReport(last.repo, last.wave, (*last.prs, entry), last.release)
-    return tuple(kept)
+    return tuple(r for r in out if r.prs or r.release)
 
 
-def _in_wave(batch: Batch, wave: int | None) -> bool:
-    return any(isinstance(e, DeferredEvent) and e.wave == wave for e in batch.events) or (
-        wave is not None and batch.wave == wave
-    )
+def _named(record: QueueRecord) -> frozenset[str]:
+    """The batches *record*'s events name. A record names no wave since judgements schema 17
+    (gates-and-queue R28, R57), so a batch belongs to the records that name it."""
+    out: set[str] = set()
+    for event in record.events:
+        refs = [*getattr(event, "entries", ()), getattr(event, "entry", None)]
+        out |= {r.batch for r in refs if r is not None and r.batch is not None}
+    return frozenset(out)
 
 
 def span(wall: timedelta | None) -> str:
@@ -179,20 +193,3 @@ def span(wall: timedelta | None) -> str:
         return "-"
     minutes = int(wall.total_seconds() // 60)
     return f"{minutes // 60}h {minutes % 60:02d}m" if minutes >= 60 else f"{minutes}m"
-
-
-def render_markdown(reports: Sequence[WaveReport]) -> str:
-    """The report as a Markdown section for a PR body: one table a wave. "" when empty."""
-    if not reports:
-        return ""
-    lines = [REPORT_TITLE, ""]
-    for report in reports:
-        which = "between waves" if report.wave is None else f"wave {report.wave}"
-        header = "| PR | outcome | CI cycles | wall time | approvals | detail |"
-        lines += [f"{report.repo}, {which}:", "", header, "|---|---|---|---|---|---|"]
-        lines += [
-            f"| {p.key} | {p.outcome} | {p.cycles} | {span(p.wall)} | {p.approvals} | {p.detail} |"
-            for p in report.prs
-        ]
-        lines += ["", f"Release: {report.release or 'none asked yet'}", ""]
-    return "\n".join(lines).rstrip() + "\n"

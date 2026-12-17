@@ -89,7 +89,6 @@ def test_main_moving_after_the_base_was_read_fails_the_lease_and_the_next_pass_r
     from tests.integration.test_queue_resume import _driver
 
     d = _driver(tmp_path)
-    d.one_pass()  # open
     d.one_pass()  # build both
     real = gitseam.Checkout.push_leased
     moved: list[str] = []
@@ -112,42 +111,21 @@ def test_main_moving_after_the_base_was_read_fails_the_lease_and_the_next_pass_r
     assert moved[0] in git(d.w.origin, "rev-list", parent).split()
 
 
-# ------------------------------------------------------------------ the hold (l-errors-r2)
+# ------------------------------------------------------------------ no hold (gates-and-queue R28)
 
 
-def test_a_hold_write_that_fails_in_transport_is_a_warning_not_a_halt(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from fr.triage.model import QueueHaltEvent
-
-    from tests.integration.test_queue_resume import _driver
-
-    d = _driver(tmp_path)
-    real = gitseam.git
-
-    def flaky(args: list[str], cwd: Path) -> str:
-        if args[:1] == ["push"] and any("fr-hold" in a for a in args):
-            raise GitError("fatal: unable to access: Could not resolve host")
-        return real(args, cwd)
-
-    monkeypatch.setattr(gitseam, "git", flaky)
-    lines = d.one_pass()
-    assert any("warning: the hold was not written" in line for line in lines)
-    assert d.events(QueueHaltEvent) == []
-
-
-def test_a_hold_write_the_remote_rejects_is_still_a_halt(tmp_path: Path) -> None:
-    from fr.triage.model import QueueHaltEvent
+def test_a_queue_that_builds_and_lands_pushes_no_hold_ref(tmp_path: Path) -> None:
+    """R28: the queue keeps no `fr-hold/queue` ref; a landing pushes the slots and main only."""
+    from fr.triage.model import QueueLandEvent
 
     from tests.integration.test_queue_resume import _driver
 
     d = _driver(tmp_path)
-    hook = d.w.origin / "hooks" / "pre-receive"
-    hook.write_text('#!/bin/sh\nwhile read old new ref; do case "$ref" in *fr-hold*) exit 1;; '
-                    "esac; done\n")  # fmt: skip
-    hook.chmod(0o755)
-    d.one_pass()
-    assert [e.state for e in d.events(QueueHaltEvent)] == ["held"]
+    for _ in range(3):
+        d.one_pass()
+    assert d.events(QueueLandEvent)
+    refs = git(d.w.origin, "for-each-ref", "--format=%(refname)").split()
+    assert not [r for r in refs if "fr-hold" in r], refs
 
 
 # ------------------------------------------------------------------ reads and resume
@@ -163,7 +141,7 @@ def test_a_failing_ls_remote_does_not_lose_the_halt_or_the_slot_lost_record(
     from tests.integration.test_queue_resume import _driver
 
     d = _driver(tmp_path)
-    d.one_pass()  # open
+    d.one_pass()  # the queue's record (R28: started by its first event)
     real = gitseam.git
 
     def no_ls_remote(args: list[str], cwd: Path) -> str:
@@ -229,8 +207,7 @@ def test_resume_reads_a_failed_merge_check_as_unknown_and_records_nothing(
     from tests.integration.test_queue_resume import KilledError, _driver, _kill_after_merge
 
     d = _driver(tmp_path, QueueConfig(ci="none", land="merge"))
-    d.one_pass()
-    d.one_pass()
+    d.one_pass()  # build both (R28: no open pass)
     _kill_after_merge(d, 1)
     with pytest.raises(KilledError):
         d.one_pass()
@@ -252,7 +229,6 @@ def test_a_recorded_combination_this_clone_never_had_is_built_again(tmp_path: Pa
     from tests.integration.test_queue_resume import KilledError, _driver
 
     d = _driver(tmp_path)
-    d.one_pass()  # open
     d.kill_on = lambda e: isinstance(e, QueueBuiltEvent)
     with pytest.raises(KilledError):
         d.one_pass()  # slot 1 recorded, never pushed

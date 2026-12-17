@@ -382,3 +382,73 @@ def archive_record(gate: Gate, tree: OpsTree, co: ArtifactCheckout, scope: str) 
             f"artifact branch; no housekeeping PR under placement {t.placement}"
         )
     return []
+
+
+def skips_in(text: str | None, instance: str) -> set[int]:
+    """The PRs *instance* was recorded going ahead of, in a `gate-passes.yaml` *text*
+    (gates-and-queue R29d, review p3-r7); None (no file) holds none. A file that does not
+    parse raises `ValueError`, naming what is wrong."""
+    from fr.verification.gate_passes import parse
+
+    if text is None:
+        return set()
+    return {s.before for s in parse(text).skips if s.gate == instance}
+
+
+def recorded_order_skips(gate: Gate, instance: str) -> set[int]:
+    """The skips of *instance* this feature recorded in its `after-merge/gate-passes.yaml`
+    (review p3-r7). Under `repo` nothing is recorded, so none. A file that cannot be read
+    refuses (exit 2): a skip that may exist is never recorded twice, nor read as absent."""
+    from fr.artifacts.layout import GATE_PASSES, layout_for
+    from fr.ops.gate import StageFailed
+    from fr.ops.placement import artifact_checkout
+
+    co = artifact_checkout(gate)
+    if co is None:
+        return set()
+    layout = layout_for(co.toplevel)
+    target = layout.after_merge(layout.feature_for_branch(co.branch or gate.target.feature),
+                                GATE_PASSES)  # fmt: skip
+    try:
+        return skips_in(target.read_text(encoding="utf-8") if target.is_file() else None, instance)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise StageFailed(
+            f"the recorded landing-order skips in {target} cannot be read ({exc}); nothing ran",
+            code=2,
+        ) from exc
+
+
+def record_order_skip(gate: Gate, instance: str, before: int, why: str) -> None:
+    """Record that *instance* of the run's feature went ahead of PR *before*'s open post-merge
+    ops (gates-and-queue R29d): one `order-skip` entry in the feature's
+    `after-merge/gate-passes.yaml`, committed and pushed on the placement branch. Under `repo`
+    there is no after-merge record, so the skip is refused there (exit 2)."""
+    from datetime import UTC, datetime
+
+    from fr.artifacts.layout import GATE_PASSES, layout_for
+    from fr.ops.gate import StageFailed
+    from fr.ops.placement import artifact_checkout
+    from fr.verification.gate_passes import OrderSkip, appended
+
+    co = artifact_checkout(gate)
+    if co is None:
+        raise StageFailed(
+            "a landing-order skip is recorded in the feature's after-merge records, which only "
+            "quiet and stealth keep; nothing ran",
+            code=2,
+        )
+    tree = gate.tree()
+    layout = layout_for(co.toplevel)
+    target = layout.after_merge(layout.feature_for_branch(co.branch or gate.target.feature),
+                                GATE_PASSES)  # fmt: skip
+    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    entry = OrderSkip(gate=instance, before=before, why=why, at=at)
+    text = target.read_text(encoding="utf-8") if target.is_file() else None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(appended(text, entry), encoding="utf-8")
+    outcome = commit_records(
+        Path(tree.path), [target], f"chore(ops): {instance} goes ahead of PR #{before}", quiet=True
+    )
+    if not (outcome.committed or outcome.unchanged):
+        raise StageFailed(f"the skip was not committed: {outcome.reason}", code=2)
+    push_placement(gate, tree, co)

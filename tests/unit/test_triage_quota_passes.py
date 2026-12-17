@@ -323,7 +323,7 @@ def test_a_pass_that_fails_after_writing_its_facts_is_never_followed_by_a_quiet_
     assert "quiet:" not in out, out
     assert len(rig.collects) == 2, "the pass after the failed one collects and plans"
     assert rig.collects[1] is None, "and carries nothing: its merges are not deferred"
-    assert "queue-open" in out, "and plans the merge the failed pass owed"
+    assert "queue-build" in out, "and plans the merge the failed pass owed"
 
 
 def test_a_paced_drive_with_no_previous_facts_below_the_floor_reads_and_merges(

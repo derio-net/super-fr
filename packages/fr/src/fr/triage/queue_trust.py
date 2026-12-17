@@ -46,15 +46,18 @@ class Proof:
 
 def trust_since(record: QueueRecord, parent: str) -> datetime | None:
     """T (R8b): when the queue's own events show `main` read *parent*. The latest
-    `queue_land` whose `main` is *parent*, else the latest `queue_open` of *record* when its
-    base is *parent*; None when no event says so."""
+    `queue_land` whose `main` is *parent*, else, when *record*'s base is *parent*, its latest
+    `queue_open` (an older fr's) or, with none (gates-and-queue R28: a record starts with its
+    first event at its base), its first event; None when no event says so."""
     lands = [e.at for e in record.events if isinstance(e, QueueLandEvent) and e.main == parent]
     if lands:
         return max(lands)
     if record.base != parent:
         return None
     opens = [e.at for e in record.events if isinstance(e, QueueOpenEvent)]
-    return max(opens) if opens else None
+    if opens:
+        return max(opens)
+    return record.events[0].at if record.events else None
 
 
 def _gate_checks(

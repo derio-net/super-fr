@@ -681,7 +681,7 @@ def stub(
     plan: Annotated[Path | None, PLAN_OPTION] = None,
     yes: Annotated[bool, typer.Option("--yes", help="Write ops.yaml and the spec edits.")] = False,
 ) -> None:
-    """Propose an op stub per devops command step of the plan's spec (R11).
+    """Propose an op stub per ops-post command step of the plan's spec (R11).
 
     Prints the stubs and the `(op: step-<n>)` pointers and writes nothing; `--yes`
     writes `ops.yaml` (at the ops kind's current schema_version) and the spec. Each
@@ -715,7 +715,7 @@ def stub(
     except (StubError, OpsLoadError, ValueError, OSError, TestPlanHeadingError) as e:
         _refuse(str(e), "stub")
     if not new_ops:
-        typer.echo("fr ops stub: no devops command step without an op pointer")
+        typer.echo("fr ops stub: no ops-post command step without an op pointer")
         return
     ops_path = plan_dir / OPS_FILE
     try:

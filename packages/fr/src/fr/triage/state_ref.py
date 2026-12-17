@@ -188,6 +188,44 @@ def read_base(state_dir: Path, *, remote: str | None = None, ref: str | None = N
     return sha
 
 
+def ref_lease(state_dir: Path) -> tuple[bool, bytes | None] | None:
+    """What the scope's state ref holds of the drive lease now (gates-and-queue R34a): None
+    when the scope has no state repo (its lease is `state_dir`'s alone); else whether the ref
+    moved since *state_dir*'s base (this runner's last fetch or push), and, when it moved, the
+    bytes of its `lease.yaml` (None: it holds none). The ref is fetched into git's own
+    fetched-refs area: *state_dir* is never touched. A ref that cannot be read, is gone, or a
+    base that names no remote of a scope that has a state repo raises `TriageError`, never
+    reads as "unchanged"."""
+    from fr.triage.scope_config import load_durable
+
+    if load_durable(state_dir).state_repo is None:
+        return None
+    try:
+        text = (state_dir / BASE_FILE).read_text(encoding="utf-8").strip()
+        data = json.loads(text) if text.startswith("{") else {}
+    except (OSError, json.JSONDecodeError) as exc:
+        raise TriageError(f"the state ref's base in {state_dir} could not be read: {exc}") from exc
+    sha, remote, ref = (data.get(k) if isinstance(data, dict) else None
+                        for k in ("sha", "remote", "ref"))  # fmt: skip
+    if not (isinstance(sha, str) and isinstance(remote, str) and isinstance(ref, str)):
+        raise TriageError(
+            f"{state_dir} records no state ref it was fetched from or pushed to, so the drive "
+            "lease on it could not be read"
+        )
+    try:
+        cwd = _repo(state_dir, None)
+        now = gitseam.fetch_ref(cwd, remote, ref)
+    except gitseam.GitError as exc:
+        raise TriageError(f"the state ref {ref} on {remote} could not be read: {exc}") from exc
+    if now is None:
+        raise TriageError(f"the state ref {ref} on {remote} could not be read: it is gone")
+    if now == sha:
+        return False, None
+    blobs = {rel: blob for _m, blob, rel in gitseam.tree_files(cwd, now)}
+    blob = blobs.get("lease.yaml")
+    return True, (gitseam.blob_bytes(cwd, blob) if blob is not None else None)
+
+
 def _write_base(state_dir: Path, sha: str, *, remote: str, ref: str) -> None:
     state_dir.mkdir(parents=True, exist_ok=True)
     body = json.dumps({"sha": sha, "remote": remote, "ref": ref}, sort_keys=True)

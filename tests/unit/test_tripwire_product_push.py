@@ -264,7 +264,9 @@ LEASED_PUSH = ("fr.triage.gitseam", "Checkout.push_leased")
 QUEUE_LEASED_PUSH_CALLERS = set(WRITE_SITES[LEASED_PUSH].callers)
 """The slot pushes (R4), the one atomic landing (R10) and the hold's push (R17): the queue
 executor alone, derived from the registry (review p3-r4) so the two cannot drift."""
-QUEUE_ATOMIC_PUSH_CALLERS = {("fr.triage.queue_exec", "land_push")}
+QUEUE_ATOMIC_PUSH_CALLERS = {("fr.triage.queue_exec", "push_landing")}
+QUEUE_EXECUTOR_MODULES = {"fr.triage.queue_exec", "fr.triage.queue_release_exec"}
+"""The queue executor and its release-train half (gates-and-queue R52), split off for size."""
 
 
 class _LeasedCalls(_Sites):
@@ -297,7 +299,7 @@ def test_only_the_queue_executor_calls_the_leased_push() -> None:
     calls = _leased_calls()
     callers = {(module, where) for module, where, _ in calls}
     assert QUEUE_LEASED_PUSH_CALLERS, "the registry lists no push_leased caller: blind"
-    assert all(module == "fr.triage.queue_exec" for module, _ in QUEUE_LEASED_PUSH_CALLERS), (
+    assert all(module in QUEUE_EXECUTOR_MODULES for module, _ in QUEUE_LEASED_PUSH_CALLERS), (
         "only the wave merge queue's executor pushes leased; argue a new caller in "
         "fr.git_policy.sites"
     )
@@ -352,16 +354,7 @@ GUARDED_BY: Mapping[Site, tuple[Site, str]] = {
     ("fr.commands.ops_gate_cmd", "OpsWorkspace.push"): (("fr.ops.gate", "Gate.publish"), "push"),
 }  # fmt: skip
 
-CONDITIONAL_APPROVAL: Mapping[Site, str] = {
-    ("fr.triage.batch_closeout", "execute"): (
-        "`gate` defaults to None for its tests; its one production caller, `fr triage batch "
-        "closeout --yes` (`triage_batch_cmd`), always passes the verb's gate and has already "
-        "approved both writes before it builds the worktree. The unattended driver never "
-        "calls it: it starts a session that runs the verb, and holds a repo whose settings "
-        "ask (`unattended_hold`) before it does. "
-        "`test_a_conditional_approval_is_always_given_its_gate` checks the caller"
-    ),
-}
+CONDITIONAL_APPROVAL: Mapping[Site, str] = {}
 """Sites whose approval runs only when their gate is not None, each with why that is safe.
 Any other site approving only under a None check fails the posture check."""
 
@@ -629,70 +622,57 @@ def test_every_asking_posture_is_true_in_its_body() -> None:
         )
 
 
-def test_a_conditional_approval_is_always_given_its_gate() -> None:
-    """`CONDITIONAL_APPROVAL`'s word, checked: every call of an allowlisted function from
-    another module (through a `from <package> import <module> [as alias]`) passes a `gate=`
-    that is not the literal None, and nothing imports the function by name."""
-    assert CONDITIONAL_APPROVAL, "the allowlist is empty: drop this check with it"
-    for (module, func), reason in CONDITIONAL_APPROVAL.items():
-        assert reason.strip(), (module, func)
-        package, _, leaf = module.rpartition(".")
-        calls: list[tuple[str, ast.Call]] = []
-        for where, tree in _sources():
-            aliases = {
-                alias.asname or alias.name
-                for node in ast.walk(tree)
-                if isinstance(node, ast.ImportFrom) and node.module == package
-                for alias in node.names
-                if alias.name == leaf
-            }
-            named = any(
-                isinstance(node, ast.ImportFrom) and node.module == module
-                and any(a.name == func for a in node.names)
-                for node in ast.walk(tree)
-            )  # fmt: skip
-            assert not named, f"{where} imports {module}.{func} by name: check its gate"
-            calls += [
-                (where, node) for node in ast.walk(tree)
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                and node.func.attr == func and isinstance(node.func.value, ast.Name)
-                and node.func.value.id in aliases
-            ]  # fmt: skip
-        assert calls, f"nothing calls {module}.{func}: the check is blind"
-        for where, call in calls:
-            gate = next((k.value for k in call.keywords if k.arg == "gate"), None)
-            assert gate is not None and not (
-                isinstance(gate, ast.Constant) and gate.value is None
-            ), f"{where} calls {module}.{func} without its gate"
-
-
 def test_a_shared_callers_kind_matches_its_own_entry() -> None:
     """p3-r1 (b): a caller declared as a site of its own has the same kind in both places."""
     assert not _shared_kind_mismatches(WRITE_SITES)
 
 
 def test_the_queue_executor_is_reached_only_behind_the_hold() -> None:
-    """p3-r1: the queue's writes (`QUEUE_WRITERS`) live in `fr.triage.queue_exec`, reached
-    only through a `QueueExecutor`, which only `QueueMixin._queue_executor` builds; every
-    function asking for one first asks `_queue_refusal` (directly, or through `_queue_gate`,
-    whose plan holds a repo before the executor runs), and `_queue_refusal` names the
-    driver's hold. Asserted here, in their caller, because no body of theirs can name it."""
+    """p3-r1: the queue's writes (`QUEUE_WRITERS`) live in the executor's modules
+    (`QUEUE_EXECUTOR_MODULES`), reached only through a `QueueExecutor`, which only
+    `QueueMixin._queue_executor` builds; every function asking for one first asks
+    `_queue_refusal` (directly, or through `_queue_gate`, whose plan holds a repo before the
+    executor runs), and `_queue_refusal` names the driver's hold. Asserted here, in their
+    caller, because no body of theirs can name it."""
     funcs = _functions(_sources())
-    queue = "fr.triage.queue_exec"
+    # (module imported from, name) for every import outside the executor's own modules
     imports = {
-        alias.name for _, tree in _sources() for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module == queue for alias in node.names
+        (node.module, alias.name) for module, tree in _sources() for node in ast.walk(tree)
+        if module not in QUEUE_EXECUTOR_MODULES and isinstance(node, ast.ImportFrom)
+        and node.module in QUEUE_EXECUTOR_MODULES for alias in node.names
     }  # fmt: skip
-    for module, where in QUEUE_WRITERS:
-        assert module == queue, (module, where)
+    # the release-train half is reached by attribute (`qre.build_release_train`), so the
+    # module itself may be imported only by the executor
+    release_half = "fr.triage.queue_release_exec"
+    whole = sorted(
+        module for module, tree in _sources() for node in ast.walk(tree)
+        if module not in QUEUE_EXECUTOR_MODULES and (
+            (isinstance(node, ast.Import) and any(a.name == release_half for a in node.names))
+            or (isinstance(node, ast.ImportFrom) and node.module == "fr.triage"
+                and any(a.name == "queue_release_exec" for a in node.names))
+        )
+    )  # fmt: skip
+    assert not whole, f"{release_half} is imported outside the executor: {whole}"
+
+    def reached_only_by_the_executor(site: Site, seen: frozenset[Site] = frozenset()) -> None:
+        """*site* is a `QueueExecutor` method, or a function of the executor's modules that
+        only those reach, transitively (gates-and-queue: `land_push` and the train's
+        `land_release` share `push_landing`; `build_release_train` lives beside it)."""
+        module, where = site
+        assert module in QUEUE_EXECUTOR_MODULES, site
         if "." in where:
             assert where.startswith("QueueExecutor."), where
-            continue
-        users = {w for m, w in _referencing(where) if m == queue} - {where}
-        assert users and all(w.startswith("QueueExecutor.") for w in users), (
-            f"{queue}.{where} is reached outside the QueueExecutor: {sorted(users)}"
-        )
-        assert where not in imports, f"{queue}.{where} is imported elsewhere"
+            return
+        # by name, so only the executor's own modules count: outside them a name like
+        # `build` is another function, and reaching the writer would need the import below
+        users = {s for s in _referencing(where) if s[0] in QUEUE_EXECUTOR_MODULES} - {site}
+        assert users, f"{module}.{where} is reached by nothing: the check is blind"
+        assert (module, where) not in imports, f"{module}.{where} is imported elsewhere"
+        for user in sorted(users - seen):
+            reached_only_by_the_executor(user, seen | {site})
+
+    for site in sorted(QUEUE_WRITERS):
+        reached_only_by_the_executor(site)
     built = {
         site for site, node in funcs.items()
         if any(isinstance(c, ast.Call) and getattr(c.func, "id", None) == "QueueExecutor"

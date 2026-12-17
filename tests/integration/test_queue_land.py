@@ -8,16 +8,29 @@ pinned head and then compares `main`'s tree with the tested one.
 
 from __future__ import annotations
 
+import dataclasses
+import sys
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ghclient import UnsupportedBatchOps
-from fr.triage.model import QueueEntryRef, QueueLandEvent
+from fr.triage.gitseam import Checkout
+from fr.triage.model import (
+    QueueBuiltEvent,
+    QueueEntryRef,
+    QueueHaltEvent,
+    QueueLandEvent,
+    QueueRetryEvent,
+    QueueTrainEndEvent,
+    QueueTrainOpenEvent,
+)
 from fr.triage.queue_exec import (
     Built,
+    QueueExecutor,
     build,
     forge_refusal,
     land_merge,
@@ -25,6 +38,7 @@ from fr.triage.queue_exec import (
     landings_of,
     read_back,
 )
+from fr.triage.wave_queue import QueueConfig, replay
 
 from tests.integration.queue_git import SCOPE, FakeForge, World, forge, git, world
 
@@ -46,13 +60,14 @@ def _land(w: World, built: list[Built], method: str, **kw: object):  # type: ign
                      landings=landings_of(built), method=method, **kw)  # type: ignore[arg-type]  # fmt: skip
 
 
-@pytest.mark.parametrize("kind", ["closeout", "archive", "export", "housekeeping"])
+@pytest.mark.parametrize("kind", ["operator"])
 def test_another_entry_lands_in_the_same_push_and_is_recorded_by_its_kind(
     tmp_path: Path, kind: str
 ) -> None:
-    """R32: a close-out, archive, export or housekeeping PR is an entry like a batch's. It is
-    built behind the batch, lands in the same one atomic push, reads MERGED afterwards and is
-    recorded as `{pr, kind}`; the forge's merge API is never called under `land: push`."""
+    """R32: a PR the operator added is an entry like a batch's (since gates-and-queue R29 the
+    one other kind). It is built behind the batch, lands in the same one atomic push, reads
+    MERGED afterwards and is recorded as `{pr, kind}`; the forge's merge API is never called
+    under `land: push`."""
     w = world(tmp_path)
     w.pr(1, {"b.txt": "bravo\n"}, title="Add bravo")
     w.pr(2, {f"{ARTIFACT_ROOT}/implemented/plans/p.md": "archived\n"}, title="chore: archive p")
@@ -291,3 +306,308 @@ def test_a_combination_built_in_squash_is_held_when_landed_as_merge(tmp_path: Pa
     result = _land(w, built, "merge")
     assert result.outcome == "held" and "second parent" in result.detail
     assert w.main() == main and (w.head(1), w.head(2)) == heads
+
+
+# ------------------------------------ the lease read again before the landing (R34a)
+
+
+def test_a_runner_whose_lease_was_taken_before_its_landing_push_pushes_nothing(
+    tmp_path: Path,
+) -> None:
+    """gates-and-queue R34a: between the runner's read and its landing push another holder
+    took the lease. The runner pushes nothing, records nothing and stops naming the holder;
+    the new holder lands the same train."""
+    from fr.triage.lease import LeaseLost
+
+    from tests.integration.test_queue_resume import _driver
+
+    d = _driver(tmp_path)
+    d.one_pass()  # both built
+    main, events = d.w.main(), len(d.records[-1].events)
+
+    def taken() -> None:
+        raise LeaseLost("the drive lease was taken by s host:other", "s host:other")
+
+    d.lease = taken
+    d.executor = QueueExecutor(d.ports())
+    with pytest.raises(LeaseLost, match="host:other"):
+        d.one_pass()
+    assert d.w.main() == main and len(d.records[-1].events) == events  # nothing pushed or written
+    d.lease = None  # the new holder, from the same stored state
+    d.executor = QueueExecutor(d.ports())
+    d.one_pass()
+    (land,) = d.events(QueueLandEvent)
+    assert [e.batch for e in land.entries] == ["b1", "b2"] and d.w.main() == land.main
+
+
+def test_a_lease_that_cannot_be_read_again_lands_nothing_this_pass(tmp_path: Path) -> None:
+    from fr.triage.errors import TriageError
+
+    from tests.integration.test_queue_resume import _driver
+
+    d = _driver(tmp_path)
+    d.one_pass()
+    main, events = d.w.main(), len(d.records[-1].events)
+
+    def unread() -> None:
+        raise TriageError("the state ref could not be read: network down")
+
+    d.lease = unread
+    d.executor = QueueExecutor(d.ports())
+    lines = d.one_pass()
+    assert any("lease" in line and "network down" in line and "nothing landed" in line
+               for line in lines), lines  # fmt: skip
+    assert d.w.main() == main and len(d.records[-1].events) == events
+
+
+# ------------------------------------- a train is the only writer of main (gates-and-queue R35d)
+
+
+class _MovesMainFirst(Checkout):
+    """The clone, where someone pushes to `main` outside the queue just before the queue's
+    landing push, once: the push is then leased on a tip `main` has left."""
+
+    world: World | None = None
+    moved: str = ""
+
+    def push_leased(self, refspecs: Any, leases: Any, *, atomic: bool) -> None:  # type: ignore[override]
+        if (
+            self.world is not None
+            and not self.moved
+            and any(dst == "refs/heads/main" for _sha, dst in refspecs)
+        ):
+            self.moved = self.world.move_main({"f.txt": "foreign\n"})
+        super().push_leased(refspecs, leases, atomic=atomic)
+
+
+def test_a_train_pushed_onto_a_moved_main_is_refused_as_stale_and_built_again(
+    tmp_path: Path,
+) -> None:
+    """R35d: the landing is one push, leased on the tip the train was built on. A push outside
+    the queue moved `main` meanwhile, so the push is refused as stale and nothing lands; the
+    same members are built again as a new train on the new tip, which then lands."""
+    from tests.integration.test_queue_resume import Driver
+
+    w = world(tmp_path)
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.pr(2, {"c.txt": "charlie\n"})
+    w.fetch()
+    checkout = _MovesMainFirst(w.clone)
+    checkout.world = w
+    d = Driver(w, forge(w, tmp_path), config=QueueConfig(ci="none"), checkout=checkout)
+    d.one_pass()  # the train closes and is built
+    lines = d.one_pass()  # its push meets a moved main
+    assert checkout.moved and w.main() == checkout.moved
+    assert d.events(QueueLandEvent) == [] and d.events(QueueHaltEvent) == []
+    assert any("a lease failed" in line for line in lines)
+    for _ in range(3):
+        d.one_pass()
+    first, again = d.events(QueueTrainOpenEvent)[:2]
+    assert [e.batch for e in again.members] == [e.batch for e in first.members] == ["b1", "b2"]
+    assert (first.base, again.base) != (checkout.moved, checkout.moved)
+    assert again.base == checkout.moved
+    (land,) = d.events(QueueLandEvent)
+    assert [e.batch for e in land.entries] == ["b1", "b2"] and w.main() == land.main
+    assert checkout.moved in git(w.clone, "rev-list", land.main)
+    assert len(d.events(QueueTrainEndEvent)) == 1
+
+
+def test_a_push_the_hook_refuses_halts_until_retry_even_when_main_moves(tmp_path: Path) -> None:
+    """R35d: a refusal that is not a stale tip (a rule, a permission) halts the queue with a
+    Need that quotes it; no train is built on later passes, also after `main` moves (a hand
+    merge), until `fr triage queue retry` clears it."""
+    from tests.integration.test_queue_resume import Driver
+
+    w = world(tmp_path)
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.pr(2, {"c.txt": "charlie\n"})
+    w.fetch()
+    d = Driver(w, forge(w, tmp_path), config=QueueConfig(ci="none"))
+    hook = w.origin / "hooks" / "pre-receive"
+    d.one_pass()  # the train is built
+    hook.write_text('#!/bin/sh\nwhile read old new ref; do\n  [ "$ref" = refs/heads/main ] && '
+                    '{ echo "error: permission to main denied to queue-bot" >&2; exit 1; }\n'
+                    "done\nexit 0\n")  # fmt: skip
+    hook.chmod(0o755)
+    d.one_pass()  # the landing push is refused
+    (halt,) = d.events(QueueHaltEvent)
+    assert halt.refused and "permission to main denied" in halt.detail
+    hook.write_text("#!/bin/sh\nexit 0\n")
+    w.move_main({"f.txt": "a hand merge\n"})  # main moves: before R35d this lifted the halt
+    built = len(d.events(QueueBuiltEvent))
+    for _ in range(3):
+        d.one_pass()
+    assert len(d.events(QueueBuiltEvent)) == built and d.events(QueueLandEvent) == []
+    (need,) = d.last_plan.actions
+    assert need.kind == "queue-need" and "permission to main denied" in need.detail
+    assert "fr triage queue retry" in need.detail
+    d.record(QueueRetryEvent(kind="queue_retry", at=d.now(), detail="operator"))
+    for _ in range(4):
+        d.one_pass()
+    (land,) = d.events(QueueLandEvent)
+    assert [e.batch for e in land.entries] == ["b1", "b2"] and w.main() == land.main
+
+
+# ------------------------------------------------------------ a train lands its release (R35a)
+
+
+def _released(tmp_path: Path) -> tuple[World, list[Built]]:
+    from tests.integration.test_queue_build import _built_on, _release_world, _run
+
+    w = _release_world(tmp_path)
+    return w, _built_on(w, w.main(), [1, 2], release=_run())
+
+
+def test_the_landing_push_moves_main_to_the_last_slots_release_commit(tmp_path: Path) -> None:
+    w, (one, two) = _released(tmp_path)
+    base = w.main()
+    assert one.release is not None and two.release is not None
+    result = land_push(w.checkout, default="main", base=base, landings=landings_of([one, two]),
+                       method="merge", release=two.release.sha)  # fmt: skip
+    assert result.outcome == "landed" and result.main == two.release.sha
+    assert w.main() == two.release.sha
+    assert (w.head(1), w.head(2)) == (one.entry.head, two.entry.head)  # heads pushed unchanged
+
+
+def test_a_landing_whose_release_is_not_on_the_last_combination_is_held(tmp_path: Path) -> None:
+    w, (one, two) = _released(tmp_path)
+    base = w.main()
+    assert one.release is not None
+    # slot 1's release commit is not on slot 2's combination: any other shape is refused
+    result = land_push(w.checkout, default="main", base=base, landings=landings_of([one, two]),
+                       method="merge", release=one.release.sha)  # fmt: skip
+    assert result.outcome == "held" and "release commit" in result.detail
+    assert w.main() == base
+
+
+def test_a_driven_train_lands_at_its_release_commit_and_a_resume_repushes_it(
+    tmp_path: Path,
+) -> None:
+    from tests.integration.queue_git import forge as make_forge
+    from tests.integration.test_queue_build import _release_world, _run
+    from tests.integration.test_queue_resume import Driver, KilledError
+
+    w = _release_world(tmp_path)
+    run = _run()
+
+    class TrainDriver(Driver):
+        def ports(self):  # type: ignore[no-untyped-def]
+            from dataclasses import replace as with_
+
+            return with_(super().ports(), release=run)
+
+    d = TrainDriver(w, make_forge(w, tmp_path), config=QueueConfig(ci="none"), fresh=True)
+    d.kill_on = lambda e: isinstance(e, QueueBuiltEvent)
+    with pytest.raises(KilledError):
+        d.one_pass()  # slot 1 recorded with its release, never pushed
+    d.kill_on = lambda e: False
+    for _ in range(5):
+        d.one_pass()
+    (land,) = d.events(QueueLandEvent)
+    built = [e for e in d.events(QueueBuiltEvent) if e.release is not None]
+    assert built and all(w.remote(f"refs/heads/fr-queue/{SCOPE}/slot-{e.slot}") for e in built)
+    last = next(e for e in reversed(built) if [x.batch for x in land.entries][-1] == e.entry.batch)
+    assert last.release is not None and land.main == last.release.sha == w.main()
+    assert git(w.origin, "rev-list", "--parents", "-1", w.main()).split()[1:] == [last.sha]
+
+
+# ------------------------------------------------------------ the facts of a slot (review p9-r1)
+
+FACTS_PROGRAM = """\
+import argparse, json, pathlib, subprocess
+p = argparse.ArgumentParser()
+p.add_argument("--tree"); p.add_argument("--facts")
+a = p.parse_args()
+facts = json.loads(pathlib.Path(a.facts).read_text())
+prs = sorted(pr["number"] for pr in facts["prs"])
+waits = sorted(w["number"] for w in facts["waiting"] or [])
+tree = pathlib.Path(a.tree)
+(tree / "release.txt").write_text("prs=%s waiting=%s\\n" % (prs, waits))
+git = ["git", "-c", "user.name=bot", "-c", "user.email=bot@example.invalid"]
+subprocess.run([*git, "add", "-A"], cwd=tree, check=True)
+subprocess.run([*git, "commit", "-qm", "release"], cwd=tree, check=True)
+kind = "rc" if waits else "final"
+print(json.dumps({"schema": 1, "release": kind, "version": "1.0.0", "message": "release: v1"}))
+"""
+
+
+def _facts_driver(tmp_path: Path, ci: str = "none") -> Any:
+    """A train of PR 1 (gate:tester) and PR 2 (no gate), whose program writes what its facts
+    said: the PRs whose fragments count and those still waiting on a gate."""
+    from dataclasses import replace as with_
+
+    from fr.triage.queue_exec import ReleaseRun
+    from fr.triage.queue_release import ReleaseInputs
+
+    from tests.integration.queue_git import forge as make_forge
+    from tests.integration.test_queue_resume import Driver
+
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": FACTS_PROGRAM})
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.pr(2, {"c.txt": "charlie\n"})
+    w.fetch()
+    labels = {1: ["gate:tester"], 2: []}
+
+    def inputs(entries: Any) -> ReleaseInputs:
+        slot = {e.pr: {"number": e.pr, "labels": labels[e.pr], "headRefName": e.head_ref}
+                for e in entries}  # fmt: skip
+        return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+                             fr_sha=None, slot_prs=slot)  # fmt: skip
+
+    run = ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs)
+
+    class TrainDriver(Driver):
+        def ports(self):  # type: ignore[no-untyped-def]
+            return with_(super().ports(), release=run)
+
+    config = QueueConfig(ci=ci)  # type: ignore[arg-type]
+    return TrainDriver(w, make_forge(w, tmp_path), config=config, fresh=True)
+
+
+def _slot_two_said(d: Any) -> list[str]:
+    return [git(d.w.origin, "show", f"{e.release.sha}:release.txt")
+            for e in d.events(QueueBuiltEvent) if e.slot == 2 and e.release]  # fmt: skip
+
+
+def test_a_slot_built_on_a_standing_combination_counts_the_members_ahead(tmp_path: Path) -> None:
+    """Review p9-r1: slot 2 built on its own pass on slot 1's combination (the partial build)
+    still counts PR 1: its gate waits, so the release is an RC, never a final."""
+    from tests.integration.test_queue_resume import KilledError
+
+    d = _facts_driver(tmp_path)
+    d.kill_on = lambda e: isinstance(e, QueueBuiltEvent) and e.slot == 1
+    with pytest.raises(KilledError):
+        d.one_pass()  # slot 1 recorded; slot 2 is built by the next pass on its own
+    d.kill_on = lambda e: False
+    d.one_pass()
+    said = _slot_two_said(d)
+    assert said and all(s == "prs=[1, 2] waiting=[1]" for s in said), said
+    assert {e.release.kind for e in d.events(QueueBuiltEvent) if e.release} == {"rc"}
+
+
+def test_a_red_slot_is_tested_again_without_its_release_on_the_green_one(tmp_path: Path) -> None:
+    """gates-and-queue R53: R13's fresh rebuild of a red slot 2 that carried a release, built on
+    green slot 1, is tested without it, recording the release it left out and its checks."""
+    from fr.triage.wave_queue import SlotCheck
+
+    d = _facts_driver(tmp_path, ci="push")
+    d.one_pass()  # both built
+    first = next(e.sha for e in d.events(QueueBuiltEvent) if e.slot == 2)
+    base_snapshot = d.snapshot
+
+    def snapshot():  # type: ignore[no-untyped-def]
+        snap = base_snapshot()
+        slots = {c.sha: SlotCheck("failing", ("test",)) if c.sha == first else SlotCheck("green")
+                 for c in replay(d.records[-1]).combos.values()}  # fmt: skip
+        return dataclasses.replace(snap, slots=slots)
+
+    d.snapshot = snapshot  # type: ignore[method-assign]
+    d.one_pass()  # slot 2 red: rebuilt once, fresh, on slot 1
+    builds = [e for e in d.events(QueueBuiltEvent) if e.slot == 2]
+    assert len(builds) == 2, builds
+    said = _slot_two_said(d)
+    assert said == ["prs=[1, 2] waiting=[1]"], said  # the program ran for the first build only
+    assert builds[0].release is not None and builds[1].release is None
+    assert builds[1].retest_of == builds[0].release and builds[1].retest_checks == ["test"]
+    assert builds[1].parent == next(e.sha for e in d.events(QueueBuiltEvent) if e.slot == 1)

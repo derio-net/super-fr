@@ -26,9 +26,16 @@ from fr import real_ghclient
 from fr.artifacts.paths import KIND_DIRS
 from fr.checkstate import verdict_of
 from fr.config.space import forge_ref, rel
+from fr.gates import OLD_GATE_NAMES, POST_MERGE_OPS_GATE
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
-from fr.labels import FR_CLAIMED, FR_IN_PROGRESS, gate_held
+from fr.labels import (
+    FR_CLAIMED,
+    FR_IN_PROGRESS,
+    gate_held,
+    release_holds,
+    without_unvouched_passes,
+)
 from fr.triage.admit import content_digest, latest_admit
 from fr.triage.claims import read_claims, to_issue_claim
 from fr.triage.errors import ForgeError, TriageError
@@ -649,6 +656,7 @@ def _withhold_untrusted_pr_titles(facts: Facts) -> Facts:
         update={
             "prs": [keep(p) for p in facts.prs],
             "gated_prs": [keep(p) for p in facts.gated_prs],
+            "passed_prs": [keep(p) for p in facts.passed_prs],
             "batch_prs": [keep(p) for p in facts.batch_prs],
             "judged_prs": [keep(p) for p in facts.judged_prs],
             "issues": [
@@ -846,6 +854,7 @@ def collect_facts_counted(
     closed_hits: list[StaleInProgress] = []
     gated: list[PullRequest] = []
     gated_unread: list[GatedUnread] = []
+    passed: list[PullRequest] = []
     for repo in repos:
         if repo in keep:
             continue
@@ -887,8 +896,9 @@ def collect_facts_counted(
         collected.append(repo)
         comment_facts.update(repo_comments)
         closed_hits.extend(_closed_in_progress(forge, repo, scope, trusted, issue_limit, warnings))
-        gated_found, gated_miss = _gated_prs(forge, repo, pr_limit, warnings)
+        gated_found, gated_miss, passed_found = _gated_prs(forge, repo, pr_limit, warnings)
         gated.extend(gated_found)
+        passed.extend(passed_found)
         gated_unread.extend(gated_miss)
         if repo_config is not None:
             config[repo] = repo_config
@@ -1061,6 +1071,7 @@ def collect_facts_counted(
         batch_prs += [p for p in prior.batch_prs if p.repo in keep]
     if prior is not None:
         gated += [p for p in prior.gated_prs if p.repo in keep]
+        passed += [p for p in prior.passed_prs if p.repo in keep]
         gated_unread += [u for u in prior.gated_unread if u.repo in keep]
     in_facts = {(p.repo, p.number) for p in [*linked_prs_all(out), *unlinked, *batch_prs]}
     judged_prs = [p for p in judged_prs if (p.repo, p.number) not in in_facts]
@@ -1095,6 +1106,7 @@ def collect_facts_counted(
         config_ignored={r: list(keys) for r, keys in ignored.items()},
         gated_prs=gated,
         gated_unread=gated_unread,
+        passed_prs=passed,
         ignored_claims=ignored_claims,
     )
     return _withhold_untrusted(facts), CollectStats(
@@ -1102,7 +1114,12 @@ def collect_facts_counted(
     )
 
 
-GATE_LABELS = ("gate:tester", "gate:devops")
+GATE_LABELS = (
+    "gate:tester",
+    f"gate:{POST_MERGE_OPS_GATE}",
+    "gate:ops-pre",  # l-errors-r5: merged with ops-pre unpassed holds a final (R29a)
+    *(f"gate:{old}" for old in OLD_GATE_NAMES),  # R29b: a PR labelled before the split
+)
 
 
 def _gate_label_names(forge: Forge, repo: str) -> list[str]:
@@ -1110,15 +1127,19 @@ def _gate_label_names(forge: Forge, repo: str) -> list[str]:
     spec 2026-11-29-tester-gate-walker R5): the forge matches a label name exactly, so a PR
     held only by an env instance is found by that instance's own label. A `-passed` label
     and a name that is no gate instance are not read."""
-    from fr.gates import GateInstance
+    from fr.gates import GateInstance, read_old_gate
+    from fr.labels import malformed_holds
 
     scoped: list[str] = []
     for name in forge.list_label_names(repo=repo, prefix="gate:"):
         text = name.removeprefix("gate:")
+        if malformed_holds([name]):  # l-errors-r5: a malformed hold holds a final (#1833)
+            scoped.append(name)
+            continue
         if "@" not in text or text.endswith("-passed"):
             continue
         try:
-            GateInstance.parse(text)
+            GateInstance.parse(read_old_gate(text))  # an old label is read too (R29b)
         except ValueError:
             continue
         scoped.append(name)
@@ -1127,25 +1148,31 @@ def _gate_label_names(forge: Forge, repo: str) -> list[str]:
 
 def _gated_prs(
     forge: Forge, repo: str, limit: int, warnings: list[Truncation]
-) -> tuple[list[PullRequest], list[GatedUnread]]:
+) -> tuple[list[PullRequest], list[GatedUnread], list[PullRequest]]:
     """The merged PRs of *repo* still holding a gate (gate-backfill §I): one read per gate
-    label, a PR holding both kept once, only those `held_gates` says are held. A list that
+    label, a PR holding both kept once, only those `release_holds` says hold a final; and,
+    apart, those whose every such gate only a pass label settles (review t8-a2: the waiting
+    list holds one again when its pass is not vouched), from the same reads. A list that
     returns its limit is a truncation; a failed read (or a backend without it) is recorded
     as unread, never fatal and never an empty answer."""
     found: dict[int, PullRequest] = {}
+    passed: dict[int, PullRequest] = {}
     try:
         for label in _gate_label_names(forge, repo):
             raw = forge.list_merged_prs_by_label(repo=repo, label=label, limit=limit)
             if len(raw) == limit:
                 warnings.append(Truncation(source="gated-prs", target=repo, limit=limit))
             for pr, _ in parse_prs(repo, raw):
-                if gate_held(pr.labels):
+                if release_holds(pr.labels):  # l-errors-r5: as `fr release status` counts
                     found.setdefault(pr.number, pr)
+                elif release_holds(without_unvouched_passes(pr.labels or (), ())):
+                    passed.setdefault(pr.number, pr)
     except ForgeError as exc:
         cause = exc.__cause__
         backend = cause.backend if isinstance(cause, UnsupportedForgeOperation) else None
-        return [], [GatedUnread(repo=repo, why=str(exc), unsupported_backend=backend)]
-    return sorted(found.values(), key=lambda p: p.number), []
+        return [], [GatedUnread(repo=repo, why=str(exc), unsupported_backend=backend)], []
+    ordered = sorted(found.values(), key=lambda p: p.number)
+    return ordered, [], sorted(passed.values(), key=lambda p: p.number)
 
 
 def _ledger_reads(

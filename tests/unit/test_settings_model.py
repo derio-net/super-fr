@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from fr.gates import ENV_MAX, ENV_READ_MAX
 from fr.settings import SettingsError
-from fr.settings.model import parse_settings
+from fr.settings.model import SCHEMA_VERSION, parse_settings
 
 
 def test_empty_settings_are_every_documented_default() -> None:
@@ -39,7 +40,7 @@ def test_yaml_booleans_read_as_on_off() -> None:
         ({"forge": {"pr_body": "tiny"}}, "forge.pr_body"),
         ({"git": {"push": "never"}}, "git.push"),
         ({"artifacts": {"gates": "maybe"}}, "artifacts.gates"),
-        ({"schema": 4}, "schema"),
+        ({"schema": SCHEMA_VERSION + 1}, "schema"),
         ({"schema": True}, "schema"),
         ({"schema": "1"}, "schema"),
         ({"artifacts": {"spec": "off"}}, "artifacts.spec"),
@@ -126,9 +127,9 @@ def test_an_unknown_pr_section_is_refused_naming_the_three() -> None:
     assert "cost, proportionality, settle" in msg
 
 
-def test_schema_4_is_still_newer_than_this_fr() -> None:
+def test_the_next_schema_is_still_newer_than_this_fr() -> None:
     with pytest.raises(SettingsError, match="newer than this fr"):
-        parse_settings({"schema": 4}, source="t")
+        parse_settings({"schema": SCHEMA_VERSION + 1}, source="t")
 
 
 def test_a_bare_yaml_off_reads_as_off_in_pr_sections() -> None:
@@ -144,3 +145,51 @@ def test_the_placement_description_says_what_is_true() -> None:
     assert "not yet served" not in text
     assert "fr-config" in text
     assert "<branch>-config" in text
+
+
+# -- environments: which gate instances hold a final (spec 2026-12-09-gates-and-queue R36b) --
+
+
+def test_environments_are_a_mapping_at_schema_4_saying_whether_each_holds_a_final() -> None:
+    """R36b's shape: `<name>: {holds_final: <bool>}`, so a name is listed once by construction."""
+    envs = {"staging": {"holds_final": True}, "prod": {"holds_final": False}}
+    s = parse_settings({"schema": SCHEMA_VERSION, "environments": envs}, source="x")
+    assert s.final_envs() == {"staging": True, "prod": False}
+    assert parse_settings({}, source="x").final_envs() is None  # no list: every instance holds
+    with pytest.raises(SettingsError, match="environments needs schema: 4"):
+        parse_settings({"schema": 3, "environments": {}}, source="x")
+
+
+@pytest.mark.parametrize(
+    ("envs", "match"),
+    [
+        ({"a" * (ENV_READ_MAX + 1): {"holds_final": True}}, "environment"),
+        ({"Prod!": {"holds_final": True}}, "environment"),
+        ({"prod": {}}, "holds_final"),
+        ({"prod": {"holds_final": "yes"}}, "holds_final"),
+        ({"prod": True}, "environments"),
+        ([{"name": "prod", "holds_final": True}], "environments"),  # the list shape is refused
+    ],
+)
+def test_a_bad_environments_mapping_is_refused_naming_it(envs: Any, match: str) -> None:
+    with pytest.raises(SettingsError, match=match):
+        parse_settings({"schema": 4, "environments": envs}, source="x")
+
+
+def test_a_name_over_the_write_limit_reads_and_settings_check_names_it() -> None:
+    """R29a: fr reads up to ENV_READ_MAX characters and writes ENV_MAX; `fr settings check`
+    refuses the longer name where it is written, the repo's list."""
+    from fr.settings.check import env_names_too_long
+
+    s = parse_settings({"schema": 4, "environments": {"a" * ENV_MAX: {"holds_final": True},
+                                                      "b" * ENV_READ_MAX: {"holds_final": True}}},
+                       source="x")  # fmt: skip
+    assert s.final_envs() == {"a" * ENV_MAX: True, "b" * ENV_READ_MAX: True}
+    assert env_names_too_long(s) == ("b" * ENV_READ_MAX,)
+
+
+def test_an_older_schema_list_reads_schema_4_as_newer() -> None:
+    """A schema-4 file is refused by an fr that reads up to 3 (the phase note)."""
+    from fr.settings import model
+
+    assert max(model.SCHEMAS) == 4

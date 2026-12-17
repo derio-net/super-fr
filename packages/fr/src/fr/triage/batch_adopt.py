@@ -49,6 +49,7 @@ from fr.triage.batch_preflight import (
     _find,
     _host_of,
     _orchestrator,
+    _placement_gate,
     _probe,
     _tracking_gate,
     _with_event,
@@ -197,6 +198,8 @@ def adopt_batch(
                 f"start ({', '.join(sorted(DISPATCHABLE))})"
             )
     _tracking_gate(ports, checkout_path, owner_repo, yes=yes)  # before any forge call
+    _placement_gate(ports, checkout_path, owner_repo, yes=yes)  # gates-and-queue R30
+    _rename_gate(ports, checkout_path, old, new)  # p4-r5: the rename R30 leaves unbuilt
     client = ports.make_client(f"https://{_host_of(facts, owner_repo)}/{owner_repo}")
 
     # 2. The runner: it must adopt sessions.
@@ -607,6 +610,32 @@ def _refuse_agent_elsewhere(ports: DriverPorts, cwd: Path, root: Path, new: str)
         f"the agent works in {cwd}{on}, not in this checkout {root} nor in {new}'s fr "
         f"workspace: {hint}"
     )
+
+
+def _rename_gate(ports: DriverPorts, checkout_path: Path | None, old: str, new: str) -> None:
+    """p4-r5: refuse a real rename (*old* is not *new* nor the default branch, whose session
+    moves without one) before the first forge call. The batch engine serves only quiet and
+    stealth (gates-and-queue R30), where the branch name is the feature's path below the
+    placement's root, and that rename is not built (`fr.isolation.rename.plan_rename`
+    refuses it too, later). A clone or placement this cannot read is left to the gates after
+    it, which refuse it by name."""
+    from fr.triage import placement_gate
+
+    if old == new:
+        return
+    checkout = ports.make_checkout(checkout_path)  # local reads only
+    try:
+        if old == checkout.default_branch():
+            return
+    except TriageError:
+        return
+    placement = placement_gate.read_placement(checkout.path)
+    if placement in placement_gate.SERVED:
+        ports.fail(
+            f"adopt cannot rename {old} to {new} under placement {placement}: the branch name "
+            "is the feature's path below the placement's root, and that rename is not built "
+            f"yet; adopt a session already on {new} (`--branch {new}`); nothing written"
+        )
 
 
 def _adopt_from_default(

@@ -2,7 +2,7 @@
 R21, §G).
 
 Lists every PR merged since the last final tag (`vX.Y.Z`, read from this checkout's
-tags) that a `gate:tester` or `gate:devops` label still holds, with its owed rows, read
+tags) that a `gate:tester` or `gate:ops-post` label still holds, with its owed rows, read
 through the forge adapter. `scripts/release.py` does its own forge read (it holds the
 release token) and hands the facts to `--from-json FILE`, which never reaches a forge:
 fr decides credential-free, through the same `release_status` the forge path calls. It
@@ -21,9 +21,16 @@ from typing import Annotated, Any, NoReturn
 import typer
 
 from fr.commands.gate_cmd import resolve_target
+from fr.gates import PRE_MERGE_HOLD_GATES
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
-from fr.release_status import OwedRows, ReleaseStatus, last_final_tag, release_status
+from fr.release_status import (
+    GateStateUnknownError,
+    OwedRows,
+    ReleaseStatus,
+    last_final_tag,
+    release_status,
+)
 
 release_app = typer.Typer(
     help="Release gating: what still waits on a post-merge gate since the last final.",
@@ -37,8 +44,18 @@ class ClientReleaseForge:
     """`fr.release_status.ReleaseForge` over a `GhClient`: one bulk merged-PR list, then
     one PR view per PR merged since the tag (no list read carries a merged PR's labels)."""
 
-    def __init__(self, client: GhClient, repo: str, limit: int) -> None:
+    def __init__(
+        self,
+        client: GhClient,
+        repo: str,
+        limit: int,
+        *,
+        follows: Callable[[str, str], bool] | None = None,
+    ) -> None:
         self.client, self.repo, self.limit = client, repo, limit
+        # l-security-r2: whether a merged head follows the head a pass verified, without
+        # changing the diff (a checkout's `landed_succession`); None: only the same head counts
+        self.follows = follows or (lambda verified, merged: False)
         self.read = 0  # how many merged PRs the list returned
 
     def merged_prs(self) -> list[dict[str, Any]]:
@@ -48,6 +65,26 @@ class ClientReleaseForge:
 
     def labels(self, number: int) -> list[str]:
         return [str(n) for n in self.client.pr_view(self.repo, number).get("labels") or []]
+
+    def ops_pre_verified(self, number: int) -> bool:
+        """R29c: the pass label's adder and its marker's author hold write permission, and the
+        marker's head is the merged head or one it follows (l-security-r2). A failed read
+        raises (l-errors-r1)."""
+        from fr.triage.ops_pre_pass import ops_pre_verified
+
+        view = self.client.pr_view(self.repo, number)
+        labels = [str(n) for n in view.get("labels") or []]
+        return ops_pre_verified(self.client, self.repo, number, labels,
+                                merged_head=str(view.get("head_oid") or ""),
+                                follows=self.follows)  # fmt: skip
+
+    def vouched_passes(self, number: int) -> tuple[str, ...]:
+        """t8-a2: the post-merge pass labels a write-access, non-bot account added. A failed
+        read raises (unknown)."""
+        from fr.triage.ops_pre_pass import vouched_passes
+
+        labels = [str(n) for n in self.client.pr_view(self.repo, number).get("labels") or []]
+        return vouched_passes(self.client, self.repo, number, labels)
 
 
 class FactsReleaseForge:
@@ -63,6 +100,24 @@ class FactsReleaseForge:
 
     def labels(self, number: int) -> list[str]:
         return self._labels.get(number, [])
+
+    def ops_pre_verified(self, number: int) -> bool:
+        """What `release.py` read (R29c): `opsPrePass: verified` on the PR's record."""
+        return any(
+            int(p["number"]) == number and p.get("opsPrePass") == "verified" for p in self.prs
+        )
+
+    def vouched_passes(self, number: int) -> list[str]:
+        """What `release.py` read (t8-a2): the record's `passesVouched`; none when absent."""
+        return _vouched(self.prs, number)
+
+
+def _vouched(prs: list[dict[str, Any]], number: int) -> list[str]:
+    """The `passesVouched` of PR *number*'s record: none when it carries no such list."""
+    for p in prs:
+        if int(p["number"]) == number and isinstance(p.get("passesVouched"), list):
+            return [str(x) for x in p["passesVouched"]]
+    return []
 
 
 def _label_names(raw: object) -> list[str]:
@@ -109,6 +164,19 @@ def _fail(message: str, code: int) -> NoReturn:
     raise typer.Exit(code=code)
 
 
+def _final_envs(root: Path) -> tuple[dict[str, bool] | None, str | None]:
+    """The repo's environments and whether each holds a final (gates-and-queue R36b), read
+    from its settings on the default branch, or (None, why there is no list): the repo
+    lists none, or its settings could not be read. Every instance then holds a final."""
+    from fr.settings import SettingsError, load_settings
+
+    try:
+        envs = load_settings(root).settings.final_envs()
+    except SettingsError as exc:
+        return None, f"could not be read ({' '.join(str(exc).split()) or type(exc).__name__})"
+    return envs, None if envs is not None else "lists none"
+
+
 def _from_facts(root: Path, path: Path) -> ReleaseStatus:
     """The decision over *path*'s facts: no forge, no credential (exit-gates R21)."""
     try:
@@ -118,6 +186,7 @@ def _from_facts(root: Path, path: Path) -> ReleaseStatus:
     prs = facts.get("prs") if isinstance(facts, dict) else None
     if not isinstance(prs, list) or not all(isinstance(p, dict) for p in prs):
         _fail(f"{path} has no `prs` list of PR records", 2)
+    envs, envs_unread = _final_envs(root)
     try:
         return release_status(
             repo=str(facts.get("repo") or ""),
@@ -126,6 +195,8 @@ def _from_facts(root: Path, path: Path) -> ReleaseStatus:
             forge=FactsReleaseForge(prs),
             owed_rows=owed_rows_reader(root, "HEAD"),
             hold=facts.get("hold") if isinstance(facts.get("hold"), dict) else None,
+            final_envs=envs,
+            envs_missing=envs_unread,
         )
     except (KeyError, TypeError, ValueError) as exc:
         _fail(f"{path} holds a malformed PR record: {exc}", 2)
@@ -148,22 +219,26 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
     except TriageError as exc:
         _fail(str(exc), 2)
     slug, forge_host = resolve_target(repo, host, root)
-    hold, hold_unread = _hold_facts(root)
+    envs, envs_unread = _final_envs(root)
     forge = None
     try:
         client = client_for_url(f"https://{forge_host}/{slug}")
-        forge = ClientReleaseForge(client, slug, limit)
+        forge = ClientReleaseForge(client, slug, limit, follows=_follows(root))
         status = release_status(
             repo=slug,
             last_final=tag,
             since=since,
             forge=forge,
             owed_rows=owed_rows_reader(root),
-            hold=hold,
-            hold_unread=hold_unread,
+            hold=None,  # gates-and-queue R28, R35: the queue keeps no hold; none is read
+            hold_unread=None,
+            final_envs=envs,
+            envs_missing=envs_unread,
         )
     except _FORGE_FAILURES as exc:
         _fail(f"cannot read {slug}'s merged PRs on {forge_host}: {exc}", 1)
+    except GateStateUnknownError as exc:  # l-errors-r1: never read as a held PR
+        _fail(f"the gate state of {slug} is unknown: {exc}", 1)
     if forge.read >= limit:
         typer.echo(
             f"fr release status: the merged-PR read returned {forge.read} PRs, its --limit: "
@@ -173,25 +248,11 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
     return status
 
 
-def _hold_facts(root: Path) -> tuple[dict[str, Any] | None, str | None]:
-    """The repo's merge queue hold as `fr release status --from-json` reads it (R18): the
-    ref fetched from origin; `(None, None)` when there is none. A hold that cannot be read
-    is `(None, why)`, never an absent one: whether a queue holds the release is then
-    unknown (the status says so, and that no final can be confirmed)."""
-    from fr.triage.errors import TriageError
+def _follows(root: Path) -> Callable[[str, str], bool]:
+    """Whether a merged head follows a verified one by a clean succession, in *root*."""
     from fr.triage.gitseam import Checkout
-    from fr.triage.queue_exec import read_hold
 
-    try:
-        hold = read_hold(Checkout(root))
-    except TriageError as exc:
-        return None, str(exc)
-    if hold is None:
-        return None, None
-    return {
-        "state": hold.state, "scope": hold.scope, "wave": hold.wave,
-        "refreshed": hold.refreshed.isoformat() if hold.refreshed else None,
-    }, None  # fmt: skip
+    return Checkout(root).landed_succession
 
 
 def _last_final(root: Path) -> tuple[str | None, str | None]:
@@ -254,15 +315,20 @@ def status_command(
     if status.held is not None:
         typer.echo(status.held.line())
         return
-    if not status.waiting:
-        typer.echo("nothing waits on a post-merge gate: a final may be cut")
-        return
-    for w in status.waiting:
+    for w in (*status.waiting, *status.closeout_only):
         typer.echo(f"#{w.number} {w.title} ({w.url})")
         for gate in w.gates:
             rows = None if w.owed_rows is None else w.owed_rows.get(gate, ())
             owed = "rows unreadable" if rows is None else (", ".join(rows) or "no row")
-            typer.echo(f"  gate:{gate} owes: {owed}")
+            if gate in PRE_MERGE_HOLD_GATES:  # R29a: it merged before this gate passed
+                typer.echo(f"  gate:{gate}: merged before its pre-merge gate passed")
+                continue
+            # R36b: each waiting instance holds the final or the close-out only
+            role = "holds the final" if gate in w.final else "holds the close-out only"
+            typer.echo(f"  gate:{gate} ({role}) owes: {owed}")
+    if not status.waiting:
+        typer.echo("nothing waits on a post-merge gate that holds a final: a final may be cut")
+        return
     typer.echo(f"{len(status.waiting)} PR(s) wait: a release now is an RC")
 
 

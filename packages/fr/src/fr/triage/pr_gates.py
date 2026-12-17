@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
+from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.gates import GateInstance, ordered_instances
 from fr.labels import held_gates, malformed_holds
 from fr.triage.batch import batch_pr
@@ -53,11 +54,11 @@ def gate_actions(
         # a mistyped hold refuses every pass's order check (super-fr#1833): plan none
         if gate == ledger.run_gate and not ledger.run_gate_inherited:
             continue  # p4-r3: no row stands for the run gate, so no walk passes it
-        devops = GateInstance.parse(gate).gate == "devops"
+        devops = GateInstance.parse(gate).gate == OPS
         unknown = ledger.promotion_unknown or (ledger.ops_promoted and not ledger.promoted)
         if gate in ledger.promoted or (devops and unknown):
             # fr-ops R13: the ops' evidence passes it, through `fr gate pass` (R2a); with
-            # the ops unreadable, every devops instance may be one (l-errors-r4)
+            # the ops unreadable, every ops-post instance may be one (l-errors-r4)
             continue
         mine = [r for r in rows if r.gate == gate]
         if mine and all(r.walked for r in mine):

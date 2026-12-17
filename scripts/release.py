@@ -107,18 +107,40 @@ import changes  # noqa: E402
 import floors  # noqa: E402
 import installable  # noqa: E402
 import version_surfaces as vs  # noqa: E402
+from release_program import (  # noqa: E402  # the commit check and notes, shared (R56)
+    ARTIFACT_ROOT,
+    ARTIFACT_TREES,
+    BOT_EMAIL,
+    BOT_NAME,
+    EXIT_REFUSED,
+    GROUP_TITLES,
+    RELEASE_PREFIX,
+    ReleaseError,
+    commit_body,
+    release_diff_problems,
+    verify_staged,
+)
 from versions import FINAL_RE, FINAL_TAG_RE, RC_TAG_RE, Version  # noqa: E402
+
+__all__ = [  # re-exported for the old path's callers and tests
+    "ARTIFACT_ROOT",
+    "ARTIFACT_TREES",
+    "BOT_EMAIL",
+    "BOT_NAME",
+    "EXIT_REFUSED",
+    "GROUP_TITLES",
+    "RELEASE_PREFIX",
+    "ReleaseError",
+    "commit_body",
+    "release_diff_problems",
+    "verify_staged",
+]
 
 REPO = Path(__file__).resolve().parent.parent
 REMOTE = "origin"
 BRANCH = "main"
-BOT_NAME = "github-actions[bot]"
-BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
-RELEASE_PREFIX = "release: v"
-GROUP_TITLES = {"major": "Major changes", "minor": "Minor changes", "patch": "Patch changes"}
 
 EXIT_OK = 0
-EXIT_REFUSED = 1  # a refusal: invalid input, stale lock, stray diff, protection
 EXIT_SUPERSEDED = 2  # main moved under a run carrying --version: re-dispatch it
 EXIT_FLOOR = 3  # tagged and released, but a floor names another release
 
@@ -133,14 +155,6 @@ _PROTECTED_MARKERS = (
     "[remote rejected]",
 )
 _RACE_MARKERS = ("non-fast-forward", "fetch first", "[rejected]")
-
-
-class ReleaseError(Exception):
-    """A refusal; the message says why and what to do."""
-
-    def __init__(self, message: str, code: int = EXIT_REFUSED) -> None:
-        super().__init__(message)
-        self.code = code
 
 
 # -- injectable commands ----------------------------------------------------
@@ -335,7 +349,7 @@ STATUS_TOKEN_VAR = "FR_RELEASE_STATUS_TOKEN"
 MERGED_PR_LIMIT = 1000
 """`gh pr list --limit`: a read that returns this many may be truncated, so it refuses."""
 MERGED_PR_FIELDS = (
-    "number,title,url,mergedAt,headRefName,labels,isCrossRepository,headRepositoryOwner"
+    "number,title,url,mergedAt,headRefName,headRefOid,labels,isCrossRepository,headRepositoryOwner"
 )
 
 
@@ -784,8 +798,28 @@ def logged_prs(repo: Path, tag: Version) -> set[int]:
     return set(logged_pr_dates(repo, tag))
 
 
+_REASON_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+_REASON_URL_CREDS = re.compile(r"(?<=://)[^/\s@]+@")
+_REASON_TOKENS = re.compile(
+    r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{10,})"
+)
+
+
+def _safe_reason(text: object, limit: int = 300) -> str:
+    """*text* on one line, with no control character, URL credential or token-shaped string,
+    at most *limit* characters (security scan of lens l-errors-r1): `fr.reason_text`'s
+    rule, restated here because this script imports no fr."""
+    flat = " ".join(_REASON_CONTROL.sub(" ", str(text)).split())
+    flat = _REASON_TOKENS.sub("***", _REASON_URL_CREDS.sub("***@", flat))
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+
+
 class GateStateUnknownError(Exception):
-    """What waits on a post-merge gate cannot be known: the run cuts an RC (R20)."""
+    """What waits on a post-merge gate cannot be known: the run cuts an RC (R20). Its text
+    is `_safe_reason`'s: it may carry git or gh output."""
+
+    def __init__(self, message: object) -> None:
+        super().__init__(_safe_reason(message))
 
 
 def _closed_unmerged(cmds: Commands, number: int, date: str) -> dict[str, object] | str:
@@ -808,6 +842,212 @@ def _closed_unmerged(cmds: Commands, number: int, date: str) -> dict[str, object
         return "state CLOSED but mergedAt set"
     view.pop("state")
     return {**view, "mergedAt": date}
+
+
+OPS_PRE_PASS_LABELS = ("gate:ops-pre-passed", "fr-queue:release")
+"""The `ops-pre` pass labels, the new one and the old alias (spec 2026-12-09-gates-and-queue
+R29c), in `fr.labels.PRE_PASS_LABELS`' order."""
+_OPS_PRE_MARKERS = ("<!-- fr:gate-pass ops-pre ", "<!-- fr-queue:release ")
+_WRITE = ("admin", "maintain", "write")
+
+
+def _gh_json(cmds: Commands, args: list[str]) -> object:
+    r = cmds.gh_read(args)
+    if r.returncode != 0:
+        raise ValueError((r.stderr or r.stdout).strip()[:200])
+    return json.loads(r.stdout or "null")
+
+
+def _writes(cmds: Commands, slug: str, login: str, seen: dict[str, bool]) -> bool:
+    """Whether *login* is no bot and holds write, maintain or admin on *slug*."""
+    if login not in seen:
+        if not login or login.endswith("[bot]"):
+            seen[login] = False
+        else:
+            got = _gh_json(cmds, ["api", f"repos/{slug}/collaborators/{login}/permission"])
+            seen[login] = isinstance(got, dict) and got.get("permission") in _WRITE
+    return seen[login]
+
+
+_OPS_PRE_MARKER_RE = re.compile(
+    r"<!-- (?:fr:gate-pass ops-pre|fr-queue:release) head=(?P<head>[0-9a-f]+) "
+    r"patch-id=[0-9a-f]* -->"
+)
+
+
+def _landing_base(repo: Path, verified: str) -> str:
+    """`fr.triage.gitseam.Checkout.landing_base`: on `origin/main`'s first-parent line, the
+    commit before the first that holds *verified*. Raises `GateStateUnknownError` when
+    `origin/main` cannot be read, does not hold *verified*, or has nothing before it."""
+    r = _git(repo, "rev-list", "--first-parent", f"refs/remotes/origin/{BRANCH}", check=False)
+    if r.returncode != 0:
+        raise GateStateUnknownError(
+            f"origin/{BRANCH} could not be read, so the main the PR landed on is unknown: "
+            f"{r.stderr.strip()}"
+        )
+    line = r.stdout.split()
+    lo, hi = 0, len(line)  # line[:k] holds verified, line[k:] does not
+    while lo < hi:
+        mid = (lo + hi) // 2
+        got = _git(repo, "merge-base", "--is-ancestor", verified, line[mid], check=False)
+        if got.returncode not in (0, 1):
+            raise GateStateUnknownError(f"git could not read {verified}: {got.stderr.strip()}")
+        lo, hi = (mid + 1, hi) if got.returncode == 0 else (lo, mid)
+    if lo == 0 or lo >= len(line):
+        raise GateStateUnknownError(
+            f"the landing of {verified} on origin/{BRANCH}, and the main before it, cannot be told"
+        )
+    return line[lo]
+
+
+def ops_pre_pass_verified(
+    cmds: Commands, slug: str, pr: dict[str, object], repo: Path | None = None
+) -> bool:
+    """R29c (review p3-r4): whether merged *pr*'s `ops-pre` pass label was last added by a
+    write-access, non-bot account, and the last comment by such an author that opens with the
+    pass marker names the merged head, or a head the merged head follows by a clean
+    succession in *repo* (lens l-security-r2). A read that fails raises
+    `GateStateUnknownError` with its text (lens l-errors-r1): unknown, never "held"."""
+    names = [
+        str(x.get("name") if isinstance(x, dict) else x)
+        for x in pr.get("labels") or []  # type: ignore[union-attr]
+    ]
+    label = next((n for n in OPS_PRE_PASS_LABELS if n in names), None)
+    if label is None:
+        return False
+    number = pr.get("number")
+    merged = str(pr.get("headRefOid") or "")
+    if not merged:
+        raise GateStateUnknownError(f"PR #{number}'s merged head was not read")
+    seen: dict[str, bool] = {}
+    try:
+        events = _gh_json(cmds, ["api", "--paginate", "--slurp",
+                                 f"repos/{slug}/issues/{number}/events"])  # fmt: skip
+        flat = [e for page in events or [] for e in (page or [])]  # type: ignore[union-attr]
+        adds = [e for e in flat if isinstance(e, dict) and e.get("event") == "labeled"
+                and (e.get("label") or {}).get("name") == label]  # fmt: skip
+        if not adds or not _writes(
+            cmds, slug, str((adds[-1].get("actor") or {}).get("login") or ""), seen
+        ):
+            return False
+        pages = _gh_json(cmds, ["api", "--paginate", "--slurp",
+                                f"repos/{slug}/issues/{number}/comments"])  # fmt: skip
+        comments = [c for page in pages or [] for c in (page or [])]  # type: ignore[union-attr]
+        heads = [
+            m.group("head")
+            for c in comments
+            if isinstance(c, dict)
+            and (m := _OPS_PRE_MARKER_RE.match(str(c.get("body") or "").lstrip()))
+            and _writes(cmds, slug, str((c.get("user") or {}).get("login") or ""), seen)
+        ]
+    except (ValueError, TypeError, AttributeError) as exc:  # JSONDecodeError is a ValueError
+        raise GateStateUnknownError(
+            f"PR #{number}'s ops-pre pass could not be verified: {exc}"
+        ) from None
+    if not heads:
+        return False
+    verified = heads[-1]
+    if verified == merged or repo is None:
+        return verified == merged
+    try:
+        return _clean_succession(repo, verified, merged)
+    except ReleaseError as exc:  # a git read that failed: unknown
+        raise GateStateUnknownError(f"PR #{number}'s ops-pre pass: {exc}") from None
+
+
+def _post_merge_passes(pr: dict[str, object]) -> list[str]:
+    """`fr.labels.post_merge_passes`: *pr*'s `gate:<g>-passed` labels but `ops-pre`'s."""
+    names = [
+        str(x.get("name") if isinstance(x, dict) else x)
+        for x in pr.get("labels") or []  # type: ignore[union-attr]
+    ]
+    return [n for n in names if n.startswith("gate:") and n.endswith("-passed")
+            and n not in OPS_PRE_PASS_LABELS]  # fmt: skip
+
+
+def gate_passes_vouched(
+    cmds: Commands, slug: str, pr: dict[str, object], seen: dict[str, bool] | None = None
+) -> list[str]:
+    """Review t8-a2 (`fr.triage.ops_pre_pass.vouched_passes`): merged *pr*'s post-merge pass
+    labels whose newest event added them and was by a write-access, non-bot account. A read
+    that fails raises `GateStateUnknownError` with its text: unknown, never "passed"."""
+    passes = _post_merge_passes(pr)
+    if not passes:
+        return []
+    number = pr.get("number")
+    seen = {} if seen is None else seen
+    try:
+        events = _gh_json(cmds, ["api", "--paginate", "--slurp",
+                                 f"repos/{slug}/issues/{number}/events"])  # fmt: skip
+        flat = [e for page in events or [] for e in (page or [])]  # type: ignore[union-attr]
+        out: list[str] = []
+        for label in passes:
+            mine = [e for e in flat if isinstance(e, dict)
+                    and e.get("event") in ("labeled", "unlabeled")
+                    and (e.get("label") or {}).get("name") == label]  # fmt: skip
+            if not mine or mine[-1].get("event") != "labeled":
+                continue
+            login = str((mine[-1].get("actor") or {}).get("login") or "")
+            if _writes(cmds, slug, login, seen):
+                out.append(label)
+    except (ValueError, TypeError, AttributeError) as exc:  # JSONDecodeError is a ValueError
+        raise GateStateUnknownError(
+            f"PR #{number}'s gate passes could not be verified: {exc}"
+        ) from None
+    return out
+
+
+def _clean_succession(repo: Path, verified: str, merged: str) -> bool:
+    """Whether *merged* follows *verified* only by commits that cannot change the PR's diff
+    (`fr.triage.gitseam.Checkout.clean_succession`'s rule): on the first-parent chain, empty
+    commits and merges whose tree is the clean automatic merge of their parents and whose
+    second parent is on main as it stood before the PR landed (`_landing_base`; lens
+    l-security-r2: a merge brings main in, nothing else, and every commit of a merged PR is on
+    today's main through its landing). Raises `GateStateUnknownError` when git cannot say,
+    or the landing cannot be told."""
+    anc = _git(repo, "merge-base", "--is-ancestor", verified, merged, check=False)
+    if anc.returncode == 1:
+        return False
+    if anc.returncode != 0:
+        raise GateStateUnknownError(
+            f"git could not tell whether {merged} follows {verified}: {anc.stderr.strip()}"
+        )
+    chain = _out(repo, "rev-list", "--first-parent", "--parents", "--topo-order",
+                 f"{verified}..{merged}").splitlines()  # fmt: skip
+    if not chain or chain[-1].split()[1:2] != [verified]:
+        return False
+    before: str | None = None  # main as it stood before the PR landed, read at the first merge
+    for line in chain:
+        commit, *parents = line.split()
+        tree = _out(repo, "rev-parse", f"{commit}^{{tree}}").strip()
+        if len(parents) == 1:
+            if tree != _out(repo, "rev-parse", f"{parents[0]}^{{tree}}").strip():
+                return False
+        elif len(parents) == 2:
+            r = _git(repo, "merge-tree", "--write-tree", "--no-messages", *parents, check=False)
+            if r.returncode != 0 or r.stdout.split()[:1] != [tree]:
+                return False
+            if before is None:
+                before = _landing_base(repo, verified)
+            on_main = _git(repo, "merge-base", "--is-ancestor", parents[1], before, check=False)
+            if on_main.returncode == 1:
+                return False
+            if on_main.returncode != 0:
+                raise GateStateUnknownError(
+                    f"git could not tell whether {parents[1]} is on origin/{BRANCH}: "
+                    f"{on_main.stderr.strip()}"
+                )
+        else:
+            return False
+    return True
+
+
+def _repo_slug(cmds: Commands) -> str:
+    slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not slug:
+        named = cmds.gh_read(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])
+        slug = named.stdout.strip() if named.returncode == 0 else ""
+    return slug if re.fullmatch(r"[\w.-]+/[\w.-]+", slug) else ""
 
 
 def merged_facts(
@@ -851,6 +1091,29 @@ def merged_facts(
             raise GateStateUnknownError(
                 f"the merged-PR read misses {names}, merged since {tag.tag}"
             )
+    # R29c (review p3-r4): an `ops-pre` pass counts only once verified; unverified is held
+    passing = [p for p in prs if any(
+        (x.get("name") if isinstance(x, dict) else x) in OPS_PRE_PASS_LABELS
+        for x in p.get("labels") or [])]  # type: ignore[union-attr]  # fmt: skip
+    slug = _repo_slug(cmds) if passing else ""
+    if passing and not slug:  # lens l-errors-r1: nothing verified is unknown, never "held"
+        raise GateStateUnknownError(
+            "the repo's OWNER/NAME could not be read, so no ops-pre pass could be verified"
+        )
+    for p in passing:
+        if ops_pre_pass_verified(cmds, slug, p, repo):
+            p["opsPrePass"] = "verified"
+    # t8-a2: a post-merge pass counts only once vouched for (`passesVouched`, which
+    # `fr release status --from-json` reads); none recorded is no pass
+    vouching = [p for p in prs if _post_merge_passes(p)]
+    slug = slug or (_repo_slug(cmds) if vouching else "")
+    if vouching and not slug:
+        raise GateStateUnknownError(
+            "the repo's OWNER/NAME could not be read, so no gate pass could be verified"
+        )
+    seen: dict[str, bool] = {}
+    for p in vouching:
+        p["passesVouched"] = gate_passes_vouched(cmds, slug, p, seen)
     return tag, since, prs
 
 
@@ -1087,81 +1350,7 @@ def _not_backwards(plan: Plan, head: Version) -> Plan:
     return plan
 
 
-def commit_body(fragments: list[changes.Fragment]) -> str:
-    """Every summary, grouped by bump (major first)."""
-    groups: list[str] = []
-    for bump in reversed(changes.BUMPS):
-        summaries = [changes.rendered(f) for f in fragments if f.bump == bump]
-        if summaries:
-            groups.append("\n".join([f"{GROUP_TITLES[bump]}:", *(f"- {s}" for s in summaries)]))
-    return "\n\n".join(groups)
-
-
 # -- the release commit ----------------------------------------------------------
-
-
-ARTIFACT_ROOT = "docs/fr"
-"""A copy of `fr.artifacts.paths.ARTIFACT_ROOT`: the release's `prepare` job runs this script
-with no project installed. tests/unit/test_tripwire_artifact_root.py pins the two equal."""
-
-ARTIFACT_TREES = (
-    f"{ARTIFACT_ROOT}/",
-    "docs/superpowers/",  # fr-paths-fallback: the old root
-    "docs/acceptance/",
-)
-"""The trees fr's artifacts live in, on this repo's product branch or, under quiet, on `fr`
-(`fr.artifacts.paths.OWNED_TREES`, the old root included). A release migrates and commits
-none of them (spec 2026-12-09-quiet-cutover R27): a PR that moves an artifact's version
-migrates its own artifacts, and a read across features migrates in memory."""
-
-
-def verify_staged(repo: Path, old: str, new: str, fragments: list[changes.Fragment]) -> None:
-    """The staged diff is only version values moving `old` -> `new` and removed fragments."""
-    consumed = {f.path.relative_to(repo).as_posix() for f in fragments}
-    bad = release_diff_problems(repo, old, new, consumed)
-    if bad:
-        raise ReleaseError(
-            "the release commit may carry only version values and consumed fragments "
-            "(no CI runs on it, and a release migrates no artifact); refusing — staged "
-            "outside that set:\n" + "\n".join(f"  - {b}" for b in bad)
-        )
-
-
-def release_diff_problems(
-    repo: Path, old: str, new: str, consumed: set[str], commit: str | None = None
-) -> list[str]:
-    """Every path of a release's diff outside what `make_release_commit` itself writes
-    (version values `old` -> `new`, *consumed* fragments removed): the staged diff, or *commit*
-    against its first parent. A path below an artifact tree is named as one."""
-    per_file: dict[str, int] = {}
-    for s in vs.version_surfaces(repo):
-        per_file[s.file] = per_file.get(s.file, 0) + 1
-    span = ["--cached"] if commit is None else [f"{commit}^1", commit]
-    bad: list[str] = []
-    for line in _out(repo, "diff", *span, "--name-status", "--no-renames").splitlines():
-        status, path = line.split("\t", 1)
-        if path in consumed and status == "D":
-            continue
-        # `split("\n")`, never `splitlines()`: that also breaks on \x85, U+2028 and
-        # friends, leaving the rest of a changed line unprefixed and so unchecked.
-        diff = [d.rstrip("\r") for d in _out(repo, "diff", *span, "-U0", "--", path).split("\n")]
-        removed = [d[1:] for d in diff if d.startswith("-") and not d.startswith("---")]
-        added = [d[1:] for d in diff if d.startswith("+") and not d.startswith("+++")]
-        if path not in per_file and path.startswith(ARTIFACT_TREES):
-            bad.append(f"{path} ({status})")
-            continue
-        if path not in per_file or status != "M":
-            bad.append(f"{path} ({status})")
-            continue
-        # Each surface in its own spelling: PEP 440 `X.Y.ZrcN` on a Python one (R25).
-        was, now = vs.spelling(path, old), vs.spelling(path, new)
-        if (
-            len(added) != per_file[path]
-            or [r.replace(was, now) for r in removed] != added
-            or any(was not in r for r in removed)
-        ):
-            bad.append(f"{path} (a line other than its version value)")
-    return bad
 
 
 def make_release_commit(repo: Path, plan: Plan, cmds: Commands) -> None:
@@ -1201,11 +1390,13 @@ def push(repo: Path) -> str:
     reply = f"{r.stdout}\n{r.stderr}"
     if any(m.lower() in reply.lower() for m in _PROTECTED_MARKERS):
         raise ReleaseError(
-            "the push to main was refused by branch protection, not lost to a race: "
-            "the release bot needs a bypass actor on the 'require ci-ok' ruleset "
-            "(never on 'protect main'): this repo's own super-fr-release app, which pushes "
-            "when the repo variable FR_AUTOMATION_APP_ID is set "
-            "(scripts/setup-release-app.sh sets both).\n" + reply.strip()
+            "the push to main was refused by branch protection, not lost to a race: the "
+            "release commit does not carry the required ci-ok yet, so only an identity the "
+            "'require ci-ok' ruleset lets through may push it (never one on 'protect main'): "
+            "this repo's own super-fr-release app, which pushes when the repo variable "
+            "FR_AUTOMATION_APP_ID is set (scripts/setup-release-app.sh sets both). Under "
+            "`queue.release: train` the wave driver lands the release as a train's tip that CI "
+            "tested, and release.yml only tags it (docs/merge-protection.md).\n" + reply.strip()
         )
     if any(m in reply for m in _RACE_MARKERS):
         return "race"
@@ -1396,15 +1587,29 @@ def release_to_main(repo: Path, override: str | None, cmds: Commands) -> int:
 # -- tag, notes, floors ----------------------------------------------------------
 
 
+FR_TRAILERS_RE = re.compile(r"^(fr-commit|last-final|waited|asked): .*$\n?", re.MULTILINE)
+
+
 def release_notes(repo: Path, version: str) -> str:
-    """The body of the `release: vX.Y.Z[-rc.N]` commit that made `version`, or '' if none
-    did. Found by its exact subject: an RC and its final share the `X.Y.Z` substring."""
-    subject = f"{RELEASE_PREFIX}{Version.parse(version).semver}"
+    """The body of the `release: vX.Y.Z[-rc.N]` commit that made `version`, with every fr
+    trailer stripped (review p10-r6), or '' if none did. Read from the commit the tag names
+    when that is the release commit (a train can make two commits of one subject); else the
+    newest commit of its exact subject: an RC and its final share the `X.Y.Z` substring."""
+    v = Version.parse(version)
+    subject = f"{RELEASE_PREFIX}{v.semver}"
+    tagged = _git(repo, "rev-parse", "--verify", "-q", f"refs/tags/{v.tag}^{{commit}}",
+                  check=False)  # fmt: skip
+    if tagged.returncode == 0:
+        found, _, body = _out(repo, "log", "-1", "--format=%s%x00%b",
+                              tagged.stdout.strip()).partition("\x00")  # fmt: skip
+        if found.strip() == subject:
+            return FR_TRAILERS_RE.sub("", body).strip()
+        # release.py's own rerun tags HEAD, which a later commit may be: found by subject
     log = _out(repo, "log", "--fixed-strings", f"--grep={subject}", "--format=%s%x00%b%x1e")
     for entry in log.split("\x1e"):
         found, _, body = entry.strip("\n").partition("\x00")
         if found.strip() == subject:
-            return FR_COMMIT_RE.sub("", body).strip()
+            return FR_TRAILERS_RE.sub("", body).strip()
     return ""
 
 

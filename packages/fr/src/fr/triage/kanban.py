@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from fr.triage.batch import (
     BatchStage,
@@ -44,7 +44,6 @@ from fr.triage.batch_drive import (
     drive_pass,
     finished_waves,
     idle_session,
-    queue_snapshot,
 )
 from fr.triage.batch_drive_types import CONFLICTING, Action, LivePr
 from fr.triage.claims import expired, from_issue_claim, held_line, held_map
@@ -64,12 +63,15 @@ from fr.triage.model import (
     QueueRecord,
     RedHandbackEvent,
 )
-from fr.triage.readiness import Readiness, Refused, other_readiness, snapshot_readiness
+from fr.triage.readiness import Readiness, snapshot_readiness
 from fr.triage.stage import Stage
 from fr.triage.views import batch_stages, drive_snapshot, queue_unconfigured
 from fr.triage.waits import Wait, wait_of
 from fr.triage.wave_queue import queue_line
-from fr.triage.wave_report import WaveReport, wave_report
+from fr.triage.wave_report import WaveReport, wave_report, without
+
+if TYPE_CHECKING:
+    from fr.triage.gated_merged import GatedInputs
 
 BoardStatus = Literal["working", "blocked", "idle", "done", "unknown", "absent"]
 """One session's live state as the board shows it; `absent` when the runner holds none."""
@@ -134,7 +136,6 @@ _DEAD: frozenset[DependencyState] = frozenset({"unsatisfiable", "unknown"})
 _ACTION_PHRASES: Mapping[str, str] = {
     "dispatch": "dispatch next",
     "warn": "CI failing",
-    "closeout": "close-out due",
     "held": "held by the in-flight cap",
     "adopt": "close-out found; the drive records it",
     "foreign": "foreign PR on its branch",
@@ -155,17 +156,7 @@ _ACTION_PHRASES: Mapping[str, str] = {
     "post-merge": "post_merge due",
     "closeout-held": "close-out held: retry it by name",
     "closeout-fr": "close-out due: one write to the placement branch",
-    "closeout-handback": "close-out PR handed back",
     "eject-handback": "eject hand-back owed to its session",
-    "closeout-stuck": "close-out PR stuck",
-    "closeout-unrecorded": "close-out pushed, nothing recorded",
-    "closeout-reopened": "close-out PR reopened: needs approval",
-    "closeout-adopt": "close-out PR opened late: adopted",
-    "closeout-duplicate": "duplicate close-out PRs: close one",
-    "closeout-merged": "close-out PR merged",
-    "closeout-pr-closed": "close-out PR closed unmerged",
-    "closeout-needs-review": "close-out PR needs review",
-    "closeout-abandoned": "close-out ended with no PR",
     "ci-rerun": "re-run CI",
 }
 NEEDS_YOU = "needs you: session blocked"
@@ -431,7 +422,7 @@ class Board:
     # R25, R28: each queue repo's line, and the report of every wave its queue ran
     queue_lines: tuple[str, ...] = ()
     wave_reports: tuple[WaveReport, ...] = ()
-    others: tuple[Readiness, ...] = ()  # entries about no batch (export, housekeeping), R8
+    others: tuple[Readiness, ...] = ()  # the operator's entries, about no batch (R29)
     # the wave keys (`str(wave)`) every batch of which is terminal (history-page-ux R1)
     finished: frozenset[str] = frozenset()
 
@@ -497,41 +488,32 @@ def _default_plan(
     judgements: Judgements,
     ci_none: Collection[str] = (),
     scope_args: Sequence[str] | None = None,
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
+    gated: GatedInputs | None = None,
 ) -> tuple[Snapshot, Pass]:
     """The snapshot and the pass the drive would make on these facts, selecting what it
     selects by default, at its default in-flight cap (R6): built once per board."""
-    snapshot = drive_snapshot(facts, judgements, ci_none=ci_none, scope_args=scope_args)
+    snapshot = drive_snapshot(
+        facts,
+        judgements,
+        ci_none=ci_none,
+        scope_args=scope_args,
+        final_envs=final_envs,
+        gated=gated,
+    )
     chosen = replace(snapshot, selected=default_selection(judgements.batches))
     return chosen, drive_pass(chosen)
 
 
 def _others_of(plan: Pass) -> dict[str, tuple[Readiness, ...]]:
-    """The plan's verdicts for non-batch entries (R8), by the batch each is about ("" for
-    one about no batch: an export or housekeeping PR)."""
+    """The plan's verdicts for its operator entries (gates-and-queue R29), under "": an
+    operator's PR is about no batch."""
     grouped: dict[str, list[Readiness]] = {}
     for q in plan.queues:
         for r in q.readiness.values():
             if r.entry is not None:
-                grouped.setdefault(r.entry.batch, []).append(r)
+                grouped.setdefault("", []).append(r)
     return {k: tuple(v) for k, v in grouped.items()}
-
-
-def _archive_view(
-    batch: Batch, repo: str, p: LivePr, snapshot: Snapshot, known: Collection[str]
-) -> Readiness | None:
-    """R8 for the batch's attributed open archive PR on a board that names no default branch
-    or PR base: the plan has no entry for it, so the verdict says what the facts cannot
-    judge (checks, a conflict, or that the driver reads the base live)."""
-    if f"archive#{p.number}" in known:
-        return None
-    if p.mergeable == CONFLICTING:
-        why = "conflicts with the default branch"
-    elif p.checks != "green":
-        why = f"checks {p.checks}"
-    else:
-        why = "its base branch is not in the collected facts: the driver reads it live"
-    refused = Refused("archive", repo, p, why, batch.id)
-    return other_readiness(refused.key, queue_snapshot(snapshot, repo, refused=[refused]))
 
 
 def _first_actions(plan: Pass) -> dict[str, Action]:
@@ -729,11 +711,6 @@ def _card(
     idle = _idle_of(batch, facts, repo, status, closeout_status, now, archives)
     held_archive = _held_archive(batch, archives)
     more = list((others or {}).get(batch.id, ()))
-    open_archive = _open_archive(batch, archives)
-    if open_archive is not None and snapshot is not None:
-        known = {r.entry.key for r in more if r.entry is not None}
-        if (view := _archive_view(batch, repo or "", open_archive, snapshot, known)) is not None:
-            more.append(view)
     first = actions.get(batch.id)
     red = (
         (_red_phrase(batch, first) or action_phrase(first))
@@ -924,6 +901,8 @@ def build_board(
     scope_args: Sequence[str] | None = None,
     overlaps: Mapping[str, tuple[str, ...]] | None = None,
     background: Collection[str] = frozenset(),
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
+    gated: GatedInputs | None = None,
 ) -> Board:
     """One card per batch in eleven columns, sorted by wave (none last) then id (R2).
     *stops* are the driver's recorded merge stops (gh#987); one counts only while the
@@ -941,8 +920,8 @@ def build_board(
     expiries = _own_expiries(facts, me, now) if me and now else {}
     batches = judgements.batches
     snapshot, plan = _default_plan(
-        facts, judgements, ci_none, scope_args
-    )  # one plan per board (p1-r8)
+        facts, judgements, ci_none, scope_args, final_envs, gated
+    )  # one plan per board (p1-r8); final_envs, gated: read like the driver's (p8-r4, t8-b1)
     actions, awaiting = _first_actions(plan), _awaiting(snapshot, plan)
     queued = _in_merge_queue(plan)
     queue_held = queue_unconfigured(snapshot, facts)
@@ -980,10 +959,10 @@ def build_board(
     if overlaps:
         cards = [replace(c, overlaps=overlaps.get(c.batch.id, ())) for c in cards]
     cards.sort(key=lambda c: (c.batch.wave is None, c.batch.wave or 0, c.batch.id))
-    gated: dict[str, list[GatedCard]] = {}
+    gated_cards: dict[str, list[GatedCard]] = {}
     for g in unlisted_gated_prs(batches, facts, live):
         if (placed := gated_pr_lane(g)) is not None:
-            gated.setdefault(placed.lane, []).append(
+            gated_cards.setdefault(placed.lane, []).append(
                 GatedCard(g.repo, g.number, g.title, g.url, placed.reason)
             )
     columns = tuple(
@@ -991,16 +970,18 @@ def build_board(
             key,
             COLUMN_TITLES[key],
             tuple(c for c in cards if c.column == key),
-            tuple(gated.get(key, ())),
+            tuple(gated_cards.get(key, ())),
             _lane_owners(facts, key),
         )
         for key in COLUMNS
     )
     held = _held_issues(facts, me, now) if me and now else ()
     mine = scope_queues(judgements, snapshot.scope_id)
+    finished = finished_waves(batches, batch_stages(facts, judgements))
+    done = {b.id for b in batches if b.wave is not None and str(b.wave) in finished}
     return Board(
         scope=facts.scope, collected_at=facts.collected_at, columns=columns, held=held,
         queue_lines=tuple(queue_line(q) for q in plan.queues),
-        wave_reports=wave_report(mine, batches), others=others.get("", ()),
-        finished=finished_waves(batches, batch_stages(facts, judgements)),
+        wave_reports=without(wave_report(mine, batches), done), others=others.get("", ()),
+        finished=finished,
     )  # fmt: skip

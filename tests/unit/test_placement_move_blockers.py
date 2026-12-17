@@ -184,7 +184,7 @@ def test_the_triage_reader_names_a_queue_entry_in_flight_and_a_started_closeout(
         },
     )  # fmt: skip
     lines = busy(SLUG)
-    assert any("b1" in line and "testing" in line for line in lines), lines
+    assert any("b1" in line and "in train" in line for line in lines), lines
     assert any("b2" in line and "close-out" in line for line in lines), lines
     assert busy("derio-net/other") == []
 
@@ -322,7 +322,7 @@ def test_the_triage_reader_reads_the_durable_state_branch_with_no_cache(
     root = repo_with_artifacts(tmp_path)
     _push_state_branch(tmp_path, _origin(root), "s-0a1b2c3d", _in_flight_doc())
     lines = busy(SLUG, product=root, state_remote=lambda slug: str(_origin(root)))
-    assert any("b1" in line and "testing" in line for line in lines), lines
+    assert any("b1" in line and "in train" in line for line in lines), lines
     assert not git(root, "for-each-ref", "refs/fr/move-blockers").strip()  # nothing left
 
 

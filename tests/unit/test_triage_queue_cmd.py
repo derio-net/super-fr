@@ -62,6 +62,13 @@ class FakeClient:
         }  # fmt: skip
         self.views[18]["base_ref"] = "release"
         self.reads: list[str] = []
+        self.checks: dict[int, list[dict[str, Any]]] = {}
+
+    def pr_required_checks(self, repo: str, number: int) -> list[dict[str, Any]]:
+        return []
+
+    def pr_checks(self, repo: str, number: int) -> list[dict[str, Any]]:
+        return self.checks.get(number, [{"name": "test", "bucket": "pass"}])
 
     def pr_view(self, repo: str, number: int) -> dict[str, Any]:
         self.reads.append(f"pr_view {number}")
@@ -159,7 +166,6 @@ def test_add_preapproved_records_the_preapproval(monkeypatch: Any, tmp_path: Pat
     [
         (11, "fork"),
         (12, "not an allowed author"),
-        (13, "housekeeping"),
         (14, "close-out"),
         (15, "archive"),
         (16, "export"),
@@ -176,6 +182,15 @@ def test_add_refuses_and_writes_nothing(
 
     assert code == 2 and why in out, out
     assert (tmp_path / "judgements.yaml").read_bytes() == before
+
+
+def test_add_takes_a_devops_pr_as_a_code_pr(monkeypatch: Any, tmp_path: Path) -> None:
+    """gates-and-queue R29: a DevOps PR is a code PR like any other, never a housekeeping
+    entry of its own."""
+    _state(tmp_path)
+    code, out = _run(monkeypatch, tmp_path, FakeClient(), "add", "--pr", "13")
+    assert code == 0, out
+    assert [e.pr for e in _requests(tmp_path)] == [13]
 
 
 @pytest.mark.parametrize("state", ["CLOSED", "MERGED"])
@@ -408,3 +423,138 @@ def test_queue_add_help_says_requests_are_not_yet_operator_only() -> None:
     out = CliRunner().invoke(app, ["triage", "queue", "add", "--help"]).output
     flat = " ".join(out.split())
     assert "not yet operator-only" in flat and "#1798" in flat, out
+
+
+# ------------------------------------------------ gates-and-queue R31, R32: states
+
+
+def test_add_on_a_red_pr_adds_it_and_names_the_checks(monkeypatch: Any, tmp_path: Path) -> None:
+    """R32: `queue add` on a PR whose own head is red adds it and says so at once."""
+    _state(tmp_path)
+    client = FakeClient()
+    client.checks[10] = [{"name": "lint", "bucket": "fail"}, {"name": "test", "bucket": "pass"}]
+
+    code, out = _run(monkeypatch, tmp_path, client, "add", "--pr", "10")
+
+    assert code == 0, out
+    assert len(_requests(tmp_path)) == 1
+    assert f"is red at {'h' * 12}: lint;" in out and "holds it out" in out
+
+
+def test_add_on_a_conflicting_pr_adds_it_and_says_so(monkeypatch: Any, tmp_path: Path) -> None:
+    _state(tmp_path)
+    client = FakeClient()
+    client.views[10]["mergeable"] = "CONFLICTING"
+
+    code, out = _run(monkeypatch, tmp_path, client, "add", "--pr", "10")
+
+    assert code == 0, out
+    assert len(_requests(tmp_path)) == 1
+    assert "is conflicts: paths unknown;" in out
+
+
+def test_add_on_a_green_clean_pr_says_nothing_more(monkeypatch: Any, tmp_path: Path) -> None:
+    _state(tmp_path)
+    code, out = _run(monkeypatch, tmp_path, FakeClient(), "add", "--pr", "10")
+    assert code == 0, out
+    assert "note:" not in out
+
+
+def test_list_prints_each_known_pr_with_its_one_state(monkeypatch: Any, tmp_path: Path) -> None:
+    """R31: `fr triage queue list` is read-only and prints the states the board and the queue
+    line print, from the collected facts alone (no forge read)."""
+    from fr.triage.model import CursorPosition
+    from fr.triage.wave_queue import state_kind
+
+    done = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
+    linked = [_pr(17, "feat/batch-a", checks={"pass": 0, "fail": 1, "pending": 0},
+                  cursor=done, cursor_read="read")]  # fmt: skip
+    add = {
+        "kind": "queue_add",
+        "at": "2026-11-20T10:00:00Z",
+        "repo": REPO,
+        "scope": _sid(),
+        "pr": 10,
+        "by": "operator",
+    }  # p5-r2: added, not built
+    _state(tmp_path, [add], linked=linked)
+    (tmp_path / "facts.json").write_text(json.dumps({**_facts(linked).to_json(), "config": {
+        REPO: {"queue": {"ci": "push"}}}}), "utf-8")  # fmt: skip
+    before = (tmp_path / "judgements.yaml").read_bytes()
+    client = FakeClient()
+
+    code, out = _run(monkeypatch, tmp_path, client, "list")
+
+    assert code == 0, out
+    assert out.startswith(f"queue {REPO}: on ")
+    assert f"a red at {'h' * 12}" in out
+    assert "operator#10 unapproved" in out  # p5-r2: every PR the queue knows (R31)
+    assert client.reads == []  # read-only, from facts alone
+    assert (tmp_path / "judgements.yaml").read_bytes() == before
+    assert state_kind(f"red at {'h' * 12}: checks failing") == "red"
+
+
+def test_list_with_no_queue_says_so(monkeypatch: Any, tmp_path: Path) -> None:
+    _state(tmp_path)
+    code, out = _run(monkeypatch, tmp_path, FakeClient(), "list")
+    assert code == 0, out
+    assert out == "no merge queue in this scope"
+
+
+def test_p5_r2_the_board_and_the_driver_line_show_an_added_unbuilt_pr(tmp_path: Path) -> None:
+    """The facts-only snapshot folds the queue requests with the driver's own function, so the
+    board's queue line names the added PR as the driver's pass does."""
+    from dataclasses import replace
+
+    from fr.triage.batch_drive import drive_pass
+    from fr.triage.kanban import _default_plan
+    from fr.triage.wave_queue import queue_line
+
+    add = {"kind": "queue_add", "at": "2026-11-20T10:00:00Z", "repo": REPO, "scope": _sid(),
+           "pr": 10, "by": "operator"}  # fmt: skip
+    _state(tmp_path, [add])
+    facts = Facts.model_validate(
+        {**_facts().to_json(), "config": {REPO: {"queue": {"ci": "push"}}}}
+    )
+    judgements = load_judgements(tmp_path / "judgements.yaml")
+    snapshot, board = _default_plan(facts, judgements)
+    (line,) = [queue_line(q) for q in board.queues]
+    assert "operator#10 unapproved" in line
+    driver = drive_pass(replace(snapshot, queue_pending={REPO: dict(snapshot.queue_pending[REPO])}))
+    assert [queue_line(q) for q in driver.queues] == [line]
+
+
+def test_p5_r9_a_failed_checks_read_is_named_and_the_add_proceeds(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    """The red/conflict note is advisory: its read failing never aborts the add."""
+    _state(tmp_path)
+
+    class Failing(FakeClient):
+        def pr_checks(self, repo: str, number: int) -> list[dict[str, Any]]:
+            raise GhError("HTTP 502")
+
+    code, out = _run(monkeypatch, tmp_path, Failing(), "add", "--pr", "10")
+
+    assert code == 0, out
+    assert [e.pr for e in _requests(tmp_path)] == [10]
+    assert "could not read its checks" in out and "HTTP 502" in out
+
+
+def test_p5_r9_a_head_that_moved_during_the_read_names_no_state(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    """Checks are read by PR number: when the head moved meanwhile they may be another
+    head's, so no state is named for either."""
+    _state(tmp_path)
+
+    class Moving(FakeClient):
+        def pr_checks(self, repo: str, number: int) -> list[dict[str, Any]]:
+            self.views[number] = {**self.views[number], "head_oid": "n" * 40}
+            return [{"name": "lint", "bucket": "fail"}]
+
+    code, out = _run(monkeypatch, tmp_path, Moving(), "add", "--pr", "10")
+
+    assert code == 0, out
+    assert "red at" not in out
+    assert "its head moved" in out

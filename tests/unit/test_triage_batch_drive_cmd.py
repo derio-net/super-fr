@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -61,13 +62,12 @@ REPO = "derio-net/super-fr"
 NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
 DISPATCHED = "2026-10-01T10:00:00Z"
 LAUNCH = "{runner: fake, harness: claude, model: claude-opus-5-5}"
-COLLECTED = f"{REPO}/run/closeout-2026-10-02-1"  # the pass's one collected close-out (R15)
 
 
 # ------------------------------------------------------------------ fakes
 
 
-DELIVERED = CursorPosition(run="r-delivered", step="deliver", kind="deliver-done")
+DELIVERED = CursorPosition(run="r-delivered", step="deliver", kind="deliver-done", pre_ops=False)
 DELIVERED_FILE = f"{ARTIFACT_ROOT}/runs/r-delivered.yaml"
 
 
@@ -305,16 +305,6 @@ class World(TrustAnswers):
                     c["body"] = body
 
 
-def test_closeout_payload_uses_primary_checkout(tmp_path, world, checkout, runner, monkeypatch):
-    primary = tmp_path / "primary"
-    monkeypatch.setattr(checkout, "main_worktree", lambda: primary)
-    _merged(world, tmp_path)
-    checkout.released = True
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert runner.dispatched[0].payload["checkout"] == str(primary)
-
-
 def test_conflict_payload_uses_primary_checkout(
     tmp_path, world, checkout, runner, train, monkeypatch
 ):
@@ -431,8 +421,11 @@ class DriveCheckout:
     # head -> whether it follows the approved head by diff-neutral moves only (default yes)
     clean: dict[str, bool] = {}  # noqa: RUF012 - replaced per instance by a test
 
-    def clean_succession(self, approved: str, head: str) -> bool:
+    def clean_succession(self, approved: str, head: str, *, base: Callable[[], str]) -> bool:
         return self.clean.get(head, True)
+
+    def default_ref(self) -> str:
+        return "sha-main"
 
     def refresh_remote_branch(self, branch: str) -> None:
         self.refreshed += 1
@@ -543,9 +536,6 @@ def _sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "home" / ".config"))
     monkeypatch.setattr(triage_batch_cmd, "_now", lambda: NOW)
     monkeypatch.setattr(triage_batch_cmd, "ci_is_none", lambda path: False)
-    # The fake clone's hand-written cursors carry no stamp; a release-pending migration
-    # (gh#1569) is its own test's to set.
-    monkeypatch.setattr(WaveDriver, "_closeout_waits", lambda self, due, repos: {})
 
 
 class _Visibility:
@@ -811,19 +801,6 @@ def test_workspace_prefix_renames_the_group(
     assert runner.dispatched[0].payload["group"] == "bugfix-wave-1"
 
 
-def test_the_closeout_item_carries_its_batchs_current_wave_group(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    _merged(world, tmp_path)
-    _cursor(checkout, "2026-10-01-b1", "feat/batch-b1")
-    checkout.released = True
-    code, out = _drive(tmp_path, "--once", "--yes", "--workspace-prefix", "bugfix")
-    assert code == 0, out
-    (item,) = runner.dispatched
-    assert item.payload["kind"] == "closeout"
-    assert item.payload["group"] == "bugfix-wave-1"
-
-
 def test_the_closeout_probe_carries_the_same_group_as_the_closeout(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
@@ -944,15 +921,15 @@ def test_a_runner_preflight_refusal_exits_2_and_is_reported_once(
 
 
 def _opened(world: World) -> bool:
-    """The pass planned the queue for a PR: it opened one or built into it (R22: the queue
-    lands it on a later pass, by push; nothing here merges)."""
-    return any(a.kind in ("queue-open", "queue-build") for a in world.queue_plans)
+    """The pass planned the queue for a PR: it built it into a combination (R22: the queue
+    lands it on a later pass, by push; nothing here merges; gates-and-queue R28: no open)."""
+    return any(a.kind == "queue-build" for a in world.queue_plans)
 
 
 def _queued(world: World) -> list[str]:
-    """The entries the pass's queue opened for, in order: batches by id, any other PR as
+    """The entries the pass's queue built, in order: batches by id, any other PR as
     `<kind>#<pr>` (R32: a close-out, archive, export or housekeeping PR)."""
-    return [k for a in world.queue_plans if a.kind == "queue-open" for k in a.entries]
+    return [k for a in world.queue_plans if a.kind == "queue-build" for k in a.entries]
 
 
 def _pr_open(world: World, tmp_path: Path, **kw: Any) -> None:
@@ -994,8 +971,8 @@ def test_a_queue_repo_in_plan_mode_says_its_writes_and_runs_none(
     code, out = _drive(tmp_path, "--once")
     assert code in (0, 3), out
     assert world.merged == []
-    (line,) = _lines(out, "queue-open")
-    assert "wave 1" in line
+    (line,) = _lines(out, "queue-build")
+    assert "build b1" in line
     assert load_judgements(tmp_path / "judgements.yaml").queues == []
 
 
@@ -1171,33 +1148,6 @@ def test_no_closeout_before_the_release_commit(
     assert runner.dispatched == []
 
 
-@pytest.mark.parametrize("live", [False, True])
-def test_a_queue_landed_batch_is_closed_out_without_the_release_or_the_fallback(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner, live: bool
-) -> None:
-    """R5 of spec 2026-11-27-queue-followups: the command's due list reads `queue_landed`,
-    so a live close-out tab of a queue-landed batch is asked about and recorded."""
-    from fr.triage.model import Scope
-    from fr.triage.scope_config import scope_id
-
-    _merged(world, tmp_path)
-    if live:
-        runner.live.add(f"{REPO}/run/closeout-b1")
-    _at_14(tmp_path)
-    land = {"kind": "queue_land", "at": (NOW - timedelta(minutes=2)).isoformat(),
-            "entries": [{"batch": "b1"}], "main": "m" * 40}  # fmt: skip
-    queue = {"repo": REPO, "wave": None, "base": "m" * 40,
-             "scope": scope_id(Scope(kind="repo", target=REPO)), "events": [land]}  # fmt: skip
-    path = tmp_path / "judgements.yaml"
-    path.write_text(path.read_text("utf-8") + yaml.safe_dump({"queues": [queue]}), "utf-8")
-    code, out = _drive(tmp_path, "--once", "--yes")
-    if live:
-        assert runner.dispatched == [], out
-        assert _events(tmp_path, "b1") == ["dispatch", "closeout"]
-    else:
-        assert [i.id for i in runner.dispatched] == [COLLECTED], out
-
-
 def test_another_repo_s_queue_landing_does_not_make_a_batch_due(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
@@ -1220,78 +1170,6 @@ def test_another_repo_s_queue_landing_does_not_make_a_batch_due(
     assert runner.dispatched == [], out
     assert _events(tmp_path, "b1") == ["dispatch"], out
     assert not any(p and p[0].id.endswith("closeout-b1") for p in runner.preflighted), out
-
-
-def test_post_merge_then_one_closeout_through_the_runner(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    world.config = {"post_merge": ["./scripts/install.sh"]}
-    _merged(world, tmp_path)
-    _cursor(checkout, "2026-10-01-b1", "feat/batch-b1")
-    checkout.released = True
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert checkout.forwarded == 2  # post_merge's (p4-r2), then the close-out's
-    assert checkout.commands == [["./scripts/install.sh"]]
-    (item,) = runner.dispatched
-    assert item.id == COLLECTED
-    assert item.unit == "run" and item.payload["kind"] == "closeout"
-    branch = "chore/closeout-2026-10-02-1"
-    assert f"fr triage batch closeout b1 --branch {branch} --yes --repo {REPO}" in (
-        item.payload["brief"])  # fmt: skip
-    assert item.payload["model"] == "claude-opus-5-5"
-    assert item.payload["checkout"] == str(checkout.path)
-    assert _events(tmp_path, "b1") == ["dispatch", "post_merge"]  # members: the verb's (R15)
-    (marker,) = load_judgements(tmp_path / "judgements.yaml").closeouts
-    assert (marker.item, marker.branch, marker.planned) == (COLLECTED, branch, ["b1"])
-    assert _lines(out, "closeout") == [f"closeout b1: started {COLLECTED} for b1"]
-    # a second pass starts nothing
-    code, _ = _drive(tmp_path, "--once", "--yes")
-    assert len(runner.dispatched) == 1 and checkout.commands == [["./scripts/install.sh"]]
-
-
-def test_batches_closed_out_by_hand_are_not_closed_out_again(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """Debug 2026-10-03: every batch merged before 5.2.0 has no close-out event, and
-    an unnamed drive on a repo with no waves (so every batch is selected) planned a
-    close-out for each — 50 on this repo. One whose run is archived is done; one
-    whose run is still live is owed, wave or no wave."""
-    world.issues.update({1: "closed", 2: "closed"})
-    for n, bid in ((101, "done"), (102, "owed")):
-        world.pr(n, f"feat/batch-{bid}", [n - 100], state="MERGED",
-                 merged_at=(NOW - timedelta(days=3)).isoformat(), merge_commit=f"m{n}")  # fmt: skip
-        checkout.added[f"m{n}"] = (f"{ARTIFACT_ROOT}/journals/debug/{bid}.md",)
-    checkout.live.add(f"{ARTIFACT_ROOT}/journals/debug/owed.md")
-    no_wave = [
-        _batch(bid, n, events=_dispatch_event(bid)).replace("    wave: 1\n", "")
-        for n, bid in ((1, "done"), (2, "owed"))
-    ]
-    _state(tmp_path, world, *no_wave)
-    checkout.released = True
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert [i.id for i in runner.dispatched] == [COLLECTED]
-    assert "closeout owed --branch" in runner.dispatched[0].payload["brief"]
-    assert "m101" not in checkout.release_probes  # an archived batch probes no release
-
-
-def test_a_named_batch_already_archived_by_hand_is_not_closed_out(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    journal = f"{ARTIFACT_ROOT}/journals/debug/2026-10-01-b1.md"
-    _merged(world, tmp_path)
-    world.prs[101]["merge_commit"] = "m101"
-    checkout.added["m101"] = (journal, "packages/x.py")
-    checkout.released = True
-    checkout.live.add(journal)  # not archived yet: the close-out is owed
-    code, out = _drive(tmp_path, "--once", "b1")
-    assert _lines(out, "closeout") == [f"closeout b1: start {COLLECTED} for b1"], out
-    checkout.live.discard(journal)  # archived by hand
-    code, out = _drive(tmp_path, "--once", "--yes", "b1")
-    assert code == 0, out
-    assert _lines(out, "closeout") == [] and runner.dispatched == []
-    assert "closing 0" in out
 
 
 def test_an_archived_batch_is_recorded_once_and_never_probed_again(
@@ -1330,42 +1208,6 @@ def test_an_archived_batch_is_recorded_once_and_never_probed_again(
     ]
 
 
-def test_a_hand_opened_closeout_pr_is_adopted_then_merged(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """gh#912: #895 was a close-out started by hand and left open. Naming its batch
-    must not start a second close-out: the driver records the open PR as the
-    close-out under way, and the archive step then merges it."""
-    journal = f"{ARTIFACT_ROOT}/journals/debug/2026-10-01-b1.md"
-    _merged(world, tmp_path)
-    world.prs[101]["merge_commit"] = "m101"
-    checkout.added["m101"] = (journal,)
-    checkout.live.add(journal)  # the archive PR has not merged: still live on main
-    checkout.released = True
-    world.pr(895, "chore/closeout-feat-batch-b1", [], files=[journal])
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")))
-    code, out = _drive(tmp_path, "--once", "--yes", "b1")
-    assert runner.dispatched == [], out
-    assert _lines(out, "adopt") == [
-        "adopt b1: close-out PR #895 (chore/closeout-feat-batch-b1) is open"
-    ]
-    event = load_judgements(tmp_path / "judgements.yaml").batches[0].events[-1]
-    assert (event.kind, event.runner, event.handle, event.archive, event.archived) == (  # type: ignore[union-attr]
-        "closeout",
-        "hand",
-        "PR #895",
-        "chore/closeout-feat-batch-b1",
-        None,
-    )
-    code, out = _drive(tmp_path, "--once", "--yes", "b1")
-    assert code == 0, out
-    assert runner.dispatched == [] and _queued(world) == ["archive#895"]  # R32: a queue entry
-    world.prs[895].update(state="MERGED", merged_at=NOW.isoformat())  # the queue landed it
-    code, out = _drive(tmp_path, "--once", "--yes", "b1")
-    event = load_judgements(tmp_path / "judgements.yaml").batches[0].events[-1]
-    assert event.archived == 895  # type: ignore[union-attr]
-
-
 def test_a_merged_hand_opened_closeout_pr_finishes_the_batch(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
@@ -1395,7 +1237,6 @@ def test_a_closed_hand_closeout_pr_leaves_the_closeout_owed(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert _lines(out, "adopt") == []
-    assert [i.id for i in runner.dispatched] == [COLLECTED]
 
 
 def test_a_forks_pr_on_the_closeout_head_is_never_adopted(
@@ -1403,7 +1244,7 @@ def test_a_forks_pr_on_the_closeout_head_is_never_adopted(
 ) -> None:
     """Batch branch names are predictable and `gh pr list --head` matches a fork's
     branch of the same name; an adopted open PR is merged by the archive step, so a
-    fork's PR must never be adopted. The close-out stays owed and starts as usual."""
+    fork's PR must never be adopted."""
     _merged(world, tmp_path)
     checkout.released = True
     world.pr(895, "chore/closeout-feat-batch-b1", [], cross_repo=True)
@@ -1413,64 +1254,22 @@ def test_a_forks_pr_on_the_closeout_head_is_never_adopted(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert _lines(out, "adopt") == []
-    assert [i.id for i in runner.dispatched] == [COLLECTED]
 
 
-def test_plan_mode_reports_an_adoption_and_writes_nothing(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    _merged(world, tmp_path)
-    world.pr(895, "chore/closeout-feat-batch-b1", [])
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")))
-    code, out = _drive(tmp_path, "--once")
-    assert _lines(out, "adopt") == [
-        "adopt b1: close-out PR #895 (chore/closeout-feat-batch-b1) is open"
-    ], out
-    assert _events(tmp_path, "b1") == ["dispatch"]
-
-
-def test_a_debug_batch_is_closed_out_with_branch(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    _merged(world, tmp_path, skill="debug")
-    checkout.released = True
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    (item,) = runner.dispatched
-    assert "fr triage batch closeout b1 --branch" in item.payload["brief"]  # no run: still one
-    (marker,) = load_judgements(tmp_path / "judgements.yaml").closeouts
-    assert marker.planned == ["b1"] and marker.branch == "chore/closeout-2026-10-02-1"
-    assert checkout.commands == []  # no post_merge configured: nothing runs
-
-
-def test_the_ten_minute_fallback_starts_the_closeout(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:  # fmt: skip
-    _merged(world, tmp_path)
-    monkeypatch.setattr(triage_batch_cmd, "_now", lambda: NOW + timedelta(minutes=8))
-    code, _ = _drive(tmp_path, "--once", "--yes")
-    assert code == 0 and len(runner.dispatched) == 1
-
-
-def test_a_failing_post_merge_holds_the_closeout_every_pass(
+def test_a_failing_post_merge_is_said_and_retried_every_pass(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
     world.config = {"post_merge": ["./scripts/install.sh"]}
     _merged(world, tmp_path)
     checkout.released = True
     checkout.command_fails = "install.sh: exit 1"
-    for _ in range(2):
+    for _ in range(2):  # retried every pass
         code, out = _drive(tmp_path, "--once", "--yes")
-        assert code == 3, out
         assert _lines(out, "post-merge") == [
-            "post-merge b1: post_merge failed, close-out held: install.sh: exit 1"
-        ]
-        assert _lines(out, "closeout") == [
-            "closeout b1: close-out held: b1 (its post_merge has not succeeded)"
+            "post-merge b1: post_merge failed, tried again next pass: install.sh: exit 1"
         ]
     assert runner.dispatched == []
-    assert _events(tmp_path, "b1") == ["dispatch"]
+    assert "post_merge" not in _events(tmp_path, "b1")
 
 
 def test_a_kill_after_post_merge_does_not_rerun_it(
@@ -1479,46 +1278,11 @@ def test_a_kill_after_post_merge_does_not_rerun_it(
     world.config = {"post_merge": ["./scripts/install.sh"]}
     _merged(world, tmp_path, events="      - {kind: post_merge, at: 2026-10-02T11:59:00Z}\n")
     checkout.released = True
-    code, _ = _drive(tmp_path, "--once", "--yes")
-    assert code == 0
+    _drive(tmp_path, "--once", "--yes")
     assert checkout.commands == []
-    assert len(runner.dispatched) == 1
-
-
-def test_an_existing_closeout_tab_is_recorded_not_redispatched(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    _merged(world, tmp_path)
-    checkout.released = True
-    runner.live.add(f"{REPO}/run/closeout-b1")
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert runner.dispatched == []
-    assert _events(tmp_path, "b1") == ["dispatch", "closeout"]
-    assert _lines(out, "closeout") == [f"closeout b1: recorded the live {REPO}/run/closeout-b1"]
 
 
 # ---------------------------------------------------------------- archive
-
-
-def test_the_attributed_archive_pr_is_merged_and_the_batch_finishes(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    closeout = (
-        "      - {kind: closeout, at: 2026-10-02T11:59:00Z, runner: fake, handle: h, "
-        "run: r1, archive: chore/archive-p1}\n"
-    )
-    _merged(world, tmp_path, events=closeout)
-    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
-    world.pr(202, "chore/archive-someone-else", [])
-    world.pr(203, "chore/archive-p1-lookalike", [])  # no run file: never attributed
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    # R32: the attributed archive PR is a queue entry (between waves), never merged here;
-    # the lookalikes are no entry
-    assert _queued(world) == ["archive#201"] and world.merged == []
-    assert not [c for c in world.calls if c.startswith("pr_merge")]
 
 
 def test_an_archive_pr_merged_by_hand_is_recorded_so_batch_list_reads_archived(
@@ -1619,35 +1383,6 @@ def test_plan_mode_with_an_unreadable_clone_says_so_and_plans_no_closeout(
     assert (tmp_path / "judgements.yaml").read_text() == before
 
 
-def test_an_archive_pr_retargeted_off_the_default_branch_is_reported_and_never_merged(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """gh#1004: the archive merge never read the PR's base, so a PR retargeted off
-    the default branch would have merged into its new base. It is read fresh, as
-    the export path reads it (p4-r15)."""
-    closeout = (
-        "      - {kind: closeout, at: 2026-10-02T11:59:00Z, runner: fake, handle: h, "
-        "run: r1, archive: chore/archive-p1}\n"
-    )
-    _merged(world, tmp_path, events=closeout)
-    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"],
-             base="release")  # fmt: skip
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert world.merged == [], out
-    assert _lines(out, "blocked") == [
-        "blocked b1: archive PR #201 (chore/archive-p1) is based on release, not main; "
-        "it is never merged"
-    ], out
-    code, out = _drive(tmp_path, "--yes")  # the loop names the batch it stops on
-    assert code == 3 and world.merged == [], out
-    assert "only blocked batches remain (b1)" in out, out
-    world.prs[201]["base"] = "main"  # retargeted back by the operator
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert _queued(world) == ["archive#201"]
-
-
 _CLOSEOUT_R1 = (
     "      - {kind: closeout, at: 2026-10-02T11:59:00Z, runner: fake, handle: h, "
     "run: r1, archive: chore/archive-p1}\n"
@@ -1660,21 +1395,6 @@ def _closing(world: World, tmp_path: Path, events: str = "") -> None:
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1 + events))
 
 
-def test_head_found_open_archive_pr_gets_live_checks_not_pending(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """merge-truth R7: an archive PR opened after the last full collect is found by
-    its head alone. Its checks are read live, never assumed `pending`."""
-    _closing(world, tmp_path)
-    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
-    world.hidden.add(201)
-    world.checks[201] = [{"name": "test", "bucket": "pass"}]
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1))
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert _queued(world) == ["archive#201"], out
-
-
 def test_head_found_open_archive_pr_with_red_live_checks_is_not_merged(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
@@ -1685,20 +1405,6 @@ def test_head_found_open_archive_pr_with_red_live_checks_is_not_merged(
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1))
     code, out = _drive(tmp_path, "--once", "--yes")
     assert world.merged == [], out
-
-
-def test_linked_archive_pr_in_issue_prs_gets_the_facts_verdict(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """merge-truth R7: an archive PR that closes an issue sits in `issue.prs`, never
-    `facts.prs`. Path 1 scans both, so a head the close-out did not name is found."""
-    _closing(world, tmp_path)
-    world.issues[9] = "open"
-    world.pr(201, "chore/closeout-r1", [9], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1))
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert _queued(world) == ["archive#201"], out
 
 
 def test_plan_mode_never_marks_a_draft_archive_ready(
@@ -2090,32 +1796,6 @@ def test_ci_none_is_read_from_the_default_branch_not_the_working_tree(
     assert _opened(world)
 
 
-def test_an_archive_merged_by_file_attribution_finishes_the_batch(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """rg-6: the archive PR's head is neither the close-out's own nor the recorded
-    archive branch, so only its files attribute it; once the driver merged it, the
-    next pass sees the batch archived and `--once` exits 0."""
-    closeout = (
-        "      - {kind: closeout, at: 2026-10-02T11:59:00Z, runner: fake, handle: h, "
-        "run: r1, archive: chore/archive-p1}\n"
-    )
-    _merged(world, tmp_path, events=closeout)
-    world.pr(201, "chore/archive-renamed", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert _queued(world) == ["archive#201"]  # attributed by its files alone, then queued
-    RecordingQueue.script[201] = "land"  # the queue lands it: the landing records what it owes
-    code, out = _drive(tmp_path, "--once", "--yes")
-    world.prs[201].update(state="MERGED", merged_at=NOW.isoformat())  # the forge reads it merged
-    code, out = _drive(tmp_path, "--once", "--yes")
-    batch = load_judgements(tmp_path / "judgements.yaml").batches[0]
-    assert [e for e in batch.events if e.kind == "closeout"][-1].archived == 201  # type: ignore[union-attr]
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert out.rstrip().splitlines()[-1] == "in flight 0, merged 1, pending 0, closing 0"
-
-
 def test_an_unparsable_lock_is_held_for_its_grace_period(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
@@ -2209,8 +1889,8 @@ def test_the_lock_is_written_whole_before_it_is_visible(
 def test_closeout_and_batch_dispatch_resolve_the_same_model(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
-    """rg-8: the close-out reads the clone's models.yaml as `batch dispatch` does,
-    also when no --checkout is given."""
+    """rg-8: a dispatch reads the clone's models.yaml, also when no --checkout is given (the
+    collected close-out that read it the same way is gone, review p5-r5)."""
     no_model = "{runner: fake, harness: claude}"
     models = checkout.path / ".fr" / "models.yaml"
     models.parent.mkdir(parents=True, exist_ok=True)
@@ -2225,10 +1905,7 @@ def test_closeout_and_batch_dispatch_resolve_the_same_model(
     code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert code == 0, out
     models_by_item = {i.id: i.payload["model"] for i in runner.dispatched}
-    assert models_by_item == {
-        COLLECTED: "repo-model",
-        f"{REPO}/run/batch-b2": "repo-model",
-    }
+    assert models_by_item == {f"{REPO}/run/batch-b2": "repo-model"}
 
 
 def test_the_release_probe_names_the_batchs_merge_commit(
@@ -2709,7 +2386,7 @@ def test_a_failed_fetch_holds_the_repo_for_that_pass_only_and_fetches_once_per_p
     assert isinstance(result.exception, _StopError), result.output
     assert seen[0][2] == [] and seen[1][2] == []  # pending, then held: nothing planned
     assert seen[1][1] >= 1  # pass 2's fetch was tried, and failed
-    assert "queue-open" in seen[2][2], "the repo was not acted on again"
+    assert "queue-build" in seen[2][2], "the repo was not acted on again"
     assert result.output.count(f"held: {REPO} default branch unknown (") == 1, result.output
     # Pass 1: the merge context reuses the fetch a reader made first: one fetch in all.
     assert seen[0][0] == 1, seen
@@ -2880,33 +2557,6 @@ def test_a_stale_config_refuses_with_code_two_and_leaves_the_repo_unchecked(
         driver.merge_ctx(world.facts(), REPO)
     assert err.value.code == 2
     assert REPO not in driver._ctx_checked and REPO not in driver._ctx_held
-
-
-def test_a_held_repo_spends_no_close_out_hand_back(
-    tmp_path: Path, world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """triage-intake R9: `_closeout_hand_back` reaches its default branch through the hold."""
-    from types import SimpleNamespace
-
-    from fr.triage.batch_drive import Action
-
-    driver = make_driver(
-        triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={}, max_inflight=4,
-        yes=True,
-    )  # fmt: skip
-
-    def _unknown(facts: Any, repo: str) -> Any:
-        raise wave_driver_reach.DefaultBranchUnknown(repo, RuntimeError("no remote"))
-
-    monkeypatch.setattr(driver, "merge_ctx", _unknown)
-    member = SimpleNamespace(events=[])
-    monkeypatch.setattr(triage_batch_cmd, "_find", lambda batches, bid: member)
-    monkeypatch.setattr(wave_driver_queue, "_find", lambda ports, batches, bid: member)  # R9
-    monkeypatch.setattr(wave_driver_queue, "closeout_event", lambda batch: None)
-    judgements = SimpleNamespace(batches=[member], closeouts=[])
-    action = Action(kind="closeout-handback", batch="b1", detail="d", items=("b1",), key="x", pr=9)
-    line, did = driver._closeout_hand_back(action, world.facts(), judgements, REPO)  # type: ignore[arg-type]
-    assert did is False and line.startswith("d; held: ") and "default branch unknown" in line
 
 
 def test_no_origin_head_and_unreachable_origin_warns_once(
@@ -3644,7 +3294,7 @@ def test_a_conflict_is_messaged_to_the_idle_batch_session(
     assert messenger.dispatched == []
     (line,) = _lines(out, "queue-eject")
     assert "ejected; stopped: PR #101" in line and "handed back to its session" in line
-    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 16
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 17
 
 
 @pytest.mark.parametrize("status", ["idle", "absent", "working"])
@@ -5331,13 +4981,13 @@ def test_the_queue_writer_appends_through_the_one_judgements_writer(
     _pr_open(world, tmp_path)
     before = load_judgements(tmp_path / "judgements.yaml").batches
     write = triage_batch_cmd.queue_writer(tmp_path, REPO, "s-1")
-    write(QueueOpenEvent(kind="queue_open", at=NOW), wave=1, base="m" * 40)
+    write(QueueOpenEvent(kind="queue_open", at=NOW), base="m" * 40)
     write(QueueBuiltEvent(kind="queue_built", at=NOW, slot=1, sha="c" * 40,
                           entry=QueueEntryRef(batch="b1"), head="sha-101", patch_id="p",
                           base="m" * 40, parent="m" * 40))  # fmt: skip
     judgements = load_judgements(tmp_path / "judgements.yaml")
     (record,) = judgements.queues
-    assert (record.repo, record.wave, record.scope, record.base) == (REPO, 1, "s-1", "m" * 40)
+    assert (record.repo, record.scope, record.base) == (REPO, "s-1", "m" * 40)
     assert [e.kind for e in record.events] == ["queue_open", "queue_built"]
     assert judgements.batches == before
     other = triage_batch_cmd.queue_writer(tmp_path, REPO, "s-2")  # no record of its own
@@ -5345,31 +4995,6 @@ def test_the_queue_writer_appends_through_the_one_judgements_writer(
         other(QueueBuiltEvent(kind="queue_built", at=NOW, slot=1, sha="c" * 40,
                               entry=QueueEntryRef(batch="b1"), head="h", patch_id="",
                               base="m" * 40))  # fmt: skip
-
-
-def test_p6_r6_a_wave_close_out_waits_for_every_members_post_merge_then_starts_once(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """Wave {b1, b2}: b2's post_merge fails, so no close-out starts (not even for b1); after
-    it succeeds there is exactly one close-out, with both."""
-    world.config = {"post_merge": ["./scripts/install.sh"]}
-    world.issues[1] = world.issues[2] = "closed"
-    for n, bid in ((101, "b1"), (102, "b2")):
-        world.pr(n, f"feat/batch-{bid}", [n - 100], state="MERGED",
-                 merged_at=(NOW - timedelta(minutes=2)).isoformat())  # fmt: skip
-    done = "      - {kind: post_merge, at: 2026-10-02T11:59:00Z}\n"
-    _state(tmp_path, world,
-           _batch("b1", 1, wave=1, events=_dispatch_event("b1") + done),
-           _batch("b2", 2, wave=1, events=_dispatch_event("b2")))  # fmt: skip
-    checkout.released = True
-    checkout.command_fails = "install.sh: exit 1"
-    for _ in range(2):
-        _drive(tmp_path, "--once", "--yes")
-        assert runner.dispatched == []
-    checkout.command_fails = None
-    _drive(tmp_path, "--once", "--yes")  # b2's post_merge succeeds, then the close-out starts
-    (item,) = runner.dispatched
-    assert item.payload["kind"] == "closeout" and "b1 b2" in item.payload["brief"]
 
 
 def test_a_queue_repo_whose_base_cannot_be_read_says_why_it_was_skipped(
@@ -5615,7 +5240,7 @@ def test_a_pr_whose_head_moved_since_the_cursor_was_read_is_held_with_both_heads
     )
     code, out = _drive(tmp_path, "--once")
     assert code in (0, 3), out
-    assert _lines(out, "queue-open") == [] and world.merged == []
+    assert _lines(out, "queue-build") == [] and world.merged == []
     assert not any(c.startswith("pr_ready") for c in world.calls)
     assert "the run cursor was read at sha-101, the PR is at sha-moved" in out
 
@@ -5800,7 +5425,7 @@ def _queued_b1(tmp_path: Path, world: World, *events: Any, conflict: str = "") -
     _at_14(tmp_path)
     write = triage_batch_cmd.queue_writer(tmp_path, REPO, scope_id(Scope(kind="repo",
                                                                         target=REPO)))  # fmt: skip
-    write(QueueOpenEvent(kind="queue_open", at=NOW), wave=1, base=FETCHED_MAIN)
+    write(QueueOpenEvent(kind="queue_open", at=NOW), base=FETCHED_MAIN)
     for event in events:
         write(event)
 
@@ -5877,7 +5502,7 @@ def test_the_driver_records_queue_trusted_once_under_yes_and_never_in_plan_mode(
         1, SLOT_SHA, MERGE_REF, "sha-101", FETCHED_MAIN)  # fmt: skip
     assert (event.tree, event.since, event.checks) == ("t" * 40, NOW, ["test"])
     assert f"merge ref {MERGE_REF[:12]}" in out
-    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 16
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 17
 
     # a later pass proves the slot again: still green, and the event is not written twice
     code, out = _drive(tmp_path, "--once", "--yes")
@@ -6117,7 +5742,7 @@ def _snapshots(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     return captured
 
 
-def test_an_added_approved_pr_opens_a_between_waves_queue_through_the_driver(
+def test_an_added_approved_pr_is_built_through_the_driver(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
@@ -6129,8 +5754,8 @@ def test_an_added_approved_pr_opens_a_between_waves_queue_through_the_driver(
     assert snaps[-1].queue_pending[REPO].keys() == {"operator#300"}, out
     ((live, _),) = snaps[-1].queue_operator[REPO]
     assert (live.number, live.head, live.checks) == (300, "sha-300", "green")
-    (opened,) = [a for a in world.queue_plans if a.kind == "queue-open"]
-    assert (opened.wave, opened.entries) == (None, ("operator#300",))
+    (built,) = [a for a in world.queue_plans if a.kind == "queue-build"]
+    assert (built.wave, built.entries) == (None, ("operator#300",))
     approvals = [e for q in load_judgements(tmp_path / "judgements.yaml").queues
                  for e in q.events if e.kind == "approval"]  # fmt: skip
     assert [(a.entry.kind, a.entry.pr, a.head) for a in approvals] == [("operator", 300, "sha-300")]
@@ -6269,7 +5894,7 @@ def test_the_loop_waits_on_an_added_entry_and_ends_once_it_is_removed(
     assert sleeps, out  # the first pass did not read done
 
 
-def test_an_added_pr_in_a_repo_with_no_batch_is_read_and_lands_between_waves(
+def test_an_added_pr_in_a_repo_with_no_batch_is_read_and_built(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
@@ -6297,8 +5922,8 @@ def test_an_added_pr_in_a_repo_with_no_batch_is_read_and_lands_between_waves(
     assert snaps[-1].repos == {}  # the batch map stays the batches'
     ((live, _),) = snaps[-1].queue_operator[REPO]
     assert live.number == 300
-    (opened,) = [a for a in world.queue_plans if a.kind == "queue-open"]
-    assert (opened.wave, opened.entries) == (None, ("operator#300",))
+    (built,) = [a for a in world.queue_plans if a.kind == "queue-build"]
+    assert (built.wave, built.entries) == (None, ("operator#300",))
 
 
 # ------------------------------------- `done` takes a message (batch-driver-truth R3)

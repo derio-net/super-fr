@@ -1,0 +1,345 @@
+"""`scripts/release_program.py`: a tree and facts in, a release commit or none out (spec
+2026-12-09-gates-and-queue R56, R35a), and the queue's `release: train` settings.
+
+Every case runs on a temp git repo seeded with a minimal copy of the version surfaces, never
+this checkout. The program runs as the wave driver runs it: a separate process with no forge
+credential in its environment and a `gh` on PATH that fails, so a forge read would show.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.artifacts.feature_kind import FeatureFile, render_feature
+from fr.triage.model import QueueBlock
+from fr.triage.queue_exec import queue_config, queue_refusal
+from pydantic import ValidationError
+
+from tests.unit.test_release_script import _seed
+
+pytestmark = pytest.mark.own_artifacts
+
+REPO = Path(__file__).resolve().parents[2]
+PROGRAM = REPO / "scripts" / "release_program.py"
+BASE = "4.23.0"
+BOT = "github-actions[bot]"
+VERSION_FILES = {
+    "pyproject.toml",
+    "packages/demo/pyproject.toml",
+    "packages/fr-opencode-plugin/package.json",
+    "packages/fr-harness-core/package.json",
+    "packages/fr-omp-extension/package.json",
+    "plugins/super-fr/.claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json",
+    "uv.lock",
+}
+
+
+def _git(repo: Path, *args: str, when: str | None = None) -> str:
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1"}
+    if when:
+        env.update(GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+         "-c", "commit.gpgsign=false", *args],
+        cwd=repo, check=True, capture_output=True, text=True, env=env,
+    ).stdout.strip()  # fmt: skip
+
+
+def _commit(
+    repo: Path, files: dict[str, str], message: str = "change", when: str | None = None
+) -> str:
+    for rel, text in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", message, when=when)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def tree(tmp_path: Path) -> Path:
+    root = tmp_path / "tree"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _seed(root)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "base")
+    return root
+
+
+def _tags(tree: Path, *names: str) -> dict[str, str]:
+    """Every `name` as a tag at HEAD of *tree*, by its commit (fr reads them from the forge's
+    git side and hands them over; the tree need hold no tag ref)."""
+    head = _git(tree, "rev-parse", "HEAD")
+    return dict.fromkeys(names, head)
+
+
+def _bare_env(tmp_path: Path) -> dict[str, str]:
+    """No forge credential, a `gh` that fails, an empty HOME: the driver's environment."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    gh = bin_dir / "gh"
+    gh.write_text("#!/bin/sh\necho 'gh must not run' >&2\nexit 97\n")
+    gh.chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    return {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(home),
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+
+
+def _run(tmp_path: Path, tree: Path, facts: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    path = tmp_path / "facts.json"
+    path.write_text(json.dumps({"schema": 1, "prs": [], "earlier": {}, "fr_sha": None,
+                                "environments": None, **facts}))  # fmt: skip
+    done = subprocess.run(
+        [sys.executable, str(PROGRAM), "--tree", str(tree), "--facts", str(path)],
+        capture_output=True, text=True, env=_bare_env(tmp_path), cwd=tmp_path,
+    )  # fmt: skip
+    assert "gh must not run" not in done.stderr
+    return done.returncode, json.loads(done.stdout)
+
+
+WAITS = [{"number": 7, "gates": ["tester"], "final": ["tester"]}]
+CLOSEOUT_ONLY = [{"number": 8, "gates": ["tester@dev"], "final": []}]
+
+
+@pytest.mark.parametrize(
+    ("waiting", "fragment", "tags", "changed", "want"),
+    [
+        # nothing waits, a fragment is pending: the final, bumped from the last final tag
+        ([], "minor", ["v4.23.0"], True, ("final", "4.24.0")),
+        # nothing waits, no fragment, the newest tag is a candidate: its final
+        ([], None, ["v4.23.0", "v4.24.0-rc.1"], False, ("final", "4.24.0")),
+        # nothing waits, nothing pending, the newest tag a final: none
+        ([], None, ["v4.23.0"], True, ("none", None)),
+        # a holding instance waits and something installable changed: a candidate
+        (WAITS, "minor", ["v4.23.0"], True, ("rc", "4.24.0-rc.1")),
+        # the gate state cannot be read: a candidate, never a final
+        (None, "minor", ["v4.23.0"], True, ("rc", "4.24.0-rc.1")),
+        # a candidate exists: the next number
+        (WAITS, "minor", ["v4.23.0", "v4.24.0-rc.1"], True, ("rc", "4.24.0-rc.2")),
+        # one waits but nothing installable changed since the newest tag: none
+        (WAITS, "minor", ["v4.23.0", "v4.24.0-rc.1"], False, ("none", None)),
+        # an instance that holds the close-out only does not hold the final (R36b)
+        (CLOSEOUT_ONLY, "patch", ["v4.23.0"], True, ("final", "4.23.1")),
+        # the number comes from the tags, never from the version files (which say 4.23.0)
+        ([], "patch", ["v4.23.0", "v4.30.0"], True, ("final", "4.30.1")),
+    ],
+)
+def test_the_rule_decides_final_candidate_or_none(
+    tmp_path: Path,
+    tree: Path,
+    waiting: list[dict[str, Any]] | None,
+    fragment: str | None,
+    tags: list[str],
+    changed: bool,
+    want: tuple[str, str | None],
+) -> None:
+    tagged = _tags(tree, *tags)
+    if fragment is not None:
+        _commit(tree, {".changes/feat-x.yaml": f"bump: {fragment}\nsummary: a change\n"})
+    if changed:
+        _commit(tree, {"packages/demo/src/demo/new.py": "X = 1\n"})
+    before = _git(tree, "rev-parse", "HEAD")
+    code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": waiting})
+    assert code == 0, answer
+    assert (answer["release"], answer["version"]) == want
+    if want[0] == "none":
+        assert answer["commit"] is None and answer["message"] is None
+        assert _git(tree, "rev-parse", "HEAD") == before
+        return
+    head = _git(tree, "rev-parse", "HEAD")
+    assert answer["commit"] == head and _git(tree, "rev-parse", "HEAD^") == before
+    # the driver commits the files the program left, with the message it answers
+    assert answer["message"] == _git(tree, "log", "-1", "--format=%B", "HEAD")
+    changed_paths = set(_git(tree, "diff", "--name-only", "HEAD^", "HEAD").split())
+    consumed = {".changes/feat-x.yaml"} if want[0] == "final" and fragment else set()
+    assert changed_paths <= VERSION_FILES | consumed and "pyproject.toml" in changed_paths
+    assert _git(tree, "log", "-1", "--format=%an %cn") == f"{BOT} {BOT}"
+    assert _git(tree, "status", "--porcelain") == ""
+
+
+def test_the_commit_carries_its_trailers(tmp_path: Path, tree: Path) -> None:
+    tagged = _tags(tree, "v4.23.0")
+    _commit(tree, {".changes/feat-x.yaml": "bump: minor\nsummary: a change\n"})
+    _commit(tree, {"packages/demo/src/demo/new.py": "X = 1\n"})
+    code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": WAITS})
+    assert code == 0, answer
+    body = _git(tree, "log", "-1", "--format=%B")
+    assert body.startswith("release: v4.24.0-rc.1\n")
+    assert "fr-commit: none" in body.splitlines()
+    assert "last-final: v4.23.0" in body.splitlines()
+    assert "waited: #7 tester" in body.splitlines()
+    assert answer["waited"] == "#7 tester" and answer["last_final"] == "v4.23.0"
+
+
+def test_the_gate_state_unknown_is_said_in_the_trailer(tmp_path: Path, tree: Path) -> None:
+    tagged = _tags(tree, "v4.23.0")
+    _commit(tree, {".changes/feat-x.yaml": "bump: patch\nsummary: a change\n"})
+    _commit(tree, {"packages/demo/src/demo/new.py": "X = 1\n"})
+    code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": None})
+    assert code == 0 and answer["release"] == "rc"
+    assert "waited: unknown" in _git(tree, "log", "-1", "--format=%B").splitlines()
+
+
+def test_quiet_fragments_are_read_on_fr_at_the_sha_the_facts_name(
+    tmp_path: Path, tree: Path
+) -> None:
+    tagged = _tags(tree, "v4.23.0")
+    _commit(tree, {"packages/demo/src/demo/new.py": "X = 1\n"})
+    main = _git(tree, "rev-parse", "HEAD")
+    _git(tree, "checkout", "-q", "--orphan", "fr")
+    _git(tree, "rm", "-rq", "--cached", ".")
+    for p in list(tree.iterdir()):
+        if p.name != ".git":
+            subprocess.run(["rm", "-rf", str(p)], check=True)
+    feature = render_feature(FeatureFile(fr_schema=1, branch="feat/new", fork=None))
+    _git(tree, "add", "-A")
+    (tree / "features/2026-12/new").mkdir(parents=True)
+    (tree / "features/2026-12/new/feature.yaml").write_text(feature)
+    (tree / "features/2026-12/new/change.yaml").write_text(
+        "schema_version: 1\nbump: minor\nsummary: the new thing\n"
+    )
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "fr", when="2026-12-01T00:00:00Z")
+    fr_sha = _git(tree, "rev-parse", "HEAD")
+    _git(tree, "checkout", "-q", "-f", main)
+    pr = {"number": 9, "headRefName": "feat/new", "isCrossRepository": False,
+          "mergedAt": "2026-12-02T00:00:00Z"}  # fmt: skip
+    code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": [], "fr_sha": fr_sha,
+                                         "prs": [pr], "earlier": {"feat/new": [pr]}})  # fmt: skip
+    assert code == 0, answer
+    assert (answer["release"], answer["version"]) == ("final", "4.24.0")
+    body = _git(tree, "log", "-1", "--format=%B")
+    assert f"fr-commit: {fr_sha}" in body.splitlines() and "the new thing" in body
+    # under quiet nothing is deleted: the commit holds the version values alone
+    assert set(_git(tree, "diff", "--name-only", "HEAD^", "HEAD").split()) <= VERSION_FILES
+
+
+def test_a_head_the_facts_do_not_cover_refuses(tmp_path: Path, tree: Path) -> None:
+    tagged = _tags(tree, "v4.23.0")
+    pr = {"number": 9, "headRefName": "feat/new", "isCrossRepository": False,
+          "mergedAt": "2026-12-02T00:00:00Z"}  # fmt: skip
+    fr_sha = _git(tree, "rev-parse", "HEAD")
+    # a feature for that branch so the fragment is found, then its earlier merges asked for
+    _git(tree, "checkout", "-q", "-b", "fr")
+    feature = render_feature(FeatureFile(fr_schema=1, branch="feat/new", fork=None))
+    fr_sha = _commit(tree, {"features/2026-12/new/feature.yaml": feature,
+                            "features/2026-12/new/change.yaml":
+                            "schema_version: 1\nbump: minor\nsummary: s\n"},
+                     when="2026-12-01T00:00:00Z")  # fmt: skip
+    _git(tree, "checkout", "-q", "main")
+    code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": [], "fr_sha": fr_sha,
+                                         "prs": [pr], "earlier": {}})  # fmt: skip
+    assert code == 1 and "feat/new" in answer["error"]
+    assert _git(tree, "log", "-1", "--format=%s") == "base"
+
+
+def test_no_final_tag_refuses_rather_than_reading_the_version_files(
+    tmp_path: Path, tree: Path
+) -> None:
+    _commit(tree, {".changes/feat-x.yaml": "bump: minor\nsummary: a change\n"})
+    code, answer = _run(tmp_path, tree, {"tags": {}, "waiting": []})
+    assert code == 1 and "no final tag" in answer["error"]
+
+
+def test_facts_of_another_schema_refuse(tmp_path: Path, tree: Path) -> None:
+    code, answer = _run(tmp_path, tree, {"schema": 2, "tags": {}, "waiting": []})
+    assert code == 1 and "schema 1" in answer["error"]
+
+
+def test_the_program_runs_with_no_credential_and_no_forge(
+    tmp_path: Path, tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tagged = _tags(tree, "v4.23.0")
+    _commit(tree, {".changes/feat-x.yaml": "bump: patch\nsummary: a change\n"})
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    code, answer = _run(tmp_path, tree, {"tags": tagged, "waiting": []})
+    assert code == 0 and answer["release"] == "final"
+
+
+# -- the queue's settings (R35a, R56) ---------------------------------------------
+
+
+def _block(**kw: Any) -> QueueBlock:
+    return QueueBlock.model_validate({"ci": "push", **kw})
+
+
+PROG = ["python3", "scripts/release_program.py"]
+
+
+def test_queue_accepts_release_train_with_a_program() -> None:
+    block = _block(release="train", release_program=PROG)
+    assert block.release == "train" and block.release_program == PROG
+    assert block.release_owed_hours >= 1
+    config = queue_config(block)
+    assert config.release == "train" and config.release_program == tuple(PROG)
+    assert queue_refusal(block, ci_none=False) is None
+
+
+def test_train_without_a_program_or_with_land_merge_is_refused() -> None:
+    assert "release_program" in (queue_refusal(_block(release="train"), ci_none=False) or "")
+    merge = _block(release="train", release_program=PROG, land="merge")
+    assert "land: push" in (queue_refusal(merge, ci_none=False) or "")
+
+
+def test_train_with_a_version_block_is_refused() -> None:
+    block = _block(release="train", release_program=PROG)
+    assert "version:" in (queue_refusal(block, ci_none=False, versioned=True) or "")
+
+
+def test_a_program_is_an_argument_list_never_a_string() -> None:
+    with pytest.raises(ValidationError):
+        _block(release="train", release_program="python3 scripts/release_program.py")
+    with pytest.raises(ValidationError):
+        _block(release="train", release_program=[])
+
+
+def test_the_retired_workflow_keys_are_read_and_ignored() -> None:
+    block = _block(release="none", release_workflow="release.yml", release_wait_hours=2)
+    assert "release_workflow" not in block.model_dump()
+
+
+# ------------------------------------------------ an asked number (gates-and-queue R52)
+
+
+def test_an_asked_version_is_made_with_that_number(tmp_path: Path, tree: Path) -> None:
+    code, answer = _run(tmp_path, tree, {"tags": _tags(tree, "v4.23.0"), "waiting": [],
+                                         "version": "5.0.0"})  # fmt: skip
+    assert code == 0, answer
+    assert (answer["release"], answer["version"]) == ("final", "5.0.0")
+    assert "fr-commit: none" in answer["message"]
+
+
+@pytest.mark.parametrize(
+    ("version", "waiting", "why"),
+    [
+        ("4.23.0", [], "exists already"),  # a tag is never made twice
+        ("4.22.0", [], "not above"),  # nor a number below the last final
+        ("5.0.0", WAITS, "still wait"),  # an asked final still needs no holding gate waiting
+        ("5.0.0", None, "cannot be read"),
+        ("five", [], "not a version"),
+    ],
+)
+def test_an_asked_version_that_cannot_be_released_refuses(
+    tmp_path: Path, tree: Path, version: str, waiting: Any, why: str
+) -> None:
+    code, answer = _run(tmp_path, tree, {"tags": _tags(tree, "v4.23.0"), "waiting": waiting,
+                                         "version": version})  # fmt: skip
+    assert code == 1 and why in answer["error"]
+
+
+def test_an_asked_candidate_is_made_while_a_gate_waits(tmp_path: Path, tree: Path) -> None:
+    code, answer = _run(tmp_path, tree, {"tags": _tags(tree, "v4.23.0"), "waiting": WAITS,
+                                         "version": "5.0.0-rc.1"})  # fmt: skip
+    assert code == 0 and (answer["release"], answer["version"]) == ("rc", "5.0.0-rc.1")

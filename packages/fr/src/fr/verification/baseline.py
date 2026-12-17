@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import yaml
 
-from fr.gates import is_instance
+from fr.gates import is_instance, read_old_gate
 from fr.verification.exit import kind_rank
 
 if TYPE_CHECKING:
@@ -143,9 +143,9 @@ def read_baseline(entries: Iterable[JournalEntry]) -> ExitSnapshot | None:
             try:
                 return ExitSnapshot(
                     str(data["run_kind"]),  # type: ignore[index]
-                    str(data["run_gate"]),  # type: ignore[index]
+                    read_old_gate(str(data["run_gate"])),  # type: ignore[index]
                     {str(k): str(v) for k, v in data["row_kinds"].items()},  # type: ignore[index]
-                    {str(k): str(v) for k, v in data["row_gates"].items()},  # type: ignore[index]
+                    {str(k): read_old_gate(str(v)) for k, v in data["row_gates"].items()},  # type: ignore[index]
                 )
             except KeyError, TypeError, AttributeError:
                 return None

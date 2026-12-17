@@ -197,19 +197,22 @@ def test_gate_label_formats_an_instance() -> None:
 
 
 def test_held_gates_returns_instances() -> None:
-    held = {"gate:tester@staging", "gate:devops"}
-    assert labels.held_gates(held) == {"tester@staging", "devops"}
-    assert labels.held_gates(held | {"gate:tester@staging-passed"}) == {"devops"}
+    held = {"gate:tester@staging", "gate:ops-post"}
+    assert labels.held_gates(held) == {"tester@staging", "ops-post"}
+    assert labels.held_gates(held | {"gate:tester@staging-passed"}) == {"ops-post"}
 
 
 def test_passed_gates_returns_instances() -> None:
-    names = {"gate:tester@staging", "gate:tester@staging-passed", "gate:devops-passed"}
-    assert labels.passed_gates(names) == {"tester@staging", "devops"}
+    names = {"gate:tester@staging", "gate:tester@staging-passed", "gate:ops-post-passed"}
+    assert labels.passed_gates(names) == {"tester@staging", "ops-post"}
 
 
-def test_pre_merge_held_is_held_by_any_devops_instance() -> None:
-    assert labels.pre_merge_held({"gate:devops@prod"}) == {"devops"}
-    assert labels.pre_merge_held({"gate:devops@prod", "gate:devops@prod-passed"}) == set()
+def test_pre_merge_held_is_held_by_ops_pre_alone() -> None:
+    """Spec 2026-12-09-gates-and-queue R29a: `ops-post` holds no merge; `ops-pre` does."""
+    assert labels.pre_merge_held({"gate:ops-post@prod"}) == set()
+    assert labels.pre_merge_held({"gate:ops-post"}) == set()
+    assert labels.pre_merge_held({"gate:ops-pre"}) == {"ops-pre"}
+    assert labels.pre_merge_held({"gate:ops-pre", "gate:ops-pre-passed"}) == set()
     assert labels.pre_merge_held({"gate:tester@prod"}) == set()
 
 
@@ -222,18 +225,21 @@ def test_a_gate_label_naming_no_post_merge_gate_is_not_a_gate_label() -> None:
 
 
 def test_gh1833_a_malformed_label_of_a_post_merge_gate_holds_its_gate() -> None:
-    """super-fr#1833: `gate:devops@Prod` (an env the grammar refuses) is not silently
-    dropped: it keeps the PR held, before merge too, and is named as malformed. It is no
-    instance, so `held_gates` (what a caller passes or walks) does not hold it."""
-    assert labels.gate_held({"gate:devops@Prod"})
-    assert labels.pre_merge_held({"gate:devops@Prod"}) == {"devops"}
-    assert labels.held_gates({"gate:devops@Prod"}) == set()
+    """super-fr#1833: `gate:ops-post@Prod` (an env the grammar refuses) is not silently
+    dropped: it keeps the PR held, and is named as malformed. It is no instance, so
+    `held_gates` (what a caller passes or walks) does not hold it. A malformed `ops-pre`
+    holds the merge (spec 2026-12-09-gates-and-queue R29a)."""
+    assert labels.gate_held({"gate:ops-post@Prod"})
+    assert labels.pre_merge_held({"gate:ops-post@Prod"}) == set()
+    assert labels.pre_merge_held({"gate:ops-pre@prod"}) == {"ops-pre"}
+    assert labels.pre_merge_held({"gate:Ops-Pre"}) == {"ops-pre"}
+    assert labels.held_gates({"gate:ops-post@Prod"}) == set()
     assert labels.gate_held({"gate:tester@Bad"}) and labels.gate_held({"gate:tester@"})
-    assert labels.malformed_holds({"gate:devops@Prod", "gate:tester"}) == {
-        "gate:devops@Prod": "devops"
+    assert labels.malformed_holds({"gate:ops-post@Prod", "gate:tester"}) == {
+        "gate:ops-post@Prod": "ops-post"
     }
-    assert labels.malformed_gate_labels({"gate:devops@Prod", "gate:tester", "gate:owner"}) == (
-        "gate:devops@Prod",
+    assert labels.malformed_gate_labels({"gate:ops-post@Prod", "gate:tester", "gate:owner"}) == (
+        "gate:ops-post@Prod",
     )
     assert not labels.gate_held({"gate:tester", "gate:tester-passed", "gate:owner"})
 
@@ -241,27 +247,31 @@ def test_gh1833_a_malformed_label_of_a_post_merge_gate_holds_its_gate() -> None:
 def test_gh1833_a_malformed_hold_is_released_by_no_pass() -> None:
     """A malformed `-passed` label is never a pass, and a well-formed pass of the base gate
     does not release a malformed hold: only relabelling it does."""
-    assert labels.passed_gates({"gate:devops@Prod-passed"}) == set()
-    assert labels.gate_held({"gate:devops@Prod", "gate:devops@Prod-passed"})
-    both = {"gate:devops@Prod", "gate:devops", "gate:devops-passed"}
-    assert labels.pre_merge_held(both) == {"devops"}
+    assert labels.passed_gates({"gate:ops-post@Prod-passed"}) == set()
+    assert labels.gate_held({"gate:ops-post@Prod", "gate:ops-post@Prod-passed"})
+    both = {"gate:ops-post@Prod", "gate:ops-post", "gate:ops-post-passed"}
+    assert labels.pre_merge_held(both) == set()
     assert labels.gate_held(both) and labels.held_gates(both) == set()
-    assert labels.malformed_holds({"gate:devops@Prod-passed"}) == {}
-    assert labels.malformed_gate_labels({"gate:devops@Prod-passed"}) == ("gate:devops@Prod-passed",)
+    assert labels.malformed_holds({"gate:ops-post@Prod-passed"}) == {}
+    assert labels.malformed_gate_labels({"gate:ops-post@Prod-passed"}) == (
+        "gate:ops-post@Prod-passed",
+    )
 
 
 def test_gh1833_d_r3_a_case_variant_of_the_gate_name_is_malformed_not_ignored() -> None:
-    """GitHub compares label names without case, so `gate:Devops` is a mistyped devops hold."""
+    """GitHub compares label names without case, so `gate:Devops` is a mistyped old hold:
+    `ops-post`, and before the merge `ops-pre` too unless the plan says otherwise (R29b)."""
     assert labels.malformed_holds({"gate:Devops", "gate:DevOps@prod"}) == {
-        "gate:DevOps@prod": "devops",
-        "gate:Devops": "devops",
+        "gate:DevOps@prod": "ops-post",
+        "gate:Devops": "ops-post",
     }
-    assert labels.pre_merge_held({"gate:Devops"}) == {"devops"}
+    assert labels.pre_merge_held({"gate:Devops"}) == {"ops-pre"}
+    assert labels.pre_merge_held({"gate:Devops"}, old_pre=False) == set()
 
 
 def test_unscoped_labels_read_as_before() -> None:
-    names = {"gate:tester", "gate:devops", "gate:devops-passed"}
+    names = {"gate:tester", "gate:ops-post", "gate:ops-post-passed"}
     assert labels.held_gates(names) == {"tester"}
-    assert labels.passed_gates(names) == {"devops"}
+    assert labels.passed_gates(names) == {"ops-post"}
     assert labels.pre_merge_held(names) == set()
-    assert labels.pre_merge_held({"gate:devops"}) == {"devops"}
+    assert labels.pre_merge_held({"gate:ops-pre"}) == {"ops-pre"}

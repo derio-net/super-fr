@@ -27,7 +27,6 @@ from fr.triage.batch import (
 from fr.triage.batch_drive import (
     ARCHIVE_PREFIXES,
     COLLECTED_PREFIX,
-    HOUSEKEEPING_PREFIX,
     checks_verdict,
 )
 from fr.triage.batch_drive_types import EXPORT_PREFIX, Action, LivePr
@@ -44,12 +43,11 @@ from fr.triage.scope_config import scope_id
 
 
 def reserved_entry(repo: str, number: int, head_ref: str, judgements: Judgements) -> str | None:
-    """What kind of fr's own queue entry *repo*'s PR *number* on *head_ref* already is
-    (`close-out`, `archive`, `export`, `housekeeping`), or None: such a PR is never an
-    operator entry (spec 2026-11-24-wave-queue-gaps R11). Read from the head branch fr
-    names it by and the close-out and export records."""
-    if head_ref.startswith(HOUSEKEEPING_PREFIX):
-        return "housekeeping"
+    """What kind of fr artifact PR *repo*'s PR *number* on *head_ref* is (`close-out`,
+    `archive`, `export`), or None: such a PR is never an operator entry (spec
+    2026-11-24-wave-queue-gaps R11). Read from the head branch fr names it by and the
+    close-out and export records. The DevOps stage's `chore/ops-*` PR is a code PR, which
+    the operator adds like any other (gates-and-queue R29)."""
     if head_ref.startswith(EXPORT_PREFIX) or any(
         e.repo == repo and e.pr == number for e in judgements.exports
     ):
@@ -61,65 +59,6 @@ def reserved_entry(repo: str, number: int, head_ref: str, judgements: Judgements
     if head_ref.startswith(ARCHIVE_PREFIXES):
         return "archive"
     return None
-
-
-def housekeeping_reads(
-    driver: Any, facts: Facts, judgements: Judgements, repos: Mapping[str, str], skip: Iterable[str]
-) -> dict[str, tuple[tuple[LivePr, datetime | None], ...]]:
-    """R32: each repo's open housekeeping PRs (a DevOps stage's `chore/ops-<slug>` branch,
-    from the repo itself by an allowed author) whose `approved-fr` is valid, settled on
-    the queue's own events: recorded as an `approval` at its head and patch-id, voided
-    (label off) when a push changes its diff (R12). Only such a PR is admitted, with the
-    time its approval was recorded, which orders it. Nothing is written without --yes."""
-
-    out: dict[str, tuple[tuple[LivePr, datetime | None], ...]] = {}
-    scope = scope_id(driver.scope)
-    for repo in sorted(set(repos.values()) - set(skip)):
-        allowed = allowed_authors(repo, facts)
-        mine = [
-            p for p in facts.collected_prs(repo)
-            if p.state == "OPEN"
-            and p.head_ref.startswith(HOUSEKEEPING_PREFIX)
-            and distrust(p.author, p.cross_repo, allowed) is None
-        ]  # fmt: skip
-        if not mine:
-            continue
-        client = driver.client(facts, repo)
-        events = [e for q in judgements.queues if q.repo == repo and q.scope == scope
-                  for e in q.events if isinstance(e, QueueApprovalEvent)]  # fmt: skip
-        found: list[tuple[LivePr, datetime | None]] = []
-        for pr in mine:
-            view = client.pr_view(repo, pr.number)
-            head = str(view.get("head_oid") or "")
-            if view.get("state") != "OPEN" or not head:
-                continue
-
-            def record(event: QueueApprovalEvent, repo: str = repo) -> None:
-                checkout = driver._fetched_reader(repo)
-                base = checkout.rev_parse(f"origin/{checkout.default_branch()}")
-                driver.ports.queue_writer(driver.target, repo, scope)(event, base=base)
-                events.append(event)
-
-            verdict, at = settle_entry_approval(
-                client, record, repo, QueueEntryRef(pr=pr.number, kind="housekeeping"),
-                events, view, driver.ports.say, now=driver.ports.now(), dry_run=not driver.yes,
-                patch_id_of=driver._patch_id_of(facts, repo), trust=driver.trust(facts, repo),
-            )  # fmt: skip
-            if not is_approved(verdict):
-                continue
-            checks, failing = checks_verdict(
-                client.pr_required_checks(repo, pr.number), pr.checks or {},
-                ci_none=driver._ci_none(repo),
-            )  # fmt: skip
-            found.append((LivePr(
-                number=pr.number, state="OPEN", draft=bool(view.get("draft")), head=head,
-                checks=checks, failing=failing, head_ref=pr.head_ref, trusted=True,
-                base=str(view.get("base_ref") or ""), files=tuple(pr.files),
-                labels=tuple(str(n) for n in view.get("labels") or ()),
-            ), at))  # fmt: skip
-        if found:
-            out[repo] = tuple(found)
-    return out
 
 
 def lineage_reads(
@@ -140,8 +79,8 @@ def lineage_reads(
     hand-back at that head named still leads to it, and which of every `queue_built` sha of
     this scope's records for the repo its head carries; and the same carry per open head of
     the repo's non-batch PRs, which the pass admits as entries later (review p1-r4), and per
-    live head of the operator and housekeeping entries in *reads* (the pass's queue reads so
-    far), which may have moved since collect (l-errors-r3). Each
+    live head of the operator's entries in *reads* (the pass's queue reads so far), which
+    may have moved since collect (l-errors-r3). Each
     answer is cached on the driver per (head or onto, target); a `GitError` is None (R5),
     never an answer."""
     from fr.triage.gitseam import GitError
@@ -199,13 +138,13 @@ def lineage_reads(
                 onto = met.onto
                 mine_l[bid] = ask("leads", onto, lambda o=onto: checkout.leads(o, target))
         leads[repo], carries[repo] = mine_l, mine_c
-        # p1-r4: a non-batch entry (close-out, archive, export, housekeeping) is admitted
-        # only in the pure pass, so its carry is read per open head of the repo's other PRs
+        # p1-r4: an operator entry is admitted only in the pure pass, so its carry is read per
+        # open head of the repo's other PRs
         batch_prs = {pr.number for bid, pr in live.items() if repos.get(bid) == repo}
         collected = [p.head_oid for p in facts.collected_prs(repo) if p.state == "OPEN"
                      and p.head_oid and p.number not in batch_prs]  # fmt: skip
-        admitted = [pr.head for key in ("queue_operator", "queue_housekeeping")
-                    for pr, _ in (reads or {}).get(key, {}).get(repo, ()) if pr.head]  # fmt: skip
+        admitted = [pr.head for pr, _ in (reads or {}).get("queue_operator", {}).get(repo, ())
+                    if pr.head]  # fmt: skip
         heads[repo] = {h: ask("carried", h, lambda h=h: checkout.carried(h, target, built))
                        for h in dict.fromkeys([*collected, *admitted])}  # fmt: skip
     return {"queue_methods": methods, "queue_leads": leads, "queue_carries": carries,
@@ -287,7 +226,7 @@ def preapproval_comment(head: str, patch_id: str, by: str, command: str) -> str:
     )
 
 
-def _live_counts(checks: Iterable[Mapping[str, Any]]) -> dict[str, int]:
+def live_counts(checks: Iterable[Mapping[str, Any]]) -> dict[str, int]:
     """`PullRequest.checks`-shaped counts of the checks on the PR's head as read now."""
     out = {"pass": 0, "fail": 0, "pending": 0}
     for c in checks:
@@ -420,7 +359,6 @@ def operator_reads(
     on it), a skipped repo's from the state alone (l-errors-r1); `queue_refused` the pending
     ones its trust rule refuses, with why (their Need is due at once, l-errors-r2);
     `queue_removed` the entry keys whose latest request is a remove (R12's eject)."""
-    from fr.triage.model import QueueRemoveEvent
     from fr.triage.queue_requests import added
     from fr.triage.wave_queue import landed_keys
 
@@ -434,11 +372,7 @@ def operator_reads(
             pending[repo] = mine
     for repo in sorted(set(repos.values()) - set(skip)):
         adds = added(judgements.queue_requests, repo, sid)
-        removed[repo] = frozenset(
-            f"{OPERATOR_KIND}#{e.pr}" for e in judgements.queue_requests
-            if isinstance(e, QueueRemoveEvent) and e.repo == repo and e.scope == sid
-            and e.pr not in adds
-        )  # fmt: skip
+        removed[repo] = removed_keys(judgements, repo, sid)
         if not adds:
             continue
         records = [q for q in judgements.queues if q.repo == repo and q.scope == sid]
@@ -470,7 +404,7 @@ def operator_reads(
                     )
                     continue
             checks, failing = checks_verdict(
-                client.pr_required_checks(repo, n), _live_counts(client.pr_checks(repo, n)),
+                client.pr_required_checks(repo, n), live_counts(client.pr_checks(repo, n)),
                 ci_none=driver._ci_none(repo),
             )  # fmt: skip
 
@@ -507,6 +441,37 @@ def operator_reads(
             admitted[repo] = tuple(found)
     return {"queue_operator": admitted, "queue_pending": pending, "queue_refused": refused,
             "queue_removed": removed}  # fmt: skip
+
+
+def removed_keys(judgements: Judgements, repo: str, sid: str) -> frozenset[str]:
+    """R12: the operator entry keys of *repo* whose latest request in scope *sid* is a remove.
+    The driver's read and the facts-only snapshot (`views.drive_snapshot`) share it."""
+    from fr.triage.model import QueueRemoveEvent
+    from fr.triage.queue_requests import added
+
+    adds = added(judgements.queue_requests, repo, sid)
+    return frozenset(
+        f"{OPERATOR_KIND}#{e.pr}" for e in judgements.queue_requests
+        if isinstance(e, QueueRemoveEvent) and e.repo == repo and e.scope == sid
+        and e.pr not in adds
+    )  # fmt: skip
+
+
+def offline_operator(
+    facts: Facts, judgements: Judgements, repos: Iterable[str], sid: str
+) -> tuple[dict[str, dict[str, datetime]], dict[str, frozenset[str]]]:
+    """The operator entries of *repos* from the state alone (gates-and-queue p5-r2): each
+    repo's pending added PRs (`skipped_pending`) and removed keys (`removed_keys`), for a
+    reader with no forge (`fr triage queue list`, the board), so it shows every PR the queue
+    knows (R31) as the driver's pass does."""
+    pending: dict[str, dict[str, datetime]] = {}
+    removed: dict[str, frozenset[str]] = {}
+    for repo in sorted(set(repos)):
+        if mine := skipped_pending(facts, judgements, repo, sid):
+            pending[repo] = mine
+        if gone := removed_keys(judgements, repo, sid):
+            removed[repo] = gone
+    return pending, removed
 
 
 def skipped_pending(

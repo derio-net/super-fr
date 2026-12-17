@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -42,6 +43,60 @@ def _flatten(model: BaseModel, prefix: str = "") -> dict[str, Any]:
     return out
 
 
+def _at_terminal() -> bool:
+    import sys
+
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def _ask_environments() -> list[tuple[str, bool]] | None:
+    """Spec 2026-12-09-gates-and-queue R36b: fr has no default list of environments, so
+    `fr settings init` asks at a terminal (None off one, or when none is named). A name the
+    settings model refuses is a `SettingsError` naming it."""
+    if not _at_terminal():
+        return None
+    from fr.settings.model import _env_name
+
+    answer = typer.prompt(
+        "Environments a gate is walked in, comma-separated (empty: none yet)",
+        default="",
+        show_default=False,
+    )
+    names = [n.strip() for n in answer.split(",") if n.strip()]
+    out: list[tuple[str, bool]] = []
+    for name in names:
+        if names.count(name) > 1:
+            raise SettingsError(f"environment {name!r} is named twice: name each once")
+        try:
+            _env_name(name)
+        except ValueError as e:
+            raise SettingsError(f"environment {name!r}: {e}") from e
+    for name in names:
+        out.append((name, typer.confirm(f"Does a gate at {name} hold a final release?", True)))
+    return out or None
+
+
+def _checked_text(placement: str, environments: list[tuple[str, bool]] | None) -> str:
+    """The file `fr settings init` writes, refused (`SettingsError`) unless the settings model
+    reads it back (p8-r3): nothing is written or pushed that fr itself would refuse."""
+    import yaml
+
+    from fr.settings.check import env_names_too_long
+    from fr.settings.model import parse_settings
+    from fr.settings.render import render_init
+    from fr.yamlio import StrictLoader
+
+    text = render_init(placement, environments=environments)
+    try:  # strict: YAML keeps the last of two equal keys without a word
+        raw = yaml.load(text, Loader=StrictLoader)  # noqa: S506 - a safe loader
+    except yaml.YAMLError as e:
+        raise SettingsError(f"the answers make a settings file fr refuses: {e}") from e
+    settings = parse_settings(raw, source="the answers")
+    if too_long := env_names_too_long(settings):
+        raise SettingsError(f"environment {too_long[0]!r} is over 29 characters")
+    return text
+
+
 def _refuse(error: Exception) -> typer.Exit:
     typer.echo(str(error), err=True)
     return typer.Exit(2)
@@ -68,11 +123,12 @@ def init_cmd(
 ) -> None:
     """Write `.fr/settings.yaml` with every key commented out at its default.
 
+    At a terminal it first asks for the repo's environments and whether a gate at each
+    holds a final release (`environments:`, schema 4); off one it asks nothing.
     Writes only; commit it (and land it on the default branch) yourself. With
     `--quiet`, create and push the `fr-config` branch instead (R3, R23) and the `fr`
     branch (before fr 9.2 holding the old copy, from 9.2 empty).
     """
-    from fr.settings.render import render_init
 
     if stealth is not None:
         if force or quiet:
@@ -110,7 +166,7 @@ def init_cmd(
             )
             raise typer.Exit(2)
         try:
-            pushed = init_quiet(resolve_repo_root())
+            pushed = init_quiet(resolve_repo_root(), _ask_environments)
         except SettingsError as e:
             raise _refuse(e) from e
         typer.echo(pushed)
@@ -121,18 +177,23 @@ def init_cmd(
         raise typer.Exit(2)
     from fr.config.space import repo_config_space, write_settings
 
-    write_settings(repo_config_space(resolve_repo_root()), render_init(), message="")
+    try:
+        text = _checked_text("repo", _ask_environments())
+    except SettingsError as e:
+        raise _refuse(e) from e
+    write_settings(repo_config_space(resolve_repo_root()), text, message="")
     typer.echo(f"wrote {path}")
 
 
-def init_quiet(root: Path) -> str:
+def init_quiet(root: Path, ask: Callable[[], list[tuple[str, bool]] | None] = lambda: None) -> str:
     """Create the quiet switch (`render_init("quiet")`): the orphan `fr-config` branch
     holding `.fr/settings.yaml`, then the orphan `fr` branch, before fr 9.2 holding the
     same bytes as its root `settings.yaml`, from 9.2 empty (spec
     2026-11-19-event-driven-a-la-carte R5, R6; 2026-11-28-s1-followups R4), each made with
     plumbing, so the checkout is never touched,
     and pushed with a plain push. Refuses with no origin, or when origin or this clone
-    already has either branch."""
+    already has either branch. *ask* gives the environments (R36b), asked only once every
+    refusal has passed, and the file is checked before anything is written (p8-r3)."""
     from fr.config.space import quiet_config_space, write_settings
     from fr.git import GitUnavailableError, git_answer
     from fr.git_policy.templates import fr_message
@@ -143,7 +204,7 @@ def init_quiet(root: Path) -> str:
         QUIET_REF,
         unreachable,
     )
-    from fr.settings.render import QUIET_LIMITATION, render_init
+    from fr.settings.render import QUIET_LIMITATION
 
     try:
         if git_answer(root, "config", "--get", "remote.origin.url").returncode != 0:
@@ -192,7 +253,8 @@ def init_quiet(root: Path) -> str:
         raise unreachable(probe.stderr.strip() or "git ls-remote failed", None)
     # fr's own subject goes through the commit templates (R14), like every fr commit.
     message = fr_message(root, "chore(fr): switch this repo to the quiet placement")
-    write_settings(quiet_config_space(root), render_init("quiet"), message=message)
+    text = _checked_text("quiet", ask())
+    write_settings(quiet_config_space(root), text, message=message)
     commit = git_answer(root, "rev-parse", "--short=12", CONFIG_REF).stdout.strip()
     also = f" and the `{QUIET_BRANCH}` branch"
     return (

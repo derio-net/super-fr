@@ -75,9 +75,7 @@ _GATE_WRITE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedF
 """What a gate-ledger write (`awaiting-live`, `gate-pass`) may fail with: reported and
 planned again next pass, never fatal to the pass."""
 
-_LIVE_READ_ACTIONS = frozenset(
-    {"closeout", "closeout-fr", "archive-conflict", "adopt", "settle", "post-merge"}
-) | {"closeout-adopt"}
+_LIVE_READ_ACTIONS = frozenset({"closeout-fr", "archive-conflict", "adopt", "settle", "post-merge"})
 
 
 class ExecuteMixin(DriverState):
@@ -367,7 +365,7 @@ class ExecuteMixin(DriverState):
         return False, Summary(**self.pacer.state.summary), []
 
     def _restart_sessions(self) -> None:
-        """Restart idle sessions once per recorded runner, after every close-out this pass
+        """Restart idle sessions once per recorded runner, after every session this pass
         started (driver-sessions §B, sr-7). Soft like `_sessions`: a runner that cannot
         load, refuses, or cannot restart is reported once per process, a raise is reported,
         and none of it holds the drive or changes `--once`'s exit code. Every session the
@@ -622,8 +620,7 @@ class ExecuteMixin(DriverState):
             if action.head:  # a warn with no head is said every pass
                 self.warned.add(action.head)
             return action.detail, False, in_flight
-        if action.kind in ("blocked", "held", "ledger-unread", "closeout-held", "closeout-stuck",
-                           "closeout-needs-review", "closeout-unrecorded"):  # fmt: skip
+        if action.kind in ("blocked", "held", "ledger-unread", "closeout-held"):
             return action.detail, False, in_flight
         if action.kind == "gate-held":  # gate-blockers-shared R3: a report, once per cause
             where = action.repo or action.batch
@@ -669,30 +666,8 @@ class ExecuteMixin(DriverState):
         if action.kind == "post-merge":
             outcome, did = self._post_merge(facts, judgements, batch, repo)
             return outcome, did, in_flight
-        if action.kind in ("closeout-reopened", "closeout-duplicate"):  # a Need: writes nothing
-            self.warned.add(action.head)
-            return action.detail, False, in_flight
-        if action.kind == "closeout-adopt":  # R8: reopened, an ordinary open close-out again
-            marker = next((c for c in judgements.closeouts if c.item == action.key), None)
-            if marker is not None:
-                self.ports.save_marker(self.target, marker.branch, closed=False)
-            if marker is None:
-                return (f"close-out marker {action.key} not found; nothing reopened",
-                        False, in_flight)  # fmt: skip
-            return action.detail, True, in_flight
-        if action.kind in ("closeout-merged", "closeout-pr-closed", "closeout-abandoned"):
-            return self._collected_record(action, facts, judgements, repo), True, in_flight
-        if action.kind == "closeout-handback":
-            line, did = self._closeout_hand_back(action, facts, judgements, repo)
-            return line, did, in_flight
         if action.kind == "closeout-fr":  # R8, R9: in process, one write to the placement branch
             return (*self._close_out_fr(action, facts, judgements, batch, repo), in_flight)
-        if action.kind == "closeout" and action.items:
-            outcome, did = self._collected_close_out(action, facts, judgements, repo)
-            return outcome, did, in_flight
-        if action.kind == "closeout":
-            outcome, did = self._close_out(action, facts, judgements, batch, repo)
-            return outcome, did, in_flight
         if action.kind == "archive-conflict":
             line, did = self._archive_conflict(action, facts, judgements, batch, repo)
             return line, did, in_flight
@@ -788,6 +763,12 @@ class ExecuteMixin(DriverState):
                 return "", False
             self.warned.add(key)
             return line, False
+        except ValueError as exc:  # l-errors-r2: no label fr may write; the operator's, once
+            key = f"gate-spelling\0{repo}\0{action.pr}\0{action.gate}"
+            if key in self.warned:
+                return "", False
+            self.warned.add(key)
+            return f"PR #{action.pr}: gate:{action.gate} not passed: {exc}", False
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
             return f"gate pass failed, retried next pass: {exc}", False

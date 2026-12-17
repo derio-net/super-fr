@@ -14,8 +14,8 @@ from typing import Any
 from rich.markup import escape
 
 from fr.ghclient import GhClient
-from fr.triage import batch_closeout as collected
-from fr.triage.approval import ApprovalVerdict, PatchIdOf, settle_entry_approval
+from fr.reason_text import exc_reason
+from fr.triage.approval import PatchIdOf
 from fr.triage.batch import (
     BatchStage,
     allowed_authors,
@@ -44,17 +44,14 @@ from fr.triage.batch_preflight import _with_runner as _with_runner
 from fr.triage.ci_rerun import gates_for, read_verdict
 from fr.triage.drive_errors import DriverRefusal, classify
 from fr.triage.errors import TriageError
+from fr.triage.gated_merged import Vouch
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import (
     Batch,
     CloseoutEvent,
     Facts,
-    Judgements,
     Launch,
-    QueueApprovalEvent,
-    QueueEntryRef,
 )
-from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import ForgeReadError
 
@@ -332,10 +329,10 @@ class ReadsMixin(DriverState):
         """Where *repo* keeps fr's artifacts, read once per pass from its clone's settings
         (memo reset by `_placements`): `repo`, `quiet`, `stealth`, `unread: <why>` when the
         settings cannot be read, or `unread clone: <why>` when the clone cannot (review
-        p8-r4: never `repo` then, which would start a collected close-out, a session, a
-        branch and a PR for a repo that may be quiet)."""
-        from fr.settings import SettingsError, load_settings
-        from fr.triage.batch_closeout import UNREAD_CLONE, UNREAD_PLACEMENT
+        p8-r4: never `repo` then, which the batch engine would refuse for a repo that may be
+        quiet)."""
+        from fr.triage import placement_gate
+        from fr.triage.batch_closeout import UNREAD_CLONE
 
         if repo not in self._placement_memo:
             try:
@@ -343,17 +340,76 @@ class ReadsMixin(DriverState):
             except (GitError, TriageError) as exc:  # the clone itself: gh#991's handling
                 found = UNREAD_CLONE + (" ".join(str(exc).split()) or type(exc).__name__)
             else:
-                try:
-                    found = str(load_settings(path).settings.placement)
-                except SettingsError as exc:
-                    found = UNREAD_PLACEMENT + (" ".join(str(exc).split()) or "unreadable")
+                found = placement_gate.read_placement(path)  # `unread: <why>` on a bad file
             self._placement_memo[repo] = found
         return self._placement_memo[repo]
 
+    def _final_since(
+        self, repos: set[str], skip: Mapping[str, str] | None = None
+    ) -> tuple[dict[str, str | None], dict[str, str]]:
+        """repo -> the commit time of its last final tag (None: it has none), read from its
+        clone (`fr.triage.release_facts.final_since`, the window `fr release status` reads;
+        review t8-b1), and repo -> why it was not read: the waiting list then leaves that
+        repo unread, fail closed. A repo in *skip* (the pass's unread repos: no clone, or
+        collect skipped it) is unread with that reason and never opened, so no read falls
+        back to the current directory's clone."""
+        from fr.triage import release_facts
+
+        read: dict[str, str | None] = {}
+        skip = skip or {}
+        unread: dict[str, str] = {r: skip[r] for r in repos if r in skip}
+        for repo in sorted(repos - set(skip)):
+            try:
+                read[repo] = release_facts.final_since(self._fetched_reader(repo))
+            except (GitError, TriageError) as exc:
+                unread[repo] = exc_reason(exc)
+        return read, unread
+
+    def _gate_vouch(self, facts: Facts) -> Vouch:
+        """The waiting list's vouch reader (review t8-a2): a merged PR's post-merge pass labels
+        that a write-access, non-bot account added, through the one reader the release reads
+        (`fr.triage.ops_pre_pass.vouched_passes`) on the repo's client. `gated_reads` asks it
+        only for a PR inside the window that carries a pass; a failed read raises, and the
+        repo is then unread with its reason."""
+        from fr.triage import ops_pre_pass
+
+        def vouch(repo: str, number: int, labels: Sequence[str]) -> Sequence[str]:
+            return ops_pre_pass.vouched_passes(self.client(facts, repo), repo, number, labels)
+
+        return vouch
+
+    def _final_envs(
+        self, repos: set[str], skip: Mapping[str, str] | None = None
+    ) -> tuple[dict[str, Mapping[str, bool] | None], dict[str, str]]:
+        """repo -> its environments and whether each holds a final (gates-and-queue R36b;
+        None: it lists none), from the same clone's settings `_placement_of` read, through
+        the one reader the board uses too (`read_final_envs`, p8-r4); and repo -> why they
+        were not read. Every instance of an unread repo holds a final, the side that admits
+        fewer gated PRs (R36a), and its waiting lines say so. A repo in *skip* is unread with
+        its reason and never opened (`_final_since`)."""
+        from fr.triage.final_envs import read_final_envs
+
+        read: dict[str, Mapping[str, bool] | None] = {}
+        skip = skip or {}
+        unread: dict[str, str] = {r: skip[r] for r in repos if r in skip}
+        for repo in sorted(repos - set(skip)):
+            if (placement := self._placement_of(repo)).startswith("unread"):
+                unread[repo] = placement
+                continue
+            try:
+                envs, why = read_final_envs(self._fetched_reader(repo).path)
+            except (GitError, TriageError) as exc:  # l-errors-r6: the reason is kept
+                envs, why = None, f"its clone could not be read: {exc_reason(exc)}"
+            if why is None:
+                read[repo] = envs
+            else:
+                unread[repo] = why
+        return read, unread
+
     def _quiet(self, repo: str) -> bool:
         """Whether *repo* keeps fr's artifacts off its product branch (quiet, stealth), by
-        `_placement_of`; an unread placement counts as off it (fail closed: no archive PR
-        and no collected close-out is read or started for it)."""
+        `_placement_of`; an unread placement counts as off it (fail closed: no archive PR is
+        read for it)."""
         return self._placement_of(repo) != "repo"
 
     def _quiet_inputs_moved(self, repo: str, batch: Batch) -> bool:
@@ -433,60 +489,6 @@ class ReadsMixin(DriverState):
             found |= runner.existing_dispatches(probes)
             asked.update(p.id for p in probes)
         return frozenset(found), frozenset(asked)
-
-    def _closeout_approval(
-        self, facts: Facts, judgements: Judgements, repo: str, number: int, view: dict[str, Any]
-    ) -> ApprovalVerdict:
-        """gh#1497: a collected close-out PR's `approved-fr`, settled on the queue's own events
-        as a `closeout` entry's, as `_housekeeping_reads` settles a housekeeping PR's (R32,
-        R12): recorded at its head and patch-id, voided (label off) by a push that changes its
-        diff. Nothing is written without --yes, so a first label is then only `First`."""
-        scope = scope_id(self.scope)
-        events = [e for q in judgements.queues if q.repo == repo and q.scope == scope
-                  for e in q.events if isinstance(e, QueueApprovalEvent)]  # fmt: skip
-
-        def record(event: QueueApprovalEvent) -> None:
-            checkout = self._fetched_reader(repo)
-            base = checkout.rev_parse(f"origin/{checkout.default_branch()}")
-            self.ports.queue_writer(self.target, repo, scope)(event, base=base)
-            events.append(event)
-
-        verdict, _ = settle_entry_approval(
-            self.client(facts, repo), record, repo, QueueEntryRef(pr=number, kind="closeout"),
-            events, view, self.ports.say, now=self.ports.now(), dry_run=not self.yes,
-            patch_id_of=self._patch_id_of(facts, repo), trust=self.trust(facts, repo),
-        )  # fmt: skip
-        return verdict
-
-    def _closeout_waits(self, due: Sequence[Batch], repos: Mapping[str, str]) -> dict[str, str]:
-        """gh#1569: per repo with a close-out due, the first stale artifact on its fetched
-        `origin/<default>` (the tree the verb archives in, read in a scratch worktree) that
-        the close-out's own migration (R16, `collected.owned_stale` over what the batches'
-        archives move) does not move: only it makes `fr archive` refuse, so only such a repo
-        waits. Anything unreadable never waits: the verb's own refusal is then the evidence."""
-        out: dict[str, str] = {}
-        by_repo: dict[str, list[Batch]] = {}
-        for b in due:
-            if b.id in repos and not self._quiet(repos[b.id]):  # R8: nothing archived
-                by_repo.setdefault(repos[b.id], []).append(b)
-        for repo, batches in sorted(by_repo.items()):
-            where = self.target / "closeout-wait" / repo.replace("/", "--")
-            try:
-                checkout = self._fetched_reader(repo)
-                ref = f"origin/{checkout.default_branch()}"
-                if where.exists():  # a crashed pass's leftover would turn the wait off
-                    checkout.remove_worktree(where)
-                tree = checkout.add_worktree(where, ref)
-                try:
-                    stale = tree.stale_artifacts()
-                    moves = [tree.archive_moves(recorded_branch(b), ref) for b in batches]
-                finally:
-                    checkout.remove_worktree(where)
-            except Exception:  # noqa: BLE001 - unknown is no wait
-                continue
-            if rest := collected.unowned_stale(stale, moves):  # None: unknown, the verb decides
-                out[repo] = rest[0]
-        return out
 
     def _sessions(
         self, facts: Facts, finished: list[Batch], repos: dict[str, str]

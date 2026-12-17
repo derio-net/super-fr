@@ -31,7 +31,7 @@ from tests.unit.triage_board_fixtures import NO_BLOCKERS
 
 REPO = "derio-net/super-fr"
 SPEC = f"{ARTIFACT_ROOT}/specs/2026-11-29-o-design.md"
-SCOPED = ["gate:devops@staging", "gate:tester@staging"]
+SCOPED = ["gate:ops-post@staging", "gate:tester@staging"]
 
 
 def _fake(labels: list[str]) -> FakeGhClient:
@@ -104,7 +104,7 @@ def test_pass_refuses_while_an_earlier_instance_is_held(forge: Any) -> None:
     result = _pass("--gate", "tester@staging", "--yes")
 
     assert result.exit_code == 2, result.output
-    assert "gate:devops@staging still holds" in result.output
+    assert "gate:ops-post@staging still holds" in result.output
     assert "`fr ops gate --run r1`" in result.output
     assert _writes(fake) == []
 
@@ -112,12 +112,12 @@ def test_pass_refuses_while_an_earlier_instance_is_held(forge: Any) -> None:
 def test_the_first_held_instance_passes(forge: Any) -> None:
     fake = forge(SCOPED)
 
-    result = _pass("--gate", "devops@staging", "--yes")
+    result = _pass("--gate", "ops-post@staging", "--yes")
 
     assert result.exit_code == 0, result.output
     (edit,) = [c[1] for c in fake.calls if c[0] == "edit_pr_labels"]
-    assert edit["add"] == frozenset({"gate:devops@staging-passed"})
-    assert edit["remove"] == frozenset({"gate:devops@staging"})
+    assert edit["add"] == frozenset({"gate:ops-post@staging-passed"})
+    assert edit["remove"] == frozenset({"gate:ops-post@staging"})
     assert "gate:tester@staging still holds PR #5" in result.output
 
 
@@ -142,7 +142,7 @@ def test_an_env_label_the_spec_does_not_declare_is_refused(forge: Any) -> None:
 
 
 def test_unscoped_labels_pass_as_today(forge: Any) -> None:
-    fake = forge(["gate:devops", "gate:tester"], run=False)
+    fake = forge(["gate:ops-post", "gate:tester"], run=False)
 
     result = _pass("--gate", "tester", "--yes")
 
@@ -154,23 +154,23 @@ def test_unscoped_labels_pass_as_today(forge: Any) -> None:
 
 def test_pass_gate_checks_the_order_before_any_write() -> None:
     fake = _fake(SCOPED)
-    with pytest.raises(GateOrderRefused, match="gate:devops@staging"):
+    with pytest.raises(GateOrderRefused, match="gate:ops-post@staging"):
         pass_gate(fake, REPO, 5, "tester@staging", why="w", envs=("staging",))
     with pytest.raises(GateOrderRefused, match="no run's spec"):
-        pass_gate(fake, REPO, 5, "devops@staging", why="w")  # labels read, no order known
+        pass_gate(fake, REPO, 5, "ops-post@staging", why="w")  # labels read, no order known
     assert _writes(fake) == []
-    pass_gate(fake, REPO, 5, "devops@staging", why="w", envs=("staging",))
+    pass_gate(fake, REPO, 5, "ops-post@staging", why="w", envs=("staging",))
     assert _writes(fake) == ["comment_pr", "ensure_labels", "edit_pr_labels"]
 
 
 def test_order_refusal_reads_r3_order() -> None:
     envs = ("staging", "prod")
-    held = ["gate:tester@staging", "gate:devops@prod"]
+    held = ["gate:tester@staging", "gate:ops-post@prod"]
     assert order_refusal(held, envs, "tester@staging") is None
-    refused = order_refusal(held, envs, "devops@prod", run="r9")
+    refused = order_refusal(held, envs, "ops-post@prod", run="r9")
     assert refused is not None and "gate:tester@staging" in refused
     assert "`fr tester gate --run r9`" in refused
-    assert order_refusal(["gate:devops", "gate:tester"], None, "tester") is None
+    assert order_refusal(["gate:ops-post", "gate:tester"], None, "tester") is None
 
 
 def test_the_driver_gate_pass_obeys_the_order(
@@ -202,7 +202,7 @@ def test_the_driver_gate_pass_obeys_the_order(
     code, out = _drive(tmp_path, "--once", "--yes")
 
     assert code == 0, out
-    assert "gate:tester@staging not passed: gate:devops@staging still holds" in out
+    assert "gate:tester@staging not passed: gate:ops-post@staging still holds" in out
     assert not [c for c in gworld.calls if c.startswith(("pr labels", "pr comment"))]
     assert gworld.prs[101]["labels"] == SCOPED
 
@@ -223,19 +223,19 @@ def test_gate_actions_plan_in_r3_order_with_the_run_and_only_promoted_devops_ski
     from fr.triage.batch_drive_types import GatedRow, GateLedger
     from fr.triage.pr_gates import gate_actions
 
-    labels = frozenset({"gate:devops@staging", "gate:devops@prod", "gate:tester"})
+    labels = frozenset({"gate:ops-post@staging", "gate:ops-post@prod", "gate:tester"})
     rows = (
-        GatedRow("a", "devops@staging", True),
-        GatedRow("b", "devops@prod", True),
+        GatedRow("a", "ops-post@staging", True),
+        GatedRow("b", "ops-post@prod", True),
         GatedRow("c", "tester", True),
     )
     ledger = GateLedger(
         pr=5, labels=labels, rows=rows, ops_promoted=True,
-        promoted=frozenset({"devops@prod"}), run="r9", envs=("staging", "prod"),
+        promoted=frozenset({"ops-post@prod"}), run="r9", envs=("staging", "prod"),
         blockers=NO_BLOCKERS,
     )  # fmt: skip
     acts = [a for a in gate_actions("b1", REPO, ledger, (), set()) if a.kind == "gate-pass"]
-    assert [a.gate for a in acts] == ["tester", "devops@staging"]
+    assert [a.gate for a in acts] == ["tester", "ops-post@staging"]
     assert {a.run for a in acts} == {"r9"}
 
 
@@ -245,7 +245,7 @@ def test_the_lane_leads_with_the_instance_the_order_lets_pass() -> None:
 
     from tests.unit.test_triage_board_lanes import _gated_pr_of
 
-    lane = gated_pr_lane(_gated_pr_of(1, ["gate:tester@staging", "gate:devops@staging"]))
+    lane = gated_pr_lane(_gated_pr_of(1, ["gate:tester@staging", "gate:ops-post@staging"]))
     assert lane is not None and lane.lane == "needs-devops"
-    unscoped = gated_pr_lane(_gated_pr_of(2, ["gate:tester", "gate:devops"]))
+    unscoped = gated_pr_lane(_gated_pr_of(2, ["gate:tester", "gate:ops-post"]))
     assert unscoped is not None and unscoped.lane == "needs-tester"  # as before

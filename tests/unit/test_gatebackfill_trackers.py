@@ -15,9 +15,9 @@ KEY = "plan:2026-04-02-fleet#p3"
 
 
 def test_tracker_body_ends_with_the_pr_marker_then_the_owed_marker_and_is_owned() -> None:
-    body = t.tracker_body(KEY, "fleet: phase 3", "devops", 41)
+    body = t.tracker_body(KEY, "fleet: phase 3", "ops-post", 41)
     lines = body.splitlines()
-    assert lines[-2] == "<!-- fr-gate:devops pr:41 -->"
+    assert lines[-2] == "<!-- fr-gate:ops-post pr:41 -->"
     assert lines[-1] == f"<!-- fr-owed:{KEY} -->"
     issue = {"number": 5, "body": body, "labels": ["fr:owed"], "author": {"login": ME}}
     assert owned_owed_key(issue, ME) == KEY
@@ -35,14 +35,14 @@ def test_fr_gate_marker_reads_only_an_exact_second_to_last_line() -> None:
 def test_the_pass_command_carries_notes_and_devops_names_a_run_or_the_escape() -> None:
     assert '--notes "' in t.pass_command("tester", 3)
     assert "--run" not in t.pass_command("tester", 3)
-    assert t.pass_command("devops", 3).endswith("--no-run-evidence")
-    assert t.pass_command("devops", 3, run_id="r-1").endswith("--run r-1")
+    assert t.pass_command("ops-post", 3).endswith("--no-run-evidence")
+    assert t.pass_command("ops-post", 3, run_id="r-1").endswith("--run r-1")
 
 
 def test_the_adopt_and_link_comments_end_with_their_markers() -> None:
-    adopt = t.adopt_comment(KEY, "devops", 41)
-    assert adopt.splitlines()[-1] == f"<!-- fr-gate-adopt:{KEY} gate:devops pr:41 -->"
-    assert t.fr_adopt_marker(adopt) == (KEY, "devops", 41)
+    adopt = t.adopt_comment(KEY, "ops-post", 41)
+    assert adopt.splitlines()[-1] == f"<!-- fr-gate-adopt:{KEY} gate:ops-post pr:41 -->"
+    assert t.fr_adopt_marker(adopt) == (KEY, "ops-post", 41)
     assert t.fr_adopt_marker("nothing") is None
     link = t.link_comment(KEY, "example-org/widgets#9")
     assert link.splitlines()[-1] == f"<!-- fr-gate-link:{KEY} tracker:example-org/widgets#9 -->"
@@ -53,7 +53,7 @@ def test_run_for_head_is_none_without_a_cursor(tmp_path: Path) -> None:
     assert t.run_for_head(tmp_path, "") is None
 
 
-@pytest.mark.parametrize("gate", ["tester", "devops"])
+@pytest.mark.parametrize("gate", ["tester", "ops-post"])
 def test_body_names_the_delivering_pr(gate: str) -> None:
     assert f"Delivered by #12 (merged). Held by gate:{gate}" in t.tracker_body(KEY, "x", gate, 12)
 
@@ -96,6 +96,6 @@ def test_discharge_command_per_key_kind(tmp_path: Path) -> None:
 
 
 def test_p4_r2_resolve_run_omits_both_run_flags_for_devops_only() -> None:
-    cmd = t.pass_command("devops", 3, resolve_run=True)
+    cmd = t.pass_command("ops-post", 3, resolve_run=True)
     assert "--run" not in cmd and "--no-run-evidence" not in cmd and '--notes "' in cmd
     assert t.pass_command("tester", 3, resolve_run=True) == t.pass_command("tester", 3)

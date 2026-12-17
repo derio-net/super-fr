@@ -50,6 +50,7 @@ from fr.artifacts.clean_index import (
 from fr.artifacts.clean_layout import AmbiguousIdError, CleanLayout, clean_over
 from fr.artifacts.layout import FEATURE_FILE, Layout
 from fr.artifacts.view import FileProblem, ViewUnreachable, _git
+from fr.gates import POST_MERGE_GATES
 from fr.placement import unconverted
 from fr.placement.forms import plain
 from fr.placement.old_layout import (
@@ -962,7 +963,7 @@ _ROWS: Final = ("acceptance.yaml", LEGACY_FILE)
 _NEVER_FROZEN: Final = frozenset({"feature", "merged", "gate-passes"})
 """The kinds no old directory froze a file of: what fr keeps of a feature itself, and what is
 only ever recorded after a merge."""
-_POST_MERGE: Final = frozenset({"tester", "devops"})
+_POST_MERGE: Final = POST_MERGE_GATES
 
 
 def _kept_by_fr(rel: str) -> bool:

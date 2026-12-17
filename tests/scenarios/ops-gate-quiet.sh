@@ -75,7 +75,7 @@ from fr.commands import ops_gate_cmd
 class Forge:
     def pr_view(self, repo, n):
         return {"state": "OPEN", "head_oid": "a" * 40, "head_ref": "feat/x", "base_ref": "main",
-                "labels": ["gate:devops"], "draft": False}
+                "labels": ["gate:ops-post"], "draft": False}
 
     def default_branch(self, *, cwd, run=None):
         return "main"

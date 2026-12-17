@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
 
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
@@ -38,10 +39,12 @@ from fr.triage.batch import (
     batch_item_id,
     batch_pr,
     batch_repo,
+    dependency_why,
     derive_batch_stage,
     foreign_batch_prs,
     is_open,
     meets_dependency,
+    merged_labels,
     pr_open_queue,
 )
 from fr.triage.batch_drive import (
@@ -68,10 +71,12 @@ from fr.triage.driver_record import DriverRecord, stopped, stopped_line
 from fr.triage.errors import TriageError
 from fr.triage.handback_plan import run_owns_red
 from fr.triage.handback_rules import (
+    OWN_HEAD_GRACE,
     conflict_at,
     held_archive_conflict,
     held_conflict,
     owed_handback,
+    own_head_overdue,
 )
 from fr.triage.intake import rejected_by_batch
 from fr.triage.lanes import gated_pr_lane, lane_of, live_stops, unlisted_gated_prs
@@ -79,7 +84,6 @@ from fr.triage.merge_stops import MergeStop
 from fr.triage.mergeability import conflicting
 from fr.triage.model import (
     Batch,
-    CloseoutHandbackEvent,
     Facts,
     Judgement,
     Judgements,
@@ -148,6 +152,14 @@ def facts_scope_args(facts: Facts) -> tuple[str, ...]:
     return ()
 
 
+if TYPE_CHECKING:
+    from fr.triage.gated_merged import GatedInputs
+
+BOARD_ENVS_UNREAD = "this view reads the environments only of the clone it runs in"
+BOARD_SINCE_UNREAD = "this view reads it only from the clone it runs in"
+"""Why the board has no environments for a repo (p8-r4): the driver reads each repo's."""
+
+
 def drive_snapshot(
     facts: Facts,
     judgements: Judgements,
@@ -156,13 +168,21 @@ def drive_snapshot(
     ci_none: Collection[str] = (),
     scope_args: Sequence[str] | None = None,
     sessions: Mapping[str, str] | None = None,
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
+    gated: GatedInputs | None = None,
 ) -> Snapshot:
     """The snapshot the driver would decide from, built from the facts alone: each
     open batch PR as the facts show it (no forge read), every stage derived, the
     release commit unknown (so a close-out falls back to the ten-minute rule). A PR of
     a repo in *ci_none* (its default branch declares `ci none`, known only from a
     clone) is green on its checks as the driver judges it (R4, p1-r2). *sessions* are the
-    batch sessions' statuses by batch id where the caller read them (none by default)."""
+    batch sessions' statuses by batch id where the caller read them (none by default).
+    *final_envs* are the environments the caller read from a clone with the driver's own
+    reader (`fr.triage.final_envs`, `board_final_envs`): a repo it holds no answer for is
+    unread here, and its waiting lines say so (gates-and-queue R36b, p8-r4). *gated* is the
+    waiting list's window and vouch reader, read as the driver reads them (`board_gated`,
+    review t8 leftovers B1, A2): a repo it has no window for holds every gated PR, and says
+    so."""
     batches = judgements.batches
     repos = {b.id: r for b in batches if (r := batch_repo(b, facts)) is not None}
     stages = {b.id: derive_batch_stage(b, facts) for b in batches}
@@ -196,14 +216,28 @@ def drive_snapshot(
     # The wave merge queue plans offline too, from the judgements' own queue records and the
     # config the facts carry (R25, R28): no hold, base or check is read, so what it says is
     # what the events say, and the board shows the queue's line and its Needs.
+    requested = {e.repo for e in judgements.queue_requests}  # p5-r2: a request's repo too
     queue_cfg = {
-        r: queue_config(block, facts.config_for(r)) for r in sorted(set(repos.values()))
+        r: queue_config(block, facts.config_for(r)) for r in sorted(set(repos.values()) | requested)
         if (block := facts.config_for(r).queue) is not None and block.ci is not None
     }  # fmt: skip
     try:
         driven_by = scope_id(facts.scope)
     except TriageError:
         driven_by = ""
+    from fr.triage.operator_entries import offline_operator
+
+    pending, removed = offline_operator(facts, judgements, queue_cfg, driven_by)
+    from fr.triage.gated_merged import GatedInputs, gated_reads
+
+    read = gated or GatedInputs()
+    since_unread = {
+        **{r: BOARD_SINCE_UNREAD for r in facts.repos if r not in read.since},
+        **read.since_unread,
+    }  # t8 leftover B1: no window is never "every merged PR" here, as no read is in the driver
+    gated_lists = gated_reads(
+        facts, batches, since=read.since, since_unread=since_unread, vouch=read.vouch
+    )  # R36a: the board reads the waiting list like the driver
     return Snapshot(
         batches=tuple(batches),
         stages=stages,
@@ -217,6 +251,11 @@ def drive_snapshot(
         now=collected(facts),
         max_inflight=max_inflight,
         merged_at=merged_at,
+        dep_labels=merged_labels(batches, stages, facts),
+        gated_merged=gated_lists[0],
+        gated_unread=gated_lists[1],
+        final_envs=dict(final_envs or {}),
+        envs_unread={r: BOARD_ENVS_UNREAD for r in facts.repos if r not in (final_envs or {})},
         foreign={b.id: found for b in batches if (found := tuple(foreign_batch_prs(b, facts)))},
         awaiting=frozenset(b.id for b in batches if batch_awaits_live(b, facts)),
         rejected=rejected_by_batch(batches, facts),
@@ -230,6 +269,9 @@ def drive_snapshot(
         ),
         closeouts=tuple(judgements.closeouts),  # the driver's and the board's one source
         session_status=dict(sessions or {}),
+        placements_read=False,  # no clone here: the driver's pass judges placement (R30)
+        queue_pending=pending,
+        queue_removed=removed,
     )
 
 
@@ -254,6 +296,7 @@ def fact_approvals(queue: Iterable[QueueEntry]) -> dict[str, ApprovalVerdict]:
 
 
 HANDBACK_OWED_AFTER = timedelta(minutes=30)
+OWN_HEAD_GRACE_MINUTES = int(OWN_HEAD_GRACE.total_seconds() // 60)
 """How long an eject hand-back may stay owed before it is a Need (batch-driver-truth R10a)."""
 
 
@@ -263,11 +306,7 @@ class Need:
     # | needs-developer | needs-reviewer | needs-tester | needs-devops (the board's lanes)
     # | ledger-unread (a landed batch whose gate labels could not be read)
     # | gated-unread (a repo whose gate-labelled merged PRs could not be listed)
-    # | closeout-held (a landed batch the close-out verb held, exit-gates R15)
-    # | closeout-pr-closed | closeout-needs-review | closeout-unrecorded | closeout-reopened
-    #   (a collected close-out PR the driver will not merge unasked, R15)
-    # | closeout-duplicate (two close-outs of the same batches, one revived late: #1843)
-    # | closeout-stuck (a collected close-out PR whose one hand-back is spent, R27)
+    # | closeout-held (a landed batch whose in-process close-out is held, R8, R9)
     # | unplaced | merge-conflict | session-blocked | red-pr
     # | archive-conflict | driver-stopped (a looping driver stopped on a refusal, R8)
     # | queue-unconfigured (a repo with open batch PRs and no `queue.ci`: nothing merges)
@@ -300,12 +339,6 @@ NEED_LABELS = {
     "ledger-unread": "Gate labels unread",
     "gated-unread": "Gate labels unread",
     "closeout-held": "Close-out held: Test Plan outcome owed",
-    "closeout-stuck": "Close-out PR stuck",
-    "closeout-pr-closed": "Close-out PR closed unmerged",
-    "closeout-needs-review": "Close-out PR needs review",
-    "closeout-unrecorded": "Close-out pushed with nothing recorded",
-    "closeout-reopened": "Close-out PR reopened",
-    "closeout-duplicate": "Duplicate close-out PRs",
     "needs-developer": "Needs you · Developer",
     "needs-reviewer": "Needs you · Reviewer",
     "needs-tester": "Needs you · Tester",
@@ -345,6 +378,8 @@ def needs_you(
     driver: DriverRecord | None = None,
     last_pass: datetime | None = None,
     sessions: Mapping[str, str] | None = None,
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
+    gated: GatedInputs | None = None,
 ) -> list[Need]:
     """Everything waiting on the operator, from the facts the driver reads. *session_notes*
     are blocked sessions' own notes by item id, from a runner that gives them
@@ -354,8 +389,16 @@ def needs_you(
     is the scope's `driver.yaml` and *last_pass* the lease's: a refusal newer than the last
     pass is a stopped driver, the first row (batch-train-truth R8). *sessions* are the batch
     sessions' statuses by batch id, where the caller read them: an owed hand-back's row says
-    its session's (l-errors-r2)."""
-    snap = drive_snapshot(facts, judgements, ci_none=ci_none, sessions=sessions)
+    its session's (l-errors-r2). *gated* is the waiting list's window and vouch reader
+    (`drive_snapshot`)."""
+    snap = drive_snapshot(
+        facts,
+        judgements,
+        ci_none=ci_none,
+        sessions=sessions,
+        final_envs=final_envs,
+        gated=gated,
+    )
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}
     foreign = {
@@ -439,30 +482,10 @@ def needs_you(
                 f.pr for f in snap.foreign.get(action.batch, ()) if f.pr.number == action.pr
             )
             out.append(Need("foreign-pr", action.batch, action.detail, found_pr.url))
-    stuck: set[str] = set()  # one row per collected close-out, not per member
     for action in plan.actions:
         if action.kind == "closeout-held":
             out.append(Need("closeout-held", action.batch, f"batch {action.batch}: "
                             f"{action.detail}", f"#batch-{action.batch}"))  # fmt: skip
-        elif action.kind in ("closeout-pr-closed", "closeout-needs-review",
-                             "closeout-unrecorded", "closeout-reopened",
-                             "closeout-duplicate"):  # fmt: skip
-            out.append(Need(action.kind, action.batch, action.detail, f"#batch-{action.batch}"))
-        elif action.kind == "closeout-stuck" and action.key not in stuck:
-            stuck.add(action.key)
-            out.append(Need("closeout-stuck", action.batch, action.detail,
-                            f"#batch-{action.batch}"))  # fmt: skip
-    for b in judgements.batches:  # R27, from the events: no session could take it
-        event = closeout_event(b)
-        if event is None or event.archived is not None:
-            continue
-        for e in b.events:
-            if isinstance(e, CloseoutHandbackEvent) and e.delivered == "none":
-                if e.item not in stuck:
-                    stuck.add(e.item)
-                    text = (f"close-out PR #{e.pr} ({e.reason}) was handed back with no "
-                            f"session to take it: fix it on {event.archive}")  # fmt: skip
-                    out.append(Need("closeout-stuck", b.id, text, f"#batch-{b.id}"))
     for action in plan.actions:
         if action.kind in ("blocked", "held") and action.key == QUEUE_REPORT_KEY:
             # R28: the merge queue's own Needs, each with the command to paste in its text
@@ -506,6 +529,22 @@ def needs_you(
                  "hand-backs are spent: resolve it, or dispatch or cancel the batch",
                  f"#batch-{b.id}")
         )  # fmt: skip
+
+    said = {(n.ref, n.kind) for n in out}
+    for b in judgements.batches:  # gates-and-queue R32, p5-r4: its own head, past the grace
+        live_pr = snap.live.get(b.id)
+        if live_pr is None or live_pr.state != "OPEN":
+            continue
+        late = own_head_overdue(b.events, live_pr.head, snap.now)
+        kind = "red-pr" if isinstance(late, RedHandbackEvent) else "merge-conflict"
+        if late is None or (b.id, kind) in said:
+            continue
+        what = (f"is red at {live_pr.head[:12]} ({', '.join(late.checks) or 'checks failing'})"
+                if isinstance(late, RedHandbackEvent)
+                else f"conflicts at {live_pr.head[:12]} in {', '.join(late.paths)}")  # fmt: skip
+        out.append(Need(kind, b.id, f"PR #{live_pr.number} {what}: handed back to its session "
+                        f"{late.at.isoformat()}, and the head has not moved in "
+                        f"{OWN_HEAD_GRACE_MINUTES} minutes", f"#batch-{b.id}"))  # fmt: skip
 
     for b in judgements.batches:  # batch-driver-truth R10a: an eject hand-back owed too long
         live_pr = snap.live.get(b.id)
@@ -686,9 +725,15 @@ def next_up(
     for b in sorted(judgements.batches, key=dispatch_key):
         if snap.stages.get(b.id) != "proposed" or b.id in started or b.id in skipped:
             continue
-        unmerged = [d for d in b.after if not meets_dependency(snap.stages.get(d))]
+        labels = snap.dep_labels
+        unmerged = [
+            d for d in b.after if not meets_dependency(snap.stages.get(d), labels=labels.get(d, ()))
+        ]
         if unmerged:
-            reason = f"waits for {', '.join(unmerged)} to merge"
+            owed = [
+                w for d in unmerged if (w := dependency_why(snap.stages.get(d), labels.get(d, ())))
+            ]
+            reason = f"waits for {', '.join(unmerged)} to merge" + "".join(f" ({w})" for w in owed)
         else:
             reason = f"the in-flight cap holds it ({in_flight} of {max_inflight} in flight)"
         rows.append(row(b, reason, True))

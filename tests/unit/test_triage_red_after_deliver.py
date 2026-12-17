@@ -63,7 +63,7 @@ def test_drive_pass_plans_no_red_action_while_the_run_is_at_a_step() -> None:
     waiting = drive_pass(_snap([b], stages, live=live, cursors={"b1": (head, at_step, "read")}))
     assert not [a for a in waiting.actions if a.red]
     assert any("its own loop owns it" in a.detail for a in waiting.actions)
-    done = CursorPosition(run="r", step="deliver", kind="deliver-done")
+    done = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
     ready = drive_pass(_snap([b], stages, live=live, cursors={"b1": (head, done, "read")}))
     assert [a for a in ready.actions if a.red]
 
@@ -112,7 +112,7 @@ def test_a_red_or_missing_verdict_hands_back_as_today(verdict: RerunVerdict | No
 def test_drive_pass_counts_a_ci_rerun_as_pending_work() -> None:
     live = {"b1": _live(1001, "h1", checks="failing", failing=("ci-ok",),
                         rerun=RerunVerdict("rerun", (9,)))}  # fmt: skip
-    done = CursorPosition(run="r", step="deliver", kind="deliver-done")
+    done = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
     plan = drive_pass(
         _snap([_dispatched("b1", 1)], {"b1": "pr-open"}, live=live,
               cursors={"b1": ("h1", done, "read")})

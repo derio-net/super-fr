@@ -24,11 +24,11 @@ strategy: none
 gate: developer
 - rt: live — the tester walks it
 - rd: live — the devops stage walks it
-gate: rd=devops
+gate: rd=ops-post
 """
 TEST_PLAN = """## Test Plan
 
-- [devops] (rows: rd) walk the stage
+- [ops-post] (rows: rd) walk the stage
 - [tester] (rows: rt) click the page
 """
 OPS = "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n"
@@ -80,47 +80,49 @@ def _by_what(items: list[GateItem]) -> dict[str, GateItem]:
 
 def test_devops_items_list_every_op_step_and_row_with_reasons(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    items = _by_what(gate_items(root, STATE, "devops"))
-    assert set(items) == {"op k [post-merge]", "Test Plan step 1 (devops)", "row rd (devops)"}
+    items = _by_what(gate_items(root, STATE, "ops-post"))
+    assert set(items) == {"op k [post-merge]", "Test Plan step 1 (ops-post)", "row rd (ops-post)"}
     assert not any(i.discharged for i in items.values())
-    assert "no walk" in items["row rd (devops)"].why
-    assert "no recorded outcome" in items["Test Plan step 1 (devops)"].why
+    assert "no walk" in items["row rd (ops-post)"].why
+    assert "no recorded outcome" in items["Test Plan step 1 (ops-post)"].why
 
 
 def test_a_walked_row_and_recorded_step_and_closed_op_are_discharged(tmp_path: Path) -> None:
     root = _repo(tmp_path, rd={"status": "walked", "walks": [_walk()]})
     _outcome(root, 1)
     record_op(root, "p", op="k", result="attested", phase="post-merge", attested_by="operator")
-    items = gate_items(root, STATE, "devops")
+    items = gate_items(root, STATE, "ops-post")
     assert all(i.discharged for i in items), items
-    assert gate_blockers(root, STATE, "devops") == []
+    assert gate_blockers(root, STATE, "ops-post") == []
 
 
 def test_a_failing_latest_walk_holds_the_row(tmp_path: Path) -> None:
     walks = [_walk(), _walk("fail", "2026-11-27T11:00:00Z")]
     root = _repo(tmp_path, rd={"status": "walked", "walks": walks})
-    item = _by_what(gate_items(root, STATE, "devops"))["row rd (devops)"]
+    item = _by_what(gate_items(root, STATE, "ops-post"))["row rd (ops-post)"]
     assert not item.discharged and "latest walk failed" in item.why
 
 
 def test_a_row_still_owing_a_harness_says_which(tmp_path: Path) -> None:
     root = _repo(tmp_path, rd={"harnesses": ["a", "b"], "walks": [_walk()]})
-    item = _by_what(gate_items(root, STATE, "devops"))["row rd (devops)"]
+    item = _by_what(gate_items(root, STATE, "ops-post"))["row rd (ops-post)"]
     assert not item.discharged and "b" in item.why and "owed" in item.why
 
 
 def test_exclude_walks_turns_a_walked_row_owed(tmp_path: Path) -> None:
     root = _repo(tmp_path, rd={"status": "walked", "walks": [_walk()]})
     excluded = {"rd": {Walk.model_validate(_walk())}}
-    item = _by_what(gate_items(root, STATE, "devops", exclude_walks=excluded))["row rd (devops)"]
+    item = _by_what(gate_items(root, STATE, "ops-post", exclude_walks=excluded))[
+        "row rd (ops-post)"
+    ]
     assert not item.discharged
 
 
 def test_gate_blockers_are_the_owed_lines_and_devops_blockers_equals_them(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    blockers = gate_blockers(root, STATE, "devops")
+    blockers = gate_blockers(root, STATE, "ops-post")
     assert blockers == devops_blockers(root, STATE)
-    assert any(b.startswith("row rd (devops): ") for b in blockers)
+    assert any(b.startswith("row rd (ops-post): ") for b in blockers)
     assert any(b.startswith("op k [post-merge]: ") for b in blockers)
 
 
@@ -135,7 +137,7 @@ def test_under_acceptance_off_no_row_is_an_item(
 ) -> None:
     root = _repo(tmp_path)
     monkeypatch.setattr("fr.settings.disabled", lambda r, f: f == "acceptance")
-    items = _by_what(gate_items(root, STATE, "devops"))
+    items = _by_what(gate_items(root, STATE, "ops-post"))
     assert not any(w.startswith("row ") for w in items)
 
 
@@ -150,23 +152,23 @@ def test_gh1886_a_malformed_spec_journal_reads_unreadable_not_no_outcome(tmp_pat
     root = _repo(tmp_path)
     _outcome(root, 1)
     _break(journal_path(root, "spec", "2026-11-27-g"))
-    step = _by_what(gate_items(root, STATE, "devops"))["Test Plan step 1 (devops)"]
+    step = _by_what(gate_items(root, STATE, "ops-post"))["Test Plan step 1 (ops-post)"]
     assert not step.discharged
     assert "journal unreadable" in step.why and "2026-11-27-g.md" in step.why, step.why
     assert "no recorded outcome" not in step.why
-    assert any("journal unreadable" in b for b in gate_blockers(root, STATE, "devops"))
+    assert any("journal unreadable" in b for b in gate_blockers(root, STATE, "ops-post"))
 
 
 def test_gh1886_a_malformed_plan_journal_reads_unreadable_for_an_op(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     record_op(root, "p", op="k", result="attested", phase="post-merge", attested_by="operator")
     _break(journal_path(root, "plan", "p"))
-    op = _by_what(gate_items(root, STATE, "devops"))["op k [post-merge]"]
+    op = _by_what(gate_items(root, STATE, "ops-post"))["op k [post-merge]"]
     assert not op.discharged
     assert "journal unreadable" in op.why and "never checked" not in op.why, op.why
 
 
 def test_gh1886_an_absent_journal_still_reads_as_no_outcome(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    step = _by_what(gate_items(root, STATE, "devops"))["Test Plan step 1 (devops)"]
+    step = _by_what(gate_items(root, STATE, "ops-post"))["Test Plan step 1 (ops-post)"]
     assert "no recorded outcome" in step.why

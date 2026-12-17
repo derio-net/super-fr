@@ -17,7 +17,6 @@ from fr.triage.model import Batch, QueueRecord
 from fr.triage.scope_config import scope_id
 from fr.triage.views import NEED_LABELS, needs_you
 from fr.triage.wave_queue import (
-    Hold,
     QueueConfig,
     QueuePlan,
     QueueSnapshot,
@@ -58,7 +57,7 @@ def _batch(bid: str, n: int, *, wave: int | None = 1) -> Batch:
 
 def _record(*events: dict[str, Any], wave: int | None = 1) -> QueueRecord:
     return QueueRecord.model_validate(
-        {"repo": REPO, "wave": wave, "scope": ME, "base": MAIN, "events": list(events)}
+        {"repo": REPO, "scope": ME, "base": MAIN, "events": list(events)}
     )
 
 
@@ -72,18 +71,14 @@ def _built(slot: int, sha: str, bid: str, parent: str = MAIN) -> dict[str, Any]:
 def _qs(batches: Sequence[Batch], record: QueueRecord, **kw: Any) -> QueueSnapshot:
     stages = {b.id: "pr-open" for b in batches}
     live = {b.id: LivePr(number=100 + i, state="OPEN", draft=False, head=f"head-{b.id}",
-                         checks="green") for i, b in enumerate(batches)}  # fmt: skip
+                         checks="green", labels=()) for i, b in enumerate(batches)}  # fmt: skip
     return QueueSnapshot(
         repo=REPO, scope=ME, config=QueueConfig(), now=NOW, batches=tuple(batches),
         stages=stages,  # type: ignore[arg-type]
         live=live, approvals={bid: First(p.head) for bid, p in live.items()},
         cursors={bid: (p.head, DELIVERED, "read") for bid, p in live.items()},
-        records=(record,), base=MAIN, hold_read=True, **kw,
+        records=(record,), base=MAIN, **kw,
     )  # fmt: skip
-
-
-def _hold(state: str = "open") -> Hold:
-    return Hold(state=state, scope=ME, wave=1, parent=MAIN, opened=NOW, refreshed=NOW)  # type: ignore[arg-type]
 
 
 HALT = {"kind": "queue_halt", "at": AT, "state": "held", "detail": "GH013 push refused",
@@ -100,31 +95,30 @@ def _kinds(plan: QueuePlan) -> list[str]:
 
 def test_a_halted_queue_stays_halted_every_pass_and_names_the_retry_verb() -> None:
     batches = [_batch("a", 1)]
-    qs = _qs(batches, _record({"kind": "queue_open", "at": AT}, HALT), hold=_hold())
+    qs = _qs(batches, _record({"kind": "queue_open", "at": AT}, HALT))
     for _ in range(3):  # nothing the passes do lifts it
         plan = plan_queue(qs)
         assert _kinds(plan) == ["queue-need"]
-        assert f"`fr triage batch queue-retry {REPO} --yes`" in plan.actions[0].detail
+        assert f"`fr triage queue retry {REPO} --yes`" in plan.actions[0].detail
 
 
 def test_the_retry_event_lifts_the_halt_and_the_next_pass_builds() -> None:
     batches = [_batch("a", 1)]
-    qs = _qs(batches, _record({"kind": "queue_open", "at": AT}, HALT, RETRY), hold=_hold())
+    qs = _qs(batches, _record({"kind": "queue_open", "at": AT}, HALT, RETRY))
     assert "queue-build" in _kinds(plan_queue(qs))
 
 
 def test_a_halt_after_the_retry_stops_the_queue_again() -> None:
     again = {**HALT, "at": "2026-11-20T11:30:00Z"}
     batches = [_batch("a", 1)]
-    qs = _qs(batches, _record({"kind": "queue_open", "at": AT}, HALT, RETRY, again),
-             hold=_hold())  # fmt: skip
+    qs = _qs(batches, _record({"kind": "queue_open", "at": AT}, HALT, RETRY, again))
     assert _kinds(plan_queue(qs)) == ["queue-need"]
 
 
 # ------------------------------------------------------------ the queue line (R25)
 
 
-def test_the_queue_line_names_the_wave_the_base_each_entry_what_landed_and_the_hold() -> None:
+def test_the_queue_line_names_the_base_each_entry_and_what_landed() -> None:
     batches = [_batch("a", 1), _batch("b", 2), _batch("c", 3, wave=2), _batch("z", 9)]
     stages = {"a": "pr-open", "b": "pr-open", "c": "pr-open", "z": "merged"}
     record = _record(
@@ -134,14 +128,16 @@ def test_the_queue_line_names_the_wave_the_base_each_entry_what_landed_and_the_h
         _built(2, "s2" * 20, "b", parent="s1" * 20),
     )
     slots = {"s1" * 20: SlotCheck("pending"), "s2" * 20: SlotCheck("green")}
-    qs = _qs(batches, record, hold=_hold("open"), slots=slots)
+    qs = _qs(batches, record, slots=slots)
     qs = QueueSnapshot(**{**qs.__dict__, "stages": stages})
     plan = plan_queue(qs)
     line = queue_line(plan)
-    assert line.startswith(f"queue {REPO}: open wave 1 on {MAIN[:12]}")
-    assert "a testing" in line and "b green" in line and "c waiting" in line
-    assert "landed z" in line and line.endswith("hold open")
-    assert queue_view(plan, qs=qs).entries[1] == ("b", "green")
+    assert line.startswith(f"queue {REPO}: on {MAIN[:12]}")  # R28: no wave, no hold
+    # gates-and-queue R31: a built entry is `in train <base> slot <k>`, a waiting one `ready`
+    assert f"a in train {MAIN[:12]} slot 1" in line and f"b in train {MAIN[:12]} slot 2" in line
+    assert "c ready" in line
+    assert "landed z" in line and "hold" not in line and "wave" not in line
+    assert queue_view(plan, qs=qs).entries[1] == ("b", f"in train {MAIN[:12]} slot 2")
 
 
 def test_the_line_marks_an_ejected_entry_a_barrier_and_a_halt() -> None:
@@ -149,9 +145,9 @@ def test_the_line_marks_an_ejected_entry_a_barrier_and_a_halt() -> None:
     record = _record({"kind": "queue_open", "at": AT},
                      {"kind": "queue_eject", "at": AT, "entry": {"batch": "a"}, "reason": "red",
                       "head": "head-a"}, HALT)  # fmt: skip
-    qs = _qs(batches, record, hold=_hold())
+    qs = _qs(batches, record)
     line = queue_line(plan_queue(qs))
-    assert "halted (held)" in line and "a ejected" in line
+    assert "halted (held)" in line and "a red at head-a: its combination failed" in line
 
 
 # ------------------------------------------------------------ Needs you (R28)
@@ -163,7 +159,7 @@ def _board(*record_events: dict[str, Any]) -> tuple[Any, Any]:
     f = facts([issue(1, prs=[p])], schema=12, config={REPO_B: {"queue": {"ci": "push"}}})
     jd = judgements({"widgets#1": j(1)}, [mk("a", [1], events=[dispatch("a")])])
     record = QueueRecord.model_validate({
-        "repo": REPO_B, "wave": None, "scope": scope_id(f.scope), "base": MAIN,
+        "repo": REPO_B, "scope": scope_id(f.scope), "base": MAIN,
         "events": list(record_events),
     })  # fmt: skip
     return f, jd.model_copy(update={"queues": [record]})
@@ -175,7 +171,7 @@ def test_the_boards_needs_list_a_halted_queue_with_the_command_to_paste() -> Non
     f, jd = _board({"kind": "queue_open", "at": AT}, HALT)
     (need,) = [n for n in needs_you(f, jd) if n.kind == "queue-need"]
     assert (
-        f"queue-retry {REPO_B} --repo {REPO_B} --yes" in need.text
+        f"queue retry {REPO_B} --repo {REPO_B} --yes" in need.text
         and "GH013 push refused" in need.text
     )
     assert "queue-need" in NEED_LABELS
@@ -193,7 +189,7 @@ def test_the_boards_pasted_queue_commands_carry_the_scope_like_the_drivers_do() 
         jd = jd.model_copy(update={"queues": [jd.queues[0].model_copy(
             update={"scope": scope_id(f.scope)})]})  # fmt: skip
         (need,) = [n for n in needs_you(f, jd) if n.kind == "queue-need"]
-        assert f"queue-retry {REPO_B} {flags}" in need.text, need.text
+        assert f"queue retry {REPO_B} {flags}" in need.text, need.text
 
 
 def test_the_board_card_of_a_queued_approved_pr_never_reads_awaiting_approval() -> None:
@@ -207,7 +203,7 @@ def test_the_board_card_of_a_queued_approved_pr_never_reads_awaiting_approval() 
 
 
 def test_the_wave_report_lists_landed_ejected_and_deferred_with_cycles_time_and_approvals() -> None:
-    from fr.triage.wave_report import render_markdown, wave_report
+    from fr.triage.wave_report import wave_report
 
     def at(minute: int) -> str:
         return f"2026-11-20T10:{minute:02d}:00Z"
@@ -238,28 +234,6 @@ def test_the_wave_report_lists_landed_ejected_and_deferred_with_cycles_time_and_
     assert (by_key["b"].outcome, by_key["b"].detail) == ("ejected", "red")
     assert by_key["d"].outcome == "deferred"
     assert report.release.startswith("asked at ") and "released v1.2.3" in report.release
-    text = render_markdown([report])
-    assert text.startswith("## Wave merge queue report")
-    assert "| a | landed | 2 | 29m | 1 |" in text
-    assert "Closes" not in text  # `review_reasons` reads only the body's `Closes` lines
-
-
-def test_an_empty_report_renders_nothing() -> None:
-    from fr.triage.wave_report import render_markdown, wave_report
-
-    assert render_markdown(wave_report([_record({"kind": "queue_open", "at": AT})])) == ""
-
-
-def test_the_closeout_pr_body_carries_the_report_in_a_section_the_close_reader_skips() -> None:
-    from fr.triage import batch_closeout as bc
-
-    report = "## Wave merge queue report\n\n| a | landed |\n"
-    member = bc.Member(batch="a", branch="feat/batch-a", closes=("o/r#1",), passed=True)
-    plain = bc.pr_body([member], [], "o/r")
-    body = bc.pr_body([member], [], "o/r", report)
-    assert body.startswith(plain) and body.endswith("| a | landed |")
-    assert bc.closes_from_body(body) == bc.closes_from_body(plain) == ("o/r#1",)
-    assert bc.members_from_body(body) == ("a",)
 
 
 def test_the_batches_page_shows_the_queue_line_and_the_wave_report() -> None:
@@ -269,17 +243,20 @@ def test_the_batches_page_shows_the_queue_line_and_the_wave_report() -> None:
 
     f, jd = _board(
         {"kind": "queue_open", "at": AT},
-        {"kind": "queue_land", "at": "2026-11-20T10:30:00Z", "main": "a1" * 20,
-         "entries": [{"batch": "a"}]},
-        {"kind": "queue_drain", "at": "2026-11-20T10:31:00Z", "main": "a1" * 20},
-    )  # fmt: skip
+        {
+            "kind": "queue_land",
+            "at": "2026-11-20T10:30:00Z",
+            "main": "a1" * 20,
+            "entries": [{"batch": "a"}],
+        },
+    )  # fmt: skip  (R28: an undrained record is the scope's one queue)
     board = build_board(f, jd, {})
     assert board.queue_lines and board.queue_lines[0].startswith(f"queue {REPO_B}:")
     assert "landed a" in board.queue_lines[0]
     html = render_board(board, scope_args=[], rendered_at=datetime(2026, 11, 20, tzinfo=UTC),
                         refresh=0, notes=[])  # fmt: skip
     assert '<section class="queue"><h2>Merge queue</h2>' in html and "landed a" in html
-    assert "<th>CI cycles</th>" in html and "Release: asked at " in html
+    assert "<th>CI cycles</th>" in html  # no drain asks for a release any more (R28)
 
 
 # ------------------------------------------------------------ the PR marker comment (R28)
@@ -310,13 +287,13 @@ class _FakeForge:
 
 
 def _qs_view(record: QueueRecord, batches: Sequence[Batch], **kw: Any) -> QueuePlan:
-    return plan_queue(_qs(batches, record, hold=_hold(), **kw))
+    return plan_queue(_qs(batches, record, **kw))
 
 
 def _states(record: QueueRecord, batches: Sequence[Batch], **kw: Any) -> list[Any]:
     from fr.triage.queue_comment import entry_comments
 
-    qs = _qs(batches, record, hold=_hold(), **kw)
+    qs = _qs(batches, record, **kw)
     return entry_comments(plan_queue(qs), record, {b.id: 100 + i for i, b in enumerate(batches)})
 
 
@@ -343,9 +320,9 @@ def test_the_marker_comment_is_created_once_and_edited_in_place_through_every_st
         seen.append(cs[0].body)
         sync(forge, REPO, cs, allowed=True, trusted=TRUSTED)
     assert "queued at position 1" in seen[0]
-    assert "testing in combination s1s1s1s1s1s1" in seen[1]
-    assert "ejected (red)" in seen[2] and "re-enters the queue" in seen[2]
-    assert "landed at s1s1s1s1s1s1 (wave 1)" in seen[3]
+    assert f"in train {MAIN[:12]} slot 1 (position 1)" in seen[1]
+    assert "red at head-a: its combination failed" in seen[2] and "re-enters" in seen[2]
+    assert "landed at s1s1s1s1s1s1" in seen[3] and "(wave" not in seen[3]  # R28: no wave
     # one comment on PR 100, created once and edited three times, never a second one
     assert (
         forge.calls.count("create 100") == 1 and sum(c.startswith("edit") for c in forge.calls) == 3
@@ -401,12 +378,12 @@ def test_a_marker_a_stranger_planted_first_is_never_edited_nor_taken_for_ours() 
     assert "edit 7" not in forge.calls and len(forge.comments[100]) == 2
 
 
-def test_a_waiting_pr_gets_no_comment_and_the_position_counts_entries_in_testing() -> None:
+def test_a_later_waves_pr_is_an_entry_and_the_position_counts_entries_in_testing() -> None:
     batches = [_batch("a", 1), _batch("b", 2), _batch("c", 3, wave=2)]
     rec = _record({"kind": "queue_open", "at": AT}, _built(1, "s1" * 20, "a"))
     cs = {c.key: c.body for c in _states(rec, batches)}
-    assert "c" not in cs  # it waits on a later queue: it is no entry
-    assert "testing in combination" in cs["a"]
+    assert "queued at position 3" in cs["c"]  # R28: no later queue to wait on
+    assert f"in train {MAIN[:12]} slot 1" in cs["a"]
     assert "queued at position 2" in cs["b"]  # a, in testing, is position 1
 
 
@@ -417,8 +394,10 @@ def test_the_comment_reads_the_passes_own_view_so_it_agrees_with_the_pass_line()
     from fr.triage.queue_comment import entry_comments
 
     (c,) = entry_comments(plan, rec, {"a": 100})
-    assert plan.view is not None and plan.view.entries == (("a", "ejected"),)
-    assert "a ejected" in queue_line(plan) and "ejected (red)" in c.body
+    assert plan.view is not None
+    ((key, state),) = plan.view.entries  # one failure rebuilds once (R13): still in a train
+    assert (key, state) == ("a", f"in train {MAIN[:12]} slot 1")
+    assert f"a {state}" in queue_line(plan) and state in c.body
 
 
 def test_a_pr_that_leaves_the_queue_is_told_so_once() -> None:
@@ -484,9 +463,7 @@ def _drive_twice(world: Any, tmp_path: Any) -> tuple[int, str]:
     _pr_open(world, tmp_path)
     assert _drive(tmp_path, "--once", "--yes")[0] in (0, 1, 3)
     sid = scope_id(_scope(DRIVE_REPO, None))
-    queue_writer(tmp_path, DRIVE_REPO, sid)(
-        QueueOpenEvent(kind="queue_open", at=NOW), wave=1, base=MAIN
-    )
+    queue_writer(tmp_path, DRIVE_REPO, sid)(QueueOpenEvent(kind="queue_open", at=NOW), base=MAIN)
     return _drive(tmp_path, "--once", "--yes")
 
 
@@ -517,10 +494,58 @@ def test_forge_comments_off_posts_no_queue_comment(
     assert _marker_bodies(world) == [] and "comment_pr 101" not in world.calls
 
 
-def test_a_hold_the_pass_read_as_absent_is_reported_missing_never_from_the_events() -> None:
-    batches = [_batch("a", 1)]
-    rec = _record({"kind": "queue_open", "at": AT})  # its events say `open`
-    plan = plan_queue(_qs(batches, rec, hold=None))  # read, and gone (R27)
-    assert plan.view is not None and plan.view.hold == "missing"
-    assert "hold missing" in queue_line(plan, rec, _qs(batches, rec, hold=None))
-    assert queue_view(plan, rec).hold == "open"  # the page, which never read the ref
+def test_a_stale_runners_last_comment_is_converged_over_by_the_new_holder() -> None:
+    """gates-and-queue R34a, R34b: a runner whose lease was taken may still have edited a PR's
+    marker comment in its last moment. That write is not prevented; the new holder, starting
+    with no memory of what was written, ends with the same comment as if it had never been."""
+    from fr.triage.queue_comment import CommentBook, sync
+
+    batches = [_batch("a", 1), _batch("b", 2)]
+    testing = _record({"kind": "queue_open", "at": AT}, _built(1, "s1" * 20, "a"))
+    landed = _record(
+        {"kind": "queue_open", "at": AT}, _built(1, "s1" * 20, "a"),
+        {"kind": "queue_land", "at": AT, "main": "s1" * 20, "entries": [{"batch": "a"}]},
+    )  # fmt: skip
+
+    class Forge(_FakeForge):  # one id per comment across PRs, as a forge gives
+        def comment_pr(self, repo: str, pr: int, body: str) -> None:
+            self.calls.append(f"create {pr}")
+            n = sum(len(t) for t in self.comments.values())
+            self.comments.setdefault(pr, []).append({"id": 1000 + n, "body": body,
+                                                     "author": "bot"})  # fmt: skip
+
+    def holder(forge: _FakeForge) -> None:
+        book = CommentBook(REPO)  # a new process: it knows nothing a comment says
+        sync(forge, REPO, _states(landed, batches), allowed=True, seen=book.seen,
+             trusted=TRUSTED)  # fmt: skip
+
+    raced = Forge()
+    sync(raced, REPO, _states(testing, batches), allowed=True, trusted=TRUSTED)  # the stale one
+    holder(raced)
+    clean = Forge()
+    holder(clean)
+    assert {n: [c["body"] for c in t] for n, t in raced.comments.items()} == {
+        n: [c["body"] for c in t] for n, t in clean.comments.items()
+    }
+
+
+def test_a_deferral_in_another_repo_of_the_scope_is_not_in_this_repos_report() -> None:
+    """p7-r3: a record names no wave, so a deferral is attributed to a record by its time; in
+    an org scope it must also be of the record's repo, or repo A's deferral shows in B's."""
+    from fr.triage.wave_report import wave_report
+
+    record = _record(
+        {"kind": "queue_open", "at": "2026-11-20T10:00:00Z"},
+        {**_built(1, "s1" * 20, "a"), "at": "2026-11-20T10:01:00Z"},
+        {"kind": "queue_land", "at": "2026-11-20T10:30:00Z", "main": "s1" * 20,
+         "entries": [{"batch": "a"}]},
+    )  # fmt: skip
+    deferral = [{"kind": "deferred", "at": "2026-11-20T10:05:00Z", "wave": 1}]
+    here = Batch.model_validate(
+        {"id": "here", "title": "h", "ids": ["super-fr#4"], "wave": 1, "events": deferral}
+    )
+    there = Batch.model_validate(
+        {"id": "there", "title": "t", "ids": ["other-repo#4"], "wave": 1, "events": deferral}
+    )
+    (report,) = wave_report([record], [here, there])
+    assert {p.key: p.outcome for p in report.prs} == {"a": "landed", "here": "deferred"}

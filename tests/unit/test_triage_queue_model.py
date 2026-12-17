@@ -108,7 +108,6 @@ def _doc(schema: int, **extra: Any) -> dict[str, Any]:
 def _queue(**over: Any) -> dict[str, Any]:
     return {
         "repo": "derio-net/super-fr",
-        "wave": 1,
         "scope": "derio-net",
         "base": MAIN,
         "events": _queue_events(),
@@ -129,15 +128,22 @@ def test_a_queue_record_round_trips_every_kind_of_r24() -> None:
     assert {e.kind for e in queue.events} == {*QUEUE_KINDS, "approval"}
     approval = next(e for e in queue.events if e.kind == "approval")
     assert isinstance(approval, QueueApprovalEvent)
-    assert approval.entry.pr == 7 and approval.entry.kind == "closeout"
+    # gates-and-queue R29: a removed kind reads through the frozen schema-16 reader as legacy
+    assert approval.entry.pr == 7 and approval.entry.kind == "legacy"
+    assert approval.entry.was == "closeout"
     dumped = judgements.model_dump(mode="json", by_alias=True, exclude_defaults=True)
     assert Judgements.model_validate(dumped) == judgements
 
 
-def test_a_queue_with_no_wave_is_a_between_waves_queue() -> None:
-    judgements = Judgements.model_validate(_doc(13, queues=[_queue(wave=None)]))
-
-    assert judgements.queues[0].wave is None
+def test_a_queue_record_has_no_wave_and_an_old_one_loses_it() -> None:
+    """gates-and-queue R28, R57: one continuous queue per repo, so a record names no wave; an
+    older file's `wave` (a number or none) is read through the frozen reader and dropped."""
+    assert "wave" not in QueueRecord.model_fields
+    for wave in (None, 3):
+        judgements = Judgements.model_validate(_doc(13, queues=[_queue(wave=wave)]))
+        assert "wave" not in judgements.queues[0].model_dump()
+    with pytest.raises(ValidationError, match="wave"):
+        Judgements.model_validate(_doc(JUDGEMENTS_SCHEMA, queues=[_queue(wave=3, events=[])]))
 
 
 @pytest.mark.parametrize(
@@ -279,7 +285,7 @@ def test_facts_schema_23_round_trips_an_unstated_release() -> None:
             "config": {"o/r": {"queue": {"ci": "push", "release": release}}},
         }
 
-    assert FACTS_SCHEMA == 23
+    assert FACTS_SCHEMA >= 23
     facts = Facts.model_validate(doc(23, None))
     dumped = facts.to_json()
     assert dumped["schema"] == 23
@@ -287,3 +293,64 @@ def test_facts_schema_23_round_trips_an_unstated_release() -> None:
     assert Facts.model_validate(dumped).config["o/r"].queue.release is None  # type: ignore[union-attr]
     old = Facts.model_validate(doc(22, "workflow"))
     assert old.config["o/r"].queue.release == "workflow"  # type: ignore[union-attr]
+
+
+# ------------------------------------------ durable queue facts (gates-and-queue R34, R57)
+
+_DURABLE = [
+    {"kind": "queue_conflict", "at": "2026-12-17T10:00:00Z", "entry": {"batch": "b"},
+     "head": SHA, "paths": ["x.py"], "onto": MAIN},
+    {"kind": "queue_trial", "at": "2026-12-17T10:01:00Z", "entry": {"batch": "b"},
+     "head": SHA, "target": MAIN, "paths": []},
+    {"kind": "queue_wait", "at": "2026-12-17T10:02:00Z", "sha": SHA},
+    {"kind": "queue_merged", "at": "2026-12-17T10:03:00Z", "main": MAIN},
+]  # fmt: skip
+DURABLE_KINDS = tuple(e["kind"] for e in _DURABLE)
+
+
+def test_the_durable_queue_facts_round_trip_at_the_current_schema() -> None:
+    judgements = Judgements.model_validate(
+        _doc(JUDGEMENTS_SCHEMA, queues=[_queue(events=_DURABLE)])
+    )
+
+    assert tuple(e.kind for e in judgements.queues[0].events) == DURABLE_KINDS
+    dumped = judgements.model_dump(mode="json", by_alias=True, exclude_defaults=True)
+    assert Judgements.model_validate(dumped) == judgements
+
+
+def test_the_durable_queue_facts_are_registered_at_17_and_refused_below() -> None:
+    at_17 = next(kinds for needs, kinds in _EVENT_SCHEMAS if needs == 17)
+    assert at_17 >= set(DURABLE_KINDS)
+    for event in _DURABLE:
+        with pytest.raises(ValidationError, match=f"`{event['kind']}` events need schema 17"):
+            Judgements.model_validate(_doc(16, queues=[_queue(events=[event])]))
+
+
+def test_a_schema_16_file_is_written_back_as_the_current_schema_with_its_events(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "judgements.yaml"
+    path.write_text(yaml.safe_dump(_doc(16, queues=[_queue(wave=2)])))
+    before = load_judgements(path)
+    batches = before.batches
+
+    save_batches(path, batches, read=batches)
+
+    after = load_judgements(path)
+    assert after.schema_ == JUDGEMENTS_SCHEMA
+    assert after.queues == before.queues
+    assert "wave: 2" not in path.read_text("utf-8").split("queues:")[1]
+
+
+def test_slot_leases_are_rebuilt_from_the_record() -> None:
+    from fr.triage.wave_queue import slot_leases
+
+    events = [
+        {"kind": "queue_built", "at": "2026-12-17T10:00:00Z", "slot": 1, "sha": SHA,
+         "entry": {"batch": "b"}, "head": SHA, "patch_id": "", "base": MAIN},
+        {"kind": "queue_slot_lost", "at": "2026-12-17T10:01:00Z", "slot": 2, "sha": SHA,
+         "found": MAIN},
+    ]  # fmt: skip
+    record = Judgements.model_validate(_doc(JUDGEMENTS_SCHEMA, queues=[_queue(events=events)]))
+
+    assert slot_leases(record.queues) == {1: SHA, 2: MAIN}

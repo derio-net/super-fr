@@ -7,14 +7,13 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 from __future__ import annotations
 
 import shlex
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import APPROVED_FR, gate_held
-from fr.triage import batch_closeout as collected
 from fr.triage.approval import (
     ApprovalVerdict,
     First,
@@ -24,13 +23,12 @@ from fr.triage.approval import (
     view_waits,
 )
 from fr.triage.batch import (
-    allowed_authors,
     batch_pr,
     batch_repo,
-    batch_workflow,
     derive_batch_stage,
     foreign_batch_prs,
     lifecycle_events,
+    merged_labels,
     pr_open_queue,
     recorded_branch,
 )
@@ -45,7 +43,6 @@ from fr.triage.batch_drive import (
     closeout_event,
     closeout_item_id,
     closeout_of,
-    collected_candidate,
     collected_name,
     default_selection,
     fact_ledger_unknown,
@@ -59,14 +56,15 @@ from fr.triage.batch_preflight import _find as _find
 from fr.triage.batch_preflight import _replace as _replace
 from fr.triage.check import batch_awaits_live
 from fr.triage.checkouts import unclone_reasons
-from fr.triage.ci_rerun import batch_handed_back, closeout_handed_back
+from fr.triage.ci_rerun import batch_handed_back
 from fr.triage.claim_sync import ClaimEnv, ClaimOp, plan_sync
 from fr.triage.claims import held_map, held_members
 from fr.triage.dedupe import candidates
 from fr.triage.errors import TriageError
+from fr.triage.gated_merged import gated_reads
 from fr.triage.intake import rejected_by_batch
-from fr.triage.ledger import LedgerRead, closeout_read, gated_rows_at
-from fr.triage.model import Batch, CancelEvent, CollectedCloseout, Facts, Judgements
+from fr.triage.ledger import LedgerRead, gated_rows_at
+from fr.triage.model import Batch, CancelEvent, Facts, Judgements
 from fr.triage.operator_entries import lineage_reads, operator_reads
 from fr.triage.queue_requests import reader_repos
 from fr.triage.readiness import fact_cursor_details, fact_cursors
@@ -162,7 +160,7 @@ class SnapshotMixin(DriverState):
         # p2-r3: a repo only a queue request names is read too (`queue add` takes any)
         qrepos = reader_repos(repos, judgements.queue_requests, scope_id(self.scope),
                               facts.repos)  # fmt: skip
-        placements = self._placements(qrepos, {*unread, *carried})
+        placements = self._placements(qrepos, unread)  # R30: a carried repo is read too
         try:
             for e in queue:
                 repo = repos[e.batch.id]
@@ -266,7 +264,7 @@ class SnapshotMixin(DriverState):
                 if event.archived is not None or not mine:
                     continue  # its archive PR was merged by the driver: finished
                 if collected_name(event.archive or "") is not None:
-                    continue  # a collected close-out: read once per marker (_collected_reads)
+                    continue  # an old collected close-out: no repo the engine serves has one
                 archives[repos[b.id]] = (
                     *archives.get(repos[b.id], ()),
                     *self._archive_prs(facts, repos[b.id], b, event),
@@ -275,14 +273,10 @@ class SnapshotMixin(DriverState):
                     stale.append(b)
             self._queue_needs, self._queue_live = {}, live
             queue_reads = self._wave_queue_reads(facts, judgements, qrepos, {*unread, *carried})
-            queue_reads["queue_housekeeping"] = self._housekeeping_reads(
-                facts, judgements, qrepos, {*unread, *carried}
-            )
             queue_reads.update(operator_reads(self, facts, judgements, qrepos, {*unread, *carried}))
-            gated_in, gated_runs = self._barrier_reads(
+            queue_reads["queue_released"] = self._ops_pre_reads(
                 facts, judgements, qrepos, queue, live, {*unread, *carried}
             )
-            queue_reads["queue_released"], queue_reads["queue_runs"] = gated_in, gated_runs
             queue_reads.update(lineage_reads(
                 self, facts, judgements, qrepos, live, queue_reads["bases"], {*unread, *carried},
                 reads=queue_reads,
@@ -293,11 +287,7 @@ class SnapshotMixin(DriverState):
         # A carried repo's issues and claim comments are current (its probes answered
         # unchanged), so its owed claims are planned like any read repo's (p2-r6).
         claim_plan = self._claim_plan(facts, judgements, repos, unread, now)
-        open_markers = {c.repo for c in judgements.closeouts if not (c.merged or c.closed)}
-        default_branch = {
-            r: self._default_branch(r)
-            for r in {*archives, *(open_markers - unread.keys() - carried)}
-        }
+        default_branch = {r: self._default_branch(r) for r in archives}
         closing_sessions = self.yes and not self.keep_sessions
         sessions = frozenset[str]()
         self._probes = {}
@@ -317,12 +307,21 @@ class SnapshotMixin(DriverState):
         idle = self._idle(facts, chosen, repos, stages, archives, now) if self.yes else ()
         session_status = self._batch_sessions(facts, chosen, repos, live) if self.yes else {}
         ledgers = self._ledgers(facts, judgements, stages, repos, ids, {*unread, *carried})
-        reads = self._collected_reads(facts, judgements, repos, due, {*unread, *carried}, now)
-        live_items, asked_items = reads.pop("live"), reads.pop("asked")
+        since, since_unread = self._final_since(set(qrepos.values()), unread)  # t8-b1
+        gated_merged, gated_unread = gated_reads(
+            facts,
+            judgements.batches,
+            since=since,
+            since_unread=since_unread,
+            vouch=self._gate_vouch(facts),  # t8-a2: a pass counts only when vouched
+        )  # R36a
+        final_envs, envs_unread = self._final_envs(set(qrepos.values()), unread)  # R36b, p8-r4
         return Snapshot(
+            gated_merged=gated_merged,
+            gated_unread=gated_unread,
+            final_envs=final_envs,
+            envs_unread=envs_unread,
             closeouts=tuple(judgements.closeouts),
-            closeout_waits=self._closeout_waits(due, repos),
-            **reads,
             approvals=approvals,
             cursors=fact_cursors(queue),
             cursor_details=fact_cursor_details(queue),
@@ -334,10 +333,11 @@ class SnapshotMixin(DriverState):
             now=now,
             max_inflight=self.max_inflight,
             merged_at=merged_at,
+            dep_labels=merged_labels(judgements.batches, stages, facts),
             released=frozenset(released),
             archives=archives,
-            existing=existing | live_items,
-            closeout_probed=probed | asked_items,
+            existing=existing,
+            closeout_probed=probed,
             idle=idle,
             session_status=session_status,
             scope_args=tuple(self.scope_args),
@@ -431,160 +431,6 @@ class SnapshotMixin(DriverState):
                 f"({exc}); no fr:awaiting-live label and no gate pass is planned for it",
             )
             return None
-
-    def _collected_reads(
-        self,
-        facts: Facts,
-        judgements: Judgements,
-        repos: Mapping[str, str],
-        due: Sequence[Batch],
-        skip: set[str],
-        now: datetime,
-    ) -> dict[str, Any]:
-        """R15, §D: the driver's OWN reads of each unfinished collected close-out, by item,
-        for `review_reasons`: its trusted PR on its branch (checks only at the recorded
-        head), the git diff and commits from the default branch to the recorded head, the
-        issues its body closes, the issues its members' narrowing decisions name now, and
-        whether its branch is pushed; a closed marker's PR open again; and, with --yes,
-        which items a runner holds live (a hand marker is asked of no runner) and which
-        were asked. Snapshot keyword arguments, plus `live` and `asked`."""
-        prs: dict[str, LivePr] = {}
-        diff: dict[str, frozenset[str] | None] = {}
-        commits: dict[str, tuple[str, ...] | None] = {}
-        migration: dict[str, frozenset[str] | None] = {}
-        body_closes: dict[str, frozenset[str]] = {}
-        narrowed: dict[str, frozenset[str] | None] = {}
-        pushed: set[str] = set()
-        reopened: dict[str, LivePr] = {}
-        revived: dict[str, LivePr] = {}
-        revived_extra: dict[str, tuple[int, ...]] = {}
-        approvals: dict[str, ApprovalVerdict] = {}
-        asked: set[str] = set()
-        probes: dict[str, list[Any]] = {}
-        by_id = {b.id: b for b in judgements.batches}
-
-        def probe(name: str, item: str, repo: str, batch: Batch | None) -> None:
-            group = self.group_of(batch) if batch is not None else None
-            probes.setdefault(name, []).append(self.ports.work_item(
-                id=item, unit="run", workflow=batch_workflow(batch) if batch else "fr-goal",
-                repo=repo, parent=None, inputs=(),
-                payload={"kind": "closeout", **({"group": group} if group else {})},
-                tracking=None,
-            ))  # fmt: skip
-
-        def git_read(m: CollectedCloseout) -> None:
-            try:
-                checkout = self._fetched_reader(m.repo)
-                if m.item and checkout.remote_branch_exists(m.branch):
-                    pushed.add(m.item)
-                if not m.head or not checkout.reach_commit(m.head, m.branch):
-                    diff[m.item] = commits[m.item] = None
-                    return
-                ref = f"origin/{checkout.default_branch()}"
-                diff[m.item] = checkout.changed_status(ref, m.head)
-                since = checkout.commits_since(ref, m.head)
-                commits[m.item] = since
-                if len(since) == 2 and since[0] == m.head:
-                    # R16: the verb's migration commit, the older of the two (newest first)
-                    migration[m.item] = checkout.changed_status(ref, since[1])
-                tip = ref
-                names: set[str] = set()
-                for bid in m.members:
-                    if bid in by_id:
-                        read = closeout_read(checkout, tip, recorded_branch(by_id[bid]), m.repo)
-                        names |= {n.lower() for n in read.narrowed}
-                narrowed[m.item] = frozenset(names)
-            except TriageError:
-                diff.setdefault(m.item, None)
-                commits.setdefault(m.item, None)
-                migration.setdefault(m.item, None)  # no migration commit is read as none
-                narrowed[m.item] = None
-
-        try:
-            for m in judgements.closeouts:
-                if m.repo in skip or m.merged:
-                    continue
-                client, allowed = self.client(facts, m.repo), allowed_authors(m.repo, facts)
-                found = self.ports.live_head_prs(client, m.repo, m.branch, allowed)
-                if m.closed:  # p6b-r10: a closed close-out's PR open again
-                    again = next((p for p in found if p.state == "OPEN"
-                                  and p.number == m.pr), None)  # fmt: skip
-                    if again is not None:
-                        reopened[m.item] = again
-                    late = sorted((p for p in found if p.state == "OPEN" and p.trusted),
-                                  key=lambda p: -p.number)  # fmt: skip
-                    if m.pr is None and late:  # R7: ended with no PR, its session pushed later
-                        revived[m.item] = late[0]
-                        if len(late) > 1:
-                            revived_extra[m.item] = tuple(p.number for p in late[1:])
-                    continue
-                mine = [p for p in found if p.trusted]
-                pick = next(
-                    (p for state in ("OPEN", "MERGED", "CLOSED") for p in
-                     sorted(mine, key=lambda x: -x.number) if p.state == state), None,
-                )  # fmt: skip
-                git_read(m)
-                if pick is None:
-                    first = next((by_id[b] for b in m.planned if b in by_id), None)
-                    if m.runner != "hand":
-                        probe(m.runner, m.item, m.repo, first)
-                    else:
-                        asked.add(m.item)  # no runner holds a hand run: asked, never live
-                    continue
-                view = client.pr_view(m.repo, pick.number)
-                body_closes[m.item] = frozenset(
-                    collected.closes_from_body(str(view.get("body") or ""))
-                )
-                head = str(view.get("head_oid") or pick.head)
-                pick = replace(pick, head=head)
-                if pick.state == "OPEN":
-                    if pick.number == m.pr:  # gh#1497: settled as a `closeout` queue entry
-                        approvals[m.item] = self._closeout_approval(facts, judgements, m.repo,
-                                                                    pick.number, view)  # fmt: skip
-                    key = (m.repo, pick.number)
-                    fact = facts.find_pr(*key)
-                    # p6b-r2: only results for the head that will merge; none is pending
-                    counts = (
-                        (fact.checks or {}) if fact is not None and fact.head_oid == head else {}
-                    )
-                    # every open head: an approved one merges too (gh#1497)
-                    required = client.pr_required_checks(m.repo, pick.number)
-                    verdict, failing = checks_verdict(
-                        required, counts, ci_none=self._ci_none(m.repo)
-                    )
-                    pick = replace(pick, checks=verdict, failing=failing,
-                                   base=str(view.get("base_ref") or ""),
-                                   mergeable=str(view.get("mergeable") or ""),
-                                   merge_state=str(view.get("merge_state") or ""))  # fmt: skip
-                    pick = self._cancelled_only(client, m.repo, pick, closeout_handed_back(
-                        (ev for b in m.members if b in by_id for ev in by_id[b].events),
-                        m.item, head, m.handed))  # fmt: skip
-                prs[m.item] = pick
-            if self.yes:
-                for repo in sorted({repos[b.id] for b in due if b.id in repos} - skip):
-                    _, item = collected_candidate(
-                        repo, judgements.batches, repos, judgements.closeouts, now.date()
-                    )
-                    first = next(b for b in due if repos.get(b.id) == repo)
-                    probe(str(self._launch(facts, first, repo).runner), item, repo, first)
-        except FORGE_ERRORS as exc:
-            raise ForgeReadError(f"a forge read failed: {exc}", code=1) from exc
-        live: set[str] = set()
-        for name, items in probes.items() if self.yes else ():
-            runner = self._try_runner(name)
-            if runner is None or runner.preflight(items):
-                continue
-            live |= runner.existing_dispatches(items)
-            asked.update(i.id for i in items)
-        return {
-            "collected_prs": prs, "collected_diff": diff, "collected_commits": commits,
-            "collected_migration": migration,
-            "collected_body_closes": body_closes, "collected_narrowed": narrowed,
-            "collected_pushed": frozenset(pushed), "collected_reopened": reopened,
-            "collected_revived": revived, "collected_revived_extra": revived_extra,
-            "collected_approvals": approvals,
-            "live": frozenset(live), "asked": frozenset(asked),
-        }  # fmt: skip
 
     def _claim_plan(
         self,

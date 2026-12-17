@@ -1,0 +1,30 @@
+HTTP/2.0 200 OK
+Access-Control-Allow-Origin: *
+Access-Control-Expose-Headers: ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning
+Cache-Control: private, max-age=60, s-maxage=60
+Content-Security-Policy: default-src 'none'
+Content-Type: application/json; charset=utf-8
+Date: Thu, 17 Dec 2026 01:42:19 GMT
+Etag: W/"fcf10956025c8707ff436dbd7c9895e4b25f94b63a6681e7746b481f0a2ad3f6"
+Link: <https://api.github.com/repositories/1206909271/activity?ref=refs%2Fheads%2Ffix%2Fomp-recover-no-brief&per_page=2&before=Y3Vyc29yOnYyOpK7MjAyNi0xMi0xNlQyMzo0MzowMy4wMDAwMDBazwAAAAzTuoBc>; rel="prev"
+Referrer-Policy: origin-when-cross-origin, strict-origin-when-cross-origin
+Server: github.com
+Strict-Transport-Security: max-age=31536000; includeSubdomains; preload
+Vary: Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With
+X-Accepted-Oauth-Scopes: 
+X-Content-Type-Options: nosniff
+X-Frame-Options: deny
+X-Github-Api-Version-Selected: 2022-11-28
+X-Github-Edge-Region: fra
+X-Github-Media-Type: github.v3; format=json
+X-Github-Request-Id: EE86:1CBA07:6EBABE:A91DAC:6B233DFB
+X-Oauth-Client-Id: 178c6fc778ccc68e1d6a
+X-Oauth-Scopes: gist, read:org, repo, write:packages
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4994
+X-Ratelimit-Reset: 1797475274
+X-Ratelimit-Resource: core
+X-Ratelimit-Used: 6
+X-Xss-Protection: 0
+
+[{"id":55091822684,"node_id":"PSH_kwLOR-_5V88AAAAM07qAXA","before":"4092723ec68c6bf6223250c3c82a1ede8e168d80","after":"f149965c8cdaa8ed0b3c8de8413cc6f1d17d231a","ref":"refs/heads/fix/omp-recover-no-brief","timestamp":"2026-12-16T23:43:03Z","activity_type":"push","actor":{"login":"clawdia-ai-assistant","id":262664187,"node_id":"U_kgDOD6fv-w","avatar_url":"https://avatars.githubusercontent.com/u/262664187?v=4","gravatar_id":"","url":"https://api.github.com/users/clawdia-ai-assistant","html_url":"https://github.com/clawdia-ai-assistant","followers_url":"https://api.github.com/users/clawdia-ai-assistant/followers","following_url":"https://api.github.com/users/clawdia-ai-assistant/following{/other_user}","gists_url":"https://api.github.com/users/clawdia-ai-assistant/gists{/gist_id}","starred_url":"https://api.github.com/users/clawdia-ai-assistant/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/clawdia-ai-assistant/subscriptions","organizations_url":"https://api.github.com/users/clawdia-ai-assistant/orgs","repos_url":"https://api.github.com/users/clawdia-ai-assistant/repos","events_url":"https://api.github.com/users/clawdia-ai-assistant/events{/privacy}","received_events_url":"https://api.github.com/users/clawdia-ai-assistant/received_events","type":"User","user_view_type":"public","site_admin":false}},{"id":55091441802,"node_id":"PSH_kwLOR-_5V88AAAAM07Swig","before":"0000000000000000000000000000000000000000","after":"4092723ec68c6bf6223250c3c82a1ede8e168d80","ref":"refs/heads/fix/omp-recover-no-brief","timestamp":"2026-12-16T23:39:26Z","activity_type":"branch_creation","actor":{"login":"clawdia-ai-assistant","id":262664187,"node_id":"U_kgDOD6fv-w","avatar_url":"https://avatars.githubusercontent.com/u/262664187?v=4","gravatar_id":"","url":"https://api.github.com/users/clawdia-ai-assistant","html_url":"https://github.com/clawdia-ai-assistant","followers_url":"https://api.github.com/users/clawdia-ai-assistant/followers","following_url":"https://api.github.com/users/clawdia-ai-assistant/following{/other_user}","gists_url":"https://api.github.com/users/clawdia-ai-assistant/gists{/gist_id}","starred_url":"https://api.github.com/users/clawdia-ai-assistant/starred{/owner}{/repo}","subscriptions_url":"https://api.github.com/users/clawdia-ai-assistant/subscriptions","organizations_url":"https://api.github.com/users/clawdia-ai-assistant/orgs","repos_url":"https://api.github.com/users/clawdia-ai-assistant/repos","events_url":"https://api.github.com/users/clawdia-ai-assistant/events{/privacy}","received_events_url":"https://api.github.com/users/clawdia-ai-assistant/received_events","type":"User","user_view_type":"public","site_admin":false}}]

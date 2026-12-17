@@ -169,7 +169,7 @@ def test_a_moved_identical_hunk_keeps_the_patch_id_but_not_the_succession(tmp_pa
     moved = _commit(root, "move the edit to the second copy")
 
     assert before and checkout.patch_id("feat", "main") == before
-    assert checkout.clean_succession(approved, moved) is False
+    assert checkout.clean_succession(approved, moved, base=checkout.default_ref) is False
 
 
 def test_a_clean_merge_of_main_and_an_empty_commit_keep_the_succession(repo: Path) -> None:
@@ -178,13 +178,14 @@ def test_a_clean_merge_of_main_and_an_empty_commit_keep_the_succession(repo: Pat
     _git(repo, "checkout", "--quiet", "main")
     (repo / "other.txt").write_text("other, moved on main\n")
     _commit(repo, "main moves")
+    _publish_main(repo)
     _git(repo, "checkout", "--quiet", "feat")
     _git(repo, "merge", "--quiet", "--no-edit", "main")
     _commit(repo, "nothing", empty=True)
     head = _git(repo, "rev-parse", "HEAD")
 
-    assert checkout.clean_succession(approved, approved) is True
-    assert checkout.clean_succession(approved, head) is True
+    assert checkout.clean_succession(approved, approved, base=checkout.default_ref) is True
+    assert checkout.clean_succession(approved, head, base=checkout.default_ref) is True
 
 
 def test_a_merge_with_a_hand_edited_resolution_voids_the_succession(repo: Path) -> None:
@@ -200,7 +201,7 @@ def test_a_merge_with_a_hand_edited_resolution_voids_the_succession(repo: Path) 
     _git(repo, "commit", "--quiet", "-m", "merge main (edited)")
     head = _git(repo, "rev-parse", "HEAD")
 
-    assert checkout.clean_succession(approved, head) is False
+    assert checkout.clean_succession(approved, head, base=checkout.default_ref) is False
 
 
 def test_a_head_that_does_not_descend_from_the_approved_one_is_no_succession(
@@ -212,7 +213,7 @@ def test_a_head_that_does_not_descend_from_the_approved_one_is_no_succession(
     (repo / "code.py").write_text("def f():\n    return 2\n")
     rewritten = _commit(repo, "same change, rewritten", empty=False)
 
-    assert checkout.clean_succession(approved, rewritten) is False
+    assert checkout.clean_succession(approved, rewritten, base=checkout.default_ref) is False
 
 
 def test_a_commit_that_changes_a_tree_after_the_approval_is_no_succession(repo: Path) -> None:
@@ -221,7 +222,7 @@ def test_a_commit_that_changes_a_tree_after_the_approval_is_no_succession(repo: 
     (repo / "code.py").write_text("def f():\n    return 3\n")
     head = _commit(repo, "edit")
 
-    assert checkout.clean_succession(approved, head) is False
+    assert checkout.clean_succession(approved, head, base=checkout.default_ref) is False
 
 
 # ------------------------------------------------------------------ host-independent (p1-r2)
@@ -408,3 +409,120 @@ def test_an_unreadable_patch_id_holds_the_approval_instead_of_voiding_it() -> No
     )
 
     assert isinstance(verdict, Held) and read is None
+
+
+# ------------------------------------------------- a merge brings in main only (l-security-r2)
+
+
+def _publish_main(repo: Path) -> None:
+    """Record `main` as origin's default branch, as a clone would."""
+    _git(repo, "update-ref", "refs/remotes/origin/main", "main")
+    _git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+
+
+def test_a_clean_merge_of_a_branch_that_is_not_on_main_voids_the_succession(repo: Path) -> None:
+    """An author passes at A, then cleanly merges another branch of their own: the diff
+    changed, so it is no succession."""
+    checkout = Checkout(repo)
+    approved = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "--quiet", "-b", "side", "main")
+    (repo / "extra.txt").write_text("brought in from a side branch\n")
+    _commit(repo, "side work")
+    _git(repo, "checkout", "--quiet", "feat")
+    _git(repo, "merge", "--quiet", "--no-edit", "side")
+    head = _git(repo, "rev-parse", "HEAD")
+    _publish_main(repo)
+
+    assert checkout.clean_succession(approved, head, base=checkout.default_ref) is False
+
+
+def test_a_clean_merge_of_origin_main_keeps_the_succession(repo: Path) -> None:
+    checkout = Checkout(repo)
+    approved = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "--quiet", "main")
+    (repo / "other.txt").write_text("other, moved on main\n")
+    _commit(repo, "main moves")
+    _publish_main(repo)
+    _git(repo, "checkout", "--quiet", "feat")
+    _git(repo, "merge", "--quiet", "--no-edit", "origin/main")
+
+    assert (
+        checkout.clean_succession(
+            approved, _git(repo, "rev-parse", "HEAD"), base=checkout.default_ref
+        )
+        is True
+    )
+
+
+def test_a_merge_with_no_default_ref_to_judge_it_by_cannot_be_told(repo: Path) -> None:
+    from fr.triage.gitseam import GitError
+
+    checkout = Checkout(repo)
+    approved = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "--quiet", "main")
+    (repo / "other.txt").write_text("other, moved on main\n")
+    _commit(repo, "main moves")
+    _git(repo, "checkout", "--quiet", "feat")
+    _git(repo, "merge", "--quiet", "--no-edit", "main")
+
+    with pytest.raises(GitError):
+        checkout.clean_succession(
+            approved, _git(repo, "rev-parse", "HEAD"), base=checkout.default_ref
+        )
+
+
+# ------------------------------- after the merge: main as it stood before the landing (r2)
+
+
+def _land(repo: Path) -> str:
+    """Land `feat` on `main` by a merge commit and publish `main` as origin's."""
+    _git(repo, "checkout", "--quiet", "main")
+    _git(repo, "merge", "--quiet", "--no-ff", "--no-edit", "feat")
+    _publish_main(repo)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def test_after_the_landing_a_merge_of_the_authors_side_branch_is_no_succession(
+    repo: Path,
+) -> None:
+    """Once the PR merged, its side branch is reachable from main through the PR's own
+    landing: judged against main before the landing, the merge still changed the diff."""
+    checkout = Checkout(repo)
+    approved = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "--quiet", "-b", "side", "main")
+    (repo / "extra.txt").write_text("brought in from a side branch\n")
+    _commit(repo, "side work")
+    _git(repo, "checkout", "--quiet", "feat")
+    _git(repo, "merge", "--quiet", "--no-edit", "side")
+    head = _git(repo, "rev-parse", "HEAD")
+    _land(repo)
+
+    assert checkout.clean_succession(approved, head, base=checkout.default_ref) is True
+    assert checkout.landed_succession(approved, head) is False
+
+
+def test_after_the_landing_a_merge_of_main_as_it_then_stood_is_still_a_succession(
+    repo: Path,
+) -> None:
+    checkout = Checkout(repo)
+    approved = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "--quiet", "main")
+    (repo / "other.txt").write_text("other, moved on main\n")
+    _commit(repo, "main moves")
+    _git(repo, "checkout", "--quiet", "feat")
+    _git(repo, "merge", "--quiet", "--no-edit", "main")
+    head = _git(repo, "rev-parse", "HEAD")
+    _land(repo)
+    _git(repo, "checkout", "--quiet", "main")  # main moves on after the landing too
+    _commit(repo, "after", empty=True)
+    _publish_main(repo)
+
+    assert checkout.landed_succession(approved, head) is True
+
+
+def test_a_head_main_does_not_hold_has_no_landing_base(repo: Path) -> None:
+    from fr.triage.gitseam import GitError
+
+    _publish_main(repo)
+    with pytest.raises(GitError, match="not on origin/main"):
+        Checkout(repo).landing_base(_git(repo, "rev-parse", "feat"))

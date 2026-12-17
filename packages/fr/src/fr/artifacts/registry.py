@@ -299,6 +299,23 @@ def _read_yaml_stamp(path: Path) -> int | None:
     return _yaml_read_key(path, _TOP_LEVEL_KEY)
 
 
+def _read_gate_pass_stamp(path: Path) -> int | None:
+    """The `gate-pass` kind's version (spec 2026-12-09-gates-and-queue R29d, review p3-r6):
+    version 2 only adds `skips:`, so a file that holds none is the same at 1 and at 2. fr
+    writes such a file at 1, which a released fr at 1 reads, and reads it as current; a file
+    stamped 1 that holds `skips:` stays at 1 for the hop to refuse."""
+    declared = _read_yaml_stamp(path)
+    if declared not in (None, 1):
+        return declared
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except OSError, UnicodeDecodeError, yaml.YAMLError:
+        return declared
+    if isinstance(data, dict) and not data.get("skips"):
+        return 2
+    return declared
+
+
 def _write_yaml_stamp(path: Path, version: int) -> None:
     _yaml_write_key(path, _TOP_LEVEL_KEY, version)
 
@@ -586,7 +603,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 5: the `epic` scope and its `supersedes`/`imported` decision tokens (spec
             # `2026-11-29-epics-architect-design` R5), migration
             # `fr.artifacts.journal_epic_scope` — stamp-only.
-            current_version=5,
+            # 6: the gate `devops` is `ops-post` in a `gate=` token and the exit baseline
+            # (spec `2026-12-09-gates-and-queue` R29b, R57), migration
+            # `fr.artifacts.gate_names`, a text rewrite inside the file.
+            current_version=6,
             locator=repo_glob("journal", "**/*.md"),
             clean=("journal-specs", "journal-plans", "journal-debug", "journal-epics"),
             stamp="`<!-- fr:journal-schema=N -->` header comment",
@@ -725,7 +745,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # Test Plan tag may name a gate instance (spec
             # `2026-11-29-tester-gate-walker-design`), migration
             # `fr.artifacts.spec_instances`, stamp only.
-            current_version=3,
+            # 3 -> 4: the gate `devops` is `ops-post` in a `gate:` line and a Test Plan tag
+            # (spec `2026-12-09-gates-and-queue` R29b, R57), migration
+            # `fr.artifacts.gate_names`, a text rewrite inside the file.
+            current_version=4,
             locator=repo_glob("spec", "*.md"),
             clean=("spec",),
             stamp="`fr_schema:` in the front matter",
@@ -949,13 +972,15 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # A merged feature's gate passes, in its `after-merge/` on the placement branch
             # (spec `2026-12-03-metadata-off-product-branch-design` R7): each `fr gate
             # pass` under quiet appends `{gate, walks, tracker, at, pr}`. Evidence only:
-            # the forge label stays the gate ledger. Born at 1, so it owes no migration.
-            current_version=1,
+            # the forge label stays the gate ledger. 1 -> 2 adds `skips:`, the recorded
+            # skips of the landing order of post-merge ops (spec 2026-12-09-gates-and-queue
+            # R29d), migration `fr.artifacts.gate_pass_skips`, stamp only.
+            current_version=2,
             locator=f"{FEATURES_DIR}/*/*/after-merge/gate-passes.yaml",
             roots=_nowhere,
             clean=("gate-passes",),
-            stamp="`schema_version` in the gate-passes yaml",
-            read_stamp=_read_yaml_stamp,
+            stamp="`schema_version` in the gate-passes yaml (a file with no `skips:` is current)",
+            read_stamp=_read_gate_pass_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_gate_pass,
         ),

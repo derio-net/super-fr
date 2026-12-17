@@ -41,9 +41,16 @@ git -C "$seed" checkout -qb feat/batch-b1 && printf 'a\n' > "$seed/a.txt" \
   && git -C "$seed" push -q origin feat/batch-b1 || fail "seed the batch branch"
 git remote add origin "$origin" && git fetch -q origin \
   && git remote set-head origin main && git checkout -q -B main origin/main || fail "the clone"
+# gates-and-queue R30: the batch engine serves only a repo off the `repo` placement, so this
+# clone is made quiet (origin/fr-config says so); the forge reads `.fr/triage.yaml` on main.
+quiet_clone
 
 state="$world/state"
-mkdir -p "$state"
+# gates-and-queue R34a: `batch merge` holds the scope's drive lease, so the state directory is
+# its own git repository, as a real one under ~/.cache/fr/triage is, and the scope's state ref
+# (in the scope repo, which collect names as its state repo) is the bare remote's.
+git init -q "$state" || fail "the state repository"
+git config --global url."$bare".insteadOf "https://github.com/$repo.git" || fail "insteadOf"
 cat > "$state/judgements.yaml" <<'EOF2'
 schema: 9
 tiers: [{n: 1, title: Now}]

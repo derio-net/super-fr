@@ -72,6 +72,7 @@ from fr.triage.drive_lock import live_driver
 from fr.triage.driver import Mailbox
 from fr.triage.driver_record import stopped, stopped_line, view_inputs
 from fr.triage.errors import TriageError
+from fr.triage.gated_merged import GatedInputs
 from fr.triage.gitseam import Checkout
 from fr.triage.kanban import BoardStatus, build_board
 from fr.triage.kanban_render import render_board
@@ -84,6 +85,7 @@ from fr.triage.quota import budget_from_json
 from fr.triage.render import plural
 from fr.triage.scope_config import load_scope_config, publish_board, scope_id
 from fr.triage.views import gated_unread_needs
+from fr.triage.waits import Role
 
 if TYPE_CHECKING:
     from fr_dispatch.protocols import Runner
@@ -380,6 +382,64 @@ def local_ci_none(facts: Facts) -> frozenset[str]:
         return frozenset()
 
 
+def board_final_envs(facts: Facts) -> dict[str, Mapping[str, bool] | None]:
+    """The environments of the scope repo the clone this command runs in belongs to, read
+    with the driver's own reader (`fr.triage.final_envs`, gates-and-queue R36b, p8-r4), so
+    the board judges a gated PR as the driver does. A repo with no answer here (no clone,
+    another repo, unreadable settings) is unread on the board, which says so."""
+    from fr.triage.final_envs import read_final_envs
+
+    try:
+        checkout = Checkout.at(None)
+        origin = (checkout.origin_repo() or "").lower()
+        repo = next((r for r in facts.repos if r.lower() == origin), None)
+        if repo is None:
+            return {}
+        envs, why = read_final_envs(checkout.path)
+    except Exception:  # noqa: BLE001 — the board is a view; it never fails on this
+        return {}
+    return {} if why is not None else {repo: envs}
+
+
+def make_client(url: str) -> Any:
+    """The forge adapter for the repo *url* names (the board's vouch reads). Tests replace it."""
+    from fr.hostclient import client_for_url
+
+    return client_for_url(url)
+
+
+def board_gated(facts: Facts) -> GatedInputs:
+    """The waiting list's window and vouch reader for the scope repo the clone this command
+    runs in belongs to, read as the driver reads them (review t8 leftovers B1, A2): the commit
+    time of its last final tag (`fr.triage.release_facts.final_since`, fetched now), or why it
+    could not be read; and the pass labels a write-access, non-bot account added
+    (`fr.triage.ops_pre_pass.vouched_passes`), read only for a merged PR inside that window
+    that carries one. A repo with no answer here holds every gated PR on the board, which
+    says so."""
+    from fr.reason_text import exc_reason
+    from fr.triage import ops_pre_pass, release_facts
+
+    try:
+        checkout = Checkout.at(None)
+        origin = (checkout.origin_repo() or "").lower()
+        repo = next((r for r in facts.repos if r.lower() == origin), None)
+    except Exception:  # noqa: BLE001 — the board is a view; it never fails on this
+        return GatedInputs()
+    if repo is None:
+        return GatedInputs()
+    host = next((i.url.split("/")[2] for i in facts.issues if i.repo == repo), "github.com")
+    clients: dict[str, Any] = {}
+
+    def vouch(at: str, number: int, labels: Sequence[str]) -> Sequence[str]:
+        client = clients.setdefault(at, make_client(f"https://{host}/{at}"))
+        return ops_pre_pass.vouched_passes(client, at, number, labels)
+
+    try:
+        return GatedInputs(since={repo: release_facts.final_since(checkout)}, vouch=vouch)
+    except Exception as exc:  # noqa: BLE001 — unread, with its reason (gated_reads cleans it)
+        return GatedInputs(since_unread={repo: exc_reason(exc)}, vouch=vouch)
+
+
 def in_progress_note(facts: Facts, scope_args: Sequence[str]) -> str | None:
     """The board's note on closed issues still labelled `fr:in-progress` or `fr:claimed`
     (board-truth R2, post-merge truth R15): the count of `stale` and `release-pending`
@@ -404,7 +464,7 @@ def gated_notes(facts: Facts) -> list[str]:
     return notes
 
 
-_LANES_SAID = "lanes are developer, reviewer, tester, devops"
+_LANES_SAID = "lanes are " + ", ".join(get_args(Role))
 
 
 def _ignored_note(item: IgnoredLane) -> str:
@@ -497,6 +557,8 @@ def write_board(
         notes=reads.session_notes,
         ci_none=local_ci_none(facts) if ci_none is None else ci_none,
         scope_args=scope_args,
+        final_envs=board_final_envs(facts),
+        gated=board_gated(facts),
         overlaps=card_overlaps,
         background=reads.background,
     )  # fmt: skip

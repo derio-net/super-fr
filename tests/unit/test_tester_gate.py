@@ -38,7 +38,7 @@ from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the 
 
 OPS_BRANCH = "chore/ops-p"
 ARCHIVE_BRANCH = "chore/archive-p"
-TWO_STEPS = "- [devops] walk the stage\n- [tester] click the page\n- [tester] print the page\n"
+TWO_STEPS = "- [ops-post] walk the stage\n- [tester] click the page\n- [tester] print the page\n"
 
 
 class TTree(FakeTree):
@@ -162,7 +162,7 @@ def _setup(
                         primary=PRIMARY)  # fmt: skip
     gate = tg.TesterGate(
         target, host, forge, prompt, said.append, _ops_state(ops_root),
-        root=ops_root, devops=devops, tester=_tester_state(ops_root),
+        root=ops_root, ops_post=devops, tester=_tester_state(ops_root),
     )  # fmt: skip
     return gate, host, tree, forge, prompt, said
 
@@ -206,7 +206,7 @@ def test_refuses_before_the_merge_is_verified(ops_root: Path) -> None:
 
 
 def test_refuses_a_pr_holding_no_tester_instance(ops_root: Path) -> None:
-    gate, host, tree, *_ = _setup(ops_root, labels=["gate:devops", "gate:tester-passed"])
+    gate, host, tree, *_ = _setup(ops_root, labels=["gate:ops-post", "gate:tester-passed"])
     _record(tree, 2, "--ran")  # the tester step is recorded: the passed label stands
     tree.calls.clear()
     result = tg.run(gate)
@@ -217,10 +217,10 @@ def test_refuses_a_pr_holding_no_tester_instance(ops_root: Path) -> None:
 def test_refuses_while_an_earlier_devops_instance_is_held_naming_fr_ops_gate(
     ops_root: Path,
 ) -> None:
-    gate, host, tree, *_ = _setup(ops_root, labels=["gate:devops", "gate:tester"])
+    gate, host, tree, *_ = _setup(ops_root, labels=["gate:ops-post", "gate:tester"])
     result = tg.run(gate)
     assert result.code == 2
-    assert "devops is held" in result.why and "`fr ops gate --run run-1`" in result.why
+    assert "ops-post is held" in result.why and "`fr ops gate --run run-1`" in result.why
     assert _outcomes(tree) == []
 
 
@@ -406,7 +406,7 @@ def _fragment_walks(root: Path) -> list[dict[str, Any]]:
 
 
 def test_a_ran_steps_rows_walk_as_operator_human(ops_root: Path) -> None:
-    _row_spec(ops_root, "- [devops] walk the stage\n- [tester] (rows: rd) click the page\n")
+    _row_spec(ops_root, "- [ops-post] walk the stage\n- [tester] (rows: rd) click the page\n")
     gate, host, tree, forge, prompt, said = _setup(ops_root, answers=["ran clicked it"])
     result = tg.run(gate)
     assert result.ok, result.why
@@ -418,7 +418,7 @@ def test_a_ran_steps_rows_walk_as_operator_human(ops_root: Path) -> None:
 
 
 def test_unwalked_rows_of_the_instance_are_asked(ops_root: Path) -> None:
-    _row_spec(ops_root, "- [devops] walk the stage\n- [tester] click the page\n")
+    _row_spec(ops_root, "- [ops-post] walk the stage\n- [tester] click the page\n")
     gate, host, tree, forge, prompt, said = _setup(
         ops_root, answers=["ran clicked it", "ran the row held"]
     )
@@ -489,11 +489,11 @@ def test_a_refused_lease_stops_the_walk_naming_the_branch(ops_root: Path) -> Non
 def test_publish_names_fr_ops_gate_when_a_devops_instance_is_next(ops_root: Path) -> None:
     _spec(
         ops_root,
-        "- [tester] click the page\n- [devops@staging] deploy staging\n",
+        "- [tester] click the page\n- [ops-post@staging] deploy staging\n",
         head="environments: staging\n",
     )
     gate, host, tree, forge, prompt, said = _setup(
-        ops_root, answers=["ran ok"], labels=["gate:tester", "gate:devops@staging"]
+        ops_root, answers=["ran ok"], labels=["gate:tester", "gate:ops-post@staging"]
     )
     result = tg.run(gate)
     assert result.ok, result.why

@@ -45,7 +45,12 @@ ops:
   - {id: post-prod, summary: deploy prod, phase: post-merge, env: prod, check: 'false',
      apply: deploy}
 """
-ENV_LABELS = ["gate:devops@staging", "gate:tester@staging", "gate:devops@prod", "gate:tester@prod"]
+ENV_LABELS = [
+    "gate:ops-post@staging",
+    "gate:tester@staging",
+    "gate:ops-post@prod",
+    "gate:tester@prod",
+]
 HANDOFF = "fr tester gate --run run-1"
 
 
@@ -58,9 +63,9 @@ def _env_spec(root: Path, steps: Sequence[str]) -> None:
 
 
 FOUR_STEPS = (
-    "[devops@staging] deploy staging",
+    "[ops-post@staging] deploy staging",
     "[tester@staging] print on staging",
-    "[devops@prod] deploy prod",
+    "[ops-post@prod] deploy prod",
     "[tester@prod] print on prod",
 )
 
@@ -144,46 +149,46 @@ def _fr_calls(tree: FakeTree) -> list[list[str]]:
 def test_state_records_stages_per_instance(tmp_path: Path) -> None:
     state = HostGateState(tmp_path / "s.json")
     state.mark(1, head=HEAD)
-    state.mark(4, instance="devops@staging")
-    state.mark(5, instance="devops@staging")
-    assert state.stages(instance="devops@staging") == {4, 5}
-    assert state.stages(instance="devops@prod") == set()
+    state.mark(4, instance="ops-post@staging")
+    state.mark(5, instance="ops-post@staging")
+    assert state.stages(instance="ops-post@staging") == {4, 5}
+    assert state.stages(instance="ops-post@prod") == set()
     assert state.stages() == {1}  # the flat record: stages 1-3, 7, 8 and the unscoped instance
     data = json.loads((tmp_path / "s.json").read_text())
-    assert data["stages_by_instance"] == {"devops@staging": [4, 5]}
+    assert data["stages_by_instance"] == {"ops-post@staging": [4, 5]}
 
     old = HostGateState(tmp_path / "old.json")  # a file written before instances
     (tmp_path / "old.json").write_text(json.dumps({"stages": [1, 3, 4, 5]}))
-    assert old.stages(instance="devops") == {1, 3, 4, 5}
-    assert old.stages(instance="devops@staging") == set()
+    assert old.stages(instance="ops-post") == {1, 3, 4, 5}
+    assert old.stages(instance="ops-post@staging") == set()
 
 
 def test_forget_drops_the_instances_stages_from_n(tmp_path: Path) -> None:
     state = HostGateState(tmp_path / "s.json")
     for n in (4, 5, 6):
-        state.mark(n, instance="devops@staging")
+        state.mark(n, instance="ops-post@staging")
     state.forget(5)
-    assert state.stages(instance="devops@staging") == {4}
+    assert state.stages(instance="ops-post@staging") == {4}
 
 
 def test_stage_4_applies_only_the_instances_ops(ops_root: Path) -> None:
     _env_root(ops_root)
     gate, host, tree, forge, _ = _env_gate(ops_root)
-    gate.instance = "devops@staging"
+    gate.instance = "ops-post@staging"
     gate_mod.stage_4(gate)
     assert _applied(host) == ["post-staging"]
-    assert _host(ops_root).stages(instance="devops@staging") == {4}
+    assert _host(ops_root).stages(instance="ops-post@staging") == {4}
     assert 4 not in _host(ops_root).stages()
 
 
 def test_stage_6_done_reads_the_instance_passed_label(ops_root: Path) -> None:
     _env_root(ops_root)
-    gate, *_ = _env_gate(ops_root, labels=["gate:devops@prod", "gate:devops-passed"])
+    gate, *_ = _env_gate(ops_root, labels=["gate:ops-post@prod", "gate:ops-post-passed"])
     done = gate_mod.STAGE_BY_NUMBER[6].done
-    gate.instance = "devops@prod"
+    gate.instance = "ops-post@prod"
     assert not done(gate, set())
-    gate, *_ = _env_gate(ops_root, labels=["gate:devops@prod", "gate:devops@prod-passed"])
-    gate.instance = "devops@prod"
+    gate, *_ = _env_gate(ops_root, labels=["gate:ops-post@prod", "gate:ops-post@prod-passed"])
+    gate.instance = "ops-post@prod"
     assert not done(gate, set())  # a label alone never marks stage 6 done (R6)
     assert done(gate, {6})
 
@@ -198,7 +203,7 @@ def test_a_run_without_envs_walks_exactly_as_before(ops_root: Path) -> None:
     )
     result = run(gate)
     assert result.ok and result.ran == (4, 5, 6, 7, 8) and result.handoff is None, said
-    assert _passed_instances(tree) == ["devops", "tester"]
+    assert _passed_instances(tree) == ["ops-post", "tester"]
     assert ["archive", "--branch", "feat/x", "--no-issues"] in _fr_calls(tree)
     data = json.loads(_host(ops_root).path.read_text())
     assert data["stages"] == [1, 3, 4, 5, 6, 7, 8] and "stages_by_instance" not in data
@@ -216,9 +221,9 @@ def test_stops_after_a_devops_instance_when_a_tester_instance_is_next(ops_root: 
     assert HANDOFF in said[-1]
     assert result.ran == (4, 5, 6, 7)
     assert _applied(host) == ["post-staging"]
-    assert _passed_instances(tree) == ["devops@staging"]
-    assert _host(ops_root).stages(instance="devops@staging") == {4, 5, 6}
-    assert _host(ops_root).stages(instance="devops@prod") == set()
+    assert _passed_instances(tree) == ["ops-post@staging"]
+    assert _host(ops_root).stages(instance="ops-post@staging") == {4, 5, 6}
+    assert _host(ops_root).stages(instance="ops-post@prod") == set()
     assert not [a for a in _fr_calls(tree) if a[:1] == ["archive"]]
 
 
@@ -245,8 +250,8 @@ def test_a_rerun_after_the_tester_pass_resumes_at_stage_4_of_the_next_instance(
     result = run(gate)
     assert result.ran[:3] == (4, 5, 6), said
     assert _applied(host) == ["post-prod"]
-    assert _passed_instances(tree) == ["devops@prod"]
-    assert _host(ops_root).stages(instance="devops@prod") == {4, 5, 6}
+    assert _passed_instances(tree) == ["ops-post@prod"]
+    assert _host(ops_root).stages(instance="ops-post@prod") == {4, 5, 6}
     # tester@prod still owes step 4: the walk ends handing it off, and stage 8 only pushes
     assert result.ok and result.handoff == HANDOFF and HANDOFF in said[-1]
     assert not [a for a in _fr_calls(tree) if a[:1] == ["archive"]]
@@ -254,29 +259,24 @@ def test_a_rerun_after_the_tester_pass_resumes_at_stage_4_of_the_next_instance(
     assert ("push", "chore/ops-p") in tree.calls
 
 
-def test_postmerge_done_is_written_once_on_the_first_devops_instance(ops_root: Path) -> None:
-    from fr.triage.approval import postmerge_marker
-
-    _env_root(ops_root, ("[devops@staging] deploy staging", "[devops@prod] deploy prod"))
+def test_no_instance_says_anything_to_the_queue(ops_root: Path) -> None:
+    """R29g: no ops-post instance writes `fr-queue:postmerge-done` or its marker."""
+    _env_root(ops_root, ("[ops-post@staging] deploy staging", "[ops-post@prod] deploy prod"))
     gate, host, tree, forge, said = _env_gate(
-        ops_root, labels=["gate:devops@staging", "gate:devops@prod"]
+        ops_root, labels=["gate:ops-post@staging", "gate:ops-post@prod"]
     )
     result = run(gate)
     assert result.ok, said
-    assert _passed_instances(tree) == ["devops@staging", "devops@prod"]
-    assert forge.calls.count(("comment", postmerge_marker(HEAD))) == 1
-    assert not [c for c in forge.calls if c[0] == "edit_comment"]
-    assert [c for c in forge.calls if c[0] == "labels"] == [
-        ("labels", (5, ["fr-queue:postmerge-done"], []))
-    ]
+    assert _passed_instances(tree) == ["ops-post@staging", "ops-post@prod"]
+    assert not any("postmerge-done" in str(c[1]) for c in forge.calls)
 
 
 def test_stage_7_auto_passes_each_tester_instance_that_owns_nothing(ops_root: Path) -> None:
-    _env_root(ops_root, ("[devops@staging] deploy staging", "[devops@prod] deploy prod"))
+    _env_root(ops_root, ("[ops-post@staging] deploy staging", "[ops-post@prod] deploy prod"))
     gate, host, tree, forge, said = _env_gate(ops_root)
     result = run(gate)
     assert result.ok and result.handoff is None, said
-    assert _passed_instances(tree) == ["devops@staging", "tester@staging", "devops@prod",
+    assert _passed_instances(tree) == ["ops-post@staging", "tester@staging", "ops-post@prod",
                                        "tester@prod"]  # fmt: skip
     assert _host(ops_root).stages(instance="tester@staging") == {7}
 
@@ -348,50 +348,50 @@ def test_a_refresh_that_reopens_both_instances_keeps_the_second_distrusting_its_
     settled per instance (R7)."""
     _env_root(ops_root)
     state = _host(ops_root)
-    for inst in ("devops@staging", "devops@prod"):
+    for inst in ("ops-post@staging", "ops-post@prod"):
         for n in (4, 5, 6):
             state.mark(n, instance=inst)
     state.set_reopened({"post-staging", "post-prod"}, set())
     state.forget(4)
-    labels = [*ENV_LABELS, "gate:devops@staging-passed", "gate:devops@prod-passed"]
+    labels = [*ENV_LABELS, "gate:ops-post@staging-passed", "gate:ops-post@prod-passed"]
     gate, host, tree, forge, said = _env_gate(ops_root, labels=labels)
     done6 = gate_mod.STAGE_BY_NUMBER[6].done
 
-    gate.instance = "devops@staging"
+    gate.instance = "ops-post@staging"
     gate_mod.stage_4(gate)  # applies and settles only staging's reopened op
     assert _applied(host) == ["post-staging"]
     assert gate.state.reopened()[0] == {"post-prod"}
-    state.mark(6, instance="devops@staging")  # staging's stage 6 done again
+    state.mark(6, instance="ops-post@staging")  # staging's stage 6 done again
 
-    gate.instance = "devops@prod"
-    assert not done6(gate, gate.state.stages("devops@prod"))  # its op is still reopened
+    gate.instance = "ops-post@prod"
+    assert not done6(gate, gate.state.stages("ops-post@prod"))  # its op is still reopened
     gate.state.clear_reopened({"post-prod"})
-    assert 6 in gate.state.forgotten("devops@prod")  # and its stage 6 still forgotten
-    assert not done6(gate, gate.state.stages("devops@prod"))
-    assert 6 not in gate.state.forgotten("devops@staging")
+    assert 6 in gate.state.forgotten("ops-post@prod")  # and its stage 6 still forgotten
+    assert not done6(gate, gate.state.stages("ops-post@prod"))
+    assert 6 not in gate.state.forgotten("ops-post@staging")
 
 
 def test_an_old_state_files_forgotten_stages_hold_for_every_instance(tmp_path: Path) -> None:
     path = tmp_path / "old.json"
     path.write_text(json.dumps({"stages": [1, 3], "forgotten": [4, 5, 6, 7, 8]}))
     state = HostGateState(path)
-    assert 6 in state.forgotten() and 6 in state.forgotten("devops@prod")
-    state.mark(6, instance="devops@staging")
-    assert 6 in state.forgotten("devops@prod") and 6 in state.forgotten()
-    assert 6 not in state.forgotten("devops@staging")
+    assert 6 in state.forgotten() and 6 in state.forgotten("ops-post@prod")
+    state.mark(6, instance="ops-post@staging")
+    assert 6 in state.forgotten("ops-post@prod") and 6 in state.forgotten()
+    assert 6 not in state.forgotten("ops-post@staging")
 
     # p3-r3: the unscoped instance doing stage 6 again leaves every scoped one forgotten
     path.write_text(json.dumps({"stages": [1, 3], "forgotten": [4, 5, 6, 7, 8]}))
-    state.mark(6, instance="devops")
-    assert 6 not in state.forgotten("devops")
-    assert 6 in state.forgotten("devops@prod")
+    state.mark(6, instance="ops-post")
+    assert 6 not in state.forgotten("ops-post")
+    assert 6 in state.forgotten("ops-post@prod")
 
 
 def test_a_forgotten_record_of_the_wrong_shape_forgets_every_stage(tmp_path: Path) -> None:
     """Never fail open: an unreadable per-instance record holds every stage forgotten."""
     path = tmp_path / "bad.json"
     path.write_text(json.dumps({"forgotten_by_instance": ["6"]}))
-    assert {6, 7} <= HostGateState(path).forgotten("devops@prod")
+    assert {6, 7} <= HostGateState(path).forgotten("ops-post@prod")
     path.write_text(json.dumps({"forgotten_scoped": [6], "forgotten": []}))
     assert 6 in HostGateState(path).forgotten("tester@prod")
 
@@ -430,13 +430,13 @@ def test_r6_a_scoped_pass_label_the_host_has_not_recorded_is_rechecked_by_stage_
     ops_root: Path,
 ) -> None:
     _env_root(ops_root)
-    labels = [*ENV_LABELS, "gate:devops@prod-passed"]
+    labels = [*ENV_LABELS, "gate:ops-post@prod-passed"]
     gate, host, tree, forge, said = _env_gate(ops_root, labels=labels)
     gate.state.mark(1, head=HEAD)
     gate.state.mark(3)
-    gate.state.mark(4, instance="devops@prod")
-    gate.state.mark(5, instance="devops@prod")
-    gate.instance = "devops@prod"
-    assert not gate_mod.STAGE_BY_NUMBER[6].done(gate, gate.state.stages("devops@prod"))
+    gate.state.mark(4, instance="ops-post@prod")
+    gate.state.mark(5, instance="ops-post@prod")
+    gate.instance = "ops-post@prod"
+    assert not gate_mod.STAGE_BY_NUMBER[6].done(gate, gate.state.stages("ops-post@prod"))
     result = gate_mod.run(gate)
     assert 6 in result.ran or result.failed == 6, (result, said)

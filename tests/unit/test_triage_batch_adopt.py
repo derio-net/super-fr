@@ -788,3 +788,38 @@ def test_an_obsolete_batch_is_refused_with_its_cancel_command(
     assert "obsolete: every member is closed" in flat
     assert "fr triage batch cancel" in flat and "--yes" in flat
     _refused(*world, *_args("--yes"), match="obsolete")
+
+
+@pytest.mark.placement_strict
+@pytest.mark.parametrize("placement", ["quiet", "stealth"])
+@pytest.mark.parametrize("yes", [False, True])
+def test_a_real_rename_off_the_repo_placement_is_refused_before_any_forge_or_runner_call(
+    world: Any, monkeypatch: pytest.MonkeyPatch, placement: str, yes: bool
+) -> None:
+    """p4-r5 (gates-and-queue R30): the batch engine serves only quiet and stealth, where a
+    branch rename moves the feature's path and is not built yet; adopt says so before its
+    first forge call, preview or not, instead of failing late in `plan_rename`."""
+    from fr.triage import placement_gate
+
+    tmp_path, gh, runner, checkout, rename = world
+    monkeypatch.setattr(placement_gate, "read_placement", lambda root: placement)
+    before = (tmp_path / "judgements.yaml").read_bytes()
+    code, out = _adopt(tmp_path, *_args(*(("--yes",) if yes else ())))
+    text = " ".join(out.split())
+    assert code == 2, text
+    assert f"cannot rename {OLD} to {NEW} under placement {placement}" in text, text
+    assert "adopt a session already on" in text and "nothing written" in text, text
+    assert gh.calls == [] and rename.calls == [] and runner.calls == []
+    assert (tmp_path / "judgements.yaml").read_bytes() == before
+
+
+@pytest.mark.placement_strict
+def test_a_session_already_on_the_batch_branch_is_adopted_under_quiet(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import placement_gate
+
+    tmp_path, *_ = world
+    monkeypatch.setattr(placement_gate, "read_placement", lambda root: "quiet")
+    code, out = _adopt(tmp_path, *_args(branch=NEW))
+    assert "cannot rename" not in out, out

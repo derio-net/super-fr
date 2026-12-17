@@ -86,11 +86,13 @@ from fr.artifacts import journal_lens as _journal_lens  # noqa: F401  (isort: sk
 from fr.artifacts import journal_epic_scope as _journal_epic_scope  # noqa: F401  (isort: skip)
 from fr.artifacts import ops_none as _ops_none  # noqa: F401  (isort: skip)
 from fr.artifacts import ops_env as _ops_env  # noqa: F401  (isort: skip)
+from fr.artifacts import gate_pass_skips as _gate_pass_skips  # noqa: F401  (isort: skip)
 from fr.artifacts import spec_test_plan_heading as _spec_test_plan_heading  # noqa: F401  (isort: skip)
 from fr.artifacts import spec_requirements_table as _spec_requirements_table  # noqa: F401  (isort: skip)
 from fr.artifacts import spec_instances as _spec_instances  # noqa: F401  (isort: skip)
 from fr.artifacts import fragment_design_name as _fragment_design_name  # noqa: F401  (isort: skip)
 from fr.artifacts import config_migration as _config_migration  # noqa: F401  (isort: skip)
+from fr.artifacts import gate_names as _gate_names  # noqa: F401  (isort: skip)
 
 __all__ = [
     "ARTIFACT_KINDS",

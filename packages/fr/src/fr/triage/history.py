@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import cast
 from urllib.parse import quote
@@ -40,14 +40,14 @@ from fr.triage.components import (
 from fr.triage.dwell import Ledger, WaveTime, format_duration, wave_time
 from fr.triage.fragments import Resolved, splice
 from fr.triage.history_waves import WaveRow, wave_rows
-from fr.triage.kanban_render import older_between_waves, report_table, wave_block
+from fr.triage.kanban_render import older_per_repo, report_table, wave_block
 from fr.triage.model import Facts, Judgements
 from fr.triage.render import FONTS, esc, wave_table
 from fr.triage.replay import replay_data
 from fr.triage.snapshot import Snapshot, diff_snapshots
 from fr.triage.timestamps import parse_aware
 from fr.triage.views import batch_stages, finished_waves, waves
-from fr.triage.wave_report import WaveReport
+from fr.triage.wave_report import WaveReport, only
 
 DASH = "—"
 GENERATED = ("replay", "finished-waves", "archive")
@@ -467,13 +467,16 @@ def _wave_cells(row: WaveRow) -> str:
 
 def _wave_detail(
     key: str,
+    members: Collection[str],
     table: str,
     reports: Sequence[WaveReport],
     time: WaveTime | None,
 ) -> str:
-    mine = [r for r in reports if r.wave is not None and str(r.wave) == key]
+    # A queue record names no wave (gates-and-queue R34): a wave's part of a report is its
+    # batches' PRs, headed with the wave (p7-r2)
+    mine = [part for r in reports if (part := only(r, members)).prs]
     report_html = (
-        "".join(report_table(r) for r in mine)
+        "".join(report_table(r, f"wave {key}") for r in mine)
         if mine
         else '<p class="meta">No queue report for this wave.</p>'
     )
@@ -515,6 +518,7 @@ def _finished_waves(
             prs={b.id: batch_pr(b, facts) for b in batches},
         )
         label = f"Wave {esc(key)}"
+        members = {b.id for b in batches}
         flag = " · cancelled" if rows[key].cancelled else ""
         bodies.append(
             f'<tbody><tr class="wave-row" data-wave="{esc(key)}"><th scope="row">'
@@ -522,7 +526,7 @@ def _finished_waves(
             f'aria-controls="wave-detail-{esc(key)}">{label}</button>{flag}</th>'
             f"{_wave_cells(rows[key])}</tr>"
             f'<tr class="wave-detail" id="wave-detail-{esc(key)}" hidden><td colspan="7">'
-            f"{_wave_detail(key, table, reports, times.get(key))}</td></tr></tbody>"
+            f"{_wave_detail(key, members, table, reports, times.get(key))}</td></tr></tbody>"
         )
     columns = (
         "Wave", "First dispatch", "End", "Merged / cancelled / other", "Wall time", "CI cycles",
@@ -533,11 +537,11 @@ def _finished_waves(
         f'<div class="scroll"><table class="waves"><thead><tr>{thead}</tr></thead>'
         f"{''.join(bodies)}</table></div>"
     )
-    between = older_between_waves(reports)
+    between = older_per_repo(reports)
     fold_html = (
         fold(
             "between-waves",
-            "Between waves",
+            "Earlier queue reports",
             len(between),
             "".join(report_table(r) for r in between),
             heading="h3",

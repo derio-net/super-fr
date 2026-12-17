@@ -125,9 +125,10 @@ def plan_rename(repo_root: Path, worktree: Path, old: str, new: str) -> RenamePl
         placement = outside_repo(Path(worktree)) or outside_repo(Path(repo_root))
     except SettingsError as e:  # pr1431-r2: an unreadable placement is no `repo`
         raise IsolationError(f"cannot rename {old}: {e}. Nothing was written") from e
-    if placement is not None:
+    if placement is not None and old != new:
         # p3-r1: under quiet (and stealth) a branch rename moves the feature id, i.e. its
-        # path below the placement's root, which needs its own design; refused first.
+        # path below the placement's root, which needs its own design; refused first. A
+        # "rename" to the same name moves nothing (adopt plans one, gates-and-queue R30).
         raise IsolationError(
             f"renaming {old} is not available under placement {placement} yet: the branch "
             "name is the feature's path below the placement's root. Nothing was written"
@@ -148,7 +149,9 @@ def plan_rename(repo_root: Path, worktree: Path, old: str, new: str) -> RenamePl
     if head not in (old, new):
         raise IsolationError(f"{wt} is not on {old} (HEAD is {head}): refusing to rename")
 
-    runs = layout_over(wt, "repo").path("run")  # refused under quiet before this
+    # The product tree's cursors: under `repo` they live here. Under quiet and stealth only a
+    # same-name rename gets this far (a real one is refused above), which rewrites nothing.
+    runs = layout_over(wt, "repo").path("run")
     cursors: list[Path] = []
     uncommitted: list[Path] = []
     for f in sorted(runs.glob("*.yaml")) if runs.is_dir() else ():

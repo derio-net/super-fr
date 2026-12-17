@@ -16,10 +16,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.gatebackfill.close import CloseReport, close_gate_trackers
-from fr.gates import GateInstance, instance_order, is_instance
+from fr.gates import (
+    PRE_MERGE_HOLD_GATES,
+    GateInstance,
+    instance_order,
+    is_instance,
+    read_old_gate,
+)
 from fr.ghclient import GhClient, HostRefusedError, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.labels import (
+    GATE_PASSED_LABEL_COLOR,
     GATE_PREFIX,
     PASSED_SUFFIX,
     VERIFICATION_PREFIX,
@@ -27,6 +34,7 @@ from fr.labels import (
     gate_label,
     held_gates,
     malformed_holds,
+    pass_spelling,
     verification_label,
 )
 
@@ -83,9 +91,10 @@ class SyncOutcome:
 
 
 def desired_labels(kinds: frozenset[str], gates: frozenset[str]) -> list[LabelDef]:
-    """The labels a PR with this exit carries: every kind, and one `gate:<instance>` per
-    post-merge gate instance (spec 2026-11-29-tester-gate-walker R5)."""
-    held = sorted(g for g in gates if is_instance(g))
+    """The labels a PR with this exit carries: every kind, one `gate:<instance>` per
+    post-merge gate instance (spec 2026-11-29-tester-gate-walker R5) and `gate:ops-pre` when
+    the gates hold the merge (spec 2026-12-09-gates-and-queue R29a)."""
+    held = sorted(g for g in gates if is_instance(g) or g in PRE_MERGE_HOLD_GATES)
     return [verification_label(k) for k in sorted(kinds)] + [gate_label(g) for g in held]
 
 
@@ -229,7 +238,8 @@ def parse_gate_pass(body: str) -> GatePass | None:
     owed pass names its tracker. Any other first line, or a field fr never writes, is None."""
     first = (body or "").lstrip().split("\n", 1)[0].rstrip()
     m = _GATE_PASS_RE.fullmatch(first)
-    if m is None or not is_instance(m["gate"]):
+    gate = read_old_gate(m["gate"]) if m is not None else ""  # R29b: an old marker reads too
+    if m is None or not is_instance(gate):
         return None
     walks = m["walks"] or "ran"
     tracker = m["tracker"]
@@ -237,7 +247,7 @@ def parse_gate_pass(body: str) -> GatePass | None:
         return None
     if (walks == "owed") != (tracker is not None):
         return None
-    return GatePass(m["gate"], walks, tracker)
+    return GatePass(gate, walks, tracker)
 
 
 class GateOrderRefused(Exception):  # noqa: N818 — a refusal, not a fault
@@ -246,7 +256,7 @@ class GateOrderRefused(Exception):  # noqa: N818 — a refusal, not a fault
 
 def walker_command(instance: str, run: str | None = None) -> str:
     """The command that walks *instance* (spec 2026-11-29-tester-gate-walker R6, R22)."""
-    walker = "ops" if GateInstance.parse(instance).gate == "devops" else "tester"
+    walker = "tester" if GateInstance.parse(instance).gate == "tester" else "ops"
     return f"fr {walker} gate --run {run or '<id>'}"
 
 
@@ -324,6 +334,7 @@ def pass_gate(
     carrying this gate's marker (a pass whose swap failed) is not posted twice.
     With *comment* False (`forge.comments: off`, R9) only the labels move.
     """
+    gate = read_old_gate(gate)  # R29b: the old name is written only by `pass_spelling`
     if labels is None:
         read = client.pr_view(repo, pr).get("labels")
         if read is None:  # unread, never "no labels" (review p2-r1): the order is unknown
@@ -335,11 +346,13 @@ def pass_gate(
     refused = order_refusal(labels, envs, gate, run=run)
     if refused is not None:
         raise GateOrderRefused(refused)
+    labels = list(labels)
+    # before any write (p1-r5): an old long-env hold passes in its own spelling, and a new
+    # label that would not fit is never written (ValueError)
+    held, passed_name = pass_spelling(gate, labels)
     posted = not comment or _already_posted(client, repo, pr, GatePass(gate, walks, tracker))
     if not posted:
         client.comment_pr(repo, pr, gate_pass_comment(gate, why, walks=walks, tracker=tracker))
-    passed = gate_label(gate, passed=True)
+    passed = LabelDef(passed_name, GATE_PASSED_LABEL_COLOR, f"The {gate} gate passed")
     client.ensure_labels(repo, [passed])
-    client.edit_pr_labels(
-        repo, pr, add=frozenset({passed.name}), remove=frozenset({gate_label(gate).name})
-    )
+    client.edit_pr_labels(repo, pr, add=frozenset({passed.name}), remove=frozenset({held}))

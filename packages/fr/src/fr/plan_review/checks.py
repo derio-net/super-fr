@@ -9,6 +9,7 @@ from typing import Literal
 
 from fr._urls import is_cross_repo_spec
 from fr.artifacts.paths import KIND_DIRS
+from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.parser import Plan
 from fr.plan_review.journal import _spec_journal_entries, plan_names
 from fr.render import plan_locally_complete
@@ -406,7 +407,7 @@ def _ops_floor_issues(plan: Plan) -> list[ReviewIssue]:
 
 def _gated_row_coverage_issues(plan: Plan) -> list[ReviewIssue]:
     """Spec 2026-11-27-ops-gate-truth R16: a `warn` for each row citing the plan's spec
-    whose effective gate is a post-merge instance (`devops`, `tester@prod`) and that no
+    whose effective gate is a post-merge instance (`ops-post`, `tester@prod`) and that no
     Test Plan step of the same effective gate names with `(rows: …)`, and one for each
     `(rows: …)` id naming no row citing the spec. Effective gates include the devops
     instances a plan's ops promote. Nothing
@@ -505,7 +506,7 @@ def _test_plan_instance_issues(plan: Plan) -> list[ReviewIssue]:
 def _probe_pointer_issues(plan: Plan) -> list[ReviewIssue]:
     """Spec 2026-11-29-tester-gate-walker R18: an error per `(probe: …)` id that names no
     probe the plan's `probes.yaml` declares, and per probe pointer on a step whose
-    effective gate is a devops instance (DevOps steps run their op's probes, never these).
+    effective gate is a ops-post instance (DevOps steps run their op's probes, never these).
     A `probes.yaml` that does not read is an error too; a cross-repo spec is not read."""
     from fr.acceptance.model import AcceptanceError
     from fr.gates import GateInstance
@@ -551,13 +552,13 @@ def _probe_pointer_issues(plan: Plan) -> list[ReviewIssue]:
                     )
                 )
         gate = effective_step_gate(step, gates)
-        if gate is not None and GateInstance.parse(gate).gate == "devops":
+        if gate is not None and GateInstance.parse(gate).gate == OPS:
             issues.append(
                 ReviewIssue(
                     severity="error",
                     message=(
-                        f"Test Plan step {step.n} is a devops step ({gate}) with a "
-                        "`(probe: …)` pointer: probes are the tester walker's; a devops "
+                        f"Test Plan step {step.n} is an ops-post step ({gate}) with a "
+                        "`(probe: …)` pointer: probes are the tester walker's; an ops-post "
                         "step checks through its op (`(op: <id>)`)"
                     ),
                 )
@@ -567,8 +568,10 @@ def _probe_pointer_issues(plan: Plan) -> list[ReviewIssue]:
 
 def _ops_env_issues(plan: Plan) -> list[ReviewIssue]:
     """Spec 2026-11-29-tester-gate-walker R2: an error per op whose `env` the spec's
-    `## Verification` does not declare. An unreadable carrier or section is another
-    check's to report; a cross-repo spec is not read."""
+    `## Verification` does not declare, and (gates-and-queue R29a) per environment of the
+    spec or an op longer than `fr.gates.ENV_MAX`, which fr reads but refuses where written.
+    An unreadable carrier or section is another check's to report; a cross-repo spec is
+    not read."""
     from fr.ops.load import OpsLoadError, load_ops
     from fr.verification.rows import spec_section_at
     from fr.verification.spec_section import SectionError
@@ -583,7 +586,21 @@ def _ops_env_issues(plan: Plan) -> list[ReviewIssue]:
     except OpsLoadError, SectionError, OSError:
         return []
     envs = section.envs if section is not None else ()
-    return [
+    from fr.gates import ENV_LIMIT, env_fits
+
+    def too_long(where: str, env: str) -> ReviewIssue:  # R29a: refused where it is written
+        return ReviewIssue(
+            severity="error",
+            message=f"{where} names environment {env!r} of {len(env)} characters: {ENV_LIMIT}",
+        )
+
+    long = [too_long(f"spec {spec_rel}'s `environments:` line", e) for e in envs if not env_fits(e)]
+    long += [
+        too_long(f"op `{lo.op.id}`", lo.op.env)
+        for lo in ops
+        if not lo.runbook and lo.op.env is not None and not env_fits(lo.op.env)
+    ]
+    return long + [
         ReviewIssue(
             severity="error",
             message=(

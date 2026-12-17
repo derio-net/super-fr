@@ -660,18 +660,3 @@ def test_an_operator_entry_carries_its_collected_prs_files(tmp_path: Path) -> No
 
     ((live, _),) = out["queue_operator"][REPO]
     assert live.files == ("a.py", "pkg/b.py")
-
-
-def test_a_housekeeping_entry_carries_its_collected_prs_files(tmp_path: Path) -> None:
-    """The same for a DevOps housekeeping PR (§B: operator_entries' other builder)."""
-    from fr.triage.operator_entries import housekeeping_reads
-
-    forge = Forge()
-    forge.view(20, labels=("approved-fr",), head_ref="chore/ops-x")
-    judgements = _state(tmp_path)
-    pr = _pr(20, "chore/ops-x").model_copy(update={"files": ["ops.yaml"]})
-
-    out = housekeeping_reads(Driver(tmp_path, forge), _facts(pr), judgements, {"a": REPO}, ())
-
-    ((live, _),) = out[REPO]
-    assert live.files == ("ops.yaml",)

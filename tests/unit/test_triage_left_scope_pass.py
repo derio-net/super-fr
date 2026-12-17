@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fr.triage import claim_sync as cs
-from fr.triage.batch_drive import finished_waves, wave_landings_done
+from fr.triage.batch_drive import finished_waves
 from fr.triage.claims import owed_claims, owed_releases, releasing
 from fr.triage.model import Facts, Truncation, load_judgements
 from fr.triage.views import cancelled_waves, preselected_wave
@@ -63,18 +63,12 @@ def test_claim_sync_still_plans_the_claim_when_the_repo_list_was_truncated(
 
 def test_a_left_scope_batch_is_terminal_and_finishes_its_wave() -> None:
     b = _batch("a", 1, wave=1)
-    assert is_terminal(b, "left-scope")
+    assert is_terminal("left-scope")
     done = _dispatched("m", 2, wave=1)
     stages = {"a": "left-scope", "m": "merged"}
     assert finished_waves([b], {"a": "left-scope"}) == frozenset({"1"})
     assert finished_waves([b, done], stages) == frozenset()  # merged and not archived
     assert cancelled_waves([b], {"a": "left-scope"}) == frozenset()  # counts as delivered
-
-
-def test_a_wave_of_left_scope_batches_is_done_for_the_landings() -> None:
-    a = _batch("a", 1, wave=1)
-    snap = _snap([a], {"a": "left-scope"})
-    assert wave_landings_done(snap, "derio-net/super-fr", 1) is True
 
 
 def test_the_pass_plans_no_action_for_a_left_scope_batch() -> None:

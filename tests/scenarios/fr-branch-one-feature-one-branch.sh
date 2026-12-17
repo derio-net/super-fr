@@ -41,7 +41,7 @@ edit_fr() {
 }
 idea() {
   mkdir -p "$F" && printf 'fr_schema: 1\n' > "$F/feature.yaml" \
-    && printf -- '---\nfr_schema: 3\n---\n# An idea\n\n## Test Plan\n\n- unit: it works.\n' > "$F/spec.md"
+    && printf -- '---\nfr_schema: 4\n---\n# An idea\n\n## Test Plan\n\n- unit: it works.\n' > "$F/spec.md"
 }
 edit_fr "docs: an idea" idea
 

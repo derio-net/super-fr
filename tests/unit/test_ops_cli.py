@@ -216,7 +216,7 @@ def test_status_phase_filter_keeps_a_need_on_an_op_of_the_other_phase(
 # --- fr ops stub (spec 2026-11-01-ops-gate-probes R11) -----------------------------------
 
 STUB_SPEC_REL = f"{ARTIFACT_ROOT}/specs/2026-11-01-s-design.md"
-STUB_SPEC = "# S\n\n## Test Plan\n\n1. [devops] converge `pulumi up --yes`\n2. look at it\n"
+STUB_SPEC = "# S\n\n## Test Plan\n\n1. [ops-post] converge `pulumi up --yes`\n2. look at it\n"
 
 
 def _stub_repo(tmp_path: Path, monkeypatch, *, ops: str | None = None, spec: bool = True) -> Path:
@@ -236,7 +236,7 @@ def _stub_repo(tmp_path: Path, monkeypatch, *, ops: str | None = None, spec: boo
         ),
     )
     monkeypatch.setattr(
-        "fr.verification.exit.exit_for_spec", lambda *a, **k: SimpleNamespace(gates={"devops"})
+        "fr.verification.exit.exit_for_spec", lambda *a, **k: SimpleNamespace(gates={"ops-post"})
     )
     monkeypatch.chdir(root)
     return root
@@ -264,7 +264,7 @@ def test_stub_yes_writes_ops_yaml_at_the_current_version_and_the_spec(
 
     assert data["schema_version"] == ARTIFACT_KINDS["ops"].current_version
     assert data["ops"][0]["id"] == "step-1" and data["ops"][0]["check"] == "TODO"
-    assert "1. [devops] (op: step-1) converge" in (root / STUB_SPEC_REL).read_text()
+    assert "1. [ops-post] (op: step-1) converge" in (root / STUB_SPEC_REL).read_text()
 
 
 def test_stub_keeps_the_ops_already_declared(tmp_path: Path, monkeypatch) -> None:
@@ -315,7 +315,7 @@ def test_stub_yes_appends_to_ops_yaml_and_keeps_comments_and_crlf_spec(
     assert text.startswith("# my notes, café\n") and "naïve" not in text
     assert [o["id"] for o in yaml.safe_load(text)["ops"]][-1] == "step-1"
     assert (root / STUB_SPEC_REL).read_bytes() == spec_bytes.replace(
-        b"[devops] converge", b"[devops] (op: step-1) converge"
+        b"[ops-post] converge", b"[ops-post] (op: step-1) converge"
     )
 
 

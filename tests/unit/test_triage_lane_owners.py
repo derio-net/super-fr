@@ -25,13 +25,13 @@ SCOPE = ["--repo", REPO]
 DELIVERED_PR = pr(
     11,
     "feat/batch-a",
-    cursor={"run": "r1", "step": "deliver", "kind": "deliver-done", "unit": None},
+    cursor={"run": "r1", "step": "deliver", "kind": "deliver-done", "unit": None, "pre_ops": False},
     cursor_read="read",
 )
 
 
-def test_the_facts_schema_is_23() -> None:
-    assert FACTS_SCHEMA == 23
+def test_the_facts_schema_carries_lane_owners() -> None:
+    assert FACTS_SCHEMA >= 21  # lane owners arrived in 21; the one exact pin is test_triage_model
 
 
 def test_lane_owners_parse_and_default_to_empty_lists() -> None:

@@ -91,6 +91,9 @@ case "$*" in
   "api repos/o/r/contents/.github/workflows/release.yml?ref=main")
     [ -f "$d/release_yml.txt" ] || nf
     jq -n --arg c "$(openssl base64 -A < "$d/release_yml.txt")" '{content: $c}' ;;
+  "api repos/o/r/contents/.fr/triage.yaml?ref=fr-config")
+    [ -f "$d/triage_yml.txt" ] || nf
+    jq -n --arg c "$(openssl base64 < "$d/triage_yml.txt")" '{content: $c}' ;;
   "api repos/o/r/rulesets") jq '[.[] | {id, name, source_type}]' "$d/rulesets.json" ;;
   "api repos/o/r/rulesets/"[0-9]*)
     s="$*"; id="${s##*/}"; jq --argjson id "$id" '.[] | select(.id == $id)' "$d/rulesets.json" ;;
@@ -1396,3 +1399,62 @@ def test_dry_run_still_mints_nothing(sandbox: Path) -> None:
     r = run(sandbox, "--dry-run")
     assert r.returncode == 0, r.stderr
     assert not (sandbox / "stub" / "auth.log").exists()
+
+
+# --- queue.release: train (gates-and-queue R35e) ---
+
+
+TRAIN_YML = "queue:\n  release: train\n  land: push\n  release_program: [python3, x.py]\n"
+
+
+def _train(sandbox: Path) -> None:
+    (sandbox / "stub" / "triage_yml.txt").write_text(TRAIN_YML)
+
+
+def test_under_the_train_require_has_no_bypass_and_names_the_pushing_identity(
+    sandbox: Path,
+) -> None:
+    _j(sandbox, "rulesets.json", [protect_main(), tag_ruleset()])
+    _j(sandbox, "runs.json", {"workflow_runs": []})  # no app-pushed release is needed
+    _train(sandbox)
+    r = run(sandbox, stdin=answers("y"))
+    assert "queue.release: train (read from fr-config)" in r.stdout
+    assert r.returncode == 0, r.stderr
+    assert "the wave driver pushes a train's tip" in r.stdout
+    ((method, _, body),) = _puts_and_posts(sandbox)
+    assert method == "POST" and body["bypass_actors"] == []
+    assert body["rules"][0]["parameters"]["required_status_checks"] == [{"context": "ci-ok"}]
+
+
+def test_under_the_train_an_app_bypass_on_require_is_removed(sandbox: Path) -> None:
+    _j(sandbox, "rulesets.json", [protect_main(), tag_ruleset()])
+    assert run(sandbox, stdin=answers("y")).returncode == 0  # the workflow setting: app bypass
+    assert _read(sandbox, "rulesets.json")[-1]["bypass_actors"] == [APP_BYPASS]
+    _train(sandbox)
+    r = run(sandbox, "--train", stdin=answers("y"))
+    assert r.returncode == 0, r.stderr
+    put = [c for c in _puts_and_posts(sandbox) if c[0] == "PUT"]
+    assert put and put[-1][2]["bypass_actors"] == []
+    again = run(sandbox)
+    assert "with no bypass actor (queue.release: train)" in again.stdout
+
+
+@pytest.mark.parametrize(("config", "flag"), [(None, "--train"), (TRAIN_YML, "--no-train")])
+def test_a_flag_that_disagrees_with_fr_config_refuses_and_writes_nothing(
+    sandbox: Path, config: str | None, flag: str
+) -> None:
+    """Review p10-r4: the mode is fr-config's `queue.release`; a flag only confirms it."""
+    _j(sandbox, "rulesets.json", [protect_main(), tag_ruleset()])
+    if config is not None:
+        (sandbox / "stub" / "triage_yml.txt").write_text(config)
+    before = _read(sandbox, "rulesets.json")
+    r = run(sandbox, flag, stdin=answers("y", "y"))
+    assert r.returncode != 0 and "fr-config" in r.stderr
+    assert writes(sandbox) == [] and _read(sandbox, "rulesets.json") == before
+
+
+def test_an_unreadable_queue_release_refuses(sandbox: Path) -> None:
+    (sandbox / "stub" / "triage_yml.txt").write_text("queue:\n  release: trian\n")
+    r = run(sandbox)
+    assert r.returncode != 0 and "trian" in r.stderr
+    assert writes(sandbox) == []

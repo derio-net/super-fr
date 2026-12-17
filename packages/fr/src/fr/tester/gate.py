@@ -103,7 +103,7 @@ class TesterGate(Gate):
     COMMAND: ClassVar[str] = "fr tester gate"
 
     root: Path  # the base checkout the run, its spec and its exit are read from
-    devops: bool  # the run's exit holds a devops instance: the evidence branch is the ops one
+    ops_post: bool  # the run's exit holds an ops-post instance: the evidence branch is the ops one
     tester: HostTesterState
     granted: dict[str, Probe] = field(default_factory=dict, repr=False)
 
@@ -112,14 +112,14 @@ class TesterGate(Gate):
     @property
     def branch(self) -> str:
         """The run's one evidence branch: the DevOps stage's ops branch when the exit holds
-        a devops instance, else `chore/archive-<plan-slug>`."""
+        an ops-post instance, else `chore/archive-<plan-slug>`."""
         t = self.target
-        return t.ops_branch if self.devops else f"chore/archive-{t.slug}"
+        return t.ops_branch if self.ops_post else f"chore/archive-{t.slug}"
 
     def tree(self) -> OpsTree:
         tree = self.host.workspace(self.branch)
         if tree is None:
-            if self.devops:
+            if self.ops_post:
                 raise StageFailed(
                     f"the ops workspace {self.branch} is not up; the DevOps stage owns it: "
                     f"run `fr ops gate --run {self.target.run.run}` first",
@@ -249,18 +249,18 @@ def pick_instance(gate: TesterGate) -> str:
 
 
 def workspace(gate: TesterGate) -> EvidenceTree:
-    """The evidence workspace (R11): the ops workspace for a run with a devops instance
+    """The evidence workspace (R11): the ops workspace for a run with a ops-post instance
     (refused while it is not up), else `chore/archive-<plan-slug>` brought up from the
     default branch's tip or reused; and the refusals that make recording there unsafe."""
     t = gate.target
-    if gate.devops and 3 not in gate.state.stages():
+    if gate.ops_post and 3 not in gate.state.stages():
         raise StageFailed(
             f"the DevOps stage has not rebased {gate.branch} onto {gate.default} (stage 3 is "
             f"not recorded); run `fr ops gate --run {t.run.run}` first",
             code=2,
         )
-    reused = not gate.devops and gate.host.workspace(gate.branch) is not None
-    if not gate.devops and not reused:
+    reused = not gate.ops_post and gate.host.workspace(gate.branch) is not None
+    if not gate.ops_post and not reused:
         gate.host.fetch(gate.default)
         tip = valid_sha(
             gate.host.rev_parse(f"origin/{gate.default}") or "", f"origin/{gate.default}'s tip"
@@ -327,7 +327,7 @@ def record_pin(gate: TesterGate) -> None:
     """The artifact pin, before the walk reads any evidence (spec
     2026-12-01-gate-blockers-shared R7): on its own evidence branch the walker records it
     while it has recorded nothing; on the ops branch the DevOps stage's stage 1 owns it."""
-    if gate.devops:
+    if gate.ops_post:
         return
     ops_placement.ensure_pin(gate, fresh=gate.tester.untouched())
 
