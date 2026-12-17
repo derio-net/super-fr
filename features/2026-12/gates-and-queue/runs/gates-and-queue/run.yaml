@@ -193,12 +193,19 @@ steps:
           visual: none
           findings: p5-devops-skill-over-limit,p5-r1,p5-r2,p5-r3,p5-r4,p5-r5,p5-r6,p5-r7,p5-r8,p5-r9,p5-r10,p5-r11,p5-r12
       phase/6/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-17T01:36:48+00:00'
           harness: claude-code
           model: claude-opus-5-5
           session: 920e5369-edc5-44bf-8eb7-6b9c1f3e4f16
+          returned: '2026-12-17T01:50:18+00:00'
+          outcome: done
+        evidence:
+          review: p6-review-1
+          reviewer: a1fd3a37316959152
+          visual: none
+          findings: p6-sec-forced-keeps-approval,p6-r1,p6-r2,p6-r3,p6-r4,p6-r5
   journal-check:
     state: pending
   lens-review:

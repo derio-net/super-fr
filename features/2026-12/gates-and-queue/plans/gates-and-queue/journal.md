@@ -833,3 +833,58 @@ see the record's refactor reason
 ### no-refactor-p6-t2 · discovery · no-refactor-because P6.T2 (phase 6)
 
 see the record's refactor reason
+
+<!-- fr:journal kind=finding scope=plan id=p6-r1 created=2026-12-17T01:50:06+00:00 phase=6 state=open review_scope=in -->
+### p6-r1 · finding [open] (reviewer: in scope) · head_changes paged the activity route by &page=n, which that cursor-paged endpoint ignores; no cap or repeat check, so a long log hung the driver in both clients (phase 6)
+
+Raised by the phase 6 reviewer; evidence in p6-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r2 created=2026-12-17T01:50:06+00:00 phase=6 state=open review_scope=in -->
+### p6-r2 · finding [open] (reviewer: in scope) · fr-wave-driver.md R33 insertion split the run-has-delivered definition and omitted the force-push and live-head rules (phase 6)
+
+Raised by the phase 6 reviewer; evidence in p6-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r3 created=2026-12-17T01:50:06+00:00 phase=6 state=open review_scope=in -->
+### p6-r3 · finding [open] (reviewer: in scope) · head_changes_of compared timestamps as strings (phase 6)
+
+Raised by the phase 6 reviewer; evidence in p6-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r4 created=2026-12-17T01:50:06+00:00 phase=6 state=open review_scope=in -->
+### p6-r4 · finding [open] (reviewer: in scope) · a permanent R33 refusal kept the label and named no remedy (phase 6)
+
+Raised by the phase 6 reviewer; evidence in p6-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r5 created=2026-12-17T01:50:06+00:00 phase=6 state=open review_scope=out -->
+### p6-r5 · finding [open] (reviewer: out of scope) · R33's push-time rule takes a push made seconds before the label as the labelled head even if the approver never saw it (phase 6)
+
+Reviewer-tagged out of scope: a limit the spec's R33 accepts (the activity log orders pushes and the label by time only).
+
+<!-- fr:journal kind=review scope=plan id=p6-review-1 created=2026-12-17T01:50:06+00:00 phase=6 -->
+### p6-review-1 · review · phase 6 reviewed: four in-scope findings fixed, one out of scope (a spec design limit) (phase 6)
+
+Independent reviewer over spec R33, plan 06.yaml and 7a2c25cca2..454bf4a737. Judged sound and fail-closed: the label adder's write check, the label time, every unreadable/forked/short/same-second/no-push/lagging-log/force-push/patch-id/succession case refuses; both GitHub clients share head_changes_of; fixtures are captured from derio-net/super-fr with only the operator's own identities; no schema shape change. Fixed p6-r1 (confirmed live: the activity endpoint ignores page and pages by cursor), p6-r2, p6-r3, p6-r4. Fast tier after the fixes: 1653 passed, 3254 left to CI.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r1-resolved created=2026-12-17T01:50:06+00:00 phase=6 state=fixed resolves=p6-r1 -->
+### p6-r1-resolved · finding [fixed] · resolves p6-r1: head_changes paged the activity route by &page=n, which that cursor-paged endpoint ignores; no cap or repeat check, so a long log hung the driver in both clients (phase 6)
+
+ab126c4aaa: follows the Link rel=next after cursor, ACTIVITY_PAGE_CAP 30, refuses on a repeated cursor or page. Confirmed live that page=2 returns page 1. tests/unit/test_real_ghrestclient.py::test_head_changes_follows_the_link_cursor_to_the_creation, ::test_a_log_that_ignores_the_cursor_ends_in_a_refusal_not_a_hang (captured per_page=2 pages with Link headers).
+
+<!-- fr:journal kind=finding scope=plan id=p6-r2-resolved created=2026-12-17T01:50:06+00:00 phase=6 state=fixed resolves=p6-r2 -->
+### p6-r2-resolved · finding [fixed] · resolves p6-r2: fr-wave-driver.md R33 insertion split the run-has-delivered definition and omitted the force-push and live-head rules (phase 6)
+
+1bdf497cd7: the definition is whole again; the new paragraph names the live-head rule, force-push never counts, unreadable order shows unapproved, and the re-label remedy. fr docs check current.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r3-resolved created=2026-12-17T01:50:06+00:00 phase=6 state=fixed resolves=p6-r3 -->
+### p6-r3-resolved · finding [fixed] · resolves p6-r3: head_changes_of compared timestamps as strings (phase 6)
+
+ab126c4aaa: created_at and push times go through timestamps.parse_aware; an unparseable one refuses. test_the_creation_time_is_compared_as_a_time_not_as_text (+01:00 offset).
+
+<!-- fr:journal kind=finding scope=plan id=p6-r4-resolved created=2026-12-17T01:50:06+00:00 phase=6 state=fixed resolves=p6-r4 -->
+### p6-r4-resolved · finding [fixed] · resolves p6-r4: a permanent R33 refusal kept the label and named no remedy (phase 6)
+
+ac4580e9c0: force-pushed, diff-changed and not-a-clean-succession refusals end with labelled_head.RELABEL (remove the approval label and add it again at the current head). Tests in tests/unit/test_triage_approval.py.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r5-resolved created=2026-12-17T01:50:06+00:00 phase=6 state=open resolves=p6-r5 out_of_scope=true -->
+### p6-r5-resolved · finding [out-of-scope] · resolves p6-r5: R33's push-time rule takes a push made seconds before the label as the labelled head even if the approver never saw it (phase 6)
+
+Not caused by this change's code: the spec's R33 orders pushes and the label by forge time, and accepts that a writer's push seconds before the label counts. Changing it is a design change to R33, not a defect of this implementation.
