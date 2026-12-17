@@ -1318,7 +1318,13 @@ class CleanLayout:
                 entry = self.index.entries.get(fid)
                 branch = entry.file.branch if entry is not None and entry.file else None
                 found = MergedFeature(fid, self.place(fid), branch, at, (), 0, False)
-            by_id[fid] = replace(found, position=view.index.get(at, 0), rows_at=at, rows_untold=why)
+            by_id[fid] = replace(
+                found,
+                position=view.index.get(at, 0),
+                rows_at=at,
+                rows_untold=why,
+                adoption_commit=stood.adoptions.get(fid),
+            )
         return replace(
             view,
             features=tuple(sorted(by_id.values(), key=lambda f: (f.position, f.feature))),
