@@ -1,0 +1,7 @@
+# Epic forge — plan 2 of #1658
+
+Phase 1 is independently executable in the private mirror. Only the six named new paths, no existing files. The index, recovery plan, identity update and parent decisions are deterministic and can be verified without a forge, a command stub or a new facts schema. Model a snapshot at a time; the plan is not a replayable list of remote writes. Test inputs are epic text and domain values, not invented external responses. Preserve exact outside bytes and keep index recognition separate from trusting the author.
+
+**Stop before phase 2.** Require #2080 merged and separate operator coordination in the spec journal; refresh the path union and reconcile against landed S4. Do not integrate against a moving branch. Phase 2 owns both real clients, unsupported behavior, preview/write classification, guarded publication and installed fixture coverage. Phase 3 owns admission and every live parent closing boundary. Re-enumerate direct and printed closes and surviving writers, including close with comment and manual close instructions. Do not recreate collected archive PRs. Every phase uses the assigned isolation and private local origin. No external mutation, dispatch of work to runners, publication, CI request, driver, queue or configuration change.
+
+Run focused checks through the existing isolation exec bridge. Amend the inherited rows when evidence exists. No completion from pure tests alone. The protected candidate walk and delivery remain held; #2083, #2084, production publication and non-epic split creation are not this plan.

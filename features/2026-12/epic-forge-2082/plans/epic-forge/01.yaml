@@ -1,0 +1,102 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Index, publication decisions and parent protections without forge side effects
+    (R12–R17)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - epic-issue-index
+  - epic-publication-recovery
+  - epic-sub-issues
+  - epic-close-invariant
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/epic/index.py
+  - packages/fr/src/fr/epic/publication.py
+  - packages/fr/src/fr/issue_relations.py
+  - tests/unit/test_epic_index.py
+  - tests/unit/test_epic_publication.py
+  - tests/unit/test_issue_relations.py
+  estimate_lines: 1050
+tasks:
+- number: 1
+  title: Smoke and round trip of the bounded issue index
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_epic_index.py uses epic_helpers.EPIC with parse_epic; specify the missing index renderer by asserting the first paragraph, file link, decisions, dependencies, questions, non-goals and decoded data on the rendered block.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: implement the deterministic index and strict machine reader in fr/epic/index.py using the existing model, canonical references and base64 JSON. Exercise UTF-8, pipes, unmet needs, duplicate or unsafe data and marker injection; uv run pytest -q --no-cov tests/unit/test_epic_index.py must pass.
+  - id: P1.T1.S3
+    text: |-
+      REFACTOR: share the boundary parser for extraction, checking and patching. Test exact outside bytes, no-op repeat, absent versus malformed blocks, alternate authoritative render, bounded third-version diff and disappearance after observation.
+- number: 2
+  title: Model native children and distinguish closing from membership
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: in tests/unit/test_issue_relations.py model #1189 and #1191–#1194 as qualified identities. Reproduce the unsafe close decision independently of epic membership; include all closed, childless, unknown, untrusted and trusted-index cases.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: in fr/issue_relations.py use immutable qualified identity and state, exhaustive native snapshots versus explicit unsupported, and one decision for admission vs close with named children and Refs. No transport, I/O, implicit close or dependency on future facts. uv run pytest -q --no-cov tests/unit/test_issue_relations.py must pass.
+  - id: P1.T2.S3
+    text: |-
+      REFACTOR: keep unknown native state distinct from unsupported. Verify a last-child change only affects eligibility and that same numbers across repos never alias.
+- number: 3
+  title: Plan publication, preserve IDs and recover interrupted writes
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: tests/unit/test_epic_publication.py asserts ordered actions for missing parent and children, existing links and extra children, partial progress, trusted exact recovery vs ambiguity, conflicting parent, disabled, unsupported, closed, default, unknown or detached branch and stale source.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: in fr/epic/publication.py compute the next actions from snapshots using the index and relationship decisions. Preflight before writes. Replan with each saved identity. Handle fallback parent lines idempotently. Implement one-ID text update preserving every other byte and reparse, including CRLF and escaped cells. uv run pytest -q --no-cov tests/unit/test_epic_publication.py must pass.
+  - id: P1.T3.S3
+    text: |-
+      REFACTOR: remove duplicate decisions; test that replay after each successful action converges to no changes. Run all three new unit files plus tests/unit/test_epic_layering.py with --fr-ended --no-cov. No S4-owned edits, command registration, protocol shims or acceptance completion.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

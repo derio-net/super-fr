@@ -1,0 +1,85 @@
+schema_version: 2
+phase:
+  number: 3
+  title: Prevent open-parent closures and reject umbrella delivery (R16–R17)
+  tag: agentic
+  depends_on:
+  - 2
+  tracking_issue: null
+  acceptance:
+  - epic-close-invariant
+  tier: hard
+  files:
+  - packages/fr/src/fr/gh.py
+  - packages/fr/src/fr/real_gh*client.py
+  - packages/fr/src/fr/issue_relations.py
+  - packages/fr/src/fr/tracker/github.py
+  - packages/fr/src/fr/apply.py
+  - packages/fr/src/fr/commands/*
+  - packages/fr/src/fr/triage/*
+  - packages/fr/src/fr/acceptance/walks.py
+  - packages/fr/src/fr/record/pr_body.py
+  - packages/fr/src/fr/run/*
+  - packages/fr/src/fr/closeout.py
+  - packages/fr/src/fr/gatebackfill/*
+  - tests/unit/*
+  - tests/integration/*
+  - tests/scenarios/epics*.sh
+  - tests/scenarios/fixtures/**
+  - docs/**
+  estimate_lines: 1450
+tasks:
+- number: 1
+  title: Protect direct closure and close instructions
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      RED: test bare and commented closes for both clients and pre-close comment/label writers against #1189 with open children, failure, and final-child transitions. Require no side effects on refusal.
+  - id: P3.T1.S2
+    text: |-
+      GREEN: guard command-layer first writes plus direct GitHub close operations. Cover tracker, apply, debt, journal, undispatch and gate tracker paths; suppress unsafe issue-close instructions in walk and close-out guidance.
+  - id: P3.T1.S3
+    text: |-
+      REFACTOR: keep the eligibility decision shared. Run uv run pytest -q --no-cov tests/unit/test_issue_relations.py and all touched close caller and transport test files. Expect explicit closure after last child only, no automatic close.
+- number: 2
+  title: Guard admission, generated references and live PRs
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      RED: reproduce #1195 including full and minimal PRs without matrix refs; exercise short, qualified, GH and URL forms, missing native data, batch create/edit and run start with closed children or trusted/untrusted index.
+  - id: P3.T2.S2
+    text: |-
+      GREEN: use live per-target reads and existing intake trust before admission. Pass Refs decisions to active brief, journal, owed and close-out writers and trust readers. At deliver check every closing ref independently of matrix returns; preserve other holds. Never restore retired paths or extend triage facts.
+  - id: P3.T2.S3
+    text: |-
+      REFACTOR: reuse normalized references. Extend the installed fixture to show child delivery and parent protection through final child. Run uv run pytest -q --no-cov --fr-ended on touched run, PR, batch and close-out tests plus uv run fr docs check --base origin/main. Record actual acceptance evidence, never the production walk.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

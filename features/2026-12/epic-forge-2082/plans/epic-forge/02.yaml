@@ -1,0 +1,86 @@
+schema_version: 2
+phase:
+  number: 2
+  title: GitHub operations and placement-aware publication after S4 (R12–R15)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - epic-issue-index
+  - epic-publication-recovery
+  - epic-sub-issues
+  tier: hard
+  files:
+  - packages/fr/src/fr/ghclient.py
+  - packages/fr/src/fr/real_*client.py
+  - packages/fr/src/fr/gh.py
+  - packages/fr/src/fr/placement/forge_guard.py
+  - packages/fr/src/fr/archive_preview.py
+  - packages/fr/src/fr/epic/**
+  - packages/fr/src/fr/commands/epic_cmd.py
+  - tests/fixtures/github_rest/**
+  - tests/unit/*
+  - tests/scenarios/epics*.sh
+  - tests/scenarios/fixtures/**
+  - tests/integration/test_scenarios.py
+  - docs/epics.md
+  - docs/reference/cli.md
+  - README.md
+  - .changes/feat-epic-forge-2082.yaml
+  estimate_lines: 1950
+tasks:
+- number: 1
+  title: Transport operations and capability guard
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: after the separate integration clearance, add transport contracts over captured sanitized responses for native attach, exhaustive children and parent lookup with absent, permission, failure, later-page and cross-repo identities. Include explicit unsupported, host selection and REST-only checks.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: implement all three operations in GhClient, RealGhClient via GraphQL and RealGhRestClient via REST. Do not silently reparent, confuse a denied read with no parent, or special-case epics. Explicitly classify unsupported forges. Check native reads serve a non-epic split.
+  - id: P2.T1.S3
+    text: |-
+      REFACTOR: classify reads and writes in archive_preview, stealth and forge policy tripwires; update shared fakes. Run uv run pytest -q --no-cov tests/unit/test_archive_dry_run.py tests/unit/test_tripwire_forge_writes.py tests/unit/test_real_ghrestclient.py and the added transport tests; expect no unexpected calls.
+- number: 2
+  title: Connect render, publish and check to the approved adapters
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: extend tests/unit/test_epic_cmd.py and the epic scenarios for preview, offline, unsafe/disabled/stealth no-write, clean repo and quiet commits, author preservation, missing and extra links, unsupported Part of, retries after write failures and drift on either side.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: wire epic_cmd and check to the pure plan, current layout and require_forge. Preflight all constraints. Save one ID per commit, never replay a create inside commit_epic. Print objects immediately, re-read before updating, and verify. Extend tests/scenarios/epics.sh with a recording fixture forge, including twice-publish, interrupted save and drift.
+  - id: P2.T2.S3
+    text: |-
+      REFACTOR: share source and reference resolution. Update docs/epics.md, run scripts/sync-readme.py for the CLI and add a minor fragment. Run uv run pytest -q --no-cov tests/unit/test_epic_cmd.py tests/unit/test_epic_check.py tests/unit/test_epic_layering.py and the new publication tests; attach actual evidence by amendment only.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

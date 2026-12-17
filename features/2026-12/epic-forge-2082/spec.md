@@ -69,3 +69,4 @@ Amend existing rows without claiming completion. Extend today's offline `tests/s
 
 | Plan | Repo | File | Depends on |
 |------|------|------|------------|
+| 2026-12-epic-forge-2082--epic-forge | `derio-net/super-fr` | `2026-12-epic-forge-2082--epic-forge` | — |
