@@ -9,8 +9,11 @@ from the copy at the tip of `main` (a slot's copy is not reviewed), on its own h
 forge credential and no network in its environment. It reads nothing from the forge: fr reads
 the forge and hands the program the facts.
 
-*DIR* is a git worktree at the slot's combination (the tip of `main` plus the PRs up to the
-slot). *FILE* is a JSON document (`FACTS_SCHEMA`):
+*DIR* is a throwaway git repository the driver made for this run, sharing nothing with its
+clone, with the slot's combination (the tip of `main` plus the PRs up to the slot) checked out
+and the tags and the `fr` commit as refs. The program commits there; the driver takes the
+files it left and makes the release commit itself, with the `message` the answer names.
+*FILE* is a JSON document (`FACTS_SCHEMA`):
 
     schema        1
     tags          {tag name: the commit it names}: the number is computed from these, never
@@ -369,8 +372,8 @@ def _waited_trailer(waiting: list[Mapping[str, object]] | None) -> str:
 
 def make_commit(
     tree: Path, decision: Decision, facts: Facts, pending: list[changes.Fragment]
-) -> str:
-    """The release commit of *decision* on *tree*'s HEAD; its sha."""
+) -> tuple[str, str]:
+    """The release commit of *decision* on *tree*'s HEAD: its sha and its message."""
     assert decision.version is not None
     if _out(tree, "status", "--porcelain", "--untracked-files=no").strip():
         raise ReleaseError(
@@ -403,7 +406,7 @@ def make_commit(
         "-c", "commit.gpgsign=false", "commit", "--quiet", "--no-verify",
         "--cleanup=verbatim", "-m", message,
     )  # fmt: skip
-    return _out(tree, "rev-parse", "HEAD").strip()
+    return _out(tree, "rev-parse", "HEAD").strip(), message
 
 
 def run(tree: Path, facts_path: Path) -> dict[str, object]:
@@ -417,12 +420,15 @@ def run(tree: Path, facts_path: Path) -> dict[str, object]:
         waiting=facts.waiting,
         installable_since=_installable_since(tree, facts.tags),
     )
-    commit = None if decision.kind == "none" else make_commit(tree, decision, facts, pending)
+    commit = message = None
+    if decision.kind != "none":
+        commit, message = make_commit(tree, decision, facts, pending)
     return {
         "schema": ANSWER_SCHEMA,
         "release": decision.kind,
         "version": decision.version,
         "commit": commit,
+        "message": message,
         "why": decision.why,
         "last_final": decision.last_final,
         "waited": _waited_trailer(facts.waiting),

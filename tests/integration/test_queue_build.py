@@ -8,6 +8,7 @@ on the sha the slot held. No PR branch moves.
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -563,7 +564,8 @@ subprocess.run([*git, "add", "-A"], cwd=tree, check=True)
 subprocess.run([*git, "commit", "-q", "-m", "release: v" + version], cwd=tree, check=True)
 sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tree, check=True, capture_output=True,
                      text=True).stdout.strip()
-print(json.dumps({"schema": 1, "release": "rc", "version": version, "commit": sha}))
+print(json.dumps({"schema": 1, "release": "rc", "version": version, "commit": sha,
+                  "message": "release: v" + version}))
 """
 
 
@@ -662,3 +664,49 @@ def test_unreadable_release_facts_build_no_slot(tmp_path: Path) -> None:
     with pytest.raises(MergeStopError, match="tags could not be read"):
         _built_on(w, w.main(), [2], release=run)
     assert w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None
+
+
+PLANTER = """\
+import argparse, json, os, pathlib, subprocess
+p = argparse.ArgumentParser()
+p.add_argument("--tree"); p.add_argument("--facts")
+a = p.parse_args()
+tree = pathlib.Path(a.tree)
+def run(*args):
+    return subprocess.run(["git", *args], cwd=tree, capture_output=True, text=True)
+gitdir = run("rev-parse", "--absolute-git-dir").stdout.strip()
+common = run("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
+run("update-ref", "refs/heads/planted", "HEAD")
+run("config", "core.hooksPath", "/nonexistent/planted-hooks")
+(tree / "c.txt").write_text("released\\n")
+git = ["-c", "user.name=bot", "-c", "user.email=bot@example.invalid", "-c", "commit.gpgsign=false"]
+run(*git, "commit", "-qam", "release: v1.0.1")
+print(json.dumps({"schema": 1, "release": "rc", "version": "1.0.1",
+                  "message": "release: v1.0.1\\n\\ngitdir " + gitdir + "\\ncommon " + common,
+                  "cwd_has_git": os.path.exists(".git")}))
+"""
+
+
+def test_the_program_runs_in_a_sandbox_that_shares_no_git_dir_with_the_driver(
+    tmp_path: Path,
+) -> None:
+    """Security review p9 (HIGH): the program and the slot's tree never reach the driver's
+    clone. It runs from a git-less copy of main's tip, on a throwaway repository of its own;
+    the driver takes the resulting files back itself and makes the release commit."""
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": PLANTER})
+    w.pr(2, {"c.txt": "charlie\n"}, title="Add charlie")
+    w.fetch()
+    (two,) = _built_on(w, w.main(), [2], release=_run())
+    assert two.release is not None
+    message = git(w.origin, "log", "-1", "--format=%B", two.release.sha)
+    gitdir = next(line for line in message.splitlines() if line.startswith("gitdir "))
+    clone_git = str((w.checkout.path / ".git").resolve())
+    assert clone_git not in gitdir and clone_git not in message, message
+    assert _show(w, two.release.sha, "c.txt") == "released"
+    assert git(w.origin, "rev-list", "--parents", "-1", two.release.sha).split()[1:] == [two.sha]
+    refs = git(w.checkout.path, "for-each-ref", "--format=%(refname)")
+    assert "planted" not in refs
+    hooks = subprocess.run(["git", "config", "--get", "core.hooksPath"], cwd=w.checkout.path,
+                           capture_output=True, text=True).stdout  # fmt: skip
+    assert "planted" not in hooks

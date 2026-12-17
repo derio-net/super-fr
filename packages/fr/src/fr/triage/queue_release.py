@@ -121,12 +121,14 @@ def slot_facts(inputs: ReleaseInputs, prs: Sequence[int], at: datetime) -> dict[
 
 @dataclass(frozen=True)
 class ReleaseAnswer:
-    """The program's answer: *kind* `final`, `rc` or `none`, the *version* (semver) and the
-    release *commit* it left on the tree (None for `none`), and why."""
+    """The program's answer: *kind* `final`, `rc` or `none`, the *version* (semver), the
+    release commit's *message* (None for `none`), and why. The program's own commit, made in its
+    sandbox, is not taken: fr takes the files it left and makes the commit itself (security
+    review p9), so an answer's `commit` is read by nobody."""
 
     kind: Literal["final", "rc", "none"]
     version: str | None
-    commit: str | None
+    message: str | None
     why: str
 
 
@@ -140,13 +142,13 @@ def parse_answer(text: str) -> ReleaseAnswer:
         raise ReleaseProgramError(f"the release program's answer is not schema {ANSWER_SCHEMA}")
     if "error" in raw:
         raise ReleaseProgramError(f"the release program refused: {raw['error']}")
-    kind, version, commit = raw.get("release"), raw.get("version"), raw.get("commit")
+    kind, version, message = raw.get("release"), raw.get("version"), raw.get("message")
     if kind not in ("final", "rc", "none"):
         raise ReleaseProgramError(f"the release program answered an unknown release {kind!r}")
     if kind == "none":
-        if commit is not None:
+        if raw.get("commit") is not None or message is not None:
             raise ReleaseProgramError("the release program made a commit for no release")
         return ReleaseAnswer("none", None, None, str(raw.get("why") or ""))
-    if not isinstance(version, str) or not isinstance(commit, str) or not commit:
-        raise ReleaseProgramError(f"the release program's {kind} names no version or commit")
-    return ReleaseAnswer(kind, version, commit, str(raw.get("why") or ""))
+    if not isinstance(version, str) or not isinstance(message, str) or not message.strip():
+        raise ReleaseProgramError(f"the release program's {kind} names no version or message")
+    return ReleaseAnswer(kind, version, message, str(raw.get("why") or ""))

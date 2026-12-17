@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import shutil
 import tempfile
 import time
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -506,42 +507,60 @@ class ReleaseRun:
 def _release_commit(
     checkout: Checkout,
     wt: Worktree,
-    program: Worktree,
+    program: Path,
     run: ReleaseRun,
     inputs: ReleaseInputs,
     upto: Sequence[EntryInput],
     sha: str,
     avoid: set[str],
-    facts_file: Path,
     at: datetime,
 ) -> QueueSlotRelease | None:
     """R35a, R56: the release commit of the slot holding *upto* on combination *sha* (checked
-    out in *wt*), made by the copy of the program in *program* (the tip of `main`), or None
-    when the program says no release is due. Anything else stops the build: no slot is tested
-    without the release it should carry."""
-    facts_file.write_text(json.dumps(slot_facts(inputs, [e.pr for e in upto], at)))
-    argv = [*run.program, "--tree", str(wt.path), "--facts", str(facts_file)]
-    code, out, tail = program.run_program(argv, run.timeout)
-    try:
-        if code not in (0, 1):
-            raise ReleaseProgramError(f"the release program failed (exit {code}): {tail}")
-        answer = parse_answer(out)
-    except ReleaseProgramError as exc:
-        wt.reset_hard(sha)
-        raise MergeStopError(f"not built: {exc}") from None
-    head = wt.head()
-    if answer.kind == "none" or answer.commit is None or answer.version is None:
-        if head != sha:
+    out in *wt*), or None when the program says no release is due. Anything else stops the
+    build: no slot is tested without the release it should carry.
+
+    The program never touches the driver's clone (security review p9). It runs from
+    *program*, a git-less copy of the tip of `main`, against a throwaway repository of its own
+    (`gitseam.seed_sandbox`: *sha* checked out, the tags and the `fr` commit as refs), with
+    `mirror_env` as its whole environment. fr then reads only the files it left there, never
+    running git in it again, copies the changed ones into *wt* (`take_generated`, no symlink
+    followed) and makes the release commit itself, on *sha*, with the program's message."""
+    with tempfile.TemporaryDirectory(prefix="fr-release-") as where:
+        tree, facts_file = Path(where) / "tree", Path(where) / "facts.json"
+        refs = {f"refs/tags/{name}": commit for name, commit in inputs.tags.items()}
+        if inputs.fr_sha:
+            refs["refs/fr-release/fr"] = inputs.fr_sha
+        argv = [*run.program, "--tree", str(tree), "--facts", str(facts_file)]
+        try:
+            tracked = checkout.seed_sandbox(tree, sha, refs)
+            before = wt.snapshot_export(tree, tracked, own_git=True)
+            facts_file.write_text(json.dumps(slot_facts(inputs, [e.pr for e in upto], at)))
+            code, out, tail = checkout.run_release_program(argv, program, run.timeout)
+            after = wt.snapshot_export(tree, tracked, own_git=True)
+            if code not in (0, 1):
+                raise ReleaseProgramError(f"the release program failed (exit {code}): {tail}")
+            answer = parse_answer(out)
+        except (GitError, OSError, ReleaseProgramError) as exc:
+            raise MergeStopError(f"not built: {exc}") from None
+        changed = sorted(p for p in {*before, *after} if before.get(p) != after.get(p))
+        if answer.kind == "none" or answer.version is None or answer.message is None:
+            if changed:
+                raise MergeStopError("not built: the release program moved the tree for no release")
+            return None
+        bad = [p for p in changed
+               if _unsafe_path(p) or (after.get(p) or "").startswith(IRREGULAR)]  # fmt: skip
+        if bad or not changed:
+            why = f"left {', '.join(bad)} as no regular file" if bad else "changed no file"
+            raise MergeStopError(f"not built: the release program {why}")
+        try:
+            wt.take_generated(tree, changed)
+            wt.stage_paths(changed)
+            released = wt.write_tree()
+        except (GitError, OSError) as exc:
             wt.reset_hard(sha)
-            raise MergeStopError("not built: the release program moved the tree for no release")
-        return None
-    if head != answer.commit or checkout.parents(head) != (sha,):
-        wt.reset_hard(sha)
-        raise MergeStopError(
-            "not built: the release program's commit is not one commit on the combination"
-        )
-    if head in avoid:  # R13: a rebuild is a new commit, so CI runs on it again
-        head = _fresh_commit(wt, checkout.tree_of(head), (sha,), checkout.message(head), avoid)
+            raise MergeStopError(f"not built: the release could not be taken: {exc}") from None
+    head = _fresh_commit(wt, released, (sha,), answer.message, avoid)  # R13: never a held sha
+    wt.reset_hard(head)
     kind: Literal["final", "rc"] = "rc" if answer.kind == "rc" else "final"
     return QueueSlotRelease(sha=head, kind=kind, version=answer.version)
 
@@ -593,9 +612,14 @@ def build(
         except _FACT_ERRORS as exc:
             raise MergeStopError(f"not built: the release facts could not be read: {exc}") from None
     where = scratch / f"build-{scope}"
+    if release is not None:  # a git-less copy of `main`'s tip: no slot's copy is run (R56)
+        program = Path(tempfile.mkdtemp(prefix="fr-release-program-"))
+        source = checkout.add_worktree(scratch / f"program-{scope}", queue_base)
+        try:
+            source.export_tracked(program)
+        finally:
+            checkout.remove_worktree(scratch / f"program-{scope}")
     wt = checkout.add_worktree(where, base)
-    if release is not None:
-        program = checkout.add_worktree(scratch / f"program-{scope}", queue_base)
     out: list[Built] = []
     prev = base
     try:
@@ -624,7 +648,7 @@ def build(
             if release is not None and inputs is not None and program is not None:
                 slot_release = _release_commit(
                     checkout, wt, program, release, inputs, entries[: len(out) + 1], sha,
-                    avoid, scratch / f"release-facts-{scope}.json", clock(),
+                    avoid, clock(),
                 )  # fmt: skip
             built = Built(
                 slot=slot, sha=sha, tree=checkout.tree_of(sha), entry=entry, parent=prev,
@@ -643,7 +667,7 @@ def build(
     finally:
         checkout.remove_worktree(where)
         if program is not None:
-            checkout.remove_worktree(scratch / f"program-{scope}")
+            shutil.rmtree(program, ignore_errors=True)
     return out
 
 

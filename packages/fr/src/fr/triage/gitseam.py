@@ -677,19 +677,43 @@ def run_program(argv: Sequence[str], cwd: Path, timeout: float) -> tuple[int, st
         return code, out.read().decode("utf-8", "replace"), tail
 
 
+SANDBOX_SLOT_REF: Final = "refs/heads/fr-release-slot"
+
+
+def seed_sandbox(src: Path, dest: Path, sha: str, refs: Mapping[str, str]) -> None:
+    """A throwaway repository at *dest* for the release program (spec 2026-12-09-gates-and-queue
+    R56; security review p9): a git dir of its own, made with no template (so no hook), that
+    shares no object store, ref or config with *src*. *sha* (with its history) and each of
+    *refs* (ref name -> commit) are pushed into it from *src* with no hook, and *sha* is checked
+    out detached. Every git call here runs before the program does: nothing of fr's ever runs
+    git in *dest* again, since the program may have changed its config, hooks and refs."""
+    git(["init", "-q", "--template=", str(dest)], dest.parent)
+    specs = [f"{sha}:{SANDBOX_SLOT_REF}", *(f"{commit}:{ref}" for ref, commit in refs.items())]
+    for i in range(0, len(specs), 200):  # bounded argv
+        git(["push", "-q", "--no-verify", str(dest), *specs[i : i + 200]], src)
+    git(["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+         "checkout", "-q", "--detach", sha], dest)  # fmt: skip
+
+
 def _regular_text(path: Path) -> str:
     return path.read_bytes().decode("utf-8", "surrogateescape")
 
 
 def snapshot_export(
-    root: Path, tracked: Sequence[str], ignored: Callable[[list[str]], Sequence[str]]
+    root: Path,
+    tracked: Sequence[str],
+    ignored: Callable[[list[str]], Sequence[str]],
+    *,
+    own_git: bool = False,
 ) -> dict[str, str]:
     """Every path under *root* (an export, no `.git`) that a mirror may be judged by: each
     regular file's text, `IRREGULAR` plus a kind for anything else, symlinks never followed.
     A new path or directory the repo's ignore rules exclude (*ignored*, asked of the scratch
     worktree with paths relative to *root*) is left out, so a `.venv` or `__pycache__` the
     commands made is not a change. A path with a `.git` component is never asked and always
-    kept, so the caller sees a mirror that wrote git metadata."""
+    kept, so the caller sees a mirror that wrote git metadata. *own_git*: *root* is a
+    sandbox repository (`seed_sandbox`) whose own top-level `.git` is no file of the tree and
+    is never read; a `.git` anywhere below it is still kept."""
     known = set(tracked)
     known_dirs = {str(parent) for t in known for parent in Path(t).parents}
     out: dict[str, str] = {}
@@ -697,6 +721,9 @@ def snapshot_export(
     for top, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
         rel_top = os.path.relpath(top, root)
         prefix = "" if rel_top == "." else rel_top + "/"
+        if own_git and not prefix:
+            dirnames[:] = [d for d in dirnames if d != ".git"]
+            filenames = [f for f in filenames if f != ".git"]
         fresh = [
             d
             for d in dirnames
@@ -1277,6 +1304,17 @@ class Checkout:
         rows = (line.partition("\t") for line in out.splitlines() if line)
         return tuple((sha, subject) for sha, _, subject in rows)
 
+    def seed_sandbox(self, dest: Path, sha: str, refs: Mapping[str, str]) -> list[str]:
+        """`seed_sandbox` from this clone into *dest*; the paths *sha* tracks."""
+        seed_sandbox(self.path, dest, sha, refs)
+        return [path for _mode, _blob, path in tree_files(self.path, sha)]
+
+    def run_release_program(
+        self, argv: Sequence[str], cwd: Path, timeout: float
+    ) -> tuple[int, str, str]:
+        """`run_program` in *cwd*, the git-less copy of the program at the tip of `main`."""
+        return run_program(argv, cwd, timeout)
+
     def tree_of(self, rev: str) -> str:
         """The tree *rev* holds (`<rev>^{tree}`)."""
         return git(["rev-parse", f"{rev}^{{tree}}"], self.path).strip()
@@ -1493,17 +1531,15 @@ class Worktree:
         """`run_mirror` in *export*, the git-less copy this worktree's `export_tracked` made."""
         run_mirror(argv, export, timeout)
 
-    def run_program(self, argv: Sequence[str], timeout: float) -> tuple[int, str, str]:
-        """`run_program` in this worktree (the copy of the program at the tip of `main`)."""
-        return run_program(argv, self.path, timeout)
-
     def run_contained(self, command: str, export: Path, timeout: float, **fields: str) -> None:
         """`run_contained` in *export*, the git-less copy this worktree's `export_tracked` made."""
         run_contained(command, export, timeout, **fields)
 
-    def snapshot_export(self, export: Path, tracked: Sequence[str]) -> dict[str, str]:
+    def snapshot_export(
+        self, export: Path, tracked: Sequence[str], *, own_git: bool = False
+    ) -> dict[str, str]:
         """`snapshot_export` of *export*, judged by this worktree's ignore rules."""
-        return snapshot_export(export, tracked, self.ignored)
+        return snapshot_export(export, tracked, self.ignored, own_git=own_git)
 
     def unmerged_stages(self) -> dict[str, dict[int, str]]:
         """Each conflicted path's index stages, stage number to mode (`git ls-files -u`)."""

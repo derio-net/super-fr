@@ -153,10 +153,13 @@ def test_the_rule_decides_final_candidate_or_none(
     assert code == 0, answer
     assert (answer["release"], answer["version"]) == want
     if want[0] == "none":
-        assert answer["commit"] is None and _git(tree, "rev-parse", "HEAD") == before
+        assert answer["commit"] is None and answer["message"] is None
+        assert _git(tree, "rev-parse", "HEAD") == before
         return
     head = _git(tree, "rev-parse", "HEAD")
     assert answer["commit"] == head and _git(tree, "rev-parse", "HEAD^") == before
+    # the driver commits the files the program left, with the message it answers
+    assert answer["message"] == _git(tree, "log", "-1", "--format=%B", "HEAD")
     changed_paths = set(_git(tree, "diff", "--name-only", "HEAD^", "HEAD").split())
     consumed = {".changes/feat-x.yaml"} if want[0] == "final" and fragment else set()
     assert changed_paths <= VERSION_FILES | consumed and "pyproject.toml" in changed_paths

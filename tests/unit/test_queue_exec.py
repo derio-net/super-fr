@@ -1169,12 +1169,15 @@ def test_a_release_on_a_slot_needs_judgements_schema_17() -> None:
 def test_parse_answer_reads_the_programs_answer_and_refuses_anything_else() -> None:
     from fr.triage.queue_release import ReleaseProgramError, parse_answer
 
-    ok = parse_answer('{"schema": 1, "release": "rc", "version": "1.1.0-rc.1", "commit": "abc"}')
-    assert (ok.kind, ok.version, ok.commit) == ("rc", "1.1.0-rc.1", "abc")
+    ok = parse_answer(
+        '{"schema": 1, "release": "rc", "version": "1.1.0-rc.1", "message": "release: v1"}'
+    )
+    assert (ok.kind, ok.version, ok.message) == ("rc", "1.1.0-rc.1", "release: v1")
     assert parse_answer('{"schema": 1, "release": "none", "commit": null}').kind == "none"
     for bad in ("", "not json", '{"schema": 2}', '{"schema": 1, "error": "no tag"}',
-                '{"schema": 1, "release": "final", "commit": null}',
-                '{"schema": 1, "release": "none", "commit": "abc"}'):  # fmt: skip
+                '{"schema": 1, "release": "final", "version": "1.0.0", "commit": "abc"}',
+                '{"schema": 1, "release": "none", "commit": "abc"}',
+                '{"schema": 1, "release": "none", "message": "release: v1"}'):  # fmt: skip
         with pytest.raises(ReleaseProgramError):
             parse_answer(bad)
 

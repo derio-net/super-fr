@@ -446,7 +446,7 @@ def test_a_push_the_hook_refuses_halts_until_retry_even_when_main_moves(tmp_path
     assert [e.batch for e in land.entries] == ["b1", "b2"] and w.main() == land.main
 
 
-# ------------------------------------------------------------------ a train lands its release (R35a)
+# ------------------------------------------------------------ a train lands its release (R35a)
 
 
 def _released(tmp_path: Path) -> tuple[World, list[Built]]:

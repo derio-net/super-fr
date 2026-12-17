@@ -430,7 +430,8 @@ subprocess.run([*git, "add", "-A"], cwd=tree, check=True)
 subprocess.run([*git, "commit", "-qm", "release: v1.0.%d" % len(prs)], cwd=tree, check=True)
 sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tree, capture_output=True, text=True,
                      check=True).stdout.strip()
-print(json.dumps({"schema": 1, "release": "rc", "version": "1.0.%d" % len(prs), "commit": sha}))
+print(json.dumps({"schema": 1, "release": "rc", "version": "1.0.%d" % len(prs), "commit": sha,
+                  "message": "release: v1.0.%d" % len(prs)}))
 """
 
 
