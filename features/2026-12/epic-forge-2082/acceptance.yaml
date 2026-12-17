@@ -14,10 +14,14 @@ rows:
     origin:
     - spec:2026-12-epic-forge-2082#R12
     - spec:2026-12-epic-forge-2082#R13
-    levels: {}
-    status: not-implemented
-    notes: Partial success is a separate recovery guarantee, not just a repeat of a
-      successful publication.
+    levels:
+      unit:
+      - super-fr:tests/unit/test_epic_publish.py#test_closed_after_interrupted_save_recovered_beyond_first_page_without_reopen
+      - super-fr:tests/unit/test_epic_publish.py#test_incomplete_or_ambiguous_recovery_never_creates
+    status: walk-owed
+    notes: Closed, unsaved issue recovered past page one; incomplete and ambiguous scans
+      refuse. Local CLI tests and offline advisory passed; protected candidate walk
+      still owed.
     verify: candidate
     scenario: tests/scenarios/epics.sh
     issues:
