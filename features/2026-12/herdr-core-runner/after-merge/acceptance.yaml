@@ -42,3 +42,22 @@ amendments:
       recover (fr 9.5.0rc2, restart of an hc-recovered terminal re-walked on rc4); opencode
       passed all five on rc4; omp passed dispatch, status, restart, replace on rc4,
       recover pending #2077'
+  - row: herdr-core-live
+    op: set-status
+    base: 2
+    status: walked
+    notes: 'client-live walk on real hc complete: claude (rc2, recovered-terminal restart
+      re-walked rc4), opencode (rc4) and omp (rc4, recover re-walked rc5 after #2077)
+      each passed dispatch, status, restart, replace and recover, the run carrying on
+      each time'
+    walk:
+      strategy: client-live
+      harness: omp
+      model: anthropic/claude-sonnet-4-6
+      outcome: pass
+      at: '2026-12-17T01:02:14Z'
+      evidence: /private/tmp/claude-502/s/566131598251/scratchpad/walk/evidence/omp-leg-summary.md
+    why: 'client-live walk on real hc complete: claude (rc2, recovered-terminal restart
+      re-walked rc4), opencode (rc4) and omp (rc4, recover re-walked rc5 after #2077)
+      each passed dispatch, status, restart, replace and recover, the run carrying on
+      each time'
