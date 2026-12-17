@@ -28,8 +28,6 @@ from fr.triage.queue_exec import EntryInput, ReleaseRun
 from fr.triage.queue_release import ReleaseInputs, ReleaseProgramError
 from fr.triage.wave_queue import QueueConfig
 
-BOT_NAME = "github-actions[bot]"
-RELEASE_PREFIX = "release: v"
 HEAD_LIMIT = 100
 _ERRORS: tuple[type[BaseException], ...] = (*FORGE_ERRORS, TriageError)
 _PR_SUBJECT = re.compile(r"\(#(\d+)\)\s*$|^Merge pull request #(\d+)\b")
@@ -56,13 +54,13 @@ def logged_prs(checkout: Checkout, since_sha: str | None, default: str) -> dict[
     """PR number -> the committer date of the commit that landed it, for every PR the
     first-parent log of `origin/<default>` names after *since_sha* (every one: None)."""
     span = f"{since_sha}..origin/{default}" if since_sha else f"origin/{default}"
-    out = git(["log", "--first-parent", span, "--format=%an%x00%cI%x00%s"], checkout.path)
+    out = git(["log", "--first-parent", span, "--format=%cI%x00%s"], checkout.path)
     dates: dict[int, str] = {}
     for line in out.splitlines():
-        author, _, rest = line.partition("\x00")
-        date, _, subject = rest.partition("\x00")
-        if author == BOT_NAME or subject.startswith(RELEASE_PREFIX):
-            continue
+        # never dropped by its author or subject (security review p9): a commit named like the
+        # release bot, or titled like a release, that names a PR is that PR's landing, and a
+        # release commit names no PR, so it counts for nothing anyway
+        date, _, subject = line.partition("\x00")
         if m := _PR_SUBJECT.search(subject):
             dates.setdefault(int(m.group(1) or m.group(2)), date)
     return dates
