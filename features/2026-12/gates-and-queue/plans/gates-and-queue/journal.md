@@ -673,3 +673,128 @@ states() is one pure function that queue_view, queue_line, the board, `fr triage
 ### p5-r5-repo-closeout-removed · discovery · The collected close-out machinery that p5-unreachable-repo-closeout kept is removed (supersedes it) (phase 5)
 
 Review p5-r5. p5-unreachable-repo-closeout said the collected close-out session code stays, reachable only under the repo placement. Commits e36b4c46b6 and e274e309f8 remove it: batch_drive's repo close-out planning, the Snapshot collected fields and closeout_waits; batch_closeout down to quiet_closeout and its hold texts; the collected methods of the wave driver mixins and ports; the verb fr triage batch closeout; the git seam helpers only it used (start_branch, run_fr, stale_artifacts, archive_moves, squash_all, changed_status, commits_since); ledger.closeout_read, ci_rerun.closeout_handed_back, wave_report.render_markdown and the git-policy posture. Kept: collected_under_way (move_blockers.py), the readers of old collected markers and events, the archive loop, closeout_hold (quiet), post_merge and its restart, the adoption of a merged hand PR. Every landed batch with no post-merge gate now closes out in process (closeout-fr). Acceptance rows exit-gates-collected-closeout and closeout-takeback-both-errors are retired; batch-closeout-after-merge, queue-closeout-due-at-landing and wave-queue-closeout-migrates are reworded; their levels re-pointed.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1 created=2026-12-17T01:13:17+00:00 phase=5 state=open review_scope=in -->
+### p5-r1 · finding [open] (reviewer: in scope) · states() showed every closed or cancelled PR the continuous record named as unapproved, forever (phase 5)
+
+Raised by the phase 5 reviewer; evidence in p5-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2 created=2026-12-17T01:13:17+00:00 phase=5 state=open review_scope=in -->
+### p5-r2 · finding [open] (reviewer: in scope) · queue list and the board missed operator-added PRs not yet built (R31) (phase 5)
+
+Raised by the phase 5 reviewer; evidence in p5-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3 created=2026-12-17T01:13:17+00:00 phase=5 state=open review_scope=in -->
+### p5-r3 · finding [open] (reviewer: in scope) · states() read ready for PRs admission refuses, and the PR comment said queued at position N (phase 5)
+
+Raised by the phase 5 reviewer; evidence in p5-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4 created=2026-12-17T01:13:17+00:00 phase=5 state=open review_scope=in -->
+### p5-r4 · finding [open] (reviewer: in scope) · a conflicting batch PR never became a Need after a grace period (R32) (phase 5)
+
+Raised by the phase 5 reviewer; evidence in p5-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5 created=2026-12-17T01:13:17+00:00 phase=5 state=open review_scope=in -->
+### p5-r5 · finding [open] (reviewer: in scope) · the repo-placement close-out left unreachable by R30 had no later phase or issue removing it (phase 5)
+
+Raised by the phase 5 reviewer; evidence in p5-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6 created=2026-12-17T01:13:17+00:00 phase=5 state=open review_scope=in -->
+### p5-r6 · finding [open] (reviewer: in scope) · fr-wave-driver.md described removed queue entry kinds; queue list and states undocumented; stale comments (phase 5)
+
+Raised by the phase 5 reviewer; evidence in p5-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r7 created=2026-12-17T01:13:17+00:00 phase=5 state=open review_scope=in -->
+### p5-r7 · finding [open] (reviewer: in scope) · change.yaml summary omitted fr triage queue list, the one-state line and the removed entry kinds (phase 5)
+
+Raised by the phase 5 reviewer; evidence in p5-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r8 created=2026-12-17T01:13:17+00:00 phase=5 state=open review_scope=in -->
+### p5-r8 · finding [open] (reviewer: in scope) · queue-trains section E ran drive_pass in-process, never the installed CLI (phase 5)
+
+Raised by the phase 5 reviewer; evidence in p5-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r9 created=2026-12-17T01:13:17+00:00 phase=5 state=open review_scope=in -->
+### p5-r9 · finding [open] (reviewer: in scope) · queue add paired head_oid with checks read by PR number, and an advisory read failure aborted the add (phase 5)
+
+Raised by the phase 5 reviewer; evidence in p5-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r10 created=2026-12-17T01:13:17+00:00 phase=5 state=open review_scope=in -->
+### p5-r10 · finding [open] (reviewer: in scope) · states() was O(K*E) over a record that grows without bound (phase 5)
+
+Raised by the phase 5 reviewer; evidence in p5-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r11 created=2026-12-17T01:13:17+00:00 phase=5 state=open review_scope=in -->
+### p5-r11 · finding [open] (reviewer: in scope) · _PARENS recovered check names from an eject's free-text detail (phase 5)
+
+Raised by the phase 5 reviewer; evidence in p5-review-1.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r12 created=2026-12-17T01:13:17+00:00 phase=5 state=open review_scope=in -->
+### p5-r12 · finding [open] (reviewer: in scope) · fr-devops-gate SKILL.md met its line limit by joining lines to ~150 chars (phase 5)
+
+Raised by the phase 5 reviewer; evidence in p5-review-1.
+
+<!-- fr:journal kind=review scope=plan id=p5-review-1 created=2026-12-17T01:13:17+00:00 phase=5 -->
+### p5-review-1 · review · phase 5 reviewed: twelve findings, all in scope, all fixed; seven regressions of earlier phases fixed alongside (phase 5)
+
+Independent reviewer over spec R29/R31/R32, plan 05.yaml and 208df9b962^..c3f3dbe886. Judged sound: judgements schema 17 (frozen QueueRecordV16, 1-16 read, a released fr refuses 17), the deleted paths, decisions p5-conflict-blocks-admission and p5-operator-red-need-now, queue list read-only, the row moves. All twelve findings fixed. While fixing, the executor found unit tests broken by earlier phases of this run (judgements 17, journal 6, spec 4, ops gate help markup) and fixed five in 83a7833008 and e45466f272. Two more failures (test_repos_cmd.py:121, test_models_cmd.py:130) also fail at the merge-base 4a2ea23e1e: an xdist-on-macOS wrap of a long temp path in the printed output, not caused by this run. Fast tier: 1626 passed, 3176 left to CI.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1-resolved created=2026-12-17T01:13:17+00:00 phase=5 state=fixed resolves=p5-r1 -->
+### p5-r1-resolved · finding [fixed] · resolves p5-r1: states() showed every closed or cancelled PR the continuous record named as unapproved, forever (phase 5)
+
+86731438c2: a closed/merged/cancelled PR leaves the state set. tests/unit/test_triage_queue_states.py::test_p5_r1_*.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2-resolved created=2026-12-17T01:13:17+00:00 phase=5 state=fixed resolves=p5-r2 -->
+### p5-r2-resolved · finding [fixed] · resolves p5-r2: queue list and the board missed operator-added PRs not yet built (R31) (phase 5)
+
+86731438c2: the list, the board and the driver line share one fold of the queue requests. test_triage_queue_cmd.py::test_list_prints_each_known_pr_with_its_one_state, ::test_p5_r2_the_board_and_the_driver_line_show_an_added_unbuilt_pr.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3-resolved created=2026-12-17T01:13:17+00:00 phase=5 state=fixed resolves=p5-r3 -->
+### p5-r3-resolved · finding [fixed] · resolves p5-r3: states() read ready for PRs admission refuses, and the PR comment said queued at position N (phase 5)
+
+86731438c2: states come from the admission/readiness rule, with its reason and no position comment. test_triage_queue_states.py::test_p5_r3_* (incl. the release-1 base probe).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4-resolved created=2026-12-17T01:13:17+00:00 phase=5 state=fixed resolves=p5-r4 -->
+### p5-r4-resolved · finding [fixed] · resolves p5-r4: a conflicting batch PR never became a Need after a grace period (R32) (phase 5)
+
+e341e6ca78: an own head red or conflicting gets OWN_HEAD_GRACE (30 min), then a red-pr or merge-conflict Need. tests/unit/test_own_head_grace.py.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5-resolved created=2026-12-17T01:13:17+00:00 phase=5 state=fixed resolves=p5-r5 -->
+### p5-r5-resolved · finding [fixed] · resolves p5-r5: the repo-placement close-out left unreachable by R30 had no later phase or issue removing it (phase 5)
+
+e36b4c46b6, e274e309f8, b327d372c3, a52259acbb, 1bddbf09e3 remove the collected close-out (incl. fr triage batch closeout), keeping collected_under_way, the quiet close-out, post_merge and the archive loop; budgets lowered. Rows amended (retired, reworded, re-pointed) in this feature's after-merge acceptance; discovery p5-r5-repo-closeout-removed supersedes p5-unreachable-repo-closeout. test_triage_quiet_closeout_drive.py; quiet_closeout scenario passes. 2bbe2a4ab2 removes the then-false 'post_merge failed, close-out held' line (test_triage_batch_drive_cmd.py::test_a_failing_post_merge_is_said_and_retried_every_pass).
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6-resolved created=2026-12-17T01:13:17+00:00 phase=5 state=fixed resolves=p5-r6 -->
+### p5-r6-resolved · finding [fixed] · resolves p5-r6: fr-wave-driver.md described removed queue entry kinds; queue list and states undocumented; stale comments (phase 5)
+
+bc8082cb3f (page, covers += triage_queue_cmd.py, skill and mirrors, cli.md) and e36b4c46b6 (the four comments); fr docs check: 36 pages current.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r7-resolved created=2026-12-17T01:13:17+00:00 phase=5 state=fixed resolves=p5-r7 -->
+### p5-r7-resolved · finding [fixed] · resolves p5-r7: change.yaml summary omitted fr triage queue list, the one-state line and the removed entry kinds (phase 5)
+
+fr commit 528b94fc05 via fr change add --bump major.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r8-resolved created=2026-12-17T01:13:17+00:00 phase=5 state=fixed resolves=p5-r8 -->
+### p5-r8-resolved · finding [fixed] · resolves p5-r8: queue-trains section E ran drive_pass in-process, never the installed CLI (phase 5)
+
+3de6627989: section F runs the installed fr triage queue list and queue add against a fake gh, asserting the red and conflict notes, the list lines (incl. an operator-added unbuilt PR) and no gh write.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r9-resolved created=2026-12-17T01:13:17+00:00 phase=5 state=fixed resolves=p5-r9 -->
+### p5-r9-resolved · finding [fixed] · resolves p5-r9: queue add paired head_oid with checks read by PR number, and an advisory read failure aborted the add (phase 5)
+
+cdfbb6059e, 7a16c78861. test_p5_r9_a_failed_checks_read_is_named_and_the_add_proceeds, test_p5_r9_a_head_that_moved_during_the_read_names_no_state.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r10-resolved created=2026-12-17T01:13:17+00:00 phase=5 state=fixed resolves=p5-r10 -->
+### p5-r10-resolved · finding [fixed] · resolves p5-r10: states() was O(K*E) over a record that grows without bound (phase 5)
+
+86731438c2: one _index pass shared by states, _state_of and _operator_head_needs. test_p5_r10_*.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r11-resolved created=2026-12-17T01:13:17+00:00 phase=5 state=fixed resolves=p5-r11 -->
+### p5-r11-resolved · finding [fixed] · resolves p5-r11: _PARENS recovered check names from an eject's free-text detail (phase 5)
+
+86731438c2: QueueEjectEvent.checks (optional) is read first; _PARENS stays only as the old-event fallback. No schema bump: no released fr reads judgements 17. test_p5_r11_*.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r12-resolved created=2026-12-17T01:13:17+00:00 phase=5 state=fixed resolves=p5-r12 -->
+### p5-r12-resolved · finding [fixed] · resolves p5-r12: fr-devops-gate SKILL.md met its line limit by joining lines to ~150 chars (phase 5)
+
+df1feef655 shortens the wording to 120 lines; sync-opencode/hermes/readme --check in sync; skill-validation and neutrality tripwires pass.
