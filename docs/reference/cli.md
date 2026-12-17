@@ -222,6 +222,7 @@ one artifact kind.
     - `fr triage queue list`: Print each PR the merge queue knows, in queue order, with its one state.
     - `fr triage queue remove`: Take a PR `queue add` put in out again: the driver ejects it from a combination with reason `operator`, and a batch PR's preapproval ends.
     - `fr triage queue retry`: Let a halted merge queue try again.
+    - `fr triage queue release`: Lift a blocked release, or ask the queue for a release with a number you name.
   - `fr triage state`: Copy a scope's durable state (judgements, origins, manifests, fragments, snapshots) to a repo directory and back, or push and fetch its state ref.
     - `fr triage state export`: Copy the scope's durable state to <dir>/<scope>/.
     - `fr triage state push`: Push the scope's state to its ref, refs/heads/fr-triage/<scope-id>.

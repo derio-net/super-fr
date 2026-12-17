@@ -34,6 +34,13 @@
 #      copy of the program at the tip of `main` (both say `v1`, though slot 1 holds `v2`), with
 #      no forge token in its environment; the landing push moves `main` to the last slot's
 #      release commit, whose one parent is that slot's merge; the next train runs `v2`.
+#   I. (rows train-failures-recover and release-in-train, R51-R53) on the installed candidate's
+#      pure planner: a red slot that carried a release is built once more without it; green
+#      there, the slots before it land and the train ends with the release at fault; with no
+#      PR ready the pass forms a train that holds only the release commit (as after the last
+#      gate pass), and lands it alone once it is green. Then `scripts/release_check.py` tags a
+#      bot release commit at the tip of a real bare origin's `main`, with no suite run, and
+#      refuses one that changes a file beside the version.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -503,5 +510,163 @@ expect_grep '^slot 2: v1 no-token \[1, 2\] \| pushed True$' "$out" "slot 2's rel
 expect_grep '^slot 1 holds: v2$' "$out" "though slot 1 holds the changed program"
 expect_grep '^landed: landed True True$' "$out" "main moves to the last slot's release commit"
 expect_grep '^next train: v2 no-token ' "$out" "the next train runs the program that landed"
+
+# I. A red release told from a red PR, a release-only train, and the workflow's check.
+out="$("$(candidate_python)" -P - <<'PY' 2>&1
+from datetime import UTC, datetime
+
+from fr.triage.approval import First
+from fr.triage.batch_drive_types import LivePr
+from fr.triage.model import Batch, CursorPosition, QueueRecord
+from fr.triage.wave_queue import QueueConfig, QueueSnapshot, SlotCheck, plan_queue
+
+now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+done = CursorPosition(run="r", step="deliver", kind="deliver-done")
+AT, LATER, M0 = "2026-12-16T10:00:00Z", "2026-12-16T10:30:00Z", "m0" * 20
+TRAIN = QueueConfig(depth=2, release="train", release_program=("python3", "rel.py"))
+REL = {"sha": "r2", "kind": "final", "version": "9.6.0"}
+
+
+def batch(bid, n):
+    return Batch.model_validate({"id": bid, "title": bid, "ids": [f"r#{n}"], "wave": 1,
+        "events": [{"kind": "dispatch", "at": "2026-12-16T09:00:00Z", "runner": "fake",
+                    "handle": "h", "branch": f"feat/batch-{bid}"},
+                   {"kind": "approval", "at": f"2026-12-16T09:0{n - 100}:00Z", "pr": n,
+                    "head": f"head-{bid}"}]})
+
+
+def snap(*events, slots=None, ready=True):
+    batches = (batch("a", 101), batch("b", 102))
+    live = {b.id: LivePr(number=101 + i, state="OPEN", draft=False, head=f"head-{b.id}",
+                         checks="green", labels=()) for i, b in enumerate(batches)} if ready else {}
+    record = QueueRecord.model_validate({"repo": "o/quiet", "scope": "s-1", "base": M0,
+                                         "events": list(events)})
+    stage = "pr-open" if ready else "merged"
+    return QueueSnapshot(
+        repo="o/quiet", scope="s-1", config=TRAIN, now=now, batches=batches,
+        stages={"a": stage, "b": stage}, live=live, base=M0, records=(record,),
+        approvals={b: First(pr.head) for b, pr in live.items()},
+        cursors={b: (pr.head, done, "read") for b, pr in live.items()}, slots=slots or {})
+
+
+def built(slot, sha, bid, parent=M0, at=AT, **extra):
+    return {"kind": "queue_built", "at": at, "slot": slot, "sha": sha, "entry": {"batch": bid},
+            "head": f"head-{bid}", "patch_id": f"pid-{bid}", "base": M0, "parent": parent,
+            **extra}
+
+
+def show(name, plan):
+    for a in plan.actions:
+        print(f"{name}:", a.kind, ",".join(a.entries) or "-", a.sha or "-",
+              f"no_release={a.no_release}", f"fault={a.release_fault or '-'}")
+
+
+opened = {"kind": "train_open", "at": AT, "base": M0,
+          "members": [{"batch": "a"}, {"batch": "b"}]}
+train = (opened, built(1, "s1", "a", release={**REL, "sha": "r1"}),
+         built(2, "s2", "b", parent="s1", release=REL))
+show("red", plan_queue(snap(*train, slots={"s1": SlotCheck("green"),
+                                           "s2": SlotCheck("red", ("test",))})))
+retest = built(2, "s2b", "b", parent="s1", at=LATER, retest_of=REL, retest_checks=["test"])
+show("retest", plan_queue(snap(*train, retest, slots={"s1": SlotCheck("green"),
+                                                      "s2b": SlotCheck("green")})))
+idle = plan_queue(snap(ready=False))
+show("idle", idle)
+only = {"kind": "release_train", "at": AT, "base": M0, "slot": 1, "release": REL}
+show("only", plan_queue(snap(only, ready=False, slots={"r2": SlotCheck("green")})))
+PY
+)" || fail "the release faults: $out"
+expect_grep '^red: queue-build b - no_release=True ' "$out" "a red slot with a release is built again without it"
+expect_grep '^retest: queue-land a s1 ' "$out" "green without it: the slots before it land"
+expect_grep '^retest: queue-train-end - - no_release=False fault=9.6.0$' "$out" "and the train ends with the release at fault"
+refuse_grep '^retest: queue-eject' "$out" "the PR is not handed back"
+expect_grep '^idle: queue-release-train - ' "$out" "with no PR ready a release-only train forms"
+expect_grep '^only: queue-land - r2 ' "$out" "a green release-only train lands its release commit alone"
+
+chk="$HOME/release-check" && mkdir -p "$chk"
+out="$("$(candidate_python)" -P - "$chk" "$here/../../scripts" <<'PY' 2>&1
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+root, scripts = Path(sys.argv[1]), Path(sys.argv[2]).resolve()
+sys.path.insert(0, str(scripts))
+import release  # noqa: E402
+import release_check  # noqa: E402
+import version_surfaces as vs  # noqa: E402
+from release_program import BOT_EMAIL, BOT_NAME  # noqa: E402
+
+BOT = ["-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}"]
+
+
+def git(cwd, *args, bot=False):
+    env = dict(os.environ)
+    if bot:  # _common.sh names every commit's author; a release commit is the bot's
+        for who in ("AUTHOR", "COMMITTER"):
+            env[f"GIT_{who}_NAME"], env[f"GIT_{who}_EMAIL"] = BOT_NAME, BOT_EMAIL
+    return subprocess.run(["git", *(BOT if bot else []), *args], cwd=cwd, check=True,
+                          capture_output=True, text=True, env=env).stdout.strip()
+
+
+origin, repo = root / "origin.git", root / "clone"
+git(root, "init", "-q", "--bare", "-b", "main", str(origin))
+git(root, "init", "-q", "-b", "main", str(repo))
+git(repo, "remote", "add", "origin", str(origin))
+for f in {s.file for s in vs.version_surfaces(scripts.parent)}:
+    (repo / f).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(scripts.parent / f, repo / f)
+vs.write_version(repo, "4.0.0")
+git(repo, "add", "-A")
+git(repo, "commit", "-qm", "base")
+git(repo, "tag", "-a", "v4.0.0", "-m", "v4.0.0")
+git(repo, "checkout", "-q", "--orphan", "fr")
+git(repo, "rm", "-rq", "--cached", ".")
+git(repo, "commit", "-q", "--allow-empty", "-m", "fr")
+git(repo, "push", "-q", "origin", "fr")
+git(repo, "checkout", "-q", "-f", "main")
+git(repo, "push", "-q", "origin", "main", "--tags")
+git(repo, "fetch", "-q", "origin")
+fr = git(repo, "rev-parse", "origin/fr")
+
+
+def release_commit(version, extra=None):
+    vs.write_version(repo, version)
+    if extra:
+        (repo / extra).write_text("x\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "--cleanup=verbatim", "-m",
+        f"release: v{version}\n\n- a fix\n\nfr-commit: {fr}\nlast-final: v4.0.0\nwaited: none",
+        bot=True)
+
+
+calls = []
+
+
+def gh(args):
+    calls.append(args[:2])
+    if args[:2] == ["release", "view"]:
+        return subprocess.CompletedProcess(args, 1, "", "release not found")
+    return subprocess.CompletedProcess(args, 0, "[]", "")
+
+
+def no_suite(*a, **k):
+    raise AssertionError("the check ran a suite")
+
+
+cmds = release.Commands(gh=gh, test=no_suite, shard=no_suite, collect=no_suite)
+release_commit("4.0.1-rc.1")
+print("tagged:", release_check.check(repo, cmds),
+      git(origin, "rev-parse", "v4.0.1-rc.1^{commit}") == git(repo, "rev-parse", "HEAD"),
+      ["release", "create"] in calls)
+release_commit("4.0.1-rc.2", extra="evil.txt")
+calls.clear()
+print("refused:", release_check.check(repo, cmds), "v4.0.1-rc.2" in git(repo, "tag"),
+      ["issue", "create"] in calls)
+PY
+)" || fail "the release check: $out"
+expect_grep '^tagged: 0 True True$' "$out" "the check tags a release tip with no suite run"
+expect_grep '^refused: 1 False True$' "$out" "a tip that changes more is refused in one issue"
 
 echo "ok: queue-trains"

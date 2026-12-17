@@ -1155,8 +1155,8 @@ hold's commit message and never for a deletion: it dispatches `release.yml` on `
 `actions: write` alone. `prepare` never runs on the hold ref, so the hold branch's own workflow
 file never reaches the main-only `release` environment, and every drain starts a release.
 
-**A train makes the release** (spec `2026-12-09-gates-and-queue` R35a, R56; phase 10 carries the
-workflow over). Under `queue.release: train` (needs `land: push`, a `queue.release_program`
+**A train makes the release** (spec `2026-12-09-gates-and-queue` R35a, R56).
+Under `queue.release: train` (needs `land: push`, a `queue.release_program`
 argument list and no `version:` block; `release_workflow` and `release_wait_hours` are dropped
 on read) each slot of a train ends with the release commit for the PRs up to it, and the landing
 moves `main` to the last green slot's release commit; the next slot builds on the slot's merge.
@@ -1169,6 +1169,26 @@ labels, the `fr` commit; `fr.triage.release_facts`, a commit never dropped by it
 subject). It takes back only the files the program left and makes the commit itself. This is no
 OS sandbox: the program keeps the user, the filesystem and the network. A merge-ref proof never
 counts for a slot with a release commit.
+A red slot that carried a release is built again without it (R53, `QueueBuiltEvent.retest_of`):
+red again hands the PR back, green ends the train with `release_fault` after landing the slots
+before it; two faults in a row are a `release_blocked` event, after which trains carry no
+release until `fr triage queue release --retry` (`release_retry`). Before the landing push the
+release is made again (R53a, `queue_release_exec.release_changed`): another kind, number or
+notes rebuilds the train, another tree is `ReleaseTamperedError`, a halt that lands nothing (the
+record is on the state branch, which is not reviewed), and a queue that is not `train` with
+`land: push` lands no recorded release commit. With no PR ready and no block the driver asks the
+program whether a release is owed and forms a release-only train (`release_train`, R52;
+`--version X` asks for that number). **Under `train`, `release.yml` only checks and tags**
+(R51): its secretless `mode` job reads `queue.release` from `origin/fr-config`, and its `check`
+job, which holds the workflow token alone (no environment, no app key), runs
+`scripts/release_check.py check` on pushes to main (tag the tip when it is a bot release commit
+that changes only the version, names an `fr-commit` on `origin/fr`, a `last-final` that is the
+newest final and, for a final, no holding gate waits; else one issue, `<!-- fr-release-check
+-->`) and `owed` daily (one issue while an installable change waited longer than
+`queue.release_owed_hours`); a `version` dispatch is refused naming the queue verb; `prepare`
+and the suite do not run. `version-sync` accepts a release commit only as an `fr-queue/**`
+branch's last commit. `scripts/setup-release-app.sh --train` keeps `require ci-ok` with no bypass
+actor (R35e): a train's tip already carries `ci-ok`, which admits any identity with write access.
 
 An RC is spelled `X.Y.ZrcN` (PEP 440) in `pyproject.toml`/`uv.lock` and
 `X.Y.Z-rc.N` everywhere else. `scripts/versions.py`'s `Version` is the one
