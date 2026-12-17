@@ -500,6 +500,138 @@ def test_adoption_cannot_rewrite_frozen_history(branch: Branch, old: str, new: s
         branch.fold()
 
 
+def _waiting(
+    branch: Branch, *, head: bool = False, fork: str | None = None, name: str = "feat/c"
+) -> str:
+    f = branch.facts
+    formerly = {"spec": OLD_SPEC, "acceptance_merged": f["feat/a"][2]}
+    branch.write(T0, {
+        at(A, "feature.yaml"): feature(None, None, formerly=formerly),
+        at(A, "acceptance.yaml"): fragment(),
+        at(A, "spec.md"): GATED,
+    })  # fmt: skip
+    base, pushed, _ = f["feat/c"]
+    claim = feature(
+        None, name, formerly=formerly, base=base, heads=[pushed] if head else [], fork=fork
+    )
+    branch.write(T0 + 6 * DAY, {at(A, "feature.yaml"): claim})
+    return claim
+
+
+def _add_debt(branch: Branch) -> str:
+    text = yaml.safe_load(fragment())
+    text["rows"].append({**text["rows"][0], "id": "added"})
+    added = yaml.safe_dump(text)
+    branch.write(T0 + 7 * DAY, {at(A, "acceptance.yaml"): added})
+    return added
+
+
+def _keeps_debt(branch: Branch) -> None:
+    folded = branch.fold()
+    assert {r.id: r.status for r in folded.matrix.rows} == {ROW: "walk-owed", "added": "walk-owed"}
+    assert {ROW, "added"} <= folded.contested
+    assert not folded.awaiting
+
+
+@pytest.mark.parametrize("broken", [None, "branch: ["])
+def test_a_live_adoption_survives_losing_its_claim(branch: Branch, broken: str | None) -> None:
+    _waiting(branch)
+    live(branch, "feat/c", "feat/c")
+    _add_debt(branch)
+    first = branch.fold()
+    assert set(first.owners) == {ROW, "added"} and not first.contested
+    branch.write(T0 + 10 * DAY, {at(A, "feature.yaml"): broken})
+    _keeps_debt(branch)
+
+
+def test_adoption_by_taking_over_a_converted_unmerged_branch(branch: Branch) -> None:
+    f = branch.facts
+    formerly = {"spec": OLD_SPEC, "acceptance_merged": f["feat/a"][2]}
+    abandoned = feature(None, "feat/abandoned", base=f["feat/a"][0], heads=["d" * 40],
+                        formerly=formerly)  # fmt: skip
+    branch.write(T0, {at(A, "feature.yaml"): abandoned, at(A, "acceptance.yaml"): fragment()})
+    branch.write(T0 + 6 * DAY, {
+        at(A, "feature.yaml"): feature(f["feat/c"], "feat/c", formerly=formerly),
+    })  # fmt: skip
+    text = yaml.safe_load(_add_debt(branch))
+    text["amendments"] = [
+        {"row": ROW, "op": "set-status", "base": 0, "why": "w", "notes": "n", "status": "failing"}
+    ]
+    branch.write(T0 + 7 * DAY + 1, {at(A, "acceptance.yaml"): yaml.safe_dump(text)})
+    git(branch.repo, "update-ref", "refs/remotes/origin/main", f["feat/b"][2])
+    git(branch.repo, "branch", "feat/c", f["feat/c"][1])
+    own(branch, "feat/c")
+    before = branch.fold()
+    assert len(before.pending) == 1 and not before.stale_pending
+    git(branch.repo, "update-ref", "refs/remotes/origin/main", f["feat/c"][2])
+    git(branch.repo, "checkout", "-q", "--detach", "main")
+    after = branch.fold()
+    assert after.matrix == before.matrix and after.revisions == before.revisions
+    assert not after.contested and not after.pending
+
+
+def test_adoption_cannot_lose_debt_by_removing_the_late_head(branch: Branch) -> None:
+    _waiting(branch)
+    _add_debt(branch)
+    facts = branch.facts["feat/c"]
+    path = at(A, "after-merge/merged.yaml")
+    branch.write(T0 + 9 * DAY, {path: f"- head: {facts[1]}\n" + old.record(facts)})
+    folded = branch.fold()
+    assert {r.id for r in folded.matrix.rows} == {ROW, "added"} and not folded.contested
+    branch.write(T0 + 10 * DAY, {path: None})
+    _keeps_debt(branch)
+
+
+def test_adoption_by_a_fork_cannot_borrow_a_local_head_or_gate_label(branch: Branch) -> None:
+    _waiting(branch, fork="outside")
+    _add_debt(branch)
+    branch.write(T0 + 9 * DAY, {at(A, "after-merge/acceptance.yaml"): walked()})
+    branch.labels["feat/c"] = ("gate:ops-post-passed",)
+    assert branch.status() == "walk-owed"
+    live(branch, "feat/c", "feat/c")
+    _keeps_debt(branch)
+
+
+def test_adoption_cannot_retire_a_row_by_claiming_an_unrelated_head_late(branch: Branch) -> None:
+    claim = _waiting(branch, name="feat/never-merged")
+    retire = {"op": "retire", "row": ROW, "base": 0, "notes": "gone", "why": "w"}
+    branch.write(T0 + 7 * DAY, {at(A, "acceptance.yaml"): fragment(amendments=[retire])})
+    assert branch.status() == "walk-owed"
+    late = {**yaml.safe_load(claim), "heads": [branch.facts["feat/c"][1]]}
+    branch.write(T0 + 10 * DAY, {at(A, "feature.yaml"): yaml.safe_dump(late)})
+    owed(branch, branch.facts["feat/a"][2])
+
+
+def test_adoption_freeze_cannot_follow_its_own_merge_record(branch: Branch) -> None:
+    _waiting(branch, head=True)
+    text = yaml.safe_load(_add_debt(branch))
+    branch.write(
+        T0 + 9 * DAY, {at(A, "after-merge/merged.yaml"): old.record(branch.facts["feat/c"])}
+    )
+    assert branch.status() == "walk-owed"
+    text["amendments"] = yaml.safe_load(walked())["amendments"]
+    branch.write(T0 + 8 * DAY, {at(A, "acceptance.yaml"): yaml.safe_dump(text)})
+    _keeps_debt(branch)
+
+
+def test_no_side_of_a_merge_can_hide_an_adopted_row(branch: Branch) -> None:
+    _waiting(branch, head=True)
+    ref = "refs/remotes/origin/fr"
+    before = git(branch.repo, "rev-parse", ref)
+    _add_debt(branch)
+    assert {r.id for r in branch.fold().matrix.rows} == {ROW, "added"}
+    side = old.commits(branch.repo, "refs/heads/side", [(T0 + 9 * DAY, {"README.md": "side"})],
+                       parent=before)  # fmt: skip
+    merge = subprocess.run(
+        ["git", "-C", str(branch.repo), "-c", "user.name=x", "-c", "user.email=x@example.com",
+         "commit-tree", "-p", ref, "-p", side, "-m", "join", f"{side}^{{tree}}"],
+        env={**os.environ, "GIT_COMMITTER_DATE": f"@{T0 + 10 * DAY} +0000"},
+        capture_output=True, check=True, text=True).stdout  # fmt: skip
+    git(branch.repo, "update-ref", ref, merge.strip())
+    unconverted.clear()
+    _keeps_debt(branch)
+
+
 def test_rows_stand_at_the_merge_written_for_them(branch: Branch) -> None:
     rows_elsewhere(branch)
     assert position(branch) == branch.facts["feat/c"][2]

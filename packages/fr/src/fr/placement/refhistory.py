@@ -139,6 +139,40 @@ class RefHistory:
             self._changes[top] = self._diffs(top)
         return set(self._changes[top])
 
+    def intact_freeze(
+        self, top: str, entry: str, sha: str, when: int, path: str, record: str
+    ) -> bool:
+        """A frozen file cannot omit a pre-cut write on a side history, or descend
+        from a later write or a record of the merge, even under clock skew."""
+        before: set[str] = set()
+        after = {c.sha for c in self.written(top, entry, record)}
+        for c in self.written(top, entry, path):
+            (before if c.when <= when else after).add(c.sha)
+        below = path.removeprefix(f"{top}/{entry}/")
+        if not before.issubset(c.sha for c, _ in self.shown(top, entry, below)):
+            return False
+        return self._separates(sha, before, after)
+
+    def _separates(self, sha: str, before: set[str], after: set[str]) -> bool:
+        """Does *sha* reach all of *before* and none of *after*? A date alone cannot
+        establish this across a merge or when a later commit has an earlier timestamp."""
+        if sha in self._line:
+            # Every commit off the leading line is reachable from its oldest member.
+            position = self._line[sha]
+            return all(self._line.get(c, position) >= position for c in before) and all(
+                self._line.get(c, position) < position for c in after
+            )
+        seen: set[str] = set()
+        todo = [sha]
+        while todo:
+            current = todo.pop()
+            if current in after:
+                return False
+            if current not in seen:
+                seen.add(current)
+                todo.extend(self.commits[current].parents)
+        return before <= seen
+
     def earliest(self, commits: Iterable[Commit]) -> list[Commit]:
         """Those of *commits* with none of the others among what they reach."""
         asked = {c.sha for c in commits}

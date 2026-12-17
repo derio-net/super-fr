@@ -42,7 +42,10 @@ check` does not accept an in-place edit of its merged row.
 A moved spec can have merged rows before any branch takes it on. Those rows and
 amendments keep their original merge order. When the branch that adopted the spec
 merges, only the rows it added and the amendments it appended enter at that later
-merge. fr refuses a snapshot that rewrites the original rows or amendment history.
+merge. This also applies when that branch took over from one that never merged.
+fr refuses a snapshot that rewrites the original rows, fragment identity or amendment
+history. If a later edit hides the adoption or the placement history contradicts the
+merge date, the affected rows stay visible as contested debt.
 
 After a feature merges, its files are frozen. A later status change for that feature
 goes to `after-merge/acceptance.yaml` in its directory.
