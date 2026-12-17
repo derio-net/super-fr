@@ -452,3 +452,28 @@ def test_the_post_unit_reads_the_pre_merge_op_at_the_artifact_pin(
     with pytest.raises(StageFailed) as caught:
         merged_head(gate, FakeTree(ops_root))
     assert caught.value.code == 2 and "not passed" in str(caught.value)
+
+
+# -- through the units (lens l-tests-r5) ----------------------------------------------------
+
+
+@pytest.mark.parametrize("unit", ["pre", "post"])
+@pytest.mark.parametrize("cause", ["dropped", "missing"])
+def test_a_refused_ops_gap_check_stops_each_unit_at_stage_1(
+    ops_root: Path, product: Product, monkeypatch: pytest.MonkeyPatch, unit: str, cause: str
+) -> None:
+    """R29h through `run_pre_unit` and `run_post_unit`: a fold that dropped a merged feature,
+    and a run whose feature is not at the pin, each stop the unit at stage 1 with code 2."""
+    from fr.artifacts import clean_layout
+
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")  # stealth refuses a devcontainer
+    _a_merged(product, [_row(ROW)])
+    gate, _ = _quiet_gate(ops_root, product, _b(product, []))
+    if cause == "dropped":
+        dropped = _drop_feature(monkeypatch, "a")
+    else:
+        monkeypatch.setattr(clean_layout, "feature_at", lambda _d: None)
+
+    got = gate_mod.run_pre_unit(gate) if unit == "pre" else gate_mod.run_post_unit(gate, "ops-post")
+    assert not got.ok and got.failed == 1 and got.code == 2, got
+    assert (dropped[0] if cause == "dropped" else "names no feature") in got.why
