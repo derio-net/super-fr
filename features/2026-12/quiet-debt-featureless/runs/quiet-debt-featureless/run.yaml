@@ -34,5 +34,12 @@ steps:
           reviewer: DebtGuardReview
           findings: debt-identity,d-r1,d-r2,d-r3,d-r4,d-r5
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-17T17:33:47+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-17T17:33:47+00:00'
+          harness: omp
+          session: 01a284fd-86bd-715c-b66f-61966fae7150
 fr_version: 9.5.0
