@@ -2,12 +2,12 @@ Gates: `devops` splits into `ops-pre` / `ops-post`; one reader takes the old nam
 
 ```diff
  packages/fr/src/fr/
-   gates.py                    # gate vocabulary; read_old_gate, the one old-name reader
+   gates.py                    # gate vocabulary; read_old_gate; env names <=29 written, <=31 read
 +  artifacts/gate_names.py     # spec 4 / journal 6 migration to the new gate names
 +  artifacts/gate_pass_skips.py # gate-pass 1 -> 2: the recorded skips of the landing order
 +  ops/order.py                # ops-pre/ops-post landing order and R29c pass trust
    ops/gate.py                 # fr ops gate --gate ops-pre|ops-post; a dropped feature fails stage 1 (#2043)
-   labels.py                   # gate labels, environment instances (<=29 written, <=31 read)
+   labels.py                   # the gate labels and their environment instances
 ```
 
 The queue: one continuous record, every fact durable, one lease, trains that end in a release.
