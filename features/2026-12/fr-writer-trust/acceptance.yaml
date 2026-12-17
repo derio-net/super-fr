@@ -30,9 +30,15 @@ rows:
       proposed restrictions.
     origin:
     - spec:2026-12-fr-writer-trust#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_fr_history.py#test_concurrent_quiet_push_preserves_both_features
+      - super-fr:tests/unit/test_fr_history.py#test_atomic_rejection_leaves_both_refs_unchanged
+      - super-fr:tests/unit/test_push_quiet.py#test_a_conflict_on_this_features_path_refuses_naming_it
+    status: ci
+    notes: Local bare origin denies deletions and non-fast-forwards. Metadata-only and
+      atomic product pushes preserve the other clone; rejected atomic writes do not
+      partially land.
     verify: none
   - id: fr-fragment-review-contract
     capability: Quiet release trust
