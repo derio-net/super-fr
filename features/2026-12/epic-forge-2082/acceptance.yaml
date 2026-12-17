@@ -51,3 +51,18 @@ amendments:
     verify: candidate
     scenario: tests/scenarios/epics.sh
     why: Plan 2 protects all parents and rejects umbrella work.
+  - row: epic-issue-index
+    op: set-status
+    base: 5
+    status: walk-owed
+    notes: Checkout and authoritative render, drift refusal and preservation of author
+      text exercised locally. Protected candidate walk owed.
+    why: Checkout and authoritative render, drift refusal and preservation of author
+      text exercised locally. Protected candidate walk owed.
+  - row: epic-issue-index
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_epic_publish.py#test_authoritative_block_and_fresh_outside_text
+    why: Checkout and authoritative render, drift refusal and preservation of author
+      text exercised locally. Protected candidate walk owed.
