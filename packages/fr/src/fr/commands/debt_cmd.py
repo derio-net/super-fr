@@ -25,6 +25,7 @@ from fr.debt.render import BOT_LOGINS  # the one definition, shared with `fr tri
 from fr.forge_body import replace_hidden  # one predicate, shared with `read_failure`
 
 if TYPE_CHECKING:
+    from fr.archive import MergeEvidence
     from fr.debt.engine import DebtForge
     from fr.debt.model import DebtReport
     from fr.ghclient import GhClient
@@ -80,12 +81,41 @@ def _client(root: Path) -> GhClient:
     return client_for(root)
 
 
-def _compute(root: Path, client: GhClient, slug: str, stale_days: int | None) -> DebtReport:
+def _compute(
+    root: Path,
+    client: GhClient,
+    slug: str,
+    stale_days: int | None,
+    *,
+    evidence: MergeEvidence | None = None,
+) -> DebtReport:
     from fr.debt.engine import compute
     from fr.debt.forge import ClientDebtForge
 
     forge = ClientDebtForge(client, cwd=root, repo=slug)
-    return compute(root, forge=forge, now=_now(), stale_days=stale_days, fetch=True)
+    return compute(
+        root,
+        forge=forge,
+        now=_now(),
+        stale_days=stale_days,
+        evidence=evidence,
+        fetch=evidence is None,
+    )
+
+
+def _quiet_evidence(root: Path) -> MergeEvidence | None:
+    """Fetch once, after the forge and URL guards but before checking the merged matrix."""
+    from fr.archive import merge_evidence
+    from fr.archive_followups import configured_origin
+    from fr.artifacts.paths import QUIET, outside_repo
+
+    if outside_repo(root) != QUIET:
+        return None
+    slug, why = configured_origin(root, allow_nested=True)
+    if slug is None:
+        typer.echo(f"error: {_clean(why, 300)}", err=True)
+        raise typer.Exit(1)
+    return merge_evidence(root, fetch=True)
 
 
 def _warn(msg: str) -> None:
@@ -162,6 +192,12 @@ def issue_cmd(
     try:
         off = forge_block(root, "issues")
         comments_off = forge_block(root, "comments")
+        evidence = _quiet_evidence(root) if off is None else None
+        if evidence is not None:
+            # The same fetch can advance fr-config. A newly disabled write
+            # must stop here too, before issue lookup or a closing comment.
+            off = forge_block(root, "issues")
+            comments_off = comments_off or forge_block(root, "comments")
     except ServicesError as e:
         typer.echo(f"error: nothing written — {_clean(e, 300)}", err=True)
         raise typer.Exit(2) from e
@@ -173,7 +209,7 @@ def issue_cmd(
     title = _title(slug)
     try:
         client = _client(root)
-        report = _compute(root, client, slug, stale_days)
+        report = _compute(root, client, slug, stale_days, evidence=evidence)
         for source, status in report.sources.items():  # R8: the reason a body never carries
             if status.state == "unavailable":
                 typer.echo(f"unavailable: {source}: {_clean(status.why, 300)}", err=True)
