@@ -33,13 +33,13 @@ tasks:
   steps:
   - id: P1.T2.S1
     text: |-
-      RED: specify the disposable Git cases for destructive vs ordinary updates; use receive.denyDeletes and receive.denyNonFastForwards on a local bare remote only. Reuse tests/unit/test_push_quiet.py for atomic success, replay, conflict and bounds where covered.
+      RED: specify the disposable Git cases for destructive vs ordinary updates; use receive.denyDeletes and receive.denyNonFastForwards on a local bare remote only. Exercise fr.git_policy.push.atomic_push from two clones for metadata-only and atomic writes and replay after losing a race. Reuse tests/unit/test_push_quiet.py for conflict and bounds.
   - id: P1.T2.S2
     text: |-
-      GREEN: complete the local two-writer proof including a rejected atomic update leaving both refs intact. Write docs/fr-writer-trust.md with covers and reviewed fields, commands, exit meanings, limitations, adoption, rollback and the future pin contract (including substitution, replay, fork and unrelated movement cases). No live operation.
+      GREEN: complete the local two-writer proof including a rejected atomic update leaving both refs intact. Write docs/fr-writer-trust.md with covers (scripts/check-fr-history.py, packages/fr/src/fr/git_policy/push.py and vouch.py, packages/fr/src/fr/placement/move_write.py, scripts/changes.py) and reviewed fields, commands, exit meanings, limitations, adoption, rollback and the future pin contract (including substitution, replay, fork and unrelated movement cases). No live operation.
   - id: P1.T2.S3
     text: |-
-      REFACTOR: eliminate duplicate fixtures, check examples against the CLI and separate current evidence from the post-S4 contract. Run pytest --no-cov -q tests/unit/test_fr_history.py tests/unit/test_push_quiet.py with the existing environment; record real evidence for the rows.
+      REFACTOR: eliminate duplicate fixtures, check examples against the CLI and separate current evidence from the post-S4 contract. Use uv run --no-sync pytest --fr-ended --no-cov -q tests/unit/test_fr_history.py tests/unit/test_push_quiet.py in the existing environment. Record acceptance status, test refs and notes, not a walk. The declared CI fast tier is advisory only; no local tests log is phase evidence.
 state:
   steps:
     P1.T1.S1:
