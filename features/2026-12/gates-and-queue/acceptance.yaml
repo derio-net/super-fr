@@ -1143,3 +1143,42 @@ amendments:
     why: 'R33: first approval recorded at the newest head pushed before the label, from
       the forge''s push record (activity log, captured fixtures); a later head counts
       only as a clean succession by patch-id, else unapproved'
+  - row: queue-state-durable
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'phase 7: every fact the queue decides on (conflicts, trials, check waits,
+      read-back landings, slot leases) is an event of the record; an executor built
+      fresh each pass decides as one kept alive, and --once passes trial once and use
+      the result'
+    why: 'phase 7: every fact the queue decides on (conflicts, trials, check waits,
+      read-back landings, slot leases) is an event of the record; an executor built
+      fresh each pass decides as one kept alive, and --once passes trial once and use
+      the result'
+  - row: queue-state-durable
+    op: add-level
+    base: 1
+    level: int
+    ref: super-fr:tests/integration/test_queue_resume.py#test_an_executor_built_each_pass_decides_as_one_kept_alive
+    why: 'phase 7: every fact the queue decides on (conflicts, trials, check waits,
+      read-back landings, slot leases) is an event of the record; an executor built
+      fresh each pass decides as one kept alive, and --once passes trial once and use
+      the result'
+  - row: queue-state-durable
+    op: add-level
+    base: 2
+    level: int
+    ref: super-fr:tests/integration/test_queue_trial_drive.py#test_a_driver_that_runs_one_pass_per_process_trials_once_and_uses_the_result
+    why: 'phase 7: every fact the queue decides on (conflicts, trials, check waits,
+      read-back landings, slot leases) is an event of the record; an executor built
+      fresh each pass decides as one kept alive, and --once passes trial once and use
+      the result'
+  - row: queue-state-durable
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_model.py#test_slot_leases_are_rebuilt_from_the_record
+    why: 'phase 7: every fact the queue decides on (conflicts, trials, check waits,
+      read-back landings, slot leases) is an event of the record; an executor built
+      fresh each pass decides as one kept alive, and --once passes trial once and use
+      the result'
