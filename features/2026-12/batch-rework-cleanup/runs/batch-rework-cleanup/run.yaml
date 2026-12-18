@@ -3,7 +3,7 @@ run: 2026-12-batch-rework-cleanup
 workflow: fr-debugging@1
 branch: fix/batch-rework-cleanup
 started: '2026-12-18T16:57:29+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,14 +19,20 @@ steps:
           returned: '2026-12-18T17:02:49+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-18T17:02:55+00:00'
+    state: done
+    at: '2026-12-18T17:06:50+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-18T17:02:55+00:00'
           harness: omp
           session: bac6de1e-2872-4c16-91de-1a2216018ac1
+          returned: '2026-12-18T17:06:50+00:00'
+          outcome: done
+        evidence:
+          review: rework-review
+          reviewer: ReworkCheck
+          findings: rework-rollback
   deliver:
     state: pending
 fr_version: 10.0.0rc4

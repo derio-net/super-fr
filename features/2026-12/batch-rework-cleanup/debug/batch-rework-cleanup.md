@@ -20,3 +20,8 @@ rework_create writes both plan files before append_spec_row validates the table.
 ### rework-rollback · finding [fixed] (reviewer: in scope) · Remove only the new rework scaffold when the spec refuses its row
 
 On PlanEditError from append_spec_row, rework_create removes its two files and the new directory, then propagates the original refusal. The regression failed first on the orphan and now checks that the spec and an earlier rework's notes survive, and that fixing the table lets the next attempt create rework 2 exactly once. All 13 focused rework tests passed.
+
+<!-- fr:journal kind=review scope=debug id=rework-review created=2026-12-18T17:06:48+00:00 -->
+### rework-review · review · Independent review of the rework rollback
+
+ReworkCheck returned no findings on the rework fix. The handler removes only the newly created scaffold and re-raises the refusal before staging. The regression checks preservation, cleanup, and retry with one row and the same number.
