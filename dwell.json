@@ -23,20 +23,36 @@
       "column": "pr-open",
       "column_since": "2026-12-18T17:10:08.722228Z",
       "column_first_seen": true,
-      "wait": "agent",
-      "wait_since": "2026-12-18T17:10:08.722228Z",
-      "wait_first_seen": true,
-      "intervals": [],
+      "wait": "queue",
+      "wait_since": "2026-12-18T17:33:38.395960Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-18T17:10:08.722228Z",
+          "end": "2026-12-18T17:33:38.395960Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "rework-cleanup": {
       "column": "pr-open",
       "column_since": "2026-12-18T17:10:08.722228Z",
       "column_first_seen": true,
-      "wait": "agent",
-      "wait_since": "2026-12-18T17:10:08.722228Z",
-      "wait_first_seen": true,
-      "intervals": [],
+      "wait": "queue",
+      "wait_since": "2026-12-18T17:33:38.395960Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-18T17:10:08.722228Z",
+          "end": "2026-12-18T17:33:38.395960Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "consumer-ci-pin": {

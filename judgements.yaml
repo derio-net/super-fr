@@ -37863,6 +37863,11 @@ batches:
     runner: herdr-core
     handle: t11b
     branch: fix/batch-harness-vocabulary
+  - kind: approval
+    at: '2026-12-18T17:30:40.000442Z'
+    pr: 2104
+    head: 2a9430c224d2201665c211d1de62240c611b42eb
+    patch_id: a584cb20990626879672110c02cfc96f666cb7ae
 - id: rework-cleanup
   title: Clean up a new rework plan when the spec row is refused
   ids:
@@ -37882,6 +37887,11 @@ batches:
     runner: herdr-core
     handle: t11c
     branch: fix/batch-rework-cleanup
+  - kind: approval
+    at: '2026-12-18T17:30:40.000442Z'
+    pr: 2103
+    head: d21cf824a73d4fb4f50b266e00cd7127e413a877
+    patch_id: e0d3414f1280e2fecbff7bf0e68f2483b26198d8
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
@@ -41165,6 +41175,43 @@ queues:
   - kind: train_end
     at: '2026-12-18T10:24:45.058659Z'
     detail: 'the train ends: landed release 10.0.0'
+  - kind: queue_merged
+    at: '2026-12-18T17:31:41.809771Z'
+    main: 458fbf54656eaf3ac070868161c0014f04d6c827
+  - kind: train_open
+    at: '2026-12-18T17:31:47.304820Z'
+    base: 02fc602376aa1cbfaebffddbb79eb38fd8007828
+    members:
+    - batch: harness-vocabulary
+    - batch: rework-cleanup
+  - kind: queue_built
+    at: '2026-12-18T17:32:42.851197Z'
+    slot: 1
+    sha: 0fb8ed170d30842549bdf0533f5a1e837119a5bf
+    entry:
+      batch: harness-vocabulary
+    head: 2a9430c224d2201665c211d1de62240c611b42eb
+    patch_id: a584cb20990626879672110c02cfc96f666cb7ae
+    base: 02fc602376aa1cbfaebffddbb79eb38fd8007828
+    parent: 02fc602376aa1cbfaebffddbb79eb38fd8007828
+    release:
+      sha: b3db38c906a09d875c4a4bda10e588fd6c30ae86
+      kind: final
+      version: 10.1.0
+  - kind: queue_built
+    at: '2026-12-18T17:33:22.826994Z'
+    slot: 2
+    sha: 468ba91a8a03b826b9f261c17b89cc57e4a3c36a
+    entry:
+      batch: rework-cleanup
+    head: d21cf824a73d4fb4f50b266e00cd7127e413a877
+    patch_id: e0d3414f1280e2fecbff7bf0e68f2483b26198d8
+    base: 02fc602376aa1cbfaebffddbb79eb38fd8007828
+    parent: 0fb8ed170d30842549bdf0533f5a1e837119a5bf
+    release:
+      sha: 186d20f936c6b671e977f639b18fa1a1212ecbae
+      kind: final
+      version: 10.1.0
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
