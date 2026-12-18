@@ -17,9 +17,13 @@ rows:
     - spec:2026-12-illustrated-explainers#R2
     - spec:2026-12-illustrated-explainers#R3
     - spec:2026-12-illustrated-explainers#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_build_site.py
+    status: ci
+    notes: CI exercises directory, artwork and standalone publication contracts. Separate
+      pre-merge browser evidence covers reading layout, portrait handoff and reduced
+      motion.
     verify: none
     visual:
       states:
