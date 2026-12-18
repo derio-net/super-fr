@@ -34,5 +34,12 @@ steps:
           reviewer: TrainSlotReview
           findings: train-docs,train-fixtures,train-writer,d-r1
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-18T06:48:51+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-18T06:48:51+00:00'
+          harness: omp
+          session: 01a287d8-b63a-7579-b705-9d3e670a5c42
 fr_version: 10.0.0rc3
