@@ -81,8 +81,8 @@ RAISING: dict[str, Callable[[], Any]] = {
     "real_glabclient:authenticated_login": lambda: RealGlabClient().authenticated_login(),
     "real_glabclient:publication_project": lambda: RealGlabClient().publication_project("o/r"),
     "real_glabclient:admission_issue": lambda: RealGlabClient().admission_issue("o/r", 1),
-    "real_glabclient:_issue_bodies": lambda: (
-        RealGlabClient().list_open_issues_with_body("o/r", search=(), limit=10)
+    "real_glabclient:_issue_bodies": lambda: RealGlabClient().list_open_issues_with_body(
+        "o/r", search=(), limit=10
     ),
     "real_glabclient:open_pr_in_repo": lambda: RealGlabClient().open_pr_in_repo("o/r", "b"),
     "real_glabclient:pr_for_branch": _glab_pr_for_branch,
