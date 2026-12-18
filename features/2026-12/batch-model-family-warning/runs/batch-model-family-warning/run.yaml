@@ -1,0 +1,15 @@
+schema_version: 13
+run: 2026-12-batch-model-family-warning
+workflow: fr-debugging@1
+branch: fix/batch-model-family-warning
+started: '2026-12-18T18:59:14+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 10.1.0
+issue: 1156
