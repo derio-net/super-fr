@@ -1092,12 +1092,15 @@ def _restore_scope_selector(config: pytest.Config) -> None:
         return
 
     argv = config.invocation_params.args
-    flags = [
-        i for i, arg in enumerate(argv) if arg == "--fr-scope" or arg.startswith("--fr-scope=")
-    ]
-    if len(flags) > 1:
-        raise pytest.UsageError("give --fr-scope only once; use --fr-scope=BASE before selectors")
-    if not value or not flags or argv[flags[0]] != "--fr-scope":
+    scope_at = None
+    for i, arg in enumerate(argv):
+        if arg == "--":
+            break
+        if arg == "--fr-scope" or arg.startswith("--fr-scope="):
+            if scope_at is not None:
+                raise pytest.UsageError("give --fr-scope only once; use --fr-scope=BASE")
+            scope_at = i
+    if not value or scope_at is None or argv[scope_at] != "--fr-scope":
         return  # --fr-scope=BASE is always a base, even if it names a file.
 
     path, node, _ = value.partition("::")
@@ -1119,13 +1122,13 @@ def _restore_scope_selector(config: pytest.Config) -> None:
 
     from tests.fr_scope import DEFAULT_BASE
 
-    # Keep explicit selectors on either side in their original order. Never append
-    # to the implicit testpaths/invocation directory: that would widen collection.
+    # Count only positionals before the flag. Let pytest expand @files and
+    # distinguish option values (e.g. --ignore B) from selectors named B.
+    # Never append to implicit testpaths: that would widen collection.
     selectors = config.option.file_or_dir
     position = 0
-    for arg in argv[: flags[0]]:
-        if position < len(selectors) and arg == selectors[position]:
-            position += 1
+    if selectors and scope_at:
+        position = len(config._parser.parse_known_args(argv[:scope_at]).file_or_dir)
     selectors.insert(position, value)
     config.args = selectors
     config.args_source = pytest.Config.ArgsSource.ARGS
