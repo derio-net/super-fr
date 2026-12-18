@@ -123,10 +123,13 @@ class TestModelsSetClosesTheLoop:
     def test_set_names_the_file_it_changed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, columns: int
     ) -> None:
-        # Force a wrap even at the suite's usual 200 columns, independent of the tmp root.
-        config_home = tmp_path / ("x" * 160) / ".config"
+        from fr.commands import models_cmd
+        from rich.console import Console
+
+        # The module console may already have cached COLUMNS at import time.
+        monkeypatch.setattr(models_cmd, "console", Console(width=columns, highlight=False))
+        config_home = tmp_path / ("x" * 200) / "config home"
         monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
-        monkeypatch.setenv("COLUMNS", str(columns))
         agent_dir = _seed_opencode_agents(config_home)
 
         res = runner.invoke(
