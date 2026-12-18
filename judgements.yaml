@@ -37909,6 +37909,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: openai-codex/gpt-6.3-astra
+  events:
+  - kind: dispatch
+    at: '2026-12-18T18:57:33.041761Z'
+    runner: herdr-core
+    handle: t122
+    branch: fix/batch-model-family-warning
 - id: test-plan-headings
   title: Keep child headings out of Test Plan steps
   ids:
