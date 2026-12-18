@@ -283,3 +283,8 @@ t4d cleared the prior publication inventory including normal CLI reference gener
 ### s11-resolved-2 · finding [fixed] · resolves s11: GithubTracker.link_parent still says GitHub has no native parent link
 
 f28f18f808 distinguishes the unsupported tracker operation from native GitHub sub-issues in the refusal, protocol and matching test docstring. GithubTracker.link_parent still raises NotImplementedError. All 36 tests in tests/unit/test_tracker.py passed.
+
+<!-- fr:journal kind=finding scope=spec id=s11-resolved-3 created=2026-12-18T11:31:38+00:00 state=fixed resolves=s11 answered_by=operator -->
+### s11-resolved-3 · finding [fixed] · resolves s11: GithubTracker.link_parent still says GitHub has no native parent link
+
+Operator approved including s11 in #2082: f28f18f808 distinguishes the unsupported tracker operation from native GitHub sub-issues in the refusal, protocol and test wording; unchanged NotImplementedError, 36 tracker tests passed.
