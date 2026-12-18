@@ -34,14 +34,22 @@ steps:
           reviewer: ScopeRecheck
           findings: pytest-selector,selector-order,d-r2,scope-argument-file
   deliver:
-    state: running
-    at: '2026-12-18T20:36:01+00:00'
+    state: done
+    at: '2026-12-18T20:55:41+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2108
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-18T20:36:01+00:00'
           harness: omp
           session: caec8d33-c368-4d51-8f58-c9394076434b
+          returned: '2026-12-18T20:54:44+00:00'
+          outcome: done
+        evidence:
+          tests: ci:7d2dcb2e1b9f0b83a8c058151a286468732aa926+84cd97b917317e2b7738868fa4006a17c2c0976b;tree=4b145ddd2a5118541847d90bff3accb75045595345142bbeef88a55ce7fe35ba
+          docs: 84cd97b917317e2b7738868fa4006a17c2c0976b:8a52b49bc5eb4835950a48f1c3d11255d4c505bd473ad428567e0850e414d369
+          settle: managed
 fr_version: 10.1.1
 issue: 1575
 pr: https://github.com/derio-net/super-fr/pull/2108
