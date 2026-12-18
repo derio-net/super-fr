@@ -11,6 +11,16 @@
       "intervals": [],
       "truncated": false
     },
+    "scope-test-path": {
+      "column": "proposed",
+      "column_since": "2026-12-18T20:15:22.200268Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2026-12-18T20:15:22.200268Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "closeout-stale-migrate": {
       "column": "proposed",
       "column_since": "2026-12-08T13:03:40.081309Z",
