@@ -119,15 +119,28 @@ class TestModelsSetClosesTheLoop:
         content = (agent_dir / "fr-phase-executor-hard.md").read_text()
         assert "model: provider/B" in content
 
-    def test_set_names_the_file_it_changed(self, tmp_path: Path) -> None:
-        agent_dir = _seed_opencode_agents(tmp_path / ".config")
+    @pytest.mark.parametrize("columns", [40, 80, 200])
+    def test_set_names_the_file_it_changed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, columns: int
+    ) -> None:
+        from fr.commands import models_cmd
+        from rich.console import Console
+
+        # The module console may already have cached COLUMNS at import time.
+        monkeypatch.setattr(models_cmd, "console", Console(width=columns, highlight=False))
+        config_home = tmp_path / ("x" * 200) / "config home"
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
+        agent_dir = _seed_opencode_agents(config_home)
 
         res = runner.invoke(
             app,
             ["models", "set", "--harness", "opencode", "--tier", "hard", "--model", "provider/B"],
         )
 
-        assert str(agent_dir / "fr-phase-executor-hard.md") in res.output, (
+        assert res.exit_code == 0, res.output
+        # Undo Rich's line folds, keeping spaces and both boundaries of the reported path.
+        expected = agent_dir / "fr-phase-executor-hard.md"
+        assert f" {expected}:" in res.output.replace("\n", ""), (
             "a silent side effect on a path outside the repo is worse than none — "
             f"the command must name the file it changed, got: {res.output!r}"
         )
