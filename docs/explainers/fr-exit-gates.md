@@ -165,10 +165,11 @@ its text says: `deliver` never records an outcome for it.
 `fr gate pass` comments what passed the gate on the pull request and swaps `gate:<g>` for
 `gate:<g>-passed`. Without `--yes` it prints what it would do. It also closes the `fr:owed`
 tracker issues fr filed for that pull request and gate. After the pull request's last gate,
-fr reads `queue.release` from the default branch (under quiet, from the fetched `fr-config`
-branch). With `train`, the queue driver handles the release on its next pass. Otherwise fr
-prints the workflow command. If the checkout is for another repo or fr cannot read the
-configuration, it says why it cannot choose between the two. Do not pass the gate again.
+fr reads `queue.release` from the fetched default branch of `origin` (under quiet, from
+`origin/fr-config`). With `train`, the queue driver handles the release on its next pass.
+Otherwise fr prints the workflow command. If the checkout is for another repo or forge,
+the ref is unavailable or the configuration is invalid, fr says why it cannot choose
+between the two. Check the configuration rather than passing the gate again.
 
 ## What gets released while a gate waits?
 

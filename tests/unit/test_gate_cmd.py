@@ -1274,6 +1274,7 @@ def test_under_a_train_the_last_gate_says_the_driver_releases_on_its_next_pass(
     monkeypatch.chdir(root)
     forge(["gate:tester"])
     monkeypatch.setattr("fr._hosts.origin_slug", lambda root: REPO)
+    monkeypatch.setattr("fr._hosts.origin_hostname", lambda root: "github.com")
     monkeypatch.setattr(gate_cmd, "_forge_policy", lambda repo, client: (True, None))
 
     result = _pass("--gate", "tester", "--yes")
@@ -1282,6 +1283,14 @@ def test_under_a_train_the_last_gate_says_the_driver_releases_on_its_next_pass(
     assert "driver makes the final on its next pass" in result.output
     assert "gh workflow run" not in result.output
     assert not config_space(root).checkout.exists()
+
+    forge(["gate:tester"])
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: REPO)
+    other = _pass("--gate", "tester", "--host", "git.example.invalid", "--yes")
+    assert other.exit_code == 0, other.output
+    assert "queue.release cannot be told" in other.output
+    assert "driver makes the final" not in other.output
+    assert f"--repo git.example.invalid/{REPO}" in other.output
 
 
 @pytest.mark.parametrize(
@@ -1320,13 +1329,53 @@ def test_the_release_mode_is_read_from_the_repos_triage_config(
     assert "cannot be told" not in line
 
 
-def test_an_unfetched_repo_is_not_a_repo_without_triage_config(tmp_path: Path) -> None:
+@pytest.mark.parametrize("ci", ["true", "false"])
+def test_an_unfetched_origin_cannot_use_local_main_or_ci_head(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ci: str
+) -> None:
     from tests.unit.settings_repo import git
+    from tests.unit.test_config_space import _commit
 
+    monkeypatch.setenv("CI", ci)
     git(tmp_path, "init", "-q", "-b", "main")
     git(tmp_path, "remote", "add", "origin", "https://git.example.invalid/o/r.git")
-    mode = gate_cmd.target_release_mode("o/r", tmp_path)
+    _commit(tmp_path, ".fr/triage.yaml", _TRAIN, push=False)
+    if ci == "true":
+        git(tmp_path, "switch", "-qc", "feat/other")
+    mode = gate_cmd.target_release_mode("o/r", tmp_path, "git.example.invalid")
     assert isinstance(mode, gate_cmd.ModeUnknown) and "default ref" in mode.why
+
+
+def test_another_default_remote_cannot_supply_release_advice(tmp_path: Path) -> None:
+    from tests.unit.settings_repo import git, make_repo
+    from tests.unit.test_config_space import _commit
+
+    root = make_repo(tmp_path)
+    _commit(root, ".fr/triage.yaml", _TRAIN, push=False)
+    git(root, "remote", "add", "upstream", "https://git.example.invalid/o/other.git")
+    git(root, "update-ref", "refs/remotes/upstream/main", "HEAD")
+    git(root, "config", "checkout.defaultRemote", "upstream")
+    assert isinstance(gate_cmd.queue_release_mode(root), gate_cmd.ModeUnknown)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "queue: {ci: push, release: train}",
+        _TRAIN.replace("land: push", "land: merge"),
+        _TRAIN.replace("  ci: push\n", ""),
+        _TRAIN + "version: {source: {file: x, key: v}, files: [x], set: update}\n",
+    ],
+)
+def test_a_refused_train_cannot_promise_a_final(tmp_path: Path, text: str) -> None:
+    from tests.unit.settings_repo import make_repo
+    from tests.unit.test_config_space import _commit
+
+    root = make_repo(tmp_path)
+    _commit(root, ".fr/triage.yaml", text)
+    mode = gate_cmd.queue_release_mode(root)
+    assert isinstance(mode, gate_cmd.ModeUnknown)
+    assert "driver makes the final" not in gate_cmd.release_line("o/r", mode)
 
 
 def test_stealth_release_advice_needs_the_tracking_config_tip(
@@ -1339,7 +1388,7 @@ def test_stealth_release_advice_needs_the_tracking_config_tip(
     monkeypatch.setenv("HOME", str(home))
     root, clone = stealth_repo(tmp_path, home)
     unread = gate_cmd.queue_release_mode(root)
-    assert isinstance(unread, gate_cmd.ModeUnknown) and "configuration clone" in unread.why
+    assert isinstance(unread, gate_cmd.ModeUnknown) and "SettingsError" in unread.why
 
     git(tmp_path, "init", "-q", "-b", "main-config", str(clone))
     git(clone, "remote", "add", "origin", str(tmp_path / "track.git"))
@@ -1356,8 +1405,8 @@ def test_the_release_mode_is_read_only_from_a_checkout_of_the_prs_repo(tmp_path:
     root = make_repo(tmp_path)
     _commit(root, ".fr/triage.yaml", _TRAIN)
     git(root, "remote", "set-url", "origin", "https://git.example.invalid/o/elsewhere.git")
-    other = gate_cmd.target_release_mode("o/r", root)
+    other = gate_cmd.target_release_mode("o/r", root, "git.example.invalid")
     assert isinstance(other, gate_cmd.ModeUnknown) and "o/elsewhere" in other.why
-    assert gate_cmd.target_release_mode("O/Elsewhere", root) == "train"
-    none = gate_cmd.target_release_mode("o/r", None)
+    assert gate_cmd.target_release_mode("O/Elsewhere", root, "GIT.EXAMPLE.INVALID") == "train"
+    none = gate_cmd.target_release_mode("o/r", None, "git.example.invalid")
     assert isinstance(none, gate_cmd.ModeUnknown) and "checkout" in none.why

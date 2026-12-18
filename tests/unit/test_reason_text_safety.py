@@ -116,6 +116,20 @@ def test_the_release_programs_stderr_tail_is_redacted(tmp_path: Path) -> None:
         _clean(str(raised.value))
 
 
+@pytest.mark.parametrize("suffix", ["", ": ["])
+def test_invalid_release_config_never_shows_a_parser_excerpt(tmp_path: Path, suffix: str) -> None:
+    from fr.commands import gate_cmd
+
+    from tests.unit.settings_repo import make_repo
+    from tests.unit.test_config_space import _commit
+
+    root = make_repo(tmp_path)
+    _commit(root, ".fr/triage.yaml", f'queue:\n  release: "{URL * 3}"{suffix}\n')
+    mode = gate_cmd.queue_release_mode(root)
+    assert isinstance(mode, gate_cmd.ModeUnknown)
+    _clean(gate_cmd.release_line("o/r", mode))
+
+
 def test_the_release_mode_and_environment_reads_keep_a_redacted_reason(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
