@@ -10,3 +10,8 @@ The re-claim warning, observed executor warning and cost mismatch compare model_
 ### reclaim · repro · Re-claiming the same model warned in both directions
 
 uv run pytest -q --no-cov --fr-ended tests/unit/test_run_claim_first_wins.py -k "same_model_family or different_model_namespace" failed both qualified/bare examples on the warning assertion before the fix. The date-only match and different nested names passed.
+
+<!-- fr:journal kind=root-cause scope=debug id=comparison created=2026-12-18T19:03:03+00:00 -->
+### comparison · root-cause · model_family kept the provider in its comparison key
+
+The first slash separates the provider from the model name. The shared comparison removed context and snapshot suffixes but not that first component, so equivalent IDs compared unequal in claim, resolve and cost. Later slash-separated components belong to the model.
