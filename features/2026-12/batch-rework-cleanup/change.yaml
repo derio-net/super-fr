@@ -1,0 +1,2 @@
+bump: patch
+summary: "When a spec table refuses a new rework plan, fr plan rework removes the new folder so you can fix the table and retry with the same number."
