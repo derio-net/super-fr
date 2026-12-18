@@ -19,6 +19,26 @@
       ],
       "truncated": false
     },
+    "model-family-warning": {
+      "column": "pr-open",
+      "column_since": "2026-12-18T19:26:16.533120Z",
+      "column_first_seen": true,
+      "wait": "ci",
+      "wait_since": "2026-12-18T19:26:16.533120Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "test-plan-headings": {
+      "column": "pr-open",
+      "column_since": "2026-12-18T19:26:16.533120Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-18T19:26:16.533120Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "consumer-ci-pin": {
       "column": "needs-tester",
       "column_since": "2026-12-06T07:39:35.640789Z",
