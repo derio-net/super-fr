@@ -15,3 +15,8 @@ uv run pytest --fr-ended -q --no-cov tests/unit/test_closeout_outcome.py -k "chi
 ### heading-cause · root-cause · A nonblank preceding line is enough to continue an item across a heading
 
 test_plan_steps appends every adjacent non-item line to both text and raw without checking for an unfenced child heading. End the item there, not the section, so later items remain numbered in sequence.
+
+<!-- fr:journal kind=finding scope=debug id=child-heading created=2026-12-18T19:04:56+00:00 state=fixed -->
+### child-heading · finding [fixed] · Keep child headings out of Test Plan steps
+
+Four regression cases failed at c3122ca12b before the fix. At de617ec1a3, an unindented level 3–6 heading outside a fence ends the current item, so neither the heading nor its prose enters the step text or raw lines. Later steps retain their numbering and tags. The parser and caller tests passed (485 passed, 1 skipped), including continuations, fences and prose-only plans.
