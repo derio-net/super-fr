@@ -3,3 +3,4 @@ branch: fix/batch-harness-vocabulary
 base: 02fc602376aa1cbfaebffddbb79eb38fd8007828
 heads:
 - 8e435fba2745b9bef057af27690cd626fbb3f1a3
+- 2a9430c224d2201665c211d1de62240c611b42eb
