@@ -37896,6 +37896,19 @@ batches:
     patch_id: e0d3414f1280e2fecbff7bf0e68f2483b26198d8
   - kind: post_merge
     at: '2026-12-18T18:34:02.855289Z'
+- id: model-family-warning
+  title: Avoid a false family warning for provider-qualified model IDs
+  ids:
+  - super-fr#1156
+  rationale: Compare bare and provider-qualified model IDs without conflating different models or changing
+    stored bindings; keep date and context behavior. Wave 32 only.
+  order: 1
+  wave: 32
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
