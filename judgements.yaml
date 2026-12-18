@@ -41238,6 +41238,13 @@ queues:
     patch_id: e0d3414f1280e2fecbff7bf0e68f2483b26198d8
     base: 02fc602376aa1cbfaebffddbb79eb38fd8007828
     parent: 92927171bea757e7ffc530fe7cb80dc3b72ca7e6
+  - kind: train_end
+    at: '2026-12-18T18:09:25.986081Z'
+    detail: 'the train ends: landed nothing; release 10.1.0 is at fault (ci-ok failed with it, harness-vocabulary
+      is green without it)'
+    release_fault: 10.1.0
+    checks:
+    - ci-ok
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
