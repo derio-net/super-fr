@@ -476,7 +476,7 @@ def session_repo(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _session(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """A real pytest session in *root*, no path argument (pytest collects `testpaths`)."""
+    """A real pytest session in *root*, collecting `testpaths` unless given selectors."""
     return subprocess.run(
         [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--no-cov", "-q", *args],
         cwd=root,
@@ -488,6 +488,61 @@ def _session(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 def _collected(stdout: str) -> set[str]:
     return {line.strip() for line in stdout.splitlines() if "::" in line}
+
+
+@pytest.fixture
+def selector_repo(session_repo: Path, tmp_path: Path) -> Path:
+    """A default base, a changed test file with two nodes, and an unrelated smoke test."""
+    root = shutil.copytree(session_repo, tmp_path / "repo")
+    _git(root, "remote", "add", "origin", ".")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(root, "remote", "set-head", "origin", "main")
+    _write(root, {"tests/unit/test_pair.py": "def test_a(): pass\n\ndef test_b(): pass\n"})
+    return root
+
+
+PAIR = "tests/unit/test_pair.py"
+
+
+@pytest.mark.parametrize(
+    ("args", "nodes"),
+    [
+        (["--fr-scope", PAIR], {"test_a", "test_b"}),
+        (["--fr-scope", f"{PAIR}::test_b"], {"test_b"}),
+        ([f"{PAIR}::test_b", "--fr-scope"], {"test_b"}),
+        ([f"{PAIR}::test_b", "--fr-scope", f"{PAIR}::test_a"], {"test_a", "test_b"}),
+        (["--fr-scope", "origin/main", f"{PAIR}::test_a"], {"test_a"}),
+        (["--fr-scope=HEAD", f"{PAIR}::test_b"], {"test_b"}),
+    ],
+)
+def test_scope_keeps_explicit_selectors(
+    selector_repo: Path, args: list[str], nodes: set[str]
+) -> None:
+    done = _session(selector_repo, "--collect-only", *args)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _collected(done.stdout) == {f"{PAIR}::{node}" for node in nodes}
+    assert "explicit paths" in done.stdout
+
+
+def test_scope_keeps_a_node_on_workers(selector_repo: Path) -> None:
+    done = _session(selector_repo, "-n", "2", "--fr-scope", f"{PAIR}::test_b")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "1 passed" in done.stdout, done.stdout
+
+
+def test_scope_ref_and_path_collision_requires_an_explicit_choice(selector_repo: Path) -> None:
+    _git(selector_repo, "branch", PAIR)
+    ambiguous = _session(selector_repo, "--collect-only", "--fr-scope", PAIR)
+    assert ambiguous.returncode == pytest.ExitCode.USAGE_ERROR, ambiguous.stdout + ambiguous.stderr
+    assert f"--fr-scope={PAIR}" in ambiguous.stderr
+    assert f"--fr-scope -- {PAIR}" in ambiguous.stderr
+
+    base = _session(selector_repo, "--collect-only", f"--fr-scope={PAIR}")
+    assert base.returncode == 0, base.stdout + base.stderr
+    assert "tests/unit/test_smoke_set.py::test_smoke" in _collected(base.stdout)
+    path = _session(selector_repo, "--collect-only", "--fr-scope", "--", PAIR)
+    assert path.returncode == 0, path.stdout + path.stderr
+    assert _collected(path.stdout) == {f"{PAIR}::test_a", f"{PAIR}::test_b"}
 
 
 def test_the_fast_tier_collects_exactly_the_dependents_and_the_smoke_set(
