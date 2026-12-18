@@ -20,3 +20,18 @@ test_plan_steps appends every adjacent non-item line to both text and raw withou
 ### child-heading · finding [fixed] · Keep child headings out of Test Plan steps
 
 Four regression cases failed at c3122ca12b before the fix. At de617ec1a3, an unindented level 3–6 heading outside a fence ends the current item, so neither the heading nor its prose enters the step text or raw lines. Later steps retain their numbering and tags. The parser and caller tests passed (485 passed, 1 skipped), including continuations, fences and prose-only plans.
+
+<!-- fr:journal kind=review scope=debug id=heading-review created=2026-12-18T19:09:11+00:00 -->
+### heading-review · review · Review of Test Plan heading boundaries
+
+HeadingReview reviewed the parser and regression tests and raised one in-scope finding, d-r1.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-18T19:09:11+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · Preserve heading lines inside fenced examples containing a different fence delimiter.
+
+A triple-backtick example within a tilde fence was mistaken for a close, truncating both text and raw lines at the example heading.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-18T19:09:11+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: Preserve heading lines inside fenced examples containing a different fence delimiter.
+
+Reproduced both different-character and shorter-run cases in test_child_heading_inside_a_fenced_example_stays_in_the_step. Commit 9a882e78d7 tracks the opening run across heading, section and item scans and closes it only with a bare run of the same character at least as long. Parser and caller tests passed (487 passed, 1 skipped), as did Ruff and docs check.
