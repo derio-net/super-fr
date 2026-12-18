@@ -51,8 +51,10 @@ def docs_head(repo: Path) -> str:
         old = next(s.value for s in surfaces if s.file == vs.ROOT_PYPROJECT)
         if any(s.value != vs.spelling(s.file, old) for s in surfaces):
             raise ValueError("the slot's version surfaces disagree before release")
-        if Version.parse(old) >= Version.parse(new):
-            raise ValueError("the release version did not advance")
+        # The release judge orders against the last final, not the parent
+        # (which can be an RC of a later series). Here prove only the delta.
+        if Version.parse(old) == Version.parse(new):
+            raise ValueError("the release did not change the version")
         bad = release_diff_problems(repo, old, new, set(), tip)
         if bad:
             raise ValueError("not a version-only release: " + ", ".join(bad))

@@ -45,12 +45,19 @@ def test_rebuilt_slot_passes_tag_judge_and_docs(
             "components.md": page,
         }
     )
-    if not only:
+    tag = f"v{BASE}"
+    tags = {tag: base}
+    if only:
+        # A requested final must exceed the last final, not the RC on main (d-r1).
+        paths = vs.write_version(files, "4.24.0-rc.1")
+        base = w.move_main({p: (files / p).read_text() for p in paths})
+        tags["v4.24.0-rc.1"] = base
+    else:
         w.pr(1, {"a.txt": "new\n", ".changes/p.yaml": "bump: patch\nsummary: change\n"})
     w.fetch()
-    tag = f"v{BASE}"
-    git(w.clone, "tag", tag, base)
-    inputs = ReleaseInputs(tags={tag: base}, last_final=tag, since=None, merged=[],
+    for name, commit in tags.items():
+        git(w.clone, "tag", name, commit)
+    inputs = ReleaseInputs(tags=tags, last_final=tag, since=None, merged=[],
                            earlier={}, fr_sha=None)  # fmt: skip
     run = ReleaseRun(("python3", "scripts/release_program.py"), lambda _: inputs)
     # Force the second commit-tree call down the date retry path on a rebuild.
