@@ -34,7 +34,14 @@ steps:
           reviewer: FamilyCheck
           findings: provider-key
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-18T19:09:37+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-18T19:09:37+00:00'
+          harness: omp
+          session: 62261687-0059-406c-b1d3-24eda038b869
 fr_version: 10.1.0
 issue: 1156
 pr: https://github.com/derio-net/super-fr/pull/2106
