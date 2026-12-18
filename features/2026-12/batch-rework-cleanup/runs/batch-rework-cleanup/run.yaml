@@ -34,14 +34,22 @@ steps:
           reviewer: ReworkCheck
           findings: rework-rollback
   deliver:
-    state: running
-    at: '2026-12-18T17:07:01+00:00'
+    state: done
+    at: '2026-12-18T17:22:24+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2103
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-18T17:07:01+00:00'
           harness: omp
           session: bac6de1e-2872-4c16-91de-1a2216018ac1
+          returned: '2026-12-18T17:21:25+00:00'
+          outcome: done
+        evidence:
+          tests: ci:d21cf824a73d4fb4f50b266e00cd7127e413a877+02fc602376aa1cbfaebffddbb79eb38fd8007828;tree=4245bcade1252f33b5170a47856ab1d18bb22815a30e1d3b2aeab65848596262
+          docs: 02fc602376aa1cbfaebffddbb79eb38fd8007828:57174c1853fcde23a84024c31fa561d5a5814c8002562542be285bb5fc238ae7
+          settle: managed
 fr_version: 10.0.0rc4
 issue: 2029
 pr: https://github.com/derio-net/super-fr/pull/2103
