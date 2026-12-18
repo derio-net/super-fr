@@ -524,11 +524,27 @@ def test_scope_keeps_explicit_selectors(
     assert "explicit paths" in done.stdout
 
 
-def test_scope_retains_node_order_across_the_option(selector_repo: Path) -> None:
+@pytest.mark.parametrize("from_file", [False, True])
+def test_scope_retains_node_order_across_the_option(selector_repo: Path, from_file: bool) -> None:
     first, second = f"{PAIR}::test_b", f"{PAIR}::test_a"
-    done = _session(selector_repo, "--collect-only", first, "--fr-scope", second)
+    if from_file:
+        (selector_repo / "nodes.txt").write_text(first + "\n")
+    before = "@nodes.txt" if from_file else first
+    done = _session(selector_repo, "--collect-only", before, "--fr-scope", second)
     assert done.returncode == 0, done.stdout + done.stderr
     assert [line for line in done.stdout.splitlines() if "::" in line] == [first, second]
+
+
+def test_scope_does_not_count_an_option_value_as_a_selector(selector_repo: Path) -> None:
+    other = "tests/unit/test_other.py"
+    _write(selector_repo, {other: "def test_other(): pass\n"})
+    done = _session(selector_repo, "--collect-only", "--ignore", other, "--fr-scope", PAIR, other)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert [line for line in done.stdout.splitlines() if "::" in line] == [
+        f"{PAIR}::test_a",
+        f"{PAIR}::test_b",
+        f"{other}::test_other",
+    ]
 
 
 def test_scope_never_reinterprets_an_explicit_invalid_base(selector_repo: Path) -> None:
