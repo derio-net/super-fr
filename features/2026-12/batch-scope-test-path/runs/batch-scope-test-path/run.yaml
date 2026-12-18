@@ -3,17 +3,21 @@ run: 2026-12-batch-scope-test-path
 workflow: fr-debugging@1
 branch: fix/batch-scope-test-path
 started: '2026-12-18T20:18:16+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-18T20:18:44+00:00'
+    state: done
+    at: '2026-12-18T20:25:29+00:00'
+    emitted:
+      debug: debug/batch-scope-test-path.md
     units:
       step/debug:
         attempts:
         - dispatched: '2026-12-18T20:18:44+00:00'
           harness: omp
           session: caec8d33-c368-4d51-8f58-c9394076434b
+          returned: '2026-12-18T20:25:29+00:00'
+          outcome: done
   review:
     state: pending
   deliver:

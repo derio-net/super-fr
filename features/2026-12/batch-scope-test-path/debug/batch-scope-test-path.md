@@ -15,3 +15,10 @@ uv run pytest --fr-ended -q --no-cov tests/unit/test_fr_scope.py -k "scope_keeps
 ### optional-value · root-cause · argparse consumes the selector before pytest chooses its collection roots
 
 nargs="?" assigns the next bare token to --fr-scope. pytest defaults to testpaths when no positional remains, and _fr_scope passes that token to git as a revision. The reverse order and explicit origin/main passed as controls.
+
+<!-- fr:journal kind=finding scope=debug id=pytest-selector created=2026-12-18T20:25:27+00:00 state=fixed review_scope=in -->
+### pytest-selector · finding [fixed] (reviewer: in scope) · Keep pytest file and node selectors distinct from the optional scope base
+
+`pytest --fr-scope FILE[::NODE]` used to pass the selector to `git merge-base`. It now limits the default fast tier just like `pytest FILE[::NODE] --fr-scope`. Workers recover the same explicit selectors before collection, replacing implicit testpaths. `--fr-scope origin/main FILE` and `--fr-scope=HEAD FILE` keep their explicit bases. When a path is also a revision, use `--fr-scope=REF` for the base or `--fr-scope -- FILE` for the selector.
+
+Regression tests landed first: four red cases, including unintended wider collection on a name collision. All 92 tests in `tests/unit/test_fr_scope.py` now pass, including two-worker node selection. Ruff passed for both changed files.

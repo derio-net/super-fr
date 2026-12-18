@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-scope-test-path
+captures:
+- host: h-dbb5295a
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-18T20:25:29+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: caec8d33-c368-4d51-8f58-c9394076434b
+    unavailable: reader failed
