@@ -39,9 +39,12 @@ rows:
     origin:
     - spec:2026-12-illustrated-explainers#R4
     - spec:2026-12-illustrated-explainers#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_build_site.py
+    status: ci
+    notes: CI covers the generated sibling links, active page and table markup. Separate
+      browser evidence covers resizing, narrow requests and keyboard table scrolling.
     verify: none
     visual:
       interactions:
