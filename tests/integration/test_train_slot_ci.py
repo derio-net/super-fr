@@ -16,7 +16,7 @@ from fr.triage.queue_release import ReleaseInputs, ReleaseProgramError, parse_an
 from fr.triage.queue_release_exec import build_release_train
 
 from tests.integration.queue_git import SCOPE, git, world
-from tests.unit.test_release_check import BASE, BOT_EMAIL, BOT_NAME, REPO, rc
+from tests.unit.test_release_check import BASE, BOT_EMAIL, BOT_NAME, REPO, _git, _release, rc
 from tests.unit.test_release_script import _seed, vs
 
 sys.path.insert(0, str(REPO / "scripts"))
@@ -121,7 +121,7 @@ def test_program_without_opt_in_keeps_the_clone_identity(tmp_path: Path) -> None
 
 
 @pytest.fixture
-def candidate(tmp_path: Path) -> Path:
+def product(tmp_path: Path) -> Path:
     w = world(tmp_path)
     repo = w.clone
     _seed(repo)
@@ -130,6 +130,47 @@ def candidate(tmp_path: Path) -> Path:
     )
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "base")
+    return repo
+
+
+def test_identical_untagged_release_keeps_the_tip(product: Path) -> None:
+    repo = product
+    git(repo, "tag", f"v{BASE}")
+    (repo / ".changes/fix-a.yaml").write_text("bump: patch\nsummary: a fix\n")
+    git(repo, "add", ".changes/fix-a.yaml")
+    git(repo, "commit", "-qm", "fix")
+    first = _release(repo, "4.23.1")
+    git(repo, "update-ref", "refs/remotes/origin/main", first)
+    msg = marked(git(repo, "log", "-1", "--format=%B"), Release(previous=first, only=True),
+                 root=repo)  # fmt: skip
+    _git(repo, "commit", "-q", "--allow-empty", "-m", msg, bot=True)
+    assert rc.judge(repo, lambda: []).version == "4.23.1"
+    assert docs_head(repo) == git(repo, "rev-parse", "HEAD")
+
+
+def test_a_release_cannot_hide_a_gitlink_ignored_by_the_checkout(product: Path) -> None:
+    repo = product
+    old = git(repo, "rev-parse", "HEAD")
+    (repo / ".gitmodules").write_text(
+        '[submodule "vendor"]\n\tpath = vendor\n\turl = ./vendor\n\tignore = all\n'
+    )
+    git(repo, "add", ".gitmodules")
+    git(repo, "update-index", "--add", "--cacheinfo", f"160000,{old},vendor")
+    git(repo, "commit", "-qm", "submodule")
+    parent = git(repo, "rev-parse", "HEAD")
+    git(repo, "update-ref", "refs/remotes/origin/main", parent)
+    git(repo, "add", "--", *vs.write_version(repo, "4.23.1"))
+    git(repo, "update-index", "--cacheinfo", f"160000,{parent},vendor")
+    msg = marked("release: v4.23.1", Release(previous=parent, only=True), root=repo)
+    git(repo, "commit", "-qm", msg)
+    assert git(repo, "rev-parse", "HEAD:vendor") == parent
+    with pytest.raises(ValueError, match="version"):
+        docs_head(repo)
+
+
+@pytest.fixture
+def candidate(product: Path) -> Path:
+    repo = product
     base = git(repo, "rev-parse", "HEAD")
     git(repo, "update-ref", "refs/remotes/origin/main", base)
     path = repo / "packages/demo/pyproject.toml"
