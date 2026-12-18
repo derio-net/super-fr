@@ -34,14 +34,22 @@ steps:
           reviewer: WrapPathCheck
           findings: agent-path-wrap
   deliver:
-    state: running
-    at: '2026-12-18T20:25:11+00:00'
+    state: done
+    at: '2026-12-18T20:48:24+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2107
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-18T20:25:11+00:00'
           harness: omp
           session: 60db5cdb-2bcd-4a77-979a-cd443d139326
+          returned: '2026-12-18T20:47:30+00:00'
+          outcome: done
+        evidence:
+          tests: ci:b12493007913945a0d7f7ef98b7806b2234ce6e1+84cd97b917317e2b7738868fa4006a17c2c0976b;tree=0f1f1850d2afa31bb92cedac670de73a9c26e17473d3cb1141d69bb7c60edf0c
+          docs: 84cd97b917317e2b7738868fa4006a17c2c0976b:8a52b49bc5eb4835950a48f1c3d11255d4c505bd473ad428567e0850e414d369
+          settle: managed
 fr_version: 10.1.1
 issue: 2038
 pr: https://github.com/derio-net/super-fr/pull/2107
