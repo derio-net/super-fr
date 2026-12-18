@@ -1,0 +1,51 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Publish the illustrated reading experience through the existing site builder
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - illustrated-site-reading
+  - illustrated-site-navigation
+  tier: standard
+  files:
+  - scripts/build-site.py
+  - scripts/site/**
+  - docs/*.md
+  - docs/explainers/*.md
+  - tests/unit/test_build_site.py
+  - .claude/rules/explainers-currency.md
+  - .opencode/instructions/**
+  estimate_lines: 800
+tasks:
+- number: 1
+  title: Package the operator-approved preview and protect its build contracts
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Exercise the nested guide and reference route edge cases in tests/unit/test_build_site.py, including misrouted links and invalid artwork. Cover any remaining gap before changing the approved preview.
+  - id: P1.T1.S2
+    text: |-
+      Complete the existing scripts/build-site.py and scripts/site changes for the landing, article navigation, responsive companion and mobile table. Include the WebPs, article markers, author guidance and generated instruction mirror. Keep generated HTML out of the product.
+  - id: P1.T1.S3
+    text: |-
+      Keep grouping and asset resolution shared, then run uv run pytest -q --no-cov --fr-ended tests/unit/test_build_site.py and the pinned site build. Check the directory, article handoff, sidebar destinations, references, resizing and phone table in a browser.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
