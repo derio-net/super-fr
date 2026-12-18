@@ -3,7 +3,7 @@ run: 2026-12-epic-forge-2082
 workflow: fr-goal@1
 branch: feat/epic-forge-2082
 started: '2026-12-17T10:39:33+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -158,14 +158,21 @@ steps:
     exit: 0
     stdout: ''
   lens-review:
-    state: running
-    at: '2026-12-18T10:44:28+00:00'
+    state: done
+    at: '2026-12-18T11:20:14+00:00'
     units:
       step/lens-review:
         attempts:
         - dispatched: '2026-12-18T10:44:28+00:00'
           harness: omp
           session: 7ed29a85-4538-40d6-b207-b52559f74e42
+          returned: '2026-12-18T11:20:14+00:00'
+          outcome: done
+        evidence:
+          review: epic-lens-review
+          reviewer: docs-accuracy=EpicDocsReceipt,errors=EpicErrorsReceipt,security=EpicSecurityReceipt
+          findings: l-docs-accuracy-r12,l-docs-accuracy-r13,l-docs-accuracy-r14,l-docs-accuracy-r15,l-docs-accuracy-r16,l-docs-accuracy-r17,l-errors-r8,l-errors-r9,l-errors-r10,l-errors-r11,l-errors-r12,l-errors-r13,l-security-r7,l-security-r8,l-security-r9,l-security-r10,l-security-r11
+          lenses: docs-accuracy=58:l-docs-accuracy-r12,l-docs-accuracy-r13,l-docs-accuracy-r14,l-docs-accuracy-r15,l-docs-accuracy-r16,l-docs-accuracy-r17;errors=118:l-errors-r8,l-errors-r9,l-errors-r10,l-errors-r11,l-errors-r12,l-errors-r13;security=81:l-security-r7,l-security-r8,l-security-r9,l-security-r10,l-security-r11
   deliver:
     state: pending
 fr_version: 9.5.0

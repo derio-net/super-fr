@@ -506,3 +506,283 @@ d445f29d7b: Use the issue-specific GitLab or Gitea endpoint with identity, state
 ### p3-r9-resolved · finding [fixed] · resolves p3-r9: Invalid zero issue crashed owed guidance (phase 3)
 
 d445f29d7b: The shared own_issue parser refuses nonpositive or unrepresentable numbers and malformed URLs. Short, qualified and URL zero references record the discharge but trigger no forge call or PR close.
+
+<!-- fr:journal kind=review scope=plan id=epic-grouped-lens-history created=2026-12-18T11:20:12+00:00 -->
+### epic-grouped-lens-history · review · Historical grouped review only: 24 fixed findings; fr could not observe the group
+
+The grouped dispatch receipt was not readable by fr (refused: EpicDocsLens names no subagent this session dispatched). Historical round from private pending record b200b3141d below; these are the original reviewers and their findings, not the separately dispatched formal returns. All 24 were fixed before individual dispatch.
+
+EpicDocsLens (11), EpicErrorsLens (7) and EpicSecurityLens (6) reviewed the feature against 458fbf54656e. Shared corrections in 1064f9adba and shape 4f06941b5d. Advisory caller tests: 1043 passed, two failed (archive fixture origin and forge-write ownership). Fixed both and reran the affected CLI, publication, dispatch, undispatch and write gate checks: 233 passed. Ruff check and formatting green for 17 files, mypy for ten modules; 36 documentation pages current. No live publication of an epic or claim of an operator walk.
+
+Original grouped dispatches: docs-accuracy=EpicDocsLens,errors=EpicErrorsLens,security=EpicSecurityLens
+
+l-docs-accuracy-r1 | in | Document stealth online-check refusal for epics with parent issue numbers.
+EpicDocsLens: docs/epics.md:250 omits the online check in stealth.
+fixed: 1064f9adba: Explain why an issue-backed chart under stealth needs check --offline; no tracking URL is exposed.
+
+l-docs-accuracy-r2 | in | Archiving changes the rendered link and leaves a published index failing an unrepairable named check.
+EpicDocsLens: A named repo check after archival renders a link that publication never wrote.
+fixed: 1064f9adba: Compare using the original live link from Layout, still reading the archived content. The named CLI test verifies acceptance, refusal to republish and detection of a changed block.
+
+l-docs-accuracy-r3 | in | Remove the stale unconditional manual-close remedy for mismatched trackers.
+EpicDocsLens: docs/gate-backfill.md:174 recommends closing a mismatched tracker without a child check.
+fixed: 1064f9adba: Give the same reconciliation remedy as gatebackfill/apply.py rather than authorizing a close.
+
+l-docs-accuracy-r4 | in | Backfill dry-run invalid-decision guidance still recommends manual issue closure without checking children.
+EpicDocsLens: Invalid tick and na decisions print an unchecked close instruction.
+fixed: 1064f9adba: Remove the hint from gatebackfill/render.py. Both invalid decisions now receive alternatives without any close instruction or command.
+
+l-docs-accuracy-r5 | in | Explain that a blocked duplicate prevents the entire adoption entry before any write.
+EpicDocsLens: The guide omits the preflight of duplicates before adoption.
+fixed: 1064f9adba: Document that a blocked duplicate stops the entry before PR label and adoption writes when comments are enabled; covered by test_duplicate_parent_blocks_adoption_before_any_write.
+
+l-docs-accuracy-r6 | in | Document omission of blocked discharged trackers from the dry-run close plan.
+EpicDocsLens: An ineligible discharged tracker is not included in the dry-run plan.
+fixed: 1064f9adba: Explain the omission and note, then repeat the dry run after the blocker clears. The close-plan tests exercise held and eligible trackers.
+
+l-docs-accuracy-r7 | in | Distinguish per-phase undispatch checks and partial success from apply's full preflight.
+EpicDocsLens: The dispatch guide conflates apply and undispatch preflight.
+fixed: 1064f9adba: Distinguish apply checking the whole set from undispatch checking each phase and retaining a failed field while others may clear.
+
+l-docs-accuracy-r8 | in | Document that the 10,000-issue fallback scan cap also blocks known-ID refresh and online check.
+EpicDocsLens: Known IDs trigger the 10,000-issue limit on non-native forges.
+fixed: 1064f9adba: Use direct issue reads for refresh, check and verification, and explain the remaining cap on discovery. See l-errors-r2.
+
+l-docs-accuracy-r9 | in | Qualify GitLab publication support because subgroup origins are rejected.
+EpicDocsLens: Publication accepts two-part repository identities only.
+fixed: 1064f9adba: State the GitLab subgroup restriction explicitly. No change to identity grammar.
+
+l-docs-accuracy-r10 | in | Correct fallback child-link ordering in the shape and document accepted short parent references.
+EpicDocsLens: The shape puts every plain link after ID persistence and the guide omits short references.
+fixed: 1064f9adba: Show plain parent lines at creation and later reconciliation. Document recognition of matching Part of #n lines.
+
+l-docs-accuracy-r11 | in | Correct the one-line-per-problem promise for multiline index drift diagnostics.
+EpicDocsLens: Drift output can span several lines.
+fixed: 1064f9adba: Replace the one-line promise with the multiline diff and exit statuses.
+
+l-errors-r1 | in | List-contained fences can hide a subsequent real closing keyword from delivery.
+EpicErrorsLens: The close scanner treated a list fence as a document fence after the list ended.
+fixed: 1064f9adba: Track quote and list boundaries, including indentation, and process the first outside line as prose. Tests cover ordered, nested, indented and continuation examples.
+
+l-errors-r2 | in | Capped discovery scans strand fallback publication even with all IDs saved.
+EpicErrorsLens: Known fallback issue reads used the capped discovery scan.
+fixed: 1064f9adba: Reserve scans for missing IDs. Reuse the single-issue reader with exact identity and shape validation; regression tests disallow scans and reject wrong, ambiguous and unreadable results before writes.
+
+l-errors-r3 | in | Malformed REST create responses bypass uncertain-create recovery guidance.
+EpicErrorsLens: Malformed REST create JSON bypassed uncertain-create guidance.
+fixed: 1064f9adba: Translate JSON decoding errors to GhError. The create boundary reports the role and marker for reconciliation without retrying.
+
+l-errors-r4 | in | Admission misreports invalid triage configuration as an access failure.
+EpicErrorsLens: Invalid triage configuration was reported as missing access.
+fixed: 1064f9adba: Return an actionable configuration-specific refusal naming the triage file and default ref, not the contents of invalid YAML.
+
+l-errors-r5 | in | Child-read failures silently downgrade generated references without an actionable diagnostic.
+EpicErrorsLens: A failed child read silently downgraded the brief and could omit its issue.
+fixed: 1064f9adba: Keep Refs and no issue anchor, but retain a safe failure category and print the warning outside the worker brief. The timeout test verifies both the warning and absence of the private request.
+
+l-errors-r6 | in | Publication can install an index whose identifiers its own reader rejects.
+EpicErrorsLens: Unicode decimal suffixes passed the chart parser but not the machine index.
+fixed: 1064f9adba: Use the same ASCII identifier grammar for rendering and reading, and parse the generated block before any mutation. Exercise a non-ASCII suffix with zero writes.
+
+l-errors-r7 | in | Non-atomic identity persistence can truncate the epic after issue creation.
+EpicErrorsLens: Direct writes could truncate the only chart after issue creation.
+fixed: 1064f9adba: Write and restore IDs with the existing atomic text helper on both placement paths. A simulated replacement failure leaves the original bytes intact and retry recovers rather than duplicates.
+
+l-security-r1 | in | Publication accepts a different forge host when no host is explicitly declared.
+EpicSecurityLens: Project URL validation ignored the inferred forge host.
+fixed: 1064f9adba: Bind the returned web hostname to the resolved checkout host even with no declaration. Matching slug on a different host refuses before any write.
+
+l-security-r2 | in | Authored epic fields can inject trusted debt-digest markers into published issues.
+EpicSecurityLens: Debt and acceptance control markers in authored fields could become trusted issue text.
+fixed: 1064f9adba: Reject fr control comments in authored content before creation. Tests inject both digest markers in Builds and assert no writes.
+
+l-security-r3 | in | Markdown list fences can conceal real closing keywords from the delivery gate.
+EpicSecurityLens: An unterminated list fence concealed a real parent closing instruction.
+fixed: 1064f9adba: Use the container boundary fix and regression cases from l-errors-r1; fenced examples stay inert and a closing instruction outside the item is visible.
+
+l-security-r4 | in | GitLab and Gitea run admission discard configured trusted authors.
+EpicSecurityLens: Plain-forge run admission skipped configured trusted authors.
+fixed: 1064f9adba: Read reviewed trust from the configuration space default ref, never the feature checkout, for a valid index on a fallback forge. Exercise configured and branch-only authors and invalid config.
+
+l-security-r5 | in | Publication timeout errors expose issue titles and bodies through CLI arguments.
+EpicSecurityLens: Timeout messages could echo the entire issue title and body.
+fixed: 1064f9adba: Report write failure categories and recovery identities, not request arguments. Create and edit timeout tests protect both submitted and preexisting author text.
+
+l-security-r6 | in | Reconciliation diffs print unredacted forge-controlled terminal content.
+EpicSecurityLens: Live index diffs exposed credentials and terminal controls.
+fixed: 1064f9adba: Apply credential redaction and hidden-character replacement only to displayed lines. Both sides are sanitized while comparison remains exact and bounded.
+
+<!-- fr:journal kind=review scope=plan id=epic-lens-review created=2026-12-18T11:20:12+00:00 -->
+### epic-lens-review · review · Individual re-dispatch: docs-accuracy, errors and security
+
+Three separately observed reviews: EpicDocsReceipt (6), EpicErrorsReceipt (6), EpicSecurityReceipt (5). All 17 in scope; fixed in 642dab5936. Advisory verification: 1058 passed, 1 skipped and one bare HTTP 429 diagnostic failed; after correcting classification, 514 passed including that case, plus 42 verdict tests with NO_COLOR unset only for that file. Ruff and format passed on 26 files, mypy on 12 source files, 36 docs current. Offline epics.sh passed using the worktree venv, not candidate evidence.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r12 · finding [open] (reviewer: in scope) · A quiet refresh with complete IDs can overwrite a newer published index using stale local content.
+
+Individual review EpicDocsReceipt: A quiet refresh with complete IDs can overwrite a newer published index using stale local content.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r13 · finding [open] (reviewer: in scope) · Online check reads the parent rather than directly verifying every named child issue.
+
+Individual review EpicDocsReceipt: Online check reads the parent rather than directly verifying every named child issue.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r14 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r14 · finding [open] (reviewer: in scope) · Repo index comparison uses the last-fetched default ref, not the current remote file.
+
+Individual review EpicDocsReceipt: Repo index comparison uses the last-fetched default ref, not the current remote file.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r15 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r15 · finding [open] (reviewer: in scope) · Gate-pass documentation still promises closure and discharge commands for every tracker despite child guards.
+
+Individual review EpicDocsReceipt: Gate-pass documentation still promises closure and discharge commands for every tracker despite child guards.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r16 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r16 · finding [open] (reviewer: in scope) · Gate-pass comments carry non-closing issue references while live console guidance can authorize manual closure.
+
+Individual review EpicDocsReceipt: Gate-pass comments carry non-closing issue references while live console guidance can authorize manual closure.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r17 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r17 · finding [open] (reviewer: in scope) · Quiet and stealth PR text reports blocked issues as settled instead of rendering the shape's non-closing references.
+
+Individual review EpicDocsReceipt: Quiet and stealth PR text reports blocked issues as settled instead of rendering the shape's non-closing references.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-errors-r8 · finding [open] (reviewer: in scope) · A commit timeout after HEAD advances restores the old chart and blocks publication recovery.
+
+Individual review EpicErrorsReceipt: A commit timeout after HEAD advances restores the old chart and blocks publication recovery.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-errors-r9 · finding [open] (reviewer: in scope) · Independent child reads let delivery silently waive an owed close or recommend a contradictory render.
+
+Individual review EpicErrorsReceipt: Independent child reads let delivery silently waive an owed close or recommend a contradictory render.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-errors-r10 · finding [open] (reviewer: in scope) · Batch dispatch discards the reason a failed epic-index check removed the issue anchor.
+
+Individual review EpicErrorsReceipt: Batch dispatch discards the reason a failed epic-index check removed the issue anchor.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-errors-r11 · finding [open] (reviewer: in scope) · Live discharge guidance hides failed child checks behind a bare Refs line.
+
+Individual review EpicErrorsReceipt: Live discharge guidance hides failed child checks behind a bare Refs line.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r12 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-errors-r12 · finding [open] (reviewer: in scope) · Incomplete REST issue records escape admission and publication error handling during projection.
+
+Individual review EpicErrorsReceipt: Incomplete REST issue records escape admission and publication error handling during projection.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r13 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-errors-r13 · finding [open] (reviewer: in scope) · The new forge failure classifier reports rate limits as permission or generic failures.
+
+Individual review EpicErrorsReceipt: The new forge failure classifier reports rate limits as permission or generic failures.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r7 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-security-r7 · finding [open] (reviewer: in scope) · GitHub publication validates the destination host only after creating an issue when all IDs are missing.
+
+Individual review EpicSecurityReceipt: GitHub publication validates the destination host only after creating an issue when all IDs are missing.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r8 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-security-r8 · finding [open] (reviewer: in scope) · Credential-bearing authored epic fields reach published issue titles and bodies without preflight rejection.
+
+Individual review EpicSecurityReceipt: Credential-bearing authored epic fields reach published issue titles and bodies without preflight rejection.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r9 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-security-r9 · finding [open] (reviewer: in scope) · Line-by-line reconciliation redaction exposes multiline token parameter values.
+
+Individual review EpicSecurityReceipt: Line-by-line reconciliation redaction exposes multiline token parameter values.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r10 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-security-r10 · finding [open] (reviewer: in scope) · REST relationship validation rejects legitimate inferred GitHub Enterprise hosts.
+
+Individual review EpicSecurityReceipt: REST relationship validation rejects legitimate inferred GitHub Enterprise hosts.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r11 created=2026-12-18T11:20:12+00:00 state=open review_scope=in -->
+### l-security-r11 · finding [open] (reviewer: in scope) · Fallback parent detection misses conflicting GitLab subgroup-qualified references.
+
+Individual review EpicSecurityReceipt: Fallback parent detection misses conflicting GitLab subgroup-qualified references.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-docs-accuracy-r12 -->
+### l-docs-accuracy-r12-resolved · finding [fixed] · resolves l-docs-accuracy-r12: A quiet refresh with complete IDs can overwrite a newer published index using stale local content.
+
+642dab5936: Compare the complete quiet chart with the newly fetched blob before planning, even without ID writes. A second clone publishing a newer brief now leaves the forge unchanged.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-docs-accuracy-r13 -->
+### l-docs-accuracy-r13-resolved · finding [fixed] · resolves l-docs-accuracy-r13: Online check reads the parent rather than directly verifying every named child issue.
+
+642dab5936: Distinguish direct refresh reads from checking the parent and its native child list, and explain why plain child lines remain unchecked.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r14-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-docs-accuracy-r14 -->
+### l-docs-accuracy-r14-resolved · finding [fixed] · resolves l-docs-accuracy-r14: Repo index comparison uses the last-fetched default ref, not the current remote file.
+
+642dab5936: Document repo comparison against the last-fetched default branch and the fetch before reconciliation, unlike the automatic quiet fetch.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r15-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-docs-accuracy-r15 -->
+### l-docs-accuracy-r15-resolved · finding [fixed] · resolves l-docs-accuracy-r15: Gate-pass documentation still promises closure and discharge commands for every tracker despite child guards.
+
+642dab5936: Describe how held tracker closure and discharge guidance are retried independently of a successful pass.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r16-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-docs-accuracy-r16 -->
+### l-docs-accuracy-r16-resolved · finding [fixed] · resolves l-docs-accuracy-r16: Gate-pass comments carry non-closing issue references while live console guidance can authorize manual closure.
+
+642dab5936: Distinguish durable Refs text from console-only manual closure guidance after a live check.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r17-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-docs-accuracy-r17 -->
+### l-docs-accuracy-r17-resolved · finding [fixed] · resolves l-docs-accuracy-r17: Quiet and stealth PR text reports blocked issues as settled instead of rendering the shape's non-closing references.
+
+642dab5936: Quiet and stealth report the resolved journal entry and Refs, not an unverified claim that an issue closed. The quiet test also rejects closing keywords.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-errors-r8 -->
+### l-errors-r8-resolved · finding [fixed] · resolves l-errors-r8: A commit timeout after HEAD advances restores the old chart and blocks publication recovery.
+
+642dab5936: Inspect HEAD before rollback; never undo an acknowledged or uncertain commit. Test post-commit failure with and without readable HEAD, followed by recovery without duplication.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-errors-r9 -->
+### l-errors-r9-resolved · finding [fixed] · resolves l-errors-r9: Independent child reads let delivery silently waive an owed close or recommend a contradictory render.
+
+642dab5936: Use one delivery-scoped set of child decisions for rendering and both live gates; warn on failed checks. Tests flip availability in both orders and require precisely one decision.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-errors-r10 -->
+### l-errors-r10-resolved · finding [fixed] · resolves l-errors-r10: Batch dispatch discards the reason a failed epic-index check removed the issue anchor.
+
+642dab5936: Print the refusal outside the worker brief when the index cannot be verified; test an absent author and keep the ordinary leaf anchor.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-errors-r11 -->
+### l-errors-r11-resolved · finding [fixed] · resolves l-errors-r11: Live discharge guidance hides failed child checks behind a bare Refs line.
+
+642dab5936: Keep the issue reference and report the live reason to the operator only. Tests distinguish a blocked parent, failed check and eligible issue without leaking diagnostics into comments.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r12-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-errors-r12 -->
+### l-errors-r12-resolved · finding [fixed] · resolves l-errors-r12: Incomplete REST issue records escape admission and publication error handling during projection.
+
+642dab5936: Validate the requested REST number before projection and reject malformed fields as forge errors. Tests cover missing, mismatched and malformed data.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r13-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-errors-r13 -->
+### l-errors-r13-resolved · finding [fixed] · resolves l-errors-r13: The new forge failure classifier reports rate limits as permission or generic failures.
+
+642dab5936: Use the adapter rate-limit classification before generic 403 handling and keep responses private. Test GitHub 403 and GitLab 429.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r7-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-security-r7 -->
+### l-security-r7-resolved · finding [fixed] · resolves l-security-r7: GitHub publication validates the destination host only after creating an issue when all IDs are missing.
+
+642dab5936: Use the same typed publication project read through both GitHub transports before mutation. Verify the canonical URL against the checkout and preserve host and permission checks. Tests cover wrong host and wrong repository before the first create.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r8-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-security-r8 -->
+### l-security-r8-resolved · finding [fixed] · resolves l-security-r8: Credential-bearing authored epic fields reach published issue titles and bodies without preflight rejection.
+
+642dab5936: Refuse authored fields the shared redactor would change before rendering or publishing. Title, child and multiline brief cases assert no mutations.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r9-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-security-r9 -->
+### l-security-r9-resolved · finding [fixed] · resolves l-security-r9: Line-by-line reconciliation redaction exposes multiline token parameter values.
+
+642dab5936: Redact complete display copies before diffing. Tests keep continuation values and hidden characters out of reconciliation diagnostics without relaxing byte comparisons.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r10-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-security-r10 -->
+### l-security-r10-resolved · finding [fixed] · resolves l-security-r10: REST relationship validation rejects legitimate inferred GitHub Enterprise hosts.
+
+642dab5936: Validate REST relationship URLs on inferred Enterprise hosts without passing an inferred host as GH_HOST. The test accepts the Enterprise parent and refuses the SaaS URL.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r11-resolved created=2026-12-18T11:20:12+00:00 state=fixed resolves=l-security-r11 -->
+### l-security-r11-resolved · finding [fixed] · resolves l-security-r11: Fallback parent detection misses conflicting GitLab subgroup-qualified references.
+
+642dab5936: Recognize subgroup-qualified Part of references as conflicting, without extending publication identity grammar. The fallback test preserves short same-repo references and ordinary prose.
