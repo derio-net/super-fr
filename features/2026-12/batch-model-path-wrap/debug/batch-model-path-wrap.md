@@ -10,3 +10,8 @@ The set command prints the absolute change.path through Rich. The test seeks an 
 ### f14c41607f30 · repro · Long config path fails at 40, 80 and 200 columns under xdist
 
 With a 160-character directory under tmp_path, uv run pytest --fr-ended -n 2 -q --no-cov tests/unit/test_models_cmd.py::TestModelsSetClosesTheLoop::test_set_names_the_file_it_changed failed all three cases on the original assertion. The CLI succeeded in each.
+
+<!-- fr:journal kind=root-cause scope=debug id=9dcf37840453 created=2026-12-18T20:19:21+00:00 -->
+### 9dcf37840453 · root-cause · The assertion treated Rich line breaks as part of the path
+
+The captured report contains the installed absolute path split across lines, with the breaks moving when COLUMNS changes. The test required a contiguous substring. Compare the complete reported path after removing display newlines only; leave model behavior unchanged.
