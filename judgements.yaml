@@ -37915,6 +37915,11 @@ batches:
     runner: herdr-core
     handle: t122
     branch: fix/batch-model-family-warning
+  - kind: approval
+    at: '2026-12-18T19:43:55.445262Z'
+    pr: 2106
+    head: 628178685277408e97123dd5fb7c93646a4e9901
+    patch_id: ab2e3995af76cd033b5e501add408d67dd1ba0e1
 - id: test-plan-headings
   title: Keep child headings out of Test Plan steps
   ids:
@@ -37934,6 +37939,11 @@ batches:
     runner: herdr-core
     handle: t123
     branch: fix/batch-test-plan-headings
+  - kind: approval
+    at: '2026-12-18T19:43:55.445262Z'
+    pr: 2105
+    head: a916635a27f9b5ccce1cd9532547db9b1125c0cc
+    patch_id: 8625c9b58aae9d4b7b3f121487a6ae134a540a79
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
@@ -41330,6 +41340,43 @@ queues:
   - kind: train_end
     at: '2026-12-18T18:34:09.066046Z'
     detail: 'the train ends: landed harness-vocabulary, rework-cleanup'
+  - kind: queue_merged
+    at: '2026-12-18T19:45:01.111694Z'
+    main: 35fb0977a2d5c8b3411f047f221b53ec44979eba
+  - kind: train_open
+    at: '2026-12-18T19:45:06.694539Z'
+    base: 35fb0977a2d5c8b3411f047f221b53ec44979eba
+    members:
+    - batch: model-family-warning
+    - batch: test-plan-headings
+  - kind: queue_built
+    at: '2026-12-18T19:45:57.605064Z'
+    slot: 1
+    sha: 05e09564ff7a6fab89d9436702993c3581740757
+    entry:
+      batch: model-family-warning
+    head: 628178685277408e97123dd5fb7c93646a4e9901
+    patch_id: ab2e3995af76cd033b5e501add408d67dd1ba0e1
+    base: 35fb0977a2d5c8b3411f047f221b53ec44979eba
+    parent: 35fb0977a2d5c8b3411f047f221b53ec44979eba
+    release:
+      sha: 781488b591827cae323d18654232c0f0bf42de1e
+      kind: final
+      version: 10.1.1
+  - kind: queue_built
+    at: '2026-12-18T19:46:38.332091Z'
+    slot: 2
+    sha: ecace05e16bfaade026ffae9b7e6a3f29ad83699
+    entry:
+      batch: test-plan-headings
+    head: a916635a27f9b5ccce1cd9532547db9b1125c0cc
+    patch_id: 8625c9b58aae9d4b7b3f121487a6ae134a540a79
+    base: 35fb0977a2d5c8b3411f047f221b53ec44979eba
+    parent: 05e09564ff7a6fab89d9436702993c3581740757
+    release:
+      sha: 84cd97b917317e2b7738868fa4006a17c2c0976b
+      kind: final
+      version: 10.1.1
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
