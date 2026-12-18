@@ -62,6 +62,33 @@ def test_test_plan_steps_numbers_top_level_items_by_position() -> None:
     assert steps[4].text == "Fifth step"
 
 
+@pytest.mark.parametrize("heading", ["### Checks", "#### More", "#####\tNotes", "######"])
+def test_child_heading_ends_the_step_not_the_test_plan(heading: str) -> None:
+    text = (
+        "## Test Plan\n"
+        "1. [tester] Run it\n"
+        "twice.\n"
+        f"{heading}\n"
+        "Notes for the next check.\n"
+        "1. [ops-post] Watch it.\n"
+    )
+    first, second = plan_steps(text)
+    assert (first.n, first.gate, first.text) == (1, "tester", "Run it twice.")
+    assert first.raw == ("1. [tester] Run it", "twice.")
+    assert (second.n, second.gate, second.text) == (2, "ops-post", "Watch it.")
+
+
+def test_heading_like_continuations_stay_in_the_step() -> None:
+    text = "## Test Plan\n- Check\n###hash\n  ### nested\n```\n### example\n```\n"
+    (step,) = plan_steps(text)
+    assert step.text == "Check ###hash ### nested ``` ### example ```"
+
+
+def test_child_heading_preserves_the_prose_only_step() -> None:
+    (step,) = plan_steps("## Test Plan\n### Checks\nRun it by hand.\n")
+    assert step.text == "### Checks Run it by hand."
+
+
 def test_a_test_plan_with_no_list_is_one_step() -> None:
     text = "# X\n\n## Test Plan\n\nRun the thing by hand\nand look.\n\n## Next\n"
     steps = plan_steps(text)
