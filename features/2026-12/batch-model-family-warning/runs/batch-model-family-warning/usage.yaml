@@ -4,9 +4,10 @@ captures:
 - host: h-1085a81e
   harness: omp
   mode: devcontainer
-  captured_at: '2026-12-18T19:05:38+00:00'
+  captured_at: '2026-12-18T19:24:19+00:00'
   at:
   - resolve:debug
+  - deliver
   sessions:
   - session: 62261687-0059-406c-b1d3-24eda038b869
     unavailable: reader failed
