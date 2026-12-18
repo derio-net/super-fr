@@ -5,3 +5,8 @@
 ### 06534822beae · hypothesis · Rich can fold the installed path inside a filename or directory
 
 The set command prints the absolute change.path through Rich. The test seeks an uninterrupted string in captured terminal text. Force a long XDG_CONFIG_HOME and vary COLUMNS under xdist to separate rendering from model behavior.
+
+<!-- fr:journal kind=repro scope=debug id=f14c41607f30 created=2026-12-18T20:19:09+00:00 -->
+### f14c41607f30 · repro · Long config path fails at 40, 80 and 200 columns under xdist
+
+With a 160-character directory under tmp_path, uv run pytest --fr-ended -n 2 -q --no-cov tests/unit/test_models_cmd.py::TestModelsSetClosesTheLoop::test_set_names_the_file_it_changed failed all three cases on the original assertion. The CLI succeeded in each.
