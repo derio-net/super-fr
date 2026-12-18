@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Correct fr-goal dispatch instructions and prose checks for OpenCode 2.x’s subagent tool and omp’s task tool.
