@@ -37868,6 +37868,8 @@ batches:
     pr: 2104
     head: 2a9430c224d2201665c211d1de62240c611b42eb
     patch_id: a584cb20990626879672110c02cfc96f666cb7ae
+  - kind: post_merge
+    at: '2026-12-18T18:33:59.320829Z'
 - id: rework-cleanup
   title: Clean up a new rework plan when the spec row is refused
   ids:
@@ -37892,6 +37894,8 @@ batches:
     pr: 2103
     head: d21cf824a73d4fb4f50b266e00cd7127e413a877
     patch_id: e0d3414f1280e2fecbff7bf0e68f2483b26198d8
+  - kind: post_merge
+    at: '2026-12-18T18:34:02.855289Z'
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
@@ -41279,6 +41283,15 @@ queues:
       sha: 35fb0977a2d5c8b3411f047f221b53ec44979eba
       kind: final
       version: 10.1.0
+  - kind: queue_land
+    at: '2026-12-18T18:33:19.517731Z'
+    main: 35fb0977a2d5c8b3411f047f221b53ec44979eba
+    entries:
+    - batch: harness-vocabulary
+    - batch: rework-cleanup
+  - kind: train_end
+    at: '2026-12-18T18:34:09.066046Z'
+    detail: 'the train ends: landed harness-vocabulary, rework-cleanup'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
