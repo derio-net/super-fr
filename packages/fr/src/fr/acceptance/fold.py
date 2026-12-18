@@ -142,6 +142,10 @@ class Effective:
     """Row id -> the row as it will read, out of debt, once one more gate passes: one reading
     for each gate that alone would do (quiet and stealth, R6). Not in *matrix*: only that
     gate's own check may read it."""
+    dropped: tuple[str, ...] = ()
+    """The merged features, or their `after-merge/` fragments, the fold could not read and left
+    out, each said in *notices* too: what they hold is unknown, so a reader that must fail
+    closed refuses on any (R29h)."""
 
 
 class Admit(Protocol):
@@ -766,13 +770,16 @@ def _outside_fold(
     for key, frag in merged.items():
         fid = of[key].feature
         slugs[fid] = slugs.get(fid, frozenset()) | {frag.feature}
+        split = found.original_count.get(key, len(frag.amendments))
         for k in range(len(frag.amendments)):
-            intro[(key, k)] = (of[key].position, 0, 0, 0)
+            position = of[key].position if k < split else view.index[of[key].sha]
+            intro[(key, k)] = (position, 0, 0, 0)
     frozen_repos = {frag.repo for frag in merged.values()}
     admit = Admission(root, view, layout, UNSET if forge is None else forge)  # type: ignore[arg-type]
+    dropped = list(found.dropped)
     ledgers, ledger_intro, ledger_notices, lost = read_ledgers(
         root, layout, read, repo=next(iter(frozen_repos)) if len(frozen_repos) == 1 else None,
-        slugs=slugs, holds_spec=admit.holds_spec, ahead=admit.read_ahead,
+        slugs=slugs, holds_spec=admit.holds_spec, ahead=admit.read_ahead, dropped=dropped,
     )  # fmt: skip
     notices = (*notices, *ledger_notices)
     owed |= lost
@@ -790,21 +797,34 @@ def _outside_fold(
             merged[key] = frag
             for k in range(len(frag.amendments)):
                 intro[(key, k)] = (*last[:3], last[3] + 1)
+    from fr.artifacts.clean_layout import CleanLayout
+
     working: dict[str, str] = {}
+    positions: dict[str, int] = {}
+    groups = layout.candidates if isinstance(layout, CleanLayout) else ()
+    order = {fid: i for i, group in enumerate(groups) for fid in group}
     if layout.own is not None:
         own = own_texts if own_texts is not None else _working_fragments(layout)
         for path, text in sorted(own.items()):
             slug = _slug(layout, path)
             holder = slug if slug in layout.own_parts else None
-            working[layout.name_of(layout.path(KIND, slug, feature=holder))] = text
+            key = layout.name_of(layout.path(KIND, slug, feature=holder))
+            working[key] = text
+            if len(groups) > 1:
+                positions[key] = order[slug]
     if not merged and not working:
-        return replace(_empty(), notices=tuple(notices))
+        return replace(_empty(), notices=tuple(notices), dropped=tuple(dropped))
     admit.prefetch(merged, working)
-    result = _fold_from(merged, intro, working, admit=admit)
-    awaiting = _awaiting(admit, lambda: _fold_from(merged, intro, working, admit=admit))
+
+    def fold_pending() -> Effective:
+        return _fold_from(merged, intro, working, admit=admit, positions=positions)
+
+    result = fold_pending()
+    awaiting = _awaiting(admit, fold_pending)
     return replace(
         result,
         notices=(*notices, *result.notices),
+        dropped=tuple(dropped),
         contested=result.contested | (owed & result.owners.keys()),
         awaiting={rid: waits for rid, waits in awaiting.items() if rid not in owed},
     )
@@ -908,6 +928,23 @@ class _Merged:
     """For each feature of `rows_untold`, every text each of its fragments ever had, the newest
     first (`Layout.versions`)."""
     notices: tuple[str, ...]
+    dropped: tuple[str, ...] = ()
+    """The features none of whose fragments could be read (no frozen commit)."""
+    original_count: dict[str, int] = field(default_factory=dict)
+    """For an adopted fragment, how many amendments belong to its spec's earlier merge."""
+
+
+def _adopted_fragment(key: str, original: str, adopted: str | None) -> int:
+    """The second freeze may add rows and append amendments, never replace history.
+    Apply the same immutability rule as the pre-merge check, before using that snapshot."""
+    from fr.acceptance.amend import frozen_fragment_edits
+
+    before = parse_fragment(original, source=key)
+    after = parse_fragment(adopted, source=key) if adopted is not None else None
+    errors = frozen_fragment_edits(key, before, after, "the earlier merge")
+    if errors:
+        raise FoldError("; ".join(errors))
+    return len(before.amendments)
 
 
 def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = None) -> _Merged:
@@ -919,6 +956,7 @@ def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = No
     from fr.placement.refhistory import ShallowHistory, whole
 
     frozen: dict[str, dict[str, str]] = {}
+    dropped: list[str] = []
     try:
         judged = merged_features(layout, root)
         if judged.ref is not None and not judged.index and judged.unmerged:
@@ -941,20 +979,35 @@ def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = No
         for f in read
         if (commit := found[f.feature][0]) and not (f.rows_untold and not f.rows_at)
     }
-    got = layout.files(at.values())
+    adopted = {f.feature: (f.feature, f.adoption_commit, KIND) for f in read if f.adoption_commit}
+    got = layout.files([*at.values(), *adopted.values()])
+    original_count: dict[str, int] = {}
     for feature in read:
         why = found[feature.feature][1]
         if why:
             notices.append(why)
+            dropped.append(feature.feature)
         frozen[feature.feature] = {}
-        if feature.feature not in at:
+        fid = feature.feature
+        if fid not in at:
+            if fid in adopted:
+                raise FoldError(f"{fid}: cannot read the original freeze before adoption: {why}")
             continue
-        texts = got[at[feature.feature]]
+        texts = got[at[fid]]
         if isinstance(texts, ViewUnreachable):
             msg = f"{feature.feature}'s merged fragments cannot be read: {texts}"
             raise FoldError(msg) from texts
-        frozen[feature.feature] = dict(texts)
-    return _Merged(view, frozen, versions, tuple(notices))
+        if fid in adopted:
+            later = got[adopted[fid]]
+            if isinstance(later, ViewUnreachable):
+                raise FoldError(f"{fid}'s adopted fragment cannot be read: {later}") from later
+            for key, original in texts.items():
+                original_count[key] = _adopted_fragment(key, original, later.get(key))
+            for key in later.keys() - texts.keys():
+                original_count[key] = 0
+            texts = later
+        frozen[fid] = texts
+    return _Merged(view, frozen, versions, tuple(notices), tuple(dropped), original_count)
 
 
 def merged_row_ids(
@@ -1035,6 +1088,7 @@ def _fold_from(
     working: dict[str, str],
     *,
     admit: Admit | None = None,
+    positions: Mapping[str, int] | None = None,
 ) -> Effective:
     """The fold of *merged* fragments (their amendments ordered by *intro*, the
     introducing position of each `(path, index)`) and the branch's *working* ones.
@@ -1093,11 +1147,18 @@ def _fold_from(
                 already[a] -= 1
                 continue
             pending.append((frag.feature, k, a, path))
+    introduced: dict[str, int] = {}
     for row, path, i, feature in pending_rows:
         define(row, path, i, feature)
+        if positions:
+            introduced[row.id] = positions[path]
     # Ordered as the merge of this branch will order them (one commit, a tie):
     # base, then feature slug, then list index (plan journal `fold-ties-break-by-base`).
     pending.sort(key=lambda t: (t[2].base, t[0], t[1]))
+    if positions:
+        # Distinct queue entries land in separate commits. Sorting by base across
+        # candidates could make an out-of-order amendment look correctly based.
+        pending.sort(key=lambda t: positions[t[3]])
     queue += [(a, path, False, k) for _, k, a, path in pending]
 
     if len(set(repos.values())) > 1:
@@ -1117,7 +1178,15 @@ def _fold_from(
     stale: list[StalePending] = []
     for amendment, path, is_merged, index in queue:
         rid = amendment.row
-        if rid not in state and rid not in retired:
+        # A combined slot cannot lend a later candidate's definition to an earlier
+        # amendment. All parts of one candidate still share one introduction position.
+        future = (
+            not is_merged
+            and positions is not None
+            and rid in introduced
+            and introduced[rid] > positions[path]
+        )
+        if future or (rid not in state and rid not in retired):
             if not is_merged:
                 raise FoldError(f"{path}: amendment {amendment.op} names unknown row {rid}")
             # A merged entry is immutable, so raising here would leave every reader of

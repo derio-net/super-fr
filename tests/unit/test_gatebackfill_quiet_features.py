@@ -251,7 +251,9 @@ def test_p3_r7_the_run_a_backfill_command_names_resolves_for_the_gate_pass(
     from fr.commands import gate_cmd
 
     _world(quiet)
-    printed = trackers.pass_command("devops", 7, run_id=trackers.run_for_head(quiet.root, "feat/a"))
+    printed = trackers.pass_command(
+        "ops-post", 7, run_id=trackers.run_for_head(quiet.root, "feat/a")
+    )
     assert "--run r1" in printed
 
     assert gate_cmd._run_for(quiet.root, "r1", "feat/a").run == "r1"  # type: ignore[union-attr]

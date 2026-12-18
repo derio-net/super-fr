@@ -1,4 +1,5 @@
-"""`fr triage queue add|remove --pr N` (spec 2026-11-24-wave-queue-gaps R11, §C).
+"""`fr triage queue add|remove --pr N` (spec 2026-11-24-wave-queue-gaps R11, §C) and
+`fr triage queue list` (spec 2026-12-09-gates-and-queue R31).
 
 An operator puts any open same-repo PR by an allowed author into the scope's wave merge
 queue (`add`), or takes it out again (`remove`). Each verb appends one `queue_add` /
@@ -9,10 +10,13 @@ at each green head (R13); on a batch PR of the scope, which is already an entry,
 preapproval is all `add` records. Every refusal comes before any write, and a write the
 state refuses (changed since read, or a refused push) leaves the file as it was and exits
 2. The `triage` group stays read-only for the migration gate: its state is no artifact.
+`add` on a PR whose own head is red or conflicting adds it and says so (R32). `list` reads
+the collected facts alone and prints each PR the queue knows with its one state.
 """
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, NoReturn
@@ -33,6 +37,7 @@ from fr.commands.triage_cmd import (
 )
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
+from fr.triage import placement_gate
 from fr.triage.batch import (
     allowed_authors,
     batch_pr,
@@ -56,7 +61,7 @@ from fr.triage.scope_config import scope_id
 
 queue_app = typer.Typer(
     name="queue",
-    help="Put a PR in the wave merge queue, or take it out (operator entries).",
+    help="Put a PR in the wave merge queue, take it out, or list each PR's state.",
     no_args_is_help=True,
 )
 triage_app.add_typer(queue_app)
@@ -161,6 +166,14 @@ def queue_add_command(
             "while the PR stays added (R13).",
         ),
     ] = False,
+    checkout: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--checkout",
+            help="REPO=PATH: the clone of the PR's repo whose placement is read, as `batch "
+            "drive` takes it; default: this directory's clone when its origin is that repo.",
+        ),
+    ] = None,
     repo: RepoOpt = None,
     org: OrgOpt = None,
     dir_override: DirOpt = None,
@@ -177,6 +190,14 @@ def queue_add_command(
     scope = _scope(repo, org)
     target, facts, judgements = _load_state(scope, dir_override, workspace)
     owner_repo, number = _target(pr, facts)
+    # gates-and-queue R30: the queue serves only a repo off the `repo` placement
+    try:  # p4-r9: at the clone the driver reads, not whatever the working directory is
+        clone = placement_gate.clone_option(owner_repo, checkout)
+    except TriageError as exc:
+        fail(f"{exc}; nothing written")
+    where = placement_gate.placement_here(owner_repo, clone=clone)
+    if why := placement_gate.refusal(owner_repo, where):
+        fail(f"{why}; nothing written")
     client = _client(facts, owner_repo)
     authority = ForgeLoginAuthority(client_for=lambda _repo: client)
     try:
@@ -220,12 +241,115 @@ def queue_add_command(
         + (" (preapproved)" if preapproved and not batch else ""),
         markup=False,
     )
+    if note := _head_note(client, owner_repo, number, view, facts, judgements):
+        console.print(f"note: {owner_repo}#{number} {note}", markup=False)
     if preapproved and not authority.is_operator(login, owner_repo, facts):
         console.print(
             f"warning: {login} is not an allowed author of {owner_repo}, so the driver will "
             "not approve it",
             markup=False,
         )
+
+
+def _head_note(
+    client: GhClient,
+    repo: str,
+    number: int,
+    view: dict[str, object],
+    facts: Facts,
+    judgements: Judgements,
+) -> str:
+    """R32's advisory note after an add, "" when there is nothing to say: the PR's own head is
+    red or conflicting (`_own_head`), its checks could not be read, or its head moved while
+    they were read (they are read by PR number, so they may be another head's). Its reads
+    never abort the add, which is already written."""
+    try:
+        state = _own_head(client, repo, number, view, facts, judgements)
+    except FORGE_ERRORS as exc:
+        return f"was added, but fr could not read its checks ({exc}): it says nothing of its state"
+    except UnsupportedForgeOperation as exc:
+        return f"was added, but fr could not read its checks ({exc}): it says nothing of its state"
+    if state is None:
+        return ("was added, but its head moved while fr read its checks: it says nothing of "
+                "its state")  # fmt: skip
+    if not state:
+        return ""
+    return f"is {state}; the queue holds it out until its head moves (gates-and-queue R32)"
+
+
+def _own_head(
+    client: GhClient,
+    repo: str,
+    number: int,
+    view: dict[str, object],
+    facts: Facts,
+    judgements: Judgements,
+) -> str | None:
+    """R32: `red at <sha>: <checks>` or `conflicts: <paths>` when the PR's own head is red or
+    conflicting, else "". None when the head moved between the PR read and the checks read
+    (re-read after them). The paths are known when a conflict was met at that head; else they
+    are `paths unknown` until the driver trial-merges it."""
+    from fr.checkstate import bucket_verdict
+    from fr.commands.triage_kanban_cmd import local_ci_none
+    from fr.triage.batch_drive import checks_verdict
+    from fr.triage.mergeability import conflicting
+    from fr.triage.model import ConflictEvent
+    from fr.triage.operator_entries import live_counts
+
+    head = str(view.get("head_oid") or "")
+    required, every = client.pr_required_checks(repo, number), client.pr_checks(repo, number)
+    if str(client.pr_view(repo, number).get("head_oid") or "") != head:
+        return None
+    checks, failing = checks_verdict(
+        required, live_counts(every), ci_none=repo in local_ci_none(facts)
+    )
+    if checks == "failing":
+        named = [str(c.get("name") or "") for c in (required or every)
+                 if bucket_verdict(c.get("bucket")) == "fail"]  # fmt: skip
+        return f"red at {head[:12]}: {', '.join(n for n in named if n) or ', '.join(failing)}"
+    if not conflicting(str(view.get("mergeable") or ""), str(view.get("merge_state") or "")):
+        return ""
+    batch = _batch_of(repo, number, facts, judgements)
+    found = next((b for b in judgements.batches if b.id == batch), None)
+    met = [e for e in (found.events if found else ()) if isinstance(e, ConflictEvent)
+           and e.head == head]  # fmt: skip
+    return f"conflicts: {', '.join(met[-1].paths) if met else 'paths unknown'}"
+
+
+@queue_app.command("list")
+def queue_list_command(
+    repo: RepoOpt = None,
+    org: OrgOpt = None,
+    dir_override: DirOpt = None,
+    workspace: WorkspaceOpt = None,
+) -> None:
+    """Print each PR the merge queue knows, in queue order, with its one state (R31).
+
+    Read-only, from the collected facts: the states the board and the driver's queue line
+    print. Run `fr triage collect` first for a fresh read."""
+    from fr.commands.triage_kanban_cmd import local_ci_none
+    from fr.triage.kanban import _default_plan
+    from fr.triage.views import facts_scope_args
+
+    scope = _scope(repo, org)
+    _, facts, judgements = _load_state(scope, dir_override, workspace, read_only=True)
+    _, plan = _default_plan(facts, judgements, local_ci_none(facts), facts_scope_args(facts))
+    if not plan.queues:
+        console.print("no merge queue in this scope", markup=False)
+        return
+    for queue in plan.queues:
+        view = queue.view
+        if view is None:
+            continue
+        base = f"on {view.base[:12]}" if view.base else "on an unread base"
+        halted = f" · halted ({view.halted})" if view.halted else ""
+        console.print(f"queue {view.repo}: {base}{halted}", markup=False)
+        for key, state in view.entries:
+            console.print(f"  {key}  {state}", markup=False)
+        for key in view.landed:
+            console.print(f"  {key}  landed", markup=False)
+        if not view.entries and not view.landed:
+            console.print("  (empty)", markup=False)
 
 
 @queue_app.command("remove")
@@ -256,3 +380,134 @@ def queue_remove_command(
     batch = _batch_of(owner_repo, number, facts, judgements)
     what = f"batch {batch}'s preapproval withdrawn" if batch else "out of the merge queue"
     console.print(f"removed {owner_repo}#{number} as {login}: {what}", markup=False)
+
+
+@queue_app.command("retry")
+def queue_retry_command(
+    queue_repo: Annotated[
+        str | None,
+        typer.Argument(help="OWNER/REPO whose halted merge queue to retry (default: every one)."),
+    ] = None,
+    yes: Annotated[bool, typer.Option("--yes", help="Act; without it, print the plan.")] = False,
+    repo: RepoOpt = None,
+    org: OrgOpt = None,
+    dir_override: DirOpt = None,
+    workspace: WorkspaceOpt = None,
+) -> None:
+    """Let a halted merge queue try again.
+
+    Writes a `queue_retry` event (wave-merge-queue R28), so the next pass rebuilds every
+    combination and lands again. A refusal that persists halts the queue anew."""
+    from fr.triage.model import QueueRetryEvent
+    from fr.triage.queue_record import halted, queue_writer
+
+    scope = _scope(repo, org)
+    target, _, judgements = _load_state(scope, dir_override, workspace)
+    sid = scope_id(scope)
+    stopped = halted(list(judgements.queues), sid, queue_repo)
+    if not stopped:
+        where = f" for {queue_repo}" if queue_repo else ""
+        fail(f"no halted merge queue in scope {sid}{where}; nothing to retry", code=1)
+    for name, halt in stopped.items():
+        console.print(
+            f"retry {name}'s merge queue ({halt.state}: {halt.detail}): append a queue_retry "
+            "event; the next pass rebuilds and lands again",
+            markup=False,
+        )
+    if not yes:
+        console.print("nothing written; re-run with --yes to act", markup=False)
+        return
+    for name in stopped:
+        try:  # p4-r7: a record another writer ended or moved meanwhile is a named refusal
+            queue_writer(target, name, sid)(
+                QueueRetryEvent(kind="queue_retry", at=datetime.now(UTC), detail="operator")
+            )
+        except TriageError as exc:
+            fail(f"cannot retry {name}'s merge queue: {exc}", code=2)
+    console.print(f"retried {len(stopped)} halted queue(s)", markup=False)
+
+
+_VERSION = re.compile(r"^\d+\.\d+\.\d+(-rc\.[1-9]\d*)?$")
+
+
+@queue_app.command("release")
+def queue_release_command(
+    queue_repo: Annotated[
+        str | None,
+        typer.Argument(help="OWNER/REPO whose release to act on (default: the scope's one queue)."),
+    ] = None,
+    retry: Annotated[bool, typer.Option("--retry", help="Lift a blocked release (R53).")] = False,
+    version: Annotated[
+        str | None,
+        typer.Option("--version", help="Form a release-only train with this X.Y.Z[-rc.N] (R52)."),
+    ] = None,
+    cancel: Annotated[
+        bool, typer.Option("--cancel", help="Drop an asked release, pending or refused.")
+    ] = False,
+    yes: Annotated[bool, typer.Option("--yes", help="Act; without it, print the plan.")] = False,
+    repo: RepoOpt = None,
+    org: OrgOpt = None,
+    dir_override: DirOpt = None,
+    workspace: WorkspaceOpt = None,
+) -> None:
+    """Lift a blocked release, or ask the queue for a release with a number you name.
+
+    Under `queue.release: train` the queue makes every release (spec 2026-12-09-gates-and-queue
+    R52, R53). `--retry` lifts a release that two trains in a row found at fault, so the next
+    train carries a release commit again. `--version X` makes the next pass form a train that
+    holds only the release commit of X: it replaces the release workflow's `version` input. A
+    final still needs no holding gate to wait; the release program refuses it otherwise, and the
+    queue then records the refusal and goes on landing PRs. `--cancel` drops an asked release,
+    pending or refused. Writes one `release_retry` event to the repo's queue record."""
+    from fr.triage.model import QueueReleaseRetryEvent
+    from fr.triage.queue_record import blocked_releases, queue_repos, queue_writer
+    from fr.triage.wave_queue import latest_record, replay
+
+    if sum((retry, version is not None, cancel)) != 1:
+        fail("name exactly one of --retry, --version X and --cancel", code=2)
+    if version is not None and not _VERSION.match(version):
+        fail(f"--version {version!r} is not X.Y.Z or X.Y.Z-rc.N", code=2)
+    scope = _scope(repo, org)
+    target, _, judgements = _load_state(scope, dir_override, workspace)
+    sid = scope_id(scope)
+    records = list(judgements.queues)
+    names = queue_repos(records, sid, queue_repo)
+    if not names:
+        where = f" of {queue_repo}" if queue_repo else ""
+        fail(f"no merge queue record{where} in scope {sid}: the driver starts one on its first "
+             "pass", code=1)  # fmt: skip
+    if len(names) > 1:
+        fail(f"scope {sid} has queues of {', '.join(names)}: name one", code=2)
+    (name,) = names
+    if retry:
+        block = blocked_releases(records, sid, name).get(name)
+        if block is None:
+            fail(f"{name}'s release is not blocked; nothing to retry", code=1)
+        said = (f"lift {name}'s blocked release {block.version}: the next train carries a "
+                "release commit again")  # fmt: skip
+    elif cancel:  # p10-r1: drop an asked release, pending or refused
+        current = latest_record(records, sid, name)
+        rep = replay(current) if current is not None else None
+        what = (rep.asked or (rep.refused.version if rep.refused else None)) if rep else None
+        if what is None:
+            fail(f"{name}'s queue has no asked release to cancel", code=1)
+        said = f"drop the release {what} asked of {name}'s queue"
+    else:
+        said = f"ask {name}'s queue for release {version}: the next pass forms a train of it"
+    console.print(f"{said} (a release_retry event)", markup=False)
+    if not yes:
+        console.print("nothing written; re-run with --yes to act", markup=False)
+        return
+    try:
+        queue_writer(target, name, sid)(
+            QueueReleaseRetryEvent(
+                kind="release_retry",
+                at=datetime.now(UTC),
+                version=version,
+                by="operator",
+                cancel=cancel,
+            )
+        )
+    except TriageError as exc:
+        fail(f"cannot write {name}'s queue record: {exc}", code=2)
+    console.print("written", markup=False)

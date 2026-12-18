@@ -2,7 +2,7 @@
 2026-10-14-exit-gates R20, R21, §G).
 
 The gate ledger is the merged PRs' labels (`fr.labels.held_gates`): a PR merged since
-the last FINAL tag that carries `gate:tester` or `gate:devops` without the matching
+the last FINAL tag that carries `gate:tester` or `gate:ops-post` without the matching
 `gate:<g>-passed` waits. `scripts/release.py` reads the forge itself and hands the
 facts to `fr release status --from-json` (no credential), whose JSON says whether it cuts
 a release candidate (anything waits, and something installable changed: `release.py`
@@ -24,7 +24,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from fr.labels import GATE_PREFIX, held_gates, malformed_holds
+from fr.gates import FinalEnvs, holds_final
+from fr.labels import held_gates, release_holds
 
 SCHEMA = 1
 """The `--json` document's version; `release.py` reads `waiting` from schema 1."""
@@ -50,6 +51,51 @@ class ReleaseForge(Protocol):
         """The label names of merged PR *number*."""
         ...
 
+    # Optional: `ops_pre_verified(number) -> bool`, whether PR *number*'s `ops-pre` pass
+    # is verified (R29c), and `vouched_passes(number) -> Sequence[str]`, the post-merge pass
+    # labels a write-access, non-bot account added (review t8-a2). A forge without one
+    # leaves those passes unverified (held).
+
+
+class GateStateUnknownError(Exception):
+    """A read the gate state needs failed: whether a final may be cut is unknown. Its text
+    is `safe_reason`'s (security scan of lens l-errors-r1)."""
+
+    def __init__(self, message: object) -> None:
+        from fr.reason_text import safe_reason
+
+        super().__init__(safe_reason(message, 300))
+
+
+def _verified_pass(forge: ReleaseForge, number: int, labels: list[str]) -> list[str]:
+    """*labels*, without each post-merge pass label the forge does not vouch for (t8-a2), and
+    without the `ops-pre` pass labels unless the forge verifies the pass (R29c):
+    the label from a write-access, non-bot adder and its marker comment from such an author.
+    A forge with no verifier leaves the pass unverified; one whose read fails raises
+    `GateStateUnknownError` with the error (lens l-errors-r1)."""
+    from fr.labels import PRE_PASS_LABELS, post_merge_passes, without_unvouched_passes
+
+    if post_merge_passes(labels):  # t8-a2: a post-merge pass counts only once vouched for
+        vouch = getattr(forge, "vouched_passes", None)
+        try:
+            vouched = list(vouch(number)) if vouch is not None else []
+        except Exception as exc:  # noqa: BLE001 — unreadable is unknown, never held
+            why = f"PR #{number}'s gate passes could not be verified"
+            raise GateStateUnknownError(
+                exc if str(exc).startswith(why) else f"{why}: {exc}"
+            ) from exc
+        labels = without_unvouched_passes(labels, vouched)
+    if not any(n in labels for n in PRE_PASS_LABELS):
+        return labels
+    verify = getattr(forge, "ops_pre_verified", None)
+    try:
+        ok = bool(verify(number)) if verify is not None else False
+    except Exception as exc:  # noqa: BLE001 — l-errors-r1: unreadable is unknown, never held
+        raise GateStateUnknownError(
+            f"PR #{number}'s ops-pre pass could not be verified: {exc}"
+        ) from exc
+    return labels if ok else [n for n in labels if n not in PRE_PASS_LABELS]
+
 
 @dataclass(frozen=True)
 class Waiting:
@@ -62,6 +108,9 @@ class Waiting:
     merged_at: str
     gates: tuple[str, ...]
     owed_rows: OwedRows | None
+    # gates-and-queue R36b: the held instances among `gates` that hold a final (the rest hold
+    # the feature's close-out only); every one while the repo lists no environments
+    final: tuple[str, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -70,6 +119,7 @@ class Waiting:
             "url": self.url,
             "merged_at": self.merged_at,
             "gates": list(self.gates),
+            "final": list(self.final),  # additive: release.py reads `waiting`, schema 1 stays
             "owed_rows": (
                 None
                 if self.owed_rows is None
@@ -112,6 +162,8 @@ class ReleaseStatus:
     held: Held | None = None
     warnings: tuple[str, ...] = ()
     hold_unknown: str | None = None  # why the hold could not be read: no final can be confirmed
+    # R36b: merged PRs whose every held instance holds the close-out only: no final waits on them
+    closeout_only: tuple[Waiting, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -123,6 +175,7 @@ class ReleaseStatus:
             "held": None if self.held is None else self.held.to_json(),
             "warnings": list(self.warnings),
             "hold_unknown": self.hold_unknown,
+            "closeout_only": [w.to_json() for w in self.closeout_only],
         }
 
 
@@ -179,11 +232,19 @@ def release_status(
     hold: Mapping[str, Any] | None = None,
     hold_unread: str | None = None,
     now: datetime | None = None,
+    final_envs: FinalEnvs = None,
+    envs_missing: str | None = None,
 ) -> ReleaseStatus:
     """Every PR merged after *since* (the last final tag's commit time; None: every
     merged PR) whose labels hold a post-merge gate, oldest merge first. Only PRs merged
     after *since* have their labels read. *hold* is the repo's merge queue hold, if any;
-    *hold_unread* says why it could not be read, which leaves the hold unknown."""
+    *hold_unread* says why it could not be read, which leaves the hold unknown.
+
+    *final_envs* is the repo's environments (gates-and-queue R36b; None: no list): a PR
+    whose every held instance is at an environment that holds no final is listed in
+    `closeout_only`, not `waiting`. *envs_missing* says why there is no list (the repo lists
+    none, or its settings could not be read): every instance then holds a final, which is a
+    warning whether or not anything waits."""
     after = _when(since) if since else None
     recent = [
         p
@@ -191,16 +252,19 @@ def release_status(
         if p.get("mergedAt") and (after is None or _when(str(p["mergedAt"])) > after)
     ]
     waiting: list[Waiting] = []
+    closeout: list[Waiting] = []
     for pr in sorted(recent, key=lambda p: _when(str(p["mergedAt"]))):
         number = int(pr["number"])
         labels = forge.labels(number)
-        # a malformed hold (super-fr#1833) holds the release too, listed as its own label
-        bad = [name.removeprefix(GATE_PREFIX) for name in malformed_holds(labels)]
-        gates = (*sorted(held_gates(labels)), *bad)
+        # R29a, #1833 (`release_holds`): an unpassed ops-pre, a held instance, a malformed
+        # hold; R29c (review p3-r4): an ops-pre pass counts only once verified
+        gates = release_holds(_verified_pass(forge, number, labels))
         if not gates:
             continue
         rows = owed_rows(str(pr.get("headRefName") or ""))
-        waiting.append(
+        # R36b: an early ops-pre and a malformed hold always hold; a held instance by its env
+        final = tuple(g for g in gates if g not in held_gates(labels) or holds_final(g, final_envs))
+        (waiting if final else closeout).append(
             Waiting(
                 number=number,
                 title=str(pr.get("title") or ""),
@@ -208,13 +272,23 @@ def release_status(
                 merged_at=str(pr["mergedAt"]),
                 gates=gates,
                 owed_rows=None if rows is None else {g: tuple(rows.get(g, ())) for g in gates},
+                final=final,
             )
         )
     held, warnings = hold_verdict(hold, now)
+    if final_envs is None and envs_missing:
+        warnings = (
+            *warnings,
+            f"the repo's environments list (`environments:` in .fr/settings.yaml) "
+            f"{envs_missing}: every gate instance holds a final until it lists them "
+            "(`fr settings init` asks at a terminal)",
+        )
     if hold_unread is not None:
         warnings = (
             *warnings,
             f"the merge queue hold could not be read ({hold_unread}): whether a queue holds "
             "the release is unknown, so no final can be confirmed",
         )
-    return ReleaseStatus(repo, last_final, since, tuple(waiting), held, warnings, hold_unread)
+    return ReleaseStatus(
+        repo, last_final, since, tuple(waiting), held, warnings, hold_unread, tuple(closeout)
+    )

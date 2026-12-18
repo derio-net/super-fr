@@ -77,7 +77,7 @@ walk_run() {
   run="$FR_FEATURE" RUN="$FR_FEATURE"
   expect_grep "started run $run " "$out" "the first run of a feature has the feature's id"
   {
-    printf -- '---\nfr_schema: 3\n---\n# %s\n\n## Design shape\n\nnone — a scenario fixture\n\n## Requirements\n\n| ID | Requirement |\n|---|---|\n' "$slug"
+    printf -- '---\nfr_schema: 4\n---\n# %s\n\n## Design shape\n\nnone — a scenario fixture\n\n## Requirements\n\n| ID | Requirement |\n|---|---|\n' "$slug"
     for n in $(seq 1 "$phases"); do printf '| R%s | Requirement %s holds. |\n' "$n" "$n"; done
     printf '\n## Test Plan\n\n- unit: every requirement has a test.\n\n## Verification\n\nstrategy: none\n'
     for n in $(seq 1 "$phases"); do printf -- '- %s-r%s: none — proven by its unit test\n' "$slug" "$n"; done

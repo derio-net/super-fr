@@ -36,6 +36,7 @@ from fr.artifacts.layout import (
     repo_rel,
 )
 from fr.artifacts.paths import KIND_DIRS, REPO
+from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.journal.model import JOURNALS_REL, SCOPE_DIRS
 from fr.run.model import RUNS_REL
 from fr.settings import SettingsError
@@ -248,6 +249,7 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence, layout: Layout) -> 
     """`plan_sweep` under quiet and stealth: every feature's plans, merged when
     their feature is (`fr.placement.merged`, R17's clause), and archived once a `merged:`
     record agrees (R25: archive moves nothing, so the record is what "archived" means)."""
+    from fr.artifacts.view import FileProblem, NewerStamp, say_skipped
     from fr.parser import PlanSchemaError, parse
     from fr.placement.merged import merged_features
     from fr.render import plan_locally_complete
@@ -268,8 +270,10 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence, layout: Layout) -> 
             if branch:
                 sweep.branches[name] = branch
             try:
-                plan = parse(plan_dir, say_unnamed=False)  # reads ticks only, never settings
-            except PlanSchemaError:
+                plan = parse(plan_dir, cross_feature=True, say_unnamed=False)
+            except PlanSchemaError as exc:
+                if isinstance(exc.__cause__, NewerStamp):
+                    say_skipped([FileProblem(each.id, held, str(exc))])
                 sweep.in_progress.append(name)
                 continue
             open_phases = [p.phase.number for p in plan.phases if not plan_locally_complete(p)]
@@ -811,7 +815,7 @@ def _gate_passes(view: ArtifactView, fid: str) -> tuple[dict[str, str], frozense
 
 def _gated_rows(root: Path, branch: str) -> tuple[Any, ...]:
     """The rows each post-merge gate of *branch*'s run gates, as the default branch reads
-    them (`fr.triage.ledger.gated_rows_at`, the collected close-out's own read): what an
+    them (`fr.triage.ledger.gated_rows_at`, the driver's own read): what an
     owed pass's tracker is linked to (R7). `TriageError` or `GitError` when unreadable."""
     from fr.triage.gitseam import Checkout
     from fr.triage.ledger import gated_rows_at
@@ -972,7 +976,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
     except ValueError as e:
         out.holds.append(Hold(f"the gate passes of {fid} cannot be read: {e}"))
         return out
-    fallback = next((g for g in ("devops", "tester") if g in passed), "tester")
+    fallback = next((g for g in (OPS, "tester") if g in passed), "tester")
     cursors = {
         name: text
         for name, text in view.files("run", branch=branch).items()

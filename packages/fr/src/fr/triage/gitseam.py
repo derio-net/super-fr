@@ -10,8 +10,7 @@ What this module may run is closed: `git`, plus the commands a repo
 declares in its own `.fr/triage.yaml` (`version.set`, `version.relock` and `mirrors`, run
 contained in a git-less export of the combination, not a sandbox, and
 `post_merge`, run by the wave driver in the clone itself),
-the scope's `publish` argument list (`run_publish`, triage-claims R14), and this
-`fr` itself (`Worktree.run_fr`: the collected close-out's own verbs, exit-gates §E).
+and the scope's `publish` argument list (`run_publish`, triage-claims R14).
 It never runs a forge CLI: every forge
 operation goes through the `GhClient` adapter (§3.J), and
 `tests/unit/test_forge_adapter_batch_ops.py` pins that this file names none.
@@ -643,19 +642,81 @@ def run_contained(command: str, cwd: Path, timeout: float, **fields: str) -> Non
     _run_isolated(argv, cwd, timeout, "version")
 
 
+def run_program(argv: Sequence[str], cwd: Path, timeout: float) -> tuple[int, str, str]:
+    """Run the repo's release program (spec 2026-12-09-gates-and-queue R56) in *cwd*, the copy
+    of the repo at the tip of its default branch, with `mirror_env` as its WHOLE environment
+    (no forge credential, no `FR_*`, an empty HOME), in a process group of its own that is
+    killed once it exits. Returns `(exit code, stdout, the tail of stderr)`; a program that
+    cannot start or runs past *timeout* seconds raises `GitError`."""
+    if not argv:
+        raise GitError("an empty release_program was declared")
+    words = shlex.join(argv)
+    with (
+        tempfile.TemporaryDirectory(prefix="fr-release-home-") as home,
+        tempfile.TemporaryFile() as out,
+        tempfile.TemporaryFile() as err,
+    ):
+        try:
+            proc = subprocess.Popen(
+                list(argv), cwd=cwd, env=mirror_env(Path(home)), stdin=subprocess.DEVNULL,
+                stdout=out, stderr=err, start_new_session=True,
+            )  # fmt: skip
+        except OSError as exc:
+            raise GitError(f"cannot run `{words}`: {exc}") from exc
+        try:
+            code = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            _kill_group(proc.pid)
+            proc.wait()
+            raise GitError(f"`{words}` timed out after {timeout:g}s") from exc
+        finally:
+            _kill_group(proc.pid)
+        out.seek(0)
+        err.seek(0)
+        tail = " ".join(err.read().decode("utf-8", "replace").split()[-40:])
+        return code, out.read().decode("utf-8", "replace"), tail
+
+
+SANDBOX_SLOT_REF: Final = "refs/heads/fr-release-slot"
+
+
+def seed_sandbox(src: Path, dest: Path, sha: str, refs: Mapping[str, str]) -> None:
+    """A throwaway repository at *dest* for the release program (spec 2026-12-09-gates-and-queue
+    R56; security review p9): a git dir of its own, made with no template (so no hook), that
+    shares no object store, ref or config with *src*. *sha* (with its history) and each of
+    *refs* (ref name -> commit) are pushed into it from *src* with no hook, and *sha* is checked
+    out detached with `core.symlinks=false` set in its config, so each symlink of the slot is a
+    plain file holding its target and no path the program reads or writes leads out of *dest*
+    (review p9-r2). Every git call here runs before the program does: nothing of fr's ever runs
+    git in *dest* again, since the program may have changed its config, hooks and refs."""
+    git(["init", "-q", "--template=", str(dest)], dest.parent)
+    git(["config", "core.symlinks", "false"], dest)
+    specs = [f"{sha}:{SANDBOX_SLOT_REF}", *(f"{commit}:{ref}" for ref, commit in refs.items())]
+    for i in range(0, len(specs), 200):  # bounded argv
+        git(["push", "-q", "--no-verify", str(dest), *specs[i : i + 200]], src)
+    git(["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+         "checkout", "-q", "--detach", sha], dest)  # fmt: skip
+
+
 def _regular_text(path: Path) -> str:
     return path.read_bytes().decode("utf-8", "surrogateescape")
 
 
 def snapshot_export(
-    root: Path, tracked: Sequence[str], ignored: Callable[[list[str]], Sequence[str]]
+    root: Path,
+    tracked: Sequence[str],
+    ignored: Callable[[list[str]], Sequence[str]],
+    *,
+    own_git: bool = False,
 ) -> dict[str, str]:
     """Every path under *root* (an export, no `.git`) that a mirror may be judged by: each
     regular file's text, `IRREGULAR` plus a kind for anything else, symlinks never followed.
     A new path or directory the repo's ignore rules exclude (*ignored*, asked of the scratch
     worktree with paths relative to *root*) is left out, so a `.venv` or `__pycache__` the
     commands made is not a change. A path with a `.git` component is never asked and always
-    kept, so the caller sees a mirror that wrote git metadata."""
+    kept, so the caller sees a mirror that wrote git metadata. *own_git*: *root* is a
+    sandbox repository (`seed_sandbox`) whose own top-level `.git` is no file of the tree and
+    is never read; a `.git` anywhere below it is still kept."""
     known = set(tracked)
     known_dirs = {str(parent) for t in known for parent in Path(t).parents}
     out: dict[str, str] = {}
@@ -663,6 +724,9 @@ def snapshot_export(
     for top, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
         rel_top = os.path.relpath(top, root)
         prefix = "" if rel_top == "." else rel_top + "/"
+        if own_git and not prefix:
+            dirnames[:] = [d for d in dirnames if d != ".git"]
+            filenames = [f for f in filenames if f != ".git"]
         fresh = [
             d
             for d in dirnames
@@ -973,13 +1037,6 @@ class Checkout:
         out = git(["diff", "--name-only", "--no-renames", "-z", f"{ref}...{head}"], self.path)
         return frozenset(p for p in out.split("\0") if p)
 
-    def changed_status(self, ref: str, head: str) -> frozenset[str]:
-        """What *head* changed since it forked from *ref*, as `<status>\t<path>` (A, M, D;
-        renames split into a D and an A): the collected close-out's recorded file set."""
-        out = git(["diff", "--name-status", "--no-renames", "-z", f"{ref}...{head}"], self.path)
-        parts = [p for p in out.split("\0") if p]
-        return frozenset(f"{parts[i][0]}\t{parts[i + 1]}" for i in range(0, len(parts) - 1, 2))
-
     def patch_id(self, head: str, ref: str) -> str:
         """*head*'s patch-id against its merge base with *ref* (spec 2026-11-19-wave-merge-queue
         R12): `PATCH_ID_DIFF` from the merge base to *head*, piped to `PATCH_ID`, so
@@ -1000,7 +1057,7 @@ class Checkout:
         fields = out.decode("ascii", "replace").split()
         return fields[0] if fields else ""
 
-    def clean_succession(self, approved: str, head: str) -> bool:
+    def clean_succession(self, approved: str, head: str, *, base: Callable[[], str]) -> bool:
         """Whether *head* follows *approved* only by moves that cannot change the PR's diff
         (spec 2026-11-19-wave-merge-queue R12, l-security-r1): *approved* is an ancestor of
         *head*, and every commit on the first-parent chain between them is either an empty
@@ -1008,7 +1065,13 @@ class Checkout:
         parents (`git merge-tree --write-tree`, clean). A hand-edited merge resolution, a
         commit that changes a tree, or a head that does not descend from *approved* is not.
         `git patch-id` ignores hunk positions, so this is what keeps a moved hunk from
-        passing for the approved one. Raises `GitError` when git cannot run."""
+        passing for the approved one. A merge brings in the default branch only: its second
+        parent must be an ancestor of *base*, the caller's answer to "main as it stood" (gates-
+        and-queue l-security-r2), or a clean merge of any other branch would change the diff.
+        For a PR not merged yet that is `default_ref`; for a merged one `landing_base`, since
+        every commit of a merged PR is reachable from main through its own landing. *base* is
+        asked only when the chain holds a merge. Raises `GitError` when git cannot run or
+        *base* cannot be told."""
         if approved == head:
             return True
         if not git_ok(["merge-base", "--is-ancestor", approved, head], self.path):
@@ -1035,19 +1098,50 @@ class Checkout:
                 )  # fmt: skip
                 if code != 0 or out.split() == [] or out.split()[0] != tree:
                     return False
+                if not git_ok(["merge-base", "--is-ancestor", parents[1], base()], self.path):
+                    return False
             else:
                 return False
         return True
+
+    def default_ref(self) -> str:
+        """`origin/<default>`'s commit; raises `GitError` when it cannot be read."""
+        ref = f"refs/remotes/origin/{self.default_branch()}"
+        return git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], self.path).strip()
+
+    def landing_base(self, approved: str) -> str:
+        """Main as it stood before the PR whose head descends from *approved* landed (gates-
+        and-queue l-security-r2): on `origin/<default>`'s first-parent line, the commit before
+        the first one that holds *approved*. For a merge landing that is the landing's first
+        parent; for a fast-forward one, *approved*'s own first parent, which lets no merge
+        after *approved* bring anything in. Raises `GitError` when *approved* is not on main
+        or the line has no commit before it."""
+        main = self.default_ref()
+        line = git(["rev-list", "--first-parent", main], self.path).split()
+        lo, hi = 0, len(line)  # line[:k] holds approved, line[k:] does not (monotone)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if git_ok(["merge-base", "--is-ancestor", approved, line[mid]], self.path):
+                lo = mid + 1
+            else:
+                hi = mid
+        if lo == 0:
+            raise GitError(f"{approved[:12]} is not on origin/{self.default_branch()}: the main "
+                           "it landed on cannot be told")  # fmt: skip
+        if lo >= len(line):
+            raise GitError(f"origin/{self.default_branch()} has no commit before {approved[:12]} "
+                           "landed")  # fmt: skip
+        return line[lo]
+
+    def landed_succession(self, approved: str, head: str) -> bool:
+        """`clean_succession` for a merged PR: judged against `landing_base`."""
+        return self.clean_succession(approved, head, base=lambda: self.landing_base(approved))
 
     def refresh_remote_branch(self, branch: str) -> None:
         """Fetch origin's *branch* into `origin/<branch>` now (forced: the remote is the
         truth), for a read that must not use a stale copy (wave-merge-queue R12)."""
         git(["fetch", "--quiet", "--no-tags", "origin",
              f"+refs/heads/{branch}:refs/remotes/origin/{branch}"], self.path)  # fmt: skip
-
-    def commits_since(self, ref: str, head: str) -> tuple[str, ...]:
-        """The commits on *ref*..*head*, newest first."""
-        return tuple(git(["rev-list", f"{ref}..{head}"], self.path).split())
 
     # ------------------------------------------------------ the wave driver
 
@@ -1253,6 +1347,21 @@ class Checkout:
                   self.path)  # fmt: skip
         rows = (line.partition("\t") for line in out.splitlines() if line)
         return tuple((sha, subject) for sha, _, subject in rows)
+
+    def seed_sandbox(
+        self, dest: Path, sha: str, refs: Mapping[str, str]
+    ) -> tuple[list[str], frozenset[str]]:
+        """`seed_sandbox` from this clone into *dest*: the paths *sha* tracks, and those of them
+        that are symlinks in it (checked out there as plain files)."""
+        seed_sandbox(self.path, dest, sha, refs)
+        files = tree_files(self.path, sha)
+        return [path for _m, _b, path in files], frozenset(p for m, _b, p in files if m == "120000")
+
+    def run_release_program(
+        self, argv: Sequence[str], cwd: Path, timeout: float
+    ) -> tuple[int, str, str]:
+        """`run_program` in *cwd*, the git-less copy of the program at the tip of `main`."""
+        return run_program(argv, cwd, timeout)
 
     def tree_of(self, rev: str) -> str:
         """The tree *rev* holds (`<rev>^{tree}`)."""
@@ -1474,9 +1583,11 @@ class Worktree:
         """`run_contained` in *export*, the git-less copy this worktree's `export_tracked` made."""
         run_contained(command, export, timeout, **fields)
 
-    def snapshot_export(self, export: Path, tracked: Sequence[str]) -> dict[str, str]:
+    def snapshot_export(
+        self, export: Path, tracked: Sequence[str], *, own_git: bool = False
+    ) -> dict[str, str]:
         """`snapshot_export` of *export*, judged by this worktree's ignore rules."""
-        return snapshot_export(export, tracked, self.ignored)
+        return snapshot_export(export, tracked, self.ignored, own_git=own_git)
 
     def unmerged_stages(self) -> dict[str, dict[int, str]]:
         """Each conflicted path's index stages, stage number to mode (`git ls-files -u`)."""
@@ -1503,14 +1614,24 @@ class Worktree:
         return git(["write-tree"], self.path).strip()
 
     def commit_tree(
-        self, tree: str, parents: Sequence[str], message: str, *, date: str | None = None
+        self,
+        tree: str,
+        parents: Sequence[str],
+        message: str,
+        *,
+        date: str | None = None,
+        github_actions_bot: bool = False,
     ) -> str:
-        """A commit of *tree* on *parents* with *message* (the clone's identity), written
-        without touching HEAD; *date* (`@<epoch> +0000`) pins both its dates."""
+        """Write without touching HEAD. Only a release program can request the fixed
+        bot identity; neither names nor addresses come from the sandbox."""
         argv = ["commit-tree", tree, "-m", message]
         for parent in parents:
             argv += ["-p", parent]
-        env = {"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date} if date else None
+        env = {"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date} if date else {}
+        if github_actions_bot:
+            for role in ("AUTHOR", "COMMITTER"):
+                env[f"GIT_{role}_NAME"] = "github-actions[bot]"
+                env[f"GIT_{role}_EMAIL"] = "41898282+github-actions[bot]@users.noreply.github.com"
         out: str = _run(["git", *argv], self.path, env=env, timeout=GIT_TIMEOUT_SECONDS)
         return out.strip()
 
@@ -1535,6 +1656,19 @@ class Worktree:
 
     def abort_pick(self) -> None:
         git_ok(["cherry-pick", "--abort"], self.path)
+
+    def mark_replay(self, message: str, avoid: set[str]) -> str:
+        """Keep the cherry-pick's author, tree and signing policy. R13 requires a fresh tip."""
+        argv = ["git", "commit", "--amend", "--quiet", "--no-verify", "--allow-empty",
+                "--cleanup=verbatim", "-m", message]  # fmt: skip
+        when = self.commit_date(self.head())
+        while True:
+            _run(argv, self.path, env={"GIT_COMMITTER_DATE": f"@{when} +0000"},
+                 timeout=GIT_TIMEOUT_SECONDS)  # fmt: skip
+            tip = self.head()
+            if tip not in avoid:
+                return tip
+            when += 1
 
     def amend(self, version_files: Sequence[str]) -> str:
         """Fold the staged and tracked changes (and *version_files*) into HEAD, keeping its
@@ -1572,79 +1706,15 @@ class Worktree:
             out.update(line for line in os.fsdecode(raw).splitlines() if line)
         return tuple(sorted(out))
 
-    # ------------------------------------ the collected close-out (exit-gates §E)
+    # ------------------------------------ a scratch worktree's own commits
 
     def head(self) -> str:
         return git(["rev-parse", "HEAD"], self.path).strip()
 
-    def start_branch(self, branch: str) -> None:
-        """Put this worktree on a local *branch* at its HEAD (replacing a stale one of that
-        name), so the close-out's own verbs commit on a branch, never a detached HEAD."""
-        git(["switch", "--quiet", "-C", branch], self.path)
-
-    def run_fr(self, args: list[str]) -> tuple[int, str]:
-        """Run THIS `fr` (`python -m fr` of the running interpreter, never one found on
-        PATH) with *args* in this worktree: `(exit code, its words)`. The collected
-        close-out's verbs: verify-merge, closeout outcome, archive. An argument list,
-        never a shell string."""
-        code, out = _run(fr_argv(*args), self.path, coded=True, env=safe_fr_env(), exact_env=True)
-        return int(code), str(out)
-
-    def stale_artifacts(self) -> list[str]:
-        """The live artifacts of this worktree a registered migration would move, as
-        repo-relative paths (`fr.artifacts.runner.plan_migrations`, read-only): what the
-        collected close-out's `fr migrate artifacts --path` then migrates (R16)."""
-        from fr.artifacts.runner import plan_migrations
-
-        seen: dict[str, None] = {}
-        for action in plan_migrations(self.path):
-            if not action.is_repair:
-                seen[action.path.relative_to(self.path).as_posix()] = None
-        return list(seen)
-
-    def archive_moves(self, branch: str, default_ref: str) -> list[str] | None:
-        """The live artifact paths `fr archive --branch <branch>` moves in this worktree: the
-        archive's own classification (`fr.closeout.branch_artifacts`) of the paths *branch*
-        changed against *default_ref*, over the same refs and recorded start the archive
-        reads. A plan is its folder. None when the branch has no refs this clone can fetch
-        (the archive then holds the batch on its own); a read that fails raises `GitError`
-        carrying the cause (l-errors-r11)."""
-        from fr.closeout import branch_artifacts
-        from fr.isolation.branchrefs import resolve_branch_refs
-        from fr.isolation.landing import branch_changed_paths, recorded_start
-        from fr.isolation.runner import subprocess_runner
-        from fr.isolation.types import IsolationError
-
-        remote = default_ref.split("/", 1)[0]
-        try:
-            refs, fetched = resolve_branch_refs(subprocess_runner, self.path, branch, remote)
-            if not refs or not fetched:
-                return None
-            start = recorded_start(self.path, branch)
-            changed = sorted({p for ref in refs for p in branch_changed_paths(
-                subprocess_runner, self.path, ref, default_ref, start)})  # fmt: skip
-        except (IsolationError, GitError, OSError) as exc:
-            raise GitError(f"cannot read what {branch}'s archive moves: {exc}") from exc
-        return [a.path.as_posix() for a in branch_artifacts(self.path, changed)]
-
     def reset_hard(self, sha: str) -> None:
-        """Back to *sha*, every change and untracked file since gone: a held batch moves
-        nothing (R15)."""
+        """Back to *sha*, every change and untracked file since gone."""
         git(["reset", "--hard", "--quiet", sha], self.path)
         git(["clean", "-fdq"], self.path)
-
-    def squash_all(self, base: str, message: str) -> str | None:
-        """Everything since *base* (commits, staged and unstaged changes, new files) as ONE
-        commit on *base*; the new head, or None when nothing changed. `--all` is right
-        here, unlike `commit_all`: the worktree is fresh and only fr's own verbs wrote in
-        it, and an archive's moves are new files. With the close-out's migration commit
-        (R16) as *base*, only the archive is squashed and the migration commit stays."""
-        git(["add", "--all"], self.path)
-        git(["reset", "--soft", "--quiet", base], self.path)
-        if git_ok(["diff", "--cached", "--quiet"], self.path):
-            return None
-        git(["commit", "--no-verify", "--quiet", "-m", message], self.path)
-        return self.head()
 
     def rebase_onto(self, new_base: str, upstream: str) -> None:
         """Replay only the commits after *upstream* onto *new_base* (`git rebase --onto`):

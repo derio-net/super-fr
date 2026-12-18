@@ -1,5 +1,5 @@
 <svg viewBox="0 0 360 600" role="img" aria-labelledby="gate-ledger-narrow--t">
-<title id="gate-ledger-narrow--t">The gate ledger: a merged pull request carries a gate:tester label and a gate:devops label. A person passes each, which swaps it for a -passed label. While either label is held, merges to main cut only release candidates; once none is held the final release is cut.</title>
+<title id="gate-ledger-narrow--t">The gate ledger: a merged pull request carries a gate:tester label and a gate:ops-post label. A person passes each, which swaps it for a -passed label. While either label is held, merges to main cut only release candidates; once none is held the final release is cut.</title>
 <defs>
 <marker id="gate-ledger-narrow--arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="fig-ink"/></marker>
 </defs>
@@ -8,16 +8,16 @@
 <rect x="26" y="56" width="140" height="34" rx="17" class="fig-panel"/>
 <text x="96" y="78" text-anchor="middle" class="fig-you fig-text">gate:tester</text>
 <rect x="190" y="56" width="140" height="34" rx="17" class="fig-panel"/>
-<text x="260" y="78" text-anchor="middle" class="fig-you fig-text">gate:devops</text>
+<text x="260" y="78" text-anchor="middle" class="fig-you fig-text">gate:ops-post</text>
 <path d="M180 106 V140" class="fig-you-line" marker-end="url(#gate-ledger-narrow--arrow)"/>
 <rect x="10" y="140" width="340" height="86" rx="8" class="fig-panel"/>
 <text x="26" y="168" class="fig-you fig-text">each gate is passed</text>
 <text x="26" y="192" class="fig-muted fig-small">tester: by you, or the driver once walked</text>
-<text x="26" y="212" class="fig-muted fig-small">devops: by you, with fr ops gate</text>
+<text x="26" y="212" class="fig-muted fig-small">ops-post: by you, with fr ops gate</text>
 <path d="M180 226 V260" class="fig-line" marker-end="url(#gate-ledger-narrow--arrow)"/>
 <rect x="10" y="260" width="340" height="62" rx="10" class="fig-panel"/>
 <text x="180" y="287" text-anchor="middle" class="fig-ok fig-text">gate:tester-passed</text>
-<text x="180" y="310" text-anchor="middle" class="fig-ok fig-text">gate:devops-passed</text>
+<text x="180" y="310" text-anchor="middle" class="fig-ok fig-text">gate:ops-post-passed</text>
 <text x="10" y="356" class="fig-muted fig-small">WHAT EACH MERGE TO MAIN RELEASES</text>
 <path d="M30 380 V560" class="fig-line"/>
 <path d="M30 380 V500" class="fig-accent-line fig-flow"/>

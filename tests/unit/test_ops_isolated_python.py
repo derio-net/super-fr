@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 import pytest
-from fr.triage.gitseam import Worktree, run_this_fr
+from fr.triage.gitseam import run_this_fr
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -32,13 +32,6 @@ def test_run_this_fr_never_imports_a_planted_fr(planted: tuple[Path, Path]) -> N
     code, out = run_this_fr(["--version"], cwd)
     assert not marker.exists()
     assert code == 0 and out.strip()  # the real fr answered
-
-
-def test_worktree_run_fr_never_imports_a_planted_fr(planted: tuple[Path, Path]) -> None:
-    cwd, marker = planted
-    code, out = Worktree(cwd).run_fr(["--version"])
-    assert not marker.exists()
-    assert code == 0 and out.strip()
 
 
 def test_every_python_m_fr_in_the_source_is_safe_path() -> None:
@@ -77,8 +70,6 @@ def test_a_relative_pythonpath_never_imports_a_planted_fr(
     (lib / "__main__.py").write_text("raise SystemExit(0)\n")
     monkeypatch.setenv("PYTHONPATH", pythonpath)
     code, out = run_this_fr(["--version"], cwd)
-    assert not marker.exists() and code == 0 and out.strip()
-    code, out = Worktree(cwd).run_fr(["--version"])
     assert not marker.exists() and code == 0 and out.strip()
 
 

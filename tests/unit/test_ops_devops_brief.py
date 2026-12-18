@@ -61,7 +61,7 @@ def test_a_run_with_ops_gets_the_devops_brief(tmp_path: Path) -> None:
 
 
 def test_a_declared_devops_gate_gets_the_devops_brief_too(tmp_path: Path) -> None:
-    _run(tmp_path, gate="devops")
+    _run(tmp_path, gate="ops-post")
     result = _invoke(tmp_path, ["pickup", "--run", "r1"])
     assert result.exit_code == 0, result.output
     assert "fr ops gate --run r1" in result.output
@@ -156,7 +156,8 @@ def test_r19_a_finished_stage_with_owed_items_names_them_and_never_says_complete
     out = result.output
     assert "DevOps stage complete" not in out and "Nothing is left" not in out
     assert "every stage (1-8) ran" in out
-    assert "  - gate:devops: op k [pre-merge]: " in out
+    # gates-and-queue R29a: a pre-merge op is the ops-pre gate's, and still owed here
+    assert "  - gate:ops-pre: op k [pre-merge]: " in out
     assert "## Definition of Done — 1 item owed" in out
     assert "fr ops gate --run" not in out
 

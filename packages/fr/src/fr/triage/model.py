@@ -33,7 +33,7 @@ from pydantic import (
 )
 
 from fr.config.space import PRODUCT_TRIAGE_STATE
-from fr.gates import Gate
+from fr.gates import PRE_MERGE_GATE, PRE_MERGE_NOT_WRITTEN, Gate, read_old_gate
 from fr.isolation.types import _home
 from fr.triage.errors import NewerStateSchema, TriageError
 from fr.triage.stage import Stage, derive_stage
@@ -115,9 +115,25 @@ from fr.triage.stage import Stage, derive_stage
 # closed-world schema-22 reader rejects; a file below 23 carries `workflow` in full and reads
 # as stated. The same unreleased 23 adds (R8e) `QueueBlock.trust_merge_ref`, dumped as `false`
 # when left out; a file below 23 reads it as false, the witness off.
-FACTS_SCHEMA: Final[int] = 23
+# 24 adds (2026-12-09-gates-and-queue R29b, p1-r4) `CursorPosition.pre_ops`, whether the run's
+# plan at the PR head has a pre-merge op: `to_json` dumps it, which a closed-world schema-23
+# reader rejects; a file below 24 reads it as True, so an old `gate:devops` on an open PR holds
+# its merge until the next collect, fail closed. The same unreleased 24 (gates-and-queue R35a,
+# R56, R57; decision d-p9-facts24) adds `queue.release: train`, `QueueBlock.release_program`
+# and `release_owed_hours`, dumped by `to_json`, and (lens l-errors-r7)
+# `CursorPosition.pre_ops_unread`, the doubt behind a True `pre_ops`; `release_workflow` and
+# `release_wait_hours` (R28 removed their use) are read from a file of any number and ignored.
+# The same unreleased 24 (review t8-a2) adds `passed_prs`, the merged PRs whose gates only a
+# pass label settles; a file below 24 reads it as `[]`, so the waiting list reads no such PR
+# until the next collect.
+# 25 adds CursorPosition.planless_debug, the placement evidence for one delivered debug
+# fix. Older facts carry no evidence; their missing-plan holds stand until a fresh read.
+FACTS_SCHEMA: Final[int] = 25
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
-# The version this fr WRITES: every engine write stamps 16 (the `queue_trusted` event,
+# The version this fr WRITES: every engine write stamps 17 (2026-12-09-gates-and-queue R29: a
+# queue entry is a batch or an operator's PR; the close-out, archive, export and housekeeping
+# kinds of a file stamped 16 or lower are read through `fr.triage.legacy` as `legacy`; 16 was
+# the `queue_trusted` event,
 # 2026-11-30-queue-followups-2 R10; 15 was the `handback_owed` event,
 # 2026-11-30-batch-driver-truth R8; 14 was the `conflict` event's `onto`
 # and `reissue`, 2026-11-24-wave-queue-gaps R16; 13 was the wave merge queue's
@@ -134,8 +150,8 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[16] = 16
-JUDGEMENTS_READS: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
+JUDGEMENTS_SCHEMA: Literal[17] = 17
+JUDGEMENTS_READS: tuple[int, ...] = tuple(range(1, JUDGEMENTS_SCHEMA + 1))
 
 ScopeKind = Literal["repo", "org", "group"]
 SCOPE_NAME_LIMIT = 80
@@ -318,6 +334,17 @@ class _Strict(BaseModel):
 
 
 CursorKind = Literal["gate", "deliver-done", "manual", "none"]
+NO_PLAN_EMITTED = "a run emitted no plan"
+
+
+class PlanlessDebug(_Strict):
+    """What the placement proved, not permission to merge. `batch_pr` supplies the
+    independent dispatch and author checks, including on a carried fact."""
+
+    run: str
+    branch: str
+    head: str
+    pr: str
 
 
 class CursorPosition(_Strict):
@@ -329,6 +356,15 @@ class CursorPosition(_Strict):
     step: str
     kind: CursorKind
     unit: str | None = None
+    pre_ops: bool = True
+    """Whether the run's plan at this head has an op of `phase: pre-merge`, or cannot be read
+    (spec 2026-12-09-gates-and-queue R29a, R29b; `fr.triage.cursor.plan_pre_ops`): what an
+    old `gate:devops` on the open PR means before its merge. True unless read False, so a
+    cursor that does not say holds the merge, fail closed."""
+    pre_ops_unread: str | None = None
+    """Why `pre_ops` is True by doubt rather than by a pre-merge op read in the plan (lens
+    l-errors-r7): the board and the queue name it on the hold; None when the plan was read."""
+    planless_debug: PlanlessDebug | None = None
 
 
 CursorRead = Literal["read", "unread", "no-clone"]
@@ -655,6 +691,19 @@ class ExitBlock(_Strict):
 
     gates: dict[str, Literal["none", Gate]] = {}
 
+    @field_validator("gates", mode="before")
+    @classmethod
+    def _old_gate_names(cls, v: object) -> object:
+        """An old gate name reads as its new one, and `ops-pre` is refused: it is never
+        written by hand (spec 2026-12-09-gates-and-queue R29b)."""
+        if not isinstance(v, dict):
+            return v
+        read = {k: read_old_gate(g) if isinstance(g, str) else g for k, g in v.items()}
+        for k, g in read.items():
+            if g == PRE_MERGE_GATE:
+                raise ValueError(f"`exit:` remaps {k!r} to {PRE_MERGE_NOT_WRITTEN}")
+        return read
+
 
 class QueueBlock(_Strict):
     """`.fr/triage.yaml`'s `queue:` (spec 2026-11-19-wave-merge-queue § Config): the repo's
@@ -666,14 +715,31 @@ class QueueBlock(_Strict):
     land: Literal["push", "merge"] = "push"
     check_wait_minutes: int = Field(default=60, ge=1)
     # None: left out, which behaves as `workflow` but is said at once as a Need (R5, R6).
-    release: Literal["workflow", "none"] | None = None
-    release_workflow: str | None = None
-    release_wait_hours: int = Field(default=6, ge=1)
+    # `train` (spec 2026-12-09-gates-and-queue R35a): each slot of a train ends with its release
+    # commit, made by `release_program`; it needs `land: push` (`queue_refusal`).
+    release: Literal["workflow", "none", "train"] | None = None
+    # R56: the repo's release program, an argument list (never a shell string), run from the copy
+    # at the tip of `main` with no forge credential: `[python3, scripts/release_program.py]`
+    release_program: Annotated[list[Annotated[str, Field(min_length=1)]], Field(min_length=1)] | (
+        None
+    ) = None
+    # How long a release may stay owed before the board says so (R52); hours
+    release_owed_hours: int = Field(default=24, ge=1)
     stall_hours: int = Field(default=4, ge=1)
     # The merge-ref witness (spec 2026-11-30-queue-followups-2 R8e) is opt-in: true only where
     # the repo's `pull_request` CI tests the merge commit (`actions/checkout`'s default), never
     # the PR head. False: no slot is ever proven by its PR's CI.
     trust_merge_ref: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _retired_release_keys(cls, data: object) -> object:
+        """`release_workflow` and `release_wait_hours` went with the hold (gates-and-queue R28):
+        a facts file or `.fr/triage.yaml` that still names them is read, and the keys ignored."""
+        if isinstance(data, dict) and ("release_workflow" in data or "release_wait_hours" in data):
+            data = {k: v for k, v in data.items()
+                    if k not in ("release_workflow", "release_wait_hours")}  # fmt: skip
+        return data
 
 
 class TriageConfig(_Strict):
@@ -845,11 +911,15 @@ class Facts(_Strict):
     # OWNER/REPO -> the top-level `.fr/triage.yaml` keys a lenient read dropped (R4,
     # schema 9; the skew banner reads it).
     config_ignored: dict[str, list[str]] = {}
-    # Merged PRs of a collected repo still holding `gate:tester` or `gate:devops` (read by
+    # Merged PRs of a collected repo still holding `gate:tester` or `gate:ops-post` (read by
     # label, so a PR outside every batch is found), and the repos that read failed for
     # (gate-backfill §I, schema 13).
     gated_prs: list[PullRequest] = []
     gated_unread: list[GatedUnread] = []
+    # Merged PRs whose every final-holding gate a `gate:*-passed` label settles (review t8-a2,
+    # schema 24): the waiting list holds one again when its pass was not added by a
+    # write-access, non-bot account. No gated card shows them.
+    passed_prs: list[PullRequest] = []
     # Claim markers ignored as untrusted, per issue (2026-11-22-triage-hardening R7, schema 17).
     ignored_claims: list[IgnoredClaims] = []
     # OWNER/REPO -> the state repo that repo's `.fr/settings.yaml` names as
@@ -859,8 +929,8 @@ class Facts(_Strict):
 
     def collected_prs(self, repo: str | None = None) -> list[PullRequest]:
         """Every PR collect filed, of every state: top-level `prs`, each issue's `prs`,
-        `batch_prs`, `judged_prs` and `gated_prs`, in that order, each (repo, number) once
-        with the first copy winning. *repo* filters case-blind. Callers filter by state
+        `batch_prs`, `judged_prs`, `gated_prs` and `passed_prs`, in that order, each (repo,
+        number) once with the first copy winning. *repo* filters case-blind. Callers filter by state
         (spec 2026-12-01-restart-fresh-sessions R10)."""
         want = repo.lower() if repo is not None else None
         seen: set[tuple[str, int]] = set()
@@ -871,6 +941,7 @@ class Facts(_Strict):
             self.batch_prs,
             self.judged_prs,
             self.gated_prs,
+            self.passed_prs,
         )
         for pool in pools:
             for pr in pool:
@@ -898,6 +969,21 @@ class Facts(_Strict):
         reader cannot hold it, so a schema-3 file naming it is refused."""
         if self.kind == "group" and self.schema_ < 4:
             raise ValueError("`kind: group` needs schema 4")
+        return self
+
+    @model_validator(mode="after")
+    def _planless_needs_schema_25(self) -> Facts:
+        if self.schema_ < 25:
+            for group in (
+                self.prs,
+                self.batch_prs,
+                self.judged_prs,
+                self.gated_prs,
+                self.passed_prs,
+                *(i.prs for i in self.issues),
+            ):
+                if any(p.cursor and p.cursor.planless_debug for p in group):
+                    raise ValueError("planless debug evidence needs facts schema 25")
         return self
 
     def matches(self, scope: Scope) -> bool:
@@ -1224,11 +1310,11 @@ class CloseoutHandbackEvent(_Strict):
 
 
 class CloseoutHoldEvent(_Strict):
-    """`fr triage batch closeout` held this batch out of collected close-out *item*: a
-    step failed (verify-merge, an outcome, the archive) or the batch could not be read,
-    as *reason* says (exit-gates R15). Durable: the driver never collects the batch again
-    until an explicit `fr triage batch closeout <id>` names it. Needs judgements schema
-    10. Written by the engine only."""
+    """A close-out of this batch was held (*item*: the feature id, or an older collected
+    close-out's item), as *reason* says (exit-gates R15; metadata-off-product-branch R9).
+    The driver's in-process close-out tries it again once the feature's inputs change (or
+    each pass for a refusal); one the removed `fr triage batch closeout` verb wrote reads
+    the same. Needs judgements schema 10. Written by the engine only."""
 
     kind: Literal["closeout_hold"]
     at: AwareDatetime
@@ -1286,8 +1372,9 @@ class ArchiveConflictEvent(_Strict):
 
 
 class DeferredEvent(_Strict):
-    """`fr triage batch defer` took this batch out of wave *wave*'s queue and its drain; the
-    PR stays open (spec 2026-11-19-wave-merge-queue R24, R29). Needs judgements schema 13."""
+    """An older fr's `fr triage batch defer` took this batch out of wave *wave*'s queue and its
+    drain (spec 2026-11-19-wave-merge-queue R24, R29). Still read; it moves nothing since the
+    queue has no waves (2026-12-09-gates-and-queue R28). Needs judgements schema 13."""
 
     kind: Literal["deferred"]
     at: AwareDatetime
@@ -1295,25 +1382,30 @@ class DeferredEvent(_Strict):
 
 
 class RequeuedEvent(_Strict):
-    """`fr triage batch requeue` asked for this batch to join wave *wave*'s queue, or the
-    next queue to open when None, as a between-waves entry (spec 2026-11-19-wave-merge-queue
-    R24, R29). Needs judgements schema 13."""
+    """An older fr's `fr triage batch requeue` asked for this batch to join wave *wave*'s
+    queue (spec 2026-11-19-wave-merge-queue R24, R29). Still read; it moves nothing since the
+    queue has no waves (2026-12-09-gates-and-queue R28). Needs judgements schema 13."""
 
     kind: Literal["requeued"]
     at: AwareDatetime
     wave: int | None = None
 
 
-QueueEntryKind = Literal["closeout", "export", "archive", "housekeeping", "operator"]
+QueueEntryKind = Literal["operator", "legacy"]
+"""Schema 17 (spec 2026-12-09-gates-and-queue R29): a PR the operator added, or `legacy`, an
+entry of a kind R29 removed, read from an older file (`fr.triage.legacy`) and never planned."""
+LegacyEntryKind = Literal["closeout", "export", "archive", "housekeeping"]
 
 
 class QueueEntryRef(_Strict):
-    """One queue entry (spec 2026-11-19-wave-merge-queue R24, R32): a batch, by its id, or
-    any other PR by its number and *kind*. Exactly one of the two forms."""
+    """One queue entry (spec 2026-11-19-wave-merge-queue R24, R32; gates-and-queue R29): a
+    batch, by its id, or any other PR by its number and *kind*. Exactly one of the two forms.
+    A `legacy` entry names the kind it was (*was*), and only it does."""
 
     batch: str | None = None
     pr: int | None = None
     kind: QueueEntryKind | None = None
+    was: LegacyEntryKind | None = None
 
     @model_validator(mode="after")
     def _a_batch_or_a_pr_and_its_kind(self) -> QueueEntryRef:
@@ -1322,6 +1414,8 @@ class QueueEntryRef(_Strict):
             raise ValueError("a queue entry names a batch id, or a PR number and its kind")
         if as_pr and (self.pr is None or self.kind is None):
             raise ValueError("a queue entry's PR needs both `pr` and `kind`")
+        if (self.kind == "legacy") != (self.was is not None):
+            raise ValueError("a `legacy` queue entry names the kind it `was`, and only it does")
         return self
 
 
@@ -1331,6 +1425,16 @@ class QueueOpenEvent(_Strict):
 
     kind: Literal["queue_open"]
     at: AwareDatetime
+
+
+class QueueSlotRelease(_Strict):
+    """The release commit a slot of a train ends with (spec 2026-12-09-gates-and-queue R35a,
+    R56): *sha*, its *kind* and *version* (semver). The slot's combination without it is the
+    event's own `sha`. Needs judgements schema 17."""
+
+    sha: str = Field(min_length=1)
+    kind: Literal["final", "rc"]
+    version: str = Field(min_length=1)
 
 
 class QueueBuiltEvent(_Strict):
@@ -1350,6 +1454,14 @@ class QueueBuiltEvent(_Strict):
     # the combination of the entry ahead. The planner rebuilds each slot's chain from it
     # (`fr.triage.wave_queue`); None reads as *base*.
     parent: str | None = None
+    # R35a: the release commit on top of *sha* that the slot branch holds, CI tests and the
+    # landing pushes; None: the slot carries no release (*sha* is what was pushed)
+    release: QueueSlotRelease | None = None
+    # gates-and-queue R53: this build is the second test of a red slot without the release
+    # it carried (*retest_of*), whose checks *retest_checks* failed with it; green, the
+    # release is at fault. Needs judgements schema 17.
+    retest_of: QueueSlotRelease | None = None
+    retest_checks: list[str] = []
 
 
 class QueueEjectEvent(_Strict):
@@ -1367,6 +1479,10 @@ class QueueEjectEvent(_Strict):
     # written without it, which the planner reads from the last build or the batch's
     # `conflict` event (`fr.triage.wave_queue.replay`).
     head: str | None = None
+    # The failing check names of a `red` eject (gates-and-queue p5-r11): the state line reads
+    # them. Written by fr 17 and later only, under judgements schema 17, which no released
+    # fr reads; an event without it is read from its `detail` as before.
+    checks: list[str] = []
 
 
 class QueueLandEvent(_Strict):
@@ -1376,7 +1492,9 @@ class QueueLandEvent(_Strict):
     kind: Literal["queue_land"]
     at: AwareDatetime
     main: str = Field(min_length=1)
-    entries: list[QueueEntryRef] = Field(min_length=1)
+    # none: a release-only train landed its release commit alone (gates-and-queue R52;
+    # schema 17)
+    entries: list[QueueEntryRef] = []
 
 
 class QueueDrainEvent(_Strict):
@@ -1394,7 +1512,9 @@ class QueueHaltEvent(_Strict):
     tree the queue never tested: R11). Written under `queue.land: <land>` with the default
     branch at *main*; the planner lands nothing more while both still hold, so the halt
     lifts when the operator changes `queue.land` or moves the default branch (spec
-    2026-11-19-wave-merge-queue R11, R22, R24, R34). Needs judgements schema 13."""
+    2026-11-19-wave-merge-queue R11, R22, R24, R34), or runs `fr triage queue retry`. A
+    *refused* halt (gates-and-queue R35d: a rule or a permission refused the push) does not
+    lift when the default branch moves. Needs judgements schema 13 (`refused`: 17)."""
 
     kind: Literal["queue_halt"]
     at: AwareDatetime
@@ -1402,6 +1522,10 @@ class QueueHaltEvent(_Strict):
     detail: str = Field(min_length=1)
     land: Literal["push", "merge"]
     main: str | None = None
+    # gates-and-queue R35d: the remote refused the train's push for a reason other than a
+    # stale tip (a rule, a permission): the halt holds when `main` moves, until the operator's
+    # `fr triage queue retry`. Needs judgements schema 17.
+    refused: bool = False
 
 
 class QueueSlotLostEvent(_Strict):
@@ -1427,7 +1551,7 @@ class QueueClearedEvent(_Strict):
 
 
 class QueueRetryEvent(_Strict):
-    """The operator asked a halted queue to go on (`fr triage batch queue-retry`): every
+    """The operator asked a halted queue to go on (`fr triage queue retry`): every
     `queue_halt` before it no longer stops the queue, so the planner rebuilds and tries the
     landing again; a new refusal is a new halt (spec 2026-11-19-wave-merge-queue R24, R28).
     Needs judgements schema 13. Written by the verb only."""
@@ -1438,7 +1562,7 @@ class QueueRetryEvent(_Strict):
 
 
 class QueueReleaseEvent(_Strict):
-    """The DevOps stage released `gate:devops`-held *entry* (its `fr-queue:release` label)
+    """The DevOps stage released `gate:ops-post`-held *entry* (its `fr-queue:release` label)
     at *head* and *patch_id* (spec 2026-11-19-wave-merge-queue R24, R26). *voided* records
     that the release was voided (its diff moved after it; the label was removed): *patch_id*
     is then the one it pinned. An empty *patch_id* is a real release at an empty diff.
@@ -1496,6 +1620,131 @@ class QueueTrustedEvent(_Strict):
     checks: list[str] = Field(min_length=1)
 
 
+class QueueConflictEvent(_Strict):
+    """Building *entry* at *head* onto *onto* met a conflict in *paths* (*detail*: why it
+    cannot be built at all, "" for a plain conflict). The planner ejects it on the next pass
+    while its head holds (spec 2026-11-19-wave-merge-queue R6). Durable since
+    2026-12-09-gates-and-queue R34, so a driver that runs one process per pass meets it as a
+    long-lived one does. Needs judgements schema 17. Written by the engine only."""
+
+    kind: Literal["queue_conflict"]
+    at: AwareDatetime
+    entry: QueueEntryRef
+    head: str = Field(min_length=1)
+    paths: list[str] = []
+    detail: str = ""
+    onto: str = ""
+
+
+class QueueTrialEvent(_Strict):
+    """A trial merge of *entry*'s *head* onto *target* left *paths* conflicted (none: clean),
+    queue-overlap-authority R5, R6; each (head, target) is tried once. Durable since
+    2026-12-09-gates-and-queue R34. Needs judgements schema 17. Written by the engine only."""
+
+    kind: Literal["queue_trial"]
+    at: AwareDatetime
+    entry: QueueEntryRef
+    head: str = Field(min_length=1)
+    target: str = Field(min_length=1)
+    paths: list[str] = []
+
+
+class QueueWaitEvent(_Strict):
+    """The landing push of *sha* first waited, at `at`, on a check the default branch
+    requires and that has not reported on it yet (gh#1905); after `queue.check_wait_minutes`
+    the queue is held. Durable since 2026-12-09-gates-and-queue R34. A landing or a halt ends
+    every wait. Needs judgements schema 17. Written by the engine only."""
+
+    kind: Literal["queue_wait"]
+    at: AwareDatetime
+    sha: str = Field(min_length=1)
+
+
+class QueueMergedEvent(_Strict):
+    """Every PR of the landing that moved the default branch to *main* read merged on the
+    forge, so it is never read back again (wave-merge-queue R35, l-errors-r3). Durable since
+    2026-12-09-gates-and-queue R34. Needs judgements schema 17. Written by the engine only."""
+
+    kind: Literal["queue_merged"]
+    at: AwareDatetime
+    main: str = Field(min_length=1)
+
+
+class QueueTrainOpenEvent(_Strict):
+    """A train closed (spec 2026-12-09-gates-and-queue R35b): *members* (entry refs, front
+    first, at most `queue.depth`) are built, tested and landed on *base*, the default branch's
+    tip when it closed; nothing else is built until it ends. A train built again on a moved
+    `main` (R35d) is a new `train_open` with the same members. Needs judgements schema 17.
+    Written by the engine only."""
+
+    kind: Literal["train_open"]
+    at: AwareDatetime
+    base: str = Field(min_length=1)
+    members: list[QueueEntryRef] = Field(min_length=1)
+
+
+class QueueTrainEndEvent(_Strict):
+    """The open train ended (R35b): it landed its green prefix and handed back its first red
+    slot's PR, or no member was left. The next pass closes the next train. Needs judgements
+    schema 17. Written by the engine only."""
+
+    kind: Literal["train_end"]
+    at: AwareDatetime
+    detail: str = ""
+    # R53: the release (its version) the train found at fault, and the checks that failed with
+    # it; "" when no release was at fault
+    release_fault: str = ""
+    checks: list[str] = []
+
+
+class QueueReleaseTrainEvent(_Strict):
+    """A release-only train closed (spec 2026-12-09-gates-and-queue R52): a release was owed for
+    `main` as it stood at *base* while no PR was ready, so slot *slot* holds the release commit
+    *release* on *base* alone. It is tested and landed like any train and ends with `train_end`.
+    Needs judgements schema 17. Written by the engine only."""
+
+    kind: Literal["release_train"]
+    at: AwareDatetime
+    base: str = Field(min_length=1)
+    slot: int = Field(ge=1)
+    release: QueueSlotRelease
+
+
+class QueueReleaseBlockedEvent(_Strict):
+    """The release at *version* was found at fault by two trains in a row (R53): *checks*
+    failed with it and passed without it. Until a `release_retry`, a train carries no release
+    commit, so PRs keep landing. Needs judgements schema 17. Written by the engine only."""
+
+    kind: Literal["release_blocked"]
+    at: AwareDatetime
+    version: str = Field(min_length=1)
+    checks: list[str] = []
+
+
+class QueueReleaseRetryEvent(_Strict):
+    """The operator's `fr triage queue release` (R52, R53): `--retry` lifts a release block;
+    `--version` (*version*, semver) asks for a release-only train with that number, which the
+    next pass forms. Needs judgements schema 17. Written by the verb only."""
+
+    kind: Literal["release_retry"]
+    at: AwareDatetime
+    version: str | None = None
+    by: str = ""
+    # review p10-r1: `--cancel` drops an asked release (pending or refused); no block is lifted
+    cancel: bool = False
+
+
+class QueueReleaseRefusedEvent(_Strict):
+    """The release program refused the release the operator asked for (review p10-r1): the ask
+    is dropped so PR trains go on, and one Need names *reason* until the operator asks again or
+    runs `fr triage queue release --cancel`. Needs judgements schema 17. Written by the driver."""
+
+    kind: Literal["release_refused"]
+    at: AwareDatetime
+    version: str = Field(min_length=1)
+    reason: str
+
+
 QueueEvent = Annotated[
     QueueOpenEvent
     | QueueBuiltEvent
@@ -1509,7 +1758,17 @@ QueueEvent = Annotated[
     | QueueReleaseEvent
     | QueuePostmergeDoneEvent
     | QueueApprovalEvent
-    | QueueTrustedEvent,
+    | QueueTrustedEvent
+    | QueueConflictEvent
+    | QueueTrialEvent
+    | QueueWaitEvent
+    | QueueMergedEvent
+    | QueueTrainOpenEvent
+    | QueueTrainEndEvent
+    | QueueReleaseTrainEvent
+    | QueueReleaseBlockedEvent
+    | QueueReleaseRetryEvent
+    | QueueReleaseRefusedEvent,
     Field(discriminator="kind"),
 ]
 
@@ -1555,12 +1814,13 @@ def _time_ordered(events: list[Any], what: str) -> list[Any]:
 
 
 class QueueRecord(_Strict):
-    """One wave merge queue (spec 2026-11-19-wave-merge-queue R24): *repo*'s queue for
-    *wave* (None between waves) in *scope*, started from *base*, and its events in order.
-    A restarted driver resumes from these and the forge. Needs judgements schema 13."""
+    """One merge queue (spec 2026-11-19-wave-merge-queue R24): *repo*'s queue in *scope*,
+    started from *base*, and its events in order. A restarted driver resumes from these and
+    the forge. Needs judgements schema 13. Since schema 17 a record names no wave (one
+    continuous queue per repo, 2026-12-09-gates-and-queue R28, R57): an older file's `wave`
+    is dropped by `fr.triage.legacy`."""
 
     repo: str = Field(min_length=1)  # OWNER/REPO
-    wave: int | None = None
     scope: str = Field(min_length=1)
     base: str = Field(min_length=1)
     events: list[QueueEvent] = []
@@ -1597,6 +1857,28 @@ SCHEMA_15_EVENTS = frozenset({"handback_owed"})
 SCHEMA_16_EVENTS = frozenset({"queue_trusted"})
 """The event kinds only a schema 16 `judgements.yaml` may carry (queue-followups-2 R10)."""
 
+SCHEMA_17_EVENTS: frozenset[str] = frozenset(
+    {
+        "queue_conflict",
+        "queue_trial",
+        "queue_wait",
+        "queue_merged",
+        "train_open",
+        "train_end",
+        "release_train",
+        "release_blocked",
+        "release_retry",
+        "release_refused",
+    }
+)
+"""The event kinds only a schema 17 `judgements.yaml` may carry (gates-and-queue R34, R57): the
+facts a queue decision reads that a driver once kept in memory (build conflicts, trial results,
+check waits, read-back landings), a train's start and end (R35b), a release-only train (R52) and
+a release's block and retry (R53) and an asked release's refusal (review p10-r1).
+17's other shape changes are the entry kinds (R29), a halt's
+`refused` (R35d), a slot's `release` and retest (R35a, R53), a train end's `release_fault` and a
+landing with no entry (R52)."""
+
 SCHEMA_3_EVENTS = frozenset({"closeout", "post_merge"})
 """The event kinds only a schema 3 `judgements.yaml` may carry (wave-driver §A)."""
 SCHEMA_5_EVENTS = frozenset({"conflict"})
@@ -1626,6 +1908,7 @@ _EVENT_SCHEMAS: tuple[tuple[int, frozenset[str]], ...] = (
     (13, SCHEMA_13_EVENTS),
     (15, SCHEMA_15_EVENTS),
     (16, SCHEMA_16_EVENTS),
+    (17, SCHEMA_17_EVENTS),
 )
 
 
@@ -1749,7 +2032,7 @@ class Export(_Strict):
 class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
-    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] = Field(
+    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] = Field(
         1, alias="schema"
     )
     ranked_at: date | None = None
@@ -1762,6 +2045,20 @@ class Judgements(_Strict):
     closeouts: list[CollectedCloseout] = []  # collected close-out start markers; schema 10
     queues: list[QueueRecord] = []  # the wave merge queues (wave-merge-queue R24); schema 13
     queue_requests: list[QueueRequest] = []  # operator entries (wave-queue-gaps R11); 14
+
+    @model_validator(mode="before")
+    @classmethod
+    def _old_queues_through_the_frozen_reader(cls, data: object) -> object:
+        """A file stamped 16 or lower reads its `queues:` through `fr.triage.legacy` (gates-and-
+        queue R29, R57): an entry of a removed kind comes out `legacy`."""
+        if not isinstance(data, dict) or "queues" not in data:
+            return data
+        stamp = data.get("schema", data.get("schema_", 1))
+        if type(stamp) is int and stamp < 17:
+            from fr.triage.legacy import upgrade_queues
+
+            return {**data, "queues": upgrade_queues(data["queues"])}
+        return data
 
     @field_validator("issues", mode="before")
     @classmethod
@@ -1883,6 +2180,23 @@ class Judgements(_Strict):
             for e in b.events
         ):
             raise ValueError("a conflict's `onto` and `reissue` need schema 14")
+        if self.schema_ < 17 and any(
+            isinstance(e, QueueHaltEvent) and e.refused for q in self.queues for e in q.events
+        ):
+            raise ValueError("a halt's `refused` needs schema 17")
+        if self.schema_ < 17 and any(
+            isinstance(e, QueueBuiltEvent) and e.release is not None
+            for q in self.queues
+            for e in q.events
+        ):
+            raise ValueError("a slot's `release` needs schema 17")
+        if self.schema_ < 17 and any(
+            (isinstance(e, QueueBuiltEvent) and e.retest_of is not None)
+            or (isinstance(e, QueueLandEvent) and not e.entries)
+            for q in self.queues
+            for e in q.events
+        ):
+            raise ValueError("a slot's retest and a landing with no entry need schema 17")
         carried: set[str] = {e.kind for b in self.batches for e in b.events}
         carried |= {e.kind for q in self.queues for e in q.events}
         if self.schema_ < 12 and any(

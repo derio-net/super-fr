@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Never
 
 from fr.artifacts.layout import layout_for, layout_over, repo_rel
 from fr.journal.model import (
@@ -34,6 +34,7 @@ from fr.journal.model import (
 )
 
 if TYPE_CHECKING:
+    from fr.artifacts.layout import Layout
     from fr.ghclient import GhClient
 
 __all__ = [
@@ -57,6 +58,7 @@ __all__ = [
     "OWED_LIST_LIMIT",
     "UNSUPPORTED_LISTING",
     "owed_ends",
+    "configured_origin",
     "owed_identity",
     "owed_marker",
     "is_owned_issue",
@@ -480,6 +482,22 @@ def owed_identity(repo_root: Path, *, allow_nested: bool = False) -> tuple[str |
     a refusal. The configured url, not `git remote get-url`, so a local
     `insteadOf` mirror never changes whose tracker this is. *allow_nested*
     accepts a GitLab `group/sub/project` path (the weekly debt commands)."""
+    from fr.acceptance.model import AcceptanceError
+
+    slug, why = configured_origin(repo_root, allow_nested=allow_nested)
+    if slug is None:
+        return None, why
+    try:
+        matrix = _matrix_identity(repo_root)
+    except (AcceptanceError, OSError) as e:
+        return None, f"cannot verify the acceptance fragments' repo: {e}"
+    if matrix is not None and matrix.lower() != slug.lower():
+        return None, f"the acceptance fragments name {matrix} but the origin remote is {slug}"
+    return slug, ""
+
+
+def configured_origin(repo_root: Path, *, allow_nested: bool) -> tuple[str | None, str]:
+    """Validate the configured URL before a fetch. Only `owed_identity` authorizes filing."""
     import subprocess
 
     from fr import _hosts
@@ -497,9 +515,6 @@ def owed_identity(repo_root: Path, *, allow_nested: bool = False) -> tuple[str |
     slug = _hosts.slug_from_url(url) if url else None
     if not slug or not _SAFE_REPO.match(slug) or (slug.count("/") != 1 and not allow_nested):
         return None, f"the origin remote {_hosts.redact_url(url)!r} does not name an owner/repo"
-    matrix = _matrix_identity(repo_root)
-    if matrix is not None and matrix.lower() != slug.lower():
-        return None, f"the acceptance fragments name {matrix} but the origin remote is {slug}"
     return slug, ""
 
 
@@ -508,7 +523,13 @@ def _matrix_identity(repo_root: Path) -> str | None:
     `fragment-repo-identity`), or None when there is none to read."""
     import yaml
 
-    for path in layout_for(repo_root).held("acceptance-fragment").values():
+    from fr.artifacts.paths import QUIET
+
+    layout = layout_for(repo_root, read_only=True)
+    if layout.placement == QUIET and layout.own is None:
+        return _quiet_identity(repo_root, layout)
+
+    for path in layout.held("acceptance-fragment").values():
         try:
             data = yaml.safe_load(path.read_text())
         except OSError, yaml.YAMLError:
@@ -516,6 +537,61 @@ def _matrix_identity(repo_root: Path) -> str | None:
         if isinstance(data, dict) and isinstance(data.get("repo"), str) and data["repo"]:
             return str(data["repo"])
     return None
+
+
+class _IdentityOnly:
+    """The fold may need PR labels to settle a row, never to read its repo."""
+
+    def merged_prs(self, branch: str) -> Never:
+        raise RuntimeError("no forge reads before the repository identity is verified")
+
+
+def _quiet_identity(root: Path, layout: Layout) -> str | None:
+    """A snapshot has no writer. Check its merged rows and any existing branch fragment."""
+    from fr.acceptance.fold import effective
+    from fr.acceptance.fragment import parse_fragment
+    from fr.acceptance.model import AcceptanceError
+    from fr.placement.merged import merged_features
+    from fr.placement.quiet import branch_of
+
+    view = merged_features(layout, root)
+    if not view.ref or not view.index:
+        raise AcceptanceError("cannot read the default ref; fetch the default branch")
+    folded = effective(root, layout=layout, forge=_IdentityOnly())
+    if folded.dropped:
+        raise AcceptanceError(f"unreadable features: {', '.join(folded.dropped)}")
+    matrix = folded.matrix
+    identity = f"{matrix.org}/{matrix.repo}" if matrix.org and matrix.repo else None
+
+    # A disputed merge contributes every readable version to the debt report.
+    # An unreadable one cannot be ignored when authorizing a forge write.
+    kind = "acceptance-fragment"
+    disputed = [f.feature for f in layout.rows_merged(view).features if f.rows_untold]
+    if disputed:
+        for files in layout.versions(disputed, kind).values():
+            for key, texts in files.items():
+                for text in texts:
+                    repo = parse_fragment(text, source=key).repo
+                    if identity and identity.lower() != repo.lower():
+                        raise AcceptanceError(f"{key} names {repo}, not {identity}")
+                    identity = repo
+
+    # A named checkout without a local fr worktree can still have a pushed
+    # feature. Look it up, never mint one for a CI checkout.
+    branch = branch_of(root)
+    fid = layout.feature_of_branch(branch) if branch else None
+    if fid is not None:
+        for path in layout.held(kind, feature=fid).values():
+            key = layout.name_of(path)
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError as e:
+                raise AcceptanceError(f"{key}: not valid UTF-8") from e
+            repo = parse_fragment(text, source=key).repo
+            if identity and identity.lower() != repo.lower():
+                raise AcceptanceError(f"acceptance fragments name {repo} and {identity}")
+            identity = repo
+    return identity
 
 
 def is_owned_issue(issue: dict[str, object], me: str) -> bool:

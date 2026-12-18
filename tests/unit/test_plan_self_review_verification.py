@@ -128,17 +128,17 @@ def _coverage(
     ]
 
 
-DEVOPS = "strategy: live\ngate: devops\n- a: live — walked after the merge\n"
+DEVOPS = "strategy: live\ngate: ops-post\n- a: live — walked after the merge\n"
 
 
 def test_a_devops_row_no_devops_step_names_warns(tmp_path: Path) -> None:
-    found = _coverage(tmp_path, DEVOPS, "1. [devops] walk it\n", [_row("a")])
+    found = _coverage(tmp_path, DEVOPS, "1. [ops-post] walk it\n", [_row("a")])
     assert [s for s, _ in found] == ["warn"]
-    assert "`a`" in found[0][1] and "devops" in found[0][1]
+    assert "`a`" in found[0][1] and "ops-post" in found[0][1]
 
 
 def test_a_devops_row_a_devops_step_names_is_quiet(tmp_path: Path) -> None:
-    assert _coverage(tmp_path, DEVOPS, "1. [devops] (rows: a) walk it\n", [_row("a")]) == []
+    assert _coverage(tmp_path, DEVOPS, "1. [ops-post] (rows: a) walk it\n", [_row("a")]) == []
 
 
 def test_a_plan_with_ops_counts_an_untagged_step_as_devops(tmp_path: Path) -> None:
@@ -150,7 +150,7 @@ def test_a_plan_with_ops_counts_an_untagged_step_as_devops(tmp_path: Path) -> No
 
 
 def test_an_unknown_rows_id_warns(tmp_path: Path) -> None:
-    found = _coverage(tmp_path, DEVOPS, "1. [devops] (rows: a, zz) walk it\n", [_row("a")])
+    found = _coverage(tmp_path, DEVOPS, "1. [ops-post] (rows: a, zz) walk it\n", [_row("a")])
     assert [s for s, _ in found] == ["warn"] and "`zz`" in found[0][1]
 
 
@@ -162,7 +162,7 @@ def test_nothing_is_reported_with_a_feature_off(
 
     real = fr.settings.disabled
     monkeypatch.setattr(fr.settings, "disabled", lambda r, f: f == off or real(r, f))
-    found = _coverage(tmp_path, DEVOPS, "1. [devops] (rows: zz) walk it\n", [_row("a")])
+    found = _coverage(tmp_path, DEVOPS, "1. [ops-post] (rows: zz) walk it\n", [_row("a")])
     assert found == []
 
 
@@ -170,4 +170,4 @@ def test_nothing_is_reported_for_a_cross_repo_spec(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("fr.plan_review.checks.is_cross_repo_spec", lambda s: True)
-    assert _coverage(tmp_path, DEVOPS, "1. [devops] (rows: zz) walk it\n", [_row("a")]) == []
+    assert _coverage(tmp_path, DEVOPS, "1. [ops-post] (rows: zz) walk it\n", [_row("a")]) == []

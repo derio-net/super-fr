@@ -17,20 +17,32 @@ and a run file it cannot use is "could not be read" too, with its cause, never s
 
 from __future__ import annotations
 
+import re
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import yaml
 
 from fr.artifacts import paths
-from fr.artifacts.layout import repo_rel
+from fr.artifacts.clean_names import RUN_SEPARATOR, split_id
+from fr.artifacts.emitted import emitted_in
+from fr.artifacts.layout import file_rel, repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.view import ArtifactView
 from fr.settings import SettingsError
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
-from fr.triage.model import CursorAnswer, CursorPosition, PullRequest
+from fr.triage.model import (
+    NO_PLAN_EMITTED,
+    CursorAnswer,
+    CursorPosition,
+    PlanlessDebug,
+    PullRequest,
+)
 from fr.triage.runview import view_of
+from fr.yamlio import StrictLoader
 
 RUNS_DIR = KIND_DIRS["run"]
 DELIVER = "deliver"
@@ -111,28 +123,236 @@ def read_cursor(
     (l-errors-r2), so a corrupt file beside a delivered cursor never delivers."""
     at = pr.head_oid[:12]
     found: list[CursorPosition] = []
+    plans: list[tuple[str, list[str]]] = []  # (run, every plan it emitted), per position
+    proof = None
     try:
         why = checkout.reach_failure(pr.head_oid, pr.head_ref)
         if why:
             return CursorAnswer(None, "unread", f"head {at} not reached: {why}")
         view = view_of(checkout, view)
-        commit = pr.head_oid if view.placement == paths.REPO else None
+        # one commit for the cursor and its plan (R29b): the placement's tip, resolved once
+        commit = pr.head_oid if view.placement == paths.REPO else view.tip()
         runs = view.files("run", branch=pr.head_ref, commit=commit)
         for name, text in sorted(runs.items()):
             if not name.endswith(".yaml"):
                 continue
             path = repo_rel("run", name.removesuffix(".yaml"))
             try:
-                position = cursor_position(yaml.safe_load(text), pr.head_ref)
+                doc = yaml.load(text, Loader=StrictLoader)
+                position = cursor_position(doc, pr.head_ref)
             except yaml.YAMLError as exc:
                 return CursorAnswer(None, "unread", f"{path} at {at} is not YAML: {exc}")
             except UnreadableCursorError as exc:
                 return CursorAnswer(None, "unread", f"{path} at {at} {exc}")
             if position is not None:
                 found.append(position)
+                emitted = emitted_in(doc, "plan")
+                plans.append((position.run, emitted))
+                if len(runs) == 1 and not emitted and position.kind == "deliver-done":
+                    proof = _planless_debug(view, commit, pr, name, doc)
     except (TriageError, SettingsError) as exc:
         return CursorAnswer(None, "unread", f"reading {RUNS_DIR} at {at} failed: {exc}")
-    return CursorAnswer(fold_positions(found), "read")
+    folded = fold_positions(found)
+    if folded is not None:  # gates-and-queue R29b (p1-r4): what an old `gate:devops` means
+        pre_ops, unread = plan_pre_ops_read(view, pr.head_ref, commit, plans)
+        folded = folded.model_copy(
+            update={"pre_ops": pre_ops, "pre_ops_unread": unread, "planless_debug": proof}
+        )
+    return CursorAnswer(folded, "read")
+
+
+def _planless_debug(
+    view: ArtifactView, commit: str, pr: PullRequest, name: str, doc: Mapping[str, Any]
+) -> PlanlessDebug | None:
+    """Corroborate the shipped, flat debug workflow on the placement, never a PR tree.
+    A name alone is not a workflow: a repo may replace the whole shape under that name.
+    Even a complete match is only evidence for `batch_pr`, not a gate decision."""
+    if doc.get("workflow") != "fr-debugging@1" or doc.get("cursor") != DELIVER:
+        return None
+
+    from pydantic import ValidationError
+
+    from fr.config.space import config_space
+    from fr.journal.model import JournalParseError, parse_journal
+    from fr.placement.view import PlacementView
+    from fr.run.model import RunState, current_run_schema_version
+    from fr.workflow.model import WorkflowError
+    from fr.workflow.resolve import resolve_workflow
+
+    if not isinstance(view, PlacementView):
+        return None
+    try:
+        state = RunState.model_validate(doc)
+    except ValidationError:
+        return None
+    steps = state.steps
+    if (
+        not 1 <= state.schema_version <= current_run_schema_version()
+        or steps.keys() != {"debug", "review", DELIVER}
+        or any(
+            s.state != "done" or s.members is not None or s.exit is not None for s in steps.values()
+        )
+        or set(steps["debug"].emitted or {}) != {"debug"}
+        or steps["review"].emitted
+        or not pr.url
+        or steps[DELIVER].emitted != {"pr": pr.url}
+        or state.pr not in (None, pr.url)
+    ):
+        return None
+
+    # A flat step owns its state. Its optional unit carries history only, never
+    # another state, an outstanding dispatch, or a failed final attempt.
+    for step, record in steps.items():
+        for key, unit in (record.units or {}).items():
+            if key != f"step/{step}" or unit.state is not None:
+                return None
+            if not unit.attempts and not unit.evidence:
+                return None
+            if any(a.returned is None and not a.synthesized for a in unit.attempts):
+                return None
+            if unit.attempts and unit.attempts[-1].outcome != "done":
+                return None
+
+    branch = pr.head_ref
+    fid = view.feature_of(branch, commit=commit)
+    if not fid or not view.names_run(
+        name.removesuffix(".yaml"), state.run, feature=fid, commit=commit
+    ):
+        return None
+    entries = view.layout(commit).index.entries
+    entry = entries[fid]
+    if entry.merged or not entry.file or pr.head_oid not in entry.file.heads:
+        return None
+    # feature_of picks one part, not necessarily every active part of this branch.
+    if any(
+        other is not entry and not other.merged and other.claims == (branch, None)
+        for other in entries.values()
+    ):
+        return None
+    if any(view.files(kind, branch=branch, commit=commit) for kind in ("plan", "journal-plans")):
+        return None
+    journals = view.files("journal-debug", branch=branch, commit=commit)
+    debug = emitted_in(doc, "debug")
+    journal = next(
+        (text for n, text in journals.items() if debug == [file_rel("journal-debug", n)]), ""
+    )
+    if not journal.strip():
+        return None
+    try:
+        if any(e.scope != "debug" for e in parse_journal(journal)):
+            return None
+    except JournalParseError:
+        return None
+
+    space = config_space(view.product)
+    if (
+        space.placement != view.placement
+        or space.at_default(file_rel("workflow", "fr-debugging.yaml")) is not None
+    ):
+        return None
+    try:
+        shape = resolve_workflow("fr-debugging", view.product)
+    except WorkflowError, OSError, UnicodeError:
+        return None
+    if (
+        f"{shape.workflow}@{shape.schema_version}" != state.workflow
+        or shape.unit != "run"
+        or tuple((s.id, s.emits) for s in shape.steps)
+        != (
+            ("debug", ("debug", "journal:debug")),
+            ("review", ("journal:debug",)),
+            (DELIVER, ("pr",)),
+        )
+        or any(s.kind != "agent" or s.steps or s.for_each or s.gate for s in shape.steps)
+    ):
+        return None
+    return PlanlessDebug(run=state.run, branch=branch, head=pr.head_oid, pr=pr.url)
+
+
+_PLAN_FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+_PLAN_FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")  # `_meta.yaml`, `01.yaml`, `ops.yaml`
+
+
+def _own_plan(run: str, plan: str) -> str | None:
+    """The plan folder *plan* names when it is one *run* may own, else None: a plain folder
+    name of the plan kind (no `.`, `..`, hidden or nested name) and, for a run of the clean
+    layout, a plan of the run's own feature (`<feature id>--<name>`)."""
+    slug = plan.rstrip("/").rpartition("/")[2] if plan.rstrip("/") else ""
+    if not _PLAN_FOLDER.fullmatch(slug) or slug in {".", ".."} or plan != repo_rel("plan", slug):
+        return None
+    fid = run.partition(RUN_SEPARATOR)[0]
+    if split_id(fid) is not None and not slug.startswith(f"{fid}{RUN_SEPARATOR}"):
+        return None
+    return slug
+
+
+def plan_pre_ops(
+    view: ArtifactView,
+    branch: str,
+    commit: str | None,
+    runs: Sequence[tuple[str, Sequence[str]]],
+) -> bool:
+    """Whether the plans of *runs* hold an op of `phase: pre-merge`: `plan_pre_ops_read`'s
+    verdict alone."""
+    return plan_pre_ops_read(view, branch, commit, runs)[0]
+
+
+def plan_pre_ops_read(
+    view: ArtifactView,
+    branch: str,
+    commit: str | None,
+    runs: Sequence[tuple[str, Sequence[str]]],
+) -> tuple[bool, str | None]:
+    """Whether the plans of *runs* (each cursor naming *branch*: its run and every plan its
+    steps emitted) hold an op of `phase: pre-merge` (spec 2026-12-09-gates-and-queue R29a,
+    R29b), read through *view* at *commit*, the commit the cursor was read at, and why it
+    could not tell (lens l-errors-r7; None when it read every plan). Fail closed: False only
+    when every run emitted a plan, every plan is the run's own (`_own_plan`), and each was
+    read whole with no pre-merge op. A run with no plan, a plan of another feature or of no
+    plan folder, one the view does not hold or cannot read, ops that cannot be read, and any
+    error at all while reading them are True with the cause: nothing here raises into a
+    reader."""
+    if not runs:
+        return True, "no run names the branch"  # l-errors-r7: cause classes, never a name
+    for run, plans in runs:
+        if not plans:
+            return True, NO_PLAN_EMITTED
+        for plan in plans:
+            slug = _own_plan(run, plan)
+            if slug is None:
+                return True, "a plan that is not the run's own"
+            held, why = _has_pre_op(view, branch, commit, slug)
+            if held:
+                return True, why
+    return False, None
+
+
+def _has_pre_op(
+    view: ArtifactView, branch: str, commit: str | None, slug: str
+) -> tuple[bool, str | None]:
+    """Whether the plan folder *slug* has a pre-merge op, and the doubt when it could not
+    tell; True on any doubt or error."""
+    from fr.gates import PRE_MERGE_GATE
+    from fr.ops import load
+
+    try:
+        files = view.files("plan", branch=branch, commit=commit, below=slug)
+        mine = {n.partition("/")[2]: t for n, t in files.items()}
+        if not mine:
+            return True, "the plan file is missing"
+        if any(not _PLAN_FILE.fullmatch(n) for n in mine):
+            return True, "the plan holds a file no plan folder has"
+        with tempfile.TemporaryDirectory() as tmp:
+            plan_dir = Path(tmp) / slug
+            plan_dir.mkdir()
+            for name, text in mine.items():
+                (plan_dir / name).write_text(text, encoding="utf-8")
+            gates, unknown = load.plan_op_promotion(Path(tmp), plan_dir)
+    except Exception as exc:  # noqa: BLE001 - fail closed: an unread plan holds the merge
+        return True, f"a read failed ({type(exc).__name__})"  # the class alone: no raw text
+    if unknown:
+        return True, "the plan could not be parsed"
+    return PRE_MERGE_GATE in gates, None
 
 
 def answer_at(pr: PullRequest, open_clone: Callable[[], Checkout] | None) -> CursorAnswer:

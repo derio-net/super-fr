@@ -10,6 +10,10 @@
 # features' journals passes its check; and the one difference that is on purpose is the one the
 # command names: a spec nobody ever worked on has not merged. Two specs of this repository are so.
 # Without the refs or the released fr the scenario fails: it never passes by doing nothing.
+# A run's ops gates are left out of the gate comparison (`_fr_branch_says.py`): the released fr
+# derives them from `gate:devops` and the candidate from each op's phase (ops-pre, ops-post,
+# spec 2026-12-09-gates-and-queue R29a), a rule change and not a conversion change; every other
+# gate must still match, and the ops files themselves arrive byte for byte.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_fr_branch.sh"
@@ -34,7 +38,7 @@ main="$(git -C "$FRB_REPO" rev-list -1 --first-parent --before="$when" refs/remo
 [ -n "$main" ] || fail "origin/main has no commit as old as $when"
 
 ORIGIN="$FRB_TOP/copy.git" WORK="$FRB_TOP/copy"
-git init -q --bare -b main "$ORIGIN" || fail "the bare copy"
+init_copy "$ORIGIN" || fail "the bare copy"
 git -C "$ORIGIN" fetch -q --no-tags "$FRB_REPO" refs/remotes/origin/fr:refs/heads/all-of-fr \
   refs/remotes/origin/main:refs/heads/all-of-main refs/remotes/origin/fr-config:refs/heads/fr-config \
   || fail "copy the refs"

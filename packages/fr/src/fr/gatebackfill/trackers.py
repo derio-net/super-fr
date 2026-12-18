@@ -3,7 +3,7 @@
 A backfill tracker's body ends with two marker lines, the PR marker before the owed marker, so
 `archive_followups.owned_owed_key` (last-line rule) accepts it unchanged:
 
-    <!-- fr-gate:devops pr:41 -->
+    <!-- fr-gate:ops-post pr:41 -->
     <!-- fr-owed:plan:2026-04-02-fleet#p3 -->
 
 A tracker for a PR whose gate already passed (gh#1322) carries `fr-gate-passed:<g> pr:<n>` in
@@ -22,9 +22,11 @@ from typing import Any, Literal
 
 from fr.acceptance.amend import feature_flag
 from fr.artifacts.layout import layout_for
+from fr.gates import POST_MERGE_OPS_GATE as OPS
+from fr.gates import read_old_gate
 
 _GATE = r"[a-z][a-z0-9-]*(?:@[a-z][a-z0-9-]*)?"
-"""A gate instance in a marker (`tester`, `devops@prod`; spec 2026-11-29-tester-gate-walker
+"""A gate instance in a marker (`tester`, `ops-post@prod`; spec 2026-11-29-tester-gate-walker
 R5), as `fr.gates.GateInstance` spells one."""
 _GATE_MARKER = re.compile(rf"^<!-- fr-gate:(?P<gate>{_GATE}) pr:(?P<pr>\d+) -->$")
 _PASSED_MARKER = re.compile(rf"^<!-- fr-gate-passed:(?P<gate>{_GATE}) pr:(?P<pr>\d+) -->$")
@@ -35,7 +37,7 @@ def _second_to_last(body: str, pattern: re.Pattern[str]) -> tuple[str, int] | No
     if len(lines) < 2:
         return None
     m = pattern.match(lines[-2])
-    return (m.group("gate"), int(m.group("pr"))) if m else None
+    return (read_old_gate(m.group("gate")), int(m.group("pr"))) if m else None
 
 
 def fr_gate_marker(body: str) -> tuple[str, int] | None:
@@ -96,14 +98,14 @@ def fr_adopt_marker(body: str) -> tuple[str, str, int] | None:
     """`(key, gate, pr)` from the LAST line of an adopt comment, exact match only."""
     lines = [ln.strip() for ln in body.rstrip().splitlines()]
     m = _ADOPT_MARKER.match(lines[-1]) if lines else None
-    return (m.group("key"), m.group("gate"), int(m.group("pr"))) if m else None
+    return (m.group("key"), read_old_gate(m.group("gate")), int(m.group("pr"))) if m else None
 
 
 def fr_adopt_passed_marker(body: str) -> tuple[str, str, int] | None:
     """`(key, gate, pr)` from the LAST line of a tracked-only adopt comment, exact match only."""
     lines = [ln.strip() for ln in body.rstrip().splitlines()]
     m = _ADOPT_PASSED_MARKER.match(lines[-1]) if lines else None
-    return (m.group("key"), m.group("gate"), int(m.group("pr"))) if m else None
+    return (m.group("key"), read_old_gate(m.group("gate")), int(m.group("pr"))) if m else None
 
 
 def fr_adopt_discharged_marker(body: str) -> tuple[str, int] | None:
@@ -190,7 +192,7 @@ def pass_command(
     cmd = f'fr gate pass --pr {pr} --gate {gate} --notes "{_PLACEHOLDER}"'
     if instance.env is not None and not run_id:
         return cmd
-    if instance.gate == "devops" and not resolve_run:
+    if instance.gate == OPS and not resolve_run:
         cmd += f" --run {shlex.quote(run_id)}" if run_id else " --no-run-evidence"
     return cmd
 

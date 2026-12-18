@@ -28,11 +28,11 @@ strategy: none
 gate: developer
 - rt: live — the tester walks it
 - rd: live — the devops stage walks it
-gate: rd=devops
+gate: rd=ops-post
 """
 TEST_PLAN = """## Test Plan
 
-- [devops] (rows: rd) walk the stage
+- [ops-post] (rows: rd) walk the stage
 - [tester] (rows: rt) click the page
 """
 OPS = "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n"
@@ -118,9 +118,9 @@ def _group(dod: DefinitionOfDone, name: str) -> dict[str, tuple[bool, str]]:
 def test_the_gate_groups_hold_their_gate_items_discharged_ones_included(tmp_path: Path) -> None:
     root = _repo(tmp_path, rd={"status": "walked", "walks": [_walk()]})
     dod = definition_of_done(root, _state())
-    devops = _group(dod, "gate:devops")
-    assert set(devops) == {"op k [post-merge]", "Test Plan step 1 (devops)", "row rd (devops)"}
-    assert devops["row rd (devops)"] == (True, "walked")
+    devops = _group(dod, "gate:ops-post")
+    assert set(devops) == {"op k [post-merge]", "Test Plan step 1 (ops-post)", "row rd (ops-post)"}
+    assert devops["row rd (ops-post)"] == (True, "walked")
     assert not devops["op k [post-merge]"][0]
     tester = _group(dod, "gate:tester")
     assert set(tester) == {"Test Plan step 2 (tester)", "row rt (tester)"}
@@ -166,7 +166,7 @@ def test_a_run_with_no_plan_or_no_spec_yields_the_groups_it_can(tmp_path: Path) 
     assert _group(no_plan, "manual phases") == {}
     assert "gate:tester" in [g.name for g in no_plan.groups]
     no_spec = definition_of_done(root, _state(spec=False))
-    assert "gate:devops" in [g.name for g in no_spec.groups]  # promoted by the plan's ops
+    assert "gate:ops-post" in [g.name for g in no_spec.groups]  # promoted by the plan's ops
     assert _group(no_spec, "owed") == {}
     nothing = definition_of_done(root, _state(spec=False, plan=False))
     assert nothing.discharged

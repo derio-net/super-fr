@@ -386,3 +386,16 @@ def test_only_defer_holds_a_write_permission() -> None:
     assert {job: w for job, w in writers.items() if w} == {
         "defer": {"actions": "write"},
     }
+
+
+def test_a_release_commit_is_accepted_only_as_a_queue_branchs_last_commit() -> None:
+    """gates-and-queue R51: `version-sync` runs the queue-branch check on `fr-queue/**`
+    pushes, and `change-fragment` (which refuses a version change) runs on PRs only, so it
+    never sees a queue branch."""
+    jobs = WORKFLOW["jobs"]
+    steps = jobs["version-sync"]["steps"]
+    (step,) = [s for s in steps if "release_check.py queue-branch" in str(s.get("run", ""))]
+    assert step["if"] == (
+        "github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fr-queue/')"
+    )
+    assert jobs["change-fragment"]["if"].startswith("github.event_name == 'pull_request'")

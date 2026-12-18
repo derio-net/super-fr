@@ -46,7 +46,7 @@ def test_a_prose_span_or_a_lone_path_is_not_a_command() -> None:
 
 def test_every_non_blank_fenced_line_is_a_command_the_info_string_dropped() -> None:
     lines = [
-        "- [devops] converge",
+        "- [ops-post] converge",
         "    ```bash",
         "    pulumi up --yes",
         "",
@@ -62,7 +62,7 @@ def test_a_pointed_step_has_no_commands() -> None:
 
 def test_command_steps_skips_a_tester_step() -> None:
     steps = _steps("- [tester] run `make check`", "- run `pulumi up`", "- walk the page")
-    assert command_steps(steps, {"devops"}) == [CommandStep(2, "run `pulumi up`", ("pulumi up",))]
+    assert command_steps(steps, {"ops-post"}) == [CommandStep(2, "run `pulumi up`", ("pulumi up",))]
 
 
 # --- ops_gap (R1) --------------------------------------------------------------------
@@ -73,7 +73,7 @@ SPEC = """\
 ## Verification
 
 strategy: none
-gate: devops
+gate: ops-post
 
 ## Test Plan
 
@@ -102,19 +102,19 @@ def test_no_gap_when_the_plan_has_an_op(tmp_path: Path) -> None:
     root, plan = _repo(
         tmp_path, "schema_version: 2\nops:\n  - {id: a, summary: s, phase: post-merge}\n"
     )
-    assert ops_gap(root, SPEC_REL, plan, {"devops"}) == []
+    assert ops_gap(root, SPEC_REL, plan, {"ops-post"}) == []
 
 
 def test_no_gap_with_a_none_acknowledgement(tmp_path: Path) -> None:
     root, plan = _repo(tmp_path, "schema_version: 2\nnone: the stack is converged by hand\n")
-    assert ops_gap(root, SPEC_REL, plan, {"devops"}) == []
+    assert ops_gap(root, SPEC_REL, plan, {"ops-post"}) == []
 
 
 def test_the_gap_is_the_command_steps(tmp_path: Path) -> None:
     root, plan = _repo(tmp_path)
     expected = [CommandStep(1, "run `pulumi up` on the stack", ("pulumi up",))]
-    assert ops_gap(root, SPEC_REL, plan, {"devops"}) == expected
-    assert ops_gap(root, SPEC_REL, None, {"devops"}) == expected
+    assert ops_gap(root, SPEC_REL, plan, {"ops-post"}) == expected
+    assert ops_gap(root, SPEC_REL, None, {"ops-post"}) == expected
 
 
 # --- gap_message (R3) ----------------------------------------------------------------
@@ -134,11 +134,11 @@ def test_without_a_plan_the_message_says_the_steps_will_need_ops() -> None:
 
 
 def test_command_steps_read_every_devops_instance() -> None:
-    """Spec 2026-11-29-tester-gate-walker R5: a `devops@<env>` step is the devops gate's."""
+    """Spec 2026-11-29-tester-gate-walker R5: a `ops-post@<env>` step is the devops gate's."""
     steps = _steps(
-        "- [devops@prod] run `pulumi up`",
+        "- [ops-post@prod] run `pulumi up`",
         "- [tester@prod] run `make check`",
-        "- [devops@staging] run `make deploy`",
+        "- [ops-post@staging] run `make deploy`",
     )
-    got = command_steps(steps, {"devops@staging", "devops@prod", "tester@prod"})
+    got = command_steps(steps, {"ops-post@staging", "ops-post@prod", "tester@prod"})
     assert [s.n for s in got] == [1, 3]

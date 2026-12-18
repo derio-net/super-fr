@@ -27,7 +27,7 @@ from fr.triage.code_identity import running
 from fr.triage.collect import read_config_lenient
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import GitError
-from fr.triage.model import Skipped, TriageConfig, load_judgements
+from fr.triage.model import Skipped, TriageConfig
 
 from tests.unit.test_triage_batch_dispatch import FakeRunner
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
@@ -56,7 +56,6 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
 from tests.unit.triage_driver_helpers import installed_as, make_driver
 
 CLOSEOUT_ITEM = f"{REPO}/run/closeout-b1"  # a per-batch close-out, recorded before R15
-COLLECTED_ITEM = f"{REPO}/run/closeout-2026-10-02-1"
 
 
 # ------------------------------------------------- gh#883: one close-out, ever
@@ -64,67 +63,6 @@ COLLECTED_ITEM = f"{REPO}/run/closeout-2026-10-02-1"
 
 class _KilledError(BaseException):
     """The driver process dying: no `except Exception` sees it."""
-
-
-def test_the_closeout_is_recorded_before_its_tab_starts(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    _merged(world, tmp_path)
-    checkout.released = True
-    seen: list[list[str]] = []
-    real = runner.dispatch
-
-    def _dispatch(item: Any) -> str | None:
-        seen.append(_events(tmp_path, "b1"))
-        return real(item)
-
-    runner.dispatch = _dispatch  # type: ignore[method-assign]
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert seen == [["dispatch"]]  # the start marker, not a member's event (R15, p6-r1)
-    (marker,) = load_judgements(tmp_path / "judgements.yaml").closeouts
-    assert marker.handle == "w2:p1K"  # the runner's, once known
-
-
-def test_a_restart_after_the_closeout_tab_ended_starts_no_second_closeout(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    """gh#883: the driver dies right after the tab started; the tab runs and ends
-    before the restart, and its archive PR is not visible yet. Liveness cannot see it,
-    so only what was written before the tab started stops a second one."""
-    _merged(world, tmp_path)
-    checkout.released = True
-    real = runner.dispatch
-
-    def _dispatch_then_die(item: Any) -> str | None:
-        real(item)
-        raise _KilledError
-
-    runner.dispatch = _dispatch_then_die  # type: ignore[method-assign]
-    with pytest.raises(_KilledError):
-        _drive(tmp_path, "--once", "--yes")
-    runner.dispatch = real  # type: ignore[method-assign]
-    assert runner.live == set()  # the tab has ended
-
-    _drive(tmp_path, "--once", "--yes")
-
-    assert len(runner.dispatched) == 1
-
-
-def test_a_closeout_the_runner_fails_to_start_is_not_left_recorded(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
-) -> None:
-    _merged(world, tmp_path)
-    checkout.released = True
-    runner.fail = RuntimeError("no such workspace")
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 1, out
-    assert "no such workspace" in out
-    assert _events(tmp_path, "b1") == ["dispatch"]
-    runner.fail = None
-    code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert len(runner.dispatched) == 1
 
 
 # ------------------------------- gh#931: a failed runner dispatch is retried
@@ -149,25 +87,6 @@ def _failing_first(runner: FakeRunner, n: int) -> list[str]:
 
     runner.dispatch = _dispatch  # type: ignore[method-assign]
     return tries
-
-
-def test_a_closeout_the_runner_fails_to_start_does_not_end_the_loop_and_is_reported_once(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:  # fmt: skip
-    """gh#931: one failed dispatch used to end loop mode; it is now reported once per
-    cause, as a refused merge is (rg-4), and started on a later pass."""
-    _merged(world, tmp_path)
-    checkout.released = True
-    tries = _failing_first(runner, 2)
-    _naps_until(monkeypatch, 3)
-    result = _drive_named(tmp_path, "--yes")
-    assert isinstance(result.exception, _StopError), result.output
-    assert result.output.count("agent_pane_busy") == 1
-    assert tries == [COLLECTED_ITEM] * 3
-    assert [i.id for i in runner.dispatched] == [COLLECTED_ITEM]
-    assert [c.item for c in load_judgements(tmp_path / "judgements.yaml").closeouts] == [
-        COLLECTED_ITEM]  # each failed start took its marker back  # fmt: skip
 
 
 def test_a_batch_the_runner_fails_to_dispatch_does_not_end_the_loop_and_is_reported_once(
@@ -289,7 +208,7 @@ def test_a_failed_fetch_does_not_end_the_loop(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
     """`_archived` / `_released` fetch to read origin; a fetch that fails during a
-    forge outage skips the pass like a forge read, and the close-out starts later."""
+    forge outage skips the pass like a forge read, and the next pass goes on."""
     _merged(world, tmp_path)
     checkout.released = True
     fetches: list[int] = []
@@ -304,7 +223,7 @@ def test_a_failed_fetch_does_not_end_the_loop(
     result = _drive_named(tmp_path, "--yes")
     assert isinstance(result.exception, _StopError), result.output
     assert result.output.count("Could not resolve host") == 1
-    assert len(runner.dispatched) == 1
+    assert len(fetches) >= 2  # read again on the next pass
 
 
 def test_once_still_exits_non_zero_on_a_failed_fetch(
@@ -403,8 +322,7 @@ def test_a_config_key_this_fr_does_not_know_does_not_stop_a_closeout(
         lambda ref, file: yaml.safe_dump(FUTURE) if file == ".fr/triage.yaml" else None,
     )  # fmt: skip
     code, out = _drive(tmp_path, "--once", "--yes")
-    assert code == 0, out
-    assert len(runner.dispatched) == 1
+    assert checkout.commands == [["./scripts/install.sh"]], out  # the batch's merge work ran
 
 
 def test_a_config_key_this_fr_does_not_know_does_not_stop_a_dispatch(
@@ -532,7 +450,6 @@ def test_a_post_merge_that_installs_a_newer_fr_restarts_the_driver_on_it(
     monkeypatch.setattr(triage_batch_cmd, "_exec", _exec)
     result = _drive_named(tmp_path, "--yes")
     assert isinstance(result.exception, _StopError), result.output
-    assert len(runner.dispatched) == 1  # the pass that ran post_merge finished first
     (argv,) = execs
     assert argv[:4] == [triage_batch_cmd.sys.executable, "-P", "-m", "fr"]
     assert argv[4:] == triage_batch_cmd.sys.argv[1:]  # the same command, same arguments

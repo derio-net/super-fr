@@ -162,15 +162,92 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: uv run --no-project python scripts/release_guard.py --ref "$GITHUB_REF" --repo "$GITHUB_REPOSITORY"
 
-  prepare:
-    environment: release
-    needs: guard
-    # Never on a hold push (`hold-relay` above dispatches the run on main instead) and never
-    # on a deletion. Pushes to main, the schedule and a dispatch are unchanged. Every other
-    # job but `hold-relay` needs `prepare`'s `cut` output, so skipping `prepare` skips them.
+  # Which path releases (spec 2026-12-09-gates-and-queue R51): `queue.release` of
+  # `.fr/triage.yaml` on `origin/fr-config`, as data, never the checkout's own copy. Under
+  # `train` the wave driver makes the release commit and lands it as the last commit of a
+  # train CI tested, so `check` below only checks the tip and tags it; otherwise `prepare` and
+  # the suite run as before (until the clean-up plan). Holds no secret and no environment; a
+  # file it cannot read fails the run, so no path is guessed.
+  mode:
     if: >-
       github.event.deleted != true &&
       !startsWith(github.ref, 'refs/heads/fr-hold/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.mode.outputs.release }}
+      owed_hours: ${{ steps.mode.outputs.owed_hours }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - id: mode
+        name: Read queue.release from origin/fr-config
+        run: >-
+          uv run --no-project --with pyyaml==6.0.3 python scripts/release_check.py mode
+          --github-output "$GITHUB_OUTPUT"
+
+  # Under `train` (R51, R53b, R53c): no suite, no push to main, no app key. The tip of main is
+  # tagged and published when it is a release commit that changes the version values only,
+  # names an `fr-commit` `origin/fr` contains and a number that follows from its inputs, and,
+  # for a final, no holding gate waits; otherwise one issue says why. The daily run keeps one
+  # issue open while a release has been owed longer than `queue.release_owed_hours`. A
+  # `version` dispatch is refused: the driver makes an asked number
+  # (`fr triage queue release --version <X>`). The workflow token pushes the tag ("protect
+  # release tags" refuses only its update and deletion) and writes the issue and the Release;
+  # fr's gate decision runs with no credential, as in release.py.
+  check:
+    needs: [guard, mode]
+    if: needs.mode.outputs.release == 'train'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Refuse a version dispatch under the train
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+        env:
+          ASKED: ${{ inputs.version }}
+        run: |
+          echo "refused: under queue.release: train the wave driver makes the release; run: fr triage queue release --version ${ASKED}" >&2
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Every run, the daily one too (review p10-r2): a tag push that failed, or a final
+      # refused while a gate waited, is tagged once a later run passes.
+      - name: Check the tip of main and tag it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FR_RELEASE_STATUS_TOKEN: ${{ github.token }}
+        run: uv run --no-project python scripts/release_check.py check
+      - name: Say when a release has been owed too long
+        if: "!cancelled() && github.event_name == 'schedule'"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWED_HOURS: ${{ needs.mode.outputs.owed_hours }}
+        run: uv run --no-project python scripts/release_check.py owed --hours "${OWED_HOURS}"
+
+  prepare:
+    environment: release
+    needs: [guard, mode]
+    # Never on a hold push (`hold-relay` above dispatches the run on main instead) and never
+    # on a deletion, and never under `queue.release: train` (`check` above). Pushes to main,
+    # the schedule and a dispatch are unchanged otherwise. Every other job but `hold-relay`
+    # and `check` needs `prepare`'s `cut` output, so skipping `prepare` skips them.
+    if: >-
+      github.event.deleted != true &&
+      !startsWith(github.ref, 'refs/heads/fr-hold/') &&
+      needs.mode.outputs.release != 'train'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:

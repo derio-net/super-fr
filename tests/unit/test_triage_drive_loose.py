@@ -457,3 +457,23 @@ def test_a_repo_failure_is_reported_once_per_repo_and_a_pr_failure_names_its_rep
         loose = LooseLedger(repo, 5, "x", GateLedger(pr=5, labels=frozenset({"gate:tester"})))
         assert triage_drive_loose._read(driver, loose, reads) is None  # type: ignore[arg-type]
     assert sorted(set(keys)) == ["ledger\0a/one\0no fetch", "ledger\0b/two\0no fetch"]
+
+
+def test_a_gate_label_fr_may_not_write_is_reported_once_and_fails_no_pass(
+    tmp_path: Path, lworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-errors-r2: `pass_spelling`'s refusal (no label that fits) is said once, with the
+    way out, and is no failure of the pass."""
+    from fr.triage import wave_driver_execute
+
+    _loose(lworld, tmp_path, monkeypatch, WALKED)
+
+    def refuse(*a: Any, **k: Any) -> None:
+        raise ValueError("fr writes no such label. To pass it by hand, remove it")
+
+    monkeypatch.setattr(wave_driver_execute, "pass_gate", refuse)
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    assert code != 1, out
+    assert out.count("To pass it by hand") == 1, out
+    assert "gate pass failed" not in out

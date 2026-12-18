@@ -199,20 +199,19 @@ def wait_out(driver: WaveDriver, pace: Pace) -> None:
         left -= chunk
 
 
-def _host_lease(scope: Scope, target: Path, interval_s: int) -> LeaseTerms | None:
-    """The host driver's lease (R9), when the scope has a state ref to hold it on: a scope
-    with no state repo has only this host's `drive.lock`. One with a state repo whose state
-    sits in no clone cannot sync the ref, so it refuses (exit 2) naming --workspace rather
-    than drive unleased beside a cloud driver (cloud-triage §E, p4-r3)."""
+def _host_lease(scope: Scope, target: Path, interval_s: int) -> LeaseTerms:
+    """The host driver's lease (R9). A scope with no state repo holds it in its state
+    directory alone, beside this host's `drive.lock`: the merge queue runs only under a lease
+    (gates-and-queue R34a). One with a state repo whose state sits in no clone cannot sync the
+    ref, so it refuses (exit 2) naming --workspace rather than drive unleased beside a cloud
+    driver (cloud-triage §E, p4-r3)."""
     from fr.commands.triage_cmd import state_clone
     from fr.triage.lease import DEFAULT_ROUTINE_MIN, driver_identity, lease_duration
     from fr.triage.scope_config import host_id
 
     try:
         state_repo = load_durable(target).state_repo
-        if state_repo is None:
-            return None
-        if state_clone(target) is None:
+        if state_repo is not None and state_clone(target) is None:
             _fail(
                 f"{target} is in no git clone, so this driver cannot sync the state ref in "
                 f"{state_repo} nor hold the scope's drive lease, and will not drive unleased "

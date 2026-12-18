@@ -1,6 +1,6 @@
 """The driver's gate routing (spec 2026-10-14-exit-gates R13, R14, §D `drive_pass` step 2).
 
-A landed batch whose merged PR carries an unpassed `gate:tester` / `gate:devops` label
+A landed batch whose merged PR carries an unpassed `gate:tester` / `gate:ops-post` label
 is gated: the driver never closes it out. The first pass that sees it labels the issues
 its gated rows cite `fr:awaiting-live`, and once every row a gate gates reads `walked`
 in the default branch's matrix it plans the gate pass (label swap + comment). The pass
@@ -63,7 +63,7 @@ def _landed(**kw: Any) -> Any:
 
 
 def test_held_gates_are_the_unpassed_post_merge_gates() -> None:
-    assert held_gates({"gate:tester", "gate:devops-passed", "gate:devops"}) == {"tester"}
+    assert held_gates({"gate:tester", "gate:ops-post-passed", "gate:ops-post"}) == {"tester"}
     assert held_gates({"gate:tester", "gate:tester-passed"}) == frozenset()
     assert held_gates({"gate:owner", "verification:live"}) == frozenset()  # not post-merge
 
@@ -81,7 +81,7 @@ def test_is_gated_reads_the_ledger_of_a_landed_batch_only() -> None:
 def test_a_gated_landed_batch_is_never_closed_out() -> None:
     plan = drive_pass(_landed(ledgers=_ledger("gate:tester")))
 
-    assert "closeout" not in [k for k, _ in _kinds(plan.actions)]
+    assert "closeout-fr" not in [k for k, _ in _kinds(plan.actions)]
     assert plan.summary.gated == 1 and plan.summary.closing == 0
     assert plan.summary.done  # a gate waits on a person: it never keeps a drive alive
     assert summary_line(plan.summary).endswith("gated 1")
@@ -89,7 +89,7 @@ def test_a_gated_landed_batch_is_never_closed_out() -> None:
 
 def test_a_passed_gate_closes_out_normally() -> None:
     plan = drive_pass(_landed(ledgers=_ledger("gate:tester", "gate:tester-passed")))
-    assert ("closeout", "b1") in _kinds(plan.actions)
+    assert ("closeout-fr", "b1") in _kinds(plan.actions)
     assert plan.summary.gated == 0
 
 
@@ -108,19 +108,19 @@ def test_every_gated_row_walked_plans_the_gate_pass() -> None:
     rows = (
         GatedRow("row-a", "tester", walked=True, issues=(ISSUE,)),
         GatedRow("row-b", "tester", walked=True),
-        GatedRow("row-c", "devops", walked=False),
+        GatedRow("row-c", "ops-post", walked=False),
     )
-    plan = drive_pass(_landed(ledgers=_ledger("gate:tester", "gate:devops", rows=rows)))
+    plan = drive_pass(_landed(ledgers=_ledger("gate:tester", "gate:ops-post", rows=rows)))
 
     (passing,) = [a for a in plan.actions if a.kind == "gate-pass"]
     assert (passing.batch, passing.gate, passing.pr) == ("b1", "tester", 101)
     assert "row-a, row-b" in passing.detail
-    assert "closeout" not in [k for k, _ in _kinds(plan.actions)]  # devops still holds
+    assert "closeout-fr" not in [k for k, _ in _kinds(plan.actions)]  # devops still holds
 
 
 def test_a_gate_with_no_row_passes_only_explicitly() -> None:
-    """R14: a run-level `gate: devops` has no row to walk: `fr gate pass` is its route."""
-    plan = drive_pass(_landed(ledgers=_ledger("gate:devops", rows=())))
+    """R14: a run-level `gate: ops-post` has no row to walk: `fr gate pass` is its route."""
+    plan = drive_pass(_landed(ledgers=_ledger("gate:ops-post", rows=())))
     assert [a for a in plan.actions if a.kind == "gate-pass"] == []
 
 
@@ -536,7 +536,7 @@ def test_p4_r8_every_pass_re_adds_a_missing_awaiting_live_label() -> None:
 def test_p4_r1_a_ledger_that_could_not_be_read_holds_the_closeout() -> None:
     plan = drive_pass(_landed(ledger_unknown=frozenset({"b1"})))
 
-    assert "closeout" not in [k for k, _ in _kinds(plan.actions)]
+    assert "closeout-fr" not in [k for k, _ in _kinds(plan.actions)]
     (unread,) = [a for a in plan.actions if a.kind == "ledger-unread"]
     assert unread.batch == "b1" and "labels" in unread.detail
     assert not plan.summary.done  # read again next pass
@@ -557,13 +557,13 @@ def test_p4_r1_the_facts_mark_an_unread_merged_pr_label_set_unknown() -> None:
 def test_p4_r2_a_gated_batch_gets_its_post_merge_at_merge_but_no_closeout() -> None:
     plan = drive_pass(_landed(ledgers=_ledger("gate:tester"), post_merge_repos=frozenset({REPO})))
     assert ("post-merge", "b1") in _kinds(plan.actions)
-    assert "closeout" not in [k for k, _ in _kinds(plan.actions)]
+    assert "closeout-fr" not in [k for k, _ in _kinds(plan.actions)]
 
 
 def test_p4_r2_post_merge_comes_before_the_closeout_and_only_once() -> None:
     plan = drive_pass(_landed(post_merge_repos=frozenset({REPO})))
     kinds = [k for k, b in _kinds(plan.actions) if b == "b1"]
-    assert kinds.index("post-merge") < kinds.index("closeout")
+    assert kinds.index("post-merge") < kinds.index("closeout-fr")
     assert not hasattr(plan.actions[0], "post_merge")  # the close-out never runs it itself
 
     done = _dispatched("b1", 7, events=[{"kind": "post_merge", "at": "2026-10-02T11:00:00Z"}])
@@ -670,19 +670,19 @@ def test_p3_r2_the_ledger_reads_the_plan_and_says_whether_ops_promoted(
 
 
 def test_p3_r2_a_devops_gate_ops_promoted_is_never_passed_by_walked_rows() -> None:
-    rows = (GatedRow("row-d", "devops", walked=True),)
-    ledger = {"b1": GateLedger(pr=101, labels=frozenset({"gate:devops"}), rows=rows,
+    rows = (GatedRow("row-d", "ops-post", walked=True),)
+    ledger = {"b1": GateLedger(pr=101, labels=frozenset({"gate:ops-post"}), rows=rows,
                                run_gate="developer", ops_promoted=True)}  # fmt: skip
     plan = drive_pass(_landed(ledgers=ledger))
     assert [a for a in plan.actions if a.kind == "gate-pass"] == []
 
 
 def test_p3_r2_a_devops_gate_with_no_ops_still_passes_by_walked_rows() -> None:
-    rows = (GatedRow("row-d", "devops", walked=True),)
-    ledger = {"b1": GateLedger(pr=101, labels=frozenset({"gate:devops"}), rows=rows,
+    rows = (GatedRow("row-d", "ops-post", walked=True),)
+    ledger = {"b1": GateLedger(pr=101, labels=frozenset({"gate:ops-post"}), rows=rows,
                                run_gate="developer", blockers=NO_BLOCKERS)}  # fmt: skip
     (passing,) = [a for a in drive_pass(_landed(ledgers=ledger)).actions if a.kind == "gate-pass"]
-    assert passing.gate == "devops"
+    assert passing.gate == "ops-post"
 
 
 def test_p2_r1_a_settings_refusal_in_the_exit_read_is_a_triage_error(

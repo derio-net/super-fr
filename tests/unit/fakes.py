@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fr.gh import GhError
-from fr.ghclient import BaseRules
+from fr.ghclient import BaseRules, HeadChange
 
 
 class TrustAnswers:
@@ -28,11 +28,18 @@ class TrustAnswers:
 
     trust_adder = "operator"
     trust_perms: dict[str, str] = {}  # noqa: RUF012 — read-only default; a test assigns
-    TRUST_LABELS = ("approved-fr", "fr-queue:release", "fr-queue:postmerge-done")
+    TRUST_LABELS = ("approved-fr", "gate:ops-pre-passed", "fr-queue:release")
 
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
         return [{"event": "labeled", "label": x, "actor": self.trust_adder,
                  "created_at": "2026-11-29T00:00:00Z"} for x in self.TRUST_LABELS]  # fmt: skip
+
+    def head_changes(self, repo: str, number: int) -> list[HeadChange] | None:
+        """The push record (gates-and-queue R33): the head `pr_view` reads, pushed once, the
+        day before the labels, so an approval is recorded at the head the test sees."""
+        view = getattr(self, "pr_view", None)
+        head = str((view(repo, number) if view is not None else {}).get("head_oid") or "")
+        return [HeadChange("2026-11-28T00:00:00Z", "", head, False)]
 
     def repo_permission(self, repo: str, login: str) -> str:
         return self.trust_perms.get(login, "admin")

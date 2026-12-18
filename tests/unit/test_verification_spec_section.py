@@ -204,18 +204,18 @@ def test_a_run_gate_line_sets_section_gate() -> None:
 
 
 def test_a_row_gate_line_sets_that_rows_gate() -> None:
-    s = parse_section(_spec("strategy: live", "gate: row-a=devops", "gate: row-b=none"))
+    s = parse_section(_spec("strategy: live", "gate: row-a=ops-post", "gate: row-b=none"))
 
     assert s is not None
     assert s.gate is None
-    assert s.row_gates == {"row-a": "devops", "row-b": "none"}
+    assert s.row_gates == {"row-a": "ops-post", "row-b": "none"}
 
 
 def test_a_section_with_only_a_gate_line_still_parses() -> None:
-    s = parse_section(_spec("gate: devops"))
+    s = parse_section(_spec("gate: ops-post"))
 
     assert s is not None
-    assert s.gate == "devops"
+    assert s.gate == "ops-post"
 
 
 @pytest.mark.parametrize(
@@ -233,6 +233,6 @@ def test_a_malformed_or_unknown_gate_line_names_the_line(line: str) -> None:
 
 def test_a_second_run_gate_line_and_a_duplicate_row_gate_are_errors() -> None:
     with pytest.raises(SectionError, match="second `gate:`"):
-        parse_section(_spec("gate: tester", "gate: devops"))
+        parse_section(_spec("gate: tester", "gate: ops-post"))
     with pytest.raises(SectionError, match="row-a"):
-        parse_section(_spec("gate: row-a=tester", "gate: row-a=devops"))
+        parse_section(_spec("gate: row-a=tester", "gate: row-a=ops-post"))

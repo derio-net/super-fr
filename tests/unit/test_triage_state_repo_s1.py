@@ -20,7 +20,7 @@ from fr.cli import app
 from fr.commands import triage_cmd
 from fr.placement import stealth
 from fr.settings import SettingsError
-from fr.settings.model import Settings, parse_settings
+from fr.settings.model import SCHEMA_VERSION, Settings, parse_settings
 from fr.triage import state_home
 from fr.triage.model import Facts, Issue, Scope, load_facts
 from fr.triage.privacy import PrivacyError
@@ -301,7 +301,8 @@ def test_a_settings_file_without_the_key_may_stay_at_schema_1() -> None:
 
 def test_a_newer_schema_is_refused_with_the_existing_message() -> None:
     with pytest.raises(SettingsError, match="newer than this fr"):
-        parse_settings({"schema": 4}, source="s")
+        # one past the schema this fr writes, whatever that is (gates-and-queue made it 4)
+        parse_settings({"schema": SCHEMA_VERSION + 1}, source="s")
 
 
 @pytest.mark.parametrize("bad", ["no-slash", "a/b/c", "o/..", "", 7])

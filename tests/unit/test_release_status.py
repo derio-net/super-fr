@@ -97,8 +97,8 @@ def test_only_prs_merged_since_the_last_final_with_an_unpassed_gate_wait() -> No
     assert [w.number for w in status.waiting] == [2, 5]
     assert status.waiting[0].gates == ("tester",)
     assert status.waiting[0].owed_rows == {"tester": ("row-a",)}
-    assert status.waiting[1].gates == ("devops",)
-    assert status.waiting[1].owed_rows == {"devops": ()}
+    assert status.waiting[1].gates == ("ops-post",)  # an old label reads as the new (R29b)
+    assert status.waiting[1].owed_rows == {"ops-post": ()}
     assert 1 not in forge.viewed
 
 
@@ -139,12 +139,14 @@ def test_the_json_shape_is_pinned() -> None:
                 "url": "u",
                 "merged_at": "2026-10-03T00:00:00Z",
                 "gates": ["tester"],
+                "final": [],  # gates-and-queue R36b: additive, schema 1 stays
                 "owed_rows": {"tester": ["row-a"]},
             }
         ],
         "held": None,  # the queue hold (R18): additive, schema 1 stays
         "warnings": [],
         "hold_unknown": None,
+        "closeout_only": [],
     }
 
 
@@ -211,11 +213,18 @@ class FakeClient:
         self.calls.append(("pr_view", number))
         return {"state": "MERGED", "labels": self._labels[number]}
 
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        """Every label added by `operator`, a writer (review t8-a2)."""
+        return [{"event": "labeled", "label": n, "actor": "operator",
+                 "created_at": "2026-10-03T00:00:00Z"} for n in self._labels[number]]  # fmt: skip
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        return "write" if login == "operator" else "read"
+
 
 def _install(monkeypatch: pytest.MonkeyPatch, client: Any) -> None:
     monkeypatch.setattr(release_cmd, "client_for_url", lambda url: client)
     monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root: lambda branch: {})
-    monkeypatch.setattr(release_cmd, "_hold_facts", lambda root: (None, None))  # no origin here
 
 
 def test_status_json_lists_the_waiting_prs_since_the_last_final_tag(
@@ -255,14 +264,13 @@ def test_status_text_names_each_waiting_pr_its_gate_and_owed_rows(
     client = FakeClient([_pr(7, "2026-10-03T00:00:00Z")], {7: ["gate:devops"]})
     monkeypatch.setattr(release_cmd, "client_for_url", lambda url: client)
     monkeypatch.setattr(
-        release_cmd, "owed_rows_reader", lambda root: lambda branch: {"devops": ("row-x",)}
+        release_cmd, "owed_rows_reader", lambda root: lambda branch: {"ops-post": ("row-x",)}
     )
-    monkeypatch.setattr(release_cmd, "_hold_facts", lambda root: (None, None))
 
     result = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
 
     assert result.exit_code == 0, result.output
-    assert "#7" in result.output and "gate:devops" in result.output and "row-x" in result.output
+    assert "#7" in result.output and "gate:ops-post" in result.output and "row-x" in result.output
 
 
 def test_a_forge_failure_fails_closed(checkout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -427,7 +435,7 @@ def test_from_json_reports_the_hold_and_exits_clean(
     assert result.exit_code == 0, result.output
     data = json.loads(result.stdout)
     assert data["held"]["scope"] == "s-9" and data["held"]["wave"] == 2
-    assert data["warnings"] == []
+    assert not [w for w in data["warnings"] if "queue hold" in w]  # a fresh hold warns nothing
     text = CliRunner().invoke(app, ["release", "status", "--from-json", str(facts)])
     assert "held: the merge queue of scope s-9 (wave 2)" in text.output
 
@@ -461,28 +469,12 @@ def test_from_json_with_a_naive_stamp_holds_instead_of_a_malformed_pr_record(
     assert data["held"]["scope"] == "s-9" and "unreadable refresh time" in data["warnings"][0]
 
 
-def test_the_forge_path_reports_an_unreadable_hold_as_unknown_never_as_none(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """p4-r5: the fixture has no origin, so the hold cannot be read; the status says whether
-    a queue holds the release is unknown and that no final can be confirmed."""
-    monkeypatch.setattr(release_cmd, "client_for_url", lambda url: FakeClient([], {}))
-    monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root: lambda branch: {})
-    result = CliRunner().invoke(app, ["release", "status", "--json", "--repo", REPO])
-    assert result.exit_code == 0, result.output
-    data = json.loads(result.stdout[result.stdout.index("{") :])
-    assert "no final can be confirmed" in data["warnings"][-1]
-    assert data["hold_unknown"] and data["held"] is None
-    text = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
-    assert "unknown: the merge queue hold could not be read" in text.output
-    assert "no final can be confirmed" in text.output
-    assert "assuming there is none" not in text.output
-    assert "a final may be cut" not in text.output
-
-
-def test_the_forge_path_reads_a_real_hold_from_origin(
+def test_the_forge_path_reads_no_hold_even_one_left_on_origin(
     checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """gates-and-queue R28, R35: the queue writes no hold, so `fr release status` reads none: an
+    open one an older driver left on the origin holds nothing here and is no unknown (the
+    release workflow's own read stays until the clean-up)."""
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
     _git(checkout, "remote", "add", "origin", str(origin))
@@ -496,8 +488,9 @@ def test_the_forge_path_reads_a_real_hold_from_origin(
     result = CliRunner().invoke(app, ["release", "status", "--json", "--repo", REPO])
     assert result.exit_code == 0, result.output
     data = json.loads(result.stdout[result.stdout.index("{") :])
-    assert data["held"]["scope"] == "s-5" and data["held"]["wave"] == 2
-    assert data["hold_unknown"] is None
+    assert data["held"] is None and data["hold_unknown"] is None
+    text = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
+    assert "hold could not be read" not in text.output
 
 
 def test_under_quiet_the_owed_rows_reader_reads_the_fr_branch(
@@ -525,3 +518,236 @@ def test_an_unreadable_fr_branch_reads_unknown(quiet: Product) -> None:
 
 
 __all__ = ["_home", "quiet"]
+
+
+def test_a_pr_merged_before_its_ops_pre_passed_holds_a_final() -> None:
+    """Spec 2026-12-09-gates-and-queue R29a: like an unscoped instance, and said."""
+    forge = FakeForge(
+        [_pr(8, "2026-10-03T00:00:00Z"), _pr(9, "2026-10-03T01:00:00Z")],
+        {8: ["gate:ops-pre"], 9: ["gate:ops-pre", "gate:ops-pre-passed"]},
+    )
+    forge.ops_pre_verified = lambda n: n == 9  # type: ignore[attr-defined]
+    status = release_status(
+        repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
+    )
+    assert [w.number for w in status.waiting] == [8]
+    assert status.waiting[0].gates == ("ops-pre",)
+
+
+def test_an_unverified_ops_pre_pass_label_holds_a_final() -> None:
+    """Review p3-r4 (R29c): a bare `gate:ops-pre-passed`, with no verified marker and adder,
+    is no pass: the final waits on it, and so does a forge that cannot verify."""
+    forge = FakeForge(
+        [_pr(9, "2026-10-03T01:00:00Z")], {9: ["gate:ops-pre", "gate:ops-pre-passed"]}
+    )
+    status = release_status(
+        repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
+    )
+    assert [w.number for w in status.waiting] == [9] and status.waiting[0].gates == ("ops-pre",)
+    forge.ops_pre_verified = lambda n: False  # type: ignore[attr-defined]
+    status = release_status(
+        repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
+    )
+    assert [w.number for w in status.waiting] == [9]
+
+
+def test_the_facts_forge_counts_only_a_pass_release_py_verified() -> None:
+    from fr.commands.release_cmd import FactsReleaseForge
+
+    labels = [{"name": "gate:ops-pre"}, {"name": "gate:ops-pre-passed"}]
+    verified = {"labels": labels, "opsPrePass": "verified"}
+    prs = [{**_pr(9, "2026-10-03T01:00:00Z"), "labels": labels},
+           {**_pr(10, "2026-10-03T02:00:00Z"), **verified}]  # fmt: skip
+    status = release_status(repo=REPO, last_final="v1.0.0", since=None,
+                            forge=FactsReleaseForge(prs), owed_rows=lambda b: {})  # fmt: skip
+    assert [w.number for w in status.waiting] == [9]
+
+
+def test_the_facts_forge_counts_only_a_post_merge_pass_release_py_vouched_for() -> None:
+    """Review t8-a2: `gate:tester-passed` counts only when `release.py` found its newest add
+    by a write-access, non-bot account (`passesVouched`); without it the gate waits."""
+    from fr.commands.release_cmd import FactsReleaseForge
+
+    labels = [{"name": "gate:tester"}, {"name": "gate:tester-passed"}]
+    prs = [{**_pr(9, "2026-10-03T01:00:00Z"), "labels": labels},
+           {**_pr(10, "2026-10-03T02:00:00Z"), "labels": labels,
+            "passesVouched": ["gate:tester-passed"]}]  # fmt: skip
+    status = release_status(repo=REPO, last_final="v1.0.0", since=None,
+                            forge=FactsReleaseForge(prs), owed_rows=lambda b: {})  # fmt: skip
+    assert [w.number for w in status.waiting] == [9]
+    assert status.waiting[0].gates == ("tester",)
+
+
+def test_a_live_forge_whose_label_adder_is_no_writer_leaves_the_gate_waiting(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = FakeClient(
+        [_pr(7, "2026-10-03T00:00:00Z")], {7: ["gate:tester", "gate:tester-passed"]}
+    )
+    client.repo_permission = lambda repo, login: "triage"  # type: ignore[method-assign]
+    _install(monkeypatch, client)
+    result = CliRunner().invoke(app, ["release", "status", "--repo", REPO, "--json"])
+    assert result.exit_code == 0, result.output
+    assert [w["number"] for w in json.loads(result.stdout)["waiting"]] == [7]
+
+
+def test_the_text_names_a_pr_merged_before_its_pre_merge_gate_passed(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = FakeClient([_pr(7, "2026-10-03T00:00:00Z")], {7: ["gate:ops-pre"]})
+    monkeypatch.setattr(release_cmd, "client_for_url", lambda url: client)
+    monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root: lambda branch: {})
+
+    result = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
+
+    assert result.exit_code == 0, result.output
+    assert "#7" in result.output and "gate:ops-pre" in result.output
+    assert "merged before its pre-merge gate passed" in result.output
+
+
+def test_the_client_forge_verifies_an_ops_pre_pass_by_its_adder_and_marker() -> None:
+    """Review p3-r4: `fr release status` against the forge applies R29c's reader; with no
+    marker the pass is held, and a reader that cannot answer is unknown (l-errors-r1)."""
+    from fr.commands.release_cmd import ClientReleaseForge
+    from fr.triage.ops_pre_pass import OpsPreUnreadError
+
+    from tests.unit.fakes import TrustAnswers
+
+    class Client(FakeClient, TrustAnswers):
+        comments: list[dict[str, Any]] = []  # noqa: RUF012
+
+        def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+            return {**super().pr_view(repo, number), "head_oid": "a"}
+
+        def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
+            return self.comments
+
+    labels = {9: ["gate:ops-pre", "gate:ops-pre-passed"]}
+    client = Client([_pr(9, "2026-10-03T01:00:00Z")], labels)
+    forge = ClientReleaseForge(client, REPO, 100)  # type: ignore[arg-type]
+    assert not forge.ops_pre_verified(9)  # no marker
+    client.comments = [{"body": "<!-- fr:gate-pass ops-pre head=a patch-id=b -->",
+                        "author": "operator", "association": "OWNER"}]  # fmt: skip
+    assert forge.ops_pre_verified(9)
+    status = release_status(
+        repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
+    )
+    assert status.waiting == ()
+    with pytest.raises(OpsPreUnreadError):  # no head and no label events read: unknown
+        ClientReleaseForge(FakeClient([], labels), REPO, 100).ops_pre_verified(9)  # type: ignore[arg-type]
+
+
+# -- environments that hold a final (spec 2026-12-09-gates-and-queue R36a, R36b) --------
+
+
+def _env_forge() -> FakeForge:
+    return FakeForge(
+        [_pr(2, "2026-10-03T00:00:00Z"), _pr(3, "2026-10-03T01:00:00Z")],
+        {2: ["gate:tester@prod"], 3: ["gate:tester@staging", "gate:ops-post@prod"]},
+    )
+
+
+def _env_status(envs: dict[str, bool] | None) -> ReleaseStatus:
+    return release_status(repo=REPO, last_final="v5.26.0", since="2026-10-02T00:00:00+00:00",
+                          forge=_env_forge(), owed_rows=lambda b: {}, final_envs=envs,
+                          envs_missing=None if envs is not None else "lists none")  # fmt: skip
+
+
+def test_an_instance_at_an_environment_that_holds_no_final_holds_the_close_out_only() -> None:
+    status = _env_status({"staging": True, "prod": False})
+    assert [w.number for w in status.waiting] == [3]  # #2 holds no final: a final may be cut
+    assert status.waiting[0].final == ("tester@staging",)
+    assert [w.number for w in status.closeout_only] == [2]
+    assert status.warnings == ()
+
+
+def test_with_no_environment_list_every_instance_holds_a_final_and_it_says_so() -> None:
+    status = _env_status(None)
+    assert [w.number for w in status.waiting] == [2, 3]
+    assert status.waiting[1].final == ("ops-post@prod", "tester@staging")
+    assert any("environments" in w and "every gate instance holds a final" in w
+               for w in status.warnings)  # fmt: skip
+
+
+def test_an_unscoped_instance_always_holds_a_final() -> None:
+    forge = FakeForge([_pr(2, "2026-10-03T00:00:00Z")], {2: ["gate:tester"]})
+    status = release_status(repo=REPO, last_final=None, since=None, forge=forge,
+                            owed_rows=lambda b: {}, final_envs={"prod": False})  # fmt: skip
+    assert status.waiting[0].final == ("tester",) and status.warnings == ()
+
+
+def test_the_json_names_each_instance_as_holding_the_final_or_not() -> None:
+    data = _env_status({"staging": True, "prod": False}).to_json()
+    assert [w["number"] for w in data["waiting"]] == [3]  # release.py reads only `waiting`
+    assert data["waiting"][0]["final"] == ["tester@staging"]
+    assert [w["number"] for w in data["closeout_only"]] == [2]
+
+
+def test_the_text_says_which_instance_holds_the_final(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (checkout / ".fr").mkdir()
+    (checkout / ".fr" / "settings.yaml").write_text(
+        "schema: 4\nenvironments:\n  staging: {holds_final: true}\n  prod: {holds_final: false}\n"
+    )
+    _git(checkout, "add", "-A")
+    _git(checkout, "commit", "-qm", "settings")  # the default branch's settings are read
+    client = FakeClient([_pr(7, "2026-10-03T00:00:00Z")],
+                        {7: ["gate:tester@staging", "gate:ops-post@prod"]})  # fmt: skip
+    _install(monkeypatch, client)
+    result = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
+    assert result.exit_code == 0, result.output
+    assert "gate:tester@staging (holds the final)" in result.output
+    assert "gate:ops-post@prod (holds the close-out only)" in result.output
+
+
+def test_with_no_environment_list_release_status_says_so_even_when_nothing_waits(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R36b: until the list exists every instance holds a final, which release status says
+    whenever the repo has none (the checkout has no .fr/settings.yaml)."""
+    _install(monkeypatch, FakeClient([_pr(7, "2026-10-03T00:00:00Z")], {7: ["gate:tester-passed"]}))
+    result = CliRunner().invoke(app, ["release", "status", "--json", "--repo", REPO])
+    assert result.exit_code == 0, result.output
+    warnings = json.loads(result.stdout)["warnings"]
+    assert any("environments" in w and "lists none" in w for w in warnings)
+
+
+def test_an_ops_pre_pass_the_forge_cannot_verify_makes_the_gate_state_unknown() -> None:
+    """Lens l-errors-r1: a failed read is no "not verified": it raises with its text."""
+    from fr.release_status import GateStateUnknownError
+
+    forge = FakeForge(
+        [_pr(9, "2026-10-03T01:00:00Z")], {9: ["gate:ops-pre", "gate:ops-pre-passed"]}
+    )
+
+    def broken(number: int) -> bool:
+        raise RuntimeError("comments: HTTP 502")
+
+    forge.ops_pre_verified = broken  # type: ignore[attr-defined]
+    with pytest.raises(GateStateUnknownError, match="#9.*HTTP 502"):
+        release_status(
+            repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
+        )
+
+
+def test_the_client_forge_binds_the_pass_to_the_merged_head() -> None:
+    """Lens l-security-r2: a marker at head A, a diff-changing push B, merged at B: no pass."""
+    from fr.commands.release_cmd import ClientReleaseForge
+
+    from tests.unit.fakes import TrustAnswers
+
+    a, b = "a" * 40, "b" * 40
+
+    class Client(FakeClient, TrustAnswers):
+        def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+            return {**super().pr_view(repo, number), "head_oid": b}
+
+        def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
+            return [{"body": f"<!-- fr:gate-pass ops-pre head={a} patch-id=c -->",
+                     "author": "operator", "association": "OWNER"}]  # fmt: skip
+
+    client = Client([_pr(9, "2026-10-03T01:00:00Z")],
+                    {9: ["gate:ops-pre", "gate:ops-pre-passed"]})  # fmt: skip
+    assert not ClientReleaseForge(client, REPO, 100, follows=lambda x, y: False).ops_pre_verified(9)  # type: ignore[arg-type]
+    assert ClientReleaseForge(client, REPO, 100, follows=lambda x, y: True).ops_pre_verified(9)  # type: ignore[arg-type]

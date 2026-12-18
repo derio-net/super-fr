@@ -117,7 +117,9 @@ def _wave_row(
         wall = batch_wall(b, facts, e.at)
         if wall is not None:
             walls.append((b.id, *wall))
-    mine = [r for r in reports if r.wave is not None and str(r.wave) == key]
+    # A queue record names no wave (gates-and-queue R34): the wave's cycles are its members'
+    ids = {b.id for b in members}
+    mine = [p for r in reports for p in r.prs if p.key in ids]
     count = [stages[b.id] for b in members]
     return WaveRow(
         wave=key,
@@ -127,7 +129,7 @@ def _wave_row(
         merged=sum(s in MERGED_STAGES for s in count),
         cancelled_count=sum(s in CANCELLED_STAGES for s in count),
         other=sum(s in OTHER_STAGES for s in count),
-        cycles=sum(p.cycles for r in mine for p in r.prs) if mine else None,
+        cycles=sum(p.cycles for p in mine) if mine else None,
         longest=max(walls, key=lambda w: w[1], default=None),
     )
 

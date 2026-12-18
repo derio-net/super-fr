@@ -1,0 +1,84 @@
+"""The facts a queue decision reads, rebuilt from the queue's durable records (spec
+2026-12-09-gates-and-queue R34, #1912).
+
+A driver that runs one process per pass decides exactly as a long-lived one does only when no
+decision reads a fact kept in memory. The executor writes each fact as an event of the queue
+record before it acts on it (`queue_conflict`, `queue_trial`, `queue_wait`, `queue_merged`;
+judgements schema 17), and these pure readers fold it back from the records: the next pass's
+planner (`QueueSnapshot.conflicts`, `.trials`) and the executor itself (which trial has run,
+when a landing began to wait, which landing read back merged). The slot leases are folded the
+same way, by `fr.triage.wave_queue.slot_leases`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import datetime
+
+from fr.triage.model import (
+    QueueBuiltEvent,
+    QueueConflictEvent,
+    QueueEjectEvent,
+    QueueHaltEvent,
+    QueueLandEvent,
+    QueueMergedEvent,
+    QueueRecord,
+    QueueTrialEvent,
+    QueueWaitEvent,
+)
+from fr.triage.wave_queue import BuildConflict, entry_key
+
+
+def _events(records: Sequence[QueueRecord]) -> list[object]:
+    return [e for r in records for e in r.events]
+
+
+def durable_conflicts(records: Sequence[QueueRecord]) -> dict[str, BuildConflict]:
+    """Entry key -> the conflict its last build met (R6), from *records* (this scope's of one
+    repo, oldest first): a `queue_conflict` stands until the entry is built or ejected."""
+    out: dict[str, BuildConflict] = {}
+    for event in _events(records):
+        if isinstance(event, QueueConflictEvent):
+            out[entry_key(event.entry)] = BuildConflict(
+                event.head, tuple(event.paths), event.detail, event.onto
+            )
+        elif isinstance(event, QueueBuiltEvent | QueueEjectEvent):
+            out.pop(entry_key(event.entry), None)
+    return out
+
+
+def durable_trials(records: Sequence[QueueRecord]) -> dict[tuple[str, str, str], tuple[str, ...]]:
+    """(entry key, head, target) -> the paths a trial merge of that head onto that target left
+    conflicted, () when clean (queue-overlap-authority R5, R6), from *records*."""
+    return {
+        (entry_key(e.entry), e.head, e.target): tuple(e.paths)
+        for e in _events(records)
+        if isinstance(e, QueueTrialEvent)
+    }
+
+
+def tried(records: Sequence[QueueRecord]) -> set[tuple[str, str]]:
+    """Every (head, target) a trial ran on: each is tried once (R5)."""
+    return {(head, target) for (_k, head, target) in durable_trials(records)}
+
+
+def check_waits(records: Sequence[QueueRecord]) -> dict[str, datetime]:
+    """Landing tip sha -> when its push first waited on a check the default branch requires
+    (gh#1905). A landing or a halt ends every wait: a later wait on the same sha starts its
+    clock again."""
+    out: dict[str, datetime] = {}
+    for event in _events(records):
+        if isinstance(event, QueueWaitEvent):
+            out.setdefault(event.sha, event.at)
+        elif isinstance(event, QueueLandEvent | QueueHaltEvent):
+            out.clear()
+    return out
+
+
+def read_back_done(record: QueueRecord, land: QueueLandEvent) -> bool:
+    """Whether every PR of *land* already read merged: a `queue_merged` at its `main`, after
+    it (l-errors-r3)."""
+    return any(
+        isinstance(e, QueueMergedEvent) and e.main == land.main and e.at >= land.at
+        for e in record.events
+    )

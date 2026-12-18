@@ -333,6 +333,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "printed-commands-run",
         "test-plan-repair-covers-refused",
         "fr-ops-gate-probes",
+        "ops-gate-split",
         "auto-migrate-workspace",
         "auto-migrate-ci-in-place",
         "docs-check-flags-uncovered-change",
@@ -351,13 +352,13 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "owed-close-at-merge",
         "archive-refusal-writes-nothing",
         "archive-dry-run",
-        "wave-queue-release-hold",
         "config-homes",
         "cutover-rehearsal",
         "spec-requirements-table",
         "ops-gate-quiet",
         "fr-branch-clean-layout",
         "fr-branch-one-feature-one-branch",
+        "queue-trains",
         "fr-branch-release-fragments",
         "fr-branch-convert",
         "fr-branch-convert-refuses",
@@ -435,10 +436,6 @@ def test_awaiting_live_triage(installed: Path, tmp_path: Path) -> None:
 
 def test_matrix_status_split(installed: Path, tmp_path: Path) -> None:
     _scenario("matrix-status-split", installed, tmp_path)
-
-
-def test_wave_queue_release_hold(installed: Path, tmp_path: Path) -> None:
-    _scenario("wave-queue-release-hold", installed, tmp_path)
 
 
 def test_wave_queue_migratable_validation(installed: Path, tmp_path: Path) -> None:
@@ -749,6 +746,10 @@ def test_fr_ops_gate_probes(installed: Path, tmp_path: Path) -> None:
     _scenario("fr-ops-gate-probes", installed, tmp_path)
 
 
+def test_ops_gate_split(installed: Path, tmp_path: Path) -> None:
+    _scenario("ops-gate-split", installed, tmp_path)
+
+
 def test_opencode_store_v2(installed: Path, tmp_path: Path) -> None:
     _scenario("opencode-store-v2", installed, tmp_path)
 
@@ -881,6 +882,16 @@ def test_consumer_ci_pin(installed: Path, tmp_path: Path) -> None:
 # it is the guard that every script has a test, so it runs everywhere. A module
 # `pytestmark` cannot be lifted from one test, so the mark is applied here instead.
 _UNMARKED = {"test_every_scenario_script_has_a_test_here"}
+
+
+def test_queue_trains(installed: Path, tmp_path: Path) -> None:
+    """Rows queue-continuous and queue-entry-states (gates-and-queue R28, R30, R31, R32): a
+    `repo` repo refused, two waves' PRs built into one queue with no open, drain or hold,
+    a red PR shown `red at <sha>` and handed back, and on the installed CLI `queue add`'s
+    red and conflicting-head notes and `queue list` printing two added, unbuilt PRs."""
+    _scenario("queue-trains", installed, tmp_path)
+
+
 for _name, _fn in list(globals().items()):
     if _name.startswith("test_") and callable(_fn) and _name not in _UNMARKED:
         globals()[_name] = pytest.mark.scenario(_fn)

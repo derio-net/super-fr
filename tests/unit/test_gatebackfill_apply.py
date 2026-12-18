@@ -23,7 +23,7 @@ MUTATIONS = {
 
 
 def entry(
-    key: str = KEY, *, gate: str | None = "devops", pr: int = 41, decision: str = "owed",
+    key: str = KEY, *, gate: str | None = "ops-post", pr: int = 41, decision: str = "owed",
     walk_only: bool = False, issue: int | None = None,
 ) -> PlanEntry:  # fmt: skip
     return PlanEntry(
@@ -65,16 +65,16 @@ def test_owed_entry_labels_its_pr_and_files_one_tracker_with_labels_ensured_lazi
     rep = run(c, entry())
     assert names(c) == ["ensure_labels", "edit_pr_labels", "ensure_labels", "create_issue"]
     ensured = [[x.name for x in kw["labels"]] for n, kw in c.calls if n == "ensure_labels"]
-    assert ensured == [["gate:devops"], ["fr:owed"]]
-    assert c.pr_labels[(REPO, 41)] == {"gate:devops"}
+    assert ensured == [["gate:ops-post"], ["fr:owed"]]
+    assert c.pr_labels[(REPO, 41)] == {"gate:ops-post"}
     body = c.issues[(REPO, 1)].body
-    assert t.fr_gate_marker(body) == ("devops", 41) and rep.failed == 0
+    assert t.fr_gate_marker(body) == ("ops-post", 41) and rep.failed == 0
 
 
 def test_a_pr_already_holding_the_gate_gets_no_label_write() -> None:
     c = client()
-    c.prs[(REPO, 41)]["labels"] = ["gate:devops"]
-    tracker(c, 5, t.tracker_body(KEY, "x", "devops", 41))
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 5, t.tracker_body(KEY, "x", "ops-post", 41))
     run(c, entry())
     assert names(c) == []
 
@@ -86,7 +86,7 @@ def passed(c: FakeGhClient, gate: str, pr: int = 41) -> None:
     c.prs[(REPO, pr)]["labels"] = [f"gate:{gate}-passed"]
 
 
-@pytest.mark.parametrize("gate", ["tester", "devops"])
+@pytest.mark.parametrize("gate", ["tester", "ops-post"])
 def test_gh1322_a_passed_gate_is_never_re_added_and_the_item_is_still_tracked(gate: str) -> None:
     c = client()
     passed(c, gate)
@@ -108,7 +108,7 @@ def test_gh1322_a_passed_gate_is_never_re_added_and_the_item_is_still_tracked(ga
     assert rep.failed == 0 and rep.writes == 1
 
 
-@pytest.mark.parametrize("gate", ["tester", "devops"])
+@pytest.mark.parametrize("gate", ["tester", "ops-post"])
 def test_gh1322_a_re_run_on_a_passed_gate_writes_nothing(gate: str) -> None:
     c = client()
     passed(c, gate)
@@ -145,7 +145,7 @@ def test_gh1322_adopting_on_a_passed_gate_comments_tracked_only_once() -> None:
     assert c.attempted_mutations == before
 
 
-@pytest.mark.parametrize("gate", ["tester", "devops"])
+@pytest.mark.parametrize("gate", ["tester", "ops-post"])
 def test_gh1322_passing_the_gate_again_does_not_close_a_tracked_only_tracker(gate: str) -> None:
     from fr.verification.labels import close_gate_trackers
 
@@ -162,7 +162,7 @@ def test_gh1322_passing_the_gate_again_does_not_close_a_tracked_only_tracker(gat
     assert "close_issue" not in names(c)
 
 
-@pytest.mark.parametrize(("other", "gate"), [("devops", "tester"), ("tester", "devops")])
+@pytest.mark.parametrize(("other", "gate"), [("ops-post", "tester"), ("tester", "ops-post")])
 def test_gh1322_another_gate_passed_still_gates_this_one(other: str, gate: str) -> None:
     """The operator's decision on PR #1228 (journal pr1228-other-gate): only THIS gate's
     `-passed` label makes an entry tracked only; another gate's pass does not."""
@@ -175,7 +175,7 @@ def test_gh1322_another_gate_passed_still_gates_this_one(other: str, gate: str) 
     assert "tracked only" not in rep.lines()[0]
 
 
-@pytest.mark.parametrize("gate", ["tester", "devops"])
+@pytest.mark.parametrize("gate", ["tester", "ops-post"])
 def test_gh1322_both_labels_present_is_tracked_only_with_no_label_write(gate: str) -> None:
     c = client()
     c.prs[(REPO, 41)]["labels"] = [f"gate:{gate}", f"gate:{gate}-passed"]
@@ -185,7 +185,7 @@ def test_gh1322_both_labels_present_is_tracked_only_with_no_label_write(gate: st
     assert "tracked only" in rep.lines()[0]
 
 
-@pytest.mark.parametrize("gate", ["tester", "devops"])
+@pytest.mark.parametrize("gate", ["tester", "ops-post"])
 def test_gh1322_passed_removed_later_rewrites_to_held(gate: str) -> None:
     c = client()
     passed(c, gate)
@@ -245,10 +245,10 @@ def test_gh1322_a_tracked_only_text_from_before_the_close_line_is_not_rewritten(
 
 def test_gh1322_a_mismatched_tracked_only_tracker_is_named_in_its_passed_form() -> None:
     c = client()
-    tracker(c, 5, t.passed_tracker_body(KEY, "x", "devops", 41, repo_root=Path("/nonexistent")))
+    tracker(c, 5, t.passed_tracker_body(KEY, "x", "ops-post", 41, repo_root=Path("/nonexistent")))
     rep = run(c, entry(gate="tester"))
     why = rep.results[0].skipped or ""
-    assert "names gate:devops-passed pr:41 (tracked only), not gate:tester pr:41" in why
+    assert "names gate:ops-post-passed pr:41 (tracked only), not gate:tester pr:41" in why
     assert c.attempted_mutations == 0
 
 
@@ -286,13 +286,13 @@ def test_a_marker_less_owned_tracker_is_rewritten_and_another_prs_is_skipped() -
     c = client(41, 42)
     tracker(c, 5, "old body\n\n<!-- fr-owed:plan:2026-04-02-fleet#p3 -->")
     run(c, entry())
-    assert c.issues[(REPO, 5)].body == t.tracker_body(KEY, "fleet: phase 3", "devops", 41)
+    assert c.issues[(REPO, 5)].body == t.tracker_body(KEY, "fleet: phase 3", "ops-post", 41)
     fresh = client(41, 42)
     other = "plan:2026-05-01-other#p1"
-    tracker(fresh, 6, t.tracker_body(other, "x", "devops", 42))
+    tracker(fresh, 6, t.tracker_body(other, "x", "ops-post", 42))
     rep = run(fresh, entry(other, pr=41))
     why = rep.results[0].skipped or ""
-    assert "names gate:devops pr:42" in why and "not gate:devops pr:41" in why
+    assert "names gate:ops-post pr:42" in why and "not gate:ops-post pr:41" in why
     assert "fix the plan entry's gate or close the tracker, then re-run" in why
     assert fresh.attempted_mutations == 0
 
@@ -383,8 +383,8 @@ def test_an_entry_whose_pr_or_gate_re_resolves_differently_is_skipped() -> None:
 
 def test_an_operator_set_gate_applies_while_the_computed_one_still_matches() -> None:
     c = client()
-    e = entry(gate="tester").model_copy(update={"computed_gate": "devops"})
-    run(c, e, fresh=[entry(gate="devops")])
+    e = entry(gate="tester").model_copy(update={"computed_gate": "ops-post"})
+    run(c, e, fresh=[entry(gate="ops-post")])
     assert c.pr_labels[(REPO, 41)] == {"gate:tester"}
 
 
@@ -423,7 +423,7 @@ def test_adopt_comments_and_labels_a_foreign_issue_and_never_edits_or_closes_it(
     assert c.issues[(REPO, 8)].body == "please do it"
     assert "edit_issue_body" not in kinds(c) and "close_issue" not in kinds(c)
     body = c.issue_comments[(REPO, 8)][0]["body"]
-    assert t.fr_adopt_marker(body) == (KEY, "devops", 41)
+    assert t.fr_adopt_marker(body) == (KEY, "ops-post", 41)
     n = c.attempted_mutations
     run(c, entry(decision=f"adopt {REPO}#8", walk_only=True))
     assert c.attempted_mutations == n
@@ -432,7 +432,7 @@ def test_adopt_comments_and_labels_a_foreign_issue_and_never_edits_or_closes_it(
 def test_adopting_closes_the_fr_owned_duplicate() -> None:
     c = client()
     foreign(c, 8)
-    tracker(c, 5, t.tracker_body(KEY, "x", "devops", 41))
+    tracker(c, 5, t.tracker_body(KEY, "x", "ops-post", 41))
     run(c, entry(decision=f"adopt {REPO}#8"))
     assert c.issues[(REPO, 5)].state == "CLOSED"
     closing = [kw for n, kw in c.calls if n == "close_issue"][0]
@@ -452,7 +452,7 @@ def test_adopting_closes_the_fr_owned_duplicate() -> None:
 def test_an_unusable_adopt_target_is_skipped_with_its_reason(ref: str, why: str) -> None:
     c = client()
     c.add_issue(REPO, 7, state="CLOSED")
-    tracker(c, 5, t.tracker_body("plan:2026-01-01-z#p1", "x", "devops", 41))
+    tracker(c, 5, t.tracker_body("plan:2026-01-01-z#p1", "x", "ops-post", 41))
     rep = run(c, entry(decision=f"adopt {ref}"))
     assert why in (rep.results[0].skipped or "")
     assert c.attempted_mutations == 0
@@ -511,8 +511,8 @@ def test_p2_r4_only_a_not_found_reads_as_does_not_exist() -> None:
 def test_p2_r5_every_fr_owned_duplicate_is_closed_in_one_run() -> None:
     c = client()
     foreign(c, 8)
-    tracker(c, 5, t.tracker_body(KEY, "x", "devops", 41))
-    tracker(c, 6, t.tracker_body(KEY, "x", "devops", 41))
+    tracker(c, 5, t.tracker_body(KEY, "x", "ops-post", 41))
+    tracker(c, 6, t.tracker_body(KEY, "x", "ops-post", 41))
     run(c, entry(decision=f"adopt {REPO}#8"))
     assert c.issues[(REPO, 5)].state == "CLOSED" and c.issues[(REPO, 6)].state == "CLOSED"
     before = c.attempted_mutations
@@ -523,10 +523,12 @@ def test_p2_r5_every_fr_owned_duplicate_is_closed_in_one_run() -> None:
 def test_p2_r7_a_foreign_comment_with_a_valid_adopt_marker_is_not_trusted() -> None:
     c = client()
     foreign(c, 8)
-    c.issue_comments[(REPO, 8)] = [{"body": t.adopt_comment(KEY, "devops", 41), "author": STRANGER}]
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment(KEY, "ops-post", 41), "author": STRANGER}
+    ]
     run(c, entry(decision=f"adopt {REPO}#8"))
     mine = [kw for n, kw in c.calls if n == "comment_issue"]
-    assert len(mine) == 1 and t.fr_adopt_marker(mine[0]["body"]) == (KEY, "devops", 41)
+    assert len(mine) == 1 and t.fr_adopt_marker(mine[0]["body"]) == (KEY, "ops-post", 41)
 
 
 def test_p2_r7_the_same_holds_for_an_open_issue_key_adopted() -> None:
@@ -534,7 +536,7 @@ def test_p2_r7_the_same_holds_for_an_open_issue_key_adopted() -> None:
     foreign(c, 8)
     ikey = f"issue:{REPO}#8"
     c.issue_comments[(REPO, 8)] = [
-        {"body": t.adopt_comment(ikey, "devops", 41), "author": STRANGER}
+        {"body": t.adopt_comment(ikey, "ops-post", 41), "author": STRANGER}
     ]
     run(c, entry(ikey, issue=8, decision=f"adopt {REPO}#8"))
     assert len([1 for n, _ in c.calls if n == "comment_issue"]) == 1
@@ -565,7 +567,7 @@ def test_r9_comments_off_adopts_links_and_dedupes_without_a_single_comment() -> 
     still labels and files, but writes no comment anywhere — each skip is noted."""
     c = client()
     foreign(c, 8)
-    tracker(c, 5, t.tracker_body(KEY, "x", "devops", 41))
+    tracker(c, 5, t.tracker_body(KEY, "x", "ops-post", 41))
     report = run(c, entry(decision=f"adopt {REPO}#8"), comments=False)
     c.add_issue(REPO, 9, state="CLOSED")
     linked = run(c, entry("issue:example-org/widgets#9", issue=9), comments=False)

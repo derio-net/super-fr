@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fr.triage.model import Batch, QueueRecord, TriageConfig, parse_triage_config
+from fr.triage.model import Batch, QueueBuiltEvent, QueueRecord, TriageConfig, parse_triage_config
 from fr.triage.queue_exec import (
     gate_checks_of,
     landing_refusal,
@@ -41,18 +41,19 @@ def test_the_queue_block_takes_the_specs_defaults() -> None:
     assert ignored == () and config.queue is not None
     assert queue_config(config.queue) == QueueConfig(
         ci="push", depth=2, land="push", check_wait_minutes=60, release="workflow",
-        release_workflow=None, release_wait_hours=6, stall_hours=4, release_stated=False,
+        release_program=(), release_owed_hours=24, stall_hours=4, release_stated=False,
     )  # fmt: skip
     assert TriageConfig().queue is None  # no block: the repo is not driven by the queue
 
 
 def test_the_queue_block_reads_every_key() -> None:
     block = {"ci": "none", "depth": 3, "land": "merge", "check_wait_minutes": 5,
-             "release": "none", "release_workflow": "release.yml", "release_wait_hours": 2,
-             "stall_hours": 1}  # fmt: skip
+             "release": "train", "release_program": ["python3", "scripts/release_program.py"],
+             "release_owed_hours": 2, "stall_hours": 1}  # fmt: skip
     config, _ = parse_triage_config({"queue": block})
     assert config.queue is not None
-    assert queue_config(config.queue) == QueueConfig(**block)  # type: ignore[arg-type]
+    want = {**block, "release_program": ("python3", "scripts/release_program.py")}
+    assert queue_config(config.queue) == QueueConfig(**want)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("bad", [{"depth": 0}, {"land": "rebase"}, {"ci": "pull"}, {"x": 1}])
@@ -153,7 +154,7 @@ def _batch(bid: str, *events: dict[str, Any]) -> Batch:
 
 def _record(*events: dict[str, Any]) -> QueueRecord:
     return QueueRecord.model_validate(
-        {"repo": REPO, "wave": 1, "scope": "s", "base": "m" * 40, "events": list(events)}
+        {"repo": REPO, "scope": "s", "base": "m" * 40, "events": list(events)}
     )
 
 
@@ -173,7 +174,7 @@ def test_post_merge_is_owed_for_the_last_landing_until_every_batch_recorded_it()
 
 
 def test_pausing_strips_the_landing_and_says_why_with_a_need() -> None:
-    plan = QueuePlan(REPO, "open", 1, (
+    plan = QueuePlan(REPO, (
         QueueAction("queue-land", REPO, "land a", entries=("a",), sha="t"),
         QueueAction("queue-build", REPO, "build c", entries=("c",), slots=(1,)),
     ))  # fmt: skip
@@ -297,7 +298,7 @@ def test_every_other_landing_and_method_is_allowed(land: str, method: str) -> No
 def _eject_ports(calls: list[str], *, owe: bool = True, hand_back: bool = True) -> Any:
     from fr.triage.queue_exec import QueuePorts
 
-    def record(event: Any) -> None:
+    def record(event: Any, **_: Any) -> None:
         calls.append(event.kind)
 
     def owed(action: QueueAction) -> None:
@@ -923,7 +924,7 @@ def _prove_real(clone: Path, main: str, head: str, combo: str) -> Any:
     from fr.triage.wave_queue import replay
 
     record = QueueRecord.model_validate({
-        "repo": REPO, "wave": 1, "scope": "s", "base": main, "events": [
+        "repo": REPO, "scope": "s", "base": main, "events": [
             {"kind": "queue_open", "at": "2026-11-20T09:00:00Z"},
             {"kind": "queue_built", "at": "2026-11-20T09:20:00Z", "slot": 1, "sha": combo,
              "entry": {"batch": "a"}, "head": head, "patch_id": "p", "base": main},
@@ -969,40 +970,48 @@ def test_the_real_prover_proves_nothing_without_a_merge_ref(tmp_path: Path) -> N
 def test_a_required_check_wait_retries_until_check_wait_minutes_then_halts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """gh#1905 review d-r2: a push refused for a required check still expected is a wait,
-    recorded nowhere, until `check_wait_minutes` pass on the same tip; then it is a halt
-    the operator sees, whose detail is not itself read as a wait."""
+    """gh#1905 review d-r2: a push refused for a required check still expected is a wait
+    until `check_wait_minutes` pass on the same tip; then it is a halt the operator sees,
+    whose detail is not itself read as a wait. gates-and-queue R34: when the wait began is
+    a `queue_wait` of the record, so an executor built for each pass holds at the same time."""
     from types import SimpleNamespace
 
     from fr.triage import queue_exec
-    from fr.triage.model import QueueHaltEvent
+    from fr.triage.model import QueueHaltEvent, QueueWaitEvent
     from fr.triage.queue_exec import LandResult, QueueExecutor, QueuePorts
     from fr.triage.wave_queue import is_check_pending
 
     clock = [NOW]
-    recorded: list[Any] = []
+    record = [QueueRecord(repo=REPO, scope="s", base="b0")]
+
+    def write(event: Any, **_: Any) -> None:
+        record[0] = record[0].model_copy(update={"events": [*record[0].events, event]})
+
     ports = QueuePorts(
         checkout=None, client=None, repo=REPO, scope="s", default="main", method="merge",  # type: ignore[arg-type]
         version=None, config=QueueConfig(land="push", check_wait_minutes=30), scratch=None,  # type: ignore[arg-type]
-        record=lambda e, **k: recorded.append(e), entry_of=lambda key: None,
-        pr_of=lambda key: None, now=lambda: clock[0], sleep=lambda s: None,
+        record=write, entry_of=lambda key: None, pr_of=lambda key: None,
+        now=lambda: clock[0], sleep=lambda s: None,
     )  # fmt: skip
-    ex = QueueExecutor(ports)
-    monkeypatch.setattr(ex, "main_now", lambda: "m" * 40)
     monkeypatch.setattr(queue_exec, "landings_from", lambda *a, **k: [SimpleNamespace()])
     waiting = LandResult("wait", detail="main requires a check that has not reported yet")
     monkeypatch.setattr(queue_exec, "land_push", lambda *a, **k: waiting)
     action = QueueAction(kind="queue-land", repo=REPO, detail="", sha="s" * 40)
-    record = QueueRecord(repo=REPO, scope="s", base="b0")
 
-    _, said = ex._land(action, record)
-    assert said.startswith("waiting:") and recorded == []
+    def one_pass() -> str:  # a new executor each pass, fed only the stored record
+        ex = QueueExecutor(ports)
+        monkeypatch.setattr(ex, "main_now", lambda: "m" * 40)
+        (line,) = ex.execute(QueuePlan(REPO, (action,)), record[0])
+        return line
+
+    assert "waiting:" in one_pass()
+    (wait,) = record[0].events
+    assert isinstance(wait, QueueWaitEvent) and (wait.sha, wait.at) == ("s" * 40, NOW)
     clock[0] = NOW + timedelta(minutes=29)
-    _, said = ex._land(action, record)
-    assert said.startswith("waiting:") and recorded == []
+    assert "waiting:" in one_pass() and len(record[0].events) == 1  # the same wait goes on
     clock[0] = NOW + timedelta(minutes=30)
-    _, said = ex._land(action, record)
-    (halt,) = recorded
+    assert "held:" in one_pass()
+    _, halt = record[0].events
     assert isinstance(halt, QueueHaltEvent) and halt.state == "held"
     assert "check_wait_minutes" in halt.detail and not is_check_pending(halt.detail)
 
@@ -1015,58 +1024,79 @@ def _trial_action(head: str = "h" * 40, base: str = "s" * 40) -> QueueAction:
                        batch="b", head=head, base=base, slots=(1,))  # fmt: skip
 
 
-def _trial_exec(answers: list[Any], calls: list[str]) -> Any:
+def _trial_exec(
+    answers: list[Any], calls: list[str], store: list[QueueRecord] | None = None
+) -> Any:
+    """An executor whose trial port answers *answers* in turn; *store* (default a new one) is
+    the queue's one record, which every event is appended to."""
     from fr.triage.queue_exec import QueueExecutor
 
     def trial(action: QueueAction) -> Any:
         calls.append(f"trial:{action.batch}")
         return answers.pop(0)
 
-    return QueueExecutor(replace(_eject_ports(calls), trial=trial))
+    held = store if store is not None else [QueueRecord(repo=REPO, scope="s", base="b0")]
+    ports = _eject_ports(calls)
+    inner = ports.record
+
+    def record(event: Any, **kw: Any) -> None:
+        inner(event, **kw)
+        held[0] = held[0].model_copy(update={"events": [*held[0].events, event]})
+
+    ex = QueueExecutor(replace(ports, trial=trial, record=record))
+    ex.store = held  # type: ignore[attr-defined]
+    return ex
 
 
 def _plan(*actions: QueueAction) -> QueuePlan:
-    return QueuePlan(REPO, "open", 1, actions)
+    return QueuePlan(REPO, actions)
 
 
-def test_a_trial_is_run_through_the_port_and_its_result_kept_beside_the_conflicts() -> None:
+def test_a_trial_is_run_through_the_port_and_its_result_recorded() -> None:
+    """R5, R6 and gates-and-queue R34: the result is a `queue_trial` of the record, which the
+    next pass's planner reads (`durable_trials`), never a field of the process."""
+    from fr.triage.queue_facts import durable_trials
+
     calls: list[str] = []
     ex = _trial_exec([("x.py",)], calls)
-    (line,) = ex.execute(_plan(_trial_action()), QueueRecord(repo=REPO, scope="s", base="b0"))
-    assert calls == ["trial:b"]  # nothing recorded, nothing handed back
-    assert ex.trials == {("b", "h" * 40, "s" * 40): ("x.py",)}
+    (line,) = ex.execute(_plan(_trial_action()), ex.store[0])
+    assert calls == ["trial:b", "queue_trial"]  # recorded, nothing handed back
+    assert durable_trials(ex.store) == {("b", "h" * 40, "s" * 40): ("x.py",)}
     assert "x.py" in line
     clean = _trial_exec([()], [])
     clean.execute(_plan(_trial_action()), None)
-    assert clean.trials == {("b", "h" * 40, "s" * 40): ()}
+    assert durable_trials(clean.store) == {("b", "h" * 40, "s" * 40): ()}
 
 
-def test_a_trial_runs_once_per_head_and_target_per_process() -> None:
+def test_a_trial_runs_once_per_head_and_target_whichever_process_runs_the_pass() -> None:
     calls: list[str] = []
     ex = _trial_exec([("x.py",)], calls)
-    ex.execute(_plan(_trial_action()), None)
-    ex.execute(_plan(_trial_action()), None)
-    assert calls == ["trial:b"]
+    ex.execute(_plan(_trial_action()), ex.store[0])
+    ex.execute(_plan(_trial_action()), ex.store[0])
+    again = _trial_exec([("x.py",)], calls, store=ex.store)  # the next process
+    again.execute(_plan(_trial_action()), again.store[0])
+    assert calls == ["trial:b", "queue_trial"]
 
 
 def test_a_failed_trial_stores_nothing_warns_once_per_entry_and_head_and_holds_nothing() -> None:
     """R8, review p2-r4: a failed trial is tried again next pass (a transient failure does
     not disable it for the driver's life), but said only once per (entry, head)."""
+    from fr.triage.queue_facts import durable_trials
     from fr.triage.queue_trial import TrialFailed
 
     calls: list[str] = []
     failed = TrialFailed("git merge: fatal: bad object")
     ex = _trial_exec([failed, failed, ("x.py",)], calls)
-    first = ex.execute(_plan(_trial_action()), None)
-    again = ex.execute(_plan(_trial_action()), None)  # the same (head, target): re-run, unsaid
-    assert ex.trials == {} and calls == ["trial:b", "trial:b"]
+    first = ex.execute(_plan(_trial_action()), ex.store[0])
+    again = ex.execute(_plan(_trial_action()), ex.store[0])  # the same (head, target): re-run
+    assert durable_trials(ex.store) == {} and calls == ["trial:b", "trial:b"]
     assert len(first) == 1 and "could not run" in first[0] and "waits" in first[0]
     assert "git merge: fatal: bad object" in first[0]  # l-errors-r1: the cause is said
     assert again == []
-    ok = ex.execute(_plan(_trial_action()), None)  # it runs at last: kept, never re-run
-    assert ex.trials == {("b", "h" * 40, "s" * 40): ("x.py",)} and len(ok) == 1
-    ex.execute(_plan(_trial_action()), None)
-    assert calls == ["trial:b", "trial:b", "trial:b"]
+    ok = ex.execute(_plan(_trial_action()), ex.store[0])  # it runs at last: kept, never re-run
+    assert durable_trials(ex.store) == {("b", "h" * 40, "s" * 40): ("x.py",)} and len(ok) == 1
+    ex.execute(_plan(_trial_action()), ex.store[0])
+    assert calls == ["trial:b", "trial:b", "trial:b", "queue_trial"]
 
 
 def test_a_trial_line_never_counts_as_acting() -> None:
@@ -1080,9 +1110,294 @@ def test_a_trial_line_never_counts_as_acting() -> None:
     assert ex.quiet == set()
 
 
-def test_with_no_trial_port_nothing_runs_and_nothing_is_kept() -> None:
+def test_with_no_trial_port_nothing_runs_and_nothing_is_recorded() -> None:
     from fr.triage.queue_exec import QueueExecutor
 
-    ex = QueueExecutor(_eject_ports([]))
-    ex.execute(_plan(_trial_action()), None)
-    assert ex.trials == {}
+    calls: list[str] = []
+    ex = QueueExecutor(_eject_ports(calls))
+    assert ex.execute(_plan(_trial_action()), None) == [] and calls == []
+
+
+# ------------------------------------------------------------------ release in a train (R35a)
+
+_RELEASED = {**_BUILT, "release": {"sha": "r" * 40, "kind": "rc", "version": "1.1.0-rc.1"}}
+
+
+class _ChecksAt(_ChecksOf):
+    def __init__(self, checks: list[dict[str, Any]]) -> None:
+        super().__init__(checks)
+        self.asked: list[str] = []
+
+    def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
+        self.asked.append(sha)
+        return self.checks
+
+
+def test_a_slot_with_a_release_is_tested_at_its_release_commit_and_never_proven() -> None:
+    """R35a: CI tests the release commit, and the merge-ref trust proves only a slot that
+    carries no release commit."""
+    from fr.triage.queue_exec import read_slots
+
+    forge = _ChecksAt([_check("test", status="in_progress", conclusion="")])
+    asked: list[str] = []
+    out, _needs, proofs = read_slots(
+        forge, REPO, _record(_OPEN, _RELEASED), ["test"], now=NOW, wait_minutes=60,
+        prove=lambda combo: asked.append(combo.sha) or _proof(),
+    )  # fmt: skip
+    assert forge.asked == ["r" * 40]
+    assert out["c" * 40].verdict == "pending" and proofs == {} and asked == []
+
+
+def test_a_slot_lease_is_its_release_commit() -> None:
+    from fr.triage.wave_queue import replay, slot_leases
+
+    record = _record(_OPEN, _RELEASED)
+    assert slot_leases([record]) == {1: "r" * 40}
+    (combo,) = replay(record).combos.values()
+    assert (combo.sha, combo.tip) == ("c" * 40, "r" * 40)
+
+
+def test_a_release_on_a_slot_needs_judgements_schema_17() -> None:
+    from fr.triage.model import Judgements
+
+    queue = {"repo": REPO, "scope": "s", "base": "m" * 40, "events": [_RELEASED]}
+    Judgements.model_validate({"schema": 17, "queues": [queue]})
+    with pytest.raises(ValueError, match="release"):
+        Judgements.model_validate({"schema": 16, "queues": [queue]})
+
+
+def test_parse_answer_reads_the_programs_answer_and_refuses_anything_else() -> None:
+    from fr.triage.queue_release import ReleaseProgramError, parse_answer
+
+    ok = parse_answer(
+        '{"schema": 1, "release": "rc", "version": "1.1.0-rc.1", "message": "release: v1"}'
+    )
+    assert (ok.kind, ok.version, ok.message) == ("rc", "1.1.0-rc.1", "release: v1")
+    assert parse_answer('{"schema": 1, "release": "none", "commit": null}').kind == "none"
+    for bad in ("", "not json", '{"schema": 2}', '{"schema": 1, "error": "no tag"}',
+                '{"schema": 1, "release": "final", "version": "1.0.0", "commit": "abc"}',
+                '{"schema": 1, "release": "none", "commit": "abc"}',
+                '{"schema": 1, "release": "none", "message": "release: v1"}'):  # fmt: skip
+        with pytest.raises(ReleaseProgramError):
+            parse_answer(bad)
+
+
+def test_slot_facts_decide_what_waits_for_the_merged_prs_plus_the_slots() -> None:
+    from fr.triage.queue_release import ReleaseInputs, slot_facts
+
+    merged = [{"number": 1, "labels": ["gate:tester", "gate:tester-passed"],
+               "passesVouched": ["gate:tester-passed"],  # t8-a2: a writer added the pass
+               "headRefName": "feat/a", "mergedAt": "2026-11-20T10:00:00Z"}]  # fmt: skip
+    slot = {2: {"number": 2, "labels": ["gate:tester"], "headRefName": "feat/b"},
+            3: {"number": 3, "labels": None, "headRefName": "feat/c"}}  # fmt: skip
+    inputs = ReleaseInputs(tags={"v1.0.0": "t" * 40}, last_final="v1.0.0",
+                           since="2026-11-19T00:00:00Z", merged=merged, earlier={},
+                           fr_sha=None, slot_prs=slot)  # fmt: skip
+    assert slot_facts(inputs, [], NOW)["waiting"] == []
+    unvouched = replace(inputs, merged=[{k: v for k, v in merged[0].items()
+                                         if k != "passesVouched"}])  # fmt: skip
+    assert slot_facts(unvouched, [], NOW)["waiting"] == [
+        {"number": 1, "gates": ["tester"], "final": ["tester"]}
+    ]
+    waits = slot_facts(inputs, [2], NOW)
+    assert waits["waiting"] == [{"number": 2, "gates": ["tester"], "final": ["tester"]}]
+    assert [p["number"] for p in waits["prs"]] == [1, 2]
+    unread = slot_facts(inputs, [2, 3], NOW)  # a slot PR whose labels were not read
+    assert unread["waiting"] is None and "#3" in unread["unknown"]
+
+
+# ---------------------------------------- a release at fault (gates-and-queue R53, R53a)
+
+
+def _recording() -> tuple[Any, list[Any]]:
+    from fr.triage.queue_exec import QueueExecutor
+
+    events: list[Any] = []
+    ports = replace(_eject_ports([]), record=lambda e, **_: events.append(e))
+    return QueueExecutor(ports), events
+
+
+def test_a_train_end_records_the_release_it_found_at_fault_and_a_block() -> None:
+    ex, events = _recording()
+    end = QueueAction("queue-train-end", REPO, "the train ends", release_fault="9.6.0",
+                      checks=("test",))  # fmt: skip
+    block = QueueAction("queue-release-block", REPO, "block", version="9.6.0", checks=("test",))
+    ex.execute(_plan(end, block), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert [(e.kind, getattr(e, "release_fault", None)) for e in events] == [
+        ("train_end", "9.6.0"), ("release_blocked", None)]  # fmt: skip
+    assert events[0].checks == ["test"] and events[1].version == "9.6.0"
+
+
+def test_a_landing_whose_release_changed_ends_the_train_and_lands_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ex, events = _recording()
+    monkeypatch.setattr(type(ex), "_release_changed", lambda self, a, r: "it is now final 9.6.0")
+    land = QueueAction("queue-land", REPO, "land a", entries=("a",), sha="s1")
+    end = QueueAction("queue-train-end", REPO, "the train ends: landed a")
+    lines = ex.execute(_plan(land, end), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert [e.kind for e in events] == ["train_end"]
+    assert "the release changed" in events[0].detail and "built again" in lines[0]
+    assert len(lines) == 1  # the planned end is not written a second time
+
+
+def test_a_retest_build_records_the_release_it_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fr.triage import queue_exec
+    from fr.triage.model import QueueSlotRelease
+
+    ex, events = _recording()
+    seen: dict[str, Any] = {}
+
+    def fake_build(*args: Any, **kw: Any) -> list[Any]:
+        seen["release"] = kw["release"]
+        kw["record"](QueueBuiltEvent.model_validate({
+            "kind": "queue_built", "at": NOW, "slot": 2, "sha": "s2b", "entry": {"batch": "b"},
+            "head": "head-b", "patch_id": "p", "base": "b0", "parent": "s1"}))  # fmt: skip
+        return []
+
+    monkeypatch.setattr(queue_exec, "build", fake_build)
+    ex.ports = replace(ex.ports, entry_of=lambda k: object(), release=object())
+    rel = QueueSlotRelease(sha="r2", kind="final", version="9.6.0")
+    action = QueueAction(
+        "queue-build",
+        REPO,
+        "build b",
+        entries=("b",),
+        slots=(2,),
+        base="s1",
+        fresh_entry="b",
+        no_release=True,
+        retest_of=rel,
+        checks=("test",),
+    )
+    ex._build(action, "b0", QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert seen["release"] is None  # tested without its release
+    assert events[0].retest_of == rel and events[0].retest_checks == ["test"]
+
+
+def test_a_planted_release_halts_the_queue_and_lands_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Security review (phase 10): a recorded release that main's program does not make is a
+    named halt; nothing is pushed."""
+    from fr.triage.queue_release_exec import ReleaseTamperedError
+
+    ex, events = _recording()
+
+    def tampered(self: Any, action: Any, record: Any) -> str:
+        raise ReleaseTamperedError("another tree")
+
+    monkeypatch.setattr(type(ex), "_release_changed", tampered)
+    monkeypatch.setattr(type(ex), "_land", lambda *a: pytest.fail("must not land"))
+    land = QueueAction("queue-land", REPO, "land release", sha="rt", reason="release")
+    lines = ex.execute(_plan(land), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert [e.kind for e in events] == ["queue_halt"] and "another tree" in events[0].detail
+    assert "held" in lines[0]
+
+
+def test_a_release_only_landing_without_a_release_program_is_refused() -> None:
+    from fr.triage.queue_release_exec import ReleaseTamperedError
+
+    ex, _ = _recording()
+    land = QueueAction("queue-land", REPO, "land release", sha="rt", reason="release")
+    with pytest.raises(ReleaseTamperedError):
+        ex._release_changed(land, QueueRecord(repo=REPO, scope="s", base="b0"))
+
+
+def test_a_recorded_release_in_a_queue_that_makes_none_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Security review (phase 10, second finding): a combination whose record carries a
+    release commit lands only where this queue makes releases and can make it again."""
+    from types import SimpleNamespace
+
+    from fr.triage import queue_exec
+    from fr.triage.model import QueueSlotRelease
+    from fr.triage.queue_release_exec import ReleaseTamperedError
+
+    ex, _ = _recording()
+    assert ex.ports.release is None
+    combo = SimpleNamespace(sha="s1", released=QueueSlotRelease(sha="r1", kind="final",
+                                                                version="9.6.0"))  # fmt: skip
+    monkeypatch.setattr(queue_exec, "replay", lambda r: SimpleNamespace(
+        combos={1: combo}, release_train=None, base="b0", asked=None))  # fmt: skip
+    land = QueueAction("queue-land", REPO, "land 1", entries=("a",), sha="s1")
+    with pytest.raises(ReleaseTamperedError, match="makes no release"):
+        ex._release_changed(land, QueueRecord(repo=REPO, scope="s", base="b0"))
+
+
+def test_an_asked_release_the_program_refuses_is_recorded_as_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review p10-r1: the refusal is durable, so the ask no longer stands before every train."""
+    from fr.triage import queue_release_exec
+    from fr.triage.queue_exec import MergeStopError
+
+    ex, events = _recording()
+    ex.ports = replace(ex.ports, release=object())
+
+    def refuse(*a: Any, **k: Any) -> Any:
+        raise MergeStopError("the asked 9.6.0 exists already")
+
+    monkeypatch.setattr(queue_release_exec, "build_release_train", refuse)
+    act = QueueAction("queue-release-train", REPO, "release 9.6.0", base="b0", version="9.6.0")
+    (line,) = ex.execute(_plan(act), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert [e.kind for e in events] == ["release_refused"]
+    assert events[0].version == "9.6.0" and "exists already" in events[0].reason
+    assert "refused" in line
+
+
+def test_an_idle_pass_with_a_release_waiting_for_its_tag_runs_no_program(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review p10-r7: no duplicate release-only train while the last release waits for its
+    tag; the program is not run."""
+    from fr.triage import queue_release_exec
+
+    ex, events = _recording()
+    ex.ports = replace(ex.ports, release=object())
+    monkeypatch.setattr(queue_release_exec, "waits_for_tag",
+                        lambda c, b: "release 9.6.0 at abc waits for its tag")  # fmt: skip
+    monkeypatch.setattr(queue_release_exec, "build_release_train",
+                        lambda *a, **k: pytest.fail("the program ran"))  # fmt: skip
+    act = QueueAction("queue-release-train", REPO, "release what is owed", base="b0")
+    ex.execute(_plan(act), QueueRecord(repo=REPO, scope="s", base="b0"))
+    assert events == []
+
+
+@pytest.mark.parametrize(
+    ("code", "out", "tail_said"),
+    [
+        (1, "", True),  # exit 1 and no answer: why it failed is in its stderr
+        (1, "Traceback: boom\n", True),
+        (0, "not json\n", False),  # exit 0: nothing on stderr to name
+        (1, '{"schema": 1, "error": "refused for a reason"}\n', False),  # its own answer
+    ],
+)
+def test_a_release_program_that_answers_no_json_names_its_stderr(
+    tmp_path: Path, code: int, out: str, tail_said: bool
+) -> None:
+    """Lens l-errors-r3: a non-zero exit with no JSON error answer carries the stderr tail."""
+    from fr.triage import queue_exec
+    from fr.triage.queue_release import ReleaseInputs
+
+    class Checkout:
+        def seed_sandbox(self, tree: Path, sha: str, refs: object) -> tuple[list[str], set[str]]:
+            return [], set()
+
+        def run_release_program(
+            self, argv: object, cwd: Path, timeout: float
+        ) -> tuple[int, str, str]:
+            return code, out, "ImportError: no module named release_program"
+
+    class Wt:
+        def snapshot_export(self, tree: Path, tracked: object, *, own_git: bool) -> dict[str, str]:
+            return {}
+
+    inputs = ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+                           fr_sha=None)  # fmt: skip
+    run = queue_exec.ReleaseRun(program=("./rel",), inputs=lambda e: inputs)
+    with pytest.raises(queue_exec.MergeStopError) as raised:
+        queue_exec._release_commit(Checkout(), Wt(), tmp_path, run, inputs, [], "s" * 40,  # type: ignore[arg-type]
+                                   set(), datetime(2026, 12, 1, tzinfo=UTC))  # fmt: skip
+    assert ("ImportError" in str(raised.value)) is tail_said, raised.value

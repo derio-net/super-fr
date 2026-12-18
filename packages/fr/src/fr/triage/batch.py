@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import permutations
@@ -27,6 +28,7 @@ from fr.triage.logins import matches
 from fr.triage.model import (
     JUDGEMENTS_READS,
     JUDGEMENTS_SCHEMA,
+    NO_PLAN_EMITTED,
     Batch,
     CancelEvent,
     CollectedCloseout,
@@ -340,7 +342,7 @@ def _branch_prs(batch: Batch, facts: Facts) -> list[PullRequest]:
     return out
 
 
-def batch_pr(batch: Batch, facts: Facts) -> PullRequest | None:
+def _matched_pr(batch: Batch, facts: Facts) -> PullRequest | None:
     """The batch's PR: on its dispatch branch, in its repo, opened at or after
     its LAST dispatch, from the repo itself by an allowed author (gh#936);
     highest number wins."""
@@ -349,6 +351,32 @@ def batch_pr(batch: Batch, facts: Facts) -> PullRequest | None:
         p for p in _branch_prs(batch, facts) if distrust(p.author, p.cross_repo, allowed) is None
     ]
     return max(matches, key=lambda p: p.number, default=None)
+
+
+def batch_pr(batch: Batch, facts: Facts) -> PullRequest | None:
+    """The attributed PR with its plan verdict for this batch."""
+    pr = _matched_pr(batch, facts)
+    # The placement is not reviewed. Only the attributed PR of a batch dispatched
+    # for debugging can use its evidence, never a goal whose cursor calls itself debug.
+    if pr is None or batch.skill != "debug" or pr.cursor is None:
+        return pr
+    cursor = pr.cursor
+    proof = cursor.planless_debug
+    if (
+        proof is None
+        or pr.state != "OPEN"
+        or pr.cursor_read != "read"
+        or cursor.kind != "deliver-done"
+        or cursor.step != "deliver"
+        or cursor.unit is not None
+        or cursor.run != proof.run
+        or not cursor.pre_ops
+        or cursor.pre_ops_unread != NO_PLAN_EMITTED
+        or (proof.branch, proof.head, proof.pr) != (pr.head_ref, pr.head_oid, pr.url)
+    ):
+        return pr
+    resolved = cursor.model_copy(update={"pre_ops": False, "pre_ops_unread": None})
+    return pr.model_copy(update={"cursor": resolved})
 
 
 def foreign_batch_prs(batch: Batch, facts: Facts) -> list[ForeignPr]:
@@ -388,7 +416,7 @@ def derive_batch_stage(batch: Batch, facts: Facts) -> BatchStage:
         return "left-scope"
     if not events:
         return "obsolete" if _all_closed(batch, facts) else "proposed"
-    pr = batch_pr(batch, facts)
+    pr = _matched_pr(batch, facts)
     if pr is None:
         return "dispatched"
     if pr.state == "OPEN":
@@ -453,22 +481,81 @@ def check_dependencies(batches: Sequence[Batch]) -> None:
         visit(node, [])
 
 
-def meets_dependency(stage: str | None) -> bool:
-    """Whether a batch at *stage* satisfies an `after` on it: `merged`, or `obsolete` (it
-    has no work left, so nothing is left to wait for; 2026-11-22-triage-hardening R8)."""
-    return stage in {"merged", "obsolete"}
+def dependency_why(stage: str | None, labels: Iterable[object] | None = ()) -> str:
+    """Why a `merged` batch whose PR carries *labels* does not yet satisfy an `after` on it
+    (gates-and-queue R29e): an `ops-post` instance still held, or labels that cannot be read
+    (None), which is never met. "" when nothing holds it; *stage* other than `merged` is not
+    judged here."""
+    from fr.gates import POST_MERGE_OPS_GATE, gate_of
+    from fr.labels import gate_label, held_gates, malformed_holds
+
+    if stage != "merged":
+        return ""
+    if labels is None:
+        return "its PR's labels cannot be read, so whether its ops-post gate passed is unknown"
+    names = [str(n) for n in labels]
+    held = sorted(i for i in held_gates(names) if gate_of(i) == POST_MERGE_OPS_GATE)
+    held += sorted(k for k, g in malformed_holds(names).items() if g == POST_MERGE_OPS_GATE)
+    if not held:
+        return ""
+    shown = ", ".join(n if n.startswith("gate:") else gate_label(n).name for n in held)
+    return f"its post-merge ops are owed: {shown} not passed"
+
+
+def meets_dependency(stage: str | None, *, labels: Iterable[object] | None = ()) -> bool:
+    """Whether a batch at *stage*, whose PR carries *labels*, satisfies an `after` on it:
+    `obsolete` (it has no work left, so nothing is left to wait for;
+    2026-11-22-triage-hardening R8), or `merged` with every `ops-post` instance passed
+    (gates-and-queue R29e): labels that cannot be read (None) are not met. The default, no
+    label, is a PR with no gate."""
+    if stage == "obsolete":
+        return True
+    return stage == "merged" and not dependency_why(stage, labels)
 
 
 def dependency_state(dep_id: str, batches: Sequence[Batch], facts: Facts) -> DependencyState:
-    """What waiting on batch *dep_id* means now: only stage `merged` or `obsolete`
-    satisfies it."""
+    """What waiting on batch *dep_id* means now: stage `obsolete`, or `merged` with its
+    `ops-post` gate passed, satisfies it (`dependency_why` says why one does not)."""
     dep = next((b for b in batches if b.id == dep_id), None)
     if dep is None:
         return "unknown"
     stage = derive_batch_stage(dep, facts)
-    if meets_dependency(stage):
+    if meets_dependency(stage, labels=dependency_labels(dep, facts)):
         return "satisfied"
     return "unsatisfiable" if stage in UNSATISFIABLE else "waiting"
+
+
+def merged_labels(
+    batches: Iterable[Batch], stages: Mapping[str, str], facts: Facts
+) -> dict[str, tuple[str, ...] | None]:
+    """`Snapshot.dep_labels`: each merged batch's PR labels, None where they were not read."""
+    out: dict[str, tuple[str, ...] | None] = {}
+    for b in batches:
+        if stages.get(b.id) == "merged":
+            labels = dependency_labels(b, facts)
+            out[b.id] = None if labels is None else tuple(labels)
+    return out
+
+
+def dependency_labels(dep: Batch, facts: Facts) -> list[str] | None:
+    """The labels of *dep*'s PR as collected; None when they cannot be told. A merged PR whose
+    own labels were never read is told by `gated_prs` (the merged PRs of its repo that still
+    hold a gate): its labels there, else none held, unless that read failed for its repo or
+    returned its limit (a truncation, which may have cut this PR off)."""
+    pr = batch_pr(dep, facts)
+    if pr is None:
+        return None
+    if pr.labels is not None:
+        return pr.labels
+    gated = next((g for g in facts.gated_prs if (g.repo, g.number) == (pr.repo, pr.number)), None)
+    if gated is not None:
+        return gated.labels
+    if pr.state != "MERGED" or any(u.repo == pr.repo for u in facts.gated_unread):
+        return None
+    # a list that returned its limit may have cut this PR off (review p3-r3): unknown
+    if any(w.source == "gated-prs" and w.target == pr.repo for w in facts.warnings):
+        return None
+    return []
 
 
 CloseoutState = Literal["none", "started", "archived"]
@@ -589,6 +676,10 @@ def _rewrite(
     if not unchanged(current):
         raise TriageError(f"{path}: judgements.yaml changed since it was read; re-run")
     text = _replace_top_level(text, "schema", f"schema: {JUDGEMENTS_SCHEMA}\n", prepend=True)
+    if current.schema_ < 17 and current.queues and key != "queues":
+        # gates-and-queue R29: the queues an older file holds were read through the frozen
+        # reader; stamped 17, they are written as 17 reads them (a removed kind as `legacy`)
+        text = _replace_top_level(text, "queues", _dump_queues(current.queues), prepend=False)
     text = _replace_top_level(text, key, block, prepend=False)
     try:
         data = _check_schema(path, yaml.safe_load(text), JUDGEMENTS_READS)
@@ -665,9 +756,14 @@ def save_queues(
 ) -> Judgements:
     """Write *queues* as `path`'s `queues:` section (spec 2026-11-19-wave-merge-queue R24):
     the sibling of `save_closeouts`, under the same refuse-or-write discipline."""
-    docs = [q.model_dump(mode="json", exclude_defaults=True) for q in queues]
-    block = yaml.safe_dump({"queues": docs}, sort_keys=False, allow_unicode=True, width=100)
+    block = _dump_queues(queues)
     return _rewrite(path, "queues", block, unchanged=lambda now: list(now.queues) == list(read))
+
+
+def _dump_queues(queues: Iterable[QueueRecord]) -> str:
+    """The `queues:` block, storing only what was set."""
+    docs = [q.model_dump(mode="json", exclude_defaults=True) for q in queues]
+    return yaml.safe_dump({"queues": docs}, sort_keys=False, allow_unicode=True, width=100)
 
 
 def save_queue_requests(
@@ -973,12 +1069,26 @@ def pr_open_queue(
     overlap and the forecast: every batch PR bumps them, and merge resolves
     exactly those conflicts itself (§3.F step 3).
     """
-    out: list[QueueEntry] = []
+    # Count all live dispatch claims before the driver filters to a named selection.
+    # An ambiguous branch gets the raw, conservative plan verdict for both batches.
+    claims: Counter[tuple[str, str]] = Counter()
+    opened: list[Batch] = []
     for b in batches:
         if b.id in landed:
             continue
-        if derive_batch_stage(b, facts) != "pr-open" or (pr := batch_pr(b, facts)) is None:
-            continue
+        stage = derive_batch_stage(b, facts)
+        if stage in ("dispatched", "pr-open") and (event := last_dispatch(b)) is not None:
+            claims[b.repo_name, event.branch] += 1
+        if stage == "pr-open":
+            opened.append(b)
+
+    out: list[QueueEntry] = []
+    for b in opened:
+        dispatch = last_dispatch(b)
+        assert dispatch is not None
+        unique = claims[b.repo_name, dispatch.branch] == 1
+        pr = batch_pr(b, facts) if unique else _matched_pr(b, facts)
+        assert pr is not None
         version = facts.config_for(pr.repo).version
         globs = version.files if version else []
         files = tuple(f for f in pr.files if not any(fnmatch.fnmatch(f, g) for g in globs))

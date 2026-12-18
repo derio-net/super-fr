@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.registry import ARTIFACT_KINDS
 from fr.cli import app
 from fr.journal.model import (
     JournalEntry,
@@ -220,9 +221,9 @@ _BODY = (
 
 
 def test_the_journal_kind_is_at_version_five() -> None:
-    from fr.artifacts import ARTIFACT_KINDS
 
-    assert ARTIFACT_KINDS["journal"].current_version == 5
+    # 5 -> 6 is the gate-name hop (tests/unit/test_migration_gate_names.py)
+    assert ARTIFACT_KINDS["journal"].current_version >= 5
 
 
 def test_journal_four_to_five_is_registered_and_stamp_only(tmp_path: Path) -> None:
@@ -233,7 +234,8 @@ def test_journal_four_to_five_is_registered_and_stamp_only(tmp_path: Path) -> No
     path.write_text("<!-- fr:journal-schema=4 -->\n" + _BODY)
     report = run_migrations(tmp_path, dry_run=False)
     assert report.ok, report.failed
-    assert path.read_text() == "<!-- fr:journal-schema=5 -->\n" + _BODY
+    current = ARTIFACT_KINDS["journal"].current_version
+    assert path.read_text() == f"<!-- fr:journal-schema={current} -->\n" + _BODY
 
 
 @pytest.mark.parametrize(
@@ -266,8 +268,8 @@ def test_the_journal_chain_from_one_reaches_five_hop_by_hop() -> None:
     from fr.artifacts import ARTIFACT_KINDS, MIGRATIONS
 
     chain = MIGRATIONS.chain("journal", 1)
-    assert [(m.from_version, m.to_version) for m in chain] == [(1, 2), (2, 3), (3, 4), (4, 5)]
-    assert chain[-1].to_version == ARTIFACT_KINDS["journal"].current_version == 5
+    assert [(m.from_version, m.to_version) for m in chain][:4] == [(1, 2), (2, 3), (3, 4), (4, 5)]
+    assert chain[-1].to_version == ARTIFACT_KINDS["journal"].current_version
     assert MIGRATIONS.chain("journal", 4)[0].fn.__module__ == "fr.artifacts.journal_epic_scope"
 
 
@@ -279,4 +281,5 @@ def test_appending_epic_material_to_a_version_four_journal_stamps_it_five(
     path = tmp_path / "j.md"
     path.write_text("<!-- fr:journal-schema=4 -->\n" + _BODY)
     append_journal_entry(path, "p", _entry(id="e1", supersedes="d1"))
-    assert path.read_text().startswith("<!-- fr:journal-schema=5 -->\n")
+    current = ARTIFACT_KINDS["journal"].current_version
+    assert path.read_text().startswith(f"<!-- fr:journal-schema={current} -->\n")

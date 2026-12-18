@@ -206,7 +206,9 @@ def test_read_cursor_reads_the_cursor_at_the_pr_head_through_gitseam(tmp_path: P
                      head_ref=BRANCH, head_oid=head)  # fmt: skip
 
     assert read_cursor(Checkout(repo), pr) == (
-        CursorPosition(run="r1", step="brainstorm", kind="gate"),
+        CursorPosition(
+            run="r1", step="brainstorm", kind="gate", pre_ops_unread="a run emitted no plan"
+        ),
         "read",
         "",
     )

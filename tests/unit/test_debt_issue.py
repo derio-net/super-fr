@@ -50,7 +50,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Gh, dict[str, 
     gh = Gh()
     box = {"report": _report(True)}
     monkeypatch.setattr(debt_cmd, "_client", lambda root: gh)
-    monkeypatch.setattr(debt_cmd, "_compute", lambda root, c, slug, days: box["report"])
+    monkeypatch.setattr(debt_cmd, "_compute", lambda root, c, slug, days, **kw: box["report"])
     return gh, box
 
 

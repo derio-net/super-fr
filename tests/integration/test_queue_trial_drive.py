@@ -80,8 +80,7 @@ def _loop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, passes: int,
     between: Callable[[int], None] | None = None,
 ) -> str:  # fmt: skip
-    """One `fr triage batch drive --yes` that runs *passes* passes in ONE process (the
-    executor keeps its trial results across passes, not across processes), calling
+    """One `fr triage batch drive --yes` that runs *passes* passes in ONE process, calling
     *between* with the number of the pass just done; its whole output."""
     from fr.cli import app
     from typer.testing import CliRunner
@@ -168,19 +167,25 @@ def test_a_target_that_moved_between_the_trial_and_its_use_is_trialled_again(
     assert met.onto == new
 
 
-def test_a_driver_that_runs_one_pass_per_process_runs_no_trial(
+def test_a_driver_that_runs_one_pass_per_process_trials_once_and_uses_the_result(
     tmp_path: Path, trial: tuple[Origin, QueueWorld, MessengerRunner],
 ) -> None:  # fmt: skip
-    """Review p2-r3: a result lives only in the process that ran the trial, so a driver that
-    runs one pass per process (`--once --yes` here; the cloud `drive pass` likewise) would
-    pay for every trial each wake and never use one. It gets no trial port."""
+    """gates-and-queue R34 (replacing review p2-r3's "no trial port"): a trial's result is a
+    `queue_trial` event of the queue record, so a driver that runs one pass per process
+    (`--once --yes` here; the cloud `drive pass` likewise) runs each trial once and the next
+    process ejects on it, as the long-lived driver does."""
     from fr.cli import app
     from typer.testing import CliRunner
 
     _, _, runner = trial
     argv = ["triage", "batch", "drive", "--once", "--yes", "--single-pass", "--repo", REPO,
             "--dir", str(tmp_path)]  # fmt: skip
-    outs = [CliRunner().invoke(app, argv).output for _ in range(5)]
-    assert all(_lines(out, "queue-trial") == [] for out in outs), outs
-    assert any(_lines(out, "queue-build") for out in outs), outs  # the queue did run
-    assert runner.messages == []  # nothing handed back from a trial
+    out = "".join(CliRunner().invoke(app, argv).output for _ in range(5))
+    (tried,) = _lines(out, "queue-trial")
+    assert "b3" in tried and "conflicts in a.txt" in tried, out
+    (eject,) = [line for line in _lines(out, "queue-eject") if "b3" in line]
+    assert "found by a trial merge" in eject, out
+    ((item, _brief),) = runner.messages
+    assert item == f"{REPO}/run/batch-b3"
+    (record,) = load_judgements(tmp_path / "judgements.yaml").queues
+    assert [e.kind for e in record.events].count("queue_trial") == 1

@@ -211,7 +211,13 @@ def _enforce_fr_version(plan_dir: Path, declared: object) -> None:
         )
 
 
-def parse(plan_dir: Path, *, enforce_fr_version: bool = True, say_unnamed: bool = True) -> Plan:
+def parse(
+    plan_dir: Path,
+    *,
+    enforce_fr_version: bool = True,
+    say_unnamed: bool = True,
+    cross_feature: bool = False,
+) -> Plan:
     """Load and validate a v2 plan folder.
 
     Raises `PlanSchemaError` for any of:
@@ -234,6 +240,10 @@ def parse(plan_dir: Path, *, enforce_fr_version: bool = True, say_unnamed: bool 
     its real state instead of `PlanSchemaError` degrading it to
     `state="Missing"`.
 
+    `cross_feature` reads the metadata through the same in-memory migrations as
+    `ArtifactView.every` (quiet-cutover R27). A frozen plan's ceiling can then
+    widen without editing it. The resulting constraint is still enforced.
+
     `say_unnamed` (review p8-r7, spec 2026-12-09-quiet-cutover R25) defaults to on: a
     quiet or stealth plan whose product checkout cannot be named is said on stderr
     (gh#1438). The structure read of `fr validate artifacts` passes `False`: it reads no
@@ -251,7 +261,12 @@ def parse(plan_dir: Path, *, enforce_fr_version: bool = True, say_unnamed: bool 
             f"Run `fr migrate v1-to-v2` first if migrating from v1."
         )
     try:
-        raw_meta = yaml.safe_load(meta_path.read_text())
+        text = meta_path.read_text()
+        if cross_feature:
+            from fr.artifacts.view import _as_current
+
+            text = _as_current("plan", meta_path.name, text)
+        raw_meta = yaml.safe_load(text)
     except Exception as e:
         raise PlanSchemaError(f"_meta.yaml: {e}") from e
 
@@ -282,8 +297,8 @@ def parse(plan_dir: Path, *, enforce_fr_version: bool = True, say_unnamed: bool 
     phases: list[PhaseDoc] = []
     phase_texts: dict[int, str] = {}
     for _, f in indexed_phase_files:
-        raw = f.read_text()
         try:
+            raw = f.read_text()
             doc = PhaseDoc.model_validate(yaml.safe_load(raw))
         except Exception as e:
             raise PlanSchemaError(f"{f.name}: {e}") from e
@@ -293,7 +308,10 @@ def parse(plan_dir: Path, *, enforce_fr_version: bool = True, say_unnamed: bool 
         phase_texts[doc.phase.number] = raw
 
     prose_path = plan_dir / "_prose.md"
-    prose = prose_path.read_text() if prose_path.exists() else None
+    try:
+        prose = prose_path.read_text() if prose_path.exists() else None
+    except (OSError, UnicodeError) as e:
+        raise PlanSchemaError(f"{prose_path.name}: {e}") from e
 
     repo_root = _find_repo_root(plan_dir)
 

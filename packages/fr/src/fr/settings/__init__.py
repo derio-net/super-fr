@@ -53,10 +53,12 @@ def spec_policy_problems(repo_root: Path, spec_path: Path) -> list[str]:
 
     A `## Test Plan` under `test_plan: off`; any `gate:` line in `## Verification` under
     `gates: off`; a row-level `gate: <row>=<gate>` line under `acceptance: off` (a
-    run-level line stays valid). A section that does not parse is not this check's to report.
+    run-level line stays valid); an `environments:` line naming one the repo's
+    `environments` list does not hold (gates-and-queue R36b). A section that does not
+    parse is not this check's to report.
     """
     from fr.spec import find_test_plan_heading
-    from fr.verification.spec_section import SectionError, parse_section
+    from fr.verification.spec_section import SectionError, parse_section, unlisted_envs
 
     try:
         text = spec_path.read_text()
@@ -74,6 +76,9 @@ def spec_policy_problems(repo_root: Path, spec_path: Path) -> list[str]:
             problems.append(
                 disabled_because("gates", "the spec's `## Verification` has a `gate:` line")
             )
+        envs = unlisted_envs(section.envs, load_settings(repo_root).settings.final_envs())
+        if envs is not None:  # gates-and-queue R36b
+            problems.append(envs)
         if section.row_gates and disabled(repo_root, "acceptance"):
             problems.append(
                 disabled_because(

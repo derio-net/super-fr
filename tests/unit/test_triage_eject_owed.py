@@ -72,9 +72,9 @@ def _doc(schema: int, *events: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def test_judgements_schema_is_16_and_reads_1_to_16() -> None:
-    assert JUDGEMENTS_SCHEMA == 16
-    assert 15 in JUDGEMENTS_READS and JUDGEMENTS_READS == tuple(range(1, 17))
+def test_judgements_schema_is_17_and_reads_1_to_17() -> None:
+    assert JUDGEMENTS_SCHEMA == 17
+    assert 15 in JUDGEMENTS_READS and JUDGEMENTS_READS == tuple(range(1, 18))
 
 
 def test_a_handback_owed_event_loads_at_schema_15() -> None:
@@ -263,7 +263,7 @@ def test_the_drivers_owe_appends_one_handback_owed_with_the_ejects_detail(
     assert (event.pr, event.head, event.reason, event.checks) == (101, "sha-101", "red", ["ci-ok"])
     assert (event.base, event.slots, event.decision) == ("m" * 40, [2], "handback")
     assert event.detail == "eject b1: x"
-    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 16
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 17
 
 
 def test_the_drivers_owe_appends_nothing_for_a_non_batch_entry(
@@ -426,7 +426,7 @@ def test_a_real_red_eject_owes_then_ejects_then_hands_back_and_the_next_pass_owe
 
     ports = _pass_then_ports(tmp_path, world)
     messenger.status[BATCH_ITEM_B1] = "idle"
-    ports.record(QueueOpenEvent(kind="queue_open", at=T0), wave=1, base="m0" * 20)
+    ports.record(QueueOpenEvent(kind="queue_open", at=T0), base="m0" * 20)
     order: list[str] = []
 
     def spy(name: str, real: Any) -> Any:

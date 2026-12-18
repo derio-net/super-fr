@@ -8,13 +8,23 @@ on the sha the slot held. No PR branch moves.
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
-from fr.triage.batch_merge import MergeConflictError
+from fr.triage.batch_merge import MergeConflictError, MergeStopError
 from fr.triage.gitseam import LeaseLostError
 from fr.triage.model import QueueBuiltEvent
-from fr.triage.queue_exec import VersionFailedError, build, slot_ref
+from fr.triage.queue_exec import (
+    ReleaseRun,
+    VersionFailedError,
+    build,
+    land_push,
+    landings_of,
+    slot_ref,
+)
+from fr.triage.queue_release import ReleaseInputs, ReleaseProgramError
 
 from tests.integration.queue_git import SCOPE, World, git, version_block, world
 
@@ -73,6 +83,147 @@ def test_rebase_replays_the_prs_commits(tmp_path: Path) -> None:
     replayed = git(w.origin, "log", "--format=%s", f"{one.sha}..{two.sha}").splitlines()
     assert replayed == ["pr 2 part 1", "pr 2 part 0"]
     assert git(w.origin, "rev-list", "--count", "--merges", f"{w.main()}..{two.sha}") == "0"
+
+
+@pytest.mark.parametrize("method", ["merge", "squash", "rebase"])
+def test_slot_identities_survive_transport_and_a_partial_build(tmp_path: Path, method: str) -> None:
+    from fr.queue_slot import slot_heads
+
+    w = _two(tmp_path)
+    git(w.clone, "config", "user.email", "driver@example.invalid")
+    one, two = _build(w, method)
+    # Read a fresh checkout, not the queue's working copy or its records.
+    ci = tmp_path / "ci"
+    git(tmp_path, "clone", "-q", "--no-local", str(w.origin), str(ci))
+    default = "refs/remotes/origin/main"
+    assert slot_heads(ci, one.tip, default) == (("feat/pr-1", None),)
+    expected = (("feat/pr-1", None), ("feat/pr-2", None))
+    assert slot_heads(ci, two.tip, default) == expected
+    assert git(ci, "diff", "--name-only", one.sha, two.sha).splitlines() == ["c.txt", "d.txt"]
+    assert git(ci, "log", "-1", "--format=%ce", two.sha) == "driver@example.invalid"
+    if method != "rebase":
+        assert git(ci, "log", "-1", "--format=%ae", two.sha) == "driver@example.invalid"
+    if method == "rebase":
+        fmt = "--format=%an %ae %at"
+        assert git(ci, "log", "-1", fmt, two.sha) == git(ci, "log", "-1", fmt, w.head(2))
+    (retry,) = build(w.checkout, one.sha, [w.entry(2)], method, None, scope=SCOPE,
+                     slots=(2,), scratch=w.scratch, queue_base=w.main())  # fmt: skip
+    assert retry.sha != two.sha and retry.tree == two.tree
+    assert slot_heads(w.clone, retry.tip, default) == expected
+
+
+@pytest.mark.parametrize("method", ["merge", "rebase"])
+def test_a_message_in_pr_history_cannot_turn_a_product_into_a_release(
+    tmp_path: Path, method: str
+) -> None:
+    from fr.queue_slot import Release, marked, slot_heads
+
+    w = _two(tmp_path)
+    git(w.seed, "checkout", "-q", w.prs[1])
+    message = marked("release: v1.2.3", Release(previous=w.main(), only=True))
+    git(w.seed, "commit", "-q", "--allow-empty", "-m", message)
+    git(w.seed, "push", "-q", "origin", w.prs[1])
+    w.fetch()
+    if method == "rebase":
+        with pytest.raises(MergeStopError, match="queue identity"):
+            _build(w, method)
+    else:
+        one, _ = _build(w, method)
+        assert slot_heads(w.clone, one.tip, "origin/main") == (("feat/pr-1", None),)
+
+
+@pytest.mark.parametrize("field", ["branch", "pr", "release"])
+def test_a_slot_identity_must_agree_with_the_generated_subject(tmp_path: Path, field: str) -> None:
+    from fr.queue_slot import Release, marked, slot_heads
+
+    w = _two(tmp_path)
+    first, last = _build(w, "squash" if field == "release" else "merge")
+    message = w.checkout.message(last.sha)
+    if field == "release":
+        message = marked(message.splitlines()[0], Release(previous=first.sha, only=False))
+    elif field == "pr":
+        message = message.replace('"pr":2', '"pr":3')
+    else:
+        message = message.replace('"branch":"feat/pr-2"', '"branch":"feat/other"')
+    git(w.clone, "checkout", "-q", "--detach", last.sha)
+    git(w.clone, "commit", "-q", "--amend", "-m", message)
+    with pytest.raises(ValueError, match="subject|release"):
+        slot_heads(w.clone, git(w.clone, "rev-parse", "HEAD"), "origin/main")
+
+
+@pytest.mark.parametrize("method", ["squash", "rebase"])
+def test_a_similar_title_is_not_reserved_and_git_trailers_keep_their_meaning(
+    tmp_path: Path, method: str
+) -> None:
+    from fr.queue_slot import slot_heads
+
+    w = _two(tmp_path)
+    ordinary = "fr-queue-validation: handle stale entries"
+    w.titles[1] = ordinary
+    git(w.seed, "checkout", "-q", w.prs[1])
+    trailers = (
+        "Signed-off-by: Author <a@example.invalid>\nCo-authored-by: Other <b@example.invalid>"
+    )
+    git(w.seed, "commit", "--allow-empty", "-qm", ordinary)
+    git(w.seed, "commit", "--allow-empty", "-qm", f"finish\n\n{trailers}")
+    git(w.seed, "push", "-q", "origin", w.prs[1])
+    w.fetch()
+    one, _ = _build(w, method)
+    assert slot_heads(w.clone, one.tip, "origin/main") == (("feat/pr-1", None),)
+    if method == "rebase":
+        parsed = git(w.clone, "show", "-s", "--format=%(trailers:only)", one.tip)
+        assert parsed.startswith(trailers + "\nfr-queue-v1: ")
+
+
+def test_only_a_git_trailer_can_mark_a_release(tmp_path: Path) -> None:
+    from fr.queue_slot import Release, marked, slot_heads
+
+    w = _two(tmp_path)
+    message = marked("release: v1.2.3", Release(previous=w.main(), only=True))
+    git(w.clone, "checkout", "-q", "--detach", w.head(1))
+    git(w.clone, "commit", "-q", "--amend", "-m", message.replace("\n\n", "\n"))
+    with pytest.raises(ValueError, match="identity|release"):
+        slot_heads(w.clone, git(w.clone, "rev-parse", "HEAD"), "origin/main")
+
+
+def test_colon_in_a_prose_paragraph_is_not_a_git_trailer(tmp_path: Path) -> None:
+    from fr.queue_slot import slot_heads
+
+    w = _two(tmp_path)
+    text = "Refactor parser\n\nContext: only JSON was supported.\nThis change adds YAML."
+    git(w.seed, "checkout", "-q", w.prs[1])
+    git(w.seed, "commit", "--allow-empty", "-qm", text)
+    git(w.seed, "push", "-q", "origin", w.prs[1])
+    w.fetch()
+    one, _ = _build(w, "rebase")
+    parsed = git(w.clone, "show", "-s", "--format=%(trailers:only)", one.tip)
+    assert parsed.startswith("fr-queue-v1: ")
+    assert slot_heads(w.clone, one.tip, "origin/main") == (("feat/pr-1", None),)
+
+
+def test_release_record_keeps_git_trailers_and_does_not_change_compared_notes(
+    tmp_path: Path,
+) -> None:
+    from fr.queue_slot import Release, marked
+    from fr.triage.queue_release_exec import notes_of
+
+    w = _two(tmp_path)
+    trailers = "fr-commit: none\nlast-final: v1.2.2\nwaited: none\nasked: 1.2.3"
+    notes = f"release: v1.2.3\n\n- a fix\n\n{trailers}"
+    message = marked(notes, Release(previous=w.main(), only=True))
+    git(w.clone, "commit", "--allow-empty", "-qm", message)
+    parsed = git(w.clone, "show", "-s", "--format=%(trailers:only)", "HEAD")
+    assert parsed.startswith(trailers + "\nfr-queue-v1: ")
+    assert notes_of(message) == notes_of(notes) != notes_of(notes.replace("a fix", "another fix"))
+
+
+@pytest.mark.parametrize("key", ["fr-queue-v1:", "FR-Queue-v2:", "fr-queue-v1 =", "fr-queue-v:"])
+def test_queue_rejects_an_identity_in_a_pr_title(tmp_path: Path, key: str) -> None:
+    w = _two(tmp_path)
+    w.titles[1] = "feat\n\n" + key + ' {"only":true}'
+    with pytest.raises(MergeStopError, match="queue identity"):
+        _build(w, "squash")
+    assert w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None
 
 
 def test_a_rebuild_of_the_same_inputs_has_the_same_tree_and_a_new_sha(tmp_path: Path) -> None:
@@ -529,3 +680,228 @@ def test_a_tracked_symlink_to_git_cannot_make_the_command_reach_the_real_git_dir
     with pytest.raises(VersionFailedError):
         _build_one(w, block)
     assert not list(tmp_path.rglob("post-checkout"))
+
+
+# ------------------------------------------------------------------ the train's release (R35a, R56)
+
+PROGRAM = """\
+import argparse, json, os, pathlib, subprocess, sys
+p = argparse.ArgumentParser()
+p.add_argument("--tree"); p.add_argument("--facts")
+a = p.parse_args()
+facts = json.loads(pathlib.Path(a.facts).read_text())
+if facts.get("refuse"):
+    print(json.dumps({"schema": 1, "error": "refused"})); sys.exit(1)
+prs = [pr["number"] for pr in facts["prs"]]
+tree = pathlib.Path(a.tree)
+version = "1.0.%d" % len(prs)
+pyproject = tree / "pyproject.toml"
+pyproject.write_text(pyproject.read_text().replace('version = "1.0.0"', 'version = "%s"' % version))
+token = "token=present" if os.environ.get("GH_TOKEN") else "token=absent"
+(tree / "release.txt").write_text("MARK %s prs=%s\\n" % (token, prs))
+git = ["git", "-c", "user.name=bot", "-c", "user.email=bot@example.invalid",
+       "-c", "commit.gpgsign=false"]
+subprocess.run([*git, "add", "-A"], cwd=tree, check=True)
+subprocess.run([*git, "commit", "-q", "-m", "release: v" + version], cwd=tree, check=True)
+sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tree, check=True, capture_output=True,
+                     text=True).stdout.strip()
+print(json.dumps({"schema": 1, "release": "rc", "version": version, "commit": sha,
+                  "message": "release: v" + version}))
+"""
+
+
+def _program(mark: str) -> str:
+    return PROGRAM.replace("MARK", mark)
+
+
+def _release_world(tmp_path: Path) -> World:
+    """main holds the release program (writing `v1`); PR 1 changes it to write `v2`."""
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": _program("v1")})
+    w.pr(1, {"scripts/rel.py": _program("v2")}, title="Change the release program")
+    w.pr(2, {"c.txt": "charlie\n"}, title="Add charlie")
+    w.fetch()
+    return w
+
+
+def _run(**facts: object) -> ReleaseRun:
+    def inputs(entries: object) -> ReleaseInputs:
+        slot = {e.pr: {"number": e.pr, "labels": [], "headRefName": e.head_ref}
+                for e in entries}  # type: ignore[attr-defined]  # fmt: skip
+        return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+                             fr_sha=None, slot_prs=slot, **facts)  # type: ignore[arg-type]  # fmt: skip
+
+    return ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs)
+
+
+def _built_on(w: World, base: str, numbers: list[int], **kw: object) -> list:
+    return build(
+        w.checkout, base, [w.entry(n) for n in numbers], "merge", None, scope=SCOPE,
+        slots=tuple(range(1, len(numbers) + 1)), scratch=w.scratch, **kw,  # type: ignore[arg-type]
+    )  # fmt: skip
+
+
+def _show(w: World, sha: str, path: str) -> str:
+    return git(w.origin, "show", f"{sha}:{path}")
+
+
+def test_each_slot_ends_with_its_release_and_the_next_builds_on_the_merge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = _release_world(tmp_path)
+    base = w.main()
+    monkeypatch.setenv("GH_TOKEN", "a-secret-the-program-must-not-see")
+    seen: list[QueueBuiltEvent] = []
+    one, two = _built_on(w, base, [1, 2], release=_run(), record=seen.append)
+    for b in (one, two):
+        assert b.release is not None and w.remote(slot_ref(SCOPE, b.slot)) == b.release.sha
+        assert git(w.origin, "rev-list", "--parents", "-1", b.release.sha).split()[1:] == [b.sha]
+    # slot 2 is the merge of slot 1's merge commit and PR 2's head, never of its release
+    assert git(w.origin, "rev-list", "--parents", "-1", two.sha).split()[1:] == [one.sha, w.head(2)]
+    assert _show(w, one.release.sha, "release.txt") == "v1 token=absent prs=[1]"
+    assert _show(w, two.release.sha, "release.txt") == "v1 token=absent prs=[1, 2]"
+    assert (one.release.kind, one.release.version, two.release.version) == ("rc", "1.0.1", "1.0.2")
+    assert [(e.sha, e.release) for e in seen] == [(one.sha, one.release), (two.sha, two.release)]
+    from fr.queue_slot import slot_heads
+
+    assert slot_heads(w.clone, two.tip, "origin/main") == (("feat/pr-1", None), ("feat/pr-2", None))
+
+
+def test_only_a_release_directly_on_main_can_have_no_candidates(tmp_path: Path) -> None:
+    from fr.queue_slot import Release, marked, slot_heads
+
+    from tests.integration.test_queue_trial import build_release_only
+
+    w = _release_world(tmp_path)
+    release = build_release_only(w)
+    assert slot_heads(w.clone, release.sha, "origin/main") == ()
+    git(w.clone, "checkout", "--detach", "-q", w.main())
+    git(w.clone, "commit", "--allow-empty", "-qm",
+        marked("product (#1)", Release(previous=w.main(), only=True)))  # fmt: skip
+    with pytest.raises(ValueError, match="release"):
+        slot_heads(w.clone, git(w.clone, "rev-parse", "HEAD"), "origin/main")
+    one, _ = _built_on(w, w.main(), [1, 2])
+    git(w.clone, "checkout", "--detach", "-q", one.sha)
+    git(w.clone, "commit", "--allow-empty", "-qm",
+        marked("release: v1.2.3", Release(previous=one.sha, only=True)))  # fmt: skip
+    with pytest.raises(ValueError, match="release"):
+        slot_heads(w.clone, git(w.clone, "rev-parse", "HEAD"), "origin/main")
+
+
+def test_the_program_is_mains_copy_until_the_train_that_changed_it_lands(tmp_path: Path) -> None:
+    w = _release_world(tmp_path)
+    base = w.main()
+    one, two = _built_on(w, base, [1, 2], release=_run())
+    # PR 1 changed the program, and slot 1 holds it: this train still runs main's copy
+    assert _show(w, one.release.sha, "scripts/rel.py") == _program("v2").strip()
+    assert _show(w, one.release.sha, "release.txt").startswith("v1 ")
+    assert _show(w, two.release.sha, "release.txt").startswith("v1 ")
+    result = land_push(w.checkout, default="main", base=base, landings=landings_of([one, two]),
+                       method="merge", release=two.release.sha)  # fmt: skip
+    assert result.outcome == "landed" and w.main() == two.release.sha
+    w.pr(3, {"d.txt": "delta\n"}, title="Add delta")
+    w.fetch()
+    (three,) = _built_on(w, w.main(), [3], release=_run())
+    assert _show(w, three.release.sha, "release.txt").startswith("v2 ")
+
+
+def test_a_program_that_refuses_builds_no_slot(tmp_path: Path) -> None:
+    w = _release_world(tmp_path)
+
+    def inputs(entries: object) -> ReleaseInputs:
+        return ReleaseInputs(tags={}, last_final=None, since=None, merged=[], earlier={},
+                             fr_sha=None, unknown=None)  # fmt: skip
+
+    run = ReleaseRun(program=(sys.executable, "-c", "import sys; print('{}'); sys.exit(3)"),
+                     inputs=inputs)  # fmt: skip
+    with pytest.raises(MergeStopError, match="release program"):
+        _built_on(w, w.main(), [2], release=run)
+    assert w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None
+
+
+def test_unreadable_release_facts_build_no_slot(tmp_path: Path) -> None:
+    w = _release_world(tmp_path)
+
+    def inputs(entries: object) -> ReleaseInputs:
+        raise ReleaseProgramError("the tags could not be read")
+
+    run = ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=inputs)
+    with pytest.raises(MergeStopError, match="tags could not be read"):
+        _built_on(w, w.main(), [2], release=run)
+    assert w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None
+
+
+PLANTER = """\
+import argparse, json, os, pathlib, subprocess
+p = argparse.ArgumentParser()
+p.add_argument("--tree"); p.add_argument("--facts")
+a = p.parse_args()
+tree = pathlib.Path(a.tree)
+def run(*args):
+    return subprocess.run(["git", *args], cwd=tree, capture_output=True, text=True)
+gitdir = run("rev-parse", "--absolute-git-dir").stdout.strip()
+common = run("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
+run("update-ref", "refs/heads/planted", "HEAD")
+run("config", "core.hooksPath", "/nonexistent/planted-hooks")
+(tree / "c.txt").write_text("released\\n")
+git = ["-c", "user.name=bot", "-c", "user.email=bot@example.invalid", "-c", "commit.gpgsign=false"]
+run(*git, "commit", "-qam", "release: v1.0.1")
+print(json.dumps({"schema": 1, "release": "rc", "version": "1.0.1",
+                  "message": "release: v1.0.1\\n\\ngitdir " + gitdir + "\\ncommon " + common,
+                  "cwd_has_git": os.path.exists(".git")}))
+"""
+
+
+def test_the_program_runs_in_a_sandbox_that_shares_no_git_dir_with_the_driver(
+    tmp_path: Path,
+) -> None:
+    """Security review p9 (HIGH): the program and the slot's tree never reach the driver's
+    clone. It runs from a git-less copy of main's tip, on a throwaway repository of its own;
+    the driver takes the resulting files back itself and makes the release commit."""
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": PLANTER})
+    w.pr(2, {"c.txt": "charlie\n"}, title="Add charlie")
+    w.fetch()
+    (two,) = _built_on(w, w.main(), [2], release=_run())
+    assert two.release is not None
+    message = git(w.origin, "log", "-1", "--format=%B", two.release.sha)
+    gitdir = next(line for line in message.splitlines() if line.startswith("gitdir "))
+    clone_git = str((w.checkout.path / ".git").resolve())
+    assert clone_git not in gitdir and clone_git not in message, message
+    assert _show(w, two.release.sha, "c.txt") == "released"
+    assert git(w.origin, "rev-list", "--parents", "-1", two.release.sha).split()[1:] == [two.sha]
+    refs = git(w.checkout.path, "for-each-ref", "--format=%(refname)")
+    assert "planted" not in refs
+    hooks = subprocess.run(["git", "config", "--get", "core.hooksPath"], cwd=w.checkout.path,
+                           capture_output=True, text=True).stdout  # fmt: skip
+    assert "planted" not in hooks
+
+
+LINK_PROGRAM = """\
+import argparse, json, pathlib, subprocess
+p = argparse.ArgumentParser()
+p.add_argument("--tree"); p.add_argument("--facts")
+a = p.parse_args()
+tree = pathlib.Path(a.tree)
+surface = tree / "package.json"
+surface.write_text(surface.read_text() + "bumped\\n")  # as version_surfaces would, by path
+git = ["git", "-c", "user.name=bot", "-c", "user.email=bot@example.invalid"]
+subprocess.run([*git, "commit", "-qam", "release: v1.0.1"], cwd=tree, check=True)
+print(json.dumps({"schema": 1, "release": "rc", "version": "1.0.1", "message": "release: v1.0.1"}))
+"""
+
+
+def test_a_version_surface_the_slot_made_a_symlink_never_reaches_the_host(tmp_path: Path) -> None:
+    """Review p9-r2: a PR that turns a file the program rewrites into a symlink to a host path
+    gets neither a read nor a write of that host file, and no slot is built: the sandbox checks
+    links out as plain files, and a change to a path that is a link in the slot is refused."""
+    host = tmp_path / "host.json"
+    host.write_text('{"version": "1.0.0"}\n')
+    w = world(tmp_path)
+    w.move_main({"scripts/rel.py": LINK_PROGRAM, "package.json": '{"version": "1.0.0"}\n'})
+    w.pr(2, {"c.txt": "charlie\n"}, title="Add charlie", links={"package.json": str(host)})
+    w.fetch()
+    with pytest.raises(MergeStopError, match="package.json.*symlink"):
+        _built_on(w, w.main(), [2], release=_run())
+    assert host.read_text() == '{"version": "1.0.0"}\n'
+    assert w.checkout.remote_sha(slot_ref(SCOPE, 1)) is None

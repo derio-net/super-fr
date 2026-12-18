@@ -24,7 +24,6 @@ from fr.triage.readiness import (
 )
 from fr.triage.wave_queue import (
     BuildConflict,
-    Hold,
     QueueConfig,
     QueueSnapshot,
     _ready,
@@ -36,7 +35,7 @@ NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
 HEAD = "h" * 40
 URL = f"https://github.com/{REPO}/pull/101"
 BRANCH = "feat/batch-b1"
-DONE = CursorPosition(run="r1", step="deliver", kind="deliver-done")
+DONE = CursorPosition(run="r1", step="deliver", kind="deliver-done", pre_ops=False)
 RUNNING = CursorPosition(run="r1", step="deliver", kind="none")
 
 
@@ -71,7 +70,7 @@ def _qs(batch: Batch, *, pr: LivePr | None = None, approved: Any = "yes",
 
 def _record(*events: dict[str, Any]) -> QueueRecord:
     return QueueRecord.model_validate(
-        {"repo": REPO, "wave": 1, "scope": ME, "base": "m" * 40, "events": list(events)}
+        {"repo": REPO, "scope": ME, "base": "m" * 40, "events": list(events)}
     )
 
 
@@ -86,9 +85,6 @@ OPENED = {"kind": "queue_open", "at": "2026-11-24T09:30:00Z"}
 B = _batch()
 CASES: list[tuple[str, QueueSnapshot, str, str, bool]] = [
     # (case, snapshot, kind, verdict line, admits)
-    ("other scope's hold",
-     _qs(B, hold=Hold(state="open", scope=OTHER, wave=1, parent=""), hold_read=True),
-     "queue-held", "Not ready: queue held: held by scope s-22222222 (hold open)", True),
     ("halted queue", _qs(B, records=(_record(OPENED, HALT),)),
      "queue-held", "Not ready: queue held: held: the remote refused the push", True),
     ("approved, deliver running", _qs(B, cursor=(HEAD, RUNNING, "read")),
@@ -114,7 +110,7 @@ CASES: list[tuple[str, QueueSnapshot, str, str, bool]] = [
      "ci-red", "Not ready: CI red: lint, test (1)", False),
     ("CI running", _qs(B, pr=_live(checks="pending")),
      "ci-running", "Not ready: CI running", False),
-    ("pre-merge gate", _qs(B, pr=_live(labels=("gate:devops",))),
+    ("pre-merge gate", _qs(B, pr=_live(labels=("gate:ops-pre",))),
      "gate-held", "Not ready: held by a pre-merge gate", False),
     ("based on another branch", _qs(B, pr=_live(base="develop")),
      "other-base", "Not ready: based on develop, not main", False),
@@ -128,7 +124,7 @@ CASES: list[tuple[str, QueueSnapshot, str, str, bool]] = [
                                     pr=_live(mergeable="CONFLICTING")),
      "conflicting", "Not ready: conflicting: a.py, b.py", False),
     ("conflicting, approved", _qs(_batch(CONFLICT), pr=_live(mergeable="CONFLICTING")),
-     "merges-next", "Approved, merges next", True),
+     "conflicting", "Not ready: conflicting: a.py, b.py", False),  # gates-and-queue R29
     ("ready for approval", _qs(B, approved=None), "ready-for-approval", "Ready for approval",
      False),
     ("held approval reads unapproved", _qs(B, approved=Held("a" * 40, "git failed")),
@@ -167,11 +163,11 @@ PAIRS: list[tuple[str, QueueSnapshot, str]] = [
      _qs(B, approved=None, cursor=(HEAD, RUNNING, "read"), pr=_live(checks="pending")),
      "not-delivered"),
     ("CI red over a pre-merge gate",
-     _qs(B, pr=_live(labels=("gate:devops",), **FAILING)), "ci-red"),
+     _qs(B, pr=_live(labels=("gate:ops-pre",), **FAILING)), "ci-red"),
     ("CI running over a pre-merge gate",
-     _qs(B, pr=_live(labels=("gate:devops",), checks="pending")), "ci-running"),
+     _qs(B, pr=_live(labels=("gate:ops-pre",), checks="pending")), "ci-running"),
     ("gate over another base",
-     _qs(B, pr=_live(labels=("gate:devops",), base="develop")), "gate-held"),
+     _qs(B, pr=_live(labels=("gate:ops-pre",), base="develop")), "gate-held"),
     ("another base over a voided approval",
      _qs(B, approved=Void("a" * 40), pr=_live(base="develop")), "other-base"),
     ("voided approval over conflicting",
@@ -179,8 +175,8 @@ PAIRS: list[tuple[str, QueueSnapshot, str]] = [
      "approval-voided"),
     ("conflicting over ready for approval",
      _qs(_batch(CONFLICT), approved=None, pr=_live(mergeable="CONFLICTING")), "conflicting"),
-    ("an approved conflict is the queue's: merges next",
-     _qs(_batch(CONFLICT), pr=_live(mergeable="CONFLICTING")), "merges-next"),
+    ("an approved conflict is no entry (gates-and-queue R29)",
+     _qs(_batch(CONFLICT), pr=_live(mergeable="CONFLICTING")), "conflicting"),
 ]  # fmt: skip
 
 
@@ -231,9 +227,12 @@ def test_whose_move_is_the_sessions_for_red_ci_and_a_conflict(qs: QueueSnapshot)
     assert got.facts.whose_move == "the session, working"
 
 
-def test_merge_state_never_changes_admits() -> None:
-    for state in ({"mergeable": "CONFLICTING"}, {"merge_state": "BEHIND"}, {"mergeable": ""}):
+def test_only_a_conflict_changes_admits() -> None:
+    """gates-and-queue R29: not conflicting is part of the one rule; behind or unread is not."""
+    for state in ({"merge_state": "BEHIND"}, {"mergeable": ""}):
         assert batch_readiness(B, _qs(B, pr=_live(**state))).admits
+    for state in ({"mergeable": "CONFLICTING"}, {"merge_state": "DIRTY"}):
+        assert not batch_readiness(B, _qs(B, pr=_live(**state))).admits
 
 
 def test_admission_keeps_the_queues_own_conditions() -> None:

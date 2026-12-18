@@ -93,11 +93,9 @@ def convert_cmd(
 
 
 def _landing(root: Path) -> list[str]:
-    """The conversion's queue port (spec 2026-12-12-fr-branch-layout R18): the move's, and the
-    merge queue's hold on the product's origin."""
-    from fr.triage.move_blockers import held
-
-    return [*_triage_busy(root), *held(root)]
+    """The conversion's queue port (spec 2026-12-12-fr-branch-layout R18): the move's. The
+    merge queue keeps no hold any more (gates-and-queue R28, R35), so none is read."""
+    return _triage_busy(root)
 
 
 @placement_app.command("migrate-branch")

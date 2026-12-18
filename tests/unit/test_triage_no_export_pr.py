@@ -37,7 +37,7 @@ def test_the_pure_pass_has_no_export_action_kind() -> None:
     from fr.triage.batch_drive_types import ActionKind, Admitted
 
     assert not [k for k in get_args(ActionKind) if "export" in k]
-    assert "export" not in get_args(Admitted.__dataclass_fields__["kind"].type)
+    assert "kind" not in Admitted.__dataclass_fields__  # gates-and-queue R29: operator only
 
 
 def test_export_path_is_refused_naming_the_one_durable_home() -> None:

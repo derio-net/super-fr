@@ -46,7 +46,7 @@ def test_a_default_merge_holds_an_unlabelled_batch_and_queues_the_rest(
     assert _events(tmp_path, "b1") == [] and [e["kind"] for e in _events(tmp_path, "b2")][:1] == [
         "approval"
     ]
-    assert any(a.kind == "queue-open" for a in world.queue_plans)  # type: ignore[attr-defined]
+    assert any(a.kind == "queue-build" for a in world.queue_plans)  # type: ignore[attr-defined]
 
 
 def test_naming_an_unapproved_batch_exits_2_naming_the_label(

@@ -320,3 +320,26 @@ def test_an_unpushed_local_main_is_not_read_when_origin_exists(repo: Path) -> No
     eff = load_settings(repo)
     assert eff.settings.artifacts.gates == "on"
     assert eff.pending_edit is not None
+
+
+def test_the_environments_list_is_read_from_the_default_branch(repo: Path) -> None:
+    _land_on_main(repo, "schema: 4\nenvironments:\n  staging: {holds_final: true}\n"
+                        "  prod: {holds_final: false}\n")  # fmt: skip
+    eff = load_settings(repo)
+    assert eff.settings.final_envs() == {"staging": True, "prod": False}
+    assert eff.sources["environments"] == "repo"
+
+
+def test_settings_check_names_an_environment_over_the_write_limit(tmp_path: Path) -> None:
+    """R29a: a name fr reads (up to ENV_READ_MAX) but would not write (over ENV_MAX) is a
+    `fr settings check` problem naming it."""
+    from fr.gates import ENV_READ_MAX
+    from fr.settings.check import check_settings
+
+    from tests.unit.settings_repo import land_on_main, make_repo
+
+    root = make_repo(tmp_path)
+    long = "b" * ENV_READ_MAX
+    land_on_main(root, f"schema: 4\nenvironments:\n  {long}: {{holds_final: true}}\n")
+    problems = [p for p in check_settings(root) if p.id == "environment-name-too-long"]
+    assert len(problems) == 1 and long in problems[0].message

@@ -25,7 +25,6 @@ from fr.triage.batch_drive import (
     action_line,
     attributed,
     checks_verdict,
-    closeout_brief,
     closeout_item_id,
     default_selection,
     drive_pass,
@@ -79,12 +78,17 @@ def _pr(bid: str, n: int, head: str = "", **kw: Any) -> PullRequest:
     )
 
 
-DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done")
+DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
 
 
 def _live(n: int, head: str, **kw: Any) -> LivePr:
+    # labels read and none held unless told: an unread one waits (gates-and-queue R36a)
     return LivePr(number=n, state=kw.pop("state", "OPEN"), draft=kw.pop("draft", False),
-                  head=head, checks=kw.pop("checks", "green"), **kw)  # fmt: skip
+                  head=head, checks=kw.pop("checks", "green"),
+                  labels=kw.pop("labels", ()), **kw)  # fmt: skip
+
+
+MAIN_SHA = "m" * 40
 
 
 def _snap(
@@ -241,9 +245,10 @@ def test_a_pr_that_is_not_ready_and_green_is_never_merged(live: dict[str, Any], 
     # a draft is a member only with a valid approval (merge-train-safety §A)
     unapproved = {"approvals": {"x": Unlabelled()}} if why == "draft" else {}
     got = drive_pass(
-        _snap([b], {"x": "pr-open"}, live={"x": _live(1000, "head-x", **live)}, **unapproved)
-    )
-    assert not [a for q in got.queues for a in q.actions if a.kind == "queue-open"]
+        _snap([b], {"x": "pr-open"}, live={"x": _live(1000, "head-x", **live)},
+              bases={REPO: MAIN_SHA}, **unapproved)
+    )  # fmt: skip
+    assert not [a for q in got.queues for a in q.actions if a.kind == "queue-build"]
     assert got.summary.in_flight == 1
 
 
@@ -253,12 +258,15 @@ def test_a_moved_head_is_never_merged() -> None:
     assert got.actions == ()
 
 
-def test_a_ready_green_pr_opens_the_queue_and_plans_no_merge() -> None:
+def test_a_ready_green_pr_is_built_at_once_and_plans_no_merge() -> None:
     b = _dispatched("x", 1)
-    got = drive_pass(_snap([b], {"x": "pr-open"}))
+    got = drive_pass(_snap([b], {"x": "pr-open"}, bases={REPO: MAIN_SHA}))
     assert got.actions == ()  # R22: no merge action exists; the queue lands it by push
     (plan,) = got.queues
-    assert [a.kind for a in plan.actions] == ["queue-open"]
+    # R28: no `queue-open` first; R35b: the PR closes a train, which is built at once
+    assert [a.kind for a in plan.actions] == ["queue-train", "queue-build"]
+    unread = drive_pass(_snap([b], {"x": "pr-open"}))  # `main` unread: nothing is built
+    assert unread.queues[0].actions == () and unread.queues[0].entries == ("x",)
 
 
 def test_a_failing_check_warns_every_pass_and_the_command_decides_what_is_new() -> None:
@@ -341,7 +349,7 @@ def test_one_closeout_per_merged_batch_once_released() -> None:
     b = _merged("x", 1)
     got = drive_pass(_snap([b], {"x": "merged"}, released=frozenset({"x"}), merged_at={"x": NOW}))
     (action,) = got.actions
-    assert (action.kind, action.batch, action.recorded) == ("closeout", "x", False)
+    assert (action.kind, action.batch) == ("closeout-fr", "x")
     assert got.summary.closing == 1
 
 
@@ -356,13 +364,13 @@ def test_no_closeout_before_the_release_commit_or_the_fallback() -> None:
 def test_the_ten_minute_fallback_starts_the_closeout_without_a_release() -> None:
     b = _merged("x", 1)
     snap = _snap([b], {"x": "merged"}, merged_at={"x": NOW - CLOSEOUT_FALLBACK})
-    assert _kinds(drive_pass(snap).actions) == [("closeout", "x")]
+    assert _kinds(drive_pass(snap).actions) == [("closeout-fr", "x")]
 
 
 def test_a_partial_batch_still_gets_its_closeout() -> None:
     b = _merged("x", 1)
     snap = _snap([b], {"x": "partial"}, released=frozenset({"x"}))
-    assert _kinds(drive_pass(snap).actions) == [("closeout", "x")]
+    assert _kinds(drive_pass(snap).actions) == [("closeout-fr", "x")]
 
 
 def test_a_closed_out_batch_is_not_closed_out_again() -> None:
@@ -372,27 +380,15 @@ def test_a_closed_out_batch_is_not_closed_out_again() -> None:
     assert got.actions == ()
 
 
-def test_an_existing_closeout_tab_is_recorded_not_redispatched() -> None:
-    b = _merged("x", 1)
-    snap = _snap(
-        [b],
-        {"x": "merged"},
-        released=frozenset({"x"}),
-        existing=frozenset({closeout_item_id(REPO, "x")}),
-    )
-    (action,) = drive_pass(snap).actions
-    assert (action.kind, action.recorded) == ("closeout", True)
-
-
 def test_post_merge_is_owed_only_until_its_event_exists() -> None:
     event = {"kind": "post_merge", "at": "2026-10-02T11:00:00Z"}
     owed = drive_pass(_snap([_merged("x", 1)], {"x": "merged"}, released=frozenset({"x"}),
                             post_merge_repos=frozenset({REPO})))  # fmt: skip
-    assert _kinds(owed.actions) == [("post-merge", "x"), ("closeout", "x")]
+    assert _kinds(owed.actions) == [("post-merge", "x"), ("closeout-fr", "x")]
     b = _merged("x", 1, events=[event])
     done = drive_pass(_snap([b], {"x": "merged"}, released=frozenset({"x"}),
                             post_merge_repos=frozenset({REPO})))  # fmt: skip
-    assert _kinds(done.actions) == [("closeout", "x")]
+    assert _kinds(done.actions) == [("closeout-fr", "x")]
 
 
 def test_an_archived_batch_is_not_closed_out() -> None:
@@ -406,18 +402,6 @@ def test_an_archived_batch_is_not_closed_out() -> None:
     # recorded once, so no later pass re-probes it and the board sees it (gh#899, gh#900)
     assert [(a.kind, a.batch, a.pr, a.archived) for a in got.actions] == [("adopt", "old", None, 0)]
     assert got.summary.closing == 0 and got.summary.done
-
-
-def test_an_open_hand_opened_closeout_pr_is_adopted_not_doubled() -> None:
-    """gh#912: a close-out started by hand left its PR open on
-    `chore/closeout-<batch branch>`; the driver records it instead of starting a
-    second session, due or not, and the batch is still closing."""
-    b = _merged("x", 1)
-    hand = _live(895, "h895", head_ref="chore/closeout-feat-batch-x")
-    for released in (frozenset(), frozenset({"x"})):
-        got = drive_pass(_snap([b], {"x": "merged"}, released=released, adopted={"x": hand}))
-        assert [(a.kind, a.pr, a.archived) for a in got.actions] == [("adopt", 895, None)]
-        assert got.summary.closing == 1
 
 
 def test_a_merged_hand_opened_closeout_pr_finishes_the_batch() -> None:
@@ -442,7 +426,7 @@ def test_a_merged_batch_without_a_wave_is_still_closed_out() -> None:
     its post_merge) once it merges."""
     loose = _merged("loose", 1, wave=None)
     snap = _snap([loose], {"loose": "merged"}, released=frozenset({"loose"}))
-    assert _kinds(drive_pass(snap).actions) == [("closeout", "loose")]
+    assert _kinds(drive_pass(snap).actions) == [("closeout-fr", "loose")]
 
 
 @pytest.mark.parametrize(
@@ -468,7 +452,7 @@ def test_is_archived_needs_an_added_run_artifact_and_none_still_live(
 def test_closeout_comes_before_dispatch_in_a_pass() -> None:
     batches = [_merged("x", 1), _batch("y", 2, wave=2)]  # wave 1 is over: its close-out starts
     snap = _snap(batches, {"x": "merged", "y": "proposed"}, released=frozenset({"x"}))
-    assert _kinds(drive_pass(snap).actions) == [("closeout", "x"), ("dispatch", "y")]
+    assert _kinds(drive_pass(snap).actions) == [("closeout-fr", "x"), ("dispatch", "y")]
 
 
 def test_the_closeout_item_id_is_a_run_item_per_batch() -> None:
@@ -487,13 +471,6 @@ def test_find_run_picks_the_cursor_naming_the_batch_branch() -> None:
     ]
     assert find_run(cursors, "feat/batch-x") == ("r-x", "2026-10-01-x")
     assert find_run(cursors, "fix/batch-y") is None
-
-
-def test_the_brief_uses_run_for_a_cursor_else_branch() -> None:
-    goal = closeout_brief(_merged("x", 1), run="r-x", checkout=Path("/w/x"))
-    assert "fr pickup --run r-x" in goal and "/w/x" in goal
-    debug = closeout_brief(_merged("y", 2, skill="debug"), run=None, checkout=Path("/w/y"))
-    assert "fr pickup --branch fix/batch-y" in debug
 
 
 def test_housekeeping_branch_mirrors_closeout_naming() -> None:
@@ -519,16 +496,6 @@ def _archive(n: int, head_ref: str, **kw: Any) -> LivePr:
     """An archive PR candidate based on the default branch, as `_snap` names it."""
     return _live(n, f"h{n}", head_ref=head_ref, trusted=kw.pop("trusted", True),
                  base=kw.pop("base", "main"), **kw)  # fmt: skip
-
-
-def test_an_attributed_ready_green_archive_pr_is_merged() -> None:
-    b = _closed("x", 1, archive="chore/archive-2026-10-01-x", run="r-x")
-    pr = _archive(7, "chore/archive-2026-10-01-x", files=(f"{ARTIFACT_ROOT}/runs/r-x.yaml",))
-    got = drive_pass(_snap([b], {"x": "merged"}, archives={REPO: (pr,)}))
-    assert got.actions == ()  # R32: no merge action; the PR is a queue entry between waves
-    (entry,) = got.admitted.values()
-    assert (entry.kind, entry.pr.number, entry.pr.head, entry.batch) == ("archive", 7, "h7", "x")
-    assert entry.wave is None
 
 
 @pytest.mark.parametrize("kw", [dict(checks="pending"), dict(checks="failing")])
@@ -567,19 +534,6 @@ def test_wrong_base_gets_only_the_blocked_line_no_warn() -> None:
     pr = _archive(7, "chore/archive-p", files=(f"{RUNS}/r-x.yaml",), base="release")
     got = drive_pass(_snap([b], {"x": "merged"}, archives={REPO: (pr,)}))
     assert [a.kind for a in got.actions] == ["blocked"]
-
-
-def test_green_draft_archive_pr_is_admitted_to_the_queue_as_a_draft() -> None:
-    """merge-truth R11, R32: a close-out session that left its archive PR a draft no longer
-    strands it: it is a queue entry, readied when the queue builds it."""
-    b = _closed("x", 1, archive="chore/archive-p", run="r-x")
-    pr = _archive(7, "chore/archive-p", files=(f"{RUNS}/r-x.yaml",), draft=True)
-    got = drive_pass(_snap([b], {"x": "merged"}, archives={REPO: (pr,)}))
-    (entry,) = got.admitted.values()
-    assert (entry.kind, entry.pr.number, entry.pr.draft) == ("archive", 7, True)
-    plain = _archive(7, "chore/archive-p", files=(f"{RUNS}/r-x.yaml",))
-    (entry,) = drive_pass(_snap([b], {"x": "merged"}, archives={REPO: (plain,)})).admitted.values()
-    assert (entry.kind, entry.pr.draft) == ("archive", False)
 
 
 def test_conflicting_archive_pr_gets_archive_conflict_never_archive() -> None:
@@ -757,10 +711,12 @@ def test_a_dependency_outside_the_selection_resolves_by_its_stage() -> None:
 def test_only_selected_batches_are_acted_on() -> None:
     batches = [_dispatched("in", 1), _dispatched("out", 2), _batch("p", 3)]
     stages = {"in": "pr-open", "out": "pr-open", "p": "proposed"}
-    got = drive_pass(_snap(batches, stages, selected=frozenset({"in", "p"})))
+    got = drive_pass(_snap(batches, stages, selected=frozenset({"in", "p"}),
+                           bases={REPO: MAIN_SHA}))  # fmt: skip
     assert _kinds(got.actions) == [("dispatch", "p")]
     (plan,) = got.queues
-    assert [a.kind for a in plan.actions] == ["queue-open"] and plan.waiting == ()
+    assert [a.entries for a in plan.actions] == [("in",), ("in",)]  # its train, then its build
+    assert plan.waiting == ()
 
 
 def test_unknown_merge_time_is_not_yet_due() -> None:
@@ -1088,28 +1044,6 @@ def test_two_waves_finishing_together_report_in_numeric_order() -> None:
     assert [("wave 9 " in d, "wave 10 " in d) for d in lines] == [(True, False), (False, True)]
 
 
-def test_an_archive_pr_retargeted_off_the_default_branch_is_never_merged() -> None:
-    """gh#1004: the archive merge reads the PR's base as the export does (p4-r15). A
-    PR based anywhere but the default branch is never merged; only the operator can
-    retarget it, so the batch is blocked (named every pass), not closing."""
-    from dataclasses import replace
-
-    b = _merged("x", 1, events=[_CLOSEOUT])
-    pr = _live(5, "h5", head_ref="chore/closeout-feat-batch-x", trusted=True, base="release")
-    snap = _snap([b], {"x": "merged"}, archives={REPO: (pr,)}, default_branch={REPO: "main"})
-    got = drive_pass(snap)
-    assert [(a.kind, a.batch, a.pr) for a in got.actions] == [("blocked", "x", 5)]
-    assert "is based on release, not main" in got.actions[0].detail
-    assert (got.summary.closing, got.summary.blocked) == (0, 1)
-    assert got.summary.waiting_on_operator
-    # a default the clone could not give proves nothing: no merge, no blame, it waits
-    unknown = drive_pass(replace(snap, default_branch={}))
-    assert unknown.actions == () and (unknown.summary.closing, unknown.summary.blocked) == (1, 0)
-    on_main = drive_pass(replace(snap, archives={REPO: (replace(pr, base="main"),)}))
-    assert on_main.actions == ()  # the right base: admitted to the queue, never merged here
-    assert [(a.kind, a.pr.number) for a in on_main.admitted.values()] == [("archive", 5)]
-
-
 # ------------------------------------------------- claims (triage-claims R3, R6, R8, R10, R11)
 
 
@@ -1378,14 +1312,6 @@ def test_recorded_branch_is_the_last_dispatch_branch_else_the_batch_branch() -> 
     assert recorded_branch(_adopted("z", 3, branch="feat/hand-started")) == "feat/hand-started"
 
 
-def test_the_closeout_brief_names_the_recorded_branch() -> None:
-    b = _adopted("x", 1, branch="feat/hand-started")
-    assert "fr pickup --branch feat/hand-started" in closeout_brief(
-        b, run=None, checkout=Path("/w/x")
-    )
-    assert "on feat/hand-started has merged" in closeout_brief(b, run="r", checkout=Path("/w"))
-
-
 def test_archive_attribution_by_head_uses_the_recorded_branch() -> None:
     b = _adopted("x", 1, branch="feat/hand-started",
                  events=[{"kind": "closeout", "at": "2026-10-02T11:00:00Z", "runner": "fake",
@@ -1508,11 +1434,12 @@ def test_p3_r9_the_queue_never_takes_a_pr_held_by_gate_devops() -> None:
     b = _dispatched("x", 1)
     snap0 = _snap([b], {"x": "pr-open"})
     entry = snap0.queue[0]
-    live = {"x": _live(entry.pr.number, entry.pr.head_oid, labels=("gate:devops",))}
+    # spec 2026-12-09-gates-and-queue R29a: the pre-merge hold is `ops-pre` now
+    live = {"x": _live(entry.pr.number, entry.pr.head_oid, labels=("gate:ops-pre",))}
     plan = drive_pass(_snap([b], {"x": "pr-open"}, live=live))
     assert not [a for q in plan.queues for a in q.actions if a.kind == "queue-open"]
     (held,) = [a for a in plan.actions if a.kind == "held"]
-    assert "awaiting DevOps" in held.detail and "gate:devops-passed" in held.detail
+    assert "awaiting DevOps" in held.detail and "gate:ops-pre-passed" in held.detail
 
 
 def test_checks_verdict_reads_a_cancelled_required_check_as_pending() -> None:
@@ -1534,7 +1461,7 @@ def _landed_by_queue(*bids: str) -> Any:
     from fr.triage.model import QueueRecord
 
     return QueueRecord.model_validate({
-        "repo": REPO, "wave": 1, "scope": SID, "base": "base-sha",
+        "repo": REPO, "scope": SID, "base": "base-sha",
         "events": [{"kind": "queue_land", "at": "2026-10-02T11:59:00Z", "main": "main-sha",
                     "entries": [{"batch": b} for b in bids]}],
     })  # fmt: skip
@@ -1554,110 +1481,9 @@ def test_drive_pass_queue_landed_batch_closes_out_without_fallback() -> None:
     minute = {"x": NOW - timedelta(minutes=1)}
     snap = _snap([b], {"x": "merged"}, merged_at=minute, queue_records=(_landed_by_queue("x"),),
                  post_merge_repos=frozenset({REPO}))  # fmt: skip
-    assert ("closeout", "x") in _kinds(drive_pass(snap).actions)
+    assert ("closeout-fr", "x") in _kinds(drive_pass(snap).actions)
     plain = _snap([b], {"x": "merged"}, merged_at=minute, post_merge_repos=frozenset({REPO}))
-    assert ("closeout", "x") not in _kinds(drive_pass(plain).actions)
-
-
-def _two_landed(**kw: Any) -> Snapshot:
-    """R6: a wave of two landed, ungated batches with post_merge recorded, neither landed
-    by the queue: x merged 11 minutes ago, y 2 minutes ago."""
-    x = _merged("x", 1, events=[_POST_MERGE])
-    y = _merged("y", 2, events=[_POST_MERGE])
-    merged_at = {"x": NOW - timedelta(minutes=11), "y": NOW - timedelta(minutes=2)}
-    return _snap([x, y], {"x": "merged", "y": "merged"}, merged_at=merged_at,
-                 post_merge_repos=frozenset({REPO}), **kw)  # fmt: skip
-
-
-def test_wave_closeout_waits_for_every_member_due() -> None:
-    """R6: no collected close-out while a member is not due; one `held` names it."""
-    got = drive_pass(_two_landed())
-    assert not any(a.kind == "closeout" for a in got.actions)
-    (held,) = [a for a in got.actions if a.kind == "held"]
-    assert held.batch == "y" and "y (not due)" in held.detail
-    later = drive_pass(_two_landed(now=NOW + timedelta(minutes=9)))
-    (start,) = [a for a in later.actions if a.kind == "closeout"]
-    assert start.items == ("x", "y")
-    assert not any(a.kind == "held" for a in later.actions)
-
-
-def test_wave_closeout_held_for_unverified_member() -> None:
-    """R6: an unverified member holds its wave's close-out; one not selected does not."""
-    snap = _two_landed(now=NOW + timedelta(minutes=9), unverified=frozenset({"y"}))
-    got = drive_pass(snap)
-    assert not any(a.kind == "closeout" for a in got.actions)
-    (held,) = [a for a in got.actions if a.kind == "held"]
-    assert held.batch == "y" and "y (unverified)" in held.detail
-    unselected = drive_pass(_two_landed(selected=frozenset({"x"})))
-    (start,) = [a for a in unselected.actions if a.kind == "closeout"]
-    assert start.items == ("x",)
-
-
-def _y_snap(reason: str, exempt: str | None) -> Snapshot:
-    """R6 (review p1-r5): x due; y blocks for *reason* unless *exempt* says it cannot hold
-    the wave: held by the verb, gated, a hand-opened close-out PR, or a live per-batch tab."""
-    from fr.triage.batch_drive import GateLedger
-
-    hold = {"kind": "closeout_hold", "at": "2026-10-02T11:55:00Z", "item": "c", "reason": "r"}
-    events: list[dict[str, Any]] = [_POST_MERGE, *([hold] if exempt == "hold" else [])]
-    x = _merged("x", 1, events=[_POST_MERGE])
-    y = _merged("y", 2, events=events)
-    kw: dict[str, Any] = {"now": NOW if reason == "not due" else NOW + timedelta(minutes=9)}
-    if reason == "unverified":
-        kw["unverified"] = frozenset({"y"})
-    if reason == "ledger unread":
-        kw["ledger_unknown"] = frozenset({"y"})
-    if exempt == "gated":
-        kw["ledgers"] = {"y": GateLedger(pr=7, labels=frozenset({"gate:tester"}))}
-    if exempt == "hand":
-        kw["adopted"] = {"y": _live(895, "h895", head_ref="chore/closeout-feat-batch-y")}
-    if exempt == "live":
-        kw["existing"] = frozenset({closeout_item_id(REPO, "y")})
-    merged_at = {"x": NOW - timedelta(minutes=11), "y": NOW - timedelta(minutes=2)}
-    return _snap([x, y], {"x": "merged", "y": "merged"}, merged_at=merged_at,
-                 post_merge_repos=frozenset({REPO}), **kw)  # fmt: skip
-
-
-def _wave_start(snap: Snapshot) -> tuple[str, ...] | None:
-    got = [a.items for a in drive_pass(snap).actions if a.kind == "closeout" and a.items]
-    return got[0] if got else None
-
-
-@pytest.mark.parametrize("reason", ["not due", "unverified", "ledger unread"])
-def test_a_blocking_member_holds_its_wave(reason: str) -> None:
-    """R6: a not-due, unverified or ledger-unread member holds the wave's close-out."""
-    snap = _y_snap(reason, None)
-    assert _wave_start(snap) is None
-    (held,) = [a for a in drive_pass(snap).actions if a.kind == "held"]
-    assert held.batch == "y" and f"y ({reason})" in held.detail
-
-
-@pytest.mark.parametrize(
-    ("reason", "exempt"),
-    [
-        (r, e)
-        for r in ("not due", "unverified", "ledger unread")
-        for e in ("hold", "gated", "hand", "live")
-        if not (r == "ledger unread" and e == "gated")  # unread labels: gated is unknown
-    ],
-)
-def test_a_member_that_cannot_hold_the_wave_does_not(reason: str, exempt: str) -> None:
-    """R6 (review p1-r5): a member held by the verb, gated, or with a close-out of its own
-    (hand-opened PR, live per-batch tab) does not hold its wave, whatever else it is."""
-    snap = _y_snap(reason, exempt)
-    assert _wave_start(snap) == ("x",)
-    assert not any(a.kind == "held" and "waits for" in a.detail for a in drive_pass(snap).actions)
-
-
-def test_a_waveless_batch_not_due_holds_no_other_waveless_batch() -> None:
-    """R6 (review p1-r2): a batch with no wave stands alone (`wave_landings_done`)."""
-    x = _merged("x", 1, events=[_POST_MERGE], wave=None)
-    y = _merged("y", 2, events=[_POST_MERGE], wave=None)
-    merged_at = {"x": NOW - timedelta(minutes=11), "y": NOW - timedelta(minutes=2)}
-    snap = _snap([x, y], {"x": "merged", "y": "merged"}, merged_at=merged_at,
-                 post_merge_repos=frozenset({REPO}))  # fmt: skip
-    assert _wave_start(snap) == ("x",)
-    assert not any(a.kind == "held" for a in drive_pass(snap).actions)
+    assert ("closeout-fr", "x") not in _kinds(drive_pass(plain).actions)
 
 
 def test_queue_landed_by_repo_scopes_each_landing_to_its_repo() -> None:
@@ -1666,7 +1492,7 @@ def test_queue_landed_by_repo_scopes_each_landing_to_its_repo() -> None:
     from fr.triage.model import QueueRecord
 
     other = QueueRecord.model_validate({
-        "repo": "derio-net/other", "wave": 1, "scope": SID, "base": "b",
+        "repo": "derio-net/other", "scope": SID, "base": "b",
         "events": [{"kind": "queue_land", "at": "2026-10-02T11:59:00Z", "main": "m",
                     "entries": [{"batch": "z"}]}],
     })  # fmt: skip
@@ -1751,14 +1577,3 @@ def test_quiet_an_unreadable_placement_holds_the_close_out_with_a_need() -> None
     (held,) = [a for a in plan.actions if a.kind == "closeout-held"]
     assert "settings.yaml does not parse" in held.detail and "placement" in held.detail
     assert plan.summary.closing == 0
-
-
-def test_repo_placement_keeps_the_verbs_hold_until_it_is_named() -> None:
-    # under repo the reader `closeout_hold` keeps its meaning: never again until
-    # `fr triage batch closeout <id>`, whatever the reasons now are
-    snap = _quiet_landed("a", a_events=[_quiet_hold("old")], placements={REPO: "repo"},
-                         closeout_retry=frozenset({"a"}))  # fmt: skip
-    plan = drive_pass(snap)
-    (held,) = [a for a in plan.actions if a.kind == "closeout-held"]
-    assert "fr triage batch closeout a --yes" in held.detail
-    assert not [a for a in plan.actions if a.kind in ("closeout-fr", "closeout")]

@@ -102,6 +102,28 @@ def test_a_run_with_no_pr_is_refused(tmp_path: Path, monkeypatch) -> None:
     assert result.exit_code == 2 and "PR" in result.output
 
 
+def test_a_delivered_planless_debug_run_is_not_an_ops_target(gate_repo: Path) -> None:
+    save_run_state(
+        gate_repo,
+        RunState(
+            run="debug-1",
+            workflow="fr-debugging@1",
+            branch="fix/x",
+            started="2026-12-18T00:00:00Z",
+            cursor="deliver",
+            steps={
+                "debug": StepRecord(state="done", emitted={"debug": "debug/x.md"}),
+                "review": StepRecord(state="done"),
+                "deliver": StepRecord(
+                    state="done", emitted={"pr": "https://github.com/o/r/pull/5"}
+                ),
+            },
+        ),
+    )
+    result = _gate("--run", "debug-1", "--gate", "ops-pre")
+    assert result.exit_code == 2 and "run debug-1 recorded no plan" in result.output
+
+
 def test_two_ops_profiles_need_profile(gate_repo: Path) -> None:
     profiles_file(gate_repo).write_text(
         "profiles:\n  a: {ops: true}\n  b: {ops: true}\ndefault: a\n"
@@ -705,3 +727,39 @@ def test_the_workspace_tells_a_default_branch_commit_from_one_this_run_added(
     ws = OpsWorkspace(clone)
     assert ws.in_default(on_main, "main") is True
     assert ws.in_default(ops, "main") is False
+
+
+@pytest.mark.parametrize(("bring_in", "counts"), [("main", True), ("side", False)])
+def test_stage_3s_succession_is_judged_against_main_before_the_landing(
+    tmp_path: Path, bring_in: str, counts: bool
+) -> None:
+    """Lens l-security-r2, at stage 3 (`merged_head`): after the PR merged, a clean merge of the
+    author's own side branch after the verified head is no succession, while a merge of main as
+    it then stood is one."""
+    from fr.commands.ops_gate_cmd import HostCheckout
+
+    from tests.unit.test_gitseam_patch_id import _commit, _git, _land, _publish_main
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(root, "init", "--quiet", "--initial-branch=main")
+    for k, v in (("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
+        _git(root, "config", k, v)
+    (root / "code.py").write_text("x = 1\n")
+    _commit(root, "seed")
+    _git(root, "checkout", "--quiet", "-b", "feat")
+    (root / "code.py").write_text("x = 2\n")
+    verified = _commit(root, "feat")
+    _git(root, "checkout", "--quiet", "-b", "side", "main")
+    (root / "side.txt").write_text("unreviewed\n")
+    _commit(root, "side")
+    _git(root, "checkout", "--quiet", "main")
+    (root / "other.txt").write_text("main moved\n")
+    _commit(root, "main moves")
+    _publish_main(root)
+    _git(root, "checkout", "--quiet", "feat")
+    _git(root, "merge", "--quiet", "--no-edit", bring_in)
+    merged = _git(root, "rev-parse", "HEAD")
+    _land(root)
+
+    assert HostCheckout(root).clean_succession(verified, merged) is counts

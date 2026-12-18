@@ -122,3 +122,36 @@ matrix_fragment() {
     rows { print }
   ' > "docs/acceptance/features/$feature.yaml"
 }
+
+# quiet_clone [<triage.yaml text>]: make the clone at $PWD quiet (`fr settings init --quiet`
+# pushes origin/fr-config with the switch) and, given a text, put it as `.fr/triage.yaml` on
+# fr-config too: under quiet the driver reads its configuration from that branch, and it
+# refuses a pass whose collected config differs from it (gates-and-queue R30 leaves the batch
+# engine only quiet and stealth repos). Plumbing only: no checkout of fr-config.
+quiet_clone() {
+  fr settings init --quiet >/dev/null 2>&1 || fail "the quiet switch"
+  [ $# -eq 0 ] && return 0
+  git fetch -q origin fr-config || fail "fetch fr-config"
+  local blob dot root commit
+  blob="$(printf '%s' "$1" | git hash-object -w --stdin)" || fail "the config blob"
+  dot="$( { git ls-tree origin/fr-config:.fr | grep -v $'\ttriage.yaml$';
+            printf '100644 blob %s\ttriage.yaml\n' "$blob"; } | git mktree)" || fail ".fr tree"
+  root="$( { git ls-tree origin/fr-config | grep -v $'\t.fr$';
+             printf '040000 tree %s\t.fr\n' "$dot"; } | git mktree)" || fail "the root tree"
+  commit="$(git commit-tree "$root" -p origin/fr-config -m "triage config")" || fail "commit"
+  git push -q origin "$commit:refs/heads/fr-config" && git fetch -q origin fr-config \
+    || fail "push the config to fr-config"
+}
+
+# fr_branch_put <path> <text>: commit one file onto origin/fr (the quiet placement's artifact
+# branch, made by quiet_clone) and push it; plumbing only, from the clone at $PWD.
+fr_branch_put() {
+  git fetch -q origin fr || fail "fetch fr"
+  local blob tree commit
+  blob="$(printf '%s' "$2" | git hash-object -w --stdin)" || fail "the blob"
+  tree="$(GIT_INDEX_FILE="$(mktemp -u)" sh -c 'git read-tree origin/fr &&
+    git update-index --add --cacheinfo "100644,$0,$1" && git write-tree' "$blob" "$1")" \
+    || fail "the tree"
+  commit="$(git commit-tree "$tree" -p origin/fr -m "chore(fr): $1")" || fail "commit"
+  git push -q origin "$commit:refs/heads/fr" && git fetch -q origin fr || fail "push fr"
+}

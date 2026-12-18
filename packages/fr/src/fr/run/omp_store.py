@@ -519,7 +519,7 @@ class OmpFile:
             return None
         try:
             same = Path(parent).resolve() == self.path.resolve()
-        except OSError:
+        except OSError, ValueError:
             return None
         return candidate if same else None
 

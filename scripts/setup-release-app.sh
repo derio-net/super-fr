@@ -11,7 +11,11 @@
 #   4 variable   FR_AUTOMATION_APP_ID, only once the key and main's release.yml are ready
 #   5 history    "protect main": deletion + non_fast_forward, no bypass actor
 #   6 tags       "protect release tags": v* deletion + update, no bypass actor
-#   7 require    "require ci-ok" + the app as its only bypass, after an app-pushed release
+#   7 require    "require ci-ok" + the app as its only bypass, after an app-pushed release;
+#                under `queue.release: train` (read from fr-config's .fr/triage.yaml,
+#                gates-and-queue R35e) with no bypass actor at all: the wave driver pushes a
+#                train's tip, which already carries ci-ok. --train / --no-train only confirm
+#                that setting: one that disagrees refuses before any write
 #
 # Every step reads the live state first and is a no-op ("ok: ...") when it is right.
 # Every write is shown and confirmed (default no). Declining a step write stops the
@@ -36,9 +40,9 @@ RS_TAGS="protect release tags"
 RS_REQUIRE="require ci-ok"
 API="https://api.github.com"
 
-repo="" dry=0 force=0 rotate=0
+repo="" dry=0 force=0 rotate=0 train=0 want=""
 usage() {
-  echo "usage: $0 [--repo OWNER/REPO] [--dry-run] [--force] [--rotate-key]" >&2
+  echo "usage: $0 [--repo OWNER/REPO] [--dry-run] [--force] [--rotate-key] [--train|--no-train]" >&2
   exit 2
 }
 while [ $# -gt 0 ]; do
@@ -50,6 +54,8 @@ while [ $# -gt 0 ]; do
     --dry-run) dry=1; shift ;;
     --force) force=1; shift ;;
     --rotate-key) rotate=1; shift ;;
+    --train) want=train; shift ;;
+    --no-train) want=other; shift ;;
     *) usage ;;
   esac
 done
@@ -242,8 +248,38 @@ var_value() {
 
 # ---- preflight: the half-done state (R11) -----------------------------------------
 
+# release_mode: `queue.release` of .fr/triage.yaml on fr-config (review p10-r4), into
+# RELEASE_MODE; absent branch or file is `workflow`. A value it cannot read refuses.
+release_mode() {
+  local text
+  RELEASE_MODE=workflow
+  if read_json "repos/$repo/contents/.fr/triage.yaml?ref=fr-config"; then
+    text="$(jq -r '.content' <<<"$READ_OUT" | tr -d '\n' | openssl base64 -d -A)"
+    RELEASE_MODE="$(awk '
+      /^[^ #]/ { inq = ($0 ~ /^queue:[ ]*$/) ; next }
+      inq && /^[ ]+release:/ { v = $0; sub(/^[ ]+release:[ ]*/, "", v); sub(/[ ]*(#.*)?$/, "", v); print v; exit }
+    ' <<<"$text")"
+    RELEASE_MODE="${RELEASE_MODE:-workflow}"
+  fi
+  case "$RELEASE_MODE" in
+    workflow|none|train) ;;
+    *) echo "refusing: queue.release on fr-config is '$RELEASE_MODE', not workflow, none or train." >&2; exit 1 ;;
+  esac
+  if [ "$want" = train ] && [ "$RELEASE_MODE" != train ]; then
+    echo "refusing: --train given, but queue.release on fr-config is '$RELEASE_MODE'." >&2; exit 1
+  fi
+  if [ "$want" = other ] && [ "$RELEASE_MODE" = train ]; then
+    echo "refusing: --no-train given, but queue.release on fr-config is 'train'." >&2; exit 1
+  fi
+  if [ "$RELEASE_MODE" = train ]; then
+    train=1
+    note "queue.release: train (read from fr-config): the require step keeps no bypass actor."
+  fi
+}
+
 preflight() {
   echo "== preflight =="
+  release_mode
   if read_json "repos/$repo/environments/$ENV_NAME"; then
     ENV_EXISTS=1
     ENV_JSON="$READ_OUT"
@@ -614,12 +650,13 @@ release_pushed_by_app() { # the newest v* tag's commit has a push run triggered 
 }
 
 require_body() {
-  jq -n --argjson id "$APP_ID" '{name: "require ci-ok", target: "branch", enforcement: "active",
+  jq -n --argjson id "$APP_ID" --argjson train "$train" '{name: "require ci-ok", target: "branch", enforcement: "active",
     conditions: {ref_name: {include: ["~DEFAULT_BRANCH"], exclude: []}},
     rules: [{type: "required_status_checks", parameters: {
       strict_required_status_checks_policy: true, do_not_enforce_on_create: false,
       required_status_checks: [{context: "ci-ok"}]}}],
-    bypass_actors: [{actor_id: $id, actor_type: "Integration", bypass_mode: "always"}]}'
+    bypass_actors: (if $train == 1 then [] else
+      [{actor_id: $id, actor_type: "Integration", bypass_mode: "always"}] end)}'
 }
 
 step_require() {
@@ -628,20 +665,30 @@ step_require() {
   load_main
   if [ "$ASSUME_MAIN_CLEAN" -eq 1 ] && [ "$dry" -eq 1 ]; then MAIN_BYPASS=0; fi
   find_ruleset "$RS_REQUIRE"
+  if [ "$train" -eq 1 ]; then
+    note "train: the wave driver pushes a train's tip (the release commit CI tested) with the"
+    note "driver host's own gh credential, which needs write access and no bypass: a tip that"
+    note "already carries the required ci-ok is admitted. The app pushes nothing to main."
+  fi
   if [ -n "$RS_ID" ]; then
     exists=1
-    if jq -e --argjson id "$APP_ID" '
+    if jq -e --argjson id "$APP_ID" --argjson train "$train" '
         any((.rules // [])[]; .type == "required_status_checks"
             and .parameters.strict_required_status_checks_policy == true
             and any((.parameters.required_status_checks // [])[]; .context == "ci-ok"))
-        and ((.bypass_actors // []) | length) == 1
-        and .bypass_actors[0].actor_type == "Integration" and .bypass_actors[0].actor_id == $id
-        and .bypass_actors[0].bypass_mode == "always"' <<<"$RS_JSON" >/dev/null; then
+        and (if $train == 1 then ((.bypass_actors // []) | length) == 0 else
+          ((.bypass_actors // []) | length) == 1
+          and .bypass_actors[0].actor_type == "Integration" and .bypass_actors[0].actor_id == $id
+          and .bypass_actors[0].bypass_mode == "always" end)' <<<"$RS_JSON" >/dev/null; then
       correct=1
     fi
   fi
   if [ "$correct" -eq 1 ] && [ "$MAIN_DEFERRED" -eq 0 ]; then
-    ok "'$RS_REQUIRE' requires ci-ok with the app as its only bypass actor"
+    if [ "$train" -eq 1 ]; then
+      ok "'$RS_REQUIRE' requires ci-ok with no bypass actor (queue.release: train)"
+    else
+      ok "'$RS_REQUIRE' requires ci-ok with the app as its only bypass actor"
+    fi
     return 0
   fi
   # preconditions: only when a write is needed
@@ -661,7 +708,7 @@ step_require() {
     echo "refusing: '$RS_HISTORY' still has a bypass actor; run the history step first." >&2
     exit 1
   fi
-  if [ "$force" -ne 1 ] && ! release_pushed_by_app; then
+  if [ "$train" -ne 1 ] && [ "$force" -ne 1 ] && ! release_pushed_by_app; then
     return 0
   fi
   body="$(require_body)"

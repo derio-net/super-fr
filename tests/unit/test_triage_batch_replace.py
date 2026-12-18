@@ -363,3 +363,36 @@ def test_failure_activation_retry_finishes_both_stores_without_duplicate_event(e
     assert writes == ["failed descriptor activation", "descriptor aborted"]
     assert path.read_bytes() == committed
     assert op.calls.count("execute") == 1
+
+
+@pytest.mark.placement_strict
+@pytest.mark.parametrize("placement", ["repo", "unread: settings.yaml is not YAML"])
+def test_replace_refuses_a_repo_the_engine_does_not_serve_before_any_session_call(
+    env, monkeypatch, placement
+):
+    """p4-r11 (gates-and-queue R30): `batch replace` starts a session in a batch's repo, so a
+    repo on the `repo` placement, or one whose placement cannot be read, is refused before the
+    runner is asked anything, preview or not; nothing is written."""
+    from fr.triage import placement_gate
+
+    monkeypatch.setattr(placement_gate, "read_placement", lambda root: placement)
+    path = env[0] / "judgements.yaml"
+    before = path.read_bytes()
+    for extra in ((), ("--yes",)):
+        result = invoke(env, "--model", "new", "--reason", "cost", *extra)
+        out = " ".join(result.output.split())
+        assert result.exit_code == 2, out
+        assert "placement" in out and "nothing written" in out, out
+    assert env[3].calls in ([], ["scope-lock"]), env[3].calls  # the runner was never asked
+    assert not hasattr(env[2], "request")
+    assert path.read_bytes() == before
+
+
+@pytest.mark.placement_strict
+def test_replace_serves_a_quiet_repo(env, monkeypatch):
+    from fr.triage import placement_gate
+
+    monkeypatch.setattr(placement_gate, "read_placement", lambda root: "quiet")
+    result = invoke(env, "--model", "new", "--reason", "cost")
+    assert result.exit_code == 0, result.output
+    assert env[3].calls == ["inspect"]

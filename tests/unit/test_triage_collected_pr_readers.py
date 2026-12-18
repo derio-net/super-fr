@@ -16,7 +16,6 @@ from fr.triage.model import Batch, Facts, Judgements
 from fr.triage.probe import _live_heads
 from fr.triage.snapshot import _all_prs
 from fr.triage.views import archive_conflict_needs
-from fr.triage.wave_driver_snapshot import SnapshotMixin
 
 REPO = "o/r"
 OTHER = "o/s"
@@ -160,20 +159,3 @@ def _driver() -> Any:
         _cancelled_only=lambda client, repo, pr, handed: pr,
         _closeout_approval=lambda *a: None,
     )  # fmt: skip
-
-
-def test_the_closeout_check_lookup_finds_a_pr_filed_under_an_issue() -> None:
-    green = _pr(5, state="OPEN", head_oid="h1", checks={"pass": 2})
-    facts = _facts(issues=[_issue(1, prs=[green])])
-    judgements = Judgements.model_validate({
-        "schema": 10, "tiers": [{"n": 1, "title": "x"}], "issues": {"r#1": {"tier": 1}},
-        "closeouts": [{"repo": REPO, "item": "i1", "branch": "chore/closeout-x",
-                       "at": "2026-11-05T00:00:00Z"}],
-    })  # fmt: skip
-    from datetime import UTC, datetime
-
-    reads = SnapshotMixin._collected_reads(
-        _driver(), facts, judgements, {}, [], set(), datetime.now(UTC)
-    )
-
-    assert reads["collected_prs"]["i1"].checks == "green"

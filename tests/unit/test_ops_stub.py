@@ -16,7 +16,7 @@ SPEC = """\
 
 ## Test Plan
 
-1. [devops] converge with `pulumi up --yes` then `make verify`
+1. [ops-post] converge with `pulumi up --yes` then `make verify`
 2. [tester] run `make check`
 3. walk the page and look at it
 4. (op: already) run `kubectl get pods -n x`
@@ -30,7 +30,7 @@ SPEC = """\
 
 
 def test_one_op_per_devops_command_step_without_a_pointer() -> None:
-    ops, edits = propose(SPEC, set(), {"devops"})
+    ops, edits = propose(SPEC, set(), {"ops-post"})
     assert [o["id"] for o in ops] == ["step-1", "step-5"]
     first = ops[0]
     assert first["phase"] == "post-merge"
@@ -43,27 +43,27 @@ def test_one_op_per_devops_command_step_without_a_pointer() -> None:
 
 def test_the_summary_is_clipped() -> None:
     spec = "## Test Plan\n\n- run `make x` " + "word " * 50 + "\n"
-    (op,), _ = propose(spec, set(), {"devops"})
+    (op,), _ = propose(spec, set(), {"ops-post"})
     assert len(str(op["summary"])) <= 80 and str(op["summary"]).endswith("…")
 
 
 def test_the_pointer_goes_after_the_tag() -> None:
-    _, edits = propose(SPEC, set(), {"devops"})
+    _, edits = propose(SPEC, set(), {"ops-post"})
     out = apply_edits(SPEC, edits)
-    assert "1. [devops] (op: step-1) converge with" in out
+    assert "1. [ops-post] (op: step-1) converge with" in out
     assert "5. (op: step-5) run" in out
     assert "- run `make x` in the intro" in out  # outside the Test Plan: untouched
     assert "2. [tester] run `make check`" in out
 
 
 def test_a_second_proposal_over_the_edited_spec_finds_nothing() -> None:
-    _, edits = propose(SPEC, set(), {"devops"})
-    assert propose(apply_edits(SPEC, edits), set(), {"devops"}) == ([], [])
+    _, edits = propose(SPEC, set(), {"ops-post"})
+    assert propose(apply_edits(SPEC, edits), set(), {"ops-post"}) == ([], [])
 
 
 def test_a_declared_id_is_refused() -> None:
     with pytest.raises(StubError, match="step-1"):
-        propose(SPEC, {"step-1"}, {"devops"})
+        propose(SPEC, {"step-1"}, {"ops-post"})
 
 
 def test_nothing_when_devops_does_not_own_the_steps() -> None:
@@ -81,25 +81,25 @@ def _reparse(text: str):
 
 
 def test_a_tag_alone_on_the_first_line_gets_the_pointer_after_the_tag() -> None:
-    spec = "## Test Plan\n\n1. [devops]\n   converge with `pulumi up --yes`\n"
-    _, edits = propose(spec, set(), {"devops"})
+    spec = "## Test Plan\n\n1. [ops-post]\n   converge with `pulumi up --yes`\n"
+    _, edits = propose(spec, set(), {"ops-post"})
     out = apply_edits(spec, edits)
-    assert out.splitlines()[2] == "1. [devops] (op: step-1)"
+    assert out.splitlines()[2] == "1. [ops-post] (op: step-1)"
     (step,) = _reparse(out)
-    assert (step.gate, step.op) == ("devops", "step-1")
+    assert (step.gate, step.op) == ("ops-post", "step-1")
 
 
 def test_a_lazy_continuation_keeps_the_pointer_on_the_first_line() -> None:
-    spec = "## Test Plan\n\n1. [devops] converge\nwith `pulumi up --yes`\n"
-    _, edits = propose(spec, set(), {"devops"})
+    spec = "## Test Plan\n\n1. [ops-post] converge\nwith `pulumi up --yes`\n"
+    _, edits = propose(spec, set(), {"ops-post"})
     (step,) = _reparse(apply_edits(spec, edits))
-    assert (step.gate, step.op) == ("devops", "step-1")
+    assert (step.gate, step.op) == ("ops-post", "step-1")
 
 
 FENCED = """\
 ## Test Plan
 
-1. [devops] bring it up
+1. [ops-post] bring it up
    ```bash
    # deploy it
 
@@ -111,7 +111,7 @@ FENCED = """\
 
 
 def test_apply_drops_comments_joins_continuations_and_summary_has_no_script() -> None:
-    (op,), _ = propose(FENCED, set(), {"devops"})
+    (op,), _ = propose(FENCED, set(), {"ops-post"})
     assert op["apply"] == "helm upgrade x --install y && kubectl rollout status deploy/x"
     assert op["summary"] == "bring it up"
     assert "```" not in str(op["summary"])
@@ -120,13 +120,13 @@ def test_apply_drops_comments_joins_continuations_and_summary_has_no_script() ->
 def test_a_duplicate_line_in_an_earlier_fence_is_not_the_one_edited() -> None:
     spec = (
         "## Test Plan\n\n"
-        "```\n1. [devops] converge `pulumi up --yes`\n```\n\n"
-        "1. [devops] converge `pulumi up --yes`\n"
+        "```\n1. [ops-post] converge `pulumi up --yes`\n```\n\n"
+        "1. [ops-post] converge `pulumi up --yes`\n"
     )
-    _, edits = propose(spec, set(), {"devops"})
+    _, edits = propose(spec, set(), {"ops-post"})
     out = apply_edits(spec, edits)
-    assert out.splitlines()[3] == "1. [devops] converge `pulumi up --yes`"
-    assert out.splitlines()[6] == "1. [devops] (op: step-1) converge `pulumi up --yes`"
+    assert out.splitlines()[3] == "1. [ops-post] converge `pulumi up --yes`"
+    assert out.splitlines()[6] == "1. [ops-post] (op: step-1) converge `pulumi up --yes`"
 
 
 def test_the_step_records_its_line_and_equality_ignores_it() -> None:
@@ -137,10 +137,10 @@ def test_the_step_records_its_line_and_equality_ignores_it() -> None:
 
 
 def test_crlf_survives_apply_edits() -> None:
-    spec = "## Test Plan\r\n\r\n1. [devops] converge `pulumi up --yes`\r\n"
-    _, edits = propose(spec, set(), {"devops"})
+    spec = "## Test Plan\r\n\r\n1. [ops-post] converge `pulumi up --yes`\r\n"
+    _, edits = propose(spec, set(), {"ops-post"})
     out = apply_edits(spec, edits)
-    assert out == "## Test Plan\r\n\r\n1. [devops] (op: step-1) converge `pulumi up --yes`\r\n"
+    assert out == "## Test Plan\r\n\r\n1. [ops-post] (op: step-1) converge `pulumi up --yes`\r\n"
 
 
 OPS_EXISTING = """\
@@ -210,7 +210,7 @@ def test_a_stub_is_unverifiable_in_the_engine_and_never_probed() -> None:
 
     from tests.unit.test_ops_engine import FakeRunner, _lo, _one
 
-    (stub, _second), _ = propose(SPEC, set(), {"devops"})
+    (stub, _second), _ = propose(SPEC, set(), {"ops-post"})
     fields = {k: v for k, v in stub.items() if k not in ("id", "summary", "phase")}
     runner = FakeRunner({})
     row = _one(_lo(**fields), runner)  # type: ignore[arg-type]

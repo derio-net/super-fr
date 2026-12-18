@@ -92,8 +92,7 @@ def test_an_unreadable_lead_holds_the_entry_with_a_warning() -> None:
 def test_a_carrying_entry_is_not_built_and_yields_one_carry_action() -> None:
     plan = plan_queue(_abc(_built(1, "s1", "a"), carries={"b": ("dead" * 10,)}, **PUSH_SQUASH))
     assert "b" not in plan.entries
-    build = _one(plan, "queue-build")
-    assert "b" not in build.entries
+    assert "queue-build" not in _kinds(plan)  # gates-and-queue R35b: c joins the next train
     carry = _one(plan, "queue-carry")
     assert carry.entries == ("b",) and carry.batch == "b" and carry.head == "head-b"
     assert carry.carried == ("dead" * 10,)
@@ -161,22 +160,22 @@ def test_under_land_merge_or_rebase_nothing_fires_and_the_eject_names_the_base(
 
 
 def _with_other(snap: QueueSnapshot, **kw: Any) -> QueueSnapshot:
-    other = OtherEntry("housekeeping#7", "housekeeping", 7, wave=1, at=snap.now)
-    live = {**snap.live, "housekeeping#7": _live(7, "head-hk")}
+    other = OtherEntry("operator#7", 7, at=snap.now)
+    live = {**snap.live, "operator#7": _live(7, "head-hk")}
     return replace(snap, others=(other,), live=live, **kw)
 
 
 def test_a_carrying_non_batch_entry_is_a_need_naming_the_commit() -> None:
     snap = _with_other(_abc(_built(1, "s1", "a"), **PUSH_SQUASH),
-                       carries={"housekeeping#7": ("dead" * 10,)})  # fmt: skip
+                       carries={"operator#7": ("dead" * 10,)})  # fmt: skip
     plan = plan_queue(snap)
     need = next(a for a in plan.actions if a.kind == "queue-need" and "PR #7" in a.detail)
-    assert "s1" in need.detail and "housekeeping#7" not in plan.entries
+    assert "s1" in need.detail and "operator#7" not in plan.entries
 
 
 def test_an_ejected_non_batch_entry_need_names_the_commit_to_merge() -> None:
     events = (_built(1, "s1", "a"),
-              {"kind": "queue_eject", "at": AT, "entry": {"pr": 7, "kind": "housekeeping"},
+              {"kind": "queue_eject", "at": AT, "entry": {"pr": 7, "kind": "operator"},
                "reason": "conflict", "head": "head-hk"})  # fmt: skip
     plan = plan_queue(_with_other(_abc(*events, **PUSH_SQUASH)))
     need = next(a for a in plan.actions if a.kind == "queue-need" and "PR #7" in a.detail)
@@ -197,9 +196,10 @@ def test_a_carrying_entry_is_not_rebuilt_when_main_moved() -> None:  # p1-r5
     snap = _abc(_built(1, "s1", "a"), carries={"a": ("dead" * 10,)}, base="moved" * 8,
                 **PUSH_SQUASH)  # fmt: skip
     plan = plan_queue(snap)
-    rebuild = _one(plan, "queue-rebuild")
-    assert "a" not in rebuild.entries and rebuild.entries == ("b", "c")
-    assert rebuild.slots == (1, 2)
+    # gates-and-queue R35b: a, the train, is held, so the next train closes on the new main
+    build = _one(plan, "queue-build")
+    assert "a" not in build.entries and build.entries == ("b", "c")
+    assert build.slots == (1, 2) and build.base == "moved" * 8
     assert "a" not in plan.entries
     assert _one(plan, "queue-carry").batch == "a"
 
@@ -294,11 +294,11 @@ def test_no_trial_for_an_entry_in_the_window_nor_one_sharing_nothing() -> None:
 
 
 def test_a_non_batch_entry_is_never_trialled() -> None:
-    other = OtherEntry("housekeeping#7", "housekeeping", 7, wave=1, at=_abc().now)
+    other = OtherEntry("operator#7", 7, at=_abc().now)
     snap = _trialled()
-    live = {**snap.live, "housekeeping#7": _live(7, "head-hk", files=("x.py",))}
+    live = {**snap.live, "operator#7": _live(7, "head-hk", files=("x.py",))}
     plan = plan_queue(replace(snap, others=(other,), live=live))
-    assert "housekeeping#7" in plan.entries
+    assert "operator#7" in plan.entries
     assert {t.batch for t in _trials(plan)} == {"b"}
 
 
@@ -315,7 +315,8 @@ def test_no_trial_in_a_pass_that_builds_rebuilds_or_lands() -> None:
     from tests.unit.test_wave_queue_planner import _green
 
     deeper = {"config": QueueConfig(land="push", depth=2), "method": "merge"}
-    builds = plan_queue(_trialled(**deeper))
+    builds = plan_queue(_shared(_abc(**{**PUSH_MERGE_1, **deeper}), a=("x.py",), b=("x.py",),
+                                c=("z.py",)))  # fmt: skip
     assert "queue-build" in _kinds(builds) and _trials(builds) == []
     lands = plan_queue(_trialled(slots=_green("s1")))
     assert "queue-land" in _kinds(lands) and _trials(lands) == []

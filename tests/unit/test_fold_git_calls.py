@@ -37,7 +37,7 @@ def _merged_gated(
     if by_shape:
         del row["verify"]
     product.feature(name, rows=[row])
-    lines = f"strategy: none\n- {name}-spins: live — it spins\ngate: {name}-spins=devops\n"
+    lines = f"strategy: none\n- {name}-spins: live — it spins\ngate: {name}-spins=ops-post\n"
     emitted = {"brainstorm": {"emitted": {"spec": "spec.md"}}}
     product.write(name, {
         "spec.md": f"# {name}\n\n## Verification\n\n{'It spins.' if by_shape else lines}\n",
@@ -47,7 +47,7 @@ def _merged_gated(
     sha = product.merge(name)
     if walked:
         _ledger_write(product, name, [_set(f"{name}-spins", 0, "walked", walk=WALK)])
-    return f"feat/{name}", [MergedPr(7, head, sha, labels=("gate:devops-passed",))]
+    return f"feat/{name}", [MergedPr(7, head, sha, labels=("gate:ops-post-passed",))]
 
 
 def _counted(
@@ -196,7 +196,7 @@ def test_the_rows_this_branchs_own_merged_root_amends_cost_no_process_each(
     amended("a")  # what a process asks once: the forge's identity, the gate's settings
     few, _ = amended("ab")
     many, folded = amended("abcdef")
-    assert len([n for n in folded.notices if "stays as it was: the devops gate" in n]) == 6
+    assert len([n for n in folded.notices if "stays as it was: the ops-post gate" in n]) == 6
     assert many == few
 
 

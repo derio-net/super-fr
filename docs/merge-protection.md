@@ -14,7 +14,7 @@ covers:
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-15 still true; the test and bun jobs install bun from .bun-version (omp-harness phase 2), which the page does not name; 2026-12-15 still true; the validate-artifacts job gains a read token and pull-requests read to judge an in-flight feature, no protection or required check changes (fix/unmerged-newer-stamp-ci); 2026-12-13 under quiet fr reads the request label from fr-config and adds it itself while that branch is protected (quiet-ci-label); 2026-12-13 setup-config-app.sh gains a read-only --check for an op to use (quiet-gate-ops); 2026-12-12 setup-config-app.sh checks the app's installation as the app, with a token the key signs, because GitHub refuses gh's own token there, and a branch that only rulesets protect no longer counts as requiring a review; 2026-12-10 still true; ci_lane.py's code tree also leaves out the old artifact root, as fr's does (suite-freshness fix), no lane rule changes; 2026-12-10 quiet-cutover lens fixes, the ruleset step shows fr-config and trusts only a reviewed tip (--trust-fr-config), and the move refuses foreign fr-config files without --keep-config-from-branch (l-security-r2); 2026-12-10 quiet-cutover phase 6, a new section describes the configuration app, its workflow and its setup command (R21-R23); 2026-12-09 still true; CI's test-running pytest steps pass --fr-ended (fix/release-9-2-ended-suite), which the page does not name; 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-01 bookkeeping-lane-cost lens fixes, the audit's fast path and its stated limits (stat, a path naming neither tree, a leftover thread), the lane's measured cost and the timeout rule, and the reused lane refuses a re-run, a cancelled re-run and a failed git read; 2026-11-30 bookkeeping-lane-cost, artifact-tests runs the reads_records tests with a runtime audit, a 10-minute job, a per-test timeout and a budget test, and a new reused lane (R18-R23); 2026-12-01 still true; artifact-tests gets timeout-minutes 30 (queue-followups-2, #1868), which the page does not name; 2026-11-30 forge-text-redaction (the brief's two rules are reworded; fr triage issue show reads an issue with outside text withheld); 2026-11-30 run-state-ci-cost lens fixes, settle refuses when no re-run started, the label is read after a fetch, fork pull requests get no write and no token, a re-run that defers again is not re-run, a failed deferral is named; 2026-11-29 run-state-ci-cost, a new CI on demand section describes the deferred draft lane, the request label, fr pr request-ci and the bookkeeping lane (R18); 2026-11-29 the proof token is minted with metadata read alone (l-security-r3); 2026-11-29 the guard job and the environment required in both modes, and the script confirms before it mints (release-app-hardening-2); 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
+reviewed: 2026-12-17 a post-merge pass label counts only from a writer (t8-a2); 2026-12-17 a train makes and lands its own release; release.yml checks and tags under queue.release train, and the setup script keeps require ci-ok with no bypass when fr-config says train (gates-and-queue R35e, R51); 2026-12-15 still true; the test and bun jobs install bun from .bun-version (omp-harness phase 2), which the page does not name; 2026-12-15 still true; the validate-artifacts job gains a read token and pull-requests read to judge an in-flight feature, no protection or required check changes (fix/unmerged-newer-stamp-ci); 2026-12-13 under quiet fr reads the request label from fr-config and adds it itself while that branch is protected (quiet-ci-label); 2026-12-13 setup-config-app.sh gains a read-only --check for an op to use (quiet-gate-ops); 2026-12-12 setup-config-app.sh checks the app's installation as the app, with a token the key signs, because GitHub refuses gh's own token there, and a branch that only rulesets protect no longer counts as requiring a review; 2026-12-10 still true; ci_lane.py's code tree also leaves out the old artifact root, as fr's does (suite-freshness fix), no lane rule changes; 2026-12-10 quiet-cutover lens fixes, the ruleset step shows fr-config and trusts only a reviewed tip (--trust-fr-config), and the move refuses foreign fr-config files without --keep-config-from-branch (l-security-r2); 2026-12-10 quiet-cutover phase 6, a new section describes the configuration app, its workflow and its setup command (R21-R23); 2026-12-09 still true; CI's test-running pytest steps pass --fr-ended (fix/release-9-2-ended-suite), which the page does not name; 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-01 bookkeeping-lane-cost lens fixes, the audit's fast path and its stated limits (stat, a path naming neither tree, a leftover thread), the lane's measured cost and the timeout rule, and the reused lane refuses a re-run, a cancelled re-run and a failed git read; 2026-11-30 bookkeeping-lane-cost, artifact-tests runs the reads_records tests with a runtime audit, a 10-minute job, a per-test timeout and a budget test, and a new reused lane (R18-R23); 2026-12-01 still true; artifact-tests gets timeout-minutes 30 (queue-followups-2, #1868), which the page does not name; 2026-11-30 forge-text-redaction (the brief's two rules are reworded; fr triage issue show reads an issue with outside text withheld); 2026-11-30 run-state-ci-cost lens fixes, settle refuses when no re-run started, the label is read after a fetch, fork pull requests get no write and no token, a re-run that defers again is not re-run, a failed deferral is named; 2026-11-29 run-state-ci-cost, a new CI on demand section describes the deferred draft lane, the request label, fr pr request-ci and the bookkeeping lane (R18); 2026-11-29 the proof token is minted with metadata read alone (l-security-r3); 2026-11-29 the guard job and the environment required in both modes, and the script confirms before it mints (release-app-hardening-2); 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
 ---
 
 # Merge protection for `main`
@@ -49,7 +49,7 @@ daily cron picks that one up instead. It never retries.
 A rerun whose release commit already landed skips the push and only tags it. A run
 dispatched with an explicit `version` exits non-zero instead. It prints the
 `gh workflow run release.yml -f version=<X>` that dispatches it again. A refusal by the
-ruleset is never treated as superseded: it fails, and names the bypass actor. A tag
+ruleset is never treated as superseded: it fails, and names the ruleset and the app. A tag
 that has no GitHub Release gets its Release on the next run.
 
 Push and cron runs share one concurrency group and run one at a time. GitHub keeps only
@@ -368,10 +368,51 @@ The wave driver has its own merge queue, and it does not use a forge merge queue
 whose base branch rules include a forge merge queue is held, and the driver says so.
 
 With `queue.land: push` (the default), the driver lands each tested combination with one
-atomic `git push` straight to the default branch. A ruleset that requires pull requests or
-checks refuses that push. So the identity that pushes must be a bypass actor of the
-ruleset. Otherwise, the repo must use `queue.land: merge`. With it, the driver merges
-each pull request through the forge's merge API. The operator's own credential is never a bypass actor.
+atomic `git push` straight to the default branch. The driver pushes with the driver host's
+own `gh` credential, which needs write access to the repo. A ruleset that requires the
+`ci-ok` check admits that push with no bypass. The commit the driver pushes is the tip of a
+slot branch that CI already tested, so it already carries `ci-ok`. This was observed on
+this repo since 2026-11-22. A ruleset that requires pull requests refuses the push. Then the
+identity that pushes must be a bypass actor of that ruleset, or the repo must use
+`queue.land: merge`. With it, the driver merges each pull request through the forge's merge
+API. The operator's own credential is never a bypass actor.
+
+### Releases in the train (`queue.release: train`)
+
+With `queue.release: train` in `.fr/triage.yaml` (spec `2026-12-09-gates-and-queue` R35a,
+R51, R52), the driver makes the release commit itself. It runs the repo's release program in
+a sandbox and puts the release commit on top of the last slot of a train. Once CI is green
+on it, the driver lands it with the rest of the train. When no pull request is ready, the driver forms a
+train that holds only the release commit. So the release commit reaches `main` already
+tested, pushed by the same identity as every landing, and nothing needs the app's bypass.
+
+On a queue push, `docs-check` checks the whole combination against `main`. It checks the
+parent of a marked release only after verifying that the release changed nothing except
+the generated version values. A dependency edit in the same manifest still needs its page.
+The release commit names `github-actions[bot]` as author and committer for the tag check;
+that metadata grants no permission and does not change who pushes.
+
+`release.yml` reads `queue.release` from `origin/fr-config` in its `mode` job. Under `train`,
+its `check` job runs `scripts/release_check.py` and nothing else: no suite, no push to
+`main`, no app key and no environment. It tags and publishes the tip of `main` only when
+these conditions are all true. The tip is a release commit that changes only the version
+values. It names an `fr-commit` that `origin/fr` contains. Its number follows from its
+recorded inputs. For a final, no gate waits that holds it. A gate's pass label counts only when an account
+with write access, and no bot, added it last. Otherwise it keeps one issue open that says why. The daily run
+keeps one other issue open while a release has been owed longer than
+`queue.release_owed_hours`. A `version` dispatch is refused. Ask the driver for a number
+with `fr triage queue release --version <X>` instead.
+
+Before the driver lands a release commit, it makes the commit again from the same inputs.
+When the tree differs from the recorded one, the driver halts the queue and lands nothing.
+The queue record lives on the triage state branch, so whoever can push that branch could
+plant a commit there. A queue that is not set to `train` with `land: push` lands no recorded
+release commit at all.
+
+`scripts/setup-release-app.sh` reads `queue.release` from `.fr/triage.yaml` on the
+`fr-config` branch. When it is `train`, the require step keeps `require ci-ok` with no bypass
+actor, and removes the app's bypass when it is there. `--train` and `--no-train` only confirm
+the setting: when one disagrees with `fr-config`, the script stops before it writes anything.
 A push landing needs the merge method `merge`. GitHub marks a pushed pull request as
 merged only when its commit is a merge commit. After a squash or a rebase, GitHub closes
 the pull request as unmerged. So the driver holds a repo that lands by push with `squash`
@@ -380,6 +421,8 @@ or `rebase`. The message names the fix: `merge_method: merge` in `.fr/triage.yam
 allow them in the repository settings instead. A `merge_method` that you set wins over
 the forge's default.
 The checks must also run on pushes to `fr-queue/**`, where the driver tests each combination.
+In this repo `ci-ok` includes `fr acceptance check` on those pushes. A failure in the
+separate acceptance report alone would not block the queue.
 See spec `2026-11-19-wave-merge-queue-design.md` §D and R22.
 
 ## CI on demand

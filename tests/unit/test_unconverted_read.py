@@ -19,6 +19,7 @@ from fr.artifacts.clean_layout import CleanLayout
 from fr.artifacts.layout import TodayLayout, first_name, is_one_file, layout_for
 from fr.artifacts.paths import ARTIFACT_ROOT as FR
 from fr.artifacts.paths import KIND_DIRS, space_for
+from fr.artifacts.runner import migrate_text
 from fr.artifacts.view import ViewUnreachable
 from fr.debt.engine import DEFAULT_STALE_DAYS, compute
 from fr.placement import convert, forms, merged, refhistory, stealth, unconverted
@@ -644,6 +645,8 @@ HOLDERS = {"plan": 2, "run": 2}
 def test_every_feature_holds_what_it_held(repo: Path, kind: str) -> None:
     clean = read(repo)
     was = [git(repo, "show", f"refs/remotes/origin/fr:{name}") for name in HELD[kind]]
+    if kind.startswith("journal"):  # a read across features migrates in memory (R27)
+        was = [migrate_text("journal", text + "\n", suffix=".md").strip() for text in was]
     now = [text.strip() for each in clean.every(kind).values() for text in each.values()]
     assert sorted(now) == sorted(was) != []
     assert len(clean.holders(kind)) == HOLDERS.get(kind, 1)

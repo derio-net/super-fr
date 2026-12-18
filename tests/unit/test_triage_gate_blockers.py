@@ -43,14 +43,12 @@ def test_r4_read_cursors_names_the_malformed_cursor(tmp_path: Path, text: str) -
 
 
 def test_r4_every_ledger_read_of_that_ref_fails(tmp_path: Path) -> None:
-    from fr.triage.ledger import closeout_read, gated_rows_at
+    from fr.triage.ledger import gated_rows_at
 
     checkout = _ledger_repo(tmp_path, walked=True)
     _corrupt(checkout, "- a\n")
     with pytest.raises(TriageError, match="bad.yaml"):
         gated_rows_at(checkout, "origin/main", "feat/batch-b1")
-    with pytest.raises(TriageError, match="bad.yaml"):
-        closeout_read(checkout, "origin/main", "feat/batch-b1", "example-org/alpha")
 
 
 def test_r4_the_batch_read_reports_it_once_and_plans_nothing(tmp_path: Path) -> None:
@@ -177,10 +175,10 @@ def test_r1_a_scoped_instance_gets_its_own_key(tmp_path: Path) -> None:
 def test_r1_an_unreadable_ops_file_makes_the_devops_instance_unknown_only(
     tmp_path: Path,
 ) -> None:
-    section = TESTER + "gate: r-other=devops\n"
+    section = TESTER + "gate: r-other=ops-post\n"
     checkout = _plan_repo(tmp_path, section=section, other=True, ops="ops: [unclosed\n  - : :\n")
     read = _read(checkout, blockers=True)
-    assert set(read.blockers_unknown) == {"devops"} and read.blockers_unknown["devops"]
+    assert set(read.blockers_unknown) == {"ops-post"} and read.blockers_unknown["ops-post"]
     assert "tester" in read.blockers  # computed regardless
 
 
@@ -211,7 +209,7 @@ def test_r1_the_exit_is_read_once_per_ledger_read(
 
     monkeypatch.setattr(exit_mod, "run_exit", counting)
     _read(
-        _plan_repo(tmp_path, section=TESTER + "gate: r-other=devops\n", other=True), blockers=True
+        _plan_repo(tmp_path, section=TESTER + "gate: r-other=ops-post\n", other=True), blockers=True
     )
     assert len(calls) == 1
 
@@ -281,16 +279,16 @@ def test_p1_r1_an_unreadable_cwd_marker_does_not_affect_the_read(
 
 
 def test_p1_r2_unknown_reasons_name_no_temp_root(tmp_path: Path) -> None:
-    section = TESTER + "gate: r-other=devops\n"
+    section = TESTER + "gate: r-other=ops-post\n"
     checkout = _plan_repo(tmp_path, section=section, other=True, ops="ops: [unclosed\n  - : :\n")
     one = _read(checkout, blockers=True).blockers_unknown
     two = _read(checkout, blockers=True).blockers_unknown
-    assert one == two and one["devops"]
-    assert "fr-ledger-" not in one["devops"] and "/tree" not in one["devops"]
+    assert one == two and one["ops-post"]
+    assert "fr-ledger-" not in one["ops-post"] and "/tree" not in one["ops-post"]
 
 
 def test_p1_r6_a_runbook_outside_dot_fr_is_snapshotted(tmp_path: Path) -> None:
-    section = TESTER + "gate: r-other=devops\n"
+    section = TESTER + "gate: r-other=ops-post\n"
     ops = (
         "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n"
         "    needs: [rb]\n"
@@ -305,7 +303,7 @@ def test_p1_r6_a_runbook_outside_dot_fr_is_snapshotted(tmp_path: Path) -> None:
     _git(clone, "push", "--quiet", "origin", "HEAD:main")
     _git(clone, "fetch", "--quiet", "origin")
     read = _read(checkout, blockers=True)
-    assert "devops" in read.blockers and "devops" not in read.blockers_unknown
+    assert "ops-post" in read.blockers and "ops-post" not in read.blockers_unknown
 
 
 # -- the ledger copies carry the blockers on both routes (R1) -------------------------------
@@ -319,7 +317,7 @@ def test_the_loose_route_copies_the_blockers_onto_its_ledger(
     from fr.triage.ledger import LedgerRead
 
     read = LedgerRead(
-        (), "none", False, blockers={"tester": ("x",)}, blockers_unknown={"devops": "y"}
+        (), "none", False, blockers={"tester": ("x",)}, blockers_unknown={"ops-post": "y"}
     )
     monkeypatch.setattr(triage_drive_loose, "_read", lambda driver, loose, reads: read)
     monkeypatch.setattr(
@@ -335,7 +333,7 @@ def test_the_loose_route_copies_the_blockers_onto_its_ledger(
         Driver(), None, type("J", (), {"batches": []})(), ()
     )  # type: ignore[arg-type]
     assert loose.ledger.blockers == {"tester": ("x",)}
-    assert loose.ledger.blockers_unknown == {"devops": "y"}
+    assert loose.ledger.blockers_unknown == {"ops-post": "y"}
 
 
 def test_the_batch_route_reads_with_blockers_and_copies_them(
@@ -349,7 +347,9 @@ def test_the_batch_route_reads_with_blockers_and_copies_them(
     from fr.triage.ledger import LedgerRead
     from fr.triage.wave_driver import WaveDriver
 
-    read = LedgerRead((), "none", False, blockers={"tester": ()}, blockers_unknown={"devops": "y"})
+    read = LedgerRead(
+        (), "none", False, blockers={"tester": ()}, blockers_unknown={"ops-post": "y"}
+    )
     asked: list[Any] = []
 
     class Checkout:
@@ -411,13 +411,13 @@ def test_r2_a_blocker_holds_the_pass_and_is_reported(owner: str) -> None:
 
 
 def test_r2_a_devops_instance_names_the_ops_walker() -> None:
-    rows = (GatedRow("row-d", "devops", True, ()),)
+    rows = (GatedRow("row-d", "ops-post", True, ()),)
     ledger = GateLedger(
         pr=50,
-        labels=frozenset({"gate:devops"}),
+        labels=frozenset({"gate:ops-post"}),
         rows=rows,
         run="r1",
-        blockers={"devops": ("op k [post-merge]: open",)},
+        blockers={"ops-post": ("op k [post-merge]: open",)},
     )
     (action,) = pr_gates.gate_actions("b1", REPO, ledger, frozenset(), set())
     assert action.kind == "gate-held" and "fr ops gate --run r1" in action.detail
@@ -490,5 +490,5 @@ def test_r5_the_tester_hint_names_steps_rows_and_the_walker() -> None:
     assert "fr tester gate --run <run>" in tester.reason
     assert "`fr gate pass --pr 1 --gate tester" in tester.reason
     assert "walk its gated rows" not in tester.reason
-    devops = gated_pr_lane(_gated_pr_of(1, ["gate:devops"]))
+    devops = gated_pr_lane(_gated_pr_of(1, ["gate:ops-post"]))
     assert devops is not None and "Test Plan" not in devops.reason

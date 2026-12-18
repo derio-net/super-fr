@@ -283,10 +283,9 @@ def _no_inherited_ci_context(monkeypatch: pytest.MonkeyPatch) -> None:
     from the environment would be green locally and red in CI. A test that
     wants CI sets the marker itself.
 
-    The names a CI gives its default branch and checkout (`CI_DEFAULT_BRANCH`,
-    `CI_PROJECT_DIR`, `GITHUB_EVENT_PATH`, `GITHUB_WORKSPACE`) go too: a CI shard
-    sets them, and `fr.git.remote_default_ref` reads them in CI, so a fixture repo
-    would otherwise resolve against the shard's own branch.
+    Drop the checkout and its whole event identity together. Tests and scenarios
+    that turn CI back on must not pair a synthetic checkout with the shard's
+    queue push (`fr.git.ci_head_event`) or default branch.
     """
     from fr.artifacts.trigger import CI_ENV_VARS, NON_INTERACTIVE_ENV_VAR
 
@@ -295,7 +294,12 @@ def _no_inherited_ci_context(monkeypatch: pytest.MonkeyPatch) -> None:
         NON_INTERACTIVE_ENV_VAR,
         "CI_DEFAULT_BRANCH",
         "CI_PROJECT_DIR",
+        "GITHUB_EVENT_NAME",
         "GITHUB_EVENT_PATH",
+        "GITHUB_REF",
+        "GITHUB_SHA",
+        "GITHUB_HEAD_REF",
+        "GITHUB_BASE_REF",
         "GITHUB_WORKSPACE",
     ):
         monkeypatch.delenv(name, raising=False)
@@ -1061,6 +1065,24 @@ def reap_gone_roots(parent: Path) -> None:
             continue
         if checkout.is_absolute() and not checkout.exists():
             shutil.rmtree(root, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def _placement_refusal_only_where_asked(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-12-09-gates-and-queue R30: the batch engine refuses a repo on the `repo`
+    placement, and one whose placement is unread. The suite's driver, dispatch, adopt and queue
+    fixtures predate it and model a repo whose placement they never state, so the one rule,
+    `fr.triage.placement_gate.refusal`, answers "served" here unless a test is marked
+    `placement_strict` (tests/unit/test_triage_queue_placement.py and the queue-trains
+    scenario hold the refusal itself). Only the refusal is off: each placement is still read,
+    and every other path that reads it sees what it saw before."""
+    if request.node.get_closest_marker("placement_strict") is not None:
+        return
+    from fr.triage import placement_gate
+
+    monkeypatch.setattr(placement_gate, "refusal", lambda repo, placement: None)
 
 
 def pytest_configure(config: pytest.Config) -> None:

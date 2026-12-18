@@ -339,6 +339,14 @@ class HostCheckout:
         except GitError:
             return None
 
+    def clean_succession(self, verified: str, head: str) -> bool:
+        from fr.triage.gitseam import Checkout, GitError
+
+        try:
+            return Checkout.at(self.primary).landed_succession(verified, head)
+        except GitError:
+            return False
+
     def queue_configured(self, default: str) -> bool:
         """Three answers (l-errors-r5): True (`queue:` declared), False (`.fr/triage.yaml` is
         absent from the freshly fetched default branch, or has no block), and a read that
@@ -460,13 +468,32 @@ def gate(
             "run's artifact pin and exit; for a run whose stage 1 ran before it had one.",
         ),
     ] = None,
+    gate_unit: Annotated[
+        str | None,
+        typer.Option(
+            "--gate",
+            help="Run one unit: ops-pre (stages 1-2, before the merge) or ops-post\\[@<env>] "
+            "(stage 3 and that instance's stages 4-6, after it). Default: every stage.",
+        ),
+    ] = None,
+    before: Annotated[
+        int | None,
+        typer.Option(
+            "--before",
+            help="With --gate ops-post\\[@<env>]: go ahead of this earlier PR's open post-merge "
+            "ops, recorded in this feature's after-merge records. Needs --why.",
+        ),
+    ] = None,
+    why: Annotated[
+        str | None, typer.Option("--why", help="The reason for --before, recorded with it.")
+    ] = None,
 ) -> None:
     """The DevOps stage, in 8 recorded stages.
 
     The stages are pre-merge ops, the release to the merge queue, post-merge ops, the devops
     Test Plan steps, the gate pass, the tester hand-off and the archive. The post-merge ops,
-    the devops steps and the gate pass run once per devops gate instance, the hand-off once
-    per tester instance; a held tester instance before the next devops instance stops the
+    the ops-post steps and the gate pass run once per ops-post gate instance, the hand-off once
+    per tester instance; a held tester instance before the next ops-post instance stops the
     stage with exit 0, naming `fr tester gate --run <id>`.
 
     Runs on the harness host at a terminal; previews without --yes. The release asks its
@@ -478,6 +505,8 @@ def gate(
     from fr.ops import gate as engine
     from fr.run.closeout import primary_checkout
 
+    if before is not None and (not why or not why.strip()):
+        _refuse("--before needs --why: a skip of the landing order is recorded with its reason")
     if not _interactive():
         _refuse(
             "the DevOps stage runs only at a terminal (no terminal on stdin and stdout, or "
@@ -490,6 +519,9 @@ def gate(
     located = locate(root, run, stealth, _refuse)
     if artifact_pin is not None and yes:
         _refuse("--artifact-pin records the pin and exits; it takes no --yes")
+    unit = _gate_unit(gate_unit) if gate_unit is not None else None
+    if before is not None and (unit is None or unit == "ops-pre"):
+        _refuse("--before goes with --gate ops-post[@<env>]: only post-merge ops have an order")
     state = located.state
     emitted = {k: v for r in state.steps.values() for k, v in (r.emitted or {}).items()}
     pr = engine.pr_number(emitted.get("pr"))
@@ -499,12 +531,16 @@ def gate(
     if not plan_rel:
         _refuse(f"run {run} recorded no plan")
     repo, host = resolve_target(None, None, root)
+    chosen = _profile(root, profile)
+    if unit is not None:
+        _refuse_unserved(root, chosen, unit)
+    profiles = _ops_profiles(root)
     target = engine.GateTarget(
         run=state,
         repo=repo,
         pr=pr,
         plan_rel=plan_rel,
-        profile=_profile(root, profile),
+        profile=chosen,
         primary=primary_checkout(root),
         placement=located.placement,
         owner_branch=located.feature_branch,
@@ -524,6 +560,11 @@ def gate(
     if artifact_pin is not None:
         record_artifact_pin(g, artifact_pin, _refuse)
         return
+    if unit != "ops-pre":  # the post-merge unit and the whole-stage run (review p3-r1)
+        g.order = _landing_order(g)
+        g.skip = (before, why or "") if before is not None else None
+    if unit is None:  # every unit the whole-stage run reaches is one the profile serves
+        g.serves = _served_by(profiles, chosen)
     if not yes:
         try:
             lines = engine.preview(g)
@@ -532,5 +573,66 @@ def gate(
         for line in lines:
             typer.echo(line)
         return
-    result = engine.run(g)
+    result = engine.run(g) if unit is None else engine.run(g, unit)
     raise typer.Exit(code=result.code)
+
+
+def _landing_order(g: Any) -> Callable[[str], list[tuple[int, tuple[str, ...]]]]:
+    """The post-merge unit's order read (gates-and-queue R29d): the default branch's
+    first-parent log in the base checkout and the forge's gate-labelled merged PRs."""
+    from fr.ops.order import earlier_open
+    from fr.triage.gitseam import git
+
+    t = g.target
+
+    def subjects() -> list[str]:
+        # the whole log (review p3-r2): a cap would cut off a held PR further back
+        out = git(["log", "--first-parent", "--format=%s", f"origin/{g.default}"], t.primary)
+        return out.splitlines()
+
+    def read(instance: str) -> list[tuple[int, tuple[str, ...]]]:
+        return earlier_open(t.repo, t.pr, instance, forge=g.forge, git=subjects)
+
+    return read
+
+
+def _ops_profiles(root: Path) -> dict[str, Any]:
+    """The declared profiles; unreadable refuses, never "serves every gate"."""
+    from fr.isolation.types import profiles_config
+
+    try:
+        return dict((profiles_config(root) or {}).get("profiles") or {})
+    except Exception as exc:  # noqa: BLE001
+        _refuse(f"the ops profiles cannot be read ({exc}); nothing done")
+
+
+def _refuse_unserved(root: Path, profile: str, unit: str) -> None:
+    """Refuse a unit the ops profile's `gates:` does not name (gates-and-queue R29f)."""
+    from fr.ops.profile import unserved
+
+    if (why := unserved(_ops_profiles(root), profile, unit)) is not None:
+        _refuse(f"{why}; nothing done")
+
+
+def _served_by(profiles: dict[str, Any], profile: str) -> Callable[[str, bool], str | None]:
+    """The whole-stage run's per-unit question (R29f, review p3-r1)."""
+    from fr.ops.profile import unserved
+
+    return lambda unit, any_env: unserved(profiles, profile, unit, any_env=any_env)
+
+
+def _gate_unit(text: str) -> str:
+    """`--gate`'s value: `ops-pre`, or an `ops-post[@<env>]` instance (gates-and-queue R29c,
+    R29f). An old `devops[@<env>]` is read as `ops-post` (R29b); anything else is refused."""
+    from fr.gates import POST_MERGE_OPS_GATE, PRE_MERGE_GATE, GateInstance, gate_of, read_old_gate
+
+    name = read_old_gate(text.strip())
+    if name == PRE_MERGE_GATE:
+        return name
+    try:
+        GateInstance.parse(name)
+    except ValueError:
+        _refuse(f"--gate {text}: not ops-pre or ops-post[@<env>]")
+    if gate_of(name) != POST_MERGE_OPS_GATE:
+        _refuse(f"--gate {text}: not ops-pre or ops-post[@<env>]")
+    return name

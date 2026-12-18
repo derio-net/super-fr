@@ -75,6 +75,7 @@ if TYPE_CHECKING:
     from fr.triage.batch import MergeStep
     from fr.triage.components import Moment
     from fr.triage.dedupe import CandidateGroup
+    from fr.triage.gated_merged import GatedInputs
     from fr.triage.model import (
         Batch,
         Facts,
@@ -983,10 +984,13 @@ def _needs_section(
     stops: Mapping[str, MergeStop] | None = None,
     driver: DriverView = (None, None),
     sessions: Mapping[str, str] | None = None,
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
+    gated: GatedInputs | None = None,
 ) -> str:
     rows = needs_you(
         facts, judgements, session_notes, ci_none=ci_none, stops=stops,
-        driver=driver[0], last_pass=driver[1], sessions=sessions,
+        driver=driver[0], last_pass=driver[1], sessions=sessions, final_envs=final_envs,
+        gated=gated,
     )  # fmt: skip
 
     def section(body: str, count: int | None) -> str:
@@ -1387,6 +1391,8 @@ def _sections(
     stops: Mapping[str, MergeStop] | None,
     driver: DriverView = (None, None),
     sessions: Mapping[str, str] | None = None,
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
+    gated: GatedInputs | None = None,
 ) -> _Sections:
     show_repo = facts.kind != "repo"
     linker = Linker.from_facts(facts)
@@ -1454,7 +1460,15 @@ def _sections(
     builders: dict[str, Callable[[], str]] = {
         "since": lambda: _since_table(since),
         "needs": lambda: _needs_section(
-            facts, judgements, session_notes, ci_none, stops, driver, sessions
+            facts,
+            judgements,
+            session_notes,
+            ci_none,
+            stops,
+            driver,
+            sessions,
+            final_envs,
+            gated,
         ),
         "next-up": lambda: _next_section(facts, judgements, linker),
         "waves": lambda: _waves_section(facts, judgements, linker),
@@ -1525,6 +1539,8 @@ def render_backlog(
     rendered_at: Moment | None = None,
     driver: DriverView = (None, None),
     sessions: Mapping[str, str] | None = None,
+    final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
+    gated: GatedInputs | None = None,
 ) -> str:
     """The Backlog, the decisions (triage-pages-ux R4): same inputs, same bytes.
 
@@ -1542,10 +1558,12 @@ def render_backlog(
     last pass (`driver_record.view_inputs`): a driver stopped on a refusal is listed first
     under Needs you now (batch-train-truth R8). *sessions* are the batch sessions' statuses
     by batch id, where they were read: an owed hand-back's Need names its session's.
+    *gated* is the waiting list's window and vouch reader, read as the driver reads them
+    (review t8 leftovers B1, A2).
     """
     sections = _sections(
         facts, judgements, since, board=board, session_notes=session_notes, ci_none=ci_none,
-        stops=stops, driver=driver, sessions=sessions,
+        stops=stops, driver=driver, sessions=sessions, final_envs=final_envs, gated=gated,
     )  # fmt: skip
     return _page(
         "backlog", facts, judgements, sections,

@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/gatebackfill/**
   - packages/fr/src/fr/commands/gate_cmd.py
-reviewed: 2026-12-15 still true; the printed `--run <id>` names a converted run by its own id, quoted, and a cursor whose `run:` names another run prints `--no-run-evidence` (clean-layout-run-id d-r2); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-08 metadata-off-product-branch phase 3, where artifacts live on the fr branch the backfill reads every feature's specs, plans, journals and runs through the artifact view, and says so in one sentence; 2026-12-05 still true after batch gate-truth-2 (fr gate pass run lookup and refusals; no step this page describes moved); 2026-12-01 still true after gate-blockers-shared, only a docstring of gate_cmd.py changed; 2026-11-30 a gate in the plan file, the markers and the printed pass command may be an instance (`devops@prod`), and the printed command for an environment's instance never carries `--no-run-evidence` (tester-gate-walker R5, R6a); 2026-11-28 still true; `fr gate pass` now also refuses while a step or row the gate owns is open for the resolved run, for both gates (ops-gate-truth R11); the backfill commands are unchanged; 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-17 a tracker close reports every error kind and never raises (batch triage-intake)
+reviewed: 2026-12-18 last-gate release advice does not change tracker closure; 2026-12-16 the gate is ops-post, and a marker or plan file naming devops is read as it (gates-and-queue R29b); 2026-12-15 still true; the printed `--run <id>` names a converted run by its own id, quoted, and a cursor whose `run:` names another run prints `--no-run-evidence` (clean-layout-run-id d-r2); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-08 metadata-off-product-branch phase 3, where artifacts live on the fr branch the backfill reads every feature's specs, plans, journals and runs through the artifact view, and says so in one sentence; 2026-12-05 still true after batch gate-truth-2 (fr gate pass run lookup and refusals; no step this page describes moved); 2026-12-01 still true after gate-blockers-shared, only a docstring of gate_cmd.py changed; 2026-11-30 a gate in the plan file, the markers and the printed pass command may be an instance (`devops@prod`), and the printed command for an environment's instance never carries `--no-run-evidence` (tester-gate-walker R5, R6a); 2026-11-28 still true; `fr gate pass` now also refuses while a step or row the gate owns is open for the resolved run, for both gates (ops-gate-truth R11); the backfill commands are unchanged; 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-17 a tracker close reports every error kind and never raises (batch triage-intake)
 ---
 
 # `fr gate backfill` — bring old owed work into the gate lanes
@@ -30,11 +30,12 @@ only those of this checkout.
    Edit the decisions. A re-run keeps the ones that you made for keys still owed.
 3. **Apply** — `fr gate backfill --yes`. It applies the plan file as reviewed.
 4. **Collect and watch the board** — the Needs-you lanes show each merged PR with a held
-   `gate:tester` / `gate:devops`. The triage driver's collect puts them there.
+   `gate:tester` / `gate:ops-post`. The triage driver's collect puts them there.
 5. **Pass** — when the work is done, run the `fr gate pass --pr <n> --gate <g> --notes "..."`
-   that the tracker body prints. For `devops` it also has `--run <id>` or `--no-run-evidence`.
-   With environments, `<g>` can be a gate instance such as `devops@prod`. The plan file, the
-   gate markers and the printed command all accept one. The printed command for an
+   that the tracker body prints. For `ops-post` it also has `--run <id>` or `--no-run-evidence`.
+   With environments, `<g>` can be a gate instance such as `ops-post@prod`. The plan file, the
+   gate markers and the printed command all accept one. A label, marker or plan file that
+   still names the old gate `devops` is read as `ops-post`. The printed command for an
    environment's instance never carries `--no-run-evidence`. The pass reads the run's spec
    for the order of the instances.
    The command shows a preview; add `--yes` to pass.
@@ -139,7 +140,7 @@ fr does not hold is not accepted either. It is read as a new item without its `k
 A tracker body ends with two lines, in this order:
 
 ```
-<!-- fr-gate:devops pr:41 -->
+<!-- fr-gate:ops-post pr:41 -->
 <!-- fr-owed:plan:2026-04-02-fleet#p3 -->
 ```
 
@@ -197,7 +198,7 @@ Because it has no gate marker, a re-run of `fr gate pass` on that PR never close
 backfill closes it when its key is discharged (below). Trackers filed before this form existed keep
 their older text, "Then close this issue.", and fr closes them the same way.
 
-Only the entry's own gate counts. A PR that passed `gate:devops` still gets `gate:tester` for an
+Only the entry's own gate counts. A PR that passed `gate:ops-post` still gets `gate:tester` for an
 item owed under tester. A mismatch skip names such a tracker in its passed form
 (`gate:<g>-passed pr:<n> (tracked only)`). An open fr tracker that was filed before the gate passed
 is rewritten into this form. It is rewritten back into the held form if someone later removes the `-passed` label.

@@ -18,7 +18,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator, model_validator
 
-from fr.gates import ENV_RE, is_env
+from fr.gates import ENV_LIMIT, ENV_RE, is_env
 
 OpPhase = Literal["pre-merge", "post-merge"]
 PHASES: tuple[OpPhase, ...] = ("pre-merge", "post-merge")
@@ -63,15 +63,18 @@ class _OpFields(BaseModel):
     vacuous_if: StrictStr | None = None
     commands: tuple[StrictStr, ...] | StrictStr | None = None
     verify: tuple[StrictStr, ...] | StrictStr | None = None
-    env: StrictStr | None = Field(default=None, pattern=ENV_PATTERN)
+    env: StrictStr | None = None
     """The environment a post-merge op acts on (spec 2026-11-29-tester-gate-walker R2): it
-    promotes the run's `devops@<env>` instead of the unscoped devops instance (R2a)."""
+    promotes the run's `ops-post@<env>` instead of the unscoped ops-post instance (R2a)."""
 
     @field_validator("env", mode="after")
     @classmethod
     def _env_is_an_env(cls, v: str | None) -> str | None:
         if v is not None and not is_env(v):
-            raise ValueError(f"env {v!r} is not an environment name (it may not end in `-passed`)")
+            raise ValueError(
+                f"env {v!r} is not an environment name (`{ENV_PATTERN}`, {ENV_LIMIT}; it may "
+                "not end in `-passed`)"
+            )
         return v
 
     @model_validator(mode="after")

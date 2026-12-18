@@ -25,7 +25,7 @@
 # after-merge/ directory, as an outcome recorded after the merge is: R8a), closes
 # e out in exactly one commit on origin's `fr` with no other ref of origin moved. A full
 # drive pass and a gate walker need a forge, which a scenario never reaches: their wiring
-# is unit-tested with fakes (test_triage_collected_closeout_drive, test_ops_gate_quiet).
+# is unit-tested with fakes (test_triage_quiet_closeout_drive, test_ops_gate_quiet).
 #
 # Row pr-body-renders-spec (R17): with the candidate's own renderer, d's PR body holds the
 # spec's requirements table whole, in a collapsed block, and its link names the file below
@@ -88,7 +88,7 @@ require_exit 0 "$out"
 run_fr out settings paths --shell
 require_exit 0 "$out"
 eval "$out"
-printf -- '---\nfr_schema: 3\n---\n# A\n' > "$FR_SPEC_FILE" && git -C "$FR_FEATURE_DIR" add -- spec.md \
+printf -- '---\nfr_schema: 4\n---\n# A\n' > "$FR_SPEC_FILE" && git -C "$FR_FEATURE_DIR" add -- spec.md \
   && git -C "$FR_FEATURE_DIR" commit -qm "chore(fr): spec" -- spec.md || fail "spec of q-row"
 run_fr out push
 require_exit 0 "$out"

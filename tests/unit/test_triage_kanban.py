@@ -203,7 +203,7 @@ def test_every_action_kind_has_a_phrase() -> None:
     [
         ("dispatch", "dispatch next"),
         ("warn", "CI failing"),
-        ("closeout", "close-out due"),
+        ("closeout-fr", "close-out due: one write to the placement branch"),
         ("held", "held by the in-flight cap"),
         ("adopt", "close-out found; the drive records it"),
         ("foreign", "foreign PR on its branch"),
@@ -258,7 +258,7 @@ def test_a_failing_pr_reads_ci_failing() -> None:
 
 def test_a_merged_batch_past_the_fallback_reads_closeout_due() -> None:
     f, jd = _world([batch("m", [1], events=[dispatch("m")])], _merged_issues())
-    assert _hint("m", f, jd) == "close-out due"
+    assert _hint("m", f, jd) == "close-out due: one write to the placement branch"
 
 
 def test_a_batch_waiting_on_a_dead_dependency_reads_blocked() -> None:

@@ -719,6 +719,8 @@ class CleanLayout:
     )
     starter: Callable[[], str] | None = field(default=None, repr=False)
     """What makes this checkout's own directory, on a writer's layout alone (`start`)."""
+    candidates: tuple[tuple[str, ...], ...] = ()
+    """On a CI snapshot, the parts of each contributing feature, in landing order."""
     _given: set[str] = field(default_factory=set, init=False, repr=False)
     """The ids `feature_for_branch` gave: theirs may have no directory yet."""
 
@@ -752,6 +754,8 @@ class CleanLayout:
 
     @property
     def own_parts(self) -> tuple[str, ...]:
+        if self.candidates:
+            return tuple(part for group in self.candidates for part in group)
         if self.own_id is None:
             return ()
         entries = self.index.entries
@@ -1318,7 +1322,13 @@ class CleanLayout:
                 entry = self.index.entries.get(fid)
                 branch = entry.file.branch if entry is not None and entry.file else None
                 found = MergedFeature(fid, self.place(fid), branch, at, (), 0, False)
-            by_id[fid] = replace(found, position=view.index.get(at, 0), rows_at=at, rows_untold=why)
+            by_id[fid] = replace(
+                found,
+                position=view.index.get(at, 0),
+                rows_at=at,
+                rows_untold=why,
+                adoption_commit=stood.adoptions.get(fid),
+            )
         return replace(
             view,
             features=tuple(sorted(by_id.values(), key=lambda f: (f.position, f.feature))),

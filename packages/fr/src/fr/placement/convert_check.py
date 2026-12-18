@@ -50,6 +50,7 @@ from fr.artifacts.clean_index import (
 from fr.artifacts.clean_layout import AmbiguousIdError, CleanLayout, clean_over
 from fr.artifacts.layout import FEATURE_FILE, Layout
 from fr.artifacts.view import FileProblem, ViewUnreachable, _git
+from fr.gates import POST_MERGE_GATES
 from fr.placement import unconverted
 from fr.placement.forms import plain
 from fr.placement.old_layout import (
@@ -794,6 +795,14 @@ class _Check:
                 else:
                     self.wrong(f"debt: the plan {name} {'is' if name in now else 'is no more'} "
                                f"under {part}")  # fmt: skip
+        was, now = ({p.name: p.last_activity is None for p in d.plans.stale} for d in (old, new))
+        for name in sorted(n for n in was.keys() & now.keys() if was[n] != now[n]):
+            said = (
+                "has no activity git can date after the conversion, and had before it"
+                if now[name]
+                else "has activity git can date after the conversion, and had none before it"
+            )
+            self.wrong(f"debt: the plan {name} {said}")  # fmt: skip
 
     def _old_plans_of(self, features: Iterable[str]) -> set[str]:
         entries = self.clean.index.entries
@@ -962,7 +971,7 @@ _ROWS: Final = ("acceptance.yaml", LEGACY_FILE)
 _NEVER_FROZEN: Final = frozenset({"feature", "merged", "gate-passes"})
 """The kinds no old directory froze a file of: what fr keeps of a feature itself, and what is
 only ever recorded after a merge."""
-_POST_MERGE: Final = frozenset({"tester", "devops"})
+_POST_MERGE: Final = POST_MERGE_GATES
 
 
 def _kept_by_fr(rel: str) -> bool:

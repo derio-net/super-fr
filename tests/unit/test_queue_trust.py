@@ -278,7 +278,7 @@ def test_not_proven_unless_the_run_names_the_default_branch_as_the_pr_base(bases
 
 def _record(base: str, *events: dict[str, Any]) -> QueueRecord:
     return QueueRecord.model_validate(
-        {"repo": REPO, "wave": 1, "scope": "s", "base": base, "events": list(events)}
+        {"repo": REPO, "scope": "s", "base": base, "events": list(events)}
     )
 
 
@@ -316,3 +316,15 @@ def test_since_is_none_when_no_event_names_the_parent() -> None:
     assert trust_since(_record(PARENT), PARENT) is None  # no queue_open recorded
     record = _record("f" * 40, OPEN, _land("2026-11-30T09:00:00Z", "9" * 40))
     assert trust_since(record, PARENT) is None
+
+
+def test_a_record_with_no_open_trusts_from_its_first_event_on_its_base() -> None:
+    """p4-r8 (gates-and-queue R28): nothing writes `queue_open` now; a record starts with its
+    first event at `base`, so that event is when the queue read main at the base, and a new
+    record's first landing can be merge-ref trusted (R8b)."""
+    at = datetime.fromisoformat
+    halt = {"kind": "queue_halt", "at": "2026-11-30T08:05:00Z", "state": "held",
+            "detail": "x", "land": "push", "main": PARENT}  # fmt: skip
+    retry = {"kind": "queue_retry", "at": "2026-11-30T08:10:00Z", "detail": "operator"}
+    assert trust_since(_record(PARENT, halt, retry), PARENT) == at("2026-11-30T08:05:00+00:00")
+    assert trust_since(_record("f" * 40, halt), PARENT) is None  # started on another base

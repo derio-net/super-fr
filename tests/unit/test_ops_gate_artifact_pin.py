@@ -350,7 +350,7 @@ def test_a_step_outcome_the_pin_carries_is_still_owed(
 
     gate, tree, _ = pinned
     FakeTree(ops_root).fr(["closeout", "outcome", "--run", "run-1", "--step", "1", "--ran"])
-    owed = gate_mod._owed_items(gate, tree, "devops")  # type: ignore[arg-type]
+    owed = gate_mod._owed_items(gate, tree, "ops-post")  # type: ignore[arg-type]
     assert any("step 1" in i.line for i in owed), [i.line for i in owed]
 
 
@@ -364,7 +364,7 @@ def test_a_step_outcome_after_the_pin_discharges_it(
     _quiet(gate, checkout)
     gate.state.set_artifact_pin(_head(checkout))
     FakeTree(ops_root).fr(["closeout", "outcome", "--run", "run-1", "--step", "1", "--ran"])
-    owed = gate_mod._owed_items(gate, tree, "devops")
+    owed = gate_mod._owed_items(gate, tree, "ops-post")
     assert not any("step 1" in i.line for i in owed), [i.line for i in owed]
 
 
@@ -913,7 +913,7 @@ def test_tester_artifact_pin_on_a_run_with_no_devops_gate_refuses(
     monkeypatch.setattr("fr.run.closeout.devops_gated", lambda root, state: False)
     code, out = _cli("tester", "gate", "--run", "run-1", "--artifact-pin", tip)
     assert code == 2, out
-    assert "devops gate only" in " ".join(out.split())
+    assert "ops-post gate only" in " ".join(out.split())
     assert _cli_state(root).artifact_pin() is None
 
 
