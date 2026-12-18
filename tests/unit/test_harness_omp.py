@@ -57,7 +57,7 @@ def test_r2s_five_guards_are_enforced_on_omp(surface_id: str) -> None:
 
 
 def test_the_omp_vocabulary_claims_only_names_no_other_harness_uses() -> None:
-    assert TOOL_VOCABULARY["omp"] == {"before_subagent_spawn", "session_stop"}
+    assert TOOL_VOCABULARY["omp"] == {"before_subagent_spawn", "session_stop", "task tool"}
     assert set(ARGUMENT_VOCABULARY["omp"]) == {"isolated"}
 
 
