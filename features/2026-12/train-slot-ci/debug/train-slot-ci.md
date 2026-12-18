@@ -40,3 +40,18 @@ The CI fixture drops the push name, ref, SHA and PR refs with the event file and
 ### train-writer · finding [fixed] · Preserve the bot author and committer on recreated releases
 
 The trusted release program opts in with a strict boolean. Only the release commit-tree child gets the fixed bot metadata, including date retries. Old answers, ordinary combinations, the push identity and the tag judge are unchanged.
+
+<!-- fr:journal kind=review scope=debug id=train-review created=2026-12-18T06:48:40+00:00 -->
+### train-review · review · TrainSlotReview reviewed the docs proof, event isolation and release metadata
+
+One in-scope finding on release ordering (d-r1), no out-of-scope findings.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-18T06:48:40+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · Queue docs rejects valid version-only releases above the last final but below the parent RC.
+
+With last final 4.23.0, a requested 4.23.1 is valid even when main carries 4.24.0-rc.1.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-18T06:48:40+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: Queue docs rejects valid version-only releases above the last final but below the parent RC.
+
+The release-only integration case now builds that exact sequence. The unchanged judge accepted it while the initial docs proof failed. Docs now proves a different, canonical version and exact generated delta; the release judge owns ordering against the last final.
