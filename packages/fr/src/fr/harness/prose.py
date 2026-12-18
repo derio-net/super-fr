@@ -83,9 +83,9 @@ require_every_harness("ARGUMENT_VOCABULARY", ARGUMENT_VOCABULARY)
 
 @dataclass(frozen=True)
 class _Lookup:
-    """One harness-specific name and how to find it in a line. A tool name is
-    one literal token, matched by `_word_pattern`; an argument carries its own
-    compiled pattern because it has several spellings. Either way `scan_prose`
+    """One harness-specific name and how to find it in a line. A tool name
+    uses `_word_pattern`; an argument carries its own compiled pattern
+    because it has several spellings. Either way `scan_prose`
     judges a match by the same clause rules — this is the one place both
     vocabularies meet, so the clause logic exists once."""
 
@@ -164,6 +164,10 @@ def _word_pattern(name: str) -> re.Pattern[str]:
     # Shared by both tool names (`AskUserQuestion`) and harness display
     # labels (`Claude Code`) — same "is this really a standalone mention"
     # question either way.
+    # In a phrase like "task tool", Markdown often quotes just the id.
+    if name.endswith(" tool"):
+        tool_id = re.escape(name.removesuffix(" tool"))
+        return re.compile(rf"(?<![\w-])(?:{tool_id}|`{tool_id}`)\s+tool(?![\w-])")
     return re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])")
 
 
