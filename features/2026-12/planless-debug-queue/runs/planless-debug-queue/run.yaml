@@ -34,13 +34,21 @@ steps:
           reviewer: PlanlessReview
           findings: debug-planless,d-r1,d-r2,d-r3,carry-proof,dispatch-join
   deliver:
-    state: running
-    at: '2026-12-18T05:41:20+00:00'
+    state: done
+    at: '2026-12-18T06:14:07+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2098
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-18T05:41:20+00:00'
           harness: omp
           session: 01a28796-63ec-7738-8a67-0d4d2e933ca5
+          returned: '2026-12-18T06:13:13+00:00'
+          outcome: done
+        evidence:
+          tests: ci:8e487b88702e39c1f856e89afc1f99e65a9cde7c+150ebbea23ba5077e50755f82a33af5f8ed8f178;tree=5aef8532dc0d7604e6d64fb4f5f11af403919c2197dba23ef6d35ada7717faaf
+          docs: 150ebbea23ba5077e50755f82a33af5f8ed8f178:8983807448c1ba3d2353260ce92f533f6311af618e9f1d5bbcfc9de6c6f18df6
+          settle: fix/fix:clean/green@8e487b88702e39c1f856e89afc1f99e65a9cde7c
 fr_version: 10.0.0rc3
 pr: https://github.com/derio-net/super-fr/pull/2098
