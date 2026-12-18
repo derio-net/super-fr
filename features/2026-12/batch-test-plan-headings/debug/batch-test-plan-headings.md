@@ -35,3 +35,8 @@ A triple-backtick example within a tilde fence was mistaken for a close, truncat
 ### d-r1-resolved · finding [fixed] · resolves d-r1: Preserve heading lines inside fenced examples containing a different fence delimiter.
 
 Reproduced both different-character and shorter-run cases in test_child_heading_inside_a_fenced_example_stays_in_the_step. Commit 9a882e78d7 tracks the opening run across heading, section and item scans and closes it only with a bare run of the same character at least as long. Parser and caller tests passed (487 passed, 1 skipped), as did Ruff and docs check.
+
+<!-- fr:journal kind=finding scope=debug id=inline-spans created=2026-12-18T19:12:14+00:00 state=fixed -->
+### inline-spans · finding [fixed] · Keep the next tagged step visible after inline backtick spans
+
+The mixed-fence fix initially mistook inline triple-backtick spans for open fences. The coordinator supplied an example in which only one of two steps survived. The new regression failed before a916635a27 and passed after the parser rejected backticks in a backtick opener’s info string. All nine boundary cases passed, and the coordinator independently rechecked the example.
