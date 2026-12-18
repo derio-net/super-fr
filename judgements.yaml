@@ -37837,6 +37837,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: openai-codex/gpt-6.3-astra
+  events:
+  - kind: dispatch
+    at: '2026-12-18T16:54:33.115036Z'
+    runner: herdr-core
+    handle: t11b
+    branch: fix/batch-harness-vocabulary
 - id: rework-cleanup
   title: Clean up a new rework plan when the spec row is refused
   ids:
