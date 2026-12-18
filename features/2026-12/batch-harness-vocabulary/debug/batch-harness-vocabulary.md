@@ -5,3 +5,8 @@
 ### dispatch-spelling · hypothesis · The scanner and dispatch instructions still use the OpenCode 1.x name
 
 The scanner builds its lookup from TOOL_VOCABULARY. It assigns task tool to OpenCode, omits subagent tool, and matches each phrase literally even though the shipped rule uses inline code for the tool id. Exercise both spellings and neutral plan nouns through scan_prose.
+
+<!-- fr:journal kind=repro scope=debug id=red created=2026-12-18T17:00:57+00:00 -->
+### red · repro · Regression tests fail before the fix
+
+uv run pytest --fr-ended --no-cov -q tests/unit/test_harness_vocabulary.py tests/unit/test_harness_omp.py tests/unit/test_fr_goal_dispatch_prose.py: 4 failed, 70 passed. Only plain task tool was reported, under OpenCode. Neither Markdown mention was reported. Ordinary nouns passed.
