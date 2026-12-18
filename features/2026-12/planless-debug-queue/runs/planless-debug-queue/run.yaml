@@ -34,5 +34,12 @@ steps:
           reviewer: PlanlessReview
           findings: debug-planless,d-r1,d-r2,d-r3,carry-proof,dispatch-join
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-18T05:41:20+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-18T05:41:20+00:00'
+          harness: omp
+          session: 01a28796-63ec-7738-8a67-0d4d2e933ca5
 fr_version: 10.0.0rc3
