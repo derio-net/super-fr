@@ -5,3 +5,8 @@
 ### 3262fe0e8ee1 · repro · Queue slot 1 fails docs currency at the release tip
 
 Run 50239455452, job 154948386486. In a private clone with origin/main at 8834d1ec215f and origin/fr-config fetched, detach 7808978a03fb and run fr docs check. Exit 1: components.md stale for nine paths (seven package manifests plus two plugin manifests). The single parent is a21c6dcf33ab.
+
+<!-- fr:journal kind=repro scope=debug id=ed44358cafc4 created=2026-12-18T06:35:05+00:00 -->
+### ed44358cafc4 · repro · Inherited push identity breaks synthetic CI after the workspace is cleared
+
+GITHUB_ACTIONS=true CI=true GITHUB_REF=refs/heads/fr-queue/s-f7ea4061/slot-1 GITHUB_SHA=7808978a03fb4db1c74ec740c3b3fb9efcec579f GITHUB_EVENT_NAME=push GITHUB_WORKSPACE=$PWD GITHUB_EVENT_PATH=/tmp/event.json uv run pytest --fr-ended -m '' -q --no-cov tests/unit/test_ci_quiet_reads.py::test_each_ci_command_answers_as_in_a_workspace_with_no_worktree[2] tests/unit/test_ci_quiet_reads.py::test_a_push_event_or_another_checkouts_event_names_no_feature[push-event] tests/integration/test_scenarios.py::test_config_homes. All three red, including installed config-homes: missing GITHUB_WORKSPACE and inconsistent queue ref. All seven shards inspected; 50 failures confined to CI reads, placement, migration and 24 scenarios.
