@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Let reviewed debug batches enter the merge queue without a plan when the delivered fix matches the dispatch and has no pre-merge work.
