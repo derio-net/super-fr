@@ -487,16 +487,24 @@ class SlotLostError(LeaseLostError):  # noqa: N818 - a LeaseLostError, named for
 
 
 def _fresh_commit(
-    wt: Worktree, tree: str, parents: Sequence[str], message: str, avoid: set[str]
+    wt: Worktree,
+    tree: str,
+    parents: Sequence[str],
+    message: str,
+    avoid: set[str],
+    *,
+    github_actions_bot: bool = False,
 ) -> str:
     """A commit of *tree* on *parents* whose sha is none of *avoid* (R13: a rebuild of the
     same tree is a new commit, so CI runs on it again), by a later committer time."""
-    sha = wt.commit_tree(tree, parents, message)
-    when = wt.commit_date(sha)
-    while sha in avoid:
-        when += 1
-        sha = wt.commit_tree(tree, parents, message, date=f"@{when} +0000")
-    return sha
+    date = None
+    while True:
+        sha = wt.commit_tree(
+            tree, parents, message, date=date, github_actions_bot=github_actions_bot
+        )
+        if sha not in avoid:
+            return sha
+        date = f"@{wt.commit_date(sha) + 1} +0000"
 
 
 _FACT_ERRORS: tuple[type[BaseException], ...] = (TriageError, *FORGE_ERRORS)
@@ -597,7 +605,9 @@ def _release_commit(
         message = marked(answer.message, Release(previous=sha, only=not upto), root=wt.path)
     except ValueError as exc:
         raise MergeStopError(f"not built: invalid release identity: {exc}") from None
-    head = _fresh_commit(wt, released, (sha,), message, avoid)
+    head = _fresh_commit(
+        wt, released, (sha,), message, avoid, github_actions_bot=answer.github_actions_bot
+    )
     wt.reset_hard(head)
     kind: Literal["final", "rc"] = "rc" if answer.kind == "rc" else "final"
     return QueueSlotRelease(sha=head, kind=kind, version=answer.version)

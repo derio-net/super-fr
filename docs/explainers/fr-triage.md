@@ -23,6 +23,9 @@ reviewed: 2026-12-17 merged main into gates-and-queue, keeping the notes of both
 
 For the checks on a queue slot, including how quiet CI identifies each contributing
 pull request, see [the wave driver](fr-wave-driver.md).
+A train's release program on the default branch can return `github_actions_bot: true`
+in its JSON answer to use GitHub Actions' fixed bot name and address on the release
+commit alone. Omitting it keeps the clone's usual identity. Neither changes who pushes.
 
 ## Why keep the judgement in a file, with an engine around it?
 

@@ -1614,14 +1614,24 @@ class Worktree:
         return git(["write-tree"], self.path).strip()
 
     def commit_tree(
-        self, tree: str, parents: Sequence[str], message: str, *, date: str | None = None
+        self,
+        tree: str,
+        parents: Sequence[str],
+        message: str,
+        *,
+        date: str | None = None,
+        github_actions_bot: bool = False,
     ) -> str:
-        """A commit of *tree* on *parents* with *message* (the clone's identity), written
-        without touching HEAD; *date* (`@<epoch> +0000`) pins both its dates."""
+        """Write without touching HEAD. Only a release program can request the fixed
+        bot identity; neither names nor addresses come from the sandbox."""
         argv = ["commit-tree", tree, "-m", message]
         for parent in parents:
             argv += ["-p", parent]
-        env = {"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date} if date else None
+        env = {"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date} if date else {}
+        if github_actions_bot:
+            for role in ("AUTHOR", "COMMITTER"):
+                env[f"GIT_{role}_NAME"] = "github-actions[bot]"
+                env[f"GIT_{role}_EMAIL"] = "41898282+github-actions[bot]@users.noreply.github.com"
         out: str = _run(["git", *argv], self.path, env=env, timeout=GIT_TIMEOUT_SECONDS)
         return out.strip()
 
