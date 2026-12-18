@@ -40,16 +40,18 @@ only those of this checkout.
    for the order of the instances.
    The command shows a preview; add `--yes` to pass.
    If the pass does not finish every key, name each unfinished key with `--keep <key>`.
-6. **Close** — after you discharge a tracked-only tracker's key, the next dry run lists it
-   under `Trackers to close`, and `--yes` closes it.
+6. **Close** — after you discharge a tracked-only tracker's key, the next dry run lists
+   eligible trackers under `Trackers to close`, and `--yes` closes them.
 
 **Clear the gate.** `fr gate pass --yes` swaps the label, and so does the rows-walked pass of the
 triage driver. Then it closes eligible `fr:owed` trackers that fr filed and whose gate marker
 names that PR and gate. It closes each one with the comment "Gate <g> passed on #<pr>: <notes>".
 
 An open GitHub child or an incomplete child read prevents the tracker close,
-including its closing comment. The same restriction applies to closing a duplicate
-and to printing a close command for an adopted issue. A gate that passed stays passed.
+including its closing comment. The same restriction applies to printing a close
+command for an adopted issue. With comments enabled, a blocked duplicate stops
+the whole adoption entry before fr labels the PR or touches the target issue.
+A gate that passed stays passed.
 
 The comment then states the key's real position:
 
@@ -105,7 +107,7 @@ The repo-file commands that the dry run prints (`fr plan edit --tick`, `fr close
 | Decision | `--yes` does |
 |---|---|
 | `owed` (default) | adds `gate:<g>` to the delivering PR, files or reuses the tracker, links a closed issue to it |
-| `adopt <owner/repo#n>` | adds `gate:<g>`, then comments on and labels your issue `n` instead of a new one |
+| `adopt <owner/repo#n>` | checks duplicates it would close first, then adds `gate:<g>`, comments on and labels your issue `n` instead of a new one |
 | `tick`, `na` | nothing on the forge; the dry run prints the repo-file commands |
 | `park` | nothing; listed under its own heading |
 | `review` | nothing; a candidate that fr could not settle (planning PR, several PRs, no gate, stale) |
@@ -165,13 +167,13 @@ that fr acts as wrote such a tracker. It is labelled `fr:owed`, and its last lin
 
 fr touches any other issue only through an explicit `adopt`. Even then it touches only
 the comments and labels (`fr:owed`, plus `fr:awaiting-live` when only a walk remains). It never
-edits the body of that issue and never closes it. An adopt while fr-owned trackers hold the key
-closes every one of them as a duplicate.
+edits the body of that issue and never closes it. With comments enabled, adoption
+closes fr-owned trackers for the same key as duplicates only if all are eligible.
 
 The dry run does not accept a bare `owed` on an `issue:` key that is itself an open issue. It
 would file nothing and leave no marker. Adopt the issue, or give the manifest entry an `issue:`.
 The backfill skips an entry whose fr-owned tracker names a gate or PR other than the plan's. The
-line says why. Fix the gate of the plan entry or close the tracker, then run again.
+line says why. Correct the plan entry's gate or reconcile the tracker, then run again.
 
 **A gate that already passed is never put back** (gh#1322). The PR that delivered the work can already carry
 `gate:<g>-passed`. Then the dry run says so on the entry's line ("gate:<g> already passed on PR #n:
@@ -212,8 +214,10 @@ A re-run writes nothing.
 
 **Close a discharged tracker** (gh#1328). The dry run reads the open issues, because a key resolved
 in its journal has already left the fold of `fr debt`. Under `Trackers to close` it lists each
-tracked-only tracker that fr owns and whose key is discharged. It records them in the `closes:`
-list of the plan file, with their issue and evidence. A discharged key leaves the plan's entries,
+eligible tracked-only tracker that fr owns and whose key is discharged. It records them
+in the `closes:` list of the plan file, with their issue and evidence. An open child or
+an unreadable child list leaves the tracker out of that plan with a note. Resolve the
+blocker and repeat the dry run before applying. A discharged key leaves the plan's entries,
 so it is never both owed and to be closed. A decision that you recorded on it is dropped, with a
 note.
 

@@ -192,7 +192,9 @@ merge closes on, which the premature-close gate must see (review p3-r4)."""
 _CODE_SPAN = re.compile(r"(`+).+?\1")
 _LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]*)[^)]*\)")
 # A fence may sit inside a blockquote or a list item (CommonMark).
-_FENCE = re.compile(r"^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})(.*)$")
+_QUOTE = re.compile(r" {0,3}> ?")
+_LIST_ITEM = re.compile(r" {0,3}(?:[-*+]|[0-9]{1,9}[.)])(?: {1,4}(?! )| |$)")
+_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
 _RENDER_MARKER = "<!-- rendered by fr for run "
 FR_MARKER_PREFIXES = ("<!-- fr-", "<!-- fr:", _RENDER_MARKER)
 """How every fr marker comment begins (`<!-- fr-technical-debt -->`, `<!-- fr:gate-pass`,
@@ -272,24 +274,50 @@ def _prose_lines(body: str, *, as_github: bool = False) -> Iterator[tuple[str, s
     a finding title below the marker reading `Fixes #959` closes #959 on merge
     all the same."""
     fence: str | None = None  # the open fence's run, e.g. "````"
-    quote_depth = 0
+    # A fence ends implicitly with its enclosing quote or list item. Remember
+    # list indentation even when the opener is on a continuation line.
+    containers: list[int] = []  # 0 = quote; positive = required list indentation
+    can_indent = True
     scanned = body if as_github else body.split(_RENDER_MARKER, 1)[0]
     for raw in scanned.splitlines():
-        m = _FENCE.match(raw)
-        if fence and quote_depth and not re.match(rf"^(?:\s*>){{{quote_depth}}}", raw):
-            # A fenced code block can't continue beyond its block quote.
+        line = raw.expandtabs(4)
+        pos = 0
+        for depth, width in enumerate(containers):
+            if width:
+                if line.startswith(" " * width, pos):
+                    pos += width
+                    continue
+                if not line[pos:].strip():
+                    pos = len(line)
+                    continue
+            elif quote := _QUOTE.match(line, pos):
+                pos = quote.end()
+                continue
+            # Reconsider the first line outside the container as fresh prose.
+            del containers[depth:]
             fence = None
-        if fence is None and m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
-            fence = m.group(1)
-            quote_depth = raw.count(">", 0, m.start(1))
-            yield None
-            continue
+            can_indent = True
+            break
+        if fence is None:
+            while marker := _QUOTE.match(line, pos) or _LIST_ITEM.match(line, pos):
+                containers.append(0 if marker.re is _QUOTE else marker.end() - pos)
+                pos = marker.end()
+                can_indent = True
+        m = _FENCE.match(line, pos)
         if fence is not None:
-            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence):
-                if not m.group(2).strip() and raw.count(">", 0, m.start(1)) == quote_depth:
-                    fence = None
+            if m and m[1][0] == fence[0] and len(m[1]) >= len(fence) and not m[2].strip():
+                fence = None
             yield None
             continue
+        if m and not (m[1][0] == "`" and "`" in m[2]):
+            fence = m[1]
+            can_indent = True
+            yield None
+            continue
+        if can_indent and line.startswith("    ", pos):
+            yield None
+            continue
+        can_indent = not line[pos:].strip()
         yield raw, _LINK.sub(_one_ref_per_link, _CODE_SPAN.sub("", raw)).replace("*", "")
 
 

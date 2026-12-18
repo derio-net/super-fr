@@ -12,9 +12,12 @@ from urllib.parse import quote
 from fr import _hosts
 from fr._urls import ISSUE_URL_RE
 from fr.artifacts import paths
+from fr.artifacts.atomic import write_text_atomic
+from fr.artifacts.layout import layout_for
 from fr.epic import root as epic_root
 from fr.epic.check import Problem, check_epic, check_published, locate_epic
-from fr.epic.index import patch_index, render_index
+from fr.epic.guards import read_issue_record
+from fr.epic.index import find_index, patch_index, render_index
 from fr.epic.model import Epic, EpicError, parse_epic
 from fr.epic.publication import (
     AttachLink,
@@ -36,6 +39,7 @@ from fr.ghclient import (
     PublicationProject,
     UnsupportedForgeOperation,
     declares_unsupported,
+    forge_failure_kind,
 )
 from fr.git import GitUnavailableError, ci_default_branch, git_answer, remote_default_ref
 from fr.hostclient import FORGE_ERRORS
@@ -132,14 +136,17 @@ class Source:
             if not isinstance(project, PublicationProject):
                 raise EpicError("unreadable publication project")
             base = re.fullmatch(r"(https?://([\w.-]+(?::[0-9]+)?))/(.+)", project.url, re.ASCII)
-            if (
-                not base
-                or base[3].lower() != repo
-                or (declared and base[2].split(":")[0].lower() != declared.lower())
-            ):
+            if not base or base[3].lower() != repo or base[2].split(":")[0].lower() != host.lower():
                 raise EpicError("unexpected forge project URL")
             web_base = base[1]
-        link = _hosts.blob_link(host, repo, backend, quote(branch, safe="/"), rel)
+        # Closing archives the file, not the issue. Compare an archived
+        # chart using the only link publication could have written.
+        linked = (
+            layout_for(root, read_only=True).rel("epic", slug)
+            if archived and placement == paths.REPO
+            else rel
+        )
+        link = _hosts.blob_link(host, repo, backend, quote(branch, safe="/"), linked)
         link = web_base + link.removeprefix(f"https://{host}")
         if backend == "gitea":
             link = link.replace("/src/commit/", "/src/branch/")
@@ -220,7 +227,6 @@ class Source:
         self.can_save()
         ref = str(identity) if role == "parent" else f"#{identity.number}"
         updated = fill_issue_ref(self.text, role, ref)
-        content = updated.encode()
         message = f"chore(epic): record {self.slug} {role} ({identity})"
         if self.placement == paths.QUIET:
 
@@ -230,19 +236,19 @@ class Source:
                 ):
                     raise EpicError("epic placement changed or epic closed during publication")
                 self.unchanged()
-                self.path.write_bytes(content)
+                write_text_atomic(self.path, updated)
                 return [self.path]
 
             if not epic_root.commit_epic(self.root, build, message, retry=True):
                 raise EpicError(f"could not commit {identity}")
         else:
-            self.path.write_bytes(content)
+            write_text_atomic(self.path, updated)
             try:
                 _git(self.root, "commit", "--only", "-qm", message, "--", self.rel)
             except EpicError, GitUnavailableError:
                 # A failed hook must not strand an uncommitted number or discard a new edit.
-                if self.path.read_bytes() == content:
-                    self.path.write_bytes(self.text.encode())
+                if self.path.read_bytes() == updated.encode():
+                    write_text_atomic(self.path, self.text)
                 raise
         self.text = updated
         self.epic = parse_epic(updated)
@@ -304,34 +310,17 @@ class Forge:
             found[number] = row
         return found
 
-    def record(
-        self,
-        identity: QualifiedIssue,
-        scan: dict[int, dict[str, Any]] | None = None,
-    ) -> dict[str, Any]:
+    def record(self, identity: QualifiedIssue) -> dict[str, Any]:
         n = identity.number
-        if self.native:
-            if self.client.ref_kind(self.repo, n) != "issue":
-                raise EpicError(f"{identity} is not a readable issue")
-            row = self.client.view_issue_record(self.repo, n)
-        else:
-            # The issue-only endpoints distinguish issues from MRs/PRs even on a
-            # forge without the GitHub ref_kind operation.
-            row = (scan if scan is not None else self.scan()).get(n, {})
-        if row.get("number") != n or not isinstance(row.get("body"), str):
-            raise EpicError(f"unreadable issue {identity}")
+        if self.native and self.client.ref_kind(self.repo, n) != "issue":
+            raise EpicError(f"{identity} is not a readable issue")
+        row = read_issue_record(self.client, self.repo, n)
         if self.native and self.number_from_url(str(row.get("url") or "")) != n:
             raise EpicError(f"unexpected issue URL for {identity}")
         return row
 
-    def read(
-        self,
-        identity: QualifiedIssue,
-        *,
-        scan: dict[int, dict[str, Any]] | None = None,
-        adoption: bool = False,
-    ) -> IssueEvidence:
-        row = self.record(identity, scan)
+    def read(self, identity: QualifiedIssue, *, adoption: bool = False) -> IssueEvidence:
+        row = self.record(identity)
         n = identity.number
         state = IssueState(str(row.get("state", "")).lower())
         if state is IssueState.UNKNOWN:
@@ -363,17 +352,17 @@ class Forge:
                     text = fill_issue_ref(
                         text, role, f"{self.repo}#1" if role == "parent" else "#1"
                     )
-        scan = self.scan() if missing or not self.native else {}
+        scan = self.scan() if missing else {}
         existing = {}
         recovery = {}
         for role, ref in roles.items():
             if ref:
                 identity = QualifiedIssue.parse(ref, repo=self.repo)
-                existing[identity] = self.read(identity, scan=scan)
+                existing[identity] = self.read(identity)
             else:
                 marker = creation_marker(self.repo, source.slug, role)
                 recovery[role] = tuple(
-                    self.read(QualifiedIssue(self.repo, n), scan=scan, adoption=True)
+                    self.read(QualifiedIssue(self.repo, n), adoption=True)
                     for n, row in scan.items()
                     if marker in row["body"]
                 )
@@ -460,9 +449,10 @@ def _create(source: Source, forge: Forge, action: CreateIssue, report: Report) -
                 body += f"\n\nPart of {parent}"
     try:
         url = forge.client.create_issue(source.repo, title=title, body=body, labels=frozenset())
-    except FORGE_ERRORS as exc:
+    except ERRORS as exc:
         raise EpicError(
-            f"uncertain create of {role}; reconcile {action.marker} before retry: {exc}"
+            f"uncertain create of {role} ({forge_failure_kind(exc)}); "
+            f"reconcile {action.marker} before retry"
         ) from exc
     number = forge.number_from_url(url.strip())
     if not number:
@@ -497,18 +487,26 @@ def _apply(source: Source, forge: Forge, plan: PublicationPlan, report: Report) 
                 observed=action.observed,
                 authoritative=approved,
             )
-            if edited != fresh:
-                forge.client.edit_issue_body(source.repo, parent.number, edited)
-            continue
-        sf = next(sf for sf in source.epic.sub_features if sf.id == action.role)
-        child = QualifiedIssue.parse(sf.issue or "", repo=source.repo)
-        if isinstance(action, AttachLink):
-            forge.client.attach_sub_issue(parent, child)
+            if edited == fresh:
+                continue
+            target = parent
         else:
-            fresh = forge.record(child)["body"]
-            if fallback_missing(fresh, parent):
-                edited = (fresh + "\n\n" if fresh else "") + f"Part of {parent}"
-                forge.client.edit_issue_body(source.repo, child.number, edited)
+            sf = next(sf for sf in source.epic.sub_features if sf.id == action.role)
+            target = QualifiedIssue.parse(sf.issue or "", repo=source.repo)
+            if isinstance(action, AttachLink):
+                forge.client.attach_sub_issue(parent, target)
+                continue
+            fresh = forge.record(target)["body"]
+            if not fallback_missing(fresh, parent):
+                continue
+            edited = (fresh + "\n\n" if fresh else "") + f"Part of {parent}"
+        try:
+            forge.client.edit_issue_body(target.repo, target.number, edited)
+        except ERRORS as exc:
+            raise EpicError(
+                f"uncertain update of {target} ({forge_failure_kind(exc)}); "
+                "check the issue and preview again"
+            ) from exc
     source.unchanged()
     if forge.plan(source).actions:
         raise EpicError("publication verification failed; reconcile the index and links, retry")
@@ -523,7 +521,7 @@ def publish(
     adapter = client()
     source = Source.read(root, slug, lambda: adapter, online=True)
     source.validate()
-    source.render()  # Validate all identities and authored fields before any write.
+    find_index(source.render(), slug)  # The generated payload must pass the reader before writes.
     forge = Forge(adapter, source)
     forge.authorize()
     plan = forge.plan(source)

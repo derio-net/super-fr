@@ -18,7 +18,7 @@ ACCEPTED = {
     "plan": "owed, adopt, tick, na, park, review (tick/na only on a live plan)",
     "spec": "owed, adopt, na, park, review",
     "row": "owed, adopt, na, park, review",
-    "issue": "owed, adopt, park, review (close it by hand to drop it)",
+    "issue": "owed, adopt, park, review",
 }
 
 

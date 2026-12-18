@@ -972,6 +972,22 @@ def native_children(client: GhClient, repo: str, number: int) -> tuple[ChildStat
     return children
 
 
+def forge_failure_kind(exc: Exception) -> str:
+    """An operator diagnostic without forge argv, response bodies or credentials."""
+    if isinstance(exc, HostRefusedError):
+        return "host not trusted"
+    message = str(exc).lower()
+    if "timed out" in message or "timeout" in message or isinstance(exc, TimeoutError):
+        return "forge timeout"
+    if "forbidden" in message or "403" in message:
+        return "access denied"
+    if "404" in message:
+        return "issue not found or inaccessible"
+    if isinstance(exc, ValueError) or "invalid json" in message:
+        return "invalid forge response"
+    return "forge request failed"
+
+
 def live_close_verdict(client: GhClient, issue: QualifiedIssue) -> CloseVerdict:
     """A read failure holds the issue just like an open child, never like unsupported."""
     from fr.hostclient import FORGE_ERRORS
@@ -984,8 +1000,11 @@ def live_close_verdict(client: GhClient, issue: QualifiedIssue) -> CloseVerdict:
     )
     try:
         children = native_children(client, issue.repo, issue.number)
-    except failures:
-        return child_close_verdict(issue, (), unreadable=True)
+    except failures as exc:
+        from dataclasses import replace
+
+        held = child_close_verdict(issue, (), unreadable=True)
+        return replace(held, reason=f"{forge_failure_kind(exc)}; {held.reason}")
     return child_close_verdict(issue, children)
 
 

@@ -1569,6 +1569,27 @@ def test_old_single_parent_batch_references_member_without_starting_on_it(
     assert "every member closes" not in out
 
 
+def test_failed_child_lookup_warns_outside_the_worker_brief(
+    tmp_path: Path,
+    gh: FakeGhClient,
+    runner: FakeRunner,
+    checkout: FakeCheckout,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.gh import GhError
+
+    def unavailable(repo: str, number: int) -> None:
+        raise GhError("timeout: private request payload")
+
+    monkeypatch.setattr(gh, "list_sub_issues", unavailable)
+    _state(tmp_path)
+    code, out = _dispatch(tmp_path, "lifecycle")
+    warning, _, brief = out.partition("brief:")
+    assert code == 0 and "timeout" in warning and "#577" in warning, out
+    assert f"Refs {REPO}#577" in brief and "timeout" not in brief
+    assert "private request payload" not in out and not gh.attempted_mutations
+
+
 @pytest.mark.parametrize("author", ["operator", "stranger", ""])
 def test_single_batch_rechecks_the_live_index_before_naming_a_run_issue(
     tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout, author: str

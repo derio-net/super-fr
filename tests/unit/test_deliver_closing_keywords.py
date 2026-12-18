@@ -267,6 +267,24 @@ def test_a_quoted_fence_ends_with_the_quote(quote: str) -> None:
     assert [ref for _, _, ref in closing_refs(quote + "Closes #1189", as_github=True)] == ["#1189"]
 
 
+@pytest.mark.parametrize(
+    ("example", "outside"),
+    [
+        ("- ~~~\n  Closes #1\n\n", "Closes #1189"),
+        ("10. ```md\n    Closes #1\n", "11. Closes #1189"),
+        ("- example\n  ```\n  Closes #1\n", "Closes #1189"),
+        ("> - ```\n>   Closes #1\n", "> Closes #1189"),
+        ("- > ~~~\n  > Closes #1\n", "  Closes #1189"),
+        ("    ```\n    Closes #1\n\n", "Closes #1189"),
+        ("- ```\n\n  Closes #1\n  ```\n", "Closes #1189"),
+    ],
+)
+def test_list_code_cannot_hide_a_real_close(example: str, outside: str) -> None:
+    from fr.record.pr_body import closing_refs
+
+    assert [ref for _, _, ref in closing_refs(example + outside, as_github=True)] == ["#1189"]
+
+
 def test_a_finding_state_or_incidental_verb_does_not_close_a_parent(tmp_path: Path) -> None:
     from fr.run.deliver import refuse_parent_closes
 

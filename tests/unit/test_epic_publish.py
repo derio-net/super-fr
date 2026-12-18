@@ -22,7 +22,7 @@ from fr.real_glabclient import RealGlabClient
 from fr.real_teaclient import RealTeaClient
 from typer.testing import CliRunner
 
-from tests.unit.config_paths import profiles_file
+from tests.unit.config_paths import fr_file, profiles_file
 from tests.unit.epic_helpers import EPIC, add_entries, decision, write_epic
 from tests.unit.epic_root_repos import EPIC_REL, commit_placement, placed, push_from, second_clone
 from tests.unit.fakes import FakeGhClient, FakeGhError
@@ -95,6 +95,75 @@ def test_preview_then_one_commit_per_id_no_collateral_and_repeat(
     invoke(*PUBLISH)
     invoke("check")
     assert forge.attempted_mutations == 6
+
+
+def test_archived_chart_checks_original_link_but_still_rejects_drift(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(epic_cmd, "origin_slug", lambda root: REPO)
+    invoke(*PUBLISH)
+    for n in (2, 3):
+        forge.issues[REPO, n].state = "CLOSED"
+    invoke("close", "demo", "--yes")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    invoke("check", "demo")
+    assert "closed epic" in invoke(*PUBLISH, code=2)
+    parent = forge.issues[REPO, 1]
+    parent.body = parent.body.replace("The brief.", "Changed.")
+    assert "reconcile" in invoke("check", "demo", code=1)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        EPIC.replace("The first.", "<!-- fr-technical-debt -->"),
+        EPIC.replace("The first.", "<!-- fr-acceptance-digest -->"),
+        EPIC.replace("S1", "S1٢"),
+    ],
+)
+def test_invalid_publication_content_never_reaches_the_forge(
+    repo: Path, forge: FakeGhClient, text: str
+) -> None:
+    write_epic(repo, text=text)
+    git(repo, "commit", "-qam", "charted")
+    invoke(*PUBLISH, code=2)
+    assert not forge.attempted_mutations and (repo / REL).read_text() == text
+
+
+def test_failed_atomic_id_save_leaves_original_chart_for_recovery(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    replace = os.replace
+
+    def full(src: Path, dst: Path) -> None:
+        if dst == repo / REL:
+            raise OSError("disk full")
+        replace(src, dst)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", full)
+        assert "disk full" in invoke(*PUBLISH, code=2)
+    assert (repo / REL).read_bytes() == EPIC.encode() and len(forge.issues) == 1
+    invoke(*PUBLISH)
+    assert len(forge.issues) == 3 and parse_epic((repo / REL).read_text()).issue == str(PARENT)
+
+
+@pytest.mark.parametrize("op", ["create_issue", "edit_issue_body"])
+def test_failed_publication_never_echoes_write_arguments(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, op: str
+) -> None:
+    def timeout(*args: Any, **kwargs: Any) -> None:
+        raise FakeGhError("`gh api -f body=private-text` timed out after 60s")
+
+    monkeypatch.setattr(forge, op, timeout)
+    out = invoke(*PUBLISH, code=2)
+    assert "private-text" not in out and "timeout" in out
+    if op == "create_issue":
+        assert creation_marker(REPO, "demo", "parent") in out
+    else:
+        assert str(PARENT) in out and "preview" in out
 
 
 @pytest.mark.parametrize("failed", range(6))
@@ -350,6 +419,74 @@ def fallback(forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(forge, name, getattr(unsupported, name))
 
 
+def test_wrong_fallback_host_cannot_receive_an_epic(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fallback(forge, monkeypatch)
+    monkeypatch.setattr(_hosts, "origin_hostname", lambda root: "gitlab.example.com")
+    assert "project URL" in invoke(*PUBLISH, code=2)
+    assert not forge.attempted_mutations
+
+
+@pytest.mark.parametrize("bad", ["wrong", "ambiguous", "unreadable", "none"])
+def test_saved_fallback_ids_use_only_the_single_issue_route(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, bad: str
+) -> None:
+    fallback(forge, monkeypatch)
+    invoke(*PUBLISH)
+    original = forge.view_issue_record
+    before = forge.attempted_mutations
+
+    def get(slug: str, n: int) -> Any:
+        if bad == "wrong":
+            return original(slug, 2)
+        if bad == "ambiguous":
+            return [original(slug, n)] * 2
+        if bad == "unreadable":
+            raise FakeGhError("forbidden")
+        return original(slug, n)
+
+    monkeypatch.setattr(forge, "view_issue_record", UnsupportedBatchOps().view_issue_record)
+    monkeypatch.setattr(forge, "admission_issue", get, raising=False)
+    monkeypatch.setattr(forge, "scan_issue_bodies", lambda *a, **k: pytest.fail("recovery scan"))
+    invoke("check", "demo", code=0 if bad == "none" else 1)
+    invoke(*PUBLISH, code=0 if bad == "none" else 2)
+    assert forge.attempted_mutations == before
+
+
+@pytest.mark.parametrize("author", ["trusted", "branch-only", "malformed"])
+def test_plain_forge_admission_uses_only_default_trust(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, author: str
+) -> None:
+    from fr.epic.guards import run_issue_refusal
+
+    from tests.unit.fakes import valid_epic_index
+
+    class Plain(UnsupportedBatchOps):
+        def authenticated_login(self) -> str:
+            return "operator"
+
+        def admission_issue(self, repo: str, number: int) -> dict[str, Any]:
+            return forge.view_issue_record(repo, number)
+
+    forge.add_issue(REPO, 123, body=valid_epic_index())
+    forge.issue_authors[REPO, 123] = author
+    monkeypatch.setattr("fr.hostclient.client_for", lambda _: Plain())
+    cfg = fr_file(repo, "triage.yaml")
+    cfg.write_text("pr_authors: [trusted]" if author != "malformed" else "pr_authors: private")
+    git(repo, "add", str(cfg))
+    git(repo, "commit", "-qm", "default trust")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    cfg.write_text("pr_authors: [branch-only]")
+    reason = run_issue_refusal(repo, 123)
+    if author == "malformed":
+        assert "triage.yaml" in reason and "private" not in reason
+    elif author == "trusted":
+        assert "trusted epic index" in reason
+    else:
+        assert not reason
+
+
 def test_plain_parent_line_once_and_conflict_before_creation(
     repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -566,6 +703,7 @@ def test_real_fallback_project_preflight(
     else:
         client = RealGlabClient()
         slug = REPO
+        monkeypatch.setattr(_hosts, "origin_hostname", lambda root: "gitlab.example.com")
 
         def gitlab_api(route: str) -> str:
             if route == "user":

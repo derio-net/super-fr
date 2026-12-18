@@ -156,16 +156,20 @@ each commit lands on `fr` immediately.
   If fr cannot verify the default branch, fetch it and set `origin/HEAD` first.
 - On GitHub, fr checks the parent chain before attaching missing sub-issues. It never
   replaces a different parent or creates a cycle.
-  On GitLab and Gitea, fr adds a `Part of owner/repo#number` line to each child instead.
-  Use a GitLab Developer or higher role, or Gitea push access. Unknown access or
+  On GitLab and Gitea, fr includes `Part of owner/repo#number` when it creates a child
+  and adds the line to existing children that need it. A matching `Part of #number`
+  already suffices. Publication requires a two-part `owner/repo` origin; GitLab
+  subgroup projects are not supported. Use a GitLab Developer or higher role, or
+  Gitea push access. Unknown access or
   issue availability stops publication. A conflicting line needs your attention.
   Native links are reported as unchecked.
 - If interrupted, keep the numbers already committed. Check the printed identities
   and run the preview again. A unique trusted creation marker lets fr recover a missing
   number even if the issue was closed in the meantime. fr does not reopen it or match
   by title. If a create had an uncertain result, check the forge before retrying.
-  If discovery is incomplete or ambiguous, reconcile the issues and record the right
-  numbers in the file yourself.
+  If discovery is incomplete (including a scan that reaches 10,000 issues) or
+  ambiguous, reconcile the issues and record the right numbers in the file yourself.
+  With every number present, refresh and online checks read the named issues directly.
 
 Write your own notes outside `<!-- fr-epic:payments-rework -->` and `<!-- /fr-epic -->`.
 fr retains them. `check` compares only the block against the checkout and the file on
@@ -177,6 +181,9 @@ it appends one without replacing unmarked text.
 With a parent number, online `check` also reports each charted child missing from
 GitHub's links. Extra children are listed but do not fail the check. Run `publish` to
 repair missing links. `check --offline` skips both the index and native link reads.
+Under `repo`, closing an epic archives the file without rewriting the issue.
+A named check of an archived epic compares the index using the original live file
+link. Check and repair the index before closing: closed epics cannot be republished.
 
 ## Deliver a child, not its parent
 
@@ -210,8 +217,8 @@ Run them from a normal checkout. Each verb gets the repo from the current direct
 | `fr epic edit <slug>` | Quiet and stealth only. Writes a copy of the epic for you to edit, and prints its path. |
 | `fr epic save <slug>` | Quiet and stealth only. Checks the copy, then writes it into the epic root and pushes it. |
 
-`check` prints one line per problem and exits 1 when it prints any. It exits 0 when the epic
-is clean. It exits 2 when you misuse it: an unknown epic, or `--ready` with no slug.
+`check` exits 1 for problems. Index drift can include a multiline diff.
+It exits 0 when the epic is clean and 2 for an unknown epic or `--ready` with no slug.
 
 `check --ready S<n>` adds the order rule. It exits 1 while a sub-feature that S<n> needs is
 not delivered, or while an open question blocks S<n>. A sub-feature is delivered when its
@@ -247,8 +254,10 @@ stealth). The epic `demo` is the directory `epics/demo/`. It holds `epic.md`, `j
 after the epic is closed, `closed.yaml`. The epic root
 belongs to no feature and never freezes.
 
-All commands work under quiet. Stealth excludes `render` and `publish`. Each write to the
-epic root takes these steps under the placement's lock:
+All commands work under quiet. Stealth excludes `render` and `publish`. An online
+`check` of an epic with a parent issue also refuses under stealth; use `--offline`
+to check the file without exposing the tracking location. Each write to the epic
+root takes these steps under the placement's lock:
 
 1. It fetches the placement branch and moves the placement worktree to its tip.
 2. It makes its change on that tip, then commits and pushes it.

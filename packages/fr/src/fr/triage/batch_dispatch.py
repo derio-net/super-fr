@@ -828,6 +828,10 @@ def dispatch_batch(
             ports.fail(str(exc))
         verdict = live_close_verdict(client, QualifiedIssue(owner_repo, number))
         refs.append(verdict.reference or closing)
+        if not verdict.allowed and not verdict.has_children:
+            ports.console(
+                f"warning: cannot verify children of {key}: {verdict.reason}", markup=False
+            )
         # A parent with only closed children can close but cannot anchor a run.
         if not verdict.allowed or verdict.has_children:
             start_with_issue = False

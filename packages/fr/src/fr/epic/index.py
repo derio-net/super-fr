@@ -11,9 +11,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from fr.epic.model import Epic, SubFeature, brief_first_paragraph, needs_cycle
+from fr.forge_body import replace_hidden
 from fr.issue_relations import QualifiedIssue
 
 _RESERVED = re.compile(r"<!--\s*/?fr-epic\b", re.IGNORECASE)
+_CONTROL = re.compile(r"<!--\s*/?fr[-:]", re.IGNORECASE)
+_SUB_ID = re.compile(r"S[1-9][0-9]*")
 _OPEN = re.compile(r"<!-- fr-epic:([^\s/:#<>]+) -->")
 _CLOSE = "<!-- /fr-epic -->"
 _DATA = re.compile(r"<!-- fr-epic-data: ([A-Za-z0-9+/=]+) -->")
@@ -66,7 +69,7 @@ def _decode(encoded: str, slug: str) -> IndexData:
         if not isinstance(item, dict) or item.keys() != {"id", "issue", "needs"}:
             raise IndexBlockError("invalid sub-feature fields")
         sid, issue, needs = item["id"], item["issue"], item["needs"]
-        if not isinstance(sid, str) or not re.fullmatch(r"S[1-9][0-9]*", sid) or sid in rows:
+        if not isinstance(sid, str) or not _SUB_ID.fullmatch(sid) or sid in rows:
             raise IndexBlockError("invalid or duplicate sub-feature id")
         if issue is not None:
             if (
@@ -131,6 +134,8 @@ def render_index(epic: Epic, slug: str, file_link: str, *, repo: str) -> str:
     if epic.issue:
         assigned.add(QualifiedIssue.parse(epic.issue, repo=repo).number)
     for sf in epic.sub_features:
+        if not _SUB_ID.fullmatch(sf.id):
+            raise IndexBlockError("invalid sub-feature id")
         issue = None
         if sf.issue is not None:
             number = QualifiedIssue.parse(sf.issue, repo=repo).number
@@ -149,7 +154,7 @@ def render_index(epic: Epic, slug: str, file_link: str, *, repo: str) -> str:
     section("Open questions", questions)
     section("Non-goals", [epic.sections.get("Non-goals", "").strip() or "_(none)_"])
     human = "\n".join(lines)
-    if _RESERVED.search(human) or "<!-- fr-publication:" in human:
+    if _CONTROL.search(human):
         raise IndexBlockError("reserved marker in authored epic content")
     raw = json.dumps(
         {"slug": slug, "sub_features": members}, ensure_ascii=False, separators=(",", ":")
@@ -163,12 +168,15 @@ def _lf(text: str) -> str:
 
 
 def _diff(expected: str, actual: str) -> str:
+    from fr.debt.render import redact
+
     lines = difflib.unified_diff(
         expected.split("\n"), actual.split("\n"), fromfile="expected", tofile="current", lineterm=""
     )
     shown: list[str] = []
     remaining = 2000
     for line in lines:
+        line = replace_hidden(redact(line), "?")
         if len(shown) == 40 or len(line) > remaining:
             shown.extend([line[:remaining] if len(shown) < 40 else "", "[diff truncated]"])
             break

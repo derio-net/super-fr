@@ -608,6 +608,12 @@ def _call(fake: FixtureGh, method: str, route: str) -> list[str]:
     return parse_api(hits[0])[3]
 
 
+def test_truncated_create_response_is_a_forge_failure() -> None:
+    client = RealGhRestClient(run=lambda args: "{")
+    with pytest.raises(GhError, match="invalid JSON"):
+        client.create_issue(REPO, title="t", body="b", labels=frozenset())
+
+
 def test_issue_writes_use_the_rest_routes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(RealGhRestClient, "list_sub_issues", lambda *_: ())
     fake = FixtureGh(writes=_writes())

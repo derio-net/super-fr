@@ -1478,7 +1478,10 @@ class RealGhRestClient:
         fields: dict[str, Any] = {"title": title, "body": body}
         if labels:
             fields["labels"] = sorted(labels)
-        made = self._api(f"repos/{repo}/issues", method="POST", fields=fields)
+        try:
+            made = self._api(f"repos/{repo}/issues", method="POST", fields=fields)
+        except json.JSONDecodeError as exc:
+            raise GhError(f"{repo}: invalid JSON in issue creation response") from exc
         if not isinstance(made, dict) or not isinstance(made.get("html_url"), str):
             raise GhError(f"{repo}: issue creation did not return an issue URL")
         return str(made["html_url"])
