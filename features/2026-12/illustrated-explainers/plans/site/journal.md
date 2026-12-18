@@ -20,3 +20,8 @@ The approved builder already shares section grouping between the directory and s
 ### reading-review · review · Independent source and browser review found no defects (phase 1)
 
 ReadingReview reviewed commit 2aea26970673 against the plan, checked the section routes, local assets, artwork selection and regression tests, and raised no findings. Its shell did not support fresh captures. BrowserReview separately ran the capture on the generated site and opened all seven fresh screenshots, including the sidebar destination, scrolling handoff and independent phone-table scroll. It found no issues and verified motion preferences, narrow requests and standalone content.
+
+<!-- fr:journal kind=review scope=plan id=published-guidance created=2026-12-18T12:48:43+00:00 -->
+### published-guidance · review · Published guidance agrees with the site builder
+
+DocsAccuracy checked the touched guides and explainers, author guidance, shape and representative assets against the builder, templates and CSS. No findings.

@@ -3,7 +3,7 @@ run: 2026-12-illustrated-explainers
 workflow: fr-goal-light@1
 branch: docs/illustrated-explainers
 started: '2026-12-18T12:23:25+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -94,14 +94,21 @@ steps:
     exit: 0
     stdout: ''
   lens-review:
-    state: running
-    at: '2026-12-18T12:45:28+00:00'
+    state: done
+    at: '2026-12-18T12:48:48+00:00'
     units:
       step/lens-review:
         attempts:
         - dispatched: '2026-12-18T12:45:28+00:00'
           harness: omp
           session: 01a288a9-35a6-70b2-980f-13a4ea1d6792
+          returned: '2026-12-18T12:48:47+00:00'
+          outcome: done
+        evidence:
+          review: published-guidance
+          reviewer: docs-accuracy=DocsAccuracy
+          findings: none
+          lenses: docs-accuracy=39:none
   deliver:
     state: pending
 fr_version: 10.0.0
