@@ -3,7 +3,7 @@ run: 2026-12-batch-model-family-warning
 workflow: fr-debugging@1
 branch: fix/batch-model-family-warning
 started: '2026-12-18T18:59:14+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,14 +19,20 @@ steps:
           returned: '2026-12-18T19:05:38+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-18T19:05:42+00:00'
+    state: done
+    at: '2026-12-18T19:09:23+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-18T19:05:42+00:00'
           harness: omp
           session: 62261687-0059-406c-b1d3-24eda038b869
+          returned: '2026-12-18T19:09:23+00:00'
+          outcome: done
+        evidence:
+          review: family-review
+          reviewer: FamilyCheck
+          findings: provider-key
   deliver:
     state: pending
 fr_version: 10.1.0

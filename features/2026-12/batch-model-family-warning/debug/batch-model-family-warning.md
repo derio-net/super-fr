@@ -20,3 +20,8 @@ The first slash separates the provider from the model name. The shared compariso
 ### provider-key · finding [fixed] · Ignore only the provider in model family comparisons
 
 model_family removes the first provider segment after context normalization, then strips the snapshot date. Claim, resolve and cost keep full recorded IDs. The test-first re-claim cases cover both directions and require different nested model names to warn.
+
+<!-- fr:journal kind=review scope=debug id=family-review created=2026-12-18T19:09:20+00:00 -->
+### family-review · review · Independent review found no issues
+
+FamilyCheck returned no findings on the comparison change and re-claim regressions. The first review also found no issues but lacked the required fenced return, so the review was re-dispatched.
