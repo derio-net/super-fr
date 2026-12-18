@@ -24,10 +24,10 @@ tasks:
   steps:
   - id: P1.T1.S1
     text: |-
-      Exercise the nested guide and reference route edge cases in tests/unit/test_build_site.py, including misrouted links and invalid artwork. Cover any remaining gap before changing the approved preview.
+      Add a regression to tests/unit/test_build_site.py for a mixed guide and reference build. Require the active page and the correct relative sibling links, with no cross-section links in the sidebar. Run that case against the original pre-preview builder in scratch and observe the missing sidebar failure.
   - id: P1.T1.S2
     text: |-
-      Complete the existing scripts/build-site.py and scripts/site changes for the landing, article navigation, responsive companion and mobile table. Include the WebPs, article markers, author guidance and generated instruction mirror. Keep generated HTML out of the product.
+      Integrate the existing scripts/build-site.py and scripts/site preview so the mixed-section test passes. Include the landing, section sidebars, responsive companion, mobile tables, WebPs, article markers, author guidance and generated instruction mirror. Keep generated HTML out of the product.
   - id: P1.T1.S3
     text: |-
       Keep grouping and asset resolution shared, then run uv run pytest -q --no-cov --fr-ended tests/unit/test_build_site.py and the pinned site build. Check the directory, article handoff, sidebar destinations, references, resizing and phone table in a browser.

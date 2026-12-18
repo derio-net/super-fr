@@ -35,6 +35,8 @@ Markdown + pinned blog-craft + local WebPs
 
 gate: developer
 
+Before merge, load a guide at phone width with a fresh browser context and confirm no portrait request. Move a wide table with the keyboard while the document remains horizontally stationary. Emulate reduced motion and verify that the portrait is static. Render an illustrated Markdown page directly with the pinned standalone renderer and check that its heading and article content survive without site assets. Verify these separately from the screenshots.
+
 ## Implementation Plans
 
 | Plan | Repo | File | Depends on |
