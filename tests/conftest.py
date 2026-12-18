@@ -1085,7 +1085,62 @@ def _placement_refusal_only_where_asked(
     monkeypatch.setattr(placement_gate, "refusal", lambda repo, placement: None)
 
 
+def _restore_scope_selector(config: pytest.Config) -> None:
+    """Undo nargs='?' consuming a pytest selector, before collection on every worker."""
+    value = config.getoption("--fr-scope")
+    if value is None:
+        return
+
+    argv = config.invocation_params.args
+    if any(arg.startswith("@") for arg in argv):
+        # The flag itself (including a repeated flag) can be in a nested
+        # argument file. Use the same expansion as pytest's argparse parser.
+        argv = config._parser.optparser._read_args_from_files(argv)
+    scope_at = None
+    for i, arg in enumerate(argv):
+        if arg == "--":
+            break
+        if arg == "--fr-scope" or arg.startswith("--fr-scope="):
+            if scope_at is not None:
+                raise pytest.UsageError("give --fr-scope only once; use --fr-scope=BASE")
+            scope_at = i
+    if not value or scope_at is None or argv[scope_at] != "--fr-scope":
+        return  # --fr-scope=BASE is always a base, even if it names a file.
+
+    path, node, _ = value.partition("::")
+    if not (config.invocation_params.dir / path).exists():
+        return  # Leave refs (including origin/main) and invalid bases to git.
+    if (
+        not node
+        and subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", f"{value}^{{commit}}"],
+            cwd=config.rootpath,
+            stdout=subprocess.DEVNULL,
+        ).returncode
+        == 0
+    ):
+        raise pytest.UsageError(
+            f"--fr-scope: {value!r} is both a path and a revision; "
+            f"use --fr-scope={value} for the base or --fr-scope -- {value} for the path"
+        )
+
+    from tests.fr_scope import DEFAULT_BASE
+
+    # Count only positionals before the flag. Let pytest distinguish option
+    # values (e.g. --ignore B) from selectors named B.
+    # Never append to implicit testpaths: that would widen collection.
+    selectors = config.option.file_or_dir
+    position = 0
+    if selectors and scope_at:
+        position = len(config._parser.parse(argv[:scope_at]).file_or_dir)
+    selectors.insert(position, value)
+    config.args = selectors
+    config.args_source = pytest.Config.ArgsSource.ARGS
+    config.option.fr_scope = DEFAULT_BASE
+
+
 def pytest_configure(config: pytest.Config) -> None:
+    _restore_scope_selector(config)
     # pytest deletes, at exit, every old numbered dir of its temp root that no live
     # session locks. The default root is shared by every session on the host, so each
     # exit could spend minutes deleting other sessions' gigabytes (gh#1940): a session
@@ -1164,8 +1219,9 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         metavar="BASE",
         help=(
             "fast advisory tier: only the tests the changes since the merge-base with "
-            "BASE (default: the remote default ref) reach, plus the smoke set; never "
-            "deliver evidence (tests/fr_scope.py)"
+            "BASE (default: the remote default ref) reach, plus the smoke set. "
+            "A following path or node ID limits collection. If a path is also a ref, "
+            "use --fr-scope=BASE or --fr-scope -- PATH. Never deliver evidence (tests/fr_scope.py)"
         ),
     )
     parser.addoption(

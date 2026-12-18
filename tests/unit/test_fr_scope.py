@@ -476,7 +476,7 @@ def session_repo(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _session(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """A real pytest session in *root*, no path argument (pytest collects `testpaths`)."""
+    """A real pytest session in *root*, collecting `testpaths` unless given selectors."""
     return subprocess.run(
         [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--no-cov", "-q", *args],
         cwd=root,
@@ -488,6 +488,126 @@ def _session(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 def _collected(stdout: str) -> set[str]:
     return {line.strip() for line in stdout.splitlines() if "::" in line}
+
+
+PAIR = "tests/unit/test_pair.py"
+
+
+@pytest.fixture
+def selector_repo(session_repo: Path, tmp_path: Path) -> Path:
+    """A default base, a changed test file with two nodes, and an unrelated smoke test."""
+    root = shutil.copytree(session_repo, tmp_path / "repo")
+    _git(root, "remote", "add", "origin", ".")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(root, "remote", "set-head", "origin", "main")
+    _write(root, {PAIR: "def test_a(): pass\n\ndef test_b(): pass\n"})
+    return root
+
+
+@pytest.mark.parametrize(
+    ("args", "nodes"),
+    [
+        (["--fr-scope", PAIR], {"test_a", "test_b"}),
+        (["--fr-scope", f"{PAIR}::test_b"], {"test_b"}),
+        ([f"{PAIR}::test_b", "--fr-scope"], {"test_b"}),
+        ([PAIR, "--fr-scope"], {"test_a", "test_b"}),
+        (["--fr-scope", "origin/main", f"{PAIR}::test_a"], {"test_a"}),
+        (["--fr-scope=HEAD", f"{PAIR}::test_b"], {"test_b"}),
+    ],
+)
+def test_scope_keeps_explicit_selectors(
+    selector_repo: Path, args: list[str], nodes: set[str]
+) -> None:
+    done = _session(selector_repo, "--collect-only", *args)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _collected(done.stdout) == {f"{PAIR}::{node}" for node in nodes}
+    assert "explicit paths" in done.stdout
+
+
+@pytest.mark.parametrize("from_file", [False, True])
+def test_scope_retains_node_order_across_the_option(selector_repo: Path, from_file: bool) -> None:
+    first, second = f"{PAIR}::test_b", f"{PAIR}::test_a"
+    if from_file:
+        (selector_repo / "nodes.txt").write_text(first + "\n")
+    before = "@nodes.txt" if from_file else first
+    done = _session(selector_repo, "--collect-only", before, "--fr-scope", second)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert [line for line in done.stdout.splitlines() if "::" in line] == [first, second]
+
+
+@pytest.mark.parametrize("repeat", [False, True])
+def test_scope_inside_argument_file_keeps_its_selector_or_refuses_a_repeat(
+    selector_repo: Path, repeat: bool
+) -> None:
+    first, second = f"{PAIR}::test_b", f"{PAIR}::test_a"
+    (selector_repo / "scope.txt").write_text(f"--fr-scope\n{first}\n")
+    extra = ["--fr-scope=HEAD"] if repeat else []
+    done = _session(selector_repo, "--collect-only", "@scope.txt", *extra, second)
+    if repeat:
+        assert done.returncode == pytest.ExitCode.USAGE_ERROR, done.stdout + done.stderr
+        assert "--fr-scope only once" in done.stderr
+    else:
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert [line for line in done.stdout.splitlines() if "::" in line] == [first, second]
+
+
+@pytest.mark.parametrize("from_file", [False, True])
+def test_scope_keeps_interspersed_positionals(selector_repo: Path, from_file: bool) -> None:
+    first, second = f"{PAIR}::test_b", f"{PAIR}::test_a"
+    last = "tests/unit/test_smoke_set.py::test_smoke"
+    prefix = [first, "-q", second]
+    if from_file:
+        (selector_repo / "prefix.txt").write_text("\n".join(prefix) + "\n")
+        prefix = ["@prefix.txt"]
+    # Balance _session's -q so the interspersed -q still prints individual nodes.
+    done = _session(selector_repo, "--collect-only", "-v", *prefix, "--fr-scope", last)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert [line for line in done.stdout.splitlines() if "::" in line] == [first, second, last]
+
+
+def test_scope_does_not_count_an_option_value_as_a_selector(selector_repo: Path) -> None:
+    other = "tests/unit/test_other.py"
+    _write(selector_repo, {other: "def test_other(): pass\n"})
+    done = _session(selector_repo, "--collect-only", "--ignore", other, "--fr-scope", PAIR, other)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert [line for line in done.stdout.splitlines() if "::" in line] == [
+        f"{PAIR}::test_a",
+        f"{PAIR}::test_b",
+        f"{other}::test_other",
+    ]
+
+
+def test_scope_never_reinterprets_an_explicit_invalid_base(selector_repo: Path) -> None:
+    done = _session(selector_repo, "--collect-only", f"--fr-scope={PAIR}")
+    assert done.returncode == pytest.ExitCode.USAGE_ERROR
+    assert f"git merge-base {PAIR}" in done.stderr
+
+
+def test_repeated_scope_cannot_drop_a_selector(selector_repo: Path) -> None:
+    done = _session(selector_repo, "--collect-only", "--fr-scope", PAIR, "--fr-scope=HEAD")
+    assert done.returncode == pytest.ExitCode.USAGE_ERROR
+    assert "--fr-scope only once" in done.stderr
+
+
+def test_scope_keeps_a_node_on_workers(selector_repo: Path) -> None:
+    done = _session(selector_repo, "-n", "2", "--fr-scope", f"{PAIR}::test_b")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "1 passed" in done.stdout, done.stdout
+
+
+def test_scope_ref_and_path_collision_requires_an_explicit_choice(selector_repo: Path) -> None:
+    _git(selector_repo, "branch", PAIR)
+    ambiguous = _session(selector_repo, "--collect-only", "--fr-scope", PAIR)
+    assert ambiguous.returncode == pytest.ExitCode.USAGE_ERROR, ambiguous.stdout + ambiguous.stderr
+    assert f"--fr-scope={PAIR}" in ambiguous.stderr
+    assert f"--fr-scope -- {PAIR}" in ambiguous.stderr
+
+    base = _session(selector_repo, "--collect-only", f"--fr-scope={PAIR}")
+    assert base.returncode == 0, base.stdout + base.stderr
+    assert "tests/unit/test_smoke_set.py::test_smoke" in _collected(base.stdout)
+    path = _session(selector_repo, "--collect-only", "--fr-scope", "--", PAIR)
+    assert path.returncode == 0, path.stdout + path.stderr
+    assert _collected(path.stdout) == {f"{PAIR}::test_a", f"{PAIR}::test_b"}
 
 
 def test_the_fast_tier_collects_exactly_the_dependents_and_the_smoke_set(
