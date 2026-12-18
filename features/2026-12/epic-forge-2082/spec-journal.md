@@ -278,3 +278,8 @@ Supersedes the proposed phase 3/4 split (no fourth phase). t4d explicitly cleare
 ### private-p2-t2-clearance · decision · Resume only P2.T2 and formal P2 review on private #2093 base
 
 t4d cleared the prior publication inventory including normal CLI reference generation after ab0596442f68, merged privately as 53567bb0008d. Preserve the hand-owned debt issue note. T1 recheck: 295 passed, one APFS skip. All #2054 reservations, P3 and publication holds remain. The pinned release change to 10.0.0rc1 in this worktree was explicitly confirmed.
+
+<!-- fr:journal kind=finding scope=spec id=s11-resolved-2 created=2026-12-18T10:47:59+00:00 state=fixed resolves=s11 -->
+### s11-resolved-2 · finding [fixed] · resolves s11: GithubTracker.link_parent still says GitHub has no native parent link
+
+f28f18f808 distinguishes the unsupported tracker operation from native GitHub sub-issues in the refusal, protocol and matching test docstring. GithubTracker.link_parent still raises NotImplementedError. All 36 tests in tests/unit/test_tracker.py passed.
