@@ -15,3 +15,8 @@ uv run pytest --fr-ended --no-cov -q tests/unit/test_harness_vocabulary.py tests
 ### stale-names · root-cause · Dispatch vocabulary still describes OpenCode 1.x
 
 fr-goal and the scanner still reserve task tool for OpenCode. The 2.x session records use subagent with agent, leaving task to omp. The literal two-word form also misses inline-code formatting used for these tool ids. Match those phrases, not isolated nouns.
+
+<!-- fr:journal kind=finding scope=debug id=dispatch-names created=2026-12-18T17:05:18+00:00 state=fixed -->
+### dispatch-names · finding [fixed] · Identify the right dispatch tool without flagging ordinary nouns
+
+OpenCode 2.x uses the subagent tool with agent, and omp uses the task tool. Corrected fr-goal and both mirrors. The scanner recognizes both plain and inline-code tool phrases outside scoped clauses. Regression tests in test_harness_vocabulary.py, test_harness_omp.py and test_fr_goal_dispatch_prose.py failed before the change.
