@@ -1,5 +1,5 @@
 schema: 17
-ranked_at: 2026-12-17
+ranked_at: 2026-12-18
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,52 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2094":
+    tier: 3
+    theme: forge-adapter
+    cx: L
+    severity: high
+    kind: defect
+    verified: true
+    detail: "ops_gate_cmd.py:554 reconstructs a bare URL. hostclient.py:311 explicitly cannot infer self-hosted GitLab from that URL. Use checkout-aware selection; test nested namespaces and exact head readback."
+    note: "Separate the adapter-selection repair from proving settle, merge and post-merge support. Coordinate the forge port with #2082. No live gate or CI-policy change."
+  "super-fr#2090":
+    tier: 2
+    theme: placement
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "placement/convert_check.py:789-802 compares stale names and date presence, not the timestamp or contributing branch. #2091 restored membership checks, not provenance."
+    note: "Compare branch loss with both plans still stale. Account explicitly for activity changes due to a move; do not suppress a changed bucket."
+  "super-fr#2089":
+    tier: 4
+    theme: ci
+    cx: M
+    severity: low
+    kind: parked
+    verified: true
+    distinct_from: ["super-fr#1287"]
+    detail: "Train landing verified: slot CI 50273197268; landed 50275658142 ran classify, validate-artifacts and ci-ok only. Release 50275658065 tagged without a suite. Workflow mode is a separate path."
+    note: "No further train optimization indicated. Decide whether to retain a workflow-mode investigation; #1287 concerns PR vs queue coverage."
+  "super-fr#2088":
+    tier: 2
+    theme: release-gate
+    cx: S-M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "scripts/release.py logged_pr_dates filters by author or subject. release_check.py still calls merged_facts and waiting_prs. Align the cross-check with triage/release_facts.py without dropping numbered landings."
+    note: "Review with #2085, which concerns missing numbers rather than filtered numbered commits."
+  "super-fr#2087":
+    tier: 2
+    theme: merge-gate
+    cx: M
+    severity: med
+    kind: feature
+    verified: true
+    detail: "triage/labelled_head.py:79-85 identifies the last push before the label, not what the approver saw. R33 accepts this distinction."
+    note: "Design explicit head-bound approval with #1798. Do not treat this as the previous first-observation bug #1815."
   "super-fr#2086":
     tier: 2
     theme: forge-trust
@@ -21,9 +67,9 @@ issues:
     severity: high
     kind: feature
     verified: false
-    detail: "Draft audit, proposal and review-pin contract, not live enforcement."
+    detail: "Draft c10159a3a231 supplies the read-only audit, offline proposal and review-pin contract. CI green. No live enforcement."
     delivery: partial
-    delivery_note: "The audit script, tests and guide cover the agreed read-only scope. #2006 still needs operator adoption and #1971 needs train enforcement after #2080."
+    delivery_note: "The stated audit scope is covered; #2006 still needs operator adoption and #1971 needs train enforcement. Keep both open."
   "super-fr#2085":
     tier: 2
     theme: release-gate
@@ -31,7 +77,7 @@ issues:
     severity: high
     kind: defect
     verified: false
-    detail: "S4 draft a64be175 reads first-parent subjects in `triage/release_facts.py:63-67,116`. A squash without a number can disappear from the gate decision; rebases need a landing record, not a blanket hold on every unnumbered commit."
+    detail: "On v10.0.0 triage/release_facts.py:63-77,116 still reads first-parent subjects. A squash without a number can disappear from the gate decision; rebases need a landing record, not a blanket hold on every unnumbered commit."
     note: "Reconcile train membership with forge evidence and the final tag check. Separate follow-up to #2080, not another queue."
   "super-fr#2084":
     tier: 4
@@ -59,7 +105,7 @@ issues:
     kind: feature
     verified: false
     detail: "Plan 2 of #1658: publish and check the index, link native children, protect open parents from direct and keyword closure. Cover #1189 and #1195."
-    note: "Independent work started. Defer integration in #2080-owned files until S4 lands. #1657 can reuse the forge port."
+    note: "Already assigned outside the waves. Reconcile against v10.0.0 before publication. #1657 can reuse the forge port."
   "super-fr#2081":
     tier: 2
     theme: wave-queue
@@ -399,7 +445,7 @@ issues:
     severity: high
     kind: feature
     verified: true
-    detail: "S5 of #1934 waits for #1952, the switch and three clean waves. R42 makes a pushed feature on origin/fr discoverable to the bridge. Use that contract for #1656, and the rollout inventory for #1191."
+    detail: "S4 switched on v10.0.0. S5 waits for three consecutive clean waves; the single #2061 rehearsal was not a wave. R41 also requires R42 dispatch before enabling the notice."
     note: "Record the clean waves and prove dispatch before enabling deprecation. #1937 and #1939 are independent follow-ons."
   "super-fr#1952":
     tier: 3
@@ -458,37 +504,37 @@ issues:
     kind: parked
     verified: true
     distinct_from: ["super-fr#1953"]
-    detail: "Tracking only. #1949, #1950, #1951 and the epic file's S6 #2000 landed. #1952 is active; switch and observe three clean waves before #1953. No umbrella dispatch or automatic close."
+    detail: "Tracking only. S1-S4 and S6 landed; S4 #1952 closed. Three consecutive clean waves remain before S5 #1953. No umbrella dispatch or automatic close."
     note: "Cross-link #1652 for the cursor and Router, #1189 for delivery evidence, #1798 for authority. The implementation contract is the epic on fr, not the original design alternatives."
   "super-fr#1933":
     tier: 3
     theme: wave-queue
     cx: M
     severity: high
-    kind: defect
+    kind: parked
     verified: true
-    detail: "`operator_entries.py:108-116` can skip a PR before it reaches the queue display. #1952 R31-R32 covers explicit red and conflict reasons, hand-back and escalation. Verify both cases there."
-    note: "Do not dispatch against the outgoing queue."
+    detail: "wave_queue.py:1268-1279,1432-1435 exposes red and conflicting operator entries as Needs with explicit reasons. R31-R32 replaced the silent path."
+    note: "Recommend closure after confirming the original operator-entry case against S4."
   "super-fr#1923":
     tier: 3
     theme: release-gate
     cx: M
     severity: high
-    kind: defect
+    kind: parked
     verified: true
     distinct_from: ["super-fr#1916"]
-    detail: "Live: the queue writes the `open` hold the moment it opens (`queue_exec.py:1854`, `_hold_write(\"open\", ...)` right after `QueueOpenEvent`), before any landing, and `scripts/release.py` cuts nothing at all, `--version` included, while an `open` hold is fresh (`release.py:24-40`, `_run_hold_decide` :431). Back-to-back waves therefore leave only the minutes between a drain and the next queue open for a final, and a post-merge gate cannot pass inside that window because its walk needs the RC the drain produced. No merged fix."
-    note: "Covered by #1952 R35-R36 and R52; verify a gate pass can release without a wave drain. Do not extend the hold."
+    detail: "No hold ref remains. After #2080 passed, a release-only train delivered v10.0.0 at 458fbf54656e without waiting for a wave drain."
+    note: "Recommend closure on the observed S4 release."
   "super-fr#1916":
-    tier: 1
+    tier: 4
     theme: wave-queue
     cx: M
     severity: high
-    kind: defect
+    kind: parked
     verified: true
     distinct_from: ["super-fr#1923"]
-    detail: "Live drain deadlock: a waved queue drains only once `qs.closeout_landed is not False` (`wave_queue.py:1300`, `_drained`), the wave's close-out is skipped silently while another collected close-out is under way (`batch_drive.py:1577`, `_collected_under_way` -> bare `continue`, no Need), and that earlier close-out's PR is listed only as `waiting` for a later queue (`wave_queue.py:968`, `_entries`). The only report is the generic `_closeout_need` after `stall_hours` (`wave_queue.py:1228-1250`), which never names the blocking PR. Hit twice on 2026-12-02 (waves 28 and 29, the second via #1925's archive), both broken by hand."
-    note: "Reconcile under #1952 R28-R30, which removes the drain and collected close-out from the queue. No separate drain patch."
+    detail: "S4 replaced the wave drain with a continuous queue and per-feature close-out. #2097 closed on fr without a housekeeping PR."
+    note: "Recommend closure. Do not rebuild collected close-out."
   "super-fr#1913":
     tier: 4
     theme: code-hygiene
@@ -503,10 +549,10 @@ issues:
     theme: wave-queue
     cx: M
     severity: med
-    kind: defect
+    kind: parked
     verified: true
-    detail: "Live: trial results live on `QueueExecutor.trials` (`queue_exec.py:1490`), and build conflicts on the executor's `conflicts` and the driver's `_conflicts` (`wave_driver.py:105`), all in process memory, gathered per pass at `wave_driver_queue.py:551-552`. A one-process-per-pass driver (`--once`, the cloud `drive pass`) re-runs trials every wake and never ejects a build conflict. The spec chose the in-process store (R5); persisting it is a triage-state change of its own."
-    note: "Part of #1952 R34. Verify a fresh process makes the same decision; do not fork the schema."
+    detail: "R34 records trials, conflicts, waits and merges. triage/queue_facts.py reconstructs decisions from the record; test_queue_exec.py covers fresh executors."
+    note: "Recommend closure against the shipped restart behavior."
   "super-fr#1911":
     tier: 4
     theme: wave-queue
@@ -580,10 +626,10 @@ issues:
     theme: merge-gate
     cx: S-M
     severity: med
-    kind: defect
+    kind: parked
     verified: true
-    detail: "Live: on a `First` verdict `settle_entry_approval` records the approval at the PR's live `head_oid` read this pass (`approval.py:484, 497-501`), after checking only that the label's adder has write permission; nothing ties the label to the head it was added at, so a push between the label and the next pass gets an unreviewed head approved. Predates release-app-hardening-2."
-    note: "#1952 R33 addresses which head was approved. #1798 remains separate: who can grant approval."
+    detail: "R33 uses the recorded push history before the label and rejects ambiguous order and missing live tips in triage/labelled_head.py."
+    note: "Recommend closure of the push-after-label case. Keep #2087 for intent and #1798 for authority."
   "super-fr#1813":
     tier: 4
     theme: ci
@@ -616,19 +662,19 @@ issues:
     theme: closeout
     cx: M
     severity: high
-    kind: defect
+    kind: parked
     verified: true
-    detail: "Live: `batch_closeout.member_steps` (packages/fr/src/fr/triage/batch_closeout.py:221-240) emits `fr closeout outcome --ran --evidence <gate-pass comment>` for every missing step whenever `m.passed`, never reading how the gate passed; `fr gate pass` has only free-text `--notes` and `--keep` (gate_cmd.py:408-414), so a walk-owed pass becomes a `walked` row and the debt vanishes from `fr acceptance status`/`fr debt`. Needs a structured walk-owed field on the gate-pass record that the close-out reads."
-    note: "Check the quiet and #1952 paths preserve walk debt. Retiring collected close-out alone is not proof of a walk."
+    detail: "The collected step writer is gone. closeout.py reads structured gate passes and links owed rows separately from recorded outcomes."
+    note: "Verify the owed-walk case before closure; do not infer a walk from a passed gate."
   "super-fr#1925":
     tier: 2
     theme: closeout
     cx: S-M
     severity: med
-    kind: defect
+    kind: parked
     verified: true
-    detail: "Live: `fr archive` prints `held:` lines and exits 0 by design (archive_cmd.py:12, :497), so `batch_closeout.execute` (batch_closeout.py:447-466) sees code 0, says `<batch>: closed out on <branch>`, then `nothing to commit: no PR opened` with no `closeout_hold` event; the driver reads the batch as still owed and starts a second close-out. The step loop needs to treat an archive that moved nothing for the member (held lines) as a durable hold."
-    note: "Verify the quiet close-out reports held rather than closed. #1952 retires the old queue path; do not rebuild it."
+    detail: "wave_driver_archive.py:84-88 records a held result as closeout_hold. batch_closeout.quiet_closeout surfaces it instead of treating archive exit 0 as success."
+    note: "Recommend closure of the retired collected close-out case."
   "super-fr#1900":
     tier: 4
     theme: triage-board
@@ -652,10 +698,10 @@ issues:
     theme: archive-workflow
     cx: M
     severity: high
-    kind: defect
+    kind: parked
     verified: true
-    detail: "Live: `operator_entries.reserved_entry` (packages/fr/src/fr/triage/operator_entries.py:47-65) refuses every `chore/archive-*` head as fr's own archive entry, while `batch_drive.attributed` (batch_drive.py:1026) attributes an archive PR only via a `CloseoutEvent` the tester walker never writes, so walker archive PRs have no owner, are re-archived by the next collected close-out, and `archive_cmd._refresh_usage` (archive_cmd.py:685-710) re-prices other runs' archived usage files, making archive PRs conflict pairwise."
-    note: "Original path applies to repo placement. Verify the #1949 in-process close-out and #1952 removal of archive entries before retiring this."
+    detail: "The queue no longer admits archive PRs or supports repo placement. #2080 and #2097 closed without a product PR on quiet."
+    note: "Recommend retirement of the old queue scenario, not a change to standalone repo archives."
   "super-fr#1847":
     tier: 4
     theme: triage-board
@@ -1205,10 +1251,10 @@ issues:
     theme: closeout
     cx: S
     severity: med
-    kind: defect
+    kind: parked
     verified: true
-    detail: '`batch_closeout._migrate_first` migrates only archived paths; `release_pending` reads any stale-artifact
-      refusal as ''waits for the release'', which never comes in a consumer repo.'
+    detail: "The collected close-out migration and its release-pending classification no longer run. The continuous queue uses quiet_closeout and a durable held reason."
+    note: "Recommend retiring closeout-stale-migrate before any driver restart. Do not dispatch the historical batch."
   super-fr#1800:
     tier: 4
     theme: code-hygiene
@@ -4634,8 +4680,8 @@ issues:
     severity: low
     kind: parked
     verified: true
-    detail: 'Design issue, still open: the merge queue, a release that rides the queue, and light PR CI with the full matrix in the queue. It depends on `main` protection (the bypass and require stages in `docs/merge-protection.md`), which is not configured yet.'
-    note: 'Not a duplicate of super-fr#1194. #1194 is the unfinished merge gate (no ruleset/app identity, agents can approve, tripwire scope). #1287 builds on #1194 item 1 (app bypass plus `ci-ok` required). Sequence: #1194 item 1 first, then #1287. Also the structural fix for super-fr#1428.'
+    detail: "Releases now ride the train and main requires ci-ok. The distinct question is whether PR checks should be lighter than slot CI."
+    note: "Revisit only the PR vs slot trade-off. #2089 asks about repeated post-merge suites."
     distinct_from:
     - super-fr#1194
   super-fr#1277:
@@ -37787,8 +37833,8 @@ features:
 - rank: 3
   title: "Continuous trains and independent gate units"
   ids: ["super-fr#1952", "super-fr#2043", "super-fr#1815", "super-fr#1912", "super-fr#1916", "super-fr#1923", "super-fr#1933", "super-fr#2054", "super-fr#2081", "super-fr#2085"]
-  why: "One active implementation and its regression cases, then the landing check. Avoid competing edits to the queue."
-  start: "Continue #1952; check R29h, R31-R34 and R52. Then #2054 before the switch rehearsal."
+  why: "S4 switched and v10.0.0 shipped. Separate remaining proof gaps from regressions addressed by the continuous queue."
+  start: "Review #2081 and reconcile #2085 with #2088. Keep queue and release changes out of the three clean waves."
 - rank: 60
   title: Guards that switch off or trust the wrong binary
   ids:
@@ -37845,10 +37891,11 @@ features:
   title: "Quiet adoption and configuration fidelity"
   ids: ["super-fr#1953", "super-fr#2027", "super-fr#2010", "super-fr#2071", "super-fr#2004", "super-fr#1191"]
   why: "Resolve containment and silent configuration fallbacks before rollout. Track consumer stamps and outstanding digest repairs separately."
-  start: "Take #2010 and #2071 now. #1953 waits for the switch and three clean waves."
+  start: "Review #2010 and #2071 separately. The switch is complete; #1953 waits for three clean waves."
 - rank: 62
   title: Placement follow-ups
   ids:
+  - super-fr#2090
   - super-fr#1438
   - super-fr#1433
   - super-fr#1380
@@ -37857,6 +37904,7 @@ features:
 - rank: 6
   title: Release robustness
   ids:
+  - super-fr#2088
   - super-fr#1201
   - super-fr#1290
   - super-fr#1202
@@ -38002,10 +38050,11 @@ features:
 - rank: 19
   title: Forge parity beyond GitHub
   ids:
+  - super-fr#2094
   - super-fr#611
   - super-fr#795
-  why: Matters when a second forge has a user; wave 5's forge-remainder comes first.
-  start: /fr-goal super-fr#611
+  why: "A configured self-hosted GitLab checkout must retain its backend through ops and settle."
+  start: "Reproduce #2094 offline and split checkout selection from missing backend capabilities."
 - rank: 20
   title: Harness and live-evidence debt
   ids:
@@ -38070,6 +38119,7 @@ features:
 - rank: 27
   title: Merge gate identity
   ids:
+  - super-fr#2087
   - super-fr#1798
   - super-fr#1768
   why: 'Tier 1: any session''s credential still approves a merge, and stealth''s transcript approval is
@@ -38154,7 +38204,7 @@ features:
   why: "Make the explanatory view match the behavior and name the actual switch rather than the artifact branch."
 - rank: 44
   title: "Costs of models and CI"
-  ids: ["super-fr#1938", "super-fr#2031", "super-fr#1868", "super-fr#1824"]
+  ids: ["super-fr#1938", "super-fr#2031", "super-fr#1868", "super-fr#1824", "super-fr#2089"]
   why: "Refresh baselines before changing model tiers, work budgets or CI admission."
 - rank: 45
   title: "Issue citations and overlap warnings"
