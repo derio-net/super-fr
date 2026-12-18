@@ -1,0 +1,15 @@
+schema_version: 13
+run: 2026-12-batch-rework-cleanup
+workflow: fr-debugging@1
+branch: fix/batch-rework-cleanup
+started: '2026-12-18T16:57:29+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 10.0.0rc4
+issue: 2029
