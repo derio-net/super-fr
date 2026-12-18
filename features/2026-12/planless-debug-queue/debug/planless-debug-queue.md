@@ -5,3 +5,8 @@
 ### 0088855c4e31 · repro · A delivered debug PR waits for a gate it cannot run
 
 Reported dry-drive facts: delivered fr-debugging@1 without a plan, no gate label, pre_ops=true and pre_ops_unread="a run emitted no plan". read_cursor feeds that doubt to old_pre and plan_holds even on a green approved head. The ops gate requires a plan. Reproduce with synthetic placement artifacts, not a live drive.
+
+<!-- fr:journal kind=hypothesis scope=debug id=1ad6de8dee97 created=2026-12-18T05:21:33+00:00 -->
+### 1ad6de8dee97 · hypothesis · The plan fold loses workflow identity
+
+read_cursor projects each matching document to run and plan paths only. A complete debug run and a broken planned run then look identical. Test the exemption only on placement records tied to the PR and matching the known planless workflow; a PR-head cursor, a name alone, or a conflicting plan must never qualify.
