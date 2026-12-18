@@ -37824,6 +37824,19 @@ batches:
     at: '2026-12-18T07:49:05.121944Z'
     keys:
     - super-fr#2061
+- id: harness-vocabulary
+  title: Correct OpenCode and omp dispatch-tool vocabulary
+  ids:
+  - super-fr#2037
+  rationale: Use the OpenCode 2.x subagent spelling and omp task tool; keep ordinary plan prose unambiguous.
+    Independent wave 31 debug fix.
+  order: 1
+  wave: 31
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
