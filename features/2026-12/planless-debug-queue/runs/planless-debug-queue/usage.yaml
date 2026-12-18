@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-planless-debug-queue
+captures:
+- host: h-65420a2d
+  harness: omp
+  mode: host-worktree
+  captured_at: '2026-12-18T05:31:34+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 01a28796-63ec-7738-8a67-0d4d2e933ca5
+    unavailable: reader failed
