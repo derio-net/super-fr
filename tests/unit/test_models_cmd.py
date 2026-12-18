@@ -134,7 +134,10 @@ class TestModelsSetClosesTheLoop:
             ["models", "set", "--harness", "opencode", "--tier", "hard", "--model", "provider/B"],
         )
 
-        assert str(agent_dir / "fr-phase-executor-hard.md") in res.output, (
+        assert res.exit_code == 0, res.output
+        # Undo Rich's line folds, keeping spaces and both boundaries of the reported path.
+        expected = agent_dir / "fr-phase-executor-hard.md"
+        assert f" {expected}:" in res.output.replace("\n", ""), (
             "a silent side effect on a path outside the repo is worse than none — "
             f"the command must name the file it changed, got: {res.output!r}"
         )
