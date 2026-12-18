@@ -490,6 +490,9 @@ def _collected(stdout: str) -> set[str]:
     return {line.strip() for line in stdout.splitlines() if "::" in line}
 
 
+PAIR = "tests/unit/test_pair.py"
+
+
 @pytest.fixture
 def selector_repo(session_repo: Path, tmp_path: Path) -> Path:
     """A default base, a changed test file with two nodes, and an unrelated smoke test."""
@@ -497,11 +500,8 @@ def selector_repo(session_repo: Path, tmp_path: Path) -> Path:
     _git(root, "remote", "add", "origin", ".")
     _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(root, "remote", "set-head", "origin", "main")
-    _write(root, {"tests/unit/test_pair.py": "def test_a(): pass\n\ndef test_b(): pass\n"})
+    _write(root, {PAIR: "def test_a(): pass\n\ndef test_b(): pass\n"})
     return root
-
-
-PAIR = "tests/unit/test_pair.py"
 
 
 @pytest.mark.parametrize(
@@ -510,7 +510,7 @@ PAIR = "tests/unit/test_pair.py"
         (["--fr-scope", PAIR], {"test_a", "test_b"}),
         (["--fr-scope", f"{PAIR}::test_b"], {"test_b"}),
         ([f"{PAIR}::test_b", "--fr-scope"], {"test_b"}),
-        ([f"{PAIR}::test_b", "--fr-scope", f"{PAIR}::test_a"], {"test_a", "test_b"}),
+        ([PAIR, "--fr-scope"], {"test_a", "test_b"}),
         (["--fr-scope", "origin/main", f"{PAIR}::test_a"], {"test_a"}),
         (["--fr-scope=HEAD", f"{PAIR}::test_b"], {"test_b"}),
     ],
@@ -522,6 +522,25 @@ def test_scope_keeps_explicit_selectors(
     assert done.returncode == 0, done.stdout + done.stderr
     assert _collected(done.stdout) == {f"{PAIR}::{node}" for node in nodes}
     assert "explicit paths" in done.stdout
+
+
+def test_scope_retains_node_order_across_the_option(selector_repo: Path) -> None:
+    first, second = f"{PAIR}::test_b", f"{PAIR}::test_a"
+    done = _session(selector_repo, "--collect-only", first, "--fr-scope", second)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert [line for line in done.stdout.splitlines() if "::" in line] == [first, second]
+
+
+def test_scope_never_reinterprets_an_explicit_invalid_base(selector_repo: Path) -> None:
+    done = _session(selector_repo, "--collect-only", f"--fr-scope={PAIR}")
+    assert done.returncode == pytest.ExitCode.USAGE_ERROR
+    assert f"git merge-base {PAIR}" in done.stderr
+
+
+def test_repeated_scope_cannot_drop_a_selector(selector_repo: Path) -> None:
+    done = _session(selector_repo, "--collect-only", "--fr-scope", PAIR, "--fr-scope=HEAD")
+    assert done.returncode == pytest.ExitCode.USAGE_ERROR
+    assert "--fr-scope only once" in done.stderr
 
 
 def test_scope_keeps_a_node_on_workers(selector_repo: Path) -> None:
