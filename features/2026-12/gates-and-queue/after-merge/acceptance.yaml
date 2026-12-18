@@ -1,0 +1,23 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-gates-and-queue
+repo: derio-net/super-fr
+rows:
+amendments:
+  - row: queue-continuous-live
+    op: set-status
+    base: 1
+    status: walked
+    notes: 'walked by Test Plan step 1: Batch omp-parent-path'
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-18T09:07:14Z'
+      evidence: 'Test Plan step 1: Batch omp-parent-path'
+    why: 'walked by Test Plan step 1: Batch omp-parent-path'
