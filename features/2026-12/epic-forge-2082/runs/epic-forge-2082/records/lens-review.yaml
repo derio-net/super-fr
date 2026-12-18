@@ -1,0 +1,254 @@
+schema_version: 13
+run: 2026-12-epic-forge-2082
+step: lens-review
+outcome: done
+journal:
+- kind: finding
+  id: l-docs-accuracy-r1
+  global: true
+  title: Document stealth online-check refusal for epics with parent issue numbers.
+  body: 'EpicDocsLens: docs/epics.md:250 omits the online check in stealth.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-docs-accuracy-r2
+  global: true
+  title: Archiving changes the rendered link and leaves a published index failing an unrepairable named check.
+  body: 'EpicDocsLens: A named repo check after archival renders a link that publication never wrote.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-docs-accuracy-r3
+  global: true
+  title: Remove the stale unconditional manual-close remedy for mismatched trackers.
+  body: 'EpicDocsLens: docs/gate-backfill.md:174 recommends closing a mismatched tracker without a child check.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-docs-accuracy-r4
+  global: true
+  title: Backfill dry-run invalid-decision guidance still recommends manual issue closure without checking children.
+  body: 'EpicDocsLens: Invalid tick and na decisions print an unchecked close instruction.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-docs-accuracy-r5
+  global: true
+  title: Explain that a blocked duplicate prevents the entire adoption entry before any write.
+  body: 'EpicDocsLens: The guide omits the preflight of duplicates before adoption.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-docs-accuracy-r6
+  global: true
+  title: Document omission of blocked discharged trackers from the dry-run close plan.
+  body: 'EpicDocsLens: An ineligible discharged tracker is not included in the dry-run plan.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-docs-accuracy-r7
+  global: true
+  title: Distinguish per-phase undispatch checks and partial success from apply's full preflight.
+  body: 'EpicDocsLens: The dispatch guide conflates apply and undispatch preflight.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-docs-accuracy-r8
+  global: true
+  title: Document that the 10,000-issue fallback scan cap also blocks known-ID refresh and online check.
+  body: 'EpicDocsLens: Known IDs trigger the 10,000-issue limit on non-native forges.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-docs-accuracy-r9
+  global: true
+  title: Qualify GitLab publication support because subgroup origins are rejected.
+  body: 'EpicDocsLens: Publication accepts two-part repository identities only.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-docs-accuracy-r10
+  global: true
+  title: Correct fallback child-link ordering in the shape and document accepted short parent references.
+  body: 'EpicDocsLens: The shape puts every plain link after ID persistence and the guide omits short references.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-docs-accuracy-r11
+  global: true
+  title: Correct the one-line-per-problem promise for multiline index drift diagnostics.
+  body: 'EpicDocsLens: Drift output can span several lines.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-errors-r1
+  global: true
+  title: List-contained fences can hide a subsequent real closing keyword from delivery.
+  body: 'EpicErrorsLens: The close scanner treated a list fence as a document fence after the list ended.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-errors-r2
+  global: true
+  title: Capped discovery scans strand fallback publication even with all IDs saved.
+  body: 'EpicErrorsLens: Known fallback issue reads used the capped discovery scan.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-errors-r3
+  global: true
+  title: Malformed REST create responses bypass uncertain-create recovery guidance.
+  body: 'EpicErrorsLens: Malformed REST create JSON bypassed uncertain-create guidance.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-errors-r4
+  global: true
+  title: Admission misreports invalid triage configuration as an access failure.
+  body: 'EpicErrorsLens: Invalid triage configuration was reported as missing access.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-errors-r5
+  global: true
+  title: Child-read failures silently downgrade generated references without an actionable diagnostic.
+  body: 'EpicErrorsLens: A failed child read silently downgraded the brief and could omit its issue.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-errors-r6
+  global: true
+  title: Publication can install an index whose identifiers its own reader rejects.
+  body: 'EpicErrorsLens: Unicode decimal suffixes passed the chart parser but not the machine index.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-errors-r7
+  global: true
+  title: Non-atomic identity persistence can truncate the epic after issue creation.
+  body: 'EpicErrorsLens: Direct writes could truncate the only chart after issue creation.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-security-r1
+  global: true
+  title: Publication accepts a different forge host when no host is explicitly declared.
+  body: 'EpicSecurityLens: Project URL validation ignored the inferred forge host.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-security-r2
+  global: true
+  title: Authored epic fields can inject trusted debt-digest markers into published issues.
+  body: 'EpicSecurityLens: Debt and acceptance control markers in authored fields could become trusted issue text.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-security-r3
+  global: true
+  title: Markdown list fences can conceal real closing keywords from the delivery gate.
+  body: 'EpicSecurityLens: An unterminated list fence concealed a real parent closing instruction.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-security-r4
+  global: true
+  title: GitLab and Gitea run admission discard configured trusted authors.
+  body: 'EpicSecurityLens: Plain-forge run admission skipped configured trusted authors.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-security-r5
+  global: true
+  title: Publication timeout errors expose issue titles and bodies through CLI arguments.
+  body: 'EpicSecurityLens: Timeout messages could echo the entire issue title and body.'
+  review_scope: in
+  state: open
+- kind: finding
+  id: l-security-r6
+  global: true
+  title: Reconciliation diffs print unredacted forge-controlled terminal content.
+  body: 'EpicSecurityLens: Live index diffs exposed credentials and terminal controls.'
+  review_scope: in
+  state: open
+- kind: review
+  id: epic-lens-review
+  global: true
+  title: 'Independent docs, errors and security reviews: 24 in scope, all fixed'
+  body: 'EpicDocsLens (11), EpicErrorsLens (7) and EpicSecurityLens (6) reviewed the feature against 458fbf54656e. Shared corrections in 1064f9adba and shape 4f06941b5d. Advisory caller tests: 1043 passed, two failed (archive fixture origin and forge-write ownership). Fixed both and reran the affected CLI, publication, dispatch, undispatch and write gate checks: 233 passed. Ruff check and formatting green for 17 files, mypy for ten modules; 36 documentation pages current. No live publication of an epic or claim of an operator walk.'
+resolves:
+- id: l-docs-accuracy-r1
+  state: fixed
+  body: '1064f9adba: Explain why an issue-backed chart under stealth needs check --offline; no tracking URL is exposed.'
+- id: l-docs-accuracy-r2
+  state: fixed
+  body: '1064f9adba: Compare using the original live link from Layout, still reading the archived content. The named CLI test verifies acceptance, refusal to republish and detection of a changed block.'
+- id: l-docs-accuracy-r3
+  state: fixed
+  body: '1064f9adba: Give the same reconciliation remedy as gatebackfill/apply.py rather than authorizing a close.'
+- id: l-docs-accuracy-r4
+  state: fixed
+  body: '1064f9adba: Remove the hint from gatebackfill/render.py. Both invalid decisions now receive alternatives without any close instruction or command.'
+- id: l-docs-accuracy-r5
+  state: fixed
+  body: '1064f9adba: Document that a blocked duplicate stops the entry before PR label and adoption writes when comments are enabled; covered by test_duplicate_parent_blocks_adoption_before_any_write.'
+- id: l-docs-accuracy-r6
+  state: fixed
+  body: '1064f9adba: Explain the omission and note, then repeat the dry run after the blocker clears. The close-plan tests exercise held and eligible trackers.'
+- id: l-docs-accuracy-r7
+  state: fixed
+  body: '1064f9adba: Distinguish apply checking the whole set from undispatch checking each phase and retaining a failed field while others may clear.'
+- id: l-docs-accuracy-r8
+  state: fixed
+  body: '1064f9adba: Use direct issue reads for refresh, check and verification, and explain the remaining cap on discovery. See l-errors-r2.'
+- id: l-docs-accuracy-r9
+  state: fixed
+  body: '1064f9adba: State the GitLab subgroup restriction explicitly. No change to identity grammar.'
+- id: l-docs-accuracy-r10
+  state: fixed
+  body: '1064f9adba: Show plain parent lines at creation and later reconciliation. Document recognition of matching Part of #n lines.'
+- id: l-docs-accuracy-r11
+  state: fixed
+  body: '1064f9adba: Replace the one-line promise with the multiline diff and exit statuses.'
+- id: l-errors-r1
+  state: fixed
+  body: '1064f9adba: Track quote and list boundaries, including indentation, and process the first outside line as prose. Tests cover ordered, nested, indented and continuation examples.'
+- id: l-errors-r2
+  state: fixed
+  body: '1064f9adba: Reserve scans for missing IDs. Reuse the single-issue reader with exact identity and shape validation; regression tests disallow scans and reject wrong, ambiguous and unreadable results before writes.'
+- id: l-errors-r3
+  state: fixed
+  body: '1064f9adba: Translate JSON decoding errors to GhError. The create boundary reports the role and marker for reconciliation without retrying.'
+- id: l-errors-r4
+  state: fixed
+  body: '1064f9adba: Return an actionable configuration-specific refusal naming the triage file and default ref, not the contents of invalid YAML.'
+- id: l-errors-r5
+  state: fixed
+  body: '1064f9adba: Keep Refs and no issue anchor, but retain a safe failure category and print the warning outside the worker brief. The timeout test verifies both the warning and absence of the private request.'
+- id: l-errors-r6
+  state: fixed
+  body: '1064f9adba: Use the same ASCII identifier grammar for rendering and reading, and parse the generated block before any mutation. Exercise a non-ASCII suffix with zero writes.'
+- id: l-errors-r7
+  state: fixed
+  body: '1064f9adba: Write and restore IDs with the existing atomic text helper on both placement paths. A simulated replacement failure leaves the original bytes intact and retry recovers rather than duplicates.'
+- id: l-security-r1
+  state: fixed
+  body: '1064f9adba: Bind the returned web hostname to the resolved checkout host even with no declaration. Matching slug on a different host refuses before any write.'
+- id: l-security-r2
+  state: fixed
+  body: '1064f9adba: Reject fr control comments in authored content before creation. Tests inject both digest markers in Builds and assert no writes.'
+- id: l-security-r3
+  state: fixed
+  body: '1064f9adba: Use the container boundary fix and regression cases from l-errors-r1; fenced examples stay inert and a closing instruction outside the item is visible.'
+- id: l-security-r4
+  state: fixed
+  body: '1064f9adba: Read reviewed trust from the configuration space default ref, never the feature checkout, for a valid index on a fallback forge. Exercise configured and branch-only authors and invalid config.'
+- id: l-security-r5
+  state: fixed
+  body: '1064f9adba: Report write failure categories and recovery identities, not request arguments. Create and edit timeout tests protect both submitted and preexisting author text.'
+- id: l-security-r6
+  state: fixed
+  body: '1064f9adba: Apply credential redaction and hidden-character replacement only to displayed lines. Both sides are sanitized while comparison remains exact and bounded.'
+evidence:
+  review: epic-lens-review
+  reviewer: docs-accuracy=EpicDocsLens,errors=EpicErrorsLens,security=EpicSecurityLens
