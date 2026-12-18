@@ -41468,6 +41468,16 @@ queues:
     patch_id: 21717d4627b17e74e02a646c0cc2d7fad21d0f2c
     base: 84cd97b917317e2b7738868fa4006a17c2c0976b
     parent: 14bd6090dee084b3167000b504a3a4901179da28
+  - kind: queue_built
+    at: '2026-12-18T21:30:31.633276Z'
+    slot: 2
+    sha: 9120a5d08c22d3327e3eed680306f994f6ad10d7
+    entry:
+      batch: scope-test-path
+    head: 7d2dcb2e1b9f0b83a8c058151a286468732aa926
+    patch_id: 21717d4627b17e74e02a646c0cc2d7fad21d0f2c
+    base: 84cd97b917317e2b7738868fa4006a17c2c0976b
+    parent: 14bd6090dee084b3167000b504a3a4901179da28
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
