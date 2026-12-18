@@ -34,7 +34,14 @@ steps:
           reviewer: HeadingReview
           findings: child-heading,d-r1
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-18T19:09:29+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-18T19:09:29+00:00'
+          harness: omp
+          session: e2895c00-448f-4a01-a45c-a038d8e6a791
 fr_version: 10.1.0
 issue: 1391
 pr: https://github.com/derio-net/super-fr/pull/2105
