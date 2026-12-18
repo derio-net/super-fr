@@ -4,9 +4,10 @@ captures:
 - host: h-301b4fad
   harness: omp
   mode: devcontainer
-  captured_at: '2026-12-18T17:05:20+00:00'
+  captured_at: '2026-12-18T17:26:14+00:00'
   at:
   - resolve:debug
+  - deliver
   sessions:
   - session: 3810063c-42a1-4725-ad90-71110dc8c243
     unavailable: reader failed

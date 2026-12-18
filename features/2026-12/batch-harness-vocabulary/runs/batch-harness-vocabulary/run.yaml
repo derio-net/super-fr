@@ -34,14 +34,22 @@ steps:
           reviewer: DispatchCheck
           findings: dispatch-names
   deliver:
-    state: running
-    at: '2026-12-18T17:08:59+00:00'
+    state: done
+    at: '2026-12-18T17:26:14+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2104
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-18T17:08:59+00:00'
           harness: omp
           session: 3810063c-42a1-4725-ad90-71110dc8c243
+          returned: '2026-12-18T17:25:15+00:00'
+          outcome: done
+        evidence:
+          tests: ci:2a9430c224d2201665c211d1de62240c611b42eb+02fc602376aa1cbfaebffddbb79eb38fd8007828;tree=82e28978fe027f57dd1e3f29bbee140081adfe3ba2cef400ef977abd6c2ce1ea
+          docs: 02fc602376aa1cbfaebffddbb79eb38fd8007828:8a52b49bc5eb4835950a48f1c3d11255d4c505bd473ad428567e0850e414d369
+          settle: managed
 fr_version: 10.0.0rc4
 issue: 2037
 pr: https://github.com/derio-net/super-fr/pull/2104
