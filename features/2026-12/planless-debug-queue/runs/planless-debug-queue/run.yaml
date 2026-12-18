@@ -1,0 +1,14 @@
+schema_version: 13
+run: 2026-12-planless-debug-queue
+workflow: fr-debugging@1
+branch: fix/planless-debug-queue
+started: '2026-12-18T05:19:37+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 10.0.0rc3
