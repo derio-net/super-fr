@@ -1,5 +1,9 @@
 schema_version: 2
-passes: []
+passes:
+- gate: ops-post
+  walks: ran
+  at: '2026-12-18T09:09:24Z'
+  pr: 2080
 skips:
 - kind: order-skip
   gate: ops-post
