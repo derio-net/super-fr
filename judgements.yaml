@@ -14,6 +14,26 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2104":
+    tier: 2
+    theme: harness-neutrality
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: "Wave 31, #2037. The draft at 8e435fba2745 tests the OpenCode 2.x and omp dispatch names and ordinary prose."
+    delivery: partial
+    delivery_note: "The collected head contains the regression tests. Verify the scanner, shipped skill and mirrors on the final head."
+  "super-fr#2103":
+    tier: 3
+    theme: plan-tooling
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Wave 31, #2029. d21cf824a73d removes the new scaffold on a refused spec row before staging."
+    delivery: delivers
+    delivery_note: "The regression checks prior notes and spec contents, retries the same number and verifies a single appended row. Delivery scope, not merge approval."
   "super-fr#2094":
     tier: 3
     theme: forge-adapter
@@ -22,7 +42,7 @@ issues:
     kind: defect
     verified: true
     detail: "ops_gate_cmd.py:554 reconstructs a bare URL. hostclient.py:311 explicitly cannot infer self-hosted GitLab from that URL. Use checkout-aware selection; test nested namespaces and exact head readback."
-    note: "Separate the adapter-selection repair from proving settle, merge and post-merge support. Coordinate the forge port with #2082. No live gate or CI-policy change."
+    note: "Separate adapter selection from proving settle, merge and post-merge support. Check against the forge port shipped by #2101. No live gate or CI-policy change."
   "super-fr#2090":
     tier: 2
     theme: placement
@@ -67,9 +87,9 @@ issues:
     severity: high
     kind: feature
     verified: false
-    detail: "Draft c10159a3a231 supplies the read-only audit, offline proposal and review-pin contract. CI green. No live enforcement."
-    delivery: partial
-    delivery_note: "The stated audit scope is covered; #2006 still needs operator adoption and #1971 needs train enforcement. Keep both open."
+    detail: "Merged e8b2995f9514. The audit rejects incomplete actor records and contradictory organization ownership. No live enforcement."
+    delivery: delivers
+    delivery_note: "The read-only audit and offline proposal shipped. #2006 still needs operator adoption and #1971 needs train enforcement."
   "super-fr#2085":
     tier: 2
     theme: release-gate
@@ -96,7 +116,7 @@ issues:
     kind: feature
     verified: false
     detail: "Plan 3 of #1658: trust and collect epic relationships, derive group membership and warn on missing prerequisites. Reopened #1189 must not read as settled through #1195."
-    note: "After #2082. Use current schemas after #1952, not the historical proposal numbers. Compare both PR history windows."
+    note: "Ready after #2082 landed in #2101. Use the current facts and judgement schemas. Compare both PR history windows."
   "super-fr#2082":
     tier: 2
     theme: forge-adapter
@@ -105,7 +125,7 @@ issues:
     kind: feature
     verified: false
     detail: "Plan 2 of #1658: publish and check the index, link native children, protect open parents from direct and keyword closure. Cover #1189 and #1195."
-    note: "Already assigned outside the waves. Reconcile against v10.0.0 before publication. #1657 can reuse the forge port."
+    note: "Closed by #2101 at 02fc602376aa. #1657 can reuse the forge port. Live publication belongs to #2084."
   "super-fr#2081":
     tier: 2
     theme: wave-queue
@@ -420,7 +440,7 @@ issues:
     kind: defect
     verified: true
     detail: "Fragment branch and fork checks in `scripts/changes.py` do not attest the reviewed content. A writer on unprotected fr can change the input to a release. Bind the release to what was reviewed; distinct from deletion protection in #2006."
-    note: "Draft #2086 specifies a protected review pin. Keep open for train and tag enforcement after #2080."
+    note: "Merged #2086 specifies a protected review pin. Keep open for train and tag enforcement."
   "super-fr#1959":
     tier: 4
     theme: git-seam
@@ -5846,7 +5866,7 @@ issues:
     severity: low
     kind: feature
     verified: false
-    detail: "Plan 1 shipped in #1820. The remaining implementation is #2082 → #2083 → #2084, not merely a missing walk."
+    detail: "Plans 1 and 2 shipped in #1820 and #2101. Remaining: #2083 for trusted triage relationships, then #2084 for wayfinding and the live walk."
     note: "Keep this parent open until its children and the final live publication into #1652 are reconciled."
   super-fr#1657:
     tier: 4
@@ -38177,8 +38197,8 @@ features:
   - super-fr#2082
   - super-fr#2083
   - super-fr#2084
-  why: "PR #1820 delivered only plan 1 of 4. Awaiting live hides remaining work. With PR #1195 in history, triage calls reopened #1189 merged despite three open children. Use it as the parent-state regression case."
-  start: "Start #2082 outside S4 files, then #2083, then #2084 and the released-build publication walk."
+  why: "Plans 1 and 2 landed in #1820 and #2101. With PR #1195 in history, triage calls reopened #1189 merged despite three open children. Use it as the parent-state regression case."
+  start: "Start #2083, then #2084 and the released-build publication walk."
 - rank: 30
   title: Codex skill links
   ids:
