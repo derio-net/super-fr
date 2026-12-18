@@ -102,6 +102,28 @@ def test_a_run_with_no_pr_is_refused(tmp_path: Path, monkeypatch) -> None:
     assert result.exit_code == 2 and "PR" in result.output
 
 
+def test_a_delivered_planless_debug_run_is_not_an_ops_target(gate_repo: Path) -> None:
+    save_run_state(
+        gate_repo,
+        RunState(
+            run="debug-1",
+            workflow="fr-debugging@1",
+            branch="fix/x",
+            started="2026-12-18T00:00:00Z",
+            cursor="deliver",
+            steps={
+                "debug": StepRecord(state="done", emitted={"debug": "debug/x.md"}),
+                "review": StepRecord(state="done"),
+                "deliver": StepRecord(
+                    state="done", emitted={"pr": "https://github.com/o/r/pull/5"}
+                ),
+            },
+        ),
+    )
+    result = _gate("--run", "debug-1", "--gate", "ops-pre")
+    assert result.exit_code == 2 and "run debug-1 recorded no plan" in result.output
+
+
 def test_two_ops_profiles_need_profile(gate_repo: Path) -> None:
     profiles_file(gate_repo).write_text(
         "profiles:\n  a: {ops: true}\n  b: {ops: true}\ndefault: a\n"

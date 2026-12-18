@@ -1265,7 +1265,7 @@ def join_open(
     """Fill each PR from the open-PR record with the same (repo, number) (spec §3.F).
 
     A linked PR comes from `list_prs(state=all)`, whose fields carry no files,
-    head oid, checks or merge state; the open-PR list carries all of them. A
+    head oid, labels, checks or merge state; the open-PR list carries all of them. A
     batch PR is always linked, so without this join it would have none.
     """
     by_id = {(p.repo, p.number): p for p in open_prs}
@@ -1276,6 +1276,7 @@ def join_open(
             pr = pr.model_copy(
                 update={
                     "files": rec.files,
+                    "labels": rec.labels if rec.labels is not None else pr.labels,
                     "head_oid": rec.head_oid,
                     "checks": rec.checks,
                     "mergeable": rec.mergeable,

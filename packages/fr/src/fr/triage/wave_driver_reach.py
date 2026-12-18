@@ -178,7 +178,7 @@ class ReachMixin(DriverState):
                 tip = placement_tip(clone)
             except TriageError:
                 tip = None  # cannot tell the commit: read, and keep nothing
-        key = (pr.repo, f"{pr.head_oid}@{tip}")
+        key = (pr.repo, f"{pr.number}:{pr.head_ref}:{pr.head_oid}@{tip}")
         if tip is not None and key in self._cursors:
             return self._cursors[key]
         opened = clone
@@ -186,7 +186,11 @@ class ReachMixin(DriverState):
         if got.read == "unread":
             said = f"{pr.repo}#{pr.number}: run cursor not read: {got.detail}"
             self._report_once(f"cursor\0{pr.repo}\0{pr.head_oid}", said)
-        if got.read == "read" and tip is not None:
+        # A delivered missing-plan read can also depend on the configuration branch's
+        # workflow override, which can move without either of these two commits moving.
+        pos = got.position
+        reconsider = pos is not None and pos.kind == "deliver-done" and pos.pre_ops_unread
+        if got.read == "read" and tip is not None and not (tip and reconsider):
             self._cursors[key] = got
         return got
 

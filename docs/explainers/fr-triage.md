@@ -269,6 +269,11 @@ label, added by an account with write permission on the repo, which holds while 
 unchanged to another place in the same file counts as the same diff. The driver never writes
 to a pull request's branch and never approves its own work.
 
+A `debug` batch can deliver a fix without a plan. The driver checks the run against the
+batch's recorded dispatch and the pull request it owns. A run calling itself `fr-debugging`
+does not clear a missing-plan hold on a `goal` batch. If the board still shows that hold
+after an upgrade, let the driver collect fresh facts: older snapshots lack the evidence.
+
 A pass that fails because of a passing fault, such as a forge call that timed out,
 ends and the next pass starts after a longer wait. A fault that only you can fix, such as a
 second writer on the state ref, stops the driver and shows on the board under **Needs you
