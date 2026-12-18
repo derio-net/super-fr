@@ -110,13 +110,24 @@ steps:
           findings: none
           lenses: docs-accuracy=39:none
   deliver:
-    state: running
-    at: '2026-12-18T12:48:57+00:00'
+    state: done
+    at: '2026-12-18T13:12:43+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2102
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-18T12:48:57+00:00'
           harness: omp
           session: 01a288a9-35a6-70b2-980f-13a4ea1d6792
+          returned: '2026-12-18T13:10:05+00:00'
+          outcome: done
+        evidence:
+          tests: ci:2aea26970673361f83bac32ced80bd4e238ea899+458fbf54656eaf3ac070868161c0014f04d6c827;tree=498f12ed0140217696a7fd9bbd19e4863d8048325567d8119de7000d2b6cff56
+          walk: 20261218T130439Z.log@7be83caa1051
+          proportionality: 458fbf54656eaf3ac070868161c0014f04d6c827:279a5cc3a6db40eb3aaa465808b620c40d4559da35dab5bef542c2b7cfc87392
+          docs: 458fbf54656eaf3ac070868161c0014f04d6c827:8dc6572661338c14a85f9761f3bfdbb8314fde9473f82b3a9b625cd8b169ed8f
+          visual: illustrated-site-reading:4:efba8830de49,illustrated-site-navigation:3:e717bf0a7e88
+          settle: fix/fix:clean/green@2aea26970673361f83bac32ced80bd4e238ea899
 fr_version: 10.0.0
 pr: https://github.com/derio-net/super-fr/pull/2102
