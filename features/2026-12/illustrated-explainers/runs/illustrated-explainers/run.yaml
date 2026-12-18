@@ -3,7 +3,7 @@ run: 2026-12-illustrated-explainers
 workflow: fr-goal-light@1
 branch: docs/illustrated-explainers
 started: '2026-12-18T12:23:25+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -47,7 +47,11 @@ steps:
           reviewer: SiteContract
           findings: s1,s2
   plan-review:
-    state: pending
+    state: done
+    at: '2026-12-18T12:35:49+00:00'
+    exit: 0
+    stdout: |
+      self-review passed
   implement:
     state: pending
     members:
