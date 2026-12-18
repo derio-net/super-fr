@@ -37973,6 +37973,8 @@ batches:
     pr: 2107
     head: b12493007913945a0d7f7ef98b7806b2234ce6e1
     patch_id: 8d9f07d4b0dbfc3c8bddbf107b878d66e0a43b22
+  - kind: post_merge
+    at: '2026-12-18T21:45:29.277600Z'
 - id: scope-test-path
   title: Keep a following test path distinct from the optional scope base
   ids:
@@ -37997,6 +37999,8 @@ batches:
     pr: 2108
     head: 7d2dcb2e1b9f0b83a8c058151a286468732aa926
     patch_id: 21717d4627b17e74e02a646c0cc2d7fad21d0f2c
+  - kind: post_merge
+    at: '2026-12-18T21:45:32.859237Z'
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
@@ -41478,6 +41482,15 @@ queues:
     patch_id: 21717d4627b17e74e02a646c0cc2d7fad21d0f2c
     base: 84cd97b917317e2b7738868fa4006a17c2c0976b
     parent: 14bd6090dee084b3167000b504a3a4901179da28
+  - kind: queue_land
+    at: '2026-12-18T21:44:52.466701Z'
+    main: 9120a5d08c22d3327e3eed680306f994f6ad10d7
+    entries:
+    - batch: model-path-wrap
+    - batch: scope-test-path
+  - kind: train_end
+    at: '2026-12-18T21:45:39.016949Z'
+    detail: 'the train ends: landed model-path-wrap, scope-test-path'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
