@@ -179,3 +179,20 @@ amendments:
         published the fixture index and detected edited content.'
     why: 'Shared epic-publication-recovery scenario, not a separate walk: rendered and
       published the fixture index and detected edited content.'
+  - row: epic-sub-issues
+    op: set-status
+    base: 6
+    status: walked
+    notes: 'Shared epic-publication-recovery scenario, not a separate walk: exercised
+      native links and their repair with the recording forge.'
+    walk:
+      strategy: candidate
+      harness: omp
+      model: openai-codex/gpt-6.3-astra
+      outcome: pass
+      at: '2026-12-18T11:21:19Z'
+      evidence: '20261218T112119Z.log, tests/scenarios/epics.sh, epic-publication-recovery:
+        Shared epic-publication-recovery scenario, not a separate walk: exercised native
+        links and their repair with the recording forge.'
+    why: 'Shared epic-publication-recovery scenario, not a separate walk: exercised
+      native links and their repair with the recording forge.'
