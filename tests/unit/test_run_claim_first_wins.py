@@ -128,16 +128,36 @@ def test_an_identical_reclaim_is_a_no_change_with_no_commit(tmp_path: Path) -> N
     assert _commits(repo) == commits
 
 
-def test_a_reclaim_in_the_same_model_family_keeps_the_recorded_model(tmp_path: Path) -> None:
-    repo, shipped = _claimed(tmp_path)
+@pytest.mark.parametrize(
+    ("recorded", "claimed"),
+    [
+        (_X, _X + "-20260101"),
+        (f"anthropic/{_X}", _X),
+        (_X, f"anthropic/{_X}-20260101[1m]"),
+    ],
+)
+def test_a_reclaim_in_the_same_model_family_keeps_the_recorded_model(
+    tmp_path: Path, recorded: str, claimed: str
+) -> None:
+    repo, shipped = _claimed(tmp_path, "--model", recorded)
     commits = _commits(repo)
 
-    result = _claim(repo, shipped, "--model", _X + "-20260101")
+    result = _claim(repo, shipped, "--model", claimed)
 
     assert result.exit_code == 0, result.output
     assert "warning" not in result.output
-    assert _attempt(repo).model == _X
+    assert _attempt(repo).model == recorded
     assert _commits(repo) == commits
+
+
+def test_a_reclaim_with_a_different_model_namespace_warns(tmp_path: Path) -> None:
+    repo, shipped = _claimed(tmp_path, "--model", "openrouter/one/model")
+
+    result = _claim(repo, shipped, "--model", "openrouter/two/model")
+
+    assert result.exit_code == 0, result.output
+    assert "warning: " in result.output
+    assert _attempt(repo).model == "openrouter/one/model"
 
 
 def test_a_reclaim_in_another_family_keeps_the_model_and_warns(tmp_path: Path) -> None:
