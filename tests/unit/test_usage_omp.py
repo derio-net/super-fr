@@ -129,6 +129,19 @@ def test_an_unreadable_subagent_file_makes_the_session_unavailable(tmp_path: Pat
     assert omp.read(layout.main, MAIN_ID).unavailable
 
 
+def test_a_rejected_parent_path_cannot_attribute_usage_to_a_dispatch(tmp_path: Path) -> None:
+    def corrupt_parent(records: list[dict]) -> None:
+        header = next(r for r in records if r.get("type") == "session")
+        header["parentSession"] += "\0other"
+
+    layout = lay_out(tmp_path, edit_sub=corrupt_parent)
+    record = omp.read(layout.main, MAIN_ID)
+
+    assert record.cost.source == "none"
+    assert record.messages and all(m.agent == "main" for m in record.messages)
+    assert any(m.tokens.output for m in record.messages)
+
+
 def test_a_session_with_no_cost_anywhere_has_no_dollar_figure(tmp_path: Path) -> None:
     def strip(records: list[dict]) -> None:
         for record in records:

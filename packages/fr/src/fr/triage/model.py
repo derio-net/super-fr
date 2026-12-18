@@ -126,7 +126,9 @@ from fr.triage.stage import Stage, derive_stage
 # The same unreleased 24 (review t8-a2) adds `passed_prs`, the merged PRs whose gates only a
 # pass label settles; a file below 24 reads it as `[]`, so the waiting list reads no such PR
 # until the next collect.
-FACTS_SCHEMA: Final[int] = 24
+# 25 adds CursorPosition.planless_debug, the placement evidence for one delivered debug
+# fix. Older facts carry no evidence; their missing-plan holds stand until a fresh read.
+FACTS_SCHEMA: Final[int] = 25
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # The version this fr WRITES: every engine write stamps 17 (2026-12-09-gates-and-queue R29: a
 # queue entry is a batch or an operator's PR; the close-out, archive, export and housekeeping
@@ -332,6 +334,17 @@ class _Strict(BaseModel):
 
 
 CursorKind = Literal["gate", "deliver-done", "manual", "none"]
+NO_PLAN_EMITTED = "a run emitted no plan"
+
+
+class PlanlessDebug(_Strict):
+    """What the placement proved, not permission to merge. `batch_pr` supplies the
+    independent dispatch and author checks, including on a carried fact."""
+
+    run: str
+    branch: str
+    head: str
+    pr: str
 
 
 class CursorPosition(_Strict):
@@ -351,6 +364,7 @@ class CursorPosition(_Strict):
     pre_ops_unread: str | None = None
     """Why `pre_ops` is True by doubt rather than by a pre-merge op read in the plan (lens
     l-errors-r7): the board and the queue name it on the hold; None when the plan was read."""
+    planless_debug: PlanlessDebug | None = None
 
 
 CursorRead = Literal["read", "unread", "no-clone"]
@@ -955,6 +969,21 @@ class Facts(_Strict):
         reader cannot hold it, so a schema-3 file naming it is refused."""
         if self.kind == "group" and self.schema_ < 4:
             raise ValueError("`kind: group` needs schema 4")
+        return self
+
+    @model_validator(mode="after")
+    def _planless_needs_schema_25(self) -> Facts:
+        if self.schema_ < 25:
+            for group in (
+                self.prs,
+                self.batch_prs,
+                self.judged_prs,
+                self.gated_prs,
+                self.passed_prs,
+                *(i.prs for i in self.issues),
+            ):
+                if any(p.cursor and p.cursor.planless_debug for p in group):
+                    raise ValueError("planless debug evidence needs facts schema 25")
         return self
 
     def matches(self, scope: Scope) -> bool:

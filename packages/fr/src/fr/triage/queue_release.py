@@ -146,6 +146,7 @@ class ReleaseAnswer:
     version: str | None
     message: str | None
     why: str
+    github_actions_bot: bool = False
 
 
 def parse_answer(text: str) -> ReleaseAnswer:
@@ -158,6 +159,9 @@ def parse_answer(text: str) -> ReleaseAnswer:
         raise ReleaseProgramError(f"the release program's answer is not schema {ANSWER_SCHEMA}")
     if "error" in raw:
         raise ReleaseRefusedError(f"the release program refused: {raw['error']}")
+    bot = raw.get("github_actions_bot", False)
+    if not isinstance(bot, bool):
+        raise ReleaseProgramError("the release program's github_actions_bot must be a boolean")
     kind, version, message = raw.get("release"), raw.get("version"), raw.get("message")
     if kind not in ("final", "rc", "none"):
         raise ReleaseProgramError(f"the release program answered an unknown release {kind!r}")
@@ -167,4 +171,4 @@ def parse_answer(text: str) -> ReleaseAnswer:
         return ReleaseAnswer("none", None, None, str(raw.get("why") or ""))
     if not isinstance(version, str) or not isinstance(message, str) or not message.strip():
         raise ReleaseProgramError(f"the release program's {kind} names no version or message")
-    return ReleaseAnswer(kind, version, message, str(raw.get("why") or ""))
+    return ReleaseAnswer(kind, version, message, str(raw.get("why") or ""), bot)

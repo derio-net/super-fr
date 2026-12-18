@@ -386,6 +386,12 @@ on it, the driver lands it with the rest of the train. When no pull request is r
 train that holds only the release commit. So the release commit reaches `main` already
 tested, pushed by the same identity as every landing, and nothing needs the app's bypass.
 
+On a queue push, `docs-check` checks the whole combination against `main`. It checks the
+parent of a marked release only after verifying that the release changed nothing except
+the generated version values. A dependency edit in the same manifest still needs its page.
+The release commit names `github-actions[bot]` as author and committer for the tag check;
+that metadata grants no permission and does not change who pushes.
+
 `release.yml` reads `queue.release` from `origin/fr-config` in its `mode` job. Under `train`,
 its `check` job runs `scripts/release_check.py` and nothing else: no suite, no push to
 `main`, no app key and no environment. It tags and publishes the tip of `main` only when

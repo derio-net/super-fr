@@ -23,6 +23,9 @@ reviewed: 2026-12-17 merged main into gates-and-queue, keeping the notes of both
 
 For the checks on a queue slot, including how quiet CI identifies each contributing
 pull request, see [the wave driver](fr-wave-driver.md).
+A train's release program on the default branch can return `github_actions_bot: true`
+in its JSON answer to use GitHub Actions' fixed bot name and address on the release
+commit alone. Omitting it keeps the clone's usual identity. Neither changes who pushes.
 
 ## Why keep the judgement in a file, with an engine around it?
 
@@ -274,6 +277,11 @@ and dispatches what may start. Merging a batch pull request needs the operator's
 label, added by an account with write permission on the repo, which holds while the pull request's own diff stays the same. A block of changes moved
 unchanged to another place in the same file counts as the same diff. The driver never writes
 to a pull request's branch and never approves its own work.
+
+A `debug` batch can deliver a fix without a plan. The driver checks the run against the
+batch's recorded dispatch and the pull request it owns. A run calling itself `fr-debugging`
+does not clear a missing-plan hold on a `goal` batch. If the board still shows that hold
+after an upgrade, let the driver collect fresh facts: older snapshots lack the evidence.
 
 A pass that fails because of a passing fault, such as a forge call that timed out,
 ends and the next pass starts after a longer wait. A fault that only you can fix, such as a

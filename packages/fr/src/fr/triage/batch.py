@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import permutations
@@ -27,6 +28,7 @@ from fr.triage.logins import matches
 from fr.triage.model import (
     JUDGEMENTS_READS,
     JUDGEMENTS_SCHEMA,
+    NO_PLAN_EMITTED,
     Batch,
     CancelEvent,
     CollectedCloseout,
@@ -340,7 +342,7 @@ def _branch_prs(batch: Batch, facts: Facts) -> list[PullRequest]:
     return out
 
 
-def batch_pr(batch: Batch, facts: Facts) -> PullRequest | None:
+def _matched_pr(batch: Batch, facts: Facts) -> PullRequest | None:
     """The batch's PR: on its dispatch branch, in its repo, opened at or after
     its LAST dispatch, from the repo itself by an allowed author (gh#936);
     highest number wins."""
@@ -349,6 +351,32 @@ def batch_pr(batch: Batch, facts: Facts) -> PullRequest | None:
         p for p in _branch_prs(batch, facts) if distrust(p.author, p.cross_repo, allowed) is None
     ]
     return max(matches, key=lambda p: p.number, default=None)
+
+
+def batch_pr(batch: Batch, facts: Facts) -> PullRequest | None:
+    """The attributed PR with its plan verdict for this batch."""
+    pr = _matched_pr(batch, facts)
+    # The placement is not reviewed. Only the attributed PR of a batch dispatched
+    # for debugging can use its evidence, never a goal whose cursor calls itself debug.
+    if pr is None or batch.skill != "debug" or pr.cursor is None:
+        return pr
+    cursor = pr.cursor
+    proof = cursor.planless_debug
+    if (
+        proof is None
+        or pr.state != "OPEN"
+        or pr.cursor_read != "read"
+        or cursor.kind != "deliver-done"
+        or cursor.step != "deliver"
+        or cursor.unit is not None
+        or cursor.run != proof.run
+        or not cursor.pre_ops
+        or cursor.pre_ops_unread != NO_PLAN_EMITTED
+        or (proof.branch, proof.head, proof.pr) != (pr.head_ref, pr.head_oid, pr.url)
+    ):
+        return pr
+    resolved = cursor.model_copy(update={"pre_ops": False, "pre_ops_unread": None})
+    return pr.model_copy(update={"cursor": resolved})
 
 
 def foreign_batch_prs(batch: Batch, facts: Facts) -> list[ForeignPr]:
@@ -388,7 +416,7 @@ def derive_batch_stage(batch: Batch, facts: Facts) -> BatchStage:
         return "left-scope"
     if not events:
         return "obsolete" if _all_closed(batch, facts) else "proposed"
-    pr = batch_pr(batch, facts)
+    pr = _matched_pr(batch, facts)
     if pr is None:
         return "dispatched"
     if pr.state == "OPEN":
@@ -1041,12 +1069,26 @@ def pr_open_queue(
     overlap and the forecast: every batch PR bumps them, and merge resolves
     exactly those conflicts itself (§3.F step 3).
     """
-    out: list[QueueEntry] = []
+    # Count all live dispatch claims before the driver filters to a named selection.
+    # An ambiguous branch gets the raw, conservative plan verdict for both batches.
+    claims: Counter[tuple[str, str]] = Counter()
+    opened: list[Batch] = []
     for b in batches:
         if b.id in landed:
             continue
-        if derive_batch_stage(b, facts) != "pr-open" or (pr := batch_pr(b, facts)) is None:
-            continue
+        stage = derive_batch_stage(b, facts)
+        if stage in ("dispatched", "pr-open") and (event := last_dispatch(b)) is not None:
+            claims[b.repo_name, event.branch] += 1
+        if stage == "pr-open":
+            opened.append(b)
+
+    out: list[QueueEntry] = []
+    for b in opened:
+        dispatch = last_dispatch(b)
+        assert dispatch is not None
+        unique = claims[b.repo_name, dispatch.branch] == 1
+        pr = batch_pr(b, facts) if unique else _matched_pr(b, facts)
+        assert pr is not None
         version = facts.config_for(pr.repo).version
         globs = version.files if version else []
         files = tuple(f for f in pr.files if not any(fnmatch.fnmatch(f, g) for g in globs))

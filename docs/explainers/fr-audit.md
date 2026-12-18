@@ -24,6 +24,10 @@ transcripts, omp session files, and OpenCode and Hermes databases, opened read-o
 figure the harness reports and splits it across what the session was doing. fr never
 invents a list price.
 
+If the session file for a dispatched omp subagent names an invalid parent, fr leaves
+that child's usage out of the report. It keeps the other messages' token counts and
+shows no dollar total for the incomplete session.
+
 The skill's job is the part a tool cannot do: choose what to compare, and say what it
 means. You reach for it in these cases:
 

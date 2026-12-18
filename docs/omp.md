@@ -181,7 +181,8 @@ At `fr run resolve`, fr reads the subagent's own session file. It records the mo
 last answer of the subagent came from, as `<provider>/<model>`. An answer that was cut off,
 failed, or used no tokens does not count. A model that the claim or the
 tier named is not kept when the file shows another. When the two models are of a different
-family, fr prints both. When fr cannot read the file, the attempt keeps what was claimed.
+family, fr prints both. If fr cannot read the child's file or verify that its `parentSession`
+path points to the current session, the attempt keeps the claimed model.
 
 omp offers an `isolated` flag on `task`. Do not pass it for `fr-phase-executor` or
 `fr-spec-reviewer`. It cuts a second worktree where the spec and the plan do not exist. The

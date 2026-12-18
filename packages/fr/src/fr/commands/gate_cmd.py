@@ -35,7 +35,6 @@ from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.labels import held_gates, passed_gates
-from fr.reason_text import exc_reason
 from fr.run.cursors import (  # re-exported: gate_cmd's callers and tests name them here
     RunLookupError as RunLookupError,
 )
@@ -413,26 +412,47 @@ ReleaseMode = str | ModeUnknown
 
 def queue_release_mode(root: Path) -> ReleaseMode:
     """`queue.release` of the repo at *root* (spec 2026-12-09-gates-and-queue R35a), read from
-    its configuration space; `ModeUnknown` with the error when it cannot be read."""
+    its configuration space's default ref, never a local edit or an unpushed branch."""
     import yaml
 
-    from fr.config.space import located
+    from fr.config.space import config_space
+    from fr.git import remote_name
+    from fr.settings.load import default_commit, show_at_commit
     from fr.triage.model import parse_triage_config
 
     try:
-        path = located(root, "triage")
-        if not path.is_file():
-            return "workflow"  # no `queue:` block: the repo's own release path
-        config, _ = parse_triage_config(yaml.safe_load(path.read_text("utf-8")))
-    except Exception as exc:  # noqa: BLE001 - any read that fails says so, never a guessed mode
-        return ModeUnknown(f"its .fr/triage.yaml could not be read: {exc_reason(exc)}")
+        space = config_space(root)
+        if space.ref is None:
+            # Settings also allow CI's HEAD and another default remote. Neither is
+            # evidence about this PR's origin. Read the exact commit we checked.
+            # A remote named origin/backup shares origin's ref prefix.
+            source = default_commit(root) if remote_name(root) == "origin" else None
+            if source is None or not source[0].startswith("refs/remotes/origin/"):
+                return ModeUnknown("no fetched origin default ref for .fr/triage.yaml")
+            text = show_at_commit(root, source[1], space.tree_path("triage"))
+        else:
+            text = space.at_default("triage")
+        if text is None:
+            return "workflow"  # the ref exists but has no triage config
+        config, _ = parse_triage_config(yaml.safe_load(text))
+    except Exception as exc:  # noqa: BLE001 - advice must not undo a successful pass
+        # Parser excerpts can contain a truncated credential that redaction cannot recognise.
+        return ModeUnknown(f"its .fr/triage.yaml could not be read: {type(exc).__name__}")
     queue = config.queue
-    return "workflow" if queue is None or queue.release is None else str(queue.release)
+    if queue is None or queue.release is None:
+        return "workflow"
+    if queue.release == "train":
+        from fr.triage.queue_exec import queue_refusal
+
+        # Validate the declaration only. The driver checks service availability at run time.
+        why = queue_refusal(queue, ci_none=True, versioned=config.version is not None)
+        if why:
+            return ModeUnknown(why)
+    return queue.release
 
 
-def target_release_mode(repo: str, root: Path | None) -> ReleaseMode:
-    """Review p10-r8: `queue.release` of the PR's repo *repo*, read from the checkout at *root*
-    only when its origin is that repo; `ModeUnknown` saying why otherwise."""
+def target_release_mode(repo: str, root: Path | None, host: str) -> ReleaseMode:
+    """Use local configuration only for the PR's forge and repository."""
     from fr import _hosts
 
     if root is None:
@@ -440,6 +460,9 @@ def target_release_mode(repo: str, root: Path | None) -> ReleaseMode:
     origin = _hosts.origin_slug(root)
     if origin is None or origin.lower() != repo.lower():
         return ModeUnknown(f"this checkout's origin is {origin or 'not set'}, not {repo}")
+    origin_host = _hosts.origin_hostname(root)
+    if origin_host is None or origin_host.lower() != host.lower():
+        return ModeUnknown("this checkout's origin does not match the PR's forge host")
     return queue_release_mode(root)
 
 
@@ -451,8 +474,8 @@ def release_line(repo: str, mode: ReleaseMode) -> str:
         return f"{last}; the queue's driver makes the final on its next pass (queue.release: train)"
     if isinstance(mode, ModeUnknown):
         return (
-            f"{last}; queue.release cannot be told ({mode.why}): under train the driver "
-            f"makes the final on its next pass, else cut it: {release_command(repo)}"
+            f"{last}; queue.release cannot be told ({mode.why}). Check the release mode: "
+            f"for train, check the queue driver; only for workflow, run {release_command(repo)}"
         )
     return f"{last}; cut the final: {release_command(repo)}"
 
@@ -677,7 +700,9 @@ def pass_command(
     if left:  # p4-r9: no final while a post-merge gate still holds this PR
         typer.echo(f"{', '.join(f'gate:{g}' for g in left)} still holds PR #{pr}: no release yet")
     else:
-        typer.echo(release_line(repo, target_release_mode(repo, _repo_root())))
+        mode = target_release_mode(repo, _repo_root(), forge_host)
+        target = repo if forge_host.lower() == DEFAULT_HOST else f"{forge_host}/{repo}"
+        typer.echo(release_line(target, mode))
     if not yes:
         typer.echo("nothing done; re-run with --yes to act")
     elif report.errors or ledger_failed:  # gh#1389: the pass stands, the rest is still owed
