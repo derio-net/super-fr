@@ -5,3 +5,8 @@
 ### scope-positional · hypothesis · The optional base consumes the first pytest selector
 
 pytest_addoption uses nargs="?". A separate path or node id becomes the value forwarded to git merge-base by _fr_scope instead of a collection argument. A throwaway repository with a valid default remote and two collectable tests should distinguish this from a missing default or a filter failure.
+
+<!-- fr:journal kind=repro scope=debug id=red created=2026-12-18T20:21:29+00:00 -->
+### red · repro · Following file and node reach git; a colliding branch widens collection
+
+uv run pytest --fr-ended -q --no-cov tests/unit/test_fr_scope.py -k "scope_keeps_explicit_selectors or scope_ref_and_path_collision" — 4 failed, 3 passed. git merge-base got tests/unit/test_pair.py and tests/unit/test_pair.py::test_b. A branch named like the file silently collected an unrelated smoke test too.
