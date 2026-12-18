@@ -3,7 +3,7 @@ run: 2026-12-illustrated-explainers
 workflow: fr-goal-light@1
 branch: docs/illustrated-explainers
 started: '2026-12-18T12:23:25+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -89,7 +89,10 @@ steps:
           visual: illustrated-site-reading:4:efba8830de49,illustrated-site-navigation:3:3db5e3490148
           findings: none
   journal-check:
-    state: pending
+    state: done
+    at: '2026-12-18T12:45:23+00:00'
+    exit: 0
+    stdout: ''
   lens-review:
     state: pending
   deliver:
