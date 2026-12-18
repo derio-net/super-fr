@@ -18,14 +18,22 @@ rows:
       unit:
       - super-fr:tests/unit/test_epic_publish.py#test_closed_after_interrupted_save_recovered_beyond_first_page_without_reopen
       - super-fr:tests/unit/test_epic_publish.py#test_incomplete_or_ambiguous_recovery_never_creates
-    status: walk-owed
-    notes: Closed, unsaved issue recovered past page one; incomplete and ambiguous scans
-      refuse. Local CLI tests and offline advisory passed; protected candidate walk
-      still owed.
+    status: walked
+    notes: 'Protected temporary-prefix candidate: fixture interrupted publication before
+      saving the ID, recovered the existing issue and refused drift. No live forge.'
     verify: candidate
     scenario: tests/scenarios/epics.sh
     issues:
     - derio-net/super-fr#2082
+    walks:
+    - strategy: candidate
+      harness: omp
+      model: openai-codex/gpt-6.3-astra
+      outcome: pass
+      at: '2026-12-18T11:21:19Z'
+      evidence: '20261218T112119Z.log, tests/scenarios/epics.sh, epic-publication-recovery:
+        Protected temporary-prefix candidate: fixture interrupted publication before
+        saving the ID, recovered the existing issue and refused drift. No live forge.'
 amendments:
   - row: epic-issue-index
     op: set-status
