@@ -10,3 +10,8 @@ The scanner builds its lookup from TOOL_VOCABULARY. It assigns task tool to Open
 ### red · repro · Regression tests fail before the fix
 
 uv run pytest --fr-ended --no-cov -q tests/unit/test_harness_vocabulary.py tests/unit/test_harness_omp.py tests/unit/test_fr_goal_dispatch_prose.py: 4 failed, 70 passed. Only plain task tool was reported, under OpenCode. Neither Markdown mention was reported. Ordinary nouns passed.
+
+<!-- fr:journal kind=root-cause scope=debug id=stale-names created=2026-12-18T17:01:08+00:00 -->
+### stale-names · root-cause · Dispatch vocabulary still describes OpenCode 1.x
+
+fr-goal and the scanner still reserve task tool for OpenCode. The 2.x session records use subagent with agent, leaving task to omp. The literal two-word form also misses inline-code formatting used for these tool ids. Match those phrases, not isolated nouns.
