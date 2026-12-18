@@ -568,7 +568,10 @@ def _fence_after(line: str, fence: str | None) -> str | None:
         return fence
     stripped = line.strip()
     if fence is None:
-        return stripped[: len(stripped) - len(stripped.lstrip(stripped[0]))]
+        info = stripped.lstrip(stripped[0])
+        if stripped[0] == "`" and "`" in info:
+            return None  # A backtick fence cannot have backticks in its info string.
+        return stripped[: len(stripped) - len(info)]
     if stripped.startswith(fence) and not stripped.strip(fence[0]):
         return None
     return fence

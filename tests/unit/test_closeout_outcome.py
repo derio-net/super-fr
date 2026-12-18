@@ -95,6 +95,22 @@ def test_child_heading_inside_a_fenced_example_stays_in_the_step(outer: str, inn
     assert second.text == "Finish."
 
 
+def test_inline_backtick_spans_do_not_hide_the_next_tagged_step() -> None:
+    text = """## Test Plan
+1. [tester] Compare the two reStructuredText literals:
+``` ``old`` ``` and
+``` ``new`` ```.
+### Deployment
+2. [ops-post] Verify the deployment.
+"""
+    first, second = plan_steps(text)
+    assert (first.n, first.gate) == (1, "tester")
+    assert first.text == (
+        "Compare the two reStructuredText literals: ``` ``old`` ``` and ``` ``new`` ```."
+    )
+    assert (second.n, second.gate, second.text) == (2, "ops-post", "Verify the deployment.")
+
+
 def test_child_heading_preserves_the_prose_only_step() -> None:
     (step,) = plan_steps("## Test Plan\n### Checks\nRun it by hand.\n")
     assert step.text == "### Checks Run it by hand."
