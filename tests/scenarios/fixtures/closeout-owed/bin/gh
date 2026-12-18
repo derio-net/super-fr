@@ -25,6 +25,7 @@ json_fields() {
 }
 case "$1 ${2:-}" in
   "api user") echo scenario-bot ;;
+  "api graphql") exec "$(dirname "$0")/../../epics/gh" "$@" ;;
   "issue list")
     if [ -f "$store" ] && [ ! -f "$store.closed" ]; then
       python3 - "$store" "$(json_fields "$@")" <<'PY'

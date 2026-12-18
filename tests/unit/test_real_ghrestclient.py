@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from fr.gh import ISSUE_LIST_FIELDS, ISSUE_VIEW_FIELDS, PR_LIST_FIELDS, GhError
 from fr.ghclient import GhClient
+from fr.issue_relations import ChildState, IssueState, QualifiedIssue
 from fr.real_ghrestclient import RealGhRestClient
 
 from tests.unit.github_rest_support import (
@@ -30,11 +31,12 @@ from tests.unit.github_rest_support import (
 SHA_1080 = "095092b8f4ec27dffd445d5c8f1f717f9cd216e0"
 
 READS = (
+    "list_sub_issues parent_issue scan_issue_bodies "
     "view_issue view_issue_record list_issues list_prs list_open_prs list_prs_by_head pr_view "
     "list_merged_prs_by_label "
     "pr_checks pr_required_checks pr_status_by_url pr_body list_issue_comments list_linked_prs "
     "file_exists list_dir read_file read_file_at_ref list_repos viewer_login repo_merge_methods "
-    "closing_ref default_branch pr_for_branch issues_enabled rate_limit"
+    "closing_ref default_branch pr_for_branch issues_enabled publication_project rate_limit"
 ).split()
 
 
@@ -56,6 +58,214 @@ def test_it_implements_every_ghclient_read() -> None:
         assert callable(getattr(client, name)), name
 
 
+class _NativeGh(FixtureGh):
+    """Reuse the captured parent issue itself for the issue-by-number preflight."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.parent = load(f"{R}/issues/1191/parent")
+        self.child = load(f"{R}/issues/1191")
+
+    def __call__(self, argv: list[str]) -> str:
+        if argv == ["api", f"{R}/issues/1189"]:
+            self.calls.append(argv)
+            return json.dumps(self.parent)
+        if argv == ["api", f"{R}/issues/1191"]:
+            self.calls.append(argv)
+            return json.dumps(self.child)
+        return super().__call__(argv)
+
+
+@pytest.mark.parametrize("comment", [True, False])
+@pytest.mark.parametrize("partial", [True, False])
+def test_parent_close_checks_all_pages_before_even_a_comment(comment: bool, partial: bool) -> None:
+    fake = _NativeGh()
+    if partial:
+        fake.parent["sub_issues_summary"]["total"] += 1
+    client = RealGhRestClient(run=fake)
+    client.PER_PAGE = 2
+    with pytest.raises(GhError, match="incomplete" if partial else "#1191.*#1193"):
+        if comment:
+            client.close_issue(REPO, 1189, "done")
+        else:
+            client.edit_issue_state(REPO, 1189, state="CLOSED")
+    assert not any("-X" in call for call in fake.calls)
+
+
+def test_rest_sub_issues_exhaust_pages_and_preserve_repository() -> None:
+    fake = _NativeGh()
+
+    def run(argv: list[str]) -> str:
+        out = fake(argv)
+        if argv[1].endswith("&page=2"):
+            page = json.loads(out)
+            # Derive a foreign child with the same number as a local one.
+            child = page[0]
+            child["repository_url"] = child["repository_url"].replace(REPO, "other/repo")
+            child["number"] = 1191
+            child["url"] = child["repository_url"] + "/issues/1191"
+            return json.dumps(page)
+        return out
+
+    client = RealGhRestClient(run=run)
+    client.PER_PAGE = 2
+    assert client.list_sub_issues(REPO, 1189) == (
+        ChildState(QualifiedIssue(REPO, 1190), IssueState.CLOSED),
+        ChildState(QualifiedIssue(REPO, 1191), IssueState.OPEN),
+        ChildState(QualifiedIssue("other/repo", 1191), IssueState.OPEN),
+        ChildState(QualifiedIssue(REPO, 1193), IssueState.OPEN),
+        ChildState(QualifiedIssue(REPO, 1194), IssueState.CLOSED),
+    )
+    assert fake.routes()[1:] == [
+        f"{R}/issues/1189/sub_issues?per_page=2&page={n}" for n in (1, 2, 3)
+    ]
+    _assert_rest_only(fake)
+
+
+@pytest.mark.parametrize(
+    "fault", ["pr", "wrong_issue", "truncated", "page", "duplicate", "state", "403", "null"]
+)
+def test_rest_sub_issues_reject_incomplete_or_wrong_issue(fault: str) -> None:
+    fake = _NativeGh()
+    if fault == "pr":
+        fake.parent["pull_request"] = True
+    elif fault == "wrong_issue":
+        fake.parent = fake.child
+
+    def run(argv: list[str]) -> str:
+        out = fake(argv)
+        if not argv[1].endswith("&page=2"):
+            return out
+        page = json.loads(out)
+        if fault == "403":
+            raise forbidden(argv)
+        if fault == "truncated":
+            return json.dumps(page[:1])
+        if fault == "page":
+            return out[:-1]
+        if fault == "duplicate":
+            page[1] = page[0]
+        if fault == "state":
+            del page[1]["state"]
+        if fault == "null":
+            return json.dumps(None)
+        return json.dumps(page)
+
+    client = RealGhRestClient(run=run)
+    client.PER_PAGE = 2
+    with pytest.raises(GhError):
+        client.list_sub_issues(REPO, 1189)
+
+
+def test_rest_parent_specific_absence_and_masked_not_found() -> None:
+    fake = _NativeGh()
+    client = RealGhRestClient(run=fake)
+    assert client.parent_issue(REPO, 1191) == QualifiedIssue(REPO, 1189)
+    assert client.parent_issue(REPO, 1189) is None
+    _assert_rest_only(fake)
+
+    def masked(argv: list[str]) -> str:
+        return fake(["api", f"{R}/issues/999999"] if argv[-1].endswith("/parent") else argv)
+
+    with pytest.raises(GhError, match="404"):
+        RealGhRestClient(run=masked).parent_issue(REPO, 1189)
+
+
+def test_rest_parent_keeps_foreign_identity_and_rejects_contradictory_absence() -> None:
+    fake = _NativeGh()
+    fake.child["parent_issue_url"] = fake.child["parent_issue_url"].replace(REPO, "other/repo")
+
+    def foreign(argv: list[str]) -> str:
+        if argv[-1].endswith("/parent"):
+            return fake(argv).replace(REPO, "other/repo")
+        return fake(argv)
+
+    assert RealGhRestClient(run=foreign).parent_issue(REPO, 1191) == QualifiedIssue(
+        "other/repo", 1189
+    )
+
+    def missing(argv: list[str]) -> str:
+        if argv[-1].endswith("/parent"):
+            return fake(["api", f"{R}/issues/1189/parent"])
+        return fake(argv)
+
+    with pytest.raises(GhError, match="404"):
+        RealGhRestClient(run=missing).parent_issue(REPO, 1191)
+
+
+def test_rest_attach_refuses_pr_and_other_parent_before_post() -> None:
+    fake = _NativeGh()
+    client = RealGhRestClient(run=fake)
+    parent, child = QualifiedIssue(REPO, 1189), QualifiedIssue(REPO, 1191)
+    client.attach_sub_issue(parent, child)  # idempotent
+    with pytest.raises(GhError, match=str(parent)):
+        client.attach_sub_issue(QualifiedIssue("other/project", 1189), child)
+    fake.child["pull_request"] = True
+    with pytest.raises(GhError):
+        client.attach_sub_issue(parent, child)
+    assert all(parse_api(call)[0] == "GET" for call in fake.calls)
+
+
+def test_rest_attach_uses_database_id_and_no_replacement(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fr import gh
+
+    monkeypatch.setattr(gh, "known_hosts", lambda: frozenset({"ghe.example"}))
+    fake = _NativeGh()
+    # Derive an unattached child and use the specific captured no-parent response.
+    fake.child.pop("parent_issue_url", None)
+    writes: list[list[str]] = []
+
+    def run(argv: list[str]) -> str:
+        assert gh.host_env() == {"GH_HOST": "ghe.example"}
+        method, _, route, _ = parse_api(argv)
+        if method == "POST":
+            writes.append(argv)
+            raise forbidden(argv)
+        if route == f"{R}/issues/1191/parent":
+            return fake(["api", f"{R}/issues/1189/parent"])
+        return fake(argv).replace("https://api.github.com/", "https://ghe.example/api/v3/")
+
+    client = RealGhRestClient(host="ghe.example", run=run)
+    with pytest.raises(GhError, match="403"):
+        client.attach_sub_issue(QualifiedIssue(REPO, 1189), QualifiedIssue(REPO, 1191))
+    (argv,) = writes
+    assert parse_api(argv) == (
+        "POST",
+        None,
+        f"{R}/issues/1189/sub_issues",
+        ["-F", f"sub_issue_id={fake.child['id']}", "-F", "replace_parent=false"],
+    )
+    _assert_rest_only(fake)
+
+
+@pytest.mark.parametrize("linked", [True, False])
+def test_rest_attach_confirms_the_link_without_retrying_the_write(linked: bool) -> None:
+    fake = _NativeGh()
+    fake.child.pop("parent_issue_url")
+    posts = 0
+
+    def run(argv: list[str]) -> str:
+        nonlocal posts
+        method, _, route, _ = parse_api(argv)
+        if method == "POST":
+            posts += 1
+            # As for other issue writes, use a captured issue as the opaque response.
+            return (FIXTURES / "repo_issues_1191_parent.json").read_text()
+        if route == f"{R}/issues/1191/parent" and not (posts and linked):
+            return fake(["api", f"{R}/issues/1189/parent"])
+        return fake(argv)
+
+    client = RealGhRestClient(run=run)
+    parent, child = QualifiedIssue(REPO, 1189), QualifiedIssue(REPO, 1191)
+    if linked:
+        client.attach_sub_issue(parent, child)
+        assert client.parent_issue(REPO, 1191) == parent
+    else:
+        with pytest.raises(GhError, match="404"):
+            client.attach_sub_issue(parent, child)
+    assert posts == 1
+
+
 def test_view_issue_projects_state_labels_assignees_body() -> None:
     client, fake = _client()
     raw = load(f"{R}/issues/1074")
@@ -67,6 +277,20 @@ def test_view_issue_projects_state_labels_assignees_body() -> None:
         "body": raw["body"] or "",
     }
     _assert_rest_only(fake)
+
+
+@pytest.mark.parametrize("fault", ["absent", "mismatch", "malformed"])
+def test_bad_issue_projection_names_the_requested_issue(fault: str) -> None:
+    raw = load(f"{R}/issues/1191")
+    if fault == "absent":
+        del raw["number"]
+    elif fault == "mismatch":
+        raw["number"] = 1189
+    else:
+        raw["user"] = "unreadable"
+    client = RealGhRestClient(run=lambda args: json.dumps(raw))
+    with pytest.raises(GhError, match=f"{REPO}#1191"):
+        client.view_issue_record(REPO, 1191)
 
 
 def test_view_issue_record_has_the_issue_view_fields() -> None:
@@ -98,6 +322,32 @@ def test_list_issues_pages_explicitly_and_drops_pull_requests(
     assert [i["number"] for i in got] == [i["number"] for i in issues]
     assert all(sorted(i) == sorted(ISSUE_LIST_FIELDS.split(",")) for i in got)
     assert fake.routes() == [f"{R}/issues?state=open&per_page=2&page={n}" for n in (1, 2)]
+
+
+def test_recovery_scan_keeps_closed_issues_after_page_one_and_rejects_a_blank_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(RealGhRestClient, "PER_PAGE", 2)
+    first = load(f"{R}/issues?state=open&per_page=2&page=1")
+    closed = load(f"{R}/issues/530")
+    pages = [json.dumps(first), json.dumps([closed])]
+
+    def read(args: list[str]) -> str:
+        route = f"{R}/issues?state=all&sort=created&direction=asc&per_page=2&page="
+        assert args[0] == "api" and args[1].startswith(route)
+        return pages[int(args[1].removeprefix(route)) - 1]
+
+    client = RealGhRestClient(run=read)
+    rows = client.scan_issue_bodies(REPO, limit=100)
+    assert [row["number"] for row in rows] == [
+        item["number"] for item in [*first, closed] if "pull_request" not in item
+    ]
+    assert rows[-1]["state"] == "closed"
+    assert rows[-1]["body"] == closed["body"]
+    assert rows[-1]["author"]["login"] == closed["user"]["login"]
+    pages[1] = ""
+    with pytest.raises(GhError, match="incomplete"):
+        client.scan_issue_bodies(REPO, limit=100)
 
 
 def test_list_issues_honours_its_limit_without_reading_a_needless_page(
@@ -275,6 +525,11 @@ def test_viewer_login_and_repo_facts() -> None:
         "allowed": ["merge", "squash", "rebase"],
     }
     assert client.issues_enabled(REPO) is True
+    project = client.publication_project(REPO)
+    assert project.default_branch == load(R)["default_branch"]
+    assert (
+        project.url == f"https://github.com/{REPO}" and project.writable and project.issues_enabled
+    )
     assert client.closing_ref(REPO, 7) == f"Closes {REPO}#7"
 
 
@@ -372,7 +627,14 @@ def _call(fake: FixtureGh, method: str, route: str) -> list[str]:
     return parse_api(hits[0])[3]
 
 
-def test_issue_writes_use_the_rest_routes() -> None:
+def test_truncated_create_response_is_a_forge_failure() -> None:
+    client = RealGhRestClient(run=lambda args: "{")
+    with pytest.raises(GhError, match="invalid JSON"):
+        client.create_issue(REPO, title="t", body="b", labels=frozenset())
+
+
+def test_issue_writes_use_the_rest_routes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(RealGhRestClient, "list_sub_issues", lambda *_: ())
     fake = FixtureGh(writes=_writes())
     client = RealGhRestClient(run=fake)
     client.edit_issue_labels(
@@ -462,8 +724,14 @@ _SOFT = {"pr_for_branch", "issues_enabled", "default_branch", "pr_status_by_url"
 def _every_call(client: RealGhRestClient, repo_dir: Path, run: Any) -> dict[str, Any]:
     return {
         "view_issue": lambda: client.view_issue(REPO, 1),
+        "parent_issue": lambda: client.parent_issue(REPO, 1),
+        "list_sub_issues": lambda: client.list_sub_issues(REPO, 1),
+        "attach_sub_issue": lambda: client.attach_sub_issue(
+            QualifiedIssue(REPO, 1), QualifiedIssue(REPO, 2)
+        ),
         "view_issue_record": lambda: client.view_issue_record(REPO, 1),
         "list_issues": lambda: client.list_issues(REPO, "open", 5),
+        "scan_issue_bodies": lambda: client.scan_issue_bodies(REPO, limit=5),
         "list_prs": lambda: client.list_prs(REPO, "all", 5),
         "list_open_prs": lambda: client.list_open_prs(REPO, 5),
         "list_merged_prs_by_label": lambda: client.list_merged_prs_by_label(REPO, "x", 5),
@@ -486,6 +754,7 @@ def _every_call(client: RealGhRestClient, repo_dir: Path, run: Any) -> dict[str,
         "default_branch": lambda: client.default_branch(cwd=repo_dir, run=run),
         "pr_for_branch": lambda: client.pr_for_branch("b", cwd=repo_dir, run=run),
         "issues_enabled": lambda: client.issues_enabled(REPO),
+        "publication_project": lambda: client.publication_project(REPO),
         "edit_issue_labels": lambda: client.edit_issue_labels(
             REPO, 1, add=frozenset({"a"}), remove=frozenset()
         ),
@@ -578,7 +847,10 @@ def test_removing_a_label_from_a_missing_issue_still_raises() -> None:
         ("reopened", "reopened"),
     ],
 )
-def test_close_reason_is_sent_in_githubs_spelling(reason: str, sent: str) -> None:
+def test_close_reason_is_sent_in_githubs_spelling(
+    monkeypatch: pytest.MonkeyPatch, reason: str, sent: str
+) -> None:
+    monkeypatch.setattr(RealGhRestClient, "list_sub_issues", lambda *_: ())
     # p1-r2: `fr undispatch` passes "not planned"; GitHub takes `not_planned`.
     fake = FixtureGh(writes=_writes())
     RealGhRestClient(run=fake).edit_issue_state(REPO, 7, state="CLOSED", reason=reason)

@@ -257,8 +257,10 @@ one artifact kind.
   - `fr lenses status`: Print the feature's lens set.
 - `fr change`: Change fragments: the bump and release note of a feature.
   - `fr change add`: Add or replace this feature's change fragment where the placement keeps it.
-- `fr epic`: Epics: a charted design with decisions and sub-features (create, check, status, close, edit, save).
+- `fr epic`: Epics: a charted design with decisions and sub-features (create, check, status, render, publish, close, edit, save).
   - `fr epic create`: Write an empty epic file and its journal.
+  - `fr epic render`: Print the epic's issue index without writing it.
+  - `fr epic publish`: Preview issue creation, links and index updates; publish only with --yes.
   - `fr epic check`: Fail (exit 1) when an epic has a problem.
   - `fr epic status`: Print each sub-feature's issue, spec, plan and run.
   - `fr epic edit`: Copy an epic outside every checkout to edit it (quiet and stealth).

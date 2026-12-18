@@ -36,7 +36,7 @@ from fr.diff import (
     Mutation,
     RepoLabelEnsure,
 )
-from fr.ghclient import GhClient
+from fr.ghclient import GhClient, require_closable
 from fr.parser import Plan
 from fr.render import build_phase_to_issue, render_body
 
@@ -130,6 +130,17 @@ def apply(
     applied: list[Mutation] = []
     failures: list[ApplyFailure] = []
     created: dict[int, str] = {}
+
+    # Diff can put labels, body and repo-wide label ensures before the close.
+    # A refused preflight must leave the entire projection untouched.
+    for change in d.mutations:
+        if isinstance(change, IssueStateChange) and change.new_state == "CLOSED":
+            try:
+                require_closable(gh, change.repo, change.issue_number)
+            except Exception as exc:  # noqa: BLE001 — same failure channel as writes
+                failures.append(ApplyFailure(change, str(exc)))
+    if failures:
+        return ApplyResult((), tuple(failures), {}, False)
 
     pending: list[Mutation] = list(d.mutations)
     i = 0

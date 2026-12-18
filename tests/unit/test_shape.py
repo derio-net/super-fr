@@ -148,11 +148,21 @@ def test_shape_path_sits_beside_the_durable_pr_body(tmp_path: Path) -> None:
 # Lens l-security-r1: a shape is rendered verbatim above fr's own PR-body sections, so
 # it must leave no fence open as the PR body's closing-keyword gate reads fences
 # (`fr.record.pr_body`, list- and blockquote-aware, CommonMark info strings).
-LIST_ITEM_FENCE = "```text\ntree/\n```\n- ```\n"
+OPEN_FENCE = "```text\ntree/\n```\n```\n"
 BACKTICK_INFO_STRING = "```a`b\ntree/\n```\n"
 
 
-@pytest.mark.parametrize("text", [LIST_ITEM_FENCE, BACKTICK_INFO_STRING], ids=["list", "info"])
+def test_a_list_fence_ends_before_the_next_pr_section() -> None:
+    from fr.record.pr_body import closing_refs
+    from fr.shape import shape_block_problem
+
+    text = "```text\ntree/\n```\n- ```\n  Fixes #958\n"
+    assert shape_block_problem(text) is None
+    body = f"## Shape of the change\n\n{text}\n## Review lenses\n\nFixes #959\n"
+    assert [ref for _, _, ref in closing_refs(body, as_github=True)] == ["#959"]
+
+
+@pytest.mark.parametrize("text", [OPEN_FENCE, BACKTICK_INFO_STRING], ids=["open", "info"])
 def test_a_shape_that_leaves_a_pr_body_fence_open_is_refused(text: str) -> None:
     from fr.shape import shape_block_problem
 
@@ -161,7 +171,7 @@ def test_a_shape_that_leaves_a_pr_body_fence_open_is_refused(text: str) -> None:
     assert "fence" in problem
 
 
-@pytest.mark.parametrize("text", [LIST_ITEM_FENCE, BACKTICK_INFO_STRING], ids=["list", "info"])
+@pytest.mark.parametrize("text", [OPEN_FENCE, BACKTICK_INFO_STRING], ids=["open", "info"])
 def test_the_rendered_section_cannot_hide_a_later_closing_keyword(
     tmp_path: Path, text: str
 ) -> None:

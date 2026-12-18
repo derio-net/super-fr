@@ -70,7 +70,10 @@ class TestCreateIssue:
 
 class TestCloseIssue:
     def test_close(self) -> None:
-        with patch("fr.gh._run_gh") as mock:
+        with (
+            patch("fr.real_ghclient.RealGhClient.list_sub_issues", return_value=()),
+            patch("fr.gh._run_gh") as mock,
+        ):
             close_issue(repo="org/repo", number=42)
             mock.assert_called_once_with(
                 [

@@ -126,6 +126,7 @@ def live(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
         return served["body"]
 
     monkeypatch.setattr(fr.gh, "view_pr_body", view_pr_body)
+    monkeypatch.setattr("fr.real_ghclient.RealGhClient.list_sub_issues", lambda *_: ())
     return served
 
 

@@ -293,7 +293,7 @@ def test_a_marker_less_owned_tracker_is_rewritten_and_another_prs_is_skipped() -
     rep = run(fresh, entry(other, pr=41))
     why = rep.results[0].skipped or ""
     assert "names gate:ops-post pr:42" in why and "not gate:ops-post pr:41" in why
-    assert "fix the plan entry's gate or close the tracker, then re-run" in why
+    assert "fix the plan entry's gate" in why and "close the tracker" not in why
     assert fresh.attempted_mutations == 0
 
 
@@ -429,6 +429,17 @@ def test_adopt_comments_and_labels_a_foreign_issue_and_never_edits_or_closes_it(
     assert c.attempted_mutations == n
 
 
+def test_duplicate_parent_blocks_adoption_before_any_write() -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    c = client()
+    foreign(c, 8)
+    tracker(c, 5, t.tracker_body(KEY, "x", "ops-post", 41))
+    c.add_issue(REPO, 1191, parent=QualifiedIssue(REPO, 5))
+    run(c, entry(decision=f"adopt {REPO}#8"))
+    assert not kinds(c)
+
+
 def test_adopting_closes_the_fr_owned_duplicate() -> None:
     c = client()
     foreign(c, 8)
@@ -484,6 +495,37 @@ def test_p2_r2_notes_are_not_writes() -> None:
 
     rep = ApplyReport(results=[EntryResult("k", actions=["a"], notes=["n1", "n2"])])
     assert rep.writes == 1 and "n1" in rep.lines()[0]
+
+
+@pytest.mark.parametrize("case", ["leaf", "parent", "failed"])
+def test_passed_backfill_checks_the_key_before_suggesting_manual_closure(
+    case: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    c = client()
+    passed(c, "tester")
+    foreign(c, 8)
+    if case == "parent":
+        c.add_issue(REPO, 9, parent=QualifiedIssue(REPO, 8))
+    elif case == "failed":
+
+        def unavailable(*_args: object) -> None:
+            raise FakeGhError("HTTP 403")
+
+        monkeypatch.setattr(c, "list_sub_issues", unavailable)
+    e = entry(f"issue:{REPO}#8", gate="tester", issue=8, decision=f"adopt {REPO}#8")
+    result = run(c, e)
+    assert result.failed == 0
+    [message] = c.issue_comments[REPO, 8]
+    assert f"Refs {REPO}#8" in message["body"] and f"close {REPO}#8" not in message["body"]
+    out = "\n".join(result.lines())
+    assert (f"close {REPO}#8 by hand" in out) == (case == "leaf")
+    assert (f"Refs {REPO}#8" in out) == (case != "leaf")
+    if case != "leaf":
+        reason = "access denied" if case == "failed" else f"{REPO}#9"
+        assert reason in out and reason not in message["body"]
+    assert "close_issue" not in names(c)
 
 
 def test_p2_r2_adopting_the_open_issue_key_is_the_idempotent_route() -> None:

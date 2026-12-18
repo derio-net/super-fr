@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from fr.debt.forge import ClientDebtForge
-from fr.ghclient import GhClient
+from fr.ghclient import GhClient, require_closable
 
 OPEN_ISSUE_FIELDS = "number,title,body,labels,author"  # archive_followups.OWED_ISSUE_FIELDS + title
 OPEN_ISSUE_LIMIT = 500
@@ -42,6 +42,8 @@ class BackfillForge(Protocol):
     def linked_prs(self, issue: int) -> list[dict[str, Any]]: ...
 
     def prs_for_commit(self, sha: str) -> list[dict[str, Any]]: ...
+
+    def check_close(self, number: int) -> None: ...
 
     def issue_comments(self, number: int) -> list[dict[str, Any]]:
         """Issue *number*'s comments, oldest first: read once per foreign `fr:owed` issue."""
@@ -95,6 +97,9 @@ class ClientBackfillForge(ClientDebtForge):
 
     def prs_for_commit(self, sha: str) -> list[dict[str, Any]]:
         return self._client.prs_for_commit(self._repo, sha)
+
+    def check_close(self, number: int) -> None:
+        require_closable(self._client, self._repo, number)
 
     def issue_comments(self, number: int) -> list[dict[str, Any]]:
         return self._client.list_issue_comments(self._repo, number)

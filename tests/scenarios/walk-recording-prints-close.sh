@@ -5,6 +5,7 @@
 # Printing only: the commands are never run and no forge is reached.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
+export PATH="$here/fixtures/epics:$PATH"
 
 mkdir -p docs/acceptance
 matrix_fragment <<YAML

@@ -161,6 +161,7 @@ def test_the_fr_gh_helpers_route_through_rest(
     assert fr_gh.is_issue_closed(repo=REPO, number=1074) is False
     labels = fr_gh.list_labels(repo=REPO)
     assert labels and set(labels[0]) == {"name", "color", "description"}
+    monkeypatch.setattr(RealGhRestClient, "list_sub_issues", lambda *_: ())
     fr_gh.close_issue(repo=REPO, number=7)
     fr_gh.edit_issue_labels(repo=REPO, issue_number=7, add_labels=["x"])
     _assert_rest_only(fake_gh)

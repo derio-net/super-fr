@@ -291,9 +291,7 @@ def test_github_tracker_create_item_refuses_bypassing_the_operator_only_invarian
 
 
 def test_github_tracker_link_parent_is_honestly_unimplemented():
-    """GitHub has no native parent/epic link — hierarchy synthesis (task
-    lists, cross-references) is real future work this phase does not
-    build; `NotImplementedError` says so rather than silently no-op'ing."""
+    """The tracker refuses linking even though GitHub supports native sub-issues."""
     gh = FakeGhClient()
     tracker = _github_tracker(gh)
     plan, repo, n = _one_phase_plan()
@@ -322,6 +320,28 @@ def test_github_tracker_transition_edits_labels_via_the_shared_projection():
 
     assert "fr:in-progress" in gh.issues[(repo, n)].labels
     assert "fr:ready" not in gh.issues[(repo, n)].labels
+
+
+def test_done_refuses_before_label_changes_until_explicit_retry_after_final_child():
+    from fr.gh import GhError
+    from fr.issue_relations import QualifiedIssue
+    from fr.workflow.shapes import FR_GOAL_PHASE_DISPATCH
+    from fr_dispatch.item_graph import build_items
+
+    plan, repo, n = _one_phase_plan()
+    gh = FakeGhClient()
+    _ready(gh, plan, repo, (n,))
+    gh.add_issue(repo, 1191, parent=QualifiedIssue(repo, n))
+    item = build_items(FR_GOAL_PHASE_DISPATCH, plan, repo=repo)[0]
+    tracker = _github_tracker(gh)
+    before = gh.attempted_mutations
+    with pytest.raises(GhError, match="#1191"):
+        tracker.transition(item, "done")
+    assert gh.attempted_mutations == before
+    gh.edit_issue_state(repo, 1191, state="CLOSED")
+    assert gh.issues[repo, n].state == "OPEN"
+    tracker.transition(item, "done")
+    assert gh.issues[repo, n].state == "CLOSED"
 
 
 def test_github_tracker_transition_to_done_closes_the_issue():

@@ -96,6 +96,13 @@ def test_refused_cells_name_the_decisions_the_kind_accepts(tmp_path: Path) -> No
     assert "frozen" in (decision_commands(_e(f"plan:{PLAN}#p1", "tick"), repo)[1] or "")
 
 
+@pytest.mark.parametrize("decision", ["na", "tick"])
+def test_invalid_issue_decision_does_not_authorize_closure(tmp_path: Path, decision: str) -> None:
+    commands, refusal = decision_commands(_e("issue:example-org/widgets#4", decision), tmp_path)
+    assert not commands and refusal and "adopt" in refusal
+    assert "close" not in refusal.lower()
+
+
 def test_a_not_implemented_row_with_a_post_merge_strategy_is_moved_to_walk_owed(
     tmp_path: Path,
 ) -> None:

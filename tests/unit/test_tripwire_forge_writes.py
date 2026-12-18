@@ -27,7 +27,7 @@ WRITE_METHODS = frozenset({
     "comment_issue", "comment_pr", "edit_issue_comment", "edit_issue_labels", "edit_pr_labels",
     "swap_issue_labels", "ensure_labels", "ensure_label", "delete_label", "create_issue",
     "close_issue", "comment_close_issue", "edit_issue_state", "edit_issue_body", "edit_issue",
-    "create_pr", "pr_create",
+    "create_pr", "pr_create", "attach_sub_issue",
 })  # fmt: skip
 """The adapters' issue/PR comment, label and issue writes (the `forge.*` kinds), and PR
 creation (`git.pr`, R11/R12: `fr pr create` for the skills, the internal openers listed)."""
@@ -55,6 +55,10 @@ GATED: dict[str, str] = {
         "hand_off itself: require_forge(issues, labels) first; quiet files nothing",
     "fr/src/fr/commands/acceptance_cmd.py::comment_cmd":
         "forge.report_comment must be on, and forge_block(comments) refuses; --yes writes",
+    "fr/src/fr/epic/publish.py::_create":
+        "publish: require_forge(issues), no labels; preview stops before _apply",
+    "fr/src/fr/epic/publish.py::_apply":
+        "publish: require_forge(issues) before native attachment and body updates with --yes",
     "fr/src/fr/commands/debt_cmd.py::issue_cmd":
         "forge_block(issues) refuses; forge_block(comments) makes the zero-debt close bare",
     "fr/src/fr/commands/journal_cmd.py::_close_owed_issue":
@@ -248,6 +252,7 @@ def test_a_new_ungated_call_is_caught(tmp_path: Path) -> None:
     (src / "rogue.py").write_text(
         "def label_it(client):\n"
         "    client.edit_issue_labels('o/r', 1, add=frozenset({'x'}), remove=frozenset())\n"
+        "    client.attach_sub_issue(parent, child)\n"
         "\n"
         "class Poster:\n"
         "    def post(self, run):\n"
@@ -260,7 +265,7 @@ def test_a_new_ungated_call_is_caught(tmp_path: Path) -> None:
     )
     sites = call_sites(tmp_path / "pkg" / "src", tmp_path)
     assert sites == {
-        "pkg/src/mod/rogue.py::label_it": ["edit_issue_labels"],
+        "pkg/src/mod/rogue.py::label_it": ["edit_issue_labels", "attach_sub_issue"],
         "pkg/src/mod/rogue.py::Poster.post": ["gh pr comment", "gh api POST"],
     }
     assert set(sites) - set(GATED) == set(sites)  # none of them is listed: each would fail

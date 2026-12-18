@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Final, Literal, NamedTuple, Protocol
 from urllib.parse import parse_qs, urlsplit
 
+from fr.issue_relations import ChildState, CloseVerdict, QualifiedIssue, child_close_verdict
 from fr.triage.timestamps import parse_aware
 
 FORGE_PARITY_ISSUE = "gh#611"
@@ -24,6 +25,16 @@ FORGE_PARITY_ISSUE = "gh#611"
 2026-09-25-triage-batches §3.J, decision d6)."""
 
 MERGE_METHODS = frozenset({"merge", "squash", "rebase"})
+
+
+@dataclass(frozen=True)
+class PublicationProject:
+    """Canonical project and the current account's issue access."""
+
+    url: str
+    issues_enabled: bool
+    writable: bool
+    default_branch: str | None
 
 
 def pr_label_names(raw: Sequence[Any] | None) -> list[str]:
@@ -256,6 +267,22 @@ def run_cli(
 
 
 class GhClient(Protocol):
+    def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
+        """Every direct child, including closed issues and issues in other repositories.
+
+        An incomplete or failed read raises. Only explicitly unsupported adapters
+        raise UnsupportedForgeOperation.
+        """
+        ...
+
+    def parent_issue(self, repo: str, number: int) -> QualifiedIssue | None:
+        """The direct parent, or None only for an issue known to have no parent."""
+        ...
+
+    def attach_sub_issue(self, parent: QualifiedIssue, child: QualifiedIssue) -> None:
+        """Attach once on this host. Never replace a different parent."""
+        ...
+
     def view_issue(self, repo: str, number: int) -> dict[str, Any]:
         """Return Issue state, labels, assignees as a dict."""
         ...
@@ -335,6 +362,13 @@ class GhClient(Protocol):
 
     def edit_issue(self, repo: str, number: int, *, title: str, body: str) -> None:
         """Replace an Issue's title and body in one call (`fr debt issue`, R26)."""
+        ...
+
+    def scan_issue_bodies(self, repo: str, *, limit: int) -> list[dict[str, Any]]:
+        """Issue-only discovery, including closed issues, with number, body, state
+        and author.login. A result of *limit* rows is incomplete, never an absence.
+        Separate from the batch operations: every issue tracker supports recovery.
+        """
         ...
 
     def list_open_issues_with_body(
@@ -704,6 +738,10 @@ class GhClient(Protocol):
         unparseable."""
         ...
 
+    def publication_project(self, repo: str) -> PublicationProject:
+        """Read the canonical web destination and access before publishing issue text."""
+        ...
+
     def issues_enabled(self, repo: str | None = None) -> bool | None:
         """Whether the forge has issues switched on for *repo* (`owner/repo`):
         True / False as the forge answers, None when it cannot say (no repo, a
@@ -746,6 +784,15 @@ class UnsupportedBatchOps:
 
     def _unsupported(self, op: str) -> UnsupportedForgeOperation:
         return UnsupportedForgeOperation(op, self.backend)
+
+    def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
+        raise self._unsupported("list_sub_issues")
+
+    def parent_issue(self, repo: str, number: int) -> QualifiedIssue | None:
+        raise self._unsupported("parent_issue")
+
+    def attach_sub_issue(self, parent: QualifiedIssue, child: QualifiedIssue) -> None:
+        raise self._unsupported("attach_sub_issue")
 
     def edit_pr_labels(
         self, repo: str, pr: int, *, add: frozenset[str], remove: frozenset[str]
@@ -916,3 +963,68 @@ def declares_unsupported(client: object, op: str) -> bool:
     so a guarded client answers as its adapter."""
     method = getattr(client, op, None)
     return getattr(method, "__func__", None) is getattr(UnsupportedBatchOps, op, object())
+
+
+def native_children(client: GhClient, repo: str, number: int) -> tuple[ChildState, ...] | None:
+    """Only an explicit capability declaration means unchecked, never a failed read."""
+    from fr.hostclient import NativeIssueError
+
+    if declares_unsupported(client, "list_sub_issues"):
+        return None
+    children = client.list_sub_issues(repo, number)
+    if not isinstance(children, tuple):
+        raise NativeIssueError(f"{repo}#{number}: incomplete native child list")
+    return children
+
+
+def forge_failure_kind(exc: Exception) -> str:
+    """An operator diagnostic without forge argv, response bodies or credentials."""
+    if isinstance(exc, HostRefusedError):
+        return "host not trusted"
+    from fr.hostclient import forge_error_kind
+
+    message = str(exc).lower()
+    if forge_error_kind(exc) == "rate_limit" or "http 429" in message:
+        return "forge rate limit; wait before retrying"
+    if "timed out" in message or "timeout" in message or isinstance(exc, TimeoutError):
+        return "forge timeout"
+    if "forbidden" in message or "403" in message:
+        return "access denied"
+    if "404" in message:
+        return "issue not found or inaccessible"
+    if isinstance(exc, ValueError) or "invalid json" in message:
+        return "invalid forge response"
+    return "forge request failed"
+
+
+def live_close_verdict(client: GhClient, issue: QualifiedIssue) -> CloseVerdict:
+    """A read failure holds the issue just like an open child, never like unsupported."""
+    from fr.hostclient import FORGE_ERRORS
+
+    failures: tuple[type[Exception], ...] = (
+        *FORGE_ERRORS,
+        OSError,
+        ValueError,
+        UnsupportedForgeOperation,
+    )
+    try:
+        children = native_children(client, issue.repo, issue.number)
+    except failures as exc:
+        from dataclasses import replace
+
+        held = child_close_verdict(issue, (), unreadable=True)
+        return replace(held, reason=f"{forge_failure_kind(exc)}; {held.reason}")
+    return child_close_verdict(issue, children)
+
+
+def require_closable(client: GhClient, repo: str, number: int) -> None:
+    """Preflight before any close-related write or instruction, not just the final state edit."""
+    from fr.hostclient import NativeIssueError
+
+    children = native_children(client, repo, number)
+    if children is None:
+        return
+    issue = QualifiedIssue(repo, number)
+    verdict = child_close_verdict(issue, children)
+    if not verdict.allowed:
+        raise NativeIssueError(f"not closing {issue}: {verdict.reason}")

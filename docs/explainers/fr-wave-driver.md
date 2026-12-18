@@ -62,6 +62,10 @@ from an outside author that no operator admitted. `fr triage admit <key>` on tha
 the block, and the next pass dispatches the batch. The label alone does not, and an edit to
 the issue after admission blocks the batch again.
 
+When creating or editing a batch, choose individual issues. An issue with any
+native children or a valid epic index from a trusted author is a parent, not a
+batch member. Closing all its children does not change that distinction.
+
 Use waves for "these are independent, start them together" and `after` for "this one edits
 what that one adds". A batch may have no wave. With no batch ids on the command line,
 `drive` takes the batches that have a wave, and every batch when none has.

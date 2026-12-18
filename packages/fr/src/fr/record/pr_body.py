@@ -35,6 +35,8 @@ from fr.spec import TEST_PLAN_HEADING
 
 if TYPE_CHECKING:
     from fr.acceptance.model import Matrix, Row
+    from fr.ghclient import GhClient
+    from fr.issue_relations import CloseVerdict, QualifiedIssue
     from fr.lenses.accumulate import LensEntry
     from fr.ops.model import Op
     from fr.run.cost import PhaseRow, Summary
@@ -192,7 +194,10 @@ merge closes on, which the premature-close gate must see (review p3-r4)."""
 _CODE_SPAN = re.compile(r"(`+).+?\1")
 _LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]*)[^)]*\)")
 # A fence may sit inside a blockquote or a list item (CommonMark).
-_FENCE = re.compile(r"^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})(.*)$")
+_QUOTE = re.compile(r" {0,3}> ?")
+_LIST_ITEM = re.compile(r" {0,3}(?:[-*+]|[0-9]{1,9}[.)])(?: {1,4}(?! )| |$)")
+_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
+_HEADING_OR_RULE = re.compile(r" {0,3}(?:#{1,6}(?: |$)|(?:\* *){3,}$|(?:- *){3,}$|(?:_ *){3,}$)")
 _RENDER_MARKER = "<!-- rendered by fr for run "
 FR_MARKER_PREFIXES = ("<!-- fr-", "<!-- fr:", _RENDER_MARKER)
 """How every fr marker comment begins (`<!-- fr-technical-debt -->`, `<!-- fr:gate-pass`,
@@ -272,19 +277,62 @@ def _prose_lines(body: str, *, as_github: bool = False) -> Iterator[tuple[str, s
     a finding title below the marker reading `Fixes #959` closes #959 on merge
     all the same."""
     fence: str | None = None  # the open fence's run, e.g. "````"
+    # A fence ends implicitly with its enclosing quote or list item. Remember
+    # list indentation even when the opener is on a continuation line.
+    containers: list[int] = []  # 0 = quote; positive = required list indentation
+    can_indent = True
     scanned = body if as_github else body.split(_RENDER_MARKER, 1)[0]
     for raw in scanned.splitlines():
-        m = _FENCE.match(raw)
-        if fence is None and m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
-            fence = m.group(1)
-            yield None
-            continue
+        line = raw.expandtabs(4)
+        pos = 0
+        for depth, width in enumerate(containers):
+            if width:
+                if line.startswith(" " * width, pos):
+                    pos += width
+                    continue
+                if not line[pos:].strip():
+                    pos = len(line)
+                    continue
+            elif quote := _QUOTE.match(line, pos):
+                pos = quote.end()
+                continue
+            # A lazy continuation of an open paragraph need not repeat the
+            # list indent. Keep its containers for later blocks in the item,
+            # but let an interrupting block start outside them.
+            if (
+                width
+                and not can_indent
+                and not _QUOTE.match(line, pos)
+                and not _LIST_ITEM.match(line, pos)
+                and not _FENCE.match(line, pos)
+                and not _HEADING_OR_RULE.match(line, pos)
+            ):
+                break
+            # Reconsider the first line outside the container as fresh prose.
+            del containers[depth:]
+            fence = None
+            can_indent = True
+            break
+        if fence is None:
+            while marker := _QUOTE.match(line, pos) or _LIST_ITEM.match(line, pos):
+                containers.append(0 if marker.re is _QUOTE else marker.end() - pos)
+                pos = marker.end()
+                can_indent = True
+        m = _FENCE.match(line, pos)
         if fence is not None:
-            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence):
-                if not m.group(2).strip():
-                    fence = None
+            if m and m[1][0] == fence[0] and len(m[1]) >= len(fence) and not m[2].strip():
+                fence = None
             yield None
             continue
+        if m and not (m[1][0] == "`" and "`" in m[2]):
+            fence = m[1]
+            can_indent = True
+            yield None
+            continue
+        if can_indent and line.startswith("    ", pos):
+            yield None
+            continue
+        can_indent = not line[pos:].strip()
         yield raw, _LINK.sub(_one_ref_per_link, _CODE_SPAN.sub("", raw)).replace("*", "")
 
 
@@ -314,17 +362,19 @@ def _closing_lines(
 
 
 def closing_refs(body: str, *, as_github: bool = False) -> list[tuple[str, str, str]]:
-    """`(line, keyword, ref)` for every issue reference on a closing-keyword
-    line of `body` — the keyword nearest before it, as written, and the
+    """`(line, keyword, ref)` for every issue reference immediately following
+    a closing keyword in `body` — the keyword as written, and the
     reference as written (`#n`, `owner/repo#n` or an issue URL). The same
     code-fence, inline-code and fr-marker skipping as `shared_closing_keywords`
     — unless `as_github`, which reads the whole body and `GH-<n>` too
     (`_closing_lines`)."""
     out: list[tuple[str, str, str]] = []
-    for raw, _line, keywords, refs in _closing_lines(body, as_github=as_github):
+    for raw, line, _keywords, refs in _closing_lines(body, as_github=as_github):
+        start = 0
         for r in refs:
-            before = [k for k in keywords if k.end() <= r.start()]
-            out.append((raw.strip(), (before[-1] if before else keywords[0]).group(1), r.group(0)))
+            if keyword := _KEYWORD_BEFORE.search(line, start, r.start()):
+                out.append((raw.strip(), keyword.group(1), r.group(0)))
+            start = r.end()
     return out
 
 
@@ -884,11 +934,11 @@ def unread_line(
     )  # fmt: skip
 
 
-def _closed_in_feature_root(repo_root: Path) -> list[str]:
+def _resolved_in_feature_root(repo_root: Path) -> list[str]:
     """Under quiet and stealth (spec 2026-12-03-metadata-off-product-branch R17): the owed
-    entries the feature's own journals hold fixed with an issue of this
-    repo. `fr journal resolve` closed each at once, so no line is a `Closes` keyword; each says
-    so. Empty when none. `UnreadableDischargeError` when a journal, or the repo's owed
+    entries the feature's own journals hold fixed with an issue of this repo.
+    Resolution does not prove the forge closed the issue.
+    Empty when none. `UnreadableDischargeError` when a journal, or the repo's owed
     identity that a settled entry needs, cannot be read: never "not applicable"
     (l-errors-r5)."""
     from fr.archive_followups import owed_identity
@@ -926,11 +976,57 @@ def _closed_in_feature_root(repo_root: Path) -> list[str]:
                 key = f"{target[0]}#{target[1]}" if isinstance(target, tuple) else ""
                 if key and key.lower() not in seen:
                     seen.add(key.lower())
-                    found.append(f"Settled by its journal resolution before merge: {key} ({eid})")
+                    found.append(f"Refs {key} — journal entry {eid} resolved before merge")
     return found
 
 
-def _owed_discharged(repo_root: Path, state: RunState) -> str:
+class ClosureChecks:
+    """One child-list decision per issue for one render and its live-body gates."""
+
+    def __init__(self) -> None:
+        self.verdicts: dict[QualifiedIssue, CloseVerdict] = {}
+
+    def check(self, client: GhClient, issue: QualifiedIssue) -> CloseVerdict:
+        from fr.ghclient import live_close_verdict
+
+        if issue not in self.verdicts:
+            self.verdicts[issue] = live_close_verdict(client, issue)
+        return self.verdicts[issue]
+
+
+def owed_holds(
+    repo_root: Path,
+    state: RunState,
+    items: Sequence[DischargedOwed],
+    checks: ClosureChecks,
+) -> dict[str, str]:
+    """The renderer and live-body requirement must agree on every non-closing line."""
+    from fr.hostclient import client_for
+    from fr.issue_relations import QualifiedIssue
+    from fr.settings import forge_allows
+
+    held = dict(run_held_issues(repo_root, state))
+    permitted = forge_allows(repo_root, "issues", lenient=True)
+    client = None
+    for item in items:
+        key = item.ref.lower()
+        if key in held:
+            continue
+        if not permitted:
+            held[key] = "issue writes disabled"
+            continue
+        if client is None:
+            client = client_for(repo_root)
+        verdict = checks.check(client, QualifiedIssue.parse(key))
+        if not verdict.allowed:
+            # Don't publish child identities or an adapter error to the PR.
+            held[key] = (
+                "open or unreadable child issues" if verdict.has_children else "child check failed"
+            )
+    return held
+
+
+def _owed_discharged(repo_root: Path, state: RunState, checks: ClosureChecks | None = None) -> str:
     """The section's body: "Not applicable" under quiet and stealth (R15), what
     could not be read (deliver refuses it, p2-r2), else the listing."""
     from fr.acceptance.model import AcceptanceError
@@ -938,14 +1034,14 @@ def _owed_discharged(repo_root: Path, state: RunState) -> str:
 
     if not discharge_travels(repo_root):
         try:
-            closed = _closed_in_feature_root(repo_root)
+            resolved = _resolved_in_feature_root(repo_root)
         except _JournalUnreadError as e:
             return unread_line(repo_root, "this feature's journal", e.path.name, e.error, e.path)
         except UnreadableDischargeError as e:
             return unknown_line(
                 repo_root, f"fr could not tell what this feature's journals settled — {e}", str(e)
             )
-        return "\n".join(closed) if closed else OWED_NOT_APPLICABLE
+        return "\n".join(resolved) if resolved else OWED_NOT_APPLICABLE
     try:
         items = discharged_owed(repo_root)
     except UnreadableDischargeError as e:
@@ -955,9 +1051,9 @@ def _owed_discharged(repo_root: Path, state: RunState) -> str:
     if not items:
         return "None."
     try:
-        held = run_held_issues(repo_root, state)
+        held = owed_holds(repo_root, state, items, checks or ClosureChecks())
     except AcceptanceError, UnreadableJournalError:  # deliver's own gate refuses these
-        held = {}
+        held = {item.ref.lower(): "cannot establish closure eligibility" for item in items}
     return render_owed_discharged(items, held)
 
 
@@ -2102,7 +2198,7 @@ def _cut_for_size(body: str, repo_root: Path, state: RunState) -> str:
     return body
 
 
-def render_pr_body(repo_root: Path, state: RunState) -> str:
+def render_pr_body(repo_root: Path, state: RunState, checks: ClosureChecks | None = None) -> str:
     """The PR body fr owns: every `REQUIRED_SECTIONS` heading, in order, plus
     `## Historical reviews` when the run has any. The agent may add a summary
     above it; it may not drop a section."""
@@ -2144,7 +2240,7 @@ def render_pr_body(repo_root: Path, state: RunState) -> str:
         parts += ["## PR settle", _settle_section(repo_root, state)]
     parts += [
         HEADING_OWED_DISCHARGED,
-        _owed_discharged(repo_root, state),
+        _owed_discharged(repo_root, state, checks),
     ]
     tests = _tests(repo_root, state)
     if tests is not None:

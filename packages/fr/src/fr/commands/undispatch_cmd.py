@@ -74,7 +74,7 @@ def undispatch_command(
             err_console.print(str(e), markup=False, soft_wrap=True)
             raise typer.Exit(2) from e
         typer.echo(f"warning: --yes would be refused — {e}")
-        comment = False
+        return
     gh = _make_gh_client()
 
     try:
@@ -98,11 +98,7 @@ def undispatch_command(
             failures.append(f"phase {n}: malformed tracking_issue {url!r}: {e}")
             continue
 
-        if not yes:
-            typer.echo(f"  phase {n}: would close {url} (not planned) and null tracking_issue")
-            continue
-
-        # Close (skip when already closed — idempotency).
+        # Preview and apply must agree on both the close and the field clear.
         try:
             state = str(gh.view_issue(repo, issue_n).get("state", ""))
         except Exception as e:  # noqa: BLE001 — accumulate, keep going
@@ -116,10 +112,20 @@ def undispatch_command(
             if not gone:
                 failures.append(f"phase {n}: view {repo}#{issue_n} failed: {e}")
                 continue
-            typer.echo(f"  phase {n}: {url} no longer exists — clearing the field")
+            typer.echo(f"  phase {n}: {url} no longer exists")
             state = "CLOSED"
         if state != "CLOSED":
             try:
+                from fr.ghclient import require_closable
+
+                if state != "OPEN":
+                    raise ValueError("unreadable issue state")
+                require_closable(gh, repo, issue_n)
+                if not yes:
+                    typer.echo(
+                        f"  phase {n}: would close {url} (not planned) and null tracking_issue"
+                    )
+                    continue
                 if comment:  # R9: under forge.comments off the close carries no comment
                     gh.comment_issue(
                         repo,
@@ -131,6 +137,9 @@ def undispatch_command(
                 failures.append(f"phase {n}: close {repo}#{issue_n} failed: {e}")
                 continue
             typer.echo(f"  phase {n}: closed {url} (not planned)")
+        elif not yes:
+            typer.echo(f"  phase {n}: would only null tracking_issue for {url}")
+            continue
         else:
             typer.echo(f"  phase {n}: {url} already closed — skipping close")
 

@@ -165,13 +165,17 @@ close-out does not wait for it. A step with a gate tag is that gate's to walk, w
 its text says: `deliver` never records an outcome for it.
 
 `fr gate pass` comments what passed the gate on the pull request and swaps `gate:<g>` for
-`gate:<g>-passed`. Without `--yes` it prints what it would do. It also closes the `fr:owed`
-tracker issues fr filed for that pull request and gate. After the pull request's last gate,
-fr reads `queue.release` from the fetched default branch of `origin` (under quiet, from
-`origin/fr-config`). With `train`, the queue driver handles the release on its next pass.
-Otherwise fr prints the workflow command. If the checkout is for another repo or forge,
-the ref is unavailable or the configuration is invalid, fr says why it cannot choose
-between the two. Check the configuration rather than passing the gate again.
+`gate:<g>-passed`. Without `--yes` it prints what it would do. It also closes eligible
+`fr:owed` trackers fr filed for that pull request and gate. **The recorded pass stands
+even if a tracker stays open.** It does not authorize closing a GitHub parent while
+a child is open or the child list cannot be verified.
+
+After the pull request's last gate, fr reads `queue.release` from the fetched default
+branch of `origin` (under quiet, from `origin/fr-config`). With `train`, the queue
+driver handles the release on its next pass. Otherwise fr prints the workflow command.
+If the checkout is for another repo or forge, the ref is unavailable or the configuration
+is invalid, fr says why it cannot choose between the two. Check the configuration
+rather than passing the gate again.
 
 ## What gets released while a gate waits?
 

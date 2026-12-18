@@ -25,6 +25,7 @@ from fr.triage.intake import NOT_COLLECTED, rejected_members, rejection_line
 from fr.triage.model import DispatchEvent, normalize_key
 
 if TYPE_CHECKING:
+    from fr.ghclient import GhClient
     from fr.triage.claim_sync import ClaimEnv
     from fr.triage.model import Batch, Facts, Judgements, Launch
     from fr.triage.wave_driver_ports import DriverPorts
@@ -92,15 +93,35 @@ def _refuse_rejected(
 ) -> None:
     """Exit 2, before anything is written or claimed, when *batch* holds a member intake
     rejects (triage-intake R5, R6): an outside author's issue no operator has admitted, or one
-    collect did not read. One rule for `create`, `edit` and `dispatch`. With *judgements*
-    (create, edit), an uncollected member that is not judged either is left to the save's own
-    "not judged" refusal, which names the real cause."""
+    collect did not read. With *judgements* (create, edit), refuse unjudged members
+    before inspecting live issues, just as the save would."""
     rejected = rejected_members(batch, facts)
     if judgements is not None:
         judged = {normalize_key(k) for k in judgements.issues}
         rejected = [(k, why) for k, why in rejected if why != NOT_COLLECTED or k in judged]
     if rejected:
         ports.fail(f"{what}: {rejection_line(rejected)}")
+    if judgements is not None:
+        unjudged = [k for k in batch.ids if normalize_key(k) not in judged]
+        if unjudged:
+            ports.fail(f"{what}: members {unjudged} are not judged")
+
+
+def check_member_issues(batch: Batch, facts: Facts, client_for: Callable[[str], GhClient]) -> None:
+    """Create/edit only: after local admission and privacy, before any write."""
+    from fr.epic.guards import admission_refusal
+    from fr.triage.batch import batch_repo
+    from fr.triage.errors import TriageError
+
+    repo = batch_repo(batch, facts)
+    if repo is None:
+        raise TriageError(f"cannot identify {batch.repo_name} in this scope")
+    client = client_for(repo)
+    config = facts.config_for(repo)
+    for key in batch.ids:
+        number = int(key.rpartition("#")[2])
+        if why := admission_refusal(client, repo, number, config=config, viewer=facts.viewer):
+            raise TriageError(why)
 
 
 def _tracking_gate(

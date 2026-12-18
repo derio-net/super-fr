@@ -772,7 +772,7 @@ def discharge_filed(
     if head_on_default_branch(root) or not _discharge_travels(root):
         _close_owed_issue(root, filed, note, owed_key(entry))
     else:
-        _close_at_merge(root, filed)
+        close_guidance(root, filed, at_merge=True)
 
 
 @journal_app.command("file")
@@ -886,75 +886,75 @@ def _make_gh_client() -> GhClient:
     return client_for(Path.cwd())
 
 
-def _close_at_merge(root: Path, ref: str) -> None:
-    """R1, R2: off the default branch (or with no readable default ref, or a
-    detached HEAD, R3), under `placement: repo` (R15), the discharge reaches the
-    forge only when the branch merges. No forge call: print the closing line the
-    branch's PR body carries, or, for a ref this repo does not own, the same
-    warning closing would give."""
+def close_guidance(root: Path, ref: str, *, at_merge: bool) -> None:
+    """Print a manual instruction or merge line only for a verified target."""
     from fr.archive_followups import owed_identity
+    from fr.ghclient import live_close_verdict
+    from fr.hostclient import client_for
+    from fr.issue_relations import QualifiedIssue
+    from fr.settings import forge_allows
 
-    own, why = owed_identity(root)
-    target: tuple[str, int] | str = why if own is None else _own_issue(root, ref, own)
-    if isinstance(target, str):
-        typer.echo(
-            f"warning: not closing {_shown(ref)} — {target}; close it yourself if it is yours"
-        )
+    if not forge_allows(root, "issues", lenient=True):
         return
-    typer.echo(
-        f"{_shown(ref)} closes when this branch merges: its PR body carries\n"
-        f"  Closes {target[0]}#{target[1]}"
-    )
+    own, why = owed_identity(root)
+    target = why if own is None else _own_issue(root, ref, own)
+    if isinstance(target, str):
+        typer.echo(f"warning: not closing {_shown(ref)} — {target}")
+        return
+    repo, number = target
+    verdict = live_close_verdict(client_for(root), QualifiedIssue(repo, number))
+    if verdict.reference:
+        # Keep the pasteable line free of *all* closing keywords, including "resolve".
+        typer.echo(f"Open or unreadable child issues; keep this reference:\n  {verdict.reference}")
+        return
+    if at_merge:
+        typer.echo(
+            f"{_shown(ref)} closes when this branch merges: its PR body carries\n"
+            f"  Closes {repo}#{number}"
+        )
+    else:
+        typer.echo(f"close {repo}#{number} by hand")
 
 
 def _close_owed_issue(root: Path, ref: str, note: str, key: str | None) -> None:
     """R24: close a discharged owed action's issue through the forge, the
     note as its comment — only when it is an open issue in THIS repo (the
     origin remote, review p3-r1) that `owned_owed_key` accepts for this very
-    entry's key (review p3-r4). Otherwise, or when the forge cannot be reached
-    or the repo declares `tracking: none`, print the command for the operator.
+    entry's key (review p3-r4). Never recommend closing an unchecked parent.
     The discharge is already recorded; this never changes the exit code."""
     from fr.archive_followups import owed_identity, owned_owed_key
+    from fr.ghclient import require_closable
     from fr.hostclient import issue_command
     from fr.services import ServicesError
     from fr.settings import require_forge
 
     shown = _shown(ref)
     comment = f"Discharged: {note}"
-    command = f"close {shown} with the note as its comment"
-    own, why = owed_identity(root)
-    target: tuple[str, int] | str = why if own is None else _own_issue(root, ref, own)
-    if isinstance(target, tuple):
-        try:
-            command = issue_command(
-                root, "issue-close", ref=f"{target[0]}#{target[1]}", comment=comment
-            )
-        except Exception:  # noqa: BLE001 — fall back to the plain instruction
-            pass
     try:
         require_forge(root, "issues")
     except ServicesError as e:
-        typer.echo(f"no tracker configured ({e}) — close it yourself: {command}")
+        typer.echo(f"no tracker configured ({e})")
         return
+    own, why = owed_identity(root)
+    target: tuple[str, int] | str = why if own is None else _own_issue(root, ref, own)
     if isinstance(target, str):
-        typer.echo(f"warning: not closing {shown} — {target}; close it yourself if it is yours")
+        typer.echo(f"warning: not closing {shown} — {target}")
         return
     repo, number = target
     try:
         gh = _make_gh_client()
         me = gh.viewer_login()
         issue = gh.view_issue_record(repo, number)  # R14: the one issue, never a listing
-    except Exception as e:  # noqa: BLE001 — the forge is unreachable: say what to run
-        typer.echo(
-            f"could not read {shown} ({type(e).__name__}: {e}) — close it yourself: {command}"
-        )
+        require_closable(gh, repo, number)
+    except Exception as e:  # noqa: BLE001 — the discharge has already been recorded
+        typer.echo(f"not closing {shown} ({type(e).__name__}: {e})")
         return
     is_open = str(issue.get("state") or "").upper() == "OPEN"
     found = owned_owed_key(issue, me) if is_open else None
     if key is None or found != key:
         typer.echo(
             f"warning: not closing {shown} — it is not an open fr:owed issue this account "
-            f"filed ending in this entry's marker; close it yourself if it is yours: {command}"
+            "filed ending in this entry's marker"
         )
         return
     from fr.settings import forge_allows
@@ -962,11 +962,14 @@ def _close_owed_issue(root: Path, ref: str, note: str, key: str | None) -> None:
     try:
         if forge_allows(root, "comments"):  # R9: forge.comments off closes it silently
             gh.comment_issue(repo, number, comment)
+    except Exception as e:  # noqa: BLE001 — an eligible leaf, but the comment failed
+        command = issue_command(root, "issue-close", ref=f"{repo}#{number}", comment=comment)
+        typer.echo(f"could not comment on {shown} ({e}) — close it yourself: {command}")
+        return
+    try:
         gh.edit_issue_state(repo, number, state="CLOSED")
-    except Exception as e:  # noqa: BLE001 — the forge is unreachable: say what to run
-        typer.echo(
-            f"could not close {shown} ({type(e).__name__}: {e}) — close it yourself: {command}"
-        )
+    except Exception as e:  # noqa: BLE001 — a fresh transport check can itself refuse
+        typer.echo(f"could not close {shown} ({type(e).__name__}: {e})")
         return
     typer.echo(f"closed {shown}")
 

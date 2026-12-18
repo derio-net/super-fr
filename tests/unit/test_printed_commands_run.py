@@ -124,6 +124,7 @@ class World:
         self.fake = FakeGhClient()
         self.fake.comment_author = ME
         monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: self.fake)
+        monkeypatch.setattr("fr.hostclient.client_for", lambda _: self.fake)
         monkeypatch.setenv("HOME", str(tmp_path / "home"))
         monkeypatch.chdir(self.root)
         # the printed `fr closeout outcome` lines run inside the housekeeping workspace (R6);

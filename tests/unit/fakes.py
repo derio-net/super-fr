@@ -16,7 +16,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fr.gh import GhError
-from fr.ghclient import BaseRules, HeadChange
+from fr.ghclient import BaseRules, HeadChange, PublicationProject
+from fr.issue_relations import ChildState, IssueState, QualifiedIssue
 
 
 class TrustAnswers:
@@ -56,6 +57,17 @@ class FakeIssue:
     assignees: tuple[str, ...] = ()
     body: str = ""
     linked_prs: list[dict[str, Any]] = field(default_factory=list)
+    parent: QualifiedIssue | None = None
+
+
+def valid_epic_index() -> str:
+    """A local fr-authored marker, not a forge response."""
+    import base64
+    import json
+
+    payload = json.dumps({"slug": "demo", "sub_features": []}).encode()
+    data = base64.b64encode(payload).decode()
+    return f"<!-- fr-epic:demo -->\n<!-- fr-epic-data: {data} -->\n<!-- /fr-epic -->"
 
 
 class FakeGhError(GhError):
@@ -157,6 +169,7 @@ class FakeGhClient(TrustAnswers):
         assignees: tuple[str, ...] = (),
         body: str = "",
         linked_prs: list[dict[str, Any]] | None = None,
+        parent: QualifiedIssue | None = None,
     ) -> FakeIssue:
         issue = FakeIssue(
             number=number,
@@ -165,11 +178,48 @@ class FakeGhClient(TrustAnswers):
             assignees=assignees,
             body=body,
             linked_prs=list(linked_prs or []),
+            parent=parent,
         )
         self.issues[(repo, number)] = issue
         return issue
 
     # ---- read methods ----
+
+    has_issues = True
+
+    def publication_project(self, repo: str) -> PublicationProject:
+        return PublicationProject(f"https://github.com/{repo}", self.has_issues, True, "main")
+
+    def issues_enabled(self, repo: str | None = None) -> bool:
+        return self.has_issues
+
+    def ref_kind(self, repo: str, number: int) -> str | None:
+        if (repo, number) in self.prs:
+            return "pr"
+        return "issue" if (repo, number) in self.issues else None
+
+    def scan_issue_bodies(self, repo: str, *, limit: int) -> list[dict[str, Any]]:
+        return self.list_issues(repo, "all", limit)
+
+    def _issue(self, issue: QualifiedIssue) -> FakeIssue:
+        try:
+            return self.issues[(issue.repo, issue.number)]
+        except KeyError as exc:
+            raise FakeGhError(f"HTTP 404: issue {issue} not found") from exc
+
+    def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
+        self.calls.append(("list_sub_issues", {"repo": repo, "number": number}))
+        parent = QualifiedIssue(repo, number)
+        self._issue(parent)
+        return tuple(
+            ChildState(QualifiedIssue(owner, n), IssueState(child.state.lower()))
+            for (owner, n), child in self.issues.items()
+            if child.parent == parent
+        )
+
+    def parent_issue(self, repo: str, number: int) -> QualifiedIssue | None:
+        self.calls.append(("parent_issue", {"repo": repo, "number": number}))
+        return self._issue(QualifiedIssue(repo, number)).parent
 
     def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
         """The raw record: title and body as the forge holds them now."""
@@ -181,6 +231,7 @@ class FakeGhClient(TrustAnswers):
             "number": number,
             "title": self.issue_titles.get((repo, number), ""),
             "body": i.body,
+            "author": {"login": self.issue_authors.get((repo, number), self.comment_author)},
             "state": i.state,
             "labels": [{"name": n} for n in sorted(i.labels)],
             "url": f"https://github.com/{repo}/issues/{number}",
@@ -241,6 +292,19 @@ class FakeGhClient(TrustAnswers):
         self.attempted_mutations += 1
         if self.fail_on_mutation is not None and idx == self.fail_on_mutation:
             raise FakeGhError(f"configured failure on mutation {idx}")
+
+    def attach_sub_issue(self, parent: QualifiedIssue, child: QualifiedIssue) -> None:
+        member = self._issue(child)
+        self._issue(parent)
+        if parent == child:
+            raise FakeGhError(f"{child}: cannot attach an issue to itself")
+        if member.parent == parent:
+            return
+        if member.parent is not None:
+            raise FakeGhError(f"{child}: already attached to {member.parent}")
+        self._gate()
+        member.parent = parent
+        self.calls.append(("attach_sub_issue", {"parent": parent, "child": child}))
 
     def edit_issue_labels(
         self,
@@ -482,6 +546,10 @@ class FakeGhClient(TrustAnswers):
 
     def viewer_login(self) -> str:
         return self.comment_author
+
+    def issue_association(self, repo: str, number: int) -> str:
+        self.calls.append(("issue_association", {"repo": repo, "number": number}))
+        return self.comment_association
 
     def issue_associations(self, repo: str, state: str, limit: int) -> dict[int, str]:
         return {}

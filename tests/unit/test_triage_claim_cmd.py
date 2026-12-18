@@ -132,7 +132,8 @@ def _run(tmp_path: Path, *args: str) -> tuple[int, str]:
 
 
 def _writes(client: FakeGhClient) -> list[str]:
-    return [n for n, _ in client.calls if n != "list_issue_comments"]
+    reads = {"list_issue_comments", "list_sub_issues", "view_issue_record"}
+    return [n for n, _ in client.calls if n not in reads]
 
 
 def _markers(client: FakeGhClient, n: int) -> list[Marker]:

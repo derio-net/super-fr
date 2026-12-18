@@ -19,6 +19,8 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import archive_cmd
 from fr.ghclient import GhClient
+from fr.issue_relations import ChildState, IssueState, QualifiedIssue
+from fr.placement.forge_guard import StealthForgeGuard, StealthForgeWriteError
 from typer.testing import CliRunner
 
 from tests.unit.fakes import FakeGhClient
@@ -56,8 +58,27 @@ def test_reads_delegate_to_the_wrapped_client() -> None:
     forge = ap.PreviewForge(inner)
     assert forge.view_issue_record("o/r", 1) == "real:view_issue_record"
     assert forge.list_issues("o/r", "open", 5) == "real:list_issues"
-    assert inner.calls == ["view_issue_record", "list_issues"]
+    assert forge.publication_project("o/r") == "real:publication_project"
+    assert inner.calls == ["view_issue_record", "list_issues", "publication_project"]
     assert forge.writes == [] and forge.refused == []
+
+
+def test_preview_and_stealth_delegate_relationship_reads_but_never_attach() -> None:
+    inner = FakeGhClient()
+    parent, child = QualifiedIssue("o/r", 1), QualifiedIssue("other/split", 1)
+    inner.add_issue(parent.repo, parent.number)
+    inner.add_issue(child.repo, child.number)
+    preview, stealth = ap.PreviewForge(inner), StealthForgeGuard(inner)
+    preview.attach_sub_issue(parent, child)
+    assert len(preview.writes) == 1 and not preview.refused
+    with pytest.raises(StealthForgeWriteError):
+        stealth.attach_sub_issue(parent, child)
+    assert not inner.attempted_mutations
+    inner.attach_sub_issue(parent, child)
+    assert preview.list_sub_issues(parent.repo, parent.number) == (
+        ChildState(child, IssueState.OPEN),
+    )
+    assert stealth.parent_issue(child.repo, child.number) == parent
 
 
 def test_create_issue_answers_a_ref_the_follow_ups_accept() -> None:

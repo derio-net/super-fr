@@ -460,6 +460,16 @@ def _walk_repo(tmp_path: Path, *, merged: bool = False, settings: str | None = N
     return root
 
 
+@pytest.fixture(autouse=True)
+def _closeout_forge(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.unit.fakes import FakeGhClient
+
+    gh = FakeGhClient()
+    gh.add_issue("acme/gizmo", 7)
+    gh.add_issue("acme/widgets", 7)
+    monkeypatch.setattr("fr.hostclient.client_for", lambda _: gh)
+
+
 def _w(root: Path, monkeypatch: pytest.MonkeyPatch, *args: str):  # noqa: ANN202
     from fr.acceptance.fold import clear_fold_cache
 
@@ -784,6 +794,30 @@ def _owed_step(root: Path, n: int = 1, *, filed: str | None = "acme/widgets#7") 
             ),
         )
     return path
+
+
+@pytest.mark.parametrize("case", ["leaf", "parent", "unknown"])
+def test_frozen_guidance_requires_a_clear_child_read(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], case: str
+) -> None:
+    from fr.commands.closeout_cmd import _frozen_guidance
+    from fr.issue_relations import QualifiedIssue
+
+    from tests.unit.fakes import FakeGhClient
+
+    _owed_step(repo)
+    gh = FakeGhClient()
+    monkeypatch.setattr("fr.hostclient.client_for", lambda _: gh)
+    if case != "unknown":
+        gh.add_issue("acme/widgets", 7)
+    if case == "parent":
+        gh.add_issue("acme/widgets", 8, parent=QualifiedIssue("acme/widgets", 7))
+    _frozen_guidance(repo, _entries(repo), [1])
+    output = capsys.readouterr().out
+    assert ("close acme/widgets#7 by hand" in output) == (case == "leaf")
+    if case != "leaf":
+        assert "Refs acme/widgets#7" in output
+    assert gh.attempted_mutations == 0
 
 
 def _open_owed(root: Path) -> list[str]:

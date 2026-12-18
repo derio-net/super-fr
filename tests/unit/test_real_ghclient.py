@@ -10,10 +10,239 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fr import gh as _gh
+from fr.ghclient import UnsupportedForgeOperation, declares_unsupported
+from fr.issue_relations import ChildState, IssueState, QualifiedIssue
 from fr.real_ghclient import RealGhClient, _coerce_ci_state
+from fr.real_glabclient import RealGlabClient
+from fr.real_teaclient import RealTeaClient
+
+from tests.unit.github_rest_support import FIXTURES, REPO, forbidden
+
+
+def _native_page(number: int, page: int = 1) -> dict[str, Any]:
+    path = FIXTURES / "graphql" / f"sub_issues_{number}_page_{page}.json"
+    return dict(json.loads(path.read_text()))
+
+
+def test_github_publication_checks_the_hosted_project(monkeypatch: pytest.MonkeyPatch) -> None:
+    def run(args: list[str]) -> str:
+        assert args == ["api", f"repos/{REPO}"]
+        assert _gh.host_env() == {"GH_HOST": "ghe.example"}
+        return (FIXTURES / "repo.json").read_text().replace("github.com", "ghe.example")
+
+    monkeypatch.setattr(_gh, "known_hosts", lambda: frozenset({"ghe.example"}))
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    project = RealGhClient(host="ghe.example").publication_project(REPO)
+    assert project.url == f"https://ghe.example/{REPO}" and project.writable
+    assert project.default_branch == "main"
+    with pytest.raises(_gh.GhError):
+        RealGhClient(host="unknown.example").publication_project(REPO)
+
+
+def test_graphql_sub_issues_follow_cursors_on_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    pages = [_native_page(1189, n) for n in (1, 2, 3)]
+    # A later foreign child can have the same number as a local one.
+    foreign = pages[1]["data"]["repository"]["issue"]["subIssues"]["nodes"][0]
+    foreign["repository"]["nameWithOwner"] = "elsewhere/split"
+    foreign["number"] = 1191
+    cursors: list[str] = []
+
+    def run(args: list[str]) -> str:
+        assert _gh.host_env() == {"GH_HOST": "ghe.example"}
+        assert args[:2] == ["api", "graphql"]
+        assert {"owner=derio-net", "name=super-fr", "number=1189"} <= set(args)
+        query = next(a for a in args if a.startswith("query="))
+        assert "issue(" in query and "subIssues(" in query and "after:" in query
+        assert "issueOrPullRequest" not in query
+        cursors.append(next((a for a in args if a.startswith("after=")), ""))
+        return json.dumps(pages[len(cursors) - 1])
+
+    monkeypatch.setattr(_gh, "known_hosts", lambda: frozenset({"ghe.example"}))
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    client = RealGhClient(host="ghe.example")
+    assert client.list_sub_issues(REPO, 1189) == (
+        ChildState(QualifiedIssue(REPO, 1190), IssueState.CLOSED),
+        ChildState(QualifiedIssue(REPO, 1191), IssueState.OPEN),
+        ChildState(QualifiedIssue("elsewhere/split", 1191), IssueState.OPEN),
+        ChildState(QualifiedIssue(REPO, 1193), IssueState.OPEN),
+        ChildState(QualifiedIssue(REPO, 1194), IssueState.CLOSED),
+    )
+    assert cursors == [""] + [
+        "after=" + page["data"]["repository"]["issue"]["subIssues"]["pageInfo"]["endCursor"]
+        for page in pages[:2]
+    ]
+
+
+@pytest.mark.parametrize("operation", ["state", "comment", "wrapper"])
+@pytest.mark.parametrize("partial", [False, True])
+def test_parent_close_never_writes_before_a_complete_clear_read(
+    monkeypatch: pytest.MonkeyPatch, operation: str, partial: bool
+) -> None:
+    pages = iter(_native_page(1189, n) for n in (1, 2, 3))
+    writes = []
+
+    def run(args: list[str]) -> str:
+        if args[:2] != ["api", "graphql"]:
+            writes.append(args)
+            return ""
+        if partial and "after=" in " ".join(args):
+            raise _gh.GhError("page unavailable")
+        return json.dumps(next(pages))
+
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    client = RealGhClient()
+    with pytest.raises(_gh.GhError, match="page unavailable" if partial else "#1191.*#1193"):
+        if operation == "state":
+            client.edit_issue_state(REPO, 1189, state="CLOSED")
+        elif operation == "comment":
+            client.close_issue(REPO, 1189, "done")
+        else:
+            _gh.close_issue(repo=REPO, number=1189)
+    assert writes == []
+
+
+def test_graphql_parent_and_childless_issue(monkeypatch: pytest.MonkeyPatch) -> None:
+    child = _native_page(1191)
+    parent = child["data"]["repository"]["issue"]["parent"]
+    parent["repository"]["nameWithOwner"] = "another/project"
+
+    def run(args: list[str]) -> str:
+        assert args[:2] == ["api", "graphql"]
+        return json.dumps(child if "number=1191" in args else _native_page(1189))
+
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    client = RealGhClient()
+    assert client.parent_issue(REPO, 1191) == QualifiedIssue("another/project", 1189)
+    assert client.parent_issue(REPO, 1189) is None
+    assert client.list_sub_issues(REPO, 1191) == ()
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "partial",
+        "null",
+        "identity",
+        "missing",
+        "cursor",
+        "cycle",
+        "duplicate",
+        "count",
+        "changed_total",
+        "empty_page",
+        "state",
+    ],
+)
+def test_graphql_sub_issues_refuse_incomplete_pages(
+    monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    pages = [_native_page(1189, n) for n in (1, 2)]
+    page = pages[1]
+    issue = page["data"]["repository"]["issue"]
+    conn = issue["subIssues"]
+    first = pages[0]["data"]["repository"]["issue"]["subIssues"]
+    if fault == "partial":
+        page["errors"] = [forbidden([]).stderr]
+    elif fault == "null":
+        page["data"]["repository"]["issue"] = None
+    elif fault == "identity":
+        issue["number"] += 1
+    elif fault == "missing":
+        del conn["nodes"]
+    elif fault == "cursor":
+        conn["pageInfo"]["endCursor"] = None
+    elif fault == "cycle":
+        conn["pageInfo"]["endCursor"] = first["pageInfo"]["endCursor"]
+    elif fault == "duplicate":
+        conn["nodes"][0] = first["nodes"][0]
+    elif fault == "count":
+        conn["pageInfo"]["hasNextPage"] = False
+    elif fault == "changed_total":
+        conn["totalCount"] += 1
+    elif fault == "empty_page":
+        conn["nodes"].clear()
+    else:
+        del conn["nodes"][0]["state"]
+    monkeypatch.setattr(_gh, "_run_gh", lambda args: json.dumps(pages.pop(0)))
+    with pytest.raises(_gh.GhError):
+        RealGhClient().list_sub_issues(REPO, 1189)
+
+
+@pytest.mark.parametrize("fault", ["absent_key", "pr", "partial", "denied", "invalid_json", "self"])
+def test_graphql_parent_requires_an_explicit_answer(
+    monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    page = _native_page(1189)
+    if fault == "absent_key":
+        del page["data"]["repository"]["issue"]["parent"]
+    elif fault == "pr":
+        page["data"]["repository"]["issue"] = None
+    elif fault == "self":
+        page["data"]["repository"]["issue"]["parent"] = _native_page(1191)["data"]["repository"][
+            "issue"
+        ]["parent"]
+    elif fault == "partial":
+        page["errors"] = [forbidden([]).stderr]
+
+    def run(args: list[str]) -> str:
+        if fault == "denied":
+            raise forbidden(args)
+        return json.dumps(page)[:-1] if fault == "invalid_json" else json.dumps(page)
+
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    with pytest.raises(_gh.GhError):
+        RealGhClient().parent_issue(REPO, 1189)
+
+
+def test_graphql_attach_uses_node_ids_and_never_replaces(monkeypatch: pytest.MonkeyPatch) -> None:
+    parent, child = _native_page(1189), _native_page(1191)
+    child_node = child["data"]["repository"]["issue"]
+    calls: list[list[str]] = []
+
+    def run(args: list[str]) -> str:
+        assert args[:2] == ["api", "graphql"]
+        if any("addSubIssue" in arg for arg in args):
+            calls.append(args)
+            raise forbidden(args)  # No successful write was captured.
+        return json.dumps(child if "number=1191" in args else parent)
+
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    client = RealGhClient()
+    target, member = QualifiedIssue(REPO, 1189), QualifiedIssue(REPO, 1191)
+    client.attach_sub_issue(target, member)  # already linked
+    child_node["parent"]["repository"]["nameWithOwner"] = "elsewhere/split"
+    with pytest.raises(_gh.GhError, match="elsewhere/split"):
+        client.attach_sub_issue(target, member)
+    assert not calls
+    child_node["parent"] = None
+    with pytest.raises(_gh.GhError, match="403"):
+        client.attach_sub_issue(target, member)
+    (args,) = calls
+    assert f"parent={parent['data']['repository']['issue']['id']}" in args
+    assert f"child={child_node['id']}" in args
+    query = "".join(next(a for a in args if a.startswith("query=")).split())
+    assert "issueId:$parent" in query and "subIssueId:$child" in query
+    assert "replaceParent:false" in query
+
+
+@pytest.mark.parametrize("adapter", [RealGlabClient, RealTeaClient])
+def test_native_relationships_explicitly_unsupported(
+    adapter: type[RealGlabClient | RealTeaClient],
+) -> None:
+    client = adapter()
+    for op, args in (
+        ("list_sub_issues", (REPO, 1189)),
+        ("parent_issue", (REPO, 1191)),
+        ("attach_sub_issue", (QualifiedIssue(REPO, 1189), QualifiedIssue(REPO, 1191))),
+    ):
+        assert declares_unsupported(client, op)
+        with pytest.raises(UnsupportedForgeOperation) as exc:
+            getattr(client, op)(*args)
+        assert exc.value.op == op and exc.value.backend == client.backend
 
 
 def _fake_run_gh_factory(returns: dict[tuple[str, ...], str]):

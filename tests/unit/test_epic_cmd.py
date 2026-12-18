@@ -46,13 +46,28 @@ def _full(root: Path) -> None:
     add_entries(root, "demo", decision("d1"), decision("d2"))
 
 
-def test_the_group_has_exactly_the_six_verbs() -> None:
-    import typer
-    from fr.commands.epic_cmd import epic_app
+def test_render_and_offline_check_do_not_need_a_forge(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import epic_cmd
 
-    commands = typer.main.get_command(epic_app).commands  # type: ignore[attr-defined]
-    assert sorted(commands) == ["check", "close", "create", "edit", "save", "status"]
-    assert _invoke("--help").exit_code == 0
+    monkeypatch.setattr(epic_cmd, "_make_gh_client", lambda: pytest.fail("forge read"))
+    _full(repo)
+    git = ["git", "-C", str(repo)]
+    subprocess.run([*git, "remote", "add", "origin", "git@github.com:org/demo.git"], check=True)
+    subprocess.run([*git, "update-ref", "refs/remotes/origin/main", "main"], check=True)
+    text = EPIC.replace("fr_schema", "issue: org/demo#1\nfr_schema")
+    write_epic(repo, text=text)
+    before = _git_state(repo)
+    rendered = _invoke("render", "demo")
+    assert rendered.exit_code == 0, rendered.output
+    assert rendered.output.startswith("<!-- fr-epic:demo -->\nThe brief.")
+    assert f"github.com/org/demo/blob/main/{ARTIFACT_ROOT}/epics/demo.md" in rendered.output
+    assert rendered.output.rstrip().endswith("<!-- /fr-epic -->")
+    assert _invoke("check", "--offline").exit_code == 0
+    assert _git_state(repo) == before
+    write_epic(repo, text=text.replace("The brief.", "<!-- /fr-epic -->"))
+    assert _invoke("render", "demo").exit_code == 2
 
 
 def test_create_writes_a_valid_empty_epic_and_its_journal(repo: Path) -> None:

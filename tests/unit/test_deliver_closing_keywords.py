@@ -149,6 +149,210 @@ def test_the_fix_puts_every_reference_on_its_own_line_with_the_keyword_as_writte
     assert fixed == ["Closes #1", "Closes derio-net/super-fr#2", "Closes #3"]
 
 
+@pytest.fixture(autouse=True)
+def _origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fr._hosts import origin_slug
+
+    monkeypatch.setattr(
+        "fr._hosts.origin_slug", lambda root: origin_slug(root) or "derio-net/super-fr"
+    )
+
+
+@pytest.mark.parametrize("minimal", [True, False])
+@pytest.mark.parametrize(
+    "written",
+    [
+        "#1189",
+        "DERIO-Net/Super-Fr#1189",
+        "GH-1189",
+        "https://github.com/derio-net/super-fr/issues/1189",
+    ],
+)
+def test_1195_cannot_close_a_parent_even_without_matrix_or_narrowings(
+    tmp_path: Path,
+    live: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    written: str,
+    minimal: bool,
+) -> None:
+    from fr.acceptance.model import Matrix
+    from fr.issue_relations import QualifiedIssue
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_forge_quiet_pr_body import PLAIN, _land_policy
+
+    root = _at_deliver(tmp_path)
+    if minimal:
+        _land_policy(root, "forge:\n  pr_body: minimal\n")
+    repo = "derio-net/super-fr"
+    gh = FakeGhClient()
+    gh.add_issue(repo, 1189)
+    for n in (1191, 1192, 1193):
+        gh.add_issue(repo, n, parent=QualifiedIssue(repo, 1189))
+    monkeypatch.setattr("fr._hosts.origin_hostname", lambda _: "github.com")
+    monkeypatch.setattr(
+        "fr.real_ghclient.RealGhClient.list_sub_issues", staticmethod(gh.list_sub_issues)
+    )
+    body = PLAIN if minimal else _rendered(root, live)
+    monkeypatch.setattr("fr.acceptance.fold.load_effective", lambda *_a, **_k: Matrix(rows=[]))
+    live["body"] = f"Closes #1191\nFixes {written}\n\n{body}"
+    rec, out = _deliver(root)
+    assert out.exit_code == 2 and rec.exists(), out.output
+    assert all(f"#{n}" in out.output for n in (1191, 1192, 1193)), out.output
+    assert f"Refs {repo}#1189" in out.output
+    assert gh.attempted_mutations == 0
+
+
+@pytest.mark.parametrize(
+    "written", ["#1189", "GH-1189", "https://ghe.example/up/stream/issues/1189"]
+)
+def test_closes_are_relative_to_the_pr_not_a_fork_or_ssh_alias(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, written: str
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+    from fr.run.deliver import refuse_parent_closes
+    from fr.run.verdict import RunRefusal
+
+    from tests.unit.fakes import FakeGhClient
+
+    client = FakeGhClient()
+    client.add_issue("my/fork", 1189)
+    client.add_issue("up/stream", 1189)
+    client.add_issue("up/stream", 1191, parent=QualifiedIssue("up/stream", 1189))
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda _: "my/fork")
+    monkeypatch.setattr("fr._hosts.origin_hostname", lambda _: "ssh-alias")
+    monkeypatch.setattr("fr._hosts.host_for", lambda _: "ghe.example")
+    with pytest.raises(RunRefusal) as exc:
+        refuse_parent_closes(
+            tmp_path, f"Fixes: {written}", client, ref="https://ghe.example/up/stream/pull/1195"
+        )
+    text = "\n".join(line.text for line in exc.value.lines)
+    assert "up/stream#1191" in text and "Refs up/stream#1189" in text
+    assert not client.attempted_mutations
+    client.calls.clear()
+    with pytest.raises(RunRefusal):
+        refuse_parent_closes(
+            tmp_path, "Closes #1189", client, ref="https://other.example/up/stream/pull/1"
+        )
+    assert not client.calls
+
+
+@pytest.mark.parametrize("tail", [" and #1189", ",\n#1189"])
+def test_a_shared_keyword_never_recommends_closing_a_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, live: dict[str, str], tail: str
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    from tests.unit.fakes import FakeGhClient
+
+    repo = "derio-net/super-fr"
+    gh = FakeGhClient()
+    gh.add_issue(repo, 1189)
+    gh.add_issue(repo, 1191, parent=QualifiedIssue(repo, 1189))
+    monkeypatch.setattr(
+        "fr.real_ghclient.RealGhClient.list_sub_issues", staticmethod(gh.list_sub_issues)
+    )
+    root = _at_deliver(tmp_path)
+    live["body"] = f"Closes #1191{tail}\n\n{_rendered(root, live)}"
+    rec, out = _deliver(root)
+    assert out.exit_code == 2 and rec.exists(), out.output
+    assert f"Refs {repo}#1189" in out.output and f"{repo}#1191" in out.output
+    assert "Closes #1189" not in out.output and not gh.attempted_mutations
+
+
+@pytest.mark.parametrize("quote", ["> ```\n\n", "> > ~~~\n> "])
+def test_a_quoted_fence_ends_with_the_quote(quote: str) -> None:
+    from fr.record.pr_body import closing_refs
+
+    assert [ref for _, _, ref in closing_refs(quote + "Closes #1189", as_github=True)] == ["#1189"]
+
+
+@pytest.mark.parametrize(
+    ("example", "outside"),
+    [
+        ("- ~~~\n  Closes #1\n\n", "Closes #1189"),
+        ("10. ```md\n    Closes #1\n", "11. Closes #1189"),
+        ("- example\n  ```\n  Closes #1\n", "Closes #1189"),
+        ("- example\ncontinued\n\n    ~~~\n    Closes #1\n  ~~~\n", "Closes #1189"),
+        ("- example\n```\n  Closes #1\n```\n", "Closes #1189"),
+        ("- example\n\noutside\n\n    ```\n    Closes #1\n", "Closes #1189"),
+        ("> - ```\n>   Closes #1\n", "> Closes #1189"),
+        ("- > ~~~\n  > Closes #1\n", "  Closes #1189"),
+        ("    ```\n    Closes #1\n\n", "Closes #1189"),
+        ("- ```\n\n  Closes #1\n  ```\n", "Closes #1189"),
+    ],
+)
+def test_list_code_cannot_hide_a_real_close(example: str, outside: str) -> None:
+    from fr.record.pr_body import closing_refs
+
+    assert [ref for _, _, ref in closing_refs(example + outside, as_github=True)] == ["#1189"]
+
+
+@pytest.mark.parametrize("keyword", ["Closes #1189", "Fixes example/widgets#1189"])
+def test_lazy_list_paragraph_keeps_the_fence_inside_the_item(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, keyword: str
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+    from fr.record.pr_body import closing_refs
+    from fr.run.deliver import refuse_parent_closes
+    from fr.run.verdict import RunRefusal
+
+    from tests.unit.fakes import FakeGhClient
+
+    repo = "example/widgets"
+    monkeypatch.setattr("fr._hosts.host_for", lambda _: "github.com")
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda _: repo)
+    client = FakeGhClient()
+    client.add_issue(repo, 1189)
+    client.add_issue(repo, 1191, parent=QualifiedIssue(repo, 1189))
+    body = "- Reproduction steps for the\nreported issue:\n\n    ```sh\n    Closes #1\n  ```\n\n"
+    with pytest.raises(RunRefusal) as exc:
+        refuse_parent_closes(tmp_path, body + keyword, client)
+    assert "example/widgets#1191" in exc.value.lines[0].text
+    assert [raw for raw, _, _ in closing_refs(body + keyword, as_github=True)] == [keyword]
+
+
+def test_a_finding_state_or_incidental_verb_does_not_close_a_parent(tmp_path: Path) -> None:
+    from fr.run.deliver import refuse_parent_closes
+
+    from tests.unit.fakes import FakeGhClient
+
+    gh = FakeGhClient()
+    refuse_parent_closes(
+        tmp_path,
+        "Refs #1189 — fixed elsewhere\n<!-- rendered by fr for run r -->\n"
+        "Crash in #1189 handler — **fixed**\nFix crash in #1189",
+        gh,
+    )
+    assert not gh.calls
+
+
+def test_normalized_live_refs_check_each_target_only_on_the_origin_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+    from fr.run.deliver import refuse_parent_closes
+    from fr.run.verdict import RunRefusal
+
+    from tests.unit.fakes import FakeGhClient
+
+    client = FakeGhClient()
+    monkeypatch.setattr("fr._hosts.origin_hostname", lambda _: "ghe.example")
+    client.add_issue("derio-net/super-fr", 7)
+    client.add_issue("other/repo", 7)
+    client.add_issue("other/repo", 8, parent=QualifiedIssue("other/repo", 7))
+    live = (
+        "Closes #7\nCloses GH-7\nFixes https://github.com/other/repo/issues/9\n"
+        "Resolves https://ghe.example/Other/Repo/issues/7\nCloses #42"
+    )
+    with pytest.raises(RunRefusal) as exc:
+        refuse_parent_closes(tmp_path, live, client)
+    text = "\n".join(line.text for line in exc.value.lines)
+    assert "other/repo#8" in text and "Refs other/repo#7" in text
+    assert "Refs derio-net/super-fr#42" in text
+    assert "other/repo#9" not in text and "Refs derio-net/super-fr#7" not in text
+
+
 def test_deliver_refuses_a_shared_keyword_and_prints_the_corrected_lines(
     tmp_path: Path, live: dict[str, str]
 ) -> None:
@@ -262,6 +466,37 @@ def _rendered(root: Path, live: dict[str, str]) -> str:
     live["body"] = "not yet"
     _deliver(root)  # refused: renders pr-body.md
     return _body(root).read_text()
+
+
+@pytest.mark.parametrize("failed", [True, False])
+def test_a_native_hold_also_removes_the_required_owed_close(
+    tmp_path: Path,
+    live: dict[str, str],
+    discharged: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    failed: bool,
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    from tests.unit.fakes import FakeGhClient
+
+    repo = "derio-net/super-fr"
+    gh = FakeGhClient()
+    if not failed:
+        gh.add_issue(repo, 7)
+        gh.add_issue(repo, 1191, parent=QualifiedIssue(repo, 7))
+    monkeypatch.setattr(
+        "fr.real_ghclient.RealGhClient.list_sub_issues", staticmethod(gh.list_sub_issues)
+    )
+    root = _at_deliver(tmp_path)
+    body = _rendered(root, live)
+    assert f"Refs {OWED_REF}" in body and f"Closes {OWED_REF}" not in body
+    live["body"] = f"Closes {OWED_REF}\n\n{body}"
+    _, refusal = _deliver(root)
+    assert refusal.exit_code == 2 and f"Refs {OWED_REF}" in refusal.output
+    live["body"] = body
+    _, ok = _deliver(root)
+    assert ok.exit_code == 0, ok.output
 
 
 def test_the_render_closes_the_discharged_owed_issue_and_delivers(

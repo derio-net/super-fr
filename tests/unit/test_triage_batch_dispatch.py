@@ -251,7 +251,8 @@ def _dispatch_writes(client: FakeGhClient) -> int:
 
 
 def _mutations(client: FakeGhClient) -> list[str]:
-    return [name for name, _ in client.calls if name != "list_issue_comments"]
+    reads = {"list_issue_comments", "list_sub_issues"}
+    return [name for name, _ in client.calls if name not in reads]
 
 
 # ------------------------------------------------------------ intake (triage-intake R6)
@@ -1547,6 +1548,67 @@ def test_a_dispatch_preview_checks_no_label(
     code, out = _dispatch(tmp_path, "lifecycle")
     assert code == 0, out
     assert gh.label_checks == [] and "created label" not in out
+
+
+@pytest.mark.parametrize("state", ["OPEN", "CLOSED", "missing"])
+def test_old_single_parent_batch_references_member_without_starting_on_it(
+    tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout, state: str
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+
+    single = JUDGEMENTS.replace('ids: ["super-fr#577", "super-fr#575"]', 'ids: ["super-fr#577"]')
+    _state(tmp_path, judgements=single)
+    if state == "missing":
+        del gh.issues[REPO, 577]
+    else:
+        gh.add_issue(REPO, 1191, parent=QualifiedIssue(REPO, 577), state=state)
+    code, out = _dispatch(tmp_path, "lifecycle")
+    assert code == 0 and "--issue 577" not in out, out
+    assert (f"Refs {REPO}#577" in out) == (state != "CLOSED")
+    assert (f"Closes {REPO}#577" in out) == (state == "CLOSED")
+    assert "every member closes" not in out
+
+
+def test_failed_child_lookup_warns_outside_the_worker_brief(
+    tmp_path: Path,
+    gh: FakeGhClient,
+    runner: FakeRunner,
+    checkout: FakeCheckout,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.gh import GhError
+
+    def unavailable(repo: str, number: int) -> None:
+        raise GhError("timeout: private request payload")
+
+    monkeypatch.setattr(gh, "list_sub_issues", unavailable)
+    _state(tmp_path)
+    code, out = _dispatch(tmp_path, "lifecycle")
+    warning, _, brief = out.partition("brief:")
+    assert code == 0 and "timeout" in warning and "#577" in warning, out
+    assert f"Refs {REPO}#577" in brief and "timeout" not in brief
+    assert "private request payload" not in out and not gh.attempted_mutations
+
+
+@pytest.mark.parametrize("author", ["operator", "stranger", ""])
+def test_single_batch_rechecks_the_live_index_before_naming_a_run_issue(
+    tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout, author: str
+) -> None:
+    from tests.unit.fakes import valid_epic_index
+
+    single = JUDGEMENTS.replace('ids: ["super-fr#577", "super-fr#575"]', 'ids: ["super-fr#577"]')
+    _state(tmp_path, judgements=single)
+    gh.issues[REPO, 577].body = valid_epic_index()
+    gh.issue_authors[REPO, 577] = author
+    code, out = _dispatch(tmp_path, "lifecycle")
+    assert code == 0, out
+    assert ("--issue 577" in out) == (author == "stranger"), out
+    if not author:
+        warning, _, brief = out.partition("brief:")
+        assert "cannot verify" in warning and "#577" in warning
+        assert "cannot verify" not in brief
+    assert f"Closes {REPO}#577" in out  # admission and closure are different decisions
+    assert not gh.attempted_mutations
 
 
 def test_a_one_issue_batch_brief_starts_the_run_with_its_issue() -> None:

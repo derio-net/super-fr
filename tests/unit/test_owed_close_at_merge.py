@@ -33,6 +33,15 @@ SLUG = "2026-10-01-old-plan"
 KEY = f"plan:{SLUG}#p2"
 
 
+@pytest.fixture(autouse=True)
+def _forge(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.unit.fakes import FakeGhClient
+
+    gh = FakeGhClient()
+    gh.add_issue(OWN, 12)
+    monkeypatch.setattr("fr.hostclient.client_for", lambda _: gh)
+
+
 def _git(root: Path, *args: str) -> str:
     done = subprocess.run(
         ["git", "-c", "user.name=fr-test", "-c", "user.email=fr-test@example.invalid", *args],
@@ -132,6 +141,48 @@ def test_an_archived_journals_owed_entry_discharged_on_the_branch_is_closed_by_t
     _discharge_on_branch(root)
     assert discharged_owed(root) == [DischargedOwed(ref=f"{OWN}#12", entry="owed-phase-2")]
     assert _section(render_pr_body(root, _state())).strip() == f"Closes {OWN}#12"
+
+
+@pytest.mark.parametrize("unreadable", [False, True])
+def test_render_and_live_delivery_share_one_child_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, unreadable: bool
+) -> None:
+    from fr.record.pr_body import ClosureChecks
+    from fr.run.deliver import refuse_parent_closes, refuse_unclosed_owed
+    from fr.run.verdict import RunRefusal
+
+    from tests.unit.fakes import FakeGhClient, FakeGhError
+
+    root = _world(tmp_path)
+    _discharge_on_branch(root)
+    gh = FakeGhClient()
+    reads = 0
+
+    def children(repo: str, number: int) -> tuple[()]:
+        nonlocal reads
+        reads += 1
+        if (reads == 1) == unreadable:
+            raise FakeGhError("timeout: private details")
+        return ()
+
+    monkeypatch.setattr(gh, "list_sub_issues", children)
+    monkeypatch.setattr("fr.hostclient.client_for", lambda _: gh)
+    checks = ClosureChecks()
+    state = _state()
+    section = _section(render_pr_body(root, state, checks))
+    live = f"Closes {OWN}#12"
+    if unreadable:
+        assert f"Refs {OWN}#12" in section and "child check failed" in section
+        assert "private" not in section
+        refuse_unclosed_owed(root, state, section, "1", "body.md", checks)
+        with pytest.raises(RunRefusal):
+            refuse_parent_closes(root, live, gh, checks=checks)
+    else:
+        assert live in section
+        with pytest.raises(RunRefusal):
+            refuse_unclosed_owed(root, state, "", "1", "body.md", checks)
+        refuse_parent_closes(root, live, gh, checks=checks)
+    assert reads == 1
 
 
 def test_a_live_journals_discharge_is_listed_too(tmp_path: Path) -> None:

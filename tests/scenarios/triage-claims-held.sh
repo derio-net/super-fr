@@ -6,6 +6,7 @@
 # so this scope's id is known and the holder is foreign. Nothing here reaches a forge.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
+export PATH="$here/fixtures/epics:$PATH"
 export FR_HOST_ID=0123456789abcdef
 
 state="$(mktemp -d)"

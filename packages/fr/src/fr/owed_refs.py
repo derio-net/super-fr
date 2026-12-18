@@ -34,11 +34,14 @@ def own_issue(root: Path, ref: str, own: str) -> tuple[str, int] | str:
     from fr import _hosts
 
     if (m := _SHORT_REF.match(ref)) is not None:
-        repo, number = own, int(m.group(1))
+        repo, digits = own, m.group(1)
     elif (m := _LONG_REF.match(ref)) is not None:
-        repo, number = m.group(1), int(m.group(2))
+        repo, digits = m.groups()
     elif ref.startswith(("http://", "https://")):
-        url = urlparse(ref)
+        try:
+            url = urlparse(ref)
+        except ValueError:
+            return f"{shown(ref)} is not an issue URL"
         origin = _hosts.origin_hostname(root)
         host = (url.hostname or "").lower()
         if not origin or host != origin.lower():
@@ -48,11 +51,17 @@ def own_issue(root: Path, ref: str, own: str) -> tuple[str, int] | str:
             )
         if (m := _URL_PATH.match(url.path)) is None:
             return f"{shown(ref)} is not an issue URL"
-        repo, number = m.group(1), int(m.group(2))
+        repo, digits = m.groups()
     else:
         return f"{shown(ref)} is not an issue reference"
     if repo.lower() != own.lower():
         return f"{shown(ref)} names {shown(repo)}, not this repo ({own})"
+    try:
+        number = int(digits)
+    except ValueError:
+        return f"{shown(ref)} is not a valid issue number"
+    if number < 1:
+        return f"{shown(ref)} is not a positive issue number"
     return own, number
 
 

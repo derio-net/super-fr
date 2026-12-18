@@ -270,7 +270,8 @@ fr acceptance set-status --id <row> --walk <log-or-note> \
 A row is **walk-verified** once it has a passing walk on every harness it names (or on any
 one, if it names none). Until then, a post-merge row holds its issues open, and the PR says
 `Refs` instead of `Closes`. When a walk completes the proof, `set-status` prints the
-commands to close the issue. fr never closes one itself.
+commands to close an eligible issue. If a GitHub child is open or fr cannot check
+the children, it withholds those commands. The walk itself never closes an issue.
 
 You can pay a live debt without being on the target harness. The session that does the
 work steers a second session in a neighbouring terminal. The rules that matter:

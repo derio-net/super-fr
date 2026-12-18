@@ -238,6 +238,10 @@ def issue_cmd(
                 err=True,
             )
             raise typer.Exit(1)
+        if zero and number is not None:
+            from fr.ghclient import require_closable
+
+            require_closable(client, slug, number)
         verb = "close" if zero else "create" if number is None else "refresh"
         typer.echo(f"{verb}: {title}" + (f" (#{number})" if number is not None else ""))
         if not yes:

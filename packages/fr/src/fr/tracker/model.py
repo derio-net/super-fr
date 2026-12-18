@@ -77,11 +77,10 @@ class TrackedItem(Protocol):
 class Tracker(Protocol):
     """One tracker instance, as seen by the seams this phase defines.
 
-    Designed against the HIERARCHICAL case — Jira's Epic -> Story ->
-    Sub-task nests onto spec -> plan -> phase almost exactly — and degraded
-    for the flat one: GitHub has no native parent link and must synthesise
-    hierarchy from links or task lists, which is why `link_parent` exists
-    as its own method rather than being folded into `create_item`.
+    Jira's Epic -> Story -> Sub-task maps onto spec -> plan -> phase.
+    `link_parent` is separate from `create_item`: a tracker may not
+    implement linking even when its forge supports it, as with GitHub
+    sub-issues.
     """
 
     name: str

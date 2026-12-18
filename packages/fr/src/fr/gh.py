@@ -20,7 +20,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
-from fr.ghclient import HostRefusedError
+from fr.ghclient import HostRefusedError, require_closable
+from fr.issue_relations import ChildState, IssueState, QualifiedIssue
 from fr.labels import LabelDef
 
 if TYPE_CHECKING:
@@ -74,6 +75,64 @@ class GhError(Exception):
         # Some gh commands answer on a non-zero exit (`gh pr checks` exits 8
         # while checks are pending, with its JSON on stdout), so it is kept.
         self.stdout = stdout
+
+
+@contextmanager
+def relationship_response(issue: QualifiedIssue) -> Iterator[None]:
+    """Keep broken JSON, missing fields and invalid identities on the forge error path."""
+    try:
+        yield
+    except (KeyError, TypeError, ValueError) as exc:
+        raise GhError(f"{issue}: invalid or incomplete GitHub issue relationship response") from exc
+
+
+def related_issue(repo: str, number: int) -> QualifiedIssue:
+    if type(number) is not int:
+        raise GhError("GitHub returned an invalid issue number")
+    return QualifiedIssue(repo, number)
+
+
+def related_state(state: str) -> IssueState:
+    if state not in ("open", "closed", "OPEN", "CLOSED"):
+        raise GhError("GitHub returned an unreadable issue state")
+    return IssueState(state.lower())
+
+
+class SubIssues:
+    """Check page progress against the forge's independent total on both GitHub APIs."""
+
+    def __init__(self, parent: QualifiedIssue, total: int) -> None:
+        if type(total) is not int or total < 0:
+            raise GhError(f"{parent}: invalid sub-issue count")
+        self.parent = parent
+        self.total = total
+        self._children: dict[QualifiedIssue, ChildState] = {}
+
+    def add(self, child: ChildState) -> None:
+        if child.identity == self.parent or child.identity in self._children:
+            raise GhError(f"{self.parent}: invalid or repeated sub-issue {child.identity}")
+        if len(self._children) >= self.total:
+            raise GhError(f"{self.parent}: sub-issue count changed while reading")
+        self._children[child.identity] = child
+
+    @property
+    def complete(self) -> bool:
+        return len(self._children) == self.total
+
+    def finish(self) -> tuple[ChildState, ...]:
+        if not self.complete:
+            raise GhError(f"{self.parent}: incomplete sub-issue list (expected {self.total})")
+        return tuple(self._children.values())
+
+
+def needs_attachment(
+    parent: QualifiedIssue, child: QualifiedIssue, existing: QualifiedIssue | None
+) -> bool:
+    if parent == child:
+        raise GhError(f"{child}: cannot attach an issue to itself")
+    if existing is not None and existing != parent:
+        raise GhError(f"{child}: already attached to {existing}; refusing to replace its parent")
+    return existing is None
 
 
 class GhHostRefusedError(GhError, HostRefusedError):
@@ -373,6 +432,9 @@ def close_issue(*, repo: str, number: int) -> None:
     if (rest := _rest()) is not None:
         rest.edit_issue_state(repo, number, state="CLOSED")
         return
+    from fr.real_ghclient import RealGhClient
+
+    require_closable(RealGhClient(host=_HOST.get()), repo, number)
     _run_gh(
         [
             "issue",

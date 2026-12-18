@@ -36,7 +36,13 @@ from urllib.parse import quote, urlparse
 
 from fr import glab as _glab
 from fr.forge_body import names_login_page, not_json_reason
-from fr.ghclient import CommandRunner, UnsupportedBatchOps, filter_issues_by_body, run_cli
+from fr.ghclient import (
+    CommandRunner,
+    PublicationProject,
+    UnsupportedBatchOps,
+    filter_issues_by_body,
+    run_cli,
+)
 from fr.labels import LabelDef
 
 # GitLab-specific MR URL shape — deliberately NOT in the shared fr._urls
@@ -302,33 +308,83 @@ class RealGlabClient(UnsupportedBatchOps):
     def list_open_issues_with_body(
         self, repo: str, *, search: tuple[str, ...], limit: int
     ) -> list[dict[str, Any]]:
-        """Open issues via the issues API, `per_page` pages until *limit* is read."""
+        return filter_issues_by_body(self._issue_bodies(repo, "opened", limit), search, limit)
+
+    @_hosted
+    def publication_project(self, repo: str) -> PublicationProject:
+        """Developer or higher, including inherited group access; no batch capability."""
+        raw = _glab._loads(self._api(f"projects/{quote(repo, safe='')}"), "project output")
+        if not isinstance(raw, dict) or not isinstance(raw.get("web_url"), str):
+            raise _glab.GlabError("unreadable GitLab project")
+        permissions = raw.get("permissions")
+        writable = isinstance(permissions, dict) and any(
+            isinstance(access, dict)
+            and type(access.get("access_level")) is int
+            and access["access_level"] >= 30
+            for access in (permissions.get("project_access"), permissions.get("group_access"))
+        )
+        return PublicationProject(
+            raw["web_url"],
+            raw.get("issues_enabled") is True and raw.get("issues_access_level") != "disabled",
+            writable and not raw.get("archived"),
+            raw.get("default_branch"),
+        )
+
+    @_hosted
+    def admission_issue(self, repo: str, number: int) -> dict[str, Any]:
+        """One project issue by IID; not a batch or native-link capability."""
+        out = self._api(f"projects/{quote(repo, safe='')}/issues/{number}")
+        raw = _glab._loads(out, "`glab api` issue output")
+        if not isinstance(raw, dict) or not isinstance(raw.get("description", False), str | None):
+            raise _glab.GlabError("incomplete GitLab issue")
+        author = raw.get("author")
+        return {
+            "number": raw.get("iid"),
+            "state": "open" if raw.get("state") == "opened" else raw.get("state"),
+            "body": raw["description"] or "",
+            "author": {"login": author.get("username") if isinstance(author, dict) else None},
+        }
+
+    @_hosted
+    def scan_issue_bodies(self, repo: str, *, limit: int) -> list[dict[str, Any]]:
+        return self._issue_bodies(repo, "all", limit)
+
+    def _issue_bodies(self, repo: str, state: str, limit: int) -> list[dict[str, Any]]:
         raw: list[dict[str, Any]] = []
         page = 1
         while len(raw) < limit:
-            per = min(100, limit - len(raw))
+            per = min(100, limit)
             out = self._api(
-                f"projects/{quote(repo, safe='')}/issues?state=opened&order_by=created_at&sort=asc"
+                f"projects/{quote(repo, safe='')}/issues?state={state}&order_by=created_at&sort=asc"
                 f"&per_page={per}&page={page}"
             )
-            got = _glab._loads(out, "`glab api` issues output") if out.strip() else []
+            got = _glab._loads(out, "`glab api` issues output")
             if not isinstance(got, list):
                 raise _glab.GlabError("unreadable `glab api` issues output: not a JSON list")
             for i in got:
-                if isinstance(i, dict):
-                    raw.append(
-                        {
-                            "number": i.get("iid"),
-                            "title": i.get("title") or "",
-                            "body": i.get("description") or "",
-                            "labels": [str(x) for x in (i.get("labels") or [])],
-                            "author": {"login": (i.get("author") or {}).get("username", "")},
-                        }
-                    )
-            if len(got) < per:
+                if not isinstance(i, dict) or (
+                    state == "all"
+                    and ("description" not in i or not isinstance(i["description"], str | None))
+                ):
+                    raise _glab.GlabError("incomplete GitLab issue listing")
+                row = {
+                    "number": i.get("iid"),
+                    "title": i.get("title") or "",
+                    "body": i.get("description") or "",
+                    "labels": [str(x) for x in (i.get("labels") or [])],
+                    "author": {"login": (i.get("author") or {}).get("username", "")},
+                }
+                if state == "all":
+                    row["state"] = "open" if i.get("state") == "opened" else i.get("state")
+                raw.append(row)
+                if len(raw) == limit:
+                    break
+            # A server-side page cap can be smaller than per_page. For recovery
+            # only an empty page proves that no further match was omitted.
+            if not got or (state != "all" and len(got) < per):
                 break
             page += 1
-        return filter_issues_by_body(raw, search, limit)
+        return raw
 
     @_hosted
     def edit_pr(self, repo: str, number: int, *, body: str) -> None:

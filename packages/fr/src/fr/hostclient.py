@@ -38,6 +38,10 @@ ForgeErrorKind = Literal["rate_limit", "info", "warn", "unknown"]
 _KINDS = frozenset(get_args(ForgeErrorKind))
 
 
+class NativeIssueError(GhError):
+    """A native GitHub relationship is incomplete or prevents closing an issue."""
+
+
 def forge_error_kind(exc: BaseException) -> ForgeErrorKind:
     """Classify any forge error for retry / back-off (spec
     2026-10-06-forge-remainder §4.C): `rate_limit` (back off the whole tick),
@@ -364,5 +368,9 @@ def client_for(repo_root: Path) -> GhClient:
     from fr.placement.forge_guard import guard
 
     if backend == "github":
-        return guard(client_for_backend(backend, host=declared), repo_root)
+        client = client_for_backend(backend, host=declared)
+        if not declared and isinstance(client, RealGhRestClient):
+            # Validate response URLs against the checkout, never override GH_HOST.
+            client.relationship_host = _hosts.origin_hostname(repo_root)
+        return guard(client, repo_root)
     return guard(client_for_backend(backend, host=_hosts.host_for(repo_root)), repo_root)

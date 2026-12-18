@@ -105,7 +105,8 @@ done
 
 says "$CANDIDATE" "$WORK" "$FRB_TOP/after.json"
 same "$FRB_TOP/before.json" "$FRB_TOP/after.json" "the released fr before, the candidate after"
-run_fr out epic check metadata-off-product-branch
+# This copy has only a local bare origin. Check the converted files, not a live index.
+run_fr out epic check metadata-off-product-branch --offline
 # This feature's spec names the epic's sub-feature S6, which the operator adds to the epic only
 # after the merge and the conversion (decision d-epic-s6-after, op epic-s6). Until the epic has
 # S6, that one dangling link is the check's only allowed problem; once it has S6, none is.

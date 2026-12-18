@@ -157,7 +157,9 @@ def close_commands(root: Path, before: Row) -> list[str]:
     after the write. fr never closes the issues (ops-gate-truth R9: one printer for
     `set-status --walk` and `closeout outcome`)."""
     from fr.acceptance.fold import load_effective
-    from fr.hostclient import issue_command
+    from fr.ghclient import require_closable
+    from fr.hostclient import client_for, issue_command
+    from fr.issue_relations import QualifiedIssue
     from fr.settings import forge_allows
 
     matrix = load_effective(root)
@@ -170,7 +172,14 @@ def close_commands(root: Path, before: Row) -> list[str]:
     w = after.walks[-1]
     comment = f"Walk-verified ({w.strategy}, {w.harness}, {w.model}): {w.evidence}"
     lines: list[str] = []
+    client = client_for(root)
     for ref in freed:
+        try:
+            issue = QualifiedIssue.parse(ref)
+            require_closable(client, issue.repo, issue.number)
+        except Exception as exc:  # noqa: BLE001 — the walk is recorded; withhold both commands
+            lines.append(f"{ref}: not closing — {exc}")
+            continue
         lines.append(f"{ref}: every row citing it is walk-verified — close it:")
         lines.append("  " + issue_command(root, "issue-close", ref=ref, comment=comment))
         lines.append(

@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import undispatch_cmd
@@ -61,6 +62,37 @@ def test_undispatch_dry_run_lists_actions_without_mutating(tmp_path, monkeypatch
     assert "dry-run" in result.output
 
 
+@pytest.mark.parametrize("args", [[], ["--yes"]])
+def test_undispatch_retains_parent_without_comment(tmp_path, monkeypatch, args):
+    from fr.issue_relations import QualifiedIssue
+
+    plan_dir = _dispatched_plan_repo(tmp_path)
+    gh = FakeGhClient()
+    gh.add_issue(REPO, 7)
+    gh.add_issue(REPO, 1191, parent=QualifiedIssue(REPO, 7))
+    result = _invoke(monkeypatch, tmp_path, gh, ["undispatch", str(plan_dir), *args])
+    assert result.exit_code == 4 and "#1191" in result.output, result.output
+    assert "would close" not in result.output and "null tracking_issue" not in result.output
+    assert gh.attempted_mutations == 0
+    assert "tracking_issue: https" in (plan_dir / "01.yaml").read_text()
+
+
+def test_undispatch_preview_cannot_promise_a_close_on_incomplete_reads(tmp_path, monkeypatch):
+    plan_dir = _dispatched_plan_repo(tmp_path)
+    gh = FakeGhClient()
+    gh.add_issue(REPO, 7)
+
+    def incomplete(repo, number):
+        raise RuntimeError("child page unavailable")
+
+    monkeypatch.setattr(gh, "list_sub_issues", incomplete)
+    result = _invoke(monkeypatch, tmp_path, gh, ["undispatch", str(plan_dir)])
+    assert result.exit_code == 4 and "#7" in result.output, result.output
+    assert "would close" not in result.output and "null tracking_issue" not in result.output
+    assert not gh.attempted_mutations
+    assert "tracking_issue: https" in (plan_dir / "01.yaml").read_text()
+
+
 def test_undispatch_yes_closes_with_comment_and_nulls_field(tmp_path, monkeypatch):
     plan_dir = _dispatched_plan_repo(tmp_path)
     gh = FakeGhClient()
@@ -107,6 +139,19 @@ def test_undispatch_is_idempotent(tmp_path, monkeypatch):
     # No second close/comment fired.
     assert len([c for c in gh.calls if c[0] == "edit_issue_state"]) == 1
     assert len([c for c in gh.calls if c[0] == "comment_issue"]) == 1
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_undispatch_previews_only_clear_for_a_settled_issue(tmp_path, monkeypatch, deleted):
+    plan_dir = _dispatched_plan_repo(tmp_path)
+    gh = FakeGhClient()
+    if not deleted:
+        gh.add_issue(REPO, 7, state="CLOSED")
+    result = _invoke(monkeypatch, tmp_path, gh, ["undispatch", str(plan_dir)])
+    assert result.exit_code == 0, result.output
+    assert "null tracking_issue" in result.output and "would close" not in result.output
+    assert not gh.attempted_mutations
+    assert "tracking_issue: https" in (plan_dir / "01.yaml").read_text()
 
 
 def test_undispatch_skips_already_closed_issue_but_nulls_field(tmp_path, monkeypatch):

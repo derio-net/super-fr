@@ -88,6 +88,7 @@ OTHER: dict[str, tuple[str, ...]] = {
     "epic close": ("e", "--yes", "--offline"),
     "epic create": ("e",),
     "epic edit": ("e",),
+    "epic publish": ("e", "--yes"),
     "epic save": ("e",),
     "gate pass": ("--pr", "7", "--gate", "tester", "--notes", "n", "--run", ID, "--yes"),
     "journal file": ("--scope", "plan", "--plan-dir", "PLAN_DIR", "--id", "x"),

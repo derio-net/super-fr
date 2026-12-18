@@ -46,6 +46,31 @@ def _api(monkeypatch, body: str, status: int = 200) -> list[list[str]]:
     return calls
 
 
+@pytest.mark.parametrize("case", ["leaf", "index", "missing", "pr"])
+def test_admission_reads_one_issue_not_a_capped_project_listing(monkeypatch, case):
+    from fr.epic.guards import admission_refusal
+    from fr.triage.model import TriageConfig
+
+    from tests.unit.fakes import valid_epic_index
+
+    data = {"number": 10001, "body": "", "state": "open", "user": {"login": "op"}}
+    if case == "index":
+        data["body"] = valid_epic_index()
+    elif case == "missing":
+        del data["body"]
+    elif case == "pr":
+        data["pull_request"] = {}
+    calls = _api(monkeypatch, json.dumps(data))
+    why = admission_refusal(RealTeaClient(), "o/r", 10001, config=TriageConfig(), viewer="op")
+    assert len(calls) == 1 and "/repos/o/r/issues/10001" in calls[0]
+    if case == "leaf":
+        assert not why
+    elif case == "index":
+        assert "trusted epic index" in why
+    else:
+        assert "cannot verify" in why
+
+
 class TestViewIssue:
     def test_coerces_label_and_assignee_objects_to_names(self, monkeypatch):
         """Gitea's Issue.labels is an array of full Label objects (like

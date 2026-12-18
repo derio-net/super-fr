@@ -257,6 +257,9 @@ class World(TrustAnswers):
                 body=body)  # fmt: skip
         return number
 
+    def list_sub_issues(self, repo: str, number: int) -> tuple[()]:
+        return ()
+
     def closing_ref(self, repo: str, number: int) -> str:
         return f"Closes {repo}#{number}"
 
@@ -280,6 +283,17 @@ class World(TrustAnswers):
         if number in self.prs:
             gone = kw.get("remove", frozenset())
             self.prs[number]["labels"] = [x for x in self.prs[number]["labels"] if x not in gone]
+
+    def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
+        if number not in self.issues:
+            raise GhError(f"{repo}#{number} not found")
+        return {
+            **self.view_issue(repo, number),
+            "number": number,
+            "url": f"https://github.com/{repo}/issues/{number}",
+            "body": "",
+            "author": {"login": "eve" if number in self.outside else "operator"},
+        }
 
     def view_issue(self, repo: str, number: int) -> dict[str, Any]:
         # a dispatched member carries both labels; an unlabelling release reads them first

@@ -40,15 +40,18 @@ from fr.ghclient import (
     CommandRunner,
     HeadChange,
     HostRefusedError,
+    PublicationProject,
     filter_issues_by_body,
     head_changes_of,
     label_event_records,
     next_cursor,
     permission_of,
     pr_label_names,
+    require_closable,
     run_cli,
     split_response,
 )
+from fr.issue_relations import ChildState, QualifiedIssue
 from fr.labels import LabelDef
 
 GhRun = Callable[[list[str]], str]
@@ -591,6 +594,7 @@ class RealGhRestClient:
     def __init__(self, host: str | None = None, run: GhRun | None = None) -> None:
         self._host = host
         self._run = run
+        self.relationship_host: str | None = None
 
     @property
     def _web_host(self) -> str:
@@ -690,6 +694,88 @@ class RealGhRestClient:
 
     # ---- GhClient: issues ----
 
+    def _related_issue(self, raw: dict[str, Any]) -> ChildState:
+        # The issues API also returns PRs. Never reinterpret one as a childless issue.
+        if not isinstance(raw, dict) or "pull_request" in raw:
+            raise GhError("GitHub did not return an issue")
+        url = raw["repository_url"]
+        host = (self.relationship_host or self._web_host).lower()
+        if host == GITHUB_HOST or host.endswith(".ghe.com"):
+            prefix = f"https://api.{host}/repos/"
+        else:
+            prefix = f"https://{host}/api/v3/repos/"
+        if not isinstance(url, str) or not url.lower().startswith(prefix):
+            raise GhError(f"GitHub returned an invalid issue repository on {host}")
+        issue = _gh.related_issue(url[len(prefix) :], raw["number"])
+        if raw["url"] != f"{url}/issues/{issue.number}":
+            raise GhError(f"{issue}: inconsistent issue URL")
+        return ChildState(issue, _gh.related_state(raw["state"]))
+
+    def _native_issue(self, issue: QualifiedIssue) -> dict[str, Any]:
+        raw = self._api(f"repos/{issue.repo}/issues/{issue.number}")
+        if not isinstance(raw, dict) or self._related_issue(raw).identity != issue:
+            raise GhError(f"{issue}: GitHub did not return the requested issue")
+        return raw
+
+    def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
+        issue = QualifiedIssue(repo, number)
+        with _gh.relationship_response(issue):
+            raw = self._native_issue(issue)
+            children = _gh.SubIssues(issue, raw["sub_issues_summary"]["total"])
+            route = f"repos/{issue.repo}/issues/{number}/sub_issues"
+            page = 1
+            while True:
+                items = self._api(f"{route}?per_page={self.PER_PAGE}&page={page}")
+                if not isinstance(items, list) or len(items) > self.PER_PAGE:
+                    raise GhError(f"{issue}: invalid sub-issue page")
+                for item in items:
+                    child = self._related_issue(item)
+                    if item.get("parent_issue_url", raw["url"]) != raw["url"]:
+                        raise GhError(f"{child.identity}: inconsistent parent issue")
+                    children.add(child)
+                if len(items) < self.PER_PAGE:
+                    return children.finish()
+                page += 1
+
+    def _parent_of(self, issue: QualifiedIssue, expected_url: str | None) -> QualifiedIssue | None:
+        try:
+            parent = self._api(f"repos/{issue.repo}/issues/{issue.number}/parent")
+        except GhError as exc:
+            # GitHub masks inaccessible issues as generic 404s. Only this specific
+            # response on an otherwise readable issue proves absence.
+            if "HTTP 404" in exc.stderr and expected_url is None:
+                error = json.loads(exc.stdout)
+                if error["status"] == "404" and error["message"] == "No parent issue found":
+                    return None
+            raise
+        identity = self._related_issue(parent).identity
+        if identity == issue or (expected_url is not None and expected_url != parent["url"]):
+            raise GhError(f"{issue}: inconsistent parent issue")
+        return identity
+
+    def parent_issue(self, repo: str, number: int) -> QualifiedIssue | None:
+        issue = QualifiedIssue(repo, number)
+        with _gh.relationship_response(issue):
+            return self._parent_of(issue, self._native_issue(issue).get("parent_issue_url"))
+
+    def attach_sub_issue(self, parent: QualifiedIssue, child: QualifiedIssue) -> None:
+        with _gh.relationship_response(child):
+            raw = self._native_issue(child)
+            existing = self._parent_of(child, raw.get("parent_issue_url"))
+            if not _gh.needs_attachment(parent, child, existing):
+                return
+            target = self._native_issue(parent)
+            if not _run_id(raw["id"]):
+                raise GhError(f"{child}: invalid GitHub issue ID")
+            self._api(
+                f"repos/{parent.repo}/issues/{parent.number}/sub_issues",
+                method="POST",
+                fields={"sub_issue_id": raw["id"], "replace_parent": False},
+            )
+            # The REST write returns an issue, not both endpoints of the link.
+            # Verify the edge itself, without replaying an uncertain mutation.
+            self._parent_of(child, target["url"])
+
     def view_issue(self, repo: str, number: int) -> dict[str, Any]:
         raw = self._api(f"repos/{repo}/issues/{number}")
         return {
@@ -704,9 +790,19 @@ class RealGhRestClient:
         return str(self._api(f"repos/{repo}/issues/{number}").get("author_association") or "")
 
     def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
-        return _project(
-            _issue_record(self._api(f"repos/{repo}/issues/{number}")), _gh.ISSUE_VIEW_FIELDS
-        )
+        raw = self._api(f"repos/{repo}/issues/{number}")
+        if (
+            not isinstance(raw, dict)
+            or "body" not in raw
+            or not isinstance(raw["body"], str | None)
+        ):
+            raise GhError(f"{repo}#{number}: missing or unreadable issue body")
+        if type(raw.get("number")) is not int or raw["number"] != number:
+            raise GhError(f"{repo}#{number}: missing or mismatched issue number")
+        try:
+            return _project(_issue_record(raw), _gh.ISSUE_VIEW_FIELDS)
+        except (KeyError, AttributeError, TypeError, ValueError) as exc:
+            raise GhError(f"{repo}#{number}: malformed issue record") from exc
 
     def list_issues(
         self,
@@ -1135,6 +1231,18 @@ class RealGhRestClient:
         out = (result.stdout or "").strip()
         return out if result.returncode == 0 and out else None
 
+    def publication_project(self, repo: str) -> PublicationProject:
+        raw = self._api(f"repos/{repo}")
+        if not isinstance(raw, dict) or not isinstance(raw.get("html_url"), str):
+            raise GhError(f"{repo}: missing canonical repository URL")
+        permissions = raw.get("permissions")
+        return PublicationProject(
+            raw["html_url"],
+            raw.get("has_issues") is True,
+            isinstance(permissions, dict) and permissions.get("push") is True,
+            raw.get("default_branch"),
+        )
+
     def issues_enabled(self, repo: str | None = None) -> bool | None:
         """None when it cannot say (the `GhClient` contract)."""
         if not repo:
@@ -1307,11 +1415,20 @@ class RealGhRestClient:
     def edit_issue_state(
         self, repo: str, number: int, *, state: str, reason: str | None = None
     ) -> None:
+        self._set_state(repo, number, state, reason)
+
+    def _set_state(
+        self, repo: str, number: int, state: str, reason: str | None, comment: str | None = None
+    ) -> None:
         if state not in {"OPEN", "CLOSED"}:
             raise ValueError(f"unknown issue state: {state!r}")
         fields: dict[str, Any] = {"state": state.lower()}
         if reason:
             fields["state_reason"] = _state_reason(reason)
+        if state == "CLOSED":
+            require_closable(self, repo, number)
+        if comment is not None:
+            self.comment_issue(repo, number, comment)
         self._api(f"repos/{repo}/issues/{number}", method="PATCH", fields=fields)
 
     def edit_issue_body(self, repo: str, number: int, body: str) -> None:
@@ -1324,6 +1441,41 @@ class RealGhRestClient:
         self._api(
             f"repos/{repo}/issues/{number}", method="PATCH", fields={"title": title, "body": body}
         )
+
+    def scan_issue_bodies(self, repo: str, *, limit: int) -> list[dict[str, Any]]:
+        # A blank, malformed or repeated page is not evidence that a creation
+        # marker is absent. Count PRs for pagination but never for adoption.
+        route = f"repos/{repo}/issues?state=all&sort=created&direction=asc"
+        seen: set[int] = set()
+        rows: list[dict[str, Any]] = []
+        page = 1
+        while len(rows) < limit:
+            items = self._api(f"{route}&per_page={self.PER_PAGE}&page={page}")
+            if not isinstance(items, list) or len(items) > self.PER_PAGE:
+                raise GhError(f"{repo}: incomplete issue listing")
+            for item in items:
+                number = item.get("number") if isinstance(item, dict) else None
+                if type(number) is not int or number in seen:
+                    raise GhError(f"{repo}: invalid or repeated issue in listing")
+                seen.add(number)
+                if "pull_request" in item:
+                    continue
+                if "body" not in item or not isinstance(item["body"], str | None):
+                    raise GhError(f"{repo}#{number}: missing issue body or invalid type")
+                rows.append(
+                    {
+                        "number": number,
+                        "body": item["body"] if item["body"] is not None else "",
+                        "state": item.get("state"),
+                        "author": _author(item.get("user")),
+                    }
+                )
+                if len(rows) == limit:
+                    break
+            if len(items) < self.PER_PAGE:
+                break
+            page += 1
+        return rows
 
     def list_open_issues_with_body(
         self, repo: str, *, search: tuple[str, ...], limit: int
@@ -1339,14 +1491,18 @@ class RealGhRestClient:
         return filter_issues_by_body(raw, search, limit)
 
     def close_issue(self, repo: str, number: int, comment: str) -> None:
-        self.comment_issue(repo, number, comment)
-        self.edit_issue_state(repo, number, state="CLOSED", reason="completed")
+        self._set_state(repo, number, "CLOSED", "completed", comment)
 
     def create_issue(self, repo: str, *, title: str, body: str, labels: frozenset[str]) -> str:
         fields: dict[str, Any] = {"title": title, "body": body}
         if labels:
             fields["labels"] = sorted(labels)
-        made = self._api(f"repos/{repo}/issues", method="POST", fields=fields)
+        try:
+            made = self._api(f"repos/{repo}/issues", method="POST", fields=fields)
+        except json.JSONDecodeError as exc:
+            raise GhError(f"{repo}: invalid JSON in issue creation response") from exc
+        if not isinstance(made, dict) or not isinstance(made.get("html_url"), str):
+            raise GhError(f"{repo}: issue creation did not return an issue URL")
         return str(made["html_url"])
 
     def ensure_labels(self, repo: str, labels: list[Any]) -> None:

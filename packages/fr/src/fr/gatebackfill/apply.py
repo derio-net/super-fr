@@ -26,7 +26,7 @@ from fr.gatebackfill.close import (
     other_holder,
 )
 from fr.gatebackfill.model import BackfillError, PlanClose, PlanEntry, PlanFile
-from fr.ghclient import GhClient, UnsupportedForgeOperation
+from fr.ghclient import GhClient, UnsupportedForgeOperation, require_closable
 from fr.hostclient import FORGE_ERRORS, forge_error_kind
 from fr.labels import FR_AWAITING_LIVE, FR_OWED, LabelDef, gate_label
 
@@ -249,7 +249,7 @@ class _Apply:
                 res.skipped = (
                     f"fr-owned tracker {self.repo}#{existing['number']} names {named}, "
                     f"not gate:{gate} pr:{pr}; fix the plan entry's gate or "
-                    "close the tracker, then re-run"
+                    "reconcile the tracker, then re-run"
                 )
                 return
         own_open = tracked and adopt_ref is None and e.issue is not None and issue_state == "OPEN"
@@ -264,6 +264,9 @@ class _Apply:
         if str(view.get("state") or "") != "MERGED":
             res.skipped = f"PR #{pr} is {view.get('state') or 'unknown'}, not merged"
             return
+        if target is not None and self.comments:
+            for duplicate in self.owned_all(e.key):
+                require_closable(self.client, self.repo, int(duplicate["number"]))
         labels = {str(n) for n in view.get("labels") or []}
         # gh#1322: a passed gate is never put back (that would re-hold the release and reverse
         # the operator's pass). The item is still owed, so it is tracked only.
@@ -283,7 +286,9 @@ class _Apply:
             if issue_state == "CLOSED" and e.issue is not None:
                 self._link(e, ref, res)
         if passed:
-            cmd = trackers.discharge_command(e.key, repo_root=self.root)
+            cmd = trackers.discharge_command(
+                e.key, repo_root=self.root, check=(self.client, self.repo) if tracked else None
+            )
             res.notes.append("discharge the key itself: " + cmd.replace("\n", "; "))
 
     def _own(
@@ -418,6 +423,7 @@ class _Apply:
         if holder is not None:
             res.skipped = f"{holder} also carries the key's marker"
             return
+        require_closable(self.client, self.repo, n)
         if c.adopted:
             self._close_adopted(c, n, issue, evidence, res)
             return

@@ -20,8 +20,9 @@ from pydantic import ValidationError
 
 from fr.config.space import rel
 from fr.forge_body import hidden
-from fr.ghclient import GhClient, UnsupportedForgeOperation
+from fr.ghclient import GhClient, UnsupportedForgeOperation, live_close_verdict
 from fr.hostclient import FORGE_ERRORS
+from fr.issue_relations import QualifiedIssue
 from fr.labels import FR_IN_PROGRESS
 from fr.settle.managed import MANAGED_SENTENCE
 from fr.triage.admit_recheck import recheck_admitted
@@ -240,6 +241,7 @@ def render_brief(
     repo: str,
     closing_refs: Sequence[str],
     reserved_version: str | None,
+    start_with_issue: bool = True,
     runner: str | None = None,
     remedy: str | None = None,
     plans: Mapping[str, frozenset[str] | Unread] | None = None,
@@ -290,11 +292,11 @@ def render_brief(
         "## Delivery rules",
         f"- Work on branch `{batch_branch(batch)}`.",
         f"- Open a draft PR as soon as {committed}. Its body contains these "
-        "lines, one per member, so every member closes when it merges:",
+        "lines, one per member. Keep `Refs` non-closing:",
         *(f"  {ref}" for ref in closing_refs),
     ]
     number = _single_issue_number(batch)
-    if number is not None:
+    if number is not None and start_with_issue:
         # Repo settings R14: the run records its issue, so fr's commit subjects
         # take the `git.commit.with_issue` template. Only a one-issue batch has one.
         lines.append(
@@ -816,16 +818,39 @@ def dispatch_batch(
         owner_repo,
         read_errors=read_errors,
     )
-    try:
-        refs = [client.closing_ref(owner_repo, int(k.rpartition("#")[2])) for k in batch.ids]
-    except UnsupportedForgeOperation as exc:
-        ports.fail(str(exc))
+    refs: list[str] = []
+    start_with_issue = True
+    for key in batch.ids:
+        number = int(key.rpartition("#")[2])
+        try:
+            closing = client.closing_ref(owner_repo, number)
+        except UnsupportedForgeOperation as exc:
+            ports.fail(str(exc))
+        verdict = live_close_verdict(client, QualifiedIssue(owner_repo, number))
+        refs.append(verdict.reference or closing)
+        if not verdict.allowed and not verdict.has_children:
+            ports.console(
+                f"warning: cannot verify children of {key}: {verdict.reason}", markup=False
+            )
+        # A parent with only closed children can close but cannot anchor a run.
+        if not verdict.allowed or verdict.has_children:
+            start_with_issue = False
+        elif len(batch.ids) == 1:
+            from fr.epic.guards import index_refusal
+
+            index_reason = index_refusal(
+                client, owner_repo, number, config=facts.config_for(owner_repo), viewer=facts.viewer
+            )
+            if index_reason:
+                ports.console(f"warning: omitting --issue: {index_reason}", markup=False)
+                start_with_issue = False
     brief = render_brief(  # step 3
         batch,
         judgements,
         facts,
         repo=owner_repo,
         closing_refs=refs,
+        start_with_issue=start_with_issue,
         reserved_version=reserved,
         runner=runner_name,
         remedy=worker_remedy() if runner_name in CLOUD_PREFLIGHT_RUNNERS else None,

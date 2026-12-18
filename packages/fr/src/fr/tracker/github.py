@@ -122,6 +122,10 @@ class GithubTracker:
             )
         repo, number = parse_issue_url(item.tracking)
         _require_quiet_ok(self.gh, repo, "labels", *(("issues",) if to == "done" else ()))
+        if to == "done":
+            from fr.ghclient import require_closable
+
+            require_closable(self.gh, repo, number)
         add = {label.name for label in project_github(to)}
         all_lifecycle = {label.name for state in ITEM_STATES for label in project_github(state)}
         remove = all_lifecycle - add
@@ -130,15 +134,8 @@ class GithubTracker:
             self.gh.edit_issue_state(repo, number, state="CLOSED")
 
     def link_parent(self, child: TrackedItem, parent: TrackedItem) -> None:
-        """Refuses — GitHub has no native parent/epic link.
-
-        Spec §4.G: "GitHub is the tracker that must synthesize hierarchy
-        from links [or task lists]." That synthesis is real, unbuilt work
-        — a `NotImplementedError` says so honestly rather than silently
-        no-op'ing and pretending the link was recorded.
-        """
+        """GitHub supports sub-issues, but this tracker does not link work items."""
         raise NotImplementedError(
-            f"GithubTracker.link_parent({child.id!r}, {parent.id!r}): GitHub has no "
-            "native parent link; hierarchy must be synthesized (task lists, "
-            "cross-references), which this phase does not build."
+            f"GithubTracker.link_parent({child.id!r}, {parent.id!r}): "
+            "this tracker does not implement GitHub sub-issue linking."
         )

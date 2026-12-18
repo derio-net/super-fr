@@ -47,8 +47,41 @@ elif head == ["issue", "list"]:
         if i["state"] == "OPEN"
     ]
     print(json.dumps(out))
-elif head == ["api", "graphql"]:  # list_issue_comments' paged comments query
-    i = issue(next(a.split("=", 1)[1] for a in argv if a.startswith("number=")))
+elif head == ["api", "graphql"]:
+    query = (
+        "query($owner: String!, $name: String!, $number: Int!, $after: String) { "
+        "repository(owner: $owner, name: $name) { issue(number: $number) { "
+        "id number state repository { nameWithOwner } subIssues(first: 100, after: $after) { "
+        "totalCount nodes { number state repository { nameWithOwner } } "
+        "pageInfo { hasNextPage endCursor } } } } }"
+    )
+    if argv[2:] == ["-f", f"query={query}", "-f", "owner=example-org",
+                    "-f", "name=widgets", "-F", "number=20"] and "20" in state["issues"]:
+        # Re-key the captured leaf to the tracker created here. Only its state changes.
+        caps = Path(__file__).resolve().parents[4] / "fixtures" / "github_rest" / "graphql"
+        answer = json.loads((caps / "sub_issues_1191_page_1.json").read_text())
+        node = answer["data"]["repository"]["issue"]
+        del node["parent"]  # not requested
+        node["repository"]["nameWithOwner"] = "example-org/widgets"
+        node["number"] = 20
+        node["state"] = state["issues"]["20"]["state"]
+        print(json.dumps(answer))
+        sys.exit(0)
+    fields = (
+        "nodes { author { __typename login } authorAssociation body createdAt url } "
+        "pageInfo { hasNextPage endCursor }"
+    )
+    comments = (
+        "query($owner: String!, $name: String!, $number: Int!, $cursor: String) { "
+        "repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { "
+        f"... on Issue {{ comments(first: 100, after: $cursor) {{ {fields} }} }} "
+        f"... on PullRequest {{ comments(first: 100, after: $cursor) {{ {fields} }} }} "
+        "} } }"
+    )
+    if argv[2:-1] != ["-f", f"query={comments}", "-f", "owner=example-org",
+                     "-f", "name=widgets", "-F"] or not argv[-1].startswith("number="):
+        fail("unexpected GraphQL query")
+    i = issue(argv[-1].split("=", 1)[1])
     nodes = [
         {"author": {"__typename": "User", "login": c["author"]}, "body": c["body"], "url": "",
          "createdAt": "", "authorAssociation": ""}

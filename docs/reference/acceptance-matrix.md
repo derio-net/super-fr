@@ -175,7 +175,8 @@ walked, and the gate stays held.
 A Test Plan step can name the rows it proves: `(rows: <id>, …)`. When you record the step
 with `fr closeout outcome --ran`, fr also adds a passing walk to each row that the step
 names, in the same commit. When that walk frees an issue, the command prints the close
-commands, the same as `set-status --walk`.
+commands, the same as `set-status --walk`. Both withhold the commands for a GitHub
+parent with open children or when the child list cannot be verified.
 
 ### The `local` status
 

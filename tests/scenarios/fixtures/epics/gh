@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Serve only the scenario's known childless issues, from the captured #1191 response."""
+
+import json
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+fixtures = Path(__file__).resolve().parents[3] / "fixtures/github_rest"
+members = {("example-org/widgets", n) for n in (1, 2, 7)}
+leaves = members | {("derio-net/toy", 7)}
+fields_asked = "number,title,body,labels,state,url,closedAt,author"
+for repo, number in members:
+    if args == ["issue", "view", str(number), "--repo", repo, "--json", fields_asked]:
+        issue = json.loads((fixtures / "repo_issues_1191.json").read_text())
+        record = {key: issue[key] for key in ("title", "body", "labels")}
+        record.update(
+            number=number, url=f"https://github.com/{repo}/issues/{number}",
+            state="OPEN", closedAt=None, author={"login": issue["user"]["login"]},
+        )
+        print(json.dumps(record))
+        sys.exit(0)
+if len(args) == 10 and args[:3] == ["api", "graphql", "-f"] and args[3].startswith("query=query("):
+    fields = dict(arg.split("=", 1) for arg in args[3::2])
+    if "subIssues(" in fields["query"] and set(fields) == {"query", "owner", "name", "number"}:
+        repo, number = fields["owner"] + "/" + fields["name"], int(fields["number"])
+        if (repo, number) in leaves:
+            data = json.loads((fixtures / "graphql/sub_issues_1191_page_1.json").read_text())
+            issue = data["data"]["repository"]["issue"]
+            issue.update(number=number, parent=None)
+            issue["repository"]["nameWithOwner"] = repo
+            print(json.dumps(data))
+            sys.exit(0)
+sys.exit(f"unexpected scenario gh call: {args!r}")

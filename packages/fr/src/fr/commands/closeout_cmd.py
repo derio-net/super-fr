@@ -201,7 +201,7 @@ def outcome(
                 f"note: step(s) {', '.join(map(str, owed_steps))} were owed at the merge; "
                 "that owed "
                 "entry stays as it was at the merge, and the outcome recorded now in its "
-                "`after-merge/` supersedes it; close any issue it was filed as by hand"
+                "`after-merge/` supersedes it"
             )
     items = []
     for n in numbers:
@@ -266,6 +266,8 @@ def outcome(
         typer.echo(f"{ids[n]}: {'n/a' if kind == 'na' else kind}")
     for notice in applied.notices:  # a ledger push still pending among them (l-errors-r1)
         typer.echo(f"note: {notice}")
+    if ledger is not None and kind in ("ran", "na") and not no_discharge:
+        _frozen_guidance(root, folded, owed_steps)
     if discharged:
         from fr.commands.journal_cmd import discharge_filed
 
@@ -653,6 +655,19 @@ def _shape_default(root: Path, run: str | None) -> str | None:
         return shape_default(root, parse_run_state(run_path(root, run).read_text()))
     except (RunStateError, OSError) as e:
         raise _refuse(f"the cursor of run {run} cannot be read: {e}") from e
+
+
+def _frozen_guidance(root: Path, entries: list[Any], steps: list[int]) -> None:
+    """A frozen journal is not discharged here; print only safe manual instructions."""
+    from fr.commands.journal_cmd import close_guidance
+    from fr.journal.model import owed_filed_as
+    from fr.ops.holds import effective_step_entries
+
+    if steps:
+        latest, filed = effective_step_entries(entries), owed_filed_as(entries)
+        for n in steps:
+            if ref := filed.get(latest[n].id):
+                close_guidance(root, ref, at_merge=False)
 
 
 def _owed_to_discharge(journal: Path, numbers: list[int]) -> tuple[dict[int, Any], list[Any]]:

@@ -3,8 +3,8 @@ title: "Epics: chart a big design before you build it"
 tldr: |
   An epic is one file that holds the decisions and the sub-features of a design that is too
   big for one spec. This guide covers the file, how decisions link to the journal, how a
-  spec points back to an epic, the six verbs of `fr epic`, and where epics live under the
-  quiet and stealth placements.
+  spec points back to an epic, how to publish and check its issues, and where epics live
+  under quiet and stealth.
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/epic/**
@@ -126,7 +126,95 @@ every live and archived spec for the key. An archived spec never gets the key ad
 epic that does not exist. It prints these problems once, on lines that start with `specs:`,
 because they belong to no one epic.
 
-## The six verbs
+## Publish the chart as issues
+
+The file stays authoritative. To see the part of the parent issue that fr owns, run
+`fr epic render payments-rework`. It prints the first paragraph of the brief, a link to
+the file, the decisions, the parts and their dependencies, open questions and non-goals.
+It also prints the machine-readable line. GitLab and Gitea read the project's web URL
+for the link. Neither `render` nor the publication preview migrates stale artifacts:
+migrate them first, then retry.
+
+```sh
+fr epic check payments-rework --offline
+fr epic publish payments-rework
+fr epic publish payments-rework --yes
+fr epic check payments-rework
+```
+
+The first `publish` is a preview. Review every proposed creation, saved number, link
+and index change. **Abandoning a pull request does not undo publication.** With `--yes`,
+fr creates missing issues, parent first, and prints each number as it goes. It commits
+each number to the file before it creates the next issue. Under `repo` these are commits
+of just the epic on your branch. The link points to the remote default branch, so a new
+file becomes reachable there when you merge. Under quiet the link points to `fr`, and
+each commit lands on `fr` immediately.
+
+- Use issues in the same repository. Enable issue writes and tracking, and use an
+  account that can write issues. A closed epic cannot be published. Under stealth,
+  `render` and `publish` refuse rather than expose the tracking location.
+- To save missing numbers, use a named product branch other than the default, even
+  under quiet. Commit the epic first under `repo`; under quiet, start from the fetched
+  epic, with no pending edits. With all numbers present, a refresh does not write the
+  file and can run on the default branch. Under quiet it still refuses a stale chart.
+  Remove credentials and private home paths before rendering or publishing.
+  Before creating an issue or saving its number, fr checks that the forge's current
+  default branch agrees with the local remote default. After a rename, fetch the new
+  branch and run `git remote set-head origin --auto` before retrying.
+- On GitHub, fr checks the parent chain before attaching missing sub-issues. It never
+  replaces a different parent or creates a cycle.
+  On GitLab and Gitea, fr includes `Part of owner/repo#number` when it creates a child
+  and adds the line to existing children that need it. A matching `Part of #number`
+  already suffices. Publication requires a two-part `owner/repo` origin; GitLab
+  subgroup projects are not supported. Use a GitLab Developer or higher role, or
+  Gitea push access. Unknown access or
+  issue availability stops publication. A conflicting line needs your attention.
+  Native links are reported as unchecked.
+- After an interruption, keep the committed numbers. Check the printed identities
+  and repeat the preview. A unique trusted creation marker identifies even a closed
+  issue. fr recovers its number without reopening it or matching by title.
+  If creation was uncertain, check the forge before you retry.
+
+  A scan that reaches 10,000 issues is incomplete. If discovery is incomplete or
+  ambiguous, reconcile the issues yourself. Record the correct numbers in the file.
+
+  With all numbers present, refresh reads the named issues directly. Online `check`
+  reads the parent and compares GitHub's child list, not each child issue. On GitLab
+  and Gitea it does not inspect the children's `Part of` lines.
+
+Write your own notes outside `<!-- fr-epic:payments-rework -->` and `<!-- /fr-epic -->`.
+fr retains them. `check` compares only the block against the checkout and the file on
+the last-fetched default branch (under quiet, fr fetches the `fr` branch). If neither
+matches, fetch the default branch under `repo` and review the diff before reconciling.
+Move intended changes into the file or restore a known block first.
+`--yes` does not override drift. Only publication can initialize a missing block;
+it appends one without replacing unmarked text.
+
+With a parent number, online `check` also reports each charted child missing from
+GitHub's links. Extra children are listed but do not fail the check. Run `publish` to
+repair missing links. `check --offline` skips both the index and native link reads.
+Under `repo`, closing an epic archives the file without rewriting the issue.
+A named check of an archived epic compares the index using the original live file
+link. Check and repair the index before closing: closed epics cannot be republished.
+
+## Deliver a child, not its parent
+
+Give `fr run start --issue` or `fr triage batch create` and `edit` a child issue.
+An issue with **any** native children, even closed ones, is not a unit of work.
+A valid epic index in an issue by a trusted author also identifies a parent, even
+before the first link is attached. A marker from an untrusted author does not.
+If fr cannot check whether a supported issue is a parent, it refuses admission.
+
+Closure has a different rule. For example, while `#1191` is open under `#1189`,
+write `Closes #1191` and `Refs #1189`. fr blocks a direct close of the parent.
+`deliver` rejects a closing keyword for it even in a minimal PR body or
+without an acceptance matrix. This applies to **all** GitHub parents, not just
+published epics. A failed or incomplete child read is not permission to close.
+
+Closing the last child leaves the parent open. Check the result, then close the
+parent explicitly if its other gates allow it. It still cannot enter a batch.
+
+## The commands
 
 Run them from a normal checkout. Each verb gets the repo from the current directory.
 
@@ -134,13 +222,15 @@ Run them from a normal checkout. Each verb gets the repo from the current direct
 |------|--------------|
 | `fr epic create <slug> [--title T]` | Writes an empty epic and its journal. It refuses a slug with a date or a path part, a slug that is taken, a title of more than one line, and a slug that already has a journal. |
 | `fr epic check [<slug>] [--ready S<n>] [--offline]` | Checks one epic, or every live epic with no slug. |
+| `fr epic render <slug>` | Prints the issue index without writing. |
+| `fr epic publish <slug> [--yes]` | Previews the issues, links and index. With `--yes`, publishes them. |
 | `fr epic status <slug> [--offline]` | Prints each sub-feature's issue state, spec, plan and run. |
 | `fr epic close <slug> [--yes] [--offline]` | Previews, then with `--yes` closes the epic. Under `repo` it moves the epic and its journal to the archive in one commit. Under quiet and stealth it adds a closed record. |
 | `fr epic edit <slug>` | Quiet and stealth only. Writes a copy of the epic for you to edit, and prints its path. |
 | `fr epic save <slug>` | Quiet and stealth only. Checks the copy, then writes it into the epic root and pushes it. |
 
-`check` prints one line per problem and exits 1 when it prints any. It exits 0 when the epic
-is clean. It exits 2 when you misuse it: an unknown epic, or `--ready` with no slug.
+`check` exits 1 for problems. Index drift can include a multiline diff.
+It exits 0 when the epic is clean and 2 for an unknown epic or `--ready` with no slug.
 
 `check --ready S<n>` adds the order rule. It exits 1 while a sub-feature that S<n> needs is
 not delivered, or while an open question blocks S<n>. A sub-feature is delivered when its
@@ -176,15 +266,18 @@ stealth). The epic `demo` is the directory `epics/demo/`. It holds `epic.md`, `j
 after the epic is closed, `closed.yaml`. The epic root
 belongs to no feature and never freezes.
 
-All six verbs work under quiet and stealth. Each verb that writes to the epic root does
-these steps under the placement's lock:
+All commands work under quiet. Stealth excludes `render` and `publish`. An online
+`check` of an epic with a parent issue also refuses under stealth; use `--offline`
+to check the file without exposing the tracking location. Each write to the epic
+root takes these steps under the placement's lock:
 
 1. It fetches the placement branch and moves the placement worktree to its tip.
 2. It makes its change on that tip, then commits and pushes it.
-3. If the remote refuses the push, it takes the commit back. If another writer pushed
-   first, `create`, `close` and `fr journal add|resolve --scope epic` then try again on
-   the new tip, three times in all. Each try runs the checks of the command again on that
-   tip. Any other refusal stops the command at once.
+3. If the remote rejects the push, fr takes the commit back. If another writer pushed
+   first, `create`, `close`, `publish` and `fr journal add|resolve --scope epic` retry on the new tip.
+   Each command makes at most three attempts. `publish` retries only the file commit, never issue
+   creation. If another writer changed the epic, `publish` stops. Any other refusal stops
+   the command at once.
 
 When the command stops, the epic root has the change on the remote, or it has nothing.
 
@@ -227,5 +320,4 @@ branch holds a file below `epics/`, fr refuses that move before it writes anythi
 
 ## Not in this release
 
-The issue index, native sub-issues, the `render` and `publish` verbs and the `fr-wayfinding`
-skill are not in this release. They come in later plans of the same spec.
+The `fr-wayfinding` skill is not in this release.

@@ -1362,12 +1362,7 @@ def start_cmd(
     if not manifest.steps:
         err_console.print(f"[red]workflow {workflow!r} has no steps[/red]")
         raise typer.Exit(2)
-    # Validate the RESOLVED manifest before provisioning anything (review
-    # r5-b6). `fr workflow check` was opt-in, so a repo-authored shape with a
-    # dangling `needs`, a cycle, or a `kind: cli` step carrying no `run:`
-    # started a run — and a `cli` step with no command exits 0, i.e. a green
-    # step that did nothing. Cheap, and it runs before isolation is ensured,
-    # so a bad shape costs no worktree and no container.
+    # Validate the resolved shape before provisioning a workspace (r5-b6).
     shape_errors = check_workflow(manifest, repo_root)
     if shape_errors:
         err_console.print(f"[red]workflow {workflow!r} is not valid:[/red]")
@@ -1383,6 +1378,12 @@ def start_cmd(
         # A disabled shape provisions nothing (alacarte R2).
         _refuse_disabled_shape(workflow, repo_root)
 
+    if issue is not None:
+        from fr.epic.guards import run_issue_refusal
+
+        if why := run_issue_refusal(repo_root, issue):
+            err_console.print(why, markup=False, soft_wrap=True)
+            raise typer.Exit(2)
     pin = _repin_or_exit(run_repin.preflight, repo_root, branch)
     try:
         workspace = ensure_run_workspace(

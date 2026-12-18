@@ -169,6 +169,7 @@ from fr.triage.batch_preflight import _probe as _probe_of
 from fr.triage.batch_preflight import _refuse_held as _refuse_held_of
 from fr.triage.batch_preflight import _refuse_rejected as _refuse_rejected_of
 from fr.triage.batch_preflight import _tracking_gate as _tracking_gate_of
+from fr.triage.batch_preflight import check_member_issues
 from fr.triage.checkouts import checkout_map, cwd_toplevel, default_clone, quiet_toplevel
 from fr.triage.claim_sync import (
     ClaimEnv,
@@ -535,7 +536,13 @@ def _launch(runner: str | None, harness: str | None, model: str | None) -> dict[
 
 
 def _save(
-    target: Path, batches: list[Batch], facts: Facts, *, read: list[Batch], dry_run: bool = False
+    target: Path,
+    batches: list[Batch],
+    facts: Facts,
+    *,
+    read: list[Batch],
+    dry_run: bool = False,
+    admit: Batch | None = None,
 ) -> None:
     """Hold the open-batch rule, then write through the loader's model; raise
     `TriageError` on a refusal. *dry_run* checks everything and writes nothing.
@@ -545,13 +552,19 @@ def _save(
     """
     check_open_membership(batches, facts)
     check_dependencies(batches)
+
+    def client_for(r: str) -> GhClient:
+        return make_client(f"https://{_host_of(facts, r)}/{r}")
+
     guard_write(
         added_keys(batches, read),
         scope=facts_scope(facts),
         facts=facts,
         state_repo=load_durable(target).state_repo,
-        client_for=lambda r: make_client(f"https://{_host_of(facts, r)}/{r}"),
+        client_for=client_for,
     )
+    if admit is not None:
+        check_member_issues(admit, facts, client_for)
     save_batches(target / "judgements.yaml", batches, read=read, dry_run=dry_run)
 
 
@@ -589,12 +602,13 @@ def _write(
     read: list[Batch],
     dry_run: bool = False,
     read_errors: bool = False,
+    admit: Batch | None = None,
 ) -> None:
     """`_save`, with a refusal as exit 2. With *read_errors* (the driver's writes), an
     unreadable visibility is a `ForgeReadError`, so a looping drive skips the pass and
     retries as it does for the lease and the save (gh#1145); a leak still exits 2."""
     try:
-        _save(target, batches, facts, read=read, dry_run=dry_run)
+        _save(target, batches, facts, read=read, dry_run=dry_run, admit=admit)
     except VisibilityUnreadable as exc:
         if read_errors:
             raise ForgeReadError(str(exc), code=2) from exc
@@ -701,7 +715,7 @@ def batch_create_command(
     _refuse_rejected(new, facts, f"batch {new.id!r} cannot be created", judgements)
     env = claim_env(target, facts)
     admitted = _admit_held(env, new.ids, f"batch {new.id!r} cannot be created")
-    _write(target, [*judgements.batches, new], facts, read=judgements.batches)
+    _write(target, [*judgements.batches, new], facts, read=judgements.batches, admit=new)
     console.print(f"created batch {new.id} ({plural(len(new.ids), 'issue')})", markup=False)
     _say_takes(new.id, admitted)
     _warn_mixed_themes(new, judgements)
@@ -793,7 +807,7 @@ def batch_edit_command(
     added = [k for k in new.ids if k not in batch.ids]
     checked = new.ids if wave is not None else added
     admitted = dict(_admit_held(env, checked, f"batch {new.id!r} cannot take these members"))
-    _write(target, _replace(judgements.batches, new), facts, read=judgements.batches)
+    _write(target, _replace(judgements.batches, new), facts, read=judgements.batches, admit=new)
     console.print(f"edited batch {new.id}", markup=False)
     _say_takes(new.id, [(k, h) for k, h in admitted.items() if k in added])
     _warn_mixed_themes(new, judgements)

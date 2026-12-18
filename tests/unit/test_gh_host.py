@@ -158,6 +158,7 @@ def test_an_unknown_host_fails_closed_on_the_view_pr_body_path(
         ("file_exists", ("o/r", "x")),
         ("list_dir", ("o/r", "x")),
         ("issues_enabled", ("o/r",)),
+        ("publication_project", ("o/r",)),
     ],
 )
 def test_a_soft_fail_method_never_swallows_the_refusal(
