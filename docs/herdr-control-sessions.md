@@ -27,6 +27,8 @@ The runner and terminal do not decide whether a fix needs a plan. The
 [wave driver](explainers/fr-wave-driver.md) checks the batch's recorded `debug` skill
 and the delivered run, even when you adopted the session on a branch you named yourself.
 
+<!-- site:illustration pendants -->
+
 ## herdr-core sessions
 
 herdr-core is the newer herdr. Its CLI is `hc`. The `herdr-core` runner starts each batch
@@ -290,6 +292,8 @@ the item that shows background work. A working tab and another agent kind are ne
 pane that cannot be read, or that has no pane id, is skipped, and the background marks the
 runner already found stay. A failure of the whole read adds one note to the page and no
 background reading.
+
+<!-- site:illustration robot-sizes -->
 
 ## Audited replacement
 

@@ -730,7 +730,7 @@ def test_the_landing_embeds_no_font_no_script_and_no_foreign_request() -> None:
     assert 'name="color-scheme" content="dark light"' in html
     assert "<script" not in html
     assert not re.search(r"(?:src=|url\()\s*[\"']?(?:https?:)?//", html)
-    assert not re.search(r"<link[^>]*href=", html)
+    assert re.findall(r'<link[^>]*href="([^"]+)"', html) == ["fonts/broadsheet-fonts.css"]
     assert re.search(r"@media \(prefers-color-scheme: light\)", html)
 
 
@@ -829,6 +829,57 @@ def _fake_renderer(bad: str | None):
     return render
 
 
+@pytest.mark.parametrize(
+    ("marker", "error"),
+    [
+        ("<!-- site:illustration ../outside -->\n<h2>Title</h2>", "invalid illustration name"),
+        ("<!-- site:illustration badge-gate -->\n<p>Body</p>", "must precede"),
+    ],
+)
+def test_invalid_margin_art_is_refused(marker: str, error: str) -> None:
+    with pytest.raises(bs.BuildError, match=error):
+        bs._illustrate(marker, "docs/explainers/story.md")
+
+
+def test_margin_art_keeps_the_heading_and_leaves_code_examples_alone() -> None:
+    example = "<pre><code>&lt;!-- site:illustration example --&gt;</code></pre>"
+    article, names = bs._illustrate(
+        f'<article><div class="content">{example}\n'
+        "<!-- site:illustration badge-gate -->\n<h3>Why <em>here</em>?</h3></div></article>",
+        "docs/explainers/story.md",
+    )
+    assert names == ["badge-gate"]
+    assert example in article and "Why <em>here</em>?</h3>" in article
+    assert "illustrations/badge-gate.webp" in article
+
+
+def test_guide_art_resolves_from_the_subdirectory_but_reference_art_is_refused() -> None:
+    source = (
+        '<article><div class="content">\n'
+        "<!-- site:illustration badge-gate -->\n<h2>Access</h2></div></article>"
+    )
+    guide, _ = bs._illustrate(source, "docs/access.md")
+    assert "url(../illustrations/badge-gate.webp)" in guide
+    assert "url(../illustrations/badge-gate@2x.webp)" in guide
+    with pytest.raises(bs.BuildError, match="reference pages"):
+        bs._illustrate(source, "docs/reference/access.md")
+
+
+def test_companions_release_the_margin_at_another_portrait_a_figure_and_the_end() -> None:
+    article, names = bs._illustrate(
+        '<article><div class="content">\n'
+        "<!-- site:illustration up-cage -->\n<h2>First</h2><p>One</p>\n"
+        "<!-- site:illustration badge-gate -->\n<h2>Second</h2><p>Two</p>\n"
+        '<figure class="site-figure"></figure><p>Wide</p>\n'
+        "<!-- site:illustration crib -->\n<h2>Third</h2><p>Three</p></div></article>",
+        "docs/explainers/story.md",
+    )
+    assert names == ["up-cage", "badge-gate", "crib"]
+    assert 'One</p>\n</div></div><div class="illustrated"' in article
+    assert 'Two</p>\n</div></div><figure class="site-figure">' in article
+    assert article.endswith("Three</p></div></div></div></article>")
+
+
 def test_a_page_that_cannot_take_the_bar_leaves_no_file_in_the_output(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -866,7 +917,38 @@ def test_a_good_build_writes_every_page_with_its_bar(
     monkeypatch.setattr(bs, "render_page", _fake_renderer(None))
     written = bs.build(root, out, craft, REF, "https://github.com/o/r")
     assert sorted(written) == ["guides/a.html", "guides/b.html"]
-    assert 'href="../index.html"' in (out / "guides" / "a.html").read_text()
+    guide = (out / "guides" / "a.html").read_text()
+    assert 'href="../index.html"' in guide
+    assert 'href="a.html" aria-current="page"' in guide
+    assert 'href="b.html"' in guide
+
+
+def test_a_mixed_build_links_only_same_section_siblings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, craft = _mini_repo(tmp_path)
+    (root / ".fr" / "docs.yaml").write_text("pages:\n  - docs/*.md\n  - docs/reference/*.md\n")
+    references = root / "docs" / "reference"
+    references.mkdir()
+    for name in ("a", "c"):
+        (references / f"{name}.md").write_text(f"---\ntitle: Reference {name}\n---\n\nBody\n")
+    _g(root, "add", "-A")
+    monkeypatch.setattr(bs, "render_page", _fake_renderer(None))
+
+    out = tmp_path / "out"
+    bs.build(root, out, craft, REF, "https://github.com/o/r")
+    for section, active, expected in (
+        ("guides", "b", ["a.html", "b.html"]),
+        ("reference", "a", ["a.html", "c.html"]),
+    ):
+        page = (out / section / f"{active}.html").read_text()
+        sidebar = re.search(r'<nav class="section-nav"[^>]*>(.*?)</nav>', page, re.S)
+        assert sidebar is not None, f"{section}/{active}.html has no sibling navigation"
+        links = re.findall(r"<a\b[^>]*>", sidebar.group(1))
+        assert [re.search(r'href="([^"]+)"', link)[1] for link in links] == expected
+        assert ['aria-current="page"' in link for link in links] == [
+            href == f"{active}.html" for href in expected
+        ]
 
 
 def test_layout_landing_on_a_page_not_routed_to_index_is_refused(
@@ -1322,7 +1404,7 @@ def test_without_a_terminal_the_single_command_line_is_the_fallback() -> None:
     assert '<p class="tl' not in html
 
 
-def test_a_headline_of_two_sentences_puts_the_second_in_the_accent_gradient() -> None:
+def test_a_headline_of_two_sentences_accents_the_second() -> None:
     front = FRONT.replace('headline: "A headline"', 'headline: "First part. Second part."')
     h1 = re.search(r"<h1[^>]*>(.*?)</h1>", render_landing(landing_text(front=front)), re.S)
     assert h1 is not None

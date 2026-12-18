@@ -27,6 +27,8 @@ A train's release program on the default branch can return `github_actions_bot: 
 in its JSON answer to use GitHub Actions' fixed bot name and address on the release
 commit alone. Omitting it keeps the clone's usual identity. Neither changes who pushes.
 
+<!-- site:illustration route-cards -->
+
 ## Why keep the judgement in a file, with an engine around it?
 
 Triage is two jobs. One is mechanical: fetch the issues, notice what changed, draw the

@@ -29,6 +29,8 @@ fr relies on the script for four things, and on the repo for two more (spec
 | the repo's `agents` artifact | the plugin's agents are not dispatchable in a fresh session | `fr init agents` |
 | a merge method the driver may use | under `forge.api: rest` the driver sees no default merge method, so in a repo that lets you use several methods, the driver stops every merge. In a repo with a `queue:` block that lands by push (the default), the method must be `merge`: GitHub closes a pushed pull request as unmerged after a squash or a rebase | `merge_method` in `.fr/triage.yaml`, set to `merge` when the queue lands by push (or `queue.land: merge`) |
 
+<!-- site:illustration up-crossplant -->
+
 ## The setup script
 
 Print it with `fr cloud setup-script`. Paste the output into the environment: open the

@@ -25,6 +25,8 @@ GitHub App, `super-fr-release`, which only the `require ci-ok` ruleset lets bypa
 the spec `2026-10-11-merge-train-safety` §F and
 the spec `2026-11-21-release-app-hardening`.
 
+<!-- site:illustration badge-gate -->
+
 ## Why an app
 
 A push made with the workflow's `GITHUB_TOKEN` triggers no workflow. So a

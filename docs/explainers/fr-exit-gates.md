@@ -33,6 +33,8 @@ lists it, the run's close-out waits, and the project does not publish a final re
 
 <!-- site:figure gate-ledger -->
 
+<!-- site:illustration outbound-dock -->
+
 ## What are the seven gates?
 
 A gate names a role. There are seven: `developer`, `reviewer`, `tester`, `ops-pre`,
