@@ -158,7 +158,14 @@ steps:
     exit: 0
     stdout: ''
   lens-review:
-    state: pending
+    state: running
+    at: '2026-12-18T10:44:28+00:00'
+    units:
+      step/lens-review:
+        attempts:
+        - dispatched: '2026-12-18T10:44:28+00:00'
+          harness: omp
+          session: 7ed29a85-4538-40d6-b207-b52559f74e42
   deliver:
     state: pending
 fr_version: 9.5.0
