@@ -20,3 +20,4 @@ steps:
     state: pending
 fr_version: 10.0.0rc4
 issue: 2029
+pr: https://github.com/derio-net/super-fr/pull/2103
