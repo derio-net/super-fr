@@ -34,13 +34,21 @@ steps:
           reviewer: FirstReviewRetry
           findings: release-advice,d-r1,d-r2,d-r3
   deliver:
-    state: running
-    at: '2026-12-18T09:33:16+00:00'
+    state: done
+    at: '2026-12-18T09:49:30+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2100
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-18T09:33:16+00:00'
           harness: omp
           session: 01a2886d-2205-76fc-8b16-3b53186ba2fb
+          returned: '2026-12-18T09:48:25+00:00'
+          outcome: done
+        evidence:
+          tests: ci:5f8740dbf4ab6dc6ede53cdf69494d6b2aabeff4+ede61008fc57b9aa92e8bcef0501e75834d7790c;tree=cd3c5fe7effeeb5c002562b59a678dde5c6618123ad3836846c0ca397faf2457
+          docs: ede61008fc57b9aa92e8bcef0501e75834d7790c:8dc6572661338c14a85f9761f3bfdbb8314fde9473f82b3a9b625cd8b169ed8f
+          settle: fix/fix:clean/green@5f8740dbf4ab6dc6ede53cdf69494d6b2aabeff4
 fr_version: 10.0.0rc4
 pr: https://github.com/derio-net/super-fr/pull/2100
