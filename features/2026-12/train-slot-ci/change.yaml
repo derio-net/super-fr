@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Keep real manifest changes under docs review on train slots and preserve the release bot identity when rebuilding a release commit.
