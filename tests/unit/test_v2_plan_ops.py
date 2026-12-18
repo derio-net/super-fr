@@ -297,16 +297,29 @@ def test_append_spec_row_missing_section_error_names_the_header(tmp_path):
     assert _HEADER in str(exc.value)
 
 
-def test_rework_on_sectionless_spec_names_the_header(tmp_path):
+def test_rework_on_sectionless_spec_names_the_header_and_can_retry(tmp_path):
     from fr.plan_ops import PlanEditError, rework_create
 
     repo = _make_repo(tmp_path)
-    spec = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-bare.md"
-    spec.write_text("# S\n\nprose\n")
+    spec = _make_spec(repo)
     parent = _make_archived_parent_plan(repo, "2026-05-08-parent", spec)
+    first = rework_create(parent)
+    note = first.dir / "notes.md"
+    note.write_text("keep this")
+    valid_spec = spec.read_bytes()
+    spec.write_text("# S\n\nprose\n")
+
     with pytest.raises(PlanEditError) as exc:
         rework_create(parent)
     assert _HEADER in str(exc.value)
+    assert spec.read_text() == "# S\n\nprose\n"
+    assert note.read_text() == "keep this"
+    second = first.dir.with_name("2026-05-08-parent-rework-2")
+    assert not second.exists()
+
+    spec.write_bytes(valid_spec)
+    assert rework_create(parent).dir == second
+    assert spec.read_text().count(f"| {second.name} |") == 1
 
 
 def test_create_repairs_matching_existing_folder_idempotently(tmp_path):
