@@ -416,6 +416,7 @@ def queue_release_mode(root: Path) -> ReleaseMode:
     import yaml
 
     from fr.config.space import config_space
+    from fr.git import remote_name
     from fr.settings.load import default_commit, show_at_commit
     from fr.triage.model import parse_triage_config
 
@@ -424,7 +425,8 @@ def queue_release_mode(root: Path) -> ReleaseMode:
         if space.ref is None:
             # Settings also allow CI's HEAD and another default remote. Neither is
             # evidence about this PR's origin. Read the exact commit we checked.
-            source = default_commit(root)
+            # A remote named origin/backup shares origin's ref prefix.
+            source = default_commit(root) if remote_name(root) == "origin" else None
             if source is None or not source[0].startswith("refs/remotes/origin/"):
                 return ModeUnknown("no fetched origin default ref for .fr/triage.yaml")
             text = show_at_commit(root, source[1], space.tree_path("triage"))

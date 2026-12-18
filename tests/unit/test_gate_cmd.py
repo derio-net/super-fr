@@ -1346,15 +1346,16 @@ def test_an_unfetched_origin_cannot_use_local_main_or_ci_head(
     assert isinstance(mode, gate_cmd.ModeUnknown) and "default ref" in mode.why
 
 
-def test_another_default_remote_cannot_supply_release_advice(tmp_path: Path) -> None:
+@pytest.mark.parametrize("remote", ["upstream", "origin/backup"])
+def test_another_default_remote_cannot_supply_release_advice(tmp_path: Path, remote: str) -> None:
     from tests.unit.settings_repo import git, make_repo
     from tests.unit.test_config_space import _commit
 
     root = make_repo(tmp_path)
     _commit(root, ".fr/triage.yaml", _TRAIN, push=False)
-    git(root, "remote", "add", "upstream", "https://git.example.invalid/o/other.git")
-    git(root, "update-ref", "refs/remotes/upstream/main", "HEAD")
-    git(root, "config", "checkout.defaultRemote", "upstream")
+    git(root, "remote", "add", remote, "https://git.example.invalid/o/other.git")
+    git(root, "update-ref", f"refs/remotes/{remote}/main", "HEAD")
+    git(root, "config", "checkout.defaultRemote", remote)
     assert isinstance(gate_cmd.queue_release_mode(root), gate_cmd.ModeUnknown)
 
 
