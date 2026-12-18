@@ -327,6 +327,7 @@ class RealGlabClient(UnsupportedBatchOps):
             raw["web_url"],
             raw.get("issues_enabled") is True and raw.get("issues_access_level") != "disabled",
             writable and not raw.get("archived"),
+            raw.get("default_branch"),
         )
 
     @_hosted

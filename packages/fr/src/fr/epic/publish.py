@@ -201,8 +201,11 @@ class Source:
         if self.path.is_symlink() or self.path.read_bytes().decode() != self.text:
             raise EpicError("the epic source changed during publication; retry")
 
-    def can_save(self) -> None:
+    def can_save(self, project: PublicationProject | None) -> None:
         default = _default(self.root)
+        # origin/HEAD can still point at the old default after a rename.
+        if not project or not project.default_branch or project.default_branch != default:
+            raise EpicError("cannot verify the live default branch; fetch and update origin/HEAD")
         # remote_default_ref can also guess a conventional name. A guess
         # suffices for display, never to authorize a commit.
         head = git_answer(self.root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
@@ -230,8 +233,8 @@ class Source:
             ):
                 raise EpicError(f"commit {self.rel} first; cannot save IDs in a dirty epic")
 
-    def save(self, role: str, identity: QualifiedIssue) -> None:
-        self.can_save()
+    def save(self, role: str, identity: QualifiedIssue, project: PublicationProject) -> None:
+        self.can_save(project)
         ref = str(identity) if role == "parent" else f"#{identity.number}"
         updated = fill_issue_ref(self.text, role, ref)
         message = f"chore(epic): record {self.slug} {role} ({identity})"
@@ -299,6 +302,14 @@ class Forge:
             raise EpicError("forge issues are disabled or access cannot be determined")
         if not project.writable or (self.native and not self.writer(self.viewer)):
             raise EpicError(f"{self.viewer} needs write permission on {self.repo}")
+        self.project = project
+
+    def recheck_project(self) -> PublicationProject:
+        """A scan or a create can outlive the default branch observed at preflight."""
+        current = self.client.publication_project(self.repo)
+        if current != self.project:
+            raise EpicError("project access, URL or default branch changed; preview again")
+        return current
 
     def writer(self, login: str) -> bool:
         return self.client.repo_permission(self.repo, login) in {"write", "maintain", "admin"}
@@ -363,7 +374,7 @@ class Forge:
         roles = {"parent": source.epic.issue, **{s.id: s.issue for s in source.epic.sub_features}}
         missing = None in roles.values()
         if missing:
-            source.can_save()
+            source.can_save(self.project)
             # Exercise each insertion and its reparse before creating anything.
             # The spelling, not the as-yet unknown number, determines editability.
             text = source.text
@@ -487,11 +498,12 @@ def _apply(source: Source, forge: Forge, plan: PublicationPlan, report: Report) 
         source.unchanged()
         if isinstance(action, (CreateIssue, SaveIssue)):
             if isinstance(action, CreateIssue):
+                source.can_save(forge.recheck_project())
                 identity = _create(source, forge, action, report)
             else:
                 identity = action.identity
                 report(f"recovered {action.role} {identity}")
-            source.save(action.role, identity)
+            source.save(action.role, identity, forge.recheck_project())
             report(f"committed {identity}")
             continue
         parent = QualifiedIssue.parse(source.epic.issue or "", repo=source.repo)

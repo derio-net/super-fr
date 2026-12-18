@@ -38,6 +38,7 @@ def test_github_publication_checks_the_hosted_project(monkeypatch: pytest.Monkey
     monkeypatch.setattr(_gh, "_run_gh", run)
     project = RealGhClient(host="ghe.example").publication_project(REPO)
     assert project.url == f"https://ghe.example/{REPO}" and project.writable
+    assert project.default_branch == "main"
     with pytest.raises(_gh.GhError):
         RealGhClient(host="unknown.example").publication_project(REPO)
 

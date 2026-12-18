@@ -526,6 +526,7 @@ def test_viewer_login_and_repo_facts() -> None:
     }
     assert client.issues_enabled(REPO) is True
     project = client.publication_project(REPO)
+    assert project.default_branch == load("repo")["default_branch"]
     assert (
         project.url == f"https://github.com/{REPO}" and project.writable and project.issues_enabled
     )

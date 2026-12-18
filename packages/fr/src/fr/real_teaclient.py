@@ -220,6 +220,7 @@ class RealTeaClient(UnsupportedBatchOps):
             isinstance(permissions, dict)
             and permissions.get("push") is True
             and not raw.get("archived"),
+            raw.get("default_branch"),
         )
 
     def authenticated_login(self) -> str:

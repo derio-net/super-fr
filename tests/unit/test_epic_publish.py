@@ -133,6 +133,73 @@ def test_invalid_publication_content_never_reaches_the_forge(
     assert not forge.attempted_mutations and (repo / REL).read_text() == text
 
 
+def _project_default(
+    monkeypatch: pytest.MonkeyPatch, forge: FakeGhClient, branch: str | None
+) -> None:
+    client = RealGhRestClient()
+
+    def project(route: str) -> dict[str, Any]:
+        assert route == f"repos/{REPO}"
+        return {
+            "html_url": f"https://github.com/{REPO}",
+            "has_issues": True,
+            "permissions": {"push": True},
+            "default_branch": branch,
+        }
+
+    monkeypatch.setattr(client, "_api", project)
+    monkeypatch.setattr(forge, "publication_project", client.publication_project)
+
+
+@pytest.mark.parametrize("branch", ["feat/x", None])
+def test_missing_ids_require_agreement_with_live_default(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, branch: str | None
+) -> None:
+    _project_default(monkeypatch, forge, branch)
+    before = git(repo, "rev-parse", "HEAD")
+    for args in (("publish", "demo"), PUBLISH):
+        assert "default branch" in invoke(*args, code=2)
+    assert not forge.attempted_mutations and (repo / REL).read_text() == EPIC
+    assert git(repo, "rev-parse", "HEAD") == before
+
+
+@pytest.mark.parametrize("during", ["scan_issue_bodies", "create_issue"])
+def test_default_rename_during_publication_stops_before_next_write(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, during: str
+) -> None:
+    original = getattr(forge, during)
+
+    def rename(*args: Any, **kwargs: Any) -> Any:
+        result = original(*args, **kwargs)
+        _project_default(monkeypatch, forge, "feat/x")
+        return result
+
+    monkeypatch.setattr(forge, during, rename)
+    before = git(repo, "rev-parse", "HEAD")
+    out = invoke(*PUBLISH, code=2)
+    assert "default branch" in out
+    assert (repo / REL).read_text() == EPIC and git(repo, "rev-parse", "HEAD") == before
+    if during == "create_issue":
+        assert "org/demo#1" in out and forge.attempted_mutations == 1
+    else:
+        assert not forge.attempted_mutations
+
+
+def test_complete_ids_can_refresh_after_default_rename(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    invoke(*PUBLISH)
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _project_default(monkeypatch, forge, "feat/x")
+    path = repo / REL
+    revised = path.read_text().replace("The brief.", "Revised brief.")
+    path.write_text(revised)
+    before = git(repo, "rev-parse", "HEAD")
+    invoke(*PUBLISH)
+    assert "Revised brief." in forge.issues[REPO, 1].body
+    assert git(repo, "rev-parse", "HEAD") == before and path.read_text() == revised
+
+
 @pytest.mark.parametrize("destination", ["other.example/org/demo", "github.com/other/demo"])
 def test_github_destination_is_checked_before_creating_the_first_issue(
     repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, destination: str
@@ -140,7 +207,7 @@ def test_github_destination_is_checked_before_creating_the_first_issue(
     monkeypatch.setattr(
         forge,
         "publication_project",
-        lambda _: PublicationProject("https://" + destination, True, True),
+        lambda _: PublicationProject("https://" + destination, True, True, "main"),
     )
     assert "project URL" in invoke(*PUBLISH, code=2)
     assert not forge.attempted_mutations and (repo / REL).read_text() == EPIC
@@ -467,7 +534,7 @@ def fallback(forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         forge,
         "publication_project",
-        lambda repo: PublicationProject(f"https://github.com/{repo}", True, True),
+        lambda repo: PublicationProject(f"https://github.com/{repo}", True, True, "main"),
         raising=False,
     )
     unsupported = UnsupportedBatchOps()
@@ -641,7 +708,7 @@ def test_complete_quiet_chart_cannot_overwrite_a_newer_publication(
     assert "Newer brief." in parent.body and forge.attempted_mutations == count
 
 
-@pytest.mark.parametrize("unsafe", ["default", "dirty", "stale"])
+@pytest.mark.parametrize("unsafe", ["default", "renamed", "dirty", "stale"])
 def test_quiet_preflight_checks_product_branch_and_fetched_source(
     unsafe: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forge: FakeGhClient
 ) -> None:
@@ -650,6 +717,8 @@ def test_quiet_preflight_checks_product_branch_and_fetched_source(
     commit_placement(fixture, {path: SIMPLE})
     if unsafe == "default":
         git(fixture.root, "switch", "-q", "main")
+    elif unsafe == "renamed":
+        _project_default(monkeypatch, forge, git(fixture.root, "branch", "--show-current").strip())
     elif unsafe == "dirty":
         path.write_text(SIMPLE + "unsaved\\n")
     else:
@@ -792,6 +861,7 @@ def test_real_fallback_project_preflight(
                 return json.dumps(
                     {
                         "web_url": f"https://gitlab.example.com/{slug}",
+                        "default_branch": "main",
                         "issues_enabled": problem != "disabled",
                         "permissions": {}
                         if problem == "unknown"

@@ -273,6 +273,9 @@ def test_a_quoted_fence_ends_with_the_quote(quote: str) -> None:
         ("- ~~~\n  Closes #1\n\n", "Closes #1189"),
         ("10. ```md\n    Closes #1\n", "11. Closes #1189"),
         ("- example\n  ```\n  Closes #1\n", "Closes #1189"),
+        ("- example\ncontinued\n\n    ~~~\n    Closes #1\n  ~~~\n", "Closes #1189"),
+        ("- example\n```\n  Closes #1\n```\n", "Closes #1189"),
+        ("- example\n\noutside\n\n    ```\n    Closes #1\n", "Closes #1189"),
         ("> - ```\n>   Closes #1\n", "> Closes #1189"),
         ("- > ~~~\n  > Closes #1\n", "  Closes #1189"),
         ("    ```\n    Closes #1\n\n", "Closes #1189"),
@@ -283,6 +286,30 @@ def test_list_code_cannot_hide_a_real_close(example: str, outside: str) -> None:
     from fr.record.pr_body import closing_refs
 
     assert [ref for _, _, ref in closing_refs(example + outside, as_github=True)] == ["#1189"]
+
+
+@pytest.mark.parametrize("keyword", ["Closes #1189", "Fixes example/widgets#1189"])
+def test_lazy_list_paragraph_keeps_the_fence_inside_the_item(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, keyword: str
+) -> None:
+    from fr.issue_relations import QualifiedIssue
+    from fr.record.pr_body import closing_refs
+    from fr.run.deliver import refuse_parent_closes
+    from fr.run.verdict import RunRefusal
+
+    from tests.unit.fakes import FakeGhClient
+
+    repo = "example/widgets"
+    monkeypatch.setattr("fr._hosts.host_for", lambda _: "github.com")
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda _: repo)
+    client = FakeGhClient()
+    client.add_issue(repo, 1189)
+    client.add_issue(repo, 1191, parent=QualifiedIssue(repo, 1189))
+    body = "- Reproduction steps for the\nreported issue:\n\n    ```sh\n    Closes #1\n  ```\n\n"
+    with pytest.raises(RunRefusal) as exc:
+        refuse_parent_closes(tmp_path, body + keyword, client)
+    assert "example/widgets#1191" in exc.value.lines[0].text
+    assert [raw for raw, _, _ in closing_refs(body + keyword, as_github=True)] == [keyword]
 
 
 def test_a_finding_state_or_incidental_verb_does_not_close_a_parent(tmp_path: Path) -> None:

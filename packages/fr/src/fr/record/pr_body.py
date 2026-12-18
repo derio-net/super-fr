@@ -197,6 +197,7 @@ _LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]*)[^)]*\)")
 _QUOTE = re.compile(r" {0,3}> ?")
 _LIST_ITEM = re.compile(r" {0,3}(?:[-*+]|[0-9]{1,9}[.)])(?: {1,4}(?! )| |$)")
 _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
+_HEADING_OR_RULE = re.compile(r" {0,3}(?:#{1,6}(?: |$)|(?:\* *){3,}$|(?:- *){3,}$|(?:_ *){3,}$)")
 _RENDER_MARKER = "<!-- rendered by fr for run "
 FR_MARKER_PREFIXES = ("<!-- fr-", "<!-- fr:", _RENDER_MARKER)
 """How every fr marker comment begins (`<!-- fr-technical-debt -->`, `<!-- fr:gate-pass`,
@@ -295,6 +296,18 @@ def _prose_lines(body: str, *, as_github: bool = False) -> Iterator[tuple[str, s
             elif quote := _QUOTE.match(line, pos):
                 pos = quote.end()
                 continue
+            # A lazy continuation of an open paragraph need not repeat the
+            # list indent. Keep its containers for later blocks in the item,
+            # but let an interrupting block start outside them.
+            if (
+                width
+                and not can_indent
+                and not _QUOTE.match(line, pos)
+                and not _LIST_ITEM.match(line, pos)
+                and not _FENCE.match(line, pos)
+                and not _HEADING_OR_RULE.match(line, pos)
+            ):
+                break
             # Reconsider the first line outside the container as fresh prose.
             del containers[depth:]
             fence = None

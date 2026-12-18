@@ -29,7 +29,7 @@ class RecordingForge:
 
     def publication_project(self, repo):
         assert repo == REPO
-        return PublicationProject(f"https://github.com/{repo}", True, True)
+        return PublicationProject(f"https://github.com/{repo}", True, True, "main")
 
     def repo_permission(self, repo, login):
         assert repo == REPO and login == "operator"

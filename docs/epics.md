@@ -154,7 +154,9 @@ each commit lands on `fr` immediately.
   epic, with no pending edits. With all numbers present, a refresh does not write the
   file and can run on the default branch. Under quiet it still refuses a stale chart.
   Remove credentials and private home paths before rendering or publishing.
-  If fr cannot verify the default branch, fetch it and set `origin/HEAD` first.
+  Before creating an issue or saving its number, fr checks that the forge's current
+  default branch agrees with the local remote default. After a rename, fetch the new
+  branch and run `git remote set-head origin --auto` before retrying.
 - On GitHub, fr checks the parent chain before attaching missing sub-issues. It never
   replaces a different parent or creates a cycle.
   On GitLab and Gitea, fr includes `Part of owner/repo#number` when it creates a child

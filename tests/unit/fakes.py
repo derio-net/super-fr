@@ -188,7 +188,7 @@ class FakeGhClient(TrustAnswers):
     has_issues = True
 
     def publication_project(self, repo: str) -> PublicationProject:
-        return PublicationProject(f"https://github.com/{repo}", self.has_issues, True)
+        return PublicationProject(f"https://github.com/{repo}", self.has_issues, True, "main")
 
     def issues_enabled(self, repo: str | None = None) -> bool:
         return self.has_issues

@@ -75,8 +75,8 @@ plan, and queues nothing. Queueing is explicit, with `--to <runner>`. The runner
 lives on the issue as a label, never in the plan files, and mixing runners per phase is
 legal. To take a phase back, `fr undispatch <plan-dir> --yes` closes the issues (reason:
 not planned) and nulls the tracking fields. Without `--yes`, it previews.
-`apply` checks every proposed GitHub close before it writes. `undispatch --yes`
-checks one phase at a time. An open child or an unreadable child list leaves that
+`apply` checks every proposed GitHub close before it writes. Both the `undispatch`
+preview and `--yes` check one phase at a time. An open child or an unreadable child list leaves that
 phase's issue and tracking field in place; other phases can still be closed and
 cleared. Resolve the blocker and rerun the command.
 

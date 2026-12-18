@@ -1240,6 +1240,7 @@ class RealGhRestClient:
             raw["html_url"],
             raw.get("has_issues") is True,
             isinstance(permissions, dict) and permissions.get("push") is True,
+            raw.get("default_branch"),
         )
 
     def issues_enabled(self, repo: str | None = None) -> bool | None:

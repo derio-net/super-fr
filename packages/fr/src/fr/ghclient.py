@@ -34,6 +34,7 @@ class PublicationProject:
     url: str
     issues_enabled: bool
     writable: bool
+    default_branch: str | None
 
 
 def pr_label_names(raw: Sequence[Any] | None) -> list[str]:
