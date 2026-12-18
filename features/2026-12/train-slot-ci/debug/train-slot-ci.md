@@ -25,3 +25,18 @@ uv run pytest --fr-ended --no-cov tests/integration/test_train_slot_ci.py -k reb
 ### d0eeca02b0f2 · root-cause · Generated version changes, inherited CI event, and lost release metadata
 
 Docs checks HEAD, so a marked version-only tip is attributed to the slot. The autouse fixture strips the workspace but not the push event, ref or SHA, so synthetic CI reactivates a real slot identity. The driver deliberately recreates the release commit outside the sandbox with commit-tree, losing both bot identities. The trusted main program can opt into fixed metadata with one boolean; old programs keep their defaults.
+
+<!-- fr:journal kind=finding scope=debug id=train-docs created=2026-12-18T06:42:53+00:00 state=fixed -->
+### train-docs · finding [fixed] · Check the entire candidate combination before a proven release bump
+
+The queue-only docs step validates the slot history, checks the release diff and matches generated version bytes before selecting the parent. The failed slot replay now checks eight changed paths against main. Ordinary PRs and the docs gate are unchanged.
+
+<!-- fr:journal kind=finding scope=debug id=train-fixtures created=2026-12-18T06:42:53+00:00 state=fixed -->
+### train-fixtures · finding [fixed] · Clear the inherited event and checkout together in pytest
+
+The CI fixture drops the push name, ref, SHA and PR refs with the event file and workspace. Synthetic CI scenarios set their own context. No production identity check changed.
+
+<!-- fr:journal kind=finding scope=debug id=train-writer created=2026-12-18T06:42:53+00:00 state=fixed -->
+### train-writer · finding [fixed] · Preserve the bot author and committer on recreated releases
+
+The trusted release program opts in with a strict boolean. Only the release commit-tree child gets the fixed bot metadata, including date retries. Old answers, ordinary combinations, the push identity and the tag judge are unchanged.

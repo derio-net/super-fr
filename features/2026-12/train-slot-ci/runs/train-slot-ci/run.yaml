@@ -3,17 +3,21 @@ run: 2026-12-train-slot-ci
 workflow: fr-debugging@1
 branch: fix/train-slot-ci
 started: '2026-12-18T06:31:53+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-18T06:32:20+00:00'
+    state: done
+    at: '2026-12-18T06:42:54+00:00'
+    emitted:
+      debug: debug/train-slot-ci.md
     units:
       step/debug:
         attempts:
         - dispatched: '2026-12-18T06:32:20+00:00'
           harness: omp
           session: 01a287d8-b63a-7579-b705-9d3e670a5c42
+          returned: '2026-12-18T06:42:54+00:00'
+          outcome: done
   review:
     state: pending
   deliver:
