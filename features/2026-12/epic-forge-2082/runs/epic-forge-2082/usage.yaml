@@ -4,9 +4,10 @@ captures:
 - host: h-2fa7949c
   harness: omp
   mode: host-worktree
-  captured_at: '2026-12-17T14:43:45+00:00'
+  captured_at: '2026-12-18T12:34:09+00:00'
   at:
   - resolve:brainstorm
+  - deliver
   sessions:
   - session: 7ed29a85-4538-40d6-b207-b52559f74e42
     unavailable: reader failed
