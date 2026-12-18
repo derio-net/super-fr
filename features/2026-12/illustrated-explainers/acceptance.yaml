@@ -1,0 +1,46 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-illustrated-explainers
+repo: derio-net/super-fr
+rows:
+  - id: illustrated-site-reading
+    capability: Documentation site
+    acceptance: Readers see a consistent landing page and crisp decorative companions
+      on guides and explainers, not references, without losing reading space or diagram
+      content.
+    origin:
+    - spec:2026-12-illustrated-explainers#R1
+    - spec:2026-12-illustrated-explainers#R2
+    - spec:2026-12-illustrated-explainers#R3
+    - spec:2026-12-illustrated-explainers#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+    visual:
+      states:
+      - landing
+      - illustrated-guide
+      - plain-reference
+      interactions:
+      - scroll-handoff
+  - id: illustrated-site-navigation
+    capability: Documentation site
+    acceptance: Readers can follow sibling links in each section, resize without a text
+      jump and scroll wide tables without shifting a phone page.
+    origin:
+    - spec:2026-12-illustrated-explainers#R4
+    - spec:2026-12-illustrated-explainers#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+    visual:
+      interactions:
+      - sibling-link
+      - narrow-resize
+      - phone-table-scroll

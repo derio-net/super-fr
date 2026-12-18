@@ -3,11 +3,14 @@ run: 2026-12-illustrated-explainers
 workflow: fr-goal-light@1
 branch: docs/illustrated-explainers
 started: '2026-12-18T12:23:25+00:00'
-cursor: brainstorm
+cursor: plan
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-18T12:23:43+00:00'
+    state: done
+    at: '2026-12-18T12:29:13+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
   plan:
     state: pending
   spec-plan-review:
