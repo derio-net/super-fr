@@ -1,0 +1,27 @@
+schema_version: 13
+run: 2026-12-illustrated-explainers
+workflow: fr-goal-light@1
+branch: docs/illustrated-explainers
+started: '2026-12-18T12:23:25+00:00'
+cursor: brainstorm
+steps:
+  brainstorm:
+    state: pending
+  plan:
+    state: pending
+  spec-plan-review:
+    state: pending
+  plan-review:
+    state: pending
+  implement:
+    state: pending
+    members:
+    - implement-phase
+    - review-phase
+  journal-check:
+    state: pending
+  lens-review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 10.0.0
