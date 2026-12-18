@@ -16,6 +16,8 @@ Tester gate. Use two explicitly separated evidence stages. This document
 changes the verification sequence, not the release predicate or gate ownership.
 An approved plan is not a walk that passed.
 
+<!-- site:illustration up-docks -->
+
 ## A. Real disposable-repository rehearsal
 
 The operator first authorizes the exact disposable repository, fixture resources,

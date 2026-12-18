@@ -25,6 +25,8 @@ An epic is not a status board either. The file stores no status. fr always reads
 part is done from somewhere else: its issue, or the state of its spec. Under `repo` that
 state is "archived". Under quiet and stealth it is "closed out".
 
+<!-- site:illustration route-cards -->
+
 ## The file
 
 An epic lives at `docs/fr/epics/<slug>.md`. A finished epic moves to
@@ -76,6 +78,8 @@ an issue in this repo, written `#12` or `owner/repo#12`.
 
 `fr validate artifacts` checks one epic file alone. `fr epic check` checks what needs other
 files.
+
+<!-- site:illustration station-logbook -->
 
 ## Decisions and the journal
 
