@@ -19,16 +19,6 @@
       ],
       "truncated": false
     },
-    "omp-parent-path": {
-      "column": "pr-open",
-      "column_since": "2026-12-18T06:22:07.428926Z",
-      "column_first_seen": true,
-      "wait": "agent",
-      "wait_since": "2026-12-18T06:22:07.428926Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
     "consumer-ci-pin": {
       "column": "needs-tester",
       "column_since": "2026-12-06T07:39:35.640789Z",
@@ -3827,6 +3817,24 @@
       "wait_since": "2026-11-28T13:42:47.572419Z",
       "wait_first_seen": true,
       "intervals": [],
+      "truncated": false
+    },
+    "omp-parent-path": {
+      "column": "done",
+      "column_since": "2026-12-18T07:49:10.211175Z",
+      "column_first_seen": false,
+      "wait": null,
+      "wait_since": "2026-12-18T07:49:10.211175Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-18T06:22:07.428926Z",
+          "end": "2026-12-18T07:49:10.211175Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "one-phase-plans": {
