@@ -66,3 +66,8 @@ result: proof
 reason: Batch omp-parent-path (#2061, PR #2097) landed at ede61008fc57. CI 50246637434 passed. Release 50250726456 tagged v10.0.0-rc.4 no suite. Quiet closeout e23889eb2807. No hold ref or housekeeping PR.
 phase: post-merge
 attested_by: operator
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-4 created=2026-12-18T09:00:38+00:00 -->
+### gate-stage-4 · decision · DevOps stage 4 done: post-merge ops
+
+post-merge ops of ops-post closed
