@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Child headings in a Test Plan no longer become part of the preceding step.
