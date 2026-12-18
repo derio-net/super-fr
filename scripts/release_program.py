@@ -42,7 +42,9 @@ tag the tree contains (`installable.py`); otherwise no release. With no pending 
 final as the newest tag there is nothing to release, a candidate included (as `release.py`).
 
 It prints ONE JSON answer (`ANSWER_SCHEMA`) on stdout: `{"schema", "release": "final" | "rc" |
-"none", "version", "commit", "why", "last_final", "waited"}`, and when a release is due leaves
+"none", "version", "commit", "message", "why", "last_final", "waited", "github_actions_bot"}`.
+The boolean asks the queue to use the same fixed bot metadata when it recreates the commit.
+When a release is due the program leaves
 ONE commit in *DIR* on its HEAD that changes the version values only (and, under `repo`, removes
 the fragments a final consumes), with the trailers `fr-commit: <sha | none>`, `last-final:
 <tag | none>` and `waited: <instances | none | unknown>`. A refusal (exit 1) prints
@@ -480,6 +482,7 @@ def run(tree: Path, facts_path: Path) -> dict[str, object]:
         "version": decision.version,
         "commit": commit,
         "message": message,
+        "github_actions_bot": commit is not None,
         "why": decision.why,
         "last_final": decision.last_final,
         "waited": _waited_trailer(facts.waiting),

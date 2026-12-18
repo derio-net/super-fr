@@ -549,6 +549,11 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: uv run fr docs check --base "origin/$BASE_REF"
+      - name: Check every candidate before the generated version bump
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fr-queue/')
+        run: |
+          docs_head=$(uv run --frozen python scripts/queue_docs.py)
+          git switch --detach "$docs_head"
       - name: Pages are well formed and cover what they claim
         if: github.event_name != 'pull_request'
         run: uv run fr docs check
