@@ -147,3 +147,10 @@ amendments:
     ref: super-fr:tests/unit/test_acceptance_walks.py#test_the_walk_that_verifies_the_last_open_row_prints_only_safe_commands
     why: The expanded last-walk test covers both the permitted leaf and the parent with
       an open child.
+  - row: walk-recording-prints-close
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_acceptance_walks.py#test_the_walk_that_verifies_the_last_open_row_prints_the_close_commands
+    why: Replace the obsolete positive-only test name with its expanded, parameterized
+      case.
