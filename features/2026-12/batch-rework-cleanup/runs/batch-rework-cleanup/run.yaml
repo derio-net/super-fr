@@ -34,7 +34,14 @@ steps:
           reviewer: ReworkCheck
           findings: rework-rollback
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-18T17:07:01+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-18T17:07:01+00:00'
+          harness: omp
+          session: bac6de1e-2872-4c16-91de-1a2216018ac1
 fr_version: 10.0.0rc4
 issue: 2029
 pr: https://github.com/derio-net/super-fr/pull/2103
