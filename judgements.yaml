@@ -37968,6 +37968,11 @@ batches:
     runner: herdr-core
     handle: t12v
     branch: fix/batch-model-path-wrap
+  - kind: approval
+    at: '2026-12-18T20:59:18.382061Z'
+    pr: 2107
+    head: b12493007913945a0d7f7ef98b7806b2234ce6e1
+    patch_id: 8d9f07d4b0dbfc3c8bddbf107b878d66e0a43b22
 - id: scope-test-path
   title: Keep a following test path distinct from the optional scope base
   ids:
@@ -37987,6 +37992,11 @@ batches:
     runner: herdr-core
     handle: t12w
     branch: fix/batch-scope-test-path
+  - kind: approval
+    at: '2026-12-18T20:59:18.382061Z'
+    pr: 2108
+    head: 7d2dcb2e1b9f0b83a8c058151a286468732aa926
+    patch_id: 21717d4627b17e74e02a646c0cc2d7fad21d0f2c
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
@@ -41429,6 +41439,35 @@ queues:
   - kind: train_end
     at: '2026-12-18T20:02:38.979695Z'
     detail: 'the train ends: landed model-family-warning, test-plan-headings'
+  - kind: queue_merged
+    at: '2026-12-18T21:00:13.947725Z'
+    main: 84cd97b917317e2b7738868fa4006a17c2c0976b
+  - kind: train_open
+    at: '2026-12-18T21:00:19.520803Z'
+    base: 84cd97b917317e2b7738868fa4006a17c2c0976b
+    members:
+    - batch: model-path-wrap
+    - batch: scope-test-path
+  - kind: queue_built
+    at: '2026-12-18T21:01:03.855947Z'
+    slot: 1
+    sha: 14bd6090dee084b3167000b504a3a4901179da28
+    entry:
+      batch: model-path-wrap
+    head: b12493007913945a0d7f7ef98b7806b2234ce6e1
+    patch_id: 8d9f07d4b0dbfc3c8bddbf107b878d66e0a43b22
+    base: 84cd97b917317e2b7738868fa4006a17c2c0976b
+    parent: 84cd97b917317e2b7738868fa4006a17c2c0976b
+  - kind: queue_built
+    at: '2026-12-18T21:01:38.307318Z'
+    slot: 2
+    sha: 0bf299ddfd7601a5dbb43a520dcfe6b6aa02526a
+    entry:
+      batch: scope-test-path
+    head: 7d2dcb2e1b9f0b83a8c058151a286468732aa926
+    patch_id: 21717d4627b17e74e02a646c0cc2d7fad21d0f2c
+    base: 84cd97b917317e2b7738868fa4006a17c2c0976b
+    parent: 14bd6090dee084b3167000b504a3a4901179da28
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
