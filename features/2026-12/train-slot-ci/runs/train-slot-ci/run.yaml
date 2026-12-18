@@ -34,13 +34,21 @@ steps:
           reviewer: TrainSlotReview
           findings: train-docs,train-fixtures,train-writer,d-r1
   deliver:
-    state: running
-    at: '2026-12-18T06:48:51+00:00'
+    state: done
+    at: '2026-12-18T07:08:56+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2099
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-18T06:48:51+00:00'
           harness: omp
           session: 01a287d8-b63a-7579-b705-9d3e670a5c42
+          returned: '2026-12-18T07:08:01+00:00'
+          outcome: done
+        evidence:
+          tests: ci:ccebc9bff1f03024ebfd068170d3aed91548b274+8834d1ec215ffac0025c3b266da3281620733e87;tree=2874d75bb9cd081580ebbb147bb9c1c24bf435bbf609125dd54591b6926206a5
+          docs: 8834d1ec215ffac0025c3b266da3281620733e87:8983807448c1ba3d2353260ce92f533f6311af618e9f1d5bbcfc9de6c6f18df6
+          settle: fix/fix:clean/green@ccebc9bff1f03024ebfd068170d3aed91548b274
 fr_version: 10.0.0rc3
 pr: https://github.com/derio-net/super-fr/pull/2099
