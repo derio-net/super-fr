@@ -482,6 +482,7 @@ Every reader goes through `find_test_plan_heading`; nothing else spells it."""
 EMPTY_TEST_PLAN = "(Test Plan section has no steps)"
 _SECTION_RE = re.compile(r"^" + re.escape(TEST_PLAN_HEADING) + r"\s*$")
 _NEXT_SECTION_RE = re.compile(r"^#{1,2} ", re.MULTILINE)
+_CHILD_HEADING_RE = re.compile(r"^#{3,6}(?:[ \t]|$)")
 _CANDIDATE_RE = re.compile(r"^(#{1,3})\s+(\S.*?)\s*$")
 """A `#`/`##`/`###` heading: the levels a writer might give the section."""
 _NUMBER_PREFIX_RE = re.compile(r"^(?:§\s*)?\d+(?:\.\d+)*[.)]?\s+")
@@ -672,7 +673,8 @@ def test_plan_steps(text: str, *, source: object = None) -> list[Step]:
 
     A continuation is an indented line, or an unindented line directly under
     the item (a lazy continuation); an unindented line after a blank line is
-    section prose and ends the item. Nothing inside a code fence starts one.
+    section prose and ends the item. An unindented child heading ends the item
+    but not the section. Inside a code fence neither headings nor items count.
     A near-miss heading raises `TestPlanHeadingError` naming *source*.
     """
     all_lines = text.splitlines(keepends=True)
@@ -701,7 +703,11 @@ def test_plan_steps(text: str, *, source: object = None) -> list[Step]:
             items.append(current)
             raws.append([line])
             starts.append(span[0] + offset)
-        elif current is not None and (indented or not blank):
+        elif (
+            current is not None
+            and (indented or not blank)
+            and (fenced or not _CHILD_HEADING_RE.match(line))
+        ):
             current.append(stripped)
             raws[-1].append(line)
         else:
