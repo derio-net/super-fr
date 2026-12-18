@@ -11,7 +11,7 @@ covers:
   - packages/fr/src/fr/git_policy/vouch.py
   - packages/fr/src/fr/placement/move_write.py
   - scripts/changes.py
-reviewed: 2026-12-17 quiet branch history audit and proposed release review boundary
+reviewed: 2026-12-18 checked the proposed review boundary against the v10 release train
 ---
 
 # Protecting quiet history without blocking writers
@@ -155,12 +155,13 @@ consuming bytes. A new head, substituted fragment or changed identity needs fres
 approval. Read replacements and revocations from protected state. Reject replay across
 PRs or forks. A valid rerun of the same decision is not a new approval.
 
-### Verify each contributing PR after #2080
+### Where to verify each PR in the v10 release train
 
 Check every contributing PR at slot build, pre-landing recomputation and tag verification,
 including release-only trains. Bind the release to that verified set, not equality of
-global `fr` tips. Unrelated appends must not invalidate it. Draft R51 checks ancestry
-and version. R53a compares recomputed output. Neither establishes review. Equal rendered
+global `fr` tips. Unrelated appends must not invalidate it. The v10 release train
+(#2080) checks ancestry and version before it tags a release (R51). Before landing,
+it compares recomputed output (R53a). Neither check establishes review. Equal rendered
 output can hide different inputs. Missing, stale, unavailable, conflicting, revoked or
 replayed evidence for an enforced PR must block release. Never fall back to a timestamp.
 
