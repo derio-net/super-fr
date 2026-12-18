@@ -86,3 +86,8 @@ gate:ops-post passed
 ### gate-stage-7 · decision · DevOps stage 7 done: tester hand-off
 
 no tester step remains
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-8 created=2026-12-18T09:19:00+00:00 -->
+### gate-stage-8 · decision · DevOps stage 8 done: archive and housekeeping PR
+
+the feature's close-out recorded on the artifact branch
