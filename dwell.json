@@ -20,11 +20,11 @@
       "truncated": false
     },
     "model-path-wrap": {
-      "column": "running",
-      "column_since": "2026-12-18T20:17:15.924447Z",
+      "column": "pr-open",
+      "column_since": "2026-12-18T20:27:37.023888Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-18T20:17:15.924447Z",
+      "wait": "you",
+      "wait_since": "2026-12-18T20:56:00.312543Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -33,13 +33,27 @@
           "start": "2026-12-18T20:14:50.761336Z",
           "end": "2026-12-18T20:17:15.924447Z",
           "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-18T20:17:15.924447Z",
+          "end": "2026-12-18T20:27:37.023888Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-18T20:27:37.023888Z",
+          "end": "2026-12-18T20:56:00.312543Z",
+          "first_seen": false
         }
       ],
       "truncated": false
     },
     "scope-test-path": {
-      "column": "running",
-      "column_since": "2026-12-18T20:17:15.924447Z",
+      "column": "pr-open",
+      "column_since": "2026-12-18T20:27:37.023888Z",
       "column_first_seen": false,
       "wait": "agent",
       "wait_since": "2026-12-18T20:17:15.924447Z",
@@ -51,6 +65,13 @@
           "start": "2026-12-18T20:15:22.200268Z",
           "end": "2026-12-18T20:17:15.924447Z",
           "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-18T20:17:15.924447Z",
+          "end": "2026-12-18T20:27:37.023888Z",
+          "first_seen": false
         }
       ],
       "truncated": false
