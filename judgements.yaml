@@ -37909,6 +37909,19 @@ batches:
     runner: herdr-core
     harness: omp
     model: openai-codex/gpt-6.3-astra
+- id: test-plan-headings
+  title: Keep child headings out of Test Plan steps
+  ids:
+  - super-fr#1391
+  rationale: A child heading is not part of the preceding step. Preserve legitimate continuations, fences,
+    tags and step numbering. Wave 32 only.
+  order: 2
+  wave: 32
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
