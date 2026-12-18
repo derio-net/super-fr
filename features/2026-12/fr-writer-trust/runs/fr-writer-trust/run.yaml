@@ -111,14 +111,26 @@ steps:
           findings: l-security-r1,l-security-r2,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-security-r3,l-security-r4,l-docs-accuracy-r4,l-docs-accuracy-r5
           lenses: docs-accuracy=3:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;security=3:l-security-r1,l-security-r2,l-security-r3,l-security-r4
   deliver:
-    state: running
-    at: '2026-12-17T09:51:39+00:00'
+    state: done
+    at: '2026-12-18T10:58:53+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2086
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-17T09:51:39+00:00'
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           session: 4d5471c9-fa69-4b8b-b1fa-4f7e960f688b
+          returned: '2026-12-18T10:56:56+00:00'
+          outcome: done
+        evidence:
+          tests: ci:c10159a3a231bd6777d81230765f2a8e20354967+458fbf54656eaf3ac070868161c0014f04d6c827;tree=6ad7aea8d5025209fa0405a9124fa58aac48e7a01f7d95c56c17e54f2cfca745
+          walk: 20261218T104233Z.log@fc0c364596ef
+          proportionality: 458fbf54656eaf3ac070868161c0014f04d6c827:642c8e69d753306d0da4a090c072c5c7e00fd8053b25cbb1ac48da5ebdbf1627
+          docs: 458fbf54656eaf3ac070868161c0014f04d6c827:e760ccf3a03b51ca3ee1fe1032aa8d49f3b385cd646d267aebc9e5fe680edfe6
+          visual: none
+          settle: fix/fix:clean/green@c10159a3a231bd6777d81230765f2a8e20354967
 fr_version: 9.5.0
 issue: 2006
 pr: https://github.com/derio-net/super-fr/pull/2086
