@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=5 -->
+<!-- fr:journal-schema=6 -->
 # Journal: 2026-12-fr-writer-trust
 
 <!-- fr:journal kind=discovery scope=spec id=input-2006 created=2026-12-17T09:01:01+00:00 input=true -->

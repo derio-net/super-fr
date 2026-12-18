@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=5 -->
+<!-- fr:journal-schema=6 -->
 # Journal: 2026-12-fr-writer-trust--writer-trust
 
 <!-- fr:journal kind=discovery scope=plan id=d1 created=2026-12-17T09:37:39+00:00 phase=1 -->
