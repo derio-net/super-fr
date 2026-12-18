@@ -57,3 +57,12 @@ result: proof
 reason: Applied setup-release-app.sh in train mode. GitHub API readback confirmed active main rulesets 27838472 and 17365086 both have empty bypass_actors; strict ci-ok remains required.
 phase: post-merge
 attested_by: operator
+
+<!-- fr:journal kind=op scope=plan id=op-land-one-batch-1 created=2026-12-18T08:57:28+00:00 -->
+### op-land-one-batch-1 · op · op land-one-batch: proof
+
+op: land-one-batch
+result: proof
+reason: Batch omp-parent-path (#2061, PR #2097) landed at ede61008fc57. CI 50246637434 passed. Release 50250726456 tagged v10.0.0-rc.4 no suite. Quiet closeout e23889eb2807. No hold ref or housekeeping PR.
+phase: post-merge
+attested_by: operator
