@@ -15,3 +15,8 @@ uv run pytest -q --no-cov --fr-ended tests/unit/test_run_claim_first_wins.py -k 
 ### comparison · root-cause · model_family kept the provider in its comparison key
 
 The first slash separates the provider from the model name. The shared comparison removed context and snapshot suffixes but not that first component, so equivalent IDs compared unequal in claim, resolve and cost. Later slash-separated components belong to the model.
+
+<!-- fr:journal kind=finding scope=debug id=provider-key created=2026-12-18T19:05:36+00:00 state=fixed -->
+### provider-key · finding [fixed] · Ignore only the provider in model family comparisons
+
+model_family removes the first provider segment after context normalization, then strips the snapshot date. Claim, resolve and cost keep full recorded IDs. The test-first re-claim cases cover both directions and require different nested model names to warn.
