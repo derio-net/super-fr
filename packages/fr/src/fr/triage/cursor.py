@@ -28,14 +28,15 @@ import yaml
 from fr.artifacts import paths
 from fr.artifacts.clean_names import RUN_SEPARATOR, split_id
 from fr.artifacts.emitted import emitted_in
-from fr.artifacts.layout import repo_rel
+from fr.artifacts.layout import file_rel, repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.view import ArtifactView
 from fr.settings import SettingsError
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
-from fr.triage.model import CursorAnswer, CursorPosition, PullRequest
+from fr.triage.model import CursorAnswer, CursorPosition, PlanlessDebug, PullRequest
 from fr.triage.runview import view_of
+from fr.yamlio import StrictLoader
 
 RUNS_DIR = KIND_DIRS["run"]
 DELIVER = "deliver"
@@ -117,6 +118,7 @@ def read_cursor(
     at = pr.head_oid[:12]
     found: list[CursorPosition] = []
     plans: list[tuple[str, list[str]]] = []  # (run, every plan it emitted), per position
+    proof = None
     try:
         why = checkout.reach_failure(pr.head_oid, pr.head_ref)
         if why:
@@ -130,7 +132,7 @@ def read_cursor(
                 continue
             path = repo_rel("run", name.removesuffix(".yaml"))
             try:
-                doc = yaml.safe_load(text)
+                doc = yaml.load(text, Loader=StrictLoader)
                 position = cursor_position(doc, pr.head_ref)
             except yaml.YAMLError as exc:
                 return CursorAnswer(None, "unread", f"{path} at {at} is not YAML: {exc}")
@@ -138,14 +140,93 @@ def read_cursor(
                 return CursorAnswer(None, "unread", f"{path} at {at} {exc}")
             if position is not None:
                 found.append(position)
-                plans.append((position.run, emitted_in(doc, "plan")))
+                emitted = emitted_in(doc, "plan")
+                plans.append((position.run, emitted))
+                if len(runs) == 1 and not emitted and position.kind == "deliver-done":
+                    proof = _planless_debug(view, commit, pr, name, doc)
     except (TriageError, SettingsError) as exc:
         return CursorAnswer(None, "unread", f"reading {RUNS_DIR} at {at} failed: {exc}")
     folded = fold_positions(found)
     if folded is not None:  # gates-and-queue R29b (p1-r4): what an old `gate:devops` means
         pre_ops, unread = plan_pre_ops_read(view, pr.head_ref, commit, plans)
-        folded = folded.model_copy(update={"pre_ops": pre_ops, "pre_ops_unread": unread})
+        folded = folded.model_copy(
+            update={"pre_ops": pre_ops, "pre_ops_unread": unread, "planless_debug": proof}
+        )
     return CursorAnswer(folded, "read")
+
+
+def _planless_debug(
+    view: ArtifactView, commit: str, pr: PullRequest, name: str, doc: Mapping[str, Any]
+) -> PlanlessDebug | None:
+    """Corroborate the shipped, flat debug workflow on the placement, never a PR tree.
+    A name alone is not a workflow: a repo may replace the whole shape under that name.
+    Even a complete match is only evidence for `batch_pr`, not a gate decision."""
+    if doc.get("workflow") != "fr-debugging@1" or doc.get("cursor") != DELIVER:
+        return None
+
+    from pydantic import ValidationError
+
+    from fr.config.space import config_space
+    from fr.placement.view import PlacementView
+    from fr.run.model import RunState, current_run_schema_version
+    from fr.workflow.model import WorkflowError
+    from fr.workflow.resolve import resolve_workflow
+
+    if not isinstance(view, PlacementView):
+        return None
+    try:
+        state = RunState.model_validate(doc)
+    except ValidationError:
+        return None
+    steps = state.steps
+    if (
+        state.schema_version > current_run_schema_version()
+        or steps.keys() != {"debug", "review", DELIVER}
+        or any(s.state != "done" or s.members is not None for s in steps.values())
+        or set(steps["debug"].emitted or {}) != {"debug"}
+        or steps["review"].emitted
+        or not pr.url
+        or steps[DELIVER].emitted != {"pr": pr.url}
+        or state.pr not in (None, pr.url)
+    ):
+        return None
+
+    branch = pr.head_ref
+    fid = view.feature_of(branch, commit=commit)
+    if not fid or not view.names_run(
+        name.removesuffix(".yaml"), state.run, feature=fid, commit=commit
+    ):
+        return None
+    entry = view.layout(commit).index.entries[fid]
+    if entry.merged or not entry.file or pr.head_oid not in entry.file.heads:
+        return None
+    if view.files("plan", branch=branch, commit=commit):
+        return None
+    journals = view.files("journal-debug", branch=branch, commit=commit)
+    debug = emitted_in(doc, "debug")
+    if not any(
+        text.strip() and debug == [file_rel("journal-debug", n)] for n, text in journals.items()
+    ):
+        return None
+
+    space = config_space(view.product)
+    if (
+        space.placement != view.placement
+        or space.at_default(file_rel("workflow", "fr-debugging.yaml")) is not None
+    ):
+        return None
+    try:
+        shape = resolve_workflow("fr-debugging", view.product)
+    except WorkflowError, OSError, UnicodeError:
+        return None
+    if (
+        f"{shape.workflow}@{shape.schema_version}" != state.workflow
+        or shape.unit != "run"
+        or tuple(s.id for s in shape.steps) != ("debug", "review", DELIVER)
+        or any(s.steps or s.for_each or "plan" in s.emits for s in shape.steps)
+    ):
+        return None
+    return PlanlessDebug(branch=branch, head=pr.head_oid, pr=pr.url)
 
 
 _PLAN_FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")

@@ -255,7 +255,10 @@ is true now, not from what it remembers. In order, a pass:
     A pull request that `gate:ops-pre` holds is not admitted until the DevOps stage passes
     it. A batch's pull request is held this way when its run's plan has a pre-merge op, with
     or without the label, since anyone who can triage can remove a label. A plan the driver
-    could not read holds it too, and the line says why. The pass is
+    could not read holds it too, and the line says why. A debug batch needs no plan when
+    its only run completed the shipped `fr-debugging@1` workflow, recorded its debug
+    journal and delivered this pull request, and the feature records this head and holds
+    no plan. An explicit `gate:ops-pre` still holds it. The pass is
     the label `gate:ops-pre-passed` with its marker (see
     [fr-devops-gate](fr-devops-gate.md)). The driver admits it only with that pass at its
     current diff, then lands it like any other entry. Post-merge ops hold nothing behind it,

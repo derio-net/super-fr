@@ -348,7 +348,22 @@ def batch_pr(batch: Batch, facts: Facts) -> PullRequest | None:
     matches = [
         p for p in _branch_prs(batch, facts) if distrust(p.author, p.cross_repo, allowed) is None
     ]
-    return max(matches, key=lambda p: p.number, default=None)
+    pr = max(matches, key=lambda p: p.number, default=None)
+    # The placement is not reviewed. Only the attributed PR of a batch dispatched
+    # for debugging can use its evidence, never a goal whose cursor calls itself debug.
+    if pr is None or batch.skill != "debug" or pr.cursor is None:
+        return pr
+    cursor = pr.cursor
+    proof = cursor.planless_debug
+    if (
+        proof is None
+        or pr.cursor_read != "read"
+        or cursor.kind != "deliver-done"
+        or (proof.branch, proof.head, proof.pr) != (pr.head_ref, pr.head_oid, pr.url)
+    ):
+        return pr
+    resolved = cursor.model_copy(update={"pre_ops": False, "pre_ops_unread": None})
+    return pr.model_copy(update={"cursor": resolved})
 
 
 def foreign_batch_prs(batch: Batch, facts: Facts) -> list[ForeignPr]:
