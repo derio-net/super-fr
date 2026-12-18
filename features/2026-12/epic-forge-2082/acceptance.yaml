@@ -140,3 +140,10 @@ amendments:
       none prints nothing.
     why: R16 guards closure advice as well as direct closes; a passing walk does not
       close an open parent.
+  - row: walk-recording-prints-close
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_acceptance_walks.py#test_the_walk_that_verifies_the_last_open_row_prints_only_safe_commands
+    why: The expanded last-walk test covers both the permitted leaf and the parent with
+      an open child.
