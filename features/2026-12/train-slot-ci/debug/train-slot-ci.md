@@ -20,3 +20,8 @@ The docs gate compares origin/main with HEAD, including the generated release. O
 ### 5984bd7e4a19 · repro · Real queue writer fails the unchanged tag judge
 
 uv run pytest --fr-ended --no-cov tests/integration/test_train_slot_ci.py -k rebuilt: both red before the fix. On a private remote the real release program built an RC over a merge and a release-only final. The judge refused both: the tip was not made by github-actions[bot].
+
+<!-- fr:journal kind=root-cause scope=debug id=d0eeca02b0f2 created=2026-12-18T06:38:33+00:00 -->
+### d0eeca02b0f2 · root-cause · Generated version changes, inherited CI event, and lost release metadata
+
+Docs checks HEAD, so a marked version-only tip is attributed to the slot. The autouse fixture strips the workspace but not the push event, ref or SHA, so synthetic CI reactivates a real slot identity. The driver deliberately recreates the release commit outside the sandbox with commit-tree, losing both bot identities. The trusted main program can opt into fixed metadata with one boolean; old programs keep their defaults.
