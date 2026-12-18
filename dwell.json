@@ -19,6 +19,16 @@
       ],
       "truncated": false
     },
+    "omp-parent-path": {
+      "column": "pr-open",
+      "column_since": "2026-12-18T06:22:07.428926Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-18T06:22:07.428926Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "consumer-ci-pin": {
       "column": "needs-tester",
       "column_since": "2026-12-06T07:39:35.640789Z",
