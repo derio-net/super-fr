@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: After the last gate passes, fr reads the release mode from the repo’s configuration branch and tells train users to wait for the queue driver instead of suggesting a workflow dispatch.
