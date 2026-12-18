@@ -10,3 +10,8 @@ rework_create writes the sibling before append_spec_row validates the section. A
 ### orphan-repro · repro · A refused second rework leaves its folder behind
 
 Run uv run pytest --fr-ended --no-cov tests/unit/test_v2_plan_ops.py::test_rework_on_sectionless_spec_names_the_header_and_can_retry. Create rework 1, remove the spec table, then request the next rework. Before the fix the header error was correct, but the assertion that rework 2 did not exist failed.
+
+<!-- fr:journal kind=root-cause scope=debug id=orphan-cause created=2026-12-18T17:00:01+00:00 -->
+### orphan-cause · root-cause · The rework scaffold outlives a refused spec row
+
+rework_create writes both plan files before append_spec_row validates the table. A PlanEditError exits without staging or undoing those files, so the next directory scan counts an unlisted plan.
