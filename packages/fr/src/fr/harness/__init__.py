@@ -50,29 +50,11 @@ TOOL_VOCABULARY: dict[str, frozenset[str]] = {
             "MultiEdit",
         }
     ),
-    # OpenCode's dispatch tool (2026-09-19 opencode-subagent-dispatch spec
-    # §3.A/§3.D): input `{prompt, description, subagent_type, command}`, and
-    # it resolves the agent BY NAME afterwards — so the call carries NO
-    # model. That single fact is what forces one agent per tier instead of a
-    # model argument at dispatch time.
-    #
-    # Registered as the two-word prose form, not the bare tool id `task`.
-    # Spec §3.D claimed no bare `task` token existed in the skill trees; it
-    # did, on `origin/main` — fr-execute and fr-plan use `task` as fr's OWN
-    # plan noun (phase / task / step), and registering the id would fire on
-    # that in twelve places and in every future sentence about a plan task.
-    # A tripwire that flags the repo's own domain vocabulary gets appeased,
-    # not obeyed. BE HONEST ABOUT THE TRADE: a leak written as a bare `task`
-    # outside a scoped clause is NOT caught; "the task tool" — the way prose
-    # instructing a reader actually reads — is.
-    "opencode": frozenset({"tool.execute.before", "task tool"}),
+    # Qualify both dispatch ids with "tool": a plan task or a subagent
+    # doing the work is ordinary prose. OpenCode 2.x no longer uses `task`.
+    "opencode": frozenset({"tool.execute.before", "subagent tool"}),
     "hermes": frozenset({"delegate_task"}),
-    # omp's dispatch tool is literally `task`, whose prose spelling "task tool" OpenCode's
-    # entry above already claims, and no name may be claimed twice. omp therefore claims
-    # only the two names no other harness uses (spec 2026-12-15-omp-harness §A): its
-    # `before_subagent_spawn` event and its `session_stop` event. An omp clause may still
-    # write "the `task` tool" inside its own scoped clause.
-    "omp": frozenset({"before_subagent_spawn", "session_stop"}),
+    "omp": frozenset({"task tool", "before_subagent_spawn", "session_stop"}),
     "codex": frozenset(),
     "copilot-cli": frozenset(),
 }

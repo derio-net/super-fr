@@ -58,13 +58,10 @@ def test_the_retracted_claim_is_gone(skill_text: str) -> None:
 
 
 def test_the_clause_tells_an_opencode_reader_what_to_dispatch(dispatch_clause: str) -> None:
-    assert "subagent_type" in dispatch_clause
-    assert "fr-phase-executor-<tier>" in dispatch_clause
-    # The two-word form the vocabulary actually registers (see
-    # `test_harness_vocabulary`): naming the tool in a form the scanner can
-    # see is what makes the `scan_prose` assertion below say anything about
-    # this mention at all.
-    assert "task tool" in dispatch_clause
+    assert re.search(
+        r"OpenCode[^.]*`?subagent`? tool[^.]*\bagent: fr-phase-executor-<tier>", dispatch_clause
+    )
+    assert re.search(r"omp[^.]*`?task`? tool", dispatch_clause)
 
 
 def test_the_clause_states_the_cost_policy(dispatch_clause: str) -> None:
@@ -81,10 +78,7 @@ def test_the_clause_states_the_cost_policy(dispatch_clause: str) -> None:
 
 
 def test_the_new_tool_mention_stayed_inside_the_scoped_clause(skill_text: str) -> None:
-    """The load-bearing one. `task` is now in `TOOL_VOCABULARY["opencode"]`,
-    so naming it anywhere outside a clause that serves every supported harness
-    is a violation — this is what proves the rewrite did not leak a
-    harness-specific tool name into the two byte-identical mirrors."""
+    """Neither dispatch tool may leak into the mirrors as a generic instruction."""
     assert [(v.line, v.tool) for v in scan_prose(skill_text)] == []
 
 
@@ -170,7 +164,7 @@ def test_the_fallback_clause_still_names_no_harness_specific_tool_unscoped(
     skill_text: str,
 ) -> None:
     """Re-asserted for this edit specifically: the fallback lands in the one
-    clause that legitimately names OpenCode's `task` tool, so an edit there is
+    clause that legitimately names OpenCode's `subagent` tool, so an edit there is
     exactly where a harness-specific mention could escape its scope.
     `test_the_new_tool_mention_stayed_inside_the_scoped_clause` is the standing
     guard; this pins it to P3.T1's change."""
