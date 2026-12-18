@@ -15,3 +15,8 @@ Run uv run pytest --fr-ended --no-cov tests/unit/test_v2_plan_ops.py::test_rewor
 ### orphan-cause · root-cause · The rework scaffold outlives a refused spec row
 
 rework_create writes both plan files before append_spec_row validates the table. A PlanEditError exits without staging or undoing those files, so the next directory scan counts an unlisted plan.
+
+<!-- fr:journal kind=finding scope=debug id=rework-rollback created=2026-12-18T17:02:46+00:00 state=fixed review_scope=in -->
+### rework-rollback · finding [fixed] (reviewer: in scope) · Remove only the new rework scaffold when the spec refuses its row
+
+On PlanEditError from append_spec_row, rework_create removes its two files and the new directory, then propagates the original refusal. The regression failed first on the orphan and now checks that the spec and an earlier rework's notes survive, and that fixing the table lets the next attempt create rework 2 exactly once. All 13 focused rework tests passed.
