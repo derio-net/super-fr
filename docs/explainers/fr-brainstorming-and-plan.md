@@ -181,8 +181,10 @@ The rules the skill applies when it writes a plan:
 
 After a plan ships, items that surfaced but were never built go into a sibling rework
 plan. You do not reopen the parent. Run `fr plan rework <parent-plan-dir>` (the parent may
-be live or archived; fr does not check that it is complete). Then run
-`fr plan rework-add` to record each item and `fr plan rework-list` to see what is open.
+be live or archived; fr does not check that it is complete). If the spec's Implementation
+Plans table is missing or malformed, fr refuses the row and removes the new folder.
+Fix the table and retry. The failed attempt does not use up a rework number.
+Then run `fr plan rework-add` to record each item and `fr plan rework-list` to see what is open.
 
 <!-- site:illustration stack-light -->
 

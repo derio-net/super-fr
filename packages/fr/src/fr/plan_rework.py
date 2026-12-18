@@ -188,13 +188,21 @@ def rework_create(parent_plan_dir: Path, *, checkout: Path | None = None) -> Pla
             home_of_spec is not None and home_of_spec.feature in layout.own_parts
         )
         if spec_res.path is not None and ours:
-            append_spec_row(
-                spec_res.path,
-                plan_name=rework_slug,
-                repo=parent_plan.meta.target_repo,
-                file=rework_slug,
-                depends_on=parent_plan.meta.plan,
-            )
+            try:
+                append_spec_row(
+                    spec_res.path,
+                    plan_name=rework_slug,
+                    repo=parent_plan.meta.target_repo,
+                    file=rework_slug,
+                    depends_on=parent_plan.meta.plan,
+                )
+            except PlanEditError:
+                # A refused row must not reserve a rework number. Only the two
+                # files in the folder we just created belong to us.
+                for path in written:
+                    path.unlink()
+                rework_folder.rmdir()
+                raise
             written.append(spec_res.path)
 
     _stage(repo_root, written)
