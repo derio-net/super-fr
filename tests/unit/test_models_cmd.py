@@ -119,8 +119,15 @@ class TestModelsSetClosesTheLoop:
         content = (agent_dir / "fr-phase-executor-hard.md").read_text()
         assert "model: provider/B" in content
 
-    def test_set_names_the_file_it_changed(self, tmp_path: Path) -> None:
-        agent_dir = _seed_opencode_agents(tmp_path / ".config")
+    @pytest.mark.parametrize("columns", [40, 80, 200])
+    def test_set_names_the_file_it_changed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, columns: int
+    ) -> None:
+        # Force a wrap even at the suite's usual 200 columns, independent of the tmp root.
+        config_home = tmp_path / ("x" * 160) / ".config"
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
+        monkeypatch.setenv("COLUMNS", str(columns))
+        agent_dir = _seed_opencode_agents(config_home)
 
         res = runner.invoke(
             app,
