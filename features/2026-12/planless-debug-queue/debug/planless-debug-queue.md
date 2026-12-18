@@ -1,0 +1,7 @@
+<!-- fr:journal-schema=6 -->
+# Journal: 2026-12-planless-debug-queue--planless-debug-queue
+
+<!-- fr:journal kind=repro scope=debug id=0088855c4e31 created=2026-12-18T05:20:26+00:00 -->
+### 0088855c4e31 · repro · A delivered debug PR waits for a gate it cannot run
+
+Reported dry-drive facts: delivered fr-debugging@1 without a plan, no gate label, pre_ops=true and pre_ops_unread="a run emitted no plan". read_cursor feeds that doubt to old_pre and plan_holds even on a green approved head. The ops gate requires a plan. Reproduce with synthetic placement artifacts, not a live drive.
