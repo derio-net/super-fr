@@ -37962,6 +37962,19 @@ batches:
     runner: herdr-core
     harness: omp
     model: openai-codex/gpt-6.3-astra
+- id: scope-test-path
+  title: Keep a following test path distinct from the optional scope base
+  ids:
+  - super-fr#1575
+  rationale: Preserve explicit base refs and the declared fast tier, handle the following pytest test
+    path and node selector without silently dropping it, reject ambiguity clearly. Wave 33.
+  order: 2
+  wave: 33
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
