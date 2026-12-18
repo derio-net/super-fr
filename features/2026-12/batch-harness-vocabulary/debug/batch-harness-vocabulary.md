@@ -20,3 +20,8 @@ fr-goal and the scanner still reserve task tool for OpenCode. The 2.x session re
 ### dispatch-names · finding [fixed] · Identify the right dispatch tool without flagging ordinary nouns
 
 OpenCode 2.x uses the subagent tool with agent, and omp uses the task tool. Corrected fr-goal and both mirrors. The scanner recognizes both plain and inline-code tool phrases outside scoped clauses. Regression tests in test_harness_vocabulary.py, test_harness_omp.py and test_fr_goal_dispatch_prose.py failed before the change.
+
+<!-- fr:journal kind=review scope=debug id=dispatch-review created=2026-12-18T17:08:46+00:00 -->
+### dispatch-review · review · No actionable findings
+
+DispatchCheck confirmed OpenCode 2.x uses subagent with agent, and omp uses task. The scanner recognizes plain and backticked tool phrases without flagging ordinary plan nouns.
