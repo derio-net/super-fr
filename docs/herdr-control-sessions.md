@@ -23,6 +23,10 @@ that close-out can remove. Branch work still uses fr isolation.
 --yes`. Preview without `--yes` first. Claude resumes; managed OpenCode recovers
 fresh from durable cursors, records and journals. Never restart the initial goal.
 
+The runner and terminal do not decide whether a fix needs a plan. The
+[wave driver](explainers/fr-wave-driver.md) checks the batch's recorded `debug` skill
+and the delivered run, even when you adopted the session on a branch you named yourself.
+
 ## herdr-core sessions
 
 herdr-core is the newer herdr. Its CLI is `hc`. The `herdr-core` runner starts each batch
