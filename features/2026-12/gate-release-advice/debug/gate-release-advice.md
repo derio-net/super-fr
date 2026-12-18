@@ -10,3 +10,8 @@ Operator report: after a successful last gate in a quiet repo with queue.release
 ### config-space · hypothesis · Check whether triage is a configuration-space file rather than an artifact kind
 
 The existing fixture replaced located with a path, bypassing its kind lookup. Compare the wave driver read and exercise real fetched refs with a conflicting product file.
+
+<!-- fr:journal kind=root-cause scope=debug id=wrong-reader created=2026-12-18T09:20:51+00:00 -->
+### wrong-reader · root-cause · The last-gate reader passed a file key to the legacy kind resolver
+
+located calls config_kind_path, which rejects triage before any YAML is read. The exception became ModeUnknown even when the configuration was valid. ConfigSpace.at_default resolves the triage key at the appropriate fetched ref, without a quiet worktree.
