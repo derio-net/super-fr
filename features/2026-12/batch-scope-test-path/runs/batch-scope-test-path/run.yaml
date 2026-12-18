@@ -34,7 +34,14 @@ steps:
           reviewer: ScopeRecheck
           findings: pytest-selector,selector-order,d-r2,scope-argument-file
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-18T20:36:01+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-18T20:36:01+00:00'
+          harness: omp
+          session: caec8d33-c368-4d51-8f58-c9394076434b
 fr_version: 10.1.1
 issue: 1575
 pr: https://github.com/derio-net/super-fr/pull/2108
