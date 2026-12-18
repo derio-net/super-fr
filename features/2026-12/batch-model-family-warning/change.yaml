@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Avoid false model mismatch warnings and cost marks when a provider-qualified ID and a bare ID name the same model.
