@@ -11,7 +11,7 @@ covers:
   - packages/fr/src/fr/git_policy/vouch.py
   - packages/fr/src/fr/placement/move_write.py
   - scripts/changes.py
-reviewed: 2026-12-18 checked the proposed review boundary against the v10 release train
+reviewed: 2026-12-18 clarified malformed bypass entries and conflicting organization sources
 ---
 
 # Protecting quiet history without blocking writers
@@ -47,10 +47,15 @@ pages of `rules/branches/fr` and repository `rulesets/{id}` details for effectiv
 A `protected` badge does not prove this policy. Neither do inherited or broader rules,
 or the right rules split between two rulesets.
 
-A hidden bypass list does not prove that the list is empty. One independent proven pair suffices even
-if the duplicate hides its bypass list. It cannot override failed or contradictory
-reads. For example, an unprotected branch cannot report an effective pair. These are
-point-in-time reads, not a transaction. Repeat the audit after policy changes.
+A visible bypass disqualifies that ruleset. A hidden list proves nothing. In either
+case, another ruleset can still prove the floor independently.
+
+Malformed or contradictory evidence stops the audit with exit 2, even if another
+ruleset looks valid. For example, `[null]` is not a list of actors. A deploy key
+can have a null `actor_id`, but the entry must identify the actor type. An inherited
+organization rule must name the repository owner. An unprotected branch cannot
+report effective rules. These reads happen at different times. Repeat the audit
+after policy changes.
 
 ## What still needs trust
 

@@ -125,6 +125,45 @@ def test_audit_known_gaps(api, change):
     assert history.main(["owner/repo"]) == 1
 
 
+@pytest.mark.parametrize("independent", [False, True])
+@pytest.mark.parametrize(
+    "actors",
+    [
+        [None],
+        [{"actor_type": "Team", "actor_id": 1}, {}],
+        [{"actor_id": 1}],
+        [{"actor_type": "Team", "actor_id": True}],
+        [{"actor_type": "Team", "actor_id": None}],
+        [{"actor_type": "Team", "actor_id": 1, "bypass_mode": False}],
+    ],
+)
+def test_malformed_bypass_is_unknown_even_with_another_floor(api, capsys, actors, independent):
+    if independent:
+        api["rules/branches/fr"].append([rule("deletion", 43), rule("non_fast_forward", 43)])
+        api["rulesets/43"] = {**api["rulesets/42"], "id": 43}
+    api["rulesets/42"]["bypass_actors"] = actors
+    assert history.main(["owner/repo"]) == 2
+    result = capsys.readouterr()
+    assert not result.out and "malformed bypass" in result.err
+
+
+@pytest.mark.parametrize(
+    "actor",
+    [
+        {"actor_type": "OrganizationAdmin", "actor_id": None, "bypass_mode": "always"},
+        {"actor_type": "DeployKey", "actor_id": None},
+        {"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "pull_request"},
+        {"actor_type": "Integration", "actor_id": 7, "bypass_mode": "exempt"},
+    ],
+)
+def test_known_bypass_disqualifies_only_its_own_pair(api, actor):
+    api["rulesets/42"]["bypass_actors"] = [actor]
+    assert history.main(["owner/repo"]) == 1
+    api["rules/branches/fr"].append([rule("deletion", 43), rule("non_fast_forward", 43)])
+    api["rulesets/43"] = {**api["rulesets/42"], "id": 43, "bypass_actors": []}
+    assert history.main(["owner/repo"]) == 0
+
+
 @pytest.mark.parametrize("classic", [True, False])
 def test_verified_floor_with_more_constraints_needs_review(api, classic, capsys):
     if classic:
@@ -246,6 +285,15 @@ def test_source_scope_cannot_change_across_pages_for_the_same_ruleset(api):
     assert history.main(["owner/repo"]) == 2
 
 
+@pytest.mark.parametrize(
+    ("scope", "source", "expected"),
+    [("Organization", "other-org", 2), ("Organization", "OwNeR", 0), ("Enterprise", "parent", 0)],
+)
+def test_inherited_source_must_be_consistent_even_with_a_proven_pair(api, scope, source, expected):
+    api["rules/branches/fr"].append([rule("deletion", 99, scope, source)])
+    assert history.main(["owner/repo"]) == expected
+
+
 def test_inherited_history_rule_contradicts_unprotected_flag(api):
     api["branches/fr"]["protected"] = False
     api["rules/branches/fr"] = [[rule("deletion", 9, "Organization", "owner")]]
@@ -256,7 +304,11 @@ def test_hidden_bypass_is_unknown_unless_independent_floor_proven(api):
     del api["rulesets/42"]["bypass_actors"]
     assert history.main(["owner/repo"]) == 2
     api["rules/branches/fr"].append([rule("deletion", 43), rule("non_fast_forward", 43)])
-    api["rulesets/43"] = {**api["rulesets/42"], "id": 43, "bypass_actors": [{"actor_id": 1}]}
+    api["rulesets/43"] = {
+        **api["rulesets/42"],
+        "id": 43,
+        "bypass_actors": [{"actor_type": "Team", "actor_id": 1}],
+    }
     assert history.main(["owner/repo"]) == 2
     api["rulesets/43"]["bypass_actors"] = []
     assert history.main(["owner/repo"]) == 0

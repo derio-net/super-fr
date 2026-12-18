@@ -68,6 +68,8 @@ def _effective(repo: str, protected: bool) -> tuple[dict[int, set[str]], set[str
     pages = _get(repo, "rules/branches/fr", pages=True)
     if not isinstance(pages, list) or not pages:
         raise EvidenceError("missing effective rules pages")
+    repo = repo.lower()
+    owner = repo.partition("/")[0]
     local: dict[int, set[str]] = {}
     owners: dict[int, tuple[str, str]] = {}
     extra: set[str] = set()
@@ -89,13 +91,16 @@ def _effective(repo: str, protected: bool) -> tuple[dict[int, set[str]], set[str
                 or scope not in ("Repository", "Organization", "Enterprise")
             ):
                 raise EvidenceError("missing or malformed effective ruleset identity")
-            identity = (scope, source.lower())
+            source = source.lower()
+            if scope == "Organization" and source != owner:
+                raise EvidenceError("effective rules name a different organization")
+            identity = (scope, source)
             if owners.setdefault(rid, identity) != identity:
                 raise EvidenceError(f"conflicting sources for ruleset {rid}")
             if kind not in FLOOR:
                 extra.add(kind)
             if scope == "Repository":
-                if source.lower() != repo.lower():
+                if source != repo:
                     raise EvidenceError("effective rules name a different repository")
                 local.setdefault(rid, set()).add(kind)
     return local, extra
@@ -111,6 +116,21 @@ def _matches_fr(patterns: list[str]) -> bool:
     if "~DEFAULT_BRANCH" in patterns:
         raise EvidenceError("cannot confirm a default-branch condition on fr")
     return False
+
+
+def _valid_bypass_actor(actor: Any) -> bool:
+    if not isinstance(actor, dict):
+        return False
+    kind = actor.get("actor_type")
+    if not isinstance(kind, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", kind):
+        return False
+    if actor.get("bypass_mode", "always") not in ("always", "pull_request", "exempt"):
+        return False
+    actor_id = actor.get("actor_id")
+    # These bypasses identify a class of actors, not an individual team, app or role.
+    if kind in ("DeployKey", "OrganizationAdmin", "EnterpriseOwner") and actor_id is None:
+        return True
+    return type(actor_id) is int and actor_id > 0
 
 
 def _candidate(repo: str, rid: int, effective: set[str]) -> str | None:
@@ -140,8 +160,10 @@ def _candidate(repo: str, rid: int, effective: set[str]) -> str | None:
         or not ref["include"]
     ):
         raise EvidenceError(f"ruleset {rid} has incomplete branch conditions")
-    if "bypass_actors" in detail and not isinstance(detail["bypass_actors"], list):
-        raise EvidenceError(f"ruleset {rid} has malformed bypass actors")
+    if "bypass_actors" in detail:
+        actors = detail["bypass_actors"]
+        if not isinstance(actors, list) or not all(_valid_bypass_actor(a) for a in actors):
+            raise EvidenceError(f"ruleset {rid} has malformed bypass actors")
     if ref != REF:
         if not _matches_fr(ref["include"]) or _matches_fr(ref["exclude"]):
             raise EvidenceError(f"ruleset {rid} branch conditions contradict effective rules")
