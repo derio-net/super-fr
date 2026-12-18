@@ -258,7 +258,8 @@ is true now, not from what it remembers. In order, a pass:
     could not read holds it too, and the line says why. A debug batch needs no plan when
     its only run completed the shipped `fr-debugging@1` workflow, recorded its debug
     journal and delivered this pull request, and the feature records this head and holds
-    no plan. An explicit `gate:ops-pre` still holds it. The pass is
+    no plan. If two active batches claim the same branch, naming just the debug batch
+    does not clear the hold. An explicit `gate:ops-pre` still holds it. The pass is
     the label `gate:ops-pre-passed` with its marker (see
     [fr-devops-gate](fr-devops-gate.md)). The driver admits it only with that pass at its
     current diff, then lands it like any other entry. Post-merge ops hold nothing behind it,

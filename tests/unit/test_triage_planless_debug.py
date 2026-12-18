@@ -12,16 +12,18 @@ from fr.triage.collect import collect_facts_counted
 from fr.triage.cursor import read_cursor
 from fr.triage.gitseam import Checkout
 from fr.triage.lanes import lane_of
-from fr.triage.model import Batch, Facts, Scope
-from fr.triage.readiness import fact_cursors
+from fr.triage.model import Batch, Facts, Judgements, Scope
+from fr.triage.readiness import fact_cursors, snapshot_readiness
+from fr.triage.views import drive_snapshot
 from fr.triage.wave_queue import QueuePlan, plan_queue
+from fr.workflow import resolve
 
 from tests.unit.clean_product import CleanProduct, clean_quiet
 from tests.unit.placement_product import _home
 from tests.unit.settings_repo import git
 from tests.unit.test_gate_split import _OLD_HOLD, _OP
 from tests.unit.test_wave_queue_planner import NOW, REPO, _batch, _kinds, _live, _qs
-from tests.unit.triage_fixtures import FakeForge
+from tests.unit.triage_fixtures import FakeForge, _issue
 
 __all__ = ["_home", "clean_quiet"]
 BRANCH = "feat/a"  # an adopted branch; never infer the workflow from its spelling
@@ -53,7 +55,9 @@ def _debug(run: str) -> dict[str, Any]:
     }
 
 
-def _collect(product: CleanProduct, *, previous: Facts | None = None) -> Facts:
+def _collect(
+    product: CleanProduct, *, previous: Facts | None = None, linked: bool = False
+) -> Facts:
     checkout = Checkout(product.root)
     pr = {
         "number": 100,
@@ -68,7 +72,29 @@ def _collect(product: CleanProduct, *, previous: Facts | None = None) -> Facts:
         "createdAt": NOW.isoformat(),
         "closingIssuesReferences": [],
     }
-    forge = FakeForge(issues={REPO: []}, prs={REPO: []}, head_prs={(REPO, BRANCH): [pr]})
+    if linked:
+        pr["closingIssuesReferences"] = [
+            {
+                "number": 1,
+                "repository": {"owner": {"login": REPO.split("/")[0]}, "name": "super-fr"},
+            }
+        ]
+        forge = FakeForge(
+            issues={REPO: [_issue(1)]},
+            prs={REPO: [pr]},
+            file_bodies={(REPO, ".fr/triage.yaml", "HEAD"): "queue: {ci: push}"},
+        )
+        forge.list_open_prs = lambda **kw: [
+            {
+                **pr,
+                "labels": [{"name": "gate:ops-pre"}],
+                "statusCheckRollup": [
+                    {"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}
+                ],
+            }
+        ]
+    else:
+        forge = FakeForge(issues={REPO: []}, prs={REPO: []}, head_prs={(REPO, BRANCH): [pr]})
     branches = [("super-fr", BRANCH, AT)]
     facts, stats = collect_facts_counted(
         forge,
@@ -138,6 +164,122 @@ def test_delivered_debug_enters_the_train(clean_quiet: CleanProduct) -> None:
         cursor["pre_ops_unread"] = why
         prior = Facts.model_validate(old)
         assert not _queue(_collect(product, previous=prior)).readiness["a"].admits
+
+
+def _delivered(product: CleanProduct) -> dict[str, Any]:
+    product.feature("a")
+    doc = _debug(product.feature_id("a"))
+    product.write(
+        "a",
+        {
+            "runs/a/run.yaml": yaml.safe_dump(doc),
+            "debug/a.md": (
+                "<!-- fr:journal kind=review scope=debug id=review "
+                "created=2026-11-20T09:00:00Z -->\n"
+            ),
+            "runs/a/pr-body.md": "Summary",
+        },
+    )
+    return doc
+
+
+def test_a_carried_proof_cannot_clear_a_different_plan_verdict(clean_quiet: CleanProduct) -> None:
+    _delivered(clean_quiet)
+    raw = _collect(clean_quiet).to_json()
+    pos = raw["batch_prs"][0]["cursor"]
+    for update in (
+        {"pre_ops_unread": None},
+        {"pre_ops_unread": "the plan could not be parsed"},
+        {"pre_ops_unread": "the plan file is missing"},
+        {"run": "another-run"},
+        {"step": "review"},
+        {"unit": "phase/1"},
+    ):
+        changed = {**raw, "batch_prs": [{**raw["batch_prs"][0], "cursor": {**pos, **update}}]}
+        carried = _collect(clean_quiet, previous=Facts.model_validate(changed))
+        assert not _queue(carried, labels=(_OLD_HOLD,)).readiness["a"].admits, update
+
+
+def test_flat_step_history_must_agree_with_delivery(clean_quiet: CleanProduct) -> None:
+    doc = _delivered(clean_quiet)
+    attempt = {"dispatched": AT.isoformat(), "returned": NOW.isoformat(), "outcome": "done"}
+
+    def admits(units: dict[str, Any]) -> bool:
+        doc["steps"]["review"]["units"] = units
+        clean_quiet.write("a", {"runs/a/run.yaml": yaml.safe_dump(doc)})
+        return _queue(_collect(clean_quiet)).readiness["a"].admits
+
+    assert admits({"step/review": {"attempts": [attempt]}})
+    assert not admits({"phase/1": {"state": "manual"}})
+    assert not admits({"step/review": {"state": "failed"}})
+    assert not admits({"step/debug": {"attempts": [attempt]}})
+    assert not admits({"step/review": {"attempts": [{"dispatched": AT.isoformat()}]}})
+    assert not admits({"step/review": {"attempts": [{**attempt, "outcome": "failed"}]}})
+
+
+def test_same_step_names_do_not_establish_the_workflow(
+    clean_quiet: CleanProduct,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _delivered(clean_quiet)
+    shape = resolve.resolve_workflow("fr-debugging", clean_quiet.root)
+    steps = list(shape.steps)
+    steps[0] = steps[0].model_copy(update={"emits": ("spec",)})
+    steps[-1] = steps[-1].model_copy(update={"emits": ("journal:plan",)})
+    changed = shape.model_copy(update={"steps": tuple(steps)})
+    monkeypatch.setattr(resolve, "resolve_workflow", lambda name, root: changed)
+    assert not _queue(_collect(clean_quiet)).readiness["a"].admits
+
+
+def test_a_malformed_journal_cannot_prove_delivery(clean_quiet: CleanProduct) -> None:
+    _delivered(clean_quiet)
+    clean_quiet.write("a", {"debug/a.md": "<!-- fr:journal kind=invalid -->\n"})
+    assert not _queue(_collect(clean_quiet)).readiness["a"].admits
+
+
+def test_another_active_part_could_hold_a_plan(clean_quiet: CleanProduct) -> None:
+    _delivered(clean_quiet)
+    feature = (clean_quiet.feature_root("a") / "feature.yaml").read_text()
+    clean_quiet.write("0", {"feature.yaml": feature, "plans/p/ops.yaml": _OP.format("pre-merge")})
+    assert not _queue(_collect(clean_quiet)).readiness["a"].admits
+
+
+def test_ambiguous_dispatch_is_held_even_if_only_debug_is_selected(
+    clean_quiet: CleanProduct,
+) -> None:
+    _delivered(clean_quiet)
+    facts = _collect(clean_quiet)
+    debug = _batch_for("debug")
+    goal = _batch_for("goal").model_copy(update={"id": "b", "ids": ["super-fr#2"]})
+    for batches in ([goal, debug], [debug, goal]):
+        entries = [e for e in pr_open_queue(batches, facts, {}) if e.batch.id == debug.id]
+        (entry,) = entries
+        qs = _qs(
+            [debug],
+            {"a": "pr-open"},
+            live={"a": _live(100, entry.pr.head_oid)},
+            cursors=fact_cursors(entries),
+        )
+        assert plan_queue(qs).readiness["a"].kind == "gate-held"
+    assert _queue(facts).readiness["a"].admits
+
+
+def test_a_linked_pr_keeps_its_explicit_gate_on_the_board(clean_quiet: CleanProduct) -> None:
+    _delivered(clean_quiet)
+    facts = _collect(clean_quiet, linked=True)
+    batch = _batch_for("debug")
+    jd = Judgements.model_validate(
+        {
+            "schema": 17,
+            "tiers": [{"n": 1, "title": "top"}],
+            "issues": {"super-fr#1": {"tier": 1}},
+            "batches": [batch],
+        }
+    )
+    for seen in (facts, _collect(clean_quiet, previous=Facts.model_validate(facts.to_json()))):
+        snapshot = drive_snapshot(seen, jd)
+        assert snapshot.live["a"].labels == ("gate:ops-pre",)
+        assert snapshot_readiness(snapshot, batch).kind == "gate-held"
 
 
 def test_unproven_debug_never_clears_the_hold(clean_quiet: CleanProduct) -> None:

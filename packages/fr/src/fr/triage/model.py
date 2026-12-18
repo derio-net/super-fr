@@ -334,12 +334,14 @@ class _Strict(BaseModel):
 
 
 CursorKind = Literal["gate", "deliver-done", "manual", "none"]
+NO_PLAN_EMITTED = "a run emitted no plan"
 
 
 class PlanlessDebug(_Strict):
     """What the placement proved, not permission to merge. `batch_pr` supplies the
     independent dispatch and author checks, including on a carried fact."""
 
+    run: str
     branch: str
     head: str
     pr: str

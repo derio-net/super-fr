@@ -34,7 +34,13 @@ from fr.artifacts.view import ArtifactView
 from fr.settings import SettingsError
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
-from fr.triage.model import CursorAnswer, CursorPosition, PlanlessDebug, PullRequest
+from fr.triage.model import (
+    NO_PLAN_EMITTED,
+    CursorAnswer,
+    CursorPosition,
+    PlanlessDebug,
+    PullRequest,
+)
 from fr.triage.runview import view_of
 from fr.yamlio import StrictLoader
 
@@ -167,6 +173,7 @@ def _planless_debug(
     from pydantic import ValidationError
 
     from fr.config.space import config_space
+    from fr.journal.model import JournalParseError, parse_journal
     from fr.placement.view import PlacementView
     from fr.run.model import RunState, current_run_schema_version
     from fr.workflow.model import WorkflowError
@@ -180,9 +187,11 @@ def _planless_debug(
         return None
     steps = state.steps
     if (
-        state.schema_version > current_run_schema_version()
+        not 1 <= state.schema_version <= current_run_schema_version()
         or steps.keys() != {"debug", "review", DELIVER}
-        or any(s.state != "done" or s.members is not None for s in steps.values())
+        or any(
+            s.state != "done" or s.members is not None or s.exit is not None for s in steps.values()
+        )
         or set(steps["debug"].emitted or {}) != {"debug"}
         or steps["review"].emitted
         or not pr.url
@@ -191,22 +200,48 @@ def _planless_debug(
     ):
         return None
 
+    # A flat step owns its state. Its optional unit carries history only, never
+    # another state, an outstanding dispatch, or a failed final attempt.
+    for step, record in steps.items():
+        for key, unit in (record.units or {}).items():
+            if key != f"step/{step}" or unit.state is not None:
+                return None
+            if not unit.attempts and not unit.evidence:
+                return None
+            if any(a.returned is None and not a.synthesized for a in unit.attempts):
+                return None
+            if unit.attempts and unit.attempts[-1].outcome != "done":
+                return None
+
     branch = pr.head_ref
     fid = view.feature_of(branch, commit=commit)
     if not fid or not view.names_run(
         name.removesuffix(".yaml"), state.run, feature=fid, commit=commit
     ):
         return None
-    entry = view.layout(commit).index.entries[fid]
+    entries = view.layout(commit).index.entries
+    entry = entries[fid]
     if entry.merged or not entry.file or pr.head_oid not in entry.file.heads:
         return None
-    if view.files("plan", branch=branch, commit=commit):
+    # feature_of picks one part, not necessarily every active part of this branch.
+    if any(
+        other is not entry and not other.merged and other.claims == (branch, None)
+        for other in entries.values()
+    ):
+        return None
+    if any(view.files(kind, branch=branch, commit=commit) for kind in ("plan", "journal-plans")):
         return None
     journals = view.files("journal-debug", branch=branch, commit=commit)
     debug = emitted_in(doc, "debug")
-    if not any(
-        text.strip() and debug == [file_rel("journal-debug", n)] for n, text in journals.items()
-    ):
+    journal = next(
+        (text for n, text in journals.items() if debug == [file_rel("journal-debug", n)]), ""
+    )
+    if not journal.strip():
+        return None
+    try:
+        if any(e.scope != "debug" for e in parse_journal(journal)):
+            return None
+    except JournalParseError:
         return None
 
     space = config_space(view.product)
@@ -222,11 +257,16 @@ def _planless_debug(
     if (
         f"{shape.workflow}@{shape.schema_version}" != state.workflow
         or shape.unit != "run"
-        or tuple(s.id for s in shape.steps) != ("debug", "review", DELIVER)
-        or any(s.steps or s.for_each or "plan" in s.emits for s in shape.steps)
+        or tuple((s.id, s.emits) for s in shape.steps)
+        != (
+            ("debug", ("debug", "journal:debug")),
+            ("review", ("journal:debug",)),
+            (DELIVER, ("pr",)),
+        )
+        or any(s.kind != "agent" or s.steps or s.for_each or s.gate for s in shape.steps)
     ):
         return None
-    return PlanlessDebug(branch=branch, head=pr.head_oid, pr=pr.url)
+    return PlanlessDebug(run=state.run, branch=branch, head=pr.head_oid, pr=pr.url)
 
 
 _PLAN_FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -276,7 +316,7 @@ def plan_pre_ops_read(
         return True, "no run names the branch"  # l-errors-r7: cause classes, never a name
     for run, plans in runs:
         if not plans:
-            return True, "a run emitted no plan"
+            return True, NO_PLAN_EMITTED
         for plan in plans:
             slug = _own_plan(run, plan)
             if slug is None:
