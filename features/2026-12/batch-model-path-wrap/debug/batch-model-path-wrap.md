@@ -20,3 +20,8 @@ The captured report contains the installed absolute path split across lines, wit
 ### agent-path-wrap · finding [fixed] · Match the complete reported agent path across Rich line breaks
 
 In tests/unit/test_models_cmd.py, force a long configuration path and exercise 40, 80 and 200 columns. The original assertion failed in all three cases under xdist. Require a successful command and match the full absolute path with its report delimiters, removing only newlines. The bounded two-worker run passed all 32 tests in the module. Ruff lint and format checks passed. No CLI behavior changed.
+
+<!-- fr:journal kind=review scope=debug id=agent-path-review created=2026-12-18T20:24:58+00:00 -->
+### agent-path-review · review · No findings on full-path matching across wrapped lines
+
+WrapPathCheck confirmed that all three widths force wrapping, the assertion preserves both path boundaries and monkeypatch isolates the environment. No findings.
