@@ -3,7 +3,7 @@ run: 2026-12-gate-release-advice
 workflow: fr-debugging@1
 branch: fix/gate-release-advice
 started: '2026-12-18T09:14:12+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,14 +19,20 @@ steps:
           returned: '2026-12-18T09:21:53+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-18T09:21:59+00:00'
+    state: done
+    at: '2026-12-18T09:33:04+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-18T09:21:59+00:00'
           harness: omp
           session: 01a2886d-2205-76fc-8b16-3b53186ba2fb
+          returned: '2026-12-18T09:33:04+00:00'
+          outcome: done
+        evidence:
+          review: advice-review
+          reviewer: FirstReviewRetry
+          findings: release-advice,d-r1,d-r2,d-r3
   deliver:
     state: pending
 fr_version: 10.0.0rc4
