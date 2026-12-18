@@ -84,6 +84,17 @@ def test_heading_like_continuations_stay_in_the_step() -> None:
     assert step.text == "Check ###hash ### nested ``` ### example ```"
 
 
+@pytest.mark.parametrize(("outer", "inner"), [("~~~", "```"), ("````", "```")])
+def test_child_heading_inside_a_fenced_example_stays_in_the_step(outer: str, inner: str) -> None:
+    before = (outer, inner, "## Test Plan", "- Not a step", inner, outer)
+    example = (f"{outer}markdown", inner, "### Example", "## Still code", inner, outer)
+    plan = ("## Test Plan", "- Read this:", *example, "### Next", "- Finish.")
+    first, second = plan_steps("\n".join((*before, *plan)))
+    assert first.raw == ("- Read this:", *example)
+    assert first.text == "Read this: " + " ".join(example)
+    assert second.text == "Finish."
+
+
 def test_child_heading_preserves_the_prose_only_step() -> None:
     (step,) = plan_steps("## Test Plan\n### Checks\nRun it by hand.\n")
     assert step.text == "### Checks Run it by hand."

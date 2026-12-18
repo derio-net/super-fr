@@ -543,13 +543,11 @@ def find_test_plan_heading(text: str | list[str]) -> TestPlanHeading | None:
     parenthetical are stripped and case is folded), else `None`. Headings inside a
     code fence are not headings. *text* may be the spec or its `splitlines()`."""
     lines = text.splitlines() if isinstance(text, str) else text
-    fenced = False
+    fence: str | None = None
     near: TestPlanHeading | None = None
     for i, raw in enumerate(lines):
-        if FENCE_RE.match(raw):
-            fenced = not fenced
-            continue
-        if fenced:
+        fence = _fence_after(raw, fence)
+        if fence is not None:
             continue
         line = raw.rstrip("\r\n")
         if _SECTION_RE.match(line):
@@ -562,6 +560,18 @@ def find_test_plan_heading(text: str | list[str]) -> TestPlanHeading | None:
 _ITEM_RE = re.compile(r"^(?:\d+[.)]|[-*])\s+(.*)$")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 """A line that opens or closes a code fence: anchored, so a fence mid-prose never does."""
+
+
+def _fence_after(line: str, fence: str | None) -> str | None:
+    """Only a bare run of the opening character, at least as long, closes a fence."""
+    if not FENCE_RE.match(line):
+        return fence
+    stripped = line.strip()
+    if fence is None:
+        return stripped[: len(stripped) - len(stripped.lstrip(stripped[0]))]
+    if stripped.startswith(fence) and not stripped.strip(fence[0]):
+        return None
+    return fence
 
 
 StepGate = PostMergeGate
@@ -643,13 +653,11 @@ def _test_plan_span(lines: list[str], source: object = None) -> tuple[int, int] 
         return None
     if not heading.exact:
         raise TestPlanHeadingError(heading, source)
-    fenced = False
+    fence: str | None = None
     for i in range(heading.line + 1, len(lines)):
         line = lines[i]
-        if FENCE_RE.match(line):
-            fenced = not fenced
-            continue
-        if not fenced and _NEXT_SECTION_RE.match(line):
+        fence = _fence_after(line, fence)
+        if fence is None and _NEXT_SECTION_RE.match(line):
             return heading.line + 1, i
     return heading.line + 1, len(lines)
 
@@ -688,16 +696,15 @@ def test_plan_steps(text: str, *, source: object = None) -> list[Step]:
     prose: list[str] = []
     current: list[str] | None = None
     blank = False
-    fenced = False
+    fence: str | None = None
     for offset, line in enumerate(section.splitlines()):
-        if FENCE_RE.match(line):
-            fenced = not fenced
+        fence = _fence_after(line, fence)
         stripped = line.strip()
         if not stripped:
             blank = True
             continue
         indented = line[:1] in (" ", "\t")
-        m = None if (fenced or indented) else _ITEM_RE.match(line)
+        m = None if (fence or indented) else _ITEM_RE.match(line)
         if m is not None:
             current = [m.group(1)]
             items.append(current)
@@ -706,7 +713,7 @@ def test_plan_steps(text: str, *, source: object = None) -> list[Step]:
         elif (
             current is not None
             and (indented or not blank)
-            and (fenced or not _CHILD_HEADING_RE.match(line))
+            and (fence or not _CHILD_HEADING_RE.match(line))
         ):
             current.append(stripped)
             raws[-1].append(line)
