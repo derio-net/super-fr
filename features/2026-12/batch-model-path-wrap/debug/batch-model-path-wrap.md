@@ -25,3 +25,8 @@ In tests/unit/test_models_cmd.py, force a long configuration path and exercise 4
 ### agent-path-review · review · No findings on full-path matching across wrapped lines
 
 WrapPathCheck confirmed that all three widths force wrapping, the assertion preserves both path boundaries and monkeypatch isolates the environment. No findings.
+
+<!-- fr:journal kind=finding scope=debug id=explicit-console-width created=2026-12-18T20:26:22+00:00 state=fixed -->
+### explicit-console-width · finding [fixed] · Exercise real console widths even when Rich cached COLUMNS at import
+
+Review found that setting the environment alone could exercise 200 columns three times. Supply a real Rich console per case and put a space in the long config path. With COLUMNS=200, the original assertion failed all three xdist cases, the corrected module passed 32 tests and a separate rendering check confirmed widths of 40, 80 and 200. Ruff lint and format passed.
