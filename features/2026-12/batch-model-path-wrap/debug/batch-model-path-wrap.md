@@ -15,3 +15,8 @@ With a 160-character directory under tmp_path, uv run pytest --fr-ended -n 2 -q 
 ### 9dcf37840453 · root-cause · The assertion treated Rich line breaks as part of the path
 
 The captured report contains the installed absolute path split across lines, with the breaks moving when COLUMNS changes. The test required a contiguous substring. Compare the complete reported path after removing display newlines only; leave model behavior unchanged.
+
+<!-- fr:journal kind=finding scope=debug id=agent-path-wrap created=2026-12-18T20:21:25+00:00 state=fixed -->
+### agent-path-wrap · finding [fixed] · Match the complete reported agent path across Rich line breaks
+
+In tests/unit/test_models_cmd.py, force a long configuration path and exercise 40, 80 and 200 columns. The original assertion failed in all three cases under xdist. Require a successful command and match the full absolute path with its report delimiters, removing only newlines. The bounded two-worker run passed all 32 tests in the module. Ruff lint and format checks passed. No CLI behavior changed.
