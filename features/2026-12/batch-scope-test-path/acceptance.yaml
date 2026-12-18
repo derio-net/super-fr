@@ -1,0 +1,17 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-scope-test-path
+repo: derio-net/super-fr
+rows:
+amendments:
+  - row: fast-tier-advisory-and-refused
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_fr_scope.py#test_scope_keeps_explicit_selectors
+    why: Exercise the default and explicit fast-tier bases with pytest file and node
+      selectors (#1575).
