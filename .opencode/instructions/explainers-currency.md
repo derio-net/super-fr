@@ -21,17 +21,25 @@ would now be misled.
 
 ## What there is to edit
 
-Only the `.md`. There is nothing to regenerate and nothing to commit beside it:
+For page text, edit only the `.md`. There is no HTML to regenerate or commit:
 `docs/explainers/*.html` is git-ignored and `tests/unit/test_tripwire_explainers_fresh.py`
 fails if one is tracked. A page needs front matter with `title`, `tldr`,
 `standalone_style: broadsheet`, `covers` and `reviewed`. Every built page, the front page included, carries a top bar
 (`scripts/site/bar.css`): the site name, links to the front page's Explainers, Guides and
 Reference lists, and GitHub. `why-fr.md` is the long essay on why fr is trustworthy.
 
+**Margin illustrations** are optional. Keep `<!-- site:illustration <name> -->` with its
+`##` or `###` heading when editing an explainer or guide. Reference pages have no margin
+pictures. The site builder places the picture in the
+right margin on wide screens only; the standalone renderer ignores the comment. Never put
+essential information there. The first illustration also supplies the directory thumbnail.
+For asset sizes and placement see `docs/docs-currency.md` under Article navigation and illustrations.
+The left sidebar lists the other pages of the same section and marks the current page.
+
 **The front page** is `docs/explainers/index.md` with `layout: landing`. It is not rendered by
 blog-craft: `scripts/build-site.py` renders it from `scripts/site/landing.html` and
-`landing.css`, which define the page's own dark and light look. The landing embeds no font and
-takes nothing from a rendered page; article pages keep the broadsheet look. Its front matter
+`landing.css`, which define the dark and light editions. The landing links to a local copy
+of the pinned broadsheet fonts; article pages keep their embedded fonts. Its front matter
 carries `hero` (`headline`, `subline` and `primary: {label, href}` are required; `eyebrow`,
 `command` and `secondary` are optional, and `terminal` is an optional list of `{kind, text}`
 lines with `kind` one of `prompt` (typed out), `out`, `you` (a point where the operator acts)

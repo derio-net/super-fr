@@ -31,6 +31,8 @@ to say you looked. Either way the page appears in the diff, so a reviewer sees i
 A repo with no `.fr/docs.yaml` owes nothing, and `fr docs check` says so and exits 0. In a
 shallow clone it cannot tell whether the file is missing, so it exits 2.
 
+<!-- site:illustration up-paperwork -->
+
 ## Adopt it in your repo
 
 1. Make `.fr/docs.yaml` with a `pages` list (next section).
@@ -133,6 +135,8 @@ Any change to the page file satisfies the check, so the note is the part that ma
 person reads it to know that someone checked. A stamp written by someone who did not read the page
 is the one way to defeat this gate, and no tool can stop it.
 
+<!-- site:illustration night-scan -->
+
 ## Where it runs
 
 - **fr-goal's `deliver`** derives a `docs` witness itself (it is never passed). It does not
@@ -175,7 +179,8 @@ push, `.github/workflows/pages.yml` runs `scripts/build-site.py`, which:
 2. renders each page with the `blog-craft` renderer, in the broadsheet style with embedded fonts.
    The build uses the renderer at the one commit named in `.github/blog-craft.ref`.
    The front page is the one exception: `docs/explainers/index.md` carries `layout: landing`.
-   The build renders that page itself from `scripts/site/`, with its own dark and light look and no embedded font.
+   The front page uses the same Fraunces and Newsreader fonts, served locally rather than
+   embedded. Its dark palette follows the articles, with a light version for readers who prefer it.
    Acts, a card grid and a terminal of `hero.terminal` lines are kinds of that source.
    The explainers-currency rule gives the rules to write it;
 3. writes each page to its route: `docs/explainers/x.md` at the site root, `docs/x.md` under
@@ -193,6 +198,35 @@ push, `.github/workflows/pages.yml` runs `scripts/build-site.py`, which:
 
 CI runs the same build on every pull request (the `site-build` job). So a page that does not
 render, or that links to nothing, fails before merge.
+
+### Article navigation and illustrations
+
+On wide screens, the left sidebar lists the pages in the current section: Explainers,
+Guides or Reference. The order matches the front page. Each link uses the part of the
+title before the first colon. In a narrow window, use the section link in the top bar.
+
+Only explainers and guides have margin pictures. To add one, put a marker before a
+`##` or `###` title.
+Leave a blank line between them. For example:
+
+```markdown
+<!-- site:illustration badge-gate -->
+
+## Why can't a faked marker get past the gate?
+```
+
+The picture stays in view until the next picture, a wide diagram or the end of the
+article. Readers who prefer reduced motion see it beside the heading instead.
+As the window narrows, the picture shrinks and fades. Below 1060 px it disappears,
+so never rely on it to explain a step.
+
+Put two sizes in `scripts/site/illustrations/`: `badge-gate.webp` (540 × 720) and
+`badge-gate@2x.webp` (1086 × 1448) for high-density screens. The first picture on a
+page also needs `badge-gate-small.webp` (168 × 224) for the front page list. The front page
+uses a separate panorama, `factory-line.webp`. The build fails if it cannot find a file.
+
+On a phone, swipe a wide table sideways to read the other columns.
+The rest of the page stays in place.
 
 ### Figures
 

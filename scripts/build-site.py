@@ -14,10 +14,10 @@ basename at the site root; `docs/x.md` goes to `guides/x.html` and
 
 The front page (`layout: landing` on the page routed to `index.html`) is rendered
 here, not by blog-craft, from `scripts/site/` (spec 2026-11-12-landing-front-page);
-its fonts and dark palette are copied from a page blog-craft rendered in the same
-build. Every page, the landing included, gets the top bar of `scripts/site/bar.css`,
-and no page is written until every page has rendered, passed `check_rendered` and
-taken the bar.
+it links to a local copy of the renderer's broadsheet fonts. Every page gets the
+top bar of `scripts/site/bar.css`. Articles also link to their section's pages.
+Explainers and guides can carry decorative margin art; their first illustration
+also appears in the front page's directory.
 
 Relative links are rewritten by one rule: a link to another page's source becomes
 that page's route, relative to the linking page; a link to any other tracked file
@@ -41,6 +41,7 @@ import html
 import os
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -80,6 +81,7 @@ class Entry:
     path: str
     title: str
     tldr: str
+    illustration: str = ""
 
 
 # -- the glob matcher (a copy of fr.docs.globs; tests keep the two equal) -------------
@@ -695,7 +697,7 @@ def _inline(to_html: Callable[[str], str], text: str) -> str:
 
 
 def _headline_html(headline: str) -> str:
-    """The headline escaped; the text after its first sentence is wrapped in the accent gradient."""
+    """The headline escaped, with the text after its first sentence accented."""
     first = _SENTENCE.match(headline)
     if first is None or first.group(1) == headline:
         return html.escape(headline)
@@ -795,11 +797,12 @@ class _LandingRenderer:
         ]
         copy.append('<p class="actions">' + "".join(actions) + "</p>")
         parts = [f'<div class="hero-copy">{"".join(copy)}</div>']
+        parts.append(
+            '<img class="panorama" src="illustrations/factory-line.webp" '
+            'width="1672" height="941" fetchpriority="high" alt="">'
+        )
         if hero.terminal:
-            parts.append(
-                f'<div class="hero-term"><div class="glow" aria-hidden="true"></div>'
-                f"{_terminal_html(hero.terminal)}</div>"
-            )
+            parts.append(_terminal_html(hero.terminal))
         if facts:
             items = "".join(
                 f"<li><strong>{esc(f.figure)}</strong><span>{esc(f.caption)}</span></li>"
@@ -870,7 +873,13 @@ class _LandingRenderer:
         for key, heading, rows in page_groups(self.page, self.entries):
             lis = "".join(
                 f'<li><a href="{esc(posixpath.relpath(route(e.path), here))}">'
-                f"{esc(e.title)}</a><span>{esc(first_sentence(e.tldr))}</span></li>"
+                + (
+                    f'<img src="illustrations/{e.illustration}-small.webp" '
+                    'width="84" height="112" loading="lazy" alt="">'
+                    if e.illustration
+                    else ""
+                )
+                + f"{esc(e.title)}</a><span>{esc(first_sentence(e.tldr))}</span></li>"
                 for e in rows
             )
             lists.append(f'<h3 id="{key}">{esc(heading)}</h3><ul>{lis}</ul>')
@@ -1155,6 +1164,23 @@ def check_figures_survived(rendered_html: str, inserted: list[str], route_name: 
 _BODY_OPEN = re.compile(r"<body\b[^>]*>")
 
 
+def _section_nav(current: str, heading: str, entries: list[Entry]) -> str:
+    """Sibling routes share a directory; link by basename even under a Pages prefix."""
+    links = []
+    for entry in entries:
+        target = route(entry.path)
+        active = ' aria-current="page"' if target == current else ""
+        href = html.escape(posixpath.basename(target))
+        label = entry.title.partition(":")[0]
+        links.append(
+            f'<a href="{href}"{active} title="{html.escape(entry.title)}">{html.escape(label)}</a>'
+        )
+    return (
+        f'<nav class="section-nav" aria-label="{heading}">'
+        f"<span>{heading}</span>" + "".join(links) + "</nav>"
+    )
+
+
 def insert_bar(page_html: str, route_name: str, repo_url: str, bar_css: str) -> str:
     """`page_html` with the site's top bar: its style before `</head>`, its nav after `<body>`.
 
@@ -1399,7 +1425,53 @@ def _render_article(
     target.parent.mkdir(parents=True, exist_ok=True)
     page_html = render_page(renderer, fonts, source, target)
     check_fences_render(raw, page_html, path)
+    page_html = re.sub(
+        r"<table\b[^>]*>.*?</table>",
+        r'<div class="table-scroll" tabindex="0">\g<0></div>',
+        page_html,
+        flags=re.DOTALL,
+    )
     return page_html, inserted
+
+
+# Read markers after Markdown: comments in code examples are now escaped.
+# A wide figure needs the margin back, as does the end of the renderer's .content.
+_ART_BOUNDARY = re.compile(
+    r"(?m)^<!--\s*site:illustration\s+(\S+)\s*-->\s*(<h[23]>)?"
+    r'|<figure class="site-figure">|</div>(?=\s*</article>)'
+)
+
+
+def _illustrate(page_html: str, page: str) -> tuple[str, list[str]]:
+    """Give each sticky portrait a containing block ending at the next boundary."""
+    names: list[str] = []
+    opened = False
+
+    def attach(marker: re.Match[str]) -> str:
+        nonlocal opened
+        close = "</div></div>" if opened else ""
+        name, heading = marker.groups()
+        opened = name is not None
+        if not opened:
+            return close + marker[0]
+        if not _FIGURE_NAME.fullmatch(name):
+            raise BuildError(f"{page}: invalid illustration name {name!r}")
+        if _section(page) == "reference":
+            raise BuildError(f"{page}: reference pages cannot have margin illustrations")
+        if not heading:
+            raise BuildError(f"{page}: illustration {name} must precede an h2 or h3")
+        names.append(name)
+        src = posixpath.relpath(f"illustrations/{name}", posixpath.dirname(route(page)) or ".")
+        return (
+            f'{close}<div class="illustrated" '
+            f'style="--art:image-set(url({src}.webp) 1x, url({src}@2x.webp) 2x)">'
+            f"<div>{heading}"
+        )
+
+    result = _ART_BOUNDARY.sub(attach, page_html)
+    if opened:
+        raise BuildError(f"{page}: cannot find the end of the illustrated article")
+    return result, names
 
 
 def build(root: Path, out_dir: Path, blog_craft: Path, ref: str, repo_url: str) -> list[str]:
@@ -1431,16 +1503,31 @@ def build(root: Path, out_dir: Path, blog_craft: Path, ref: str, repo_url: str) 
         if route(p) != "index.html":
             raise BuildError(f"{p}: layout: landing is only for the page routed to index.html")
     landing = parse_landing(texts[landing_pages[0]], landing_pages[0]) if landing_pages else None
+    artwork = SITE_DIR / "illustrations"
+    images = {"factory-line.webp"} if landing else set()
     # 2. render
     pages_html: dict[str, str] = {}
     figures: dict[str, list[str]] = {}
     with tempfile.TemporaryDirectory() as tmp:
-        for path in pages:
+        for i, path in enumerate(pages):
             if path in landing_pages:
                 continue
-            pages_html[route(path)], figures[route(path)] = _render_article(
+            name = route(path)
+            page_html, figures[name] = _render_article(
                 path, texts[path], entries, patterns, tracked, ref, repo_url, (renderer, fonts, tmp)
             )
+            if "site:illustration" in texts[path]:
+                page_html, art = _illustrate(page_html, path)
+                if art:
+                    for item in art:
+                        images.update((f"{item}.webp", f"{item}@2x.webp"))
+                    if landing:
+                        entries[i] = replace(entries[i], illustration=art[0])
+                        images.add(f"{art[0]}-small.webp")
+            pages_html[name] = page_html
+    for image in sorted(images):
+        if not (artwork / image).is_file():
+            raise BuildError(f"missing illustration: {artwork / image}")
     landed: set[str] = set()
     if landing is not None:
         front = fronts[landing_pages[0]]
@@ -1459,8 +1546,11 @@ def build(root: Path, out_dir: Path, blog_craft: Path, ref: str, repo_url: str) 
         landed.add("index.html")
     # 3. decorate, then write
     bar_css = site_file("bar.css")
+    article_css = bar_css + "\n" + site_file("article.css")
     final: dict[str, str] = {}
     figure_css = site_file("figures.css")
+    groups = page_groups(landing_pages[0] if landing else "", entries)
+    sections = {route(entry.path): (heading, rows) for _, heading, rows in groups for entry in rows}
     for route_name, page_html in pages_html.items():
         if route_name in landed:  # embeds no font, and checked its own figures
             final[route_name] = insert_bar(page_html, route_name, repo_url, bar_css)
@@ -1470,7 +1560,15 @@ def build(root: Path, out_dir: Path, blog_craft: Path, ref: str, repo_url: str) 
         check_figures_survived(page_html, inserted, route_name)
         if inserted:
             page_html = insert_figure_css(page_html, route_name, figure_css)
-        final[route_name] = insert_bar(page_html, route_name, repo_url, bar_css)
+        sidebar = _section_nav(route_name, *sections[route_name])
+        page_html = _BODY_OPEN.sub(lambda m: m[0] + sidebar, page_html, count=1)
+        final[route_name] = insert_bar(page_html, route_name, repo_url, article_css)
+    if landing:
+        shutil.copytree(fonts, out_dir / "fonts", dirs_exist_ok=True)
+    if images:
+        (out_dir / "illustrations").mkdir(parents=True, exist_ok=True)
+        for image in images:
+            shutil.copyfile(artwork / image, out_dir / "illustrations" / image)
     for route_name, page_html in final.items():
         target = out_dir / route_name
         target.parent.mkdir(parents=True, exist_ok=True)

@@ -15,6 +15,8 @@ covers:
 reviewed: 2026-12-14 still true; the journals are read through the layout (fr-branch-layout); 2026-12-02 lens ids continue after the plan journal's highest, and a lens leftover returns the run once (run-leftovers-phase R10, R10a); 2026-11-28 still true; the per-kind lens variable is refused from fr 9.2 (S1 follow-ups R6) and this page names only `$FR_SHIPPED_DEFAULTS_DIR`; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 the shipped texts move to `plugins/super-fr/defaults/lenses/` (wheel `fr/defaults/lenses/`), `FR_SHIPPED_DEFAULTS_DIR` points at another tree, and `.fr/lenses.yaml` is read from the configuration space (S1 R1, R15, R16); 2026-11-24 the brief gains a `shape` key and the return rule a sentence on it (show-me-visuals R16); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; explicit run merge targets and fail-closed target alignment
 ---
 
+<!-- site:illustration up-audit -->
+
 ## What a lens is
 
 Phase reviews are good at what a phase got wrong. They are poor at what only shows when
@@ -119,6 +121,8 @@ proportionality and docs checks, and draft PR creation uses the same branch.
 A missing target fails closed rather than falling back to the default branch.
 Once lens review has started or a PR is recorded, the target cannot be changed.
 `fr pr create --base` cannot silently select a different target after review.
+
+<!-- site:illustration inspection-seal -->
 
 ## The lens review
 

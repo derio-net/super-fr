@@ -23,6 +23,12 @@
    form there, and above it let the figure break out of the column to its full 960px. */
 @media (max-width:1079px){article.explainer .site-figure .fig-wide{display:none}article.explainer .site-figure .fig-narrow{display:block}}
 @media (min-width:1080px){article.explainer .site-figure{width:960px;max-width:none;margin-left:calc(50% - 480px)}}
+/* A diagram may extend into the picture margin, never into navigation. */
+@media screen and (min-width:1080px){
+  .section-nav~article.explainer .site-figure{
+    margin-left:0;width:min(960px,50vw + 360px - 1.25rem);
+  }
+}
 @media (prefers-reduced-motion:no-preference){
 .site-figure .fig-flow{stroke-dasharray:8 6;animation:fig-dash 1.6s linear infinite}
 @keyframes fig-dash{to{stroke-dashoffset:-28}}

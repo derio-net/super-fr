@@ -9,9 +9,9 @@ standalone: true
 standalone_style: broadsheet
 layout: landing
 hero:
-  eyebrow: "super-fr"
+  eyebrow: "The super-fr workflow"
   headline: "Give an agent a goal. Merge a PR you trust."
-  subline: "fr turns one goal into one reviewed pull request, built in an isolated workspace and checked by a separate reviewer at every stage. You answer one question round up front, and the merge stays yours. Then it carries a whole backlog through gates and waves."
+  subline: "You answer the design questions. The agent builds in an isolated workspace, a separate reviewer checks each stage, and you decide when to merge."
   command: "/fr-goal add rate limiting to webhooks"
   terminal:
     - {kind: prompt, text: "/fr-goal add rate limiting to webhooks"}
@@ -24,7 +24,7 @@ hero:
   primary: {label: "See how a run works", href: "01-fr-goal.md"}
   secondary:
     - {label: "Install", href: "../reference/install.md"}
-    - {label: "GitHub", href: "https://github.com/derio-net/super-fr"}
+    - {label: "Browse explainers", href: "#explainers"}
 facts:
   - {figure: "1", caption: "question round before the build, rarely two"}
   - {figure: "1", caption: "pull request per goal"}
