@@ -55,3 +55,8 @@ With last final 4.23.0, a requested 4.23.1 is valid even when main carries 4.24.
 ### d-r1-resolved · finding [fixed] · resolves d-r1: Queue docs rejects valid version-only releases above the last final but below the parent RC.
 
 The release-only integration case now builds that exact sequence. The unchanged judge accepted it while the initial docs proof failed. Docs now proves a different, canonical version and exact generated delta; the release judge owns ordering against the last final.
+
+<!-- fr:journal kind=finding scope=debug id=train-tree-proof created=2026-12-18T06:53:41+00:00 state=fixed -->
+### train-tree-proof · finding [fixed] · Keep identical releases and reject even ignored gitlink edits
+
+Independent review reproduced two more cases. Both new tests failed on 9ae08177da: a second untagged release of the same version was refused despite an identical tree and a passing judge; a changed gitlink hidden by .gitmodules ignore=all was stripped. ccebc9bff1 keeps a matching identical tip and checks NUL-delimited raw modes and the exact changed set with submodules visible before replay.
