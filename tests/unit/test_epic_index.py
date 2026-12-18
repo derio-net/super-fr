@@ -6,13 +6,14 @@ import base64
 import json
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.epic.index import IndexBlockError, check_index, find_index, patch_index, render_index
 from fr.epic.model import parse_epic
 
 from tests.unit.epic_helpers import EPIC
 
 REPO = "derio-net/super-fr"
-LINK = "https://github.com/derio-net/super-fr/blob/main/docs/fr/epics/demo.md"
+LINK = f"https://github.com/{REPO}/blob/main/{ARTIFACT_ROOT}/epics/demo.md"
 SOURCE = (
     EPIC.replace("The brief.", "The café.\nStill here.\n\nNot in the index.")
     .replace("| first | |", "| first | #1191 |")

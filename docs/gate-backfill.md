@@ -40,8 +40,8 @@ only those of this checkout.
    for the order of the instances.
    The command shows a preview; add `--yes` to pass.
    If the pass does not finish every key, name each unfinished key with `--keep <key>`.
-6. **Close** — after you discharge a tracked-only tracker's key, the next dry run lists
-   eligible trackers under `Trackers to close`, and `--yes` closes them.
+6. **Close** — discharge the tracked-only tracker's key. The next dry run lists eligible
+   trackers under `Trackers to close`. Use `--yes` to close them.
 
 **Clear the gate.** `fr gate pass --yes` swaps the label, and so does the rows-walked pass of the
 triage driver. Then it closes eligible `fr:owed` trackers that fr filed and whose gate marker

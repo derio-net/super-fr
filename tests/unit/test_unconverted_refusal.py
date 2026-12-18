@@ -36,7 +36,7 @@ WRITES = frozenset(
         "change add",
         "closeout feature", "closeout outcome",
         "debt archive-pr",
-        "epic close", "epic create", "epic edit", "epic save",
+        "epic close", "epic create", "epic edit", "epic publish", "epic save",
         "gate pass",
         "journal add", "journal file", "journal resolve",
         "migrate artifacts", "migrate dirs", "migrate v1-to-v2",

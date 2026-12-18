@@ -164,13 +164,15 @@ each commit lands on `fr` immediately.
   Gitea push access. Unknown access or
   issue availability stops publication. A conflicting line needs your attention.
   Native links are reported as unchecked.
-- If interrupted, keep the numbers already committed. Check the printed identities
-  and run the preview again. A unique trusted creation marker lets fr recover a missing
-  number even if the issue was closed in the meantime. fr does not reopen it or match
-  by title. If a create had an uncertain result, check the forge before retrying.
-  If discovery is incomplete (including a scan that reaches 10,000 issues) or
-  ambiguous, reconcile the issues and record the right numbers in the file yourself.
-  With every number present, refresh reads the named issues directly. Online `check`
+- After an interruption, keep the committed numbers. Check the printed identities
+  and repeat the preview. A unique trusted creation marker identifies even a closed
+  issue. fr recovers its number without reopening it or matching by title.
+  If creation was uncertain, check the forge before you retry.
+
+  A scan that reaches 10,000 issues is incomplete. If discovery is incomplete or
+  ambiguous, reconcile the issues yourself. Record the correct numbers in the file.
+
+  With all numbers present, refresh reads the named issues directly. Online `check`
   reads the parent and compares GitHub's child list, not each child issue. On GitLab
   and Gitea it does not inspect the children's `Part of` lines.
 
@@ -198,8 +200,8 @@ before the first link is attached. A marker from an untrusted author does not.
 If fr cannot check whether a supported issue is a parent, it refuses admission.
 
 Closure has a different rule. For example, while `#1191` is open under `#1189`,
-write `Closes #1191` and `Refs #1189`. A direct close of the parent is refused,
-and `deliver` rejects a closing keyword for it even in a minimal PR body or
+write `Closes #1191` and `Refs #1189`. fr blocks a direct close of the parent.
+`deliver` rejects a closing keyword for it even in a minimal PR body or
 without an acceptance matrix. This applies to **all** GitHub parents, not just
 published epics. A failed or incomplete child read is not permission to close.
 
@@ -265,10 +267,10 @@ root takes these steps under the placement's lock:
 
 1. It fetches the placement branch and moves the placement worktree to its tip.
 2. It makes its change on that tip, then commits and pushes it.
-3. If the remote refuses the push, it takes the commit back. If another writer pushed
-   first, `create`, `close`, `publish` and `fr journal add|resolve --scope epic` then try again
-   on the new tip, three times in all. `publish` retries only the file commit, never issue
-   creation. If another writer changed the epic, it stops. Any other refusal also stops
+3. If the remote rejects the push, fr takes the commit back. If another writer pushed
+   first, `create`, `close`, `publish` and `fr journal add|resolve --scope epic` retry on the new tip.
+   Each command makes at most three attempts. `publish` retries only the file commit, never issue
+   creation. If another writer changed the epic, `publish` stops. Any other refusal stops
    the command at once.
 
 When the command stops, the epic root has the change on the remote, or it has nothing.

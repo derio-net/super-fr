@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.epic.index import render_index
 from fr.epic.model import parse_epic
 from fr.epic.publication import (
@@ -26,7 +27,7 @@ from fr.issue_relations import ChildState, IssueState, NativeSnapshot, Qualified
 from tests.unit.epic_helpers import EPIC
 
 REPO = "derio-net/super-fr"
-LINK = "https://github.com/derio-net/super-fr/blob/main/docs/fr/epics/demo.md"
+LINK = f"https://github.com/{REPO}/blob/main/{ARTIFACT_ROOT}/epics/demo.md"
 P, A, B, EXTRA = (QualifiedIssue(REPO, n) for n in (200, 201, 202, 999))
 WITH_PARENT = EPIC.replace("fr_schema: 1", f"issue: {P}\nfr_schema: 1")
 ALL = WITH_PARENT.replace("first | |", "first | #201 |").replace("second | |", "second | #202 |")

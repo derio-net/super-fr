@@ -966,13 +966,13 @@ def declares_unsupported(client: object, op: str) -> bool:
 
 def native_children(client: GhClient, repo: str, number: int) -> tuple[ChildState, ...] | None:
     """Only an explicit capability declaration means unchecked, never a failed read."""
-    from fr.gh import GhError
+    from fr.hostclient import NativeIssueError
 
     if declares_unsupported(client, "list_sub_issues"):
         return None
     children = client.list_sub_issues(repo, number)
     if not isinstance(children, tuple):
-        raise GhError(f"{repo}#{number}: incomplete native child list")
+        raise NativeIssueError(f"{repo}#{number}: incomplete native child list")
     return children
 
 
@@ -1018,7 +1018,7 @@ def live_close_verdict(client: GhClient, issue: QualifiedIssue) -> CloseVerdict:
 
 def require_closable(client: GhClient, repo: str, number: int) -> None:
     """Preflight before any close-related write or instruction, not just the final state edit."""
-    from fr.gh import GhError
+    from fr.hostclient import NativeIssueError
 
     children = native_children(client, repo, number)
     if children is None:
@@ -1026,4 +1026,4 @@ def require_closable(client: GhClient, repo: str, number: int) -> None:
     issue = QualifiedIssue(repo, number)
     verdict = child_close_verdict(issue, children)
     if not verdict.allowed:
-        raise GhError(f"not closing {issue}: {verdict.reason}")
+        raise NativeIssueError(f"not closing {issue}: {verdict.reason}")

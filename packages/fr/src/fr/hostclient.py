@@ -38,6 +38,10 @@ ForgeErrorKind = Literal["rate_limit", "info", "warn", "unknown"]
 _KINDS = frozenset(get_args(ForgeErrorKind))
 
 
+class NativeIssueError(GhError):
+    """A native GitHub relationship is incomplete or prevents closing an issue."""
+
+
 def forge_error_kind(exc: BaseException) -> ForgeErrorKind:
     """Classify any forge error for retry / back-off (spec
     2026-10-06-forge-remainder §4.C): `rate_limit` (back off the whole tick),
