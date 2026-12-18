@@ -37837,6 +37837,19 @@ batches:
     runner: herdr-core
     harness: omp
     model: openai-codex/gpt-6.3-astra
+- id: rework-cleanup
+  title: Clean up a new rework plan when the spec row is refused
+  ids:
+  - super-fr#2029
+  rationale: A refused spec append must leave no orphan, preserve existing directories, and permit retry.
+    Independent wave 31 debug fix.
+  order: 2
+  wave: 31
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
