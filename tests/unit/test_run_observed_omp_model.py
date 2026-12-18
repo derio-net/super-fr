@@ -173,8 +173,7 @@ def test_an_answer_with_no_tokens_served_is_no_model_that_ran(tmp_path: Path) ->
 def test_a_nul_in_the_childs_parent_never_raises_out_of_resolve(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`Path.resolve` raises ValueError on a NUL (omp_store.child_file catches only OSError,
-    #2061); `subagent_model` promises never to raise, and `fr run resolve` calls it."""
+    """An invalid parent leaves the model unknown and the attempt's claim intact (#2061)."""
     from fr.commands.run_cmd import _say
     from fr.run.brief import observed_model
     from fr.run.model import Attempt

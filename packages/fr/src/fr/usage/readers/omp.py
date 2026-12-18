@@ -102,10 +102,12 @@ def read(source: Path, session: str | None = None) -> UsageRecord:
         pending = [(file, 0)]
         while pending:
             parent, depth = pending.pop(0)
+            rejected: set[str] = set()
             for dispatch in parent.dispatches():
                 if parent is file:
                     briefs[dispatch.child] = len(dispatch.prompt)
                 if parent.child_file(dispatch.child) is None:
+                    rejected.add(dispatch.child)
                     complete = False  # a child spawned whose file cannot be accounted for
             if depth >= _MAX_DEPTH and parent.subagent_files():
                 complete = False
@@ -114,6 +116,8 @@ def read(source: Path, session: str | None = None) -> UsageRecord:
                 loaded = omp_store.load(sub)
                 if loaded is None:
                     return unavailable(name, HARNESS, f"unreadable omp subagent file: {sub.name}")
+                if sub.stem in rejected:
+                    continue  # Finding a readable file does not establish its parent.
                 seen.add(sub.resolve())
                 more, sub_total, sub_complete = _messages(loaded, "subagent", sub.stem, by_model)
                 messages += more
