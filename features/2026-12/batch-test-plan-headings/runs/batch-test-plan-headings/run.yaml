@@ -34,14 +34,22 @@ steps:
           reviewer: HeadingReview
           findings: child-heading,d-r1
   deliver:
-    state: running
-    at: '2026-12-18T19:09:29+00:00'
+    state: done
+    at: '2026-12-18T19:40:02+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2105
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-18T19:09:29+00:00'
           harness: omp
           session: e2895c00-448f-4a01-a45c-a038d8e6a791
+          returned: '2026-12-18T19:39:04+00:00'
+          outcome: done
+        evidence:
+          tests: ci:a916635a27f9b5ccce1cd9532547db9b1125c0cc+35fb0977a2d5c8b3411f047f221b53ec44979eba;tree=92086696684b3dbf6d51142a4b528621584fa2667d1612186901c595836a285f
+          docs: 35fb0977a2d5c8b3411f047f221b53ec44979eba:8a52b49bc5eb4835950a48f1c3d11255d4c505bd473ad428567e0850e414d369
+          settle: managed
 fr_version: 10.1.0
 issue: 1391
 pr: https://github.com/derio-net/super-fr/pull/2105
