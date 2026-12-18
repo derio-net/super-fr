@@ -23,10 +23,18 @@
       "column": "pr-open",
       "column_since": "2026-12-18T19:26:16.533120Z",
       "column_first_seen": true,
-      "wait": "ci",
-      "wait_since": "2026-12-18T19:26:16.533120Z",
-      "wait_first_seen": true,
-      "intervals": [],
+      "wait": "you",
+      "wait_since": "2026-12-18T19:32:03.607824Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "pr-open",
+          "wait": "ci",
+          "start": "2026-12-18T19:26:16.533120Z",
+          "end": "2026-12-18T19:32:03.607824Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "test-plan-headings": {
