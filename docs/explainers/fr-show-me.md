@@ -15,6 +15,8 @@ covers:
 reviewed: 2026-12-14 where the shape file is when the artifacts are off the product branch (fr-branch-layout); 2026-12-09 quiet-cutover phase 3, still true; the covered files changed only where they spell the artifact root, now docs/fr; 2026-11-27 still true; run-verdict slice 3 renames one function in the skill's call-tree example (deliver_pr_gate, now in fr/run/deliver.py), no behaviour change (#1519); 2026-11-24 new page for fr-show-me, the spec's design shape and the PR's shape of the change (#1641)
 ---
 
+<!-- site:illustration up-crossplant -->
+
 ## Why a picture?
 
 A spec is mostly prose and lists. A pull request body is findings, rows and tables. The

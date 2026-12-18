@@ -43,6 +43,8 @@ the rest, in the same order, every time.
 
 <!-- site:figure wave-of-batches -->
 
+<!-- site:illustration parallel-line -->
+
 ## What are batches, waves and `after`?
 
 A batch carries two optional fields:

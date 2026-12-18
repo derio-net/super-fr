@@ -30,6 +30,8 @@ feature: fr changes their old name when it reads them. The run's **DevOps stage*
 Everything below that names a tool (an encryption tool, a cluster CLI, a forge) is an
 example only. fr itself knows none of them.
 
+<!-- site:illustration up-recipe -->
+
 ## Write an op
 
 ### The fields
@@ -294,6 +296,8 @@ command and removes the entry, because the commit and the push are one step. An 
 change the placement of the repo. Then fr cannot record the result in that workspace: `apply`
 prints what ran, says that the result was not recorded, and exits 2. If the journal already had uncommitted
 changes, fr does not commit it: examine those changes and commit the file yourself.
+
+<!-- site:illustration pendants -->
 
 ## The DevOps stage
 

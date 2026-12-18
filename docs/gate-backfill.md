@@ -20,6 +20,8 @@ repo's checkout. A repo can keep its artifacts on the `fr` branch (the quiet or 
 placement). Then it reads the specs, plans, journals and runs of every feature there, not
 only those of this checkout.
 
+<!-- site:illustration up-archive -->
+
 ## The flow
 
 1. **Dry run** — `fr gate backfill [--from manifest.yaml]`. It reads the forge and writes the plan

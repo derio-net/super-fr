@@ -16,6 +16,8 @@ reviewed: '2026-12-17 merged main into gates-and-queue, keeping the notes of bot
 writing_standard: elements-of-style
 ---
 
+<!-- site:illustration inspection-seal -->
+
 ## The premise
 
 You type a sentence, such as "add rate limiting to the webhook receiver", and an

@@ -22,6 +22,8 @@ super-fr runs on four agent harnesses: Claude Code, OpenCode, Hermes Agent and o
 are the same everywhere. This page covers what is different on omp: how it is installed, which
 guards work, and where a guard is only partial.
 
+<!-- site:illustration st2-cell -->
+
 ## Install
 
 The installer does this by itself when `omp` is on your `PATH`. Run it from a checkout of this
@@ -164,6 +166,8 @@ between the check and the write. The same race exists for a top-level write.
 A scope of more than 20,000 entries is refused. Set `FR_BASE_OK=1` to run one such
 command on purpose. The plan journal gives the reason for the allowlist, in decision
 `omp-nested-allowlist`: seven attempts at a denylist each failed open.
+
+<!-- site:illustration kitting-cart -->
 
 ## Phases and subagents
 

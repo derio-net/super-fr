@@ -23,6 +23,8 @@ no `gate:tester-passed` beside it, the Tester gate is held, and the final releas
 machine, at your terminal, from a checkout that holds the run. It is the counterpart of
 `fr ops gate`, which walks the DevOps stage (see [the DevOps gate](explainers/fr-devops-gate.md)).
 
+<!-- site:illustration testtrack -->
+
 ## How do you run it?
 
 Start with a preview. It changes nothing:

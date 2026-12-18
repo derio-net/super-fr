@@ -17,6 +17,8 @@ covers:
 reviewed: 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-08 metadata-off-product-branch phase 3, `fr status` lists the owed artifacts of every merged feature and prints `fr archive --branch <branch>` for a plan whose artifacts live on the fr branch; one sentence added; 2026-11-30 closeout-across-release phase 2, still true; the archive and journal command changes touch no step described here; 2026-11-28 still true; `fr repair` reads the old plan-config as a mover at every version (S1 follow-ups R3), no reader-visible change here; 2026-11-27 ci-hygiene retired the spec-status workflow; the sentence naming it is gone; 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-25 still true; `fr archive` and `fr repair` read the memory ref and the plan format through the configuration space (S1 R9), with no change a reader sees; 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 still true; the owed-followups batch only makes fr archive refuse unknown states (a symlinked live root, an unreadable default ref, an unreadable open-issue listing), which the page does not detail. 2026-11-16 owed-archive-side-effects phase 3, the page now describes `fr archive --dry-run` and its two refusals. 2026-11-15 phase 1, a refused archive writes nothing (page now says so); fr status's open count now includes local rows that are debt, which the page does not detail (spec 2026-11-14-acceptance-local-status)
 ---
 
+<!-- site:illustration up-conveyor -->
+
 ## Why is there nothing to sync?
 
 Most trackers keep a second copy of the truth and then spend effort reconciling it with
@@ -103,6 +105,8 @@ fr spec status --all      # per-spec rollup, before deciding what is done
 A legacy `archived-plans/` layout stops every verb until `fr migrate dirs --yes` runs.
 The `.md.v1-archive` files a migration leaves behind are pre-migration originals kept for
 history; leave them.
+
+<!-- site:illustration up-archive -->
 
 ## How do you archive finished work?
 

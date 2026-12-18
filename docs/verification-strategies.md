@@ -16,6 +16,8 @@ runs the pre-merge ones. `deliver` does not finish a run whose walk is owed
 and not there. This page is for the person who writes a strategy, or makes a repo
 usable by one.
 
+<!-- site:illustration up-gate -->
+
 ## The four that ship
 
 | Strategy | When | Driver | Source | What it does |
