@@ -124,12 +124,12 @@ def test_the_release_mode_and_environment_reads_keep_a_redacted_reason(
     from fr.triage import wave_driver_reads
     from fr.triage.gitseam import GitError
 
-    def located(root: Path, kind: str) -> Path:
+    def unreadable(root: Path) -> None:
         raise RuntimeError(HOSTILE)
 
-    monkeypatch.setattr("fr.config.space.located", located)
+    monkeypatch.setattr("fr.config.space.config_space", unreadable)
     mode = gate_cmd.queue_release_mode(tmp_path)
-    assert isinstance(mode, gate_cmd.ModeUnknown)
+    assert isinstance(mode, gate_cmd.ModeUnknown) and "RuntimeError" in mode.why
     _clean(mode.why)
 
     class Stub:

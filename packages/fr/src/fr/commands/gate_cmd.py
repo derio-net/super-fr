@@ -413,17 +413,20 @@ ReleaseMode = str | ModeUnknown
 
 def queue_release_mode(root: Path) -> ReleaseMode:
     """`queue.release` of the repo at *root* (spec 2026-12-09-gates-and-queue R35a), read from
-    its configuration space; `ModeUnknown` with the error when it cannot be read."""
+    its configuration space's default ref, never a local edit or an unpushed branch."""
     import yaml
 
-    from fr.config.space import located
+    from fr.config.space import config_space
     from fr.triage.model import parse_triage_config
 
     try:
-        path = located(root, "triage")
-        if not path.is_file():
-            return "workflow"  # no `queue:` block: the repo's own release path
-        config, _ = parse_triage_config(yaml.safe_load(path.read_text("utf-8")))
+        space = config_space(root)
+        text = space.at_default("triage")
+        if text is None:
+            if space.default_ref is None:
+                return ModeUnknown("no default ref from which to read .fr/triage.yaml")
+            return "workflow"  # the ref exists but has no triage config
+        config, _ = parse_triage_config(yaml.safe_load(text))
     except Exception as exc:  # noqa: BLE001 - any read that fails says so, never a guessed mode
         return ModeUnknown(f"its .fr/triage.yaml could not be read: {exc_reason(exc)}")
     queue = config.queue
