@@ -3,7 +3,7 @@ run: 2026-12-planless-debug-queue
 workflow: fr-debugging@1
 branch: fix/planless-debug-queue
 started: '2026-12-18T05:19:37+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,14 +19,20 @@ steps:
           returned: '2026-12-18T05:31:34+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-18T05:31:38+00:00'
+    state: done
+    at: '2026-12-18T05:41:09+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-18T05:31:38+00:00'
           harness: omp
           session: 01a28796-63ec-7738-8a67-0d4d2e933ca5
+          returned: '2026-12-18T05:41:09+00:00'
+          outcome: done
+        evidence:
+          review: planless-review
+          reviewer: PlanlessReview
+          findings: debug-planless,d-r1,d-r2,d-r3,carry-proof,dispatch-join
   deliver:
     state: pending
 fr_version: 10.0.0rc3
