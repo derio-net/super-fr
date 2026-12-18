@@ -37962,6 +37962,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: openai-codex/gpt-6.3-astra
+  events:
+  - kind: dispatch
+    at: '2026-12-18T20:15:44.044930Z'
+    runner: herdr-core
+    handle: t12v
+    branch: fix/batch-model-path-wrap
 - id: scope-test-path
   title: Keep a following test path distinct from the optional scope base
   ids:
