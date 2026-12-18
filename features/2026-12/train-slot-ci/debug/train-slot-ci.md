@@ -15,3 +15,8 @@ GITHUB_ACTIONS=true CI=true GITHUB_REF=refs/heads/fr-queue/s-f7ea4061/slot-1 GIT
 ### 45298196619e · hypothesis · Compare the complete pre-release slot; isolate synthetic event identity
 
 The docs gate compares origin/main with HEAD, including the generated release. Only an exact replay of the release version change can justify checking its parent instead. CI fixtures re-enable CI after inheriting the real queue event, ref and SHA; the production refusal is correct.
+
+<!-- fr:journal kind=repro scope=debug id=5984bd7e4a19 created=2026-12-18T06:38:23+00:00 -->
+### 5984bd7e4a19 · repro · Real queue writer fails the unchanged tag judge
+
+uv run pytest --fr-ended --no-cov tests/integration/test_train_slot_ci.py -k rebuilt: both red before the fix. On a private remote the real release program built an RC over a merge and a release-only final. The judge refused both: the tip was not made by github-actions[bot].
