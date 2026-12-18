@@ -10,3 +10,8 @@ pytest_addoption uses nargs="?". A separate path or node id becomes the value fo
 ### red · repro · Following file and node reach git; a colliding branch widens collection
 
 uv run pytest --fr-ended -q --no-cov tests/unit/test_fr_scope.py -k "scope_keeps_explicit_selectors or scope_ref_and_path_collision" — 4 failed, 3 passed. git merge-base got tests/unit/test_pair.py and tests/unit/test_pair.py::test_b. A branch named like the file silently collected an unrelated smoke test too.
+
+<!-- fr:journal kind=root-cause scope=debug id=optional-value created=2026-12-18T20:21:43+00:00 -->
+### optional-value · root-cause · argparse consumes the selector before pytest chooses its collection roots
+
+nargs="?" assigns the next bare token to --fr-scope. pytest defaults to testpaths when no positional remains, and _fr_scope passes that token to git as a revision. The reverse order and explicit origin/main passed as controls.
