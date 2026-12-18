@@ -20,10 +20,10 @@ issues:
     cx: S
     severity: med
     kind: defect
-    verified: false
-    detail: "Wave 31, #2037. The draft at 8e435fba2745 tests the OpenCode 2.x and omp dispatch names and ordinary prose."
-    delivery: partial
-    delivery_note: "The collected head contains the regression tests. Verify the scanner, shipped skill and mirrors on the final head."
+    verified: true
+    detail: "Wave 31, #2037. 2a9430c224d2 assigns subagent tool to OpenCode 2.x and task tool to omp in both plain and backticked prose."
+    delivery: delivers
+    delivery_note: "Scanner, fr-goal and both mirrors agree. Both two-word names are reserved; for neutral prose use grant tool access to each subagent. Delivery scope, not merge approval."
   "super-fr#2103":
     tier: 3
     theme: plan-tooling
