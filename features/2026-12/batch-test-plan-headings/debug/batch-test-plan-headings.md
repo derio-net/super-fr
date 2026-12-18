@@ -5,3 +5,8 @@
 ### lazy-heading · hypothesis · The lazy continuation rule accepts a child heading as step content
 
 The section scanner correctly keeps child sections. The item reader tests indentation and blank lines but does not recognize an unfenced child heading directly under a list item. Expect both step text and raw lines to include the heading and following prose.
+
+<!-- fr:journal kind=repro scope=debug id=heading-repro created=2026-12-18T19:02:12+00:00 -->
+### heading-repro · repro · Four heading levels leak into the preceding step
+
+uv run pytest --fr-ended -q --no-cov tests/unit/test_closeout_outcome.py -k "child_heading or heading_like": 4 failed, 2 passed. Expected Run it twice.; received Run it twice. ### Checks Notes for the next check. Fence and prose controls passed.
