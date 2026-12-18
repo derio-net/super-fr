@@ -291,9 +291,7 @@ def test_github_tracker_create_item_refuses_bypassing_the_operator_only_invarian
 
 
 def test_github_tracker_link_parent_is_honestly_unimplemented():
-    """GitHub has no native parent/epic link — hierarchy synthesis (task
-    lists, cross-references) is real future work this phase does not
-    build; `NotImplementedError` says so rather than silently no-op'ing."""
+    """The tracker refuses linking even though GitHub supports native sub-issues."""
     gh = FakeGhClient()
     tracker = _github_tracker(gh)
     plan, repo, n = _one_phase_plan()

@@ -134,15 +134,8 @@ class GithubTracker:
             self.gh.edit_issue_state(repo, number, state="CLOSED")
 
     def link_parent(self, child: TrackedItem, parent: TrackedItem) -> None:
-        """Refuses — GitHub has no native parent/epic link.
-
-        Spec §4.G: "GitHub is the tracker that must synthesize hierarchy
-        from links [or task lists]." That synthesis is real, unbuilt work
-        — a `NotImplementedError` says so honestly rather than silently
-        no-op'ing and pretending the link was recorded.
-        """
+        """GitHub supports sub-issues, but this tracker does not link work items."""
         raise NotImplementedError(
-            f"GithubTracker.link_parent({child.id!r}, {parent.id!r}): GitHub has no "
-            "native parent link; hierarchy must be synthesized (task lists, "
-            "cross-references), which this phase does not build."
+            f"GithubTracker.link_parent({child.id!r}, {parent.id!r}): "
+            "this tracker does not implement GitHub sub-issue linking."
         )
