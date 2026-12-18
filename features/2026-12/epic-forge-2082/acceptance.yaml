@@ -131,3 +131,12 @@ amendments:
     ref: super-fr:tests/unit/test_deliver_closing_keywords.py#test_1195_cannot_close_a_parent_even_without_matrix_or_narrowings
     why: Parent closure, admission, live keywords and explicit retry after the last
       child covered locally. Protected candidate walk owed.
+  - row: walk-recording-prints-close
+    op: reword
+    base: 0
+    acceptance: set-status records the walk harness, model and strategy. Once every
+      row citing an issue is walk-verified it prints the close and unlabel commands
+      for an eligible issue, but neither command for open or unreadable children. Tracking
+      none prints nothing.
+    why: R16 guards closure advice as well as direct closes; a passing walk does not
+      close an open parent.
