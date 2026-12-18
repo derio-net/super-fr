@@ -15,3 +15,8 @@ Built 36 pages using the pinned renderer and opened all seven screenshots. Separ
 ### no-refactor-p1-t1 · discovery · no-refactor-because P1.T1 (phase 1)
 
 The approved builder already shares section grouping between the directory and sidebars and resolves the requested artwork before output; the new regression reuses the existing build fixture.
+
+<!-- fr:journal kind=review scope=plan id=reading-review created=2026-12-18T12:44:54+00:00 phase=1 -->
+### reading-review · review · Independent source and browser review found no defects (phase 1)
+
+ReadingReview reviewed commit 2aea26970673 against the plan, checked the section routes, local assets, artwork selection and regression tests, and raised no findings. Its shell did not support fresh captures. BrowserReview separately ran the capture on the generated site and opened all seven fresh screenshots, including the sidebar destination, scrolling handoff and independent phone-table scroll. It found no issues and verified motion preferences, narrow requests and standalone content.

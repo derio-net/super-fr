@@ -3,7 +3,7 @@ run: 2026-12-illustrated-explainers
 workflow: fr-goal-light@1
 branch: docs/illustrated-explainers
 started: '2026-12-18T12:23:25+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -53,8 +53,8 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: running
-    at: '2026-12-18T12:40:51+00:00'
+    state: done
+    at: '2026-12-18T12:45:11+00:00'
     members:
     - implement-phase
     - review-phase
@@ -75,11 +75,19 @@ steps:
         evidence:
           visual: illustrated-site-reading:4:efba8830de49,illustrated-site-navigation:3:45b903cc1b68
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-18T12:40:51+00:00'
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           session: 01a288a9-35a6-70b2-980f-13a4ea1d6792
+          returned: '2026-12-18T12:45:10+00:00'
+          outcome: done
+        evidence:
+          review: reading-review
+          reviewer: BrowserReview
+          visual: illustrated-site-reading:4:efba8830de49,illustrated-site-navigation:3:3db5e3490148
+          findings: none
   journal-check:
     state: pending
   lens-review:
