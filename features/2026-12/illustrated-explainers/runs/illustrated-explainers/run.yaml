@@ -60,15 +60,20 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-18T12:35:54+00:00'
           agent: SitePhase
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: openai-codex/gpt-6.2-sol
           tier: standard
           bound: openai-codex/gpt-6.2-sol
           session: 01a288a9-35a6-70b2-980f-13a4ea1d6792
+          returned: '2026-12-18T12:40:46+00:00'
+          outcome: done
+        evidence:
+          visual: illustrated-site-reading:4:efba8830de49,illustrated-site-navigation:3:45b903cc1b68
   journal-check:
     state: pending
   lens-review:
