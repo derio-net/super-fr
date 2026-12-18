@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: Preview and publish epic issues with fr epic render and publish, recover interrupted issue creation, and check the index and GitHub sub-issue links.
