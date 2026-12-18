@@ -37948,6 +37948,20 @@ batches:
     patch_id: 8625c9b58aae9d4b7b3f121487a6ae134a540a79
   - kind: post_merge
     at: '2026-12-18T20:02:32.556649Z'
+- id: model-path-wrap
+  title: Check the full changed agent path even when terminal output wraps
+  ids:
+  - super-fr#2038
+  rationale: Reproduce the long-path assertion under xdist and narrow and normal widths. Keep exact full
+    changed-file identity, not a basename check. Limit to the regression, no model behavior change. Wave
+    33.
+  order: 1
+  wave: 33
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
