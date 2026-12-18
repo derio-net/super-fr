@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.batch import batch_pr, pr_open_queue
 from fr.triage.collect import collect_facts_counted
 from fr.triage.cursor import read_cursor
@@ -344,7 +345,7 @@ def test_a_debug_claim_never_hides_a_plan(clean_quiet: CleanProduct) -> None:
         ("plans/p", _OP.format("pre-merge")),
         ("plans/p", "ops: [broken"),
         ("plans/gone", _OP.format("post-merge")),
-        ("docs/fr/plans/2026-10-other--p", _OP.format("post-merge")),
+        (f"{ARTIFACT_ROOT}/plans/2026-10-other--p", _OP.format("post-merge")),
     ):
         debug["steps"]["review"]["emitted"] = {"plan": plan}
         product.write("a", {"runs/a/run.yaml": yaml.safe_dump(debug), "plans/p/ops.yaml": text})
