@@ -29073,6 +29073,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-18T07:46:09.065313Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -36858,6 +36865,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-18T07:46:13.933202Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -37697,6 +37711,8 @@ batches:
     pr: 2097
     head: 43bb3a5e964038b510c2f62ffd0989f6484ee9f0
     patch_id: 76d9163b488c708bd19c18b31636bc67f49918d1
+  - kind: post_merge
+    at: '2026-12-18T07:45:54.695451Z'
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
@@ -40951,6 +40967,14 @@ queues:
       sha: ede61008fc57b9aa92e8bcef0501e75834d7790c
       kind: rc
       version: 10.0.0-rc.4
+  - kind: queue_land
+    at: '2026-12-18T07:45:16.907806Z'
+    main: ede61008fc57b9aa92e8bcef0501e75834d7790c
+    entries:
+    - batch: omp-parent-path
+  - kind: train_end
+    at: '2026-12-18T07:46:00.025798Z'
+    detail: 'the train ends: landed omp-parent-path'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
