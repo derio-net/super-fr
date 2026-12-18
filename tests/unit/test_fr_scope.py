@@ -535,6 +535,36 @@ def test_scope_retains_node_order_across_the_option(selector_repo: Path, from_fi
     assert [line for line in done.stdout.splitlines() if "::" in line] == [first, second]
 
 
+@pytest.mark.parametrize("repeat", [False, True])
+def test_scope_inside_argument_file_keeps_its_selector_or_refuses_a_repeat(
+    selector_repo: Path, repeat: bool
+) -> None:
+    first, second = f"{PAIR}::test_b", f"{PAIR}::test_a"
+    (selector_repo / "scope.txt").write_text(f"--fr-scope\n{first}\n")
+    extra = ["--fr-scope=HEAD"] if repeat else []
+    done = _session(selector_repo, "--collect-only", "@scope.txt", *extra, second)
+    if repeat:
+        assert done.returncode == pytest.ExitCode.USAGE_ERROR, done.stdout + done.stderr
+        assert "--fr-scope only once" in done.stderr
+    else:
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert [line for line in done.stdout.splitlines() if "::" in line] == [first, second]
+
+
+@pytest.mark.parametrize("from_file", [False, True])
+def test_scope_keeps_interspersed_positionals(selector_repo: Path, from_file: bool) -> None:
+    first, second = f"{PAIR}::test_b", f"{PAIR}::test_a"
+    last = "tests/unit/test_smoke_set.py::test_smoke"
+    prefix = [first, "-q", second]
+    if from_file:
+        (selector_repo / "prefix.txt").write_text("\n".join(prefix) + "\n")
+        prefix = ["@prefix.txt"]
+    # Balance _session's -q so the interspersed -q still prints individual nodes.
+    done = _session(selector_repo, "--collect-only", "-v", *prefix, "--fr-scope", last)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert [line for line in done.stdout.splitlines() if "::" in line] == [first, second, last]
+
+
 def test_scope_does_not_count_an_option_value_as_a_selector(selector_repo: Path) -> None:
     other = "tests/unit/test_other.py"
     _write(selector_repo, {other: "def test_other(): pass\n"})
