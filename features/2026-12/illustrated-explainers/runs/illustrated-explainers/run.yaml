@@ -53,10 +53,21 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: pending
+    state: running
+    at: '2026-12-18T12:35:54+00:00'
     members:
     - implement-phase
     - review-phase
+    units:
+      phase/1/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-18T12:35:54+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: omp
+          tier: standard
+          bound: openai-codex/gpt-6.2-sol
+          session: 01a288a9-35a6-70b2-980f-13a4ea1d6792
   journal-check:
     state: pending
   lens-review:
