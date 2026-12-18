@@ -15,3 +15,8 @@ read_cursor projects each matching document to run and plan paths only. A comple
 ### 87ca64048cd5 · root-cause · Plan-only projection conflates absent and intentionally inapplicable plans
 
 RED before the fix: uv run pytest --fr-ended --no-cov -q tests/unit/test_triage_planless_debug.py::test_delivered_debug_enters_the_train. A real Checkout and origin/fr via collect_facts_counted, attributed pr_open_queue, fact_cursors and plan_queue produced gate-held despite delivered and approved. Planless proof must come from the same pinned feature, then meet independent batch intent at attribution. The plan reader, legacy label semantics and ops command refusal are correct without that proof.
+
+<!-- fr:journal kind=finding scope=debug id=debug-planless created=2026-12-18T05:30:35+00:00 state=fixed -->
+### debug-planless · finding [fixed] · Corroborate planless delivery at the batch attribution boundary
+
+The pinned placement must show one complete fr-debugging@1 run, its own identity and journal, this pushed head and PR, no plan, and no workflow override. Facts 25 keep the evidence separate from the fail-closed raw plan verdict. Only the matching trusted debug dispatch uses it, including on carried facts. Existing and explicit gates remain authoritative. The red reader-to-train regression now passes; 233 focused tests passed including legacy labels, mixed runs, invalid plans, the board and the ops command refusal.
