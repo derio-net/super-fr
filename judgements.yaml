@@ -41212,6 +41212,32 @@ queues:
       sha: 186d20f936c6b671e977f639b18fa1a1212ecbae
       kind: final
       version: 10.1.0
+  - kind: queue_built
+    at: '2026-12-18T17:48:01.670110Z'
+    slot: 1
+    sha: 92927171bea757e7ffc530fe7cb80dc3b72ca7e6
+    entry:
+      batch: harness-vocabulary
+    head: 2a9430c224d2201665c211d1de62240c611b42eb
+    patch_id: a584cb20990626879672110c02cfc96f666cb7ae
+    base: 02fc602376aa1cbfaebffddbb79eb38fd8007828
+    parent: 02fc602376aa1cbfaebffddbb79eb38fd8007828
+    retest_of:
+      sha: b3db38c906a09d875c4a4bda10e588fd6c30ae86
+      kind: final
+      version: 10.1.0
+    retest_checks:
+    - ci-ok
+  - kind: queue_built
+    at: '2026-12-18T17:48:09.436802Z'
+    slot: 2
+    sha: 2018dd05be2e7489a317acf5e6fb9cb12360e423
+    entry:
+      batch: rework-cleanup
+    head: d21cf824a73d4fb4f50b266e00cd7127e413a877
+    patch_id: e0d3414f1280e2fecbff7bf0e68f2483b26198d8
+    base: 02fc602376aa1cbfaebffddbb79eb38fd8007828
+    parent: 92927171bea757e7ffc530fe7cb80dc3b72ca7e6
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
