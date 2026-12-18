@@ -37920,6 +37920,8 @@ batches:
     pr: 2106
     head: 628178685277408e97123dd5fb7c93646a4e9901
     patch_id: ab2e3995af76cd033b5e501add408d67dd1ba0e1
+  - kind: post_merge
+    at: '2026-12-18T20:02:29.039527Z'
 - id: test-plan-headings
   title: Keep child headings out of Test Plan steps
   ids:
@@ -37944,6 +37946,8 @@ batches:
     pr: 2105
     head: a916635a27f9b5ccce1cd9532547db9b1125c0cc
     patch_id: 8625c9b58aae9d4b7b3f121487a6ae134a540a79
+  - kind: post_merge
+    at: '2026-12-18T20:02:32.556649Z'
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
@@ -41377,6 +41381,15 @@ queues:
       sha: 84cd97b917317e2b7738868fa4006a17c2c0976b
       kind: final
       version: 10.1.1
+  - kind: queue_land
+    at: '2026-12-18T20:01:51.048448Z'
+    main: 84cd97b917317e2b7738868fa4006a17c2c0976b
+    entries:
+    - batch: model-family-warning
+    - batch: test-plan-headings
+  - kind: train_end
+    at: '2026-12-18T20:02:38.979695Z'
+    detail: 'the train ends: landed model-family-warning, test-plan-headings'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
