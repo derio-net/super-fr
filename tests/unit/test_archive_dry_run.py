@@ -58,7 +58,8 @@ def test_reads_delegate_to_the_wrapped_client() -> None:
     forge = ap.PreviewForge(inner)
     assert forge.view_issue_record("o/r", 1) == "real:view_issue_record"
     assert forge.list_issues("o/r", "open", 5) == "real:list_issues"
-    assert inner.calls == ["view_issue_record", "list_issues"]
+    assert forge.publication_project("o/r") == "real:publication_project"
+    assert inner.calls == ["view_issue_record", "list_issues", "publication_project"]
     assert forge.writes == [] and forge.refused == []
 
 

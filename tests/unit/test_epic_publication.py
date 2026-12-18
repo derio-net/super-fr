@@ -242,6 +242,14 @@ def test_unsupported_uses_one_parent_line_and_rejects_conflicts() -> None:
             ALL,
             parent,
             first,
+            issue(B, "Part of org/subgroup/project#200", children=None),
+            native_links=False,
+        )
+    with pytest.raises(ValueError, match="conflicting"):
+        plan(
+            ALL,
+            parent,
+            first,
             issue(B, "Part of #200\nPart of #200", children=None),
             native_links=False,
         )

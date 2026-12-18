@@ -95,7 +95,7 @@ def fallback_missing(body: str, parent: QualifiedIssue | None) -> bool:
         line.strip()
         for line in body.splitlines()
         if re.match(
-            r"^\s*Part of\s+(?:(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+"
+            r"^\s*Part of\s+(?:(?:(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+)?#[0-9]+"
             r"|https?://\S+/(?:issues|work_items)/[0-9]+)",
             line,
             re.I,

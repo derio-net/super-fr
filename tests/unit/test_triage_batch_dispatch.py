@@ -1603,6 +1603,10 @@ def test_single_batch_rechecks_the_live_index_before_naming_a_run_issue(
     code, out = _dispatch(tmp_path, "lifecycle")
     assert code == 0, out
     assert ("--issue 577" in out) == (author == "stranger"), out
+    if not author:
+        warning, _, brief = out.partition("brief:")
+        assert "cannot verify" in warning and "#577" in warning
+        assert "cannot verify" not in brief
     assert f"Closes {REPO}#577" in out  # admission and closure are different decisions
     assert not gh.attempted_mutations
 

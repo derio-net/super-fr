@@ -8,6 +8,7 @@ from fr.apply import apply
 from fr.cli import app
 from fr.diff import Diff, IssueStateChange
 from fr.epic.guards import admission_refusal
+from fr.ghclient import PublicationProject
 from fr.issue_relations import ChildState, IssueState, QualifiedIssue
 from fr.run.deliver import refuse_parent_closes
 from fr.run.verdict import RunRefusal
@@ -26,8 +27,9 @@ class RecordingForge:
     def authenticated_login(self):
         return "operator"
 
-    def issues_enabled(self, repo):
-        return repo == REPO
+    def publication_project(self, repo):
+        assert repo == REPO
+        return PublicationProject(f"https://github.com/{repo}", True, True)
 
     def repo_permission(self, repo, login):
         assert repo == REPO and login == "operator"

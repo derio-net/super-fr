@@ -29,6 +29,7 @@ from fr.ghclient import (
     BaseRules,
     CommandRunner,
     HeadChange,
+    PublicationProject,
     head_changes_of,
     label_event_records,
     next_cursor,
@@ -1041,6 +1042,11 @@ class RealGhClient:
         except json.JSONDecodeError:
             return None
         return data if isinstance(data, dict) else None
+
+    def publication_project(self, repo: str) -> PublicationProject:
+        from fr.real_ghrestclient import RealGhRestClient
+
+        return RealGhRestClient(host=self._host).publication_project(repo)
 
     @_hosted
     def issues_enabled(self, repo: str | None = None) -> bool | None:

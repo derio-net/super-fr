@@ -72,6 +72,7 @@ READS = frozenset(
         "default_branch",
         "pr_for_branch",
         "issues_enabled",
+        "publication_project",
         "repo_visibility",
         "repo_default_branch",
         "pages_visibility",

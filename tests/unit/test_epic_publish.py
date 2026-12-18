@@ -119,6 +119,9 @@ def test_archived_chart_checks_original_link_but_still_rejects_drift(
         EPIC.replace("The first.", "<!-- fr-technical-debt -->"),
         EPIC.replace("The first.", "<!-- fr-acceptance-digest -->"),
         EPIC.replace("S1", "S1٢"),
+        EPIC.replace("Demo epic", "token=private-title"),
+        EPIC.replace("The first.", "token=private-child"),
+        EPIC.replace("The brief.", "token:\n  private-brief"),
     ],
 )
 def test_invalid_publication_content_never_reaches_the_forge(
@@ -128,6 +131,65 @@ def test_invalid_publication_content_never_reaches_the_forge(
     git(repo, "commit", "-qam", "charted")
     invoke(*PUBLISH, code=2)
     assert not forge.attempted_mutations and (repo / REL).read_text() == text
+
+
+@pytest.mark.parametrize("destination", ["other.example/org/demo", "github.com/other/demo"])
+def test_github_destination_is_checked_before_creating_the_first_issue(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, destination: str
+) -> None:
+    monkeypatch.setattr(
+        forge,
+        "publication_project",
+        lambda _: PublicationProject("https://" + destination, True, True),
+    )
+    assert "project URL" in invoke(*PUBLISH, code=2)
+    assert not forge.attempted_mutations and (repo / REL).read_text() == EPIC
+
+
+@pytest.mark.parametrize("inspectable", [True, False])
+def test_commit_timeout_never_restores_a_committed_parent(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, inspectable: bool
+) -> None:
+    from fr.epic import publish
+
+    original = publish._git
+    advanced = False
+
+    def late(root: Path, *args: str) -> str:
+        nonlocal advanced
+        if advanced and not inspectable:
+            raise publish.EpicError("HEAD unreadable")
+        result = original(root, *args)
+        if args[0] == "commit":
+            advanced = True
+            raise publish.EpicError("commit timed out")
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(publish, "_git", late)
+        message = invoke(*PUBLISH, code=2)
+    assert ("committed org/demo#1" if inspectable else "cannot confirm commit") in message
+    assert (repo / REL).read_text() == git(repo, "show", f"HEAD:{REL}")
+    assert len(forge.issues) == 1
+    invoke(*PUBLISH)
+    assert len(forge.issues) == 3 and parse_epic((repo / REL).read_text()).issue == str(PARENT)
+
+
+@pytest.mark.parametrize("status", [403, 429])
+def test_rate_limit_is_not_a_permission_failure(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    from fr.glab import GlabError
+
+    def limited(*args: Any, **kwargs: Any) -> None:
+        if status == 403:
+            raise FakeGhError("API rate limit exceeded (HTTP 403)")
+        raise GlabError("HTTP 429 private request")
+
+    monkeypatch.setattr(forge, "create_issue", limited)
+    out = invoke(*PUBLISH, code=2)
+    assert "rate limit" in out and "access denied" not in out and "private" not in out
+    assert creation_marker(REPO, "demo", "parent") in out
 
 
 def test_failed_atomic_id_save_leaves_original_chart_for_recovery(
@@ -559,6 +621,24 @@ def test_quiet_commits_on_fr_or_stealth_refuses_without_leak(
     assert block and f"/blob/fr/{fixture.rel(EPIC_REL)}" in block.body
     invoke("check")
     invoke(*PUBLISH)
+
+
+def test_complete_quiet_chart_cannot_overwrite_a_newer_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forge: FakeGhClient
+) -> None:
+    fixture = placed(paths.QUIET, tmp_path)
+    path = paths.epic_write_root(fixture.root) / EPIC_REL
+    commit_placement(fixture, {path: SIMPLE})
+    enter(fixture.root, monkeypatch)
+    invoke(*PUBLISH)
+    count = forge.attempted_mutations
+    new = path.read_text().replace("The brief.", "Newer brief.")
+    push_from(second_clone(fixture, tmp_path), fixture, {EPIC_REL: new})
+    parent = forge.issues[REPO, 1]
+    parent.body = parent.body.replace("The brief.", "Newer brief.")
+    invoke("check", "demo")
+    assert "stale" in invoke(*PUBLISH, code=2)
+    assert "Newer brief." in parent.body and forge.attempted_mutations == count
 
 
 @pytest.mark.parametrize("unsafe", ["default", "dirty", "stale"])

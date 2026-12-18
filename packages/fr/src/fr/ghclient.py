@@ -29,7 +29,7 @@ MERGE_METHODS = frozenset({"merge", "squash", "rebase"})
 
 @dataclass(frozen=True)
 class PublicationProject:
-    """Fallback forge's canonical project and the current account's issue access."""
+    """Canonical project and the current account's issue access."""
 
     url: str
     issues_enabled: bool
@@ -737,6 +737,10 @@ class GhClient(Protocol):
         unparseable."""
         ...
 
+    def publication_project(self, repo: str) -> PublicationProject:
+        """Read the canonical web destination and access before publishing issue text."""
+        ...
+
     def issues_enabled(self, repo: str | None = None) -> bool | None:
         """Whether the forge has issues switched on for *repo* (`owner/repo`):
         True / False as the forge answers, None when it cannot say (no repo, a
@@ -976,7 +980,11 @@ def forge_failure_kind(exc: Exception) -> str:
     """An operator diagnostic without forge argv, response bodies or credentials."""
     if isinstance(exc, HostRefusedError):
         return "host not trusted"
+    from fr.hostclient import forge_error_kind
+
     message = str(exc).lower()
+    if forge_error_kind(exc) == "rate_limit" or "http 429" in message:
+        return "forge rate limit; wait before retrying"
     if "timed out" in message or "timeout" in message or isinstance(exc, TimeoutError):
         return "forge timeout"
     if "forbidden" in message or "403" in message:

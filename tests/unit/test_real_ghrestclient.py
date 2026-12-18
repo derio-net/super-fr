@@ -36,7 +36,7 @@ READS = (
     "list_merged_prs_by_label "
     "pr_checks pr_required_checks pr_status_by_url pr_body list_issue_comments list_linked_prs "
     "file_exists list_dir read_file read_file_at_ref list_repos viewer_login repo_merge_methods "
-    "closing_ref default_branch pr_for_branch issues_enabled rate_limit"
+    "closing_ref default_branch pr_for_branch issues_enabled publication_project rate_limit"
 ).split()
 
 
@@ -279,6 +279,20 @@ def test_view_issue_projects_state_labels_assignees_body() -> None:
     _assert_rest_only(fake)
 
 
+@pytest.mark.parametrize("fault", ["absent", "mismatch", "malformed"])
+def test_bad_issue_projection_names_the_requested_issue(fault: str) -> None:
+    raw = load(f"{R}/issues/1191")
+    if fault == "absent":
+        del raw["number"]
+    elif fault == "mismatch":
+        raw["number"] = 1189
+    else:
+        raw["user"] = "unreadable"
+    client = RealGhRestClient(run=lambda args: json.dumps(raw))
+    with pytest.raises(GhError, match=f"{REPO}#1191"):
+        client.view_issue_record(REPO, 1191)
+
+
 def test_view_issue_record_has_the_issue_view_fields() -> None:
     client, _ = _client()
     got = client.view_issue_record(REPO, 1074)
@@ -511,6 +525,10 @@ def test_viewer_login_and_repo_facts() -> None:
         "allowed": ["merge", "squash", "rebase"],
     }
     assert client.issues_enabled(REPO) is True
+    project = client.publication_project(REPO)
+    assert (
+        project.url == f"https://github.com/{REPO}" and project.writable and project.issues_enabled
+    )
     assert client.closing_ref(REPO, 7) == f"Closes {REPO}#7"
 
 
@@ -735,6 +753,7 @@ def _every_call(client: RealGhRestClient, repo_dir: Path, run: Any) -> dict[str,
         "default_branch": lambda: client.default_branch(cwd=repo_dir, run=run),
         "pr_for_branch": lambda: client.pr_for_branch("b", cwd=repo_dir, run=run),
         "issues_enabled": lambda: client.issues_enabled(REPO),
+        "publication_project": lambda: client.publication_project(REPO),
         "edit_issue_labels": lambda: client.edit_issue_labels(
             REPO, 1, add=frozenset({"a"}), remove=frozenset()
         ),

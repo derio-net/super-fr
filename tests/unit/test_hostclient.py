@@ -201,6 +201,35 @@ class TestClientForWarnsOnAnUnthreadedDeclaredHost:
         assert client._host is None
 
 
+def test_rest_inferred_origin_validates_relationships_without_overriding_gh_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from fr import gh
+    from fr.issue_relations import QualifiedIssue
+    from fr.real_ghrestclient import RealGhRestClient
+
+    from tests.unit.github_rest_support import REPO, load
+
+    repo = _repo_with_profiles(tmp_path, {"backend": "github"})
+    monkeypatch.setattr(_hosts, "origin_hostname", lambda root: "ghe.example")
+    monkeypatch.setattr(hostclient.forgeapi, "resolve", lambda: "rest")
+    client = hostclient.client_for(repo)
+    assert isinstance(client, RealGhRestClient)
+    api = "https://ghe.example/api/v3/"
+
+    def read(args: list[str]) -> str:
+        assert not gh.host_env()
+        return json.dumps(load(args[1])).replace("https://api.github.com/", api)
+
+    monkeypatch.setattr(gh, "_run_gh", read)
+    assert client.parent_issue(REPO, 1191) == QualifiedIssue(REPO, 1189)
+    api = "https://api.github.com/"
+    with pytest.raises(gh.GhError, match="invalid issue repository"):
+        client.parent_issue(REPO, 1191)
+
+
 class TestClientForUrl:
     """`client_for_url` (spec 2026-10-06-forge-remainder §4.D, Test Plan 2):
     the forge AND instance a bare URL names, used by the triage batch verbs,

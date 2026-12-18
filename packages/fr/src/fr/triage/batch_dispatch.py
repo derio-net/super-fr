@@ -838,9 +838,12 @@ def dispatch_batch(
         elif len(batch.ids) == 1:
             from fr.epic.guards import index_refusal
 
-            start_with_issue = not index_refusal(
+            index_reason = index_refusal(
                 client, owner_repo, number, config=facts.config_for(owner_repo), viewer=facts.viewer
             )
+            if index_reason:
+                ports.console(f"warning: omitting --issue: {index_reason}", markup=False)
+                start_with_issue = False
     brief = render_brief(  # step 3
         batch,
         judgements,

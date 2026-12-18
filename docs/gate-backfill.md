@@ -56,17 +56,18 @@ A gate that passed stays passed.
 The comment then states the key's real position:
 
 - the evidence, when the key is already discharged;
-- the command still owed, when it is not;
+- the command still owed, when it is not, or a non-closing `Refs` line for an issue key;
 - neither, when the pass ran with no checkout of the PR's repo to read it from. A checkout of
   another repo counts as none.
 
 The comment states evidence only when HEAD is the default ref and the evidence trees are clean.
-The closes below need the same condition. Otherwise the comment names the command.
+The closes below need the same condition. Otherwise the comment gives discharge guidance.
 
-It never closes an issue that fr did not file. It lists an adopted issue with a
-`gh issue close` line for you to run. For each tracker whose key is still owed, it also prints the command
-that discharges the key itself (the same one that the backfill printed). Without `--yes` it lists
-what it would close.
+It never closes an issue that fr did not file. It lists an eligible adopted issue with a
+`gh issue close` line for you to run. For an eligible tracker whose key is still owed, it
+also prints how to discharge the key. For an issue key only the console can recommend
+manual closure, after a live check. A blocked or unreadable child list withholds that
+advice. Without `--yes` it lists what it would close.
 
 A failure to list or close is reported, whatever its kind, and it never reverses the pass or
 stops the driver. A PR can already carry
@@ -79,8 +80,11 @@ The retry hint that fr prints is a complete command (`--notes`, `--repo`, `--hos
 route prints the same adopt `gh issue close` and discharge lines after its `gate-pass` line, when
 it has a checkout of the repo. For a PR that carries neither label, the pass still stops with an error.
 
-**A partial pass: `--keep <key>`** (repeatable, gh#1323). A pass closes every tracker of its PR and
-gate, and at that time the key is usually still owed. So fr cannot tell a partial pass from a
+An open child or failed child check stops that tracker's closure and discharge guidance,
+not the recorded pass. Retry the pass once the children are closed and readable.
+
+**A partial pass: `--keep <key>`** (repeatable, gh#1323). A pass closes eligible fr-owned
+trackers of its PR and gate, usually while the key is still owed. So fr cannot tell a partial pass from a
 normal one: you tell it. `fr gate pass --keep <key>` converts that key's tracker to the tracked-only
 form below, and does not close it. It writes the comment first, then the body. So a failure
 between the two leaves the tracker held, and a retry finishes the job.

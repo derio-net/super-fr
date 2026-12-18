@@ -40,6 +40,7 @@ from fr.ghclient import (
     CommandRunner,
     HeadChange,
     HostRefusedError,
+    PublicationProject,
     filter_issues_by_body,
     head_changes_of,
     label_event_records,
@@ -593,6 +594,7 @@ class RealGhRestClient:
     def __init__(self, host: str | None = None, run: GhRun | None = None) -> None:
         self._host = host
         self._run = run
+        self.relationship_host: str | None = None
 
     @property
     def _web_host(self) -> str:
@@ -697,7 +699,7 @@ class RealGhRestClient:
         if not isinstance(raw, dict) or "pull_request" in raw:
             raise GhError("GitHub did not return an issue")
         url = raw["repository_url"]
-        host = self._web_host.lower()
+        host = (self.relationship_host or self._web_host).lower()
         if host == GITHUB_HOST or host.endswith(".ghe.com"):
             prefix = f"https://api.{host}/repos/"
         else:
@@ -795,7 +797,12 @@ class RealGhRestClient:
             or not isinstance(raw["body"], str | None)
         ):
             raise GhError(f"{repo}#{number}: missing or unreadable issue body")
-        return _project(_issue_record(raw), _gh.ISSUE_VIEW_FIELDS)
+        if type(raw.get("number")) is not int or raw["number"] != number:
+            raise GhError(f"{repo}#{number}: missing or mismatched issue number")
+        try:
+            return _project(_issue_record(raw), _gh.ISSUE_VIEW_FIELDS)
+        except (KeyError, AttributeError, TypeError, ValueError) as exc:
+            raise GhError(f"{repo}#{number}: malformed issue record") from exc
 
     def list_issues(
         self,
@@ -1223,6 +1230,17 @@ class RealGhRestClient:
             )
         out = (result.stdout or "").strip()
         return out if result.returncode == 0 and out else None
+
+    def publication_project(self, repo: str) -> PublicationProject:
+        raw = self._api(f"repos/{repo}")
+        if not isinstance(raw, dict) or not isinstance(raw.get("html_url"), str):
+            raise GhError(f"{repo}: missing canonical repository URL")
+        permissions = raw.get("permissions")
+        return PublicationProject(
+            raw["html_url"],
+            raw.get("has_issues") is True,
+            isinstance(permissions, dict) and permissions.get("push") is True,
+        )
 
     def issues_enabled(self, repo: str | None = None) -> bool | None:
         """None when it cannot say (the `GhClient` contract)."""

@@ -118,6 +118,8 @@ def find_index(text: str, slug: str | None = None) -> ParsedBlock | None:
 
 def render_index(epic: Epic, slug: str, file_link: str, *, repo: str) -> str:
     """Render a validated epic with same-repo issues in one canonical spelling."""
+    from fr.debt.render import redact
+
     if not _OPEN.fullmatch(f"<!-- fr-epic:{slug} -->") or slug.startswith("."):
         raise IndexBlockError("invalid epic slug")
     if not file_link or "\n" in file_link or "\r" in file_link:
@@ -156,6 +158,8 @@ def render_index(epic: Epic, slug: str, file_link: str, *, repo: str) -> str:
     human = "\n".join(lines)
     if _CONTROL.search(human):
         raise IndexBlockError("reserved marker in authored epic content")
+    if redact(human) != human:
+        raise IndexBlockError("remove credentials or private paths from epic content")
     raw = json.dumps(
         {"slug": slug, "sub_features": members}, ensure_ascii=False, separators=(",", ":")
     )
@@ -170,13 +174,18 @@ def _lf(text: str) -> str:
 def _diff(expected: str, actual: str) -> str:
     from fr.debt.render import redact
 
+    # Redact whole display copies: a token's value can be on the next line.
+    keep = frozenset("\n")
+    before = replace_hidden(redact(expected), "?", keep)
+    after = replace_hidden(redact(actual), "?", keep)
+    if before == after:
+        return "[difference in redacted content]"
     lines = difflib.unified_diff(
-        expected.split("\n"), actual.split("\n"), fromfile="expected", tofile="current", lineterm=""
+        before.split("\n"), after.split("\n"), fromfile="expected", tofile="current", lineterm=""
     )
     shown: list[str] = []
     remaining = 2000
     for line in lines:
-        line = replace_hidden(redact(line), "?")
         if len(shown) == 40 or len(line) > remaining:
             shown.extend([line[:remaining] if len(shown) < 40 else "", "[diff truncated]"])
             break

@@ -28,6 +28,20 @@ def _native_page(number: int, page: int = 1) -> dict[str, Any]:
     return dict(json.loads(path.read_text()))
 
 
+def test_github_publication_checks_the_hosted_project(monkeypatch: pytest.MonkeyPatch) -> None:
+    def run(args: list[str]) -> str:
+        assert args == ["api", f"repos/{REPO}"]
+        assert _gh.host_env() == {"GH_HOST": "ghe.example"}
+        return (FIXTURES / "repo.json").read_text().replace("github.com", "ghe.example")
+
+    monkeypatch.setattr(_gh, "known_hosts", lambda: frozenset({"ghe.example"}))
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    project = RealGhClient(host="ghe.example").publication_project(REPO)
+    assert project.url == f"https://ghe.example/{REPO}" and project.writable
+    with pytest.raises(_gh.GhError):
+        RealGhClient(host="unknown.example").publication_project(REPO)
+
+
 def test_graphql_sub_issues_follow_cursors_on_host(monkeypatch: pytest.MonkeyPatch) -> None:
     pages = [_native_page(1189, n) for n in (1, 2, 3)]
     # A later foreign child can have the same number as a local one.

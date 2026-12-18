@@ -47,8 +47,10 @@ def test_reject_marker_in_authored_fields(field: str) -> None:
 
 
 def test_diff_sanitizes_both_sides_without_normalizing_away_drift() -> None:
-    before = render(SOURCE.replace("One.", "One. token=private-first"))
-    after = before.replace("One. token=private-first", "Two.\x1b[31m\u202e token=private-second")
+    before = render().replace("One.", "One. token=private-first")
+    after = before.replace(
+        "One. token=private-first", "Two.\x1b[31m\u202e token:\n  private-second"
+    )
     diff = check_index(after, "demo", before)
     assert diff and "One." in diff and "Two." in diff
     assert "private-" not in diff and "\x1b" not in diff and "\u202e" not in diff

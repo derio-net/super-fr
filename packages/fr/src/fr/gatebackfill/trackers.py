@@ -293,7 +293,9 @@ def discharge_command(
         except ValueError:
             return f"{key}: cannot verify this issue in {repo}"
         verdict = live_close_verdict(client, issue)
-        return verdict.reference or f"close {ref} by hand"
+        if verdict.reference:
+            return f"{verdict.reference}\nManual closure withheld: {verdict.reason}"
+        return f"close {ref} by hand"
     return f"Refs {ref or key}; check child issues before deciding how to discharge it"
 
 

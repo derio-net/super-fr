@@ -100,7 +100,15 @@ class Source:
     authoritative: str | None = None
 
     @classmethod
-    def read(cls, root: Path, slug: str, client: Callable[[], GhClient], *, online: bool) -> Source:
+    def read(
+        cls,
+        root: Path,
+        slug: str,
+        client: Callable[[], GhClient],
+        *,
+        online: bool,
+        publishing: bool = False,
+    ) -> Source:
         placement = paths.outside_repo(root) or paths.REPO
         if placement == paths.STEALTH:
             raise EpicError("placement stealth: no public epic index")
@@ -129,10 +137,7 @@ class Source:
         project: PublicationProject | None = None
         web_base = f"https://{host}"
         if backend in ("gitlab", "gitea"):
-            metadata = getattr(client(), "publication_project", None)
-            if metadata is None:
-                raise EpicError("cannot determine publication project access")
-            project = metadata(repo)
+            project = client().publication_project(repo)
             if not isinstance(project, PublicationProject):
                 raise EpicError("unreadable publication project")
             base = re.fullmatch(r"(https?://([\w.-]+(?::[0-9]+)?))/(.+)", project.url, re.ASCII)
@@ -173,6 +178,8 @@ class Source:
                 reference = _at_ref(root, epic_root.fetch(reader), rel)
                 if reference is None:
                     raise EpicError(f"missing {rel} on the fetched {branch} branch")
+                if publishing and reference != text.replace("\r\n", "\n"):
+                    raise EpicError("dirty or stale epic source on the fr branch")
                 source.archived = slug in epic_root.closed(root)
             else:
                 reference = _at_ref(root, f"refs/remotes/origin/{branch}", rel)
@@ -246,10 +253,24 @@ class Source:
             try:
                 _git(self.root, "commit", "--only", "-qm", message, "--", self.rel)
             except EpicError, GitUnavailableError:
-                # A failed hook must not strand an uncommitted number or discard a new edit.
-                if self.path.read_bytes() == updated.encode():
-                    write_text_atomic(self.path, self.text)
-                raise
+                # A post-commit hook may time out *after* HEAD advanced. Only
+                # restore a rejected write, never a committed ID or a new edit.
+                uncertain = f"cannot confirm commit of {identity}; inspect HEAD and {self.rel}"
+                try:
+                    committed = _at_ref(self.root, "HEAD", self.rel)
+                except (EpicError, GitUnavailableError) as exc:
+                    raise EpicError(uncertain) from exc
+                if committed == self.text.replace("\r\n", "\n"):
+                    if self.path.read_bytes() == updated.encode():
+                        write_text_atomic(self.path, self.text)
+                    raise
+                if committed != updated.replace("\r\n", "\n"):
+                    raise EpicError(uncertain) from None
+                self.text = updated
+                self.unchanged()
+                raise EpicError(
+                    f"committed {identity} despite git failure; inspect the commit and retry"
+                ) from None
         self.text = updated
         self.epic = parse_epic(updated)
 
@@ -271,13 +292,12 @@ class Forge:
 
     def authorize(self) -> None:
         self.viewer = self.client.authenticated_login().lower()
-        enabled = (
-            self.project.issues_enabled if self.project else self.client.issues_enabled(self.repo)
-        )
-        if not self.viewer or enabled is not True:
+        project = self.project or self.client.publication_project(self.repo)
+        if project.url.lower() != f"{self.web_base}/{self.repo}".lower():
+            raise EpicError("unexpected forge project URL; check the origin and forge host")
+        if not self.viewer or project.issues_enabled is not True:
             raise EpicError("forge issues are disabled or access cannot be determined")
-        writable = self.project.writable if self.project else self.writer(self.viewer)
-        if not writable:
+        if not project.writable or (self.native and not self.writer(self.viewer)):
             raise EpicError(f"{self.viewer} needs write permission on {self.repo}")
 
     def writer(self, login: str) -> bool:
@@ -519,7 +539,7 @@ def publish(
         raise EpicError("placement stealth: refusing epic publication")
     require_forge(root, "issues")
     adapter = client()
-    source = Source.read(root, slug, lambda: adapter, online=True)
+    source = Source.read(root, slug, lambda: adapter, online=True, publishing=True)
     source.validate()
     find_index(source.render(), slug)  # The generated payload must pass the reader before writes.
     forge = Forge(adapter, source)

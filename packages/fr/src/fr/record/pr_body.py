@@ -35,6 +35,8 @@ from fr.spec import TEST_PLAN_HEADING
 
 if TYPE_CHECKING:
     from fr.acceptance.model import Matrix, Row
+    from fr.ghclient import GhClient
+    from fr.issue_relations import CloseVerdict, QualifiedIssue
     from fr.lenses.accumulate import LensEntry
     from fr.ops.model import Op
     from fr.run.cost import PhaseRow, Summary
@@ -919,11 +921,11 @@ def unread_line(
     )  # fmt: skip
 
 
-def _closed_in_feature_root(repo_root: Path) -> list[str]:
+def _resolved_in_feature_root(repo_root: Path) -> list[str]:
     """Under quiet and stealth (spec 2026-12-03-metadata-off-product-branch R17): the owed
-    entries the feature's own journals hold fixed with an issue of this
-    repo. `fr journal resolve` closed each at once, so no line is a `Closes` keyword; each says
-    so. Empty when none. `UnreadableDischargeError` when a journal, or the repo's owed
+    entries the feature's own journals hold fixed with an issue of this repo.
+    Resolution does not prove the forge closed the issue.
+    Empty when none. `UnreadableDischargeError` when a journal, or the repo's owed
     identity that a settled entry needs, cannot be read: never "not applicable"
     (l-errors-r5)."""
     from fr.archive_followups import owed_identity
@@ -961,13 +963,31 @@ def _closed_in_feature_root(repo_root: Path) -> list[str]:
                 key = f"{target[0]}#{target[1]}" if isinstance(target, tuple) else ""
                 if key and key.lower() not in seen:
                     seen.add(key.lower())
-                    found.append(f"Settled by its journal resolution before merge: {key} ({eid})")
+                    found.append(f"Refs {key} — journal entry {eid} resolved before merge")
     return found
 
 
-def owed_holds(repo_root: Path, state: RunState, items: Sequence[DischargedOwed]) -> dict[str, str]:
+class ClosureChecks:
+    """One child-list decision per issue for one render and its live-body gates."""
+
+    def __init__(self) -> None:
+        self.verdicts: dict[QualifiedIssue, CloseVerdict] = {}
+
+    def check(self, client: GhClient, issue: QualifiedIssue) -> CloseVerdict:
+        from fr.ghclient import live_close_verdict
+
+        if issue not in self.verdicts:
+            self.verdicts[issue] = live_close_verdict(client, issue)
+        return self.verdicts[issue]
+
+
+def owed_holds(
+    repo_root: Path,
+    state: RunState,
+    items: Sequence[DischargedOwed],
+    checks: ClosureChecks,
+) -> dict[str, str]:
     """The renderer and live-body requirement must agree on every non-closing line."""
-    from fr.ghclient import live_close_verdict
     from fr.hostclient import client_for
     from fr.issue_relations import QualifiedIssue
     from fr.settings import forge_allows
@@ -984,13 +1004,16 @@ def owed_holds(repo_root: Path, state: RunState, items: Sequence[DischargedOwed]
             continue
         if client is None:
             client = client_for(repo_root)
-        if not live_close_verdict(client, QualifiedIssue.parse(key)).allowed:
+        verdict = checks.check(client, QualifiedIssue.parse(key))
+        if not verdict.allowed:
             # Don't publish child identities or an adapter error to the PR.
-            held[key] = "open or unreadable child issues"
+            held[key] = (
+                "open or unreadable child issues" if verdict.has_children else "child check failed"
+            )
     return held
 
 
-def _owed_discharged(repo_root: Path, state: RunState) -> str:
+def _owed_discharged(repo_root: Path, state: RunState, checks: ClosureChecks | None = None) -> str:
     """The section's body: "Not applicable" under quiet and stealth (R15), what
     could not be read (deliver refuses it, p2-r2), else the listing."""
     from fr.acceptance.model import AcceptanceError
@@ -998,14 +1021,14 @@ def _owed_discharged(repo_root: Path, state: RunState) -> str:
 
     if not discharge_travels(repo_root):
         try:
-            closed = _closed_in_feature_root(repo_root)
+            resolved = _resolved_in_feature_root(repo_root)
         except _JournalUnreadError as e:
             return unread_line(repo_root, "this feature's journal", e.path.name, e.error, e.path)
         except UnreadableDischargeError as e:
             return unknown_line(
                 repo_root, f"fr could not tell what this feature's journals settled — {e}", str(e)
             )
-        return "\n".join(closed) if closed else OWED_NOT_APPLICABLE
+        return "\n".join(resolved) if resolved else OWED_NOT_APPLICABLE
     try:
         items = discharged_owed(repo_root)
     except UnreadableDischargeError as e:
@@ -1015,7 +1038,7 @@ def _owed_discharged(repo_root: Path, state: RunState) -> str:
     if not items:
         return "None."
     try:
-        held = owed_holds(repo_root, state, items)
+        held = owed_holds(repo_root, state, items, checks or ClosureChecks())
     except AcceptanceError, UnreadableJournalError:  # deliver's own gate refuses these
         held = {item.ref.lower(): "cannot establish closure eligibility" for item in items}
     return render_owed_discharged(items, held)
@@ -2162,7 +2185,7 @@ def _cut_for_size(body: str, repo_root: Path, state: RunState) -> str:
     return body
 
 
-def render_pr_body(repo_root: Path, state: RunState) -> str:
+def render_pr_body(repo_root: Path, state: RunState, checks: ClosureChecks | None = None) -> str:
     """The PR body fr owns: every `REQUIRED_SECTIONS` heading, in order, plus
     `## Historical reviews` when the run has any. The agent may add a summary
     above it; it may not drop a section."""
@@ -2204,7 +2227,7 @@ def render_pr_body(repo_root: Path, state: RunState) -> str:
         parts += ["## PR settle", _settle_section(repo_root, state)]
     parts += [
         HEADING_OWED_DISCHARGED,
-        _owed_discharged(repo_root, state),
+        _owed_discharged(repo_root, state, checks),
     ]
     tests = _tests(repo_root, state)
     if tests is not None:

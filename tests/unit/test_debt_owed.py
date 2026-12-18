@@ -711,12 +711,10 @@ def test_under_quiet_the_pr_body_section_does_not_apply_and_deliver_asks_nothing
     refuse_unclosed_owed(quiet_branch, state, "a body that closes nothing", "1", "body.md")
 
 
-def test_under_quiet_the_pr_body_lists_what_the_feature_root_closed_at_resolve(
+def test_quiet_discharge_describes_the_journal_without_claiming_issue_closure(
     quiet_branch: Path,
 ) -> None:
-    """spec 2026-12-03-metadata-off-product-branch R17: the section is no longer blank under
-    quiet. It is read from the feature root, and each line says the issue closed at resolve,
-    so it carries no closing keyword."""
+    """A fixed entry alone cannot establish whether the parent was safe to close."""
     from fr.record import pr_body
     from fr.run.model import RunState
 
@@ -740,7 +738,8 @@ def test_under_quiet_the_pr_body_lists_what_the_feature_root_closed_at_resolve(
         steps={},
     )
     section = pr_body._owed_discharged(quiet_branch, state)
-    assert section == f"Settled by its journal resolution before merge: {OWN}#12 ({owed.id})"
+    assert f"Refs {OWN}#12" in section and owed.id in section and "resolved" in section
+    assert "settled" not in section.lower() and "closed" not in section.lower()
     from fr.record.pr_body import closing_refs
 
     assert closing_refs(section, as_github=True) == []  # a line that is no closing ref

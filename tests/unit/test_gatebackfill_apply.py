@@ -522,6 +522,9 @@ def test_passed_backfill_checks_the_key_before_suggesting_manual_closure(
     out = "\n".join(result.lines())
     assert (f"close {REPO}#8 by hand" in out) == (case == "leaf")
     assert (f"Refs {REPO}#8" in out) == (case != "leaf")
+    if case != "leaf":
+        reason = "access denied" if case == "failed" else f"{REPO}#9"
+        assert reason in out and reason not in message["body"]
     assert "close_issue" not in names(c)
 
 

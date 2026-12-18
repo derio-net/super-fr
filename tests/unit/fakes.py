@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fr.gh import GhError
-from fr.ghclient import BaseRules, HeadChange
+from fr.ghclient import BaseRules, HeadChange, PublicationProject
 from fr.issue_relations import ChildState, IssueState, QualifiedIssue
 
 
@@ -186,6 +186,9 @@ class FakeGhClient(TrustAnswers):
     # ---- read methods ----
 
     has_issues = True
+
+    def publication_project(self, repo: str) -> PublicationProject:
+        return PublicationProject(f"https://github.com/{repo}", self.has_issues, True)
 
     def issues_enabled(self, repo: str | None = None) -> bool:
         return self.has_issues

@@ -152,7 +152,8 @@ each commit lands on `fr` immediately.
 - To save missing numbers, use a named product branch other than the default, even
   under quiet. Commit the epic first under `repo`; under quiet, start from the fetched
   epic, with no pending edits. With all numbers present, a refresh does not write the
-  file and can run on the default branch.
+  file and can run on the default branch. Under quiet it still refuses a stale chart.
+  Remove credentials and private home paths before rendering or publishing.
   If fr cannot verify the default branch, fetch it and set `origin/HEAD` first.
 - On GitHub, fr checks the parent chain before attaching missing sub-issues. It never
   replaces a different parent or creates a cycle.
@@ -169,12 +170,15 @@ each commit lands on `fr` immediately.
   by title. If a create had an uncertain result, check the forge before retrying.
   If discovery is incomplete (including a scan that reaches 10,000 issues) or
   ambiguous, reconcile the issues and record the right numbers in the file yourself.
-  With every number present, refresh and online checks read the named issues directly.
+  With every number present, refresh reads the named issues directly. Online `check`
+  reads the parent and compares GitHub's child list, not each child issue. On GitLab
+  and Gitea it does not inspect the children's `Part of` lines.
 
 Write your own notes outside `<!-- fr-epic:payments-rework -->` and `<!-- /fr-epic -->`.
 fr retains them. `check` compares only the block against the checkout and the file on
-the remote default branch (under quiet, the fetched `fr` branch). If neither matches,
-review the diff. Move intended changes into the file or restore a known block first.
+the last-fetched default branch (under quiet, fr fetches the `fr` branch). If neither
+matches, fetch the default branch under `repo` and review the diff before reconciling.
+Move intended changes into the file or restore a known block first.
 `--yes` does not override drift. Only publication can initialize a missing block;
 it appends one without replacing unmarked text.
 
