@@ -1,0 +1,3 @@
+fr_schema: 1
+branch: fix/train-slot-ci
+base: 8834d1ec215ffac0025c3b266da3281620733e87
