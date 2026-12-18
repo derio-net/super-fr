@@ -19,8 +19,9 @@ rows:
       - super-fr:tests/unit/test_epic_publish.py#test_closed_after_interrupted_save_recovered_beyond_first_page_without_reopen
       - super-fr:tests/unit/test_epic_publish.py#test_incomplete_or_ambiguous_recovery_never_creates
     status: walked
-    notes: 'Protected temporary-prefix candidate: fixture interrupted publication before
-      saving the ID, recovered the existing issue and refused drift. No live forge.'
+    notes: 'Protected candidate 01e7333721: install, smokes, recovery after interruption,
+      drift and link checks passed. Shared tests/scenarios/epics.sh coverage of epic-issue-index,
+      epic-sub-issues and epic-close-invariant; no live forge.'
     verify: candidate
     scenario: tests/scenarios/epics.sh
     issues:
@@ -34,6 +35,13 @@ rows:
       evidence: '20261218T112119Z.log, tests/scenarios/epics.sh, epic-publication-recovery:
         Protected temporary-prefix candidate: fixture interrupted publication before
         saving the ID, recovered the existing issue and refused drift. No live forge.'
+    - strategy: candidate
+      harness: omp
+      model: openai-codex/gpt-6.3-astra
+      outcome: pass
+      at: '2026-12-18T12:16:46Z'
+      evidence: '20261218T121646Z.log: tests/scenarios/epics.sh passed for epic-publication-recovery
+        after CI fixes. Other epic rows share this scenario, not separate walks.'
 amendments:
   - row: epic-issue-index
     op: set-status
