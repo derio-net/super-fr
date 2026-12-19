@@ -18,7 +18,11 @@ import pytest
 pytestmark = pytest.mark.own_artifacts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SHIPPED = ("scripts/setup-config-app.sh", "scripts/workflows/fr-config-change.yml")
+SHIPPED = (
+    "scripts/fr-adopt-quiet.py",
+    "scripts/setup-config-app.sh",
+    "scripts/workflows/fr-config-change.yml",
+)
 
 
 def _rsync_line() -> str:
@@ -40,7 +44,7 @@ def test_the_marketplace_rsync_excludes_neither_the_script_nor_the_workflow() ->
         pattern = exclude.strip("'")
         for rel in SHIPPED:
             assert pattern not in rel.split("/") and pattern not in rel, (pattern, rel)
-        assert pattern not in ("*.sh", "*.yml", "scripts", "workflows"), pattern
+        assert pattern not in ("*.py", "*.sh", "*.yml", "scripts", "workflows"), pattern
 
 
 def test_the_script_adds_the_shipped_workflow_source() -> None:

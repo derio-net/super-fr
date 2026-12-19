@@ -169,6 +169,147 @@ def test_a_move_reads_the_settings_once_and_resumes_after_a_refusal(
     assert built == [1]
 
 
+def test_adoption_memory_fast_forward_never_overwrites_a_dirty_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.placement import quiet
+    from fr.settings import SettingsError
+
+    from tests.unit.settings_repo import git, make_repo
+
+    root = make_repo(tmp_path)
+    land_on_main(root, "placement: repo\n")
+    _run(root, "quiet")
+    monkeypatch.chdir(root)
+    worktree = quiet.worktree_path(root)
+    start = git(root, "rev-parse", "fr").strip()
+    committed = git(root, "commit-tree", f"{start}^{{tree}}", "-p", start, "-m", "append").strip()
+    git(root, "push", "-q", "origin", f"{committed}:refs/heads/fr")
+    note = worktree / "private"
+    note.write_text("local")
+    with pytest.raises(SettingsError, match="not clean"):
+        quiet.sync_adoption_copy()
+    assert git(worktree, "rev-parse", "HEAD").strip() == start and note.read_text() == "local"
+    note.unlink()
+    quiet.sync_adoption_copy()
+    assert git(worktree, "rev-parse", "HEAD").strip() == committed
+
+
+def test_auto_draft_only_from_the_verified_removal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr import hostclient
+
+    from tests.unit.settings_repo import git, make_repo
+
+    root = make_repo(tmp_path)
+    land_on_main(root, "placement: repo\n")
+    _run(root, "quiet")
+    branch = "chore/fr-placement-move-to-quiet"
+    sha = git(root, "rev-parse", branch).strip()
+    name = "example-one/a"
+    calls = []
+
+    class Client:
+        def open_pr_in_repo(self, repo, head):
+            return None
+
+        def create_pr(self, repo, **kw):
+            calls.append((repo, kw))
+            return {"url": "draft"}
+
+    monkeypatch.setattr(move, "_origin_slug", lambda _: name)
+    monkeypatch.setattr(hostclient, "client_for_url", lambda _: Client())
+    _prompt(monkeypatch, FakePrompt(terminal=False))
+    with pytest.raises(move.MoveError, match="removal-pr-target"):
+        move.open_removal_pr(root, f"example-two/b@{sha}")
+    with pytest.raises(move.MoveError, match="removal-pr-changed"):
+        move.open_removal_pr(root, f"{name}@{'0' * 40}")
+    assert not calls
+    assert move.open_removal_pr(root, f"{name}@{sha}") == "draft"
+    assert len(calls) == 1 and calls[0][1]["draft"]
+    base = git(root, "rev-parse", "origin/main").strip()
+    other = move._commit_tree(root, base, [".fr/settings.yaml", "README.md"], {}, "other", None)
+    git(root, "update-ref", f"refs/heads/{branch}", other, sha)
+    git(root, "push", "-q", "origin", f"{other}:refs/heads/{branch}-other")
+    git(tmp_path / "origin.git", "update-ref", f"refs/heads/{branch}", other, sha)
+    with pytest.raises(move.MoveError, match="unexpected removal delta"):
+        move.open_removal_pr(root, f"{name}@{other}")
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("during", ["none", "main", "config", "head", "pr"])
+def test_adoption_draft_checks_the_remote_after_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, during: str
+) -> None:
+    from fr import hostclient
+
+    from tests.unit.settings_repo import git, make_repo
+
+    root = make_repo(tmp_path)
+    land_on_main(root, "placement: repo\ngit:\n  pr: ask\n")
+    _run(root, "quiet")
+    branch = "chore/fr-placement-move-to-quiet"
+    sha = git(root, "rev-parse", branch).strip()
+    name = "example-one/a"
+    calls = []
+
+    class Client:
+        found = False
+
+        def open_pr_in_repo(self, repo, head):
+            assert (repo, head) == (name, branch)
+            return {"number": 1, "url": "draft"} if self.found else None
+
+        def pr_view(self, repo, number):
+            return {"base_ref": "main", "head_oid": sha}
+
+        def create_pr(self, repo, **kw):
+            calls.append((repo, kw))
+            self.found = True
+            return {"url": "draft"}
+
+    client = Client()
+    monkeypatch.setattr(move, "_origin_slug", lambda _: name)
+    monkeypatch.setattr(hostclient, "client_for_url", lambda _: client)
+
+    def open_draft():
+        move.open_removal_pr(root, f"{name}@{sha}")
+
+    _prompt(monkeypatch, FakePrompt(terminal=False))
+    with pytest.raises(move.MoveError, match="removal-pr-approval"):
+        open_draft()
+    assert not calls
+
+    class Approve(FakePrompt):
+        def confirm(self, text):
+            assert "git.pr: ask" in text and branch in text
+            if during == "pr":
+                client.found = True
+            elif during != "none":
+                ref = {"main": "main", "config": "fr-config", "head": branch}[during]
+                tip = git(root, "rev-parse", f"origin/{ref}").strip()
+                next_tip = git(
+                    root, "commit-tree", f"{tip}^{{tree}}", "-p", tip, "-m", "new"
+                ).strip()
+                git(root, "push", "-q", "origin", f"{next_tip}:refs/heads/{ref}")
+            return super().confirm(text)
+
+    prompt = _prompt(monkeypatch, Approve())
+    if during != "none":
+        with pytest.raises(move.MoveError, match="removal-pr-changed"):
+            open_draft()
+        assert not calls
+        return
+    open_draft()
+    open_draft()
+    assert len(prompt.asked) == len(calls) == 1
+    repo, fields = calls[0]
+    assert (
+        repo == name and fields["draft"] and fields["head"] == branch and fields["base"] == "main"
+    )
+
+
 def test_a_state_file_without_kept_modes_reads_the_settings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

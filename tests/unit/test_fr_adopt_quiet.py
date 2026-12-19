@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import fcntl
+import io
 import json
 import os
 import subprocess
@@ -134,18 +136,112 @@ def rollout(home: Path, names: list[str], *extra: str) -> subprocess.CompletedPr
     return invoke(home, "example-one", "--redacted", "--yes", "--only", ",".join(names), *extra)
 
 
+def trust_fresh(name: str) -> tuple[str, str]:
+    return "--trust-fr-config", f"{name}={heads({'quiet': True})['fr-config']}"
+
+
+def test_fresh_init_owes_rules_until_the_tip_is_reviewed(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: {}, B: {}}))
+    first = rollout(tmp_path, [A])
+    assert first.returncode == 1 and "review-tip" in first.stdout
+    assert "pending=1 changed=1" in proof(first)
+    assert effects(tmp_path) == [A + " clone", A + " init"]
+    result = rollout(tmp_path, [A], *trust_fresh(A))
+    assert result.returncode == 0 and "pending=0 changed=1" in proof(result)
+    (tmp_path / "tty").touch()
+    terminal = invoke(tmp_path, "example-one", "--yes", "--only", B, answers="yes\n")
+    assert terminal.returncode == 0 and "Review the configuration tip?" in terminal.stdout
+    assert effects(tmp_path) == [
+        A + " clone",
+        A + " init",
+        A + " rules",
+        B + " clone",
+        B + " init",
+        B + " rules",
+    ]
+
+
+def test_an_archived_repo_must_still_be_enabled(tmp_path: Path) -> None:
+    world = {A: {"archived": True}, B: {"archived": True, "main": {"README": "plain"}}}
+    (tmp_path / "forge.json").write_text(json.dumps(world))
+    result = invoke(tmp_path, "example-one")
+    assert "archived" in line(result.stdout, A) and B not in result.stdout
+    assert "listed=1" in result.stdout and not effects(tmp_path)
+
+
+def test_redacted_ids_are_private_and_stable_only_with_saved_state(tmp_path: Path) -> None:
+    (tmp_path / "forge.json").write_text(json.dumps({A: {"quiet": True}}))
+
+    def preview():
+        result = invoke(tmp_path, "example-one", "--redacted")
+        proof(result)
+        return result.stdout.split()[0]
+
+    assert preview() != preview()
+    state = tmp_path / ".local/state/fr/adopt-quiet"
+    assert not state.exists()
+    first = rollout(tmp_path, [A])
+    assert first.returncode == 0
+    assert (state / "salt").stat().st_mode & 0o777 == 0o600
+    assert first.stdout.split()[0] == preview() == rollout(tmp_path, [A]).stdout.split()[0]
+
+
+def test_setup_refusals_report_only_the_safe_reason(tmp_path: Path) -> None:
+    (tmp_path / "forge.json").write_text(json.dumps({A: {}}))
+    state = tmp_path / ".local/state/fr/adopt-quiet"
+    previous = os.umask(0o022)
+    try:
+        state.mkdir(parents=True, mode=0o755)
+    finally:
+        os.umask(previous)
+    assert "state-permissions" in proof(rollout(tmp_path, [A]))
+    state.rmdir()
+    state.mkdir(mode=0o700)
+    with (state / "adoption.log").open("a") as log:
+        fcntl.flock(log, fcntl.LOCK_EX)
+        assert "locked" in proof(rollout(tmp_path, [A]))
+    (tmp_path / ".git").mkdir()
+    assert "state-inside-repo" in proof(rollout(tmp_path, [A]))
+    assert not effects(tmp_path)
+
+
+def test_missing_installation_and_missing_reader_are_named(tmp_path: Path) -> None:
+    import sys
+
+    for expected in ("install-fr", "reader"):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "example-one", "--redacted"],
+            env={"HOME": str(tmp_path), "PATH": str(tmp_path)},
+            text=True,
+            capture_output=True,
+        )
+        assert result.returncode == 1 and expected in proof(result)
+        if expected == "install-fr":
+            (tmp_path / "fr").symlink_to(sys.executable)
+
+
+def test_reader_survives_an_exception_in_one_request(monkeypatch, capsys) -> None:
+    from fr.commands.placement_cmd import read_inventory
+
+    monkeypatch.setattr("sys.stdin", io.StringIO('{}\n{"roots": true}\n'))
+    read_inventory()
+    first, second = map(json.loads, capsys.readouterr().out.splitlines())
+    assert first == {"unreadable": True} and ARTIFACT_ROOT in second["roots"]
+
+
 def test_selective_apply_and_direct_retry(tmp_path: Path) -> None:
     db = tmp_path / "forge.json"
     db.write_text(json.dumps({A: {}, B: {"quiet": True}, "example-one/unselected": {}}))
     assert invoke(tmp_path, "example-one", "--yes").returncode == 2
     assert not effects(tmp_path)
-    result = rollout(tmp_path, [A, B])
+    result = rollout(tmp_path, [A, B], *trust_fresh(A))
     assert result.returncode == 0, result
     assert "selected=2 completed=2 unchanged=1 pending=0 changed=1" in proof(result)
-    assert effects(tmp_path) == [A + " clone", A + " init"]
+    assert effects(tmp_path) == [A + " clone", A + " init", A + " rules"]
     second = rollout(tmp_path, [A, B])
     assert second.returncode == 0 and "unchanged=2 pending=0 changed=0" in proof(second)
-    assert effects(tmp_path) == [A + " clone", A + " init"]
+    assert effects(tmp_path) == [A + " clone", A + " init", A + " rules"]
     state = tmp_path / ".local/state/fr/adopt-quiet"
     assert state.stat().st_mode & 0o077 == 0 and list(state.rglob("plan.json"))
     assert list(state.rglob("*.log"))
@@ -154,9 +250,9 @@ def test_selective_apply_and_direct_retry(tmp_path: Path) -> None:
 def test_tty_explicit_choices_only(tmp_path: Path) -> None:
     (tmp_path / "forge.json").write_text(json.dumps({A: {}, B: {}}))
     (tmp_path / "tty").touch()
-    result = invoke(tmp_path, "--yes", answers="example-one\ny\nn\nn\n")
+    result = invoke(tmp_path, "--yes", answers="example-one\ny\nn\nn\nyes\n")
     assert result.returncode == 0, result
-    assert effects(tmp_path) == [A + " clone", A + " init"]
+    assert effects(tmp_path) == [A + " clone", A + " init", A + " rules"]
 
 
 def test_refusals_unknown_and_blocked_do_not_stop_the_next_repo(tmp_path: Path) -> None:
@@ -170,10 +266,10 @@ def test_refusals_unknown_and_blocked_do_not_stop_the_next_repo(tmp_path: Path) 
         B: {},
     }
     db.write_text(json.dumps(world))
-    result = rollout(tmp_path, [*world, "example-one/no-such"])
+    result = rollout(tmp_path, [*world, "example-one/no-such"], *trust_fresh(B))
     assert result.returncode == 1 and "pending=6" in proof(result)
     assert "init-refused" in result.stdout
-    assert effects(tmp_path) == [A + " clone", A + " init", B + " clone", B + " init"]
+    assert effects(tmp_path) == [A + " clone", A + " init", B + " clone", B + " init", B + " rules"]
 
 
 def test_rule_review_and_app_are_distinct_authorizations(tmp_path: Path) -> None:
@@ -197,6 +293,51 @@ def test_rule_review_and_app_are_distinct_authorizations(tmp_path: Path) -> None
     assert before == [A + " rules", B + " rules", B + " rules", B + " app"]
     assert "changed=0" in proof(rollout(tmp_path, [A, B], *options))
     assert effects(tmp_path) == before
+
+
+def test_declining_an_owed_app_clears_the_choice_without_a_write(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: {"quiet": True, "reviews": True}}))
+    first = rollout(tmp_path, [A], "--app", A)
+    assert first.returncode == 1 and "review-required" in first.stdout
+    withdrawn = rollout(tmp_path, [A], "--no-app", A)
+    assert withdrawn.returncode == 0 and "app-yes=0 app-no=1" in proof(withdrawn)
+    assert rollout(tmp_path, [A]).returncode == 0
+    assert rollout(tmp_path, [A], "--app", A, "--no-app", A).returncode == 2
+    assert not effects(tmp_path)
+
+
+def test_summary_counts_saved_app_choices_on_an_interactive_retry(tmp_path: Path) -> None:
+    (tmp_path / "forge.json").write_text(json.dumps({A: {"quiet": True}}))
+    assert rollout(tmp_path, [A], "--app", A).returncode == 0
+    (tmp_path / "tty").touch()
+    result = invoke(tmp_path, "--yes", answers="example-one\ny\n")
+    assert result.returncode == 0 and "app-yes=1 app-no=0" in result.stdout
+    assert effects(tmp_path) == [A + " app"]
+
+
+def test_pending_pr_still_counts_the_earlier_app_choice(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: moving()}))
+    first = rollout(tmp_path, [A], "--app", A)
+    assert first.returncode == 1 and "app-yes=1" in proof(first)
+    retry = rollout(tmp_path, [A])
+    assert retry.returncode == 1 and "app-yes=1 app-no=0" in proof(retry)
+    assert not any(e.endswith(" app") for e in effects(tmp_path))
+
+
+def test_end_of_input_at_app_key_does_not_skip_other_selections(tmp_path: Path) -> None:
+    (tmp_path / "forge.json").write_text(json.dumps({A: {"quiet": True}, B: {}}))
+    (tmp_path / "tty").touch()
+    result = invoke(
+        tmp_path, "example-one", "--yes", "--only", f"{A},{B}", "--app", A, *trust_fresh(B)
+    )
+    assert result.returncode == 1 and "app-incomplete" in result.stdout
+    assert "completed=1" in result.stdout and effects(tmp_path) == [
+        B + " clone",
+        B + " init",
+        B + " rules",
+    ]
 
 
 def test_existing_app_unknown_read_has_no_write(tmp_path: Path) -> None:
@@ -309,9 +450,9 @@ def test_paused_or_interrupted_move_requires_merged_config_and_removal(tmp_path:
     world[names[5]] = moving(lost_pr=True)
     world[B] = {}
     db.write_text(json.dumps(world))
-    first = rollout(tmp_path, [*names, B])
+    first = rollout(tmp_path, [*names, B], *trust_fresh(B))
     assert first.returncode == 1 and "completed=1" in proof(first) and "config-pr" in first.stdout
-    assert effects(tmp_path)[-1] == B + " init"
+    assert effects(tmp_path)[-1] == B + " rules"
     retry = rollout(tmp_path, names)
     assert retry.returncode == 1 and "pending=6" in proof(retry)
     assert names[0] + " resume" not in effects(tmp_path)
@@ -337,14 +478,115 @@ def test_paused_or_interrupted_move_requires_merged_config_and_removal(tmp_path:
     assert pending.returncode == 1 and "pending=1" in proof(pending)
     row = world[names[0]]
     row["main"] = row["branches"].pop(REMOVE)
-    db.write_text(json.dumps(world))
-    done = rollout(tmp_path, names)
-    assert done.returncode == 0 and "completed=6 unchanged=6 pending=0 changed=0" in proof(done)
     row["carried"] = False
     db.write_text(json.dumps(world))
     missing = rollout(tmp_path, names)
     assert missing.returncode == 1 and "config-mismatch" in missing.stdout
+    row["carried"] = True
+    db.write_text(json.dumps(world))
+    done = rollout(tmp_path, names)
+    assert done.returncode == 0 and "completed=6 unchanged=6 pending=0 changed=0" in proof(done)
     assert effects(tmp_path) == before
+
+
+def test_default_advance_preserves_new_product_content(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: moving(pause="copy")}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    row = json.loads(db.read_text())[A]
+    row["local_main"] = heads(row)["main"]
+    row["main"]["product.py"] = "new work"
+    row["diverged"] = True
+    db.write_text(json.dumps({A: row}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    assert A + " resume" not in effects(tmp_path)
+    row["diverged"] = False
+    db.write_text(json.dumps({A: row}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    current = json.loads(db.read_text())[A]
+    assert current["parent"] == heads(row)["main"]
+    assert current["branches"][REMOVE] == {PROFILE: "{}", "product.py": "new work"}
+    assert effects(tmp_path)[-3:] == [A + " ff-main", A + " resume", A + " pr"]
+
+
+def test_resume_between_copy_push_and_native_checkout(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: moving(pause="copy", before_checkout=True)}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    assert rollout(tmp_path, [A]).returncode == 1
+    assert effects(tmp_path) == [A + " clone", A + " move", A + " resume", A + " pr"]
+
+
+def test_fr_append_fast_forwards_only_a_related_copy(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: moving(pause="switch")}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    row = json.loads(db.read_text())[A]
+    row["local_fr"] = heads(row)["fr"]
+    row["branches"]["fr"]["ledger/more"] = "another append"
+    row["memory_status"] = "diverged"
+    db.write_text(json.dumps({A: row}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    assert effects(tmp_path) == [A + " clone", A + " move"]
+    row["memory_status"] = "ahead"
+    db.write_text(json.dumps({A: row}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    assert all(A + " " + step in effects(tmp_path) for step in ("ff-fr", "resume", "pr"))
+
+
+def test_updated_removal_needs_exact_merged_delta(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: moving()}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    row = json.loads(db.read_text())[A]
+    row["pulls"][0][-1] = "merged"
+    row["pulls"][0][2] = "f" * 40
+    row["main"] = row["branches"].pop(REMOVE)
+    row["main"]["product.py"] = "changed in removal"
+    db.write_text(json.dumps({A: row}))
+    bad = rollout(tmp_path, [A])
+    assert bad.returncode == 1 and "removal-mismatch" in bad.stdout
+    row["before_removal"]["product.py"] = row["main"]["product.py"]
+    row["parent"] = heads({"main": row["before_removal"]})["main"]
+    db.write_text(json.dumps({A: row}))
+    assert rollout(tmp_path, [A]).returncode == 0
+    assert effects(tmp_path).count(A + " pr") == 1
+
+
+def test_completed_move_accepts_later_reviewed_configuration(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: moving()}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    row = json.loads(db.read_text())[A]
+    row["pulls"][0][-1] = "merged"
+    row["main"] = row["branches"].pop(REMOVE)
+    db.write_text(json.dumps({A: row}))
+    assert rollout(tmp_path, [A]).returncode == 0
+    row.update(carried=False, switch="placement: quiet\ngit:\n  pr: ask\n")
+    db.write_text(json.dumps({A: row}))
+    done = rollout(tmp_path, [A])
+    assert done.returncode == 0 and "pending=0 changed=0" in proof(done)
+
+
+def test_adoption_uses_the_native_bound_draft_gate(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: moving()}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    assert json.loads(db.read_text())[A]["draft_for"] == A
+
+
+def test_redacted_apply_cannot_approve_through_the_controlling_terminal(tmp_path: Path) -> None:
+    from fr.placement.move import _carried_switch
+
+    db = tmp_path / "forge.json"
+    product = "placement: repo\ngit:\n  pr: ask\n"
+    row = moving(switch=_carried_switch(product), ask_pr=True)
+    row["main"][SWITCH] = product
+    db.write_text(json.dumps({A: row}))
+    (tmp_path / "tty").touch()
+    result = rollout(tmp_path, [A])
+    assert result.returncode == 1 and "removal-pr-approval" in result.stdout
+    assert "pending=1" in proof(result) and A + " pr" not in effects(tmp_path)
 
 
 def test_removal_merge_must_reach_the_current_default_branch(tmp_path: Path) -> None:
@@ -448,9 +690,9 @@ def test_bad_forge_answers_and_closeout_fail_closed_per_selection(tmp_path: Path
         B: {},
     }
     (tmp_path / "forge.json").write_text(json.dumps(world))
-    result = rollout(tmp_path, list(world))
+    result = rollout(tmp_path, list(world), *trust_fresh(B))
     assert result.returncode == 1 and "close-out" in result.stdout and "pending=4" in proof(result)
-    assert effects(tmp_path) == [B + " clone", B + " init"]
+    assert effects(tmp_path) == [B + " clone", B + " init", B + " rules"]
 
 
 def test_pending_work_is_retried_before_the_proof_can_be_recorded(tmp_path: Path) -> None:
@@ -460,7 +702,7 @@ def test_pending_work_is_retried_before_the_proof_can_be_recorded(tmp_path: Path
 
     class OfflineApply(World):
         def apply(self, operation, env, interactive):
-            result = rollout(tmp_path, [A, B])
+            result = rollout(tmp_path, [A, B], *trust_fresh(B))
             return result.returncode, proof(result)
 
     db = tmp_path / "forge.json"

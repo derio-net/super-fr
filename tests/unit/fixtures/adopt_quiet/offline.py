@@ -50,7 +50,7 @@ def files(row):
         trees["fr-config"] = {SWITCH: row.get("switch", "placement: quiet\n")}
         if row.get("carried"):
             trees["fr-config"][".fr/ci.yaml"] = "tests: ci"
-        trees["fr"] = {"README.md": "memory"}
+        trees.setdefault("fr", {"README.md": "memory"})
     return trees
 
 
@@ -81,12 +81,19 @@ def api(world, path):
         return pages(
             [dict(name=b, protected=False, commit={"sha": sha}) for b, sha in heads(row).items()]
         )
+    if path.startswith("git/commits/"):
+        return {"sha": path.split("/")[-1], "parents": [{"sha": row["parent"]}]}
     if path.startswith("git/trees/"):
         sha = path.split("/")[-1]
-        b = next(b for b, head in heads(row).items() if head == sha)
+        if sha == row.get("parent"):
+            found = row["before_removal"]
+        elif sha == row.get("merge_tip"):
+            found = row["removed"]
+        else:
+            b = next(b for b, head in heads(row).items() if head == sha)
+            found = files(row)[b]
         tree = [
-            dict(path=p, sha=oid(text), mode="100644", type="blob")
-            for p, text in files(row)[b].items()
+            dict(path=p, sha=oid(text), mode="100644", type="blob") for p, text in found.items()
         ]
         return dict(truncated=row.get("truncated", False), tree=tree)
     if path.startswith("git/blobs/"):
@@ -102,8 +109,10 @@ def api(world, path):
         b = next(b for b, sha in heads(row).items() if path.endswith(sha))
         # A branch listed under "idle" is one the default branch already holds.
         status = "behind" if b in row.get("idle", ()) else "ahead"
-        if b == "main":
+        if b == "main" and "ancestry" in row:
             status = row["ancestry"]
+        if b == "fr":
+            status = row["memory_status"]
         return {
             "status": status,
             "files": [{"filename": p, "status": "added"} for p in files(row)[b]],
@@ -142,6 +151,14 @@ def command(world, cmd, cwd):
     def save():
         SOURCE.write_text(json.dumps(world))
 
+    if cmd[1:4] == ["-I", "-B", "-c"]:
+        name = (cwd / ".git/repo").read_text()
+        row = world[name]
+        assert row["memory_status"] == "ahead"
+        row.pop("local_fr")
+        effect("ff-fr")
+        save()
+        return ""
     if cmd[:3] == ["git", "ls-remote", "--get-url"]:
         return cmd[-1]
     if cmd[:2] == ["git", "clone"]:
@@ -166,12 +183,15 @@ def command(world, cmd, cwd):
                 else None
             )
         if "--rules-only" in cmd:
-            assert cmd[3:] == [
-                "--rules-only",
-                "--yes",
-                "--trust-fr-config",
-                heads(row)["fr-config"],
-            ]
+            if cmd[3:] == ["--rules-only"]:
+                assert sys.stdin.isatty() and input("Review the configuration tip? ") == "yes"
+            else:
+                assert cmd[3:] == [
+                    "--rules-only",
+                    "--yes",
+                    "--trust-fr-config",
+                    heads(row)["fr-config"],
+                ]
             effect("rules")
             if row.get("refuse_rules"):
                 return None
@@ -208,32 +228,50 @@ def command(world, cmd, cwd):
         if args[0] == "for-each-ref":
             return heads(row).get(REMOVE, "")
         if args[0] == "rev-list":
-            return heads(row)[REMOVE] + " " + heads(row)["main"]
+            return heads(row)[REMOVE] + " " + row.get("parent", heads(row)["main"])
         if args[0] == "rev-parse":
             ref = args[-1].removeprefix("refs/remotes/origin/").removeprefix("refs/heads/")
             if ref == "HEAD":
-                return heads(row)[current]
+                return (
+                    row.get("local_main", heads(row)[current])
+                    if current == "main"
+                    else heads(row)[current]
+                )
+            if args[-1] == "refs/heads/fr" and row.get("before_checkout"):
+                return None
+            if args[-1] == "refs/heads/fr" and "local_fr" in row:
+                return row["local_fr"]
             return heads(row).get(ref)
         if args[0] == "cat-file":
             return ""
         if args[0] == "diff":
+            if "--quiet" in args:
+                return ""
             if row.get("extra"):
                 return "D\0README\0"
-            return "".join(f"D\0{p}\0" for p in row["main"] if p != PROFILE)
+            return "".join(f"D\0{p}\0" for p in row["main"] if p not in row["branches"][REMOVE])
         if args[0] == "merge-base":
+            return None if row.get("diverged") else ""
+        if args[0] == "merge":
+            assert "--ff-only" in args and args[-1] == heads(row)["main"]
+            assert not row.get("diverged")
+            row.pop("local_main")
+            save()
+            effect("ff-main")
             return ""
     if cmd == ["fr", "settings", "init"]:
         effect("init")
         if row.get("refuse"):
             return None
-        row.update(quiet=True)
+        row.update(quiet=True, rules=[])
         save()
         return ""
     if cmd == ["fr", "placement", "move", "--to", "quiet"]:
         effect("resume" if checkpoint.exists() else "move")
         phase = row.pop("pause", "")
-        row.setdefault("branches", {})["fr"] = {"README.md": "memory"}
-        copy = heads(row)["fr"]
+        row.setdefault("branches", {}).setdefault("fr", {"README.md": "memory"})
+        previous = json.loads(checkpoint.read_text()) if checkpoint.exists() else {}
+        copy = previous.get("copy", heads(row)["fr"])
         done = ["copy", "verify"]
         state = {
             "from": "repo",
@@ -243,10 +281,14 @@ def command(world, cmd, cwd):
             "layout": "clean",
             "git": {"push": "auto", "pr": "auto"},
             "done": done,
-            "source_sha": heads(row)["main"],
+            "source_sha": previous.get("source_sha", heads(row)["main"]),
             "copy": copy,
             "published": copy,
         }
+        if phase == "copy" and row.get("before_checkout"):
+            del state["published"]
+        else:
+            row.pop("before_checkout", None)
         if phase == "config":
             row["pulls"] = [[CONFIG, "fr-config", oid("config"), None]]
         if phase not in ("copy", "config"):
@@ -254,7 +296,12 @@ def command(world, cmd, cwd):
             done.append("switch")
             state["config_carried"] = [p for p in row["main"] if p.startswith(".fr/")]
             if phase != "switch":
-                row["branches"][REMOVE] = {PROFILE: "{}"}
+                row["branches"][REMOVE] = {
+                    p: v for p, v in row["main"].items() if not p.startswith(".fr/")
+                }
+                row["parent"] = heads(row)["main"]
+                row["before_removal"] = row["main"].copy()
+                row["removed"] = row["branches"][REMOVE].copy()
         checkpoint.write_text(json.dumps(state))
         save()
         if phase in ("copy", "switch", "push"):
@@ -263,8 +310,10 @@ def command(world, cmd, cwd):
             return "paused: configuration"
         checkpoint.unlink()
         return ""
-    if cmd[:3] == ["fr", "pr", "create"]:
-        assert current == REMOVE and cmd[cmd.index("--base") + 1] == "main"
+    if cmd[:6] == ["fr", "placement", "move", "--to", "quiet", "--open-removal-pr"]:
+        assert cmd[6:] == [name + "@" + heads(row)[REMOVE]]
+        assert current == "main"
+        row["draft_for"] = name
         effect("pr")
         if row.pop("before_pr", False):
             save()
@@ -287,6 +336,9 @@ def run(cmd, **kwargs):
         return subprocess.CompletedProcess(cmd, 0, out, "")
     if cmd[0] == "bash" and cmd[3:] == ["--check"] and world[cmd[2]].get("app_unreadable"):
         return subprocess.CompletedProcess(cmd, 1, "", "could not check: a read failed")
+    if "--open-removal-pr" in cmd and world[cmd[-1].split("@")[0]].get("ask_pr"):
+        if kwargs.get("start_new_session") or not sys.stdin.isatty():
+            return subprocess.CompletedProcess(cmd, 2, "", "removal-pr-approval: terminal required")
     output = command(world, cmd, Path(kwargs.get("cwd") or HOME))
     return subprocess.CompletedProcess(
         cmd, int(output is None), output or "", "private-operation-error"

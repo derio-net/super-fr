@@ -159,10 +159,26 @@ expect_grep 'listed=3' "$out" "mixed inventory"
 expect_grep 'quiet without-app' "$out" "existing quiet installation"
 refuse_grep 'example-one|private-|https:' "$out" "private inventory output"
 [ ! -e "$XDG_STATE_HOME/fr/adopt-quiet" ] && [ ! -e "$HOME/effects" ] || fail "preview wrote state"
-out="$(rollout --yes --only example-one/a,example-one/c)" || fail "selected adoption refused"
-expect_grep 'completed=2 unchanged=1 pending=0 changed=1' "$out" "one fresh selected adoption"
+if out="$(rollout --yes --only example-one/a,example-one/c)"; then
+    fail "a fresh init was already protected"
+fi
+expect_grep 'review-tip' "$out" "a fresh init owes rule review"
+tip="$(python3 - "$here/../unit/fixtures/adopt_quiet/offline.py" <<'PY'
+import json
+import runpy
+import sys
+from pathlib import Path
+fixture = runpy.run_path(sys.argv[1])
+row = json.loads((Path.home() / "forge.json").read_text())["example-one/a"]
+assert row["quiet"] and not row["rules"]
+print(fixture["heads"](row)["fr-config"])
+PY
+)"
+out="$(rollout --yes --only example-one/a,example-one/c --trust-fr-config "example-one/a=$tip")" ||
+    fail "reviewed rule setup refused"
+expect_grep 'completed=2 unchanged=1 pending=0 changed=1' "$out" "rule setup after review"
 out="$(rollout --yes --only example-one/a,example-one/c)" || fail "direct retry refused"
 expect_grep 'completed=2 unchanged=2 pending=0 changed=0' "$out" "second apply changed nothing"
-[ "$(cat "$HOME/effects")" = "$(printf 'example-one/a clone\nexample-one/a init')" ] ||
+[ "$(cat "$HOME/effects")" = "$(printf 'example-one/a clone\nexample-one/a init\nexample-one/a rules')" ] ||
     fail "selected adoption repeated a step or touched another repository"
 echo 'ok: quiet-default'
