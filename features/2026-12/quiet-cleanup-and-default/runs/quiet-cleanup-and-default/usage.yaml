@@ -2,11 +2,12 @@ schema_version: 2
 run: 2026-12-quiet-cleanup-and-default
 captures:
 - host: h-cb1e624b
-  harness: omp
+  harness: claude-code
   mode: devcontainer
-  captured_at: '2026-12-19T06:14:20+00:00'
+  captured_at: '2026-12-19T14:37:16+00:00'
   at:
   - resolve:implement-phase
+  - deliver
   sessions:
   - session: 01a28cc4-fc61-77d3-943f-4b7dbcdd5421
     unavailable: reader failed

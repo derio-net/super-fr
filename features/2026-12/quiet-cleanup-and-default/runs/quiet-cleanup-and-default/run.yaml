@@ -164,11 +164,23 @@ steps:
           lenses: docs-accuracy=unobserved:l-docs-accuracy-r1,l-docs-accuracy-r2;errors=unobserved:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8,l-errors-r9,l-errors-r10,l-errors-r11;security=unobserved:l-security-r1,l-security-r2;simplicity=unobserved:l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6;tests=unobserved:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-tests-r9
           unobserved: reviewer,reviewer-return
   deliver:
-    state: running
-    at: '2026-12-19T11:45:06+00:00'
+    state: done
+    at: '2026-12-19T14:37:14+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2111
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-19T11:45:06+00:00'
           harness: claude-code
+          returned: '2026-12-19T14:34:53+00:00'
+          outcome: done
+        evidence:
+          tests: ci:c4ab07c319a87d57deb4e819883ad0e0f87c3caf+9120a5d08c22d3327e3eed680306f994f6ad10d7;tree=4e7d387fe6410de4a10ec9dfcbef7700a8b716ba004265ef4d6c6df474c835c0
+          walk: 20261219T141839Z.log@42e3685df387
+          proportionality: 9120a5d08c22d3327e3eed680306f994f6ad10d7:df30e05b77fee3c5a5a0c662d041c9f1de023966c86e42437caa035efc1fa80f
+          docs: 9120a5d08c22d3327e3eed680306f994f6ad10d7:8ed924a1dbf3e84cb6146e024aa3694756232d6d79e9a68f275a526e28f81c7c
+          visual: none
+          unobserved: walk
+          settle: fix/fix:clean/green@c4ab07c319a87d57deb4e819883ad0e0f87c3caf
 pr: https://github.com/derio-net/super-fr/pull/2111
