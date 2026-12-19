@@ -3,7 +3,7 @@ run: 2026-12-never-started-git-dates
 workflow: fr-debugging@1
 branch: fix/never-started-git-dates
 started: '2026-12-19T15:58:46+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,14 +19,20 @@ steps:
           returned: '2026-12-19T16:02:51+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-19T16:02:56+00:00'
+    state: done
+    at: '2026-12-19T16:04:27+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-19T16:02:56+00:00'
           harness: omp
           session: 01a28f05-46a6-71a7-8164-74db67a86b33
+          returned: '2026-12-19T16:04:27+00:00'
+          outcome: done
+        evidence:
+          review: date-order-review
+          reviewer: DateOrderReview
+          findings: ordered-dates
   deliver:
     state: pending
 fr_version: 10.1.1

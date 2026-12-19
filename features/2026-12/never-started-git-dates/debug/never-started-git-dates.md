@@ -20,3 +20,12 @@ After quiet.write at the product merge time, the fixture unset GIT_COMMITTER_DAT
 ### ordered-dates · finding [fixed] · Date adoption and amendment from the converted commit
 
 Only tests/unit/test_never_started.py changes. The test reads the conversion commit time (%ct), then sets GIT_COMMITTER_DATE one second later for adoption and two seconds later for the amendment. The same forced fallback passed. All 17 focused cases passed, including both recorded variants of backdated adoption and the backdated retirement. No freeze check or assertion changed.
+
+<!-- fr:journal kind=review scope=debug id=date-order-review created=2026-12-19T16:04:23+00:00 -->
+### date-order-review · review · Independent review of the fixture timing change
+
+DateOrderReview reviewed 041feadcab83. No findings. The fixture dates adoption and amendment one and two seconds after the actual conversion commit, independent of elapsed time. All assertions and production backdating protections remain intact.
+
+```review-findings
+none
+```
