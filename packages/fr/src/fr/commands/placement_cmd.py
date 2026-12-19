@@ -32,6 +32,12 @@ def move_cmd(
     run: str | None = typer.Option(
         None, "--run", help="Move one stealth run (from its workspace) instead of the repo."
     ),
+    removal: str | None = typer.Option(
+        None,
+        "--open-removal-pr",
+        metavar="OWNER/REPO@SHA",
+        help="With --to quiet: only open or reuse the verified removal draft at this pushed head.",
+    ),
     keep_config_from_branch: str | None = typer.Option(
         None,
         "--keep-config-from-branch",
@@ -46,11 +52,19 @@ def move_cmd(
     pushed branch and a printed `fr pr create` command; nothing is pushed to the default
     branch, and git history still holds the files.
     """
-    from fr.placement.move import move
+    from fr.placement.move import move, open_removal_pr
 
     try:
+        root = resolve_repo_root()
+        if removal is not None:
+            if to != "quiet" or any(
+                v is not None for v in (tracking, run, keep_config_from_branch)
+            ):
+                raise SettingsError("use --open-removal-pr with --to quiet alone")
+            typer.echo(open_removal_pr(root, removal))
+            return
         move(
-            resolve_repo_root(), to, tracking=tracking, run=run, emit=typer.echo,
+            root, to, tracking=tracking, run=run, emit=typer.echo,
             queue=_triage_busy, keep_config_from_branch=keep_config_from_branch,
         )  # fmt: skip
     except SettingsError as e:
@@ -220,6 +234,6 @@ def read_inventory() -> None:
     for line in sys.stdin:
         try:
             answer = _inventory(json.loads(line))
-        except OSError, ValueError, SettingsError, RecursionError:
+        except Exception:  # noqa: BLE001 — isolate one untrusted request at the pipe boundary
             answer = {"unreadable": True}
         print(json.dumps(answer), flush=True)

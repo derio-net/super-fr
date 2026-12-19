@@ -1327,21 +1327,33 @@ def _switch(ctx: Ctx) -> None:
 # --- remove -------------------------------------------------------------------------------
 
 
-def _verify_carried(ctx: Ctx) -> None:
-    """The switch may have happened in an earlier invocation. Check the pinned product's
-    files against a fresh fetch, not the checkpoint's claim or a stale tracking ref."""
-    from fr.placement import quiet
-
+def _expected_config(ctx: Ctx) -> dict[str, tuple[str, bytes]]:
     expected = _config_files(ctx)
     settings = _product_settings(ctx)
     if settings is not None:
         expected[SETTINGS_REL] = ("100644", _carried_switch(settings).encode())
+    return expected
+
+
+def _verify_carried(ctx: Ctx) -> None:
+    """The switch may have happened in an earlier invocation. Check the pinned product's
+    files against a fresh fetch, not the checkpoint's claim or a stale tracking ref."""
+    expected = _expected_config(ctx)
     if ctx.state.get(CARRIED) != sorted(expected):
         raise MoveError("fr placement move: the checkpoint disagrees with the files for fr-config")
-    _git(ctx.root, "fetch", "--quiet", "--no-tags", "origin", quiet.CONFIG_FETCH_REFSPEC)
-    held = _files(ctx.root, paths.SWITCH_REF, keep=lambda p: p == SETTINGS_REL or p in expected)
+    _check_remote_config(ctx.root, expected)
+
+
+def _check_remote_config(root: Path, expected: dict[str, tuple[str, bytes]]) -> str:
+    from fr.placement import quiet
+
+    _git(root, "fetch", "--quiet", "--no-tags", "origin", quiet.CONFIG_FETCH_REFSPEC)
+    tip = _sha(root, paths.SWITCH_REF)
+    if tip is None:
+        raise MoveError("fr placement move: fr-config disappeared")
+    held = _files(root, tip, keep=lambda p: p == SETTINGS_REL or p in expected)
     wrong = [p for p, file in expected.items() if held.get(p) != file]
-    if settings is None:
+    if SETTINGS_REL not in expected:
         try:
             switch = held[SETTINGS_REL][1].decode() if SETTINGS_REL in held else ""
         except UnicodeDecodeError as e:
@@ -1353,6 +1365,96 @@ def _verify_carried(ctx: Ctx) -> None:
             f"fr placement move: fr-config no longer holds the expected {forms.few(wrong)}; "
             "restore it by reviewed change before retrying removal"
         )
+    return tip
+
+
+_REMOVAL: Final = "chore/fr-placement-move-to-quiet"
+
+
+def _removal_refs(root: Path, default: str) -> dict[str, str]:
+    """The live default branch and all refs on which a removal draft depends."""
+    refs = {f"refs/heads/{b}" for b in (default, _REMOVAL, "fr", "fr-config")}
+    listing = _git(root, "ls-remote", "--symref", "origin", "HEAD", *sorted(refs))
+    lines = listing.decode().splitlines()
+    if f"ref: refs/heads/{default}\tHEAD" not in lines:
+        raise MoveError("removal-pr-changed: the remote default branch changed")
+    found = {name: sha for sha, name in (line.split("\t") for line in lines) if name in refs}
+    if found.keys() != refs:
+        raise MoveError("removal-pr-changed: a required branch is absent")
+    return found
+
+
+def open_removal_pr(root: Path, target: str) -> str:
+    """The opt-in second invocation of a quiet move. No run journal: ask on the terminal
+    as for the move's push. Never create from a branch that merely has the right name."""
+    from fr.git_policy.writer import RemoteWrite, RemoteWriteRefused
+    from fr.hostclient import FORGE_ERRORS, client_for_url
+    from fr.placement import quiet
+
+    repo, _, sha = target.partition("@")
+    if not re.fullmatch("[0-9a-f]{40}", sha) or repo != _origin_slug(root):
+        raise MoveError("removal-pr-target: expected the origin repository and removal SHA")
+    ctx = Ctx(root, paths.QUIET, paths.REPO, {}, print)
+    default = ctx.default_ref().removeprefix("refs/remotes/origin/")
+    before = _removal_refs(root, default)
+    tip = before[f"refs/heads/{default}"]
+    if (
+        before[f"refs/heads/{_REMOVAL}"] != sha
+        or _sha(root, f"refs/heads/{_REMOVAL}") != sha
+        or _sha(root, "HEAD") != tip
+        or ctx.default_tip() != tip
+        or _sha(root, _FR_REF) != before[_FR_REF]
+        or state_path(root).exists()
+        or dirty_workspaces(root)
+    ):
+        raise MoveError("removal-pr-changed: the checkout and remote must agree")
+    parents = _git(root, "rev-list", "--parents", "-n", "1", sha).decode().split()
+    if len(parents) != 2 or not _ok(root, "merge-base", "--is-ancestor", parents[1], tip):
+        raise MoveError("removal-pr-changed: unexpected removal parent")
+    ctx.state["source_sha"] = parents[1]
+    expected = _expected_config(ctx)
+    removed = {*ctx.artifacts().source_paths(), *expected}
+    parent = _tree(root, ctx.pinned())
+    current = parent if ctx.pinned() == tip else _tree(root, tip)
+    if (
+        not removed
+        or any(p not in parent or parent[p] != current.get(p) for p in removed)
+        or {p: v for p, v in parent.items() if p not in removed} != _tree(root, sha)
+        or _late(ctx, tip).every
+    ):
+        raise MoveError("removal-pr-changed: unexpected removal delta")
+    if _check_remote_config(root, expected) != before[quiet.CONFIG_REF]:
+        raise MoveError("removal-pr-changed: configuration moved")
+    gate = _move_gate(ctx)
+    url = _git(root, "config", "--get", "remote.origin.url").decode().strip()
+    try:
+        client = client_for_url(url)
+        found = client.open_pr_in_repo(repo, _REMOVAL)
+        if found is not None:
+            view = client.pr_view(repo, int(found["number"]))
+            if view.get("base_ref") != default or view.get("head_oid") != sha:
+                raise MoveError("removal-pr-changed: another removal PR is already open")
+            return str(found["url"])
+        gate.approve([RemoteWrite("pr", _REMOVAL)])
+        if (
+            _origin_slug(root) != repo
+            or _removal_refs(root, default) != before
+            or client.open_pr_in_repo(repo, _REMOVAL) is not None
+        ):
+            raise MoveError("removal-pr-changed: the remote changed; review it before retrying")
+        made = client.create_pr(
+            repo,
+            head=_REMOVAL,
+            base=default,
+            draft=True,
+            title="chore(placement): remove files moved to quiet",
+            body="Remove the files copied to quiet. Earlier commits retain them.",
+        )
+    except RemoteWriteRefused as e:
+        raise MoveError("removal-pr-approval: approve this draft at a terminal") from e
+    except FORGE_ERRORS as e:
+        raise MoveError("removal-pr-refused: cannot read or open the removal draft") from e
+    return str(made["url"])
 
 
 def _remove(ctx: Ctx) -> None:

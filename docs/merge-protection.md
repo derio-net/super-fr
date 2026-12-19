@@ -252,6 +252,11 @@ PR first, then retry. Review and land the removal draft from
 `chore/fr-placement-move-to-quiet` too. Before proposing removal, the move checks
 the carried files against `fr-config` again. If a file changed or went missing,
 restore the expected copy by reviewed change before you retry.
+A standalone move still prints the PR command. Adoption explicitly asks
+`fr placement move --to quiet --open-removal-pr OWNER/REPO@SHA` to open the
+verified removal as a draft. With `git.pr: ask`, retry at a terminal to approve
+it. A change to either tip or the configuration during approval stops the
+attempt; an existing matching PR is reused.
 
 Missing protection uses `--rules-only`. Review the tip at the terminal, or provide
 `--trust-fr-config owner/repo=SHA` for the **exact** tip already reviewed. No tip
@@ -260,6 +265,10 @@ repository (`--app owner/repo` with `--only`). Install the app on that repositor
 first. Use the terminal to provide a key path on first setup. The rollout never
 accepts a single approver on your behalf. Complete a partial app setup separately
 using the procedure above and merge its workflow PR before retrying.
+Use `--no-app owner/repo` with `--only` to withdraw a saved choice. This does
+not remove an installed app. The summary counts the choices still on file,
+not just fresh approvals. An initial setup leaves `fr-config` unprotected
+until you review its tip and run the rule step.
 
 Clones and private plans and logs stay under `$XDG_STATE_HOME/fr/adopt-quiet`
 (default `~/.local/state/fr/adopt-quiet`), outside any repository. Keep them for
@@ -271,6 +280,10 @@ the others continue and the command exits nonzero. A retry checks the remote
 again. The current default branch must contain the removal merge and no longer
 hold the inputs. The private plan keeps the expected settings text so a retry
 can check every carried setting on `fr-config` even after removal.
+A retry follows advances to the default branch and appends to `fr` without
+forcing either. An updated draft must still remove exactly the expected files
+and change nothing else. Once that merge and the carried files are verified,
+later reviewed configuration changes do not reopen the move.
 
 For a proof note, copy **only** the single `summary` line from the redacted
 inventory. After all selected work finishes, run the same apply directly a

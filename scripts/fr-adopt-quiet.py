@@ -62,16 +62,21 @@ def rows(value):
     return value
 
 
-@contextmanager
-def interpreter():
+def fr_python():
     # The same sibling interpreter as tests/scenarios/_common.sh's candidate_python.
     # It runs the installed readers, isolated from the checkout and without bytecode writes.
     fr = shutil.which("fr")
     require(fr, "install-fr")
     python = Path(fr).resolve().with_name("python")
+    require(python.is_file() and os.access(python, os.X_OK), "reader")
+    return str(python)
+
+
+@contextmanager
+def interpreter():
     reader = "from fr.commands.placement_cmd import read_inventory; read_inventory()"
     with subprocess.Popen(
-        [str(python), "-I", "-B", "-c", reader],
+        [fr_python(), "-I", "-B", "-c", reader],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
@@ -85,7 +90,10 @@ def interpreter():
             return result
 
         try:
-            roots = judge("", roots=True)["roots"]
+            try:
+                roots = judge("", roots=True)["roots"]
+            except READ_ERRORS as exc:
+                raise RefusalError("reader") from exc
             judge.plans = tuple(
                 f"{root}/{folder}/"
                 for root in roots
@@ -285,9 +293,7 @@ def add_busy(row, reason):
 
 def inspect(meta, judge):
     name = meta["full_name"]
-    if meta["archived"] is True:
-        return Snapshot(name, "archived")
-    require(meta["archived"] is False and type(meta["id"]) is int)
+    require(type(meta["archived"]) is bool and type(meta["id"]) is int)
     default = text(meta["default_branch"])
     refs = branches(name)
     require(default not in ("fr", "fr-config", REMOVE) and default in refs)
@@ -295,6 +301,8 @@ def inspect(meta, judge):
     enabled = any(PROFILE.fullmatch(p) or p.startswith(judge.plans) for p in main)
     if not enabled and not {"fr-config", "fr"}.intersection(refs):
         return None
+    if enabled and meta["archived"]:
+        return Snapshot(name, "archived")
     row = Snapshot(name, "repo", meta, refs)
     config = tree(name, refs["fr-config"]) if "fr-config" in refs else {}
     require(
@@ -353,6 +361,8 @@ def inspect(meta, judge):
         row.blocked.append(("config-mismatch", SWITCH))
     if not enabled and not row.quiet and "fr" not in refs:
         return None
+    if meta["archived"]:
+        return Snapshot(name, "archived") if row.quiet else None
     row.inputs = {p: main[p] for p in answer["inputs"]}
     require(all(mode in ("100644", "100755") for mode, _ in row.inputs.values()))
     row.protected = answer["protected"]
@@ -414,22 +424,49 @@ def inventory(orgs, judge):
     return found, errors
 
 
-def label(name, redacted):
-    return "id-" + hashlib.sha256(name.lower().encode()).hexdigest()[:12] if redacted else name
+def label(name, salt):
+    if salt is None:
+        return name
+    return "id-" + hashlib.sha256(salt + name.lower().encode()).hexdigest()[:16]
 
 
-def private_directory():
+def private_directory(create):
     root = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     target = root / "fr/adopt-quiet"
     require(target.is_absolute() and not target.is_symlink(), "state-directory")
     target = target.resolve()
     require(not any((p / ".git").exists() for p in (target, *target.parents)), "state-inside-repo")
-    target.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if create:
+        target.mkdir(mode=0o700, parents=True, exist_ok=True)
+    elif not target.exists():
+        return target
+    require(target.is_dir(), "state-directory")
     require(
         target.stat().st_uid == os.getuid() and not target.stat().st_mode & 0o077,
         "state-permissions",
     )
     return target
+
+
+def private_salt(directory, create):
+    path = directory / "salt"
+    require(not path.is_symlink(), "state-directory")
+    if not path.exists():
+        salt = os.urandom(32)
+        if create:
+            require(not any(directory.glob("id-*/plan.json")), "state-directory")
+            with path.open("xb") as stream:
+                stream.write(salt)
+        return salt
+    info = path.stat()
+    require(
+        path.is_file()
+        and info.st_uid == os.getuid()
+        and info.st_mode & 0o777 == 0o600
+        and info.st_size == 32,
+        "state-permissions",
+    )
+    return path.read_bytes()
 
 
 def check_url(meta):
@@ -455,6 +492,9 @@ def execute(args, cwd, terminal=False):
         check=False,
         stdin=None if terminal else subprocess.DEVNULL,
         capture_output=not terminal,
+        # Native approval uses /dev/tty, not stdin. A redacted or piped invocation
+        # must have no controlling terminal from which to ask for consent.
+        start_new_session=not terminal,
         timeout=None if terminal else 600,
     )
 
@@ -507,14 +547,29 @@ def checkout(path, row, new):
         git(path, "switch", "--quiet", default)
     else:
         require(current == default, "wrong-head")
-    require(git(path, "rev-parse", "HEAD") == row.refs[default], "wrong-head")
+    head = git(path, "rev-parse", "HEAD")
+    if head != row.refs[default]:
+        git(path, "merge-base", "--is-ancestor", head, row.refs[default])
+        git(path, "merge", "--ff-only", "--quiet", row.refs[default])
+        require(git(path, "rev-parse", "HEAD") == row.refs[default], "wrong-head")
+
+
+def sync_copy(root, row, copy):
+    require(contains(row, "fr", oid(copy)), "copy-mismatch")
+    if git(root, "rev-parse", "refs/heads/fr") != row.refs["fr"]:
+        # fr owns this linked checkout and its writer lock. Never move the ref underneath it.
+        sync = "from fr.placement.quiet import sync_adoption_copy; sync_adoption_copy()"
+        require(
+            not execute([fr_python(), "-I", "-B", "-c", sync], root).returncode, "copy-mismatch"
+        )
+        require(git(root, "rev-parse", "refs/heads/fr") == row.refs["fr"], "copy-mismatch")
 
 
 def checkpoint(root, row, plan):
     path = root / ".git/fr-placement-move.json"
     require(not path.is_symlink(), "checkpoint")
     if not path.exists():
-        return False
+        return None
     state = json.loads(path.read_text())
     require(
         isinstance(state, dict)
@@ -533,12 +588,17 @@ def checkpoint(root, row, plan):
         "checkpoint",
     )
     if done:
-        require(oid(state["source_sha"]) == plan["source"], "checkpoint")
+        source = oid(state["source_sha"])
+        git(root, "merge-base", "--is-ancestor", oid(plan["source"]), source)
+        git(root, "merge-base", "--is-ancestor", source, row.refs[plan["default"]])
         git(root, "cat-file", "-e", oid(state["copy"]) + "^{commit}")
     if "fr" in row.refs:
-        require("verify" in done and state["copy"] == row.refs["fr"], "checkpoint")
+        require("verify" in done and contains(row, "fr", state["copy"]), "checkpoint")
     if "published" in state or row.quiet:
-        require("verify" in done and state["published"] == row.refs["fr"], "checkpoint")
+        require(
+            "verify" in done and state["published"] == state["copy"] and "fr" in row.refs,
+            "checkpoint",
+        )
     if "switch" in done:
         require(
             row.quiet
@@ -551,19 +611,23 @@ def checkpoint(root, row, plan):
     if REMOVE in row.refs or local:
         require("switch" in done and local and local == row.refs.get(REMOVE, local), "checkpoint")
         verify_removal(root, row, plan, local=local)
-    return True
+    return state
 
 
 def verify_removal(root, row, plan, *, local=None):
     branch = "refs/heads/" + REMOVE
-    source = oid(plan["source"])
     commit = oid(local or row.refs[REMOVE])
+    parents = git(root, "rev-list", "--parents", "-n", "1", branch).split()
     require(
         row.quiet
         and commit == git(root, "rev-parse", branch)
-        and git(root, "rev-list", "--parents", "-n", "1", branch) == f"{commit} {source}",
+        and len(parents) == 2
+        and parents[0] == commit,
         "removal-mismatch",
     )
+    source = oid(parents[1])
+    git(root, "merge-base", "--is-ancestor", oid(plan["source"]), source)
+    git(root, "merge-base", "--is-ancestor", source, row.refs[plan["default"]])
     changes = git(root, "diff", "--name-status", "-z", "--no-renames", source, branch).split("\0")
     require(
         changes.pop() == ""
@@ -576,6 +640,18 @@ def verify_removal(root, row, plan, *, local=None):
     for name, file in row.inputs.items():
         if name.startswith(".fr/") and name != SWITCH:
             require(row.config.get(name) == file, "config-mismatch")
+
+
+def verify_merge(row, plan, merge):
+    """The actual change to the default branch, even for an updated or squashed draft."""
+    commit = get(f"repos/{row.name}/git/commits/{merge}")
+    parents = rows(commit["parents"])
+    require(commit["sha"] == merge and len(parents) in (1, 2), "removal-mismatch")
+    before = tree(row.name, oid(parents[0]["sha"]))
+    after = tree(row.name, merge)
+    for path, file in plan["inputs"].items():
+        require(before.pop(path, None) == tuple(file), "removal-mismatch")
+    require(before == after, "removal-mismatch")
 
 
 def history(row, head, base):
@@ -606,14 +682,15 @@ def ask(question):
 class Adoption:
     """One selected repository. The local plan pins identities and obligations, never success."""
 
-    def __init__(self, base, row, judge, terminal, trust, app):
+    def __init__(self, directory, row, judge, terminal, trust, app):
         self.row = row
         self.judge = judge
         self.terminal = terminal
         self.trust = trust
         self.app = app
         self.changed = False
-        self.directory = base / label(row.name, True)
+        self.chosen = False
+        self.directory = directory
         # Native fr worktrees are keyed by the clone's basename, not its full path.
         self.root = self.directory / ("adopt-" + self.directory.name)
         self.path = self.directory / "plan.json"
@@ -649,6 +726,10 @@ class Adoption:
             self.changed = True
         if step == "move":
             self.remember(after)
+        if step == "removal-pr" and result.returncode:
+            for reason in ("removal-pr-approval", "removal-pr-changed"):
+                if reason in (result.stderr or ""):
+                    raise RefusalError(reason)
         require(result.returncode == 0, step + "-refused")
         if after.blocked:
             raise RefusalError(after.blocked[0][0])
@@ -659,9 +740,10 @@ class Adoption:
             head = pr["head"]["ref"]
             if head.startswith(CONFIG_HEADS) and pr["base"]["ref"] == "fr-config":
                 self.plan["config_prs"][head] = oid(pr["head"]["sha"])
+        if "fr" in row.refs:
+            self.plan.setdefault("copy", row.refs["fr"])
         if REMOVE in row.refs:
             self.plan.setdefault("removal", row.refs[REMOVE])
-            self.plan.setdefault("copy", row.refs["fr"])
         self.save()
 
     def check_config(self, row):
@@ -689,25 +771,32 @@ class Adoption:
         default = row.meta["default_branch"]
         self.check_config(row)
         if row.quiet and not row.inputs:
-            sha = self.plan.get("removal")
-            prs = history(row, REMOVE, default)
-            require(
-                sha
-                and any(
-                    pr["head"]["sha"] == sha
-                    and (merge := landed(pr))
-                    and contains(row, default, merge)
-                    for pr in prs
-                ),
-                "removal-pr",
-            )
+            require(self.plan.get("removal"), "removal-pr")
+            merges = [
+                merge
+                for pr in history(row, REMOVE, default)
+                if (merge := landed(pr)) and contains(row, default, merge)
+            ]
+            require(len(merges) == 1, "removal-pr")
+            verify_merge(row, self.plan, merges[0])
             require(contains(row, "fr", oid(self.plan["copy"])), "copy-mismatch")
-            for path, file in self.plan["carried"].items():
-                require(row.config.get(path) == tuple(file), "config-mismatch")
+            for path, file in self.plan["inputs"].items():
+                if path.startswith(".fr/") and path != SWITCH:
+                    require(row.config.get(path) == tuple(file), "config-mismatch")
+            # Retire only the move's evidence. Setup is always checked against the live repo.
+            self.plan["action"] = "setup"
+            for key in ("expected_switch", "inputs", "config_prs", "config", "copy", "removal"):
+                del self.plan[key]
+            self.save()
             return row
-        require(row.refs[default] == self.plan["source"] and row.inputs, "source-changed")
+        require(row.inputs, "source-changed")
         checkout(self.root, row, new or row.state == "repo")
         resume = checkpoint(self.root, row, self.plan)
+        git(self.root, "merge-base", "--is-ancestor", oid(self.plan["source"]), row.refs[default])
+        if resume and "published" in resume:
+            # Until publication is checkpointed the native move may still need to
+            # create the linked checkout, even if its push already reached origin.
+            sync_copy(self.root, row, resume["published"])
         if resume or row.state == "repo":
             require(not new or not resume, "checkpoint")
             if not resume:
@@ -722,40 +811,30 @@ class Adoption:
                     ),
                     "unexpected-branch",
                 )
+            self.plan.update(inputs=row.inputs, expected_switch=row.expected_switch)
+            self.save()
             row = self.perform("move", "fr", "placement", "move", "--to", "quiet")
             require(not checkpoint(self.root, row, self.plan), "config-pr")
         require(
-            row.quiet and REMOVE in row.refs and row.refs[default] == self.plan["source"],
+            row.quiet and REMOVE in row.refs,
             "move-incomplete",
         )
         self.check_config(row)
-        require(git(self.root, "rev-parse", "refs/heads/fr") == row.refs["fr"], "copy-mismatch")
+        sync_copy(self.root, row, self.plan.get("copy", row.refs["fr"]))
         verify_removal(self.root, row, self.plan)
         self.remember(row)
         require(self.plan["removal"] == row.refs[REMOVE], "removal-mismatch")
         require(not history(row, REMOVE, default), "removal-pr")
-        body = self.directory / "removal.txt"
-        require(not body.is_symlink(), "state-directory")
-        body.write_text(
-            "Remove the files copied to the quiet placement. Earlier commits retain them.\n"
+        self.perform(
+            "removal-pr",
+            "fr",
+            "placement",
+            "move",
+            "--to",
+            "quiet",
+            "--open-removal-pr",
+            f"{row.name}@{row.refs[REMOVE]}",
         )
-        git(self.root, "switch", "--quiet", REMOVE)
-        try:
-            require(git(self.root, "rev-parse", "HEAD") == row.refs[REMOVE], "removal-mismatch")
-            self.perform(
-                "removal-pr",
-                "fr",
-                "pr",
-                "create",
-                "--base",
-                default,
-                "--title",
-                "chore(placement): remove files moved to quiet",
-                "--body-file",
-                str(body),
-            )
-        finally:
-            git(self.root, "switch", "--quiet", default)
         raise RefusalError("removal-pr")
 
     def setup(self, row):
@@ -779,17 +858,17 @@ class Adoption:
         )
         # A visible app is check-only, even with fresh consent. A failed read is not
         # evidence that the app is missing or that writing it again would repair it.
-        if self.app and not self.plan.get("app"):
-            self.plan["app"] = True
-            self.save()
-        if self.plan.get("app"):
+        if self.chosen:
             if not row.app and self.app:
                 require(not row.review, "review-required")
                 options = []
                 if self.terminal:
-                    key = input(
-                        "Optional app key path (empty: use existing environment key): "
-                    ).strip()
+                    try:
+                        key = input(
+                            "Optional app key path (empty: use existing environment key): "
+                        ).strip()
+                    except EOFError as exc:
+                        raise RefusalError("app-incomplete") from exc
                     if key:
                         options = ["--key", str(Path(key).expanduser().resolve())]
                 else:
@@ -805,11 +884,7 @@ class Adoption:
 
     def apply(self):
         require(self.row.refs, self.row.state)
-        if self.row.blocked:
-            raise RefusalError(self.row.blocked[0][0])
-        row = self.fresh()
-        if row.blocked:
-            raise RefusalError(row.blocked[0][0])
+        row = self.row if self.row.blocked else self.fresh()
         new = not self.path.exists()
         require(
             not self.directory.is_symlink()
@@ -824,6 +899,8 @@ class Adoption:
                 "state-permissions",
             )
         if new:
+            if row.blocked:
+                raise RefusalError(row.blocked[0][0])
             require(row.state != "interrupted", "unknown-move")
             if row.state == "quiet" and row.protected and not self.app:
                 return
@@ -838,9 +915,7 @@ class Adoption:
                 config=row.refs.get("fr-config"),
                 config_prs={},
                 expected_switch=row.expected_switch,
-                carried={
-                    p: f for p, f in row.inputs.items() if p.startswith(".fr/") and p != SWITCH
-                },
+                inputs=row.inputs,
                 action="move" if row.inputs else "setup" if row.quiet else "init",
             )
             self.save()
@@ -852,11 +927,24 @@ class Adoption:
                 and self.plan["repo"] == row.name
                 and self.plan["url"] == check_url(row.meta)
                 and self.plan["default"] == row.meta["default_branch"]
-                and isinstance(self.plan["config_prs"], dict)
-                and isinstance(self.plan["carried"], dict)
-                and self.plan["action"] in ("move", "init", "setup"),
+                and self.plan["action"] in ("move", "init", "setup")
+                and (
+                    self.plan["action"] != "move"
+                    or (
+                        isinstance(self.plan["config_prs"], dict)
+                        and isinstance(self.plan["inputs"], dict)
+                    )
+                ),
                 "wrong-plan",
             )
+        self.chosen = self.plan.get("app", False)
+        require(type(self.chosen) is bool, "wrong-plan")
+        if row.blocked:
+            raise RefusalError(row.blocked[0][0])
+        if self.app is not None and self.app != self.chosen:
+            self.plan["app"] = self.app
+            self.save()
+            self.chosen = self.app
         if self.plan["action"] == "move":
             row = self.move(row, new)
         elif self.plan["action"] == "init" and row.state == "repo":
@@ -870,17 +958,21 @@ class Adoption:
         self.setup(row)
 
 
-def apply_all(found, selected, apps, trust, judge, terminal, redacted):
-    os.umask(0o077)
-    directory = private_directory()
-    completed = unchanged = changed = 0
+def apply_all(found, selected, apps, trust, judge, terminal, redacted, directory, salt):
+    completed = unchanged = changed = chosen = 0
     log_path = directory / "adoption.log"
     require(not log_path.is_symlink(), "state-directory")
     with log_path.open("a") as log:
-        fcntl.flock(log, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(log, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RefusalError("locked") from exc
         for name in selected:
             row = found.get(name, Snapshot(name, "unknown"))
-            action = Adoption(directory, row, judge, terminal, trust.get(name), name in apps)
+            key = label(name, salt)
+            action = Adoption(
+                directory / key, row, judge, terminal, trust.get(name), apps.get(name)
+            )
             try:
                 action.apply()
             except RefusalError as exc:
@@ -892,13 +984,14 @@ def apply_all(found, selected, apps, trust, judge, terminal, redacted):
                 unchanged += int(not action.changed)
                 status = "completed"
             changed += int(action.changed)
-            print(label(name, redacted), status)
+            chosen += int(action.chosen is True)
+            print(key if redacted else name, status)
             print(row.name, status, file=log, flush=True)
     pending = len(selected) - completed
     print(
         f"summary selected={len(selected)} completed={completed} unchanged={unchanged} "
         f"pending={pending} changed={changed} "
-        f"app-yes={len(apps)} app-no={len(selected) - len(apps)}"
+        f"app-yes={chosen} app-no={len(selected) - chosen}"
     )
     return int(bool(pending))
 
@@ -924,6 +1017,13 @@ def main():
         help="Separately authorize app setup for this selection",
     )
     parser.add_argument(
+        "--no-app",
+        action="append",
+        default=[],
+        metavar="OWNER/REPO",
+        help="Withdraw an app choice for this selection; never uninstall an app",
+    )
+    parser.add_argument(
         "--trust-fr-config",
         action="append",
         default=[],
@@ -941,7 +1041,11 @@ def main():
     if not args.orgs or not all(re.fullmatch(OWNER, o) for o in args.orgs):
         parser.error("orgs")
     selected = dict.fromkeys(n.lower() for item in args.only for n in item.split(","))
-    apps = {name.lower() for name in args.app}
+    apps = dict.fromkeys((name.lower() for name in args.app), True)
+    for name in args.no_app:
+        if name.lower() in apps:
+            parser.error("app")
+        apps[name.lower()] = False
     trust = {}
     for pair in args.trust_fr_config:
         repo, _, sha = pair.lower().partition("=")
@@ -954,25 +1058,33 @@ def main():
         parser.error("selection")
     if (
         not all(re.fullmatch(SLUG, n) for n in selected)
-        or not (apps | trust.keys()) <= selected.keys()
+        or not (apps.keys() | trust.keys()) <= selected.keys()
     ):
         parser.error("selection")
     with interpreter() as judge:
         found, errors = inventory(dict.fromkeys(o.lower() for o in args.orgs), judge)
+        if args.yes:
+            os.umask(0o077)
+        if args.redacted or (args.yes and selected):
+            directory = private_directory(args.yes)
+            salt = private_salt(directory, args.yes)
         for row in found.values():
-            print(label(row.name, args.redacted), row.describe(args.redacted))
+            print(label(row.name, salt if args.redacted else None), row.describe(args.redacted))
         if args.yes:
             if not selected:
                 for name, row in found.items():
                     if row.refs and ask(f"Select {row.name}?"):
                         selected[name] = None
                         if not row.app and ask(f"Also authorize the optional app for {row.name}?"):
-                            apps.add(name)
+                            apps[name] = True
             if not selected:
                 parser.error("selection")
-            return apply_all(found, selected, apps, trust, judge, terminal, args.redacted) or int(
-                bool(errors)
-            )
+            if not args.only:
+                directory = private_directory(True)
+                salt = private_salt(directory, True)
+            return apply_all(
+                found, selected, apps, trust, judge, terminal, args.redacted, directory, salt
+            ) or int(bool(errors))
     unreadable = sum(row.state == "unreadable" for row in found.values())
     blocked = sum(bool(row.blocked) for row in found.values())
     quiet = sum(row.state == "quiet" for row in found.values())
@@ -986,6 +1098,9 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
+    except RefusalError as exc:
+        print(f"summary unreadable=1 reason={exc}")
+        sys.exit(1)
     except (*READ_ERRORS, EOFError, KeyboardInterrupt):
         print("summary unreadable=1")
         sys.exit(1)

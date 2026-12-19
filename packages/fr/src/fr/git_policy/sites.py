@@ -71,6 +71,9 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "pushes the head (decision p2-config-pr-honours-git-pr)",
     ),
     # ---------------------------------------------------------------- terminal-ask
+    ("fr.placement.move", "open_removal_pr"): Posture(
+        "terminal-ask", "quiet adoption approves the verified removal draft outside any run"
+    ),
     ("fr.triage.gitseam", "Checkout.publish_branch"): Posture(
         "shared",
         "a batch branch's publish",
