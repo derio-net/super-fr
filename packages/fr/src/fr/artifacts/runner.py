@@ -235,6 +235,9 @@ class PlannedAction:
     """The step changed nothing at `path`: a location-stamped kind's hop that does not
     move its file (S1 `settings-location` creates the configuration branch and keeps the
     old switch as R6's legacy copy). Only `also_wrote` is staged."""
+    destination_existed: bool = False
+    """A relocation found identical bytes already at its destination. Its Git changes
+    may belong to the operator, not to this move."""
 
     @property
     def is_repair(self) -> bool:
@@ -421,6 +424,7 @@ def _rename_actions(rename: root_rename.RootRename) -> Iterator[PlannedAction]:
             repair=root_rename.REPAIR_NAME,
             moved_to=move.dest,
             removed=(move.source,) if move.identical else (),
+            destination_existed=move.identical,
         )
 
 
@@ -975,6 +979,7 @@ def _relocate(
         refusal = both_paths_refusal(path, dest, _expected(step, path, dest))
         if refusal is not None:
             return None, FailedAction(name, path, step.summary, refusal)
+        destination_existed = dest != path and dest.exists()
         also_wrote = tuple(step.fn(path) or ())
     except Exception as e:
         return None, FailedAction(name, path, step.summary, describe(e))
@@ -1009,6 +1014,7 @@ def _relocate(
             also_wrote=also_wrote,
             removed=(path,) if dest != path and not kept else (),
             moved_to=dest if dest != path else None,
+            destination_existed=destination_existed,
         ),
         None,
     )
