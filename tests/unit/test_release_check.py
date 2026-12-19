@@ -158,6 +158,66 @@ def test_a_failed_tag_push_is_retried_without_pushing_main(repo: Path) -> None:
     assert _git(repo.parent / "origin.git", "rev-parse", "main") == before
 
 
+def test_a_failed_publication_retries_from_the_tag_without_retagging(repo: Path) -> None:
+    import release
+
+    class Unavailable(Forge):
+        def __call__(self, args: list[str]) -> subprocess.CompletedProcess[str]:
+            if args[:2] == ["release", "create"]:
+                return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
+            return super().__call__(args)
+
+    _release(repo, "4.23.1")
+    with pytest.raises(release.ReleaseError, match="HTTP 502"):
+        rc.check(repo, _cmds(Unavailable()))
+    tag = _git(repo.parent / "origin.git", "rev-parse", "v4.23.1")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert _git(repo, "rev-parse", "v4.23.1") == tag
+    (publication,) = [c for c in forge.calls if c[:2] == ["release", "create"]]
+    assert publication[2] == "v4.23.1"
+    assert "- a fix" in publication[publication.index("--notes") + 1]
+
+
+def test_an_unreadable_publication_refuses_before_creating_another(repo: Path) -> None:
+    import release
+
+    class Unreadable(Forge):
+        def __call__(self, args: list[str]) -> subprocess.CompletedProcess[str]:
+            if args[:2] == ["release", "view"]:
+                return subprocess.CompletedProcess(args, 1, "", "HTTP 401")
+            return super().__call__(args)
+
+    _release(repo, "4.23.1")
+    _git(repo, "tag", "v4.23.1")
+    forge = Unreadable()
+    with pytest.raises(release.ReleaseError, match="HTTP 401"):
+        rc.check(repo, _cmds(forge))
+    assert "release create" not in forge.kinds()
+
+
+@pytest.mark.parametrize("same_commit", [True, False])
+def test_only_a_concurrent_tag_of_the_same_commit_is_accepted(
+    repo: Path, same_commit: bool
+) -> None:
+    import release
+
+    sha = _release(repo, "4.23.1")
+    _git(repo, "push", "-q", "origin", "HEAD:main")
+    origin = repo.parent / "origin.git"
+    _git(origin, "tag", "-a", "v4.23.1", "-m", "concurrent", "main" if same_commit else "main~1")
+    forge = Forge()
+    forge.released = True
+    if same_commit:
+        assert rc.check(repo, _cmds(forge)) == 0
+        assert _tag_of(origin, "v4.23.1") == sha
+    else:
+        with pytest.raises(release.ReleaseError, match="git push v4.23.1 failed"):
+            rc.check(repo, _cmds(forge))
+        assert "v4.23.1" not in _git(repo, "tag")
+    assert "release create" not in forge.kinds()
+
+
 def test_tagging_a_tagged_tip_changes_nothing(repo: Path) -> None:
     _release(repo, "4.23.1")
     assert rc.check(repo, _cmds(Forge())) == 0

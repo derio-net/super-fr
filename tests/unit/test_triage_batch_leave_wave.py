@@ -169,6 +169,29 @@ BLOCKED = {"kind": "release_blocked", "at": "2026-11-20T11:00:00Z", "version": "
            "checks": ["test"]}  # fmt: skip
 
 
+def _retired(tmp_path: Path) -> None:
+    facts = _facts().to_json()
+    facts["config"] = {REPO: {"queue": {"release": "workflow"}}}
+    (tmp_path / "facts.json").write_text(json.dumps(facts))
+
+
+@pytest.mark.parametrize(
+    "request_args", [("release", "--version", "10.0.0"), ("release", "--retry"), ("retry",)]
+)
+def test_retired_workflow_records_no_new_request(
+    tmp_path: Path, request_args: tuple[str, ...]
+) -> None:
+    _state(tmp_path, [{"repo": REPO, "base": "b" * 40, "events": [HALT, BLOCKED]}])
+    _retired(tmp_path)
+    path = tmp_path / "judgements.yaml"
+    path.write_text(path.read_text().replace("schema: 13", "schema: 17", 1))
+    before = path.read_bytes()
+    for flags in ((), ("--yes",)):
+        code, out = _run(tmp_path, *request_args, *flags, group="queue")
+        assert code == 2 and "release: workflow" in out, out
+        assert path.read_bytes() == before
+
+
 def test_queue_release_retry_lifts_a_blocked_release_only_with_yes(tmp_path: Path) -> None:
     from fr.triage.wave_queue import replay
 
@@ -203,12 +226,15 @@ def test_queue_release_needs_exactly_one_valid_request(
     assert code == 2
 
 
-def test_queue_release_cancel_drops_a_pending_or_refused_ask(tmp_path: Path) -> None:
+@pytest.mark.parametrize("retired", [False, True])
+def test_queue_release_cancel_drops_a_pending_or_refused_ask(tmp_path: Path, retired: bool) -> None:
     """Review p10-r1: an asked release can be dropped; with no ask there is nothing to drop."""
     from fr.triage.wave_queue import replay
 
     asked = {"kind": "release_retry", "at": "2026-11-20T11:00:00Z", "version": "9.6.0"}
     _state(tmp_path, [{"repo": REPO, "base": "b" * 40, "events": [asked]}])
+    if retired:
+        _retired(tmp_path)
     path = tmp_path / "judgements.yaml"
     path.write_text(path.read_text().replace("schema: 13", "schema: 17", 1))
     code, out = _run(tmp_path, "release", REPO, "--cancel", "--yes", group="queue")

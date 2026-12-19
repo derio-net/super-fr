@@ -169,6 +169,23 @@ def test_only_retired_batches_and_operator_entries_left_stalls(stage: str) -> No
     assert _kinds(result.actions) == [("blocked", "held")]
 
 
+@pytest.mark.parametrize("stage", ["pr-open", "merged"])
+def test_a_retired_dependency_blocks_only_its_unmet_chain(stage: str) -> None:
+    other = "example-org/held"
+    snap = _snap(
+        [_batch("last", 3, after=["next"]), _batch("next", 2, after=["dep"]), _batch("dep", 1)],
+        {"last": "proposed", "next": "proposed", "dep": stage},
+        repos={"last": REPO, "next": REPO, "dep": other},
+        wave_queues={other: QueueConfig(release="workflow")},
+    )
+    plan = drive_pass(snap)
+    if stage == "merged":
+        assert ("dispatch", "next") in _kinds(plan.actions)
+    else:
+        assert plan.summary.stalled
+        assert {a.batch for a in plan.actions if a.kind == "blocked"} == {"dep", "next", "last"}
+
+
 def test_the_in_flight_cap_holds_and_waves_go_in_order() -> None:
     batches = [
         _batch("w2-a", 1, wave=2),

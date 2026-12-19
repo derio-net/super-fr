@@ -200,10 +200,11 @@ def awaiting_unlabelled(facts: Facts) -> frozenset[str]:
     known open, so it is never labelled."""
     from fr.labels import FR_AWAITING_LIVE
 
+    refused = facts.release_refusals()
     return frozenset(
         f"{i.repo}#{i.number}"
         for i in facts.issues
-        if i.state == "open" and FR_AWAITING_LIVE.name not in i.labels
+        if i.state == "open" and i.repo not in refused and FR_AWAITING_LIVE.name not in i.labels
     )
 
 
@@ -1021,7 +1022,7 @@ def drive_pass(snap: Snapshot) -> Pass:
     order. A landing the queue makes frees its slots on a LATER pass (the executor runs
     after the plan), never the pass that made it."""
     from fr.triage.model import queue_release_refusal
-    from fr.triage.placement_gate import placement_needs, refused_repos
+    from fr.triage.placement_gate import blocked_dependencies, placement_needs, refused_repos
 
     refused = refused_repos(snap)
     release_held = {
@@ -1054,6 +1055,9 @@ def drive_pass(snap: Snapshot) -> Pass:
     # its batches are left alone and its queue is not planned.
     held_ids |= {b.id for b in snap.batches if snap.repos.get(b.id) in refused}
     placed = placement_needs(snap, refused, chosen)
+    dependencies = blocked_dependencies(snap, release_held, chosen)
+    held_ids.update(a.batch for a in dependencies)
+    placed.extend(dependencies)
     actions.extend(placed)
 
     # 0. Report a PR on a batch branch that is not the batch's, once (gh#936). It
@@ -1265,8 +1269,8 @@ def drive_pass(snap: Snapshot) -> Pass:
     pending, blocked = 0, archives_blocked + closeouts_held + queue_needs + len(placed)
     requests = snap.queue_pending
     if release_held:
-        requests = {r: entries for r, entries in requests.items() if r not in release_held}
-    pending += operator_work(requests, queues)  # p2-r2: an added PR is work
+        requests = {r: v for r, v in requests.items() if r not in release_held}
+    pending += operator_work(requests, queues)
     owing = [
         a for a in owed_actions(snap) if (a.repo or snap.repos.get(a.batch)) not in release_held
     ]
@@ -1326,7 +1330,6 @@ def drive_pass(snap: Snapshot) -> Pass:
     # 5. Close the sessions of finished batches. Never work remaining (R10): the
     # summary does not see it.
     if snap.close_sessions:
-        by_id = {b.id: b for b in snap.batches}
 
         def finished(bid: str) -> bool:
             b = by_id.get(bid)

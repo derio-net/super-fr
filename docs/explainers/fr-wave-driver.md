@@ -214,8 +214,11 @@ is true now, not from what it remembers. In order, a pass:
     protection page. A missing `release:` behaves as `none`, which runs the queue without
     releases. A repo still set to `workflow` is held without starting its batches or
     landing its queue entries. Its sessions are not re-homed or restarted, and its open PRs
-    do not keep the driver polling. Other repos continue. When only blocked work remains,
-    the driver stops with exit 3. Set `release: train` or `release: none`.
+    do not keep the driver polling. An unmet `after` dependency on that repo blocks the
+    dependent chain. Other work continues, but even a gate in another repo cannot label
+    its issues. When only blocked work remains, the driver stops with exit 3. A queue
+    retry or release request must wait until you set `release: train` or `release: none`;
+    you can still cancel a pending request.
 
     In a repo that turns it on,
     a pull request alone in the queue can skip the wait for its own run. Its combination

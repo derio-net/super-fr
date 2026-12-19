@@ -140,6 +140,41 @@ def refused_repos(snap: Snapshot) -> dict[str, str]:
     return out
 
 
+def blocked_dependencies(snap: Snapshot, held: set[str], chosen: Iterable[Batch]) -> list[Action]:
+    """An unmet dependency on a refused repo blocks its proposed dependants transitively.
+    A landing that already satisfies `after` cuts the chain, even in a refused repo."""
+    if not held:
+        return []
+    from fr.triage.batch import meets_dependency
+    from fr.triage.batch_drive_types import Action
+
+    dependants: dict[str, list[str]] = {}
+    pending = []
+    for batch in snap.batches:
+        if snap.repos.get(batch.id) in held:
+            if not meets_dependency(
+                snap.stages.get(batch.id), labels=snap.dep_labels.get(batch.id, ())
+            ):
+                pending.append(batch.id)
+        elif snap.stages.get(batch.id) == "proposed":
+            for dep in batch.after:
+                dependants.setdefault(dep, []).append(batch.id)
+    blocked: dict[str, str] = {}
+    while pending:
+        parent = pending.pop()
+        for child in dependants.get(parent, ()):
+            if child not in blocked:
+                blocked[child] = parent
+                pending.append(child)
+    return [
+        Action(
+            "blocked", b.id, f"waits on {blocked[b.id]}: blocked by retired queue.release: workflow"
+        )
+        for b in chosen
+        if b.id in blocked
+    ]
+
+
 def placement_needs(
     snap: Snapshot, refused: Mapping[str, str], chosen: Iterable[Batch]
 ) -> list[Action]:
