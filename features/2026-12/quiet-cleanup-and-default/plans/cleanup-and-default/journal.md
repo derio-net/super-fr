@@ -780,3 +780,8 @@ test_notice_is_silent_until_shipped_on_an_eligible_repo (a3915b2).
 ### l-tests-r9-resolved · finding [fixed] · resolves l-tests-r9: open_removal_pr refusals untested
 
 Covered in test_removal_draft_rejects_another_open_target_or_sanitises_a_forge_failure (a3915b2).
+
+<!-- fr:journal kind=decision scope=plan id=d-p4-r15-fix-in-scope created=2026-12-19T13:58:28+00:00 phase=4 decided_by=operator -->
+### d-p4-r15-fix-in-scope · decision · p4-r15 is fixed in this PR, not filed or deferred (phase 4)
+
+Relayed by the orchestrator (t150) after deliver refused on p4-r15: fix it in #2111. A minimal red-first correction of the hint the native move prints for opening a PR when git.pr is ask on a branch with no run: point at the existing native terminal-approval command where it is supported. No weaker gates, no automatic opening, no issue and no deferral; then the candidate walk and full CI again.
