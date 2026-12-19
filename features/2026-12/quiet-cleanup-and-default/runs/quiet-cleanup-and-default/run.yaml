@@ -73,6 +73,7 @@ steps:
         state: running
         attempts:
         - dispatched: '2026-12-19T08:18:33+00:00'
+          agent: SfivePhaseFour
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: hard
