@@ -721,3 +721,10 @@ amendments:
     ref: super-fr:tests/unit/test_release_forge.py#test_the_forge_read_counts_only_landed_prs_including_a_closed_landing
     why: simplicity-r6 renamed scripts/release.py to release_forge.py and its tests
       to test_release_forge.py; R35 moved release making to the train program.
+  - row: exit-gates-release-gating
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_release_script.py
+    why: simplicity-r6 renamed scripts/release.py to release_forge.py and its tests
+      to test_release_forge.py; R35 moved release making to the train program.
