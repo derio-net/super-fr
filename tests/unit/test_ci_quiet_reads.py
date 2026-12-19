@@ -814,6 +814,23 @@ def test_slot_checks_all_amendments_in_landing_order(
         assert code == 2 and "stale amendment base" in out and ROW in out, out
 
 
+def test_invalid_v1_amendment_in_a_later_slot_candidate_refuses(
+    ci: tuple[Path, Path, Path], quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.placement_product import _amend
+
+    _, clone, home = ci
+    quiet.feature("first", amendments=[_amend(ROW, 0, "unwired")])
+    quiet.feature("second", amendments=[_amend(ROW, 1, "local")])
+    git(clone, "fetch", "-q", "origin")
+    _slot_entry(clone, "first", 1)
+    _slot_entry(clone, "second", 2)
+    _slot_event(tmp_path, monkeypatch, clone, home)
+    code, out = _run(clone, home, ["acceptance", "check", "--no-fetch"])
+    assert code == 2 and "carries `local`" in out and ROW in out, out
+    assert not git(clone, "status", "--porcelain")
+
+
 def test_a_stale_earlier_candidate_fails_even_with_an_artifactless_tip(
     ci: tuple[Path, Path, Path], quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

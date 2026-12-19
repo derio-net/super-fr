@@ -30,6 +30,7 @@ from pathlib import Path
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.layout import layout_over
 from fr.artifacts.paths import KIND_DIRS
+from fr.git import git_env
 
 from .sessions import _write_index, read_session_index
 from .types import IsolationError, delete_state, load_state, save_state
@@ -77,7 +78,9 @@ class RenamePlan:
 
 def _git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     """`git -C cwd args`; a failure with *check* is an `IsolationError` naming git's words."""
-    done = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True)
+    done = subprocess.run(
+        ["git", "-C", str(cwd), *args], env=git_env(), capture_output=True, text=True
+    )
     if check and done.returncode != 0:
         detail = (done.stderr or done.stdout).strip() or f"exit {done.returncode}"
         raise IsolationError(f"git {' '.join(args[:2])} failed in {cwd}: {detail}")
@@ -158,7 +161,9 @@ def plan_rename(repo_root: Path, worktree: Path, old: str, new: str) -> RenamePl
         text = f.read_text()
         rel = f.relative_to(wt)
         if _cursor_branch_line(old).search(text):
-            if _git(wt, "status", "--porcelain", "--", str(rel)).stdout.strip():
+            if _git(
+                wt, "status", "--porcelain", "--untracked-files=normal", "--", str(rel)
+            ).stdout.strip():
                 raise IsolationError(f"run cursor {rel} is modified: commit or restore it first")
             if old != new:
                 cursors.append(rel)

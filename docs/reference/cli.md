@@ -7,7 +7,7 @@ covers:
   - packages/fr/src/fr/cli.py
   - packages/fr/src/fr/commands/*.py
   - scripts/sync-readme.py
-reviewed: 2026-12-19 settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move's PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-19 still true; acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
 ---
 
 # The fr command line
@@ -19,6 +19,9 @@ yourself. Add `--help` to any command for its flags.
 
 Inside a clone of this repo, run `uv run fr ...`. Then you get the CLI of the code that you
 read, not the one that was installed globally.
+
+In a linked worktree's Git hook, run `fr acceptance check` directly. You do not
+need to unset Git's checkout or index variables for fr to read the quiet worktrees.
 
 ## The ones you will meet first
 

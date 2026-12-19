@@ -26,6 +26,7 @@ from fr.acceptance.model import (
     split_ref,
 )
 from fr.artifacts.layout import Layout, layout_for, repo_rel
+from fr.git import git_env
 from fr.settings import SettingsError
 
 SPEC_DIRS = (repo_rel("spec"), repo_rel("spec-archived"))
@@ -82,6 +83,7 @@ def resolve_identity(matrix: Matrix, root: Path) -> tuple[str, str]:
         return matrix.org, matrix.repo
     out = subprocess.run(
         ["git", "remote", "get-url", "origin"],
+        env=git_env(),
         cwd=root,
         capture_output=True,
         text=True,

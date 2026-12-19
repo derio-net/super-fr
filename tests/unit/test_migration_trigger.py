@@ -462,6 +462,142 @@ def _invoke(
     return runner_cli.invoke(app, argv, env={"FR_REPO_ROOT": str(tmp_path)})
 
 
+@pytest.fixture
+def omp_base(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A clean primary checkout, with a stale plan unrelated to its acceptance rows."""
+    from tests.unit.acceptance_helpers import fragment_of, make_repo, row
+
+    root = make_repo(tmp_path, row(status="failing"), git=False)
+    fragment = fragment_of(root, "r1")
+    fragment.write_text(fragment.read_text().replace("schema_version: 1", "schema_version: 2"))
+    _plan(root)
+    _g(root, "init", "-q", "-b", "main")
+    _g(root, "add", "-A")
+    _g(root, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", "seed")
+    monkeypatch.setenv("FR_REPO_ROOT", str(root))
+    monkeypatch.delenv("FR_SKIP_MIGRATION")
+    monkeypatch.setenv("FR_HARNESS", "omp")
+    monkeypatch.setenv("CI", "true")
+    return root
+
+
+@pytest.mark.parametrize(
+    ("args", "code", "message"),
+    [
+        (["check", "--no-fetch"], 2, "failing acceptance rows"),
+        (["status", "--brief"], 0, "r1 [failing]"),
+        (["report", "--format", "md"], 0, "wrote "),
+        (["report", "--format", "bad"], 2, "--format must be"),
+    ],
+)
+@pytest.mark.parametrize("provider", [False, True])
+def test_acceptance_reads_run_without_migrating(
+    omp_base: Path, tmp_path: Path, args: list[str], code: int, message: str, provider: bool
+) -> None:
+    head = _g(omp_base, "rev-parse", "HEAD")
+    out = tmp_path / "report.md"
+    argv = ["acceptance", *args]
+    if args[0] == "report":
+        argv.extend(["--out", str(out)])
+    env = {"GITHUB_ACTIONS": "true"} if provider else {"FR_NON_INTERACTIVE": "1"}
+    if provider:
+        argv[1] = argv[1].upper()
+    result = runner_cli.invoke(app, argv, env=env, token_normalize_func=str.lower)
+    assert result.exit_code == code, result.output
+    assert message in result.output
+    if args[0] == "report" and code == 0:
+        assert "Operator can do X" in out.read_text()
+    assert _g(omp_base, "status", "--porcelain") == ""
+    assert _g(omp_base, "rev-parse", "HEAD") == head
+
+
+def test_omp_check_keeps_the_ci_missing_default_ref_refusal(omp_base: Path) -> None:
+    _g(omp_base, "remote", "add", "origin", str(omp_base.parent / "missing.git"))
+    result = runner_cli.invoke(app, ["acceptance", "check", "--no-fetch"])
+    assert "ERROR: the repo has a remote but no default ref" in result.output
+    assert "refused" in result.output
+    assert result.exit_code != 0
+    assert _g(omp_base, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("verb", ["check", "status", "report"])
+@pytest.mark.parametrize("legacy", ["old-root", "matrix", "invalid-v1", "future"])
+def test_acceptance_reads_refuse_obsolete_inputs(
+    tmp_path: Path, verb: str, legacy: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.acceptance_helpers import (
+        RETIRED_MATRIX_REL,
+        make_matrix_repo,
+        row,
+        write_fragments,
+    )
+
+    if legacy == "old-root":
+        path = _old_root_plan(tmp_path)
+    elif legacy == "matrix":
+        tmp_path = make_matrix_repo(tmp_path, row())
+        path = tmp_path / RETIRED_MATRIX_REL
+    else:
+        (path,) = write_fragments(tmp_path, row(status="local"))
+        if legacy == "future":
+            path.write_text(path.read_text().replace("schema_version: 1", "schema_version: 99"))
+    before = path.read_bytes()
+    monkeypatch.delenv("FR_SKIP_MIGRATION")
+    result = runner_cli.invoke(
+        app, ["--", "acceptance", "--", verb], env={"FR_REPO_ROOT": str(tmp_path), "CI": "1"}
+    )
+    assert result.exit_code == 2, result.output
+    if legacy == "future":
+        assert str(path) in result.output
+        assert "schema_version: 99" in result.output
+        assert "supports up to 2" in result.output and "upgrade fr" in result.output
+        assert "fr migrate artifacts" not in result.output
+    else:
+        assert "fr migrate artifacts --yes" in result.output
+    if legacy == "invalid-v1":
+        assert "carries `local`" in result.output
+    assert path.read_bytes() == before
+
+
+def test_readable_v1_fragment_still_reports_failing_rows(omp_base: Path) -> None:
+    from tests.unit.acceptance_helpers import fragment_of
+
+    path = fragment_of(omp_base, "r1")
+    path.write_text(path.read_text().replace("schema_version: 2", "schema_version: 1"))
+    before = path.read_bytes()
+    result = runner_cli.invoke(app, ["acceptance", "check", "--no-fetch"])
+    assert result.exit_code == 2 and "failing acceptance rows" in result.output
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("verb", ["add", "set-status", "amend"])
+def test_omp_acceptance_writes_still_meet_the_gate(
+    omp_base: Path, verb: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An embedding process's argv and a note are not the verb Click is running.
+    monkeypatch.setattr(sys, "argv", ["fr", "acceptance", "check"])
+    argv = ["acceptance", verb, "--id", "r1"]
+    if verb == "set-status":
+        argv.extend(["--status", "manual", "--notes", "status"])
+    result = runner_cli.invoke(app, argv)
+    assert result.exit_code == 2, result.output
+    assert trigger.STALE_REFUSAL in result.output
+    assert _g(omp_base, "status", "--porcelain") == ""
+
+
+def test_hosted_ci_still_migrates_before_an_acceptance_write(omp_base: Path) -> None:
+    head = _g(omp_base, "rev-parse", "HEAD")
+    result = runner_cli.invoke(
+        app,
+        ["acceptance", "SET-STATUS", "--id", "missing", "--status", "manual", "--notes", "check"],
+        env={"GITHUB_ACTIONS": "true", "FR_NON_INTERACTIVE": "1"},
+        token_normalize_func=str.lower,
+    )
+    assert "migrated in place" in result.output
+    assert f"<{CEILING_VERSION}" in (omp_base / ARTIFACT_ROOT / "plans/p/_meta.yaml").read_text()
+    assert _g(omp_base, "rev-parse", "HEAD") == head
+
+
 def test_the_callback_runs_before_the_invoked_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1009,6 +1145,17 @@ def test_a_non_interactive_refusal_names_an_unreadable_file_not_a_migration(
 # =========================================================================
 # spec 2026-11-01-auto-migrate-own-commit — which contexts migrate (§A)
 # =========================================================================
+
+
+@pytest.mark.parametrize("marker", [{"FR_HARNESS": "omp"}, {"OMP_BASH_SESSION": "0"}])
+def test_omp_ci_flag_is_neither_a_runner_nor_an_operator(marker: dict[str, str]) -> None:
+    env = {"CI": "true", **marker}
+    assert trigger.in_ci(env)
+    assert trigger.classify(env, _tty(), _tty()) is None
+    env["FR_NON_INTERACTIVE"] = "1"
+    assert trigger.classify(env, _pipe(), _pipe()) == "opt-out"
+    env["GITLAB_CI"] = "true"
+    assert trigger.classify(env, _tty(), _tty()) == "ci"
 
 
 def test_a_ci_marker_wins_over_a_tty() -> None:
