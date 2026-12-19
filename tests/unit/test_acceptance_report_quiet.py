@@ -12,9 +12,11 @@ from fr.acceptance.model import Matrix, Row
 from fr.acceptance.report import render_report
 from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 
+from tests.unit import old_branch
 from tests.unit.clean_product import CleanProduct, clean_quiet
 from tests.unit.placement_product import _home
 from tests.unit.settings_repo import git
+from tests.unit.test_unconverted_read import publish
 
 __all__ = ["_home", "clean_quiet"]
 
@@ -26,6 +28,8 @@ def test_mixed_report_destinations(
     product.feature("renamed")
     feature = product.feature_root("renamed")
     claim = (feature / "feature.yaml").read_text()
+    folder = feature.relative_to(product.wt).as_posix()
+    old_id = f"{product.feature_id('renamed')}--previous"
     evidence = "docs/acceptance/evidence/walk.txt"
     product.write(
         "renamed",
@@ -35,15 +39,22 @@ def test_mixed_report_destinations(
   spec: 2026-01-03-original
   plans:
     current: 2026-01-04-first
+    better: {old_id}
   paths:
     {evidence}: evidence/captured.txt
+    docs/acceptance/evidence/test_old.py: evidence/test_new.py
 """,
             "spec.md": "# Requirements\n",
             "spec-journal.md": "# Decisions\n",
             "plans/current/01.yaml": "phase: 1\n",
+            "plans/better/01.yaml": "phase: 1\n",
             "evidence/captured.txt": "observed\n",
+            "evidence/test_new.py": "# moved\n\ndef test_widget(): pass\n",
         },
     )
+    # A local edit has not reached GitHub. Both checkouts must show the published version.
+    (feature / "plans/current").rename(feature / "plans/unpublished")
+    (feature / "evidence/test_new.py").write_text("def test_widget(): pass\n")
     root = product.root
     (root / "test_code.py").write_text("# code\ndef test_widget(): pass\n")
     git(root, "add", "test_code.py")
@@ -56,6 +67,12 @@ def test_mixed_report_destinations(
     git(tmp_path, "clone", "-q", str(tmp_path / "origin.git"), str(clone))
     git(clone, "checkout", "-q", "--detach", sha)
 
+    plan_refs = tuple(
+        f"widgets:{base}/{state}plans/2026-01-04-first{slash}"
+        for base in (ARTIFACT_ROOT, OLD_ARTIFACT_ROOT)
+        for state in ("", "implemented/")
+        for slash in ("", "/")
+    )
     row = Row(
         id="widget",
         capability="widgets",
@@ -66,23 +83,32 @@ def test_mixed_report_destinations(
             f"WIDGETS:{OLD_ARTIFACT_ROOT}/implemented/specs/2026-01-03-original-design.md#R2",
             f"widgets:{ARTIFACT_ROOT}/implemented/journals/specs/2026-01-03-original.md#decision",
             "plan:2026-01-04-first",
+            *plan_refs,
+            f"plan:{old_id}",
+            f"widgets:{folder}/plans/previous/01.yaml#L1",
             f"widgets:{ARTIFACT_ROOT}/implemented/plans/2026-01-04-first/01.yaml#L1",
             "sibling:README.md#overview",
         ),
-        levels={"unit": ("widgets:test_code.py#test_widget",), "ui": (f"widgets:{evidence}#L1",)},
+        levels={
+            "unit": ("widgets:test_code.py#test_widget",),
+            "api": ("widgets:docs/acceptance/evidence/test_old.py#test_widget",),
+            "ui": (f"widgets:{evidence}#L1",),
+        },
     )
     matrix = Matrix(org="derio-net", repo="widgets", rows=(row,))
-    folder = feature.relative_to(product.wt).as_posix()
     expected = Counter(
         {
             f"widgets/blob/fr/{folder}/spec.md#R1": 1,
             f"widgets/blob/fr/{folder}/spec.md#R2": 1,
             f"widgets/blob/fr/{folder}/spec-journal.md#decision": 1,
-            f"widgets/tree/fr/{folder}/plans/current": 1,
+            f"widgets/tree/fr/{folder}/plans/current": 1 + len(plan_refs),
+            f"widgets/tree/fr/{folder}/plans/better": 1,
+            f"widgets/blob/fr/{folder}/plans/better/01.yaml#L1": 1,
             f"widgets/blob/fr/{folder}/plans/current/01.yaml#L1": 1,
             "sibling/blob/main/README.md#overview": 1,
             f"widgets/blob/{sha}/test_code.py#L2": 2,  # chip and evidence
             f"widgets/blob/fr/{folder}/evidence/captured.txt#L1": 2,
+            f"widgets/blob/fr/{folder}/evidence/test_new.py#L3": 2,
         }
     )
     for checkout in (root, clone):
@@ -99,3 +125,43 @@ def test_mixed_report_destinations(
             rev = "origin/fr" if ref == "fr" else ref
             assert git(where, "cat-file", "-t", f"{rev}:{path}").strip() == kind
     assert len(git(clone, "worktree", "list").splitlines()) == 1
+
+
+def test_local_conversion_never_appears_in_published_links(tmp_path: Path) -> None:
+    root = tmp_path / "work"
+    old_branch.old_branch(root)
+    publish(root)
+    git(root, "checkout", "-q", "--detach", "main")
+    plan = f"{ARTIFACT_ROOT}/plans/{old_branch.PLAN}"
+    journal = f"{ARTIFACT_ROOT}/journals/plans/{old_branch.PLAN}.md"
+    evidence = "docs/acceptance/evidence/seen.md"
+    row = Row(
+        id="widget",
+        capability="widgets",
+        acceptance="Widget works",
+        status="ci",
+        origin=(
+            f"spec:{old_branch.SPEC}#R1",
+            f"plan:{old_branch.PLAN}",
+            f"widgets:{plan}/01.yaml",
+            f"widgets:{journal}#a",
+            "epic:big",
+        ),
+        levels={"ui": (f"widgets:{evidence}",)},
+    )
+    matrix = Matrix(org="derio-net", repo="widgets", rows=(row,))
+    expected = {
+        f"blob/fr/{old_branch.MOVED}/{ARTIFACT_ROOT}/specs/{old_branch.SPEC}-design.md#R1",
+        f"tree/fr/{old_branch.X}/{plan}",
+        f"blob/fr/{old_branch.X}/{plan}/01.yaml",
+        f"blob/fr/{old_branch.X}/{journal}#a",
+        f"blob/fr/epics/{ARTIFACT_ROOT}/epics/big.md",
+        f"blob/fr/features/moved__legacy/{evidence}",
+    }
+    for fmt in ("html", "md"):
+        report = render_report(matrix, root, root, "..", "github", "main", fmt)
+        links = re.findall(r'https://github.com/derio-net/widgets/([^">]+)', report)
+        assert set(links) == expected
+    for link in expected:
+        kind, _, path = link.partition("#")[0].split("/", 2)
+        assert git(root, "cat-file", "-t", f"origin/fr:{path}").strip() == kind

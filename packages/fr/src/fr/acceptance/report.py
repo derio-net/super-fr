@@ -28,9 +28,9 @@ from fr.acceptance.model import (
     same_repo,
     split_ref,
 )
+from fr.acceptance.report_links import QuietLinks
 from fr.artifacts import paths
 from fr.artifacts.layout import Layout, layout_for, repo_rel
-from fr.settings import SettingsError
 
 STATUS_LABEL = {
     "ci": ("CI · per-PR", "ci"),
@@ -103,33 +103,14 @@ class LinkBuilder:
         self.probe = probe
 
     @cached_property
-    def layout(self) -> Layout:
-        return layout_for(self.root, read_only=True)
-
-    def _quiet_target(self, path: str) -> Path | None:
-        """Resolve a row's old path or repo-shaped logical id in the reader's layout.
-        The move unpacked the archive; an exact `formerly.paths` entry wins first.
-        Never change a product link just because its path resembles an artifact."""
-        if not self.probe or self.layout.placement != paths.QUIET:
-            return None
-        if not paths.placement_bound(path) and (
-            (self.root / path).exists() or self.layout.id_of(path) is None
-        ):
-            return None
-        from fr.placement.move_paths import live_path
-
-        path = path.removeprefix("./")
-        current = paths.from_old_root(path) or path
-        for rel in dict.fromkeys((path, current, live_path(current))):
-            try:
-                target = self.layout.emitted(rel)
-            except paths.AmbiguousArtifactError:
-                return None
-            except SettingsError:
-                continue  # no artifact by this spelling
-            if target.is_relative_to(self.layout.root) and target.exists():
-                return target
+    def _quiet(self) -> QuietLinks | None:
+        if self.probe and self.mode == "github" and paths.outside_repo(self.root) == paths.QUIET:
+            return QuietLinks(self.root)
         return None
+
+    @property
+    def layout(self) -> Layout:
+        return self._quiet.layout if self._quiet else layout_for(self.root, read_only=True)
 
     def _base(self, repo: str) -> Path:
         return self.root if same_repo(repo, self.own_repo) else self.sibling / repo
@@ -149,43 +130,39 @@ class LinkBuilder:
                 return twin
         return path
 
-    def _anchor(self, repo: str, path: str, frag: str) -> str:
+    def _anchor(self, target: Path, frag: str) -> str:
         """A test's name anchor as the line it sits on in this checkout
         (gh#531) — github.com cannot jump to a name. Only when probing; without
         it the name is kept, which the forge ignores harmlessly."""
-        if not (self.probe and is_python(path)) or line_of(frag) is not None:
+        if not (self.probe and is_python(target.name)) or line_of(frag) is not None:
             return frag
         try:
-            line = node_line((self._base(repo) / path).read_text(), frag)
+            line = node_line(target.read_text(), frag)
         except OSError, UnicodeDecodeError:
             return frag
         return f"L{line}" if line is not None else frag
 
     def url(self, ref: str) -> str:
         repo, path, frag = split_ref(ref)
-        if self.mode == "github" and same_repo(repo, self.own_repo):
-            target = self._quiet_target(path)
-            if target is not None:
+        if self.mode == "github":
+            own = same_repo(repo, self.own_repo)
+            moved = self._quiet.destination(path) if own and self._quiet else None
+            if moved:
                 from fr.placement.quiet import QUIET_BRANCH
 
+                target, rel = moved
+                repo, branch = self.own_repo, QUIET_BRANCH
                 kind = "tree" if target.is_dir() else "blob"
-                rel = quote(self.layout.name_of(target), safe="/")
-                anchor = f"#{frag}" if frag else ""
-                return (
-                    f"https://github.com/{self.org}/{self.own_repo}/{kind}/"
-                    f"{QUIET_BRANCH}/{rel}{anchor}"
-                )
-        path = self._actual_path(repo, path)
-        if self.mode == "github":
-            # v1 shortcut: sibling repos are pinned to literal `main` (a
-            # master-defaulted sibling gets stale links). Recorded in the
-            # plan's _prose.md; a per-repo override can come with demand.
-            if same_repo(repo, self.own_repo):
-                repo, branch = self.own_repo, self.ref
+                path = quote(rel, safe="/")
             else:
-                branch = "main"
-            anchor = f"#{self._anchor(repo, path, frag)}" if frag else ""
-            return f"https://github.com/{self.org}/{repo}/blob/{branch}/{path}{anchor}"
+                # Siblings are pinned to literal `main`, independent of the product ref.
+                repo, branch = (self.own_repo, self.ref) if own else (repo, "main")
+                path = self._actual_path(repo, path)
+                target = self._base(repo) / path
+                kind = "blob"
+            anchor = f"#{self._anchor(target, frag)}" if frag else ""
+            return f"https://github.com/{self.org}/{repo}/{kind}/{branch}/{path}{anchor}"
+        path = self._actual_path(repo, path)
         base = self._base(repo)
         try:
             return os.path.relpath(base / path, self.out_dir)
