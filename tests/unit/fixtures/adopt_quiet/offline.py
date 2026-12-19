@@ -100,7 +100,12 @@ def api(world, path):
         )
     if path.startswith("compare/"):
         b = next(b for b, sha in heads(row).items() if path.endswith(sha))
-        return {"files": [{"filename": p, "status": "added"} for p in files(row)[b]]}
+        # A branch listed under "idle" is one the default branch already holds.
+        status = "behind" if b in row.get("idle", ()) else "ahead"
+        return {
+            "status": status,
+            "files": [{"filename": p, "status": "added"} for p in files(row)[b]],
+        }
     if path == "pulls":
         return pages(
             [

@@ -240,6 +240,53 @@ def test_a_failed_rule_check_is_owed_on_an_identical_retry(tmp_path: Path) -> No
     assert effects(tmp_path) == [A + " rules"]
 
 
+CLOSEOUT = {
+    "schema": 16,
+    "tiers": [{"n": 1, "title": "now"}],
+    "issues": {"a#1": {"tier": 1}},
+    "batches": [
+        {
+            "id": "b1",
+            "title": "one",
+            "ids": ["a#1"],
+            "events": [
+                {
+                    "kind": "closeout",
+                    "at": "2026-01-01T00:00:00+00:00",
+                    "runner": "fake",
+                    "handle": "h",
+                }
+            ],
+        }
+    ],
+}
+
+
+def test_a_state_repo_only_a_cached_scope_names_blocks_adoption(tmp_path: Path) -> None:
+    state = {"branches": {"fr-triage/s-01234567": {"judgements.yaml": json.dumps(CLOSEOUT)}}}
+    (tmp_path / "forge.json").write_text(json.dumps({A: {}, "example-two/state": state}))
+    scope = tmp_path / ".cache/fr/triage/example-one"
+    scope.mkdir(parents=True)
+    (scope / "scope-durable.yaml").write_text("state_repo: example-two/state\n")
+    result = rollout(tmp_path, [A])
+    assert result.returncode == 1 and "close-out" in result.stdout, result.stdout
+    assert not effects(tmp_path)
+
+
+def test_only_a_queue_slot_the_default_branch_lacks_blocks(tmp_path: Path) -> None:
+    slot = "fr-queue/s-01234567/slot-1"
+    world = {
+        A: {"quiet": True, "branches": {slot: {PROFILE: "{}", "x": "y"}}, "idle": [slot]},
+        B: {"quiet": True, "branches": {slot: {PROFILE: "{}", "x": "y"}}},
+    }
+    (tmp_path / "forge.json").write_text(json.dumps(world))
+    result = rollout(tmp_path, [A, B])
+    assert (
+        result.returncode == 1 and "completed=1" in proof(result) and "pending=1" in result.stdout
+    )
+    assert not effects(tmp_path)
+
+
 def moving(**options):
     return {"main": {PROFILE: "{}", ".fr/ci.yaml": "tests: ci"}, **options}
 
