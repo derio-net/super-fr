@@ -13,7 +13,7 @@ covers:
   - packages/fr-herdr/src/fr_herdr/omp.py
   - plugins/super-fr/hooks/pre/**
   - scripts/install.sh
-reviewed: 2026-12-19 still true; quiet-cleanup-and-default only renamed scripts/release.py to release_forge.py in a code comment; 2026-12-16 herdr-core-runner, the draft flags are now --discard-drafts on both commands, the old names stay as aliases; 2026-12-16 gh2041 third walk; a subagent's model is asked in the bound workspace and recorded as its own file shows; a cancelled ask was captured; the idle hold was shown live; 2026-12-16 gh2041 second walk; the idle guard asks in the bound workspace; an answered ask is an answered round; omp refuses a pinned resolve before the extension sees it; 2026-12-15 first page for omp (omp-harness phase 6); written from the parity matrix notes and the plan journal, not yet checked against a live omp session
+reviewed: 2026-12-19 omp’s CI flag and acceptance reads (#2121); 2026-12-16 herdr-core-runner, the draft flags are now --discard-drafts on both commands, the old names stay as aliases; 2026-12-16 gh2041 third walk; a subagent's model is asked in the bound workspace and recorded as its own file shows; a cancelled ask was captured; the idle hold was shown live; 2026-12-16 gh2041 second walk; the idle guard asks in the bound workspace; an answered ask is an answered round; omp refuses a pinned resolve before the extension sees it; 2026-12-15 first page for omp (omp-harness phase 6); written from the parity matrix notes and the plan journal, not yet checked against a live omp session
 ---
 
 # Run super-fr under omp
@@ -95,6 +95,13 @@ most are these.
   names no path, so the extension refuses it in a base clone while the pipeline is armed.
 - **Shell gate.** omp ignores a `block` answer for the operator's own shell command. So the
   extension answers with a failed result, which omp runs in place of the command.
+- **Acceptance reads.** omp sets `CI=true` even in a checkout you keep. That flag alone
+  does not make an omp shell a CI runner, even with a terminal attached. A provider marker
+  such as `GITHUB_ACTIONS=true` still does. `fr acceptance check`, `status` and `report`
+  never migrate artifacts, even in CI. A stale plan does not hide a failing row. If the
+  artifact root or acceptance data needs migration, the command refuses and tells you how
+  to migrate it. `report` still writes the requested report. Commands that change rows
+  still go through the normal migration checks.
 - **Where a command runs.** The `bash` tool of omp takes no directory argument. The tool starts
   each call in the session directory, or in the directory that a leading `cd` names. The tool
   keeps one shell for each session, but a `cd` inside a command does not carry over to the next call. So the
