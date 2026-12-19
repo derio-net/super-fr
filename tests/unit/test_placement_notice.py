@@ -31,18 +31,19 @@ def enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(notice, "_NOTICED", False)
 
 
-def test_notice_is_unshipped_until_both_release_conditions_hold(repo: Path) -> None:
+def test_notice_is_silent_until_shipped_on_an_eligible_repo(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from fr.placement import notice
 
-    assert notice.SHIPS is False
-    source = Path(notice.__file__).read_text()
-    activation = " ".join(line.lstrip("# ") for line in source.splitlines() if line.startswith("#"))
-    assert "three consecutive waves" in activation
-    assert "placement-defect" in activation
-    assert "runner dispatch works under quiet" in activation
     result = runner.invoke(app, ["settings", "show", "--json"])
     assert result.exit_code == 0 and result.stderr == ""
     assert json.loads(result.stdout)["placement"]["value"] == "repo"
+    monkeypatch.setattr(notice, "SHIPS", True)
+    monkeypatch.setattr(notice, "_NOTICED", False)
+    enabled = runner.invoke(app, ["settings", "show", "--json"])
+    assert enabled.exit_code == 0 and enabled.stdout == result.stdout
+    assert "fr placement move --to quiet" in enabled.stderr
 
 
 def test_enabled_notice_names_the_commands_once_on_stderr_without_writing(

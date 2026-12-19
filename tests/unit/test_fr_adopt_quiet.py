@@ -78,7 +78,7 @@ def test_preview_pages_hook_states_and_blockers_without_writing(tmp_path: Path) 
     before = json.dumps(world)
     (tmp_path / "forge.json").write_text(before)
     result = invoke(tmp_path, "example-one", "example-two")
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1, result.stderr
     out = result.stdout
     assert "repo init" in line(out, A) and "native-preflight" in line(out, A)
     for leaf in "bcdef":
@@ -102,11 +102,20 @@ def test_preview_pages_hook_states_and_blockers_without_writing(tmp_path: Path) 
     ):
         assert blocker in line(out, "example-two/work")
     redacted = invoke(tmp_path, "--redacted", "example-one", "example-two")
-    assert redacted.returncode == 0
+    assert redacted.returncode == 1
     assert "listed=15" in proof(redacted)
     assert "state-unknown" in redacted.stdout and "artifact-branch" in redacted.stdout
     assert list(tmp_path.iterdir()) == [tmp_path / "forge.json"]
     assert (tmp_path / "forge.json").read_text() == before
+
+
+@pytest.mark.parametrize("reason", ["blocked", "unreadable"])
+def test_preview_is_incomplete_for_each_problem_alone(tmp_path: Path, reason: str) -> None:
+    problem = {"branches": {"fr-queue/slot": {}}} if reason == "blocked" else {"unreadable": True}
+    (tmp_path / "forge.json").write_text(json.dumps({A: problem, B: {}}))
+    result = invoke(tmp_path, "example-one", "--redacted")
+    assert result.returncode == 1 and f"{reason}=1" in proof(result)
+    assert list(tmp_path.iterdir()) == [tmp_path / "forge.json"]
 
 
 def test_redaction_includes_org_failures_and_invalid_input(tmp_path: Path) -> None:
@@ -272,6 +281,52 @@ def test_refusals_unknown_and_blocked_do_not_stop_the_next_repo(tmp_path: Path) 
     assert effects(tmp_path) == [A + " clone", A + " init", B + " clone", B + " init", B + " rules"]
 
 
+def test_native_and_reader_failures_stay_in_the_private_log(tmp_path: Path) -> None:
+    world = {A: {"refuse": True}, B: {"quiet": True, "switch": "placement: unknown"}}
+    (tmp_path / "forge.json").write_text(json.dumps(world))
+    result = rollout(tmp_path, [A, B])
+    assert result.returncode == 1 and "init-refused" in result.stdout
+    assert "pending=2" in proof(result)
+    log = tmp_path / ".local/state/fr/adopt-quiet/adoption.log"
+    assert log.stat().st_mode & 0o777 == 0o600
+    details = log.read_text()
+    assert "private-operation-error" in details and "SettingsError" in details
+
+
+@pytest.mark.parametrize("cause", ["timeout", "os"])
+def test_interrupted_write_may_have_landed_and_retry_reads_the_remote(
+    tmp_path: Path, cause: str
+) -> None:
+    (tmp_path / "forge.json").write_text(json.dumps({A: {"interrupt": cause}, B: {"quiet": True}}))
+    first = rollout(tmp_path, [A, B])
+    assert first.returncode == 1 and "init-interrupted" in first.stdout
+    assert "may-have-landed" in first.stdout and "completed=1" in proof(first)
+    log = tmp_path / ".local/state/fr/adopt-quiet/adoption.log"
+    assert f"private-operation-{cause}" in log.read_text()
+    again = rollout(tmp_path, [A], *trust_fresh(A))
+    assert again.returncode == 0 and "completed=1" in proof(again)
+    assert effects(tmp_path) == [A + " clone", A + " init", A + " rules"]
+
+
+def test_effective_protection_without_verifiable_bypasses_is_not_a_write_or_proof(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: {"quiet": True, "check_fails": ["rules"]}, B: {"quiet": True}}))
+    result = rollout(tmp_path, [A, B])
+    assert result.returncode == 1 and "rule-unverified" in result.stdout
+    summary = proof(result)
+    assert (
+        "completed=1 unchanged=1 pending=1 changed=0" in summary and "rule-unverified=1" in summary
+    )
+    state = tmp_path / ".local/state/fr/adopt-quiet"
+    assert not list(state.glob("id-*")) and not effects(tmp_path)
+    consent = rollout(tmp_path, [A], "--app", A)
+    assert (
+        consent.returncode == 1 and "rule-unverified=1" in proof(consent) and not effects(tmp_path)
+    )
+
+
 def test_rule_review_and_app_are_distinct_authorizations(tmp_path: Path) -> None:
     db = tmp_path / "forge.json"
     world = {A: {"quiet": True, "rules": []}, B: {"quiet": True, "rules": [], "refuse_rules": True}}
@@ -379,7 +434,7 @@ def test_a_failed_rule_check_is_owed_on_an_identical_retry(tmp_path: Path) -> No
     options = ["--trust-fr-config", f"{A}={heads(world[A])['fr-config']}"]
     for _ in range(2):
         result = rollout(tmp_path, [A], *options)
-        assert result.returncode == 1 and "rules-incomplete" in result.stdout, result.stdout
+        assert result.returncode == 1 and "rule-unverified=1" in proof(result), result.stdout
         assert "pending=1" in proof(result)
     assert effects(tmp_path) == [A + " rules"]
     rows = json.loads(db.read_text())
@@ -498,7 +553,8 @@ def test_default_advance_preserves_new_product_content(tmp_path: Path) -> None:
     row["main"]["product.py"] = "new work"
     row["diverged"] = True
     db.write_text(json.dumps({A: row}))
-    assert rollout(tmp_path, [A]).returncode == 1
+    refused = rollout(tmp_path, [A])
+    assert refused.returncode == 1 and "default-rewritten" in refused.stdout
     assert A + " resume" not in effects(tmp_path)
     row["diverged"] = False
     db.write_text(json.dumps({A: row}))
@@ -507,6 +563,45 @@ def test_default_advance_preserves_new_product_content(tmp_path: Path) -> None:
     assert current["parent"] == heads(row)["main"]
     assert current["branches"][REMOVE] == {PROFILE: "{}", "product.py": "new work"}
     assert effects(tmp_path)[-3:] == [A + " ff-main", A + " resume", A + " pr"]
+
+
+def test_foreign_checkpoint_is_distinct_from_a_clone_failure(tmp_path: Path) -> None:
+    (tmp_path / "forge.json").write_text(json.dumps({A: moving(pause="copy", missing_copy=True)}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    result = rollout(tmp_path, [A])
+    assert result.returncode == 1 and "foreign-checkpoint" in result.stdout
+    assert "pending=1" in proof(result)
+    assert effects(tmp_path) == [A + " clone", A + " move"]
+
+
+def test_real_move_checkpoint_is_accepted_after_switch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import runpy
+
+    from tests.unit.settings_repo import git, land_on_main, make_repo
+    from tests.unit.test_placement_move import _interrupt_before
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    root = make_repo(tmp_path)
+    land_on_main(root, "placement: repo\n")
+    _interrupt_before(root, "remove", monkeypatch)
+    adoption = runpy.run_path(str(SCRIPT))
+    refs = {
+        branch: git(root, "rev-parse", "origin/" + branch).strip()
+        for branch in ("main", "fr", "fr-config")
+    }
+    row = adoption["Snapshot"](
+        A,
+        "interrupted",
+        refs=refs,
+        quiet=True,
+        inputs={SWITCH: ("100644", git(root, "rev-parse", "main:" + SWITCH).strip())},
+    )
+    plan = {"default": "main", "source": refs["main"]}
+    resumed = adoption["checkpoint"](root, row, plan)
+    assert resumed["done"] == ["copy", "verify", "switch"]
+    assert resumed["published"] == refs["fr"] and resumed["source_sha"] == refs["main"]
 
 
 def test_resume_between_copy_push_and_native_checkout(tmp_path: Path) -> None:
@@ -576,11 +671,11 @@ def test_adoption_uses_the_native_bound_draft_gate(tmp_path: Path) -> None:
 
 
 def test_redacted_apply_cannot_approve_through_the_controlling_terminal(tmp_path: Path) -> None:
-    from fr.placement.move import _carried_switch
+    from fr.placement.move import carried_switch
 
     db = tmp_path / "forge.json"
     product = "placement: repo\ngit:\n  pr: ask\n"
-    row = moving(switch=_carried_switch(product), ask_pr=True)
+    row = moving(switch=carried_switch(product), ask_pr=True)
     row["main"][SWITCH] = product
     db.write_text(json.dumps({A: row}))
     (tmp_path / "tty").touch()
@@ -610,11 +705,11 @@ def test_removal_merge_must_reach_the_current_default_branch(tmp_path: Path) -> 
 
 
 def test_product_settings_remain_owed_after_the_removal_merges(tmp_path: Path) -> None:
-    from fr.placement.move import _carried_switch
+    from fr.placement.move import carried_switch
 
     db = tmp_path / "forge.json"
     product = "placement: repo\ngit:\n  push: ask\n"
-    row = moving(switch=_carried_switch(product))
+    row = moving(switch=carried_switch(product))
     row["main"][SWITCH] = product
     db.write_text(json.dumps({A: row}))
     assert rollout(tmp_path, [A]).returncode == 1
@@ -626,7 +721,7 @@ def test_product_settings_remain_owed_after_the_removal_merges(tmp_path: Path) -
     before = effects(tmp_path)
     held = rollout(tmp_path, [A])
     assert held.returncode == 1 and "pending=1" in proof(held) and "config-mismatch" in held.stdout
-    row["switch"] = _carried_switch(product)
+    row["switch"] = carried_switch(product)
     db.write_text(json.dumps({A: row}))
     assert rollout(tmp_path, [A]).returncode == 0
     assert effects(tmp_path) == before

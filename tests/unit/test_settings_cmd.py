@@ -93,7 +93,7 @@ def test_init_defaults_to_quiet_with_origin_and_lists_the_missing_setup(
 
     from tests.unit.fakes import FakeGhClient
 
-    monkeypatch.setattr(_hosts, "is_local_url", lambda _: False)
+    monkeypatch.setattr("fr.placement.stealth.is_local", lambda _: False)
     monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
     monkeypatch.setattr(hostclient, "client_for", lambda _: FakeGhClient())
     # This file is unrelated even though it lives under .fr.
@@ -144,7 +144,7 @@ def test_init_degrades_to_unknown_when_the_forge_cannot_check_setup(
     git(repo, "push", "-q", "origin", "main")
     client = UnavailableForge()
     client.branch_rule_replies = {("example/work", "fr-config"): GhError("offline")}
-    monkeypatch.setattr(_hosts, "is_local_url", lambda _: False)
+    monkeypatch.setattr("fr.placement.stealth.is_local", lambda _: False)
     monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
     monkeypatch.setattr(hostclient, "client_for", lambda _: client)
     result = runner.invoke(app, ["settings", "init"])
@@ -171,7 +171,7 @@ def test_init_survives_malformed_app_reply(repo: Path, monkeypatch: pytest.Monke
         return "[]" if "rules/branches" in argv[-1] else "<bad response>"
 
     # The fixture's origin is a local path; stand in a forge repository for it.
-    monkeypatch.setattr(_hosts, "is_local_url", lambda _: False)
+    monkeypatch.setattr("fr.placement.stealth.is_local", lambda _: False)
     monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
     monkeypatch.setattr(hostclient, "client_for", lambda _: RealGhRestClient(run=reply))
     result = runner.invoke(app, ["settings", "init"])
@@ -206,7 +206,7 @@ def test_a_crash_in_setup_discovery_still_reports_the_published_switch(
             raise FileNotFoundError("gh")
         return Missing()
 
-    monkeypatch.setattr(_hosts, "is_local_url", lambda _: False)
+    monkeypatch.setattr("fr.placement.stealth.is_local", lambda _: False)
     monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
     monkeypatch.setattr(hostclient, "client_for", client)
     result = runner.invoke(app, ["settings", "init"])
@@ -248,6 +248,110 @@ def test_a_lost_push_reply_is_reconciled_with_origin(
         assert git(repo, "rev-parse", "fr-config").strip()[:12] == shas[0]
 
 
+@pytest.mark.parametrize("undo_fails", [False, True])
+def test_a_concurrent_creator_keeps_both_remote_refs_and_local_undo_is_checked(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, undo_fails: bool
+) -> None:
+    import subprocess
+
+    from fr.settings import initialize
+
+    origin = repo.parent / "origin.git"
+    winner = git(origin, "rev-parse", "main").strip()
+    run = subprocess.run
+
+    def race(argv, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if argv[:2] == ["git", "push"] and "--atomic" in argv:
+            for branch in ("fr-config", "fr"):
+                git(origin, "update-ref", f"refs/heads/{branch}", winner)
+        return run(argv, *args, **kwargs)
+
+    real = initialize.git_answer
+
+    def update(root: Path, *args: str):  # type: ignore[no-untyped-def]
+        if undo_fails and args[:3] == ("update-ref", "-d", "refs/heads/fr-config"):
+            return subprocess.CompletedProcess(args, 1, "", "locked")
+        return real(root, *args)
+
+    monkeypatch.setattr(subprocess, "run", race)
+    monkeypatch.setattr(initialize, "git_answer", update)
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2, result.output
+    for branch in ("fr-config", "fr"):
+        assert git(origin, "rev-parse", branch).strip() == winner
+    assert not git(repo, "branch", "--list", "fr").strip()
+    if undo_fails:
+        assert git(repo, "branch", "--list", "fr-config").strip()
+        assert "could not remove local" in result.output and "refs/heads/fr-config" in result.output
+    else:
+        assert not git(repo, "branch", "--list", "fr-config").strip()
+        assert "other than" in result.output
+
+
+@pytest.mark.parametrize("branch", ["fr", "fr-config"])
+def test_failed_tracking_update_says_the_switch_is_live_and_how_to_fetch_it(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, branch: str
+) -> None:
+    import subprocess
+
+    from fr.settings import initialize
+
+    real = initialize.git_answer
+
+    def update(root: Path, *args: str):  # type: ignore[no-untyped-def]
+        if args[:2] == ("update-ref", f"refs/remotes/origin/{branch}"):
+            return subprocess.CompletedProcess(args, 1, "", "locked")
+        return real(root, *args)
+
+    monkeypatch.setattr(initialize, "git_answer", update)
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2
+    assert "now quiet" in result.output and "git fetch origin" in result.output
+    assert f"refs/remotes/origin/{branch}" in result.output
+    for ref in ("fr-config", "fr"):
+        assert git(repo.parent / "origin.git", "rev-parse", ref) == git(repo, "rev-parse", ref)
+
+
+@pytest.mark.parametrize(
+    "where", ["client", "rules", "missing-reader", "unsupported", "404", "malformed"]
+)
+def test_unknown_rule_reports_a_safe_cause_not_missing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    from fr import _hosts, hostclient
+    from fr.gh import GhError
+    from fr.ghclient import UnsupportedForgeOperation
+    from fr.settings import SettingsError
+
+    detail = "service unavailable at /private/example-one token=private-value"
+
+    class Reader:
+        def branch_rules(self, **kwargs: str) -> object:
+            if where == "unsupported":
+                raise UnsupportedForgeOperation("branch_rules", "example")
+            if where == "malformed":
+                return [{"bad": True}]
+            raise GhError("HTTP 404" if where == "404" else detail)
+
+    def client(_: Path) -> object:
+        if where == "client":
+            raise SettingsError(detail)
+        return object() if where == "missing-reader" else Reader()
+
+    monkeypatch.setattr("fr.placement.stealth.is_local", lambda _: False)
+    monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example-one/work")
+    monkeypatch.setattr(hostclient, "client_for", client)
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 0, (result.output, result.exception)
+    assert (
+        "Could not verify the fr-config rule" in result.output
+        and "rule missing" not in result.output
+    )
+    if where in {"client", "rules"}:
+        assert "service unavailable" in result.output
+        assert "/private" not in result.output and "private-value" not in result.output
+
+
 def test_a_rule_the_forge_will_not_enforce_says_why(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -258,7 +362,7 @@ def test_a_rule_the_forge_will_not_enforce_says_why(
     from tests.unit.fakes import FakeGhClient
 
     why = "GitHub does not enforce rulesets on this private repository's plan"
-    monkeypatch.setattr(_hosts, "is_local_url", lambda _: False)
+    monkeypatch.setattr("fr.placement.stealth.is_local", lambda _: False)
     monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
     monkeypatch.setattr(hostclient, "client_for", lambda _: FakeGhClient())
     monkeypatch.setattr(

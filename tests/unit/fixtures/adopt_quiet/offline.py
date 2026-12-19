@@ -243,7 +243,7 @@ def command(world, cmd, cwd):
                 return row["local_fr"]
             return heads(row).get(ref)
         if args[0] == "cat-file":
-            return ""
+            return None if row.get("missing_copy") else ""
         if args[0] == "diff":
             if "--quiet" in args:
                 return ""
@@ -265,6 +265,10 @@ def command(world, cmd, cwd):
             return None
         row.update(quiet=True, rules=[])
         save()
+        if row.get("interrupt") == "timeout":
+            raise subprocess.TimeoutExpired(cmd, 600, stderr=b"private-operation-timeout")
+        if row.get("interrupt") == "os":
+            raise OSError("private-operation-os")
         return ""
     if cmd == ["fr", "placement", "move", "--to", "quiet"]:
         effect("resume" if checkpoint.exists() else "move")

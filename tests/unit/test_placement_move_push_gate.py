@@ -223,8 +223,16 @@ def test_auto_draft_only_from_the_verified_removal(
     _prompt(monkeypatch, FakePrompt(terminal=False))
     with pytest.raises(move.MoveError, match="removal-pr-target"):
         move.open_removal_pr(root, f"example-two/b@{sha}")
-    with pytest.raises(move.MoveError, match="removal-pr-changed"):
+    with pytest.raises(move.MoveError, match="remote removal branch"):
         move.open_removal_pr(root, f"{name}@{'0' * 40}")
+    git(root, "update-ref", f"refs/heads/{branch}", "HEAD")
+    with pytest.raises(move.MoveError, match="local removal branch"):
+        move.open_removal_pr(root, f"{name}@{sha}")
+    git(root, "update-ref", f"refs/heads/{branch}", sha)
+    (root / "dirty").touch()
+    with pytest.raises(move.MoveError, match="dirty"):
+        move.open_removal_pr(root, f"{name}@{sha}")
+    (root / "dirty").unlink()
     assert not calls
     assert move.open_removal_pr(root, f"{name}@{sha}") == "draft"
     assert len(calls) == 1 and calls[0][1]["draft"]
@@ -236,6 +244,47 @@ def test_auto_draft_only_from_the_verified_removal(
     with pytest.raises(move.MoveError, match="unexpected removal delta"):
         move.open_removal_pr(root, f"{name}@{other}")
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("problem", ["base", "head", "forge"])
+def test_removal_draft_rejects_another_open_target_or_sanitises_a_forge_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str
+) -> None:
+    from fr import hostclient
+    from fr.gh import GhError
+
+    from tests.unit.settings_repo import git, make_repo
+
+    root = make_repo(tmp_path)
+    land_on_main(root, "placement: repo\n")
+    _run(root, "quiet")
+    sha = git(root, "rev-parse", "chore/fr-placement-move-to-quiet").strip()
+    name = "example-one/a"
+
+    class Client:
+        def open_pr_in_repo(self, repo, head):
+            if problem == "forge":
+                raise GhError("access denied at /private/example-one token=private-value")
+            return {"number": 2, "url": "existing"}
+
+        def pr_view(self, repo, number):
+            return {
+                "base_ref": "another" if problem == "base" else "main",
+                "head_oid": "f" * 40 if problem == "head" else sha,
+            }
+
+        def create_pr(self, repo, **kw):
+            pytest.fail("never open a second or unverified draft")
+
+    monkeypatch.setattr(move, "_origin_slug", lambda _: name)
+    monkeypatch.setattr(hostclient, "client_for_url", lambda _: Client())
+    with pytest.raises(move.MoveError) as err:
+        move.open_removal_pr(root, f"{name}@{sha}")
+    if problem == "forge":
+        assert "removal-pr-refused" in str(err.value) and "access denied" in str(err.value)
+        assert "/private" not in str(err.value) and "private-value" not in str(err.value)
+    else:
+        assert "another removal PR is already open" in str(err.value)
 
 
 @pytest.mark.parametrize("during", ["none", "main", "config", "head", "pr"])

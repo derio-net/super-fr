@@ -639,6 +639,13 @@ def test_rules_only_does_not_touch_the_installed_app_and_still_requires_tip_revi
     )
 
 
+def test_rules_only_refuses_to_report_done_without_a_branch(sandbox: Path) -> None:
+    (sandbox / "config_branch").unlink()
+    result = run(sandbox, "--rules-only", "--yes")
+    assert result.returncode != 0 and "done." not in result.stdout
+    assert "no fr-config branch" in result.stdout + result.stderr and not writes(sandbox)
+
+
 def test_no_ruleset_is_made_while_fr_config_does_not_exist(sandbox: Path) -> None:
     (sandbox / "config_branch").unlink()
     done = full(sandbox)

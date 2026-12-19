@@ -1172,12 +1172,12 @@ def test_the_move_lists_every_branch_that_carries_artifacts(
     ],
 )
 def test_the_carried_switch_keeps_every_key_and_says_quiet(text: str, want: str) -> None:
-    assert move._carried_switch(text) == want
+    assert move.carried_switch(text) == want
 
 
 def test_a_product_settings_the_quiet_switch_refuses_stops_the_move() -> None:
     with pytest.raises(move.MoveError, match="report_comment"):
-        move._carried_switch("forge:\n  report_comment: on\n")
+        move.carried_switch("forge:\n  report_comment: on\n")
 
 
 def _holder(layout: Layout, spec: str) -> str:
