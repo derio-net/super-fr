@@ -796,3 +796,10 @@ amendments:
       release at tag time, or a failure and issue say so
     why: 'R35 keeps release validation: the tag-time floor check moved from the retired
       scripts/release.py into the train checker scripts/release_check.py.'
+  - row: version-floor-guard
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_release_check.py#test_a_floor_naming_the_wrong_release_still_tags_then_fails_and_files_an_issue
+    why: 'R35 keeps release validation: the tag-time floor check moved from the retired
+      scripts/release.py into the train checker scripts/release_check.py.'
