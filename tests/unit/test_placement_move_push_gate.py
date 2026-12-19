@@ -487,3 +487,108 @@ def test_an_unreadable_settings_file_refuses_the_move_with_exit_2_and_pushes_not
     assert result.exit_code == 2, result.output
     assert "unreadable" in result.output
     assert pushed == [] and quiet == [] and prompt.asked == []
+
+
+# ---------------------------------------------------------------- p4-r15: the PR the move
+# leaves. `fr pr create` records a `git.pr: ask` approval in a run's journal, and the move's
+# branches have no run, so under ask the hint names a command that is accepted there.
+
+
+def test_under_pr_ask_the_removal_to_quiet_names_the_native_draft_opener(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr import hostclient
+
+    from tests.unit.settings_repo import git, make_repo
+
+    root = make_repo(tmp_path)
+    land_on_main(root, "placement: repo\ngit:\n  pr: ask\n")
+    name = "example-one/a"
+    monkeypatch.setattr(move, "_origin_slug", lambda _: name)
+    monkeypatch.setattr(move, "_forge_open_heads", lambda _root, _slug: [])
+    out = "\n".join(_run(root, "quiet"))
+    sha = git(root, "rev-parse", move._REMOVAL).strip()
+    command = f"fr placement move --to quiet --open-removal-pr {name}@{sha}"
+    assert command in out
+    assert "fr pr create" not in out
+
+    # The printed command is accepted in that state: at a terminal it opens the draft.
+    made: list[dict[str, Any]] = []
+
+    class Client:
+        def open_pr_in_repo(self, repo: str, head: str) -> None:
+            return None
+
+        def create_pr(self, repo: str, **kw: Any) -> dict[str, str]:
+            made.append(kw)
+            return {"url": "draft"}
+
+    monkeypatch.setattr(hostclient, "client_for_url", lambda _: Client())
+    prompt = _prompt(monkeypatch, FakePrompt())
+    assert move.open_removal_pr(root, command.rsplit(" ", 1)[-1]) == "draft"
+    assert len(prompt.asked) == 1 and made[0]["draft"] and made[0]["head"] == move._REMOVAL
+
+
+def _left(root: Path, *, kept: str, now: str, source: str, to: str) -> tuple[move.Ctx, list[str]]:
+    lines: list[str] = []
+    ctx = move.Ctx(root, to, source, {}, lines.append)
+    ctx.gate = writer.RemoteWriteGate("auto", kept, FakePrompt())
+    return ctx, lines
+
+
+@pytest.mark.parametrize(("kept", "now"), [("ask", "auto"), ("auto", "ask")])
+@pytest.mark.parametrize(
+    ("source", "to", "branch"),
+    [
+        ("quiet", "repo", move.COPY_BRANCH),
+        ("repo", "stealth", "chore/fr-placement-move-to-stealth"),
+    ],
+)
+def test_under_pr_ask_a_pr_with_no_native_opener_is_left_to_the_operator(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    kept: str,
+    now: str,
+    source: str,
+    to: str,
+    branch: str,
+) -> None:
+    from tests.unit.settings_repo import make_repo
+
+    root = make_repo(tmp_path)
+    _settings(monkeypatch, pr=now)
+    ctx, lines = _left(root, kept=kept, now=now, source=source, to=to)
+    move._pr_command(ctx, branch, "the title", "the body\n")
+    out = "\n".join(lines)
+    assert "fr pr create" not in out.replace("`fr pr create` would refuse", "")
+    assert f"as a draft from {branch} into main" in out
+    assert str(move.state_path(root).parent / move.BODY_NAME) in out
+
+
+def test_under_pr_auto_the_move_still_prints_fr_pr_create(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.settings_repo import make_repo
+
+    root = make_repo(tmp_path)
+    _settings(monkeypatch)
+    ctx, lines = _left(root, kept="auto", now="auto", source="quiet", to="repo")
+    move._pr_command(ctx, move.COPY_BRANCH, "the title", "the body\n")
+    assert lines and f"git switch {move.COPY_BRANCH} && fr pr create" in lines[0]
+
+
+@pytest.mark.parametrize(("push", "pr"), [("ask", "auto"), ("auto", "ask")])
+def test_under_ask_the_carry_branch_says_to_add_its_debug_journal_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, push: str, pr: str
+) -> None:
+    from tests.unit.settings_repo import make_repo
+
+    root = make_repo(tmp_path)
+    _settings(monkeypatch, push=push, pr=pr)
+    lines: list[str] = []
+    ctx = move.Ctx(root, "quiet", "repo", {}, lines.append)
+    ctx.gate = writer.RemoteWriteGate(push, pr, FakePrompt())
+    move._tell_late(ctx, move._Late(("docs/fr/specs/late.md",), (), ()))
+    out = "\n".join(lines)
+    assert "fr journal add --scope debug" in out
+    assert "(`fr push`, `fr pr create`)" not in out
