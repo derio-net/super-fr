@@ -18,9 +18,9 @@ flowchart LR
 ```diff
   .github/workflows/release.yml
 - hold-relay, prepare, collect, test x6, split-check, publish
-+ guard, check-and-tag
++ guard, mode and token-only train check-and-tag
   scripts/
-- release.py            (its hold, its suite graph, its push)
+~ release.py            (keep only helpers used by train checks, no hold, suite graph or main push)
 + fr-adopt-quiet.py     (org names are arguments; none is committed)
   packages/fr/src/fr/
 + placement/notice.py   # SHIPS = False until R41 holds
@@ -41,9 +41,25 @@ flowchart LR
 - The removal of the 9.2 transition code is not part of this plan (it is the owed entry
   `s1-remove-transition-code` of spec 2026-11-28-s1-followups).
 
+## Execution contract (fr 10.1.1)
+
+The switch and waves 31–33 are complete. Adoption inferred the earlier steps. Obtain
+fresh independent spec and plan reviews and a clean self-review before implementation.
+Use the four existing phases in order. Tests are offline, with local Git and fictional
+forge fixtures only. No live dispatch, queue, consumer reads, rollout or gate actions.
+Use scoped lint, typing and tests through the dev exec bridge. Run the brief's bounded
+fast tier last per phase (120 s budget, 240 s deadline, --fr-ended), never the full
+suite or a test directory. Phase logs are advisory, tests_log: none. CI's ci-ok is
+delivery evidence. Run the installed candidate walk after deliver opens. Use the existing
+scenario path for the three candidate rows. Amend frozen rows via fr, never in place.
+Keep org-rollout-live walk-owed under ops-post, linked to derio-net/super-fr#1953.
+One draft only, Refs #1953 and Part of #1934 on separate lines, no issue closure.
+The R41 switch stays off; #1953 tracks the separate activation PR.
+
 ## Operations
 
 `ops.yaml`, post-merge: the rollout. `fr ops apply` runs the script with the terminal
 attached; the script asks for the org names there, and with `--yes` asks repo by repo.
 That output is not captured: the evidence is a further run with `--redacted`, whose output
-the operator records with `fr ops attest --note`.
+the operator records with `fr ops prove <op-id> --note`. D24: no undo, only supported
+forward repairs. An already healthy quiet repo needs no action. The app is optional.

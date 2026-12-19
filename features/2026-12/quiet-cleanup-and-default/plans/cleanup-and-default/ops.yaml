@@ -1,19 +1,29 @@
 schema_version: 3
 ops:
 - id: org-rollout-listing
-  summary: 'Run the rollout script with no --yes and read the listing: every fr-enabled repo of the orgs with its state. The org names are typed at the terminal and appear in no record; an interactive op''s output goes to the terminal and is not captured. Evidence: run the script a second time with --redacted and put that output in `fr ops attest --note`, never an edited copy. The script needs `gh` logged in and nothing else from the environment.'
+  summary: >-
+    Enter orgs only at the terminal. Inspect the read-only inventory, including quiet
+    repos, repair needs and blockers. Keep names out of records. Repeat with
+    `python3 scripts/fr-adopt-quiet.py --redacted` and use only that output for
+    `fr ops prove org-rollout-listing --note` (Test Plan step 1).
   phase: post-merge
   interactive: true
   check: proof
-  apply: scripts/fr-adopt-quiet.py
+  apply: python3 scripts/fr-adopt-quiet.py
 - id: org-rollout
-  summary: 'Install the configuration app on the repos that should have it, then run the script with --yes, which asks repo by repo, and a second time to see that it changes nothing. The script clones over HTTPS with `gh`''s stored login and needs no token variable and no ssh agent. Evidence: run the script once more with --redacted and put that output in `fr ops attest --note` (Test Plan step 4); the script replaces every org, repo and branch name.'
+  summary: >-
+    Select repos at the terminal. Install the optional configuration app separately
+    only where chosen. Review each configuration tip before protecting it. Stop on
+    unknown state; complete pending reviews before retrying. Confirm a second run
+    makes no change. Repeat the inventory with `python3 scripts/fr-adopt-quiet.py
+    --redacted` and use only redacted evidence for `fr ops prove org-rollout --note`
+    (Test Plan step 2). Requires the installed fr, setup dependencies and gh login.
   phase: post-merge
   needs:
   - org-rollout-listing
   mutating: true
   interactive: true
   check: proof
-  apply: scripts/fr-adopt-quiet.py --yes
+  apply: python3 scripts/fr-adopt-quiet.py --yes
   undo:
-    none: 'per repo: fr placement move --to repo in the clone the script kept, then close the removal PR'
+    none: 'D24: the move to quiet is one-way. No undo. Inspect the inventory and resume or repair forward only.'
