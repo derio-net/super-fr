@@ -1125,7 +1125,7 @@ def _commit_paths(
     from fr.git_policy.vouch import fr_head, made_since
     from fr.placement.quiet import PLACEMENT_COMMIT, placement_checkout
 
-    command = ("commit", "--no-verify") if no_verify else ("commit",)
+    command: tuple[str, ...] = ("commit", "--no-verify") if no_verify else ("commit",)
     if placement_checkout(toplevel, state.branch):
         command = PLACEMENT_COMMIT
 
