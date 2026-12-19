@@ -34,13 +34,21 @@ steps:
           reviewer: OmpReadReview
           findings: omp-acceptance-read-migration,d-r1
   deliver:
-    state: running
-    at: '2026-12-19T17:06:46+00:00'
+    state: done
+    at: '2026-12-19T17:59:49+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2126
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-19T17:06:46+00:00'
           harness: omp
           session: 01a28f33-11aa-7545-b99e-cafb85689a8f
+          returned: '2026-12-19T17:58:33+00:00'
+          outcome: done
+        evidence:
+          tests: ci:0894cf9ef84455a337b897489246f6f0039dff67+7533b1d8813936f8096f124d12f9beb80d125ca2;tree=c9e0a5071c0d1c02c3ccdbd8346826bc0917fd147c82aa05306e336c970fee1d
+          docs: 7533b1d8813936f8096f124d12f9beb80d125ca2:abce2a4cd9d893a0522185cc57ecb0eb1197fed08449abbbd8f54b865a621b07
+          settle: fix/fix:clean/green@0894cf9ef84455a337b897489246f6f0039dff67
 fr_version: 10.1.1
 pr: https://github.com/derio-net/super-fr/pull/2126
