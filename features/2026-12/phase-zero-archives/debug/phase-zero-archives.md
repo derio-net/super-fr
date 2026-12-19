@@ -5,3 +5,8 @@
 ### 1c233746c2a8 · repro · Archived 00.yaml fails plan structure validation
 
 Issue #2119: put a v2 plan with phase.number 0 and P0.T1.S1 in the implemented plans folder and validate its _meta.yaml directly. The historical corpus had three explicit failures. A repository sweep skips the archive, so a clean sweep or a successful placement move alone cannot prove this read.
+
+<!-- fr:journal kind=root-cause scope=debug id=bda5df30b41f created=2026-12-19T17:32:10+00:00 -->
+### bda5df30b41f · root-cause · The ordinary phase header rejects zero before strict numbering runs
+
+structure.validate_plan strict-loads YAML then calls parse, whose parse_folder sends every file to PhaseDoc. PhaseHeader.number has a lower bound of 1. parse_strict is not involved. A move lays the archive out as live, and move_check._valid only refuses new diagnostics versus _issues. Equal failures can pass. A clean feature instead carries a closeout or the specific old plan in a moved record. Use that evidence, not the version switch, to read 00.yaml. The v1 writer also targets both archive directories and must retain the ordinary schema.
