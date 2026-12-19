@@ -6,7 +6,14 @@ started: '2026-12-19T16:47:41+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-19T16:48:05+00:00'
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-19T16:48:05+00:00'
+          harness: omp
+          session: 01a28f33-11aa-70bc-901a-b5ec2607ef9c
   review:
     state: pending
   deliver:
