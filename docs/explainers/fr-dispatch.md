@@ -163,7 +163,10 @@ When a queued phase sits still, work through these, in order:
    pusher, `tick` stamps a heartbeat gauge, `<namespace>_heartbeat_last_success_timestamp`, at the end of each
    tick. Each failure increments `<namespace>_failure_total` with a `reason`: `preflight`,
    `dedup`, `repo_gate`, `unknown_repo`, `unit_mismatch`, `backend_error` or `gh_error`. Plan
-   discovery adds `stale_artifact` for a plan whose files this `fr` cannot read.
+   discovery adds `stale_artifact` for a plan whose files this `fr` cannot read. Under quiet,
+   a refused read of `origin/fr` is labelled by its cause: `forge_off` when the repo's
+   settings forbid the issue and label writes, `gh_error` when the forge could not be read,
+   `settings` when the settings could not, and `stale_artifact` for the pushed inputs.
 
    `preflight` means the whole tick was refused before dispatch: a missing required
    capability or tracker state, or the runner's own preflight (for example `cncd` with no

@@ -4,7 +4,7 @@
 Spec 2026-10-14-exit-gates R25. An RC has two spellings and the release tooling reads
 both: semver `X.Y.Z-rc.N` (tags, `plugin.json`, `marketplace.json`, `package.json`)
 and PEP 440 `X.Y.ZrcN` (`pyproject.toml`, `uv.lock`, what `fr --version` prints).
-`bump-version.py`, `version_surfaces.py`, `changes.py`, `floors.py` and `release.py`
+`bump-version.py`, `version_surfaces.py`, `changes.py`, `floors.py` and `release_forge.py`
 all parse through `Version.parse`, so no reader int-splits an RC string.
 
 Stdlib only, so it runs under `uv run --no-project`.

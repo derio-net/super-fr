@@ -68,6 +68,9 @@ cannot reach.
 Under quiet the source is `origin/fr`, not the product branch. A plan and its spec
 must belong to the same live feature and match the pushed bytes. Discovery excludes
 merged features, including squash or rebase merges that have not yet closed out.
+A pushed feature with no claim yet waits for `fr run adopt`: it is never dispatched,
+`fr apply --to --all` names it on its own line, and discovery logs it and returns it in
+`notices`. Naming that plan alone is refused.
 An unreadable history, missing input or failed merge check stops dispatch. `cncd`
 receives the files, the spec text and the paths on `fr`; the bridge needs no
 worktree of that branch. Fetch the default branch, `fr` and `fr-config` before

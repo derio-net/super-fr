@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from pathlib import Path
 
 import yaml
 
@@ -119,13 +118,7 @@ def publish(plan: Plan, changes: Diff, gh: GhClient, *, runner: str, force: bool
             raise SettingsError(
                 "local fr is not at origin/fr; reconcile and push pending work first"
             )
-        (current,) = pushed.live(gh, Path(source.directory), repo=source.product)
-        if (
-            not current.snapshot
-            or current.snapshot.files != source.files
-            or current.snapshot.spec_text != source.spec_text
-        ):
-            raise SettingsError("inputs changed on origin/fr; retry apply")
+        current = pushed.unchanged(gh, source)
         _compare(writer, source)
         urls.update(_recover(pushed, plan, changes, gh))
         pending = changes

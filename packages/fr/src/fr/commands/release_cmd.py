@@ -3,7 +3,7 @@ R21, §G).
 
 Lists every PR merged since the last final tag (`vX.Y.Z`, read from this checkout's
 tags) that a `gate:tester` or `gate:ops-post` label still holds, with its owed rows, read
-through the forge adapter. `scripts/release.py` does its own forge read (it holds the
+through the forge adapter. `scripts/release_forge.py` does its own forge read (it holds the
 release token) and hands the facts to `--from-json FILE`, which never reaches a forge:
 fr decides credential-free, through the same `release_status` the forge path calls. It
 touches no registered artifact, so `release` is in
@@ -88,7 +88,7 @@ class ClientReleaseForge:
 
 
 class FactsReleaseForge:
-    """`fr.release_status.ReleaseForge` over the facts `release.py` read from the forge:
+    """`fr.release_status.ReleaseForge` over the facts `release_forge.py` read from the forge:
     its merged PRs, each with its labels (names, or `{name: ...}` records)."""
 
     def __init__(self, prs: list[dict[str, Any]]) -> None:
@@ -102,13 +102,13 @@ class FactsReleaseForge:
         return self._labels.get(number, [])
 
     def ops_pre_verified(self, number: int) -> bool:
-        """What `release.py` read (R29c): `opsPrePass: verified` on the PR's record."""
+        """What `release_forge.py` read (R29c): `opsPrePass: verified` on the PR's record."""
         return any(
             int(p["number"]) == number and p.get("opsPrePass") == "verified" for p in self.prs
         )
 
     def vouched_passes(self, number: int) -> list[str]:
-        """What `release.py` read (t8-a2): the record's `passesVouched`; none when absent."""
+        """What `release_forge.py` read (t8-a2): the record's `passesVouched`; none when absent."""
         return _vouched(self.prs, number)
 
 

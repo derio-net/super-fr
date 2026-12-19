@@ -4,7 +4,7 @@ A PR's `ops-post` instance waits while a PR that landed EARLIER on the default b
 holds an `ops-post` instance it orders against: the same instance, or either side unscoped
 (`ops-post` orders against every instance). A passed instance, or one at another
 environment, does not hold it. The order is the first-parent log of the default branch, its
-PR numbers read as `scripts/release.py` reads them; the labels come from the forge. No triage
+PR numbers read as `scripts/release_forge.py` reads them; the labels come from the forge. No triage
 state is read: this runs on any host.
 
 The operator may go ahead anyway with `fr ops gate --before <n> --why "<reason>"`: the skip
@@ -21,7 +21,7 @@ from typing import Any, Protocol
 from fr.gates import POST_MERGE_OPS_GATE, gate_of
 
 PR_SUBJECT_RE = re.compile(r"\(#(\d+)\)\s*$|^Merge pull request #(\d+)\b")
-"""A landing's subject, as `scripts/release.py` reads it: a squash `(#N)` or a merge commit's
+"""A landing's subject, as `scripts/release_forge.py` reads it: a squash `(#N)` or a merge commit's
 `Merge pull request #N`."""
 
 MERGED_LIMIT = 1000

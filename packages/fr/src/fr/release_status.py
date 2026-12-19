@@ -23,7 +23,7 @@ from fr.gates import FinalEnvs, holds_final
 from fr.labels import held_gates, release_holds
 
 SCHEMA = 1
-"""The `--json` document's version; `release.py` reads `waiting` from schema 1."""
+"""The `--json` document's version; `release_forge.py` reads `waiting` from schema 1."""
 
 FINAL_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 """A final release tag. An RC tag (`vX.Y.Z-rc.N`) is never "the last final"."""
@@ -114,7 +114,7 @@ class Waiting:
             "url": self.url,
             "merged_at": self.merged_at,
             "gates": list(self.gates),
-            "final": list(self.final),  # additive: release.py reads `waiting`, schema 1 stays
+            "final": list(self.final),  # additive: release_forge.py reads `waiting`, schema 1 stays
             "owed_rows": (
                 None
                 if self.owed_rows is None

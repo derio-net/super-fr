@@ -12,7 +12,7 @@ covers:
   - packages/fr/src/fr/verification/exit.py
   - packages/fr/src/fr/gates.py
   - packages/fr/src/fr/commands/gate_cmd.py
-  - scripts/release.py
+  - scripts/release_forge.py
   - docs/verification-strategies.md
   - docs/exit-gates-release-walk.md
   - docs/gate-backfill.md
@@ -181,8 +181,8 @@ configuration cannot be read, fix it rather than passing the gate again.
 A release train considers every pull request merged since the last **final** tag,
 including those in the train. If a gate still holds the final, or its state cannot
 be established, the train can make a **release candidate**, `vX.Y.Z-rc.N`, only
-when something installable changed since the latest candidate the tree contains
-(or since the last final). A candidate leaves change fragments pending.
+when something installable changed since the newest release tag the tree contains,
+final or candidate. A candidate leaves change fragments pending.
 Documentation, tests and a change fragment on its own do not count as installable.
 
 After the last gate passes, the next train can make the final. The release
@@ -193,7 +193,9 @@ closed without merging, the checker uses the landing date from Git and reads
 the pull request's labels from the forge.
 
 To request a particular number, use `fr triage queue release --version <X>`.
-It does not bypass a gate: an asked final still waits on the same ledger.
+It does not bypass a gate: while a gate holds the final, or its state cannot be read,
+an asked final is refused and the ask is dropped, shown as a Need. Ask again once the
+gate has passed.
 Neither the release workflow nor `fr release status` reads an old queue hold.
 
 ## How do you see what a run still owes?

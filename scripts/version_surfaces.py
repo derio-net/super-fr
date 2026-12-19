@@ -2,7 +2,7 @@
 """The one list of every place the workspace version is written.
 
 Spec 2026-09-26-version-bump-churn §3.B: `bump-version.py`, the change-fragment
-gate, `release.py` and `version-sync` all read `version_surfaces()`, so there is
+gate, `release_program.py` and `version-sync` all read `version_surfaces()`, so there is
 exactly one list. A surface is a (file, locator, value) triple:
 
 - the workspace-root `pyproject.toml` (canonical) and every

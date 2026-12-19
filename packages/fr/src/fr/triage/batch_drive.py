@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 import shlex
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import PurePosixPath
@@ -894,7 +894,7 @@ def _conflict_probes(
     return out
 
 
-def _claim_actions(snap: Snapshot, release_held: set[str]) -> list[Action]:
+def _claim_actions(snap: Snapshot, refused: Container[str]) -> list[Action]:
     """The claim writes of a pass, ahead of every other action (§3.F): claims, then
     refreshes, then releases, then the settles of closed issues. A batch outside the
     selection is left alone; one the snapshot does not know (a dropped member's old
@@ -914,7 +914,7 @@ def _claim_actions(snap: Snapshot, release_held: set[str]) -> list[Action]:
         out.extend(
             Action(kind, bid, why, key=key)  # type: ignore[arg-type]
             for key, bid in owed
-            if mine(bid) and snap.repos.get(bid, key.partition("#")[0]) not in release_held
+            if mine(bid) and snap.repos.get(bid, key.partition("#")[0]) not in refused
         )
     return out
 
@@ -1021,14 +1021,12 @@ def drive_pass(snap: Snapshot) -> Pass:
     close sessions, then report duplicate candidates of newly finished waves — in that
     order. A landing the queue makes frees its slots on a LATER pass (the executor runs
     after the plan), never the pass that made it."""
-    from fr.triage.model import queue_release_refusal
     from fr.triage.placement_gate import blocked_dependencies, placement_needs, refused_repos
 
+    # R30/D27: a repo whose placement or release mode prevents work is refused once, here,
+    # and everything below leaves its claims, batches, ledgers, sessions and queue alone.
     refused = refused_repos(snap)
-    release_held = {
-        repo for repo, config in snap.wave_queues.items() if queue_release_refusal(config.release)
-    }
-    actions = _claim_actions(snap, release_held)
+    actions = _claim_actions(snap, refused)
     stages = dict(snap.stages)
     chosen = tuple(b for b in snap.batches if snap.selected is None or b.id in snap.selected)
 
@@ -1055,7 +1053,7 @@ def drive_pass(snap: Snapshot) -> Pass:
     # its batches are left alone and its queue is not planned.
     held_ids |= {b.id for b in snap.batches if snap.repos.get(b.id) in refused}
     placed = placement_needs(snap, refused, chosen)
-    dependencies = blocked_dependencies(snap, release_held, chosen)
+    dependencies = blocked_dependencies(snap, refused, chosen)
     held_ids.update(a.batch for a in dependencies)
     placed.extend(dependencies)
     actions.extend(placed)
@@ -1155,7 +1153,7 @@ def drive_pass(snap: Snapshot) -> Pass:
         actions, closing = actions + plan, closing + 1 - held
         closeouts_held += held
     for loose in snap.loose_ledgers:  # 2026-11-28-tester-gate-auto-pass R1, R3: no batch owns it
-        if loose.repo not in release_held:
+        if loose.repo not in refused:
             actions.extend(
                 gate_actions("", loose.repo, loose.ledger, snap.awaiting_unlabelled, labelled)
             )
@@ -1256,24 +1254,18 @@ def drive_pass(snap: Snapshot) -> Pass:
     from fr.triage.wave_queue import operator_work
 
     waiting = {k for q in queues for k in q.waiting}
-    waiting.update(bid for bid, repo in snap.repos.items() if repo in release_held)
+    waiting.update(bid for bid, repo in snap.repos.items() if repo in refused)
     occupants = set(cap_occupants(snap, stages, waiting))
     before = frozenset(occupants)
     driven = {b.id for b in chosen}
-    # A release refusal is operator work, not a reason to poll forever.
-    in_flight = sum(
-        stages.get(b) in IN_FLIGHT and snap.repos.get(b) not in release_held for b in driven
-    )
+    # A refused repo is operator work, not a reason to poll forever.
+    in_flight = sum(stages.get(b) in IN_FLIGHT and snap.repos.get(b) not in refused for b in driven)
     by_id = {b.id: b for b in snap.batches}
     queue_needs = sum(a.kind == "queue-need" for q in queues for a in q.actions)
     pending, blocked = 0, archives_blocked + closeouts_held + queue_needs + len(placed)
-    requests = snap.queue_pending
-    if release_held:
-        requests = {r: v for r, v in requests.items() if r not in release_held}
+    requests = {r: v for r, v in snap.queue_pending.items() if r not in refused}
     pending += operator_work(requests, queues)
-    owing = [
-        a for a in owed_actions(snap) if (a.repo or snap.repos.get(a.batch)) not in release_held
-    ]
+    owing = [a for a in owed_actions(snap) if (a.repo or snap.repos.get(a.batch)) not in refused]
     actions.extend(owing)
     pending += len(owing)
     # belt and braces: a ci-rerun's batch is already in flight or closing, which keeps the pass
@@ -1341,7 +1333,7 @@ def drive_pass(snap: Snapshot) -> Pass:
         collected_done: set[str] = set()  # gh#1494: each collected session closes once
         for batch in chosen:
             repo = snap.repos.get(batch.id, "")
-            if repo in release_held or not finished(batch.id):
+            if repo in refused or not finished(batch.id):
                 continue
             items = [batch_item_id(repo, batch.id), closeout_item_id(repo, batch.id)]
             # gh#1494: the collected close-out's session, once its PR merged and every

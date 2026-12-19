@@ -4,7 +4,7 @@ tldr: |
   The release mechanism must not need its own final release before its Tester gate can be verified. This page separates the two evidence stages.
 standalone_style: broadsheet
 covers:
-  - scripts/release.py
+  - scripts/release_forge.py
   - scripts/release_check.py
   - scripts/release_program.py
   - packages/fr/src/fr/release_status.py

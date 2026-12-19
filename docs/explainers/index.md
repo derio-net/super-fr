@@ -37,7 +37,7 @@ covers:
   - packages/fr/src/fr/verification/exit.py
   - packages/fr/src/fr/commands/gate_cmd.py
   - packages/fr/src/fr/triage/batch_drive.py
-  - scripts/release.py
+  - scripts/release_forge.py
 reviewed: 2026-12-19 the queue makes releases and the guarded workflow only checks and tags
 writing_standard: none
 ---

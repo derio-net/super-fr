@@ -132,8 +132,15 @@ def discover_plans(
     *,
     metrics: MetricsPusher | None = None,
     failures: list[str] | None = None,
+    notices: list[str] | None = None,
 ) -> list[Plan]:
     """Walk local repo plans or the fetched quiet branch for plans with a ready phase.
+
+    Under quiet, a pushed plan whose feature has no claim yet waits for `fr run adopt`:
+    it is never dispatched, and it is named in a WARNING log and in `notices`, never
+    passed over in silence. A refused read is labelled by its cause (`refusal_cause`):
+    the forge policy (`forge_off`), the forge (`gh_error`), the settings (`settings`)
+    or the pushed inputs on origin/fr (`stale_artifact`).
 
     Returns `[]` (no exception) if the checkout is missing or the plans
     directory is absent. The per-plan I9 boundary still holds — one bad
@@ -169,25 +176,37 @@ def discover_plans(
     repo_root = _repo_checkout_root(repo)
     if not repo_root.is_dir():
         return []
-    from fr.artifacts.paths import QUIET, STEALTH, outside_repo
-    from fr.placement.dispatch import QuietPlans
-    from fr.settings import SettingsError, require_forge
+    from fr.artifacts.paths import QUIET, STEALTH
+    from fr.placement.dispatch import (
+        QuietPlans,
+        read_placement,
+        refusal_cause,
+        require_dispatch_forge,
+    )
+    from fr.settings import SettingsError
 
     out: list[Plan] = []
     try:
-        placement = outside_repo(repo_root)
+        placement = read_placement(repo_root)
         if placement == STEALTH:
             raise SettingsError("runner dispatch is unavailable under placement stealth")
         if placement == QUIET:
-            require_forge(repo_root, "issues", "labels")
-            for plan in QuietPlans(repo_root).live(gh, None, repo=repo):
+            require_dispatch_forge(repo_root)
+            pushed = QuietPlans(repo_root)
+            for plan in pushed.live(gh, None, repo=repo):
                 if _plan_projects_ready(plan, gh):
                     out.append(plan)
+            for fid in pushed.waiting:
+                notice = f"{repo}: origin/fr: {fid} waits for `fr run adopt`; not dispatched"
+                logger.warning("bridge: %s", notice)
+                if notices is not None:
+                    notices.append(notice)
             return out
     except Exception as e:  # the bridge reports a failed read without ending the daemon
-        msg = f"{repo}: refusing discovery at origin/fr: {e}"
+        reason, subject = refusal_cause(e)
+        msg = f"{repo}: refusing discovery: {subject}: {e}"
         logger.error("bridge: %s", msg)
-        m.push_failure_total(reason="stale_artifact")
+        m.push_failure_total(reason=reason)
         if failures is not None:
             failures.append(msg)
         return []
@@ -461,14 +480,15 @@ def tick(
     observed: GhState | None = None
     rendered: RenderedState | None = None
     if isinstance(plan, Plan):
-        from fr.placement.dispatch import for_tick
+        from fr.placement.dispatch import for_tick, refusal_cause
 
         try:
             plan = for_tick(plan, gh)
         except Exception as e:  # fail before any tracker write, even on a merge-read failure
-            m.push_failure_total(reason="stale_artifact")
+            reason, subject = refusal_cause(e)
+            m.push_failure_total(reason=reason)
             m.push_heartbeat()
-            return TickResult(0, 1, 0, (f"origin/fr: {plan.meta.plan}: {e}",))
+            return TickResult(0, 1, 0, (f"{subject}: {plan.meta.plan}: {e}",))
         observed = observe(plan, gh)
         rendered = render(plan, observed)
         d = diff(rendered, observed, plan=plan)

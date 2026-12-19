@@ -12,7 +12,7 @@ set -euo pipefail
 #                   else, a clone on main included, installs the newest release
 #   --version main  this checkout: main, clean and in sync with origin/main
 #   --version <v>   RC, X.Y.Z, X.Y.Z-RC, X.Y.Z-rc.N, as bootstrap.sh resolves them
-# A clone on main follows main, and release.py commits `release: vX.Y.Z-rc.N` onto
+# A clone on main follows main, and the queue lands `release: vX.Y.Z-rc.N` commits onto
 # main while a gate is pending: installing the checkout installed that RC. So only
 # `--version main` installs it; every other choice is bootstrap.sh's, which checks the
 # chosen tag out in its managed checkout (FR_SRC_DIR) and leaves this clone alone.

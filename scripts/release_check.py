@@ -18,7 +18,7 @@ publishes it when every one of these holds:
 - its `fr-commit:` trailer is `none` or a commit `origin/fr` contains;
 - its number follows from its recorded inputs: its `last-final:` trailer names the newest
   final tag, and the number is above it and no tag names it on another commit;
-- for a final, no gate instance that holds a final waits now (`release.waiting_prs`: the
+- for a final, no gate instance that holds a final waits now (`release_forge.waiting_prs`: the
   forge read with the workflow token, fr's decision credential-free).
 
 Tagging a tagged commit changes nothing. An untagged release commit followed by a train's new
@@ -47,7 +47,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import installable  # noqa: E402
-import release  # noqa: E402
+import release_forge  # noqa: E402
 from release_program import (  # noqa: E402
     BOT_NAME,
     RELEASE_PREFIX,
@@ -214,7 +214,7 @@ def judge(
         return Verdict(None, f"{version.tag} names another commit already")
     try:  # review p10-r3: the number the program would make from the recorded inputs
         expected = expected_version(repo, version, message, tags, merged)
-    except (ReleaseError, release.GateStateUnknownError) as exc:
+    except (ReleaseError, release_forge.GateStateUnknownError) as exc:
         return Verdict(None, f"{version.tag}: its recorded inputs cannot be read: {exc}")
     if expected != version.semver:
         gives = "no release" if expected is None else expected
@@ -224,7 +224,7 @@ def judge(
         try:
             holding = sorted({f"#{w.get('number')} {g}" for w in waiting()
                               for g in (w.get("final") or [])})  # type: ignore[union-attr]  # fmt: skip
-        except (release.GateStateUnknownError, ReleaseError) as exc:
+        except (release_forge.GateStateUnknownError, ReleaseError) as exc:
             return Verdict(None, f"{version.tag}: what waits on a gate is unknown: {exc}")
         if holding:
             return Verdict(None, f"{version.tag}: {', '.join(holding)} still wait")
@@ -322,7 +322,7 @@ def _version_at(repo: Path, ref: str) -> str | None:
 # -- the issue ------------------------------------------------------------------------
 
 
-def _open_issue(cmds: release.Commands, marker: str) -> int | None:
+def _open_issue(cmds: release_forge.Commands, marker: str) -> int | None:
     r = cmds.gh(["issue", "list", "--state", "open", "--search", f'"{marker}" in:body',
                  "--json", "number,body", "--limit", "20"])  # fmt: skip
     if r.returncode != 0:
@@ -335,7 +335,7 @@ def _open_issue(cmds: release.Commands, marker: str) -> int | None:
     return None
 
 
-def keep_issue(cmds: release.Commands, marker: str, title: str, body: str | None) -> None:
+def keep_issue(cmds: release_forge.Commands, marker: str, title: str, body: str | None) -> None:
     """One issue per *marker*: written with *body*, or closed when *body* is None."""
     number = _open_issue(cmds, marker)
     if body is None:
@@ -351,17 +351,17 @@ def keep_issue(cmds: release.Commands, marker: str, title: str, body: str | None
         raise ReleaseError(f"cannot write the issue: {(r.stderr or r.stdout).strip()}")
 
 
-def check(repo: Path, cmds: release.Commands) -> int:
+def check(repo: Path, cmds: release_forge.Commands) -> int:
     """R51, R53b: tag and publish the tip, or say why in the one issue."""
 
     @cache
     def facts() -> tuple[Version | None, str | None, list[dict[str, object]]]:
-        return release.merged_facts(repo, cmds)
+        return release_forge.merged_facts(repo, cmds)
 
     def merged() -> tuple[list[dict[str, object]], Callable[[str], list[dict[str, object]]]]:
-        return facts()[2], lambda h: release.merged_from_head(cmds, h)
+        return facts()[2], lambda h: release_forge.merged_from_head(cmds, h)
 
-    verdict = judge(repo, lambda: release.waiting_prs(repo, cmds, facts()), merged)
+    verdict = judge(repo, lambda: release_forge.waiting_prs(repo, cmds, facts()), merged)
     if verdict.version is None and verdict.why.startswith("the tip of main is no release"):
         print(verdict.why)
         keep_issue(cmds, CHECK_MARKER, CHECK_TITLE, None)
@@ -376,15 +376,15 @@ def check(repo: Path, cmds: release.Commands) -> int:
         return 1
     if verdict.tagged:
         print(f"v{verdict.version} is tagged already; nothing to do")
-        if not release.release_exists(Version.parse(verdict.version).tag, cmds):
-            release.create_release(repo, verdict.version, cmds)
+        if not release_forge.release_exists(Version.parse(verdict.version).tag, cmds):
+            release_forge.create_release(repo, verdict.version, cmds)
     else:
-        release.tag_and_release(repo, verdict.version, cmds)
+        release_forge.tag_and_release(repo, verdict.version, cmds)
     keep_issue(cmds, CHECK_MARKER, CHECK_TITLE, None)
     return 0
 
 
-def owed(repo: Path, cmds: release.Commands, hours: int, now: datetime | None = None) -> int:
+def owed(repo: Path, cmds: release_forge.Commands, hours: int, now: datetime | None = None) -> int:
     """R53c: one issue while an installable change has waited longer than *hours* for a tag."""
     tags = _out(repo, "tag", "--merged", "HEAD", "--sort=-creatordate").split()
     newest = next((t for t in tags if FINAL_TAG_RE.match(t) or RC_TAG_RE.match(t)), None)
@@ -457,7 +457,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "queue-branch":
             return queue_branch(repo, args.base)
-        cmds = release.Commands()
+        cmds = release_forge.Commands()
         if args.cmd == "check":
             return check(repo, cmds)
         return owed(repo, cmds, args.hours)

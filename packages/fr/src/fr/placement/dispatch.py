@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable, Container
 from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
 
 from fr.artifacts import paths
 from fr.artifacts.clean_layout import feature_at, unlinked
-from fr.artifacts.feature_kind import FeatureFileError, parse_feature
+from fr.artifacts.feature_kind import FeatureFile, FeatureFileError, parse_feature
 from fr.artifacts.layout import id_of_rel, repo_rel
 from fr.artifacts.view import _git
 from fr.gh import GhError
@@ -17,7 +18,63 @@ from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.parser import DispatchSnapshot, Plan, PlanSchemaError, parse_folder
 from fr.placement.merged import ClientMergedPrs, MergedView, merged_features
 from fr.placement.view import PlacementView
-from fr.settings import SettingsError
+from fr.services.model import ServicesError
+from fr.settings import ForgeQuietError, SettingsError, require_forge
+
+
+class ForgeHistoryError(SettingsError):
+    """The forge could not say whether a claimed branch merged: a forge read failed, no
+    pushed input is stale."""
+
+
+class SettingsReadError(SettingsError):
+    """The repo's placement or forge policy could not be read."""
+
+
+def _settings[T](read: Callable[[], T]) -> T:
+    try:
+        return read()
+    except ForgeQuietError:
+        raise  # the policy was read; it forbids the write
+    except (SettingsError, ServicesError) as e:
+        raise SettingsReadError(str(e)) from e
+
+
+def read_placement(repo: Path) -> str | None:
+    """The repo's placement; a read failure is a `SettingsReadError`."""
+    return _settings(lambda: paths.outside_repo(repo))
+
+
+def require_dispatch_forge(repo: Path) -> None:
+    """Refuse (`ForgeQuietError`) when the policy forbids the issues and labels dispatch
+    writes; a policy that cannot be read is a `SettingsReadError`."""
+    _settings(lambda: require_forge(repo, "issues", "labels"))
+
+
+def refusal_cause(exc: BaseException) -> tuple[str, str]:
+    """The metric reason and the subject a refused quiet dispatch read is reported under:
+    the forge policy, the forge, the settings, or the pushed inputs on origin/fr."""
+    if isinstance(exc, ForgeQuietError):
+        return "forge_off", "forge policy"
+    if isinstance(exc, ForgeHistoryError | GhError | UnsupportedForgeOperation):
+        return "gh_error", "forge"
+    if isinstance(exc, SettingsReadError | ServicesError):
+        return "settings", "settings"
+    return "stale_artifact", "origin/fr"
+
+
+def input_changes(before: DispatchSnapshot, after: DispatchSnapshot) -> list[str]:
+    """The one comparison of two reads of a plan's pushed inputs: the plan folder and the
+    spec whose bytes differ. Another commit with the same bytes changes nothing."""
+    changed = [before.directory] if before.files != after.files else []
+    if before.spec != after.spec or before.spec_text != after.spec_text:
+        changed.append(before.spec)
+    return changed
+
+
+def _unclaimed(claim: FeatureFile) -> bool:
+    """A feature pushed with no claim yet: it waits for `fr run adopt`."""
+    return not claim.branch and not claim.base and not claim.heads and not claim.fork
 
 
 def _compare(top: Path, source: DispatchSnapshot) -> None:
@@ -81,7 +138,7 @@ def _landed(graph: MergedView, forge: ClientMergedPrs, fid: str, versions: list[
             claim = parse_feature(text, fid)
         except FeatureFileError as e:
             raise SettingsError(f"origin/fr: unreadable claim: {e}") from e
-        if not claim.branch and not claim.base and not claim.heads and not claim.fork:
+        if _unclaimed(claim):
             continue
         if not claim.branch or claim.fork or not claim.base or claim.base not in graph.entered:
             raise SettingsError(f"origin/fr: {fid}: cannot establish live branch and base")
@@ -102,7 +159,7 @@ def _landed(graph: MergedView, forge: ClientMergedPrs, fid: str, versions: list[
             TypeError,
             KeyError,
         ) as e:
-            raise SettingsError(f"origin/fr: {fid}: unreadable forge merge history: {e}") from e
+            raise ForgeHistoryError(f"origin/fr: {fid}: unreadable forge merge history: {e}") from e
         commits = [pr.merge_commit for pr in prs]
         if any(c not in graph.index for c in commits):
             raise SettingsError(f"origin/fr: {fid}: merge absent from {graph.ref}; fetch and retry")
@@ -127,6 +184,9 @@ class QuietPlans:
             raise SettingsError(
                 f"origin/fr: invalid features: {problems or self.layout.linked_out()}"
             )
+        self.waiting: list[str] = []
+        """The pushed features the last `live` passed over: no claim yet, so each waits
+        for `fr run adopt`. Never dispatched; a caller names them."""
 
     def for_apply(self, gh: GhClient, requested: Path | None) -> list[Plan]:
         """A plan named by id or --all must not queue over unpublished author edits."""
@@ -148,43 +208,22 @@ class QuietPlans:
 
         Use the normal product merge graph. Check the forge afresh for every
         remaining branch: a cached miss cannot rule out a new squash merge.
+        A feature with no claim yet is passed over and named in `waiting`, unless it
+        is the one plan asked for, which is refused.
         """
         from fr._hosts import origin_slug
-        from fr.placement.refhistory import whole
 
-        whole(self.repo, "origin/fr dispatch")
-        graph = merged_features(self.layout, self.repo, strict_refs=True)
-        if not graph.ref or not graph.index:
-            raise SettingsError(f"origin/fr: cannot read default history: {graph.notices}")
+        graph = self._graph()
         selected = self.plan(requested) if requested is not None else None
-        if selected is None:
-            directories = self.view.plan_directories()
-        else:
-            key = selected.repo_relative_dir.as_posix()
-            home = self.layout.home_of(key)
-            assert home is not None  # _read requires a live feature
-            directories = {key: home.feature}
-        product = origin_slug(self.repo) or repo
+        directories = self._directories(selected)
         pending = set(directories.values()).intersection(graph.unmerged)
         claims = self.layout.versions(pending, "feature") if pending else {}
+        product = origin_slug(self.repo) or repo
+        self.waiting = []
         out: list[Plan] = []
-        checked: dict[str, bool] = {}
+        landed: dict[str, bool] = {}
         for directory, fid in directories.items():
-            if fid not in pending:
-                continue
-            entry = self.layout.index.entries[fid]
-            meta = entry.file
-            if not meta or fid not in claims:
-                raise SettingsError(f"origin/fr: {fid}: missing feature history")
-            if (
-                not meta.branch
-                and not meta.base
-                and not meta.heads
-                and not meta.fork
-                and not entry.merged
-            ):
-                if selected:
-                    raise SettingsError(f"origin/fr: {fid}: waiting for fr run adopt")
+            if fid not in pending or self._waits(fid, claims, selected):
                 continue
             plan = selected
             if product:
@@ -193,21 +232,71 @@ class QuietPlans:
                 # A local bare origin has no forge slug. Never reuse another plan's tracker.
                 plan = plan or self._read(directory, None)
                 owner = plan.meta.target_repo
-            if fid not in checked:
+            if fid not in landed:
                 versions = [v for group in claims[fid].values() for v in group]
-                checked[fid] = _landed(graph, ClientMergedPrs(gh, owner), fid, versions)
-            if checked[fid]:
-                continue
-            if entry.merged or not meta.branch or not meta.base:
-                raise SettingsError(
-                    f"origin/fr: {fid}: cannot establish live branch and base or merge history"
-                )
-            plan = plan or self._read(directory, None)
-            assert plan.snapshot is not None
-            out.append(replace(plan, snapshot=replace(plan.snapshot, product=owner)))
+                landed[fid] = _landed(graph, ClientMergedPrs(gh, owner), fid, versions)
+            if not landed[fid]:
+                out.append(self._live_plan(directory, fid, plan, owner))
         if selected and not out:
             raise SettingsError(f"origin/fr: refusing already merged plan {requested}")
         return out
+
+    def unchanged(self, gh: GhClient, source: DispatchSnapshot) -> Plan:
+        """The live plan *source* was read from, refused when its inputs on origin/fr
+        changed since (`input_changes`)."""
+        (current,) = self.live(gh, Path(source.directory), repo=source.product)
+        assert current.snapshot is not None
+        if changed := input_changes(source, current.snapshot):
+            raise SettingsError(
+                f"inputs changed on origin/fr since they were read: {', '.join(changed)}; "
+                "read them again"
+            )
+        return current
+
+    def _graph(self) -> MergedView:
+        """The default branch's merge graph, whole: a shallow or unread history refuses."""
+        from fr.placement.refhistory import whole
+
+        whole(self.repo, "origin/fr dispatch")
+        graph = merged_features(self.layout, self.repo, strict_refs=True)
+        if not graph.ref or not graph.index:
+            raise SettingsError(f"origin/fr: cannot read default history: {graph.notices}")
+        return graph
+
+    def _directories(self, selected: Plan | None) -> dict[str, str]:
+        """Plan folder -> feature id: every pushed plan, or the one asked for."""
+        if selected is None:
+            return self.view.plan_directories()
+        key = selected.repo_relative_dir.as_posix()
+        home = self.layout.home_of(key)
+        assert home is not None  # _read requires a live feature
+        return {key: home.feature}
+
+    def _waits(self, fid: str, claims: Container[str], selected: Plan | None) -> bool:
+        """Whether *fid* has no claim yet, so waits for `fr run adopt`: named in `waiting`,
+        or refused when it is the plan asked for."""
+        entry = self.layout.index.entries[fid]
+        if not entry.file or fid not in claims:
+            raise SettingsError(f"origin/fr: {fid}: missing feature history")
+        if entry.merged or not _unclaimed(entry.file):
+            return False
+        if selected:
+            raise SettingsError(f"origin/fr: {fid}: waiting for fr run adopt")
+        if fid not in self.waiting:
+            self.waiting.append(fid)
+        return True
+
+    def _live_plan(self, directory: str, fid: str, plan: Plan | None, owner: str) -> Plan:
+        """The unlanded plan at *directory*, its snapshot owned by *owner*; a feature whose
+        current claim names no live branch and base is refused."""
+        entry = self.layout.index.entries[fid]
+        if entry.merged or not entry.file or not entry.file.branch or not entry.file.base:
+            raise SettingsError(
+                f"origin/fr: {fid}: cannot establish live branch and base or merge history"
+            )
+        plan = plan or self._read(directory, None)
+        assert plan.snapshot is not None
+        return replace(plan, snapshot=replace(plan.snapshot, product=owner))
 
     def plan(self, requested: Path) -> Plan:
         """Resolve a physical directory, canonical id, old id or existing authoring path."""
@@ -277,22 +366,19 @@ def for_tick(plan: Plan, gh: GhClient) -> Plan:
     A caller may supply a directly parsed placement folder instead of using
     discovery. Never let a local folder bypass the pushed-snapshot check.
     """
-    from fr.settings import require_forge
-
-    placement = paths.outside_repo(plan.repo_root) if plan.repo_root else None
+    placement = read_placement(plan.repo_root) if plan.repo_root else None
     if placement is None and not plan.snapshot and not plan.checkout_unnamed:
         root = paths.plan_layout_root(plan.dir)
         if not root or not feature_at(root):
             return plan
     if placement != paths.QUIET or plan.checkout_unnamed or not plan.repo_root:
         raise SettingsError("discover the plan in its quiet product checkout first")
-    require_forge(plan.repo_root, "issues", "labels")
+    require_dispatch_forge(plan.repo_root)
     require_current(plan.repo_root)
-    requested = plan.repo_relative_dir if plan.snapshot else plan.dir
-    owner = plan.snapshot.product if plan.snapshot else None
-    (current,) = QuietPlans(plan.repo_root).live(gh, requested, repo=owner)
-    if plan.snapshot is not None and current.snapshot != plan.snapshot:
-        raise SettingsError("inputs changed since discovery; discover again")
+    pushed = QuietPlans(plan.repo_root)
+    if plan.snapshot is not None:
+        return pushed.unchanged(gh, plan.snapshot)
+    (current,) = pushed.live(gh, plan.dir)
     return current
 
 
@@ -303,7 +389,4 @@ def changed_inputs(repo: Path, source: DispatchSnapshot) -> list[str]:
         return []
     current = pushed._read(source.directory, None).snapshot
     assert current is not None
-    changed = [source.directory] if source.files != current.files else []
-    if source.spec != current.spec or source.spec_text != current.spec_text:
-        changed.append(source.spec)
-    return changed
+    return input_changes(source, current)

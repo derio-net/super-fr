@@ -191,8 +191,8 @@ stale plan file cannot gate the PR again. It never adds `gate:<g>` to that PR, b
 hold the release again and reverse the pass.
 
 (While a gate does hold the release, a train makes a release candidate only when something
-installable changed since the newest RC tag it contains. With no RC, it compares with the
-last final. Merging only this page's repo-file changes makes no RC.)
+installable changed since the newest release tag it contains, final or candidate. Merging
+only this page's repo-file changes makes no RC.)
 
 The backfill still files, reuses or adopts the item's tracker, in a "tracked only" form. Its body ends with
 `<!-- fr-gate-passed:<g> pr:<n> -->` in place of the gate marker (an adopt comment ends with

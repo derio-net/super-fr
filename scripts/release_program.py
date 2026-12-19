@@ -142,7 +142,7 @@ def _out(repo: Path, *args: str) -> str:
     return _git(repo, *args).stdout
 
 
-# -- the release commit, shared with release.py ---------------------------------
+# -- the release commit, shared with release_forge.py ---------------------------
 
 
 def commit_body(fragments: list[changes.Fragment]) -> str:

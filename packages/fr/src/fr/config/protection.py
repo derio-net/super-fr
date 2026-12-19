@@ -247,7 +247,7 @@ def _judge(reply: list[dict[str, Any]]) -> str | None:
 def judge_rules(reply: object) -> str | None:
     """Why the effective rules *reply* (`GET repos/<repo>/rules/branches/<b>`, parsed) do not
     enforce an approved-pull-request rule, None when they do: the one check, for a caller that
-    read the forge itself (`scripts/release.py`, via `fr release protection`)."""
+    read the forge itself (`fr release protection --from-json`)."""
     return _judge(reply) if _rules_list(reply) else _BAD_RULES
 
 

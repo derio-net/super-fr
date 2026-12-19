@@ -11,6 +11,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NoReturn
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -57,12 +58,13 @@ def _run_gh_read(args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["gh", *args], capture_output=True, text=True, env=env)
 
 
-def _fr_status(
-    repo: Path, facts: Path, run: Callable[..., subprocess.CompletedProcess[str]]
-) -> tuple[dict[str, object] | None, str | None]:
-    """`fr release status --from-json FACTS --json`: the schema-1 document, or why not.
+def _run_release_decide(
+    repo: Path, facts: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+) -> list[dict[str, object]]:
+    """`fr release status --from-json FACTS --json`'s `waiting` (exit-gates R21). Any
+    failure refuses: an empty answer would cut a final.
 
-    fr only decides here: release.py already read the forge, so fr runs with no forge
+    fr only decides here: this module already read the forge, so fr runs with no forge
     credential (`_credential_free_env`, plus an empty gh config dir so no stored login
     is readable either)."""
     with tempfile.TemporaryDirectory(prefix="fr-release-gh-") as gh_config:
@@ -84,32 +86,24 @@ def _fr_status(
             text=True,
             env=env,
         )
-    if r.returncode != 0:
-        return None, (r.stderr or r.stdout).strip() or f"exit {r.returncode}"
-    try:
-        doc = json.loads(r.stdout)
-    except json.JSONDecodeError as exc:
-        return None, f"not JSON: {exc}"
-    if not isinstance(doc, dict) or doc.get("schema") != STATUS_SCHEMA:
-        return None, f"no schema-{STATUS_SCHEMA} document in {r.stdout.strip()[:200]!r}"
-    return doc, None
 
-
-def _run_release_decide(
-    repo: Path, facts: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
-) -> list[dict[str, object]]:
-    """`fr release status --from-json FACTS --json`'s `waiting` (exit-gates R21). Any
-    failure refuses: an empty answer would cut a final."""
-    doc, why = _fr_status(repo, facts, run)
-    waiting = doc.get("waiting") if doc is not None else None
-    if why is None and not isinstance(waiting, list):
-        why = f"no schema-{STATUS_SCHEMA} `waiting` list in {json.dumps(doc)[:200]!r}"
-    if why is not None:
+    def refuse(why: str) -> NoReturn:
         raise ReleaseError(
             "`fr release status --from-json` failed, so what still waits on a post-merge "
             f"gate is unknown; refusing to choose between an RC and the final:\n{why}"
         )
-    assert isinstance(waiting, list)
+
+    if r.returncode != 0:
+        refuse((r.stderr or r.stdout).strip() or f"exit {r.returncode}")
+    try:
+        doc = json.loads(r.stdout)
+    except json.JSONDecodeError as exc:
+        refuse(f"not JSON: {exc}")
+    if not isinstance(doc, dict) or doc.get("schema") != STATUS_SCHEMA:
+        refuse(f"no schema-{STATUS_SCHEMA} document in {r.stdout.strip()[:200]!r}")
+    waiting = doc.get("waiting")
+    if not isinstance(waiting, list):
+        refuse(f"no schema-{STATUS_SCHEMA} `waiting` list in {json.dumps(doc)[:200]!r}")
     return waiting
 
 

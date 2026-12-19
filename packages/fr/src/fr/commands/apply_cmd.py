@@ -460,15 +460,7 @@ def _do_mutations(
             if any(isinstance(m, IssueCreate) for m in d.mutations):
                 result = publish(plan, d, gh, runner=runner, force=force)
             else:
-                (current,) = QuietPlans(plan.repo_root).live(
-                    gh, plan.repo_relative_dir, repo=plan.snapshot.product
-                )
-                assert current.snapshot is not None
-                if (
-                    current.snapshot.files != plan.snapshot.files
-                    or current.snapshot.spec_text != plan.snapshot.spec_text
-                ):
-                    raise SettingsError("inputs changed on origin/fr; retry apply")
+                current = QuietPlans(plan.repo_root).unchanged(gh, plan.snapshot)
                 result = apply(d, gh, plan=current)
         except SettingsError as e:
             json_out["tracking_issue_writeback_failures"] = [{"error": str(e)}]
@@ -485,11 +477,15 @@ def _do_mutations(
         {"mutation": type(f.mutation).__name__, "error": f.error} for f in result.failures
     ]
     json_out["created_issues"] = {str(k): v for k, v in result.created_issues.items()}
+    json_out["not_attempted"] = [_mutation_to_json(m) for m in result.not_attempted]
     json_out["tracking_issue_writeback_failures"] = writeback_failures
     if result.failures:
         parts.append(f"\n{len(result.failures)} failure(s):")
         for f in result.failures:
             parts.append(f"  {type(f.mutation).__name__}: {f.error}")
+        if result.not_attempted:
+            parts.append(f"\n{len(result.not_attempted)} mutation(s) not attempted:")
+            parts.append(_format_diff(Diff(mutations=result.not_attempted)))
         if plan.snapshot and any(isinstance(f.mutation, IssueCreate) for f in result.failures):
             recovery = (
                 "Issue creation may have succeeded. Check the tracker and retry "
@@ -645,7 +641,8 @@ def apply_command(
             if yes:
                 require_forge(root, "issues", "labels")
             gh = _make_gh_client()
-            plans = QuietPlans(root).for_apply(gh, plan_dir)
+            pushed_plans = QuietPlans(root)
+            plans = pushed_plans.for_apply(gh, plan_dir)
         except (
             SettingsError,
             ServicesError,
@@ -655,6 +652,12 @@ def apply_command(
         ) as exc:
             err_console.print(f"origin/fr: refuse to dispatch: {exc}", markup=False, soft_wrap=True)
             raise typer.Exit(2) from exc
+        for fid in pushed_plans.waiting:  # never dispatched, but never hidden either
+            err_console.print(
+                f"origin/fr: {fid} waits for `fr run adopt`; not dispatched",
+                markup=False,
+                soft_wrap=True,
+            )
         snapshots = {plan.dir: plan for plan in plans}
         targets = list(snapshots)
         if not targets:
