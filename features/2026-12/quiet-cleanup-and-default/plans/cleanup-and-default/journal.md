@@ -260,3 +260,48 @@ Carry the product on the snapshot through tick and into refs and links and the i
 ### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
 
 The fresh-origin checks are separate from the shared quiet writer; explicit repair and environment validation still use the existing paths, so no additional refactor was needed.
+
+<!-- fr:journal kind=review scope=plan id=s5-phase-3-review created=2026-12-19T08:18:14+00:00 phase=3 -->
+### s5-phase-3-review · review · Independent review of fresh-origin initialization by SfiveDefaultReview3 (phase 3)
+
+The first formal dispatch (SfiveDefaultReview) failed on the provider's usage limit and returned nothing; a second (SfiveDefaultReview2) reviewed an incomplete commit, 6f949e09, whose selective commit had dropped reformatted hunks, and was cancelled with its verdict discarded. SfiveDefaultReview3 reviewed 40cc2bd6bc64..d70298280d2d and found no blocking defect and four in-scope findings, p3-r1 to p3-r4. Supplemental offline replays before it covered a split or changed push target, a local branch made during the prompt, a remote ref namespace conflict, a malformed app answer, local origins and a rules-only path; after it, a lost reply from a push that landed. All were fixed red-first by 74e70c83. Evidence: a clean archive of 74e70c83 passed 297 focused tests, and the installed scenarios passed. R41 stays off.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-19T08:18:14+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · Hints still name plain fr settings init for environments (phase 3)
+
+release_status.py, verification/spec_section.py and docs/tester-gate.md predate the quiet default.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-19T08:18:14+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · Setup discovery after the push could raise (phase 3)
+
+An OSError in the forge reads lost the success line and left a retry refused.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-19T08:18:14+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · A forge that will not enforce the rule lost its reason (phase 3)
+
+NotEnforced.reason was dropped from the guidance.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-19T08:18:14+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · Fresh-origin refusals named no way forward (phase 3)
+
+An empty origin and a pushInsteadOf rewrite read as unreadable or as a split URL.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-19T08:18:14+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: Hints still name plain fr settings init for environments (phase 3)
+
+The hints now name fr-config under quiet and fr settings init --repo under repo.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-19T08:18:14+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: Setup discovery after the push could raise (phase 3)
+
+setup_steps reports unknown and a check command instead of raising, app_status treats OSError and RuntimeError as unknown, and the success line names both published commits. Tested for the client and the variable read.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-19T08:18:14+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: A forge that will not enforce the rule lost its reason (phase 3)
+
+The rule-missing line carries the forge's reason. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-19T08:18:14+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: Fresh-origin refusals named no way forward (phase 3)
+
+An empty or unborn origin says to push first or use --repo; any push URL other than the fetch URL names pushurl, pushInsteadOf, --quiet and --repo. Tested.
