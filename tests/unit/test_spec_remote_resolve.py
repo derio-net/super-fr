@@ -58,6 +58,21 @@ def test_resolves_active_plan() -> None:
     assert isinstance(phases[0], PhaseDoc)
 
 
+def test_zero_is_read_only_from_an_archived_remote_plan() -> None:
+    from fr.spec import _resolve_remote_plan_phases
+    from pydantic import ValidationError
+
+    gh = FakeGhClient()
+    phase = {"00.yaml": _phase_yaml(0, {"P0.T1.S1": "x"})}
+    _put_plan(gh, "owner/repo", "implemented/plans", "myplan", phase)
+    phases = _resolve_remote_plan_phases(gh, "owner/repo", "myplan", {})
+    assert phases is not None and phases[0].phase.number == 0
+    assert phases[0].state.steps["P0.T1.S1"].state == "x"
+    _put_plan(gh, "owner/repo", "plans", "myplan", phase)
+    with pytest.raises(ValidationError, match="phase.number"):
+        _resolve_remote_plan_phases(gh, "owner/repo", "myplan", {})
+
+
 def test_active_wins_over_implemented() -> None:
     from fr.spec import _resolve_remote_plan_phases
 

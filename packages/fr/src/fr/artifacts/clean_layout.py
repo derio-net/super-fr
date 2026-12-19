@@ -67,6 +67,7 @@ from fr.artifacts.layout import (
     Want,
     id_of_rel,
     repo_rel,
+    repo_rels,
 )
 from fr.artifacts.view import unsafe_path
 from fr.settings import SettingsError
@@ -227,6 +228,61 @@ def feature_at(directory: Path) -> tuple[Path, str] | None:
     if features.name != FEATURES or split_id(fid) is None:
         return None
     return features.parent, fid
+
+
+def archived_plan(directory: Path) -> bool:
+    """Is this an archive folder, or the same plan after a move or conversion?
+
+    A mixed feature keeps the old ids of just the archived plans. Neither a merge
+    alone nor a former name makes a live plan historical.
+    """
+    from fr.placement.merged import merged_features, parse_cache
+    from fr.placement.unconverted import product_of
+
+    parent = directory.parent
+    for kind in ("plan-archived", "plan-legacy-archived"):
+        if any(parent.match(rel) for rel in repo_rels(kind)):
+            return True
+
+    # Conversion keeps legacy archived-plans in the placement's own archive.
+    if parent.match(f"{REPO_DIR}/{_REPO['plan-legacy-archived']}"):
+        return True
+    root = parent.parent
+    feature = feature_at(root)
+    if parent.name != paths.PLANS_FOLDER or feature is None:
+        return False
+    formerly = CleanLayout._formerly_at(root)
+    if formerly is None or directory.name not in formerly.plans:
+        return False
+    old = formerly.plans[directory.name]
+    # A move or conversion keeps each archived plan's path independently
+    # of the other directories that went into its feature.
+    now = directory.relative_to(root) / "_meta.yaml"
+    if any(
+        formerly.paths.get(f"{rel}/{old}/_meta.yaml") == now.as_posix()
+        for kind in ("plan-archived", "plan-legacy-archived")
+        for rel in repo_rels(kind)
+    ):
+        return True
+    text, _ = read_text_checked(root, root / AFTER / MERGED_FILE)
+    if not text:
+        return False
+    records, _ = parse_cache(text)
+    if not records:
+        return False
+    last = records[-1]
+    if not (last.closeout or (last.moved and old in last.archived)):
+        return False
+
+    # An older move kept only a merge record. It is a cache, so ask the
+    # ordinary merge judge whether it describes this feature's actual merge.
+    top, fid = feature
+    copied = product_of(root)
+    source = paths.snapshot_source(root)
+    product = copied[1] if copied else source.repo if source else top
+    layout = clean_over(top, paths.QUIET, product=product)
+    merged = merged_features(layout, product).get(fid)
+    return merged is not None and merged.sha == last.merged
 
 
 def role_of(fid: str, month: str, parts: Sequence[str]) -> tuple[str, str, str] | None:
