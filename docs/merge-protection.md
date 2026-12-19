@@ -345,7 +345,8 @@ recorded inputs. For a final, no gate waits that holds it. A gate's pass label c
 with write access, and no bot, added it last. Otherwise it keeps one issue open that says why.
 Once the tip is tagged, it checks the `fr_version` floors added since the previous final.
 Each floor above that final must name the released final, also for an RC. A mismatch never
-blocks the tag. The job then fails and keeps one issue for that release naming each floor. The daily run
+blocks the tag. The job fails once and files one issue for that release naming each floor.
+A later run over that tag finds the issue, open or closed, and passes without writing. The daily run
 keeps one other issue open while a release has been owed longer than
 `queue.release_owed_hours`. A `version` dispatch is refused. Ask the driver for a number
 with `fr triage queue release --version <X>` instead.

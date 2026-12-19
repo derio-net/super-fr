@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 from fr.cli import app
 from fr.settings.model import SCHEMA_VERSION, SCHEMAS, parse_settings
 from typer.testing import CliRunner
@@ -104,7 +105,7 @@ def test_init_defaults_to_quiet_with_origin_and_lists_the_missing_setup(
     git(repo, "commit", "-qm", "unrelated product files")
     git(repo, "push", "-q", "origin", "main")
     git(repo, "switch", "-qc", "feature")
-    feature_only = repo / "docs" / "fr" / "specs" / "draft.md"
+    feature_only = repo / ARTIFACT_ROOT / "specs" / "draft.md"
     feature_only.parent.mkdir(parents=True)
     feature_only.write_text("# Unpublished draft\n")
     git(repo, "add", ".")
@@ -419,14 +420,14 @@ def test_init_without_origin_writes_repo_settings_and_says_why(repo: Path) -> No
 @pytest.mark.parametrize(
     "rel",
     [
-        "docs/fr/plans/example.md",
-        "docs/superpowers/archived-plans/example.md",
+        f"{ARTIFACT_ROOT}/plans/example.md",
+        f"{OLD_ARTIFACT_ROOT}/archived-plans/example.md",
         "docs/acceptance/features/example.yaml",
         ".fr/settings.yaml",
         ".fr/ci.yaml",
         ".fr/workflows/example.yaml",
         ".devcontainer/fr-profiles.yaml",
-        "docs/superpowers/workflows/example.yaml",
+        f"{OLD_ARTIFACT_ROOT}/workflows/example.yaml",
     ],
 )
 def test_init_refuses_artifacts_or_carried_config_on_origins_default(

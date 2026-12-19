@@ -24,9 +24,10 @@ publishes it when every one of these holds:
 Once the tip is tagged (by this run or an earlier one), `check` reads the `fr_version` floors
 (`floors.py`, spec 2026-09-26-version-bump-churn §3.E) added since the previous final under
 `packages/*/src`. Each lower bound above that final must name the released final: for an RC, the
-final it precedes. A mismatch never blocks the tag. It keeps one issue per version
-(`<!-- fr-release-floor vX.Y.Z[-rc.N] -->`) naming each floor and exits `EXIT_FLOOR`. A rerun
-edits that issue and never closes it: a later release cannot see an old floor again.
+final it precedes. A mismatch never blocks the tag. It is reported once: one issue per version
+(`<!-- fr-release-floor vX.Y.Z[-rc.N] -->`) naming each floor, and exit `EXIT_FLOOR`. A later
+run over a tip whose report exists, open or closed, exits 0 and writes nothing; one whose
+report is missing (an interrupted run, a failed write) files it and exits `EXIT_FLOOR`.
 
 Tagging a tagged commit changes nothing. An untagged release commit followed by a train's new
 release commit of the same number is never tagged: only the tip is. Otherwise `check` keeps one
@@ -37,7 +38,7 @@ none does. `queue-branch` is ci.yml's `version-sync` on an `fr-queue/**` push: a
 is accepted as the branch's last commit and nowhere else.
 
 Exit 0 when the tip is tagged, nothing is due or the issue was written; 1 on a refusal; 3
-(`EXIT_FLOOR`) when the tip is tagged but a floor names another release.
+(`EXIT_FLOOR`) when the tip is tagged and this run reported a floor that names another release.
 """
 
 from __future__ import annotations
@@ -332,8 +333,8 @@ def _version_at(repo: Path, ref: str) -> str | None:
 # -- the issue ------------------------------------------------------------------------
 
 
-def _open_issue(cmds: release_forge.Commands, marker: str) -> int | None:
-    r = cmds.gh(["issue", "list", "--state", "open", "--search", f'"{marker}" in:body',
+def _find_issue(cmds: release_forge.Commands, marker: str, state: str = "open") -> int | None:
+    r = cmds.gh(["issue", "list", "--state", state, "--search", f'"{marker}" in:body',
                  "--json", "number,body", "--limit", "20"])  # fmt: skip
     if r.returncode != 0:
         raise ReleaseError(f"cannot read the issue: {(r.stderr or r.stdout).strip()}")
@@ -347,7 +348,7 @@ def _open_issue(cmds: release_forge.Commands, marker: str) -> int | None:
 
 def keep_issue(cmds: release_forge.Commands, marker: str, title: str, body: str | None) -> None:
     """One issue per *marker*: written with *body*, or closed when *body* is None."""
-    number = _open_issue(cmds, marker)
+    number = _find_issue(cmds, marker)
     if body is None:
         if number is not None:
             cmds.gh(["issue", "close", str(number), "--comment", "Passed on a later run."])
@@ -424,20 +425,28 @@ def floor_mismatches(repo: Path, version: str) -> list[str]:
 
 
 def check_floors(repo: Path, version: str, cmds: release_forge.Commands) -> int:
-    """After the tag: keep one issue per release naming each mismatched floor (EXIT_FLOOR),
-    or exit 0. Never closes the issue (a later run cannot see the floor again)."""
+    """After the tag: report a floor mismatch once, in one issue per release, and exit
+    EXIT_FLOOR. A release whose report exists, open or closed, is reported: exit 0 and write
+    nothing, so the daily run never fails again over it. A missing report (an interrupted run,
+    a failed write) is filed by the next run."""
     released = Version.parse(version)
     final = released.final.semver
     bad = floor_mismatches(repo, final)
     if not bad:
         return 0
-    keep_issue(cmds, f"<!-- fr-release-floor {released.tag} -->",
-               f"release {released.tag}: an fr_version floor names a different release",
-               f"`release_check.py` tagged {released.tag}, but these floors, added since the "
-               "previous final, name an unreleased version other than the one that shipped "
-               "them:\n\n" + "\n".join(f"- `{b}`" for b in bad) + "\n\n"
-               f"Fix: a patch PR setting each lower bound to `>={final}` "
-               "(spec 2026-09-26-version-bump-churn §3.E).")  # fmt: skip
+    marker = f"<!-- fr-release-floor {released.tag} -->"
+    if _find_issue(cmds, marker, state="all") is not None:
+        print(f"{released.tag}: its fr_version floor mismatch is reported already")
+        return 0
+    r = cmds.gh(["issue", "create", "--title",
+                 f"release {released.tag}: an fr_version floor names a different release",
+                 "--body", f"{marker}\n`release_check.py` tagged {released.tag}, but these "
+                 "floors, added since the previous final, name an unreleased version other "
+                 "than the one that shipped them:\n\n" + "\n".join(f"- `{b}`" for b in bad)
+                 + f"\n\nFix: a patch PR setting each lower bound to `>={final}` "
+                 "(spec 2026-09-26-version-bump-churn §3.E)."])  # fmt: skip
+    if r.returncode != 0:
+        raise ReleaseError(f"cannot write the issue: {(r.stderr or r.stdout).strip()}")
     print(f"ERROR: fr_version floor mismatch at {released.tag}:", file=sys.stderr)
     for b in bad:
         print(f"  - {b}", file=sys.stderr)

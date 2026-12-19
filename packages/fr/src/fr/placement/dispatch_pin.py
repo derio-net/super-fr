@@ -39,7 +39,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final
@@ -56,19 +56,6 @@ if TYPE_CHECKING:
 
 PIN_SCHEMA: Final = 1
 UNIT: Final = "phase"
-_STRINGS: Final = (
-    "repo",
-    "feature",
-    "plan",
-    "runner",
-    "unit",
-    "commit",
-    "directory",
-    "spec",
-    "digest",
-    "author",
-)
-_KEYS: Final = frozenset({"fr_dispatch_pin", "phases", "trackers", *_STRINGS})
 _COMMIT: Final = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
 _DIGEST: Final = re.compile(r"sha256:[0-9a-f]{64}")
 _PHASE_FILE: Final = re.compile(r"(\d{2})\.yaml")
@@ -115,21 +102,7 @@ class Pin:
     def text(self) -> str:
         """The file fr proposes: a comment saying what approving it authorizes, then the
         fields."""
-        body = {
-            "fr_dispatch_pin": PIN_SCHEMA,
-            "repo": self.repo,
-            "feature": self.feature,
-            "plan": self.plan,
-            "runner": self.runner,
-            "unit": self.unit,
-            "phases": list(self.phases),
-            "commit": self.commit,
-            "directory": self.directory,
-            "spec": self.spec,
-            "digest": self.digest,
-            "author": self.author,
-            "trackers": dict(self.trackers),
-        }
+        body = {"fr_dispatch_pin": PIN_SCHEMA, **self.fields_doc()}
         phases = ", ".join(str(n) for n in self.phases)
         head = (
             f"# Approving this pin lets runner `{self.runner}` take phases {phases} of plan\n"
@@ -141,6 +114,19 @@ class Pin:
             "# own progress fields, or of a tracker needs a new pin.\n"
         )
         return head + yaml.safe_dump(body, sort_keys=False)
+
+    def fields_doc(self) -> dict[str, Any]:
+        """Every field, in the order the dataclass declares them, as plain data: the phases
+        a list, the trackers a mapping of phase number to issue URL."""
+        doc = {f.name: getattr(self, f.name) for f in fields(self)}
+        doc["phases"] = list(self.phases)
+        doc["trackers"] = dict(self.trackers)
+        return doc
+
+
+_STRINGS: Final = tuple(f.name for f in fields(Pin) if f.type == "str")
+"""The pin's string fields, read from `Pin` itself so the file's keys and the class agree."""
+_KEYS: Final = frozenset({"fr_dispatch_pin", *(f.name for f in fields(Pin))})
 
 
 def _strict(value: object, kind: type) -> bool:
@@ -386,18 +372,12 @@ def _bind(
     pin: Pin, repo: str, feature: str, plan: str, runner: str, source: DispatchSnapshot
 ) -> None:
     """The pin names exactly this repo, feature, plan, runner, unit and inputs' paths."""
-    want = {
-        "repo": repo,
-        "feature": feature,
-        "plan": plan,
-        "runner": runner,
-        "unit": UNIT,
-        "directory": source.directory,
-        "spec": source.spec,
-    }
-    for field, value in want.items():
-        if getattr(pin, field) != value:
-            raise PinError(f"the dispatch pin names {field} {getattr(pin, field)!r}, not {value!r}")
+    want = replace(pin, repo=repo, feature=feature, plan=plan, runner=runner, unit=UNIT,
+                   directory=source.directory, spec=source.spec)  # fmt: skip
+    for field in fields(pin):
+        got, value = getattr(pin, field.name), getattr(want, field.name)
+        if got != value:
+            raise PinError(f"the dispatch pin names {field.name} {got!r}, not {value!r}")
 
 
 def _tracking(text: str | None) -> str | None:
@@ -704,6 +684,7 @@ def propose(pushed: QuietPlans, plan: Plan, runner: str, author: str) -> Proposa
     from fr.artifacts import paths
     from fr.config import change
     from fr.config.space import CONFIG_BRANCH
+    from fr.git_policy.templates import fr_message
     from fr.placement import quiet
 
     source = plan.snapshot
@@ -730,7 +711,7 @@ def propose(pushed: QuietPlans, plan: Plan, runner: str, author: str) -> Proposa
         base_ref=paths.SWITCH_REF,
         rel=path,
         text=pin.text(),
-        message=f"chore(fr): pin dispatch of {pin.plan} to {runner}",
+        message=fr_message(pushed.repo, f"chore(fr): pin dispatch of {pin.plan} to {runner}"),
         # a pin of these inputs merged once and no longer holds (revoked, or its commit
         # gone): propose it afresh under its own name, never onto the merged branch
         head=None if merged else head,
@@ -778,20 +759,6 @@ def preview(
         f"  trackers {trackers}; untracked phases take issues by {pin.author}",
         f"  digest {pin.digest}",
     ]
-    doc: dict[str, Any] = {
-        "path": path,
-        "state": state,
-        "repo": pin.repo,
-        "feature": pin.feature,
-        "plan": pin.plan,
-        "runner": pin.runner,
-        "unit": pin.unit,
-        "phases": list(pin.phases),
-        "commit": pin.commit,
-        "directory": pin.directory,
-        "spec": pin.spec,
-        "digest": pin.digest,
-        "author": pin.author,
-        "trackers": {str(n): url for n, url in pin.trackers},
-    }
+    doc: dict[str, Any] = {"path": path, "state": state, **pin.fields_doc()}
+    doc["trackers"] = {str(n): url for n, url in pin.trackers}
     return lines, doc

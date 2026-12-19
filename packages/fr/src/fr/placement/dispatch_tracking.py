@@ -12,9 +12,9 @@ from fr.apply import ApplyResult, apply
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.commit import commit_paths, index_lock_held
 from fr.diff import Diff, IssueCreate, diff
-from fr.gh import GhError
 from fr.ghclient import GhClient
 from fr.git_policy import push, vouch
+from fr.hostclient import FORGE_ERRORS
 from fr.observe import observe
 from fr.parser import Plan, PlanSchemaError, parse_folder
 from fr.placement import quiet, stealth
@@ -25,6 +25,18 @@ from fr.settings import SettingsError
 from fr.types import PhaseDoc
 
 _SCAN_LIMIT = 10000
+_PUSH_FAILURES: tuple[type[Exception], ...] = (
+    SettingsError,
+    push.PushRefusedError,
+    PlanSchemaError,
+    *FORGE_ERRORS,
+    RuntimeError,
+    OSError,
+    ValueError,
+    TypeError,
+    KeyError,
+)
+"""What a failed tracking push raises, on any forge backend."""
 
 
 def _published(pushed: QuietPlans, plan: Plan, number: int, url: str) -> bool:
@@ -157,17 +169,7 @@ def publish(plan: Plan, changes: Diff, gh: GhClient, *, runner: str, force: bool
     try:
         writer = quiet.ensure_worktree(repo)
         push.atomic_push(repo, writer, "origin", quiet.QUIET_BRANCH, code=False, record=record)
-    except (
-        SettingsError,
-        push.PushRefusedError,
-        PlanSchemaError,
-        GhError,
-        RuntimeError,
-        OSError,
-        ValueError,
-        TypeError,
-        KeyError,
-    ) as exc:
+    except _PUSH_FAILURES as exc:
         raise SettingsError(
             f"{source.directory}: {exc}; tracking not confirmed ({urls}). Fix the writer and retry "
             "`fr apply --yes --to` with the same plan and runner; existing issues are checked."

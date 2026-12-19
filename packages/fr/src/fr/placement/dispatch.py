@@ -13,13 +13,24 @@ from fr.artifacts.clean_layout import feature_at, unlinked
 from fr.artifacts.feature_kind import FeatureFile, FeatureFileError, parse_feature
 from fr.artifacts.layout import id_of_rel, repo_rel
 from fr.artifacts.view import _git
-from fr.gh import GhError
 from fr.ghclient import GhClient, UnsupportedForgeOperation
+from fr.hostclient import FORGE_ERRORS
 from fr.parser import DispatchSnapshot, Plan, PlanSchemaError, parse_folder
 from fr.placement.merged import ClientMergedPrs, MergedView, merged_features
 from fr.placement.view import PlacementView
 from fr.services.model import ServicesError
 from fr.settings import ForgeQuietError, SettingsError, require_forge
+
+_HISTORY_READ_FAILURES: tuple[type[Exception], ...] = (
+    *FORGE_ERRORS,
+    UnsupportedForgeOperation,
+    RuntimeError,
+    OSError,
+    ValueError,
+    TypeError,
+    KeyError,
+)
+"""What a failed forge merge-history read raises, on any backend."""
 
 
 class ForgeHistoryError(SettingsError):
@@ -63,7 +74,7 @@ def refusal_cause(exc: BaseException) -> tuple[str, str]:
         return "unpinned", "dispatch pin"
     if isinstance(exc, ForgeQuietError):
         return "forge_off", "forge policy"
-    if isinstance(exc, ForgeHistoryError | GhError | UnsupportedForgeOperation):
+    if isinstance(exc, (ForgeHistoryError, UnsupportedForgeOperation, *FORGE_ERRORS)):
         return "gh_error", "forge"
     if isinstance(exc, SettingsReadError | ServicesError):
         return "settings", "settings"
@@ -157,15 +168,7 @@ def _landed(graph: MergedView, forge: ClientMergedPrs, fid: str, versions: list[
     for branch, bases in branches.items():
         try:
             prs = forge.merged_prs(branch, strict=True)
-        except (
-            GhError,
-            UnsupportedForgeOperation,
-            RuntimeError,
-            OSError,
-            ValueError,
-            TypeError,
-            KeyError,
-        ) as e:
+        except _HISTORY_READ_FAILURES as e:
             raise ForgeHistoryError(f"origin/fr: {fid}: unreadable forge merge history: {e}") from e
         commits = [pr.merge_commit for pr in prs]
         if any(c not in graph.index for c in commits):
