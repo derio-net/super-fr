@@ -55,7 +55,9 @@ class Forge:
         self.calls.append(args)
         out = ""
         if args[:2] == ["issue", "list"]:
-            out = json.dumps(self.issues)
+            state = args[args.index("--state") + 1] if "--state" in args else "open"
+            out = json.dumps([i for i in self.issues
+                              if state == "all" or i.get("state", "OPEN") == "OPEN"])  # fmt: skip
         elif args[:2] == ["release", "view"] and not self.released:
             return subprocess.CompletedProcess(args, 1, "", "release not found")
         return subprocess.CompletedProcess(args, 0, out, "")
@@ -521,9 +523,11 @@ def test_a_floor_naming_the_wrong_release_still_tags_then_fails_and_files_an_iss
     assert rc.CHECK_MARKER not in body  # its own issue: a later pass never closes it
 
 
-def test_a_rerun_over_a_floor_mismatch_neither_retags_nor_opens_a_second_issue(
-    repo: Path,
-) -> None:
+@pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
+def test_a_rerun_over_a_reported_floor_mismatch_is_a_no_op(repo: Path, state: str) -> None:
+    """First-tag semantics: the mismatch fails and is reported once. A later run (the daily
+    timer, a rerun) over the tagged, published, reported tip exits 0 and writes nothing,
+    whether the report is still open or was closed."""
     _floor(repo, "4.24.0")
     _release(repo, "4.23.1")
     first = Forge()
@@ -533,14 +537,31 @@ def test_a_rerun_over_a_floor_mismatch_neither_retags_nor_opens_a_second_issue(
 
     again = Forge()
     again.released = True
-    again.issues = [{"number": 8, "body": issue[issue.index("--body") + 1]}]
-    assert rc.check(repo, _cmds(again)) == rc.EXIT_FLOOR
+    again.issues = [{"number": 8, "body": issue[issue.index("--body") + 1], "state": state}]
+    assert rc.check(repo, _cmds(again)) == 0
     assert _git(repo, "rev-parse", "v4.23.1").strip() == tag
-    assert "release create" not in again.kinds()
-    assert _creates(again) == []
-    (edit,) = [c for c in again.calls if c[:2] == ["issue", "edit"]]
-    assert edit[2] == "8" and FLOOR_FILE in edit[edit.index("--body") + 1]
-    assert not any(c[:3] == ["issue", "close", "8"] for c in again.calls)
+    assert [k for k in again.kinds() if k.startswith(("issue", "pr", "release create"))] == []
+
+
+def test_a_rerun_whose_floor_report_is_missing_files_it_once(repo: Path) -> None:
+    """A run that tagged and published but did not report (interrupted, or the issue write
+    failed) is completed by the next run: it files the report once and fails; the run after
+    finds it and is a no-op."""
+    _floor(repo, "4.24.0")
+    _release(repo, "4.23.1")
+    _git(repo, "tag", "-a", "v4.23.1", "-m", "v4.23.1")  # tagged and published, not reported
+    forge = Forge()
+    forge.released = True
+    assert rc.check(repo, _cmds(forge)) == rc.EXIT_FLOOR
+    (issue,) = _creates(forge)
+    assert f"{FLOOR_FILE}:1: >=4.24.0 should be >=4.23.1" in issue[issue.index("--body") + 1]
+    assert "release create" not in forge.kinds()
+
+    after = Forge()
+    after.released = True
+    after.issues = [{"number": 9, "body": issue[issue.index("--body") + 1]}]
+    assert rc.check(repo, _cmds(after)) == 0
+    assert [k for k in after.kinds() if k.startswith("issue")] == []
 
 
 def test_a_floor_naming_the_released_version_passes(repo: Path) -> None:
