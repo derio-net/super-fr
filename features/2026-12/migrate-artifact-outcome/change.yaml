@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Show which checkout still needs a migration commit, separate published configuration, and name the owning workspace when validation finds a stale artifact.
