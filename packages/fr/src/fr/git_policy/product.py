@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from fr.git_policy.push import (
+    CarryPush,
     PushRefusedError,
     _git,
     atomic_push,
@@ -75,7 +76,13 @@ def _refuse_quiet_drift(root: Path) -> None:
 
 
 def push_product_branch(
-    root: Path, remote: str, branch: str, *, code: bool = True, rev: str | None = None
+    root: Path,
+    remote: str,
+    branch: str,
+    *,
+    code: bool = True,
+    rev: str | None = None,
+    carry: CarryPush | None = None,
 ) -> list[str]:
     """Push the product branch *branch* to *remote*; the refs pushed, in order.
 
@@ -88,6 +95,8 @@ def push_product_branch(
     root = Path(root)
     refuse_stealth_content(root, remote, branch, rev or "HEAD")
     placement = outside_repo(root)
+    if carry is not None and (placement != QUIET or not code or rev is not None):
+        raise PushRefusedError("a quiet migration requires the checked-out product branch")
     if rev is not None:
         _git(root, "push", "--quiet", remote, f"{rev}:refs/heads/{branch}")
         _git(root, "fetch", "--quiet", "--no-tags", remote,
@@ -101,7 +110,15 @@ def push_product_branch(
     if code:
         _refuse_quiet_drift(root)
     space = space_for(root)
-    record = (lambda: _record_pushed_head(root, space)) if code else None
+    record = (
+        (lambda: _record_pushed_head(root, space))
+        if code and not (carry and carry.paired)
+        else None
+    )
+    if carry is not None:
+        if _git(root, "rev-parse", "HEAD").strip() != carry.product:
+            raise PushRefusedError("the product branch moved before recording the head")
+        return atomic_push(root, space.root, remote, branch, code=code, record=record, carry=carry)
     return atomic_push(root, space.root, remote, branch, code=code, record=record)
 
 
@@ -126,14 +143,53 @@ def _record_pushed_head(repo_root: Path, space: Any) -> str | None:
     done = run_git(repo_root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
     head = done.stdout.strip() if done.returncode == 0 else ""
     if not head:
-        return None
+        raise PushRefusedError("cannot read the product head to record it")
+    parent = _git(space.root, "rev-parse", "HEAD").strip()
     before = book.snapshot()
+    rels = [str(p.relative_to(space.root)) for p in before]
+    dirty = _git(space.root, "--literal-pathspecs", "status", "--porcelain", "--", *rels)
+    if dirty:
+        raise PushRefusedError(f"cannot record the pushed head over local changes: {dirty.strip()}")
     path = book.add_head(head, merged=known_merged(repo_root, space.feature))
     if path is None:
         return None
     subject = f"chore(fr): record pushed head {head[:12]}"
-    outcome = commit_paths(space.root, [path], subject)
-    if not (outcome.committed or outcome.unchanged):
-        book.restore(before)
-        raise PushRefusedError(f"cannot record the pushed head in {path}: {outcome.reason}")
+    written = path.read_bytes()
+    try:
+        outcome = commit_paths(space.root, [path], subject)
+        if not (outcome.committed or outcome.unchanged):
+            raise PushRefusedError(f"cannot record the pushed head in {path}: {outcome.reason}")
+    except BaseException as exc:
+        # Only undo the bytes we wrote and their matching index entry. Never restore
+        # the whole snapshot: another writer may have changed the other ledger file.
+        rel = str(path.relative_to(space.root))
+        if (
+            path.is_symlink()
+            or not path.is_file()
+            or path.read_bytes() != written
+            or _git(space.root, "rev-parse", "HEAD").strip() != parent
+        ):
+            raise PushRefusedError(f"{exc}; {path} or fr HEAD changed; left in place") from exc
+        literal = "--literal-pathspecs"
+        staged = _git(space.root, literal, "diff", "--cached", "--name-only", parent, "--", rel)
+        if staged:
+            if run_git(space.root, [literal, "diff", "--quiet", "--", rel]).returncode:
+                raise PushRefusedError(f"{exc}; index changed at {path}; left in place") from exc
+        if staged or before[path] is not None:
+            # Restore the index and file together. With optional Git writes off,
+            # status cannot refresh a stale stat entry before the carry is undone.
+            _git(
+                space.root,
+                literal,
+                "restore",
+                "--source",
+                parent,
+                "--staged",
+                "--worktree",
+                "--",
+                rel,
+            )
+        else:
+            book.restore({path: None})
+        raise
     return subject if outcome.committed else None
