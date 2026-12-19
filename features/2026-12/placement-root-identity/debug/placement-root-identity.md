@@ -15,3 +15,8 @@ Git reports the physical worktree via --show-toplevel. A case-only alias of HOME
 ### cause · root-cause · Resolved paths can still spell the same parent differently
 
 The attached reader gets its placement root from HOME and its Git toplevel from rev-parse. Path.resolve follows links but on case-insensitive macOS it can retain the supplied case. Path.relative_to compares components, not directory identities, so a valid ancestor fails the test. The sibling cache uses the same lexical assumption. A detached reader instead uses SnapshotSource.rel.
+
+<!-- fr:journal kind=discovery scope=debug id=native created=2026-12-19T17:34:43+00:00 -->
+### native · discovery · Native linked fixture reaches the same mismatch while reading a legacy switch
+
+The case-insensitive fixture uses two HOME spellings, a linked product branch and the linked fr worktree with merged features. Strict validation raised ValueError in config.migrate._config_settings_for_legacy before frozen history: a case-only mismatch misclassified the root settings file as a nested target. The attached old-layout reader reached the merged row through conversion; full status then separately requires a writable current layout, so exercise its read-only summary.
