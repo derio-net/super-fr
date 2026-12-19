@@ -440,12 +440,24 @@ def _history(
     return [{n: _tracking(texts.get((c, name))) for n, name in names.items()} for c in commits]
 
 
-def _prove(gh: GhClient, pin: Pin, plan: Plan, number: int, url: str, target: str) -> None:
+def _prove(
+    gh: GhClient,
+    pin: Pin,
+    plan: Plan,
+    pinned: DispatchSnapshot,
+    number: int,
+    url: str,
+    target: str,
+) -> None:
     """The tracker *url*, first written for phase *number* after the pinned commit, is one
     fr created under this pin: in the plan's reviewed target repo, authored by the pin's
-    login, and carrying fr's marker for exactly this phase, once."""
+    login, and its body opening with the header `fr apply` renders for this phase under
+    this pin (`fr.render.tracking_header`: the plan line `fr@<pinned commit>:<folder>` and
+    fr's marker for the phase, each in place), the issue line naming *url* or still
+    "(assigned on create)". A marker or plan line anywhere else, or a header written for
+    another pin's commit, proves nothing."""
     from fr._urls import parse_issue_url
-    from fr.render import dispatch_marker
+    from fr.render import tracking_header
 
     try:
         repo, issue = parse_issue_url(url)
@@ -467,13 +479,18 @@ def _prove(gh: GhClient, pin: Pin, plan: Plan, number: int, url: str, target: st
     except ValueError:
         same = False
     body = str(record.get("body", ""))
-    marker = dispatch_marker(plan, number)
-    if (
-        not same
-        or [line.strip() for line in body.splitlines()].count(marker) != 1
-        or body.count("<!-- fr-dispatch ") != 1
-    ):
-        raise PinError(f"phase {number}'s tracker {url} lacks fr's marker for this phase")
+    under_pin = replace(plan, pinned=pinned)
+    phase = next(doc for doc in plan.phases if doc.phase.number == number)
+    created = phase.model_copy(
+        update={"phase": phase.phase.model_copy(update={"tracking_issue": None})}
+    )
+    headers = (tracking_header(under_pin, phase), tracking_header(under_pin, created))
+    if not same or not body.startswith(headers) or body.count("<!-- fr-dispatch ") != 1:
+        raise PinError(
+            f"phase {number}'s tracker {url} does not open with the header and marker fr "
+            f"writes for this phase under the pin (fr@{pin.commit}:{pin.directory}); it was "
+            "not made by this pin's apply"
+        )
 
 
 def _routing(
@@ -511,7 +528,7 @@ def _routing(
             raise PinError(f"phases {owner[bound]} and {n} share the tracker {bound}")
         owner[bound] = n
         if first is not None and gh is not None:
-            _prove(gh, pin, plan, n, first, target)
+            _prove(gh, pin, plan, pinned, n, first, target)
 
 
 def _verify(
