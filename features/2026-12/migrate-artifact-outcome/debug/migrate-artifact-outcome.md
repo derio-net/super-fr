@@ -46,3 +46,8 @@ Read the index column of Git status without rename folding. Withhold both move p
 ### d-r2-resolved · finding [fixed] · resolves d-r2: Ignored untracked in-place stamp edits silently lose their local uncommitted outcome.
 
 Check ignored paths among non-dirty local writes and identify the uncommitted journal explicitly without printing a staging command. Added a quiet schema-5 ignored journal case.
+
+<!-- fr:journal kind=ruled-out scope=debug id=267f343c56d0 created=2026-12-19T18:08:06+00:00 -->
+### 267f343c56d0 · ruled-out · First draft CI: one prose correction, unrelated clone failure
+
+At 440db70a the 175 passing focused tests included both Git byte-path controls. The local fast tier passed 1159, skipped 771 and failed two checkout-state assertions (snapshot path relative to product, usage id). Neither failed on CI run 50519824200. Shard 5 lost .git/objects/maintenance.lock during the test_straggler.py:79 fixture clone; no change to the fixture. The site check found a 28-word sentence. Split it in 4bcaf50b; the revised instruction has 18 words and the generated blocks remain in sync.
