@@ -246,7 +246,10 @@ is true now, not from what it remembers. In order, a pass:
     rule: open, approved at its head, its own checks green, no conflict, and no `gate:ops-pre`
     still open. fr's own close-out, archive and housekeeping pull requests are not entries:
     in a repo the driver serves, a close-out opens no pull request at all. A record an
-    older driver wrote with such an entry shows that entry as `legacy`. When the checks of a combination fail twice, or the
+    older driver wrote with such an entry shows that entry as `legacy`. If a collected
+    close-out from that driver blocks a placement move, stop the driver and
+    [check that exact item](fr-triage.md#when-an-old-collected-close-out-blocks-a-placement-move)
+    rather than putting its archive in the queue. When the checks of a combination fail twice, or the
     pull request conflicts, it leaves the queue and the driver hands it back to the batch's
     session if that session is idle or done, at most twice per dispatch. A done session has
     finished a turn and still takes a message. If the session is gone, or

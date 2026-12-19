@@ -181,6 +181,7 @@ one artifact kind.
   - `fr triage backlog`: Write the Backlog and Issues pages from facts.json and judgements.yaml.
   - `fr triage admit`: Admit an outside author's issue for batching: label it ready-fr and pin its content.
   - `fr triage batches`: Write the Batches page: one card per batch in its lifecycle column (`fr.triage.kanban.COLUMN_TITLES`), with live session status and a jump command.
+  - `fr triage reconcile-closeout`: Preview or record the outcome of one legacy collected close-out holding a move.
   - `fr triage batch`: Batches: groups of judged issues delivered as one run.
     - `fr triage batch focus`: Switch the terminal to a batch's live session, through the runner that dispatched it.
     - `fr triage batch list`: Print one line per batch in judgements.yaml, or "no batches".
