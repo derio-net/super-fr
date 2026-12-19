@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Preview and reconcile one stale collected close-out blocking a placement move with fr triage reconcile-closeout.
