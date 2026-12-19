@@ -20,6 +20,9 @@ yourself. Add `--help` to any command for its flags.
 Inside a clone of this repo, run `uv run fr ...`. Then you get the CLI of the code that you
 read, not the one that was installed globally.
 
+In a linked worktree's Git hook, run `fr acceptance check` directly. You do not
+need to unset Git's checkout or index variables for fr to read the quiet worktrees.
+
 ## The ones you will meet first
 
 | Command | What it does |
