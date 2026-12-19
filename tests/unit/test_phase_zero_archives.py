@@ -85,6 +85,9 @@ def test_archives_read_zero_but_strict_and_dispatch_do_not(tmp_path: Path, kind:
         move._write(tmp_path, rel, text)
     plan = tmp_path / folder / SLUG
     _check(plan, tmp_path)
+    alias = plan / ".." / plan.name
+    assert parse(alias).phases[0].phase.number == 0
+    assert not validate_plan(alias / "_meta.yaml")
     with pytest.raises(PlanSchemaError, match="contiguous 1"):
         parse_strict(plan)
     with pytest.raises(PlanSchemaError, match="00.yaml"):
@@ -133,6 +136,30 @@ def test_move_preserves_zero_in_closed_and_partly_archived_features(tmp_path: Pa
     assert not validate_repo(root).issues
 
 
+@pytest.mark.parametrize("kind", ["plan-archived", "plan-legacy-archived"])
+def test_a_live_run_does_not_hide_an_archive_on_either_move(tmp_path: Path, kind: str):
+    from tests.unit.test_placement_move_clean import _cursor
+
+    root = make_repo(tmp_path)
+    folder = repo_rel(kind)
+    files = _files(folder)
+    files[repo_rel("spec", f"{SLUG}-design")] = "---\nfr_schema: 4\n---\n# Bootstrap\n"
+    files[repo_rel("run", "r-bootstrap")] = _cursor("r-bootstrap", "feat/bootstrap", SLUG, SLUG)
+    move._merge(root, "feat/bootstrap", files)
+    git(root, "fetch", "-q", "origin")
+    move._run(root, "quiet")
+    layout = layout_for(root, read_only=True)
+    plan = layout.path("plan", SLUG)
+    _check(plan, root)
+    assert layout.emitted(f"{folder}/{SLUG}/00.yaml") == plan / "00.yaml"
+    move._land(root, "chore/fr-placement-move-to-quiet")
+    move._run(root, "repo")
+    move._land(root, "chore/fr-placement-move-to-repo")
+    _check(root / folder / SLUG, root)
+    assert parse(root / folder / SLUG).spec_path == repo_rel("spec", f"{SLUG}-design")
+    assert not (root / repo_rel("plan", SLUG)).exists()
+
+
 def test_a_live_alias_to_an_archive_still_requires_positive_numbers(tmp_path: Path):
     folder = repo_rel("plan-archived")
     for rel, text in _files(folder).items():
@@ -169,6 +196,7 @@ def test_an_old_closeout_does_not_archive_a_live_plan_of_another_merge(tmp_path:
     repo = tmp_path / "repo"
     old = old_branch
     facts = old.product(repo, old.MERGES)["feat/x"]
+    git(repo, "remote", "add", "origin", str(tmp_path / "origin.git"))
     files = old.bookkeeping(old.X, "feat/x", facts)
     files.update(_files(f"{old.X}/{repo_rel('plan')}"))
     files[f"{old.X}/merged.yaml"] = (
@@ -183,10 +211,29 @@ def test_an_old_closeout_does_not_archive_a_live_plan_of_another_merge(tmp_path:
     assert "00.yaml" in validate_plan(plan / "_meta.yaml")[0]
 
 
+@pytest.mark.parametrize("claim", ["closeout: true", f"moved: true\n  archived: [{SLUG}]"])
+def test_a_stale_last_record_cannot_archive_a_live_plan(tmp_path: Path, claim: str):
+    repo = tmp_path / "repo"
+    old = old_branch
+    merges = old.product(repo, old.MERGES)
+    git(repo, "remote", "add", "origin", str(tmp_path / "origin.git"))
+    facts = merges["feat/x"]
+    files = old.bookkeeping(old.X, "feat/x", facts)
+    files.update(_files(f"{old.X}/{repo_rel('plan')}"))
+    other = merges[f"moved/{old.SPEC}"][2]
+    files[f"{old.X}/merged.yaml"] = old.record(facts) + f"- merged: {other}\n  {claim}\n"
+    tip = old.commits(repo, "refs/heads/fr", [(old.T0, files)])
+    sha = convert.build(repo, tip, default_branch="main").sha
+    copy = unconverted._copy(repo, sha, "", sha)
+    plan = next(copy.rglob("00.yaml")).parent
+    assert "00.yaml" in validate_plan(plan / "_meta.yaml")[0]
+
+
 def test_converted_old_branch_uses_the_archived_plan_name_not_its_sibling(tmp_path: Path):
     repo = tmp_path / "repo"
     old = old_branch
     facts = old.product(repo, old.MERGES)["feat/x"]
+    git(repo, "remote", "add", "origin", str(tmp_path / "origin.git"))
     files = old.bookkeeping(old.X, "feat/x", facts)
     files.update(_files(f"{old.X}/{repo_rel('plan')}"))
     files[f"{old.X}/merged.yaml"] = old.record(facts) + f"  moved: true\n  archived: [{SLUG}]\n"

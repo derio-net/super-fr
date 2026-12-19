@@ -38,8 +38,9 @@ records each step's tick and the phase's completion. A task holds `steps:`, and 
 
 Start new plans at phase 1. Some older archived plans start at `00.yaml`. You can read
 them and move them to quiet or stealth without renumbering: `P0.T1.S1` still names the
-same step and `depends_on: [0]` still refers to phase 0. This does not change the
-numbering rules for live plans, strict validation or v1-to-v2 migration.
+same step and `depends_on: [0]` still refers to phase 0. Moving back to `repo`
+restores those plans to their archive folders. Live plans, strict validation and
+v1-to-v2 migration still require numbering from 1.
 
 The `tag` is `agentic` (an agent does it) or `manual` (a human does it, such as secrets, UI
 work or a deploy). Manual phases are never routed to a runner.

@@ -18,6 +18,7 @@ Key invariants enforced here:
 from __future__ import annotations
 
 import importlib.metadata
+import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -273,8 +274,8 @@ def parse(
     wrong there, and a fresh quiet clone printed it once per live plan. `Plan.checkout_unnamed`
     is set either way.
     """
-    named = Path(plan_dir).absolute()
-    plan_dir = named.resolve()
+    named = Path(os.path.abspath(plan_dir))
+    plan_dir = Path(plan_dir).resolve()
     if not plan_dir.is_dir():
         raise PlanSchemaError(f"not a directory: {plan_dir}")
     # A live symlink into an archive must not inherit historical numbering.
@@ -418,8 +419,9 @@ def _locate(parsed: Plan, say_unnamed: bool) -> Plan:
     spec_path: str | None = None
     spec_found: Path | None = None
     if meta.spec and repo_root is not None and not is_cross_repo_spec(meta.spec):
-        if off_product:
-            assert layout is not None
+        # During a move back the restored folder is already in the product,
+        # but the placement switch still points at the other copy of its spec.
+        if layout is not None:
             res = refs.resolve_spec_ref_below(meta.spec, layout.resolve())
             if res.path is not None:
                 spec_found = res.path
