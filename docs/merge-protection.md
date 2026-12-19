@@ -129,8 +129,14 @@ Keep no copy of the key that the repo's workflows can read.
 
 After `fr settings init` sets up quiet on a fresh origin, it reports whether the
 `fr-config` rule is missing, separately from the optional app. It reports an unknown when
-it could not check the forge. To protect the branch without installing an app, run
-`scripts/setup-config-app.sh <owner>/<repo>` and review the tip it shows you.
+it could not check the forge. It creates `fr-config` and `fr` together in one push, or
+neither. It refuses an origin with a separate or second push URL. For an origin that is a
+local path, it asks no forge and names no path.
+
+To protect the branch alone, run `scripts/setup-config-app.sh <owner>/<repo> --rules-only`
+and review the tip it shows you. It runs only step 6 below. It never reads or changes the
+app's installation, environment, key, workflow or variable, so an app that is installed
+stays as it is. `--rules-only --check` checks the ruleset alone.
 
 If you also want the app, an org owner creates it once per org, with the three permissions
 above, and installs it on the repos where it will open configuration changes. Then, for

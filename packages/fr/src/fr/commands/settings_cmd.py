@@ -206,7 +206,13 @@ def init_quiet(
         QUIET_REF,
         unreachable,
     )
-    from fr.settings.initialize import check_unchanged, fresh_origin, has_origin, setup_steps
+    from fr.settings.initialize import (
+        check_unchanged,
+        fresh_origin,
+        has_origin,
+        publish_fresh,
+        setup_steps,
+    )
     from fr.settings.render import QUIET_LIMITATION
 
     fresh = fresh_origin(root) if fresh_only else None
@@ -222,8 +228,6 @@ def init_quiet(
             else git_answer(root, "ls-remote", "--exit-code", "origin", QUIET_REF, CONFIG_REF)
         )
         if probe is not None and probe.returncode == 0:
-            from fr.config import transition
-
             if _origin_has_only_old_switch(root, probe.stdout):
                 with transition.moving():  # a mover on both sides of S1's gate (R3)
                     return _create_from_old_switch(root)
@@ -267,8 +271,11 @@ def init_quiet(
     text = _checked_text("quiet", ask())
     if fresh is not None:
         check_unchanged(root, fresh)
-    write_settings(quiet_config_space(root), text, message=message)
-    commit = git_answer(root, "rev-parse", "--short=12", CONFIG_REF).stdout.strip()
+    if fresh is not None and not transition.keeps_old_copy():
+        commit = publish_fresh(root, fresh, text, message)
+    else:
+        write_settings(quiet_config_space(root), text, message=message)
+        commit = git_answer(root, "rev-parse", "--short=12", CONFIG_REF).stdout.strip()
     result = (
         f"pushed the `{CONFIG_BRANCH}` branch ({commit}) and the `{QUIET_BRANCH}` branch to "
         "origin: this repo is now quiet.\n"

@@ -38,9 +38,50 @@ class _Default:
 class FreshOrigin:
     default: _Default
     app_workflow_present: bool
+    url: str
+    """The one URL origin fetches from and pushes to: every later read and write uses it."""
 
 
-def _fresh_default(root: Path) -> _Default:
+def _push_target(root: Path) -> str:
+    """Origin's single URL. A split or multiple push destination is refused: fr would
+    inspect one repository and write the switch to another."""
+
+    def urls(*flags: str) -> list[str]:
+        try:
+            found = git_answer(root, "remote", "get-url", *flags, "--all", "origin")
+        except (GitUnavailableError, UnicodeError) as e:
+            raise SettingsError(f"fr settings init: cannot read origin's URL: {e}") from e
+        if found.returncode != 0:
+            raise SettingsError("fr settings init: cannot read origin's URL")
+        return [u for u in found.stdout.splitlines() if u.strip()]
+
+    fetch, push = urls(), urls("--push")
+    if len(fetch) != 1 or push != fetch:
+        raise SettingsError(
+            "fr settings init: origin must have exactly one URL, used for both fetch and push "
+            "(it has a separate or more than one push URL); no switch was written"
+        )
+    return fetch[0]
+
+
+def _refuse_local_branches(root: Path) -> None:
+    from fr.placement.quiet import CONFIG_BRANCH, CONFIG_REF, QUIET_BRANCH, QUIET_REF
+
+    for ref, name in ((QUIET_REF, QUIET_BRANCH), (CONFIG_REF, CONFIG_BRANCH)):
+        try:
+            local = git_answer(root, "rev-parse", "--verify", "--quiet", ref)
+        except GitUnavailableError as e:
+            raise SettingsError(f"fr settings init: cannot verify local `{name}`: {e}") from e
+        if local.returncode == 0:
+            raise SettingsError(
+                f"fr settings init: this clone has a local `{name}` branch; rename or delete "
+                f"it (`git branch -m {name} {name}-old`) and retry; no switch was written"
+            )
+        if local.returncode != 1 or local.stderr:
+            raise SettingsError(f"fr settings init: cannot verify local `{name}`")
+
+
+def _fresh_default(root: Path, url: str) -> _Default:
     from fr.placement.quiet import CONFIG_REF, QUIET_REF
 
     def unreadable() -> SettingsError:
@@ -49,7 +90,7 @@ def _fresh_default(root: Path) -> _Default:
         )
 
     try:
-        refs = git_answer(root, "ls-remote", "--symref", "origin", "HEAD", QUIET_REF, CONFIG_REF)
+        refs = git_answer(root, "ls-remote", "--symref", url, "HEAD", QUIET_REF, CONFIG_REF)
     except (GitUnavailableError, UnicodeError) as e:
         raise unreadable() from e
     if refs.returncode != 0:
@@ -90,7 +131,8 @@ def fresh_origin(root: Path) -> FreshOrigin:
     from fr.config.space import SPACE_DIR
 
     _refuse_product_settings(root)
-    default = _fresh_default(root)
+    url = _push_target(root)
+    default = _fresh_default(root, url)
     legacy = tuple(m.old for m in all_moved() if m.across)
     scope = [*OWNED_TREES, SPACE_DIR, WORKFLOW_PATH, *(p.split("/*", 1)[0] for p in legacy)]
     try:
@@ -103,7 +145,7 @@ def fresh_origin(root: Path) -> FreshOrigin:
             fetched = git_answer(
                 root,
                 "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=",
-                "origin", default.tip,
+                url, default.tip,
             )  # fmt: skip
             if fetched.returncode != 0:
                 raise SettingsError(f"fr settings init: cannot fetch origin's {default.ref}")
@@ -126,18 +168,21 @@ def fresh_origin(root: Path) -> FreshOrigin:
         ):
             raise SettingsError(f"fr settings init: origin's {default.ref} holds {path}; {_MOVE}")
         has_workflow |= path == WORKFLOW_PATH
-    return FreshOrigin(default, has_workflow)
+    return FreshOrigin(default, has_workflow, url)
 
 
 def check_unchanged(root: Path, fresh: FreshOrigin) -> None:
     """Do not switch on a stale preflight if the repo changed during the prompt."""
     _refuse_product_settings(root)
-    if _fresh_default(root) != fresh.default:
+    if _push_target(root) != fresh.url:
+        raise SettingsError("fr settings init: origin's URL changed; retry initialization")
+    _refuse_local_branches(root)
+    if _fresh_default(root, fresh.url) != fresh.default:
         raise SettingsError("fr settings init: origin's default branch moved; retry initialization")
 
 
 def setup_steps(root: Path, fresh: FreshOrigin) -> list[str]:
-    from fr._hosts import origin_slug
+    from fr._hosts import is_local_url, origin_slug
     from fr.config.app import app_status
     from fr.config.protection import Enforced, ProtectionReadError, branch_protection
     from fr.forgeapi import ForgeApiError
@@ -146,24 +191,29 @@ def setup_steps(root: Path, fresh: FreshOrigin) -> list[str]:
 
     rule: bool | None = None
     app: bool | None = None
-    repo = origin_slug(root)
-    if repo is not None:
+    repo = None if is_local_url(fresh.url) else origin_slug(root)
+    if repo is None:
+        # A local path or file URL names no forge repository: ask no forge, name no path.
+        return [
+            f"origin is not a forge repository fr can name: protect `{CONFIG_BRANCH}` where "
+            "it is hosted."
+        ]
+    try:
+        client = client_for(root)
+    except ForgeApiError, SettingsError:
+        pass
+    else:
         try:
-            client = client_for(root)
-        except ForgeApiError, SettingsError:
+            answer = branch_protection(client, repo, CONFIG_BRANCH)
+        except ProtectionReadError:
             pass
         else:
-            try:
-                answer = branch_protection(client, repo, CONFIG_BRANCH)
-            except ProtectionReadError:
-                pass
-            else:
-                if isinstance(answer, Enforced):
-                    rule = True
-                elif answer.verified:
-                    rule = False
-            app = app_status(client, repo, workflow_present=fresh.app_workflow_present)
-    command = f"scripts/setup-config-app.sh {repo or '<owner>/<repo>'}"
+            if isinstance(answer, Enforced):
+                rule = True
+            elif answer.verified:
+                rule = False
+        app = app_status(client, repo, workflow_present=fresh.app_workflow_present)
+    command = f"scripts/setup-config-app.sh {repo}"
     out: list[str] = []
     if rule is False:
         out.append(f"fr-config rule missing: review and protect the branch with `{command}`.")

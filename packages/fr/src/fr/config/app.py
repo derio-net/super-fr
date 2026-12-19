@@ -52,7 +52,15 @@ def app_status(client: GhClient, repo: str, *, workflow_present: bool | None = N
     from fr.ghclient import UnsupportedForgeOperation
     from fr.hostclient import FORGE_ERRORS
 
-    errors: tuple[type[Exception], ...] = (UnsupportedForgeOperation, *FORGE_ERRORS)
+    # A malformed answer (not JSON, not the expected shape) is unknown, never a crash.
+    errors: tuple[type[Exception], ...] = (
+        UnsupportedForgeOperation,
+        *FORGE_ERRORS,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+    )
     try:
         if workflow_present is None:
             workflow_present = client.file_exists(repo, WORKFLOW_PATH)

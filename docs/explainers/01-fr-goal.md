@@ -2040,6 +2040,7 @@ command. The order is:
    move stops again if that tip or those files change.
 5. Run `scripts/setup-config-app.sh <owner>/<repo>`. It creates the rule for
    `fr-config`, with or without the app that opens configuration changes.
+   `--rules-only` creates the rule alone and never touches an installed app.
    Before it protects the branch, it shows the tip of `fr-config`, its files and
    the commits that no pull request brought, and asks you to trust that tip.
    With `--yes`, give `--trust-fr-config <sha>` instead. When

@@ -93,6 +93,7 @@ def test_init_defaults_to_quiet_with_origin_and_lists_the_missing_setup(
 
     from tests.unit.fakes import FakeGhClient
 
+    monkeypatch.setattr(_hosts, "is_local_url", lambda _: False)
     monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
     monkeypatch.setattr(hostclient, "client_for", lambda _: FakeGhClient())
     # This file is unrelated even though it lives under .fr.
@@ -143,6 +144,7 @@ def test_init_degrades_to_unknown_when_the_forge_cannot_check_setup(
     git(repo, "push", "-q", "origin", "main")
     client = UnavailableForge()
     client.branch_rule_replies = {("example/work", "fr-config"): GhError("offline")}
+    monkeypatch.setattr(_hosts, "is_local_url", lambda _: False)
     monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
     monkeypatch.setattr(hostclient, "client_for", lambda _: client)
     result = runner.invoke(app, ["settings", "init"])
@@ -168,6 +170,8 @@ def test_init_survives_malformed_app_reply(repo: Path, monkeypatch: pytest.Monke
     def reply(argv: list[str]) -> str:
         return "[]" if "rules/branches" in argv[-1] else "<bad response>"
 
+    # The fixture's origin is a local path; stand in a forge repository for it.
+    monkeypatch.setattr(_hosts, "is_local_url", lambda _: False)
     monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
     monkeypatch.setattr(hostclient, "client_for", lambda _: RealGhRestClient(run=reply))
     result = runner.invoke(app, ["settings", "init"])
