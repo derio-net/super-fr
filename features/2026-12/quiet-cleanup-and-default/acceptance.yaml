@@ -92,3 +92,39 @@ amendments:
       do not move unasked; the once-per-process notice stays off until explicitly enabled
       in a later release.
     why: R41 activation is a separate later PR.
+  - row: hold-readers-removed
+    op: set-status
+    base: 0
+    status: ci
+    notes: CI covers train-only guarded checks, retired hold facts, per-repo refusal
+      and the check/tag workflow. No release or remote hold was exercised.
+    why: CI covers train-only guarded checks, retired hold facts, per-repo refusal and
+      the check/tag workflow. No release or remote hold was exercised.
+  - row: hold-readers-removed
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_release_status.py
+    why: CI covers train-only guarded checks, retired hold facts, per-repo refusal and
+      the check/tag workflow. No release or remote hold was exercised.
+  - row: hold-readers-removed
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py
+    why: CI covers train-only guarded checks, retired hold facts, per-repo refusal and
+      the check/tag workflow. No release or remote hold was exercised.
+  - row: hold-readers-removed
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_release_check.py
+    why: CI covers train-only guarded checks, retired hold facts, per-repo refusal and
+      the check/tag workflow. No release or remote hold was exercised.
+  - row: hold-readers-removed
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_placement.py
+    why: CI covers train-only guarded checks, retired hold facts, per-repo refusal and
+      the check/tag workflow. No release or remote hold was exercised.
