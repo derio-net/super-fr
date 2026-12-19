@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import KIND_DIRS, outside_repo
+from fr.git import repo_root
 
 if TYPE_CHECKING:
     from fr.diff import Diff
@@ -62,14 +63,7 @@ def resolve_repo_root(cwd: Path | None = None) -> Path:
     if override:
         return Path(override).resolve()
     try:
-        result = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            text=True,
-            check=True,
-            cwd=cwd,
-        )
-        return Path(result.stdout.strip()).resolve()
+        return repo_root(cwd).resolve()
     except subprocess.CalledProcessError, FileNotFoundError:
         return (cwd or Path.cwd()).resolve()
 

@@ -19,7 +19,7 @@ covers:
   - packages/fr/src/fr/commands/triage_origins_cmd.py
   - packages/fr/src/fr/commands/triage_kanban_cmd.py
   - packages/fr/src/fr/commands/triage_drive_loop.py
-reviewed: 2026-12-19 check reports retired and unstated release modes (quiet cleanup R35)
+reviewed: 2026-12-19 checkout status probes leave sibling indexes untouched; check reports retired and unstated release modes (quiet cleanup R35)
 ---
 
 For the checks on a queue slot, including how quiet CI identifies each contributing

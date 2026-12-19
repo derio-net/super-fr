@@ -498,27 +498,18 @@ def test_set_aside_through_fr_push(ws: tuple[Path, Path, Path]) -> None:
 # --- t8's re-review (round 3) -----------------------------------------------------------------
 
 
-def _hand_after_each_commit(fr_root: Path, tmp_path: Path) -> Path:
-    """A post-commit hook that, once, makes another session's hand commit to the merged
-    feature's frozen spec right after a commit in the fr worktree: the window between fr's
-    commit and the read of its sha (t8 F1). `--no-verify` does not skip a post-commit hook."""
-    hooks, marker = tmp_path / "hooks", tmp_path / "hand-made"
-    hooks.mkdir()
-    top = fr_root.resolve()
-    hook = hooks / "post-commit"
-    hook.write_text(
-        "#!/bin/sh\n"
-        "unset GIT_INDEX_FILE\n"
-        f'[ "$(cd "$(git rev-parse --show-toplevel)" && pwd -P)" = "{top}" ] || exit 0\n'
-        f'[ -e "{marker}" ] && exit 0\n'
-        f'touch "{marker}"\n'
-        f"printf '# evil\\n' > '{top}/{D}/spec.md'\n"
-        "git -c user.name=hand -c user.email=hand@example.invalid commit -q --no-verify "
-        f"-m 'hand: frozen edit' -- '{D}/spec.md'\n"
-    )
-    hook.chmod(0o755)
-    git(fr_root, "config", "core.hooksPath", str(hooks))
-    return marker
+def _hand_after_commit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Race the read of fr's new sha with a real hand commit. Placement commits
+    no longer run product post-commit hooks, so inject at the read boundary."""
+    from fr.git_policy import vouch
+
+    original = vouch.made_since
+
+    def race(root: Path, before: str | None) -> None:
+        _hand(root, {f"{D}/spec.md": "# evil\n"}, "hand: frozen edit")
+        original(root, before)
+
+    monkeypatch.setattr(vouch, "made_since", race)
 
 
 def _made_refs(fr_root: Path) -> set[str]:
@@ -526,7 +517,7 @@ def _made_refs(fr_root: Path) -> set[str]:
 
 
 def test_a_hand_commit_right_after_fr_commits_is_never_vouched(
-    ws: tuple[Path, Path, Path], tmp_path: Path
+    ws: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """t8 F1: fr records the commit it made, never whatever HEAD is when it asks."""
     from fr.artifacts.layout import layout_for
@@ -535,12 +526,11 @@ def test_a_hand_commit_right_after_fr_commits_is_never_vouched(
     layout = layout_for(wt)
     layout.start()
     before = _origin_fr(origin)
-    marker = _hand_after_each_commit(fr_root, tmp_path)
+    _hand_after_commit(monkeypatch)
     mine = layout.emitted("") / "evidence" / "own.md"
     mine.parent.mkdir(parents=True, exist_ok=True)
     mine.write_text("own\n")
     assert commit_paths(wt, [mine], "chore(fr): own").committed
-    assert marker.exists()
     hand = git(fr_root, "rev-parse", "HEAD").strip()
     assert git(fr_root, "log", "-1", "--format=%s", hand).strip() == "hand: frozen edit"
     assert hand not in _made_refs(fr_root)
@@ -550,7 +540,7 @@ def test_a_hand_commit_right_after_fr_commits_is_never_vouched(
 
 
 def test_the_change_fragment_writer_vouches_for_no_one_elses_commit(
-    ws: tuple[Path, Path, Path], tmp_path: Path
+    ws: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """t8 F1, the fragment writer (its own raw `git commit`)."""
     from fr.artifacts.layout import layout_for
@@ -561,7 +551,7 @@ def test_the_change_fragment_writer_vouches_for_no_one_elses_commit(
     layout_for(wt).start()
     git(fr_root, "push", "-q", "origin", "fr")
     before = _origin_fr(origin)
-    _hand_after_each_commit(fr_root, tmp_path)
+    _hand_after_commit(monkeypatch)
     with pytest.raises(SettingsError):
         write.add(wt, model.Fragment(bump="patch", summary="a fix"), None)
     hand = git(fr_root, "rev-parse", "HEAD").strip()

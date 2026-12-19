@@ -5,7 +5,7 @@ re-decided by spec 2026-11-01-auto-migrate-own-commit §A, super-fr#1242).
 
     fr <any command>
       └─ artifacts stale?
-           ├─ ci           (a truthy CI marker)       → migrate in place, NEVER commit, continue
+           ├─ ci           (not omp's CI flag alone) → migrate in place, NEVER commit, continue
            ├─ opt-out      (FR_NON_INTERACTIVE)       → refuse, write nothing
            ├─ interactive  (a TTY on stdin + stdout)  → migrate, commit alone, continue
            ├─ workspace    (a valid fr-isolation one) → migrate, commit alone, continue
@@ -55,6 +55,7 @@ import os
 import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final, Literal
 
@@ -77,12 +78,14 @@ from fr.artifacts.commit import (
 )
 from fr.artifacts.layout import repo_rel
 from fr.artifacts.runner import (
+    MIGRATIONS,
     FailedAction,
     MigrationRegistry,
     MigrationReport,
     describe,
     inspection_failures,
 )
+from fr.artifacts.view import NewerStamp
 from fr.ci_env import CI_ENV_VARS as CI_ENV_VARS
 from fr.ci_env import ci_truthy
 from fr.ci_env import in_ci as in_ci
@@ -374,7 +377,7 @@ def is_interactive(
 MigrationContext = Literal["ci", "opt-out", "interactive", "workspace", "refuse"]
 """The five contexts of spec 2026-11-01-auto-migrate-own-commit §A, in precedence.
 
-- **ci** — a truthy `CI_ENV_VARS` marker: migrate the working tree in place,
+- **ci** — a CI marker other than omp's generic `CI` flag: migrate the working tree in place,
   never commit.
 - **opt-out** — `FR_NON_INTERACTIVE` truthy: refuse, write nothing.
 - **interactive** — a TTY on stdin and stdout: migrate and commit alone.
@@ -396,11 +399,15 @@ def classify(
     `is_interactive` stays the one answer to "is this an operator's terminal?".
     """
     environ = os.environ if env is None else env
-    if in_ci(environ):
+    # omp sets CI even in a persistent checkout (#2121). It is still CI for
+    # validation (e.g. missing refs must refuse), not evidence we can discard
+    # this checkout. Only a provider marker overrides that distinction.
+    omp = environ.get("FR_HARNESS") == "omp" or bool(environ.get("OMP_BASH_SESSION"))
+    if any(ci_truthy(environ, name) for name in CI_ENV_VARS if name != "CI" or not omp):
         return "ci"
     if ci_truthy(environ, NON_INTERACTIVE_ENV_VAR):
         return "opt-out"
-    if is_interactive(env=environ, stdin=stdin, stdout=stdout):
+    if not omp and is_interactive(env=environ, stdin=stdin, stdout=stdout):
         return "interactive"
     return None
 
@@ -419,6 +426,39 @@ def _refuse(emit: Callable[[str], None], lines: Sequence[str]) -> typer.Exit:
     for line in lines:
         emit(line)
     return typer.Exit(2)
+
+
+_ACCEPTANCE_READS: Final = frozenset({"check", "status", "report"})
+
+
+def _stale_read_fragments(root: Path, registry: MigrationRegistry) -> bool:
+    """Check the fold's inputs, not just the first feature a queue slot could migrate."""
+    from fr.artifacts.layout import held_here, layout_for
+    from fr.artifacts.runner import migrate_text
+
+    name = "acceptance-fragment"
+    kind = registry.kind(name)
+    repairs = registry.repairs(name)
+    for path in held_here(layout_for(root, read_only=True), name).values():
+        stamp = kind.read_stamp(path)
+        if stamp is not None and stamp > kind.current_version:
+            raise NewerStamp(
+                f"{path}: acceptance fragment declares schema_version: {stamp}, "
+                f"this fr supports up to {kind.current_version}; upgrade fr to read it."
+            )
+        if any(repair.applies(path) for repair in repairs):
+            return True
+        if stamp == kind.current_version:
+            continue
+        if (stamp, kind.current_version) != (1, 2):
+            return True
+        # The fold reads v1 unchanged. Its only hop changes the stamp alone,
+        # but must still reject a v1 row or amendment carrying `local`.
+        try:
+            migrate_text(name, path.read_text(encoding="utf-8"), registry=registry)
+        except ValueError as e:
+            raise ValueError(f"{path}: {e}") from e
+    return False
 
 
 PLACEMENT_COMMAND: Final = "placement"
@@ -459,6 +499,7 @@ def ensure_artifacts_current(
     *,
     argv: Sequence[str] | None = None,
     invoked_subcommand: str | None = None,
+    invoked_verb: str | None = None,
     env: Mapping[str, str] | None = None,
     repo_root: Path | None = None,
     registry: MigrationRegistry | None = None,
@@ -543,6 +584,13 @@ def ensure_artifacts_current(
         if finishes_the_move(root, sys.argv[1:] if argv is None else argv):
             return
 
+    acceptance_read = invoked_subcommand == "acceptance" and invoked_verb in _ACCEPTANCE_READS
+    if acceptance_read:
+        # A stale plan must neither be rewritten nor hide a failing row. Keep
+        # the normal inspection of the data the fold needs: in particular, it
+        # cannot see rows still in the retired matrix. Never migrate for a read.
+        refuse_only_old_root(root, f"acceptance {invoked_verb}", emit)
+
     dry_run = asks_for_dry_run(argv=argv, invoked_subcommand=invoked_subcommand)
     if dry_run:
         # Review p3-r5: reading a quiet or stealth placement's artifacts would create or
@@ -560,7 +608,14 @@ def ensure_artifacts_current(
             )
 
     try:
-        stale = is_stale(root, registry=registry)
+        if acceptance_read:
+            reg = registry or MIGRATIONS
+            registry = replace(reg, kinds={"matrix": reg.kind("matrix")})
+            stale = is_stale(root, registry=registry) or _stale_read_fragments(root, reg)
+        else:
+            stale = is_stale(root, registry=registry)
+    except NewerStamp as e:
+        raise _refuse(emit, [f"fr: {e}"]) from e
     except Exception as e:
         raise _refuse(
             emit,
@@ -575,6 +630,17 @@ def ensure_artifacts_current(
 
     if not stale:
         return
+
+    if acceptance_read:
+        raise _refuse(
+            emit,
+            _will_not_act_here(
+                root,
+                registry,
+                f"`fr acceptance {invoked_verb}` does not migrate artifacts.",
+                "Migrate the acceptance data before reading it.",
+            ),
+        )
 
     # A dry run may not write (review p3-r3, spec 2026-11-15 R11): in every context, CI
     # included, it refuses over stale artifacts as the opt-out row does.

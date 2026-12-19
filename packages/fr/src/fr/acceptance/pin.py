@@ -14,6 +14,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from fr.git import git_env
+
 FR_REPO_URL = "https://github.com/derio-net/super-fr"
 
 # One format, written by the scaffold and read back by `fr acceptance check`.
@@ -152,6 +154,7 @@ def _committed_text(root: Path, rel: str) -> str | None:
     try:
         done = subprocess.run(
             ["git", "show", f"HEAD:./{rel}"],
+            env=git_env(),
             cwd=root,
             capture_output=True,
             check=False,

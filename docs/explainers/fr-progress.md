@@ -110,6 +110,9 @@ history; leave them.
 
 ## How do you archive finished work?
 
+Archive preflights check each path in the worktree that holds it, without
+refreshing another worktree's index.
+
 When `fr status` lists a plan as merged but not archived, use the verb it printed. When the
 artifacts live on the `fr` branch, that verb is `fr archive --branch <branch>`. For a plan in
 the default placement it is:

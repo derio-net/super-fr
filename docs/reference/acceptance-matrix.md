@@ -217,6 +217,9 @@ lists it, and the PR body defends it.
 
 ## Commands
 
+A pre-commit hook can invoke `fr acceptance check` directly. The hook's Git
+environment does not redirect the placement reads to the committing worktree.
+
 ```bash
 fr acceptance init                   # scaffold docs/acceptance/features/, the backfill rule and (with CI present) the workflow
 fr acceptance backfill               # print an inventory and the protocol for an existing repo
