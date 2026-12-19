@@ -788,3 +788,11 @@ amendments:
     why: R35 retired scripts/release.py, whose tag-time floor check ran only off the
       train path (super-fr already released by train); the PR-time check in check-change-fragment.py
       remains.
+  - row: version-floor-guard
+    op: reword
+    base: 3
+    acceptance: A hand-written fr_version floor can never silently admit an fr that
+      lacks its feature — it must name the predicted release at PR time and the actual
+      release at tag time, or a failure and issue say so
+    why: 'R35 keeps release validation: the tag-time floor check moved from the retired
+      scripts/release.py into the train checker scripts/release_check.py.'
