@@ -1,0 +1,33 @@
+schema_version: 13
+run: 2026-12-quiet-cleanup-and-default
+step: review-phase
+item: phase/2
+outcome: done
+journal:
+  - kind: review
+    phase: 2
+    id: s5-phase-2-review
+    title: Independent review of pushed inputs, liveness and publication by SfiveBridgeReview
+    body: >-
+      SfiveBridgeReview returned p2-r1 through p2-r9, all in scope. Supplemental offline replays also covered stale default refs, confirmed closed-out squash merges, blank and null REST replies, quoted markers, recovered dependencies and mixed trackers. The correction at 747a77a71a86 uses a read-only comparison with origin before effects; fetch the default branch together with fr and fr-config. The installed scenario uses its own temporary home and proves both failure and success cleanup. Red-first regressions followed by 683 passing serial tests, including the installed scenario, plus Ruff and mypy. Bounded tier earlier hit worker/import-collection errors; all affected files replayed serially (175 passed). CI remains the suite witness.
+      Supplemental recheck at 40cc2bd6bc64 also covers a second interruption during recovery, missing raw merge and ownership fields versus an explicitly deleted fork, and placement writeback without inferring an unrelated local checkout. Seven new regressions first failed, then 355 serial tests including the installed scenario passed with lint and types.
+  - {kind: finding, phase: 2, id: p2-r1, review_scope: in, title: A worktree-free bridge lost protected tracking policy, body: A local profiles file was required even when the fetched configuration supplied one.}
+  - {kind: finding, phase: 2, id: p2-r2, review_scope: in, title: A product plan bypassed the quiet tick checks, body: The fast return preceded placement lookup and could also bypass stealth refusal.}
+  - {kind: finding, phase: 2, id: p2-r3, review_scope: in, title: A rewritten claim could revive landed work, body: The tip alone omitted old heads and squash evidence on earlier branches.}
+  - {kind: finding, phase: 2, id: p2-r4, review_scope: in, title: An unclaimed plan blocked all live roots, body: A supported waiting state was treated as unknown merge evidence.}
+  - {kind: finding, phase: 2, id: p2-r5, review_scope: in, title: Recovered tracking did not reconcile the queue, body: A removed or changed runner label survived publication retry.}
+  - {kind: finding, phase: 2, id: p2-r6, review_scope: in, title: Undispatch permanently blocked a new issue, body: A closed issue once published and then cleared was treated as an interrupted creation.}
+  - {kind: finding, phase: 2, id: p2-r7, review_scope: in, title: Uncertain creates omitted recovery guidance, body: A failed create could have landed without returning a URL.}
+  - {kind: finding, phase: 2, id: p2-r8, review_scope: in, title: Discovery silently omitted a linked plan folder, body: Folder-shaped files were discarded before mode checks.}
+  - {kind: finding, phase: 2, id: p2-r9, review_scope: in, title: Tracker identity displaced product identity, body: Another tracker could misdirect the merge check and physical references.}
+resolves:
+  - {id: p2-r1, state: fixed, body: Read fetched profiles through the normal protection policy even without a config worktree. A protected tracking-none bridge fixture refuses before forge reads.}
+  - {id: p2-r2, state: fixed, body: Check placement first. Direct tick of a local-only product plan refuses before tracker writes.}
+  - {id: p2-r3, state: fixed, body: Read historical claims in bulk and check their individual bases and heads and the strict forge evidence for every claimed branch. Dropped heads and renamed landed branches stay excluded.}
+  - {id: p2-r4, state: fixed, body: Skip genuinely unclaimed roots in bulk and name adoption on a specific request. Confirmed squash closeouts also leave unrelated roots available.}
+  - {id: p2-r5, state: fixed, body: Validate canonical ownership and re-observe and project the recovered tracking URLs before applying. The retry fixture restores the runner and renders the real predecessor issue number.}
+  - {id: p2-r6, state: fixed, body: Exclude previously published and cleared closed URLs using pushed phase history. The new issue leaves its predecessor closed.}
+  - {id: p2-r7, state: fixed, body: Report uncertainty and retry in text and JSON and stop creating dependants after a failed quiet create. The response-loss fixture recovers without duplicates.}
+  - {id: p2-r8, state: fixed, body: Inspect the raw listed names for files at plan directory boundaries before filtering. The mixed link fixture refuses the whole listing.}
+  - {id: p2-r9, state: fixed, body: Carry the product on the snapshot through tick and into refs and links and the ingest payload. Issue routing stays on the tracker. A mixed fixture checks both dispatch and subsequent squash refusal.}
+evidence: {review: s5-phase-2-review, reviewer: SfiveBridgeReview, model: openai-codex/gpt-6.3-astra}
