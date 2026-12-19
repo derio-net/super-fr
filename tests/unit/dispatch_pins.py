@@ -22,6 +22,8 @@ RULES = Path(__file__).resolve().parents[1] / "fixtures" / "github_rest" / "rule
 APPROVED = json.loads((RULES / "pull-request-approved-dismiss-stale.json").read_text())
 NO_PULL_REQUEST = json.loads((RULES / "no-pull-request.json").read_text())
 PRODUCT = "example/work"
+AUTHOR = "operator"
+"""The login `FakeGhClient` authenticates as, and so the author of the issues it creates."""
 
 
 def protect(monkeypatch: pytest.MonkeyPatch, gh: Any, rules: Any = APPROVED) -> None:
@@ -61,7 +63,7 @@ def pin_for(work: Path, plan_name: str, runner: str = "cncd") -> Any:
     plan = pushed.plan(Path(plan_name))
     assert plan.snapshot is not None
     plan = replace(plan, snapshot=replace(plan.snapshot, product=PRODUCT))
-    return expected(pushed, plan, runner)
+    return expected(pushed, plan, runner, AUTHOR)
 
 
 def merge_pin(
@@ -94,10 +96,11 @@ def authorize_all(
 
 class PinForge:
     """The pull-request seams of `fr.config.change`: every pull request opened, and an
-    open one found again by its head, as the forge would."""
+    open one found again by its head, as the forge would; a merged one reads MERGED."""
 
     def __init__(self) -> None:
         self.opened: list[tuple[str, str, str]] = []
+        self.merged: set[int] = set()
 
     def open_pr(self, remote: str, head: str, base: str, title: str, body: str) -> str:
         self.opened.append((head, base, title))
@@ -106,7 +109,7 @@ class PinForge:
     def prs_for_head(self, remote: str, head: str) -> list[dict[str, object]]:
         return [
             {
-                "state": "OPEN",
+                "state": "MERGED" if n in self.merged else "OPEN",
                 "url": f"https://example.invalid/pull/{n}",
                 "same_repo": True,
                 "base": base,
@@ -126,10 +129,18 @@ def pin_forge(monkeypatch: pytest.MonkeyPatch) -> PinForge:
     return forge
 
 
-def merge_proposals(work: Path) -> None:
-    """Fast-forward origin's `fr-config` to the one proposed pin branch, as merging its
-    reviewed pull request does, and fetch."""
-    (line,) = git(work, "ls-remote", "origin", "refs/heads/fr-config-change/*").splitlines()
-    sha = line.split("\t")[0]
-    git(work, "push", "-q", "origin", f"{sha}:refs/heads/fr-config")
+def merge_proposals(work: Path, forge: PinForge, *numbers: int) -> None:
+    """Merge the pull requests *numbers* (1-based; default every open one) into origin's
+    `fr-config`, as a reviewer merging them does, and fetch."""
+    wanted = numbers or tuple(n for n in range(1, len(forge.opened) + 1) if n not in forge.merged)
+    clone = work.parent / "config-merger"
+    if not clone.exists():
+        git(work.parent, "clone", "-q", "--branch", "fr-config", "origin.git", str(clone))
+    git(clone, "fetch", "-q", "origin")
+    git(clone, "reset", "-q", "--hard", "origin/fr-config")
+    for n in wanted:
+        head = forge.opened[n - 1][0]
+        git(clone, "merge", "-q", "--no-edit", f"origin/{head}")
+        forge.merged.add(n)
+    git(clone, "push", "-q", "origin", "HEAD:fr-config")
     git(work, "fetch", "-q", "origin")

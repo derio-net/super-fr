@@ -270,3 +270,54 @@ def test_a_git_timeout_is_a_refusal_not_a_traceback(
             message="m",
         )  # fmt: skip
     assert "run the command again" in str(refused.value)
+
+
+def _advance_config(root: Path, files: dict[str, str]) -> None:
+    """Land *files* on origin's `fr-config` from another clone, and fetch it into *root*."""
+    from tests.unit.settings_repo import git
+
+    other = root.parent / "other-config"
+    git(root.parent, "clone", "-q", "--branch", "fr-config", "origin.git", str(other))
+    for rel, text in files.items():
+        (other / rel).parent.mkdir(parents=True, exist_ok=True)
+        (other / rel).write_text(text)
+    git(other, "add", "-A")
+    git(other, "commit", "-qm", "another change landed")
+    git(other, "push", "-q", "origin", "fr-config")
+    git(root, "fetch", "-q", "origin", "+refs/heads/fr-config:refs/remotes/origin/fr-config")
+
+
+def test_an_open_pull_request_made_on_an_older_base_is_reused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D28 review D(i): the change is exactly this file on an ancestor of today's base, so
+    the open pull request is still the change; nothing is pushed or proposed again."""
+    root = _root(tmp_path)
+    _push_proposal(root, monkeypatch)
+    _advance_config(root, {".fr/ci.yaml": "tests: local\n"})
+    opened = _forge(monkeypatch, [_pr("OPEN")])
+    url = m.QuietWriter(root).propose(".fr/models.yaml", TEXT, "chore(fr): models")
+    assert url == "https://example.com/pr/7" and opened == []
+
+
+def test_an_open_pull_request_whose_head_changes_more_is_not_reused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The head holds this file AND another edit: never fr's change, never reused or
+    forced."""
+    from tests.unit.settings_repo import git
+
+    root = _root(tmp_path)
+    _push_proposal(root, monkeypatch)
+    head = change.change_branch(".fr/models.yaml", TEXT)
+    other = root.parent / "tamper"
+    git(root.parent, "clone", "-q", "--branch", head, "origin.git", str(other))
+    (other / ".fr/ci.yaml").write_text("gate_checks: [evil]\n")
+    git(other, "add", "-A")
+    git(other, "commit", "-q", "--amend", "--no-edit")
+    git(other, "push", "-q", "-f", "origin", head)
+    _advance_config(root, {".fr/docs.yaml": "pages: []\n"})
+    opened = _forge(monkeypatch, [_pr("OPEN")])
+    with pytest.raises(SettingsError, match="not the change fr built"):
+        m.QuietWriter(root).propose(".fr/models.yaml", TEXT, "chore(fr): models")
+    assert opened == []

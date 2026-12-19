@@ -153,7 +153,7 @@ def test_a_merged_pin_queues_and_the_bridge_runs_the_pinned_bytes(
     args = ("apply", PLAN, "--to", "cncd", "--yes")
     pin = pin_for(work, PLAN)
     assert _invoke(work, *args)[0] == 2
-    merge_proposals(work)
+    merge_proposals(work, forge)
     code, out = _invoke(work, *args)
     assert code == 0, out
     assert len(forge.opened) == 1  # a merged pin is reused, never proposed again
@@ -221,20 +221,20 @@ def test_a_change_after_apply_refuses_until_a_fresh_apply_reauthorizes(
     monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
     code, out = _invoke(work, "apply", PLAN, "--to", "cncd", "--yes")
     assert code == 2 and len(forge.opened) == 1, out  # the fresh apply re-authorizes
-    merge_proposals(work)
+    merge_proposals(work, forge)
     assert tick(_old_plan(_discover(gh)), gh, runner).synced == 1
 
 
 @pytest.mark.parametrize(
     "edit",
     [
-        lambda d: d["phase"].update(tracking_issue="https://github.com/example/work/issues/2"),
+        lambda d: d["state"]["steps"]["P1.T1.S1"].update(note="plan-edit note"),
         lambda d: d["state"]["steps"]["P1.T1.S1"].update(
             state="x", ticked_at="2026-12-19T10:00:00Z", note="done"
         ),
         lambda d: d["state"]["completion"].update(at="2026-12-19", note="plan-edit note"),
     ],
-    ids=["tracking", "step-state", "completion"],
+    ids=["step-note", "step-state", "completion"],
 )
 def test_progress_only_edits_keep_dispatching_without_a_new_pin(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit
@@ -449,3 +449,382 @@ def test_a_quiet_plan_without_a_verified_pin_is_never_sent_to_cncd(tmp_path: Pat
     plan = QuietPlans(work).plan(Path(PLAN))
     with pytest.raises(CncdError, match="dispatch pin"):
         build_ingest_payload(build_items(PHASE_SHAPE, plan)[0])
+
+
+# --- review round 2 (orchestrator review of 24c72ff) -------------------------------------
+
+
+def _authorized_and_dispatched_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, Path, FakeGhClient, object, FakeRunner]:
+    """A pinned plan the bridge discovered and dispatched once; its issue is ready again."""
+    from fr_dispatch import tick
+
+    work, author = quiet_inputs(tmp_path)
+    gh = FakeGhClient()
+    _ready(gh)
+    authorize_all(monkeypatch, work, author, gh)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    plan = _old_plan(_discover(gh))
+    runner = _runner()
+    assert tick(plan, gh, runner).synced == 1
+    gh.issues["example/work", 1].labels.discard("fr:synced")
+    return work, author, gh, plan, runner
+
+
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        lambda t: t.replace("fr_dispatch_pin: 1\n", "fr_dispatch_pin: true\n"),
+        lambda t: t.replace("fr_dispatch_pin: 1\n", "fr_dispatch_pin: 1.0\n"),
+        lambda t: t.replace("runner: cncd\n", "runner: other\nrunner: cncd\n"),
+        lambda t: t.replace("phases:\n- 1\n", "phases:\n- true\n"),
+    ],
+    ids=["version-true", "version-float", "duplicate-key", "phase-bool"],
+)
+def test_a_malformed_pin_stops_the_next_tick(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, malformed
+) -> None:
+    """Review A: a pin that only a lenient loader reads is no authority."""
+    from fr.placement.dispatch_pin import pin_path
+    from fr_dispatch import tick
+
+    work, author, gh, plan, runner = _authorized_and_dispatched_once(tmp_path, monkeypatch)
+    pin = pin_for(work, PLAN)
+    text = malformed(pin.text())
+    assert text != pin.text()
+    on_config(work, author, {pin_path(pin.feature, pin.plan): text})
+    mutations = gh.attempted_mutations
+    result = tick(plan, gh, runner)
+    assert result.errors and "dispatch pin" in result.failures[0], result
+    assert len(runner.dispatched) == 1 and gh.attempted_mutations == mutations
+
+
+def test_a_progress_note_never_reaches_a_runner_payload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review A's positive control and B.2: progress written between discovery and tick
+    dispatches, and every runner-facing payload holds the pinned bytes, not the note."""
+    from fr_cncd.runner import build_ingest_payload
+    from fr_dispatch import tick
+    from fr_dispatch.item_graph import phase_payload
+
+    work, author = quiet_inputs(tmp_path)
+    gh = FakeGhClient()
+    _ready(gh)
+    authorize_all(monkeypatch, work, author, gh)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    plan = _old_plan(_discover(gh))
+    pinned_files = dict(plan.pinned.files)
+    _edit_phase(author, lambda d: d["state"]["steps"]["P1.T1.S1"].update(note="progress only"))
+    publish_inputs(work, author)
+    runner = _runner()
+    assert tick(plan, gh, runner).synced == 1
+    (item,) = runner.dispatched
+    sent, phase, issue = phase_payload(item)
+    assert issue == 1
+    assert phase.state.steps["P1.T1.S1"].note is None
+    assert "progress only" not in sent.phase_texts[1]
+    assert sent.snapshot is not None and dict(sent.snapshot.files) == pinned_files
+    assert all("progress only" not in text for text in (sent.prose or "",))
+    body = build_ingest_payload(item)
+    assert body["files"] == pinned_files
+    assert "progress only" not in str(body)
+
+
+def test_retained_pinned_items_stay_reachable_across_progress_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review B.3: the pinned commit is immutable, so progress keeps a retained item
+    reachable; a change of its execution inputs still refuses it."""
+    from fr.workflow.shapes import FR_GOAL_PHASE_DISPATCH
+    from fr_dispatch import build_items
+    from fr_dispatch.reachability import check_reachable
+
+    work, author = quiet_inputs(tmp_path)
+    gh = FakeGhClient()
+    _ready(gh)
+    authorize_all(monkeypatch, work, author, gh)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    items = build_items(FR_GOAL_PHASE_DISPATCH, _old_plan(_discover(gh)))
+    _edit_phase(author, lambda d: d["state"]["steps"]["P1.T1.S1"].update(state="x"))
+    publish_inputs(work, author)
+    assert check_reachable(items, work) is None
+    (author / FIRST / "spec.md").write_text("# Another spec\n")
+    publish_inputs(work, author)
+    refusal = check_reachable(items, work)
+    assert refusal and f"{FIRST}/spec.md" in refusal
+
+
+# --- B.1: tracking routing is bound to the pin ----------------------------------------
+
+
+def _relink(author: Path, url: str, *, done: bool = False) -> None:
+    def edit(doc: dict) -> None:
+        doc["phase"]["tracking_issue"] = url
+        if done:
+            doc["state"]["completion"].update(at="2026-12-19", note="done")
+
+    _edit_phase(author, edit)
+
+
+@pytest.mark.parametrize(
+    ("target", "copied_marker"),
+    [("example/other", False), ("example/work", False), ("example/work", True)],
+    ids=["cross-repo", "same-repo", "same-repo-copied-marker"],
+)
+def test_a_relinked_tracker_holds_the_plan_before_any_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str, copied_marker: bool
+) -> None:
+    from fr.render import dispatch_marker
+    from fr_dispatch import tick
+
+    work, author = quiet_inputs(tmp_path)
+    gh = FakeGhClient()
+    _ready(gh)
+    authorize_all(monkeypatch, work, author, gh)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    plan = _old_plan(_discover(gh))
+    marker = dispatch_marker(plan, 1) if copied_marker else ""
+    gh.add_issue(target, 9, labels={"fr:ready", "runner:cncd"}, body=f"x\n{marker}\n")
+    _relink(author, f"https://github.com/{target}/issues/9")
+    publish_inputs(work, author)
+    failures: list[str] = []
+    assert PLAN not in [p.meta.plan for p in _discover(gh, failures)]
+    assert any("tracker" in f and "fr apply" in f for f in failures), failures
+    mutations = gh.attempted_mutations
+    runner = _runner()
+    result = tick(plan, gh, runner)
+    assert result.errors and "tracker" in result.failures[0], result
+    assert not runner.dispatched and gh.attempted_mutations == mutations
+
+
+def _two_phase_plan(work: Path, author: Path) -> None:
+    folder = author / FIRST / "plans/job"
+    second = yaml.safe_load((folder / "01.yaml").read_text().replace("P1.", "P2."))
+    second["phase"].update(
+        number=2, depends_on=[1], tracking_issue="https://github.com/example/work/issues/3"
+    )
+    (folder / "02.yaml").write_text(yaml.safe_dump(second))
+    publish_inputs(work, author)
+
+
+@pytest.mark.parametrize("relinked", [False, True], ids=["completed", "relinked"])
+def test_a_relinked_predecessor_never_releases_its_dependant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relinked: bool
+) -> None:
+    from fr_dispatch import tick
+
+    work, author = quiet_inputs(tmp_path)
+    _two_phase_plan(work, author)
+    gh = FakeGhClient()
+    gh.add_issue("example/work", 1, labels={"fr:in-progress"})
+    gh.add_issue("example/work", 2, labels={"fr:ready"})
+    gh.add_issue("example/work", 3, labels={"fr:blocked", "runner:cncd"})
+    gh.add_issue("example/other", 7, state="CLOSED")
+    authorize_all(monkeypatch, work, author, gh)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    plan = _old_plan(_discover(gh))
+    if relinked:  # the real predecessor still has an open PR; a closed decoy stands in
+        gh.issues["example/work", 1].linked_prs.append(
+            {"url": "https://github.com/example/work/pull/42", "state": "OPEN", "merged": False}
+        )
+        _relink(author, "https://github.com/example/other/issues/7", done=True)
+    else:
+        gh.issues["example/work", 1].state = "CLOSED"
+        _edit_phase(author, lambda d: d["state"]["completion"].update(at="2026-12-19", note="done"))
+    publish_inputs(work, author)
+    runner = _runner()
+    mutations = gh.attempted_mutations
+    result = tick(plan, gh, runner)
+    if relinked:
+        assert result.errors and "tracker" in result.failures[0], result
+        assert not runner.dispatched and gh.attempted_mutations == mutations
+    else:
+        assert result.synced == 1, result
+        (item,) = runner.dispatched
+        assert item.id.endswith("/phase/2") and item.payload["depends_on"] == (
+            "example/work/2026-03-one/old-plan/phase/1",
+        )
+
+
+@pytest.mark.parametrize(
+    ("repo", "login", "marked", "reason"),
+    [
+        ("example/work", "mallory", True, "authored by"),
+        ("example/work", "operator", False, "marker"),
+        ("example/other", "operator", True, "not in example/work"),
+    ],
+    ids=["foreign-author", "unmarked", "other-repo"],
+)
+def test_a_first_assignment_fr_cannot_prove_holds(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    repo: str,
+    login: str,
+    marked: bool,
+    reason: str,
+) -> None:
+    """A phase untracked at approval takes only a tracker fr created under the pin."""
+    from fr.placement.dispatch import QuietPlans
+    from fr.render import dispatch_marker
+    from fr_dispatch import tick
+
+    work, author = quiet_inputs(tmp_path, tracked=False)
+    gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    plan = QuietPlans(work).plan(Path(PLAN))
+    marker = dispatch_marker(plan, 1) if marked else ""
+    gh.add_issue(repo, 5, labels={"fr:ready", "runner:cncd"}, body=f"x\n{marker}\n")
+    gh.issue_authors[repo, 5] = login
+    _relink(author, f"https://github.com/{repo}/issues/5")
+    publish_inputs(work, author)
+    failures: list[str] = []
+    assert PLAN not in [p.meta.plan for p in _discover(gh, failures)]
+    assert any(reason in f for f in failures), failures
+    runner = _runner()
+    result = tick(QuietPlans(work).plan(Path(PLAN)), gh, runner)
+    assert result.errors and reason in result.failures[0], result
+    assert not runner.dispatched
+
+
+def test_a_fresh_apply_repins_a_changed_assignment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relink holds until `fr apply --yes` proposes a pin that names it and a reviewer
+    merges it; the proposal itself touches no issue."""
+    from fr.commands import apply_cmd
+    from fr_dispatch import tick
+
+    work, author = quiet_inputs(tmp_path)
+    gh = FakeGhClient()
+    _ready(gh)
+    authorize_all(monkeypatch, work, author, gh)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    gh.add_issue("example/work", 9, labels={"fr:ready", "runner:cncd"})
+    _relink(author, "https://github.com/example/work/issues/9")
+    publish_inputs(work, author)
+    forge = pin_forge(monkeypatch)
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    mutations = gh.attempted_mutations
+    code, out = _invoke(work, "apply", PLAN, "--to", "cncd", "--yes")
+    assert code == 2 and len(forge.opened) == 1, out
+    assert gh.attempted_mutations == mutations
+    head = forge.opened[0][0]
+    proposed = git(work, "show", f"origin/{head}:.fr/dispatch-pins/2026-03-one--{PLAN}.yaml")
+    assert "https://github.com/example/work/issues/9" in proposed
+    merge_proposals(work, forge)
+    runner = _runner()
+    result = tick(_old_plan(_discover(gh)), gh, runner)
+    assert result.synced == 1, result
+    assert runner.dispatched[0].tracking == "https://github.com/example/work/issues/9"
+
+
+# --- D: the apply lifecycle -----------------------------------------------------------
+
+
+def _apply_json(work: Path) -> tuple[int, dict]:
+    import json
+    import os
+
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    env = {**os.environ, "FR_REPO_ROOT": str(work), "FR_ISOLATION_TARGET": "worktree"}
+    back = Path.cwd()
+    os.chdir(work)
+    try:
+        result = CliRunner().invoke(
+            app, ["apply", "--all", "--to", "cncd", "--yes", "--format", "json"], env=env
+        )
+    finally:
+        os.chdir(back)
+    return result.exit_code, json.loads(result.stdout)
+
+
+@pytest.mark.parametrize("advance", ["merge-other", "unrelated"])
+def test_an_open_proposal_is_reused_after_fr_config_moves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, advance: str
+) -> None:
+    """Review D(i): a pending proposal stays the same pull request when fr-config moves."""
+    from fr.commands import apply_cmd
+
+    work, author = quiet_inputs(tmp_path)
+    gh = FakeGhClient()
+    _ready(gh)
+    protect(monkeypatch, gh)
+    forge = pin_forge(monkeypatch)
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    code, out = _invoke(work, "apply", "--all", "--to", "cncd", "--yes")
+    assert code == 2 and len(forge.opened) == 2, out
+    if advance == "merge-other":
+        merge_proposals(work, forge, 1)
+    else:
+        on_config(work, author, {".fr/unrelated.yaml": "x: 1\n"})
+    code, out = _invoke(work, "apply", "--all", "--to", "cncd", "--yes")
+    assert code == 2 and "non-fast-forward" not in out and "pull/2" in out, out
+    assert len(forge.opened) == 2
+
+
+def test_json_reports_every_plan_pending_failed_or_applied(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review D(ii): `--format json --yes` names each plan's state, cause and pull request."""
+    from fr.commands import apply_cmd
+
+    work, author = quiet_inputs(tmp_path)
+    gh = FakeGhClient()
+    _ready(gh)
+    protect(monkeypatch, gh)
+    forge = pin_forge(monkeypatch)
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    code, doc = _apply_json(work)
+    assert code == 2
+    states = {p["plan"]: p for p in doc["plans"]}
+    assert set(states) == {PLAN, "2026-04-two--job"}
+    for entry in states.values():
+        assert entry["state"] == "pending" and not entry["applied"]
+        assert entry["pr"].startswith("https://example.invalid/pull/") and entry["cause"]
+    merge_proposals(work, forge, 1)
+    code, doc = _apply_json(work)
+    states = {p["plan"]: p for p in doc["plans"]}
+    assert code == 2
+    assert states[PLAN]["state"] == "applied" and states[PLAN]["applied"]
+    assert states["2026-04-two--job"]["state"] == "pending"
+    (author / "features/2026-04/two/spec.md").write_text("# changed\n")
+    publish_inputs(work, author)
+    from fr.settings import SettingsError
+
+    def down(*args: object, **kwargs: object) -> None:
+        raise SettingsError("forge down")
+
+    monkeypatch.setattr("fr.placement.dispatch_pin.propose", down)
+    code, doc = _apply_json(work)
+    states = {p["plan"]: p for p in doc["plans"]}
+    assert code == 2 and states["2026-04-two--job"]["state"] == "failed"
+    assert "forge down" in states["2026-04-two--job"]["cause"]
+
+
+def test_progress_beyond_the_walk_limit_reuses_the_open_proposal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review D(iii): more progress commits than the bounded walk keep the one proposal."""
+    from fr.commands import apply_cmd
+    from fr.placement import dispatch_pin
+
+    work, author = quiet_inputs(tmp_path)
+    gh = FakeGhClient()
+    _ready(gh)
+    protect(monkeypatch, gh)
+    forge = pin_forge(monkeypatch)
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    monkeypatch.setattr(dispatch_pin, "_WALK_LIMIT", 2)
+    args = ("apply", PLAN, "--to", "cncd", "--yes")
+    assert _invoke(work, *args)[0] == 2
+    for n in range(4):
+        _edit_phase(author, lambda d, n=n: d["state"]["completion"].update(note=f"step {n}"))
+        publish_inputs(work, author)
+    code, out = _invoke(work, *args)
+    assert code == 2 and "pull/1" in out, out
+    assert len(forge.opened) == 1

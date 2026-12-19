@@ -22,7 +22,7 @@ from fr.placement.quiet import ensure_worktree
 from fr.settings import SettingsError
 from typer.testing import CliRunner
 
-from tests.unit.dispatch_pins import authorize_all
+from tests.unit.dispatch_pins import authorize_all, merge_proposals, pin_forge
 from tests.unit.settings_repo import feature_id_of, feature_path, git, make_repo
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
@@ -337,6 +337,12 @@ def test_a_published_undispatch_permits_a_new_queue_entry(tmp_path: Path, monkey
     plan_ops.clear_tracking_issue(author / FIRST / "plans/job", 1)
     publish_inputs(work, author)
     git(ensure_worktree(work), "merge", "--ff-only", "-q", "origin/fr")
+    # D28 review B.1: a cleared tracker changes the pinned routing, so the next apply
+    # proposes a new pin and creates nothing until it merges
+    forge = pin_forge(monkeypatch)
+    code, out = _invoke(work, *args)
+    assert code == 2 and len(forge.opened) == 1 and len(gh.issues) == 1, out
+    merge_proposals(work, forge)
     code, out = _invoke(work, *args)
     assert code == 0, out
     assert "/issues/2" in git(work, "show", f"origin/fr:{FIRST}/plans/job/01.yaml")
