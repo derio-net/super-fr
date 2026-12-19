@@ -160,3 +160,98 @@ The parent approved expanding the file list to packages/fr/src/fr/commands/commo
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 Both run adapters already forward the entire brief. Fetch guidance belongs once in render_brief; only the cncd payload builder needs a separate file source.
+
+<!-- fr:journal kind=review scope=plan id=s5-phase-2-review created=2026-12-19T07:14:40+00:00 phase=2 -->
+### s5-phase-2-review · review · Independent review of pushed inputs, liveness and publication by SfiveBridgeReview (phase 2)
+
+SfiveBridgeReview returned p2-r1 through p2-r9, all in scope. Supplemental offline replays also covered stale default refs, confirmed closed-out squash merges, blank and null REST replies, quoted markers, recovered dependencies and mixed trackers. The correction at 747a77a71a86 uses a read-only comparison with origin before effects; fetch the default branch together with fr and fr-config. The installed scenario uses its own temporary home and proves both failure and success cleanup. Red-first regressions followed by 683 passing serial tests, including the installed scenario, plus Ruff and mypy. Bounded tier earlier hit worker/import-collection errors; all affected files replayed serially (175 passed). CI remains the suite witness. Supplemental recheck at 40cc2bd6bc64 also covers a second interruption during recovery, missing raw merge and ownership fields versus an explicitly deleted fork, and placement writeback without inferring an unrelated local checkout. Seven new regressions first failed, then 355 serial tests including the installed scenario passed with lint and types.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-19T07:14:40+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · A worktree-free bridge lost protected tracking policy (phase 2)
+
+A local profiles file was required even when the fetched configuration supplied one.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-19T07:14:40+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · A product plan bypassed the quiet tick checks (phase 2)
+
+The fast return preceded placement lookup and could also bypass stealth refusal.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-19T07:14:40+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · A rewritten claim could revive landed work (phase 2)
+
+The tip alone omitted old heads and squash evidence on earlier branches.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-19T07:14:40+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · An unclaimed plan blocked all live roots (phase 2)
+
+A supported waiting state was treated as unknown merge evidence.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-19T07:14:40+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · Recovered tracking did not reconcile the queue (phase 2)
+
+A removed or changed runner label survived publication retry.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-19T07:14:40+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · Undispatch permanently blocked a new issue (phase 2)
+
+A closed issue once published and then cleared was treated as an interrupted creation.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-19T07:14:40+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · Uncertain creates omitted recovery guidance (phase 2)
+
+A failed create could have landed without returning a URL.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-19T07:14:40+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · Discovery silently omitted a linked plan folder (phase 2)
+
+Folder-shaped files were discarded before mode checks.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2026-12-19T07:14:40+00:00 phase=2 state=open review_scope=in -->
+### p2-r9 · finding [open] (reviewer: in scope) · Tracker identity displaced product identity (phase 2)
+
+Another tracker could misdirect the merge check and physical references.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-19T07:14:40+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: A worktree-free bridge lost protected tracking policy (phase 2)
+
+Read fetched profiles through the normal protection policy even without a config worktree. A protected tracking-none bridge fixture refuses before forge reads.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-19T07:14:40+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: A product plan bypassed the quiet tick checks (phase 2)
+
+Check placement first. Direct tick of a local-only product plan refuses before tracker writes.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-19T07:14:40+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: A rewritten claim could revive landed work (phase 2)
+
+Read historical claims in bulk and check their individual bases and heads and the strict forge evidence for every claimed branch. Dropped heads and renamed landed branches stay excluded.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-19T07:14:40+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: An unclaimed plan blocked all live roots (phase 2)
+
+Skip genuinely unclaimed roots in bulk and name adoption on a specific request. Confirmed squash closeouts also leave unrelated roots available.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-19T07:14:40+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: Recovered tracking did not reconcile the queue (phase 2)
+
+Validate canonical ownership and re-observe and project the recovered tracking URLs before applying. The retry fixture restores the runner and renders the real predecessor issue number.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-19T07:14:40+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: Undispatch permanently blocked a new issue (phase 2)
+
+Exclude previously published and cleared closed URLs using pushed phase history. The new issue leaves its predecessor closed.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-19T07:14:40+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: Uncertain creates omitted recovery guidance (phase 2)
+
+Report uncertainty and retry in text and JSON and stop creating dependants after a failed quiet create. The response-loss fixture recovers without duplicates.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-19T07:14:40+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: Discovery silently omitted a linked plan folder (phase 2)
+
+Inspect the raw listed names for files at plan directory boundaries before filtering. The mixed link fixture refuses the whole listing.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2026-12-19T07:14:40+00:00 phase=2 state=fixed resolves=p2-r9 -->
+### p2-r9-resolved · finding [fixed] · resolves p2-r9: Tracker identity displaced product identity (phase 2)
+
+Carry the product on the snapshot through tick and into refs and links and the ingest payload. Issue routing stays on the tracker. A mixed fixture checks both dispatch and subsequent squash refusal.

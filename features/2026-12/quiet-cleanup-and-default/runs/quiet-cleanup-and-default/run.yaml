@@ -73,11 +73,19 @@ steps:
           visual: none
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-19T06:56:00+00:00'
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           session: 01a28cc4-fc61-77d3-943f-4b7dbcdd5421
+          returned: '2026-12-19T07:14:55+00:00'
+          outcome: done
+        evidence:
+          review: s5-phase-2-review
+          reviewer: SfiveBridgeReview
+          visual: none
+          findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9
   journal-check:
     state: pending
   lens-review:
