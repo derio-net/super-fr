@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Git hooks now read the intended placement worktrees. Placement move leaves sibling indexes untouched and refuses an unreadable status.
