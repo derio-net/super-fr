@@ -19,7 +19,12 @@ steps:
           returned: '2026-12-19T17:47:14+00:00'
           outcome: done
   review:
-    state: pending
+    state: running
+    at: '2026-12-19T17:47:31+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2026-12-19T17:47:31+00:00'
   deliver:
     state: pending
 fr_version: 10.1.1
