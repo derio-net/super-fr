@@ -171,3 +171,4 @@ steps:
         attempts:
         - dispatched: '2026-12-19T11:45:06+00:00'
           harness: claude-code
+pr: https://github.com/derio-net/super-fr/pull/2111
