@@ -44,3 +44,6 @@ At main 9120a5d08c22, fr 10.1.1 rejected the moved plan ceiling <10.0.0. Widened
 ### s5-spec-rereview · review · Supplemental independent spec review: SfiveSpec (fr-spec-reviewer), seven in scope
 
 After inferred adoption, before advance. Reviewed 441c4a4 against v10.1.1. Fixed all in 76f220c: s1 settings and carried config go through move; s2 durable tracking with retry; s3 positive live-root evidence; s4 app choice tracked independently of rule repair; s5 config and removal land before completion; s6 offline candidate verification; s7 design boundaries. No new operator decision or replayed cursor step.
+
+<!-- fr:journal kind=lens scope=spec id=lens-security-1 created=2026-12-19T05:42:19+00:00 lens=security -->
+### lens-security-1 · lens · Check operator consent, placement provenance, redaction and train credential and protection boundaries.
