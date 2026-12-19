@@ -19,6 +19,7 @@ from fr.observe import observe
 from fr.parser import Plan, PlanSchemaError, parse_folder
 from fr.placement import quiet, stealth
 from fr.placement.dispatch import QuietPlans, _compare, require_current
+from fr.placement.dispatch_pin import verified
 from fr.render import dispatch_marker, render
 from fr.settings import SettingsError
 from fr.types import PhaseDoc
@@ -118,7 +119,9 @@ def publish(plan: Plan, changes: Diff, gh: GhClient, *, runner: str, force: bool
             raise SettingsError(
                 "local fr is not at origin/fr; reconcile and push pending work first"
             )
-        current = pushed.unchanged(gh, source)
+        # the pin is read again under the writer's lock: one revoked since apply began
+        # queues nothing
+        current = verified(pushed, gh, pushed.unchanged(gh, source), runner)
         _compare(writer, source)
         urls.update(_recover(pushed, plan, changes, gh))
         pending = changes

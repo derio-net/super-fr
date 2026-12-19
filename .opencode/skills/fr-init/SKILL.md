@@ -32,14 +32,7 @@ Before asking anything, learn what the repo already says:
   cloud/k8s configs — candidates for the profile's expected secrets.
 - Working patterns: Makefile/justfile/scripts (what do humans run here?).
 
-The interview confirms and fills gaps; it never asks what the scan answers.
-
-Placement is separate from scaffolding. If the operator asks to initialize settings too,
-run `fr settings init` before adding fr configuration to a fresh repository with an origin.
-It creates the quiet switch and lists any remaining setup. For product-branch settings,
-use `fr settings init --repo`; with no origin, the unflagged command uses the product.
-Do not initialize over an existing placement or configuration. To carry existing fr
-inputs to quiet, use `fr placement move --to quiet` only if the operator requests the move.
+The interview confirms and fills gaps; it never asks what the scan answers. Placement is separate: on a fresh repo with an origin, `fr settings init` (asked for) makes it quiet; `--repo` keeps settings on the product. Never re-initialize; move existing inputs with `fr placement move --to quiet` only when the operator asks.
 
 ## 2. Interview (batched ≤4 per round)
 

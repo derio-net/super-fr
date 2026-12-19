@@ -135,7 +135,7 @@ def unreachable_inputs(
                 if gh is not None and _missing_remotely(ref, gh):
                     missing.append(f"{ref.repo}:{ref.path}")
                 continue
-            if isinstance(plan, Plan) and plan.snapshot is not None and ref.ref == "fr":
+            if isinstance(plan, Plan) and plan.snapshot is not None and ref.ref is not None:
                 continue  # the snapshot check above covers both, even for an empty shape
             missing.extend(str(p) for p in unreachable_paths(repo_root, [ref.path], ref=ref.ref))
         if missing:

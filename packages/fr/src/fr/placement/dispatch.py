@@ -53,7 +53,14 @@ def require_dispatch_forge(repo: Path) -> None:
 
 def refusal_cause(exc: BaseException) -> tuple[str, str]:
     """The metric reason and the subject a refused quiet dispatch read is reported under:
-    the forge policy, the forge, the settings, or the pushed inputs on origin/fr."""
+    `fr-config`'s protection, the dispatch pin, the forge policy, the forge, the settings,
+    or the pushed inputs on origin/fr."""
+    from fr.placement.dispatch_pin import PinError, PinHoldError
+
+    if isinstance(exc, PinHoldError):
+        return "unprotected", "fr-config"
+    if isinstance(exc, PinError):
+        return "unpinned", "dispatch pin"
     if isinstance(exc, ForgeQuietError):
         return "forge_off", "forge policy"
     if isinstance(exc, ForgeHistoryError | GhError | UnsupportedForgeOperation):
@@ -360,12 +367,17 @@ class QuietPlans:
         )
 
 
-def for_tick(plan: Plan, gh: GhClient) -> Plan:
-    """Re-establish liveness before a tick can mutate the tracker.
+def for_tick(plan: Plan, gh: GhClient, runner: str | None = None) -> Plan:
+    """Re-establish liveness and the dispatch pin before a tick can mutate the tracker.
 
     A caller may supply a directly parsed placement folder instead of using
-    discovery. Never let a local folder bypass the pushed-snapshot check.
+    discovery. Never let a local folder bypass the pushed-snapshot check. Under quiet the
+    plan's pin for *runner* is verified afresh (`fr.placement.dispatch_pin.verified`), so a
+    pin revoked or a protection lifted stops this very tick, and the plan returned carries
+    the pinned bytes a runner is given.
     """
+    from fr.placement.dispatch_pin import PinError, verified
+
     placement = read_placement(plan.repo_root) if plan.repo_root else None
     if placement is None and not plan.snapshot and not plan.checkout_unnamed:
         root = paths.plan_layout_root(plan.dir)
@@ -377,8 +389,18 @@ def for_tick(plan: Plan, gh: GhClient) -> Plan:
     require_current(plan.repo_root)
     pushed = QuietPlans(plan.repo_root)
     if plan.snapshot is not None:
-        return pushed.unchanged(gh, plan.snapshot)
-    (current,) = pushed.live(gh, plan.dir)
+        # Re-read, not compared byte for byte: progress fr wrote since discovery is fine,
+        # and the pin, checked below, decides whether the execution inputs still hold.
+        source = plan.snapshot
+        (current,) = pushed.live(gh, Path(source.directory), repo=source.product)
+    else:
+        (current,) = pushed.live(gh, plan.dir)
+    current = verified(pushed, gh, current, runner)
+    assert current.pinned is not None
+    if plan.pinned is not None and plan.pinned.commit != current.pinned.commit:
+        raise PinError(
+            f"{plan.meta.plan}: its dispatch pin changed since discovery; discover it again"
+        )
     return current
 
 

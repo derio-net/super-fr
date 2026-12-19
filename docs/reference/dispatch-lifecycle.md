@@ -14,7 +14,7 @@ covers:
   - packages/fr/src/fr/item_state.py
   - packages/fr/src/fr/commands/apply_cmd.py
   - scripts/validate-plans.sh
-reviewed: 2026-12-17 merged main into gates-and-queue, keeping the notes of both sides and checking the text against the merged code; 2026-12-16 still true; only a gate name in the driver's held line changed (gates-and-queue R29a); 2026-12-15 still true after omp readers (validate_model accepts omp provider/id as OpenCode does; no label or lifecycle change); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-05 still true; a mistyped gate label now holds its gate, a gate label this page does not describe (batch gate-truth-2); 2026-12-01 still true after restart-fresh-sessions phase 1 (the restart summary gains lost names and unreadable ages; no lifecycle change); 2026-11-30 still true after herdr-restart-truth (restart failure reasons only; no lifecycle change); 2026-11-30 still true; 2026-11-30 still true after batch-driver-truth phase 3 (herdr messages the agent pane; 2026-11-28 the validator reads the old plan-config only before fr 9.2 (S1 follow-ups R7); 2026-11-27 board-session-state adds the optional SessionActivity protocol, described above; 2026-11-27 still true, import-only change (plan_ops split); 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-25 the plan profile moves to `.fr/plan-config.yaml`, and `fr repos sync` proposes it under quiet and stealth (S1 R9, p4-r9); 2026-11-22 the ready-fr label description now names fr triage admit; 2026-11-20 the two fr-queue labels (release, postmerge-done) are DevOps-stage words to the merge queue, not dispatch labels; 2026-11-17 still true after batch triage-intake (the new ready-fr label is an operator label of triage, not a dispatch label); 2026-11-15 no shipped tick caller; labels.py gained readers for the gate labels of an environment instance (`gate:<gate>@<env>`), which are not dispatch labels and which this page does not describe (tester-gate-walker R4); the lifecycle is unchanged); `fr repos sync` resolves its default manifest from `$HOME` when it runs (R15); the lifecycle is unchanged (triage-hardening). 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-19 a failed dedup lookup hands nothing over (#1499); the cncd symlink refusal (#1501) changes no label; forge-off refusals checked against apply and undispatch
+reviewed: 2026-12-19 quiet dispatch is pinned (D28); the pin on fr-config, what it binds and when a tick refuses; 2026-12-17 merged main into gates-and-queue, keeping the notes of both sides and checking the text against the merged code; 2026-12-16 still true; only a gate name in the driver's held line changed (gates-and-queue R29a); 2026-12-15 still true after omp readers (validate_model accepts omp provider/id as OpenCode does; no label or lifecycle change); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-05 still true; a mistyped gate label now holds its gate, a gate label this page does not describe (batch gate-truth-2); 2026-12-01 still true after restart-fresh-sessions phase 1 (the restart summary gains lost names and unreadable ages; no lifecycle change); 2026-11-30 still true after herdr-restart-truth (restart failure reasons only; no lifecycle change); 2026-11-30 still true; 2026-11-30 still true after batch-driver-truth phase 3 (herdr messages the agent pane; 2026-11-28 the validator reads the old plan-config only before fr 9.2 (S1 follow-ups R7); 2026-11-27 board-session-state adds the optional SessionActivity protocol, described above; 2026-11-27 still true, import-only change (plan_ops split); 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-25 the plan profile moves to `.fr/plan-config.yaml`, and `fr repos sync` proposes it under quiet and stealth (S1 R9, p4-r9); 2026-11-22 the ready-fr label description now names fr triage admit; 2026-11-20 the two fr-queue labels (release, postmerge-done) are DevOps-stage words to the merge queue, not dispatch labels; 2026-11-17 still true after batch triage-intake (the new ready-fr label is an operator label of triage, not a dispatch label); 2026-11-15 no shipped tick caller; labels.py gained readers for the gate labels of an environment instance (`gate:<gate>@<env>`), which are not dispatch labels and which this page does not describe (tester-gate-walker R4); the lifecycle is unchanged); `fr repos sync` resolves its default manifest from `$HOME` when it runs (R15); the lifecycle is unchanged (triage-hardening). 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-19 a failed dedup lookup hands nothing over (#1499); the cncd symlink refusal (#1501) changes no label; forge-off refusals checked against apply and undispatch
 ---
 
 # Dispatch labels and the per-repo plan profile
@@ -65,7 +65,8 @@ default branch. The runner works from its own checkout of that branch, so it can
 anything that is not there. The command then exits 2 and lists the paths that the runner
 cannot reach.
 
-Under quiet the source is `origin/fr`, not the product branch. A plan and its spec
+Under quiet the source is `origin/fr`, not the product branch, and dispatch also needs a
+merged dispatch pin (below). A plan and its spec
 must belong to the same live feature and match the pushed bytes. Discovery excludes
 merged features, including squash or rebase merges that have not yet closed out.
 A pushed feature with no claim yet waits for `fr run adopt`: it is never dispatched,
@@ -77,6 +78,44 @@ worktree of that branch. Fetch the default branch, `fr` and `fr-config` before
 each pass (`git fetch origin` in a normal clone). The product owns those inputs
 even when another repository tracks the issue. New tracking
 URLs are committed and pushed on `fr` by `apply`. Under stealth `--to` is refused.
+
+### The dispatch pin (quiet)
+
+Under quiet a runner takes a plan only under a **dispatch pin** merged on `fr-config`,
+at `.fr/dispatch-pins/<feature>--<plan>.yaml`. `fr apply --to <runner> --yes` proposes it
+as a pull request through the configuration branch's usual change path (it honours
+`git.pr: ask`, and an open pull request for the same pin is reused) and queues nothing
+until it merges; it exits 2 meanwhile. The pin holds `fr_dispatch_pin: 1`, `repo`,
+`feature`, `plan`, `runner`, `unit: phase`, `phases`, the applied `origin/fr` `commit`,
+the plan `directory`, the `spec` path and a `digest`. The digest covers the spec's bytes,
+every non-phase file of the plan folder, and each phase file without its `tracking_issue`
+and `state` block. The commit is the oldest commit on `origin/fr`'s first-parent line whose
+inputs still have that digest, so commits that only record progress do not change the
+pin a later apply proposes.
+
+`fr apply --yes`, `discover_plans` and every `tick` read it again, with no answer kept
+from an earlier call, in this order:
+
+1. the default branch, `fr` and `fr-config` are as current as origin's (else fetch);
+2. `fr-config` is enforced on the forge (a pull-request rule with a review that a later
+   push cannot keep, no force-push, no deletion); unprotected, unknown or unreadable holds
+   every plan of the repo (metric `unprotected`, subject `fr-config`);
+3. the pin exists and parses in the current format;
+4. it names this repo, feature, plan, runner and `unit: phase`, and the plan's paths;
+5. its commit is on `origin/fr`, the bytes there hash to its digest and hold exactly its
+   phases;
+6. the inputs on `origin/fr`'s tip still hash to its digest.
+
+A failure at 3 to 6 refuses that plan (metric `unpinned`, subject `dispatch pin`) and
+names the command that re-authorizes it. The plan a tick dispatches carries the bytes at
+the pinned commit: `cncd` receives those files and spec with `source_commit`, item inputs
+name that commit as their `ref`, and the issue body links the plan and spec there.
+Quiet `discover_plans` needs `runner=`, the name a pin binds.
+
+An enforced `fr-config` shows that a rule is in force, not who approved a pin. The pin is
+authority only while the operator keeps a reviewed `fr-config` baseline, no bypass actor
+on its ruleset, a configuration app that only opens pull requests, and a person who
+reviews and approves each pin pull request.
 
 ## Optional runner protocols
 

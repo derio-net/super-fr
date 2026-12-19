@@ -334,7 +334,9 @@ def spec_url(plan: Plan) -> str | None:
     from fr._hosts import blob_link
 
     if plan.snapshot is not None:
-        return blob_link("github.com", plan.snapshot.product, "github", "fr", plan.snapshot.spec)
+        # a verified pin names the commit a worker reads; before one, the branch
+        ref = plan.pinned.commit if plan.pinned is not None else "fr"
+        return blob_link("github.com", plan.snapshot.product, "github", ref, plan.snapshot.spec)
     return blob_link("github.com", repo, "github", "main", path)
 
 
@@ -475,7 +477,7 @@ def render_body(
     spec = f"[{plan.meta.spec}]({url})" if url else (plan.meta.spec or "—")
     plan_path = str(plan.repo_relative_dir)
     if plan.snapshot is not None:
-        plan_path = f"fr:{plan_path}"
+        plan_path = f"fr@{plan.pinned.commit}:{plan_path}" if plan.pinned else f"fr:{plan_path}"
     tracking = (
         f"📦 Repo:   {repo}\n"
         f"📋 Plan:   {plan_path}\n"

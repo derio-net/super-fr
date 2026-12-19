@@ -118,7 +118,12 @@ def build_ingest_payload(item: WorkItem) -> dict[str, Any]:
     at `can_dispatch`.
     """
     plan, phase, issue_number = phase_payload(item)
-    source = plan.snapshot
+    if plan.snapshot is not None and plan.pinned is None:
+        raise CncdError(
+            f"{plan.meta.plan}: a quiet plan is sent only with the bytes its verified "
+            "dispatch pin names; discover and tick it again"
+        )
+    source = plan.pinned
     payload: dict[str, Any] = {
         "kind": "plan_folder",
         "schema_version": 2,
@@ -134,7 +139,12 @@ def build_ingest_payload(item: WorkItem) -> dict[str, Any]:
         "parent": item.parent,
     }
     if source:
-        payload.update(source_ref="fr", spec_path=source.spec, spec=source.spec_text)
+        payload.update(
+            source_ref="fr",
+            source_commit=source.commit,
+            spec_path=source.spec,
+            spec=source.spec_text,
+        )
     elif plan.spec_path and plan.repo_root:
         payload.update(spec_path=plan.spec_path, spec=_local_spec(plan.repo_root, plan.spec_path))
     return payload

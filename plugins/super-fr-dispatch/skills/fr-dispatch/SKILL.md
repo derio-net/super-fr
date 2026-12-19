@@ -24,37 +24,27 @@ dequeues; mixing runners per phase is legal.
 
 ## Pre-flight (mandatory)
 
-1. **Audit first, with the read-only verb:** `fr status <plan-dir>` —
-   safely allowlistable, never mutates. Read the header line (created
-   date + age, tick counts, dispatch state) and the per-phase table.
-   A locally-complete plan shows "would refuse create"; if the plan is
-   genuinely done, run `fr archive <plan-dir>` instead of dispatching.
-   Spec rows Unreachable for plans that exist locally = stale refs —
-   `fr repair --yes` normalizes them (File cells are bare slugs as of
-   the 2026-06-06 spec-path-repair design).
-2. **Never-dispatched plan? Search the target repo for evidence the
-   work already landed** (the stoa incident: 0/59 steps ticked, but 15
-   merged PRs and the deliverable tree existed in the target repo).
-   List the merged PRs matching the plan/spec slug, and read the file
-   at each of the plan's deliverable paths, on the target's forge (on
-   GitHub: `gh pr list --repo <target> --state merged --search "<slug>"`
-   and `gh api repos/<target>/contents/<path>`).
-   Evidence found → STOP and reconcile with the operator; do not
-   dispatch.
-3. For `--to` under quiet, push the plan and its spec together to `fr`
-   and run `git fetch origin` in both checkouts (include the default branch,
-   `fr` and `fr-config`). Use the
-   plan id or its folder. A local change must be pushed before dispatch.
-   Stealth refuses `--to`. Under `repo`, the plan and its referenced spec
-   MUST be merged to the default branch. The CLI refuses with exit 2
-   otherwise, listing the unreachable paths. If you've just written the
-   plan, open a PR for spec+plan and merge it before running this
-   workflow. The dispatch + writeback is then a separate (small) PR —
-   see step 5.
+1. **Audit first, with the read-only verb:** `fr status <plan-dir>` — safely allowlistable,
+   never mutates. Read the header line (created date + age, tick counts, dispatch state)
+   and the per-phase table. A locally-complete plan shows "would refuse create"; if it is
+   genuinely done, run `fr archive <plan-dir>` instead of dispatching. Spec rows
+   Unreachable for plans that exist locally = stale refs — `fr repair --yes` normalizes them.
+2. **Never-dispatched plan? Search the target repo for evidence the work already landed**
+   (the stoa incident: 0/59 steps ticked, but 15 merged PRs and the deliverable tree
+   existed). List the merged PRs matching the plan/spec slug, and read the file at each
+   deliverable path, on the target's forge (on GitHub:
+   `gh pr list --repo <target> --state merged --search "<slug>"` and
+   `gh api repos/<target>/contents/<path>`). Evidence found → STOP and reconcile with the
+   operator; do not dispatch.
+3. For `--to` under quiet, push the plan and its spec together to `fr` and run
+   `git fetch origin` in both checkouts (the default branch, `fr` and `fr-config`). Use the
+   plan id or its folder; a local change must be pushed first. Quiet dispatch also needs a
+   merged **dispatch pin** (below). Stealth refuses `--to`. Under `repo`, the plan and its
+   spec MUST be merged to the default branch: the CLI refuses with exit 2 otherwise,
+   listing the unreachable paths. Open a PR for spec+plan and merge it first; the dispatch
+   and writeback are then a separate (small) PR — see step 5.
 
-If `git remote set-head origin --auto` has never been run on
-your checkout, `fr apply --yes` will tell you to run it before
-anything else.
+If `git remote set-head origin --auto` was never run here, `fr apply --yes` says so first.
 
 **Announce at start:** "I'm using fr-dispatch to reconcile this plan via `fr apply`."
 
@@ -73,49 +63,51 @@ anything else.
    fr apply <plan-dir> --yes
    ```
 4. **Relay the Issue URLs** from the apply output (`created:` block).
-5. **Check the writeback.** Under quiet, `--to` commits and pushes new tracking
-   URLs on `fr` itself. On a publication error, fix the reported problem and retry
-   the same command; it checks for issues already created. Do not commit the
-   URLs on the product branch. Under `repo`, `fr apply --yes` stages the
-   `tracking_issue` line into each affected `<plan>/<NN>.yaml`.
-   Commit and push (or open a PR — operator's convention) so the
-   bridge's checkout can see the URLs on its next tick. Subject:
-   `fr apply: persist tracking_issue for <plan>`. **Body: list the
-   created Issue URLs** — the forensics/`fr undispatch` trail when a
-   dispatch turns out to be wrong.
-6. **On refusal, stop.** Wait for instructions.
+5. **Check the writeback.** Under quiet, `--to` commits and pushes new tracking URLs on
+   `fr` itself; on a publication error, fix the reported problem and retry the same
+   command (it checks for issues already created). Never commit them on the product
+   branch. Under `repo`, `fr apply --yes` stages `tracking_issue` into each affected
+   `<plan>/<NN>.yaml`: commit and push (or open a PR) so the bridge sees the URLs on its
+   next tick. Subject `fr apply: persist tracking_issue for <plan>`; **body: list the
+   created Issue URLs** — the `fr undispatch` trail when a dispatch turns out wrong.
+6. **On refusal, stop.** Wait for instructions. Machine-readable: `--format json`.
 
-For machine-parseable output:
+## Quiet dispatch pins
 
-```bash
-fr apply <plan-dir> --format json
-```
+Under quiet, the first `fr apply <plan> --to <runner> --yes` queues nothing: it proposes a
+pull request to `fr-config` adding `.fr/dispatch-pins/<feature>--<plan>.yaml` and exits 2.
+The pin names the repo, feature, plan, runner, phases, the applied `origin/fr` commit and a
+digest of the spec and each phase's execution inputs; the preview shows the same fields.
+Relay the pull request: a person reviews the plan and spec **at that commit** (the bytes
+the runner gets) and merges it — never approve or merge it yourself. Then `git fetch
+origin` and rerun the same command; while it is open, a rerun reuses it. A change to the
+plan or spec other than tracking URLs, step ticks, notes or completion stops dispatch
+("execution inputs changed") until a rerun proposes a new pin. "not protected" or
+"protection is unknown" names `fr-config`: stop and report it. The operator's part, which
+fr cannot check: a reviewed `fr-config` baseline, no bypass actor on its ruleset, a
+configuration app that only opens pull requests, and a human approving each pin.
 
 ## Error handling
 
 | Exit | Meaning | Action |
 |------|---------|--------|
 | 0 | Success or no diff | Relay URLs (if any) |
-| 2 | Usage error, completion-guard refusal (plan locally complete — `fr archive` it, or `--force` to override), or legacy layout (`fr migrate dirs --yes`) | Paste CLI error verbatim; pick the verb it names |
+| 2 | Usage error, completion-guard refusal (plan locally complete — `fr archive` it, or `--force` to override), legacy layout (`fr migrate dirs --yes`), or under quiet a dispatch pin proposed or refused | Paste CLI error verbatim; pick the verb it names; relay a pin pull request for review |
 | 4 | Forge CLI / network failure during apply | Check the forge CLI's auth (on GitHub, `gh auth status`), retry |
 | 5 | Plan parse error (`PlanSchemaError`) | Paste CLI error; inspect plan files |
 
 ## Idempotency
 
-`fr apply` is fully idempotent: running it twice in a row yields the same end
-state. There is no separate "create then sync" workflow — every invocation
-reconciles. Re-run after editing the plan to push the deltas.
+`fr apply` is fully idempotent: running it twice yields the same end state. Every
+invocation reconciles; re-run after editing the plan to push the deltas.
 
 ## Reconciliation across the plan lifecycle
 
-- **Phase added / edited:** `fr apply <plan-dir> --yes` updates labels and
-  body for affected Issues.
-- **Body enrichment:** Issue bodies embed a spec link, the plan prose
-  (`_prose.md`), and the phase's `NN.yaml` — including its `state:` block —
-  in collapsed `<details>` blocks. Each apply re-syncs the body as steps
-  tick, so GitHub shows live progress.
-- **Phase complete:** the renderer projects `state == CLOSED` once
-  `state.completion.at` is set; `fr apply --yes` closes the Issue.
+- **Phase added / edited:** `fr apply <plan-dir> --yes` updates labels and body.
+- **Body enrichment:** Issue bodies embed a spec link, the plan prose (`_prose.md`) and
+  the phase's `NN.yaml` (with its `state:` block) in collapsed `<details>` blocks; each
+  apply re-syncs the body as steps tick.
+- **Phase complete:** `state.completion.at` set projects CLOSED; `fr apply --yes` closes it.
 
 ## Integration
 

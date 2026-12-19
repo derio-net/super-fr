@@ -70,6 +70,24 @@ SPACE_FILES: Final[Mapping[str, str]] = MappingProxyType(
 )
 """key -> file name below `.fr/`: the configuration files readers name by key."""
 
+DISPATCH_PINS: Final = "dispatch-pins"
+"""Under quiet, the directory below `.fr/` on `fr-config` holding one dispatch pin per
+plan (spec 2026-12-quiet-cleanup-and-default R42, D28): the reviewed authority that lets a
+runner take the plan's phases with exactly the bytes it names."""
+
+_PIN_NAME: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def dispatch_pin(feature: str, plan: str) -> str:
+    """The configuration file holding the dispatch pin of *plan* of *feature*, as a name
+    `rel` and `ConfigSpace.tree_path` take: `dispatch-pins/<feature>--<plan>.yaml`. An id
+    that is no plain file name component refuses (`ValueError`)."""
+    for part in (feature, plan):
+        if not _PIN_NAME.fullmatch(part) or ".." in part:
+            raise ValueError(f"{part!r} cannot name a dispatch pin")
+    return f"{DISPATCH_PINS}/{feature}--{plan}.yaml"
+
+
 PRODUCT_TRIAGE_STATE: Final = f"{SPACE_DIR}/triage-state"
 """Triage's working state below a product clone (`fr.triage.model.state_dir`). It is state,
 not configuration, and S1's triage phase moves it to the host cache (R17); until then the

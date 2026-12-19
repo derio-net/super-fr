@@ -125,8 +125,8 @@ class PlacementView(ArtifactView):
                 out[layout.name_of(directory)] = fid
         return out
 
-    def dispatch_files(self, paths: list[str]) -> dict[str, str]:
-        """Actual blobs at the tip, not converted names or migrated text.
+    def dispatch_files(self, paths: list[str], *, commit: str | None = None) -> dict[str, str]:
+        """Actual blobs at the tip (or at *commit*), not converted names or migrated text.
 
         Check modes before reading: a symlink is a blob too. A missing file, link,
         submodule or non-text file must not masquerade as an empty runner input.
@@ -134,7 +134,8 @@ class PlacementView(ArtifactView):
         from fr.artifacts.view import unsafe_path
 
         with self._reading():
-            raw = _git(self.repo, ["ls-tree", "-rz", self.tip(), "--", *paths])
+            sha = commit or self.tip()
+            raw = _git(self.repo, ["ls-tree", "-rz", sha, "--", *paths])
             names = []
             for entry in raw.split(b"\0"):
                 if not entry:
@@ -148,7 +149,7 @@ class PlacementView(ArtifactView):
                 ):
                     raise ViewUnreachable(f"unsafe dispatch file {name!r}")
                 names.append(name)
-            texts = _cat(self.repo, self.tip(), names)
+            texts = _cat(self.repo, sha, names)
             for name in names:
                 if name not in texts:
                     raise ViewUnreachable(f"cannot read {name}")

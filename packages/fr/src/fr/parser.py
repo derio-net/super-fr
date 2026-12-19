@@ -78,6 +78,10 @@ class Plan:
     # from there are the placement's, not the product's. Always False otherwise.
     checkout_unnamed: bool = False
     snapshot: DispatchSnapshot | None = None
+    pinned: DispatchSnapshot | None = None
+    """Under quiet, the plan and spec bytes at the commit the plan's merged dispatch pin
+    names, set only once the pin is verified (`fr.placement.dispatch_pin.verified`): what
+    a runner is given. `snapshot` stays the tip read, which tracking writes start from."""
 
     @property
     def prose_path(self) -> Path:

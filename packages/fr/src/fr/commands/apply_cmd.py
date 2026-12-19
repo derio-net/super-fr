@@ -56,6 +56,7 @@ from fr.workflow.resolve import workflow_for_plan
 if TYPE_CHECKING:
     from fr.archive import MergeEvidence
     from fr.ghclient import GhClient
+    from fr.placement.dispatch import QuietPlans
 
 console = Console()
 err_console = Console(stderr=True)
@@ -452,6 +453,7 @@ def _do_mutations(
     writeback_failures: list[dict[str, Any]] = []
     if plan.snapshot is not None:
         from fr.placement.dispatch import QuietPlans, require_current
+        from fr.placement.dispatch_pin import verified
         from fr.placement.dispatch_tracking import publish
 
         assert plan.repo_root is not None and runner is not None
@@ -460,7 +462,8 @@ def _do_mutations(
             if any(isinstance(m, IssueCreate) for m in d.mutations):
                 result = publish(plan, d, gh, runner=runner, force=force)
             else:
-                current = QuietPlans(plan.repo_root).unchanged(gh, plan.snapshot)
+                pushed = QuietPlans(plan.repo_root)
+                current = verified(pushed, gh, pushed.unchanged(gh, plan.snapshot), runner)
                 result = apply(d, gh, plan=current)
         except SettingsError as e:
             json_out["tracking_issue_writeback_failures"] = [{"error": str(e)}]
@@ -508,6 +511,51 @@ def _do_mutations(
         for phase_n, url in result.created_issues.items():
             parts.append(f"  phase {phase_n}: {url}")
     return 0, "\n".join(parts), json_out
+
+
+def _pinned_plans(
+    pushed: QuietPlans, gh: GhClient, plans: list[Plan], runner: str, *, yes: bool
+) -> tuple[dict[Path, Plan], dict[Path, tuple[list[str], dict[str, Any]]], int]:
+    """Under quiet (spec R42, D28): each plan with its verified dispatch pin for *runner*,
+    the preview of each pin, and the exit code of the plans held back.
+
+    The preview reads only local refs and writes nothing. With `--yes` a plan whose merged
+    pin does not match gets its pin proposed on `fr-config` (one pull request, reused while
+    it is open) and is held: nothing is queued and no tracking is written for it until the
+    pin merges and the apply is run again. An unverified `fr-config` holds every plan and
+    proposes nothing."""
+    from fr.config.change import describe
+    from fr.placement.dispatch_pin import PinError, Proposal, authorize, preview
+
+    ready: dict[Path, Plan] = {}
+    views: dict[Path, tuple[list[str], dict[str, Any]]] = {}
+    rc = 0
+    for plan in plans:
+        try:
+            if not yes:
+                views[plan.dir] = preview(pushed, plan, runner)
+                ready[plan.dir] = plan
+                continue
+            outcome = authorize(pushed, gh, plan, runner)
+        except (PinError, SettingsError, OSError) as exc:
+            err_console.print(
+                f"{plan.meta.plan}: refuse to dispatch: {exc}", markup=False, soft_wrap=True
+            )
+            rc = 2
+            continue
+        if isinstance(outcome, Proposal):
+            err_console.print(
+                f"{plan.meta.plan}: dispatch pin {describe(outcome.opened)} "
+                f"(fr-config:{outcome.path}, origin/fr {outcome.pin.commit}). Nothing was "
+                f"queued or tracked: once a reviewer approves and merges it, fetch and run "
+                f"`fr apply {plan.meta.plan} --to {runner} --yes` again",
+                markup=False,
+                soft_wrap=True,
+            )
+            rc = 2
+            continue
+        ready[plan.dir] = outcome
+    return ready, views, rc
 
 
 def _dispatch_placement() -> str | None:
@@ -632,7 +680,10 @@ def apply_command(
             raise typer.Exit(2)
 
     snapshots: dict[Path, Plan] = {}
+    pin_views: dict[Path, tuple[list[str], dict[str, Any]]] = {}
+    held_rc = 0
     if quiet:
+        assert to is not None
         from fr.artifacts.paths import AmbiguousArtifactError
         from fr.placement.dispatch import QuietPlans
 
@@ -658,10 +709,13 @@ def apply_command(
                 markup=False,
                 soft_wrap=True,
             )
-        snapshots = {plan.dir: plan for plan in plans}
+        snapshots, pin_views, held_rc = _pinned_plans(pushed_plans, gh, plans, to, yes=yes)
         targets = list(snapshots)
         if not targets:
-            console.print("no live plan folders on origin/fr.")
+            if not plans:
+                console.print("no live plan folders on origin/fr.")
+            if held_rc:
+                raise typer.Exit(held_rc)
             return
     elif all_plans:
         held = layout_for(Path.cwd())
@@ -714,13 +768,17 @@ def apply_command(
     if not quiet:
         gh = _make_gh_client()
         evidence = merge_evidence(resolve_repo_root(), fetch=True)
-    overall_rc = 0
+    overall_rc = held_rc
     json_results: list[dict[str, Any]] = []
     text_outputs: list[str] = []
     for t in targets:
         rc, text_output, json_output = _apply_one(
             t, gh, yes=yes, force=force, to=to, evidence=evidence, pushed=snapshots.get(t)
         )
+        if t in pin_views:  # the preview shows what a reviewer of the pin would authorize
+            lines, doc = pin_views[t]
+            text_output = "\n".join([text_output, *lines])
+            json_output["pin"] = doc
         text_outputs.append(text_output)
         json_results.append(json_output)
         if rc != 0:

@@ -133,8 +133,16 @@ def discover_plans(
     metrics: MetricsPusher | None = None,
     failures: list[str] | None = None,
     notices: list[str] | None = None,
+    runner: str | None = None,
 ) -> list[Plan]:
     """Walk local repo plans or the fetched quiet branch for plans with a ready phase.
+
+    Under quiet, a ready plan is returned only with a verified dispatch pin for *runner*
+    (`fr.placement.dispatch_pin.verified`: `fr-config` enforced, the pin binding this repo,
+    feature, plan, runner and unit, its bytes unchanged on origin/fr), carrying the pinned
+    bytes; a plan refused for its pin is named in `failures` (metric `unpinned`, or
+    `unprotected` for `fr-config`) and the others are still listed. Quiet discovery without
+    *runner* refuses: a pin binds one runner.
 
     Under quiet, a pushed plan whose feature has no claim yet waits for `fr run adopt`:
     it is never dispatched, and it is named in a WARNING log and in `notices`, never
@@ -183,6 +191,7 @@ def discover_plans(
         refusal_cause,
         require_dispatch_forge,
     )
+    from fr.placement.dispatch_pin import PinError, PinHoldError, verified
     from fr.settings import SettingsError
 
     out: list[Plan] = []
@@ -192,10 +201,22 @@ def discover_plans(
             raise SettingsError("runner dispatch is unavailable under placement stealth")
         if placement == QUIET:
             require_dispatch_forge(repo_root)
+            if not runner:
+                raise PinError("quiet discovery needs the runner its dispatch pins name")
             pushed = QuietPlans(repo_root)
             for plan in pushed.live(gh, None, repo=repo):
-                if _plan_projects_ready(plan, gh):
-                    out.append(plan)
+                if not _plan_projects_ready(plan, gh):
+                    continue
+                try:
+                    out.append(verified(pushed, gh, plan, runner))
+                except PinHoldError:
+                    raise  # fr-config itself is not trusted: no plan of this repo is
+                except PinError as e:
+                    msg = f"{repo}: refusing {plan.meta.plan}: dispatch pin: {e}"
+                    logger.error("bridge: %s", msg)
+                    m.push_failure_total(reason="unpinned")
+                    if failures is not None:
+                        failures.append(msg)
             for fid in pushed.waiting:
                 notice = f"{repo}: origin/fr: {fid} waits for `fr run adopt`; not dispatched"
                 logger.warning("bridge: %s", notice)
@@ -293,6 +314,26 @@ def _eligible_items(
             continue
         eligible.append(item)
     return eligible
+
+
+def _pinned_items(plan: Plan, items: list[WorkItem], failures: list[str]) -> list[WorkItem]:
+    """The items the plan's verified dispatch pin authorizes: phase items of the phases it
+    names. Anything else fails, named, and is not dispatched."""
+    from fr.placement.dispatch_pin import UNIT, phase_numbers
+
+    assert plan.pinned is not None
+    allowed = phase_numbers(plan.pinned)
+    kept: list[WorkItem] = []
+    for item in items:
+        number = _phase_number(item)
+        if item.unit != UNIT or number not in allowed:
+            failures.append(
+                f"{item.id}: not authorized by the dispatch pin (unit {item.unit!r}, "
+                f"phase {number}); not dispatched"
+            )
+            continue
+        kept.append(item)
+    return kept
 
 
 _PHASE_ID_TAIL = re.compile(r"/phase/(\d+)$")
@@ -483,7 +524,7 @@ def tick(
         from fr.placement.dispatch import for_tick, refusal_cause
 
         try:
-            plan = for_tick(plan, gh)
+            plan = for_tick(plan, gh, getattr(runner, "name", None))
         except Exception as e:  # fail before any tracker write, even on a merge-read failure
             reason, subject = refusal_cause(e)
             m.push_failure_total(reason=reason)
@@ -507,6 +548,8 @@ def tick(
     items = _eligible_items(
         plan, observed, rendered, failures, workflow=workflow, repo=repo, run_id=run_id
     )
+    if isinstance(plan, Plan) and plan.pinned is not None:
+        items = _pinned_items(plan, items, failures)
 
     synced = 0
     deferred = 0

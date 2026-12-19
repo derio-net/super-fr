@@ -146,11 +146,15 @@ def plan_artifact_refs(plan: Plan) -> tuple[ArtifactRef, ...]:
 
     Returns everything available; `build_items` keeps only the kinds the
     shape actually needs.
+
+    Under quiet the refs name origin/fr: the commit the plan's verified dispatch pin
+    names once it has one (`Plan.pinned`, the bytes a worker reads), else the branch.
     """
-    if (source := plan.snapshot) is not None:
+    if (source := plan.pinned or plan.snapshot) is not None:
+        ref = plan.pinned.commit if plan.pinned is not None else "fr"
         return (
-            ArtifactRef("plan", source.product, source.directory, ref="fr"),
-            ArtifactRef("spec", source.product, source.spec, ref="fr"),
+            ArtifactRef("plan", source.product, source.directory, ref=ref),
+            ArtifactRef("spec", source.product, source.spec, ref=ref),
         )
     refs = [ArtifactRef(kind="plan", repo=plan.meta.target_repo, path=str(plan.repo_relative_dir))]
     spec_rel = plan.spec_path or plan.meta.spec
