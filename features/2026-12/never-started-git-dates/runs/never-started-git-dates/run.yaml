@@ -34,5 +34,12 @@ steps:
           reviewer: DateOrderReview
           findings: ordered-dates
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-19T16:04:37+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-19T16:04:37+00:00'
+          harness: omp
+          session: 01a28f05-46a6-71a7-8164-74db67a86b33
 fr_version: 10.1.1
