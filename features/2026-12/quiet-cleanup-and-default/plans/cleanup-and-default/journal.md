@@ -315,3 +315,163 @@ The recovery review found a configuration-only move refused for lack of artifact
 ### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
 
 The script shares the installed settings, queue and move readers through a read-only pipe, so no duplicate policy parser needed extraction.
+
+<!-- fr:journal kind=review scope=plan id=s5-phase-4-review created=2026-12-19T09:43:17+00:00 phase=4 -->
+### s5-phase-4-review · review · Independent review of mixed-estate adoption by SfiveAdoptReview (phase 4)
+
+SfiveAdoptReview (anthropic/claude-opus-5-5:xhigh) reviewed 74e70c83..361f013c and raised p4-r1 to p4-r14 in scope and p4-r15 out of scope. Before it, independent offline reviews had driven red-first fixes for owed app and rule checks, cached-scope state repos, idle queue slots, a visible app on a failed check, and five recovery cases at the native move seam (config-only carry, stale copy, carried-file recheck, removal on the current default, carried settings). All in-scope findings are fixed red-first in d14947de: 21 of 22 new tests fail at 361f013c and pass at d14947de; 1485 scoped tests and the installed quiet_default scenario pass; docs current.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-review-fixes created=2026-12-19T09:43:17+00:00 phase=4 -->
+### p4-review-fixes · discovery · The adoption script needs native help to finish a move under git.pr: ask (phase 4)
+
+The removal PR could not open under git.pr: ask because fr pr create needs a run or debug journal. The native move now opens it on explicit opt-in (--open-removal-pr), draft only, through its own terminal gate.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · plan["source"] is pinned forever: a default-branch move during a config-PR pause or after a refused step strands the move (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r2 · finding [open] (reviewer: in scope) · Checkpoint requires the fr tip to equal the copy and local fr to equal remote, never fast-forwarded (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r3 · finding [open] (reviewer: in scope) · Completion requires the merged removal PR's head to equal the saved SHA; an updated removal draft never corroborates (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r4 · finding [open] (reviewer: in scope) · The plan is never retired; later reviewed fr-config changes make a finished repo permanently config-mismatch (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r5 · finding [open] (reviewer: in scope) · The fixture gives every fr-config the full ruleset, so the rule step a real fresh init needs is never covered (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r6 · finding [open] (reviewer: in scope) · Under git.pr: ask the removal PR cannot open (no run or debug journal) and the docs give no way forward (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r7 · finding [open] (reviewer: in scope) · Setup refusals all print summary unreadable=1, dropping the safe reason code (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r8 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r8 · finding [open] (reviewer: in scope) · docs/fr-writer-trust.md covers move_write.py, changed in this phase, but was neither edited nor re-stamped (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r9 · finding [open] (reviewer: in scope) · An app choice is saved before the review-required check and cannot be withdrawn (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r10 · finding [open] (reviewer: in scope) · app-yes/app-no count only this run's fresh authorizations (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r11 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r11 · finding [open] (reviewer: in scope) · read_inventory's narrow catch lets one escape make every later repo unreadable; EOF at the app key prompt aborts the loop (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r12 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r12 · finding [open] (reviewer: in scope) · Redacted ids are an unsalted hash of the guessable repo name (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r13 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r13 · finding [open] (reviewer: in scope) · Archived repos are listed regardless of fr-enablement (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r14 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=in -->
+### p4-r14 · finding [open] (reviewer: in scope) · Marketplace delivery of scripts/fr-adopt-quiet.py is not pinned (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r15 created=2026-12-19T09:43:17+00:00 phase=4 state=open review_scope=out -->
+### p4-r15 · finding [open] (reviewer: out of scope) · The native move prints an fr pr create command that refuses under git.pr: ask on a branch with no run (phase 4)
+
+SfiveAdoptReview at 361f013c.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: plan["source"] is pinned forever: a default-branch move during a config-PR pause or after a refused step strands the move (phase 4)
+
+Follows an advancing default branch the way the native move does and leaves newer product content untouched; test_default_advance_preserves_new_product_content.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r2 -->
+### p4-r2-resolved · finding [fixed] · resolves p4-r2: Checkpoint requires the fr tip to equal the copy and local fr to equal remote, never fast-forwarded (phase 4)
+
+Requires the copy to be an ancestor of fr and fast-forwards local fr under the lock only; test_fr_append_fast_forwards_only_a_related_copy, test_resume_between_copy_push_and_native_checkout.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r3 -->
+### p4-r3-resolved · finding [fixed] · resolves p4-r3: Completion requires the merged removal PR's head to equal the saved SHA; an updated removal draft never corroborates (phase 4)
+
+Accepts an updated removal PR only when its merged first-parent delta removes exactly the expected inputs; test_updated_removal_needs_exact_merged_delta.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r4 -->
+### p4-r4-resolved · finding [fixed] · resolves p4-r4: The plan is never retired; later reviewed fr-config changes make a finished repo permanently config-mismatch (phase 4)
+
+Retires a proven move, so later reviewed fr-config changes do not re-open it; test_completed_move_accepts_later_reviewed_configuration.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r5 -->
+### p4-r5-resolved · finding [fixed] · resolves p4-r5: The fixture gives every fr-config the full ruleset, so the rule step a real fresh init needs is never covered (phase 4)
+
+The fixture init leaves fr-config unprotected as the real init does, and the rule step stays owed; test_fresh_init_owes_rules_until_the_tip_is_reviewed, test_quiet_default.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r6 -->
+### p4-r6-resolved · finding [fixed] · resolves p4-r6: Under git.pr: ask the removal PR cannot open (no run or debug journal) and the docs give no way forward (phase 4)
+
+Native opt-in `fr placement move --to quiet --open-removal-pr OWNER/REPO@SHA` opens a draft through the move's own terminal gate, re-reads the remote after approval and never duplicates; the standalone move still only prints the command; test_adoption_draft_checks_the_remote_after_approval, test_adoption_uses_the_native_bound_draft_gate, test_redacted_apply_cannot_approve_through_the_controlling_terminal.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r7 -->
+### p4-r7-resolved · finding [fixed] · resolves p4-r7: Setup refusals all print summary unreadable=1, dropping the safe reason code (phase 4)
+
+Setup refusals print their fixed reason code; test_setup_refusals_report_only_the_safe_reason, test_missing_installation_and_missing_reader_are_named.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r8-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r8 -->
+### p4-r8-resolved · finding [fixed] · resolves p4-r8: docs/fr-writer-trust.md covers move_write.py, changed in this phase, but was neither edited nor re-stamped (phase 4)
+
+docs/fr-writer-trust.md and docs/verification-strategies.md updated; fr docs check is current.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r9 -->
+### p4-r9-resolved · finding [fixed] · resolves p4-r9: An app choice is saved before the review-required check and cannot be withdrawn (phase 4)
+
+`--no-app` withdraws an owed app choice without a forge write; test_declining_an_owed_app_clears_the_choice_without_a_write.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r10 -->
+### p4-r10-resolved · finding [fixed] · resolves p4-r10: app-yes/app-no count only this run's fresh authorizations (phase 4)
+
+App counts come from saved choices; test_summary_counts_saved_app_choices_on_an_interactive_retry, test_pending_pr_still_counts_the_earlier_app_choice.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r11-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r11 -->
+### p4-r11-resolved · finding [fixed] · resolves p4-r11: read_inventory's narrow catch lets one escape make every later repo unreadable; EOF at the app key prompt aborts the loop (phase 4)
+
+The reader answers unreadable for one request and stays alive; EOF at the key prompt refuses that repo only; test_reader_survives_an_exception_in_one_request, test_end_of_input_at_app_key_does_not_skip_other_selections.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r12-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r12 -->
+### p4-r12-resolved · finding [fixed] · resolves p4-r12: Redacted ids are an unsalted hash of the guessable repo name (phase 4)
+
+Redacted ids use a private random salt; test_redacted_ids_are_private_and_stable_only_with_saved_state.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r13-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r13 -->
+### p4-r13-resolved · finding [fixed] · resolves p4-r13: Archived repos are listed regardless of fr-enablement (phase 4)
+
+An archived repo is listed only if fr-enabled; test_an_archived_repo_must_still_be_enabled.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r14-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=fixed resolves=p4-r14 -->
+### p4-r14-resolved · finding [fixed] · resolves p4-r14: Marketplace delivery of scripts/fr-adopt-quiet.py is not pinned (phase 4)
+
+The marketplace install guard covers scripts/fr-adopt-quiet.py.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r15-resolved created=2026-12-19T09:43:17+00:00 phase=4 state=open resolves=p4-r15 out_of_scope=true -->
+### p4-r15-resolved · finding [out-of-scope] · resolves p4-r15: The native move prints an fr pr create command that refuses under git.pr: ask on a branch with no run (phase 4)
+
+The standalone move prints an fr pr create command that needs a run journal under git.pr: ask; this predates S5 and the standalone default stays unchanged on purpose. The adoption path uses the new opt-in draft gate instead.
