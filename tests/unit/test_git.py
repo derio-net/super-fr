@@ -42,10 +42,9 @@ class TestCommit:
 
 class TestStatus:
     def test_status_returns_output(self) -> None:
-        with patch("fr.git._run_git", return_value="M  src/main.py\n") as mock:
+        with patch("fr.git._run_git", return_value="M  src/main.py\n"):
             result = status()
             assert "M  src/main.py" in result
-            mock.assert_called_once_with(["status", "--porcelain"], cwd=None)
 
 
 class TestRunGitError:

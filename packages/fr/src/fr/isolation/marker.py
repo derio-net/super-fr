@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from fr.git import git_env
 from fr.isolation.where import container_evidence
 
 MARKER = ".fr-isolation"
@@ -50,6 +51,7 @@ def is_linked_worktree(root: Path) -> bool:
     try:
         out = subprocess.run(
             ["git", "-C", str(root), "rev-parse", "--git-dir", "--git-common-dir"],
+            env=git_env(),
             capture_output=True,
             text=True,
             timeout=30,

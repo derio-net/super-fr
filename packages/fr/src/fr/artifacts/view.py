@@ -20,7 +20,6 @@ Pure: no `typer`, no console, no `fr.commands`, no `fr.triage`.
 
 from __future__ import annotations
 
-import os
 import re
 import subprocess
 import sys
@@ -150,7 +149,7 @@ def _git(
     --quiet` that names nothing (exit 1, git silent) is empty stdout, the one failure that
     means "no such commit"; any other is still raised (l-errors-r12). *env*: what git is told
     besides."""
-    from fr.git import _GIT_ENV, GIT_TIMEOUT_SECONDS, git_argv
+    from fr.git import _GIT_ENV, GIT_TIMEOUT_SECONDS, git_argv, git_env
 
     try:
         done = subprocess.run(
@@ -158,7 +157,7 @@ def _git(
             cwd=repo,
             capture_output=True,
             timeout=GIT_TIMEOUT_SECONDS,
-            env={**os.environ, **_GIT_ENV, **(env or {})},
+            env=git_env(_GIT_ENV, env),
             input=stdin,
         )
     except (OSError, subprocess.TimeoutExpired) as e:

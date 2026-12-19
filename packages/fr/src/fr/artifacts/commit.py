@@ -53,6 +53,7 @@ from fr.git import (
     GitRefusal,
     GitUnavailableError,
     git_argv,
+    git_env,
     ignored_paths,
     remote_default_ref,
     remote_name,
@@ -1183,6 +1184,7 @@ def _restore_index(toplevel: Path, rel: Sequence[str], before: str) -> str:
         if entries:
             done = subprocess.run(
                 git_argv(toplevel, "update-index", "-z", "--index-info"),
+                env=git_env(),
                 cwd=toplevel,
                 input=entries,
                 capture_output=True,

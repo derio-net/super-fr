@@ -1016,7 +1016,10 @@ def require_current_config_worktree(root: Path) -> Path | None:
     path = ensure_config_worktree(root)
     if path is None:
         return None
-    dirty = _git(path, "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
+    status = _git(path, "status", "--porcelain", "--untracked-files=all")
+    if status.returncode:
+        raise SettingsError(f"cannot read git status in {path}: {status.stderr.strip()}")
+    dirty = status.stdout.splitlines()
     if dirty:
         raise SettingsError(
             f"placement quiet: the `{CONFIG_BRANCH}` worktree {path} has uncommitted changes "
@@ -1367,7 +1370,9 @@ def fr_worktree_problem(fr_root: Path, *, dirty: bool = True) -> str | None:
     if not dirty:
         return None
     status = _git(fr_root, "status", "--porcelain", "--untracked-files=no")
-    if status.returncode == 0 and status.stdout.strip():
+    if status.returncode:
+        return f"cannot read git status in {fr_root}: {status.stderr.strip()}"
+    if status.stdout.strip():
         first = status.stdout.strip().splitlines()[0][3:]
         return (
             f"the `{QUIET_BRANCH}` worktree at {fr_root} has uncommitted changes to tracked "
@@ -1378,7 +1383,9 @@ def fr_worktree_problem(fr_root: Path, *, dirty: bool = True) -> str | None:
 
 def _default_network(root: Path) -> Network:
     def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
-        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        from fr.git import git_env
+
+        env = git_env({"GIT_TERMINAL_PROMPT": "0"})
         try:
             return subprocess.run(
                 argv,
@@ -1849,10 +1856,10 @@ def _orphan_commit(
     `100755` (a moved `.fr/candidate-install` stays runnable)."""
     import tempfile
 
-    from fr.git import git_argv
+    from fr.git import git_argv, git_env
 
     with tempfile.TemporaryDirectory() as tmp:
-        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+        env = git_env({"GIT_INDEX_FILE": str(Path(tmp) / "index")})
 
         def run(*args: str, stdin: str | None = None) -> str:
             done = subprocess.run(

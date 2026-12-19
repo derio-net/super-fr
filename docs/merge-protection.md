@@ -16,7 +16,7 @@ covers:
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-19 fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35); the standalone move's PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-19 configuration proposals still use their own index even from a hook; fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35); the standalone move's PR hint under git.pr ask (p4-r15)
 ---
 
 # Merge protection for `main`

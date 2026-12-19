@@ -61,6 +61,7 @@ from fr.commands.common import (
     require_migrated_layout,
     resolve_repo_root,
 )
+from fr.git import git_env
 from fr.isolation.branchrefs import resolve_branch_refs
 from fr.isolation.landing import (
     branch_changed_paths,
@@ -698,10 +699,23 @@ def _edited_in_worktree(repo_root: Path, path: Path) -> bool:
     import subprocess
 
     rc = subprocess.run(
-        ["git", "-C", str(repo_root), "diff", "--quiet", "--", str(path)],
+        [
+            "git",
+            "-C",
+            str(repo_root),
+            "-c",
+            "diff.autoRefreshIndex=false",
+            "diff",
+            "--quiet",
+            "--",
+            str(path),
+        ],
+        env=git_env(),
         capture_output=True,
         check=False,
     ).returncode
+    if rc not in (0, 1):
+        raise GitStatusError(f"cannot check changes to {path} in {repo_root}: git diff exited {rc}")
     return rc == 1
 
 
@@ -723,6 +737,7 @@ def _refresh_usage(repo_root: Path, log: MoveLog, opts: _ArchiveOpts) -> None:
     for path in report.refreshed:
         subprocess.run(
             ["git", "-C", str(repo_root), "add", "--", str(path.relative_to(repo_root))],
+            env=git_env(),
             check=True,
             capture_output=True,
         )
@@ -802,6 +817,7 @@ def _open_ends_step(repo_root: Path, log: MoveLog, opts: _ArchiveOpts) -> None:
             path = af.write_back(filed)
             subprocess.run(
                 ["git", "-C", str(repo_root), "add", "--", str(path)],
+                env=git_env(),
                 check=True,
                 capture_output=True,
             )
@@ -842,6 +858,7 @@ def _write_manual_owed(repo_root: Path, plan: Any, blockers: tuple[str, ...]) ->
         if path is not None:
             subprocess.run(
                 ["git", "-C", str(repo_root), "add", "--", str(path)],
+                env=git_env(),
                 check=True,
                 capture_output=True,
             )
@@ -915,6 +932,7 @@ def _owed_step(repo_root: Path, log: MoveLog, opts: _ArchiveOpts) -> None:
             path = af.write_owed_back(filed)
             subprocess.run(
                 ["git", "-C", str(repo_root), "add", "--", str(path)],
+                env=git_env(),
                 check=True,
                 capture_output=True,
             )
@@ -1009,10 +1027,13 @@ def _porcelain(root: Path) -> set[str]:
 
     out = subprocess.run(
         ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=all"],
+        env=git_env(),
         capture_output=True,
         check=False,
-    ).stdout
-    return set(out.decode(errors="replace").splitlines())
+    )
+    if out.returncode:
+        raise GitStatusError(f"cannot read git status in {root}: git exited {out.returncode}")
+    return set(out.stdout.decode(errors="replace").splitlines())
 
 
 def _dry_run(run: Callable[..., None], args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
@@ -1058,6 +1079,9 @@ def _dry_run(run: Callable[..., None], args: tuple[Any, ...], kwargs: dict[str, 
                 with _rooted_at(scratch):
                     code = _exit_code_of(run, args, kwargs)
                 staged = sorted(_porcelain(scratch) - baseline)
+    except GitStatusError as e:
+        err_console.print(escape(str(e)))
+        raise typer.Exit(1) from e
     except Exception as e:
         _report_preview(staged, ledger)
         if ledger.refused:

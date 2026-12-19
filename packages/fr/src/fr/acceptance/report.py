@@ -27,6 +27,7 @@ from fr.acceptance.model import (
     split_ref,
 )
 from fr.artifacts.layout import repo_rel
+from fr.git import git_env
 
 STATUS_LABEL = {
     "ci": ("CI · per-PR", "ci"),
@@ -489,6 +490,7 @@ def render_report(
     )
     ts = subprocess.run(
         ["git", "log", "-1", "--format=%cs %h"],
+        env=git_env(),
         cwd=root,
         capture_output=True,
         text=True,

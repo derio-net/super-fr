@@ -16,7 +16,6 @@ with a subject fr composes through the templates. The final tree never changes.
 
 from __future__ import annotations
 
-import os
 import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
@@ -24,6 +23,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
+from fr.git import git_env
 from fr.git_policy.templates import (
     fr_commit_kind,
     parse_subject,
@@ -71,7 +71,7 @@ def run_git(
     return subprocess.run(
         ["git", *args],
         cwd=cwd,
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})},
+        env=git_env({"GIT_TERMINAL_PROMPT": "0"}, env),
         input=stdin,
         capture_output=True,
         text=True,
