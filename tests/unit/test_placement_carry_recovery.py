@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 import yaml
 from fr.artifacts import paths
-from fr.git_policy import push
+from fr.git_policy import push, vouch
 from fr.isolation.marker import marker_at
 from fr.placement import drift, quiet
 from fr.settings import SettingsError
@@ -115,6 +115,7 @@ def test_unpublished_failure_restores_both_sides_and_retries(
             assert git(ws, "config", "commit.gpgsign").strip() == "true"
             git(root, "config", "--unset", "commit.gpgsign")
     assert "migrate-branch" in str(error.value)
+    assert "rolled back" in str(error.value), str(error.value)
     assert (_work(ws), _work(fr), git(origin, "show-ref")) == before
     assert (ws / FRAG).read_text() == FRAG_TEXT
     assert not (fr / LIVE).exists()
@@ -257,6 +258,43 @@ def test_later_commit_is_not_rolled_back_or_reported_as_ours(
     assert "residue" in str(error.value)
 
 
+def test_inherited_product_index_is_not_used_for_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.commit import commit_paths
+
+    root, ws = drifted(tmp_path)
+    fr = quiet.ensure_worktree(ws)
+    index = git(ws, "rev-parse", "--path-format=absolute", "--git-path", "index").strip()
+    (ws / "mine").write_text("staged")
+    git(ws, "add", "mine")
+    (ws / "mine").write_text("unstaged")
+    log = tmp_path / "product-hook"
+    _hook(
+        root / ".git/hooks",
+        "pre-commit",
+        'test -n "$GIT_INDEX_FILE" && test -f README.md || exit 1\n'
+        f'git diff --cached --name-only > "{log}"',
+    )
+    with monkeypatch.context() as hook:
+        hook.setenv("GIT_INDEX_FILE", index)
+        drift.migrate_branch(ws)
+    _landed(ws, tmp_path / "origin.git")
+    assert log.read_text().splitlines() == [FRAG]
+    before = _work(ws)
+    assert git(ws, "diff", "--cached", "--name-only").splitlines() == ["mine"]
+    assert git(ws, "show", ":mine") == "staged" and (ws / "mine").read_text() == "unstaged"
+    note = fr / LIVE / "note"
+    note.write_text("metadata")
+    with monkeypatch.context() as hook:
+        hook.setenv("GIT_INDEX_FILE", index)
+        outcome = commit_paths(fr, [note], "chore(fr): metadata")
+    assert outcome.committed, outcome.reason
+    assert git(fr, "show", f"HEAD:{LIVE}/note") == "metadata"
+    assert not git(fr, "diff", "--cached", "--name-only")
+    assert _work(ws) == before
+
+
 def test_product_hook_keeps_its_glob_semantics(tmp_path: Path) -> None:
     root, ws = drifted(tmp_path)
     before = _head(ws)
@@ -324,7 +362,7 @@ def test_checkout_changed_while_asking_is_left_alone(tmp_path: Path) -> None:
 def test_moved_tip_cannot_publish_half_a_migration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, moved: str
 ) -> None:
-    from fr.git_policy import product, vouch
+    from fr.git_policy import product
 
     _, ws = drifted(tmp_path)
     fr = quiet.ensure_worktree(ws)
@@ -379,8 +417,6 @@ def test_branch_diff_keeps_raw_git_names(tmp_path: Path, control: bool) -> None:
 def test_retry_preserves_the_pending_pair(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, retry: str
 ) -> None:
-    from fr.git_policy import vouch
-
     _, ws = drifted(tmp_path)
     fr = quiet.ensure_worktree(ws)
     origin = tmp_path / "origin.git"

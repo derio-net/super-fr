@@ -171,7 +171,21 @@ def _record_pushed_head(repo_root: Path, space: Any) -> str | None:
         if staged:
             if run_git(space.root, [literal, "diff", "--quiet", "--", rel]).returncode:
                 raise PushRefusedError(f"{exc}; index changed at {path}; left in place") from exc
-            _git(space.root, literal, "restore", "--source", parent, "--staged", "--", rel)
-        book.restore({path: before[path]})
+        if staged or before[path] is not None:
+            # Restore the index and file together. With optional Git writes off,
+            # status cannot refresh a stale stat entry before the carry is undone.
+            _git(
+                space.root,
+                literal,
+                "restore",
+                "--source",
+                parent,
+                "--staged",
+                "--worktree",
+                "--",
+                rel,
+            )
+        else:
+            book.restore({path: None})
         raise
     return subject if outcome.committed else None
