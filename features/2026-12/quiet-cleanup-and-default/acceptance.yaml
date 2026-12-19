@@ -707,3 +707,10 @@ amendments:
     ref: super-fr:tests/unit/test_dispatch_pin.py#test_a_pin_that_is_no_authority_fails_closed
     why: 'D28: quiet dispatch runs only under a reviewed pin on protected fr-config,
       re-verified each tick, with the pinned bytes.'
+  - row: release-closed-unmerged-landing
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_release_script.py#test_the_forge_read_counts_only_landed_prs_including_a_closed_landing
+    why: simplicity-r6 renamed scripts/release.py to release_forge.py and its tests
+      to test_release_forge.py; R35 moved release making to the train program.
