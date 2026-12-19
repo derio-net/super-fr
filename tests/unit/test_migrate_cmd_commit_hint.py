@@ -208,6 +208,35 @@ def test_ignored_journal_is_named_as_local_not_published(
     assert not _commands(output) and "configuration branch" not in output
 
 
+@pytest.mark.parametrize("index_only", [True, False])
+def test_root_move_advice_uses_the_owner_not_the_hook_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, index_only: bool
+) -> None:
+    root = make_repo(tmp_path)
+    monkeypatch.chdir(root)
+    old = root / paths.OLD_ARTIFACT_ROOT / "one.md"
+    old.parent.mkdir(parents=True)
+    old.write_text("owner")
+    git(root, "add", str(old))
+    git(root, "commit", "-qm", "old artifact")
+    _stage_other(root)
+    caller = tmp_path / "hook"
+    git(root, "clone", "-q", str(root), str(caller))
+    git(caller, "rm", "--cached", str(caller / old.relative_to(root)))
+    index = caller / ".git/index"
+    before = index.read_bytes()
+    with monkeypatch.context() as hook:
+        hook.setenv("GIT_INDEX_FILE", str(index))
+        if not index_only:
+            hook.setenv("GIT_DIR", str(caller / ".git"))
+            hook.setenv("GIT_WORK_TREE", str(caller))
+        output = _migrate(root)
+    assert index.read_bytes() == before
+    assert str(root / ".git") in output and str(caller) not in output, output
+    _run_advice(output, tmp_path, root)
+    assert git(root, "show", f"HEAD:{paths.ARTIFACT_ROOT}/one.md") == "owner"
+
+
 @pytest.mark.parametrize("other", [b"unrelated-\xff", b"conflict\rname"])
 def test_unrelated_index_bytes_do_not_change_migration_advice(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, other: bytes

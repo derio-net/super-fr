@@ -444,8 +444,12 @@ def _pathspec(inside: list[str], repo_root: Path, *, many: bool) -> str:
         import subprocess
         import tempfile
 
+        from fr.git import git_argv, git_env
+
         done = subprocess.run(
-            ["git", "-C", str(repo_root), "rev-parse", "--absolute-git-dir"],
+            git_argv(repo_root, "rev-parse", "--absolute-git-dir"),
+            cwd=repo_root,
+            env=git_env(),
             capture_output=True,
             text=True,
             check=False,
@@ -465,12 +469,15 @@ def _write_status(root: Path, paths: list[Path]) -> dict[Path, bytes] | None:
     import subprocess
     from itertools import batched
 
-    from fr.git import GIT_TIMEOUT_SECONDS, git_argv
+    from fr.git import GIT_TIMEOUT_SECONDS, git_argv, git_env
+
+    env = git_env()
 
     def git(*args: str) -> bytes:
         return subprocess.check_output(
-            git_argv(root, "--no-optional-locks", "--literal-pathspecs", *args),
+            git_argv(root, "--literal-pathspecs", *args),
             cwd=root,
+            env=env,
             stderr=subprocess.PIPE,
             timeout=GIT_TIMEOUT_SECONDS,
         )
