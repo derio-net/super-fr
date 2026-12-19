@@ -4,6 +4,7 @@ base: 9120a5d08c22d3327e3eed680306f994f6ad10d7
 heads:
 - f78dd64479d49dc55dd4040aaddb688d02d21e66
 - 40cc2bd6bc64fb9e16ee01cd6d7b1c85758a1031
+- 6f949e09f5bbb400f662927ea8c30d7bb66165a4
 formerly:
   features:
   - moved__2026-12-09-quiet-cleanup-and-default
