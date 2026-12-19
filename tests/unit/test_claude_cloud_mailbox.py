@@ -82,6 +82,15 @@ def test_the_run_unit_contract_holds_on_an_opened_mailbox(tmp_path: Path) -> Non
 # ------------------------------------------------------------------ dispatch
 
 
+def test_cloud_forwards_the_quiet_fetch_instructions(tmp_path: Path) -> None:
+    from tests.unit.test_triage_batch_dispatch import _brief
+
+    runner = _opened(tmp_path)
+    runner.dispatch(run_item(brief=_brief()))
+    (request,) = _requests(tmp_path)
+    assert "git fetch origin fr fr-config" in request["prompt"] == _brief()
+
+
 def test_dispatch_writes_a_pending_request_and_returns_its_pending_handle(
     tmp_path: Path,
 ) -> None:

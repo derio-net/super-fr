@@ -124,15 +124,181 @@ def test_init_quiet_refuses_a_preexisting_local_fr_branch(tmp_path: Path) -> Non
 # --- p3-r10: `apply --to` reads the switch only ---------------------------------------
 
 
-def test_apply_to_is_refused_by_the_switch_alone_without_a_worktree(tmp_path: Path) -> None:
+def test_apply_refuses_unknown_runner_without_a_worktree(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
     push_quiet_switch(repo, QUIET)
     git(repo, "checkout", "-q", "-b", "feat/q")  # space_for would create the fr worktree
     code, out = _invoke(repo, "apply", "--all", "--to", "vk")
     assert code == 2, out
-    assert "not available under placement quiet" in out
+    assert "unknown runner" in out
     home = Path(os.environ["HOME"])
     assert not (home / ".cache" / "fr" / "worktrees" / "work" / "fr").exists()
+
+
+def test_quiet_dispatch_respects_disabled_tracking_before_any_forge_call(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.commands import apply_cmd
+    from fr_dispatch import discover_plans
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import quiet_inputs
+
+    work, _ = quiet_inputs(tmp_path, policy="forge:\n  labels: off\n")
+    gh = FakeGhClient()
+    monkeypatch.setenv("FR_REPOS_DIR", str(work.parent))
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    code, out = _invoke(work, "apply", "--all", "--to", "cncd", "--yes")
+    assert code == 2 and "labels" in out, out
+    failures: list[str] = []
+    assert discover_plans("example/work", gh, failures=failures) == []
+    assert failures and "labels" in failures[0]
+    assert not gh.calls and not gh.attempted_mutations
+
+
+def test_quiet_apply_id_refuses_unpublished_local_edit_before_queueing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.commands import apply_cmd
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import FIRST, quiet_inputs
+
+    work, _ = quiet_inputs(tmp_path)
+    local = ensure_worktree(work)
+    (local / FIRST / "plans/job/_prose.md").write_text("only here")
+    gh = FakeGhClient()
+    gh.add_issue("example/work", 1)
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    code, out = _invoke(work, "apply", "old-plan", "--to", "cncd", "--yes")
+    assert code and "origin/fr" in out and "push" in out, out
+    assert not gh.attempted_mutations
+
+
+@pytest.mark.parametrize("target", ["--all", "old-plan"])
+def test_quiet_apply_checks_merge_evidence_before_mutation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str
+) -> None:
+    from fr.commands import apply_cmd
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import quiet_inputs
+
+    work, _ = quiet_inputs(tmp_path, tracked=False)
+    gh = FakeGhClient()
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+
+    def offline(repo: str, branch: str) -> None:
+        raise RuntimeError("no forge history")
+
+    monkeypatch.setattr(gh, "list_prs_by_head", offline)
+    code, out = _invoke(work, "apply", target, "--to", "cncd", "--yes")
+    assert code != 0 and "no forge history" in out, out
+    assert not gh.attempted_mutations
+
+
+def test_quiet_apply_excludes_unclosed_merges(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.commands import apply_cmd
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import quiet_inputs
+
+    work, _ = quiet_inputs(tmp_path, tracked=False)
+    gh = FakeGhClient()
+    git(work, "commit", "-qm", "rebase", "--allow-empty")
+    git(work, "push", "-q", "origin", "main")
+    gh.add_pr(
+        "example/work",
+        5,
+        head_ref="feat/job-1",
+        state="MERGED",
+        merge_commit=git(work, "rev-parse", "HEAD").strip(),
+    )
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    code, out = _invoke(work, "apply", "old-plan", "--to", "cncd", "--yes")
+    assert code and "merged" in out and not gh.attempted_mutations, out
+    code, out = _invoke(work, "apply", "--all", "--to", "cncd")
+    assert not code and "2026-04-two--job" in out and "old-plan" not in out, out
+
+
+def test_quiet_apply_refuses_unwritable_tracking_before_create(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.commands import apply_cmd
+    from fr.placement import quiet
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import quiet_inputs
+
+    work, _ = quiet_inputs(tmp_path, tracked=False)
+    gh = FakeGhClient()
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+
+    def unavailable(repo: Path) -> None:
+        raise SettingsError("no safe writer")
+
+    monkeypatch.setattr(quiet, "ensure_worktree", unavailable)
+    code, out = _invoke(work, "apply", "old-plan", "--to", "cncd", "--yes")
+    assert code != 0 and "no safe writer" in out, out
+    assert not gh.attempted_mutations
+
+
+def test_quiet_apply_publishes_then_fresh_bridge_dispatches(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.commands import apply_cmd
+    from fr.git_policy import push
+    from fr_dispatch import discover_plans, tick
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import FIRST, quiet_inputs
+    from tests.unit.test_tick_workitem import FakeRunner
+
+    work, _ = quiet_inputs(tmp_path, tracked=False)
+    gh = FakeGhClient()
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    bridge = tmp_path / "bridge"
+    bridge.mkdir()
+    git(bridge, "clone", "-q", str(tmp_path / "origin.git"), "work")
+    monkeypatch.setenv("FR_REPOS_DIR", str(bridge))
+    checkout = bridge / "work"
+    before = git(checkout, "worktree", "list")
+    runner = FakeRunner()
+    with monkeypatch.context() as patch:
+
+        def rejected(*args, **kwargs):
+            raise push.PushRefusedError("tracking push refused")
+
+        patch.setattr(push, "_atomic_push", rejected)
+        code, out = _invoke(work, "apply", "old-plan", "--to", "cncd", "--yes")
+        assert code and "tracking push refused" in out and "retry" in out, out
+    assert len(gh.issues) == 1
+    assert discover_plans("example/work", gh) == []
+    code, out = _invoke(work, "apply", "--all", "--to", "cncd", "--yes")
+    assert code == 0, out
+    assert len(gh.issues) == 2
+    assert all("runner:cncd" in issue.labels for issue in gh.issues.values())
+    git(checkout, "fetch", "-q", "origin", "fr")
+    assert "issues/1" in git(checkout, "show", f"origin/fr:{FIRST}/plans/job/01.yaml")
+    plans = discover_plans("example/work", gh)
+    assert [p.meta.plan for p in plans] == ["old-plan", "2026-04-two--job"]
+    for plan in plans:
+        result = tick(plan, gh, runner)
+        assert result.synced == 1 and not result.errors, result
+    assert [i.tracking for i in runner.dispatched] == [
+        f"https://github.com/example/work/issues/{n}" for n in (1, 2)
+    ]
+    assert discover_plans("example/work", gh) == []
+    assert git(checkout, "worktree", "list") == before
+    assert git(checkout, "status", "--porcelain") == ""
+    assert not (checkout / "docs").exists()
 
 
 # --- p3-r6: a feature root records the branch that owns it -------------------------------

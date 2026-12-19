@@ -40,6 +40,7 @@ from fr.ghclient import (
     CommandRunner,
     PublicationProject,
     UnsupportedBatchOps,
+    contents_path,
     filter_issues_by_body,
 )
 from fr.labels import LabelDef
@@ -382,24 +383,24 @@ class RealTeaClient(UnsupportedBatchOps):
         """Actions variables are GitHub's: this forge has none to read."""
         return None
 
-    def file_exists(self, repo: str, path: str) -> bool:
+    def file_exists(self, repo: str, path: str, *, ref: str | None = None) -> bool:
         """Contents-API existence probe. A TeaError reads as "not found" — the
         safe direction (same posture as the GitHub/GitLab adapters) — except one
         naming a login page, which is re-raised (gh#1554).
         `api_json` is what makes a 404 an error: tea itself exits 0."""
         try:
-            _tea.api_json(f"/repos/{repo}/contents/{path}")
+            _tea.api_json("/" + contents_path(repo, path, ref))
             return True
         except _tea.TeaError as exc:
             if _tea.names_login_page(exc):
                 raise
             return False
 
-    def list_dir(self, repo: str, path: str) -> list[str]:
+    def list_dir(self, repo: str, path: str, *, ref: str | None = None) -> list[str]:
         """Entry names under `path`. `[]` on a TeaError, except one naming a
         login page, which is re-raised (gh#1554)."""
         try:
-            entries = _tea.api_json(f"/repos/{repo}/contents/{path}")
+            entries = _tea.api_json("/" + contents_path(repo, path, ref))
         except _tea.TeaError as exc:
             if _tea.names_login_page(exc):
                 raise

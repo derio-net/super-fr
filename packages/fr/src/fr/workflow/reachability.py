@@ -42,7 +42,9 @@ ORIGIN_HEAD = "origin/HEAD"
 its message and its tests cannot disagree about it."""
 
 
-def unreachable_paths(repo_root: Path, paths: Iterable[str]) -> list[Path]:
+def unreachable_paths(
+    repo_root: Path, paths: Iterable[str], *, ref: str | None = None
+) -> list[Path]:
     """Which of `paths` (repo-relative) are absent from `origin/HEAD`.
 
     Empty list = reachable. A path that is a **directory** in the working
@@ -55,15 +57,16 @@ def unreachable_paths(repo_root: Path, paths: Iterable[str]) -> list[Path]:
     into the `git remote set-head` hint.
     """
     missing: list[Path] = []
+    origin = f"refs/remotes/origin/{ref}" if ref else ORIGIN_HEAD
     for path in paths:
         target = repo_root / path
-        if target.is_dir():
+        if ref is None and target.is_dir():
             candidates = [
                 p.relative_to(repo_root) for p in sorted(target.rglob("*")) if p.is_file()
             ]
         else:
             candidates = [Path(path)]
         missing.extend(
-            rel for rel in candidates if not file_on_ref(ORIGIN_HEAD, str(rel), cwd=repo_root)
+            rel for rel in candidates if not file_on_ref(origin, str(rel), cwd=repo_root)
         )
     return missing

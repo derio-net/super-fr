@@ -1335,9 +1335,11 @@ class RealGhRestClient:
         """A conditional REST read: unchanged on a 304 (spec 2026-10-12-quota-pacing R8)."""
         return _gh.probe(self._gh, path, etag)
 
-    def file_exists(self, repo: str, path: str) -> bool:
+    def file_exists(self, repo: str, path: str, *, ref: str | None = None) -> bool:
+        from fr.ghclient import contents_path
+
         try:
-            self._api(f"repos/{repo}/contents/{path}")
+            self._api(contents_path(repo, path, ref))
         except GhError as exc:
             if _is_404(exc):
                 return False
@@ -1354,9 +1356,11 @@ class RealGhRestClient:
         value = raw.get("value") if isinstance(raw, dict) else None
         return value if isinstance(value, str) else None
 
-    def list_dir(self, repo: str, path: str) -> list[str]:
+    def list_dir(self, repo: str, path: str, *, ref: str | None = None) -> list[str]:
+        from fr.ghclient import contents_path
+
         try:
-            raw = self._api(f"repos/{repo}/contents/{path}")
+            raw = self._api(contents_path(repo, path, ref))
         except GhError as exc:
             if _is_404(exc):
                 return []

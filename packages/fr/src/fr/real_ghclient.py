@@ -509,8 +509,8 @@ class RealGhClient:
         _gh._run_gh(["issue", "comment", str(number), "--repo", repo, "--body", body])
 
     @_hosted
-    def file_exists(self, repo: str, path: str) -> bool:
-        """Contents-API existence probe on the default branch.
+    def file_exists(self, repo: str, path: str, *, ref: str | None = None) -> bool:
+        """Contents-API existence probe at ref (default branch if omitted).
 
         `gh api` exits non-zero on 404; any other error also reads as
         "not found" — the spec-archival callers treat unresolved as
@@ -519,7 +519,9 @@ class RealGhClient:
         from fr.gh import GhError
 
         try:
-            _gh._run_gh(["api", f"repos/{repo}/contents/{path}", "--silent"])
+            from fr.ghclient import contents_path
+
+            _gh._run_gh(["api", contents_path(repo, path, ref), "--silent"])
             return True
         except GhError:
             return False
@@ -545,7 +547,7 @@ class RealGhClient:
         return value if isinstance(value, str) else None
 
     @_hosted
-    def list_dir(self, repo: str, path: str) -> list[str]:
+    def list_dir(self, repo: str, path: str, *, ref: str | None = None) -> list[str]:
         """Entry names under `path` (contents API). `[]` on any GhError.
 
         A 404 (missing dir) reads as "no such dir" — the safe direction, same
@@ -555,7 +557,9 @@ class RealGhClient:
         from fr.gh import GhError
 
         try:
-            out = _gh._run_gh(["api", f"repos/{repo}/contents/{path}", "--jq", ".[].name"])
+            from fr.ghclient import contents_path
+
+            out = _gh._run_gh(["api", contents_path(repo, path, ref), "--jq", ".[].name"])
         except GhError:
             return []
         return [line for line in out.splitlines() if line.strip()]

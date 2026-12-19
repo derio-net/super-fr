@@ -52,8 +52,8 @@ it is done, so archive it instead of dispatching it. `fr apply` with no flag is 
 run**. It lists what it would do: ensure labels, create an issue, edit labels, edit a
 body, set a state. Read the preview, then act.
 
-The plan and its spec must already be on the default branch, because the runner works
-from its own checkout of it. Otherwise this exits 2 (see "What do you check before you dispatch?" below):
+Under `repo`, merge the plan and spec to the default branch first. The runner works
+from its own checkout of it. Otherwise this exits 2:
 
 ```bash
 fr apply docs/fr/plans/2026-11-11-webhook-limiter --to cncd --yes
@@ -69,6 +69,23 @@ line into each affected phase file.
 Commit and push that change, and name the issue URLs in the
 commit body. Then the runner's checkout can see them, and you have a trail if a dispatch
 turns out to be wrong.
+
+Under **quiet**, push the plan and spec to the `fr` branch instead. Fetch both quiet
+branches in the checkout that queues work and in the bridge checkout:
+
+```bash
+git fetch origin fr fr-config
+fr apply 2026-11-webhook-limiter--implement --to cncd   # preview
+fr apply 2026-11-webhook-limiter--implement --to cncd --yes
+```
+
+Use the plan id or its folder, or `--all` for every live plan. The product checkout
+needs no run cursor. The folder and its spec must match the pushed files together:
+if they differ, push the changes with `fr push` first. The command records new issue
+URLs on `fr` and pushes them itself. If publication fails, fix the reported problem
+and repeat the same command. It looks for the issues it already created before it
+creates any more. The bridge reads the pushed plans without checking out `fr` and
+dispatches only after it can see the tracking URLs. Stealth does not support `--to`.
 
 ## How does tracking differ from queueing?
 
@@ -107,7 +124,8 @@ bridge skips each kind of write (labels or issues) that is off for the repo. See
    repo for merged pull requests that match the plan's slug, and read the file at each
    deliverable path. If the work is there, stop and reconcile with the operator. This
    check exists because a plan with nothing ticked once had fifteen merged PRs behind it.
-3. **Merge the plan and its spec first.** A remote runner pulls the repo, so `fr apply --yes
+3. **Publish the plan and spec first.** Under quiet, push both to `fr` as above.
+   Under `repo`, a remote runner pulls the repo, so `fr apply --yes
    --to` refuses (exit 2, listing the unreachable paths) unless both are on the default
    branch. Open a PR for spec and plan, merge it, and make the dispatch writeback a
    second, small PR. If you have never run `git remote set-head origin --auto`, `apply`
@@ -160,7 +178,9 @@ When a queued phase sits still, work through these, in order:
    send whatever the link points to. Replace the link with the file.
 2. **Is the phase eligible?** `fr status <plan-dir>`. A phase dispatches only when its
    rendered labels say ready-but-not-synced, it has a `tracking_issue`, and plan and spec
-   are on the default branch.
+   are on the default branch (`repo`) or together on `origin/fr` (quiet). A merged
+   feature is not eligible even if close-out is still pending. If fr cannot tell
+   whether it merged, check the reported Git history or forge read before retrying.
 3. **Dispatched in error?** `fr undispatch <plan-dir> --yes` closes the issues. It leaves
    the runner's own records alone: reaping them is the runner's job.
 4. **Was the issue queued to the VK runner?** That runner was removed, so nothing picks up

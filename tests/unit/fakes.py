@@ -100,6 +100,7 @@ class FakeGhClient(TrustAnswers):
         self.fail_on_mutation: int | None = None
         # (repo, path) pairs the fake contents API reports as existing.
         self.remote_files: set[tuple[str, str]] = set()
+        self.ref_files: set[tuple[str, str, str]] = set()
         # (repo, name) -> an Actions repository variable's value (`repo_variable`), and the
         # workflow dispatches the fake accepted; `dispatch_error` makes the next ones refuse.
         self.repo_variables: dict[tuple[str, str], str] = {}
@@ -254,7 +255,9 @@ class FakeGhClient(TrustAnswers):
             return []
         return list(i.linked_prs)
 
-    def file_exists(self, repo: str, path: str) -> bool:
+    def file_exists(self, repo: str, path: str, *, ref: str | None = None) -> bool:
+        if ref is not None:
+            return (repo, ref, path) in self.ref_files
         self.calls.append(("file_exists", {"repo": repo, "path": path}))
         return (repo, path) in self.remote_files
 
@@ -268,9 +271,17 @@ class FakeGhClient(TrustAnswers):
             raise self.dispatch_error
         self.dispatches.append((repo, workflow, dict(inputs)))
 
-    def list_dir(self, repo: str, path: str) -> list[str]:
+    def list_dir(self, repo: str, path: str, *, ref: str | None = None) -> list[str]:
         self.calls.append(("list_dir", {"repo": repo, "path": path}))
         prefix = f"{path.rstrip('/')}/"
+        if ref is not None:
+            return sorted(
+                {
+                    p[len(prefix) :].split("/", 1)[0]
+                    for r, b, p in self.ref_files
+                    if (r, b) == (repo, ref) and p.startswith(prefix)
+                }
+            )
         names: set[str] = set()
         for r, p in self.remote_tree:
             if r == repo and p.startswith(prefix):
@@ -525,6 +536,7 @@ class FakeGhClient(TrustAnswers):
             "state": p["state"],
             "draft": p["draft"],
             "head_oid": p.get("head_oid", ""),
+            **({"merge_commit": p["merge_commit"]} if "merge_commit" in p else {}),
             "head_ref": p["head_ref"],
             "base_ref": p["base_ref"],
             "mergeable": p["mergeable"],

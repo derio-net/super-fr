@@ -41,8 +41,11 @@ dequeues; mixing runners per phase is legal.
    and `gh api repos/<target>/contents/<path>`).
    Evidence found → STOP and reconcile with the operator; do not
    dispatch.
-3. The plan and its referenced spec MUST be merged to the default
-   branch before running `fr apply --yes`. The CLI refuses with exit 2
+3. For `--to` under quiet, push the plan and its spec together to `fr`
+   and run `git fetch origin fr fr-config` in the bridge checkout. Use the
+   plan id or its folder. A local change must be pushed before dispatch.
+   Stealth refuses `--to`. Under `repo`, the plan and its referenced spec
+   MUST be merged to the default branch. The CLI refuses with exit 2
    otherwise, listing the unreachable paths. If you've just written the
    plan, open a PR for spec+plan and merge it before running this
    workflow. The dispatch + writeback is then a separate (small) PR —
@@ -56,7 +59,8 @@ anything else.
 
 ## Procedure
 
-1. **Preview** (dry-run is the default):
+1. **Preview** (dry-run is the default). For queueing, add the same
+   `--to <runner>` to the preview and the approved command in step 3:
    ```bash
    fr apply <plan-dir>
    ```
@@ -68,7 +72,10 @@ anything else.
    fr apply <plan-dir> --yes
    ```
 4. **Relay the Issue URLs** from the apply output (`created:` block).
-5. **Commit the staged writeback.** `fr apply --yes` stages the
+5. **Check the writeback.** Under quiet, `--to` commits and pushes new tracking
+   URLs on `fr` itself. On a publication error, fix the reported problem and retry
+   the same command; it checks for issues already created. Do not commit the
+   URLs on the product branch. Under `repo`, `fr apply --yes` stages the
    `tracking_issue` line into each affected `<plan>/<NN>.yaml`.
    Commit and push (or open a PR — operator's convention) so the
    bridge's checkout can see the URLs on its next tick. Subject:

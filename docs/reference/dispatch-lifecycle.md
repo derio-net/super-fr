@@ -19,8 +19,8 @@ reviewed: 2026-12-17 merged main into gates-and-queue, keeping the notes of both
 
 # Dispatch labels and the per-repo plan profile
 
-`fr apply --to <runner>` turns each phase of a merged plan into a tracking issue. It hands
-ready phases to a runner, which opens one PR for each phase. The walkthrough is in
+`fr apply --to <runner>` queues a published plan's phases through tracking issues. The
+bridge hands ready phases to a runner, which opens one PR for each phase. The walkthrough is in
 [fr-dispatch](../explainers/fr-dispatch.md). This page is the reference for what the
 labels mean.
 
@@ -60,10 +60,18 @@ reports the failure. It never falls back to the defaults.
 
 ## The reachability gate
 
-`fr apply --yes --to <runner>` stops unless the plan and its spec are merged to the
+Under `repo`, `fr apply --yes --to <runner>` stops unless the plan and its spec are merged to the
 default branch. The runner works from its own checkout of that branch, so it cannot see
 anything that is not there. The command then exits 2 and lists the paths that the runner
 cannot reach.
+
+Under quiet the source is `origin/fr`, not the product branch. A plan and its spec
+must belong to the same live feature and match the pushed bytes. Discovery excludes
+merged features, including squash or rebase merges that have not yet closed out.
+An unreadable history, missing input or failed merge check stops dispatch. `cncd`
+receives the files, the spec text and the paths on `fr`; the bridge needs no
+worktree of that branch. Fetch `fr` and `fr-config` before each pass. New tracking
+URLs are committed and pushed on `fr` by `apply`. Under stealth `--to` is refused.
 
 ## Optional runner protocols
 

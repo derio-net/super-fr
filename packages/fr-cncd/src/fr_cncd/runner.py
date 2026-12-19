@@ -76,7 +76,22 @@ def _plan_folder_files(plan_dir: Path) -> dict[str, str]:
             f"plan folder {plan_dir} holds a symlink ({', '.join(links)}); "
             "cncd dispatch sends only regular files, replace it with the file itself"
         )
-    return {p.name: p.read_text() for p in entries if p.is_file()}
+    return {p.name: p.read_bytes().decode() for p in entries if p.is_file()}
+
+
+def _local_spec(root: Path, relative: str) -> str:
+    """Apply the folder's no-links rule to each component of the local spec."""
+    path = root / relative
+    if not path.is_relative_to(root) or ".." in path.parts:
+        raise CncdError(f"spec {relative} outside the repo")
+    current = root
+    for part in path.relative_to(root).parts:
+        current /= part
+        if current.is_symlink():
+            raise CncdError(f"spec {relative} crosses a symlink at {current}")
+    if not path.is_file():
+        raise CncdError(f"spec {relative} is not a regular file")
+    return path.read_bytes().decode()
 
 
 def build_ingest_payload(item: WorkItem) -> dict[str, Any]:
@@ -103,8 +118,8 @@ def build_ingest_payload(item: WorkItem) -> dict[str, Any]:
     at `can_dispatch`.
     """
     plan, phase, issue_number = phase_payload(item)
-    files = _plan_folder_files(plan.dir)
-    return {
+    source = plan.snapshot
+    payload: dict[str, Any] = {
         "kind": "plan_folder",
         "schema_version": 2,
         "plan": plan.meta.plan,
@@ -113,11 +128,16 @@ def build_ingest_payload(item: WorkItem) -> dict[str, Any]:
         "issue_number": issue_number,
         "phase": phase.phase.number,
         "source_path": plan.repo_relative_dir.as_posix(),
-        "files": files,
+        "files": dict(source.files) if source else _plan_folder_files(plan.dir),
         "id": item.id,
         "unit": item.unit,
         "parent": item.parent,
     }
+    if source:
+        payload.update(source_ref="fr", spec_path=source.spec, spec=source.spec_text)
+    elif plan.spec_path and plan.repo_root:
+        payload.update(spec_path=plan.spec_path, spec=_local_spec(plan.repo_root, plan.spec_path))
+    return payload
 
 
 class CncdRunner:

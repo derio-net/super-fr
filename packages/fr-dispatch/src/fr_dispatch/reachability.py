@@ -26,6 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from fr.parser import Plan
 from fr.workflow.reachability import ORIGIN_HEAD, unreachable_paths
 
 if TYPE_CHECKING:
@@ -89,8 +90,8 @@ def _missing_remotely(ref: ArtifactRef, gh: GhClient) -> bool:
     returns `[]` for both "absent" and "empty" — the safe direction here.
     """
     if ref.kind == "plan":
-        return not gh.list_dir(ref.repo, ref.path)
-    return not gh.file_exists(ref.repo, ref.path)
+        return not gh.list_dir(ref.repo, ref.path, ref=ref.ref)
+    return not gh.file_exists(ref.repo, ref.path, ref=ref.ref)
 
 
 def unreachable_inputs(
@@ -117,15 +118,26 @@ def unreachable_inputs(
     correct.
     """
     out: list[Unreachable] = []
+    checked: dict[str, list[str]] = {}
     for item in items:
         home = _home_repo_of(item, home_repo)
         missing: list[str] = []
+        plan = item.payload.get("plan")
+        if isinstance(plan, Plan) and plan.snapshot is not None:
+            from fr.placement.dispatch import changed_inputs
+
+            key = plan.snapshot.directory
+            if key not in checked:
+                checked[key] = changed_inputs(repo_root, plan.snapshot)
+            missing.extend(checked[key])
         for ref in item.inputs:
             if ref.repo != home:
                 if gh is not None and _missing_remotely(ref, gh):
                     missing.append(f"{ref.repo}:{ref.path}")
                 continue
-            missing.extend(str(p) for p in unreachable_paths(repo_root, [ref.path]))
+            if isinstance(plan, Plan) and plan.snapshot is not None and ref.ref == "fr":
+                continue  # the snapshot check above covers both, even for an empty shape
+            missing.extend(str(p) for p in unreachable_paths(repo_root, [ref.path], ref=ref.ref))
         if missing:
             out.append(Unreachable(item=item, paths=tuple(missing)))
     return out
@@ -147,12 +159,19 @@ def check_reachable(
     "which one" is the first question.
     """
     for u in unreachable_inputs(items, repo_root, gh=gh, home_repo=home_repo):
+        plan = u.item.payload.get("plan")
+        branch = next((r.ref for r in u.item.inputs if r.ref), None)
+        if isinstance(plan, Plan) and plan.snapshot is not None:
+            branch = "fr"
+        where = f"origin/{branch}" if branch else ORIGIN_HEAD
         return "\n".join(
             [
-                f"{u.item.id}: refuse to dispatch: {len(u.paths)} file(s) not at {ORIGIN_HEAD}:",
+                f"{u.item.id}: refuse to dispatch: {len(u.paths)} file(s) not at {where}:",
                 *(f"  {p}" for p in u.paths),
                 "",
-                "Merge the plan + spec to the default branch first, then re-run.",
+                f"Push the plan + spec to {branch} first, then re-run."
+                if branch
+                else "Merge the plan + spec to the default branch first, then re-run.",
             ]
         )
     return None
@@ -179,11 +198,11 @@ def unverifiable_inputs(
     if gh is not None:
         return []
     out: list[ArtifactRef] = []
-    seen: set[tuple[str, str]] = set()
+    seen: set[tuple[str, str, str | None]] = set()
     for item in items:
         home = _home_repo_of(item, home_repo)
         for ref in item.inputs:
-            key = (ref.repo, ref.path)
+            key = (ref.repo, ref.path, ref.ref)
             if ref.repo != home and key not in seen:
                 seen.add(key)
                 out.append(ref)

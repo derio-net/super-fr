@@ -105,6 +105,51 @@ class PlacementView(ArtifactView):
             )  # fmt: skip
         return self._layouts[sha]
 
+    def plan_directories(self) -> dict[str, str]:
+        """Every physical plan directory and its owning feature, including incomplete ones."""
+        layout = self.layout()
+        out: dict[str, str] = {}
+        for f in self._files(None):
+            if f.kind in ("plan", "journal-plans") and not f.after:
+                directory = layout.path("plan", f.artifact, feature=f.feature)
+                out[layout.name_of(directory)] = f.feature
+        return out
+
+    def dispatch_files(self, paths: list[str]) -> dict[str, str]:
+        """Actual blobs at the tip, not converted names or migrated text.
+
+        Check modes before reading: a symlink is a blob too. A missing file, link,
+        submodule or non-text file must not masquerade as an empty runner input.
+        """
+        from fr.artifacts.view import unsafe_path
+
+        with self._reading():
+            raw = _git(self.repo, ["ls-tree", "-rz", self.tip(), "--", *paths])
+            names = []
+            for entry in raw.split(b"\0"):
+                if not entry:
+                    continue
+                meta, _, name = entry.decode("utf-8", "surrogateescape").partition("\t")
+                if (
+                    not meta.startswith(("100644 blob ", "100755 blob "))
+                    or unsafe_path(name)
+                    or "\\" in name
+                    or not name.isprintable()
+                ):
+                    raise ViewUnreachable(f"unsafe dispatch file {name!r}")
+                names.append(name)
+            texts = _cat(self.repo, self.tip(), names)
+            for name in names:
+                if name not in texts:
+                    raise ViewUnreachable(f"cannot read {name}")
+                if "\0" in texts[name]:
+                    raise ViewUnreachable(f"binary dispatch file {name}")
+                try:
+                    texts[name].encode()
+                except UnicodeError as e:
+                    raise ViewUnreachable(f"{name} is not UTF-8") from e
+            return texts
+
     def _clean(self, commit: str | None) -> str:
         pushed = self.layout(commit).pushed
         assert pushed is not None  # `layout` gives it

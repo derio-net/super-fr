@@ -333,6 +333,8 @@ def spec_url(plan: Plan) -> str | None:
         repo, path = plan.meta.target_repo, plan.spec_path or spec
     from fr._hosts import blob_link
 
+    if plan.snapshot is not None:
+        return blob_link("github.com", repo, "github", "fr", plan.snapshot.spec)
     return blob_link("github.com", repo, "github", "main", path)
 
 
@@ -421,6 +423,12 @@ def enrichment_block(plan: Plan, phase: PhaseDoc) -> str:
     return block
 
 
+def dispatch_marker(plan: Plan, number: int) -> str:
+    """Stable creation identity for a quiet phase whose URL is not published yet."""
+    assert plan.snapshot is not None
+    return f"<!-- fr-dispatch fr:{plan.snapshot.directory} phase:{number} -->"
+
+
 def render_body(
     phase: PhaseDoc,
     plan: Plan,
@@ -463,7 +471,9 @@ def render_body(
     repo = plan.meta.target_repo
     url = spec_url(plan)
     spec = f"[{plan.meta.spec}]({url})" if url else (plan.meta.spec or "—")
-    plan_path = plan.repo_relative_dir
+    plan_path = str(plan.repo_relative_dir)
+    if plan.snapshot is not None:
+        plan_path = f"fr:{plan_path}"
     tracking = (
         f"📦 Repo:   {repo}\n"
         f"📋 Plan:   {plan_path}\n"
@@ -471,6 +481,9 @@ def render_body(
         f"🎯 Phase:  {phase.phase.number}/{total} — {phase.phase.title} [{phase.phase.tag}]\n"
         f"🔗 Issue:  {phase.phase.tracking_issue or '(assigned on create)'}\n"
     )
+
+    if plan.snapshot is not None:
+        tracking += dispatch_marker(plan, phase.phase.number) + "\n"
 
     def _dep_ref(n: int) -> str:
         issue_n = (phase_to_issue or {}).get(n)

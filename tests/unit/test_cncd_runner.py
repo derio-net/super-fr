@@ -46,6 +46,58 @@ def _item(repo: str = "agentic-stoa/cnc-demo", issue_number: int = 42):
     )
 
 
+def test_discovered_quiet_payload_survives_without_a_checkout_of_fr(tmp_path, monkeypatch):
+    from fr_cncd.runner import build_ingest_payload
+    from fr_dispatch import discover_plans
+    from fr_dispatch.item_graph import build_items
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import FIRST, PHASE_SHAPE, quiet_inputs
+
+    work, author = quiet_inputs(tmp_path)
+    monkeypatch.setenv("FR_REPOS_DIR", str(work.parent))
+    gh = FakeGhClient()
+    for n in (1, 2):
+        gh.add_issue("example/work", n, labels={"fr:ready"})
+    plan = next(p for p in discover_plans("example/work", gh) if p.meta.plan == "old-plan")
+    assert not plan.dir.exists()
+    directory = author / FIRST / "plans/job"
+    expected = {p.name: p.read_bytes().decode() for p in directory.iterdir()}
+    (directory / "01.yaml").write_text("unpublished")
+    body = build_ingest_payload(build_items(PHASE_SHAPE, plan)[0])
+    assert body["source_path"] == FIRST + "/plans/job"
+    assert body["source_ref"] == "fr"
+    assert body["files"] == expected
+    assert body["spec_path"] == FIRST + "/spec.md"
+    assert body["spec"] == "# Real spec 1\r\n"
+
+
+def test_repo_payload_includes_the_local_spec_and_refuses_links(tmp_path):
+    from dataclasses import replace
+
+    from fr import parse
+    from fr_cncd.runner import CncdError, build_ingest_payload
+    from fr_dispatch.item_graph import build_items
+
+    from tests.unit.test_reachability import PHASE_SHAPE, _land_plan, _repo_with_origin
+
+    work = _repo_with_origin(tmp_path)
+    plan = parse(_land_plan(work, push=True))
+    assert plan.spec_path
+    spec = work / plan.spec_path
+    spec.write_bytes(b"Repo text\r\n")
+    item = build_items(PHASE_SHAPE, plan)[0]
+    item = replace(item, payload={**item.payload, "issue_number": 1})
+    body = build_ingest_payload(item)
+    assert body["source_path"] == str(plan.dir.relative_to(work))
+    assert body["spec_path"] == plan.spec_path
+    assert body["spec"] == "Repo text\r\n"
+    spec.unlink()
+    spec.symlink_to(tmp_path / "outside")
+    with pytest.raises(CncdError, match="symlink"):
+        build_ingest_payload(item)
+
+
 def test_runner_name_is_cncd():
     from fr_cncd import CncdRunner
 

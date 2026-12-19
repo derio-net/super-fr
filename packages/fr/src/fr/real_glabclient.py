@@ -527,7 +527,7 @@ class RealGlabClient(UnsupportedBatchOps):
         return None
 
     @_hosted
-    def file_exists(self, repo: str, path: str) -> bool:
+    def file_exists(self, repo: str, path: str, *, ref: str | None = None) -> bool:
         """Contents-API existence probe via `glab api
         projects/:id/repository/files/:path?ref=HEAD`. A NOT-FOUND reads
         as absent — the safe direction for spec-archival callers; any
@@ -540,7 +540,8 @@ class RealGlabClient(UnsupportedBatchOps):
         encoded_path = quote(path, safe="")
         try:
             self._api(
-                f"projects/{encoded_repo}/repository/files/{encoded_path}?ref={_CONTENTS_REF}"
+                f"projects/{encoded_repo}/repository/files/{encoded_path}"
+                f"?ref={quote(ref or _CONTENTS_REF, safe='')}"
             )
             return True
         except _glab.GlabError as exc:
@@ -549,7 +550,7 @@ class RealGlabClient(UnsupportedBatchOps):
             raise
 
     @_hosted
-    def list_dir(self, repo: str, path: str) -> list[str]:
+    def list_dir(self, repo: str, path: str, *, ref: str | None = None) -> list[str]:
         """Entry names under `path` via the repository tree endpoint.
         `[]` on a NOT-FOUND — same fail-soft posture as `file_exists`;
         any other error propagates, because a malformed or unauthorized
@@ -562,7 +563,8 @@ class RealGlabClient(UnsupportedBatchOps):
         encoded_path = quote(path, safe="")
         try:
             out = self._api(
-                f"projects/{encoded_repo}/repository/tree?path={encoded_path}&ref={_CONTENTS_REF}"
+                f"projects/{encoded_repo}/repository/tree?path={encoded_path}"
+                f"&ref={quote(ref or _CONTENTS_REF, safe='')}"
             )
         except _glab.GlabError as exc:
             if _glab.is_not_found(exc):

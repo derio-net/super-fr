@@ -133,7 +133,7 @@ def discover_plans(
     metrics: MetricsPusher | None = None,
     failures: list[str] | None = None,
 ) -> list[Plan]:
-    """Walk `docs/fr/plans/` in `repo`, return plans with a ready phase.
+    """Walk local repo plans or the fetched quiet branch for plans with a ready phase.
 
     Returns `[]` (no exception) if the checkout is missing or the plans
     directory is absent. The per-plan I9 boundary still holds — one bad
@@ -152,7 +152,7 @@ def discover_plans(
     `NullMetrics()` so a caller that doesn't care sees no behavior change;
     `failures` defaults to `None` and is simply not written to.
 
-    This function never migrates and never shells out — it only reads.
+    This function never migrates or writes a worktree — it only reads.
     The bridge's checkout is hard-reset to `origin/main` every tick
     (#286), so a commit made here would be silently discarded next
     tick: refusing loudly is the only correct response to staleness in
@@ -167,7 +167,30 @@ def discover_plans(
     """
     m = metrics if metrics is not None else NullMetrics()
     repo_root = _repo_checkout_root(repo)
+    if not repo_root.is_dir():
+        return []
+    from fr.artifacts.paths import QUIET, STEALTH, outside_repo
+    from fr.placement.dispatch import QuietPlans
+    from fr.settings import SettingsError, require_forge
+
     out: list[Plan] = []
+    try:
+        placement = outside_repo(repo_root)
+        if placement == STEALTH:
+            raise SettingsError("runner dispatch is unavailable under placement stealth")
+        if placement == QUIET:
+            require_forge(repo_root, "issues", "labels")
+            for plan in QuietPlans(repo_root).live(gh, None, repo=repo):
+                if _plan_projects_ready(plan, gh):
+                    out.append(plan)
+            return out
+    except Exception as e:  # the bridge reports a failed read without ending the daemon
+        msg = f"{repo}: refusing discovery at origin/fr: {e}"
+        logger.error("bridge: %s", msg)
+        m.push_failure_total(reason="stale_artifact")
+        if failures is not None:
+            failures.append(msg)
+        return []
     for plan_dir in held_here(layout_for(repo_root, read_only=True), "plan").values():
         try:
             plan = parse(plan_dir)
@@ -438,6 +461,14 @@ def tick(
     observed: GhState | None = None
     rendered: RenderedState | None = None
     if isinstance(plan, Plan):
+        from fr.placement.dispatch import for_tick
+
+        try:
+            plan = for_tick(plan, gh)
+        except Exception as e:  # fail before any tracker write, even on a merge-read failure
+            m.push_failure_total(reason="stale_artifact")
+            m.push_heartbeat()
+            return TickResult(0, 1, 0, (f"origin/fr: {plan.meta.plan}: {e}",))
         observed = observe(plan, gh)
         rendered = render(plan, observed)
         d = diff(rendered, observed, plan=plan)

@@ -292,6 +292,8 @@ def render_brief(
         "",
         "## Delivery rules",
         f"- Work on branch `{batch_branch(batch)}`.",
+        "- Under quiet the artifacts live on the `fr` branch, not the product branch. "
+        "Run `git fetch origin fr fr-config` before reading the plan or configuration.",
         f"- Open a draft PR as soon as {committed}. Its body contains these "
         "lines, one per member. Keep `Refs` non-closing:",
         *(f"  {ref}" for ref in closing_refs),

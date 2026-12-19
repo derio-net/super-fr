@@ -1,5 +1,5 @@
-"""`fr settings init --quiet`, `fr settings check` under quiet, and runner dispatch refused
-under quiet (spec 2026-11-04 R3, R5, R22, R23 "known limitation", "not available here";
+"""`fr settings init --quiet`, `fr settings check` under quiet, and runner validation
+under quiet (spec 2026-11-04 R3, R5, R22, R23; quiet dispatch R42;
 plan phase 3, task 5). Origins are LOCAL bare repos.
 """
 
@@ -91,12 +91,12 @@ def test_init_quiet_refuses_without_origin(tmp_path: Path, monkeypatch) -> None:
     assert "origin" in result.output
 
 
-def test_apply_to_a_runner_is_refused_under_quiet(repo: Path) -> None:
+def test_apply_under_quiet_still_refuses_a_retired_runner(repo: Path) -> None:
     push_fr_branch(repo, "schema: 1\nplacement: quiet\n")
     git(repo, "checkout", "-q", "-b", "feat/q")
     result = _fr(repo, "apply", "--all", "--to", "vk")
     assert result.exit_code == 2
-    assert "quiet" in result.output
+    assert "unknown runner" in result.output
 
 
 def test_check_accepts_the_quiet_file(repo: Path) -> None:

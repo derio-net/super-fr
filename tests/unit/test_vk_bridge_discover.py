@@ -74,6 +74,111 @@ def repo_layout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path / "test"
 
 
+@pytest.mark.parametrize("via_forge", [False, True])
+def test_quiet_discovery_skips_merges_before_closeout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    via_forge: bool,
+) -> None:
+    from fr_dispatch import discover_plans
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.settings_repo import git
+    from tests.unit.test_reachability import SECOND, quiet_inputs
+
+    work, author = quiet_inputs(tmp_path)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    (author / SECOND / "spec.md").write_text("only here")
+    git(work, "commit", "-qm", "land first", "--allow-empty")
+    git(work, "push", "-q", "origin", "main")
+    gh = FakeGhClient()
+    for n in (1, 2):
+        gh.add_issue("example/work", n, state="OPEN", labels={"fr:ready"})
+    if via_forge:
+        gh.add_pr(
+            "example/work",
+            5,
+            head_ref="feat/job-1",
+            state="MERGED",
+            merge_commit=git(work, "rev-parse", "HEAD").strip(),
+        )
+    else:
+        git(work, "branch", "feat/job-1")
+    before = git(work, "worktree", "list")
+    plans = discover_plans("example/work", gh)
+    assert [p.meta.plan for p in plans] == ["2026-04-two--job"]
+    assert plans[0].snapshot and plans[0].snapshot.spec_text == "# Real spec 2\r\n"
+    assert git(work, "worktree", "list") == before
+
+
+def test_merge_between_discovery_and_tick_prevents_tracker_writes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr_dispatch import discover_plans, tick
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.settings_repo import git
+    from tests.unit.test_reachability import quiet_inputs
+    from tests.unit.test_tick_workitem import FakeRunner
+
+    work, _ = quiet_inputs(tmp_path)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    gh = FakeGhClient()
+    gh.add_issue("example/work", 1, labels={"fr:ready"})
+    gh.add_issue("example/work", 2, labels={"fr:ready", "fr:synced"})
+    (plan,) = discover_plans("example/work", gh)
+    git(work, "commit", "-qm", "land first", "--allow-empty")
+    git(work, "push", "-q", "origin", "main")
+    gh.add_pr(
+        "example/work",
+        5,
+        head_ref="feat/job-1",
+        state="MERGED",
+        merge_commit=git(work, "rev-parse", "HEAD").strip(),
+    )
+    runner = FakeRunner()
+    result = tick(plan, gh, runner)
+    assert result.errors and "merged" in result.failures[0]
+    assert not runner.dispatched and not gh.attempted_mutations
+
+
+@pytest.mark.parametrize("problem", ["forge", "ref", "spec", "history"])
+def test_quiet_discovery_reports_unreadable_inputs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    problem: str,
+) -> None:
+    from fr_dispatch import discover_plans
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.settings_repo import git
+    from tests.unit.test_reachability import FIRST, publish_inputs, quiet_inputs
+    from tests.unit.test_tick_workitem import RecordingMetrics
+
+    work, author = quiet_inputs(tmp_path)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    gh = FakeGhClient()
+    if problem == "forge":
+
+        def offline(repo: str, branch: str) -> None:
+            raise RuntimeError("no forge history")
+
+        monkeypatch.setattr(gh, "list_prs_by_head", offline)
+    elif problem == "ref":
+        git(work, "update-ref", "-d", "refs/remotes/origin/fr")
+    elif problem == "history":
+        (work / ".git/shallow").write_text(git(work, "rev-parse", "HEAD"))
+    else:
+        (author / FIRST / "spec.md").unlink()
+        publish_inputs(work, author)
+    metrics = RecordingMetrics()
+    failures: list[str] = []
+    assert discover_plans("example/work", gh, metrics=metrics, failures=failures) == []
+    assert metrics.reasons and failures and "origin/fr" in failures[0]
+    assert not gh.attempted_mutations
+
+
 def test_discover_plans_returns_only_fr_ready(repo_layout: Path) -> None:
     from fr import parse
     from fr_dispatch import discover_plans
