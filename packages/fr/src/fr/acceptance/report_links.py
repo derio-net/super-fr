@@ -39,6 +39,28 @@ def _resolve(layout: Layout, path: str) -> Path | None:
     return None
 
 
+def _old_target(layout: Layout, name: str, directory: str) -> Path | None:
+    """Resolve the path inside a pre-conversion feature, epic or ledger."""
+    tree = tree_of(layout.placement)
+    if directory == name:  # old_place returns an epic's entire file name
+        directory = tree.epics
+    rel = name.removeprefix(f"{directory}/")
+    if not paths.placement_bound(rel):
+        return None
+    target = _resolve(layout, rel)
+    if target is None or directory == tree.epics or directory.startswith(f"{tree.features}/"):
+        return target
+    # An equal relative path in the ledger names the continuation, never the original.
+    home, role = layout.home_of(target), layout.id_of(target)
+    if not home or not role:
+        return None
+    try:
+        recorded = layout.after_merge(home.feature, *role)
+    except SettingsError:
+        return None
+    return recorded if recorded.is_file() else None
+
+
 class QuietLinks:
     def __init__(self, root: Path) -> None:
         from fr.placement.view import placement_view
@@ -57,20 +79,12 @@ class QuietLinks:
         repo, tip = self.view.repo, self.view.tip()
         if forms_at(repo, tip).form != OLD:
             return None
-        tree = tree_of(self.layout.placement)
         originals: dict[Path, str] = {}
         for name in _ls(repo, tip, ""):
             directory = old_place(name)
             if directory is None:
                 continue
-            if name.startswith(f"{tree.epics}/"):
-                directory = tree.epics
-            elif not name.startswith(f"{tree.features}/"):
-                continue  # ledger additions are not the original artifact
-            rel = name.removeprefix(f"{directory}/")
-            if not paths.placement_bound(rel):
-                continue
-            target = _resolve(self.layout, rel)
+            target = _old_target(self.layout, name, directory)
             if target is None:
                 continue
             originals[target] = name
@@ -82,22 +96,19 @@ class QuietLinks:
                 parent = parent.parent
         return originals
 
-    @cached_property
-    def _published(self) -> dict[str, Path]:
-        return {name: target for target, name in (self._originals or {}).items()}
-
     def destination(self, path: str) -> tuple[Path, str] | None:
         """The file to probe for anchors, and its name on the fetched branch."""
         path = path.removeprefix("./").rstrip("/")
+        directory = old_place(path)
         if not paths.placement_bound(path):
             if (self.view.product / path).exists():
                 return None
-            if old_place(path) and (original := self._published.get(path)):
-                return original, path
             # A shared evidence file has a place but no feature-scoped id.
-            if not clean_place(path) and self.layout.id_of(path) is None:
+            if not directory and not clean_place(path) and self.layout.id_of(path) is None:
                 return None
-        target = _resolve(self.layout, path)
+        target = (
+            _old_target(self.layout, path, directory) if directory else _resolve(self.layout, path)
+        )
         if target is None:
             return None
         if self._originals is None:

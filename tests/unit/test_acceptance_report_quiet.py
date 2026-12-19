@@ -11,6 +11,7 @@ import pytest
 from fr.acceptance.model import Matrix, Row
 from fr.acceptance.report import render_report
 from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
+from fr.placement.view import placement_view
 
 from tests.unit import old_branch
 from tests.unit.clean_product import CleanProduct, clean_quiet
@@ -134,6 +135,7 @@ def test_local_conversion_never_appears_in_published_links(tmp_path: Path) -> No
     git(root, "checkout", "-q", "--detach", "main")
     plan = f"{ARTIFACT_ROOT}/plans/{old_branch.PLAN}"
     journal = f"{ARTIFACT_ROOT}/journals/plans/{old_branch.PLAN}.md"
+    ledger = f"ledger/feat__x/{journal}"
     evidence = "docs/acceptance/evidence/seen.md"
     row = Row(
         id="widget",
@@ -145,6 +147,7 @@ def test_local_conversion_never_appears_in_published_links(tmp_path: Path) -> No
             f"plan:{old_branch.PLAN}",
             f"widgets:{plan}/01.yaml",
             f"widgets:{journal}#a",
+            f"widgets:{ledger}#d",
             "epic:big",
             f"widgets:{old_branch.MOVED}/{ARTIFACT_ROOT}/specs/{old_branch.SPEC}-design.md#R2",
             f"widgets:{old_branch.X}/{plan}/#phase",
@@ -158,6 +161,7 @@ def test_local_conversion_never_appears_in_published_links(tmp_path: Path) -> No
         f"tree/fr/{old_branch.X}/{plan}",
         f"blob/fr/{old_branch.X}/{plan}/01.yaml",
         f"blob/fr/{old_branch.X}/{journal}#a",
+        f"blob/fr/{ledger}#d",
         f"blob/fr/epics/{ARTIFACT_ROOT}/epics/big.md",
         f"blob/fr/features/moved__legacy/{evidence}",
         f"blob/fr/{old_branch.MOVED}/{ARTIFACT_ROOT}/specs/{old_branch.SPEC}-design.md#R2",
@@ -171,6 +175,27 @@ def test_local_conversion_never_appears_in_published_links(tmp_path: Path) -> No
     for link in expected:
         kind, _, path = link.partition("#")[0].split("/", 2)
         assert git(root, "cat-file", "-t", f"origin/fr:{path}").strip() == kind
+
+    # Publish the same conversion. The old physical names must follow it without
+    # conflating the post-merge journal with the file it continued.
+    converted = placement_view(root).layout().pushed
+    assert converted is not None
+    git(root, "update-ref", "refs/remotes/origin/fr", converted[1])
+    for fmt in ("html", "md"):
+        report = render_report(matrix, root, root, "..", "github", "main", fmt)
+        links = re.findall(r'https://github.com/derio-net/widgets/([^">]+)', report)
+        assert len(links) == len(expected) + 1  # evidence appears as both chip and detail
+        for link in links:
+            kind, ref, name = link.partition("#")[0].split("/", 2)
+            assert ref == "fr"
+            assert git(root, "cat-file", "-t", f"origin/fr:{name}").strip() == kind
+        assert "blob/fr/repo/evidence/seen.md#L1" in links
+        for anchor in ("a", "d"):
+            (dest,) = [link for link in links if link.endswith(f"#{anchor}")]
+            name = dest.partition("#")[0].split("/", 2)[2]
+            text = git(root, "show", f"origin/fr:{name}")
+            assert f" id={anchor} " in text
+            assert (" id=d " in text) == (anchor == "d")
 
 
 def test_physical_references_after_feature_rename(
