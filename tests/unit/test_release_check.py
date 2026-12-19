@@ -482,3 +482,111 @@ def test_a_version_tagged_on_another_commit_is_refused(repo: Path) -> None:
 def test_a_release_subject_that_names_no_version_is_refused(repo: Path) -> None:
     _git(repo, "commit", "-q", "--allow-empty", "-m", "release: vnext", bot=True)
     assert "`release: vnext` names no version" in _refusal(repo, _cmds(Forge()))
+
+
+# -- the tag-time floor check (spec 2026-09-26-version-bump-churn §3.E) ------------------------
+
+FLOOR_FILE = "packages/demo/src/demo/new.py"
+
+
+def _floor(repo: Path, lower: str, path: str = FLOOR_FILE) -> None:
+    """A PR that adds a hand-written `fr_version` floor naming *lower*."""
+    (repo / path).write_text(f'SCOPE_FR_VERSION = ">={lower},<5.0.0"\n')
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "floor PR")
+
+
+def _creates(forge: Forge) -> list[list[str]]:
+    return [c for c in forge.calls if c[:2] == ["issue", "create"]]
+
+
+def test_a_floor_naming_the_wrong_release_still_tags_then_fails_and_files_an_issue(
+    repo: Path,
+) -> None:
+    # A PR guessed 4.24.0 (a minor), but only a patch fragment landed: this releases 4.23.1.
+    _floor(repo, "4.24.0")
+    sha = _release(repo, "4.23.1")
+    forge = Forge()
+    code = rc.check(repo, _cmds(forge))
+    assert code == rc.EXIT_FLOOR
+    assert code not in (0, 1)
+    assert _tag_of(repo, "v4.23.1") == sha  # the number itself is right, so it tags
+    assert _tag_of(repo.parent / "origin.git", "v4.23.1") == sha
+    assert len([c for c in forge.calls if c[:2] == ["release", "create"]]) == 1
+    (issue,) = _creates(forge)
+    title, body = issue[issue.index("--title") + 1], issue[issue.index("--body") + 1]
+    assert "4.23.1" in title
+    assert f"{FLOOR_FILE}:1" in body
+    assert ">=4.24.0" in body and ">=4.23.1" in body
+    assert rc.CHECK_MARKER not in body  # its own issue: a later pass never closes it
+
+
+def test_a_rerun_over_a_floor_mismatch_neither_retags_nor_opens_a_second_issue(
+    repo: Path,
+) -> None:
+    _floor(repo, "4.24.0")
+    _release(repo, "4.23.1")
+    first = Forge()
+    assert rc.check(repo, _cmds(first)) == rc.EXIT_FLOOR
+    (issue,) = _creates(first)
+    tag = _git(repo, "rev-parse", "v4.23.1").strip()
+
+    again = Forge()
+    again.released = True
+    again.issues = [{"number": 8, "body": issue[issue.index("--body") + 1]}]
+    assert rc.check(repo, _cmds(again)) == rc.EXIT_FLOOR
+    assert _git(repo, "rev-parse", "v4.23.1").strip() == tag
+    assert "release create" not in again.kinds()
+    assert _creates(again) == []
+    (edit,) = [c for c in again.calls if c[:2] == ["issue", "edit"]]
+    assert edit[2] == "8" and FLOOR_FILE in edit[edit.index("--body") + 1]
+    assert not any(c[:3] == ["issue", "close", "8"] for c in again.calls)
+
+
+def test_a_floor_naming_the_released_version_passes(repo: Path) -> None:
+    _floor(repo, "4.23.1")
+    _release(repo, "4.23.1")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert "v4.23.1" in _git(repo, "tag")
+    assert _creates(forge) == []
+
+
+def test_a_historical_floor_never_trips_the_release_check(repo: Path) -> None:
+    _floor(repo, "4.20.0", "packages/demo/src/demo/__init__.py")  # at or below the base
+    _release(repo, "4.23.1")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert _creates(forge) == []
+
+
+def test_a_floor_added_before_the_previous_final_is_not_judged(repo: Path) -> None:
+    """Only floors added since the previous final count: one the v4.23.0 tree already held,
+    however far above the release it is, is not this release's to name."""
+    fix = _git(repo, "rev-parse", "HEAD").strip()
+    _git(repo, "reset", "-q", "--hard", f"v{BASE}")
+    _floor(repo, "9.0.0")
+    _git(repo, "tag", "-f", "-a", f"v{BASE}", "-m", f"v{BASE}")
+    _git(repo, "cherry-pick", fix)
+    _release(repo, "4.23.1")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert "v4.23.1" in _git(repo, "tag")
+    assert _creates(forge) == []
+
+
+@pytest.mark.parametrize(("lower", "code"), [("4.23.1", 0), ("4.24.0", 3)])
+def test_a_candidate_judges_its_floors_against_the_final_it_precedes(
+    repo: Path, lower: str, code: int
+) -> None:
+    _floor(repo, lower)
+    _release(repo, "4.23.1-rc.1", waited="#5 tester")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge, lambda: [{"number": 5, "final": ["tester"]}])) == code
+    assert "v4.23.1-rc.1" in _git(repo, "tag")
+    if code == 0:
+        assert _creates(forge) == []
+    else:
+        (issue,) = _creates(forge)
+        body = issue[issue.index("--body") + 1]
+        assert f"{FLOOR_FILE}:1: >=4.24.0 should be >=4.23.1`" in body
