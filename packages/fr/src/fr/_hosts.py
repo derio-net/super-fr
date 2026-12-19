@@ -115,17 +115,11 @@ def redact_url(url: str) -> str:
     return url
 
 
-def is_local_url(url: str) -> bool:
-    """A local path or `file:` URL: no forge repository, whatever `slug_from_url` would
-    read from it (a relative fixture path such as `../owner/repo.git` still gives a slug)."""
-    scheme = re.match(r"^([A-Za-z][\w+.-]*)://", url)
-    if scheme:
-        return scheme.group(1).lower() == "file"
-    if url.startswith(("/", ".", "~", "file:")):
-        return True
-    colon, slash = url.find(":"), url.find("/")
-    # scp-like `[user@]host:path` has its ':' before any '/'
-    return colon <= 0 or (slash != -1 and slash < colon)
+def forge_cause(exc: BaseException) -> str:
+    """A bounded forge diagnostic, with credentials, paths and URLs omitted."""
+    from fr.reason_text import exc_reason
+
+    return re.sub(r"\S*[/\\]\S*", "<path>", exc_reason(exc))
 
 
 def slug_from_url(url: str) -> str | None:

@@ -2309,6 +2309,11 @@ def load_scope_facts(path: Path, scope: Scope) -> Facts:
     return facts
 
 
+def parse_judgements(data: object, path: Path) -> Judgements:
+    """Validate loaded YAML against the supported schemas and the judgements model."""
+    return Judgements.model_validate(_check_schema(path, data, JUDGEMENTS_READS))
+
+
 def load_judgements(path: Path) -> Judgements:
     """Read `judgements.yaml`, refusing a bad schema or shape with *path* in the message."""
     try:
@@ -2316,6 +2321,6 @@ def load_judgements(path: Path) -> Judgements:
     except (OSError, yaml.YAMLError) as exc:
         raise TriageError(f"{path}: cannot read judgements: {exc}") from exc
     try:
-        return Judgements.model_validate(_check_schema(path, data, JUDGEMENTS_READS))
+        return parse_judgements(data, path)
     except ValidationError as exc:
         raise TriageError(f"{path}: invalid judgements: {exc}") from exc

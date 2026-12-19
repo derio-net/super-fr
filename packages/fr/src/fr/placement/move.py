@@ -456,7 +456,7 @@ FRAGMENT_KEYS: Final = frozenset({"bump", "summary"})
 """A change fragment's keys, as `scripts/changes.py` defines them: exactly these two."""
 
 
-def _is_fragment(rel: str, data: bytes) -> bool:
+def is_fragment(rel: str, data: bytes) -> bool:
     """Whether *rel* (below `.changes/`) is one of fr's change fragments: a YAML file
     directly in `.changes/` whose mapping has exactly `bump` and `summary` (review p4-r2).
     Another tool's files there (changie's, a changelog) are not."""
@@ -473,7 +473,7 @@ def _is_fragment(rel: str, data: bytes) -> bool:
 
 
 def _unreleased_fragments(root: Path) -> list[str]:
-    """Every change fragment of fr's shape (`_is_fragment`) on the default ref: one no
+    """Every change fragment of fr's shape (`is_fragment`) on the default ref: one no
     release consumed yet. Raises `MoveError` when the default ref cannot be read (review
     p4-r9): fr cannot tell then that none is pending."""
     from fr.placement.merged import default_ref
@@ -485,7 +485,7 @@ def _unreleased_fragments(root: Path) -> list[str]:
             "will not move while it cannot tell whether a change fragment is unreleased"
         )
     found = _files(root, ref, f"{CHANGES_DIR}/")
-    return sorted(p for p, (_, data) in found.items() if _is_fragment(p, data))
+    return sorted(p for p, (_, data) in found.items() if is_fragment(p, data))
 
 
 def blockers(
@@ -1055,7 +1055,7 @@ def _with_quiet(text: str) -> str:
     return f"{text}{'' if not text or text.endswith(chr(10)) else chr(10)}placement: quiet\n"
 
 
-def _carried_switch(text: str | None) -> str:
+def carried_switch(text: str | None) -> str:
     """The switch the move creates `fr-config` with: the product's `.fr/settings.yaml`
     *text* with placement quiet and every other key kept (R43a, review p4-r1), checked as
     every switch reader checks it. Raises `MoveError` when it is no valid quiet switch."""
@@ -1166,9 +1166,7 @@ def _foreign_config(ctx: Ctx) -> tuple[str | None, dict[str, str]]:
     product_settings = _product_settings(ctx)
     if product_settings is not None:
         branch = writer.tip(SETTINGS_REL)
-        if branch is not None and (_to_quiet(branch) or branch) == _carried_switch(
-            product_settings
-        ):
+        if branch is not None and (_to_quiet(branch) or branch) == carried_switch(product_settings):
             carried.add(SETTINGS_REL)
     tree = _tree(ctx.root, tip)
     return tip, {p: f"{mode} {blob}" for p, (mode, blob) in tree.items() if p not in carried}
@@ -1232,7 +1230,7 @@ def _carry_config(ctx: Ctx) -> None:
     executable = {rel.removeprefix(top) for rel, (mode, _) in found.items() if mode == "100755"}
     writer = migrate.QuietWriter(root)
     product_settings = _product_settings(ctx)
-    switch = _carried_switch(product_settings)
+    switch = carried_switch(product_settings)
     created = migrate.create_quiet_space(
         writer,
         quiet_config_space(root),
@@ -1331,7 +1329,7 @@ def _expected_config(ctx: Ctx) -> dict[str, tuple[str, bytes]]:
     expected = _config_files(ctx)
     settings = _product_settings(ctx)
     if settings is not None:
-        expected[SETTINGS_REL] = ("100644", _carried_switch(settings).encode())
+        expected[SETTINGS_REL] = ("100644", carried_switch(settings).encode())
     return expected
 
 
@@ -1398,16 +1396,20 @@ def open_removal_pr(root: Path, target: str) -> str:
     default = ctx.default_ref().removeprefix("refs/remotes/origin/")
     before = _removal_refs(root, default)
     tip = before[f"refs/heads/{default}"]
-    if (
-        before[f"refs/heads/{_REMOVAL}"] != sha
-        or _sha(root, f"refs/heads/{_REMOVAL}") != sha
-        or _sha(root, "HEAD") != tip
-        or ctx.default_tip() != tip
-        or _sha(root, _FR_REF) != before[_FR_REF]
-        or state_path(root).exists()
-        or dirty_workspaces(root)
-    ):
-        raise MoveError("removal-pr-changed: the checkout and remote must agree")
+    if before[f"refs/heads/{_REMOVAL}"] != sha:
+        raise MoveError("removal-pr-changed: the remote removal branch changed")
+    if _sha(root, f"refs/heads/{_REMOVAL}") != sha:
+        raise MoveError("removal-pr-changed: the local removal branch changed")
+    if _sha(root, "HEAD") != tip:
+        raise MoveError("removal-pr-changed: HEAD is not the remote default tip")
+    if ctx.default_tip() != tip:
+        raise MoveError("removal-pr-changed: the default tracking ref is stale")
+    if _sha(root, _FR_REF) != before[_FR_REF]:
+        raise MoveError("removal-pr-changed: local fr differs from origin/fr")
+    if state_path(root).exists():
+        raise MoveError("removal-pr-changed: the placement move is unfinished")
+    if dirty_workspaces(root):
+        raise MoveError("removal-pr-changed: a workspace is dirty")
     parents = _git(root, "rev-list", "--parents", "-n", "1", sha).decode().split()
     if len(parents) != 2 or not _ok(root, "merge-base", "--is-ancestor", parents[1], tip):
         raise MoveError("removal-pr-changed: unexpected removal parent")
@@ -1453,7 +1455,11 @@ def open_removal_pr(root: Path, target: str) -> str:
     except RemoteWriteRefused as e:
         raise MoveError("removal-pr-approval: approve this draft at a terminal") from e
     except FORGE_ERRORS as e:
-        raise MoveError("removal-pr-refused: cannot read or open the removal draft") from e
+        from fr._hosts import forge_cause
+
+        raise MoveError(
+            f"removal-pr-refused: cannot read or open the removal draft: {forge_cause(e)}"
+        ) from e
     return str(made["url"])
 
 

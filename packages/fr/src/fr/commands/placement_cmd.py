@@ -134,8 +134,6 @@ def migrate_branch_cmd() -> None:
 
 def _inventory(data: dict[str, Any]) -> dict[str, Any]:
     """Judge one remote snapshot without a checkout, using the move's own vocabulary."""
-    from fnmatch import fnmatchcase
-
     import yaml
 
     from fr.artifacts.paths import (
@@ -144,14 +142,13 @@ def _inventory(data: dict[str, Any]) -> dict[str, Any]:
         SWITCH_SETTINGS,
         placement_bound,
     )
-    from fr.config.migrate import all_moved, quiet_carries
     from fr.config.protection import judge_rules
-    from fr.config.space import SPACE_DIR
-    from fr.placement.move import BOOKKEEPING_HEADS, _carried_switch, _is_fragment
+    from fr.placement.move import BOOKKEEPING_HEADS, carried_switch, is_fragment
     from fr.placement.quiet import parse_switch_text
+    from fr.settings.initialize import default_input
     from fr.settings.model import Settings, parse_settings
     from fr.triage.errors import TriageError
-    from fr.triage.model import JUDGEMENTS_READS, Judgements, _check_schema
+    from fr.triage.model import parse_judgements
     from fr.triage.move_blockers import busy, cache_dirs, cached_state_repos, judged
     from fr.yamlio import StrictLoader
 
@@ -161,8 +158,8 @@ def _inventory(data: dict[str, Any]) -> dict[str, Any]:
     if "state" in data:
         try:
             doc = yaml.load(data["state"], Loader=StrictLoader)  # noqa: S506 - safe loader
-            state = _check_schema(Path("judgements.yaml"), doc, JUDGEMENTS_READS)
-            return {"busy": judged(Judgements.model_validate(state), repo)}
+            state = parse_judgements(doc, Path("judgements.yaml"))
+            return {"busy": judged(state, repo)}
         except TriageError, yaml.YAMLError, ValueError:
             return {"busy": ["state-unknown"]}
 
@@ -188,24 +185,13 @@ def _inventory(data: dict[str, Any]) -> dict[str, Any]:
             raise SettingsError("invalid switch")
     if settings.forge.report_comment == "on":
         raise SettingsError("report comments cannot move to quiet")
-    legacy = tuple(m.old for m in all_moved() if m.across)
-    top = f"{SPACE_DIR}/"
     declared = settings.triage.state_repo
     recorded, unread = cached_state_repos(cache_dirs(repo))
     return {
         "quiet": quiet,
-        "expected_switch": _carried_switch(data["product"])
-        if data["product"] is not None
-        else None,
+        "expected_switch": carried_switch(data["product"]) if data["product"] is not None else None,
         "protected": judge_rules(data["rules"]) is None,
-        "inputs": [
-            path
-            for path in data["files"]
-            if placement_bound(path)
-            or path == SWITCH_SETTINGS
-            or (path.startswith(top) and quiet_carries(path.removeprefix(top)))
-            or any(fnmatchcase(path, old) for old in legacy)
-        ],
+        "inputs": [path for path in data["files"] if default_input(path)],
         "branches": [
             branch
             for branch, changed in data["branches"].items()
@@ -213,7 +199,7 @@ def _inventory(data: dict[str, Any]) -> dict[str, Any]:
         ],
         "bookkeeping": [head for head in data["heads"] if head.startswith(BOOKKEEPING_HEADS)],
         "fragments": [
-            name for name, text in data["fragments"].items() if _is_fragment(name, text.encode())
+            name for name, text in data["fragments"].items() if is_fragment(name, text.encode())
         ],
         # Every state repo a scope covering the repo may keep its state in: the declared one
         # and each one this host's cached scopes recorded; an unreadable cache is busy.
@@ -234,6 +220,8 @@ def read_inventory() -> None:
     for line in sys.stdin:
         try:
             answer = _inventory(json.loads(line))
-        except Exception:  # noqa: BLE001 — isolate one untrusted request at the pipe boundary
+        except Exception as exc:  # noqa: BLE001 — isolate one untrusted request at the pipe boundary
+            # The parent routes stderr to its private log on apply, never to the proof.
+            print(f"inventory reader: {exc!r}", file=sys.stderr, flush=True)
             answer = {"unreadable": True}
         print(json.dumps(answer), flush=True)

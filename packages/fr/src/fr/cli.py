@@ -79,17 +79,18 @@ class _FrGroup(TyperGroup):
     def invoke(self, ctx: Any) -> Any:  # a click Context; fr never imports click
         from fr import git_cache
         from fr.artifacts.paths import AmbiguousArtifactError
+        from fr.placement import notice
         from fr.placement.modes import running
         from fr.settings import SettingsError
 
         command = self._command(ctx)
-        ctx.meta["fr.command"] = command
         try:
             # One git answer cache per command (spec 2026-11-19-local-suite-cost R1).
             with git_cache.scope():
                 if command is None:
                     return super().invoke(ctx)
                 with running(command, self._root):
+                    notice.notify(self._root, command)
                     return super().invoke(ctx)
         except (SettingsError, AmbiguousArtifactError) as e:
             typer.echo(f"fr: settings: {e}", err=True)
@@ -244,12 +245,6 @@ def main(
     # artifacts either. Refuses a PATH-reached fr that disagrees with the fr the
     # harness's integrations pinned; see fr.binary_identity.
     enforce_binary_identity()
-    from fr.placement import notice
-    from fr.placement.modes import PATHS
-
-    command = ctx.meta.get("fr.command")
-    if notice.SHIPS and command not in (None, PATHS):
-        notice.notify(_FrGroup._root(), command)
     # The obligatory artifact-migration trigger (spec §3.C). It runs before
     # every non-exempt command: in an interactive context stale artifacts are
     # migrated and committed and the typed command then runs, and in a daemon /

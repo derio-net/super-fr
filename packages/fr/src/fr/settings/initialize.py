@@ -6,8 +6,10 @@ import os
 import re
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
+from functools import cache
 from pathlib import Path
 
+from fr._hosts import forge_cause
 from fr.git import GitUnavailableError, git_answer
 from fr.settings import SettingsError
 from fr.settings.load import SETTINGS_PATH
@@ -137,18 +139,43 @@ def _refuse_product_settings(root: Path) -> None:
         )
 
 
+@cache
+def _legacy_inputs() -> tuple[str, ...]:
+    from fr.config.migrate import all_moved
+
+    return tuple(m.old for m in all_moved() if m.across)
+
+
+def default_input(path: str) -> bool:
+    """A default-branch file requiring a move, rather than a fresh quiet switch."""
+    from fr.artifacts.paths import placement_bound
+    from fr.config.migrate import quiet_carries
+    from fr.config.space import SPACE_DIR
+
+    config = f"{SPACE_DIR}/"
+    return (
+        path == SETTINGS_PATH
+        or placement_bound(path)
+        or (path.startswith(config) and quiet_carries(path.removeprefix(config)))
+        or any(fnmatchcase(path, old) for old in _legacy_inputs())
+    )
+
+
 def fresh_origin(root: Path) -> FreshOrigin:
     """Inspect the advertised commit, not the current or remote-tracking checkout."""
-    from fr.artifacts.paths import OWNED_TREES, placement_bound
+    from fr.artifacts.paths import OWNED_TREES
     from fr.config.app import WORKFLOW_PATH
-    from fr.config.migrate import all_moved, quiet_carries
     from fr.config.space import SPACE_DIR
 
     _refuse_product_settings(root)
     url = _push_target(root)
     default = _fresh_default(root, url)
-    legacy = tuple(m.old for m in all_moved() if m.across)
-    scope = [*OWNED_TREES, SPACE_DIR, WORKFLOW_PATH, *(p.split("/*", 1)[0] for p in legacy)]
+    scope = [
+        *OWNED_TREES,
+        SPACE_DIR,
+        WORKFLOW_PATH,
+        *(p.split("/*", 1)[0] for p in _legacy_inputs()),
+    ]
     try:
         # Replace refs are private to the checkout; they cannot describe origin's tree.
         found = git_answer(
@@ -172,14 +199,8 @@ def fresh_origin(root: Path) -> FreshOrigin:
     if tree.returncode != 0:
         raise SettingsError(f"fr settings init: cannot read the tree of origin's {default.ref}")
     has_workflow = False
-    config = f"{SPACE_DIR}/"
     for path in tree.stdout.split("\0"):
-        if (
-            path == SETTINGS_PATH
-            or placement_bound(path)
-            or (path.startswith(config) and quiet_carries(path.removeprefix(config)))
-            or any(fnmatchcase(path, old) for old in legacy)
-        ):
+        if default_input(path):
             raise SettingsError(f"fr settings init: origin's {default.ref} holds {path}; {_MOVE}")
         has_workflow |= path == WORKFLOW_PATH
     return FreshOrigin(default, has_workflow, url)
@@ -218,14 +239,24 @@ def publish_fresh(root: Path, fresh: FreshOrigin, text: str, message: str) -> st
     }
     made: list[str] = []
 
-    def undo() -> None:
-        for ref in made:
-            git_answer(root, "update-ref", "-d", ref, commits[ref])
+    def update(*args: str) -> bool:
+        try:
+            return git_answer(root, "update-ref", *args).returncode == 0
+        except GitUnavailableError:
+            return False
+
+    def undo() -> str:
+        left = [ref for ref in made if not update("-d", ref, commits[ref])]
+        if not left:
+            return ""
+        return f"; could not remove local {', '.join(left)}; inspect before retrying"
 
     for ref, sha in commits.items():
         # an expected old value of zeros refuses a branch created since the check
-        if git_answer(root, "update-ref", ref, sha, "0" * 40).returncode != 0:
-            undo()
+        if not update(ref, sha, "0" * 40):
+            warning = undo()
+            if warning:
+                raise SettingsError(f"fr settings init: cannot create local `{ref}`{warning}")
             _refuse_local_branches(root)
             raise SettingsError(f"fr settings init: cannot create local `{ref}`")
         made.append(ref)
@@ -243,17 +274,15 @@ def publish_fresh(root: Path, fresh: FreshOrigin, text: str, message: str) -> st
     if listed.returncode == 0 and found == commits:
         pass  # landed, whatever the push reported
     elif pushed.returncode != 0 and listed.returncode == 0 and not found:
-        undo()
         raise SettingsError(
             f"fr settings init: origin refused `{CONFIG_BRANCH}` and `{QUIET_BRANCH}` "
-            f"together, so neither was created and nothing was forced: {why}"
+            f"together, so neither was created and nothing was forced: {why}{undo()}"
         )
     elif listed.returncode == 0 and found:
-        undo()
         raise SettingsError(
             f"fr settings init: origin now holds `{CONFIG_BRANCH}`/`{QUIET_BRANCH}` commits "
             f"other than the ones fr built; nothing was overwritten. Inspect them with "
-            f"`git ls-remote origin {CONFIG_BRANCH} {QUIET_BRANCH}` before anything else"
+            f"`git ls-remote origin {CONFIG_BRANCH} {QUIET_BRANCH}` before anything else{undo()}"
         )
     else:
         # Unknown: keep the local branches, which hold what fr tried to publish.
@@ -264,9 +293,14 @@ def publish_fresh(root: Path, fresh: FreshOrigin, text: str, message: str) -> st
             f"name these commits the switch is live, run `git fetch origin`; if neither "
             f"exists, delete the local branches and retry"
         )
-    git_answer(root, "update-ref", paths.SWITCH_REF, commits[CONFIG_REF])
-    git_answer(root, "update-ref", paths.MEMORY_REF, commits[QUIET_REF])
+    tracking = {paths.SWITCH_REF: commits[CONFIG_REF], paths.MEMORY_REF: commits[QUIET_REF]}
+    stale = [ref for ref, sha in tracking.items() if not update(ref, sha)]
     _CACHE.clear()
+    if stale:
+        raise SettingsError(
+            "fr settings init: both branches are live on origin; this repo is now quiet. "
+            f"Could not update local tracking refs {', '.join(stale)}; run `git fetch origin`."
+        )
     config, memory = commits[CONFIG_REF][:12], commits[QUIET_REF][:12]
     return f"`{CONFIG_BRANCH}` ({config}) and `{QUIET_BRANCH}` ({memory})"
 
@@ -281,23 +315,24 @@ def setup_steps(root: Path, fresh: FreshOrigin) -> list[str]:
 
         return [
             f"Could not verify the {CONFIG_BRANCH} rule or the optional configuration app "
-            f"({type(e).__name__}); check them with `scripts/setup-config-app.sh "
+            f"({forge_cause(e)}); check them with `scripts/setup-config-app.sh "
             "<owner>/<repo> --check` once `gh` can reach the forge."
         ]
 
 
 def _setup_steps(root: Path, fresh: FreshOrigin) -> list[str]:
-    from fr._hosts import is_local_url, origin_slug
+    from fr._hosts import origin_slug
     from fr.config.app import app_status
     from fr.config.protection import Enforced, ProtectionReadError, branch_protection
     from fr.forgeapi import ForgeApiError
     from fr.hostclient import client_for
     from fr.placement.quiet import CONFIG_BRANCH
+    from fr.placement.stealth import is_local
 
     rule: bool | None = None
     why = ""
     app: bool | None = None
-    repo = None if is_local_url(fresh.url) else origin_slug(root)
+    repo = None if is_local(fresh.url) else origin_slug(root)
     if repo is None:
         # A local path or file URL names no forge repository: ask no forge, name no path.
         return [
@@ -306,18 +341,18 @@ def _setup_steps(root: Path, fresh: FreshOrigin) -> list[str]:
         ]
     try:
         client = client_for(root)
-    except ForgeApiError, SettingsError:
-        pass
+    except (ForgeApiError, SettingsError) as e:
+        why = forge_cause(e)
     else:
         try:
             answer = branch_protection(client, repo, CONFIG_BRANCH)
-        except ProtectionReadError:
-            pass
+        except ProtectionReadError as e:
+            why = forge_cause(e)
         else:
             if isinstance(answer, Enforced):
                 rule = True
-            elif answer.verified:
-                rule, why = False, answer.reason
+            else:
+                rule, why = False if answer.verified else None, answer.reason
         app = app_status(client, repo, workflow_present=fresh.app_workflow_present)
     command = f"scripts/setup-config-app.sh {repo}"
     out: list[str] = []
@@ -328,7 +363,8 @@ def _setup_steps(root: Path, fresh: FreshOrigin) -> list[str]:
         )
     elif rule is None:
         out.append(
-            f"Could not verify the fr-config rule; on GitHub use `{command} --check --rules-only`."
+            f"Could not verify the fr-config rule ({why}); on GitHub use "
+            f"`{command} --check --rules-only`."
         )
     if app is False:
         out.append(

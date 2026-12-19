@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from fr.artifacts.paths import outside_repo
@@ -17,18 +18,13 @@ SHIPS = False
 _NOTICED = False
 
 
-def notify(root: Path | None, command: str | None) -> None:
+def notify(checkout: Callable[[], Path | None], command: str) -> None:
     global _NOTICED
-    if (
-        not SHIPS
-        or _NOTICED
-        or command in (None, PATHS)
-        or root is None
-        or os.environ.get("FR_NO_PLACEMENT_NOTICE") == "1"
-    ):
+    if not SHIPS or _NOTICED or command == PATHS or os.environ.get("FR_NO_PLACEMENT_NOTICE") == "1":
         return
     try:
-        if outside_repo(root) is not None:
+        root = checkout()
+        if root is None or outside_repo(root) is not None:
             return
         origin = git_answer(root, "remote", "get-url", "origin")
         if origin.returncode != 0 or not origin.stdout.strip():

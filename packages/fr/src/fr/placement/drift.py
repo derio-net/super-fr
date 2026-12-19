@@ -330,11 +330,11 @@ def _approve_push(gate: RemoteWriteGate, branch: str) -> None:
 def _branch_fragments(
     root: Path, base: str, branch: str
 ) -> list[tuple[str, change_model.Fragment]]:
-    """The change fragments of fr's shape (`move._is_fragment`) the branch ADDED below
+    """The change fragments of fr's shape (`move.is_fragment`) the branch ADDED below
     `.changes/` since it left the default ref: `(path, fragment)`. A foreign file there
     (another tool's) is not fr's and stays. More than one is refused: a feature has one."""
     from fr.change import model as change_model
-    from fr.placement.move import CHANGES_DIR, _is_fragment
+    from fr.placement.move import CHANGES_DIR, is_fragment
 
     out = _git(
         root, "diff", "--name-only", "--no-renames", "--diff-filter=A", base, "HEAD", "--",
@@ -346,7 +346,7 @@ def _branch_fragments(
     at_head = _files(root, "HEAD", keep=set(wanted).__contains__)
     found: list[tuple[str, change_model.Fragment]] = []
     for rel in sorted(wanted):
-        if rel not in at_head or not _is_fragment(rel, at_head[rel][1]):
+        if rel not in at_head or not is_fragment(rel, at_head[rel][1]):
             continue
         try:
             found.append((rel, change_model.parse(at_head[rel][1].decode(), rel)))

@@ -241,12 +241,24 @@ Resolve open artifact branches, in-flight work, pending bookkeeping PRs and
 unreleased fragments first. The review flag describes the default branch; app
 presence means the workflow and repository variable are visible, not that the
 app's credentials were tested.
+The inventory exits nonzero if any listing or repository is unreadable, or any
+repository is blocked. Resolve these before using the inventory as proof.
 
 `--yes` asks **which repositories** to select; there is no implicit “all”. Off
 a terminal, name the organizations and use `--only owner/repo,owner/other`.
-For each selection, the script reads the remote again. A clean quiet installation
-needs nothing, even without the app. Existing product inputs (including settings
-and carried configuration) go through `fr placement move --to quiet`; only an
+For each selection, the script reads the remote again. Even a quiet installation
+with effective protection gets a read-only `--check --rules-only`. If this cannot
+verify the named `protect fr-config` ruleset, the script reports `rule-unverified`
+and counts it separately among pending repositories. It does **not** rewrite the
+rule or set up an app. This can happen when an organization or differently named
+ruleset supplies protection. In the repository and organization ruleset settings,
+inspect every active rule targeting `fr-config`, including inherited rules, and
+confirm that no actor can bypass the required review, force-push or deletion
+restrictions. Ask a ruleset administrator if the bypass lists are hidden. A
+manual check does not override the script's nonzero result for automated proof.
+
+Existing product inputs (including settings and carried configuration)
+go through `fr placement move --to quiet`; only an
 empty start uses `fr settings init`. When the move pauses, merge the configuration
 PR first, then retry. Review and land the removal draft from
 `chore/fr-placement-move-to-quiet` too. Before proposing removal, the move checks
@@ -272,8 +284,10 @@ until you review its tip and run the rule step.
 
 Clones and private plans and logs stay under `$XDG_STATE_HOME/fr/adopt-quiet`
 (default `~/.local/state/fr/adopt-quiet`), outside any repository. Keep them for
-retries. Do not edit the clone or its checkpoint. An unexpected origin, a dirty
-clone, an uncorroborated move or missing evidence requires investigation, not
+retries. On a non-interactive refusal, consult `adoption.log` privately for the
+reader or command diagnostic. An interrupted write may have landed: check the
+remote before retrying. Do not edit the clone or its checkpoint. An unexpected
+origin, a dirty clone, an uncorroborated move or missing evidence requires investigation, not
 another migration. **There is no undo.** Repair forward in the original clone
 and retry the same selection. A refused or pending step stops that repository;
 the others continue and the command exits nonzero. A retry checks the remote
@@ -288,8 +302,8 @@ later reviewed configuration changes do not reopen the move.
 For a proof note, copy **only** the single `summary` line from the redacted
 inventory. After all selected work finishes, run the same apply directly a
 second time. Record only its anonymous summary with the app choice counts,
-`pending=0` and `changed=0`. Keep names, paths, command arguments, branch tips,
-logs and raw terminal output out of tracked evidence.
+`pending=0`, `rule-unverified=0` and `changed=0`. Keep names, paths, command
+arguments, branch tips, logs and raw terminal output out of tracked evidence.
 
 ## What the wave driver does with it
 

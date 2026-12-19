@@ -7,6 +7,7 @@ import base64
 import fcntl
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -45,6 +46,8 @@ READ_ERRORS = (
     subprocess.TimeoutExpired,
 )
 SETUP = Path(__file__).resolve().with_name("setup-config-app.sh")
+LOG = logging.Logger("fr-adopt-quiet")
+LOG.addHandler(logging.NullHandler())  # preview has no output channel for private diagnostics
 
 
 def oid(value):
@@ -73,13 +76,13 @@ def fr_python():
 
 
 @contextmanager
-def interpreter():
+def interpreter(log):
     reader = "from fr.commands.placement_cmd import read_inventory; read_inventory()"
     with subprocess.Popen(
         [fr_python(), "-I", "-B", "-c", reader],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
+        stderr=log if log is not None else subprocess.DEVNULL,
         text=True,
     ) as proc:
 
@@ -135,7 +138,9 @@ def get(path, *, paged=False, classic=False):
     )
     if classic and done.returncode and "HTTP 404" in done.stderr:
         return None
-    require(not done.returncode)
+    if done.returncode:
+        LOG.error("gh read %s: %s", path, done.stderr)
+        raise RefusalError("unreadable")
     answer = json.loads(done.stdout)
     require((isinstance(answer, list) and answer) if paged else isinstance(answer, dict))
     return answer
@@ -448,6 +453,31 @@ def private_directory(create):
     return target
 
 
+@contextmanager
+def private_log(directory):
+    if directory is None:
+        yield None
+        return
+    path = directory / "adoption.log"
+    require(not path.is_symlink(), "state-directory")
+    with path.open("a", encoding="utf-8") as log:
+        try:
+            fcntl.flock(log, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RefusalError("locked") from exc
+        info = os.fstat(log.fileno())
+        require(
+            info.st_uid == os.getuid() and info.st_nlink == 1 and info.st_mode & 0o777 == 0o600,
+            "state-permissions",
+        )
+        handler = logging.StreamHandler(log)
+        LOG.addHandler(handler)
+        try:
+            yield log
+        finally:
+            LOG.removeHandler(handler)
+
+
 def private_salt(directory, create):
     path = directory / "salt"
     require(not path.is_symlink(), "state-directory")
@@ -484,7 +514,7 @@ def execute(args, cwd, terminal=False):
     env = environment()
     if not terminal:
         env.update(GIT_TERMINAL_PROMPT="0", GH_PROMPT_DISABLED="1")
-    return subprocess.run(
+    result = subprocess.run(
         args,
         cwd=cwd,
         text=True,
@@ -497,11 +527,24 @@ def execute(args, cwd, terminal=False):
         start_new_session=not terminal,
         timeout=None if terminal else 600,
     )
+    if result.returncode and not terminal:
+        LOG.error(
+            "%s exited %s: stdout=%r stderr=%r",
+            args[0],
+            result.returncode,
+            result.stdout,
+            result.stderr,
+        )
+    return result
 
 
-def git(root, *args):
-    done = execute(["git", *args], root)
-    require(done.returncode == 0, "clone-refused")
+def git(root, *args, reason="git-read"):
+    try:
+        done = execute(["git", *args], root)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        LOG.error("git %s: %r", args[0], exc)
+        raise RefusalError(reason) from exc
+    require(done.returncode == 0, reason)
     return done.stdout.rstrip("\n")
 
 
@@ -512,7 +555,7 @@ def checkout(path, row, new):
     if not path.exists():
         require(new, "missing-clone")
         require(git(path.parent, "ls-remote", "--get-url", url) == url, "clone-url")
-        git(path.parent, "clone", "--quiet", "--", url, str(path))
+        git(path.parent, "clone", "--quiet", "--", url, str(path), reason="clone-refused")
     dot = path / ".git"
     require(
         dot.is_dir()
@@ -531,38 +574,45 @@ def checkout(path, row, new):
         "dirty-clone",
     )
     require(
-        git(path, "symbolic-ref", "--short", "refs/remotes/origin/HEAD") == "origin/" + default,
+        git(path, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", reason="wrong-default")
+        == "origin/" + default,
         "wrong-default",
     )
-    git(path, "fetch", "--quiet", "--prune", "--no-tags", "origin")
+    git(path, "fetch", "--quiet", "--prune", "--no-tags", "origin", reason="fetch-refused")
     for branch in (default, "fr", "fr-config", REMOVE):
         if branch in row.refs:
             require(
-                git(path, "rev-parse", "refs/remotes/origin/" + branch) == row.refs[branch],
+                git(path, "rev-parse", "refs/remotes/origin/" + branch, reason="stale-clone")
+                == row.refs[branch],
                 "stale-clone",
             )
-    current = git(path, "symbolic-ref", "--short", "HEAD")
+    current = git(path, "symbolic-ref", "--short", "HEAD", reason="wrong-head")
     if current == REMOVE and not new and REMOVE in row.refs:
         require(git(path, "rev-parse", "HEAD") == row.refs[REMOVE], "wrong-head")
-        git(path, "switch", "--quiet", default)
+        git(path, "switch", "--quiet", default, reason="wrong-head")
     else:
         require(current == default, "wrong-head")
     head = git(path, "rev-parse", "HEAD")
     if head != row.refs[default]:
-        git(path, "merge-base", "--is-ancestor", head, row.refs[default])
-        git(path, "merge", "--ff-only", "--quiet", row.refs[default])
+        git(
+            path, "merge-base", "--is-ancestor", head, row.refs[default], reason="default-rewritten"
+        )
+        git(path, "merge", "--ff-only", "--quiet", row.refs[default], reason="stale-clone")
         require(git(path, "rev-parse", "HEAD") == row.refs[default], "wrong-head")
 
 
 def sync_copy(root, row, copy):
     require(contains(row, "fr", oid(copy)), "copy-mismatch")
-    if git(root, "rev-parse", "refs/heads/fr") != row.refs["fr"]:
+    if git(root, "rev-parse", "refs/heads/fr", reason="copy-mismatch") != row.refs["fr"]:
         # fr owns this linked checkout and its writer lock. Never move the ref underneath it.
         sync = "from fr.placement.quiet import sync_adoption_copy; sync_adoption_copy()"
         require(
             not execute([fr_python(), "-I", "-B", "-c", sync], root).returncode, "copy-mismatch"
         )
-        require(git(root, "rev-parse", "refs/heads/fr") == row.refs["fr"], "copy-mismatch")
+        require(
+            git(root, "rev-parse", "refs/heads/fr", reason="copy-mismatch") == row.refs["fr"],
+            "copy-mismatch",
+        )
 
 
 def checkpoint(root, row, plan):
@@ -589,9 +639,23 @@ def checkpoint(root, row, plan):
     )
     if done:
         source = oid(state["source_sha"])
-        git(root, "merge-base", "--is-ancestor", oid(plan["source"]), source)
-        git(root, "merge-base", "--is-ancestor", source, row.refs[plan["default"]])
-        git(root, "cat-file", "-e", oid(state["copy"]) + "^{commit}")
+        git(
+            root,
+            "merge-base",
+            "--is-ancestor",
+            oid(plan["source"]),
+            source,
+            reason="foreign-checkpoint",
+        )
+        git(
+            root,
+            "merge-base",
+            "--is-ancestor",
+            source,
+            row.refs[plan["default"]],
+            reason="default-rewritten",
+        )
+        git(root, "cat-file", "-e", oid(state["copy"]) + "^{commit}", reason="foreign-checkpoint")
     if "fr" in row.refs:
         require("verify" in done and contains(row, "fr", state["copy"]), "checkpoint")
     if "published" in state or row.quiet:
@@ -617,18 +681,36 @@ def checkpoint(root, row, plan):
 def verify_removal(root, row, plan, *, local=None):
     branch = "refs/heads/" + REMOVE
     commit = oid(local or row.refs[REMOVE])
-    parents = git(root, "rev-list", "--parents", "-n", "1", branch).split()
+    parents = git(
+        root, "rev-list", "--parents", "-n", "1", branch, reason="removal-mismatch"
+    ).split()
     require(
         row.quiet
-        and commit == git(root, "rev-parse", branch)
+        and commit == git(root, "rev-parse", branch, reason="removal-mismatch")
         and len(parents) == 2
         and parents[0] == commit,
         "removal-mismatch",
     )
     source = oid(parents[1])
-    git(root, "merge-base", "--is-ancestor", oid(plan["source"]), source)
-    git(root, "merge-base", "--is-ancestor", source, row.refs[plan["default"]])
-    changes = git(root, "diff", "--name-status", "-z", "--no-renames", source, branch).split("\0")
+    git(root, "merge-base", "--is-ancestor", oid(plan["source"]), source, reason="removal-mismatch")
+    git(
+        root,
+        "merge-base",
+        "--is-ancestor",
+        source,
+        row.refs[plan["default"]],
+        reason="default-rewritten",
+    )
+    changes = git(
+        root,
+        "diff",
+        "--name-status",
+        "-z",
+        "--no-renames",
+        source,
+        branch,
+        reason="removal-mismatch",
+    ).split("\0")
     require(
         changes.pop() == ""
         and changes
@@ -715,7 +797,18 @@ class Adoption:
 
     def perform(self, step, *args):
         before = self.row
-        result = execute(args, self.root if args[0] == "fr" else self.directory, self.terminal)
+        try:
+            result = execute(args, self.root if args[0] == "fr" else self.directory, self.terminal)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            LOG.error(
+                "%s %s: %r stdout=%r stderr=%r",
+                before.name,
+                step,
+                exc,
+                getattr(exc, "stdout", None),
+                getattr(exc, "stderr", None),
+            )
+            raise RefusalError(step + "-interrupted may-have-landed") from exc
         after = self.fresh()
         if (after.refs, after.pulls, after.protected, after.app) != (
             before.refs,
@@ -792,7 +885,14 @@ class Adoption:
         require(row.inputs, "source-changed")
         checkout(self.root, row, new or row.state == "repo")
         resume = checkpoint(self.root, row, self.plan)
-        git(self.root, "merge-base", "--is-ancestor", oid(self.plan["source"]), row.refs[default])
+        git(
+            self.root,
+            "merge-base",
+            "--is-ancestor",
+            oid(self.plan["source"]),
+            row.refs[default],
+            reason="default-rewritten",
+        )
         if resume and "published" in resume:
             # Until publication is checkpointed the native move may still need to
             # create the linked checkout, even if its push already reached origin.
@@ -848,14 +948,15 @@ class Adoption:
             else:
                 require(self.terminal, "review-tip")
             row = self.perform("rules", *command, *options)
-        # Owed on every run of a plan, even one whose rule the forge already shows: a check
-        # that failed before (an unseen bypass actor) must pass before the repo is complete.
-        require(
-            row.state == "quiet"
-            and row.protected
-            and not execute([*command, "--check", "--rules-only"], self.directory).returncode,
-            "rules-incomplete",
-        )
+        require(row.state == "quiet" and row.protected, "rules-incomplete")
+        # Effective protection alone cannot prove an empty bypass list. A different or
+        # unreadable ruleset is not permission to write a second one.
+        try:
+            checked = execute([*command, "--check", "--rules-only"], self.directory.parent)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            LOG.error("%s rule check: %r", row.name, exc)
+            raise RefusalError("rule-unverified") from exc
+        require(not checked.returncode, "rule-unverified")
         # A visible app is check-only, even with fresh consent. A failed read is not
         # evidence that the app is missing or that writing it again would repair it.
         if self.chosen:
@@ -903,6 +1004,7 @@ class Adoption:
                 raise RefusalError(row.blocked[0][0])
             require(row.state != "interrupted", "unknown-move")
             if row.state == "quiet" and row.protected and not self.app:
+                self.setup(row)
                 return
             require(not self.root.exists(), "missing-plan")
             self.directory.mkdir(mode=0o700, exist_ok=True)
@@ -959,39 +1061,32 @@ class Adoption:
 
 
 def apply_all(found, selected, apps, trust, judge, terminal, redacted, directory, salt):
-    completed = unchanged = changed = chosen = 0
-    log_path = directory / "adoption.log"
-    require(not log_path.is_symlink(), "state-directory")
-    with log_path.open("a") as log:
+    completed = unchanged = changed = chosen = unverified = 0
+    for name in selected:
+        row = found.get(name, Snapshot(name, "unknown"))
+        key = label(name, salt)
+        action = Adoption(directory / key, row, judge, terminal, trust.get(name), apps.get(name))
         try:
-            fcntl.flock(log, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise RefusalError("locked") from exc
-        for name in selected:
-            row = found.get(name, Snapshot(name, "unknown"))
-            key = label(name, salt)
-            action = Adoption(
-                directory / key, row, judge, terminal, trust.get(name), apps.get(name)
-            )
-            try:
-                action.apply()
-            except RefusalError as exc:
-                status = str(exc)
-            except READ_ERRORS:
-                status = "unreadable"
-            else:
-                completed += 1
-                unchanged += int(not action.changed)
-                status = "completed"
-            changed += int(action.changed)
-            chosen += int(action.chosen is True)
-            print(key if redacted else name, status)
-            print(row.name, status, file=log, flush=True)
+            action.apply()
+        except RefusalError as exc:
+            status = str(exc)
+            unverified += int(status == "rule-unverified")
+        except READ_ERRORS as exc:
+            LOG.error("%s: %r", row.name, exc)
+            status = "unreadable"
+        else:
+            completed += 1
+            unchanged += int(not action.changed)
+            status = "completed"
+        changed += int(action.changed)
+        chosen += int(action.chosen is True)
+        print(key if redacted else name, status)
+        LOG.warning("%s %s", row.name, status)
     pending = len(selected) - completed
     print(
         f"summary selected={len(selected)} completed={completed} unchanged={unchanged} "
         f"pending={pending} changed={changed} "
-        f"app-yes={chosen} app-no={len(selected) - chosen}"
+        f"app-yes={chosen} app-no={len(selected) - chosen} rule-unverified={unverified}"
     )
     return int(bool(pending))
 
@@ -1061,13 +1156,12 @@ def main():
         or not (apps.keys() | trust.keys()) <= selected.keys()
     ):
         parser.error("selection")
-    with interpreter() as judge:
+    if args.yes:
+        os.umask(0o077)
+    directory = private_directory(args.yes) if args.yes or args.redacted else None
+    with private_log(directory if args.yes else None) as log, interpreter(log) as judge:
         found, errors = inventory(dict.fromkeys(o.lower() for o in args.orgs), judge)
-        if args.yes:
-            os.umask(0o077)
-        if args.redacted or (args.yes and selected):
-            directory = private_directory(args.yes)
-            salt = private_salt(directory, args.yes)
+        salt = private_salt(directory, args.yes) if directory is not None else None
         for row in found.values():
             print(label(row.name, salt if args.redacted else None), row.describe(args.redacted))
         if args.yes:
@@ -1079,9 +1173,6 @@ def main():
                             apps[name] = True
             if not selected:
                 parser.error("selection")
-            if not args.only:
-                directory = private_directory(True)
-                salt = private_salt(directory, True)
             return apply_all(
                 found, selected, apps, trust, judge, terminal, args.redacted, directory, salt
             ) or int(bool(errors))
@@ -1092,7 +1183,7 @@ def main():
         f"summary listed={len(found) - errors} unreadable={unreadable} quiet={quiet} "
         f"blocked={blocked} selected=0 completed=0 unchanged=0 pending=0 changed=0"
     )
-    return int(bool(errors))
+    return int(bool(unreadable or blocked))
 
 
 if __name__ == "__main__":

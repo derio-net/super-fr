@@ -637,6 +637,7 @@ step_ruleset() {
   local list id current want merged b="refs/heads/$CONFIG_BRANCH"
   if ! read_json "repos/$repo/branches/$CONFIG_BRANCH"; then
     note "skipped: $repo has no $CONFIG_BRANCH branch yet; run this script again after \`fr placement move --to quiet\`"
+    if [ "$rules" -eq 1 ] && [ "$check" -eq 0 ]; then return 1; fi
     return 0
   fi
   list="$(gh api "repos/$repo/rulesets" </dev/null)"

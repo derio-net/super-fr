@@ -207,15 +207,11 @@ def _commit(
 
 def _carries_config(place: Place, commit: str) -> bool:
     """A quiet move may have only configuration to carry. Its memory starts with the README."""
-    from fr.config.migrate import quiet_carries
     from fr.config.space import SPACE_DIR
+    from fr.settings.initialize import default_input
 
-    if place.placement != paths.QUIET:
-        return False
-    top = f"{SPACE_DIR}/"
-    return any(
-        p == paths.SWITCH_SETTINGS or quiet_carries(p.removeprefix(top))
-        for p in _tree(place.repo, commit, top)
+    return place.placement == paths.QUIET and any(
+        default_input(p) for p in _tree(place.repo, commit, f"{SPACE_DIR}/")
     )
 
 

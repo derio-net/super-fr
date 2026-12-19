@@ -25,12 +25,11 @@ from fr.triage.batch import closeout_state
 from fr.triage.batch_drive import collected_under_way
 from fr.triage.errors import TriageError
 from fr.triage.model import (
-    JUDGEMENTS_READS,
     Judgements,
     Scope,
-    _check_schema,
     legacy_state_dir,
     load_judgements,
+    parse_judgements,
 )
 from fr.triage.scope_config import load_durable
 from fr.triage.state_ref import REF_PREFIX
@@ -135,8 +134,7 @@ def _branch_lines(product: Path, remote: str, label: str, repo: str) -> list[str
                 continue
             where = Path(f"{label}:{ref}:judgements.yaml")
             try:
-                doc = _check_schema(where, yaml.safe_load(data), JUDGEMENTS_READS)
-                out += judged(Judgements.model_validate(doc), repo)
+                out += judged(parse_judgements(yaml.safe_load(data), where), repo)
             except (TriageError, yaml.YAMLError, ValueError) as e:
                 out.append(f"the triage state {where} could not be read ({e}); {cannot}")
     finally:
