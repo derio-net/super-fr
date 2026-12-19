@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-quiet-cleanup-and-default
+captures:
+- host: h-cb1e624b
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-19T06:14:20+00:00'
+  at:
+  - resolve:implement-phase
+  sessions:
+  - session: 01a28cc4-fc61-77d3-943f-4b7dbcdd5421
+    unavailable: reader failed
