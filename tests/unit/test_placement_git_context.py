@@ -16,6 +16,7 @@ from fr.acceptance.check import resolve_identity
 from fr.acceptance.model import Matrix
 from fr.acceptance.report import render_report
 from fr.archive import paths_dirty
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.view import _git as view_git
 from fr.commands import archive_cmd
 from fr.commands.acceptance_cmd import RETIRED_MATRIX_REL, _ids_at
@@ -237,7 +238,7 @@ def test_failed_sibling_status_is_not_clean(tmp_path: Path) -> None:
 
 def test_selective_commit_hook_archives_only_in_scratch(tmp_path: Path) -> None:
     root = make_repo(tmp_path)
-    live = Path("docs/fr/journals/debug/demo.md")
+    live = Path(ARTIFACT_ROOT) / "journals/debug/demo.md"
     (root / live).parent.mkdir(parents=True)
     (root / live).write_text("<!-- fr:journal-schema=6 -->\n# Journal: demo\n")
     git(root, "add", str(live))
@@ -278,7 +279,7 @@ def test_product_reads_do_not_follow_a_foreign_hook(
     root = make_repo(tmp_path)
     (tmp_path / "second").mkdir()
     other = make_repo(tmp_path / "second")
-    plan = other / "docs/fr/plans/requested/_meta.yaml"
+    plan = other / ARTIFACT_ROOT / "plans/requested/_meta.yaml"
     plan.parent.mkdir(parents=True)
     plan.write_text("invalid: plan\n")
     (other / "README.md").write_text("requested\n")
