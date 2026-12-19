@@ -116,7 +116,7 @@ def test_init_defaults_to_quiet_with_origin_and_lists_the_missing_setup(
     assert parse_settings(yaml.safe_load(text), source="fr-config").placement == "quiet"
     assert git(origin, "rev-parse", "--verify", "refs/heads/fr").strip()
     rule, optional = [line for line in result.output.splitlines() if "setup-config-app.sh" in line]
-    assert "fr-config" in rule and "missing" in rule and "--key" not in rule
+    assert "fr-config" in rule and "missing" in rule and "--rules-only" in rule
     assert "optional" in optional.lower() and "--key" in optional
     assert git(repo, "rev-parse", "HEAD") == before and not git(repo, "status", "--porcelain")
     assert not (repo / ".fr" / "settings.yaml").exists()
@@ -151,6 +151,43 @@ def test_init_degrades_to_unknown_when_the_forge_cannot_check_setup(
     assert len(lines) == 2 and all(
         "could not verify" in line.lower() and "--check" in line for line in lines
     )
+
+
+def test_init_survives_malformed_app_reply(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from fr import _hosts, hostclient
+    from fr.config.app import WORKFLOW_PATH
+    from fr.real_ghrestclient import RealGhRestClient
+
+    path = repo / WORKFLOW_PATH
+    path.parent.mkdir(parents=True)
+    path.write_text("name: configure\n")
+    git(repo, "add", WORKFLOW_PATH)
+    git(repo, "commit", "-qm", "workflow")
+    git(repo, "push", "-q", "origin", "main")
+
+    def reply(argv: list[str]) -> str:
+        return "[]" if "rules/branches" in argv[-1] else "<bad response>"
+
+    monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
+    monkeypatch.setattr(hostclient, "client_for", lambda _: RealGhRestClient(run=reply))
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 0 and "now quiet" in result.output, result.exception
+    assert "Could not verify the optional configuration app" in result.output
+    assert "<bad response>" not in result.output
+
+
+@pytest.mark.parametrize("relative", [True, False])
+def test_local_origin_does_not_name_a_forge_repo(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, relative: bool
+) -> None:
+    from fr import hostclient
+
+    origin = repo.parent / "origin.git"
+    git(repo, "remote", "set-url", "origin", "../origin.git" if relative else origin.as_uri())
+    monkeypatch.setattr(hostclient, "client_for", lambda _: pytest.fail("not a forge"))
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 0 and "now quiet" in result.output, result.exception
+    assert str(origin.parent) not in result.output and "../origin" not in result.output
 
 
 def test_init_without_origin_writes_repo_settings_and_says_why(repo: Path) -> None:
@@ -244,6 +281,59 @@ def test_init_rechecks_origins_default_after_the_environment_prompt(
     result = runner.invoke(app, ["settings", "init"])
     assert result.exit_code == 2 and "origin's default branch moved" in result.output
     assert not git(repo.parent / "origin.git", "branch", "--list", "fr", "fr-config")
+
+
+@pytest.mark.parametrize("mode", ["split", "multiple", "changed"])
+def test_init_refuses_another_push_destination(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    from fr.commands import settings_cmd
+
+    origin, other = repo.parent / "origin.git", repo.parent / "other.git"
+    git(repo, "clone", "-q", "--bare", str(origin), str(other))
+    if mode == "changed":
+
+        def change() -> None:
+            git(repo, "remote", "set-url", "origin", str(other))
+
+        monkeypatch.setattr(settings_cmd, "_ask_environments", change)
+    else:
+        if mode == "multiple":
+            git(repo, "remote", "set-url", "--push", "origin", str(origin))
+        git(repo, "remote", "set-url", "--push", "--add", "origin", str(other))
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2 and "origin" in result.output
+    for target in (origin, other, repo):
+        assert not git(target, "branch", "--list", "fr", "fr-config")
+
+
+@pytest.mark.parametrize("branch", ["fr", "fr-config"])
+def test_init_refuses_new_local_branch_after_prompt(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, branch: str
+) -> None:
+    from fr.commands import settings_cmd
+
+    def change() -> None:
+        git(repo, "branch", branch, "HEAD")
+
+    monkeypatch.setattr(settings_cmd, "_ask_environments", change)
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2 and branch in result.output
+    assert git(repo, "rev-parse", branch) == git(repo, "rev-parse", "HEAD")
+    assert not git(repo.parent / "origin.git", "branch", "--list", "fr", "fr-config")
+
+
+@pytest.mark.parametrize("branch", ["fr", "fr-config"])
+def test_init_never_leaves_a_partial_switch_on_ref_namespace_conflict(
+    repo: Path, branch: str
+) -> None:
+    git(repo, "push", "-q", "origin", f"HEAD:refs/heads/{branch}/topic")
+    origin = repo.parent / "origin.git"
+    before = git(origin, "show-ref")
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2 and branch in result.output
+    assert git(origin, "show-ref") == before
+    assert not git(repo, "branch", "--list", "fr", "fr-config")
 
 
 def test_init_refuses_when_origin_default_is_unreadable(repo: Path) -> None:

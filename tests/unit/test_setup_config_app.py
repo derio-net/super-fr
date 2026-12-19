@@ -622,6 +622,23 @@ def test_without_the_app_only_the_ruleset_is_created_and_a_second_reviewer_is_na
     assert not [c for c in calls(sandbox) if c.startswith(("variable set", "secret set"))]
 
 
+def test_rules_only_does_not_touch_the_installed_app_and_still_requires_tip_review(
+    sandbox: Path,
+) -> None:
+    refused = run(sandbox, "--rules-only", answers="n\n")
+    assert refused.returncode == 1 and "trust fr-config at" in refused.stdout
+    assert not writes(sandbox)
+    done = run(sandbox, "--rules-only")
+    assert done.returncode == 0, done.stderr
+    assert [k for k, _ in _bodies(sandbox)] == ["POST-ruleset"]
+    assert run(sandbox, "--rules-only", "--check").returncode == 0
+    assert not any(
+        item in call
+        for call in calls(sandbox)
+        for item in ("installations", "environments", "secret ", "variable ", "contents/")
+    )
+
+
 def test_no_ruleset_is_made_while_fr_config_does_not_exist(sandbox: Path) -> None:
     (sandbox / "config_branch").unlink()
     done = full(sandbox)
