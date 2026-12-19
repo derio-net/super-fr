@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=5 -->
+<!-- fr:journal-schema=6 -->
 # Journal: 2026-12-09-quiet-cleanup-and-default
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cleanup-and-default-p2 created=2026-12-09T10:05:17+00:00 -->
@@ -20,3 +20,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### tier-2026-12-07-cleanup-and-default-p2 · decision · changes the dispatch reachability gate that fr apply and the bridge rely on, across four packages
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=s5-forward-only created=2026-12-19T05:32:55+00:00 -->
+### s5-forward-only · decision · D24: already quiet is normal; repair forward only, app optional (D10)
+
+Operator clarification relayed for S5: “Some repos have already been migrated though, we’ll create the script nonetheless, it may be needed for repairs. No undo after move to quiet.” Healthy quiet is a no-op. Only selected, supported forward repairs and positively identified resumptions; never overwrite unknowns. This delivery does not authorize rollout, app installation or gate passes.
