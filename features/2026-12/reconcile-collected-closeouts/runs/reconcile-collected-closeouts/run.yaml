@@ -3,7 +3,7 @@ run: 2026-12-reconcile-collected-closeouts
 workflow: fr-debugging@1
 branch: fix/reconcile-collected-closeouts
 started: '2026-12-19T17:27:12+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,12 +19,18 @@ steps:
           returned: '2026-12-19T17:47:14+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-19T17:47:31+00:00'
+    state: done
+    at: '2026-12-19T17:58:27+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-19T17:47:31+00:00'
+          returned: '2026-12-19T17:58:27+00:00'
+          outcome: done
+        evidence:
+          review: debug-review
+          reviewer: CloseoutReview
+          findings: reconcile-collected,d-r1,d-r2,d-r3,d-r4,d-r5
   deliver:
     state: pending
 fr_version: 10.1.1
