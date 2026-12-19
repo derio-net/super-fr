@@ -556,3 +556,61 @@ amendments:
     why: CI and installed candidate fixtures exercise pushed quiet tracking, fresh discovery,
       dispatch and retained payload, without a product cursor or bridge worktree. No
       live runner.
+  - row: quiet-is-the-default
+    op: set-status
+    base: 2
+    status: ci
+    notes: Installed candidate covers fresh remote initialization, unchanged existing
+      placements and refusal over artifacts. Notice behavior exercised with the switch
+      both off and on; R41 stays off in this release, activation is separate (#1953).
+    why: Installed candidate covers fresh remote initialization, unchanged existing
+      placements and refusal over artifacts. Notice behavior exercised with the switch
+      both off and on; R41 stays off in this release, activation is separate (#1953).
+  - row: quiet-is-the-default
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_settings_cmd.py#test_init_defaults_to_quiet_with_origin_and_lists_the_missing_setup
+    why: Installed candidate covers fresh remote initialization, unchanged existing
+      placements and refusal over artifacts. Notice behavior exercised with the switch
+      both off and on; R41 stays off in this release, activation is separate (#1953).
+  - row: quiet-is-the-default
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_settings_cmd.py#test_init_refuses_artifacts_or_carried_config_on_origins_default
+    why: Installed candidate covers fresh remote initialization, unchanged existing
+      placements and refusal over artifacts. Notice behavior exercised with the switch
+      both off and on; R41 stays off in this release, activation is separate (#1953).
+  - row: quiet-is-the-default
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_settings_cmd.py#test_init_without_origin_writes_repo_settings_and_says_why
+    why: Installed candidate covers fresh remote initialization, unchanged existing
+      placements and refusal over artifacts. Notice behavior exercised with the switch
+      both off and on; R41 stays off in this release, activation is separate (#1953).
+  - row: quiet-is-the-default
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_placement_notice.py#test_notice_is_unshipped_until_both_release_conditions_hold
+    why: Installed candidate covers fresh remote initialization, unchanged existing
+      placements and refusal over artifacts. Notice behavior exercised with the switch
+      both off and on; R41 stays off in this release, activation is separate (#1953).
+  - row: quiet-is-the-default
+    op: add-level
+    base: 7
+    level: unit
+    ref: super-fr:tests/unit/test_placement_notice.py#test_enabled_notice_names_the_commands_once_on_stderr_without_writing
+    why: Installed candidate covers fresh remote initialization, unchanged existing
+      placements and refusal over artifacts. Notice behavior exercised with the switch
+      both off and on; R41 stays off in this release, activation is separate (#1953).
+  - row: quiet-is-the-default
+    op: add-level
+    base: 8
+    level: int
+    ref: super-fr:tests/integration/test_scenarios.py#test_quiet_default
+    why: Installed candidate covers fresh remote initialization, unchanged existing
+      placements and refusal over artifacts. Notice behavior exercised with the switch
+      both off and on; R41 stays off in this release, activation is separate (#1953).
