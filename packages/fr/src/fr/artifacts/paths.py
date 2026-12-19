@@ -26,7 +26,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
@@ -684,21 +684,40 @@ class SnapshotSource:
 
 _SOURCES: dict[Path, SnapshotSource] = {}
 """A materialised tree's resolved root -> where it came from."""
+_SOURCE_IDS: dict[int, dict[tuple[int, int], SnapshotSource]] = {}
+"""By root depth and directory identity, for a different spelling of the same copy.
+The number of ancestor probes depends on the depths, not the number of copies."""
 
 
 def register_source(source: SnapshotSource) -> None:
     """Remember where the copy at `source.root` came from."""
+    info = source.root.stat()
     _SOURCES[source.root] = source
+    _SOURCE_IDS.setdefault(len(source.root.parts), {})[info.st_dev, info.st_ino] = source
 
 
 def snapshot_source(path: Path) -> SnapshotSource | None:
     """The `read_space` copy that holds *path*, or None when *path* is in no such copy:
     what lets a reader that asks git about a feature root (the fr commit a merged feature
     is frozen at) ask the placement repository, not the temporary copy."""
+    if not _SOURCES:
+        return None
     resolved = Path(path).resolve()
-    for root, source in _SOURCES.items():
-        if resolved == root or root in resolved.parents:
+    for depth, identities in _SOURCE_IDS.items():
+        below = len(resolved.parts) - depth
+        if below < 0:
+            continue
+        root = resolved.parents[below - 1] if below else resolved
+        if source := _SOURCES.get(root):
             return source
+        try:
+            info = root.stat()
+            source = identities.get((info.st_dev, info.st_ino))
+            if source is not None and root.samefile(source.root):
+                # rel() and other readers take the suffix from this spelling.
+                return replace(source, root=root)
+        except OSError:
+            continue
     return None
 
 

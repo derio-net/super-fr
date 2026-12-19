@@ -704,7 +704,8 @@ def _checkout_rel(path: Path, top: Path) -> Path | None:
     checkout differently (#2122); only the checkout ancestor must exist, not a ledger
     we are looking up in history. Keep the spelling of every component below it."""
     try:
-        path, top = path.resolve(), top.resolve()
+        path = Path(os.path.realpath(path, strict=os.path.ALLOW_MISSING))
+        top = top.resolve(strict=True)
         depth = len(path.parts) - len(top.parts)
         if depth < 0 or not top.is_dir():
             return None

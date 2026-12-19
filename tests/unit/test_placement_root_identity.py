@@ -7,7 +7,7 @@ from fr.artifacts.registry import ARTIFACT_KINDS
 from fr.artifacts.runner import migrate_text
 from fr.artifacts.view import ViewUnreachable
 from fr.cli import app
-from fr.placement import merged
+from fr.placement import merged, unconverted
 from typer.testing import CliRunner
 
 from tests.unit.clean_product import CleanProduct, clean_quiet
@@ -118,6 +118,20 @@ def test_wrong_checkout_is_reported_by_validation_and_only_fails_its_own_read(
     assert isinstance(files := reads[good], dict) and "feature.yaml" in files
 
 
+def test_an_alias_of_a_snapshot_reads_its_source_tree(
+    alias_home: Path, clean_quiet: CleanProduct
+) -> None:
+    product = clean_quiet
+    product.feature("a")
+    tip = git(product.wt, "rev-parse", "HEAD").strip()
+    feature = product.feature_root("a").relative_to(product.wt)
+    snapshot = unconverted._copy(product.wt, tip, feature.parent.as_posix(), tip)
+    alias = snapshot.with_name(snapshot.name.swapcase())
+    assert alias.samefile(snapshot)
+    files = merged.files_at(alias / feature.name, "quiet", tip, "")
+    assert files["feature.yaml"] == (product.feature_root("a") / "feature.yaml").read_text()
+
+
 def test_distinct_case_siblings_are_not_aliases(tmp_path: Path) -> None:
     top, other = tmp_path / "Tree", tmp_path / "tree"
     top.mkdir()
@@ -134,7 +148,8 @@ def test_an_unrelated_checkout_or_escaping_link_is_not_a_relative_path(tmp_path:
     outside = other / "MixedCase"
     outside.mkdir(parents=True)
     (top / "escape").symlink_to(other, target_is_directory=True)
-    for path in (outside, top / "escape" / outside.name):
+    (top / "loop").symlink_to("loop", target_is_directory=True)
+    for path in (outside, top / "escape" / outside.name, top / "loop" / "missing"):
         with pytest.raises(ViewUnreachable, match="placement checkout") as caught:
             merged._rel(path, top)
         assert str(path) in str(caught.value) and str(top) in str(caught.value)
