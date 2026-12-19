@@ -25,3 +25,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### s5-forward-only · decision · D24: already quiet is normal; repair forward only, app optional (D10)
 
 Operator clarification relayed for S5: “Some repos have already been migrated though, we’ll create the script nonetheless, it may be needed for repairs. No undo after move to quiet.” Healthy quiet is a no-op. Only selected, supported forward repairs and positively identified resumptions; never overwrite unknowns. This delivery does not authorize rollout, app installation or gate passes.
+
+<!-- fr:journal kind=discovery scope=spec id=s5-adoption created=2026-12-19T05:33:09+00:00 -->
+### s5-adoption · discovery · Native adoption inferred historical reviews; re-review before advancing
+
+At main 9120a5d08c22, fr 10.1.1 rejected the moved plan ceiling <10.0.0. Widened only its ceiling to <11.0.0 using the registered repair result. The preview and adoption resolved the former plan id to the existing unowned feature. Cursor implement, four pending phases; spec-review and plan-review inferred from presence, not evidence of fresh review. S4 switch and waves 31–33 confirmed by orchestrator (six closeouts, no open placement-defect). R41 remains off until a separate PR. Reconcile against S6 clean layout and current train protections, independently review both artifacts and run self-review before advance.
