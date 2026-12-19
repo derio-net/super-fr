@@ -199,6 +199,15 @@ def test_rule_review_and_app_are_distinct_authorizations(tmp_path: Path) -> None
     assert effects(tmp_path) == before
 
 
+def test_existing_app_unknown_read_has_no_write(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: {"quiet": True, "app": True, "app_unreadable": True}}))
+    result = rollout(tmp_path, [A], "--app", A)
+    assert result.returncode == 1 and "app-incomplete" in result.stdout
+    assert "pending=1 changed=0" in proof(result)
+    assert not effects(tmp_path)
+
+
 def test_a_chosen_app_stays_owed_until_its_check_passes(tmp_path: Path) -> None:
     db = tmp_path / "forge.json"
     db.write_text(json.dumps({A: {"quiet": True, "app": True, "check_fails": ["app"]}}))
@@ -335,6 +344,49 @@ def test_paused_or_interrupted_move_requires_merged_config_and_removal(tmp_path:
     db.write_text(json.dumps(world))
     missing = rollout(tmp_path, names)
     assert missing.returncode == 1 and "config-mismatch" in missing.stdout
+    assert effects(tmp_path) == before
+
+
+def test_removal_merge_must_reach_the_current_default_branch(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: moving()}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    row = json.loads(db.read_text())[A]
+    row["pulls"][0][-1] = "merged"
+    row["main"] = row["branches"].pop(REMOVE)
+    row["merge_tip"] = heads(row)["main"]
+    row["main"]["README.md"] = "another tip"
+    row["ancestry"] = "diverged"
+    db.write_text(json.dumps({A: row}))
+    before = effects(tmp_path)
+    held = rollout(tmp_path, [A])
+    assert held.returncode == 1 and "pending=1" in proof(held) and "removal-pr" in held.stdout
+    row["ancestry"] = "ahead"
+    db.write_text(json.dumps({A: row}))
+    assert rollout(tmp_path, [A]).returncode == 0
+    assert effects(tmp_path) == before
+
+
+def test_product_settings_remain_owed_after_the_removal_merges(tmp_path: Path) -> None:
+    from fr.placement.move import _carried_switch
+
+    db = tmp_path / "forge.json"
+    product = "placement: repo\ngit:\n  push: ask\n"
+    row = moving(switch=_carried_switch(product))
+    row["main"][SWITCH] = product
+    db.write_text(json.dumps({A: row}))
+    assert rollout(tmp_path, [A]).returncode == 1
+    row = json.loads(db.read_text())[A]
+    row["pulls"][0][-1] = "merged"
+    row["main"] = row["branches"].pop(REMOVE)
+    del row["switch"]
+    db.write_text(json.dumps({A: row}))
+    before = effects(tmp_path)
+    held = rollout(tmp_path, [A])
+    assert held.returncode == 1 and "pending=1" in proof(held) and "config-mismatch" in held.stdout
+    row["switch"] = _carried_switch(product)
+    db.write_text(json.dumps({A: row}))
+    assert rollout(tmp_path, [A]).returncode == 0
     assert effects(tmp_path) == before
 
 

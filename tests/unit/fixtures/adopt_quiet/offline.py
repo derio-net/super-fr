@@ -102,6 +102,8 @@ def api(world, path):
         b = next(b for b, sha in heads(row).items() if path.endswith(sha))
         # A branch listed under "idle" is one the default branch already holds.
         status = "behind" if b in row.get("idle", ()) else "ahead"
+        if b == "main":
+            status = row["ancestry"]
         return {
             "status": status,
             "files": [{"filename": p, "status": "added"} for p in files(row)[b]],
@@ -114,7 +116,7 @@ def api(world, path):
                     base=dict(ref=base),
                     merged_at=merged,
                     state="closed" if merged else "open",
-                    merge_commit_sha=heads(row)[base] if merged else None,
+                    merge_commit_sha=row.get("merge_tip", heads(row)[base]) if merged else None,
                 )
                 for b, base, head, merged in row.get("pulls", [])
                 if not merged or "state=all" in query or "state=closed" in query
@@ -215,7 +217,9 @@ def command(world, cmd, cwd):
         if args[0] == "cat-file":
             return ""
         if args[0] == "diff":
-            return "D\0.fr/ci.yaml\0" if not row.get("extra") else "D\0README\0"
+            if row.get("extra"):
+                return "D\0README\0"
+            return "".join(f"D\0{p}\0" for p in row["main"] if p != PROFILE)
         if args[0] == "merge-base":
             return ""
     if cmd == ["fr", "settings", "init"]:
@@ -248,7 +252,7 @@ def command(world, cmd, cwd):
         if phase not in ("copy", "config"):
             row.update(quiet=True, carried=True)
             done.append("switch")
-            state["config_carried"] = [".fr/ci.yaml"]
+            state["config_carried"] = [p for p in row["main"] if p.startswith(".fr/")]
             if phase != "switch":
                 row["branches"][REMOVE] = {PROFILE: "{}"}
         checkpoint.write_text(json.dumps(state))
@@ -281,6 +285,8 @@ def run(cmd, **kwargs):
         except OSError as exc:
             return subprocess.CompletedProcess(cmd, 1, "", f"{exc} {HOME}/private-branch")
         return subprocess.CompletedProcess(cmd, 0, out, "")
+    if cmd[0] == "bash" and cmd[3:] == ["--check"] and world[cmd[2]].get("app_unreadable"):
+        return subprocess.CompletedProcess(cmd, 1, "", "could not check: a read failed")
     output = command(world, cmd, Path(kwargs.get("cwd") or HOME))
     return subprocess.CompletedProcess(
         cmd, int(output is None), output or "", "private-operation-error"

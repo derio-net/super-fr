@@ -299,6 +299,101 @@ def test_move_to_quiet_copies_verifies_switches_and_removes(tmp_path: Path) -> N
     assert not move.state_path(root).exists()
 
 
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        (".fr/ci.yaml", "tests: ci\n"),
+        (".fr/settings.yaml", "placement: repo\nforge:\n  pr_body: minimal\n"),
+    ],
+)
+def test_quiet_moves_configuration_without_artifacts(tmp_path: Path, name: str, text: str) -> None:
+    root = make_repo(tmp_path)
+    _merge(root, "feat/config", {name: text})
+    assert move.move(root, "quiet") == "done"
+    origin = _origin(root)
+    assert git(origin, "show", f"main:{name}") == text
+    assert git(origin, "show", f"fr-config:{name}") == text.replace(
+        "placement: repo", "placement: quiet"
+    )
+    assert "placement: quiet" in git(origin, "show", "fr-config:.fr/settings.yaml")
+    assert "README.md" in git(origin, "ls-tree", "--name-only", "fr").splitlines()
+    removal = "chore/fr-placement-move-to-quiet"
+    assert git(origin, "diff", "--name-status", "main", removal).splitlines() == [f"D\t{name}"]
+
+
+def _interrupt_before(root: Path, step: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    def stop(ctx: move.Ctx) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setitem(move.STEP_FUNCS, step, stop)
+        with pytest.raises(KeyboardInterrupt):
+            _run(root, "quiet")
+
+
+@pytest.mark.parametrize("stale_ref", [False, True])
+def test_a_stale_verified_checkpoint_never_publishes_the_product(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stale_ref: bool
+) -> None:
+    root = make_repo(tmp_path)
+    _merge(root, "feat/input", {f"{SPECS}/demo.md": "# Demo\n"})
+    _interrupt_before(root, "switch", monkeypatch)
+    path = move.state_path(root)
+    state = json.loads(path.read_text())
+    actual = git(root, "rev-parse", move.move_write.KEEP_REF).strip()
+    assert state["copy"] == actual and state["done"] == ["copy", "verify"]
+    state["copy"] = state["source_sha"]
+    path.write_text(json.dumps(state))
+    if stale_ref:
+        git(root, "update-ref", move.move_write.KEEP_REF, state["copy"])
+    with pytest.raises(move.MoveError, match="verified copy|verify refused"):
+        _run(root, "quiet")
+    assert not git(_origin(root), "branch", "--list", "fr", "fr-config").strip()
+    if stale_ref:
+        git(root, "update-ref", move.move_write.KEEP_REF, actual)
+    state["copy"] = actual
+    path.write_text(json.dumps(state))
+    assert move.move(root, "quiet") == "done"
+    assert git(_origin(root), "show", "fr:README.md") != "x\n"
+
+
+@pytest.mark.parametrize("damage", ["missing", "changed", "settings"])
+def test_resuming_removal_rechecks_the_remote_configuration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: str
+) -> None:
+    root = make_repo(tmp_path)
+    ci = ".fr/ci.yaml"
+    settings = ".fr/settings.yaml"
+    _merge(
+        root,
+        "feat/input",
+        {
+            f"{SPECS}/demo.md": "# Demo\n",
+            ci: "tests: ci\n",
+            settings: "placement: repo\ngit:\n  pr: ask\n",
+        },
+    )
+    _interrupt_before(root, "remove", monkeypatch)
+    origin = _origin(root)
+    original = git(origin, "rev-parse", "fr-config").strip()
+    name = settings if damage == "settings" else ci
+    changed = b"placement: quiet\n" if damage == "settings" else b"tests: local\n"
+    edits = {} if damage == "missing" else {name: ("100644", changed)}
+    stale = move._commit_tree(root, original, [name] if not edits else [], edits, "changed", None)
+    git(root, "push", "-q", str(origin), f"{stale}:refs/heads/fr-config")
+    with pytest.raises(move.MoveError, match="fr-config"):
+        _run(root, "quiet")
+    removal = "chore/fr-placement-move-to-quiet"
+    for repo in (origin, root):
+        assert not git(repo, "branch", "--list", removal).strip()
+    restored = git(
+        root, "commit-tree", f"{original}^{{tree}}", "-p", stale, "-m", "restore"
+    ).strip()
+    git(root, "push", "-q", "origin", f"{restored}:refs/heads/fr-config")
+    assert move.move(root, "quiet") == "done"
+    assert ci not in git(origin, "ls-tree", "-r", "--name-only", removal).splitlines()
+
+
 def test_a_second_move_to_the_same_placement_is_a_no_op(tmp_path: Path) -> None:
     root = repo_with_artifacts(tmp_path)
     _run(root, "quiet")
