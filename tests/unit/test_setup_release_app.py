@@ -254,6 +254,47 @@ def test_repair_removes_app_bypasses_and_preserves_existing_rules(sandbox: Path)
     ]
 
 
+@pytest.mark.parametrize("index", [0, 1, 2], ids=["history", "tags", "ci"])
+def test_setup_preserves_every_protected_ref(sandbox: Path, index: int) -> None:
+    rulesets = _read(sandbox, "rulesets.json")
+    rule = rulesets[index]
+    extra = "refs/tags/stable-*" if index == 1 else "refs/heads/maintenance"
+    rule["conditions"]["ref_name"]["include"].append(extra)
+    _j(sandbox, "rulesets.json", rulesets)
+    preview = run(sandbox, "--dry-run")
+    assert preview.returncode == 0 and "would:" not in preview.stdout, preview.stderr
+
+    rule["bypass_actors"] = [APP_BYPASS]
+    _j(sandbox, "rulesets.json", rulesets)
+    result = run(sandbox, stdin=answers("y"))
+    assert result.returncode == 0, result.stderr
+    repaired = _read(sandbox, "rulesets.json")[index]
+    assert repaired["conditions"] == rule["conditions"]
+    assert repaired["bypass_actors"] == []
+
+
+@pytest.mark.parametrize("index", [0, 1, 2], ids=["history", "tags", "ci"])
+@pytest.mark.parametrize("conflict", ["excluded", "wrong-target", "other-scope"])
+def test_conflicting_scope_refuses_before_proposing_any_write(
+    sandbox: Path, index: int, conflict: str
+) -> None:
+    rulesets = _read(sandbox, "rulesets.json")
+    rule = rulesets[index]
+    scope = rule["conditions"]["ref_name"]
+    if conflict == "excluded":
+        scope["exclude"] = ["refs/tags/v1*" if index == 1 else "refs/heads/main"]
+    elif conflict == "wrong-target":
+        rule["target"] = "branch" if index == 1 else "tag"
+    else:
+        scope["include"] = ["refs/tags/custom" if index == 1 else "refs/heads/maintenance"]
+    _j(sandbox, "rulesets.json", rulesets)
+    _j(sandbox, "environment.json", {**good_env(), "can_admins_bypass": True})
+    for args in (["--dry-run"], []):
+        result = run(sandbox, *args, stdin=answers("y", "y"))
+        assert result.returncode != 0 and rule["name"] in result.stderr
+        assert "would:" not in result.stdout and not writes(sandbox)
+
+
 def test_repairs_the_environment_without_weakening_its_wait_timer(sandbox: Path) -> None:
     env = good_env()
     env["can_admins_bypass"] = True

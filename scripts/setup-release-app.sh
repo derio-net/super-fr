@@ -98,21 +98,36 @@ protect_environment() {
   fi
 }
 
-protect_ruleset() {
-  local name="$1" target="$2" ref="$3" rules="$4" list id before body
-  local path="repos/$repo/rulesets"
-  local project='{name, target, enforcement, conditions, rules, bypass_actors}'
-  list="$(gh api --paginate "$path" </dev/null | jq -s 'add // []')"
+# Preflight every named scope before offering even the first environment write.
+# A ruleset PUT replaces its conditions, including any other refs it protected.
+path="repos/$repo/rulesets"
+list="$(gh api --paginate "$path" </dev/null | jq -es 'add | arrays')"
+methods=() paths=() bodies=()
+plan_ruleset() {
+  local name="$1" target="$2" ref="$3" rules="$4" id before body
   id="$(jq -r --arg name "$name" '
-    [.[] | select(.name == $name and (.source_type // "Repository") == "Repository")][0].id // empty' <<<"$list")"
+    [.[] | select(.name == $name and .source_type == "Repository")]
+    | if length == 0 then empty
+      elif length == 1 and (.[0].id | type == "number") then .[0].id
+      else error("ambiguous ruleset: " + $name) end' <<<"$list")"
   if [ -n "$id" ]; then
-    before="$(gh api "$path/$id" </dev/null | jq -cS "$project")"
+    before="$(gh api "$path/$id" </dev/null | jq -ceS \
+      '{name, target, enforcement, conditions, rules, bypass_actors}')"
+    if ! jq -e --arg name "$name" --arg target "$target" --arg ref "$ref" '
+        .name == $name and .target == $target and (.rules | type == "array")
+        and (.conditions | keys == ["ref_name"])
+        and (.conditions.ref_name | keys == ["exclude","include"] and .exclude == []
+          and (.include | type == "array" and all(.[]; type == "string")
+               and index($ref) != null))' <<<"$before" >/dev/null; then
+      echo "error: $name has an incompatible or unreadable scope; review it before setup" >&2
+      exit 1
+    fi
   else
     before='{}'
   fi
   body="$(jq -cS --arg name "$name" --arg target "$target" --arg ref "$ref" --argjson rules "$rules" '
     .name = $name | .target = $target | .enforcement = "active" | .bypass_actors = []
-    | .conditions = {ref_name: {include: [$ref], exclude: []}}
+    | .conditions //= {ref_name: {include: [$ref], exclude: []}}
     | .rules = (reduce $rules[] as $need (.rules // [];
       if any(.[]; .type == $need.type) then
         map(if .type == "required_status_checks" and .type == $need.type then
@@ -123,21 +138,30 @@ protect_ruleset() {
             )
         else . end)
       else . + [$need] end))' <<<"$before")"
-  if [ -z "$id" ]; then
-    write POST "$path" "$body"
-  elif [ "$body" != "$before" ]; then
-    write PUT "$path/$id" "$body"
-  else
+  if [ "$body" = "$before" ]; then
     echo "ok: $name has no bypass actor"
+    return
   fi
+  if [ -n "$id" ]; then
+    methods+=(PUT)
+    paths+=("$path/$id")
+  else
+    methods+=(POST)
+    paths+=("$path")
+  fi
+  bodies+=("$body")
 }
 
-protect_environment
 # Install the check before removing any grandfathered bypass on the history rule.
 # Retain other required check contexts and other rules on the named rulesets.
-protect_ruleset "require ci-ok" branch '~DEFAULT_BRANCH' \
+plan_ruleset "require ci-ok" branch '~DEFAULT_BRANCH' \
   '[{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":true,"do_not_enforce_on_create":false,"required_status_checks":[{"context":"ci-ok"}]}}]'
-protect_ruleset "protect main" branch '~DEFAULT_BRANCH' \
+plan_ruleset "protect main" branch '~DEFAULT_BRANCH' \
   '[{"type":"deletion"},{"type":"non_fast_forward"}]'
-protect_ruleset "protect release tags" tag 'refs/tags/v*' \
+plan_ruleset "protect release tags" tag 'refs/tags/v*' \
   '[{"type":"deletion"},{"type":"update"}]'
+
+protect_environment
+for ((i = 0; i < ${#methods[@]}; i++)); do
+  write "${methods[i]}" "${paths[i]}" "${bodies[i]}"
+done

@@ -32,6 +32,11 @@ without `--dry-run` to apply; confirm each write. Declining a write stops the
 script, and rerunning a completed setup writes nothing. Despite its historical
 name, the script does not read or configure a release app.
 
+Setup keeps additional protected branches and tags. Before proposing any write it
+checks that each named ruleset targets the expected kind and explicitly includes
+`~DEFAULT_BRANCH` or `refs/tags/v*`, as applicable. It stops on exclusions or a
+conflicting scope. Review those rules yourself rather than replacing their scope.
+
 It keeps these protections:
 
 - The `release` environment allows the branch `main` alone, and admins cannot
