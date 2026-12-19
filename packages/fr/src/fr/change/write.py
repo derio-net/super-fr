@@ -159,6 +159,8 @@ def _quiet(
     from fr.git_policy.vouch import fr_head, made_since
 
     with quiet.fr_worktree_lock(frwt):
+        if not quiet.placement_checkout(frwt, quiet.QUIET_BRANCH):
+            raise SettingsError(f"{COMMAND}: {frwt} is not the quiet fr worktree")
         replaced = target.is_file()
         changed = not replaced or target.read_text() != text
         committed = False

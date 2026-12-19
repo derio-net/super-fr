@@ -75,7 +75,7 @@ def _tree(root: Path, commit: str, prefix: str = "") -> dict[str, tuple[str, str
         meta, _, name = entry.partition(b"\t")
         mode, kind, sha = meta.decode().split()
         if kind in ("blob", "commit"):
-            out[name.decode()] = (mode, sha)
+            out[os.fsdecode(name)] = (mode, sha)
     return out
 
 

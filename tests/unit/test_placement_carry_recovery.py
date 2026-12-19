@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -15,7 +16,7 @@ from fr.isolation.marker import marker_at
 from fr.placement import drift, quiet
 from fr.settings import SettingsError
 
-from tests.unit.settings_repo import git
+from tests.unit.settings_repo import git, make_repo
 from tests.unit.test_placement_drift import FRAG, FRAG_TEXT, LIVE, _home, drifted  # noqa: F401
 
 
@@ -135,14 +136,16 @@ def test_dirty_artifact_is_not_removed(tmp_path: Path) -> None:
     assert (ws / FRAG).read_text() == "changed again"
 
 
-@pytest.mark.parametrize("ack", ["lost", "unknown", "unknown-landed"])
+@pytest.mark.parametrize("ack", ["lost", "unknown", "unknown-landed", "late"])
 def test_transport_failure_checks_the_actual_destination(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ack: str
 ) -> None:
-    _, ws = drifted(tmp_path)
+    root, ws = drifted(tmp_path)
+    _hook(root / ".git/hooks", "commit-msg", 'echo "approved by product hook" > "$1"')
     origin = tmp_path / "origin.git"
     real = push.run_git
     sent = False
+    deferred: list[str] = []
 
     def transport(
         cwd: Path, args: Sequence[str], *a: Any, **kw: Any
@@ -151,12 +154,18 @@ def test_transport_failure_checks_the_actual_destination(
         if args[0] == "push":
             assert not sent
             sent = True
-            if ack != "unknown":
+            if ack == "late":
+                deferred.extend(args)
+            elif ack != "unknown":
                 assert real(cwd, args, *a, **kw).returncode == 0
             raise subprocess.TimeoutExpired("git push", 120)
         if sent and ack.startswith("unknown") and args[0] == "ls-remote":
             return subprocess.CompletedProcess(args, 1, "", "offline")
-        return real(cwd, args, *a, **kw)
+        result = real(cwd, args, *a, **kw)
+        if deferred and args[0] == "ls-remote":
+            assert real(cwd, deferred).returncode == 0
+            deferred.clear()
+        return result
 
     with monkeypatch.context() as patch:
         patch.setattr(push, "run_git", transport)
@@ -169,9 +178,11 @@ def test_transport_failure_checks_the_actual_destination(
                 error.value
             )
             assert not (ws / FRAG).exists()
-    assert sent
+    assert sent and not deferred
+    assert git(ws, "log", "-1", "--format=%s").strip() == "approved by product hook"
     drift.migrate_branch(ws)
     _landed(ws, origin)
+    assert not git(ws, "for-each-ref", "refs/fr/migrate-branch/")
 
 
 def test_concurrent_index_edit_survives_a_failed_head_commit(
@@ -226,3 +237,121 @@ def test_later_commit_is_not_rolled_back_or_reported_as_ours(
     assert git(fr, "rev-parse", "HEAD^").strip() == ours
     assert ours in str(error.value) and _head(fr) in str(error.value)
     assert "residue" in str(error.value)
+
+
+def test_product_hook_keeps_its_glob_semantics(tmp_path: Path) -> None:
+    root, ws = drifted(tmp_path)
+    before = _head(ws)
+    _hook(
+        root / ".git/hooks",
+        "pre-commit",
+        """test -z "$(git diff --cached --name-only -- '*.yaml')" || { echo yaml >&2; exit 1; }""",
+    )
+    with pytest.raises(SettingsError, match="yaml"):
+        drift.migrate_branch(ws)
+    assert _head(ws) == before and (ws / FRAG).read_text() == FRAG_TEXT
+
+
+@pytest.mark.parametrize("branch", ["fr", "fr-config"])
+def test_product_checkout_never_gets_the_metadata_hook_policy(tmp_path: Path, branch: str) -> None:
+    from fr.artifacts.commit import commit_paths
+
+    repo = make_repo(tmp_path)
+    work = quiet.worktree_path(repo).parent / branch
+    git(repo, "worktree", "add", "-q", "-b", branch, str(work))
+    _hook(repo / ".git/hooks", "pre-commit", "echo product-refusal >&2; exit 1")
+    path = work / "product.txt"
+    path.write_text("product")
+    outcome = commit_paths(work, [path], "product edit")
+    assert not outcome.committed and "product-refusal" in str(outcome.reason)
+
+
+def test_same_named_tag_does_not_change_the_hook_policy(tmp_path: Path) -> None:
+    root, ws = drifted(tmp_path)
+    fr = quiet.ensure_worktree(ws)
+    git(root, "tag", "fr")
+    _hook(root / ".git/hooks", "prepare-commit-msg", "test -f README.md")
+    drift.migrate_branch(ws)
+    assert git(tmp_path / "origin.git", "rev-parse", "refs/heads/fr").strip() == _head(fr)
+    assert git(tmp_path / "origin.git", "rev-parse", "feat/live").strip() == _head(ws)
+
+
+def test_switched_placement_tree_is_not_a_metadata_destination(tmp_path: Path) -> None:
+    _, ws = drifted(tmp_path)
+    fr = quiet.ensure_worktree(ws)
+    quiet.ensure_worktree(ws)
+    git(fr, "switch", "-qc", "feat/other", "main")
+    before = _head(fr)
+    with pytest.raises(SettingsError, match="feat/other"):
+        quiet.write_branch_file(ws, "fr", paths.MEMORY_REF, "note", "metadata", "note")
+    assert _head(fr) == before and not (fr / "note").exists()
+
+
+def test_checkout_changed_while_asking_is_left_alone(tmp_path: Path) -> None:
+    _, ws = drifted(tmp_path)
+    fr = quiet.ensure_worktree(ws)
+    before = _head(ws), _head(fr)
+
+    class Gate:
+        def approve(self, writes: Any) -> None:
+            git(ws, "switch", "-qc", "feat/other")
+
+    with pytest.raises(SettingsError, match="feat/live"):
+        drift._into_outside(ws, "feat/live", paths.QUIET, print, Gate())
+    assert (_head(ws), _head(fr)) == before
+    assert (ws / FRAG).read_text() == FRAG_TEXT and not (fr / LIVE).exists()
+
+
+@pytest.mark.parametrize("moved", ["product", "metadata"])
+def test_moved_tip_cannot_publish_half_a_migration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, moved: str
+) -> None:
+    from fr.git_policy import product, vouch
+
+    _, ws = drifted(tmp_path)
+    fr = quiet.ensure_worktree(ws)
+    original = _head(fr)
+    origin = tmp_path / "origin.git"
+    refs = git(origin, "show-ref")
+    record, fetch = product._record_pushed_head, vouch.fetch
+
+    def successor(root: Path, space: Any) -> str | None:
+        git(ws, "commit", "-qm", "concurrent work", "--allow-empty")
+        return record(root, space)
+
+    def rewind(root: Path, remote: str) -> None:
+        fetch(root, remote)
+        git(fr, "reset", "--hard", original)
+
+    if moved == "product":
+        monkeypatch.setattr(product, "_record_pushed_head", successor)
+    else:
+        monkeypatch.setattr(vouch, "fetch", rewind)
+    with pytest.raises(SettingsError, match="moved"):
+        drift.migrate_branch(ws)
+    assert git(origin, "show-ref") == refs
+    if moved == "product":
+        assert git(ws, "log", "-1", "--format=%s").strip() == "concurrent work"
+
+
+@pytest.mark.parametrize("control", [False, True])
+def test_branch_diff_keeps_raw_git_names(tmp_path: Path, control: bool) -> None:
+    _, ws = drifted(tmp_path)
+    name = FRAG.replace(".yaml", "\rx.yaml") if control else os.fsdecode(b"product-\xff")
+    blob = git(ws, "hash-object", "-w", "README.md").strip()
+    subprocess.run(
+        ["git", "update-index", "-z", "--index-info"],
+        cwd=ws,
+        check=True,
+        input=os.fsencode(f"100644 {blob}\t{name}\0"),
+    )
+    git(ws, "commit", "-qm", "odd path")
+    if control:
+        assert name in drift.branch_files(ws)[1]
+        with pytest.raises(SettingsError, match="refused"):
+            drift.migrate_branch(ws)
+        assert (marker_at(ws) or {}).get("placement", "repo") == "repo"
+    else:
+        drift.migrate_branch(ws)
+        _landed(ws, tmp_path / "origin.git")
+        assert git(ws, "rev-parse", f"HEAD:{name}").strip() == blob

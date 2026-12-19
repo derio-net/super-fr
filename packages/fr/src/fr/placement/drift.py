@@ -25,6 +25,7 @@ rewrite, and migrate-branch only copies the files into the tracking repo.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext
@@ -38,6 +39,7 @@ from fr.git_policy.push import CarryPush, PushRefusedError
 from fr.placement import move_back, move_check
 from fr.placement.move_branch import into as into_clean
 from fr.placement.move_git import _files, _sha, _tree, inside, refuse_foreign
+from fr.placement.move_git import _git as _bytes
 from fr.placement.move_write import Place
 from fr.settings import SettingsError
 
@@ -117,8 +119,8 @@ def branch_files(root: Path) -> tuple[str | None, list[str]]:
         return None, []
     # `d` excluded: a deletion carries no fr artifact anywhere (review p7-r3), so the
     # move's own removal branch, and a branch that drops a stale file, are not drift.
-    out = _git(root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", base, "HEAD")
-    names = [n for n in (out or "").split("\0") if n and paths.placement_bound(n)]
+    out = _bytes(root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", base, "HEAD")
+    names = [n for n in os.fsdecode(out).split("\0") if n and paths.placement_bound(n)]
     return base, sorted(names)
 
 
@@ -327,11 +329,11 @@ def _branch_fragments(
     from fr.change import model as change_model
     from fr.placement.move import CHANGES_DIR, is_fragment
 
-    out = _git(
-        root, "diff", "--name-only", "--no-renames", "--diff-filter=A", base, "HEAD", "--",
+    out = _bytes(
+        root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", base, "HEAD", "--",
         f"{CHANGES_DIR}/",
     )  # fmt: skip
-    wanted = [n for n in (out or "").splitlines() if n]
+    wanted = [n for n in os.fsdecode(out).split("\0") if n]
     if not wanted:
         return []
     at_head = _files(root, "HEAD", keep=set(wanted).__contains__)
@@ -428,6 +430,7 @@ _FAILURES = (
     GitUnavailableError,
     OSError,
     subprocess.SubprocessError,
+    UnicodeError,
 )
 
 
@@ -436,21 +439,31 @@ def _status(root: Path, names: list[str]) -> str:
                 "--untracked-files=all", "--ignored", "--", *names).rstrip()  # fmt: skip
 
 
-def _remove(root: Path, base: str, names: list[str], subject: str, attempt: CarryPush) -> None:
+def _on_branch(root: Path, branch: str) -> None:
+    if _run(root, "symbolic-ref", "-q", "HEAD").strip() != f"refs/heads/{branch}":
+        raise SettingsError(f"{root} no longer has {branch} checked out")
+
+
+def _remove(
+    root: Path, branch: str, base: str, names: list[str], subject: str, attempt: CarryPush
+) -> None:
     """Replace only the clean carried paths with their base versions (including deletions)."""
     dirty = _status(root, names)
     if dirty:
         raise SettingsError(f"uncommitted changes in the files to migrate: {dirty}")
     before = attempt.product
+    _on_branch(root, branch)
     if _run(root, "rev-parse", "HEAD").strip() != before:
         raise SettingsError("the product branch moved before removal")
     attempt.removing = True
     _run(root, "--literal-pathspecs", "restore", "--source", base, "--staged", "--worktree",
          "--", *names)  # fmt: skip
     # This is a product commit. Its hooks and signing policy apply.
-    _run(root, "--literal-pathspecs", "commit", "-q", "-m", subject, "--", *names)
+    # --literal-pathspecs would export GIT_LITERAL_PATHSPECS into the product hooks.
+    _run(root, "commit", "-q", "-m", subject, "--", *(f":(literal){n}" for n in names))
+    _on_branch(root, branch)
     tip = _run(root, "rev-parse", "HEAD").strip()
-    changed = _run(root, "diff", "--no-renames", "--name-only", "-z", before, tip)
+    changed = os.fsdecode(_bytes(root, "diff", "--no-renames", "--name-only", "-z", before, tip))
     if _run(root, "show", "-s", "--format=%P", tip).strip() != before or set(
         changed.rstrip("\0").split("\0")
     ) != set(names):
@@ -464,6 +477,7 @@ def _undo_removal(
 ) -> None:
     from fr.git_policy.vouch import move
 
+    _on_branch(root, branch)
     if end != start:
         move(root, end, start, name=branch)
         return
@@ -490,6 +504,7 @@ def _migration(root: Path, branch: str, base: str, names: list[str]) -> Iterator
     shared = quiet.ensure_worktree(root)
     with quiet.fr_worktree_lock(shared):
         quiet.fast_forward(root)
+        _on_branch(root, branch)
         start = _run(root, "rev-parse", "HEAD").strip()
         old_fr = _run(shared, "rev-parse", "HEAD").strip()
         attempt = CarryPush(shared, start, old_fr)
@@ -504,6 +519,8 @@ def _migration(root: Path, branch: str, base: str, names: list[str]) -> Iterator
                 try:
                     if attempt.removing:
                         _undo_removal(root, branch, start, attempt.product, base, names)
+                    if attempt.pending:
+                        _run(root, "update-ref", "-d", attempt.pending, attempt.product)
                     tip = attempt.record or attempt.carry
                     if tip and _run(shared, "rev-parse", "HEAD").strip() != old_fr:
                         vouch.move(shared, tip, old_fr)
@@ -558,6 +575,12 @@ def _into_outside(
         raise SettingsError(f"{COMMAND}: internal: into placement {current} is not quiet")
 
     source = _sha(root, "HEAD")
+    # Hooks may freely rewrite the removal subject. Remember the exact unacknowledged
+    # tip independently of the message, across process exits and lost push replies.
+    pending = f"refs/fr/migrate-branch/{branch}"
+    previous = _sha(root, pending)
+    if previous and previous != source:
+        raise SettingsError(f"{COMMAND}: pending removal {previous} at {pending}; {branch} moved")
     base, names = branch_files(root)
     remote = _remote(root)
     fragments = _branch_fragments(root, base, branch) if base is not None else []
@@ -580,17 +603,26 @@ def _into_outside(
             message = f"chore(fr): migrate {branch}'s artifacts to placement {current}"
             _carry(root, current, branch, at_head, change, message, emit, attempt=attempt)
             subject = f"{_OFF_SUBJECT.format(branch=branch)} (placement {current}, R28)"
-            _remove(root, base, names, subject, attempt)
+            _remove(root, branch, base, names, subject, attempt)
+            _run(root, "update-ref", pending, attempt.product, "0" * len(attempt.product))
+            attempt.pending = pending
             pushed = push_product_branch(root, remote, branch, carry=attempt)
+            _run(root, "update-ref", "-d", pending, attempt.product)
     else:
-        code = _migration_pending(root, branch, remote)
+        code = previous is not None or _migration_pending(root, branch, remote)
         if not code and not fr_pending(root, remote):
             emit(f"nothing to migrate: {branch} carries no fr artifact (placement {current})")
             return
         if code:
             _approve_push(gate, branch)
         try:
+            if previous:
+                _on_branch(root, branch)
+                if _sha(root, "HEAD") != previous:
+                    raise SettingsError(f"{COMMAND}: {branch} moved before retry")
             pushed = push_product_branch(root, remote, branch, code=code)
+            if previous:
+                _run(root, "update-ref", "-d", pending, previous)
         except PushRefusedError as e:
             raise SettingsError(f"{COMMAND}: retry the pending push with `{COMMAND}`: {e}") from e
     what = f"migrated {len(names)} artifact(s) of {branch}" if names else (

@@ -62,6 +62,8 @@ def placement_checkout(root: Path, branch: str) -> bool:
         branch in (QUIET_BRANCH, CONFIG_BRANCH)
         and (root / ".git").is_file()
         and root == (worktree_path(root).parent / branch).resolve()
+        and head_branch(root) == branch
+        and read_switch(root) is not None
     )
 
 
@@ -754,7 +756,7 @@ def _check_owner(root: Path, path: Path, branch: str = QUIET_BRANCH) -> None:
     repo's worktree would commit this repo's artifacts to that repo's `fr` branch and
     push them to its origin."""
     mine = paths._common_dir(Path(root))
-    if mine is not None and (str(mine), str(path)) in _OWNED:
+    if mine is not None and (str(mine), str(path)) in _OWNED and head_branch(path) == branch:
         return
     theirs = _git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
     owner = Path(theirs.stdout.strip()).resolve() if theirs.returncode == 0 else None
@@ -1686,6 +1688,7 @@ def write_branch_file(
         wt = _ensure_linked(root, path, branch, tracking)
         _fast_forward_linked(root, wt, branch, tracking)
         with fr_worktree_lock(wt):
+            _check_owner(root, wt, branch)
             target = wt / rel
             try:
                 current = target.read_text()

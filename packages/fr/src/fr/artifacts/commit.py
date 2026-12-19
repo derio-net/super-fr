@@ -316,8 +316,8 @@ def git_context(root: Path) -> GitState:
             return NoRepo(root=root) if isinstance(outcome, NoRepo) else outcome
         toplevel = Path(top.stdout.strip()).resolve()
 
-        head = _git(toplevel, "symbolic-ref", "--quiet", "--short", "HEAD")
-        branch = head.stdout.strip() or None if head.returncode == 0 else None
+        head = _git(toplevel, "symbolic-ref", "--quiet", "HEAD")
+        branch = head.stdout.strip().removeprefix("refs/heads/") if head.returncode == 0 else None
         has_head = _git(toplevel, "rev-parse", "--verify", "--quiet", "HEAD").returncode == 0
         default = _default_branch(toplevel, unborn=not has_head)
         if isinstance(default, GitRefusal):
