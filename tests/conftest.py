@@ -283,6 +283,8 @@ def _no_inherited_ci_context(monkeypatch: pytest.MonkeyPatch) -> None:
     from the environment would be green locally and red in CI. A test that
     wants CI sets the marker itself.
 
+    Drop the invoking omp shell's markers too: a test setting only CI must get
+    a generic runner, not the harness that happened to start pytest.
     Drop the checkout and its whole event identity together. Tests and scenarios
     that turn CI back on must not pair a synthetic checkout with the shard's
     queue push (`fr.git.ci_head_event`) or default branch.
@@ -292,6 +294,8 @@ def _no_inherited_ci_context(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in (
         *CI_ENV_VARS,
         NON_INTERACTIVE_ENV_VAR,
+        "FR_HARNESS",
+        "OMP_BASH_SESSION",
         "CI_DEFAULT_BRANCH",
         "CI_PROJECT_DIR",
         "GITHUB_EVENT_NAME",

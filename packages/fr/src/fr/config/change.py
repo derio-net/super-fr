@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+from fr.git import git_env
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
@@ -356,7 +357,7 @@ def _run(cwd: Path, *args: str, env: dict[str, str] | None = None, stdin: str | 
     done = _timed(
         git_argv(cwd, *args),
         cwd=cwd,
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})},
+        env=git_env({"GIT_TERMINAL_PROMPT": "0"}, env),
         input=stdin,
     )
     if done.returncode != 0:
@@ -472,7 +473,7 @@ def open_change(
     pushed = _timed(
         ["git", "push", "--quiet", "origin", f"{commit}:refs/heads/{target}"],
         cwd=cwd,
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        env=git_env({"GIT_TERMINAL_PROMPT": "0"}),
     )
     tip = commit
     if pushed.returncode != 0:
@@ -570,12 +571,13 @@ def _remote_tip(cwd: Path, head: str) -> str | None:
     """The commit origin's *head* is at now, fetched, or None when there is none."""
     fetched = _timed(
         ["git", "-C", str(cwd), "fetch", "--quiet", "--no-tags", "origin", f"refs/heads/{head}"],
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        env=git_env({"GIT_TERMINAL_PROMPT": "0"}),
     )
     if fetched.returncode != 0:
         return None
     shown = subprocess.run(
         ["git", "-C", str(cwd), "rev-parse", "--verify", "FETCH_HEAD^{commit}"],
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -596,12 +598,14 @@ def _holds_tip(cwd: Path, tip: str, expect: tuple[str, str]) -> bool:
     is the base *expect*[0] and whose whole tree is *expect*[1]."""
     parents = subprocess.run(
         ["git", "-C", str(cwd), "rev-list", "--parents", "-n", "1", tip],
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,
     ).stdout.split()
     tree = subprocess.run(
         ["git", "-C", str(cwd), "rev-parse", f"{tip}^{{tree}}"],
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,

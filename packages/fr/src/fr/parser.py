@@ -18,6 +18,7 @@ Key invariants enforced here:
 from __future__ import annotations
 
 import importlib.metadata
+import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -26,10 +27,11 @@ from pathlib import Path
 import yaml
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import InvalidVersion, Version
+from pydantic import Field
 
 from fr import refs
 from fr._urls import is_cross_repo_spec
-from fr.types import PhaseDoc, PlanMeta
+from fr.types import PhaseDoc, PhaseHeader, PlanMeta
 from fr.version_floor import admits
 
 
@@ -155,7 +157,8 @@ def _find_repo_root(start: Path) -> Path | None:
         cur = cur.parent
 
 
-# Phase yaml filenames are exactly two digits: `01.yaml` through `99.yaml`.
+# Phase yaml filenames are exactly two digits: `01.yaml` through `99.yaml`, plus
+# the historical `00.yaml` in an archive.
 # Plans with 100+ phases would be a smell; if that ever becomes real, bump
 # this to three digits and revisit the spec's per-phase decomposition guidance.
 _PHASE_FILE_RE = re.compile(r"^(\d{2})\.yaml$")
@@ -271,13 +274,41 @@ def parse(
     wrong there, and a fresh quiet clone printed it once per live plan. `Plan.checkout_unnamed`
     is set either way.
     """
+    named = Path(os.path.abspath(plan_dir))
     plan_dir = Path(plan_dir).resolve()
     if not plan_dir.is_dir():
         raise PlanSchemaError(f"not a directory: {plan_dir}")
+    # A live symlink into an archive must not inherit historical numbering.
+    read_archive = named == plan_dir
+    if not read_archive:
+        from fr.artifacts.clean_layout import archived_plan
+
+        read_archive = archived_plan(named)
     parsed = parse_folder(
-        plan_dir, enforce_fr_version=enforce_fr_version, cross_feature=cross_feature
+        plan_dir,
+        enforce_fr_version=enforce_fr_version,
+        cross_feature=cross_feature,
+        read_archive=read_archive,
     )
     return _locate(parsed, say_unnamed)
+
+
+class _ZeroHeader(PhaseHeader):
+    number: int = Field(strict=True, ge=0, le=0)
+
+
+class _ZeroPhase(PhaseDoc):
+    phase: _ZeroHeader
+
+
+def read_phase(path: Path, raw: str) -> PhaseDoc:
+    """Read an existing phase, keeping all the ordinary checks except the archived zero."""
+    if path.name == "00.yaml":
+        from fr.artifacts.clean_layout import archived_plan
+
+        if archived_plan(path.parent):
+            return _ZeroPhase.model_validate(yaml.safe_load(raw))
+    return PhaseDoc.model_validate(yaml.safe_load(raw))
 
 
 def parse_folder(
@@ -286,8 +317,13 @@ def parse_folder(
     files: Mapping[str, str] | None = None,
     enforce_fr_version: bool = True,
     cross_feature: bool = False,
+    read_archive: bool = False,
 ) -> Plan:
-    """Parse disk or committed file texts before resolving placement-specific names."""
+    """Parse disk or committed file texts before resolving placement-specific names.
+
+    Only a read of an existing folder may use historical numbering. Newly migrated
+    folders (even in an archive) and committed dispatch inputs use the live schema.
+    """
     meta_path = plan_dir / "_meta.yaml"
     if not (meta_path.exists() if files is None else meta_path.name in files):
         raise PlanSchemaError(
@@ -334,7 +370,10 @@ def parse_folder(
     for _, f in indexed_phase_files:
         try:
             raw = f.read_text() if files is None else files[f.name]
-            doc = PhaseDoc.model_validate(yaml.safe_load(raw))
+            if read_archive and files is None:
+                doc = read_phase(f, raw)
+            else:
+                doc = PhaseDoc.model_validate(yaml.safe_load(raw))
         except Exception as e:
             raise PlanSchemaError(f"{f.name}: {e}") from e
         if files is not None and f.name != f"{doc.phase.number:02d}.yaml":
@@ -380,8 +419,9 @@ def _locate(parsed: Plan, say_unnamed: bool) -> Plan:
     spec_path: str | None = None
     spec_found: Path | None = None
     if meta.spec and repo_root is not None and not is_cross_repo_spec(meta.spec):
-        if off_product:
-            assert layout is not None
+        # During a move back the restored folder is already in the product,
+        # but the placement switch still points at the other copy of its spec.
+        if layout is not None:
             res = refs.resolve_spec_ref_below(meta.spec, layout.resolve())
             if res.path is not None:
                 spec_found = res.path

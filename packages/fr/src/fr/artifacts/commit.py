@@ -53,6 +53,7 @@ from fr.git import (
     GitRefusal,
     GitUnavailableError,
     git_argv,
+    git_env,
     ignored_paths,
     remote_default_ref,
     remote_name,
@@ -316,8 +317,8 @@ def git_context(root: Path) -> GitState:
             return NoRepo(root=root) if isinstance(outcome, NoRepo) else outcome
         toplevel = Path(top.stdout.strip()).resolve()
 
-        head = _git(toplevel, "symbolic-ref", "--quiet", "--short", "HEAD")
-        branch = head.stdout.strip() or None if head.returncode == 0 else None
+        head = _git(toplevel, "symbolic-ref", "--quiet", "HEAD")
+        branch = head.stdout.strip().removeprefix("refs/heads/") if head.returncode == 0 else None
         has_head = _git(toplevel, "rev-parse", "--verify", "--quiet", "HEAD").returncode == 0
         default = _default_branch(toplevel, unborn=not has_head)
         if isinstance(default, GitRefusal):
@@ -1122,8 +1123,12 @@ def _commit_paths(
 
     # The pathspec on `commit` is what keeps an unrelated *staged* file out:
     # without it git records the whole index. It also leaves that file staged.
-    verify = ["--no-verify"] if no_verify else []
     from fr.git_policy.vouch import fr_head, made_since
+    from fr.placement.quiet import PLACEMENT_COMMIT, placement_checkout
+
+    command: tuple[str, ...] = ("commit", "--no-verify") if no_verify else ("commit",)
+    if placement_checkout(toplevel, state.branch):
+        command = PLACEMENT_COMMIT
 
     # on `fr`: what fr's commit must sit on to be recorded (gh#2057); `before` is the index's
     fr_tip = fr_head(toplevel)
@@ -1132,8 +1137,7 @@ def _commit_paths(
         # and signing run here. Still bounded, still reported.
         done = _git(
             toplevel,
-            "commit",
-            *verify,
+            *command,
             "-m",
             message,
             "--",
@@ -1180,6 +1184,7 @@ def _restore_index(toplevel: Path, rel: Sequence[str], before: str) -> str:
         if entries:
             done = subprocess.run(
                 git_argv(toplevel, "update-index", "-z", "--index-info"),
+                env=git_env(),
                 cwd=toplevel,
                 input=entries,
                 capture_output=True,

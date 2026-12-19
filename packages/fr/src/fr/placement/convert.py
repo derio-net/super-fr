@@ -67,7 +67,7 @@ from fr.placement.join import (
 from fr.placement.pins import Pin
 from fr.settings import SettingsError
 
-ENGINE: Final = 8
+ENGINE: Final = 9
 """Moves whenever the same tip would give other commits: a cached answer names it."""
 IDENTITY: Final = "fr <fr@fr.invalid>"
 """The author and committer of every commit: no person's, and no address there could be."""

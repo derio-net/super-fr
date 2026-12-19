@@ -807,7 +807,13 @@ def list_prs_by_head(*, repo: str, branch: str, limit: int = 100) -> list[dict[s
             PR_LIST_FIELDS + ",headRefOid,files",
         ]
     )
-    return json.loads(out) if out else []
+    try:
+        records = json.loads(out)
+    except json.JSONDecodeError as exc:
+        raise GhError(f"{repo}: unreadable PR history for {branch}") from exc
+    if not isinstance(records, list) or not all(isinstance(row, dict) for row in records):
+        raise GhError(f"{repo}: incomplete PR history for {branch}")
+    return records
 
 
 @_stealth_refuses

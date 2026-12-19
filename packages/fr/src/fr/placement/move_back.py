@@ -6,7 +6,8 @@
 before a conversion or a move: `feature.yaml` keeps the old names (`formerly`). What never had
 another name is called by the id of its feature, its plan, its run or its debug journal.
 
-An archived artifact came to the placement branch at its live path, so it is there again.
+An archived artifact normally returns at its live path. Zero-based plans keep their
+archive paths in `formerly.paths`: they would not be valid live plans.
 
 What the `repo` placement has no place for is refused by name, never dropped: what was recorded
 after a feature merged, a file no reader knows, and two files for one place.

@@ -14,11 +14,12 @@ covers:
   - plugins/super-fr/skills/fr-origins/SKILL.md
   - packages/fr/src/fr/triage/**
   - packages/fr/src/fr/commands/triage_cmd.py
+  - packages/fr/src/fr/commands/triage_state_cmd.py
   - packages/fr/src/fr/commands/triage_batch_cmd.py
   - packages/fr/src/fr/commands/triage_origins_cmd.py
   - packages/fr/src/fr/commands/triage_kanban_cmd.py
   - packages/fr/src/fr/commands/triage_drive_loop.py
-reviewed: 2026-12-19 check reports retired and unstated release modes (quiet cleanup R35)
+reviewed: 2026-12-19 checkout status probes leave sibling indexes untouched; check reports retired and unstated release modes (quiet cleanup R35)
 ---
 
 For the checks on a queue slot, including how quiet CI identifies each contributing
@@ -99,6 +100,37 @@ subsystem, propose them as a batch:
 fr triage batch create merged-trust --repo example-org/example-repo --title "Stop trusting merged state" \
     --issue "example-repo#435" --issue "example-repo#469"
 ```
+
+## When an old collected close-out blocks a placement move
+
+A move or the quiet rollout inventory may still show a `chore/closeout-…` start
+from an older driver. On the host that owns that scope, stop the driver and preview
+the exact item the refusal names. Use the original `--org` or `--repo` (including
+the whole list for a group), not just the repository being moved.
+
+```bash
+fr triage reconcile-closeout --org example --item example/widgets/run/closeout-2026-01-02-1
+```
+
+fr checks the batches' dispatch PRs and the archive PR on the forge, looking up the
+exact archive branch even if its PR number was never recorded. Both kinds of PR must
+come from this repo and an allowed author (`pr_authors`, or the authenticated user
+when no list is configured). If no PR was opened,
+first check that the session has stopped, then add `--inactive`. Only when the
+branch is also absent and there is no evidence of an outstanding archive can fr
+record **closed without an archive**, not merged. An open, conflicting or unreadable
+PR still holds the move. No elapsed time settles a start. A prior cancelled dispatch
+or a closed, unmerged collection does not rule out a later retry. A PR claimed by
+another archive or a collected branch shared by two repos is ambiguous and refuses.
+
+Review the result and repeat with `--yes` to record it. A scope with a state branch
+must be in sync first (`fr triage state fetch` with the same scope); fr pushes the
+outcome there too, refusing a deleted state branch or unrelated local edits. If the
+push landed but the local base could not be saved, run the same state fetch to repair
+it. A local-only scope stays local. For a pre-S1 cache, confirm which copy is live
+before naming it explicitly with `--dir`. Retry the inventory or move:
+another scope or an independent batch close-out can still hold it. Neither the move
+nor inventory performs reconciliation.
 
 ## Which files hold the state, and who writes them?
 

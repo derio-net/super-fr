@@ -12,6 +12,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from fr.acceptance.model import LEVELS, AcceptanceError, Row, same_repo, split_ref
+from fr.git import git_env
 
 PROMOTE = "promote to ci"
 UNSTAMPED = "unstamped"
@@ -50,6 +51,7 @@ def head_blobs(product_root: Path, paths: Iterable[str]) -> dict[str, str] | Non
         return {}
     out = subprocess.run(
         ["git", "ls-tree", "-r", "-z", "HEAD", "--", *wanted],
+        env=git_env(),
         cwd=product_root,
         capture_output=True,
         text=True,

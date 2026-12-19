@@ -77,8 +77,11 @@ def test_migrate_into_quiet_killed_before_its_push_pushes_on_rerun(
         raise KeyboardInterrupt("killed before the push")
 
     monkeypatch.setattr(product, "push_product_branch", killed)
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(KeyboardInterrupt, match="rolled back"):
         drift.migrate_branch(ws, emit=lambda _: None)
+    assert git(ws, "rev-parse", "HEAD").strip() == head
+    assert (marker_at(ws) or {}).get("placement", "repo") == "repo"
+    assert (ws / FRAG).read_text() == FRAG_TEXT
     monkeypatch.setattr(product, "push_product_branch", real)
 
     lines: list[str] = []
@@ -88,7 +91,7 @@ def test_migrate_into_quiet_killed_before_its_push_pushes_on_rerun(
     assert git(origin, "rev-parse", "feat/live").strip() == git(ws, "rev-parse", "HEAD").strip()
     assert git(origin, "show", f"fr:{LIVE}/acceptance.yaml") == FRAG_TEXT
     assert git(ws, "rev-list", "--count", f"{head}..HEAD").strip() == "1"
-    assert "earlier run" in "\n".join(lines)
+    assert "migrated" in "\n".join(lines)
 
 
 @pytest.mark.parametrize("killed_at", ["push_product_branch", "atomic_push"])

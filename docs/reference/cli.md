@@ -7,7 +7,7 @@ covers:
   - packages/fr/src/fr/cli.py
   - packages/fr/src/fr/commands/*.py
   - scripts/sync-readme.py
-reviewed: 2026-12-19 settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move's PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-19 still true; acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
 ---
 
 # The fr command line
@@ -19,6 +19,9 @@ yourself. Add `--help` to any command for its flags.
 
 Inside a clone of this repo, run `uv run fr ...`. Then you get the CLI of the code that you
 read, not the one that was installed globally.
+
+In a linked worktree's Git hook, run `fr acceptance check` directly. You do not
+need to unset Git's checkout or index variables for fr to read the quiet worktrees.
 
 ## The ones you will meet first
 
@@ -69,6 +72,20 @@ migrates it, CI included.
 `--yes` applies it (`--adopt` also gives every in-flight plan with no run a cursor).
 `fr validate artifacts` is the read-only counterpart CI runs; `--kind <kind>` narrows it to
 one artifact kind.
+
+After a placement change, a carried journal can still have an older stamp. Validation
+names the owning feature's workspace, for example
+`fr isolation exec --branch fix/example -- fr migrate artifacts --yes`. Run it from
+the product repo with that workspace active. Merged features stay frozen.
+
+Review the paths before committing. `fr migrate artifacts --yes` prints separate
+`git -C` commands for uncommitted changes in the product and in the quiet `fr`
+worktree or stealth tracking clone. Each commit is limited to the listed paths.
+Files already on the configuration branch need no second commit there; a deletion
+in the product checkout can still need one. Ignored edits and moves of untracked
+files stay local. Review both paths if either has staged changes or the destination
+is ignored or already has uncommitted changes. The commands omit that pair.
+A stale shared epic needs the whole migration, without `--path`.
 
 <!-- generated:cli-tree -->
 - `fr apply`: Render + observe + diff + apply for a plan.
@@ -181,6 +198,7 @@ one artifact kind.
   - `fr triage backlog`: Write the Backlog and Issues pages from facts.json and judgements.yaml.
   - `fr triage admit`: Admit an outside author's issue for batching: label it ready-fr and pin its content.
   - `fr triage batches`: Write the Batches page: one card per batch in its lifecycle column (`fr.triage.kanban.COLUMN_TITLES`), with live session status and a jump command.
+  - `fr triage reconcile-closeout`: Preview or record the outcome of one legacy collected close-out holding a move.
   - `fr triage batch`: Batches: groups of judged issues delivered as one run.
     - `fr triage batch focus`: Switch the terminal to a batch's live session, through the runner that dispatched it.
     - `fr triage batch list`: Print one line per batch in judgements.yaml, or "no batches".

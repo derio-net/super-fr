@@ -83,7 +83,11 @@ class _FrGroup(TyperGroup):
         from fr.placement.modes import running
         from fr.settings import SettingsError
 
-        command = self._command(ctx)
+        # Click consumes these before the root callback. An embedded invocation
+        # (including CliRunner) need not have anything to do with sys.argv.
+        tokens = [*getattr(ctx, "_protected_args", ()), *ctx.args]
+        ctx.meta["fr_argv"] = tokens
+        command = self._command(tokens)
         try:
             # One git answer cache per command (spec 2026-11-19-local-suite-cost R1).
             with git_cache.scope():
@@ -107,10 +111,9 @@ class _FrGroup(TyperGroup):
         except FileNotFoundError:
             return None
 
-    def _command(self, ctx: Any) -> str | None:
+    def _command(self, tokens: list[str]) -> str | None:
         """The command that is run (`run start`), as `fr.placement.modes` lists them; None for
         one that only asks for help."""
-        tokens = [*getattr(ctx, "_protected_args", ()), *ctx.args]
         if "--help" in tokens[: tokens.index("--")] if "--" in tokens else "--help" in tokens:
             return None
         names: list[str] = []
@@ -149,7 +152,18 @@ app.command(
     name="repair",
     help="Normalize stale plan/spec refs + strip dead plan-config keys (dry-run; --yes to write).",
 )(repair_command)
-app.add_typer(acceptance_app, name="acceptance")
+
+
+def _acceptance_gate(ctx: typer.Context) -> None:
+    # Only here has Click resolved the verb (including token normalization).
+    ensure_artifacts_current(
+        argv=ctx.meta["fr_argv"],
+        invoked_subcommand="acceptance",
+        invoked_verb=ctx.invoked_subcommand,
+    )
+
+
+app.add_typer(acceptance_app, name="acceptance", callback=_acceptance_gate)
 app.add_typer(plan_app, name="plan")
 app.add_typer(spec_app, name="spec")
 app.add_typer(migrate_app, name="migrate")
@@ -245,16 +259,7 @@ def main(
     # artifacts either. Refuses a PATH-reached fr that disagrees with the fr the
     # harness's integrations pinned; see fr.binary_identity.
     enforce_binary_identity()
-    # The obligatory artifact-migration trigger (spec §3.C). It runs before
-    # every non-exempt command: in an interactive context stale artifacts are
-    # migrated and committed and the typed command then runs, and in a daemon /
-    # CI context the command is refused loudly with nothing written.
-    #
-    # The exemptions are EIGHT, not four (corrected in review r5-d1): `--help`,
-    # `--version`, `FR_SKIP_MIGRATION=1`, `fr migrate` — and the five read-only
-    # commands `status`, `skills`, `isolation`, `init`, `validate`. That
-    # matters for reading the spec's own Test Plan: `fr status` is EXEMPT, so
-    # it can never be the command that demonstrates a migration. The list lives
-    # in `fr.artifacts.trigger.EXEMPTIONS` and is pinned literally by
-    # `tests/unit/test_migration_trigger.py::test_the_exemption_list_is_exactly_these_things`.
-    ensure_artifacts_current(invoked_subcommand=ctx.invoked_subcommand)
+    if ctx.invoked_subcommand != "acceptance":
+        ensure_artifacts_current(
+            argv=ctx.meta["fr_argv"], invoked_subcommand=ctx.invoked_subcommand
+        )

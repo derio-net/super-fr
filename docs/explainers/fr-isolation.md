@@ -81,6 +81,12 @@ that repository lacks the branch, or when it is more visible than the target.
 `--resume <run-id>` brings a stealth run up on another host. The
 [fr-goal explainer](01-fr-goal.md) tells the whole story.
 
+A Git hook can run fr from a linked worktree without unsetting `GIT_DIR`,
+`GIT_WORK_TREE` or `GIT_INDEX_FILE`. Placement reads use the checkout that owns
+those files, including the separate `fr` and `fr-config` worktrees under quiet.
+`fr placement move` checks sibling worktrees without refreshing their indexes.
+It refuses if a workspace has pending changes or Git cannot read its status.
+
 ## Who creates worktrees?
 
 Four things can create a worktree. fr owns or routes all of them, and knows which agent
