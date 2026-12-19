@@ -259,6 +259,7 @@ def _config_settings_for_legacy(path: Path) -> str | None:
     switch *path*: `origin/fr-config:.fr/settings.yaml` from the `fr` worktree (a linked
     worktree of the product repository), or the stealth configuration clone's
     `origin/<branch>-config:<target>/.fr/settings.yaml`."""
+    from fr.placement.merged import _rel
     from fr.settings.load import show_at_commit
 
     def sha(cwd: Path, ref: str) -> str | None:
@@ -279,11 +280,10 @@ def _config_settings_for_legacy(path: Path) -> str | None:
     if not head:
         return None
     top = Path(head).resolve()
-    parent = path.parent.resolve()  # git answers the toplevel's real path (a symlinked HOME)
-    if parent == top:  # quiet: the root settings.yaml of `fr`
+    target = _rel(path.parent, top)
+    if target == ".":  # quiet: the root settings.yaml of `fr`
         found = sha(top, f"refs/remotes/origin/{CONFIG_BRANCH}")
         return None if found is None else show_at_commit(top, found, rel(SETTINGS))
-    target = parent.relative_to(top).as_posix()
     branch = subprocess.run(
         ["git", "-C", str(top), "symbolic-ref", "--short", "-q", "HEAD"],
         capture_output=True,

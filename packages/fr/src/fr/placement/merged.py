@@ -694,16 +694,39 @@ def pushed_refs(roots: Iterable[Path], placement: str) -> dict[Path, tuple[Path,
             out[root] = beside[root.parent]
             continue
         found = out[root] = pushed_ref(root, placement)
-        if plain and found and root.parent.resolve().is_relative_to(found[0].resolve()):
+        if plain and found and _checkout_rel(root.parent, found[0]) is not None:
             beside[root.parent] = found
     return out
 
 
+def _checkout_rel(path: Path, top: Path) -> Path | None:
+    """Resolve links before testing containment. Git and the caller can spell the same
+    checkout differently (#2122); only the checkout ancestor must exist, not a ledger
+    we are looking up in history. Keep the spelling of every component below it."""
+    try:
+        path = Path(os.path.realpath(path, strict=os.path.ALLOW_MISSING))
+        top = top.resolve(strict=True)
+        depth = len(path.parts) - len(top.parts)
+        if depth < 0 or not top.is_dir():
+            return None
+        ancestor = path.parents[depth - 1] if depth else path
+        if ancestor == top or ancestor.samefile(top):
+            return path.relative_to(ancestor)
+    except OSError:
+        return None
+    return None
+
+
 def _rel(feature_root: Path, top: Path) -> str:
+    from fr.artifacts.view import ViewUnreachable
+
     source = paths.snapshot_source(feature_root)
     if source is not None:
         return source.rel(feature_root)
-    return Path(feature_root).resolve().relative_to(top.resolve()).as_posix()
+    rel = _checkout_rel(feature_root, top)
+    if rel is None:
+        raise ViewUnreachable(f"cannot verify that {feature_root} is in placement checkout {top}")
+    return rel.as_posix()
 
 
 def frozen_commit(
@@ -795,7 +818,12 @@ def files_at_each(
                 f"{want[0]} is in no git repository, so its files at {want[1][:12]} cannot be read"
             )
             continue
-        below.setdefault(found[0], []).append((want, _rel(want[0], found[0])))
+        try:
+            rel = _rel(want[0], found[0])
+        except ViewUnreachable as e:
+            out[want] = e
+            continue
+        below.setdefault(found[0], []).append((want, rel))
 
     def refusal(top: Path, want: At, rel: str, e: ViewUnreachable) -> ViewUnreachable:
         told = ViewUnreachable(
