@@ -480,9 +480,7 @@ class CarryPush:
         )
         self.paired = keep
 
-    def observe(
-        self, root: Path, remote: str, branch: str, tip: str | None, *, rejected: bool
-    ) -> None:
+    def remote_tips(self, root: Path, remote: str, branch: str) -> tuple[str | None, str | None]:
         """Read both destinations together. A fetch mirror is not proof of a push."""
         fetch = _git(root, "remote", "get-url", remote).splitlines()
         push = _git(root, "remote", "get-url", "--push", "--all", remote).splitlines()
@@ -501,8 +499,13 @@ class CarryPush:
             ):
                 raise PushRefusedError("cannot read the remote tips")
             refs[ref] = sha
-        code, metadata = refs.get(code_ref), refs.get(fr_ref)
-        if code == self.product and (not tip or metadata == tip):
+        return refs.get(code_ref), refs.get(fr_ref)
+
+    def observe(
+        self, root: Path, remote: str, branch: str, tip: str | None, *, rejected: bool
+    ) -> None:
+        code, metadata = self.remote_tips(root, remote, branch)
+        if code == self.product and metadata == self.metadata:
             self.publication = "confirmed"
         elif not rejected:
             # Even a successful read of the old tips cannot exclude a receive-pack
@@ -618,6 +621,19 @@ def _atomic_push(
                 or _git(root, "symbolic-ref", "-q", "HEAD").strip() != f"refs/heads/{branch}"
             ):
                 raise PushRefusedError(f"{branch} moved before the atomic push")
+            if carry.paired or tip is None:
+                # A fetch of a deleted branch can leave its tracking ref in place.
+                # Never turn an uncertain atomic send into a product-only retry.
+                observed, placed = carry.remote_tips(root, remote, branch)
+                if placed is None:
+                    raise PushRefusedError(f"{remote}/fr is missing; not recreating it")
+                if (observed, placed) == (carry.product, expected):
+                    carry.publication = "confirmed"
+                    if carry.paired:
+                        carry.pair(root, branch, keep=False)
+                    return [branch, QUIET_BRANCH]
+                if tip is None or observed == carry.product or placed == expected:
+                    raise PushRefusedError("the destination does not hold the expected pair")
         product = f"{carry.product}:refs/heads/{branch}" if carry else branch
         specs = ([product] if code else []) + ([f"{tip}:refs/heads/{QUIET_BRANCH}"] if tip else [])
         argv = (

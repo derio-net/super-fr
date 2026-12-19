@@ -445,6 +445,43 @@ def test_retry_preserves_the_pending_pair(
             assert (_head(ws), _head(fr)) == pair
 
 
+def test_retry_does_not_trust_a_deleted_metadata_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, ws = drifted(tmp_path)
+    origin = tmp_path / "origin.git"
+    run = push.run_git
+    sent = False
+
+    def disconnect(
+        cwd: Path, args: Sequence[str], *a: Any, **kw: Any
+    ) -> subprocess.CompletedProcess[str]:
+        nonlocal sent
+        if sent and args[0] == "ls-remote":
+            return subprocess.CompletedProcess(args, 1, "", "offline")
+        result = run(cwd, args, *a, **kw)
+        if args[0] == "push":
+            assert result.returncode == 0
+            sent = True
+            raise subprocess.TimeoutExpired("git push", 120)
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(push, "run_git", disconnect)
+        with pytest.raises(SettingsError, match="publication uncertain"):
+            drift.migrate_branch(ws)
+    metadata = _head(quiet.worktree_path(ws))
+    assert git(ws, "rev-parse", "refs/remotes/origin/fr").strip() == metadata
+    git(origin, "update-ref", "-d", "refs/heads/fr", metadata)
+    remaining = git(origin, "show-ref")
+    with pytest.raises(SettingsError, match="missing"):
+        drift.migrate_branch(ws)
+    assert git(origin, "show-ref") == remaining
+    assert git(ws, "rev-parse", "refs/fr/migrate-branch/feat/live").strip() == _head(ws)
+    assert git(ws, "rev-parse", "refs/fr/migrate-metadata/feat/live").strip() == metadata
+    assert (marker_at(ws) or {}).get("placement", "repo") == "repo"
+
+
 def test_reverse_product_hook_refusal_can_retry(tmp_path: Path) -> None:
     from tests.unit.test_placement_drift import back_of
     from tests.unit.test_placement_drift_hardening import quiet_branch
