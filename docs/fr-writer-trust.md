@@ -11,7 +11,7 @@ covers:
   - packages/fr/src/fr/git_policy/vouch.py
   - packages/fr/src/fr/placement/move_write.py
   - scripts/changes.py
-reviewed: 2026-12-18 clarified malformed bypass entries and conflicting organization sources
+reviewed: 2026-12-19 unchanged trust rules; the preflight reads the intended checkout without refreshing its index
 ---
 
 # Protecting quiet history without blocking writers
@@ -63,6 +63,12 @@ A writer can still append a commit replacing or deleting any file, including evi
 from another feature. Ancestors stay reachable. The latest contents need not be honest.
 `fr push` vets pending commits locally and sends the exact vetted metadata tip. A
 different client need not perform those checks. Administrators can change the rules.
+
+A product repository's commit hooks are not a guard on `fr` or `fr-config`.
+Linked worktrees share the default hooks directory. These branches lack the
+product files those hooks expect. For its own placement commits, fr skips hooks
+but keeps Git's signing settings. The initial migration copy is an unsigned Git
+object. Product commit hooks and pre-push checks still run.
 
 An update restriction would narrow who can push, not what an allowed account can
 write. A shared account does not identify a session. Inventory host, cloud, gate,

@@ -161,8 +161,8 @@ def test_run_git_places_the_override_before_the_subcommand(
     monkeypatch.chdir(tmp_path)
     fr_git.status(cwd=tmp_path)
     fr_git.status()  # no cwd: the process's own directory is the root
-    want = ["git", "-c", f"safe.directory={tmp_path.resolve()}", "status", "--porcelain"]
-    assert seen == [want, want]
+    prefix = ["git", "-c", f"safe.directory={tmp_path.resolve()}", "status"]
+    assert [cmd[:4] for cmd in seen] == [prefix, prefix]
 
 
 def test_git_answer_places_the_override_before_the_subcommand(

@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Literal
 
+from fr.git import git_env
 from fr.safe_spawn import fr_argv, safe_fr_env
 from fr.triage.errors import TriageError
 from fr.triage.regen import IRREGULAR
@@ -80,7 +81,13 @@ def _run(
     the terminal). *exact_env*: *env* is the child's WHOLE environment, not laid over this
     one, so a variable can be removed (`fr.safe_spawn.safe_fr_env` drops a relative
     `PYTHONPATH`)."""
-    full_env = dict(env or {}) if exact_env else ({**os.environ, **env} if env else None)
+    full_env: dict[str, str] | None
+    if exact_env:
+        full_env = dict(env or {})
+    elif argv[0] == "git":
+        full_env = git_env(env)
+    else:
+        full_env = {**os.environ, **env} if env else None
     pipe = subprocess.PIPE
     try:
         result = subprocess.run(
@@ -182,7 +189,7 @@ def git_ok(args: list[str], cwd: Path) -> bool:
     """Whether `git <args>` exits 0 (for predicates such as `merge-base --is-ancestor`)."""
     try:
         done = subprocess.run(
-            ["git", *args], cwd=cwd, capture_output=True, timeout=GIT_TIMEOUT_SECONDS
+            ["git", *args], cwd=cwd, env=git_env(), capture_output=True, timeout=GIT_TIMEOUT_SECONDS
         )
     except subprocess.TimeoutExpired as exc:
         raise GitError(
@@ -931,7 +938,9 @@ class Checkout:
     def dirty_paths(self) -> tuple[str, ...]:
         """The paths `git status --porcelain` reports in the MAIN worktree, tracked or
         untracked; empty when it is clean (default-branch adopt, R7)."""
-        raw = git(["status", "--porcelain", "-z"], self.main_worktree()).split("\0")
+        raw = git_bytes(
+            ["status", "--porcelain", "--untracked-files=normal", "-z"], self.main_worktree()
+        ).split(b"\0")
         paths: list[str] = []
         skip = False
         for entry in raw:
@@ -940,8 +949,8 @@ class Checkout:
                 continue
             if len(entry) < 4:
                 continue
-            paths.append(entry[3:])
-            skip = entry[0] in "RC"
+            paths.append(os.fsdecode(entry[3:]))
+            skip = entry[0] in b"RC"
         return tuple(paths)
 
     def unpushed(self, branch: str) -> tuple[str, ...]:

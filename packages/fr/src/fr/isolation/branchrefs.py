@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from fr.ghclient import CommandRunner
+from fr.git import git_env
 from fr.isolation.runner import Runner
 from fr.isolation.types import IsolationError, _git_common_dir
 
@@ -93,7 +94,7 @@ def network_env(run: Runner, repo_root: Path) -> dict[str, str]:
     (no terminal credential prompt; ssh in BatchMode with a connect
     timeout) — unless the operator already chose an ssh command, which a
     GIT_SSH_COMMAND of ours would silently override."""
-    env = dict(os.environ)
+    env = git_env()
     env["GIT_TERMINAL_PROMPT"] = "0"
     if not env.get("GIT_SSH_COMMAND") and not env.get("GIT_SSH"):
         configured = run(["git", "config", "--get", "core.sshCommand"], cwd=repo_root)

@@ -41,6 +41,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO
 
+from fr.git import git_env
+
 from .reap import GcAction
 from .runner import _home
 
@@ -67,7 +69,7 @@ class _Entry:
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False
+        ["git", "-C", str(cwd), *args], env=git_env(), capture_output=True, text=True, check=False
     )
 
 
@@ -170,7 +172,7 @@ def _hold(e: _Entry, now: float, pid_alive: Callable[[int], bool]) -> tuple[str,
         return ("skipped", f"running: session pid {pid} is alive")
     if age < AGENT_MIN_AGE_SECONDS:
         return ("skipped", f"younger than {AGENT_MIN_AGE_SECONDS // 3600}h")
-    status = _git(e.path, "status", "--porcelain")
+    status = _git(e.path, "status", "--porcelain", "--untracked-files=normal")
     if status.returncode != 0:
         return ("warned", f"git status failed, kept: {status.stderr.strip()}")
     if status.stdout.strip():

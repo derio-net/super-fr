@@ -210,9 +210,13 @@ def _commit(h: Home, files: Sequence[Path], message: str) -> str | None:
     if not _git(h.worktree, "diff", "--cached", "--name-only", "--", *rels).stdout.strip():
         return None
     from fr.git_policy.vouch import fr_head, made_since
+    from fr.placement.quiet import PLACEMENT_COMMIT, placement_checkout
 
     fr_tip = fr_head(h.worktree)
-    done = _git(h.worktree, "commit", "--quiet", "--no-verify", "-m", message, "--", *rels)
+    command = (
+        PLACEMENT_COMMIT if placement_checkout(h.worktree, h.branch) else ("commit", "--no-verify")
+    )
+    done = _git(h.worktree, *command, "--quiet", "-m", message, "--", *rels)
     if done.returncode != 0:
         raise EpicRootRefused(f"cannot commit the epic root's change: {_words(done)}")
     made_since(h.worktree, fr_tip)  # on `fr`, the push vouches for fr's own commit (gh#2057)

@@ -57,10 +57,11 @@ def export_checked(
     key = (str(repo), sha, space.prefix)
     if key in _EXPORTS and _EXPORTS[key].is_dir():
         return _EXPORTS[key]
-    from fr.git import git_argv
+    from fr.git import git_argv, git_env
 
     done = subprocess.run(
         git_argv(repo, "archive", "--format=tar", sha, "--", space.prefix),
+        env=git_env(),
         cwd=repo,
         capture_output=True,
         check=False,
