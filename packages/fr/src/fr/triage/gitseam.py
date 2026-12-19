@@ -937,7 +937,9 @@ class Checkout:
     def dirty_paths(self) -> tuple[str, ...]:
         """The paths `git status --porcelain` reports in the MAIN worktree, tracked or
         untracked; empty when it is clean (default-branch adopt, R7)."""
-        raw = git(["status", "--porcelain", "-z"], self.main_worktree()).split("\0")
+        raw = git(
+            ["status", "--porcelain", "--untracked-files=normal", "-z"], self.main_worktree()
+        ).split("\0")
         paths: list[str] = []
         skip = False
         for entry in raw:

@@ -40,7 +40,7 @@ def _porcelain(repo_root: Path) -> str:
     """`git status --porcelain` for `repo_root`, or a loud failure."""
     try:
         done = subprocess.run(
-            ["git", "-C", str(repo_root), "status", "--porcelain"],
+            ["git", "-C", str(repo_root), "status", "--porcelain", "--untracked-files=normal"],
             env=git_env(),
             capture_output=True,
             text=True,

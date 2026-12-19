@@ -11,7 +11,7 @@ import hashlib
 import json
 import os
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from fr.git import git_env
@@ -53,7 +53,7 @@ def subprocess_runner(
     cwd: Path | None = None,
     check: bool = False,
     capture: bool = True,
-    env: dict[str, str] | None = None,
+    env: Mapping[str, str] | None = None,
     timeout: float | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """capture=False inherits stdio — exec passthrough must stream the
@@ -69,7 +69,8 @@ def subprocess_runner(
             check=check,
             capture_output=capture,
             text=True,
-            env=git_env(source=env) if argv[0] == "git" else env,
+            # Explicit environments (including exec passthrough) are complete.
+            env=git_env() if env is None and Path(argv[0]).name == "git" else env,
             timeout=timeout,
             stdin=subprocess.DEVNULL if timeout is not None else None,
         )

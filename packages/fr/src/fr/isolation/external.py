@@ -21,6 +21,7 @@ Implements the `Target` protocol directly — no devcontainer inheritance.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -53,8 +54,6 @@ GC_EXTERNAL_DETAIL = (
 def _container_evidence() -> bool:
     """Corroboration that we really are inside a container (spec §C) — any of the
     docker/podman sentinel files or the k8s service-host env var."""
-    import os
-
     return (
         Path("/.dockerenv").exists()
         or Path("/run/.containerenv").exists()
@@ -242,7 +241,7 @@ class ExternalTarget:
     def exec(self, state: IsolationState, argv: list[str]) -> int:
         """Plain subprocess in the checkout, inherited env — no container boundary
         crossed. capture=False streams output live, matching exec passthrough."""
-        return self.run(argv, cwd=state.worktree, capture=False).returncode
+        return self.run(argv, cwd=state.worktree, capture=False, env=os.environ).returncode
 
     def restart(self, state: IsolationState, force: bool = False) -> str:
         raise IsolationError(_EXTERNAL)

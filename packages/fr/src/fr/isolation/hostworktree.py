@@ -14,6 +14,7 @@ enforcement.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -76,7 +77,7 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
         """Plain subprocess in the worktree, host env inherited — the argv is run
         verbatim (no `devcontainer exec` wrapper). capture=False streams output
         live, matching the local target's exec passthrough contract."""
-        return self.run(argv, cwd=state.worktree, capture=False).returncode
+        return self.run(argv, cwd=state.worktree, capture=False, env=os.environ).returncode
 
     def restart(self, state: IsolationState, force: bool = False) -> str:
         raise IsolationError(_EXTERNAL)

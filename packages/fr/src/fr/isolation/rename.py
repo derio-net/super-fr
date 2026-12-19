@@ -161,7 +161,9 @@ def plan_rename(repo_root: Path, worktree: Path, old: str, new: str) -> RenamePl
         text = f.read_text()
         rel = f.relative_to(wt)
         if _cursor_branch_line(old).search(text):
-            if _git(wt, "status", "--porcelain", "--", str(rel)).stdout.strip():
+            if _git(
+                wt, "status", "--porcelain", "--untracked-files=normal", "--", str(rel)
+            ).stdout.strip():
                 raise IsolationError(f"run cursor {rel} is modified: commit or restore it first")
             if old != new:
                 cursors.append(rel)

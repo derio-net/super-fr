@@ -1167,6 +1167,8 @@ def _dirty_elsewhere(wt: Path, mine: Sequence[Path]) -> list[str]:
     commits under this lock next), never in the way of a pathspec commit, and left alone
     (review p4-r2)."""
     status = _git(wt, "status", "--porcelain", "--untracked-files=no")
+    if status.returncode:
+        raise SettingsError(f"cannot read git status in {wt}: {status.stderr.strip()}")
     owned = {p.resolve() for p in mine}
     out = []
     for line in status.stdout.splitlines():

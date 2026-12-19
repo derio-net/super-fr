@@ -343,7 +343,7 @@ def scratch_checkout(repo_root: Path) -> Iterator[Path]:
         staged = _git(repo_root, "diff", "--cached", "--binary", "HEAD")
         if staged:
             _git(path, *apply, "--index", stdin=staged)
-        unstaged = _git(repo_root, "diff", "--binary")
+        unstaged = _git(repo_root, "-c", "diff.autoRefreshIndex=false", "diff", "--binary")
         if unstaged:
             _git(path, *apply, stdin=unstaged)
         intent = _intent_to_add(repo_root)

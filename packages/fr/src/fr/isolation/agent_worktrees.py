@@ -172,7 +172,7 @@ def _hold(e: _Entry, now: float, pid_alive: Callable[[int], bool]) -> tuple[str,
         return ("skipped", f"running: session pid {pid} is alive")
     if age < AGENT_MIN_AGE_SECONDS:
         return ("skipped", f"younger than {AGENT_MIN_AGE_SECONDS // 3600}h")
-    status = _git(e.path, "status", "--porcelain")
+    status = _git(e.path, "status", "--porcelain", "--untracked-files=normal")
     if status.returncode != 0:
         return ("warned", f"git status failed, kept: {status.stderr.strip()}")
     if status.stdout.strip():

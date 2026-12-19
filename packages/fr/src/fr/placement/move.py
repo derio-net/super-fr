@@ -397,7 +397,9 @@ def dirty_workspaces(root: Path) -> list[str]:
             continue
         seen.add(real)
         try:
-            status = _git(where, "status", "--porcelain").decode().rstrip()
+            status = (
+                _git(where, "status", "--porcelain", "--untracked-files=normal").decode().rstrip()
+            )
         except (MoveError, OSError, subprocess.TimeoutExpired) as exc:
             raise MoveError(f"fr placement move: cannot read status in {where}: {exc}") from exc
         if status:

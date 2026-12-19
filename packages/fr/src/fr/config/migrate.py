@@ -618,17 +618,24 @@ def _clean_tracked(product: Path) -> set[str]:
     the creation, so an edit the operator has not committed is never pushed (the CLI-entry
     gate's uncommitted veto holds that file's own hop back)."""
 
-    def lines(*args: str) -> set[str]:
+    def entries(*args: str) -> set[str]:
         done = subprocess.run(
-            ["git", "-C", str(product), *args],
+            ["git", "-C", str(product), *args, "-z"],
             env=git_env(),
             capture_output=True,
             text=True,
             check=False,
         )
-        return {line for line in done.stdout.splitlines() if line}
+        if done.returncode:
+            from fr.settings import SettingsError
 
-    return lines("ls-files") - lines("diff", "--name-only", "HEAD")
+            raise SettingsError(f"cannot check tracked files in {product}: {done.stderr.strip()}")
+        return {entry for entry in done.stdout.split("\0") if entry}
+
+    # Unlike diff --name-only without its automatic index refresh, status
+    # distinguishes a stale stat cache from a content change. No rename pairs.
+    dirty = entries("status", "--porcelain", "--no-renames", "--untracked-files=no")
+    return entries("ls-files") - {entry[3:] for entry in dirty}
 
 
 def refuse_link(product: Path, source: Path) -> str:
@@ -670,7 +677,12 @@ def source_text(product: Path, source: Path) -> str:
         if not Path(source).is_file():
             raise SettingsError(f"{rel_path} is not a regular file: fr will not move it")
         raise _untracked(rel_path)
-    if git("diff", "--quiet", "HEAD", "--", rel_path).returncode != 0:
+    if (
+        git(
+            "-c", "diff.autoRefreshIndex=false", "diff", "--quiet", "HEAD", "--", rel_path
+        ).returncode
+        != 0
+    ):
         raise SettingsError(
             f"{rel_path} has uncommitted changes: commit or stash them, then run "
             "`fr migrate artifacts --yes` again (fr pushes the committed file, S1 R10)"

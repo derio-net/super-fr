@@ -197,7 +197,7 @@ def _fetch(repo_root: Path, remote: str) -> None:
         capture_output=True,
         text=True,
         timeout=FETCH_TIMEOUT_SECONDS,
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        env=git_env({"GIT_TERMINAL_PROMPT": "0"}),
     )
 
 
@@ -330,6 +330,7 @@ def _plans_on_ref(repo_root: Path, ref: str) -> _PlanSets:
     with tempfile.TemporaryDirectory() as td:
         archived = subprocess.run(
             ["git", "-C", str(repo_root), "archive", ref, "--", str(PLANS_REL)],
+            env=git_env(),
             capture_output=True,
             check=True,
             timeout=GIT_TIMEOUT_SECONDS,
@@ -369,18 +370,17 @@ class GitStatusError(ArchiveError):
 
 
 def _checkout_of(repo_root: Path, path: Path) -> Path:
-    """The directory to ask git about *path* from: *repo_root* for a path below it, else
-    the nearest existing directory at or above *path*. Under quiet and stealth an
-    artifact sits in the `fr` worktree or the tracking clone, another working tree (for
-    stealth another repository) than the product checkout, whose git refuses a pathspec
-    outside it (debug journal 2026-11-14-placement-repair-and-design-slug)."""
-    root = Path(repo_root).resolve()
-    if not Path(path).is_absolute():
-        return root  # git reads a relative pathspec against the checkout it runs in
-    anchor = Path(os.path.normpath(path))
-    if anchor.resolve().is_relative_to(root):
-        return root
-    while not anchor.is_dir() and anchor.parent != anchor:
+    """Ask from the nearest existing directory, even for nested linked worktrees.
+
+    A missing path may be a deletion. A symlink is itself a tracked path, not
+    an invitation to check the worktree at the other end.
+    """
+    anchor = path
+    while (
+        anchor != repo_root
+        and anchor.parent != anchor
+        and (anchor.is_symlink() or not anchor.is_dir())
+    ):
         anchor = anchor.parent
     return anchor
 
@@ -390,11 +390,20 @@ def paths_dirty(repo_root: Path, *paths: Path) -> bool:
     the checkout that holds it. `GitStatusError` when git cannot answer."""
     groups: dict[Path, list[str]] = {}
     for p in paths:
-        p = Path(p)
+        p = Path(os.path.abspath(repo_root / p))
         groups.setdefault(_checkout_of(repo_root, p), []).append(str(p))
     for checkout, group in groups.items():
         done = subprocess.run(
-            ["git", "-C", str(checkout), "status", "--porcelain", "--", *group],
+            [
+                "git",
+                "-C",
+                str(checkout),
+                "status",
+                "--porcelain",
+                "--untracked-files=normal",
+                "--",
+                *group,
+            ],
             env=git_env(),
             check=False,
             capture_output=True,
@@ -452,6 +461,7 @@ def _git_mv(repo_root: Path, src_rel: Path, dst_rel: Path) -> None:
     try:
         subprocess.run(
             ["git", "-C", str(repo_root), "mv", str(src_rel), str(dst_rel)],
+            env=git_env(),
             check=True,
             capture_output=True,
             text=True,
@@ -510,6 +520,7 @@ def _keep_live_root(repo_root: Path, plan_dir: Path) -> None:
         return
     added = subprocess.run(
         ["git", "-C", str(repo_root), "add", "--", str(rel)],
+        env=git_env(),
         check=False,
         capture_output=True,
         text=True,
@@ -615,6 +626,7 @@ def _reverse_mv(repo_root: Path, src_rel: Path, dst_rel: Path) -> str | None:
     """`git mv dst src`, undoing one staged move. The error text, or `None`."""
     done = subprocess.run(
         ["git", "-C", str(repo_root), "mv", str(dst_rel), str(src_rel)],
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -627,6 +639,7 @@ def _unstage_keep(repo_root: Path, rel: Path, created: bool) -> str | None:
     fr created it. The error text, or `None`."""
     done = subprocess.run(
         ["git", "-C", str(repo_root), "reset", "-q", "--", str(rel)],
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -645,6 +658,7 @@ def _unstage_keep(repo_root: Path, rel: Path, created: bool) -> str | None:
                 "--",
                 str(rel),
             ],
+            env=git_env(),
             capture_output=True,
             text=True,
             check=False,
@@ -906,7 +920,7 @@ def _archive_beside_cursor(repo_root: Path, run_id: str, src: Path) -> None:
     if dst.exists():
         return
     rel = src.relative_to(repo_root)
-    subprocess.run(["git", "-C", str(repo_root), "add", "--", str(rel)], check=False)
+    subprocess.run(["git", "-C", str(repo_root), "add", "--", str(rel)], env=git_env(), check=False)
     _git_mv(repo_root, rel, dst.relative_to(repo_root))
 
 
@@ -936,7 +950,7 @@ def _archive_usage(repo_root: Path, cursor: Path, run_id: str) -> None:
     if not src.exists():
         return
     rel = src.relative_to(repo_root)
-    subprocess.run(["git", "-C", str(repo_root), "add", "--", str(rel)], check=False)
+    subprocess.run(["git", "-C", str(repo_root), "add", "--", str(rel)], env=git_env(), check=False)
     _git_mv(repo_root, rel, dst.relative_to(repo_root))
 
 

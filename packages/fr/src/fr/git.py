@@ -100,7 +100,7 @@ def commit(message: str, cwd: Path | None = None) -> None:
 
 def status(cwd: Path | None = None) -> str:
     """Return porcelain status output."""
-    return _run_git(["status", "--porcelain"], cwd=cwd)
+    return _run_git(["status", "--porcelain", "--untracked-files=normal"], cwd=cwd)
 
 
 def file_on_ref(ref: str, path: str, cwd: Path | None = None) -> bool:
