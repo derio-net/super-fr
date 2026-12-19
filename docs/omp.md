@@ -13,7 +13,7 @@ covers:
   - packages/fr-herdr/src/fr_herdr/omp.py
   - plugins/super-fr/hooks/pre/**
   - scripts/install.sh
-reviewed: 2026-12-16 herdr-core-runner, the draft flags are now --discard-drafts on both commands, the old names stay as aliases; 2026-12-16 gh2041 third walk; a subagent's model is asked in the bound workspace and recorded as its own file shows; a cancelled ask was captured; the idle hold was shown live; 2026-12-16 gh2041 second walk; the idle guard asks in the bound workspace; an answered ask is an answered round; omp refuses a pinned resolve before the extension sees it; 2026-12-15 first page for omp (omp-harness phase 6); written from the parity matrix notes and the plan journal, not yet checked against a live omp session
+reviewed: 2026-12-19 still true; quiet-cleanup-and-default only renamed scripts/release.py to release_forge.py in a code comment; 2026-12-16 herdr-core-runner, the draft flags are now --discard-drafts on both commands, the old names stay as aliases; 2026-12-16 gh2041 third walk; a subagent's model is asked in the bound workspace and recorded as its own file shows; a cancelled ask was captured; the idle hold was shown live; 2026-12-16 gh2041 second walk; the idle guard asks in the bound workspace; an answered ask is an answered round; omp refuses a pinned resolve before the extension sees it; 2026-12-15 first page for omp (omp-harness phase 6); written from the parity matrix notes and the plan journal, not yet checked against a live omp session
 ---
 
 # Run super-fr under omp
