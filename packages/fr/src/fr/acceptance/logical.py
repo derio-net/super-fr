@@ -260,13 +260,16 @@ def as_path_ref(ref: str, repo_root: Path, own_repo: str, layout: Layout | None 
     return f"{own_repo}:{rel}" + (f"#{logical.anchor}" if logical.anchor else "")
 
 
-def path_view(matrix: Matrix, repo_root: Path, own_repo: str) -> Matrix:
+def path_view(
+    matrix: Matrix, repo_root: Path, own_repo: str, *, layout: Layout | None = None
+) -> Matrix:
     """*matrix* with every logical ref replaced by `as_path_ref`'s path ref — an
     in-memory view for path-shaped readers, never written back (R18: a placement
     move never rewrites a row)."""
     from fr.acceptance.model import LEVELS
 
-    layout = layout_for(repo_root, read_only=True)  # once per matrix, not once per ref
+    if layout is None:
+        layout = layout_for(repo_root, read_only=True)  # once per matrix, not once per ref
 
     def conv(refs: tuple[str, ...]) -> tuple[str, ...]:
         return tuple(as_path_ref(r, repo_root, own_repo, layout) for r in refs)

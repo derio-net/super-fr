@@ -235,6 +235,11 @@ fragment that they changed. A row whose origins name no single spec needs `--fea
 `repo:tests/unit/test_x.py#test_y`, never on a line number. A line number slides onto
 whatever test lands there next.
 
+For both HTML and Markdown, `--link-mode github --ref <ref>` pins product files to
+`<ref>` and sibling repositories to `main`. Under quiet, links to moved artifacts use
+their current paths on `fr`. Logical names, former paths and archived references work
+in a checkout with the `fr` worktree and in CI with only the fetched branches.
+
 Reports are never committed. The scaffolded CI shows the report as a job summary (GitHub,
 Gitea) or an exposed artifact (GitLab). It publishes the HTML on Pages only when
 `fr acceptance pages-check` proves that the site is no wider than the repo. The Pages job

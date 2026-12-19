@@ -14,7 +14,9 @@ from __future__ import annotations
 import html
 import os
 from collections.abc import Mapping
+from functools import cached_property
 from pathlib import Path
+from urllib.parse import quote
 
 from fr.acceptance.anchors import is_python, line_of, node_line
 from fr.acceptance.model import (
@@ -26,7 +28,9 @@ from fr.acceptance.model import (
     same_repo,
     split_ref,
 )
-from fr.artifacts.layout import repo_rel
+from fr.artifacts import paths
+from fr.artifacts.layout import Layout, layout_for, repo_rel
+from fr.settings import SettingsError
 
 STATUS_LABEL = {
     "ci": ("CI · per-PR", "ci"),
@@ -73,7 +77,7 @@ LEVEL_LABEL = {"unit": "UNIT", "api": "API", "int": "INT", "ui": "UI"}
 class LinkBuilder:
     """Resolves `<repo>:<path>[#frag]` refs to URLs in two modes.
 
-    github: own repo pinned to `ref`, sibling repos pinned to main.
+    github: product pinned to `ref`, quiet artifacts on `fr`, siblings on main.
     local:  paths relative to the emitted HTML, siblings via sibling_root
             (default `..` — repos as siblings; trap 2).
 
@@ -97,6 +101,35 @@ class LinkBuilder:
         self.sibling = (root / sibling_root).resolve()
         self.org, self.own_repo = org, own_repo
         self.probe = probe
+
+    @cached_property
+    def layout(self) -> Layout:
+        return layout_for(self.root, read_only=True)
+
+    def _quiet_target(self, path: str) -> Path | None:
+        """Resolve a row's old path or repo-shaped logical id in the reader's layout.
+        The move unpacked the archive; an exact `formerly.paths` entry wins first.
+        Never change a product link just because its path resembles an artifact."""
+        if not self.probe or self.layout.placement != paths.QUIET:
+            return None
+        if not paths.placement_bound(path) and (
+            (self.root / path).exists() or self.layout.id_of(path) is None
+        ):
+            return None
+        from fr.placement.move_paths import live_path
+
+        path = path.removeprefix("./")
+        current = paths.from_old_root(path) or path
+        for rel in dict.fromkeys((path, current, live_path(current))):
+            try:
+                target = self.layout.emitted(rel)
+            except paths.AmbiguousArtifactError:
+                return None
+            except SettingsError:
+                continue  # no artifact by this spelling
+            if target.is_relative_to(self.layout.root) and target.exists():
+                return target
+        return None
 
     def _base(self, repo: str) -> Path:
         return self.root if same_repo(repo, self.own_repo) else self.sibling / repo
@@ -130,6 +163,18 @@ class LinkBuilder:
 
     def url(self, ref: str) -> str:
         repo, path, frag = split_ref(ref)
+        if self.mode == "github" and same_repo(repo, self.own_repo):
+            target = self._quiet_target(path)
+            if target is not None:
+                from fr.placement.quiet import QUIET_BRANCH
+
+                kind = "tree" if target.is_dir() else "blob"
+                rel = quote(self.layout.name_of(target), safe="/")
+                anchor = f"#{frag}" if frag else ""
+                return (
+                    f"https://github.com/{self.org}/{self.own_repo}/{kind}/"
+                    f"{QUIET_BRANCH}/{rel}{anchor}"
+                )
         path = self._actual_path(repo, path)
         if self.mode == "github":
             # v1 shortcut: sibling repos are pinned to literal `main` (a
@@ -424,14 +469,6 @@ def _identity(matrix: Matrix, root: Path) -> tuple[str, str]:
     return resolve_identity(matrix, root)
 
 
-def _path_view(matrix: Matrix, root: Path, own_repo: str) -> Matrix:
-    """Logical refs (`spec:<slug>`, R18) as the own-repo paths they resolve to, so
-    every link below is built from a path."""
-    from fr.acceptance.logical import path_view
-
-    return path_view(matrix, root, own_repo)
-
-
 # Reports are derived from the fold, never committed (spec 2026-11-04 R20):
 # `fr acceptance report` writes one of these two, both gitignored. The legacy names
 # are the retired committed set, kept only so `check` can refuse a tracked copy.
@@ -476,8 +513,9 @@ def render_report(
     links. Non-deterministic by design — a derived view, never committed."""
     import subprocess
 
+    from fr.acceptance.logical import path_view
+
     org, own_repo = _identity(matrix, root)
-    matrix = _path_view(matrix, root, own_repo)
     links = LinkBuilder(
         mode=link_mode,
         ref=ref,
@@ -487,6 +525,7 @@ def render_report(
         org=org,
         own_repo=own_repo,
     )
+    matrix = path_view(matrix, root, own_repo, layout=links.layout)
     ts = subprocess.run(
         ["git", "log", "-1", "--format=%cs %h"],
         cwd=root,

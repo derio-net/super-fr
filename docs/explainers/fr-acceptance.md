@@ -293,6 +293,10 @@ renders one locally whenever you want to look. It writes `docs/acceptance/report
 which git ignores, and `--format md` writes Markdown. `fr acceptance check` fails if git
 ever tracks a report file, because a committed copy is a second source that drifts.
 
+With `--link-mode github`, a single row can point to two branches. Under quiet, the
+origin opens the spec on `fr`, even if the row still names it by its old path. Evidence
+moved with the spec opens there too. A link to a test in the product stays on `--ref`.
+
 CI publishes the same render where people already look. Every pull request gets the
 summary in its job (GitHub and Gitea Actions) or an exposed artifact (GitLab CI). The HTML
 goes to Pages from the default branch, but only where the site can be no more visible than
