@@ -756,3 +756,10 @@ amendments:
     ref: super-fr:tests/unit/test_placement_notice.py#test_notice_is_unshipped_until_both_release_conditions_hold
     why: simplicity-r6 renamed scripts/release.py to release_forge.py and its tests
       to test_release_forge.py; R35 moved release making to the train program.
+  - row: quiet-is-the-default
+    op: add-level
+    base: 10
+    level: unit
+    ref: super-fr:tests/unit/test_placement_notice.py#test_notice_is_silent_until_shipped_on_an_eligible_repo
+    why: simplicity-r6 renamed scripts/release.py to release_forge.py and its tests
+      to test_release_forge.py; R35 moved release making to the train program.
