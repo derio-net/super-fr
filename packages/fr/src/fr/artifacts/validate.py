@@ -36,11 +36,12 @@ manifests becoming migratable.
 
 from __future__ import annotations
 
+import shlex
 import shutil
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -182,6 +183,7 @@ def validate_artifact(
     *,
     migratable: Migratable | None = None,
     in_flight: Callable[[Path], InFlight | Doubt] | None = None,
+    repair_hint: Callable[[Path], str] | None = None,
 ) -> tuple[ValidationIssue, ...]:
     """Stamp then structure for one artifact. Empty tuple means valid. With *migratable*, a
     stale artifact a registered migration moves is reported as a `ValidationIssue` whose
@@ -218,20 +220,21 @@ def validate_artifact(
             f"(artifacts are never downgraded)"
             + (f"; not excused as in flight: {flying.why}" if flying is not None else "")
         )
-    if version < kind.current_version and migratable is not None:
-        why = migratable.verdict(kind, path, version)
-        if why is None:
+    if version < kind.current_version:
+        if migratable is not None:
+            why = migratable.verdict(kind, path, version)
+            if why is not None:
+                return issue(why)
+        hint = repair_hint(path) if repair_hint else "run `fr migrate artifacts --yes`"
+        if migratable is not None:
             return issue(
                 f"stale, migratable: written for {kind.name} artifact version {version}, this "
-                f"fr writes version {kind.current_version}; `fr migrate artifacts --yes` "
-                "moves it"
+                f"fr writes version {kind.current_version}; {hint}"
             )
-        return issue(why)
-    if version < kind.current_version:
         return issue(
             f"stale: written for {kind.name} artifact version {version} (stamp: "
             f"{kind.stamp}; an absent one reads as 1), this fr writes "
-            f"version {kind.current_version} — run `fr migrate artifacts --yes`"
+            f"version {kind.current_version} — {hint}"
         )
 
     try:
@@ -432,6 +435,40 @@ def _in_flight(repo_root: Path, path: Path, forge: MergedPrs | None = None) -> I
         return Doubt(f"the in-flight judgement failed ({type(e).__name__}: {e})")
 
 
+def _repair_hints(repo_root: Path) -> Callable[[Path], str]:
+    """Validation sees every feature; migration only writes the caller's unmerged one."""
+    from fr.artifacts.layout import Layout
+    from fr.placement.merged import merged_features
+
+    @cache
+    def layout() -> Layout:
+        return layout_for(repo_root, read_only=True)
+
+    @cache
+    def owners() -> dict[str, str]:
+        here = layout()
+        frozen = {f.feature for f in merged_features(here, repo_root).features}
+        hints = {}
+        for feature in here.features():
+            if feature.id in frozen or feature.records is not None:
+                hints[feature.id] = "merged feature, frozen; do not rewrite it"
+            elif feature.branch:
+                hints[feature.id] = (
+                    f"run in feature {feature.id}'s workspace: "
+                    f"`fr isolation exec --branch {shlex.quote(feature.branch)} "
+                    "-- fr migrate artifacts --yes`"
+                )
+        return hints
+
+    def hint(path: Path) -> str:
+        home = layout().home_of(path)
+        if home is None:
+            return "run `fr migrate artifacts --yes`"
+        return owners().get(home.feature, f"cannot identify a workspace for {home.feature}")
+
+    return hint
+
+
 def validate_repo(
     repo_root: Path,
     *,
@@ -453,6 +490,7 @@ def validate_repo(
     passed: list[ValidationIssue] = []
     migratable = Migratable(repo_root) if allow_migratable else None
     flying = partial(_in_flight, repo_root, forge=forge)
+    repair_hint = _repair_hints(repo_root)
     flown: list[ValidationIssue] = []
     checked = 0
     for kind in kinds:
@@ -484,7 +522,9 @@ def validate_repo(
                 continue
             seen.add(real)
             checked += 1
-            for found in validate_artifact(kind, path, migratable=migratable, in_flight=flying):
+            for found in validate_artifact(
+                kind, path, migratable=migratable, in_flight=flying, repair_hint=repair_hint
+            ):
                 if found.message.startswith(IN_FLIGHT_NEWER):
                     flown.append(found)
                 else:
