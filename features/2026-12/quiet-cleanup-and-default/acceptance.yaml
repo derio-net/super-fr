@@ -763,3 +763,11 @@ amendments:
     ref: super-fr:tests/unit/test_placement_notice.py#test_notice_is_silent_until_shipped_on_an_eligible_repo
     why: simplicity-r6 renamed scripts/release.py to release_forge.py and its tests
       to test_release_forge.py; R35 moved release making to the train program.
+  - row: version-floor-guard
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_release_script.py
+    why: R35 retired scripts/release.py, whose tag-time floor check ran only off the
+      train path (super-fr already released by train); the PR-time check in check-change-fragment.py
+      remains.
