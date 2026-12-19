@@ -34,5 +34,12 @@ steps:
           reviewer: GitContextRecheck
           findings: checkout-fix,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,raw-paths,foreign-replay
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-19T17:17:35+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-19T17:17:35+00:00'
+          harness: omp
+          session: 01a28f33-11aa-70bc-901a-b5ec2607ef9c
 fr_version: 10.1.1
