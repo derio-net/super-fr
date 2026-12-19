@@ -1,0 +1,3 @@
+schema_version: 1
+bump: major
+summary: The queue refuses workflow releases; use train or none. Release checks and tags trains without queue holds. Settings init defaults to quiet for new remote repos; quiet dispatch and selective adoption are supported.
