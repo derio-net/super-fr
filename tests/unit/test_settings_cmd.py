@@ -180,6 +180,76 @@ def test_init_survives_malformed_app_reply(repo: Path, monkeypatch: pytest.Monke
     assert "<bad response>" not in result.output
 
 
+@pytest.mark.parametrize("where", ["client", "variable"])
+def test_a_crash_in_setup_discovery_still_reports_the_published_switch(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    from fr import _hosts, hostclient
+
+    from tests.unit.fakes import FakeGhClient
+
+    class Missing(FakeGhClient):
+        def repo_variable(self, repo: str, name: str) -> str | None:
+            raise FileNotFoundError("gh")
+
+    def client(_: Path) -> FakeGhClient:
+        if where == "client":
+            raise FileNotFoundError("gh")
+        return Missing()
+
+    monkeypatch.setattr(_hosts, "is_local_url", lambda _: False)
+    monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
+    monkeypatch.setattr(hostclient, "client_for", client)
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 0, (result.output, result.exception)
+    origin = repo.parent / "origin.git"
+    for branch in ("fr-config", "fr"):
+        sha = git(origin, "rev-parse", branch).strip()
+        assert sha[:12] in result.output, (branch, result.output)
+    assert "now quiet" in result.output and "Could not verify" in result.output
+
+
+def test_a_rule_the_forge_will_not_enforce_says_why(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr import _hosts, hostclient
+    from fr.config import protection
+    from fr.config.protection import NotEnforced
+
+    from tests.unit.fakes import FakeGhClient
+
+    why = "GitHub does not enforce rulesets on this private repository's plan"
+    monkeypatch.setattr(_hosts, "is_local_url", lambda _: False)
+    monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
+    monkeypatch.setattr(hostclient, "client_for", lambda _: FakeGhClient())
+    monkeypatch.setattr(
+        protection, "branch_protection", lambda *_: NotEnforced("example/work", "fr-config", why)
+    )
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 0, (result.output, result.exception)
+    assert why in result.output
+
+
+def test_an_empty_origin_says_push_first_or_repo(repo: Path) -> None:
+    empty = repo.parent / "empty.git"
+    git(repo.parent, "init", "-q", "--bare", str(empty))
+    git(repo, "remote", "set-url", "origin", str(empty))
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2
+    out = " ".join(result.output.split())
+    assert "no commits" in out and "push" in out and "--repo" in out
+
+
+def test_a_push_rewrite_names_the_way_forward(repo: Path) -> None:
+    other = repo.parent / "other.git"
+    git(repo.parent, "clone", "-q", "--bare", str(repo.parent / "origin.git"), str(other))
+    git(repo, "config", f"url.{other}.pushInsteadOf", str(repo.parent / "origin.git"))
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2
+    out = " ".join(result.output.split())
+    assert "pushInsteadOf" in out and "--quiet" in out and "--repo" in out
+
+
 @pytest.mark.parametrize("relative", [True, False])
 def test_local_origin_does_not_name_a_forge_repo(
     repo: Path, monkeypatch: pytest.MonkeyPatch, relative: bool
