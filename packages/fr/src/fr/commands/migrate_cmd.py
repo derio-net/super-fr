@@ -239,7 +239,13 @@ def artifacts_cmd(
     elsewhere = False
     for other in report.elsewhere:
         if epic_root is not None and other.resolve().is_relative_to(epic_root):
-            continue  # the epic root's own run, below
+            if path:
+                elsewhere = True
+                typer.echo(
+                    f"  stale, shared epic root, not migrated with --path: {other}; "
+                    "run `fr migrate artifacts --yes` without --path"
+                )
+            continue  # an unscoped run handles the epic root separately below
         elsewhere = True
         typer.echo(f"  stale, another feature's, not migrated here (frozen if merged): {other}")
     for failure in report.failed:
@@ -436,18 +442,52 @@ def _pathspec(inside: list[str], repo_root: Path, *, many: bool) -> str:
     """One literal pathspec for both add and commit, even for thousands of root moves."""
     if many:
         import subprocess
+        import tempfile
 
         done = subprocess.run(
-            ["git", "-C", str(repo_root), "rev-parse", "--git-path", "fr-migrate.pathspec"],
+            ["git", "-C", str(repo_root), "rev-parse", "--absolute-git-dir"],
             capture_output=True,
             text=True,
             check=False,
         )
         if done.returncode == 0 and done.stdout.strip():
-            spec = (Path(repo_root) / done.stdout.strip()).resolve()
-            spec.write_bytes(b"".join(r.encode() + b"\0" for r in inside))
-            return f"--pathspec-file-nul --pathspec-from-file={shlex.quote(str(spec))}"
+            # A later migration must not retarget an earlier printed command.
+            with tempfile.NamedTemporaryFile(
+                dir=done.stdout.strip(), prefix="fr-migrate-", suffix=".pathspec", delete=False
+            ) as spec:
+                spec.writelines(r.encode() + b"\0" for r in inside)
+            return f"--pathspec-file-nul --pathspec-from-file={shlex.quote(spec.name)}"
     return f"-- {shlex.join(inside)}"
+
+
+def _held_moves(
+    root: Path, report: MigrationReport, dirty: frozenset[Path], published: set[Path]
+) -> set[Path]:
+    """Never suggest publishing a local-only move or just half of a rename."""
+    from fr.git import ignored_paths
+
+    moves = {
+        a.path.resolve(): (a.moved_to.resolve(), a.destination_existed)
+        for a in report.applied
+        if a.moved_to is not None
+    }
+    ignored = ignored_paths(root, (str(d) for d, _ in moves.values() if d.is_relative_to(root)))
+    held: set[Path] = set()
+    for source, (dest, existed) in moves.items():
+        if dest in published or not source.is_relative_to(root):
+            continue
+        if source not in dirty:
+            # The removed path is not a deletion in Git: it was never tracked.
+            why = "untracked source; keep this move local"
+        elif str(dest) in ignored:
+            why = "ignored destination; review both paths before committing"
+        elif existed and dest in dirty:
+            why = "preexisting destination changes; review both paths before committing"
+        else:
+            continue
+        held.update((source, dest))
+        typer.echo(f"Left uncommitted ({why}): {source} -> {dest}")
+    return held
 
 
 def _report_writes(repo_root: Path, report: MigrationReport, *, many: bool) -> None:
@@ -499,9 +539,10 @@ def _report_writes(repo_root: Path, report: MigrationReport, *, many: bool) -> N
         if not isinstance(state, GitContext) or state.toplevel != root:
             typer.echo(f"Cannot verify Git state in {root}; check: {shlex.join(map(str, paths))}")
             continue
-        # A kept stealth source, or a move's already identical destination,
-        # is not an edit. Do not stage other writers' changes in this checkout.
-        changed = [p.relative_to(root).as_posix() for p in paths if p in state.dirty]
+        held = _held_moves(root, report, state.dirty, published) if root == product else set()
+        changed = [
+            p.relative_to(root).as_posix() for p in paths if p in state.dirty and p not in held
+        ]
         if not changed:
             continue
         typer.echo(f"Left uncommitted in the {owners[root]} checkout ({root}):")

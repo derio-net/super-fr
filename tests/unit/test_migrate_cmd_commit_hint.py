@@ -11,7 +11,7 @@ from fr.artifacts import paths
 from fr.cli import app
 from typer.testing import CliRunner
 
-from tests.unit.epic_root_repos import commit_placement, placed, placement_worktree
+from tests.unit.epic_root_repos import JOURNAL_REL, commit_placement, placed, placement_worktree
 from tests.unit.settings_repo import git, make_repo
 from tests.unit.stealth_repo import stealth_home
 from tests.unit.test_clean_layout import make
@@ -130,3 +130,72 @@ def test_published_configuration_only_leaves_product_deletions(
         assert ".fr/settings.yaml" in output
         assert "not committed" not in output and "uncommitted" not in output
         assert not _commands(output)
+
+
+@pytest.mark.parametrize("case", ["ignored", "untracked", "preexisting"])
+def test_no_advice_for_an_unsafe_move_pair(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    root = make_repo(tmp_path)
+    monkeypatch.chdir(root)
+    dest = root / ".fr/isolation-allow"
+    if case == "untracked":
+        (root / ".fr-isolation-allow").write_text("data/**\n")
+    else:
+        _product_file(root)
+    if case == "ignored":
+        (root / ".gitignore").write_text(".fr/isolation-allow\n")
+    if case == "preexisting":
+        dest.parent.mkdir()
+        dest.write_text("staged/**\n")
+        git(root, "add", str(dest))
+        dest.write_text("data/**\n")
+
+    output = _migrate(root)
+    assert dest.read_text() == "data/**\n"
+    assert not _commands(output), output
+    assert ".fr/isolation-allow" in output and case in output, output
+    if case == "preexisting":
+        assert git(root, "show", ":.fr/isolation-allow") == "staged/**\n"
+
+
+def test_first_rename_advice_survives_a_second_migration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = make_repo(tmp_path)
+    monkeypatch.chdir(root)
+
+    def move(name: str) -> str:
+        old = root / paths.OLD_ARTIFACT_ROOT / name
+        old.parent.mkdir(parents=True)
+        old.write_text(name)
+        git(root, "add", str(old))
+        git(root, "commit", "-qm", name)
+        return _migrate(root)
+
+    first = move("one.md")
+    move("two.md")
+    commands = _commands(first)
+    assert len(commands) == 2, first
+    for cmd in commands:
+        subprocess.run(cmd, check=True, capture_output=True)
+    assert git(root, "show", f"HEAD:{paths.ARTIFACT_ROOT}/one.md") == "one.md"
+    assert git(root, "show", f"HEAD:{paths.OLD_ARTIFACT_ROOT}/two.md") == "two.md"
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_named_epic_is_not_migrated_by_the_feature_writer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stale: bool
+) -> None:
+    fixture = placed(paths.QUIET, tmp_path)
+    monkeypatch.chdir(fixture.root)
+    journal = paths.epic_write_root(fixture.root) / JOURNAL_REL
+    text = STALE if stale else STALE.replace("schema=5", "schema=6")
+    commit_placement(fixture, {journal: text})
+    output = _migrate(fixture.root, "--path", str(journal))
+    assert journal.read_text() == text and not _commands(output)
+    if stale:
+        assert "already current" not in output and "stale" in output
+        assert str(journal) in output and "fr migrate artifacts --yes`" in output
+    else:
+        assert "already current" in output
