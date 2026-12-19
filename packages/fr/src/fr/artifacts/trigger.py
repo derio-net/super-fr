@@ -430,6 +430,31 @@ def _refuse(emit: Callable[[str], None], lines: Sequence[str]) -> typer.Exit:
 _ACCEPTANCE_READS: Final = frozenset({"check", "status", "report"})
 
 
+def _stale_read_fragments(root: Path, registry: MigrationRegistry) -> bool:
+    """Check the fold's inputs, not just the first feature a queue slot could migrate."""
+    from fr.artifacts.layout import held_here, layout_for
+    from fr.artifacts.runner import migrate_text
+
+    name = "acceptance-fragment"
+    kind = registry.kind(name)
+    repairs = registry.repairs(name)
+    for path in held_here(layout_for(root, read_only=True), name).values():
+        if any(repair.applies(path) for repair in repairs):
+            return True
+        stamp = kind.read_stamp(path)
+        if stamp == kind.current_version:
+            continue
+        if (stamp, kind.current_version) != (1, 2):
+            return True
+        # The fold reads v1 unchanged. Its only hop changes the stamp alone,
+        # but must still reject a v1 row or amendment carrying `local`.
+        try:
+            migrate_text(name, path.read_text(encoding="utf-8"), registry=registry)
+        except ValueError as e:
+            raise ValueError(f"{path}: {e}") from e
+    return False
+
+
 PLACEMENT_COMMAND: Final = "placement"
 """`fr placement`: not exempt (it writes artifacts), but the drift check's remedy, so the
 drift refusal alone lets it through."""
@@ -559,11 +584,6 @@ def ensure_artifacts_current(
         # the normal inspection of the data the fold needs: in particular, it
         # cannot see rows still in the retired matrix. Never migrate for a read.
         refuse_only_old_root(root, f"acceptance {invoked_verb}", emit)
-        reg = registry or MIGRATIONS
-        registry = replace(
-            reg,
-            kinds={k: v for k, v in reg.kinds.items() if k in {"matrix", "acceptance-fragment"}},
-        )
 
     dry_run = asks_for_dry_run(argv=argv, invoked_subcommand=invoked_subcommand)
     if dry_run:
@@ -582,7 +602,12 @@ def ensure_artifacts_current(
             )
 
     try:
-        stale = is_stale(root, registry=registry)
+        if acceptance_read:
+            reg = registry or MIGRATIONS
+            registry = replace(reg, kinds={"matrix": reg.kind("matrix")})
+            stale = is_stale(root, registry=registry) or _stale_read_fragments(root, reg)
+        else:
+            stale = is_stale(root, registry=registry)
     except Exception as e:
         raise _refuse(
             emit,

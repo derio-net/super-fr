@@ -521,7 +521,7 @@ def test_omp_check_keeps_the_ci_missing_default_ref_refusal(omp_base: Path) -> N
 
 
 @pytest.mark.parametrize("verb", ["check", "status", "report"])
-@pytest.mark.parametrize("legacy", ["old-root", "matrix", "fragment"])
+@pytest.mark.parametrize("legacy", ["old-root", "matrix", "invalid-v1", "future"])
 def test_acceptance_reads_refuse_obsolete_inputs(
     tmp_path: Path, verb: str, legacy: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -538,7 +538,9 @@ def test_acceptance_reads_refuse_obsolete_inputs(
         tmp_path = make_matrix_repo(tmp_path, row())
         path = tmp_path / RETIRED_MATRIX_REL
     else:
-        (path,) = write_fragments(tmp_path, row())
+        (path,) = write_fragments(tmp_path, row(status="local"))
+        if legacy == "future":
+            path.write_text(path.read_text().replace("schema_version: 1", "schema_version: 99"))
     before = path.read_bytes()
     monkeypatch.delenv("FR_SKIP_MIGRATION")
     result = runner_cli.invoke(
@@ -546,6 +548,19 @@ def test_acceptance_reads_refuse_obsolete_inputs(
     )
     assert result.exit_code == 2, result.output
     assert "fr migrate artifacts --yes" in result.output
+    if legacy == "invalid-v1":
+        assert "carries `local`" in result.output
+    assert path.read_bytes() == before
+
+
+def test_readable_v1_fragment_still_reports_failing_rows(omp_base: Path) -> None:
+    from tests.unit.acceptance_helpers import fragment_of
+
+    path = fragment_of(omp_base, "r1")
+    path.write_text(path.read_text().replace("schema_version: 2", "schema_version: 1"))
+    before = path.read_bytes()
+    result = runner_cli.invoke(app, ["acceptance", "check", "--no-fetch"])
+    assert result.exit_code == 2 and "failing acceptance rows" in result.output
     assert path.read_bytes() == before
 
 
