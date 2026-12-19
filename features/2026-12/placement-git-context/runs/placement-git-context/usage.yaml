@@ -4,9 +4,10 @@ captures:
 - host: h-2cae2562
   harness: omp
   mode: host-worktree
-  captured_at: '2026-12-19T17:00:08+00:00'
+  captured_at: '2026-12-19T17:52:41+00:00'
   at:
   - resolve:debug
+  - deliver
   sessions:
   - session: 01a28f33-11aa-70bc-901a-b5ec2607ef9c
     unavailable: reader failed

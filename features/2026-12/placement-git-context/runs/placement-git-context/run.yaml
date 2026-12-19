@@ -34,13 +34,21 @@ steps:
           reviewer: GitContextRecheck
           findings: checkout-fix,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,raw-paths,foreign-replay
   deliver:
-    state: running
-    at: '2026-12-19T17:17:35+00:00'
+    state: done
+    at: '2026-12-19T17:52:40+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2127
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-19T17:17:35+00:00'
           harness: omp
           session: 01a28f33-11aa-70bc-901a-b5ec2607ef9c
+          returned: '2026-12-19T17:50:09+00:00'
+          outcome: done
+        evidence:
+          tests: ci:453e2897639c2399a6243d4c2746736fbf463ff4+7533b1d8813936f8096f124d12f9beb80d125ca2;tree=4a5521ff295efa61ed1dd3c8cbea9ad3e0f08919221e4afb94563bdc640f3dd8
+          docs: 7533b1d8813936f8096f124d12f9beb80d125ca2:8fd6b5a2c50823ac58873e305bd42df46f6e43512d968f25c59687eacda7d39f
+          settle: fix/fix:clean/green@453e2897639c2399a6243d4c2746736fbf463ff4
 fr_version: 10.1.1
 pr: https://github.com/derio-net/super-fr/pull/2127
