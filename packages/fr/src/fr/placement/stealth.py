@@ -25,7 +25,6 @@ land refuses the command, with the tracking worktree put back as it was
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import sys
@@ -149,7 +148,9 @@ def worktree_path(root: Path, ref: StealthRef) -> Path:
 
 
 def _default_network(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    from fr.git import git_env
+
+    env = git_env({"GIT_TERMINAL_PROMPT": "0"})
     try:
         return subprocess.run(
             argv,
@@ -521,7 +522,7 @@ def fr_naming(text: str) -> list[str]:
 def fr_paths_in(root: Path, commits: Sequence[str]) -> list[str]:
     """The paths among *commits*' changes that only fr writes (`FR_OWNED_PATHS`). Read
     NUL-separated with quoting off, so no path is C-quoted or split at a newline in it."""
-    from fr.git import git_argv
+    from fr.git import git_argv, git_env
 
     found: list[str] = []
     for sha in commits:
@@ -530,7 +531,7 @@ def fr_paths_in(root: Path, commits: Sequence[str]) -> list[str]:
             "-c", "core.quotePath=false", "diff-tree", "-z", "--no-commit-id", "--name-only",
             "-r", "-m", "--root", sha,
         )  # fmt: skip
-        done = subprocess.run(argv, cwd=root, capture_output=True, check=False)
+        done = subprocess.run(argv, cwd=root, env=git_env(), capture_output=True, check=False)
         if done.returncode != 0:  # fail closed: a commit fr cannot read is not pushed
             raise SettingsError(
                 f"placement stealth: cannot list the paths of commit {sha}: "
@@ -1166,6 +1167,8 @@ def _dirty_elsewhere(wt: Path, mine: Sequence[Path]) -> list[str]:
     commits under this lock next), never in the way of a pathspec commit, and left alone
     (review p4-r2)."""
     status = _git(wt, "status", "--porcelain", "--untracked-files=no")
+    if status.returncode:
+        raise SettingsError(f"cannot read git status in {wt}: {status.stderr.strip()}")
     owned = {p.resolve() for p in mine}
     out = []
     for line in status.stdout.splitlines():

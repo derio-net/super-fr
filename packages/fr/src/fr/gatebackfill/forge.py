@@ -14,6 +14,7 @@ from typing import Any, Protocol
 
 from fr.debt.forge import ClientDebtForge
 from fr.ghclient import GhClient, require_closable
+from fr.git import git_env
 
 OPEN_ISSUE_FIELDS = "number,title,body,labels,author"  # archive_followups.OWED_ISSUE_FIELDS + title
 OPEN_ISSUE_LIMIT = 500
@@ -117,6 +118,7 @@ class Git:
         try:
             return subprocess.run(
                 ["git", "-C", str(self.root), *args],
+                env=git_env(),
                 capture_output=True,
                 text=True,
                 check=False,

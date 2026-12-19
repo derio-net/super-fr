@@ -5,7 +5,6 @@ working tree."""
 
 from __future__ import annotations
 
-import os
 import re
 import subprocess
 import tempfile
@@ -14,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Final
 
 from fr.artifacts import paths
+from fr.git import git_argv, git_env
 from fr.placement import forms
 from fr.settings import SettingsError
 
@@ -33,15 +33,13 @@ def _git(
     env: Mapping[str, str] | None = None,
     check: bool = True,
 ) -> bytes:
-    from fr.git import git_argv
-
     done = subprocess.run(
         git_argv(root, *args),
         cwd=root,
         input=data,
         capture_output=True,
         timeout=120,
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C", **(env or {})},
+        env=git_env({"GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}, env),
         check=False,
     )
     if check and done.returncode != 0:
@@ -51,10 +49,10 @@ def _git(
 
 
 def _ok(root: Path, *args: str) -> bool:
-    from fr.git import git_argv
-
     return (
-        subprocess.run(git_argv(root, *args), cwd=root, capture_output=True, check=False)
+        subprocess.run(
+            git_argv(root, *args), cwd=root, env=git_env(), capture_output=True, check=False
+        )
     ).returncode == 0
 
 

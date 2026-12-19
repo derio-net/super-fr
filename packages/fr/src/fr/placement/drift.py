@@ -261,10 +261,14 @@ def refuse(root: Path, command: str, *, deep: bool = True) -> None:
 def _show(root: Path, rev: str, rel: str) -> bytes | None:
     import subprocess
 
-    from fr.git import git_argv
+    from fr.git import git_argv, git_env
 
     done = subprocess.run(
-        git_argv(root, "show", f"{rev}:{rel}"), cwd=root, capture_output=True, check=False
+        git_argv(root, "show", f"{rev}:{rel}"),
+        cwd=root,
+        env=git_env(),
+        capture_output=True,
+        check=False,
     )
     return done.stdout if done.returncode == 0 else None
 

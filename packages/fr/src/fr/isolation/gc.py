@@ -350,7 +350,8 @@ class GcSweeper:
             # spec 2026-12-02-test-flakes R1: a background sweep must not take a
             # workspace's index lock
             status = self._target.run(
-                ["git", "--no-optional-locks", "status", "--porcelain"], cwd=wt
+                ["git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"],
+                cwd=wt,
             )
             if status.returncode != 0 or (status.stdout or "").strip():
                 return False

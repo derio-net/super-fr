@@ -17,6 +17,7 @@ import yaml
 from pydantic import BaseModel, Field, ValidationError
 
 from fr.artifacts.atomic import write_text_atomic
+from fr.git import git_env
 
 if TYPE_CHECKING:  # preserve imports this module; the protocol only names it
     from fr.isolation.preserve import TeardownReport
@@ -126,6 +127,7 @@ def _git_common_dir(repo_root: Path) -> Path:
     try:
         out = subprocess.run(
             ["git", "-C", str(repo_root), "rev-parse", "--git-common-dir"],
+            env=git_env(),
             check=True,
             capture_output=True,
             text=True,

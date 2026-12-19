@@ -104,10 +104,12 @@ def _config_checkout(top: Path) -> bool:
 
     from fr.artifacts.paths import REPO
     from fr.config.space import CONFIG_BRANCH, quiet_checkout
+    from fr.git import git_env
 
     top = Path(top)
     head = subprocess.run(
         ["git", "-C", str(top), "symbolic-ref", "-q", "HEAD"],
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,

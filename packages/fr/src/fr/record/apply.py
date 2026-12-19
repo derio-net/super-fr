@@ -45,7 +45,7 @@ import yaml
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import emitted_path, outside_repo, plan_id
-from fr.git import git_argv
+from fr.git import git_argv, git_env
 from fr.journal.leftovers import reserved_marker_id
 from fr.journal.model import (
     JournalEntry,
@@ -1751,6 +1751,7 @@ def summary_counts(counts: dict[str, int]) -> list[str]:
 def _short_head(repo_root: Path) -> str | None:
     done = subprocess.run(
         git_argv(repo_root, "-C", str(repo_root), "rev-parse", "--short", "HEAD"),
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -1761,6 +1762,7 @@ def _short_head(repo_root: Path) -> str | None:
 def _is_tracked(repo_root: Path, path: Path) -> bool:
     done = subprocess.run(
         git_argv(repo_root, "-C", str(repo_root), "ls-files", "--error-unmatch", "--", str(path)),
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,
