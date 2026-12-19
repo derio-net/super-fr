@@ -14,6 +14,89 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2121":
+    tier: 1
+    theme: artifact-migration
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "7533b1d88139: `artifacts/trigger.py:97-114,399-402,615-619,763` admits acceptance reads into migration. CI wins over the explicit opt-out; a clean base checkout is rewritten in place. The uncommitted-file veto still applies. Reported impact: 49 and 245 files."
+    note: "First: protect reads and distinguish an omp shell from a disposable CI checkout. Check acceptance check/status/report with stale files and CI=true, explicit opt-out, genuine CI, and add/set-status. Do not exempt the whole group."
+  "super-fr#2118":
+    tier: 2
+    theme: placement
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    distinct_from: ["super-fr#2109", "super-fr#2122"]
+    detail: "7533b1d88139: `git.py:117-135` inherits the caller's repository environment even with an explicit cwd. `placement/quiet.py:724-730` and `placement/merged.py:305-312,672` use it to identify other worktrees. A product hook can therefore select the wrong checkout."
+    note: "Pair with #2117. Exercise linked-worktree hooks with absolute GIT_DIR, with and without GIT_WORK_TREE, and an index-only control. Preserve the caller's index and intentionally selected private indexes. #2109 covers release scripts, not the CLI."
+  "super-fr#2117":
+    tier: 2
+    theme: placement
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "7533b1d88139: `placement/move.py:398` (was :393) uses `move_git.py:38-50` for status in other worktrees, missing `git.py:100-103`'s optional-lock policy. Two indexes changed bytes and mtime; staged entries did not change."
+    note: "Pair with #2118. Assert bytes, mtime and staged entries across clean and dirty sibling worktrees. A failed status must not count as clean. Do not change the move's required write locks."
+  "super-fr#2114":
+    tier: 1
+    theme: placement
+    cx: L
+    severity: high
+    kind: defect
+    verified: true
+    detail: "7533b1d88139: `placement/drift.py:462-485` carries the files and commits product removal before the remote push. `git_policy/push.py:472` runs the head recorder before push recovery; `git_policy/product.py:131-138` calls `artifacts/commit.py:805-813` with hook checks on and index restoration off. A hook refusal strands both local commits and staged metadata, not a partial remote push."
+    note: "After #2118. Cover shared hooks on placement writes, pre-push failure and retry, preserving unrelated staged work and product policy. Do not roll back an uncertain publication. Separate from #1430's history policy."
+  "super-fr#2115":
+    tier: 2
+    theme: artifact-migration
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "7533b1d88139: `commands/migrate_cmd.py:281-299,475-488` treats every path outside the product as published configuration. A placement-only edit yields an empty add command. `placement/move_branch.py:297-309,344` carries original blobs, so stale stamps can survive."
+    note: "Classify by actual write outcome and owning checkout, not location alone. Cover placement-only, product-only and mixed changes. Preserve frozen bytes; ensure the validator points at the right feature workspace and repair command."
+  "super-fr#2119":
+    tier: 3
+    theme: artifact-migration
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "7533b1d88139: `artifacts/structure.py:136` calls ordinary parse, not the strict 1..N check. `parser.py:337` validates PhaseDoc, and `types.py:95-98` rejects phase 0. `placement/move_check.py:103-105,409-413` compares validation results; not every pre-existing error necessarily rejects a move."
+    note: "Archive compatibility only. Preserve 00.yaml, P0 references, ordering, dependencies, manual steps and links. Exercise validation and an end-to-end move separately; capture the precise reported move refusal. Do not relax numbering for new plans."
+  "super-fr#2120":
+    tier: 3
+    theme: closeout
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    distinct_from: ["super-fr#1812", "super-fr#1925"]
+    detail: "7533b1d88139: `triage/move_blockers.py:63-68` consults persisted markers; `triage/batch_drive.py:697-700` checks merged/closed flags, but :1167-1168 (reported :1161) skips collected archives. A merged member PR is not proof the collected archive finished."
+    note: "Separate state-only recovery. Require evidence for the exact scope, repo and archive or explicit no-archive outcome. Keep unknown, open and partial cases blocked. Do not run a driver, edit events by hand or discard a scope."
+  "super-fr#2122":
+    tier: 3
+    theme: placement
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "7533b1d88139: `placement/merged.py:702-706` (reported :701) uses lexical relative_to for attached roots, reached at :746 and :798. Snapshot reads take a separate branch. Alias spellings can raise ValueError even when the checkout is the same."
+    note: "After #2118. Verify actual directory identity on case-insensitive volumes; retain distinct case-sensitive paths and refuse unrelated roots with a diagnostic. POSIX normcase is not an identity test."
+  "super-fr#2116":
+    tier: 2
+    theme: acceptance
+    cx: M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "7533b1d88139: `acceptance/report.py:104-117,131-143` probes an archive twin but pins every own-repo link to the product ref. Both HTML (:223) and Markdown (:341) use it. Five before/after reports lost 377 of 1,209 links without failing CI."
+    note: "Parallel reporting fix. Resolve logical and formerly named artifacts through the layout at the placement ref. Keep product code at the requested product ref; check anchors and destinations in detached checkouts, not just successful rendering."
   "super-fr#2110":
     tier: 3
     theme: model-bindings
@@ -6272,6 +6355,9 @@ issues:
     delivery: unanchored
     delivery_note: Dependabot bump of setup-uv 10.4.0, setup-python and create-github-app-token across seven workflows; no intent anchor, and release.yml and ci.yml are SHA-pinned, so it needs a pin-format check before merge.
 patterns:
+- title: "A worktree path alone does not isolate a Git operation"
+  ids: ["super-fr#2118", "super-fr#2117", "super-fr#2114"]
+  body: "A caller's repository variables can redirect a read, optional locks can turn a read into an index write, and hooks can be shared across worktrees. Test the actual checkout, untouched sibling indexes and recoverability before publication."
 - title: "A successful check can be looking at the wrong feature"
   ids: ["super-fr#2071", "super-fr#2054", "super-fr#2043", "super-fr#1995", "super-fr#2010"]
   body: "Missing placement, pin, slot or configuration context can silently remove the very input a check must judge. Distinguish absent by design from unreadable."
@@ -38021,6 +38107,11 @@ batches:
     at: '2026-12-18T21:45:32.859237Z'
 features:
 - rank: 1
+  title: "Keep quiet preflights read-only and placement writes recoverable"
+  ids: ["super-fr#2121", "super-fr#2118", "super-fr#2117", "super-fr#2114", "super-fr#2115"]
+  why: "Before another live move, keep reads from changing a checkout, prove which worktree Git used, and distinguish local changes from published commits."
+  start: "Start #2121 separately from the Git read pair #2118 and #2117. Then address #2114 and #2115 with distinct checks for interrupted carry and false publication."
+- rank: 1
   title: "Protect reviewed release inputs and gate evidence"
   ids: ["super-fr#2006", "super-fr#1971", "super-fr#1954", "super-fr#1885", "super-fr#1995", "super-fr#2109"]
   why: "Decide who writes fr and how to bind changes to a review or a later independent walk before trusting automatic releases."
@@ -38084,9 +38175,9 @@ features:
   start: "Check #2022 and #1818 together; #2060 is a separate teardown fix."
 - rank: 5
   title: "Quiet adoption and configuration fidelity"
-  ids: ["super-fr#1953", "super-fr#2027", "super-fr#2010", "super-fr#2071", "super-fr#2004", "super-fr#1191"]
-  why: "Resolve containment and silent configuration fallbacks before rollout. Track consumer stamps and outstanding digest repairs separately."
-  start: "Finish the active #1953 run. Review #2010 and #2071 separately; reuse the inventory for #1191."
+  ids: ["super-fr#1953", "super-fr#2119", "super-fr#2120", "super-fr#2122", "super-fr#2116", "super-fr#2027", "super-fr#2010", "super-fr#2071", "super-fr#2004", "super-fr#1191"]
+  why: "After the write safeguards, unblock archived plans, old close-out markers and aliased paths where applicable. Repair report links independently. Track consumer stamps and digest repairs separately."
+  start: "Keep #1953 ops-post open. Check #2119, #2120 and #2122 per affected repo; #2116 can proceed in parallel. Reuse the inventory for #1191."
 - rank: 62
   title: Placement follow-ups
   ids:
