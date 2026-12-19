@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-reconcile-collected-closeouts
+captures:
+- host: h-5718a3f5
+  harness: omp
+  mode: host-worktree
+  captured_at: '2026-12-19T17:47:15+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 01a28f56-f6aa-725b-a2a8-61d4d845d288
+    unavailable: reader failed

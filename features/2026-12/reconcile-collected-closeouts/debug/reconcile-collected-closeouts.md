@@ -10,3 +10,13 @@ In a synthetic judgements schema 16 scope, give a collected start marker neither
 ### 42d4717a4f8b · root-cause · Removal of collected close-out left a reader with no writer
 
 The pass skips legacy collected close-outs. R44 still folds started batch events independently from unresolved start markers in both cached and durable judgements. The synthetic reader returned under way even for a recorded PR number. Planned batches are a brief, not archive evidence; only a verified exact archive outcome can end the hold. A live PR check alone cannot distinguish an abandoned no-PR start from a session about to push.
+
+<!-- fr:journal kind=hypothesis scope=debug id=stale-start created=2026-12-19T17:47:09+00:00 -->
+### stale-start · hypothesis · A recorded member merge alone cannot settle the archive
+
+A synthetic merged dispatch with an open archive still needs its hold. A missing number can identify a merged PR only by a matching branch and corroborating forge evidence. A start without a PR also needs the operator to confirm inactivity and proof that its branch is absent.
+
+<!-- fr:journal kind=finding scope=debug id=reconcile-collected created=2026-12-19T17:47:09+00:00 state=fixed review_scope=in -->
+### reconcile-collected · finding [fixed] (reviewer: in scope) · Reconcile one collected start without running the driver
+
+The R44 and rollout readers now name fr triage reconcile-closeout. It previews first, checks the exact dispatch and archive PRs in the named scope and records only a verified outcome with --yes. No archive is recorded as closed, never merged. Synthetic CLI, cached and durable state and rollout checks passed (46 tests); Ruff and scoped mypy passed.
