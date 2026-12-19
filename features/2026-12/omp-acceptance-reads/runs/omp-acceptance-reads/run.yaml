@@ -34,5 +34,12 @@ steps:
           reviewer: OmpReadReview
           findings: omp-acceptance-read-migration,d-r1
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-19T17:06:46+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-19T17:06:46+00:00'
+          harness: omp
+          session: 01a28f33-11aa-7545-b99e-cafb85689a8f
 fr_version: 10.1.1
