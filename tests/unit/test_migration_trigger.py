@@ -140,7 +140,7 @@ def test_the_exemption_list_is_exactly_these_things() -> None:
     the PR's labels, so it touches no registered artifact.
 
     `release` was added by 2026-10-14 exit-gates phase 7 (R21): `fr release status` reads
-    tags and the forge and writes nothing; `release.py` runs it on the default branch.
+    tags and the forge and writes nothing; `release_forge.py` runs it on the default branch.
 
     `docs` was added by 2026-11-11 docs-currency phase 1 (R8): `fr docs` reads
     `.fr/docs.yaml`, page files and read-only git and writes nothing.

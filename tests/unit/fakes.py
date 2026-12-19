@@ -78,6 +78,11 @@ class FakeGhError(GhError):
         self.message = message
 
 
+def _ref_call(repo: str, path: str, ref: str | None) -> dict[str, str]:
+    """A contents read as `calls` records it: the ref only when one was asked for."""
+    return {"repo": repo, "path": path} if ref is None else {"repo": repo, "path": path, "ref": ref}
+
+
 class FakeGhClient(TrustAnswers):
     """Test double for `GhClient`."""
 
@@ -256,9 +261,9 @@ class FakeGhClient(TrustAnswers):
         return list(i.linked_prs)
 
     def file_exists(self, repo: str, path: str, *, ref: str | None = None) -> bool:
+        self.calls.append(("file_exists", _ref_call(repo, path, ref)))
         if ref is not None:
             return (repo, ref, path) in self.ref_files
-        self.calls.append(("file_exists", {"repo": repo, "path": path}))
         return (repo, path) in self.remote_files
 
     def repo_variable(self, repo: str, name: str) -> str | None:
@@ -272,7 +277,7 @@ class FakeGhClient(TrustAnswers):
         self.dispatches.append((repo, workflow, dict(inputs)))
 
     def list_dir(self, repo: str, path: str, *, ref: str | None = None) -> list[str]:
-        self.calls.append(("list_dir", {"repo": repo, "path": path}))
+        self.calls.append(("list_dir", _ref_call(repo, path, ref)))
         prefix = f"{path.rstrip('/')}/"
         if ref is not None:
             return sorted(

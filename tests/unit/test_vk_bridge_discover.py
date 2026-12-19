@@ -264,7 +264,11 @@ def test_waiting_plan_does_not_hide_claimed_plans(tmp_path: Path, monkeypatch) -
     publish_inputs(work, author)
     gh = FakeGhClient()
     gh.add_issue("example/work", 1, labels={"fr:ready"})
-    assert [p.meta.plan for p in discover_plans("example/work", gh)] == ["old-plan"]
+    notices: list[str] = []
+    found = discover_plans("example/work", gh, notices=notices)
+    assert [p.meta.plan for p in found] == ["old-plan"]
+    (notice,) = notices  # l-errors-r1: a pushed plan awaiting adoption is named, not hidden
+    assert "2026-04-two" in notice and "fr run adopt" in notice
     with pytest.raises(SettingsError, match="adopt"):
         QuietPlans(work).for_apply(gh, Path("2026-04-two--job"))
 
@@ -323,12 +327,25 @@ def test_quiet_tick_refuses_a_product_copy(tmp_path: Path, monkeypatch) -> None:
     assert not runner.dispatched and not gh.attempted_mutations
 
 
-@pytest.mark.parametrize("problem", ["forge", "ref", "spec", "history"])
+@pytest.mark.parametrize(
+    ("problem", "reason", "subject"),
+    [
+        ("forge", "gh_error", "forge"),
+        ("ref", "stale_artifact", "origin/fr"),
+        ("spec", "stale_artifact", "origin/fr"),
+        ("history", "stale_artifact", "origin/fr"),
+        ("policy", "forge_off", "forge policy"),
+        ("settings", "settings", "settings"),
+    ],
+)
 def test_quiet_discovery_reports_unreadable_inputs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     problem: str,
+    reason: str,
+    subject: str,
 ) -> None:
+    """l-errors-r3: each refusal is labelled by its real cause, metric and message."""
     from fr_dispatch import discover_plans
 
     from tests.unit.fakes import FakeGhClient
@@ -336,7 +353,8 @@ def test_quiet_discovery_reports_unreadable_inputs(
     from tests.unit.test_reachability import FIRST, publish_inputs, quiet_inputs
     from tests.unit.test_tick_workitem import RecordingMetrics
 
-    work, author = quiet_inputs(tmp_path)
+    policy = {"policy": "forge:\n  labels: off\n", "settings": "forge:\n  labels: maybe\n"}
+    work, author = quiet_inputs(tmp_path, policy=policy.get(problem, ""))
     monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
     gh = FakeGhClient()
     if problem == "forge":
@@ -349,13 +367,42 @@ def test_quiet_discovery_reports_unreadable_inputs(
         git(work, "update-ref", "-d", "refs/remotes/origin/fr")
     elif problem == "history":
         (work / ".git/shallow").write_text(git(work, "rev-parse", "HEAD"))
-    else:
+    elif problem == "spec":
         (author / FIRST / "spec.md").unlink()
         publish_inputs(work, author)
     metrics = RecordingMetrics()
     failures: list[str] = []
     assert discover_plans("example/work", gh, metrics=metrics, failures=failures) == []
-    assert metrics.reasons and failures and "origin/fr" in failures[0]
+    assert metrics.reasons == [reason]
+    (failure,) = failures
+    assert failure.startswith(f"example/work: refusing discovery: {subject}: "), failure
+    assert not gh.attempted_mutations
+
+
+def test_quiet_tick_labels_a_forge_failure_as_one(tmp_path: Path, monkeypatch) -> None:
+    """l-errors-r3: a forge outage at tick time is no stale artifact."""
+    from fr_dispatch import discover_plans, tick
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import quiet_inputs
+    from tests.unit.test_tick_workitem import FakeRunner, RecordingMetrics
+
+    work, _ = quiet_inputs(tmp_path)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    gh = FakeGhClient()
+    gh.add_issue("example/work", 1, labels={"fr:ready"})
+    gh.add_issue("example/work", 2, labels={"fr:synced"})
+    (plan,) = discover_plans("example/work", gh)
+
+    def offline(repo: str, branch: str) -> None:
+        raise RuntimeError("no forge history")
+
+    monkeypatch.setattr(gh, "list_prs_by_head", offline)
+    metrics = RecordingMetrics()
+    result = tick(plan, gh, FakeRunner(), metrics=metrics)
+    assert metrics.reasons == ["gh_error"]
+    (failure,) = result.failures
+    assert failure.startswith(f"forge: {plan.meta.plan}: ") and "no forge history" in failure
     assert not gh.attempted_mutations
 
 

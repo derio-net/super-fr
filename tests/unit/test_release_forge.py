@@ -16,12 +16,12 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 pytestmark = pytest.mark.own_artifacts
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPT = REPO / "scripts" / "release.py"
-spec = importlib.util.spec_from_file_location("release_script", SCRIPT)
+SCRIPT = REPO / "scripts" / "release_forge.py"
+spec = importlib.util.spec_from_file_location("release_forge_script", SCRIPT)
 assert spec and spec.loader
-release = importlib.util.module_from_spec(spec)
-sys.modules["release_script"] = release
-spec.loader.exec_module(release)
+release_forge = importlib.util.module_from_spec(spec)
+sys.modules["release_forge_script"] = release_forge
+spec.loader.exec_module(release_forge)
 
 sys.path.insert(0, str(REPO / "scripts"))
 
@@ -116,7 +116,7 @@ def test_the_default_decide_runs_fr_credential_free_from_the_facts_file(
         doc = {"schema": 1, "repo": "o/r", "last_final": "v1.0.0", "since": None, "waiting": WAITS}
         return subprocess.CompletedProcess(cmd, 0, json.dumps(doc), "")
 
-    assert release._run_release_decide(tmp_path, facts, run=run) == WAITS
+    assert release_forge._run_release_decide(tmp_path, facts, run=run) == WAITS
     ((cmd, env),) = calls
     assert cmd[-5:] == ["release", "status", "--from-json", str(facts), "--json"]
     assert isinstance(env, dict)
@@ -132,8 +132,8 @@ def test_the_default_decide_fails_closed(tmp_path: Path, rc: int, out: str) -> N
     def run(cmd: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(cmd, rc, out, "boom")
 
-    with pytest.raises(release.ReleaseError):
-        release._run_release_decide(tmp_path, tmp_path / "f.json", run=run)
+    with pytest.raises(release_forge.ReleaseError):
+        release_forge._run_release_decide(tmp_path, tmp_path / "f.json", run=run)
 
 
 def test_plain_git_commands_carry_no_forge_credential(
@@ -146,9 +146,9 @@ def test_plain_git_commands_carry_no_forge_credential(
         envs.append(kw.get("env"))
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
-    monkeypatch.setattr(release.subprocess, "run", fake)
-    release._git(tmp_path, "tag", "--list")
-    release._git(tmp_path, "push", "origin", "refs/tags/v1.0.0", auth=True)
+    monkeypatch.setattr(release_forge.subprocess, "run", fake)
+    release_forge._git(tmp_path, "tag", "--list")
+    release_forge._git(tmp_path, "push", "origin", "refs/tags/v1.0.0", auth=True)
     plain, pushed = envs
     assert isinstance(plain, dict) and "GH_TOKEN" not in plain
     assert pushed is None  # the push alone authenticates, through gh's helper
@@ -165,8 +165,8 @@ def test_the_merged_pr_read_uses_the_workflow_token(
         envs.append(kw.get("env"))
         return subprocess.CompletedProcess(cmd, 0, "[]", "")
 
-    monkeypatch.setattr(release.subprocess, "run", fake)
-    release._run_gh_read(["pr", "list"])
+    monkeypatch.setattr(release_forge.subprocess, "run", fake)
+    release_forge._run_gh_read(["pr", "list"])
     (env,) = envs
     assert isinstance(env, dict) and env["GH_TOKEN"] == "workflow-token"
 
@@ -183,19 +183,23 @@ def test_the_forge_read_counts_only_landed_prs_including_a_closed_landing(tmp_pa
 
     closed = {"state": "CLOSED", "number": 9, "labels": ["gate:tester"]}
     answers = {"list": [], "9": closed, "10": {"state": "OPEN", "number": 10}}
-    with pytest.raises(release.GateStateUnknownError, match=r"misses #10 \(state OPEN\)"):
-        release.merged_facts(tmp_path, release.Commands(gh_read=_gh_answers(answers)))
+    with pytest.raises(release_forge.GateStateUnknownError, match=r"misses #10 \(state OPEN\)"):
+        release_forge.merged_facts(tmp_path, release_forge.Commands(gh_read=_gh_answers(answers)))
     answers["10"] = {"state": "CLOSED", "number": 10, "labels": []}
-    _, _, prs = release.merged_facts(tmp_path, release.Commands(gh_read=_gh_answers(answers)))
+    _, _, prs = release_forge.merged_facts(
+        tmp_path, release_forge.Commands(gh_read=_gh_answers(answers))
+    )
     assert [p["number"] for p in prs] == [9, 10]
     assert prs[0]["mergedAt"] == _git(tmp_path, "log", "-1", "--format=%cI", "HEAD^").strip()
 
 
 def test_a_capped_merged_pull_request_read_is_unknown(tmp_path: Path) -> None:
     _git(tmp_path, "init", "-q", "-b", "main")
-    prs = [{"number": n} for n in range(release.MERGED_PR_LIMIT)]
-    with pytest.raises(release.GateStateUnknownError, match="its limit"):
-        release.merged_facts(tmp_path, release.Commands(gh_read=_gh_answers({"list": prs})))
+    prs = [{"number": n} for n in range(release_forge.MERGED_PR_LIMIT)]
+    with pytest.raises(release_forge.GateStateUnknownError, match="its limit"):
+        release_forge.merged_facts(
+            tmp_path, release_forge.Commands(gh_read=_gh_answers({"list": prs}))
+        )
 
 
 def _gh_answers(
@@ -224,25 +228,25 @@ def test_an_ops_pre_pass_is_verified_by_its_adder_and_marker() -> None:
         [{"body": "<!-- fr:gate-pass ops-pre head=a patch-id=b -->", "user": {"login": "op"}}]
     ]
     ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
-    cmds = release.Commands(gh_read=_gh_answers(ok))
-    assert release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr())
+    cmds = release_forge.Commands(gh_read=_gh_answers(ok))
+    assert release_forge.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr())
     for broken in (
         {**ok, "/comments": [[]]},  # no marker
         {**ok, "/permission": {"permission": "read"}},  # no write access
     ):
-        assert not release.ops_pre_pass_verified(
-            release.Commands(gh_read=_gh_answers(broken)), "o/r", _ops_pre_pr()
+        assert not release_forge.ops_pre_pass_verified(
+            release_forge.Commands(gh_read=_gh_answers(broken)), "o/r", _ops_pre_pr()
         )
     for unread in ("/events", "/comments", "/permission"):  # lens l-errors-r1: unknown
-        with pytest.raises(release.GateStateUnknownError, match="no such read"):
-            release.ops_pre_pass_verified(
-                release.Commands(gh_read=_gh_answers({k: v for k, v in ok.items() if k != unread})),
-                "o/r", _ops_pre_pr(),
-            )  # fmt: skip
+        partial = {k: v for k, v in ok.items() if k != unread}
+        with pytest.raises(release_forge.GateStateUnknownError, match="no such read"):
+            release_forge.ops_pre_pass_verified(
+                release_forge.Commands(gh_read=_gh_answers(partial)), "o/r", _ops_pre_pr()
+            )
     bot = {**ok, "/events": [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
                                "actor": {"login": "x[bot]"}}]]}  # fmt: skip
-    assert not release.ops_pre_pass_verified(
-        release.Commands(gh_read=_gh_answers(bot)), "o/r", _ops_pre_pr()
+    assert not release_forge.ops_pre_pass_verified(
+        release_forge.Commands(gh_read=_gh_answers(bot)), "o/r", _ops_pre_pr()
     )
 
 
@@ -276,12 +280,12 @@ def test_an_ops_pre_pass_is_bound_to_the_merged_head(tmp_path: Path) -> None:
     marker = [[{"body": f"<!-- fr:gate-pass ops-pre head={a} patch-id=c -->",
                 "user": {"login": "op"}}]]  # fmt: skip
     ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
-    cmds = release.Commands(gh_read=_gh_answers(ok))
-    assert release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(a), repo)
-    assert release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(empty), repo)
-    assert not release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(changed), repo)
-    with pytest.raises(release.GateStateUnknownError, match="merged head"):
-        release.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(""), repo)
+    cmds = release_forge.Commands(gh_read=_gh_answers(ok))
+    assert release_forge.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(a), repo)
+    assert release_forge.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(empty), repo)
+    assert not release_forge.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(changed), repo)
+    with pytest.raises(release_forge.GateStateUnknownError, match="merged head"):
+        release_forge.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(""), repo)
 
 
 def test_a_repo_slug_that_cannot_be_read_makes_the_gate_state_unknown(
@@ -290,12 +294,12 @@ def test_a_repo_slug_that_cannot_be_read_makes_the_gate_state_unknown(
     """Lens l-errors-r1: with a pass label to verify and no OWNER/NAME, nothing is verified,
     and that is unknown, never a held PR."""
     pr = {**_ops_pre_pr(), "title": "t", "url": "u", "mergedAt": "2026-12-01T00:00:00Z"}
-    monkeypatch.setattr(release, "last_final", lambda repo: None)
-    monkeypatch.setattr(release, "_repo_slug", lambda cmds: "")
-    cmds = release.Commands(gh_read=lambda args: subprocess.CompletedProcess(
+    monkeypatch.setattr(release_forge, "last_final", lambda repo: None)
+    monkeypatch.setattr(release_forge, "_repo_slug", lambda cmds: "")
+    cmds = release_forge.Commands(gh_read=lambda args: subprocess.CompletedProcess(
         args, 0, json.dumps([pr]), ""))  # fmt: skip
-    with pytest.raises(release.GateStateUnknownError, match="OWNER/NAME"):
-        release.merged_facts(tmp_path, cmds)
+    with pytest.raises(release_forge.GateStateUnknownError, match="OWNER/NAME"):
+        release_forge.merged_facts(tmp_path, cmds)
 
 
 def _landed_pr(tmp_path: Path, bring_in: str) -> tuple[Path, str, str]:
@@ -339,16 +343,16 @@ def test_an_ops_pre_pass_survives_a_merge_of_main_only(tmp_path: Path) -> None:
         marker = [[{"body": f"<!-- fr:gate-pass ops-pre head={a} patch-id=c -->",
                     "user": {"login": "op"}}]]  # fmt: skip
         ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
-        return release.Commands(gh_read=_gh_answers(ok))
+        return release_forge.Commands(gh_read=_gh_answers(ok))
 
     repo, a, merged = _landed_pr(tmp_path / "main", "main")
-    assert release.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
+    assert release_forge.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
     repo, a, merged = _landed_pr(tmp_path / "side", "side")
-    assert not release.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
+    assert not release_forge.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
     subprocess.run(["git", "-C", str(repo), "update-ref", "-d", "refs/remotes/origin/main"],
                    check=True)  # fmt: skip
-    with pytest.raises(release.GateStateUnknownError, match="origin/main"):
-        release.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
+    with pytest.raises(release_forge.GateStateUnknownError, match="origin/main"):
+        release_forge.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
 
 
 def _post_pass_pr() -> dict[str, object]:
@@ -358,7 +362,7 @@ def _post_pass_pr() -> dict[str, object]:
 
 def test_a_post_merge_pass_is_vouched_for_only_by_a_writer() -> None:
     """Review t8-a2 (R36b): `gate:<g>-passed` on a merged PR counts only when the newest add
-    of that label is by a write-access, non-bot account; `release.py` records which, for
+    of that label is by a write-access, non-bot account; `release_forge.py` records which, for
     `fr release status --from-json` to read. A failed read is unknown."""
     events = [[{"event": "labeled", "label": {"name": "gate:tester-passed"},
                 "actor": {"login": "op"}},
@@ -375,18 +379,18 @@ def test_a_post_merge_pass_is_vouched_for_only_by_a_writer() -> None:
         login = url.split("/collaborators/")[1].removesuffix("/permission")
         return subprocess.CompletedProcess(args, 0, json.dumps(perms(login)), "")
 
-    cmds = release.Commands(gh_read=read)
-    assert release.gate_passes_vouched(cmds, "o/r", _post_pass_pr()) == ["gate:tester-passed"]
+    cmds = release_forge.Commands(gh_read=read)
+    assert release_forge.gate_passes_vouched(cmds, "o/r", _post_pass_pr()) == ["gate:tester-passed"]
     removed = [[*events[0], {"event": "unlabeled", "label": {"name": "gate:tester-passed"},
                              "actor": {"login": "op"}}]]  # fmt: skip
     answers = {"/events": removed, "/permission": {"permission": "write"}}
-    gone = release.Commands(gh_read=_gh_answers(answers))
-    assert release.gate_passes_vouched(gone, "o/r", _post_pass_pr()) == [
+    gone = release_forge.Commands(gh_read=_gh_answers(answers))
+    assert release_forge.gate_passes_vouched(gone, "o/r", _post_pass_pr()) == [
         "gate:ops-post@prod-passed"
     ]
-    with pytest.raises(release.GateStateUnknownError, match="no such read"):
-        release.gate_passes_vouched(
-            release.Commands(gh_read=_gh_answers({})), "o/r", _post_pass_pr()
+    with pytest.raises(release_forge.GateStateUnknownError, match="no such read"):
+        release_forge.gate_passes_vouched(
+            release_forge.Commands(gh_read=_gh_answers({})), "o/r", _post_pass_pr()
         )
-    assert release.gate_passes_vouched(release.Commands(gh_read=_gh_answers({})), "o/r",
+    assert release_forge.gate_passes_vouched(release_forge.Commands(gh_read=_gh_answers({})), "o/r",
                                        _ops_pre_pr()) == []  # fmt: skip

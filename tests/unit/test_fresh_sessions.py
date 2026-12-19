@@ -156,6 +156,57 @@ def test_mixed_restart_spares_old_sessions_of_a_refused_repo_only() -> None:
     assert set(refused_handles(snap, {REPO})) == {"w1:p1", "w1:p6"}
 
 
+def test_the_drivers_restart_spares_a_release_refused_repos_old_sessions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """l-tests-r7: the driver itself hands the refused repo's handles to the runner,
+    beside the fresh ones; only the other repo's old session may be restarted."""
+    from types import SimpleNamespace
+
+    from fr.triage import wave_driver_execute
+    from fr.triage.batch_drive import Snapshot
+    from fr.triage.wave_driver import WaveDriver
+    from fr_dispatch.protocols import RestartSummary
+
+    held = _judgements([_dispatch(BEFORE)]).batches[0]
+    other = held.model_copy(update={"id": "other", "events": [_dispatch(BEFORE, "w1:p2")]})
+    snap = Snapshot(
+        batches=(held, other),
+        stages={"b": "pr-open", "other": "pr-open"},
+        queue=(),
+        live={},
+        repos={"b": REPO, "other": "example-org/other"},
+        now=AFTER,
+    )
+    excludes: list[tuple[str, ...]] = []
+
+    class Runner:
+        def preflight(self, items: Any) -> None:
+            return None
+
+        def restart_idle(self, *, exclude: Any = ()) -> RestartSummary:
+            excludes.append(tuple(exclude))
+            return RestartSummary(ok=1, skipped=0)
+
+    runner = Runner()
+    monkeypatch.setattr(wave_driver_execute, "restart_exclude", lambda *args: ["w9:fresh"])
+    driver = SimpleNamespace(
+        _restart={"herdr": object()},
+        target=Path("."),
+        _pass_started=AFTER,
+        ports=SimpleNamespace(
+            now=lambda: AFTER,
+            session_supports=lambda r, capability: True,
+            say=lambda line: None,
+        ),
+        _try_runner=lambda name: runner,
+        _report_once=lambda key, line: pytest.fail(line),
+    )
+    facts = SimpleNamespace(release_refusals=lambda: {REPO: "retired queue.release: workflow"})
+    WaveDriver._restart_sessions(driver, facts, snap)  # type: ignore[arg-type]
+    assert excludes == [("w9:fresh", "w1:p1")]
+
+
 # ---------------------------------------------------------- restart_exclude (R1)
 
 

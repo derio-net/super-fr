@@ -296,7 +296,7 @@ def test_the_real_owed_rows_reader_reads_no_run_as_no_row(checkout: Path) -> Non
     assert read("") is None
 
 
-# -- --from-json: release.py read the forge; fr only decides (credential-free) ----------
+# -- --from-json: release_forge.py read the forge; fr only decides (credential-free) ----------
 
 
 def _facts(tmp: Path) -> Path:
@@ -511,7 +511,7 @@ def test_the_facts_forge_counts_only_a_pass_release_py_verified() -> None:
 
 
 def test_the_facts_forge_counts_only_a_post_merge_pass_release_py_vouched_for() -> None:
-    """Review t8-a2: `gate:tester-passed` counts only when `release.py` found its newest add
+    """Review t8-a2: `gate:tester-passed` counts only when `release_forge.py` found its newest add
     by a write-access, non-bot account (`passesVouched`); without it the gate waits."""
     from fr.commands.release_cmd import FactsReleaseForge
 
@@ -625,7 +625,7 @@ def test_an_unscoped_instance_always_holds_a_final() -> None:
 
 def test_the_json_names_each_instance_as_holding_the_final_or_not() -> None:
     data = _env_status({"staging": True, "prod": False}).to_json()
-    assert [w["number"] for w in data["waiting"]] == [3]  # release.py reads only `waiting`
+    assert [w["number"] for w in data["waiting"]] == [3]  # release_forge.py reads only `waiting`
     assert data["waiting"][0]["final"] == ["tester@staging"]
     assert [w["number"] for w in data["closeout_only"]] == [2]
 

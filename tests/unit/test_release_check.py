@@ -28,7 +28,7 @@ _spec.loader.exec_module(rc)
 import version_surfaces as vs  # noqa: E402
 from release_program import BOT_EMAIL, BOT_NAME  # noqa: E402
 
-from tests.unit.test_release_script import _seed  # noqa: E402
+from tests.unit.test_release_forge import _seed  # noqa: E402
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -113,7 +113,7 @@ def _release(repo: Path, version: str, *, fr: str = "none", last: str = f"v{BASE
 
 
 def _cmds(forge: Forge, waiting: Callable[[], list[dict[str, object]]] | None = None) -> Any:
-    import release
+    import release_forge
 
     def decide(repo: Path, facts: Path) -> list[dict[str, object]]:
         return waiting() if waiting else []
@@ -121,7 +121,7 @@ def _cmds(forge: Forge, waiting: Callable[[], list[dict[str, object]]] | None = 
     def gh_read(args: list[str]) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(args, 0, "[]", "")
 
-    return release.Commands(gh=forge, gh_read=gh_read, decide=decide)
+    return release_forge.Commands(gh=forge, gh_read=gh_read, decide=decide)
 
 
 def _tag_of(repo: Path, tag: str) -> str:
@@ -139,7 +139,7 @@ def test_a_release_tip_that_changes_only_the_version_is_tagged_with_no_suite(rep
 
 
 def test_a_failed_tag_push_is_retried_without_pushing_main(repo: Path) -> None:
-    import release
+    import release_forge
 
     sha = _release(repo, "4.23.1")
     hook = repo.parent / "origin.git" / "hooks" / "pre-receive"
@@ -147,7 +147,7 @@ def test_a_failed_tag_push_is_retried_without_pushing_main(repo: Path) -> None:
     hook.chmod(0o755)
     before = _git(repo.parent / "origin.git", "rev-parse", "main")
     forge = Forge()
-    with pytest.raises(release.ReleaseError, match="git push v4.23.1 failed"):
+    with pytest.raises(release_forge.ReleaseError, match="git push v4.23.1 failed"):
         rc.check(repo, _cmds(forge))
     assert "v4.23.1" not in _git(repo, "tag")
     assert "release create" not in forge.kinds()
@@ -159,7 +159,7 @@ def test_a_failed_tag_push_is_retried_without_pushing_main(repo: Path) -> None:
 
 
 def test_a_failed_publication_retries_from_the_tag_without_retagging(repo: Path) -> None:
-    import release
+    import release_forge
 
     class Unavailable(Forge):
         def __call__(self, args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -168,7 +168,7 @@ def test_a_failed_publication_retries_from_the_tag_without_retagging(repo: Path)
             return super().__call__(args)
 
     _release(repo, "4.23.1")
-    with pytest.raises(release.ReleaseError, match="HTTP 502"):
+    with pytest.raises(release_forge.ReleaseError, match="HTTP 502"):
         rc.check(repo, _cmds(Unavailable()))
     tag = _git(repo.parent / "origin.git", "rev-parse", "v4.23.1")
     forge = Forge()
@@ -180,7 +180,7 @@ def test_a_failed_publication_retries_from_the_tag_without_retagging(repo: Path)
 
 
 def test_an_unreadable_publication_refuses_before_creating_another(repo: Path) -> None:
-    import release
+    import release_forge
 
     class Unreadable(Forge):
         def __call__(self, args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -191,7 +191,7 @@ def test_an_unreadable_publication_refuses_before_creating_another(repo: Path) -
     _release(repo, "4.23.1")
     _git(repo, "tag", "v4.23.1")
     forge = Unreadable()
-    with pytest.raises(release.ReleaseError, match="HTTP 401"):
+    with pytest.raises(release_forge.ReleaseError, match="HTTP 401"):
         rc.check(repo, _cmds(forge))
     assert "release create" not in forge.kinds()
 
@@ -200,7 +200,7 @@ def test_an_unreadable_publication_refuses_before_creating_another(repo: Path) -
 def test_only_a_concurrent_tag_of_the_same_commit_is_accepted(
     repo: Path, same_commit: bool
 ) -> None:
-    import release
+    import release_forge
 
     sha = _release(repo, "4.23.1")
     _git(repo, "push", "-q", "origin", "HEAD:main")
@@ -212,7 +212,7 @@ def test_only_a_concurrent_tag_of_the_same_commit_is_accepted(
         assert rc.check(repo, _cmds(forge)) == 0
         assert _tag_of(origin, "v4.23.1") == sha
     else:
-        with pytest.raises(release.ReleaseError, match="git push v4.23.1 failed"):
+        with pytest.raises(release_forge.ReleaseError, match="git push v4.23.1 failed"):
             rc.check(repo, _cmds(forge))
         assert "v4.23.1" not in _git(repo, "tag")
     assert "release create" not in forge.kinds()
@@ -406,7 +406,7 @@ def test_an_asked_number_recorded_by_the_program_is_tagged(repo: Path) -> None:
 def test_the_published_notes_are_the_tags_commit_without_any_fr_trailer(repo: Path) -> None:
     """Review p10-r6: notes come from the tag's own commit, every fr trailer stripped, so an
     older commit of the same subject never lends its body."""
-    import release
+    import release_forge
 
     _release(repo, "4.23.1", waited="none")
     msg = _git(repo, "log", "-1", "--format=%B")
@@ -414,7 +414,7 @@ def test_the_published_notes_are_the_tags_commit_without_any_fr_trailer(repo: Pa
          msg.replace("- a fix", "- notes mention fr-queue-v1: in prose\nfr-queue-v1: example")
          + '\n\nfr-queue-v1: {"previous":"' + "a" * 40 + '","only":false}', bot=True)  # fmt: skip
     _git(repo, "tag", "-a", "v4.23.1", "-m", "v4.23.1")
-    notes = release.release_notes(repo, "v4.23.1")
+    notes = release_forge.release_notes(repo, "v4.23.1")
     assert notes == (
         "### Patch changes\n\n- notes mention fr-queue-v1: in prose\nfr-queue-v1: example"
     )
@@ -461,12 +461,12 @@ def test_a_release_tip_with_two_parents_is_refused(repo: Path) -> None:
 
 
 def test_a_final_whose_waiting_read_fails_is_refused_as_unknown(repo: Path) -> None:
-    import release
+    import release_forge
 
     _release(repo, "4.23.1")
 
     def broken() -> list[dict[str, object]]:
-        raise release.GateStateUnknownError("the merged-PR read failed: HTTP 502")
+        raise release_forge.GateStateUnknownError("the merged-PR read failed: HTTP 502")
 
     why = _refusal(repo, _cmds(Forge(), broken))
     assert "what waits on a gate is unknown" in why and "HTTP 502" in why

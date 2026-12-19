@@ -92,7 +92,7 @@ def test_paths_nothing_installs_from(path: str) -> None:
         "plugins/super-fr/hooks/x",
         "plugins/README.md",
         "scripts/install.sh",
-        "scripts/release.py",
+        "scripts/release_forge.py",
         "uv.lock",
         "pyproject.toml",
         "a-new-top-level-file",

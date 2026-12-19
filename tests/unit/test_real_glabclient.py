@@ -348,6 +348,16 @@ def test_file_exists_pins_ref_on_the_contents_endpoint(monkeypatch):
 
 
 class TestContentsApi:
+    def test_a_ref_read_names_the_ref(self, monkeypatch):
+        """l-tests-r2: a read at `fr` names that ref, never the default HEAD."""
+        cap = _CapturingGlab(json.dumps({"content": "eA=="}))
+        monkeypatch.setattr(_glab, "_run_glab", cap)
+        assert RealGlabClient().file_exists("group/proj", "docs/x.md", ref="fr/x") is True
+        assert cap.endpoint == "projects/group%2Fproj/repository/files/docs%2Fx.md?ref=fr%2Fx"
+        cap.result = json.dumps([{"name": "01.yaml"}])
+        assert RealGlabClient().list_dir("group/proj", "docs/plan", ref="fr/x") == ["01.yaml"]
+        assert cap.endpoint == ("projects/group%2Fproj/repository/tree?path=docs%2Fplan&ref=fr%2Fx")
+
     def test_file_exists_true_on_success(self, monkeypatch):
         cap = _CapturingGlab(json.dumps({"content": "eA=="}))
         monkeypatch.setattr(_glab, "_run_glab", cap)

@@ -243,6 +243,16 @@ class TestThinPassThroughs:
 
 
 class TestContentsApi:
+    def test_a_ref_read_names_the_ref(self, monkeypatch):
+        """l-tests-r2: a read at `fr` names that ref, never the default branch."""
+        calls = _api(monkeypatch, json.dumps([{"name": "01.yaml", "type": "file"}]))
+        assert RealTeaClient().list_dir("owner/repo", "docs/plan", ref="fr/x") == ["01.yaml"]
+        assert RealTeaClient().file_exists("owner/repo", "docs/x.md", ref="fr/x") is True
+        assert [argv[-1] for argv in calls] == [
+            "/repos/owner/repo/contents/docs/plan?ref=fr%2Fx",
+            "/repos/owner/repo/contents/docs/x.md?ref=fr%2Fx",
+        ]
+
     def test_file_exists_true_on_success(self, monkeypatch):
         _api(monkeypatch, json.dumps({"content": "eA==", "type": "file"}))
         assert RealTeaClient().file_exists("owner/repo", "docs/x.md") is True

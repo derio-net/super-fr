@@ -1,5 +1,5 @@
 """`fr release protection --from-json` (spec 2026-12-09-quiet-cutover R55, review p5-sec-6):
-release.py reads the `fr-config` branch's effective rules with its own token and hands them
+a caller reads the `fr-config` branch's effective rules with its own token and hands them
 to fr, which judges them credential-free by the one rule check (`fr.config.protection`)."""
 
 from __future__ import annotations

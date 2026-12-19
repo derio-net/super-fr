@@ -177,6 +177,20 @@ def test_quiet_apply_id_refuses_unpublished_local_edit_before_queueing(
     assert not gh.attempted_mutations
 
 
+def test_the_fakes_ref_probe_is_a_recorded_forge_call() -> None:
+    """l-tests-r3: a ref-scoped probe is a forge call like any other."""
+    from tests.unit.fakes import FakeGhClient
+
+    gh = FakeGhClient()
+    gh.ref_files.add(("example/work", "fr", "d/a.md"))
+    assert gh.file_exists("example/work", "d/a.md", ref="fr")
+    assert gh.list_dir("example/work", "d", ref="fr") == ["a.md"]
+    assert gh.calls == [
+        ("file_exists", {"repo": "example/work", "path": "d/a.md", "ref": "fr"}),
+        ("list_dir", {"repo": "example/work", "path": "d", "ref": "fr"}),
+    ]
+
+
 @pytest.mark.parametrize("target", ["--all", "old-plan"])
 def test_quiet_apply_checks_merge_evidence_before_mutation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str
@@ -363,6 +377,83 @@ def test_retry_recovers_dependencies_and_queue_labels(tmp_path: Path, monkeypatc
             work, "show", f"origin/fr:{FIRST}/plans/job/{phase:02d}.yaml"
         )
     assert len(gh.issues) == 2
+
+
+def test_a_failed_create_names_the_mutations_it_never_tried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r2: after a failed snapshot create, every later mutation is reported as
+    not attempted, so the operator knows which changes a retry still owes."""
+    import yaml
+    from fr.commands import apply_cmd
+
+    from tests.unit.fakes import FakeGhClient, FakeGhError
+    from tests.unit.test_reachability import FIRST, publish_inputs, quiet_inputs
+
+    work, author = quiet_inputs(tmp_path, tracked=False)
+    folder = author / FIRST / "plans/job"
+    second = yaml.safe_load((folder / "01.yaml").read_text().replace("P1.", "P2."))
+    second["phase"].update(number=2, depends_on=[1])
+    (folder / "02.yaml").write_text(yaml.safe_dump(second))
+    publish_inputs(work, author)
+    gh = FakeGhClient()
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+
+    def refused(*args, **kwargs):
+        raise FakeGhError("create refused")
+
+    monkeypatch.setattr(gh, "create_issue", refused)
+    code, out = _invoke(work, "apply", "old-plan", "--to", "cncd", "--yes", "--format", "json")
+    assert code == 4, out
+    doc = json.loads(out)["plans"][0]
+    assert [f["mutation"] for f in doc["failures"]] == ["IssueCreate"]
+    assert [m["kind"] for m in doc["not_attempted"]] == ["IssueCreate"]
+    assert doc["not_attempted"][0]["phase_number"] == 2
+    code, out = _invoke(work, "apply", "old-plan", "--to", "cncd", "--yes")
+    assert "1 mutation(s) not attempted: create Issue on example/work for phase 2" in out, out
+
+
+def test_a_capped_tracking_scan_refuses_before_any_create(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r6: a scan at its cap may hide an earlier create; it is never a miss."""
+    from fr.commands import apply_cmd
+    from fr.placement import dispatch_tracking
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import quiet_inputs
+
+    work, _ = quiet_inputs(tmp_path, tracked=False)
+    gh = FakeGhClient()
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    monkeypatch.setattr(dispatch_tracking, "_SCAN_LIMIT", 2)
+    rows = [{"number": n, "body": ""} for n in (1, 2)]
+    monkeypatch.setattr(gh, "scan_issue_bodies", lambda repo, limit: rows[:limit])
+    before = git(work, "rev-parse", "origin/fr")
+    code, out = _invoke(work, "apply", "old-plan", "--to", "cncd", "--yes")
+    assert code and "incomplete tracking scan" in out, out
+    assert not gh.attempted_mutations and git(work, "rev-parse", "origin/fr") == before
+
+
+def test_apply_all_names_a_plan_awaiting_adoption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r1: `--all` says which pushed plan waits for `fr run adopt`."""
+    from fr.commands import apply_cmd
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import SECOND, publish_inputs, quiet_inputs
+
+    work, author = quiet_inputs(tmp_path)
+    (author / SECOND / "feature.yaml").write_text("fr_schema: 1\n")
+    publish_inputs(work, author)
+    gh = FakeGhClient()
+    gh.add_issue("example/work", 1)
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    code, out = _invoke(work, "apply", "--all", "--to", "cncd")
+    assert code == 0, out
+    assert "2026-04-two waits for `fr run adopt`" in out, out
+    assert not gh.attempted_mutations
 
 
 def test_recovery_itself_can_lose_the_push(tmp_path: Path, monkeypatch) -> None:

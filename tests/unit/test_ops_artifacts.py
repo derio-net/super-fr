@@ -248,7 +248,7 @@ def _tree_version() -> Version:
 
 
 def _next_release(current: Version) -> Version:
-    """The release `scripts/release.py` cuts after `current`: its next RC
+    """The release cut after `current`: its next RC
     (`X.Y.ZrcN` -> `X.Y.Zrc(N+1)`), or the next minor when it is a final."""
     if current.pre is not None and current.pre[0] == "rc":
         return Version(f"{current.base_version}rc{current.pre[1] + 1}")
@@ -258,7 +258,7 @@ def _next_release(current: Version) -> Version:
 def _first_ops_release(tree: Version, cut: dict[Version, bool]) -> Version:
     """The first release that ships fr ops, from wherever this tree sits: the oldest
     cut release that ships it; else this tree, when its version is not cut yet
-    (release.py tests the staged tree before tagging it); else the next release."""
+    (the release tests the staged tree before tagging it); else the next release."""
     shipped = [version for version, ships in cut.items() if ships]
     if shipped:
         return min(shipped)
@@ -272,7 +272,7 @@ def _first_ops_release(tree: Version, cut: dict[Version, bool]) -> Version:
     [
         # a PR (or main) before the release: the tree sits on the last cut RC
         ("6.0.0rc2", {"6.0.0rc1": False, "6.0.0rc2": False}, "6.0.0rc3"),
-        # release.py's staged tree: bumped, suite run BEFORE the tag (gh run 39897787577)
+        # the release's staged tree: bumped, suite run BEFORE the tag (gh run 39897787577)
         ("6.0.0rc3", {"6.0.0rc1": False, "6.0.0rc2": False}, "6.0.0rc3"),
         # main after the tag
         ("6.0.0rc3", {"6.0.0rc2": False, "6.0.0rc3": True}, "6.0.0rc3"),

@@ -75,7 +75,7 @@ def test_an_ops_pre_read_error_is_stored_redacted() -> None:
 
 
 def test_the_release_scripts_unknown_reason_is_redacted() -> None:
-    path = Path(__file__).resolve().parents[2] / "scripts" / "release.py"
+    path = Path(__file__).resolve().parents[2] / "scripts" / "release_forge.py"
     spec = importlib.util.spec_from_file_location("_release_for_safety", path)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)

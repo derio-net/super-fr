@@ -543,6 +543,31 @@ def test_contents_reads() -> None:
     assert parse_api(fake.calls[-1])[1] == "Accept: application/vnd.github.raw+json"
 
 
+def test_a_ref_read_names_the_ref_on_the_contents_route() -> None:
+    """l-tests-r2: a read at `fr` never falls back to the default branch."""
+    routes: list[str] = []
+
+    def reply(argv: list[str]) -> str:
+        routes.extend(a for a in argv if a.startswith("repos/"))
+        return json.dumps([{"name": "01.yaml"}])
+
+    client = RealGhRestClient(run=reply)
+    assert client.list_dir(REPO, "features/a", ref="fr/x") == ["01.yaml"]
+    assert client.file_exists(REPO, "features/a/01.yaml", ref="fr/x")
+    assert routes == [
+        f"repos/{REPO}/contents/features/a?ref=fr%2Fx",
+        f"repos/{REPO}/contents/features/a/01.yaml?ref=fr%2Fx",
+    ]
+
+
+def test_list_prs_by_head_requires_a_list_of_records() -> None:
+    """l-tests-r6: an answer that is no list of records is no evidence, never an empty
+    history: `{}` would otherwise read as "no PR of this branch ever merged"."""
+    for answer in ("{}", '["x"]'):
+        with pytest.raises(GhError, match="list of records"):
+            RealGhRestClient(run=lambda argv, a=answer: a).list_prs_by_head(REPO, "feat/job")
+
+
 def test_file_exists_and_list_dir_read_a_404_as_absent() -> None:
     # The captured 404 of a missing path (index: contents/docs/no-such-path).
     client, _ = _client()

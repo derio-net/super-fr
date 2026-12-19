@@ -84,7 +84,8 @@ def test_only_tagging_needs_write_permissions_and_no_job_gets_an_app_key() -> No
                 for value in step.get("env", {}).values()
             )
             assert not any(
-                command in step.get("run", "") for command in ("git push", "pytest", "release.py")
+                command in step.get("run", "")
+                for command in ("git push", "pytest", "release_forge.py")
             )
     (decision,) = [
         s for s in jobs["check"]["steps"] if "release_check.py check" in s.get("run", "")

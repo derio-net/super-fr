@@ -278,7 +278,7 @@ def _no_inherited_ci_context(monkeypatch: pytest.MonkeyPatch) -> None:
 
     The migration gate classifies its context from the environment (spec
     2026-11-01-auto-migrate-own-commit §A): any truthy `CI_ENV_VARS` marker is
-    the ci row, which migrates in place. The CI shards and release.py's staged
+    the ci row, which migrates in place. The CI shards and the release's staged
     suite run with `GITHUB_ACTIONS=true`, so without this a test that classifies
     from the environment would be green locally and red in CI. A test that
     wants CI sets the marker itself.
