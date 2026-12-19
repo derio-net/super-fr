@@ -34,13 +34,21 @@ steps:
           reviewer: DebugReportRecheck
           findings: current-links,d-r1,d-r2,physical-spec,published-tree,directory-separators,renamed-plan,moved-python
   deliver:
-    state: running
-    at: '2026-12-19T17:15:26+00:00'
+    state: done
+    at: '2026-12-19T17:41:44+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2125
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-19T17:15:26+00:00'
           harness: omp
           session: 01a28f33-11ac-770d-8659-5c02d6f3b959
+          returned: '2026-12-19T17:38:00+00:00'
+          outcome: done
+        evidence:
+          tests: ci:3b327da086b8934cee0ea2d2870a574efb51694b+7533b1d8813936f8096f124d12f9beb80d125ca2;tree=eae55bf6840c90f59ce1176ed10a8b9d06787305d2721496aecd1d219c9c27df
+          docs: 7533b1d8813936f8096f124d12f9beb80d125ca2:8ed924a1dbf3e84cb6146e024aa3694756232d6d79e9a68f275a526e28f81c7c
+          settle: fix/fix:clean/green@3b327da086b8934cee0ea2d2870a574efb51694b
 fr_version: 10.1.1
 pr: https://github.com/derio-net/super-fr/pull/2125
