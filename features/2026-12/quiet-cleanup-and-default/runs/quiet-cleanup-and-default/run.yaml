@@ -46,11 +46,19 @@ steps:
       phase/4/implement-phase:
         state: pending
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-19T06:14:25+00:00'
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           session: 01a28cc4-fc61-77d3-943f-4b7dbcdd5421
+          returned: '2026-12-19T06:32:25+00:00'
+          outcome: done
+        evidence:
+          review: s5-phase-1-review
+          reviewer: SfiveTrainReview
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11
   journal-check:
     state: pending
   lens-review:
