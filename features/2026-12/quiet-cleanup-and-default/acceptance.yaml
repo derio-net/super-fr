@@ -700,3 +700,10 @@ amendments:
     ref: super-fr:tests/unit/test_dispatch_pin.py#test_a_merged_pin_queues_and_the_bridge_runs_the_pinned_bytes
     why: 'D28: quiet dispatch runs only under a reviewed pin on protected fr-config,
       re-verified each tick, with the pinned bytes.'
+  - row: dispatch-under-quiet
+    op: add-level
+    base: 8
+    level: unit
+    ref: super-fr:tests/unit/test_dispatch_pin.py#test_a_pin_that_is_no_authority_fails_closed
+    why: 'D28: quiet dispatch runs only under a reviewed pin on protected fr-config,
+      re-verified each tick, with the pinned bytes.'
