@@ -19,7 +19,7 @@ steps:
     state: done
   implement:
     state: running
-    at: '2026-12-19T07:15:00+00:00'
+    at: '2026-12-19T07:39:50+00:00'
     members:
     - implement-phase
     - review-phase
@@ -99,6 +99,12 @@ steps:
           reviewer: SfiveBridgeReview
           visual: none
           findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9
+      phase/3/review-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-19T07:39:50+00:00'
+          harness: omp
+          session: 01a28cc4-fc61-77d3-943f-4b7dbcdd5421
   journal-check:
     state: pending
   lens-review:
