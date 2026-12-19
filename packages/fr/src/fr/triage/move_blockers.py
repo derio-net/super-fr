@@ -40,7 +40,7 @@ IN_FLIGHT = frozenset({"ready", "in train"})
 """The entry states of R25 that mean the queue is building or landing (R44)."""
 
 
-def _cache_dirs(repo: str) -> list[Path]:
+def cache_dirs(repo: str) -> list[Path]:
     """Every scope directory of this host's triage cache, sorted."""
     top = legacy_state_dir(Scope(kind="repo", target=repo)).parent
     return sorted(p for p in top.iterdir() if p.is_dir()) if top.is_dir() else []
@@ -74,6 +74,20 @@ FETCHED: str = "refs/fr/move-blockers/"
 """Where the state branches are fetched for one read, in the product clone; deleted after."""
 
 
+def cached_state_repos(dirs: list[Path]) -> tuple[list[str], list[str]]:
+    """Each cached scope's recorded state repo, and what could not be read."""
+    found: list[str] = []
+    unread: list[str] = []
+    for scope_dir in dirs:
+        try:
+            recorded = load_durable(scope_dir).state_repo
+        except TriageError as e:
+            unread.append(f"the triage scope {scope_dir} could not be read ({e})")
+        else:
+            found += [recorded] if recorded else []
+    return found, unread
+
+
 def _state_repos(product: Path, dirs: list[Path]) -> tuple[list[str], list[str]]:
     """The state repos (`owner/repo`) a scope covering the product may keep its state in:
     the product's declared `triage.state_repo` and each cached scope's recorded one. Its
@@ -89,14 +103,8 @@ def _state_repos(product: Path, dirs: list[Path]) -> tuple[list[str], list[str]]
         unread.append(f"the product's settings could not be read ({e})")
     else:
         found += [declared] if declared else []
-    for scope_dir in dirs:
-        try:
-            recorded = load_durable(scope_dir).state_repo
-        except TriageError as e:
-            unread.append(f"the triage scope {scope_dir} could not be read ({e})")
-        else:
-            found += [recorded] if recorded else []
-    return sorted(set(found)), unread
+    cached, unreadable = cached_state_repos(dirs)
+    return sorted({*found, *cached}), [*unread, *unreadable]
 
 
 def _branch_lines(product: Path, remote: str, label: str, repo: str) -> list[str]:
@@ -150,7 +158,7 @@ def busy(
     on the product's origin and on each state repo a scope may name (review p4-r3), so a
     driver on another host is seen too. Fails closed: whatever cannot be read is a line."""
     out: list[str] = []
-    dirs = _cache_dirs(repo)
+    dirs = cache_dirs(repo)
     for scope_dir in dirs:
         path = scope_dir / "judgements.yaml"
         if not path.is_file():

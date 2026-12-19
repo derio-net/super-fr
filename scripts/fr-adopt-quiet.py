@@ -316,10 +316,14 @@ def inspect(meta, judge):
             ("fr-triage/", *CONFIG_HEADS)
         ):
             continue
-        if branch.startswith("fr-queue/"):
-            row.blocked.append(("queue", branch))
-            continue
         if sha == refs[default]:
+            continue
+        if branch.startswith("fr-queue/"):
+            # A retained slot the default branch already holds is idle and reusable; any
+            # other slot is a train being built or landed, or cannot be told apart from one.
+            compare = get(f"repos/{name}/compare/{refs[default]}...{sha}")
+            if compare.get("status") not in ("identical", "behind"):
+                row.blocked.append(("queue", branch))
             continue
         diff = get(f"repos/{name}/compare/{refs[default]}...{sha}")
         files = rows(diff["files"])
@@ -376,10 +380,10 @@ def inspect(meta, judge):
         for problem in answer["busy"]:
             add_busy(row, problem)
         busy(row, judge, name, refs)
-        remote = answer["state_repo"]
-        if remote and remote.lower() != name.lower():
-            require(re.fullmatch(SLUG, remote))
-            busy(row, judge, remote, None)
+        for remote in answer["state_repos"]:
+            if remote.lower() != name.lower():
+                require(re.fullmatch(SLUG, remote))
+                busy(row, judge, remote, None)
     return row
 
 
@@ -749,14 +753,26 @@ class Adoption:
             else:
                 require(self.terminal, "review-tip")
             row = self.perform("rules", *command, *options)
-            require(
-                row.state == "quiet"
-                and row.protected
-                and not execute([*command, "--check", "--rules-only"], self.directory).returncode,
-                "rules-incomplete",
-            )
-        if self.app:
-            if not row.app:
+        # Owed on every run of a plan, even one whose rule the forge already shows: a check
+        # that failed before (an unseen bypass actor) must pass before the repo is complete.
+        require(
+            row.state == "quiet"
+            and row.protected
+            and not execute([*command, "--check", "--rules-only"], self.directory).returncode,
+            "rules-incomplete",
+        )
+        # An app chosen on an earlier run stays owed until its check passes. Without a fresh
+        # opt-in only the read-only check runs; setup writes only with one.
+        if self.app and not self.plan.get("app"):
+            self.plan["app"] = True
+            self.save()
+        if self.plan.get("app"):
+
+            def app_ready(row):
+                return row.app and not execute([*command, "--check"], self.directory).returncode
+
+            ready = app_ready(row)
+            if not ready and self.app:
                 require(not row.review, "review-required")
                 options = []
                 if self.terminal:
@@ -768,13 +784,8 @@ class Adoption:
                 else:
                     options = ["--yes"]
                 row = self.perform("app", *command, *options)
-            require(
-                row.state == "quiet"
-                and row.app
-                and row.protected
-                and not execute([*command, "--check"], self.directory).returncode,
-                "app-incomplete",
-            )
+                ready = app_ready(row)
+            require(row.state == "quiet" and row.protected and ready, "app-incomplete")
 
     def apply(self):
         require(self.row.refs, self.row.state)

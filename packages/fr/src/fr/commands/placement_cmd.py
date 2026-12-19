@@ -138,7 +138,7 @@ def _inventory(data: dict[str, Any]) -> dict[str, Any]:
     from fr.settings.model import Settings, parse_settings
     from fr.triage.errors import TriageError
     from fr.triage.model import JUDGEMENTS_READS, Judgements, _check_schema
-    from fr.triage.move_blockers import busy, judged
+    from fr.triage.move_blockers import busy, cache_dirs, cached_state_repos, judged
     from fr.yamlio import StrictLoader
 
     if "roots" in data:
@@ -176,6 +176,8 @@ def _inventory(data: dict[str, Any]) -> dict[str, Any]:
         raise SettingsError("report comments cannot move to quiet")
     legacy = tuple(m.old for m in all_moved() if m.across)
     top = f"{SPACE_DIR}/"
+    declared = settings.triage.state_repo
+    recorded, unread = cached_state_repos(cache_dirs(repo))
     return {
         "quiet": quiet,
         "carried": data["product"] is None or switch == _carried_switch(data["product"]),
@@ -197,8 +199,10 @@ def _inventory(data: dict[str, Any]) -> dict[str, Any]:
         "fragments": [
             name for name, text in data["fragments"].items() if _is_fragment(name, text.encode())
         ],
-        "state_repo": settings.triage.state_repo,
-        "busy": busy(repo),
+        # Every state repo a scope covering the repo may keep its state in: the declared one
+        # and each one this host's cached scopes recorded; an unreadable cache is busy.
+        "state_repos": sorted({*([declared] if declared else []), *recorded}),
+        "busy": [*busy(repo), *unread],
     }
 
 
