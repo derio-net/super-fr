@@ -3,17 +3,21 @@ run: 2026-12-placement-carry-recovery
 workflow: fr-debugging@1
 branch: fix/placement-carry-recovery
 started: '2026-12-19T17:20:00+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-19T17:20:39+00:00'
+    state: done
+    at: '2026-12-19T17:36:27+00:00'
+    emitted:
+      debug: debug/placement-carry-recovery.md
     units:
       step/debug:
         attempts:
         - dispatched: '2026-12-19T17:20:39+00:00'
           harness: omp
           session: 01a28f4f-a4de-73ae-bf59-3ebf4e95c2ed
+          returned: '2026-12-19T17:36:27+00:00'
+          outcome: done
   review:
     state: pending
   deliver:

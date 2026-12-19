@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-placement-carry-recovery
+captures:
+- host: h-ddaa3843
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-19T17:36:28+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 01a28f4f-a4de-73ae-bf59-3ebf4e95c2ed
+    unavailable: reader failed
