@@ -74,11 +74,14 @@ git fetch -q origin fr fr-config
 mkdir -p "$FR_REPOS_DIR"
 git clone -q --branch fr "$origin" "$HOME/author"
 "$(candidate_python)" -I - "$here/../.." <<'PY'
+import json
 import os
 import shutil
 import subprocess
 import sys
+from importlib.metadata import distribution
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 from unittest.mock import patch
 
 import yaml
@@ -90,10 +93,19 @@ from fr.config import change, protection
 from fr_dispatch import discover_plans, tick
 from typer.testing import CliRunner
 
-# Import only the test doubles from the source checkout, never its packages.
+# Import only the test doubles from the source checkout, never its packages: each package
+# is the one the candidate's own environment installed, as a wheel under its prefix or as
+# the editable source its direct_url.json records (uv installs workspace members editable).
 src = Path(sys.argv[1]).resolve()
-for mod in (fr, fr_dispatch):
-    assert Path(mod.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()), mod.__name__
+prefix = Path(sys.prefix).resolve()
+for name, mod in (("fr", fr), ("fr-dispatch", fr_dispatch)):
+    dist = distribution(name)
+    assert Path(dist.locate_file("")).resolve().is_relative_to(prefix), name
+    file = Path(mod.__file__).resolve()
+    if not file.is_relative_to(prefix):
+        direct = json.loads(dist.read_text("direct_url.json") or "{}")
+        assert direct.get("dir_info", {}).get("editable"), name
+        assert file.is_relative_to(Path(unquote(urlparse(direct["url"]).path)).resolve()), name
 sys.path.append(str(src))
 from tests.unit.dispatch_pins import APPROVED, PinForge
 from tests.unit.fakes import FakeGhClient
