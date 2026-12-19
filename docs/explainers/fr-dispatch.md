@@ -16,7 +16,7 @@ covers:
   - packages/fr-cncd/src/**
   - packages/fr-herdr/src/fr_herdr/runner.py
   - packages/fr-claude-cloud/src/**
-reviewed: 2026-12-19 quiet dispatch is pinned (D28); apply proposes a dispatch pin on fr-config, discovery and every tick verify it afresh, runners get the pinned bytes; 2026-12-16 herdr-core-runner, a fourth adapter, herdr-core, starts whole-run sessions in hc terminals; 2026-12-15 still true after omp readers (validate_model accepts omp provider/id; the dispatch flow is unchanged); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-08 still true; the dispatch skill names the archive by the command that resolves it, not by a path (metadata-off-product-branch R19); 2026-12-01 still true after restart-fresh-sessions phase 1 (the restart summary gains two defaulted fields, lost names and unreadable ages; the runner protocol is otherwise unchanged); 2026-11-30 still true after herdr-restart-truth (a restart failure reason names its recovery; the runner protocol is unchanged); 2026-11-30 still true after batch-driver-truth phase 3 (herdr messages the agent pane and a restart restores the name; the runner protocol is unchanged); 2026-11-27 board-session-state adds the optional SessionActivity protocol, described above; 2026-11-27 still true, import-only change (plan_ops split); 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-19 the dedup failure reason (#1499) and the cncd symlink refusal (#1501); 2026-11-15 no shipped tick caller; preflight reasons; issues stranded on the removed VK runner
+reviewed: 2026-12-19 the pin also binds each phase's tracker and the runner for the whole plan; quiet dispatch is pinned (D28); apply proposes a dispatch pin on fr-config, discovery and every tick verify it afresh, runners get the pinned bytes; 2026-12-16 herdr-core-runner, a fourth adapter, herdr-core, starts whole-run sessions in hc terminals; 2026-12-15 still true after omp readers (validate_model accepts omp provider/id; the dispatch flow is unchanged); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-08 still true; the dispatch skill names the archive by the command that resolves it, not by a path (metadata-off-product-branch R19); 2026-12-01 still true after restart-fresh-sessions phase 1 (the restart summary gains two defaulted fields, lost names and unreadable ages; the runner protocol is otherwise unchanged); 2026-11-30 still true after herdr-restart-truth (a restart failure reason names its recovery; the runner protocol is unchanged); 2026-11-30 still true after batch-driver-truth phase 3 (herdr messages the agent pane and a restart restores the name; the runner protocol is unchanged); 2026-11-27 board-session-state adds the optional SessionActivity protocol, described above; 2026-11-27 still true, import-only change (plan_ops split); 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-19 the dedup failure reason (#1499) and the cncd symlink refusal (#1501); 2026-11-15 no shipped tick caller; preflight reasons; issues stranded on the removed VK runner
 ---
 
 <!-- site:illustration up-robots -->
@@ -96,9 +96,11 @@ Anyone who can push to `fr` can change a plan, and `fr` takes pushes without rev
 under quiet a runner never works from whatever `fr` holds when it ticks. The first
 `fr apply <plan> --to <runner> --yes` proposes a **dispatch pin** instead: a pull request
 to the protected `fr-config` branch that adds `.fr/dispatch-pins/<feature>--<plan>.yaml`.
-It queues nothing and writes no tracking, and it exits 2 with the pull request's URL.
-Once a person reviews and merges the pin, fetch and run the same command again: it
-queues the phases. Running it while the pull request is open reuses that pull request.
+It queues nothing, creates no issue and writes no tracking, and it exits 2 with the pull
+request's URL (`--format json` reports each plan as `pending`, `failed` or `applied`, with
+the cause and the pull request). Once a person reviews and merges the pin, fetch and run
+the same command again: it queues the phases. Running it while the pull request is open
+reuses that pull request, even after `fr-config` moved or `fr` recorded more progress.
 
 The pin names exactly what is authorized:
 
@@ -114,12 +116,25 @@ commit: 4b1f…                           # the origin/fr commit applied
 directory: features/2026-11/webhook-limiter/plans/implement
 spec: features/2026-11/webhook-limiter/spec.md
 digest: sha256:9c0e…                    # the spec and each phase's execution inputs
+author: octo-operator                   # whose issues may track a phase untracked here
+trackers:                               # each phase's tracking issue at that commit
+  1: https://github.com/example/work/issues/41
+  2: null
+  3: null
 ```
 
 A reviewer approves a pin by reading the plan folder and the spec **at that commit**
 (`git show <commit>:<directory>/…`): those bytes, and nothing newer, are what the runner
-receives. `fr apply --to <runner>` without `--yes` previews the same fields and says
-whether a merged pin already matches.
+receives, and the trackers listed are where the work is tracked. `fr apply --to <runner>`
+without `--yes` previews the same fields and says whether a merged pin already matches.
+
+A tracker is routing, not progress. A phase tracked at the pinned commit keeps that issue.
+A phase untracked there takes the first issue written for it on `fr` after the pin, and
+only one that `fr apply` created under the pin: in the plan's target repo (its `_meta.yaml`
+at that commit), authored by the pin's `author`, and carrying fr's marker for that phase.
+A tracker that changes afterwards, is cleared, or points elsewhere holds the whole plan,
+so neither the phase nor any phase that depends on it runs, until a fresh
+`fr apply --to --yes` proposes a pin that names the new tracker.
 
 Every tick checks the pin again, from scratch. It refuses, naming the reason, when:
 
@@ -127,15 +142,18 @@ Every tick checks the pin again, from scratch. It refuses, naming the reason, wh
   forge cannot say (unprotected, unknown and unreadable all hold dispatch);
 - the plan has no pin, or the pin is in an older format, unreadable, or names another
   repo, feature, plan, runner or phase set;
-- the bytes at the pinned commit do not hash to the pin's digest (the pin was edited), or
-  the commit is not on `origin/fr`;
-- the plan or the spec on `origin/fr` changed since the commit applied.
+- the pin's YAML repeats a key or a field has the wrong type (`true` or `1.0` is no `1`);
+- the bytes at the pinned commit do not hash to the pin's digest or hold other trackers
+  (the pin was edited), or the commit is not on `origin/fr`;
+- the plan or the spec on `origin/fr` changed since the commit applied;
+- a phase's tracker is not the one the pin binds (above).
 
-The digest leaves out only fr's own progress: a phase's `tracking_issue` and its `state`
-block (step ticks, notes, completion). Those can change on `fr` and the pin still holds.
-Any other change to the folder or the spec needs a fresh `fr apply --to --yes`, which
-proposes a new pin for the new bytes. A pin removed or changed on `fr-config` stops the
-next tick; no earlier pin, issue label or marker stands in for it.
+The digest leaves out a phase's `tracking_issue`, bound as above, and its `state` block
+(step ticks, notes, completion): fr's own progress, which can change on `fr` while the pin
+holds and never reaches a runner. Any other change to the folder or the spec needs a fresh
+`fr apply --to --yes`, which proposes a new pin for the new bytes. A merged new pin
+replaces the old one: the plan runs under the newest pin only. A pin removed or changed
+on `fr-config` stops the next tick; no earlier pin, issue label or marker stands in for it.
 
 `fr-config` being protected proves that a rule is in force, not who approved a given pin.
 The pin is only as good as these operator prerequisites:
@@ -149,10 +167,15 @@ The pin is only as good as these operator prerequisites:
 ## How does tracking differ from queueing?
 
 Plain `fr apply` is **tracking only**: it records attribute labels so GitHub mirrors the
-plan, and queues nothing. Queueing is explicit, with `--to <runner>`. The runner choice
-lives on the issue as a label, never in the plan files, and mixing runners per phase is
-legal. To take a phase back, `fr undispatch <plan-dir> --yes` closes the issues (reason:
-not planned) and nulls the tracking fields. Without `--yes`, it previews.
+plan, and queues nothing. Queueing is explicit, with `--to <runner>`. Under `repo` the
+runner choice lives on the issue as a label, never in the plan files, and mixing runners
+per phase is legal. Under quiet the dispatch pin binds one runner to the whole plan: the
+`runner:<name>` label still marks the issues, but only the pinned runner takes them, and
+queueing to another runner means a fresh `fr apply --to <other> --yes` and a new pin, which
+replaces the old authority. To take a phase back, `fr undispatch <plan-dir> --yes` closes
+the issues (reason: not planned) and nulls the tracking fields. Without `--yes`, it
+previews. Under quiet, a cleared tracker is a changed one, so the next `fr apply --to
+--yes` proposes a new pin before it creates another issue.
 `apply` checks every proposed GitHub close before it writes. Both the `undispatch`
 preview and `--yes` check one phase at a time. An open child or an unreadable child list leaves that
 phase's issue and tracking field in place; other phases can still be closed and

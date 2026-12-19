@@ -318,21 +318,28 @@ def _eligible_items(
 
 def _pinned_items(plan: Plan, items: list[WorkItem], failures: list[str]) -> list[WorkItem]:
     """The items the plan's verified dispatch pin authorizes: phase items of the phases it
-    names. Anything else fails, named, and is not dispatched."""
-    from fr.placement.dispatch_pin import UNIT, phase_numbers
+    names, each carrying the plan and phase read from the pinned bytes (`runner_plan`):
+    origin/fr's tip decided eligibility and the tracker, and never reaches a runner.
+    Anything else fails, named, and is not dispatched."""
+    from dataclasses import replace
+
+    from fr.placement.dispatch_pin import UNIT, phase_numbers, runner_plan
 
     assert plan.pinned is not None
     allowed = phase_numbers(plan.pinned)
+    sent = runner_plan(plan)
+    phases = {doc.phase.number: doc for doc in sent.phases}
     kept: list[WorkItem] = []
     for item in items:
         number = _phase_number(item)
-        if item.unit != UNIT or number not in allowed:
+        if item.unit != UNIT or number not in allowed or number not in phases:
             failures.append(
                 f"{item.id}: not authorized by the dispatch pin (unit {item.unit!r}, "
                 f"phase {number}); not dispatched"
             )
             continue
-        kept.append(item)
+        payload = {**item.payload, "plan": sent, "phase": phases[number]}
+        kept.append(replace(item, payload=payload))
     return kept
 
 

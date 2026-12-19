@@ -205,13 +205,55 @@ prs_for_head: PrsForHead = _forge_prs_for_head
 """The forge seam for earlier proposals (tests replace it)."""
 
 
+def proven_change(
+    cwd: Path, tip: str, base_sha: str, rel: str, *, executable: bool = False
+) -> str | None:
+    """The text of *rel* at the fetched commit *tip* when *tip* is exactly one change of
+    *rel* made on *base_sha* or on one of its ancestors: a single parent reachable from
+    *base_sha*, no other path differing from it, *rel* a regular file of the expected mode.
+    None otherwise. Only an open pull request's reuse reads it (review D(i) of D28): a
+    change proposed before the configuration branch moved stays the same pull request,
+    and anything more than that one file never counts as fr's change."""
+    from fr.git import GitUnavailableError, git_answer
+
+    def ask(*args: str) -> str | None:
+        try:
+            done = git_answer(cwd, *args)
+        except GitUnavailableError:
+            return None
+        return done.stdout if done.returncode == 0 else None
+
+    parents = (ask("rev-list", "--parents", "-n", "1", tip) or "").split()
+    if len(parents) != 2:  # noqa: PLR2004 — the commit and its one parent
+        return None
+    parent = parents[1]
+    if ask("merge-base", "--is-ancestor", parent, base_sha) is None:
+        return None
+    changed = ask("diff-tree", "-r", "--no-renames", "--name-only", "--no-commit-id", parent, tip)
+    if changed is None or changed.split("\n")[:-1] != [rel]:
+        return None
+    listed = (ask("ls-tree", tip, "--", rel) or "").split(maxsplit=2)
+    if listed[:2] != ["100755" if executable else "100644", "blob"]:
+        return None
+    return ask("show", f"{tip}:{rel}")
+
+
 def _earlier_proposal(
-    cwd: Path, remote: str, head: str, base: str, rel: str, expect: tuple[str, str]
+    cwd: Path,
+    remote: str,
+    head: str,
+    base: str,
+    rel: str,
+    base_sha: str,
+    text: str,
+    *,
+    executable: bool = False,
 ) -> str | None:
     """The URL of an earlier OPEN pull request to reuse, or None (propose). A pull request
     counts only when its head is in the target repo and it merges into *base*; an open one
-    also only when origin's *head* is exactly the change fr builds for *rel* (`_holds`).
-    One closed unmerged refuses, naming it and how to propose it again. Any other is ignored."""
+    also only when origin's *head* is exactly *rel* = *text* on the base or an ancestor of
+    it (`proven_change`). One closed unmerged refuses, naming it and how to propose it
+    again. Any other is ignored."""
     if os.environ.get(REPROPOSE_ENV):
         return None
     trusted = [
@@ -219,8 +261,14 @@ def _earlier_proposal(
         for pr in prs_for_head(remote, head)
         if pr.get("same_repo") is True and str(pr.get("base", "")) == base
     ]
+    opened = any(str(pr.get("state", "")).upper() == "OPEN" for pr in trusted)
+    tip = _remote_tip(cwd, head) if opened else None
     for pr in trusted:
-        if str(pr.get("state", "")).upper() == "OPEN" and _holds(cwd, head, expect):
+        if (
+            str(pr.get("state", "")).upper() == "OPEN"
+            and tip is not None
+            and proven_change(cwd, tip, base_sha, rel, executable=executable) == text
+        ):
             return str(pr.get("url", ""))
     for pr in trusted:
         if str(pr.get("state", "")).upper() == "CLOSED":
@@ -385,6 +433,7 @@ def open_change(
     text: str,
     message: str,
     executable: bool = False,
+    head: str | None = None,
 ) -> Opened:
     """Propose *rel* = *text* on *base_branch* (its last fetched tip *base_ref* in the
     clone *cwd*): commit it on `change_branch(rel, text)`, push that branch to origin
@@ -394,9 +443,10 @@ def open_change(
     and the app's workflow is dispatched to open the pull request (R21). *product* is the
     checkout whose `git.pr` applies (decision p2-config-pr-honours-git-pr): under `ask`
     the operator's approval comes first, as for `fr pr create`, and nothing is pushed
-    without it."""
+    without it. *head* names the change branch instead of `change_branch(rel, text)` (a
+    caller whose change keeps one pull request across texts it treats as the same)."""
     base_sha = _run(cwd, "rev-parse", "--verify", f"{base_ref}^{{commit}}")
-    head = change_branch(rel, text)
+    head = head or change_branch(rel, text)
     # Every commit fr pushes here is fr-written: the template seam renders its subject and
     # adds the `Fr-Commit` trailer (idempotent, so a caller that already rendered is fine).
     from fr.config.space import CONFIG_BRANCH
@@ -405,7 +455,9 @@ def open_change(
     message = fr_message(product, message)
     commit = _commit_on(cwd, base_sha, rel, text, message, executable=executable)
     expect = (base_sha, _run(cwd, "rev-parse", f"{commit}^{{tree}}"))
-    earlier = _earlier_proposal(cwd, remote, head, base_branch, rel, expect)
+    earlier = _earlier_proposal(
+        cwd, remote, head, base_branch, rel, base_sha, text, executable=executable
+    )
     if earlier:
         return earlier
     proposal = f"{PROPOSAL_PREFIX}{head.removeprefix(CHANGE_PREFIX)}"
@@ -529,12 +581,6 @@ def _remote_tip(cwd: Path, head: str) -> str | None:
         check=False,
     )
     return shown.stdout.strip() if shown.returncode == 0 else None
-
-
-def _holds(cwd: Path, head: str, expect: tuple[str, str]) -> bool:
-    """Origin's *head* is exactly the change fr builds (`_holds_tip` of its tip now)."""
-    tip = _remote_tip(cwd, head)
-    return tip is not None and _holds_tip(cwd, tip, expect)
 
 
 def _has_pr(remote: str, head: str, base: str) -> bool:

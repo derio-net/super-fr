@@ -15,12 +15,12 @@ separate "first dispatch" verb in v2.
 ## v3: tracking vs queue
 
 Plain `fr apply` is TRACKING-ONLY (attribute labels, no queue lifecycle). Queueing is
-explicit: `fr apply <dir> --to cncd --yes` adds `fr:ready` + `runner:cncd`, validates
-the runner against the `fr.runners` registry, refuses up front a runner that takes no
-`phase` unit (a hand-labelled Issue fails the tick as `unit_mismatch`), and enforces the
-reachability gate (remote runners pull the repo; tracking-only applies never pay it).
-The runner choice lives ON THE ISSUE as labels, never in plan files. `fr undispatch`
-dequeues; mixing runners per phase is legal.
+explicit: `fr apply <dir> --to cncd --yes` adds `fr:ready` + `runner:cncd`, validates the
+runner against the `fr.runners` registry, refuses a runner that takes no `phase` unit (a
+hand-labelled Issue fails the tick as `unit_mismatch`), and enforces the reachability gate.
+Under `repo` the runner choice lives ON THE ISSUE as labels and mixing runners per phase is
+legal; under quiet the dispatch pin binds ONE runner to the whole plan, and a fresh apply to
+another runner re-pins and replaces it. `fr undispatch` dequeues.
 
 ## Pre-flight (mandatory)
 
@@ -74,18 +74,18 @@ If `git remote set-head origin --auto` was never run here, `fr apply --yes` says
 
 ## Quiet dispatch pins
 
-Under quiet, the first `fr apply <plan> --to <runner> --yes` queues nothing: it proposes a
-pull request to `fr-config` adding `.fr/dispatch-pins/<feature>--<plan>.yaml` and exits 2.
-The pin names the repo, feature, plan, runner, phases, the applied `origin/fr` commit and a
-digest of the spec and each phase's execution inputs; the preview shows the same fields.
-Relay the pull request: a person reviews the plan and spec **at that commit** (the bytes
-the runner gets) and merges it — never approve or merge it yourself. Then `git fetch
-origin` and rerun the same command; while it is open, a rerun reuses it. A change to the
-plan or spec other than tracking URLs, step ticks, notes or completion stops dispatch
-("execution inputs changed") until a rerun proposes a new pin. "not protected" or
-"protection is unknown" names `fr-config`: stop and report it. The operator's part, which
-fr cannot check: a reviewed `fr-config` baseline, no bypass actor on its ruleset, a
-configuration app that only opens pull requests, and a human approving each pin.
+Under quiet, the first `fr apply <plan> --to <runner> --yes` queues and creates nothing: it
+proposes a pull request to `fr-config` adding `.fr/dispatch-pins/<feature>--<plan>.yaml`
+and exits 2. The pin names repo, feature, plan, runner, phases, the `origin/fr` commit, each
+phase's tracker there, the author whose issues may track untracked phases, and a digest of
+the spec and execution inputs; the preview shows them. Relay the pull request: a person
+reviews the plan and spec **at that commit** (the bytes the runner gets) and merges it —
+never approve or merge it yourself. Then `git fetch origin` and rerun; while it is open, a
+rerun reuses it. A change other than step ticks, notes or completion stops dispatch until a
+rerun proposes a new pin: "execution inputs changed", or "tracker changed" for a relinked or
+cleared tracking issue. "not protected" or "protection is unknown" names `fr-config`: stop
+and report it. The operator's part, which fr cannot check: a reviewed `fr-config` baseline,
+no bypass actor, a configuration app that only opens pull requests, a human approving each pin.
 
 ## Error handling
 

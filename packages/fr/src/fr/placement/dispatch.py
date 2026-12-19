@@ -404,11 +404,15 @@ def for_tick(plan: Plan, gh: GhClient, runner: str | None = None) -> Plan:
     return current
 
 
-def changed_inputs(repo: Path, source: DispatchSnapshot) -> list[str]:
-    """Revalidate retained inputs if another fetch moved the tracking ref."""
+def changed_inputs(repo: Path, source: DispatchSnapshot, *, pinned: bool = False) -> list[str]:
+    """Revalidate retained inputs if another fetch moved the tracking ref. *pinned* inputs
+    are the bytes of an immutable pinned commit: only a change of their execution inputs
+    on the tip counts (`fr.placement.dispatch_pin.pinned_changes`), never progress."""
+    from fr.placement.dispatch_pin import pinned_changes
+
     pushed = QuietPlans(repo)
     if pushed.view.tip() == source.commit:
         return []
     current = pushed._read(source.directory, None).snapshot
     assert current is not None
-    return input_changes(source, current)
+    return pinned_changes(pushed, source, current) if pinned else input_changes(source, current)

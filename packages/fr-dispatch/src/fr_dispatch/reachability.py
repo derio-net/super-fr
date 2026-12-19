@@ -128,7 +128,9 @@ def unreachable_inputs(
 
             key = plan.snapshot.directory
             if key not in checked:
-                checked[key] = changed_inputs(repo_root, plan.snapshot)
+                # a verified pin's commit is immutable: progress since is no change
+                source = plan.pinned or plan.snapshot
+                checked[key] = changed_inputs(repo_root, source, pinned=plan.pinned is not None)
             missing.extend(checked[key])
         for ref in item.inputs:
             if ref.repo != home:

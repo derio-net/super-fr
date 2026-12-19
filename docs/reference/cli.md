@@ -27,7 +27,7 @@ read, not the one that was installed globally.
 | `fr isolation up --branch <b>` | Create the isolated workspace for a branch. See [fr-isolation](../explainers/fr-isolation.md). |
 | `fr isolation exec -- <cmd>` | Run a build, test or lint command inside that workspace: in its container in devcontainer mode, in the workspace's checkout in the docker-less modes. |
 | `fr status` | Read-only report on every plan: phases, steps, tracking issues. Never writes. |
-| `fr apply <plan>` | Mirror a plan to tracking issues. Dry run unless you add `--yes`; `--to <runner>` also queues its phases. Under quiet, queue a plan on `origin/fr` by id or folder, or use `--all` for every live plan. See [dispatch](../explainers/fr-dispatch.md). |
+| `fr apply <plan>` | Mirror a plan to tracking issues. Dry run unless you add `--yes`; `--to <runner>` also queues its phases. Under quiet, queue a plan on `origin/fr` by id or folder, or use `--all` for every live plan; it first proposes a dispatch pin on `fr-config` that a person reviews and merges. See [dispatch](../explainers/fr-dispatch.md). |
 | `fr acceptance status` | The open acceptance debt in one screen. See [the acceptance matrix](acceptance-matrix.md). |
 | `fr debt issue` | Preview the Technical debt issue. In a quiet checkout on the default branch, fr checks the merged acceptance fragments against `origin` without creating a feature. |
 | `fr run status <run-id>` | Where a workflow run's cursor is. See [workflow shapes](workflow-shapes.md). |

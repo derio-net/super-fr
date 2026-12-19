@@ -513,49 +513,67 @@ def _do_mutations(
     return 0, "\n".join(parts), json_out
 
 
+class _PinnedPlans:
+    """`_pinned_plans`' answer: the plans ready to apply, each previewed pin, and a JSON
+    record for each plan held back (`state` pending or failed, `cause`, `pr`)."""
+
+    def __init__(self) -> None:
+        self.ready: dict[Path, Plan] = {}
+        self.views: dict[Path, tuple[list[str], dict[str, Any]]] = {}
+        self.held: dict[Path, dict[str, Any]] = {}
+
+    def hold(self, plan: Plan, state: str, cause: str, pr: str | None = None) -> None:
+        self.held[plan.dir] = {
+            "plan": plan.meta.plan,
+            "applied": False,
+            "state": state,
+            "cause": cause,
+            "pr": pr,
+        }
+
+
 def _pinned_plans(
     pushed: QuietPlans, gh: GhClient, plans: list[Plan], runner: str, *, yes: bool
-) -> tuple[dict[Path, Plan], dict[Path, tuple[list[str], dict[str, Any]]], int]:
+) -> _PinnedPlans:
     """Under quiet (spec R42, D28): each plan with its verified dispatch pin for *runner*,
-    the preview of each pin, and the exit code of the plans held back.
+    the preview of each pin, and the plans held back, each with its state and cause.
 
-    The preview reads only local refs and writes nothing. With `--yes` a plan whose merged
-    pin does not match gets its pin proposed on `fr-config` (one pull request, reused while
-    it is open) and is held: nothing is queued and no tracking is written for it until the
-    pin merges and the apply is run again. An unverified `fr-config` holds every plan and
-    proposes nothing."""
-    from fr.config.change import describe
+    The preview writes nothing. With `--yes` a plan whose merged pin does not match gets its
+    pin proposed on `fr-config` (one pull request, reused while it is open) and is pending:
+    nothing is queued, created or tracked for it until the pin merges and the apply is run
+    again. An unverified `fr-config` fails every plan and proposes nothing."""
+    from fr.config.change import Proposed, describe
+    from fr.hostclient import FORGE_ERRORS
     from fr.placement.dispatch_pin import PinError, Proposal, authorize, preview
 
-    ready: dict[Path, Plan] = {}
-    views: dict[Path, tuple[list[str], dict[str, Any]]] = {}
-    rc = 0
+    refusals: tuple[type[BaseException], ...] = (PinError, SettingsError, OSError, *FORGE_ERRORS)
+    out = _PinnedPlans()
     for plan in plans:
         try:
             if not yes:
-                views[plan.dir] = preview(pushed, plan, runner)
-                ready[plan.dir] = plan
+                out.views[plan.dir] = preview(pushed, plan, runner, gh.authenticated_login())
+                out.ready[plan.dir] = plan
                 continue
             outcome = authorize(pushed, gh, plan, runner)
-        except (PinError, SettingsError, OSError) as exc:
+        except refusals as exc:
             err_console.print(
                 f"{plan.meta.plan}: refuse to dispatch: {exc}", markup=False, soft_wrap=True
             )
-            rc = 2
+            out.hold(plan, "failed", str(exc))
             continue
         if isinstance(outcome, Proposal):
-            err_console.print(
-                f"{plan.meta.plan}: dispatch pin {describe(outcome.opened)} "
-                f"(fr-config:{outcome.path}, origin/fr {outcome.pin.commit}). Nothing was "
-                f"queued or tracked: once a reviewer approves and merges it, fetch and run "
-                f"`fr apply {plan.meta.plan} --to {runner} --yes` again",
-                markup=False,
-                soft_wrap=True,
+            cause = (
+                f"dispatch pin {describe(outcome.opened)} (fr-config:{outcome.path}, origin/fr "
+                f"{outcome.pin.commit}). Nothing was queued or tracked: once a reviewer "
+                f"approves and merges it, fetch and run `fr apply {plan.meta.plan} --to "
+                f"{runner} --yes` again"
             )
-            rc = 2
+            err_console.print(f"{plan.meta.plan}: {cause}", markup=False, soft_wrap=True)
+            url = None if isinstance(outcome.opened, Proposed) else outcome.opened
+            out.hold(plan, "pending", cause, url)
             continue
-        ready[plan.dir] = outcome
-    return ready, views, rc
+        out.ready[plan.dir] = outcome
+    return out
 
 
 def _dispatch_placement() -> str | None:
@@ -599,7 +617,9 @@ def apply_command(
         help=(
             "Queue phases to a registered runner (e.g. --to cncd): adds the "
             "fr:* queue lifecycle + runner:<name> labels and enforces the "
-            "reachability gate. Without --to, apply is tracking-only."
+            "reachability gate. Under quiet the plan first needs a reviewed dispatch "
+            "pin on fr-config for this runner, which --yes proposes. Without --to, "
+            "apply is tracking-only."
         ),
     ),
     output_format: str = typer.Option(
@@ -681,7 +701,7 @@ def apply_command(
 
     snapshots: dict[Path, Plan] = {}
     pin_views: dict[Path, tuple[list[str], dict[str, Any]]] = {}
-    held_rc = 0
+    held_back: dict[Path, dict[str, Any]] = {}
     if quiet:
         assert to is not None
         from fr.artifacts.paths import AmbiguousArtifactError
@@ -709,13 +729,11 @@ def apply_command(
                 markup=False,
                 soft_wrap=True,
             )
-        snapshots, pin_views, held_rc = _pinned_plans(pushed_plans, gh, plans, to, yes=yes)
-        targets = list(snapshots)
+        pinned = _pinned_plans(pushed_plans, gh, plans, to, yes=yes)
+        snapshots, pin_views, held_back = pinned.ready, pinned.views, pinned.held
+        targets = [plan.dir for plan in plans]  # in order, the held ones reported in place
         if not targets:
-            if not plans:
-                console.print("no live plan folders on origin/fr.")
-            if held_rc:
-                raise typer.Exit(held_rc)
+            console.print("no live plan folders on origin/fr.")
             return
     elif all_plans:
         held = layout_for(Path.cwd())
@@ -768,10 +786,13 @@ def apply_command(
     if not quiet:
         gh = _make_gh_client()
         evidence = merge_evidence(resolve_repo_root(), fetch=True)
-    overall_rc = held_rc
+    overall_rc = 2 if held_back else 0
     json_results: list[dict[str, Any]] = []
     text_outputs: list[str] = []
     for t in targets:
+        if t in held_back:  # said on stderr already; JSON gets its state, cause and pull request
+            json_results.append(held_back[t])
+            continue
         rc, text_output, json_output = _apply_one(
             t, gh, yes=yes, force=force, to=to, evidence=evidence, pushed=snapshots.get(t)
         )
@@ -779,6 +800,11 @@ def apply_command(
             lines, doc = pin_views[t]
             text_output = "\n".join([text_output, *lines])
             json_output["pin"] = doc
+        if quiet:
+            applied = yes and rc == 0 and json_output.get("applied")
+            json_output["state"] = "applied" if applied else ("failed" if yes else "preview")
+            if yes and not applied:
+                json_output["cause"] = text_output.strip().splitlines()[-1]
         text_outputs.append(text_output)
         json_results.append(json_output)
         if rc != 0:
