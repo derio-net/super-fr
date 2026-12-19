@@ -135,3 +135,8 @@ Verified on base and not introduced by the cleanup. Retain the current decision 
 ### p1-r11-resolved · finding [fixed] · resolves p1-r11: A repository refusal could name an already landed batch (phase 1)
 
 0bf4637e63 stops on owner_repo rather than the representative batch. Both landing orders and independent replay passed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved-2 created=2026-12-19T06:34:46+00:00 phase=1 state=open resolves=p1-r10 tracked_by=https://github.com/derio-net/super-fr/issues/2109 -->
+### p1-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2109] · resolves p1-r10: Existing checker and fragment Git reads inherit the workflow environment (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2109.
