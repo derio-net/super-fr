@@ -50,3 +50,8 @@ After inferred adoption, before advance. Reviewed 441c4a4 against v10.1.1. Fixed
 
 <!-- fr:journal kind=lens scope=spec id=lens-simplicity-1 created=2026-12-19T05:42:28+00:00 lens=simplicity -->
 ### lens-simplicity-1 · lens · Keep one eligibility decision across initialization and adoption and one release rule across entry points.
+
+<!-- fr:journal kind=decision scope=spec id=s5-dispatch-pin created=2026-12-19T10:00:08+00:00 -->
+### s5-dispatch-pin · decision · D28: quiet dispatch is pinned to the applied plan and spec (operator decision, l-security-r1)
+
+Relayed by the orchestrator (t150) as the operator decision: "pin. Bind work to the applied plan and spec. Refuse changed or unpinned execution inputs until reapplied. Allow only non-executable progress updates. Require a trustworthy record of the applied snapshot; an editable issue alone does not establish approval. Record in spec/journal and implement red-first, no protection change or risk deferral. Prove changes after apply, missing/legacy and edited markers fail closed, progress-only edits work, fresh apply intentionally reauthorizes, and workers consume the verified bytes not a moving ref. Report concrete authority design and any operational prerequisite before relying on it; if no trustworthy anchor is available, hold. No live dispatch or provisioning."
