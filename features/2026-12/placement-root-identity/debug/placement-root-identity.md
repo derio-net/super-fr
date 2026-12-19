@@ -20,3 +20,10 @@ The attached reader gets its placement root from HOME and its Git toplevel from 
 ### native · discovery · Native linked fixture reaches the same mismatch while reading a legacy switch
 
 The case-insensitive fixture uses two HOME spellings, a linked product branch and the linked fr worktree with merged features. Strict validation raised ValueError in config.migrate._config_settings_for_legacy before frozen history: a case-only mismatch misclassified the root settings file as a nested target. The attached old-layout reader reached the merged row through conversion; full status then separately requires a writable current layout, so exercise its read-only summary.
+
+<!-- fr:journal kind=finding scope=debug id=verified-root created=2026-12-19T17:40:14+00:00 state=fixed -->
+### verified-root · finding [fixed] · Verify the placement directory before taking a Git-relative path
+
+Resolve links first and compare the ancestor at the checkout depth by directory identity when its spelling differs. Keep the Git suffix intact, reuse a sibling discovery only under that checkout, and report unverified paths as placement read failures. This also covers the attached old-layout reader and the legacy settings stamp. Snapshot-relative paths still come from their source.
+
+The native case-insensitive linked fixture now passes strict validation and reports the merged row with and without a legacy settings copy. The old-layout brief, unrelated checkout refusal, mixed file reads and escaping link pass too. The distinct case-sensitive sibling test is conditional on the volume. Detached validation and acceptance checks and the bounded Git-process tests for quiet and stealth passed.

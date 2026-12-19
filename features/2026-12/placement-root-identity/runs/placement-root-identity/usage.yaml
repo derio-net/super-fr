@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-placement-root-identity
+captures:
+- host: h-6f170863
+  harness: omp
+  mode: host-worktree
+  captured_at: '2026-12-19T17:40:20+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 01a28f56-f6c0-7242-ab91-1608a240f8c7
+    unavailable: reader failed
