@@ -843,3 +843,10 @@ amendments:
     ref: super-fr:tests/unit/test_release_check.py#test_a_rerun_over_a_reported_floor_mismatch_is_a_no_op
     why: The floor check reports a mismatch once, at first tag; a rerun over a reported
       mismatch is a no-op.
+  - row: version-floor-guard
+    op: add-level
+    base: 10
+    level: unit
+    ref: super-fr:tests/unit/test_release_check.py#test_a_rerun_whose_floor_report_is_missing_files_it_once
+    why: The floor check reports a mismatch once, at first tag; a rerun over a reported
+      mismatch is a no-op.
