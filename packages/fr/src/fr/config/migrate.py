@@ -28,6 +28,7 @@ p4-cross-space-cases):
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from collections.abc import Callable, Collection
@@ -623,14 +624,14 @@ def _clean_tracked(product: Path) -> set[str]:
             ["git", "-C", str(product), *args, "-z"],
             env=git_env(),
             capture_output=True,
-            text=True,
             check=False,
         )
         if done.returncode:
             from fr.settings import SettingsError
 
-            raise SettingsError(f"cannot check tracked files in {product}: {done.stderr.strip()}")
-        return {entry for entry in done.stdout.split("\0") if entry}
+            why = done.stderr.decode(errors="replace").strip()
+            raise SettingsError(f"cannot check tracked files in {product}: {why}")
+        return {os.fsdecode(entry) for entry in done.stdout.split(b"\0") if entry}
 
     # Unlike diff --name-only without its automatic index refresh, status
     # distinguishes a stale stat cache from a content change. No rename pairs.

@@ -12,14 +12,19 @@ from pathlib import Path
 import pytest
 from fr import archive, archive_preview
 from fr.acceptance import amend, local, pin
+from fr.acceptance.check import resolve_identity
+from fr.acceptance.model import Matrix
+from fr.acceptance.report import render_report
 from fr.archive import paths_dirty
 from fr.artifacts.view import _git as view_git
 from fr.commands import archive_cmd
+from fr.commands.acceptance_cmd import RETIRED_MATRIX_REL, _ids_at
 from fr.commands.common import resolve_repo_root
 from fr.config import migrate
 from fr.git import git_answer, repo_root, status
 from fr.git_policy.push import run_git
 from fr.isolation.hostworktree import HostWorktreeTarget
+from fr.isolation.marker import is_linked_worktree
 from fr.isolation.runner import subprocess_runner
 from fr.isolation.types import IsolationState, load_state, save_state
 from fr.placement import move, quiet, stealth
@@ -290,6 +295,34 @@ def test_product_reads_do_not_follow_a_foreign_hook(
     assert archive.merge_evidence(other, fetch=False).unparsed_on_ref == ("requested",)
 
 
+@pytest.mark.parametrize("probe", ["identity", "legacy", "stamp", "marker"])
+def test_checkout_metadata_ignores_hook_selectors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, probe: str
+) -> None:
+    root = make_repo(tmp_path)
+    ws = _sibling(root, "linked")
+    (tmp_path / "target").mkdir()
+    target = make_repo(tmp_path / "target")
+    legacy = target / RETIRED_MATRIX_REL
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("rows: [{id: older}]\n")
+    git(target, "add", ".")
+    git(target, "commit", "-qm", "legacy")
+    stamp = git(target, "log", "-1", "--format=%cs %h").strip()
+    monkeypatch.setenv("GIT_DIR", str(_index(ws).parent))
+    monkeypatch.setenv("GIT_COMMON_DIR", str(root / ".git"))
+    if probe == "identity":
+        assert resolve_identity(Matrix(), target) == ("target", "origin")
+    elif probe == "legacy":
+        assert _ids_at(target, "HEAD") == {"older"}
+    elif probe == "stamp":
+        assert stamp in render_report(Matrix(), target, target, "..", "github", "main")
+    else:
+        assert not is_linked_worktree(target)
+        monkeypatch.setenv("GIT_DIR", str(root / ".git"))
+        assert is_linked_worktree(ws)
+
+
 @pytest.mark.parametrize("kind", ["explicit", "passthrough", "absolute"])
 def test_runner_respects_index_ownership(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
@@ -361,6 +394,24 @@ def test_diff_preflights_do_not_refresh_the_index(tmp_path: Path, probe: str) ->
     else:
         assert migrate.source_text(ws, target) == "x\n"
     assert _stamp(_index(ws)) == before
+
+
+@pytest.mark.parametrize("raw", [b"unrelated-\xff", b"unrelated-\rname"])
+def test_foreign_probes_preserve_git_path_bytes(tmp_path: Path, raw: bytes) -> None:
+    root = make_repo(tmp_path)
+    ws = _sibling(root, "linked")
+    blob = git(root, "rev-parse", "HEAD:README.md").strip()
+    name = os.fsdecode(raw)
+    git(root, "update-index", "--add", "--cacheinfo", "100644", blob, name)
+    git(root, "update-index", "--skip-worktree", "--", name)
+    before = _stamp(_index(root))
+    assert migrate._clean_tracked(root) == {"README.md"}
+    assert Checkout(ws).dirty_paths() == (name,)
+    assert _stamp(_index(root)) == before
+    git(root, "commit", "-qm", "index-only path")
+    before = _stamp(_index(root))
+    assert migrate._clean_tracked(root) == {"README.md", name}
+    assert _stamp(_index(root)) == before
 
 
 def test_unreadable_foreign_indexes_refuse_probes(clean_quiet: CleanProduct) -> None:
