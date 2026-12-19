@@ -140,3 +140,23 @@ Verified on base and not introduced by the cleanup. Retain the current decision 
 ### p1-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2109] · resolves p1-r10: Existing checker and fragment Git reads inherit the workflow environment (phase 1)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2109.
+
+<!-- fr:journal kind=discovery scope=plan id=4fe65abeee3a created=2026-12-19T06:55:38+00:00 phase=2 -->
+### 4fe65abeee3a · discovery · The new quiet-default scenario runs directly like the existing scenarios (phase 2)
+
+The file tool created tests/scenarios/quiet-default.sh executable (100755). t4r confirmed this matches all 129 existing scenario scripts and directed that the mode and direct-execution harness stay unchanged. No permission command was issued. The installed candidate passed through the original harness.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-19T06:55:38+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+The disk and pushed readers already share parse_folder and the existing item gate; a separate parser or shape-specific check would duplicate them.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-19T06:55:38+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+The parent approved expanding the file list to packages/fr/src/fr/commands/common.py so build_plan_report can take a validated Plan as well as a Path. This keeps one observe/render/diff path and never reparses a virtual directory.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-19T06:55:38+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+Both run adapters already forward the entire brief. Fetch guidance belongs once in render_brief; only the cncd payload builder needs a separate file source.
