@@ -1,0 +1,22 @@
+schema_version: 13
+run: 2026-12-quiet-cleanup-and-default
+step: implement-phase
+item: phase/2
+outcome: done
+ticks:
+  - P2.T1.S1
+  - P2.T1.S2
+  - P2.T2.S1
+  - P2.T2.S2
+  - P2.T3.S1
+  - P2.T3.S2
+refactor:
+  P2.T1: "The disk and pushed readers already share parse_folder and the existing item gate; a separate parser or shape-specific check would duplicate them."
+  P2.T2: "The parent approved expanding the file list to packages/fr/src/fr/commands/common.py so build_plan_report can take a validated Plan as well as a Path. This keeps one observe/render/diff path and never reparses a virtual directory."
+  P2.T3: "Both run adapters already forward the entire brief. Fetch guidance belongs once in render_brief; only the cncd payload builder needs a separate file source."
+journal:
+  - kind: discovery
+    title: "The new quiet-default scenario runs directly like the existing scenarios"
+    body: "The file tool created tests/scenarios/quiet-default.sh executable (100755). t4r confirmed this matches all 129 existing scenario scripts and directed that the mode and direct-execution harness stay unchanged. No permission command was issued. The installed candidate passed through the original harness."
+resolves: []
+evidence: {}
