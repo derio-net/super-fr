@@ -30,3 +30,6 @@ Operator clarification relayed for S5: “Some repos have already been migrated 
 ### s5-adoption · discovery · Native adoption inferred historical reviews; re-review before advancing
 
 At main 9120a5d08c22, fr 10.1.1 rejected the moved plan ceiling <10.0.0. Widened only its ceiling to <11.0.0 using the registered repair result. The preview and adoption resolved the former plan id to the existing unowned feature. Cursor implement, four pending phases; spec-review and plan-review inferred from presence, not evidence of fresh review. S4 switch and waves 31–33 confirmed by orchestrator (six closeouts, no open placement-defect). R41 remains off until a separate PR. Reconcile against S6 clean layout and current train protections, independently review both artifacts and run self-review before advance.
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-cleanup-and-default-p4 created=2026-12-19T05:35:48+00:00 -->
+### tier-2026-12-07-cleanup-and-default-p4 · decision · The operator clarification requires safe, one-way resumption across interrupted remote writes, trust decisions and partial clones.
