@@ -779,3 +779,12 @@ amendments:
     why: R35 retired scripts/release.py, whose tag-time floor check ran only off the
       train path (super-fr already released by train); the PR-time check in check-change-fragment.py
       remains.
+  - row: version-floor-guard
+    op: reword
+    base: 2
+    acceptance: 'A hand-written fr_version floor can never silently admit an fr that
+      lacks its feature: at PR time it must name the release the PR predicts, or the
+      change-fragment check fails naming the fix.'
+    why: R35 retired scripts/release.py, whose tag-time floor check ran only off the
+      train path (super-fr already released by train); the PR-time check in check-change-fragment.py
+      remains.
