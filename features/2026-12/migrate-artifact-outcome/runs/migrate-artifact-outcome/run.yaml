@@ -34,5 +34,12 @@ steps:
           reviewer: DebugReview
           findings: migration-advice,d-r1,d-r2,move-pair-advice
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-19T17:49:18+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-19T17:49:18+00:00'
+          harness: omp
+          session: 01a28f4f-a4dc-719c-92df-ff20c42c11f7
 fr_version: 10.1.1
