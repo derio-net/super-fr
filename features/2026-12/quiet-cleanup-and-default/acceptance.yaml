@@ -85,3 +85,10 @@ amendments:
       and leaves healthy, unknown and unreadable states untouched.
     why: Mixed estates need safe repairs and redacted evidence without remigrating quiet
       repos.
+  - row: quiet-is-the-default
+    op: reword
+    base: 1
+    acceptance: Initialization defaults to quiet in a fresh remote repo. Existing repos
+      do not move unasked; the once-per-process notice stays off until explicitly enabled
+      in a later release.
+    why: R41 activation is a separate later PR.
