@@ -39,3 +39,8 @@ At main 9120a5d08c22, fr 10.1.1 rejected the moved plan ceiling <10.0.0. Widened
 
 <!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-12-19T05:40:17+00:00 lens=tests -->
 ### lens-tests-1 · lens · Exercise real pushed roots and retry effects in isolated fixtures without any external dispatch or rollout.
+
+<!-- fr:journal kind=review scope=spec id=s5-spec-rereview created=2026-12-19T05:42:00+00:00 -->
+### s5-spec-rereview · review · Supplemental independent spec review: SfiveSpec (fr-spec-reviewer), seven in scope
+
+After inferred adoption, before advance. Reviewed 441c4a4 against v10.1.1. Fixed all in 76f220c: s1 settings and carried config go through move; s2 durable tracking with retry; s3 positive live-root evidence; s4 app choice tracked independently of rule repair; s5 config and removal land before completion; s6 offline candidate verification; s7 design boundaries. No new operator decision or replayed cursor step.
