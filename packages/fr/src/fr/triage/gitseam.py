@@ -81,6 +81,7 @@ def _run(
     the terminal). *exact_env*: *env* is the child's WHOLE environment, not laid over this
     one, so a variable can be removed (`fr.safe_spawn.safe_fr_env` drops a relative
     `PYTHONPATH`)."""
+    full_env: dict[str, str] | None
     if exact_env:
         full_env = dict(env or {})
     elif argv[0] == "git":
