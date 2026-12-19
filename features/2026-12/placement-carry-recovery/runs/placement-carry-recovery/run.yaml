@@ -34,5 +34,12 @@ steps:
           reviewer: CarryReview
           findings: carry-recovery,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-19T17:53:05+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-19T17:53:05+00:00'
+          harness: omp
+          session: 01a28f4f-a4de-73ae-bf59-3ebf4e95c2ed
 fr_version: 10.1.1
