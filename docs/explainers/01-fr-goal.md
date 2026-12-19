@@ -1623,8 +1623,8 @@ commits on top (the paths never overlap) and tries again, at most three times.
 It never force-pushes `fr` and never rewrites what is already there. The
 commit-subject check and the squash apply to your feature branch only.
 [Runner dispatch](fr-dispatch.md) (`fr apply --to`) reads the pushed plan and spec
-together from `origin/fr`. Fetch `fr` and `fr-config` in the bridge checkout with
-`git fetch origin fr fr-config`; it needs neither a run cursor nor a checkout of `fr`.
+together from `origin/fr`. Fetch the default branch, `fr` and `fr-config` with
+`git fetch origin` in the bridge checkout; it needs neither a run cursor nor a checkout of `fr`.
 
 Under quiet the policy keys come from `.fr/settings.yaml` on the `fr-config`
 branch, and fr ignores a `.fr/settings.yaml` on the default branch

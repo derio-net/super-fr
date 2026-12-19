@@ -70,7 +70,9 @@ must belong to the same live feature and match the pushed bytes. Discovery exclu
 merged features, including squash or rebase merges that have not yet closed out.
 An unreadable history, missing input or failed merge check stops dispatch. `cncd`
 receives the files, the spec text and the paths on `fr`; the bridge needs no
-worktree of that branch. Fetch `fr` and `fr-config` before each pass. New tracking
+worktree of that branch. Fetch the default branch, `fr` and `fr-config` before
+each pass (`git fetch origin` in a normal clone). The product owns those inputs
+even when another repository tracks the issue. New tracking
 URLs are committed and pushed on `fr` by `apply`. Under stealth `--to` is refused.
 
 ## Optional runner protocols

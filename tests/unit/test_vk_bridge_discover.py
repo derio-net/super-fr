@@ -143,6 +143,186 @@ def test_merge_between_discovery_and_tick_prevents_tracker_writes(
     assert not runner.dispatched and not gh.attempted_mutations
 
 
+@pytest.mark.parametrize("proof", ["head", "branch", "closeout"])
+def test_quiet_never_revives_a_landing(tmp_path: Path, monkeypatch, proof: str) -> None:
+    from fr_dispatch import discover_plans
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.settings_repo import git
+    from tests.unit.test_reachability import FIRST, publish_inputs, quiet_inputs
+
+    work, author = quiet_inputs(tmp_path)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    gh = FakeGhClient()
+    for n in (1, 2):
+        gh.add_issue("example/work", n, labels={"fr:ready"})
+    git(work, "commit", "-qm", "land first", "--allow-empty")
+    git(work, "push", "-q", "origin", "main")
+    landed = git(work, "rev-parse", "HEAD").strip()
+    feature = author / FIRST / "feature.yaml"
+    was = feature.read_text()
+    if proof == "head":
+        feature.write_text(was + f"heads: [{landed}]\n")
+        publish_inputs(work, author)
+        feature.write_text(was)
+    else:
+        gh.add_pr("example/work", 12, head_ref="feat/job-1", state="MERGED", merge_commit=landed)
+        if proof == "branch":
+            feature.write_text(was.replace("feat/job-1", "feat/next"))
+        else:
+            record = feature.parent / "after-merge/merged.yaml"
+            record.parent.mkdir()
+            record.write_text(f"- merged: {landed}\n  pr: 12\n  closeout: true\n")
+    publish_inputs(work, author)
+    failures: list[str] = []
+    plans = discover_plans("example/work", gh, failures=failures)
+    assert not failures
+    assert [p.meta.plan for p in plans] == ["2026-04-two--job"]
+
+
+@pytest.mark.parametrize("bad", ["", "null", "{}", "link"])
+def test_bad_quiet_inputs_abort_the_whole_listing(tmp_path: Path, monkeypatch, bad: str) -> None:
+    from fr.real_ghrestclient import RealGhRestClient
+    from fr_dispatch import discover_plans
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import SECOND, publish_inputs, quiet_inputs
+
+    work, author = quiet_inputs(tmp_path)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    gh = FakeGhClient()
+    gh.add_issue("example/work", 1, labels={"fr:ready"})
+    gh.add_issue("example/work", 2, labels={"fr:ready"})
+    if bad == "link":
+        folder = author / SECOND / "plans/job"
+        folder.rename(author / "elsewhere")
+        folder.symlink_to("../../../../elsewhere", target_is_directory=True)
+        publish_inputs(work, author)
+    else:
+        monkeypatch.setattr(
+            gh, "list_prs_by_head", RealGhRestClient(run=lambda _: bad).list_prs_by_head
+        )
+    failures: list[str] = []
+    assert discover_plans("example/work", gh, failures=failures) == []
+    assert failures and "origin/fr" in failures[0]
+    assert not gh.attempted_mutations
+
+
+def test_quiet_tracker_is_not_the_product(tmp_path: Path, monkeypatch) -> None:
+    from fr.render import spec_url
+    from fr_cncd.runner import build_ingest_payload
+    from fr_dispatch import discover_plans, tick
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.settings_repo import git
+    from tests.unit.test_reachability import FIRST, publish_inputs, quiet_inputs
+    from tests.unit.test_tick_workitem import FakeRunner
+
+    work, author = quiet_inputs(tmp_path)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    for name in ("_meta.yaml", "01.yaml"):
+        path = author / FIRST / "plans/job" / name
+        path.write_text(path.read_text().replace("example/work", "example/tracker"))
+    publish_inputs(work, author)
+    gh = FakeGhClient()
+    gh.add_issue("example/tracker", 1, labels={"fr:ready"})
+    gh.add_issue("example/work", 2, labels={"fr:synced"})
+    (plan,) = discover_plans("example/work", gh)
+    assert spec_url(plan) == f"https://github.com/example/work/blob/fr/{FIRST}/spec.md"
+    runner = FakeRunner()
+    assert tick(plan, gh, runner).synced == 1
+    (item,) = runner.dispatched
+    assert item.repo == "example/tracker"
+    assert {ref.repo for ref in item.inputs} == {"example/work"}
+    assert build_ingest_payload(item)["target_repo"] == "example/work"
+    git(work, "commit", "-qm", "squash", "--allow-empty")
+    git(work, "push", "-q", "origin", "main")
+    gh.add_pr(
+        "example/work",
+        9,
+        head_ref="feat/job-1",
+        state="MERGED",
+        merge_commit=git(work, "rev-parse", "HEAD").strip(),
+    )
+    before = gh.attempted_mutations
+    result = tick(plan, gh, runner)
+    assert result.errors and "merged" in result.failures[0]
+    assert len(runner.dispatched) == 1 and gh.attempted_mutations == before
+
+
+def test_waiting_plan_does_not_hide_claimed_plans(tmp_path: Path, monkeypatch) -> None:
+    from fr.placement.dispatch import QuietPlans
+    from fr.settings import SettingsError
+    from fr_dispatch import discover_plans
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import SECOND, publish_inputs, quiet_inputs
+
+    work, author = quiet_inputs(tmp_path)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    (author / SECOND / "feature.yaml").write_text("fr_schema: 1\n")
+    publish_inputs(work, author)
+    gh = FakeGhClient()
+    gh.add_issue("example/work", 1, labels={"fr:ready"})
+    assert [p.meta.plan for p in discover_plans("example/work", gh)] == ["old-plan"]
+    with pytest.raises(SettingsError, match="adopt"):
+        QuietPlans(work).for_apply(gh, Path("2026-04-two--job"))
+
+
+def test_bridge_respects_protected_tracking_policy_without_worktree(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.config import protection
+    from fr_dispatch import discover_plans
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.settings_repo import git
+    from tests.unit.test_config_protection_executors import SLUG, _Rules
+    from tests.unit.test_reachability import quiet_inputs
+
+    work, author = quiet_inputs(tmp_path)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    git(author, "switch", "-q", "fr-config")
+    (author / ".fr/profiles.yaml").write_text("schema_version: 3\ntracking: {type: none}\n")
+    git(author, "add", ".fr/profiles.yaml")
+    git(author, "commit", "-qm", "disable tracking")
+    git(author, "push", "-q", "origin", "fr-config")
+    git(work, "fetch", "-q", "origin", "fr-config")
+    monkeypatch.setattr(protection, "_origin_slug", lambda _: SLUG)
+    monkeypatch.setattr(protection, "_default_client", lambda _: _Rules())
+    gh = FakeGhClient()
+    failures: list[str] = []
+    before = git(work, "worktree", "list")
+    assert discover_plans("example/work", gh, failures=failures) == []
+    assert failures and "tracking: none" in failures[0]
+    assert not gh.calls and git(work, "worktree", "list") == before
+
+
+def test_quiet_tick_refuses_a_product_copy(tmp_path: Path, monkeypatch) -> None:
+    import shutil
+
+    from fr import parse
+    from fr_dispatch import tick
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import FIRST, quiet_inputs
+    from tests.unit.test_tick_workitem import FakeRunner
+
+    work, author = quiet_inputs(tmp_path)
+    monkeypatch.chdir(work)
+    folder = work / ARTIFACT_ROOT / "plans/local"
+    shutil.copytree(author / FIRST / "plans/job", folder)
+    (folder / "_meta.yaml").write_text(
+        "schema_version: 2\nplan: local\ntarget_repo: example/work\ncreated: 2026-03-01\n"
+    )
+    gh = FakeGhClient()
+    gh.add_issue("example/work", 1, labels={"fr:ready"})
+    runner = FakeRunner()
+    result = tick(parse(folder), gh, runner)
+    assert result.errors and "origin/fr" in result.failures[0]
+    assert not runner.dispatched and not gh.attempted_mutations
+
+
 @pytest.mark.parametrize("problem", ["forge", "ref", "spec", "history"])
 def test_quiet_discovery_reports_unreadable_inputs(
     tmp_path: Path,

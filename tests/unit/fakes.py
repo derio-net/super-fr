@@ -676,6 +676,7 @@ class FakeGhClient(TrustAnswers):
         n = self._next_issue_number.get(repo, 1)
         self._next_issue_number[repo] = n + 1
         self.issues[(repo, n)] = FakeIssue(number=n, body=body, labels=set(labels))
+        self.issue_titles[repo, n] = title
         return f"https://github.com/{repo}/issues/{n}"
 
     def ensure_labels(self, repo: str, labels: list[Any]) -> None:

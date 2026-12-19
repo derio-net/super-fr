@@ -9,10 +9,13 @@ from types import MappingProxyType
 
 from fr.artifacts import paths
 from fr.artifacts.clean_layout import feature_at, unlinked
+from fr.artifacts.feature_kind import FeatureFileError, parse_feature
 from fr.artifacts.layout import id_of_rel, repo_rel
+from fr.artifacts.view import _git
 from fr.gh import GhError
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.parser import DispatchSnapshot, Plan, PlanSchemaError, parse_folder
+from fr.placement.merged import ClientMergedPrs, MergedView, merged_features
 from fr.placement.view import PlacementView
 from fr.settings import SettingsError
 
@@ -43,6 +46,69 @@ def _compare(top: Path, source: DispatchSnapshot) -> None:
 
 def _unreadable(e: OSError) -> None:
     raise e
+
+
+def require_current(repo: Path) -> None:
+    """Compare with the remote without fetching, writing refs or trusting stale HEAD."""
+    lines = (
+        _git(
+            repo,
+            ["ls-remote", "--symref", "origin", "HEAD", "refs/heads/fr", "refs/heads/fr-config"],
+        )
+        .decode()
+        .splitlines()
+    )
+    remote = {name: value for value, name in (line.split("\t") for line in lines)}
+    default = _git(repo, ["symbolic-ref", "refs/remotes/origin/HEAD"]).decode().strip()
+    refs = ["HEAD", "fr", "fr-config"]
+    local = (
+        _git(repo, ["rev-parse", *(f"refs/remotes/origin/{r}" for r in refs)]).decode().splitlines()
+    )
+    branch = default.removeprefix("refs/remotes/origin/")
+    if (
+        remote.get("HEAD") != local[0]
+        or f"ref: refs/heads/{branch}\tHEAD" not in lines
+        or any(remote.get(f"refs/heads/{r}") != sha for r, sha in zip(refs[1:], local[1:]))
+    ):
+        raise SettingsError("stale default, fr or fr-config; git fetch origin and retry")
+
+
+def _landed(graph: MergedView, forge: ClientMergedPrs, fid: str, versions: list[str]) -> bool:
+    """Each historical claim keeps its own base. A takeover is safe only if none landed."""
+    branches: dict[str, set[str]] = {}
+    for text in dict.fromkeys(versions):
+        try:
+            claim = parse_feature(text, fid)
+        except FeatureFileError as e:
+            raise SettingsError(f"origin/fr: unreadable claim: {e}") from e
+        if not claim.branch and not claim.base and not claim.heads and not claim.fork:
+            continue
+        if not claim.branch or claim.fork or not claim.base or claim.base not in graph.entered:
+            raise SettingsError(f"origin/fr: {fid}: cannot establish live branch and base")
+        if graph.ref and claim.branch == graph.ref.split("/", 3)[-1]:
+            raise SettingsError(f"origin/fr: {fid} names the default branch")
+        if graph.landed(claim.base, [*claim.heads, *graph.live(claim.branch)], ()) is not None:
+            return True
+        branches.setdefault(claim.branch, set()).add(claim.base)
+    for branch, bases in branches.items():
+        try:
+            prs = forge.merged_prs(branch, strict=True)
+        except (
+            GhError,
+            UnsupportedForgeOperation,
+            RuntimeError,
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+        ) as e:
+            raise SettingsError(f"origin/fr: {fid}: unreadable forge merge history: {e}") from e
+        commits = [pr.merge_commit for pr in prs]
+        if any(c not in graph.index for c in commits):
+            raise SettingsError(f"origin/fr: {fid}: merge absent from {graph.ref}; fetch and retry")
+        if any(graph.landed(base, commits, ()) is not None for base in bases):
+            return True
+    return False
 
 
 class QuietPlans:
@@ -84,7 +150,6 @@ class QuietPlans:
         remaining branch: a cached miss cannot rule out a new squash merge.
         """
         from fr._hosts import origin_slug
-        from fr.placement.merged import ClientMergedPrs, merged_features
         from fr.placement.refhistory import whole
 
         whole(self.repo, "origin/fr dispatch")
@@ -100,51 +165,46 @@ class QuietPlans:
             assert home is not None  # _read requires a live feature
             directories = {key: home.feature}
         product = origin_slug(self.repo) or repo
-        out = []
+        pending = set(directories.values()).intersection(graph.unmerged)
+        claims = self.layout.versions(pending, "feature") if pending else {}
+        out: list[Plan] = []
         checked: dict[str, bool] = {}
         for directory, fid in directories.items():
+            if fid not in pending:
+                continue
             entry = self.layout.index.entries[fid]
             meta = entry.file
-            if graph.get(fid):
-                continue
+            if not meta or fid not in claims:
+                raise SettingsError(f"origin/fr: {fid}: missing feature history")
             if (
-                not meta
-                or not meta.branch
-                or meta.fork
-                or meta.base not in graph.entered
-                or entry.merged
+                not meta.branch
+                and not meta.base
+                and not meta.heads
+                and not meta.fork
+                and not entry.merged
             ):
+                if selected:
+                    raise SettingsError(f"origin/fr: {fid}: waiting for fr run adopt")
+                continue
+            plan = selected
+            if product:
+                owner = product
+            else:
+                # A local bare origin has no forge slug. Never reuse another plan's tracker.
+                plan = plan or self._read(directory, None)
+                owner = plan.meta.target_repo
+            if fid not in checked:
+                versions = [v for group in claims[fid].values() for v in group]
+                checked[fid] = _landed(graph, ClientMergedPrs(gh, owner), fid, versions)
+            if checked[fid]:
+                continue
+            if entry.merged or not meta.branch or not meta.base:
                 raise SettingsError(
                     f"origin/fr: {fid}: cannot establish live branch and base or merge history"
                 )
-            if meta.branch == graph.ref.split("/", 3)[-1]:
-                raise SettingsError(f"origin/fr: {fid} names the default branch")
-            if not product:
-                # A local bare origin has no forge slug. Use the plan's declared tracker.
-                product = (selected or self._read(directory, None)).meta.target_repo
-            if fid not in checked:
-                try:
-                    prs = ClientMergedPrs(gh, product).merged_prs(meta.branch, strict=True)
-                except (
-                    GhError,
-                    UnsupportedForgeOperation,
-                    RuntimeError,
-                    OSError,
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                ) as e:
-                    raise SettingsError(
-                        f"origin/fr: {fid}: unreadable forge merge history: {e}"
-                    ) from e
-                commits = [pr.merge_commit for pr in prs]
-                if any(c not in graph.index for c in commits):
-                    raise SettingsError(
-                        f"origin/fr: {fid}: merge absent from {graph.ref}; fetch and retry"
-                    )
-                checked[fid] = graph.landed(meta.base, commits, ()) is not None
-            if not checked[fid]:
-                out.append(selected or self._read(directory, None))
+            plan = plan or self._read(directory, None)
+            assert plan.snapshot is not None
+            out.append(replace(plan, snapshot=replace(plan.snapshot, product=owner)))
         if selected and not out:
             raise SettingsError(f"origin/fr: refusing already merged plan {requested}")
         return out
@@ -197,7 +257,12 @@ class QuietPlans:
         if not parsed.phases:
             raise SettingsError("missing or misnumbered phase files")
         source = DispatchSnapshot(
-            self.view.tip(), directory, MappingProxyType(files), spec, spec_text
+            self.view.tip(),
+            directory,
+            MappingProxyType(files),
+            spec,
+            spec_text,
+            parsed.meta.target_repo,
         )
         if top is not None:
             _compare(top, source)
@@ -214,20 +279,18 @@ def for_tick(plan: Plan, gh: GhClient) -> Plan:
     """
     from fr.settings import require_forge
 
-    if plan.snapshot is None:
+    placement = paths.outside_repo(plan.repo_root) if plan.repo_root else None
+    if placement is None and not plan.snapshot and not plan.checkout_unnamed:
         root = paths.plan_layout_root(plan.dir)
-        if not plan.checkout_unnamed and not (root and feature_at(root)):
+        if not root or not feature_at(root):
             return plan
-        if (
-            plan.checkout_unnamed
-            or not plan.repo_root
-            or paths.outside_repo(plan.repo_root) != paths.QUIET
-        ):
-            raise SettingsError("discover the plan in its quiet product checkout first")
-    assert plan.repo_root is not None
+    if placement != paths.QUIET or plan.checkout_unnamed or not plan.repo_root:
+        raise SettingsError("discover the plan in its quiet product checkout first")
     require_forge(plan.repo_root, "issues", "labels")
+    require_current(plan.repo_root)
     requested = plan.repo_relative_dir if plan.snapshot else plan.dir
-    (current,) = QuietPlans(plan.repo_root).live(gh, requested)
+    owner = plan.snapshot.product if plan.snapshot else None
+    (current,) = QuietPlans(plan.repo_root).live(gh, requested, repo=owner)
     if plan.snapshot is not None and current.snapshot != plan.snapshot:
         raise SettingsError("inputs changed since discovery; discover again")
     return current

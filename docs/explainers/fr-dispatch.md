@@ -70,11 +70,11 @@ Commit and push that change, and name the issue URLs in the
 commit body. Then the runner's checkout can see them, and you have a trail if a dispatch
 turns out to be wrong.
 
-Under **quiet**, push the plan and spec to the `fr` branch instead. Fetch both quiet
-branches in the checkout that queues work and in the bridge checkout:
+Under **quiet**, push the plan and spec to the `fr` branch instead. Fetch the
+default branch, `fr` and `fr-config` in both the queueing and bridge checkouts:
 
 ```bash
-git fetch origin fr fr-config
+git fetch origin
 fr apply 2026-11-webhook-limiter--implement --to cncd   # preview
 fr apply 2026-11-webhook-limiter--implement --to cncd --yes
 ```
@@ -84,7 +84,10 @@ needs no run cursor. The folder and its spec must match the pushed files togethe
 if they differ, push the changes with `fr push` first. The command records new issue
 URLs on `fr` and pushes them itself. If publication fails, fix the reported problem
 and repeat the same command. It looks for the issues it already created before it
-creates any more. The bridge reads the pushed plans without checking out `fr` and
+creates any more. A quoted or ambiguous marker is not proof of ownership: check
+the named issues before retrying. Plans awaiting adoption are skipped by `--all`.
+A stale default or placement ref stops the write; fetch and preview again.
+The bridge reads the pushed plans without checking out `fr` and
 dispatches only after it can see the tracking URLs. Stealth does not support `--to`.
 
 ## How does tracking differ from queueing?

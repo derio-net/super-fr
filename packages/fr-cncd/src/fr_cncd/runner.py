@@ -123,7 +123,7 @@ def build_ingest_payload(item: WorkItem) -> dict[str, Any]:
         "kind": "plan_folder",
         "schema_version": 2,
         "plan": plan.meta.plan,
-        "target_repo": plan.meta.target_repo,
+        "target_repo": source.product if source else plan.meta.target_repo,
         "repo": item.repo,
         "issue_number": issue_number,
         "phase": phase.phase.number,

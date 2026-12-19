@@ -249,6 +249,122 @@ def test_quiet_apply_refuses_unwritable_tracking_before_create(
     assert not gh.attempted_mutations
 
 
+def test_quiet_apply_requires_current_default_before_effect(tmp_path: Path, monkeypatch) -> None:
+    from fr.commands import apply_cmd
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import SECOND, publish_inputs, quiet_inputs
+
+    work, author = quiet_inputs(tmp_path)
+    gh = FakeGhClient()
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    for n in (1, 2):
+        gh.add_issue("example/work", n)
+    old = git(work, "rev-parse", "origin/main")
+    git(author, "switch", "-q", "main")
+    git(author, "commit", "-qm", "land", "--allow-empty")
+    git(author, "push", "-q", "origin", "main")
+    head = git(author, "rev-parse", "HEAD").strip()
+    git(author, "switch", "-q", "fr")
+    feature = author / SECOND / "feature.yaml"
+    feature.write_text(feature.read_text() + f"heads: [{head}]\n")
+    publish_inputs(work, author)
+    args = ("apply", "--all", "--to", "cncd")
+    _invoke(work, *args)
+    assert git(work, "rev-parse", "origin/main") == old and not gh.attempted_mutations
+    code, out = _invoke(work, *args, "--yes")
+    assert code and "fetch" in out and not gh.attempted_mutations, out
+    git(work, "fetch", "-q", "origin")
+    code, out = _invoke(work, *args, "--yes")
+    assert code == 0, out
+    assert "runner:cncd" in gh.issues["example/work", 1].labels
+    assert not gh.issues["example/work", 2].labels
+
+
+def test_quoted_marker_is_not_a_recoverable_creation(tmp_path: Path, monkeypatch) -> None:
+    from fr.commands import apply_cmd
+    from fr.placement.dispatch import QuietPlans
+    from fr.render import dispatch_marker
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import quiet_inputs
+
+    work, _ = quiet_inputs(tmp_path, tracked=False)
+    gh = FakeGhClient()
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    plan = QuietPlans(work).plan(Path("old-plan"))
+    gh.add_issue("example/work", 77, body=f"Example:\n```\n{dispatch_marker(plan, 1)}\n```")
+    before = git(work, "rev-parse", "origin/fr")
+    code, out = _invoke(work, "apply", "old-plan", "--to", "cncd", "--yes")
+    assert code and "reuse" in out and not gh.attempted_mutations, out
+    assert git(work, "rev-parse", "origin/fr") == before
+
+
+def test_a_published_undispatch_permits_a_new_queue_entry(tmp_path: Path, monkeypatch) -> None:
+    from fr import plan_ops
+    from fr.commands import apply_cmd
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.test_reachability import FIRST, publish_inputs, quiet_inputs
+
+    work, author = quiet_inputs(tmp_path, tracked=False)
+    gh = FakeGhClient()
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    args = ("apply", "old-plan", "--to", "cncd", "--yes")
+    code, out = _invoke(work, *args)
+    assert code == 0, out
+    gh.edit_issue_state("example/work", 1, state="CLOSED", reason="not planned")
+    git(author, "pull", "--ff-only", "-q")
+    plan_ops.clear_tracking_issue(author / FIRST / "plans/job", 1)
+    publish_inputs(work, author)
+    git(ensure_worktree(work), "merge", "--ff-only", "-q", "origin/fr")
+    code, out = _invoke(work, *args)
+    assert code == 0, out
+    assert "/issues/2" in git(work, "show", f"origin/fr:{FIRST}/plans/job/01.yaml")
+    assert gh.issues["example/work", 1].state == "CLOSED"
+
+
+def test_retry_recovers_dependencies_and_queue_labels(tmp_path: Path, monkeypatch) -> None:
+    import yaml
+    from fr.commands import apply_cmd
+
+    from tests.unit.fakes import FakeGhClient, FakeGhError
+    from tests.unit.test_reachability import FIRST, publish_inputs, quiet_inputs
+
+    work, author = quiet_inputs(tmp_path, tracked=False)
+    folder = author / FIRST / "plans/job"
+    second = yaml.safe_load((folder / "01.yaml").read_text().replace("P1.", "P2."))
+    second["phase"].update(number=2, depends_on=[1])
+    (folder / "02.yaml").write_text(yaml.safe_dump(second))
+    publish_inputs(work, author)
+    gh = FakeGhClient()
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    gh._next_issue_number["example/work"] = 42
+    create = gh.create_issue
+
+    def lost(*args, **kwargs):
+        if "phase:1" in kwargs["labels"]:
+            create(*args, **kwargs)
+        raise FakeGhError("response lost")
+
+    args = ("apply", "old-plan", "--to", "cncd", "--yes")
+    with monkeypatch.context() as patch:
+        patch.setattr(gh, "create_issue", lost)
+        code, out = _invoke(work, *args)
+        assert code and "response lost" in out and "retry" in out, out
+    first = gh.issues["example/work", 42]
+    first.labels.discard("runner:cncd")
+    code, out = _invoke(work, *args)
+    assert code == 0, out
+    assert "runner:cncd" in first.labels
+    assert "- Blocked by #42\n" in gh.issues["example/work", 43].body
+    for phase, issue in ((1, 42), (2, 43)):
+        assert f"/issues/{issue}" in git(
+            work, "show", f"origin/fr:{FIRST}/plans/job/{phase:02d}.yaml"
+        )
+    assert len(gh.issues) == 2
+
+
 def test_quiet_apply_publishes_then_fresh_bridge_dispatches(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

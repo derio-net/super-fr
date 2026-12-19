@@ -46,6 +46,8 @@ class DispatchSnapshot:
     files: Mapping[str, str]
     spec: str
     spec_text: str
+    product: str
+    """Repository that owns the pushed inputs, independent of the issue tracker."""
 
 
 @dataclass(frozen=True)

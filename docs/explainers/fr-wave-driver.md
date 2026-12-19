@@ -80,7 +80,7 @@ three it used (`PR`, `plan` or `cited`). When a plan cannot be read, one more li
 and the reason, and its cited paths are compared instead. It leaves out generated files and the version files,
 because the queue settles those itself. The verbs still write the batch, and the later
 dispatch brief tells the session that whichever batch lands second gets the conflict hand-back.
-It also tells a session under quiet to fetch `fr` and `fr-config` before reading the plan
+It also tells a session under quiet to fetch the default branch, `fr` and `fr-config` before reading the plan
 or configuration. The artifacts live on the `fr` branch, not the product branch.
 
 The merge queue also looks at files to choose its order, but only at each pull request's own

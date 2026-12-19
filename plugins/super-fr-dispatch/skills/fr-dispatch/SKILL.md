@@ -42,7 +42,8 @@ dequeues; mixing runners per phase is legal.
    Evidence found → STOP and reconcile with the operator; do not
    dispatch.
 3. For `--to` under quiet, push the plan and its spec together to `fr`
-   and run `git fetch origin fr fr-config` in the bridge checkout. Use the
+   and run `git fetch origin` in both checkouts (include the default branch,
+   `fr` and `fr-config`). Use the
    plan id or its folder. A local change must be pushed before dispatch.
    Stealth refuses `--to`. Under `repo`, the plan and its referenced spec
    MUST be merged to the default branch. The CLI refuses with exit 2

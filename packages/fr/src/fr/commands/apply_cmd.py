@@ -433,7 +433,7 @@ def _apply_one(
         json_out["unreachable_paths"] = [str(p) for p in missing]
         return 2, "\n".join(lines), json_out
 
-    return _do_mutations(plan_dir, gh, report, parts, json_out)
+    return _do_mutations(plan_dir, gh, report, parts, json_out, runner=to, force=force)
 
 
 def _do_mutations(
@@ -442,16 +442,34 @@ def _do_mutations(
     report: PlanReport,
     parts: list[str],
     json_out: dict[str, Any],
+    *,
+    runner: str | None = None,
+    force: bool = False,
 ) -> tuple[int, str, dict[str, Any]]:
     """Execute the diffed mutations + tracking-issue writeback."""
     plan = report.plan
     d = report.diff
     writeback_failures: list[dict[str, Any]] = []
-    if plan.snapshot is not None and any(isinstance(m, IssueCreate) for m in d.mutations):
+    if plan.snapshot is not None:
+        from fr.placement.dispatch import QuietPlans, require_current
         from fr.placement.dispatch_tracking import publish
 
+        assert plan.repo_root is not None and runner is not None
         try:
-            result = publish(plan, d, gh)
+            require_current(plan.repo_root)
+            if any(isinstance(m, IssueCreate) for m in d.mutations):
+                result = publish(plan, d, gh, runner=runner, force=force)
+            else:
+                (current,) = QuietPlans(plan.repo_root).live(
+                    gh, plan.repo_relative_dir, repo=plan.snapshot.product
+                )
+                assert current.snapshot is not None
+                if (
+                    current.snapshot.files != plan.snapshot.files
+                    or current.snapshot.spec_text != plan.snapshot.spec_text
+                ):
+                    raise SettingsError("inputs changed on origin/fr; retry apply")
+                result = apply(d, gh, plan=current)
         except SettingsError as e:
             json_out["tracking_issue_writeback_failures"] = [{"error": str(e)}]
             return 4, f"origin/fr tracking: {e}", json_out
@@ -472,6 +490,13 @@ def _do_mutations(
         parts.append(f"\n{len(result.failures)} failure(s):")
         for f in result.failures:
             parts.append(f"  {type(f.mutation).__name__}: {f.error}")
+        if plan.snapshot and any(isinstance(f.mutation, IssueCreate) for f in result.failures):
+            recovery = (
+                "Issue creation may have succeeded. Check the tracker and retry "
+                "`fr apply --yes --to` with the same plan and runner to recover existing issues."
+            )
+            json_out["recovery"] = recovery
+            parts.append(recovery)
     if writeback_failures:
         parts.append(f"\n{len(writeback_failures)} writeback failure(s):")
         for wf in writeback_failures:

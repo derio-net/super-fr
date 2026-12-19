@@ -334,7 +334,7 @@ def spec_url(plan: Plan) -> str | None:
     from fr._hosts import blob_link
 
     if plan.snapshot is not None:
-        return blob_link("github.com", repo, "github", "fr", plan.snapshot.spec)
+        return blob_link("github.com", plan.snapshot.product, "github", "fr", plan.snapshot.spec)
     return blob_link("github.com", repo, "github", "main", path)
 
 
@@ -426,7 +426,9 @@ def enrichment_block(plan: Plan, phase: PhaseDoc) -> str:
 def dispatch_marker(plan: Plan, number: int) -> str:
     """Stable creation identity for a quiet phase whose URL is not published yet."""
     assert plan.snapshot is not None
-    return f"<!-- fr-dispatch fr:{plan.snapshot.directory} phase:{number} -->"
+    return (
+        f"<!-- fr-dispatch {plan.snapshot.product}@fr:{plan.snapshot.directory} phase:{number} -->"
+    )
 
 
 def render_body(
@@ -468,7 +470,7 @@ def render_body(
     hint that v1's body needed is structurally unnecessary now.
     """
     total = len(plan.phases)
-    repo = plan.meta.target_repo
+    repo = plan.snapshot.product if plan.snapshot else plan.meta.target_repo
     url = spec_url(plan)
     spec = f"[{plan.meta.spec}]({url})" if url else (plan.meta.spec or "—")
     plan_path = str(plan.repo_relative_dir)

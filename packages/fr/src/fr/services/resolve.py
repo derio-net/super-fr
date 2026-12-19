@@ -66,9 +66,13 @@ def _read_config(repo_root: Path, *, lenient: bool) -> dict[str, Any] | None:
     """The raw file as a mapping, or None when there is no file."""
     from fr.isolation.types import profiles_path
 
-    if not profiles_path(repo_root).is_file():
-        return None
     try:
+        if not profiles_path(repo_root).is_file():
+            from fr.config.space import PROFILES, branch_fetched, config_space
+
+            space = config_space(repo_root)
+            if not branch_fetched(space) or space.at_default(PROFILES) is None:
+                return None
         # Read-only: under quiet and stealth an unreadable protection answer takes the
         # degraded view ("protection unknown"), never refuses (review p4-r3).
         config = profiles_config(repo_root, unknown_ok=True)

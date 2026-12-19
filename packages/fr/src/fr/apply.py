@@ -158,6 +158,9 @@ def apply(
             raise
         except Exception as e:  # noqa: BLE001 — accumulate gh-side failures
             failures.append(ApplyFailure(mutation=m, error=str(e)))
+            if plan is not None and plan.snapshot is not None and isinstance(m, IssueCreate):
+                # The issue might exist. Do not send dependent bodies with guessed numbers.
+                break
         i += 1
 
     return ApplyResult(

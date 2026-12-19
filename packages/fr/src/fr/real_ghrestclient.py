@@ -656,7 +656,9 @@ class RealGhRestClient:
         page = 1
         while limit is None or len(out) < limit:
             answer = self._api(f"{route}{sep}per_page={self.PER_PAGE}&page={page}")
-            items = (answer or {}).get(key, []) if key else (answer or [])
+            items = answer.get(key) if key and isinstance(answer, dict) else answer
+            if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+                raise GhError("GitHub did not return a list of records")
             out += [i for i in items if keep is None or keep(i)]
             if len(items) < self.PER_PAGE:
                 break

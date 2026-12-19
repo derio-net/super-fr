@@ -688,7 +688,7 @@ def test_herdr_forwards_the_quiet_fetch_instructions(herdr: _Herdr) -> None:
     from tests.unit.test_triage_batch_dispatch import _brief
 
     check_run_unit_contract(HerdrRunner.from_env(), _item(brief=_brief()), sent=herdr.text)
-    assert "git fetch origin fr fr-config" in herdr.text()
+    assert "git fetch origin` (default branch, fr and fr-config)" in herdr.text()
 
 
 def test_the_runner_passes_the_run_unit_contract(herdr: _Herdr) -> None:

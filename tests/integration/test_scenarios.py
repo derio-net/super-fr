@@ -549,7 +549,17 @@ def test_quiet_readers(installed: Path, tmp_path: Path) -> None:
 
 
 def test_quiet_default(installed: Path, tmp_path: Path) -> None:
-    _scenario("quiet-default", installed, tmp_path)
+    scratch = tmp_path / "homes"
+    scratch.mkdir()
+    _scenario("quiet-default", installed, tmp_path, TMPDIR=str(scratch))
+    assert not list(scratch.iterdir())
+    failed = tmp_path / "failed"
+    failed.mkdir()
+    with pytest.raises(AssertionError, match="invalid date"):
+        _scenario(
+            "quiet-default", installed, failed, TMPDIR=str(scratch), GIT_AUTHOR_DATE="bad date"
+        )
+    assert not list(scratch.iterdir())
 
 
 def test_placement_fr_enabled(installed: Path, tmp_path: Path) -> None:

@@ -149,8 +149,8 @@ def plan_artifact_refs(plan: Plan) -> tuple[ArtifactRef, ...]:
     """
     if (source := plan.snapshot) is not None:
         return (
-            ArtifactRef("plan", plan.meta.target_repo, source.directory, ref="fr"),
-            ArtifactRef("spec", plan.meta.target_repo, source.spec, ref="fr"),
+            ArtifactRef("plan", source.product, source.directory, ref="fr"),
+            ArtifactRef("spec", source.product, source.spec, ref="fr"),
         )
     refs = [ArtifactRef(kind="plan", repo=plan.meta.target_repo, path=str(plan.repo_relative_dir))]
     spec_rel = plan.spec_path or plan.meta.spec

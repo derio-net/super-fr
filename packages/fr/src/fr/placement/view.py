@@ -27,6 +27,7 @@ from fr.artifacts.clean_layout import (
     CleanLayout,
     clean_over,
     file_role,
+    role_of,
 )
 from fr.artifacts.clean_names import RUN_SEPARATOR
 from fr.artifacts.layout import MERGED, first_name, id_of_rel, is_one_file, repo_rel
@@ -109,10 +110,19 @@ class PlacementView(ArtifactView):
         """Every physical plan directory and its owning feature, including incomplete ones."""
         layout = self.layout()
         out: dict[str, str] = {}
-        for f in self._files(None):
-            if f.kind in ("plan", "journal-plans") and not f.after:
-                directory = layout.path("plan", f.artifact, feature=f.feature)
-                out[layout.name_of(directory)] = f.feature
+        with self._reading():
+            names = _ls(self.repo, self.tip(), f"{self.prefix}/{FEATURES}".lstrip("/"))
+        for path in names:
+            parts = self._below(path).split("/")
+            if len(parts) < 4:  # noqa: PLR2004
+                continue
+            fid = f"{parts[1]}-{parts[2]}"
+            role = role_of(fid, parts[1], parts[3:])
+            if parts[3:] == ["plans"] or (role and role[0] == "plan" and not role[2]):
+                raise ViewUnreachable(f"unsafe dispatch file in place of directory {path!r}")
+            if role and role[0] in ("plan", "journal-plans") and parts[3] != AFTER:
+                directory = layout.path("plan", role[1], feature=fid)
+                out[layout.name_of(directory)] = fid
         return out
 
     def dispatch_files(self, paths: list[str]) -> dict[str, str]:

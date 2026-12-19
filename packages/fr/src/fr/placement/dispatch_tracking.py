@@ -5,23 +5,45 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
+import yaml
+
 from fr import plan_ops
+from fr._urls import parse_issue_url
 from fr.apply import ApplyResult, apply
 from fr.artifacts.commit import commit_paths, index_lock_held
-from fr.diff import Diff, IssueCreate
+from fr.diff import Diff, IssueCreate, diff
 from fr.gh import GhError
 from fr.ghclient import GhClient
 from fr.git_policy import push, vouch
+from fr.observe import observe
 from fr.parser import Plan, PlanSchemaError
 from fr.placement import quiet, stealth
-from fr.placement.dispatch import QuietPlans, _compare
-from fr.render import dispatch_marker
+from fr.placement.dispatch import QuietPlans, _compare, require_current
+from fr.render import dispatch_marker, render
 from fr.settings import SettingsError
+from fr.types import PhaseDoc
 
 _SCAN_LIMIT = 10000
 
 
-def _recover(plan: Plan, changes: Diff, gh: GhClient) -> dict[int, str]:
+def _published(pushed: QuietPlans, plan: Plan, number: int, url: str) -> bool:
+    """A closed issue whose URL this phase published and cleared is not an interrupted create."""
+    assert plan.snapshot is not None
+    home = pushed.layout.home_of(plan.snapshot.directory)
+    assert home is not None
+    versions = pushed.layout.versions([home.feature], "plan")
+    path = f"{plan.snapshot.directory}/{number:02d}.yaml"
+    for text in versions[home.feature][path]:
+        try:
+            phase = PhaseDoc.model_validate(yaml.safe_load(text)).phase
+        except yaml.YAMLError as exc:
+            raise SettingsError(f"unreadable tracking history of {path}") from exc
+        if phase.number == number and phase.tracking_issue == url:
+            return True
+    return False
+
+
+def _recover(pushed: QuietPlans, plan: Plan, changes: Diff, gh: GhClient) -> dict[int, str]:
     """An issue may have landed even if its response or the subsequent push was lost.
 
     Never bind an ambiguous, foreign or closed issue. A partial read is not a miss.
@@ -30,32 +52,50 @@ def _recover(plan: Plan, changes: Diff, gh: GhClient) -> dict[int, str]:
     rows = gh.scan_issue_bodies(repo, limit=_SCAN_LIMIT)
     if len(rows) >= _SCAN_LIMIT:
         raise SettingsError(f"{repo}: incomplete tracking scan; check and backfill tracking URLs")
-    recovered = {}
+    recovered: dict[int, str] = {}
     for change in changes.mutations:
         if not isinstance(change, IssueCreate):
             continue
         marker = dispatch_marker(plan, change.phase_number)
         hits = [row for row in rows if marker in row["body"].splitlines()]
-        if not hits:
-            continue
-        if len(hits) != 1:
-            raise SettingsError(
-                f"{repo}: multiple issues for {marker}; reconcile tracking manually"
-            )
-        record = gh.view_issue_record(repo, hits[0]["number"])
-        if (
-            record["state"].upper() != "OPEN"
-            or record["author"]["login"] != gh.authenticated_login()
-            or marker not in record["body"].splitlines()
-        ):
-            raise SettingsError(
-                f"{repo}: cannot safely reuse issue #{hits[0]['number']}; check tracking manually"
-            )
-        recovered[change.phase_number] = record["url"]
+        for hit in hits:
+            number = hit["number"]
+            record = gh.view_issue_record(repo, number)
+            url = record["url"]
+            state = record["state"].upper()
+            if state == "CLOSED" and _published(pushed, plan, change.phase_number, url):
+                continue
+            body = record["body"]
+            header = change.body.partition(marker)[0] + marker + "\n"
+            if (
+                state != "OPEN"
+                or parse_issue_url(url) != (repo, number)
+                or record["author"]["login"] != gh.authenticated_login()
+                or record["title"] != change.title
+                or not body.startswith(header)
+                or body.count("<!-- fr-dispatch ") != 1
+                or change.phase_number in recovered
+                or url in recovered.values()
+                or any(p.phase.tracking_issue == url for p in plan.phases)
+            ):
+                raise SettingsError(
+                    f"{repo}: cannot safely reuse issue #{number}; check tracking manually"
+                )
+            recovered[change.phase_number] = url
     return recovered
 
 
-def publish(plan: Plan, changes: Diff, gh: GhClient) -> ApplyResult:
+def _with_tracking(plan: Plan, urls: dict[int, str]) -> Plan:
+    def updated(doc: PhaseDoc) -> PhaseDoc:
+        if url := urls.get(doc.phase.number):
+            header = doc.phase.model_copy(update={"tracking_issue": url})
+            return doc.model_copy(update={"phase": header})
+        return doc
+
+    return replace(plan, phases=tuple(updated(doc) for doc in plan.phases))
+
+
+def publish(plan: Plan, changes: Diff, gh: GhClient, *, runner: str, force: bool) -> ApplyResult:
     """Preflight the placement writer, apply and commit under its lock, then push once."""
     repo, source = plan.repo_root, plan.snapshot
     assert repo is not None and source is not None
@@ -74,7 +114,7 @@ def publish(plan: Plan, changes: Diff, gh: GhClient) -> ApplyResult:
             raise SettingsError(
                 "local fr is not at origin/fr; reconcile and push pending work first"
             )
-        (current,) = pushed.live(gh, Path(source.directory))
+        (current,) = pushed.live(gh, Path(source.directory), repo=source.product)
         if (
             not current.snapshot
             or current.snapshot.files != source.files
@@ -82,13 +122,17 @@ def publish(plan: Plan, changes: Diff, gh: GhClient) -> ApplyResult:
         ):
             raise SettingsError("inputs changed on origin/fr; retry apply")
         _compare(writer, source)
-        urls.update(_recover(plan, changes, gh))
-        pending = tuple(
-            m
-            for m in changes.mutations
-            if not isinstance(m, IssueCreate) or m.phase_number not in urls
-        )
-        result = apply(replace(changes, mutations=pending), gh, plan=plan)
+        urls.update(_recover(pushed, plan, changes, gh))
+        pending = changes
+        if urls:
+            # Feed the actual issue numbers, labels and state back through the
+            # normal projection before creating dependants or publishing links.
+            current = _with_tracking(current, urls)
+            observed = observe(current, gh)
+            rendered = render(current, observed, queue_runner=runner)
+            pending = diff(rendered, observed, plan=current, force_create=force)
+        require_current(repo)
+        result = apply(pending, gh, plan=current)
         urls.update(result.created_issues)
         if not urls:
             return None
@@ -115,6 +159,7 @@ def publish(plan: Plan, changes: Diff, gh: GhClient) -> ApplyResult:
         plan_ops.PlanEditError,
         PlanSchemaError,
         GhError,
+        RuntimeError,
         OSError,
         ValueError,
         TypeError,
