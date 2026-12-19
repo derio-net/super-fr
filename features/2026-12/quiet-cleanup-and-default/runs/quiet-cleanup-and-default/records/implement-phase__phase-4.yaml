@@ -1,0 +1,11 @@
+schema_version: 13
+run: 2026-12-quiet-cleanup-and-default
+step: implement-phase
+item: phase/4
+outcome: done
+ticks: [P4.T1.S1, P4.T1.S2, P4.T2.S1, P4.T2.S2]
+refactor:
+  P4.T1: The script shares the installed settings, queue and move readers through a read-only pipe, so no duplicate policy parser needed extraction.
+journal: []
+resolves: []
+evidence: {}
