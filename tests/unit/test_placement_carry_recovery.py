@@ -518,6 +518,41 @@ def test_retry_does_not_trust_a_deleted_metadata_branch(
     assert (marker_at(ws) or {}).get("placement", "repo") == "repo"
 
 
+@pytest.mark.parametrize("delete", [False, True])
+def test_repeat_send_checks_the_unchanged_metadata_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, delete: bool
+) -> None:
+    _, ws = drifted(tmp_path)
+    origin = tmp_path / "origin.git"
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_DATE", "2026-04-04T12:00:00Z")
+    original = _head(ws)
+    drift.migrate_branch(ws)
+    product = _head(ws)
+    metadata = _head(quiet.worktree_path(ws))
+    git(ws, "reset", "--hard", original)
+    git(origin, "update-ref", "refs/heads/feat/live", original, product)
+    run = push.run_git
+
+    def send(
+        cwd: Path, args: Sequence[str], *a: Any, **kw: Any
+    ) -> subprocess.CompletedProcess[str]:
+        if args[0] == "push" and delete:
+            git(origin, "update-ref", "-d", "refs/heads/fr", metadata)
+        return run(cwd, args, *a, **kw)
+
+    monkeypatch.setattr(push, "run_git", send)
+    if delete:
+        with pytest.raises(SettingsError, match="publication uncertain"):
+            drift.migrate_branch(ws)
+        assert not git(origin, "for-each-ref", "refs/heads/fr")
+        assert git(ws, "rev-parse", "refs/fr/migrate-metadata/feat/live").strip() == metadata
+    else:
+        drift.migrate_branch(ws)
+        _landed(ws, origin)
+    assert git(origin, "rev-parse", "feat/live").strip() == product
+
+
 def test_reverse_product_hook_refusal_can_retry(tmp_path: Path) -> None:
     from tests.unit.test_placement_drift import back_of
     from tests.unit.test_placement_drift_hardening import quiet_branch

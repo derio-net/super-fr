@@ -632,7 +632,13 @@ def _atomic_push(
                     if carry.paired:
                         carry.pair(root, branch, keep=False)
                     return [branch, QUIET_BRANCH]
-                if tip is None or observed == carry.product or placed == expected:
+                if tip is None:
+                    # An earlier carry can already contain this exact removal's head.
+                    # Do not recreate it if deleted during the send. Check it again
+                    # after sending the product: Git would skip an up-to-date ref.
+                    if placed != expected:
+                        raise PushRefusedError("the destination lost the carried metadata")
+                elif observed == carry.product or placed == expected:
                     raise PushRefusedError("the destination does not hold the expected pair")
         product = f"{carry.product}:refs/heads/{branch}" if carry else branch
         specs = ([product] if code else []) + ([f"{tip}:refs/heads/{QUIET_BRANCH}"] if tip else [])
@@ -655,7 +661,9 @@ def _atomic_push(
                 raise
             done = subprocess.CompletedProcess(argv, 1, "", str(exc))
         if carry is not None:
-            if done.returncode == 0:
+            # A ref Git reported as up to date was not part of its atomic update.
+            skipped = any(line.startswith("=\t") for line in done.stdout.splitlines())
+            if done.returncode == 0 and tip is not None and not skipped:
                 carry.publication = "confirmed"
             else:
                 try:

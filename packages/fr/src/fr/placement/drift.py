@@ -230,7 +230,7 @@ def refusal(found: Drift) -> str:
         # would push a commit to the target.
         return (
             f"placement drift: the repo is placement: stealth, and this branch's own tree "
-            f"carries fr files ({listed}), which never reach a stealth target (R24). fr "
+            f"carries fr files ({listed}); no fr file reaches the target (R24). fr "
             "never commits on, or pushes, this branch to take them out: remove them from "
             "the commits that add them before anything is pushed (rewrite those unpushed "
             "commits, e.g. with `git rebase` or `git filter-branch --index-filter`); fr "
@@ -567,9 +567,9 @@ def _migration(root: Path, branch: str, base: str, names: list[str]) -> Iterator
             raise SettingsError(message) from exc
 
 
-def _retry_pair(root: Path, remote: str, branch: str, product: str, metadata: str) -> list[str]:
+@contextmanager
+def _retry_pair(root: Path, branch: str, product: str, metadata: str) -> Iterator[CarryPush]:
     """The earlier attempt already recorded the head. Never record again or roll it back."""
-    from fr.git_policy.push import atomic_push
     from fr.placement import quiet
 
     shared = quiet.ensure_worktree(root)
@@ -579,7 +579,7 @@ def _retry_pair(root: Path, remote: str, branch: str, product: str, metadata: st
             _on_branch(root, branch)
             if _sha(root, "HEAD") != product or _sha(shared, "HEAD") != metadata:
                 raise SettingsError("a local tip moved since the pending push")
-            return atomic_push(root, shared, remote, branch, code=True, carry=attempt)
+            yield attempt
     except _FAILURES as exc:
         message = (
             f"{COMMAND}: {exc}; publication {attempt.publication}; pending {branch} {product} "
@@ -615,7 +615,8 @@ def _into_outside(
                 f"{COMMAND}: incomplete pending pair: {branch} {previous}, fr {metadata}"
             )
         _approve_push(gate, branch)
-        pushed = _retry_pair(root, remote, branch, previous, metadata)
+        with _retry_pair(root, branch, previous, metadata) as attempt:
+            pushed = push_product_branch(root, remote, branch, carry=attempt)
         emit(f"pushed the migration of {branch} an earlier run committed: {' and '.join(pushed)}")
         return
     base, names = branch_files(root)

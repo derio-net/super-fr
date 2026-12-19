@@ -110,7 +110,11 @@ def push_product_branch(
     if code:
         _refuse_quiet_drift(root)
     space = space_for(root)
-    record = (lambda: _record_pushed_head(root, space)) if code else None
+    record = (
+        (lambda: _record_pushed_head(root, space))
+        if code and not (carry and carry.paired)
+        else None
+    )
     if carry is not None:
         if _git(root, "rev-parse", "HEAD").strip() != carry.product:
             raise PushRefusedError("the product branch moved before recording the head")
