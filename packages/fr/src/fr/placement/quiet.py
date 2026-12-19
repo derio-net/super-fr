@@ -61,7 +61,10 @@ def placement_checkout(root: Path, branch: str) -> bool:
     return (
         branch in (QUIET_BRANCH, CONFIG_BRANCH)
         and (root / ".git").is_file()
-        and root == (worktree_path(root).parent / branch).resolve()
+        and (
+            root == (worktree_path(root).parent / branch).resolve()
+            or (str(paths._common_dir(root)), str(root)) in _OWNED
+        )
         and head_branch(root) == branch
         and read_switch(root) is not None
     )
@@ -1292,6 +1295,9 @@ def quiet_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     if recorded is not None:
         check_quiet(root, recorded)
         path = recorded
+        # The recursive commit runs from this verified host mount, not the workspace
+        # carrying the marker. In a devcontainer $HOME cannot reconstruct its path.
+        _check_owner(root, path)
     check_branch(branch)
     if create and recorded is None:  # never a worktree created at a recorded path
         ensure_worktree(root)

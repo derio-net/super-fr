@@ -168,6 +168,25 @@ def test_in_a_container_quiet_resolves_under_the_recorded_checkout(
     assert not quiet.worktree_path(ws).exists()  # and nothing was created there
 
 
+def test_a_commit_in_the_recorded_mount_does_not_run_product_hooks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.commit import commit_paths
+
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
+    _in_container(monkeypatch, tmp_path)
+    hook = repo / ".git/hooks/prepare-commit-msg"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    note = space_for(ws).root / feature_path("x") / "note"
+    note.write_text("from the mount")
+    outcome = commit_paths(ws, [note], "chore(fr): mounted note")
+    assert outcome.committed, outcome.reason
+    assert git(fr_wt, "show", f"HEAD:{note.relative_to(fr_wt)}") == "from the mount"
+
+
 def test_a_recorded_path_that_is_not_this_repos_fr_worktree_refuses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

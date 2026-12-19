@@ -431,6 +431,7 @@ _FAILURES = (
     OSError,
     subprocess.SubprocessError,
     UnicodeError,
+    KeyboardInterrupt,
 )
 
 
@@ -508,6 +509,8 @@ def _migration(root: Path, branch: str, base: str, names: list[str]) -> Iterator
         start = _run(root, "rev-parse", "HEAD").strip()
         old_fr = _run(shared, "rev-parse", "HEAD").strip()
         attempt = CarryPush(shared, start, old_fr)
+        status = ("status", "--porcelain", "--untracked-files=all", "--no-renames")
+        initial = set(_run(shared, *status).splitlines())
         dirty = _status(root, names)
         if dirty:
             raise SettingsError(f"{COMMAND}: uncommitted changes in the files to migrate: {dirty}")
@@ -519,8 +522,8 @@ def _migration(root: Path, branch: str, base: str, names: list[str]) -> Iterator
                 try:
                     if attempt.removing:
                         _undo_removal(root, branch, start, attempt.product, base, names)
-                    if attempt.pending:
-                        _run(root, "update-ref", "-d", attempt.pending, attempt.product)
+                    if attempt.paired:
+                        attempt.pair(root, branch, keep=False)
                     tip = attempt.record or attempt.carry
                     if tip and _run(shared, "rev-parse", "HEAD").strip() != old_fr:
                         vouch.move(shared, tip, old_fr)
@@ -538,9 +541,9 @@ def _migration(root: Path, branch: str, base: str, names: list[str]) -> Iterator
                     changes = (
                         _status(tree, names)
                         if tree == root
-                        else _run(tree, "status", "--porcelain", "--untracked-files=all").rstrip()
+                        else "\n".join(sorted(set(_run(tree, *status).splitlines()) - initial))
                     )
-                    if now != old or (tree == root and changes) or problems:
+                    if now != old or changes or problems:
                         problems.append(
                             f"{label} at {now} (was {old}) in {tree}: {changes or 'clean'}"
                         )
@@ -555,10 +558,36 @@ def _migration(root: Path, branch: str, base: str, names: list[str]) -> Iterator
                     f"record {attempt.record}): " + "; ".join(problems)
                 )
             )
-            raise SettingsError(
+            message = (
                 f"{COMMAND}: {exc}; publication {attempt.publication}; {result}. "
                 f"Run `{COMMAND}` again after resolving the refusal"
-            ) from exc
+            )
+            if isinstance(exc, KeyboardInterrupt):
+                raise KeyboardInterrupt(message) from exc
+            raise SettingsError(message) from exc
+
+
+def _retry_pair(root: Path, remote: str, branch: str, product: str, metadata: str) -> list[str]:
+    """The earlier attempt already recorded the head. Never record again or roll it back."""
+    from fr.git_policy.push import atomic_push
+    from fr.placement import quiet
+
+    shared = quiet.ensure_worktree(root)
+    attempt = CarryPush(shared, product, metadata, paired=True)
+    try:
+        with quiet.fr_worktree_lock(shared):
+            _on_branch(root, branch)
+            if _sha(root, "HEAD") != product or _sha(shared, "HEAD") != metadata:
+                raise SettingsError("a local tip moved since the pending push")
+            return atomic_push(root, shared, remote, branch, code=True, carry=attempt)
+    except _FAILURES as exc:
+        message = (
+            f"{COMMAND}: {exc}; publication {attempt.publication}; pending {branch} {product} "
+            f"and fr {metadata}; inspect both branches before retrying `{COMMAND}`"
+        )
+        if isinstance(exc, KeyboardInterrupt):
+            raise KeyboardInterrupt(message) from exc
+        raise SettingsError(message) from exc
 
 
 def _into_outside(
@@ -577,12 +606,19 @@ def _into_outside(
     source = _sha(root, "HEAD")
     # Hooks may freely rewrite the removal subject. Remember the exact unacknowledged
     # tip independently of the message, across process exits and lost push replies.
-    pending = f"refs/fr/migrate-branch/{branch}"
-    previous = _sha(root, pending)
-    if previous and previous != source:
-        raise SettingsError(f"{COMMAND}: pending removal {previous} at {pending}; {branch} moved")
-    base, names = branch_files(root)
+    previous = _sha(root, f"refs/fr/migrate-branch/{branch}")
+    metadata = _sha(root, f"refs/fr/migrate-metadata/{branch}")
     remote = _remote(root)
+    if previous or metadata:
+        if not previous or not metadata:
+            raise SettingsError(
+                f"{COMMAND}: incomplete pending pair: {branch} {previous}, fr {metadata}"
+            )
+        _approve_push(gate, branch)
+        pushed = _retry_pair(root, remote, branch, previous, metadata)
+        emit(f"pushed the migration of {branch} an earlier run committed: {' and '.join(pushed)}")
+        return
+    base, names = branch_files(root)
     fragments = _branch_fragments(root, base, branch) if base is not None else []
     if base is not None and (names or fragments):
         from fr.change import model as change_model
@@ -604,25 +640,16 @@ def _into_outside(
             _carry(root, current, branch, at_head, change, message, emit, attempt=attempt)
             subject = f"{_OFF_SUBJECT.format(branch=branch)} (placement {current}, R28)"
             _remove(root, branch, base, names, subject, attempt)
-            _run(root, "update-ref", pending, attempt.product, "0" * len(attempt.product))
-            attempt.pending = pending
             pushed = push_product_branch(root, remote, branch, carry=attempt)
-            _run(root, "update-ref", "-d", pending, attempt.product)
     else:
-        code = previous is not None or _migration_pending(root, branch, remote)
+        code = _migration_pending(root, branch, remote)
         if not code and not fr_pending(root, remote):
             emit(f"nothing to migrate: {branch} carries no fr artifact (placement {current})")
             return
         if code:
             _approve_push(gate, branch)
         try:
-            if previous:
-                _on_branch(root, branch)
-                if _sha(root, "HEAD") != previous:
-                    raise SettingsError(f"{COMMAND}: {branch} moved before retry")
             pushed = push_product_branch(root, remote, branch, code=code)
-            if previous:
-                _run(root, "update-ref", "-d", pending, previous)
         except PushRefusedError as e:
             raise SettingsError(f"{COMMAND}: retry the pending push with `{COMMAND}`: {e}") from e
     what = f"migrated {len(names)} artifact(s) of {branch}" if names else (
@@ -747,6 +774,10 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
         # otherwise plant `.github/workflows/x.yml` here.
         held = move_back.files_at(frwt, tip, prefix)
         files = move_back.feature_files(layout, fid, held).files
+        start = _run(root, "rev-parse", "HEAD").strip()
+        _on_branch(root, branch)
+        if files and (dirty := _status(root, list(files))):
+            raise SettingsError(f"{COMMAND}: uncommitted changes in the files to copy: {dirty}")
         written: list[str] = []
         for rel, (mode, data) in sorted(files.items()):
             target = inside(root, rel)
@@ -758,9 +789,40 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
                 target.chmod(0o755)
             written.append(rel)
         if written:
-            _run(root, "add", "--", *written)
-            _run(root, "commit", "-q", "-m",
-                 f"{_INTO_SUBJECT.format(branch=branch)} (R28)", "--", *written)  # fmt: skip
+            paths_written = [f":(literal){n}" for n in written]
+            _run(root, "add", "--", *paths_written)
+            index = ("ls-files", "--stage", "--", *paths_written)
+            staged = _run(root, *index)
+            try:
+                subject = f"{_INTO_SUBJECT.format(branch=branch)} (R28)"
+                _run(root, "commit", "-q", "-m", subject, "--", *paths_written)
+            except _FAILURES as exc:
+                _on_branch(root, branch)
+                if (
+                    _sha(root, "HEAD") != start
+                    or _run(root, *index) != staged
+                    or any(
+                        not (root / n).is_file()
+                        or (root / n).is_symlink()
+                        or (root / n).read_bytes() != files[n][1]
+                        for n in written
+                    )
+                ):
+                    raise SettingsError(
+                        f"{exc}; changed during commit; left {written} in {root}"
+                    ) from exc
+                _run(root, "diff", "--quiet", "--", *paths_written)
+                _run(
+                    root,
+                    "restore",
+                    "--source",
+                    start,
+                    "--staged",
+                    "--worktree",
+                    "--",
+                    *paths_written,
+                )
+                raise
         move_check.run_to_product(root, layout, fid)  # before anything leaves `fr` or is pushed
         with quiet.fr_worktree_lock(frwt):
             if _tree(frwt, "HEAD", f"{prefix}/") != _tree(frwt, tip, f"{prefix}/"):

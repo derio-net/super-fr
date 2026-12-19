@@ -460,7 +460,25 @@ class CarryPush:
     carry: str | None = None
     record: str | None = None
     publication: str = "not attempted"
-    pending: str | None = None
+    paired: bool = False
+
+    @property
+    def metadata(self) -> str:
+        return self.record or self.carry or self.original_fr
+
+    def pair(self, root: Path, branch: str, *, keep: bool) -> None:
+        """Both refs or neither. A retry never guesses from subjects or a tracking ref."""
+        verb = "create" if keep else "delete"
+        _git(
+            root,
+            "update-ref",
+            "--stdin",
+            stdin=(
+                f"{verb} refs/fr/migrate-branch/{branch} {self.product}\n"
+                f"{verb} refs/fr/migrate-metadata/{branch} {self.metadata}\n"
+            ),
+        )
+        self.paired = keep
 
     def observe(
         self, root: Path, remote: str, branch: str, tip: str | None, *, rejected: bool
@@ -588,7 +606,7 @@ def _atomic_push(
         if not names:
             return []
         if carry:
-            expected = carry.record or carry.carry or carry.original_fr
+            expected = carry.metadata
             if (
                 _sha(fr_root, "HEAD") != expected
                 or (tip or _sha(root, f"refs/remotes/{remote}/{QUIET_BRANCH}")) != expected
@@ -610,6 +628,8 @@ def _atomic_push(
         if any(a in FORCE_FLAGS or a.startswith("+") for a in argv[1:]):  # a last defence
             raise PushRefusedError(f"refusing a forced git call: git {' '.join(argv)}")
         if carry is not None:
+            if not carry.paired:
+                carry.pair(root, branch, keep=True)
             argv.insert(1, "--porcelain")
             carry.publication = "uncertain"
         try:
@@ -636,6 +656,8 @@ def _atomic_push(
             if tip is not None:
                 run_git(root, ["update-ref", f"refs/remotes/{remote}/{QUIET_BRANCH}", tip])
                 vouch.prune(fr_root, remote)
+            if carry is not None:
+                carry.pair(root, branch, keep=False)
             return names
         detail = (done.stderr or done.stdout).strip()
         listed = run_git(root, ["ls-remote", "--heads", remote, f"refs/heads/{QUIET_BRANCH}"])

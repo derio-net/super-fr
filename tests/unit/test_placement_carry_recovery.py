@@ -185,8 +185,9 @@ def test_transport_failure_checks_the_actual_destination(
     assert not git(ws, "for-each-ref", "refs/fr/migrate-branch/")
 
 
+@pytest.mark.parametrize("already_carried", [True, False])
 def test_concurrent_index_edit_survives_a_failed_head_commit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, already_carried: bool
 ) -> None:
     from fr.artifacts import commit
 
@@ -194,6 +195,21 @@ def test_concurrent_index_edit_survives_a_failed_head_commit(
     fr = quiet.ensure_worktree(ws)
     real = commit._git
     rel = f"{LIVE}/feature.yaml"
+    if already_carried:
+        base, names = drift.branch_files(ws)
+        assert base
+        with drift._migration(ws, "feat/live", base, names) as attempt:
+            drift._carry(
+                ws,
+                paths.QUIET,
+                "feat/live",
+                {FRAG: ("100644", FRAG_TEXT.encode())},
+                None,
+                "earlier carry",
+                print,
+                attempt=attempt,
+            )
+    original = _head(fr)
 
     def edited(cwd: Path, *args: str, **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cwd == fr and "commit" in args:
@@ -209,6 +225,8 @@ def test_concurrent_index_edit_survives_a_failed_head_commit(
     with pytest.raises(SettingsError) as error:
         drift.migrate_branch(ws)
     assert git(fr, "show", f":{rel}").endswith("# concurrent index edit\\n")
+    if already_carried:
+        assert _head(fr) == original
     assert rel in str(error.value) and _head(fr) in str(error.value)
     assert "residue" in str(error.value)
 
@@ -355,3 +373,92 @@ def test_branch_diff_keeps_raw_git_names(tmp_path: Path, control: bool) -> None:
         drift.migrate_branch(ws)
         _landed(ws, tmp_path / "origin.git")
         assert git(ws, "rev-parse", f"HEAD:{name}").strip() == blob
+
+
+@pytest.mark.parametrize("retry", ["rewound", "product-moved", "lost", "cancelled", "rejected"])
+def test_retry_preserves_the_pending_pair(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, retry: str
+) -> None:
+    from fr.git_policy import vouch
+
+    _, ws = drifted(tmp_path)
+    fr = quiet.ensure_worktree(ws)
+    origin = tmp_path / "origin.git"
+    old = _head(fr)
+    refs = git(origin, "show-ref")
+    run = push.run_git
+    fetch = vouch.fetch
+
+    def timeout(
+        cwd: Path, args: Sequence[str], *a: Any, **kw: Any
+    ) -> subprocess.CompletedProcess[str]:
+        if args[0] == "push":
+            if retry == "cancelled":
+                raise KeyboardInterrupt
+            raise subprocess.TimeoutExpired("git push", 120)
+        return run(cwd, args, *a, **kw)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(push, "run_git", timeout)
+        with pytest.raises(
+            KeyboardInterrupt if retry == "cancelled" else SettingsError,
+            match="publication uncertain",
+        ):
+            drift.migrate_branch(ws)
+    pair = _head(ws), _head(fr)
+    assert git(origin, "show-ref") == refs and pair[1] != old
+    assert (marker_at(ws) or {}).get("placement", "repo") == "repo"
+
+    def successor(root: Path, remote: str) -> None:
+        fetch(root, remote)
+        git(ws, "commit", "--allow-empty", "-qm", "concurrent work")
+
+    def lose(
+        cwd: Path, args: Sequence[str], *a: Any, **kw: Any
+    ) -> subprocess.CompletedProcess[str]:
+        result = run(cwd, args, *a, **kw)
+        if args[0] == "push":
+            assert result.returncode == 0
+            raise subprocess.TimeoutExpired("git push", 120)
+        return result
+
+    if retry == "rewound":
+        git(fr, "reset", "--hard", old)
+    elif retry == "product-moved":
+        monkeypatch.setattr(vouch, "fetch", successor)
+    elif retry == "lost":
+        monkeypatch.setattr(push, "run_git", lose)
+    elif retry == "rejected":
+        _hook(origin / "hooks", "pre-receive", "exit 1")
+    if retry in ("lost", "cancelled"):
+        drift.migrate_branch(ws)
+        _landed(ws, origin)
+        assert not git(ws, "for-each-ref", "refs/fr/migrate-branch/", "refs/fr/migrate-metadata/")
+    else:
+        with pytest.raises(SettingsError) as error:
+            drift.migrate_branch(ws)
+        assert all(sha in str(error.value) for sha in pair)
+        assert git(origin, "show-ref") == refs
+        for kind, sha in zip(("branch", "metadata"), pair, strict=True):
+            assert git(ws, "rev-parse", f"refs/fr/migrate-{kind}/feat/live").strip() == sha
+        if retry == "rejected":
+            assert (_head(ws), _head(fr)) == pair
+
+
+def test_reverse_product_hook_refusal_can_retry(tmp_path: Path) -> None:
+    from tests.unit.test_placement_drift import back_of
+    from tests.unit.test_placement_drift_hardening import quiet_branch
+
+    root, ws = quiet_branch(tmp_path)
+    (here,) = (quiet.worktree_path(ws) / "features").glob("*/q")
+    rel = back_of(here)
+    before = _head(ws)
+    hook = _hook(root / ".git/hooks", "pre-commit", "echo stopped >&2; exit 1")
+    with pytest.raises(SettingsError, match="stopped"):
+        drift.migrate_branch(ws)
+    assert _head(ws) == before and not git(ws, "status", "--porcelain")
+    assert (here / "acceptance.yaml").read_text() == FRAG_TEXT
+    hook.unlink()
+    drift.migrate_branch(ws)
+    assert git(tmp_path / "origin.git", "show", f"feat/q:{rel}") == FRAG_TEXT
+    assert (marker_at(ws) or {}).get("placement") == "repo"

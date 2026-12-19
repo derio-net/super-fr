@@ -1996,7 +1996,8 @@ files to where the placement keeps them and pushes both sides. When moving to
 quiet, fr commits the copy on `fr`, removes the files from the product branch,
 then records that branch's head on `fr`. Product commit hooks still run on the
 product branch. fr's own commits on `fr` and `fr-config` skip those hooks without
-changing Git settings or disabling signing.
+changing Git settings or disabling signing for `git commit`. The initial copy,
+built directly as a Git object, is unsigned.
 
 If the move to quiet fails before publication, fr takes back its own changes.
 If a writer moved a tip or edited a file in the meantime, inspect the reported
@@ -2004,6 +2005,8 @@ commits and paths before retrying. If Git lost the reply to a push, fr checks
 both remote tips. Matching tips mean success. When publication is uncertain,
 fr keeps the local commits: check both remote branches, then run
 `fr placement migrate-branch` again in the same workspace to finish the push.
+The retry uses the exact pair of commits, even if a hook rewrote the commit
+message. If either local tip has moved, fr reports the pending pair and stops.
 
 The branch gets a feature of its own there, and that feature always names
 the workspace's branch, whatever a run's cursor says. The branch may also have changed
