@@ -34,13 +34,21 @@ steps:
           reviewer: DebugReview
           findings: migration-advice,d-r1,d-r2,move-pair-advice
   deliver:
-    state: running
-    at: '2026-12-19T17:49:18+00:00'
+    state: done
+    at: '2026-12-19T18:46:13+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2129
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-19T17:49:18+00:00'
           harness: omp
           session: 01a28f4f-a4dc-719c-92df-ff20c42c11f7
+          returned: '2026-12-19T18:45:15+00:00'
+          outcome: done
+        evidence:
+          tests: ci:5548a28449d6fdf56f986e9187dde92a8c0e824d+158916ef9e7f1a22c931c04def8fe7224e96c877;tree=82677f6d776a4108c43c083146a27c62f9fc4a5c36e8ab2e23585e984bbeb000
+          docs: 158916ef9e7f1a22c931c04def8fe7224e96c877:fdea2c7b07202bc5398a2d57236b885d7f6bbcaa56efa6b6ba1751589343c14a
+          settle: fix/fix:clean/green@5548a28449d6fdf56f986e9187dde92a8c0e824d
 fr_version: 10.1.1
 pr: https://github.com/derio-net/super-fr/pull/2129
