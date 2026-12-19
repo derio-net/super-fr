@@ -1,0 +1,3 @@
+fr_schema: 1
+branch: fix/omp-acceptance-reads
+base: 7533b1d8813936f8096f124d12f9beb80d125ca2
