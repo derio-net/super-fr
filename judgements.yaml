@@ -1,5 +1,5 @@
 schema: 17
-ranked_at: 2026-12-18
+ranked_at: 2026-12-19
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,24 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2110":
+    tier: 3
+    theme: model-bindings
+    cx: L
+    severity: med
+    kind: feature
+    verified: true
+    detail: "At `bindings/health.py:125-143` only dead bindings get replacement proposals. A usage limit left all four omp tiers unknown during #1953 and blocked a required review until the provider recovered."
+    note: "Separate from #1192 (invalid configuration). Choose only operator-configured live alternatives in order; record the reason and retry time without replacing the primary. Keep #591's dead-binding path."
+  "super-fr#2109":
+    tier: 2
+    theme: release
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: true
+    detail: "On 9120a5d08c22 `scripts/release_check.py:72` and `scripts/changes.py:246,267,385,419,447` run read-only Git commands with the parent environment. This is separate from the credential-free release decision."
+    note: "After #1953 (same checker), isolate the Git read environment and test the checker and fragment paths with synthetic inputs. Preserve the forge operations that require authentication."
   "super-fr#2104":
     tier: 2
     theme: harness-neutrality
@@ -465,8 +483,8 @@ issues:
     severity: high
     kind: feature
     verified: true
-    detail: "S4 switched on v10.0.0. S5 waits for three consecutive clean waves; the single #2061 rehearsal was not a wave. R41 also requires R42 dispatch before enabling the notice."
-    note: "Record the clean waves and prove dispatch before enabling deprecation. #1937 and #1939 are independent follow-ons."
+    detail: "Waves 31–33 met the three-wave condition. S5 is active on its own branch; the quiet dispatch and discovery phase passed review. No second batch."
+    note: "R41 notice stays off until a separate change. Operator owns merge and the forward-only rollout; verify consumer stamps separately for #1191."
   "super-fr#1952":
     tier: 3
     theme: wave-queue
@@ -524,7 +542,7 @@ issues:
     kind: parked
     verified: true
     distinct_from: ["super-fr#1953"]
-    detail: "Tracking only. S1-S4 and S6 landed; S4 #1952 closed. Three consecutive clean waves remain before S5 #1953. No umbrella dispatch or automatic close."
+    detail: "Tracking only. S1–S4 and S6 landed; waves 31–33 closed cleanly. S5 #1953 is in progress. No umbrella dispatch or automatic close."
     note: "Cross-link #1652 for the cursor and Router, #1189 for delivery evidence, #1798 for authority. The implementation contract is the epic on fr, not the original design alternatives."
   "super-fr#1933":
     tier: 3
@@ -4170,8 +4188,8 @@ issues:
     severity: low
     kind: defect
     verified: true
-    detail: "The two samples still have raw keys on fr in the October batch-forge-remainder and cloud-triage run usage files at :70 and :428. Pin sources now live in triage state; its build script treats the old history page as frozen."
-    note: "Separate the architecture refresh and reproducibility check from an audited usage correction. Respect frozen records. Neither blocks #1655."
+    detail: "The triage-state architecture fragment says 36 of 57 pinned; only six source pins are still open. `authored-src/build.py` deliberately excludes frozen history. Raw brief keys remain in the October batch-forge-remainder and cloud-triage usage files on fr at :70 and :428."
+    note: "Split pin refresh and reproducibility on fixed facts from audited usage correction and a tripwire. `usage/backfill.py:244-323` refreshes unpriced sessions or adds missing files, not a general key migration. Do not rewrite frozen records or restore docs/triage. Keep open through both checks."
   super-fr#1184:
     tier: 4
     theme: forge-adapter
@@ -4369,8 +4387,8 @@ issues:
     severity: med
     kind: defect
     verified: true
-    detail: "Model loading moved from triage_batch_cmd.py:1051 to `triage/batch_preflight.py:58-59`. The agent-worktree branch still returns before the lock in `fr-worktree-remove.sh:16-23`; install warnings remain at :954 and :1147."
-    note: "Fix the dispatch and drive model error path before #1656 reuses it. Track doctor registration, teardown locking and installer/container evidence independently."
+    detail: "Model loading moved from triage_batch_cmd.py:1051 to `triage/batch_preflight.py:59-60`. Dispatch and driver reads catch TriageError, not ModelsError. `fr-worktree-remove.sh:16-23` exits before the lock. `install.sh:954,1147` still warns; the CLI lists cloud doctor, not a general doctor."
+    note: "Split before dispatch. Model errors first after #1953 (shared preflight, dispatch and tests), before #1656. Separate agent removal concurrency, registration diagnostics and installer failures with real-container proof or explicit debt. No close for a partial fix."
   super-fr#1183:
     tier: 4
     theme: closeout
@@ -4567,8 +4585,8 @@ issues:
     severity: med
     kind: defect
     verified: true
-    detail: "Report rendering retired at `matrix_status_split.py:227`; `triage/debt.py:29` checks a whole line. #363 refreshed on Dec 15, but #1121 still opens with an acceptance debt table, not the original proposal."
-    note: "Recover #1121 and account for outstanding findings. Reuse #1953's consumer inventory to verify migration stamps explicitly; a quiet switch alone proves no stamp. Keep #1189 open."
+    detail: "Report rendering retired at `matrix_status_split.py:227`. Both `triage/debt.py:29` and `commands/debt_cmd.py:327-328` require a whole marker line. #363 refreshed Dec 18; closed #1121 still opens with a debt table. The debt-engine journal links p1-r6/r7 and p4-r11/r12 to closed #1181, #1182, #1185 and #1186."
+    note: "Verify ignored-report migration and the merged-PR adoption case separately from closed #1219. Recover #1121 from history with operator approval. After #1953 reuse its inventory to check consumer stamps explicitly; quiet is not proof of migration. No blanket migration or closure."
   super-fr#1182:
     tier: 4
     theme: artifact-migration
@@ -38004,7 +38022,7 @@ batches:
 features:
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
-  ids: ["super-fr#2006", "super-fr#1971", "super-fr#1954", "super-fr#1885", "super-fr#1995"]
+  ids: ["super-fr#2006", "super-fr#1971", "super-fr#1954", "super-fr#1885", "super-fr#1995", "super-fr#2109"]
   why: "Decide who writes fr and how to bind changes to a review or a later independent walk before trusting automatic releases."
   start: "Review #2086. Coordinate the #1885 design with #1954 and keep #1971 enforcement separate from S4."
 - rank: 3
@@ -38068,7 +38086,7 @@ features:
   title: "Quiet adoption and configuration fidelity"
   ids: ["super-fr#1953", "super-fr#2027", "super-fr#2010", "super-fr#2071", "super-fr#2004", "super-fr#1191"]
   why: "Resolve containment and silent configuration fallbacks before rollout. Track consumer stamps and outstanding digest repairs separately."
-  start: "Review #2010 and #2071 separately. The switch is complete; #1953 waits for three clean waves."
+  start: "Finish the active #1953 run. Review #2010 and #2071 separately; reuse the inventory for #1191."
 - rank: 62
   title: Placement follow-ups
   ids:
@@ -38141,7 +38159,7 @@ features:
   - super-fr#1193
   - super-fr#2029
   why: "Keep plans, debt and historical usage attributable after a move or a failed write."
-  start: "Take #2029 separately; split #1193 into usage and triage-source checks."
+  start: "Split #1193 into audited usage correction and triage-state pin refresh with a reproducible build."
 - rank: 12
   title: Docs, help and skill wording
   ids:
@@ -38341,8 +38359,8 @@ features:
   why: "Review what a profile can read and what evidence the operator actually sees before station binding."
 - rank: 34
   title: "Configuration and launch of dispatched sessions"
-  ids: ["super-fr#1192", "super-fr#2069", "super-fr#2067", "super-fr#2068"]
-  why: "Model errors, isolation selection, shell command resolution and brief exposure belong at admission or launch. Split installer cleanup from #1192."
+  ids: ["super-fr#1192", "super-fr#2069", "super-fr#2067", "super-fr#2068", "super-fr#2110"]
+  why: "Separate invalid model configuration (#1192) from temporary provider limits (#2110). Keep isolation, shell resolution, brief exposure and installer cleanup independent."
 - rank: 35
   title: "Independent test completion and freshness evidence"
   ids: ["super-fr#1942", "super-fr#1980", "super-fr#1903", "super-fr#1904", "super-fr#2038"]
