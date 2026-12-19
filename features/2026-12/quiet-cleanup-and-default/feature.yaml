@@ -6,6 +6,7 @@ heads:
 - 40cc2bd6bc64fb9e16ee01cd6d7b1c85758a1031
 - 6f949e09f5bbb400f662927ea8c30d7bb66165a4
 - d70298280d2d7615c9c00d501c2407dfaef59ea0
+- 74e70c83338a5ea43680847d84baeccd63fc123c
 formerly:
   features:
   - moved__2026-12-09-quiet-cleanup-and-default
