@@ -423,7 +423,7 @@ def reader_layout(product: Path, placement: str, root: Path | None = None) -> Cl
     placement's root, for a checkout that is no workspace of it (then no feature is its own).
     Nothing is created but objects, a cache file and a temporary copy. A branch that cannot be
     converted is a `SettingsError` that names the file, never an empty layout."""
-    from fr.placement.merged import default_ref, pushed_ref
+    from fr.placement.merged import _rel, default_ref, pushed_ref
 
     product = Path(product)
     ref, _ = default_ref(product)
@@ -444,7 +444,7 @@ def reader_layout(product: Path, placement: str, root: Path | None = None) -> Cl
         pushed = files = disk = view.tip()
     else:
         repo = Path(_git(space.root, ["rev-parse", "--show-toplevel"]).decode().rstrip("\n"))
-        base = space.root.resolve().relative_to(repo.resolve()).as_posix()
+        base = _rel(space.root, repo)
         base = "" if base == "." else base
         found = pushed_ref(space.root, placement)
         at = found[1] if found is not None else ""
