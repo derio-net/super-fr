@@ -828,3 +828,108 @@ def test_progress_beyond_the_walk_limit_reuses_the_open_proposal(
     code, out = _invoke(work, *args)
     assert code == 2 and "pull/1" in out, out
     assert len(forge.opened) == 1
+
+
+# --- review round 3: a first assignment names the PINNED commit ------------------------
+
+
+def _canonical_body(work: Path, commit: str) -> str:
+    """The issue body `fr apply` renders for phase 1 of the plan pinned at *commit*."""
+    from dataclasses import replace
+
+    from fr.placement.dispatch import QuietPlans
+    from fr.placement.dispatch_pin import _at
+    from fr.render import render_body
+
+    pushed = QuietPlans(work)
+    plan = pushed.plan(Path(PLAN))
+    assert plan.snapshot is not None
+    plan = replace(plan, snapshot=replace(plan.snapshot, product="example/work"))
+    pinned = replace(plan, pinned=_at(pushed, plan.snapshot, commit))
+    return render_body(pinned.phases[0], pinned)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "prior-revision",
+        "prior-revision-canonical",
+        "lone-marker",
+        "plan-line-elsewhere",
+    ],
+)
+def test_a_first_assignment_must_name_the_pinned_commit_in_its_header(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str
+) -> None:
+    """An issue fr made for an older pin, or one whose header is not the one apply renders
+    for the pinned commit, never proves a phase untracked at approval."""
+    from fr.placement.dispatch import QuietPlans
+    from fr.render import dispatch_marker
+    from fr_dispatch import tick
+
+    work, author = quiet_inputs(tmp_path, tracked=False)
+    prev = pin_for(work, PLAN)
+    old = QuietPlans(work).plan(Path(PLAN))
+    old_canonical = _canonical_body(work, prev.commit)
+    (author / FIRST / "spec.md").write_text("# Real spec 1, revised\n")
+    publish_inputs(work, author)
+    gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    current = pin_for(work, PLAN)
+    assert current.commit != prev.commit
+    marker = dispatch_marker(old, 1)
+    text = {
+        "prior-revision": f"Old plan fr@{prev.commit}:{prev.directory}\n{marker}\n",
+        "prior-revision-canonical": old_canonical,
+        "lone-marker": f"x\n{marker}\n",
+        "plan-line-elsewhere": (
+            f"{marker}\n\n📋 Plan:   fr@{current.commit}:{current.directory}\n"
+        ),
+    }[body]
+    gh.add_issue("example/work", 5, labels={"fr:ready", "runner:cncd"}, body=text)
+    _relink(author, "https://github.com/example/work/issues/5")
+    publish_inputs(work, author)
+    mutations = gh.attempted_mutations
+    runner = _runner()
+    result = tick(QuietPlans(work).plan(Path(PLAN)), gh, runner)
+    assert result.errors and "header" in result.failures[0], result
+    assert not runner.dispatched and gh.attempted_mutations == mutations
+    failures: list[str] = []
+    assert PLAN not in [p.meta.plan for p in _discover(gh, failures)]
+    assert any("header" in f for f in failures), failures
+
+
+def test_an_apply_created_tracker_stays_bound_across_the_next_progress_apply(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The legitimate first assignment: apply creates the issue under the merged pin, the
+    bridge dispatches it, and a later apply after progress alone keeps it, with no new
+    pin and no new issue."""
+    from fr.commands import apply_cmd
+    from fr_dispatch import tick
+
+    work, author = quiet_inputs(tmp_path, tracked=False)
+    gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
+    forge = pin_forge(monkeypatch)
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    args = ("apply", PLAN, "--to", "cncd", "--yes")
+    code, out = _invoke(work, *args)
+    assert code == 0 and len(gh.issues) == 1, out
+    git(work, "fetch", "-q", "origin")
+    runner = _runner()
+    assert tick(_old_plan(_discover(gh)), gh, runner).synced == 1
+    git(author, "pull", "-q", "--ff-only", "origin", "fr")
+    _edit_phase(author, lambda d: d["state"]["steps"]["P1.T1.S1"].update(note="half way"))
+    publish_inputs(work, author)
+    from fr.placement.quiet import ensure_worktree
+
+    git(ensure_worktree(work), "merge", "--ff-only", "-q", "origin/fr")
+    code, out = _invoke(work, *args)
+    assert code == 0, out
+    assert not forge.opened and len(gh.issues) == 1
+    failures: list[str] = []
+    assert PLAN in [p.meta.plan for p in _discover(gh, failures)] or not failures, failures
+    assert not [f for f in failures if PLAN in f], failures
