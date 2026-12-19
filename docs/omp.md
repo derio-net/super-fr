@@ -101,8 +101,9 @@ most are these.
   never migrate artifacts, even in CI. A stale plan does not hide a failing row. If the
   artifact root or acceptance data needs migration, the command refuses and tells you how
   to migrate it. Version 1 fragments can be checked without rewriting them, but a `local`
-  status or stamp in a version 1 fragment is invalid. `report` still writes the requested
-  report. Commands that change rows still go through the normal migration checks.
+  status or stamp in a version 1 fragment is invalid. If the fragment is newer than the
+  installed fr, upgrade fr instead of migrating. `report` still writes the requested report.
+  Commands that change rows still go through the normal migration checks.
 - **Where a command runs.** The `bash` tool of omp takes no directory argument. The tool starts
   each call in the session directory, or in the directory that a leading `cd` names. The tool
   keeps one shell for each session, but a `cd` inside a command does not carry over to the next call. So the

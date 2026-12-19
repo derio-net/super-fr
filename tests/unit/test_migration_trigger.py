@@ -547,7 +547,13 @@ def test_acceptance_reads_refuse_obsolete_inputs(
         app, ["--", "acceptance", "--", verb], env={"FR_REPO_ROOT": str(tmp_path), "CI": "1"}
     )
     assert result.exit_code == 2, result.output
-    assert "fr migrate artifacts --yes" in result.output
+    if legacy == "future":
+        assert str(path) in result.output
+        assert "schema_version: 99" in result.output
+        assert "supports up to 2" in result.output and "upgrade fr" in result.output
+        assert "fr migrate artifacts" not in result.output
+    else:
+        assert "fr migrate artifacts --yes" in result.output
     if legacy == "invalid-v1":
         assert "carries `local`" in result.output
     assert path.read_bytes() == before

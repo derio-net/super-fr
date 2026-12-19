@@ -85,6 +85,7 @@ from fr.artifacts.runner import (
     describe,
     inspection_failures,
 )
+from fr.artifacts.view import NewerStamp
 from fr.ci_env import CI_ENV_VARS as CI_ENV_VARS
 from fr.ci_env import ci_truthy
 from fr.ci_env import in_ci as in_ci
@@ -439,9 +440,14 @@ def _stale_read_fragments(root: Path, registry: MigrationRegistry) -> bool:
     kind = registry.kind(name)
     repairs = registry.repairs(name)
     for path in held_here(layout_for(root, read_only=True), name).values():
+        stamp = kind.read_stamp(path)
+        if stamp is not None and stamp > kind.current_version:
+            raise NewerStamp(
+                f"{path}: acceptance fragment declares schema_version: {stamp}, "
+                f"this fr supports up to {kind.current_version}; upgrade fr to read it."
+            )
         if any(repair.applies(path) for repair in repairs):
             return True
-        stamp = kind.read_stamp(path)
         if stamp == kind.current_version:
             continue
         if (stamp, kind.current_version) != (1, 2):
@@ -608,6 +614,8 @@ def ensure_artifacts_current(
             stale = is_stale(root, registry=registry) or _stale_read_fragments(root, reg)
         else:
             stale = is_stale(root, registry=registry)
+    except NewerStamp as e:
+        raise _refuse(emit, [f"fr: {e}"]) from e
     except Exception as e:
         raise _refuse(
             emit,
