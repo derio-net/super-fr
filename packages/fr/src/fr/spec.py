@@ -18,11 +18,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Literal
 
-import yaml
-
 from fr import refs
 from fr.gates import ENV_RE, READ_TAG_ALTERNATION, PostMergeGate, read_old_gate
-from fr.parser import _PHASE_FILE_RE, PlanSchemaError, parse
+from fr.parser import _PHASE_FILE_RE, PlanSchemaError, parse, read_phase
 from fr.render import plan_locally_complete
 from fr.types import PhaseDoc
 
@@ -241,7 +239,7 @@ def _resolve_remote_plan_phases(
             phases: list[PhaseDoc] = []
             for name in sorted(n for n in names if _PHASE_FILE_RE.match(n)):
                 raw = gh.read_file(repo, f"{path}/{name}")
-                phases.append(PhaseDoc.model_validate(yaml.safe_load(raw)))
+                phases.append(read_phase(Path(path) / name, raw))
             result = phases
             break
     except Exception:

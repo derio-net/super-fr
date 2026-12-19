@@ -91,20 +91,29 @@ class Source:
         files: list[OldFile] = []
         modes: dict[str, str] = {}
 
-        def add(path: str, when: int, content: File, source: str) -> str:
+        def add(
+            path: str, when: int, content: File, source: str, archive: str | None = None
+        ) -> str:
             mode, data = content
             name = blob(data)
             text = data.decode("utf-8", "surrogateescape")
-            files.append(OldFile(path, (Version(when, name),), text))
+            files.append(OldFile(path, (Version(when, name),), text, archive_path=archive))
             modes[path], self.renamed[path] = mode, source
             return name
 
         for part in self.parts:
             at = f"{paths.FEATURES_DIR}/{part.id}"
-            held = {
-                rel: add(f"{at}/{rel}", part.when, content, part.sources[rel])
-                for rel, content in sorted(part.files.items())
-            }
+            held = {}
+            for rel, content in sorted(part.files.items()):
+                source = part.sources[rel]
+                # A joined feature's last record can be another part's. Keep the
+                # actual paths of zero-based archives for validation and move-back.
+                archive = None
+                if _under(rel, "plan") is not None and _today(source) != rel:
+                    folder = rel.rpartition("/")[0]
+                    if f"{folder}/00.yaml" in part.files:
+                        archive = _today(source)
+                held[rel] = add(f"{at}/{rel}", part.when, content, source, archive)
             self.renamed[at] = part.branch or part.id
             merged = part.record is not None
             directories.append(

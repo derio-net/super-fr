@@ -852,7 +852,8 @@ def test_migrate_uses_explicit_target_repo(tmp_path):
     assert plan.meta.target_repo == "derio-net/frank"
 
 
-def test_migrate_phase_zero_v1_plan_fails_loud(tmp_path):
+@pytest.mark.parametrize("folder", ["plans", "implemented/plans", "archived-plans"])
+def test_migrate_phase_zero_v1_plan_fails_loud(tmp_path, folder):
     """Phase numbering starts at 1: migrating a v1 plan with '## Phase 0'
     must raise at migration time — not silently produce an invalid v2 folder
     the bridge would skip forever. The source .md stays unarchived and no
@@ -860,7 +861,8 @@ def test_migrate_phase_zero_v1_plan_fails_loud(tmp_path):
     from fr.migrate import MigrationError, migrate_repo
 
     repo = _make_repo(tmp_path)
-    p = _plans(repo) / "2026-05-10-zero-phase.md"
+    p = repo / ARTIFACT_ROOT / folder / "2026-05-10-zero-phase.md"
+    p.parent.mkdir(exist_ok=True)
     p.write_text(
         "# Zero Phase\n\n"
         f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
@@ -872,9 +874,7 @@ def test_migrate_phase_zero_v1_plan_fails_loud(tmp_path):
     with pytest.raises(MigrationError, match="00.yaml"):
         migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
     assert p.exists(), "source .md must not be archived on failed migration"
-    assert not (_plans(repo) / "2026-05-10-zero-phase").is_dir(), (
-        "failed migration must not strand a half-built folder"
-    )
+    assert not p.with_suffix("").is_dir(), "failed migration must not strand a half-built folder"
 
 
 def test_migrate_recovers_prose_depends_on(tmp_path):

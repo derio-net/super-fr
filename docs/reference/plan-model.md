@@ -5,9 +5,10 @@ tldr: |
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/types.py
+  - packages/fr/src/fr/parser.py
   - packages/fr/src/fr/plan/**
   - packages/fr/src/fr/commands/plan_cmd.py
-reviewed: 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-11-27 still true, import-only change (plan_ops split); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-12 placement-resolver phase 3, plan create writes and commits on the fr branch under quiet
+reviewed: 2026-12-19 archived phase zero keeps its original step ids across placement moves
 ---
 
 # The plan model
@@ -34,6 +35,12 @@ and `depends_on` phases. It also holds the `acceptance` rows the phase moves, a 
 hint and the `files` it expects to touch. After the header come `tasks:` and a `state:` block. The block
 records each step's tick and the phase's completion. A task holds `steps:`, and every step has an id of the form
 `P<phase>.T<task>.S<step>` (for example `P2.T1.S3`) plus its text.
+
+Live plans, strict checks and v1-to-v2 migration start at phase 1. Some archived
+plans start at `00.yaml`. You can read them or move them to quiet or stealth
+without a change to phase numbers. `P0.T1.S1` still names the same step, and
+`depends_on: [0]` still refers to phase 0. A move back to `repo` restores those
+plans to their archive folders.
 
 The `tag` is `agentic` (an agent does it) or `manual` (a human does it, such as secrets, UI
 work or a deploy). Manual phases are never routed to a runner.
