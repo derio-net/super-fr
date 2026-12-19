@@ -77,3 +77,11 @@ amendments:
       repo changes.
     why: 'D10 and D24: the app is optional, quiet repos may need forward repair rather
       than migration.'
+  - row: org-rollout-listing
+    op: reword
+    base: 0
+    acceptance: The operator can inventory mixed placements without writes, redact all
+      identities, and select forward moves or repairs. A retry skips completed steps
+      and leaves healthy, unknown and unreadable states untouched.
+    why: Mixed estates need safe repairs and redacted evidence without remigrating quiet
+      repos.
