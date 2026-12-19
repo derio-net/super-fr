@@ -15,3 +15,8 @@ On 3a35ae9fd2f7 run tests/unit/test_never_started.py::test_a_branch_starts_it_af
 ### clock · root-cause · The fixture left the adoption and amendment on wall time
 
 After quiet.write at the product merge time, the fixture unset GIT_COMMITTER_DATE. Conversion creates a merge one second after the newest write. A fast adoption can then appear at the original cutoff despite descending from that later merge. RefHistory.intact_freeze correctly rejects that ancestry. Part of #1934.
+
+<!-- fr:journal kind=finding scope=debug id=ordered-dates created=2026-12-19T16:02:16+00:00 state=fixed -->
+### ordered-dates · finding [fixed] · Date adoption and amendment from the converted commit
+
+Only tests/unit/test_never_started.py changes. The test reads the conversion commit time (%ct), then sets GIT_COMMITTER_DATE one second later for adoption and two seconds later for the amendment. The same forced fallback passed. All 17 focused cases passed, including both recorded variants of backdated adoption and the backdated retirement. No freeze check or assertion changed.
