@@ -291,11 +291,21 @@ def test_without_a_token_the_remote_calls_are_unchanged(
 
     work = world["work"]
     _git(work, "checkout", "-q", "-b", sw.BRANCH)
+    # No token means no extra header, not that Git inherits the hook's index.
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "core.askPass")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "")
+    monkeypatch.setenv("GIT_INDEX_FILE", str(work / "hook-index"))
     spy = _Spy(monkeypatch)
     debt_cmd._push(work)
-    for argv, env in spy.remote():
+    calls = spy.remote()
+    assert len(calls) == 2
+    for argv, env in calls:
         assert "origin" in argv
-        assert env is None
+        assert env is not None
+        config = (env["GIT_CONFIG_COUNT"], env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"])
+        assert config == ("1", "core.askPass", "")
+        assert "GIT_INDEX_FILE" not in env
 
 
 def _no_rewrite(world: dict) -> None:

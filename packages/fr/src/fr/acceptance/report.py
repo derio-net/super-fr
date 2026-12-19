@@ -31,6 +31,7 @@ from fr.acceptance.model import (
 from fr.acceptance.report_links import QuietLinks
 from fr.artifacts import paths
 from fr.artifacts.layout import Layout, layout_for, repo_rel
+from fr.git import git_env
 
 STATUS_LABEL = {
     "ci": ("CI · per-PR", "ci"),
@@ -505,6 +506,7 @@ def render_report(
     matrix = path_view(matrix, root, own_repo, layout=links.layout)
     ts = subprocess.run(
         ["git", "log", "-1", "--format=%cs %h"],
+        env=git_env(),
         cwd=root,
         capture_output=True,
         text=True,

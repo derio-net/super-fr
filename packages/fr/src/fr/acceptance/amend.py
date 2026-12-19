@@ -15,7 +15,6 @@ R16, R17).
 
 from __future__ import annotations
 
-import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -309,7 +308,7 @@ def _has_remote(repo_root: Path) -> bool:
 def fetch_default(repo_root: Path, ref: str) -> str | None:
     """`git fetch <remote> <branch>` for the default ref *ref*; None on success,
     else why it failed."""
-    from fr.git import git_argv
+    from fr.git import git_argv, git_env
 
     remote, _, branch = ref.partition("/")
     try:
@@ -321,7 +320,7 @@ def fetch_default(repo_root: Path, ref: str) -> str | None:
             capture_output=True,
             text=True,
             timeout=120,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            env=git_env({"GIT_TERMINAL_PROMPT": "0"}),
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as e:

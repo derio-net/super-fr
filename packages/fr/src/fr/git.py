@@ -16,13 +16,53 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 from fr import git_cache
 from fr.ci_env import in_ci
+
+# Repository selectors from `git rev-parse --local-env-vars`. Keep command
+# configuration (-c, GIT_CONFIG_COUNT), identity and transport settings: a
+# hook can need the same credentials or URL rewrites as its caller.
+_REPO_ENV = (
+    "GIT_DIR",
+    "GIT_COMMON_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_PREFIX",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_QUARANTINE_PATH",
+    "GIT_SHALLOW_FILE",
+    "GIT_GRAFT_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_CONFIG",
+)
+
+
+def git_env(
+    *overrides: Mapping[str, str] | None, source: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """Git in the requested checkout, not the one a calling hook exported.
+
+    Start with the child's environment (which may already be restricted).
+    Apply fr's own private index, object store or other overrides last. Skip
+    optional writes such as status's stat-cache refresh; Git still takes
+    required locks for add, commit, update-ref and other writes.
+    """
+    env = dict(os.environ if source is None else source)
+    for name in _REPO_ENV:
+        env.pop(name, None)
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    for extra in overrides:
+        if extra:
+            env.update(extra)
+    return env
 
 
 def _run_git(args: list[str], cwd: Path | None = None) -> str:
@@ -33,6 +73,7 @@ def _run_git(args: list[str], cwd: Path | None = None) -> str:
     foreign-owned container worktree the way `git_answer` used to."""
     result = subprocess.run(
         git_argv(cwd if cwd is not None else Path.cwd(), *args),
+        env=git_env(),
         capture_output=True,
         text=True,
         check=True,
@@ -59,7 +100,7 @@ def commit(message: str, cwd: Path | None = None) -> None:
 
 def status(cwd: Path | None = None) -> str:
     """Return porcelain status output."""
-    return _run_git(["status", "--porcelain"], cwd=cwd)
+    return _run_git(["status", "--porcelain", "--untracked-files=normal"], cwd=cwd)
 
 
 def file_on_ref(ref: str, path: str, cwd: Path | None = None) -> bool:
@@ -97,9 +138,6 @@ _GIT_ENV: dict[str, str] = {
     # Never block on credentials: a repo with an http remote can otherwise sit
     # waiting for a username at CLI entry.
     "GIT_TERMINAL_PROMPT": "0",
-    # Read-only commands must not take `index.lock`; another fr (or the
-    # operator's editor) may hold it, and we would rather report than contend.
-    "GIT_OPTIONAL_LOCKS": "0",
 }
 
 
@@ -130,7 +168,7 @@ def git_answer(
             capture_output=True,
             text=True,
             timeout=timeout,
-            env={**os.environ, **_GIT_ENV},
+            env=git_env(_GIT_ENV),
             input=stdin,
         )
     except FileNotFoundError as e:

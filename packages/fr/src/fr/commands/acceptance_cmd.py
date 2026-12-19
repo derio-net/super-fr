@@ -23,6 +23,7 @@ from fr.artifacts.paths import (
     space_for,
 )
 from fr.commands.common import resolve_repo_root
+from fr.git import git_env
 
 if TYPE_CHECKING:
     from fr.acceptance.fold import Effective
@@ -124,6 +125,7 @@ def _ids_at(root: Path, ref: str) -> set[str]:
         return ids
     out = subprocess.run(
         ["git", "show", f"{ref}:{RETIRED_MATRIX_REL}"],
+        env=git_env(),
         cwd=root,
         capture_output=True,
         text=True,

@@ -101,6 +101,10 @@ row. `status` is the terminal nag: counts by status plus the open debt, oldest f
 rows that a walk proved or that hold a fresh `local` stamp, with their dates. A
 `--brief` form exists for session start.
 
+You can run `fr acceptance check` in a linked worktree's pre-commit hook just as
+in your shell. Under quiet it reads the matrix from `fr` and configuration from
+`fr-config`, even when the commit uses a temporary index.
+
 ## How do you change a row another feature merged?
 
 Once a feature merges, its rows are history. A later feature never edits them in place.

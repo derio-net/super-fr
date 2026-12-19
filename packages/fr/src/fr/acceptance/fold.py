@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import os
 import subprocess
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -171,7 +170,7 @@ class Admit(Protocol):
 
 def git_runner(root: Path) -> GitRunner:
     """The default runner: one prompt-free, C-locale git call in *root*."""
-    from fr.git import _GIT_ENV, git_argv
+    from fr.git import _GIT_ENV, git_argv, git_env
 
     def run(args: Sequence[str], stdin: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
         try:
@@ -181,7 +180,7 @@ def git_runner(root: Path) -> GitRunner:
                 input=stdin,
                 capture_output=True,
                 timeout=GIT_TIMEOUT_SECONDS,
-                env={**os.environ, **_GIT_ENV},
+                env=git_env(_GIT_ENV),
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as e:

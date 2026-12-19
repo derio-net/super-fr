@@ -56,9 +56,8 @@ forge:
 # gate <var> <args...>: one fr command with the CLI-entry gate live (no CI marker, no skip),
 # which migrates AND commits in a valid workspace (the explicit `fr migrate artifacts --yes`
 # never commits).
-# Every gate below runs `acceptance status --brief`, which exits 1 in these fixtures (no
-# acceptance fragments), so a migration that went through is RC 1 and a gate that refused
-# over a half-migrated tree is RC 2.
+# `models get` goes through the migration gate, unlike an acceptance read.
+# A successful migration returns 0; a half-migrated tree refuses with 2.
 gate() {
   local __var="$1"; shift
   local __out
@@ -153,8 +152,8 @@ git remote set-head origin main >/dev/null
 run_fr out isolation up --branch feat/r
 require_exit 0 "$out"
 cd "$HOME/.cache/fr/worktrees/$(basename "$PWD")/feat__r" || fail "no repo workspace: $out"
-gate out acceptance status --brief
-require_exit 1 "$out"
+gate out models get --harness claude-code
+require_exit 0 "$out"
 expect_grep 'fr: migrated and committed .*: chore\(fr\): migrate 7 artifacts' "$out" "the gate migrates the seven old paths"
 expect_grep '^chore\(fr\): migrate 7 artifacts' "$(git log -1 --format=%s)" "one migrate commit"
 renames="$(git show --name-status -M --format= HEAD)"
@@ -226,7 +225,7 @@ else
   # A refused push of the new configuration branch removes nothing (R10).
   printf '#!/bin/sh\necho "fr-config refused here" >&2\nexit 1\n' > "$qorigin/hooks/pre-receive"
   chmod +x "$qorigin/hooks/pre-receive"
-  gate out acceptance status --brief
+  gate out models get --harness claude-code
   require_exit 2 "$out"
   expect_grep 'placement quiet: origin refused the push of the new `fr-config`' "$out" \
     "the refused fr-config push is reported in fr's words"
@@ -240,8 +239,8 @@ else
   [ -z "$(git --git-dir="$qorigin" for-each-ref refs/heads/fr-config)" ] || fail "fr-config exists after a refused push"
   rm "$qorigin/hooks/pre-receive"
 
-  gate out acceptance status --brief
-  require_exit 1 "$out"
+  gate out models get --harness claude-code
+  require_exit 0 "$out"
   expect_grep "ignoring the product checkout's \.fr/ under quiet: candidate-install, ci\.yaml" "$out" \
     "R4: the product's own .fr/ is named as ignored"
   expect_grep '^chore\(fr\): migrate' "$(git log -1 --format=%s)" "the quiet migrate commit"
@@ -399,8 +398,8 @@ run_fr out isolation up --branch feat/s --stealth "$track@main"
 require_exit 0 "$out"
 cd "$HOME/.cache/fr/worktrees/stealthy/feat__s" || fail "no stealth workspace: $out"
 head="$(git rev-parse HEAD)"
-gate out acceptance status --brief
-require_exit 1 "$out"
+gate out models get --harness claude-code
+require_exit 0 "$out"
 expect_grep "moved to origin/main-config and stays in the product under stealth .*git -C .* rm -- ${OLD_ART}/models\.yaml" \
   "$out" "stealth prints the git rm once"
 [ "$(git rev-parse HEAD)" = "$head" ] || fail "stealth committed on the target's branch"
