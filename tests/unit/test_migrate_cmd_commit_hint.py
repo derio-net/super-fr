@@ -159,6 +159,54 @@ def test_no_advice_for_an_unsafe_move_pair(
         assert git(root, "show", ":.fr/isolation-allow") == "staged/**\n"
 
 
+@pytest.mark.parametrize("case", ["added", "deleted", "edited", "missing-destination"])
+def test_a_staged_change_to_either_end_withholds_the_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    root = make_repo(tmp_path)
+    monkeypatch.chdir(root)
+    source = root / ".fr-isolation-allow"
+    dest = root / ".fr/isolation-allow"
+    if case != "added":
+        _product_file(root)
+    if case == "missing-destination":
+        dest.parent.mkdir()
+        dest.write_text("staged/**\n")
+        git(root, "add", str(dest))
+        dest.unlink()
+    elif case == "deleted":
+        git(root, "rm", "--cached", str(source))
+    else:
+        source.write_text("staged/**\n")
+        git(root, "add", str(source))
+        source.write_text("working/**\n")
+    staged = git(root, "diff", "--cached")
+    output = _migrate(root)
+    assert dest.exists() and not source.exists()
+    assert not _commands(output) and "staged" in output and str(dest) in output, output
+    assert git(root, "diff", "--cached") == staged
+
+
+def test_ignored_journal_is_named_as_local_not_published(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = placed(paths.QUIET, tmp_path)
+    monkeypatch.chdir(fixture.root)
+    top = placement_worktree(fixture)
+    feature = make(top, "2026-12", "carried", branch="feat/q")
+    (top / ".gitignore").write_text("debug/\n")
+    journal = feature / "debug/carried.md"
+    journal.parent.mkdir()
+    journal.write_text(STALE)
+    output = _migrate(fixture.root, "--path", str(journal))
+    assert "journal-schema=6" in journal.read_text()
+    assert any(
+        "ignored" in line and "uncommitted" in line and str(journal) in line
+        for line in output.splitlines()
+    ), output
+    assert not _commands(output) and "configuration branch" not in output
+
+
 def test_first_rename_advice_survives_a_second_migration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

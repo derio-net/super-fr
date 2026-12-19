@@ -460,39 +460,63 @@ def _pathspec(inside: list[str], repo_root: Path, *, many: bool) -> str:
     return f"-- {shlex.join(inside)}"
 
 
-def _held_moves(
-    root: Path, report: MigrationReport, dirty: frozenset[Path], published: set[Path]
-) -> set[Path]:
-    """Never suggest publishing a local-only move or just half of a rename."""
-    from fr.git import ignored_paths
+def _commit_candidates(root: Path, paths: list[Path], report: MigrationReport) -> list[str]:
+    """Keep local moves together and never replace staged work with the working copy."""
+    from fr.artifacts.commit import GitContext, git_context
+    from fr.git import GitUnavailableError, git_answer, ignored_paths
 
-    moves = {
-        a.path.resolve(): (a.moved_to.resolve(), a.destination_existed)
-        for a in report.applied
-        if a.moved_to is not None
-    }
-    ignored = ignored_paths(root, (str(d) for d, _ in moves.values() if d.is_relative_to(root)))
+    state = git_context(root)
+    if not isinstance(state, GitContext) or state.toplevel != root:
+        typer.echo(f"Cannot verify Git state in {root}; check: {shlex.join(map(str, paths))}")
+        return []
+    # The migration doesn't stage. A staged change is somebody else's, even
+    # when the destination was absent on disk at the time of the move.
+    try:
+        index = git_answer(root, "diff", "--cached", "--no-renames", "--name-only", "-z")
+    except GitUnavailableError as e:
+        typer.echo(f"Cannot check staged changes in {root}: {e}", err=True)
+        return []
+    if index.returncode:
+        typer.echo(f"Cannot check staged changes in {root}: {index.stderr.strip()}", err=True)
+        return []
+    staged = {root / name for name in index.stdout.split("\0") if name}
+    ignored = ignored_paths(root, (str(p) for p in paths if p not in state.dirty and p.exists()))
+    local = set(paths)
     held: set[Path] = set()
-    for source, (dest, existed) in moves.items():
-        if dest in published or not source.is_relative_to(root):
+    for action in report.applied:
+        if action.moved_to is None:
             continue
-        if source not in dirty:
-            # The removed path is not a deletion in Git: it was never tracked.
+        source, dest = action.path.resolve(), action.moved_to.resolve()
+        if source not in local or dest not in local:
+            continue  # the configuration writer has already published the other end
+        if source in staged or dest in staged:
+            why = "preexisting staged changes; review both paths before committing"
+        elif source not in state.dirty:
             why = "untracked source; keep this move local"
         elif str(dest) in ignored:
             why = "ignored destination; review both paths before committing"
-        elif existed and dest in dirty:
+        elif action.destination_existed and dest in state.dirty:
             why = "preexisting destination changes; review both paths before committing"
         else:
             continue
         held.update((source, dest))
         typer.echo(f"Left uncommitted ({why}): {source} -> {dest}")
-    return held
+
+    changed = []
+    for path in paths:
+        if path in held:
+            continue
+        if path in staged:
+            typer.echo(f"Left uncommitted (review staged changes): {path}")
+        elif str(path) in ignored:
+            typer.echo(f"Left uncommitted (ignored by Git): {path}")
+        elif path in state.dirty:
+            changed.append(path.relative_to(root).as_posix())
+    return changed
 
 
 def _report_writes(repo_root: Path, report: MigrationReport, *, many: bool) -> None:
     """Only a successful cross-space move proves publication, not an outside path."""
-    from fr.artifacts.commit import GitContext, git_context
     from fr.artifacts.paths import STEALTH, live_space
     from fr.config.migrate import SETTINGS
     from fr.config.space import config_space
@@ -535,14 +559,7 @@ def _report_writes(repo_root: Path, report: MigrationReport, *, many: bool) -> N
             groups.setdefault(owner, []).append(real)
 
     for root, paths in groups.items():
-        state = git_context(root)
-        if not isinstance(state, GitContext) or state.toplevel != root:
-            typer.echo(f"Cannot verify Git state in {root}; check: {shlex.join(map(str, paths))}")
-            continue
-        held = _held_moves(root, report, state.dirty, published) if root == product else set()
-        changed = [
-            p.relative_to(root).as_posix() for p in paths if p in state.dirty and p not in held
-        ]
+        changed = _commit_candidates(root, paths, report)
         if not changed:
             continue
         typer.echo(f"Left uncommitted in the {owners[root]} checkout ({root}):")

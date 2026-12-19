@@ -79,10 +79,10 @@ Review the paths before committing. `fr migrate artifacts --yes` prints separate
 `git -C` commands for uncommitted changes in the product and in the quiet `fr`
 worktree or stealth tracking clone. Each commit is limited to the listed paths.
 Files already on the configuration branch need no second commit there; a deletion
-in the product checkout can still need one. An untracked source stays local. If a
-destination is ignored or already has uncommitted changes, review both paths
-yourself: fr leaves the pair out of the commands. A stale shared epic needs the
-whole migration, without `--path`.
+in the product checkout can still need one. Ignored edits and moves of untracked
+files stay local. If either path has staged changes, or the destination is ignored
+or already has uncommitted changes, review both paths yourself: fr leaves the pair
+out of the commands. A stale shared epic needs the whole migration, without `--path`.
 
 <!-- generated:cli-tree -->
 - `fr apply`: Render + observe + diff + apply for a plan.
