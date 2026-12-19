@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.git_policy import product, writer
 from fr.placement import move
 from fr.settings.model import Settings
@@ -588,7 +589,7 @@ def test_under_ask_the_carry_branch_says_to_add_its_debug_journal_first(
     lines: list[str] = []
     ctx = move.Ctx(root, "quiet", "repo", {}, lines.append)
     ctx.gate = writer.RemoteWriteGate(push, pr, FakePrompt())
-    move._tell_late(ctx, move._Late(("docs/fr/specs/late.md",), (), ()))
+    move._tell_late(ctx, move._Late((f"{ARTIFACT_ROOT}/specs/late.md",), (), ()))
     out = "\n".join(lines)
     assert "fr journal add --scope debug" in out
     assert "(`fr push`, `fr pr create`)" not in out
