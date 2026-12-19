@@ -34,6 +34,13 @@ steps:
           reviewer: DebugReportRecheck
           findings: current-links,d-r1,d-r2,physical-spec,published-tree,directory-separators,renamed-plan,moved-python
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-19T17:15:26+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-19T17:15:26+00:00'
+          harness: omp
+          session: 01a28f33-11ac-770d-8659-5c02d6f3b959
 fr_version: 10.1.1
 pr: https://github.com/derio-net/super-fr/pull/2125
