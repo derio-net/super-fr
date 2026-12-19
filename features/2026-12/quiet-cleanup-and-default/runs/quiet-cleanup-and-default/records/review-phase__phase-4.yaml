@@ -1,0 +1,48 @@
+schema_version: 13
+run: 2026-12-quiet-cleanup-and-default
+step: review-phase
+item: phase/4
+outcome: done
+journal:
+  - kind: review
+    phase: 4
+    id: s5-phase-4-review
+    title: Independent review of mixed-estate adoption by SfiveAdoptReview
+    body: "SfiveAdoptReview (anthropic/claude-opus-5-5:xhigh) reviewed 74e70c83..361f013c and raised p4-r1 to p4-r14 in scope and p4-r15 out of scope. Before it, independent offline reviews had driven red-first fixes for owed app and rule checks, cached-scope state repos, idle queue slots, a visible app on a failed check, and five recovery cases at the native move seam (config-only carry, stale copy, carried-file recheck, removal on the current default, carried settings). All in-scope findings are fixed red-first in d14947de: 21 of 22 new tests fail at 361f013c and pass at d14947de; 1485 scoped tests and the installed quiet_default scenario pass; docs current."
+  - kind: discovery
+    phase: 4
+    id: p4-review-fixes
+    title: "The adoption script needs native help to finish a move under git.pr: ask"
+    body: "The removal PR could not open under git.pr: ask because fr pr create needs a run or debug journal. The native move now opens it on explicit opt-in (--open-removal-pr), draft only, through its own terminal gate."
+  - {kind: finding, phase: 4, id: p4-r1, review_scope: in, title: "plan[\"source\"] is pinned forever: a default-branch move during a config-PR pause or after a refused step strands the move", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r2, review_scope: in, title: "Checkpoint requires the fr tip to equal the copy and local fr to equal remote, never fast-forwarded", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r3, review_scope: in, title: "Completion requires the merged removal PR's head to equal the saved SHA; an updated removal draft never corroborates", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r4, review_scope: in, title: "The plan is never retired; later reviewed fr-config changes make a finished repo permanently config-mismatch", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r5, review_scope: in, title: "The fixture gives every fr-config the full ruleset, so the rule step a real fresh init needs is never covered", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r6, review_scope: in, title: "Under git.pr: ask the removal PR cannot open (no run or debug journal) and the docs give no way forward", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r7, review_scope: in, title: "Setup refusals all print summary unreadable=1, dropping the safe reason code", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r8, review_scope: in, title: "docs/fr-writer-trust.md covers move_write.py, changed in this phase, but was neither edited nor re-stamped", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r9, review_scope: in, title: "An app choice is saved before the review-required check and cannot be withdrawn", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r10, review_scope: in, title: "app-yes/app-no count only this run's fresh authorizations", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r11, review_scope: in, title: "read_inventory's narrow catch lets one escape make every later repo unreadable; EOF at the app key prompt aborts the loop", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r12, review_scope: in, title: "Redacted ids are an unsalted hash of the guessable repo name", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r13, review_scope: in, title: "Archived repos are listed regardless of fr-enablement", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r14, review_scope: in, title: "Marketplace delivery of scripts/fr-adopt-quiet.py is not pinned", body: "SfiveAdoptReview at 361f013c."}
+  - {kind: finding, phase: 4, id: p4-r15, review_scope: out, title: "The native move prints an fr pr create command that refuses under git.pr: ask on a branch with no run", body: "SfiveAdoptReview at 361f013c."}
+resolves:
+  - {id: p4-r1, state: fixed, body: "Follows an advancing default branch the way the native move does and leaves newer product content untouched; test_default_advance_preserves_new_product_content."}
+  - {id: p4-r2, state: fixed, body: "Requires the copy to be an ancestor of fr and fast-forwards local fr under the lock only; test_fr_append_fast_forwards_only_a_related_copy, test_resume_between_copy_push_and_native_checkout."}
+  - {id: p4-r3, state: fixed, body: "Accepts an updated removal PR only when its merged first-parent delta removes exactly the expected inputs; test_updated_removal_needs_exact_merged_delta."}
+  - {id: p4-r4, state: fixed, body: "Retires a proven move, so later reviewed fr-config changes do not re-open it; test_completed_move_accepts_later_reviewed_configuration."}
+  - {id: p4-r5, state: fixed, body: "The fixture init leaves fr-config unprotected as the real init does, and the rule step stays owed; test_fresh_init_owes_rules_until_the_tip_is_reviewed, test_quiet_default."}
+  - {id: p4-r6, state: fixed, body: "Native opt-in `fr placement move --to quiet --open-removal-pr OWNER/REPO@SHA` opens a draft through the move's own terminal gate, re-reads the remote after approval and never duplicates; the standalone move still only prints the command; test_adoption_draft_checks_the_remote_after_approval, test_adoption_uses_the_native_bound_draft_gate, test_redacted_apply_cannot_approve_through_the_controlling_terminal."}
+  - {id: p4-r7, state: fixed, body: "Setup refusals print their fixed reason code; test_setup_refusals_report_only_the_safe_reason, test_missing_installation_and_missing_reader_are_named."}
+  - {id: p4-r8, state: fixed, body: "docs/fr-writer-trust.md and docs/verification-strategies.md updated; fr docs check is current."}
+  - {id: p4-r9, state: fixed, body: "`--no-app` withdraws an owed app choice without a forge write; test_declining_an_owed_app_clears_the_choice_without_a_write."}
+  - {id: p4-r10, state: fixed, body: "App counts come from saved choices; test_summary_counts_saved_app_choices_on_an_interactive_retry, test_pending_pr_still_counts_the_earlier_app_choice."}
+  - {id: p4-r11, state: fixed, body: "The reader answers unreadable for one request and stays alive; EOF at the key prompt refuses that repo only; test_reader_survives_an_exception_in_one_request, test_end_of_input_at_app_key_does_not_skip_other_selections."}
+  - {id: p4-r12, state: fixed, body: "Redacted ids use a private random salt; test_redacted_ids_are_private_and_stable_only_with_saved_state."}
+  - {id: p4-r13, state: fixed, body: "An archived repo is listed only if fr-enabled; test_an_archived_repo_must_still_be_enabled."}
+  - {id: p4-r14, state: fixed, body: "The marketplace install guard covers scripts/fr-adopt-quiet.py."}
+  - {id: p4-r15, state: out-of-scope, body: "The standalone move prints an fr pr create command that needs a run journal under git.pr: ask; this predates S5 and the standalone default stays unchanged on purpose. The adoption path uses the new opt-in draft gate instead."}
+evidence: {review: s5-phase-4-review, reviewer: SfiveAdoptReview, model: anthropic/claude-opus-5-5}
