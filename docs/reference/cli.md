@@ -73,6 +73,20 @@ migrates it, CI included.
 `fr validate artifacts` is the read-only counterpart CI runs; `--kind <kind>` narrows it to
 one artifact kind.
 
+After a placement change, a carried journal can still have an older stamp. Validation
+names the owning feature's workspace, for example
+`fr isolation exec --branch fix/example -- fr migrate artifacts --yes`. Run it from
+the product repo with that workspace active. Merged features stay frozen.
+
+Review the paths before committing. `fr migrate artifacts --yes` prints separate
+`git -C` commands for uncommitted changes in the product and in the quiet `fr`
+worktree or stealth tracking clone. Each commit is limited to the listed paths.
+Files already on the configuration branch need no second commit there; a deletion
+in the product checkout can still need one. Ignored edits and moves of untracked
+files stay local. Review both paths if either has staged changes or the destination
+is ignored or already has uncommitted changes. The commands omit that pair.
+A stale shared epic needs the whole migration, without `--path`.
+
 <!-- generated:cli-tree -->
 - `fr apply`: Render + observe + diff + apply for a plan.
 - `fr status`: Read-only plan report (allowlist-safe; never mutates).
@@ -184,6 +198,7 @@ one artifact kind.
   - `fr triage backlog`: Write the Backlog and Issues pages from facts.json and judgements.yaml.
   - `fr triage admit`: Admit an outside author's issue for batching: label it ready-fr and pin its content.
   - `fr triage batches`: Write the Batches page: one card per batch in its lifecycle column (`fr.triage.kanban.COLUMN_TITLES`), with live session status and a jump command.
+  - `fr triage reconcile-closeout`: Preview or record the outcome of one legacy collected close-out holding a move.
   - `fr triage batch`: Batches: groups of judged issues delivered as one run.
     - `fr triage batch focus`: Switch the terminal to a batch's live session, through the runner that dispatched it.
     - `fr triage batch list`: Print one line per batch in judgements.yaml, or "no batches".

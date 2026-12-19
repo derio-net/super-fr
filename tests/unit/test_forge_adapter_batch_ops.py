@@ -123,6 +123,15 @@ def test_list_prs_by_head_lists_every_state_for_the_branch(
     assert {"headRefOid", "files"} <= set(fields)  # the driver attributes merged archives
 
 
+@pytest.mark.parametrize("output", ["", " ", "null", "{}", "[null]"])
+def test_unreadable_head_history_is_not_an_absent_archive(
+    monkeypatch: pytest.MonkeyPatch, output: str
+) -> None:
+    _fake(monkeypatch, {("pr", "list"): output})
+    with pytest.raises(_gh.GhError):
+        RealGhClient().list_prs_by_head(REPO, "chore/closeout-2026-01-02-1")
+
+
 def test_delete_branch_quotes_the_branch_in_the_api_path(monkeypatch: pytest.MonkeyPatch) -> None:
     """p1-r7: a `#` (or `?`, `%`) in a branch name is URL syntax unless quoted;
     the `/` separating its segments stays a path separator."""

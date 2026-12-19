@@ -271,9 +271,9 @@ def test_the_triage_reader_names_a_collected_closeout_under_way(_home: Path) -> 
         },
     )
     lines = busy(SLUG)
-    assert [line for line in lines if "close-out" in line] == [
-        f"collected close-out chore/closeout-2026-01-01-1 of {SLUG} is under way"
-    ], lines
+    assert len(lines) == 1
+    assert f"collected close-out chore/closeout-2026-01-01-1 of {SLUG} is under way" in lines[0]
+    assert f"fr triage reconcile-closeout --item {marker['item']}" in lines[0]
 
 
 # --- the durable state branches (review p4-r3) ---------------------------------------------

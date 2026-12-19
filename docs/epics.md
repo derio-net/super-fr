@@ -257,6 +257,9 @@ Under `repo`, `edit` and `save` refuse with exit 2. Edit the epic on a branch an
 
 ## Epics under quiet and stealth
 
+Under quiet, fr commits epic changes on `fr` without running the product's commit
+hooks. Git still signs those commits when configured to do so.
+
 Under the quiet and stealth placements, fr keeps its artifacts on a placement branch, not
 on the product's branches. A feature's files are in `features/<month>/<name>/` on that branch,
 and they freeze when the feature merges. An epic cannot live there: many branches change

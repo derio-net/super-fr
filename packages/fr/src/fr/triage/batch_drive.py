@@ -641,7 +641,7 @@ _COLLECTED = re.compile(r"^chore/closeout-(\d{4}-\d{2}-\d{2})-(\d+)$")
 def collected_name(branch: str) -> str | None:
     """`closeout-<YYYY-MM-DD>-<n>` for a collected close-out's branch, the name of its
     work item; None for any other head (a per-batch close-out's)."""
-    return branch.removeprefix("chore/") if _COLLECTED.match(branch) else None
+    return branch.removeprefix("chore/") if _COLLECTED.fullmatch(branch) else None
 
 
 def collected_item_id(repo: str, name: str) -> str:

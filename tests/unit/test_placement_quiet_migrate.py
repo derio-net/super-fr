@@ -106,16 +106,42 @@ def test_validate_artifacts_sees_a_stale_plan_in_the_fr_worktree(ws: tuple[Path,
     assert "other/plans/b" in result.output
 
 
+@pytest.mark.parametrize("allow", [False, True])
+def test_validation_names_the_carried_journals_workspace_and_does_not_write(
+    ws: tuple[Path, Path], allow: bool
+) -> None:
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    wt, fr_root = ws
+    feature = make(fr_root, "2026-11", "carried", branch="fix/other")
+    journal = feature / "debug/carried.md"
+    journal.parent.mkdir()
+    original = b"<!-- fr:journal-schema=5 -->\n# Journal: carried\n"
+    journal.write_bytes(original)
+    args = ["validate", "artifacts", "--kind", "journal"]
+    if allow:
+        args.append("--allow-migratable")
+    result = CliRunner().invoke(app, args, env={"FR_REPO_ROOT": str(wt)})
+    assert result.exit_code == (0 if allow else 1), result.output
+    assert "fr isolation exec --branch fix/other -- fr migrate artifacts --yes" in result.output
+    assert journal.read_bytes() == original
+
+
 def test_a_merged_own_root_is_frozen_and_reported_never_rewritten(
     ws: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Once the caller's own feature has merged its root is frozen too (spec
     2026-12-09-quiet-cutover R27): the migration writes only an unmerged own root."""
+    from fr.artifacts.validate import validate_repo
     from fr.placement import merged
 
     wt, fr_root = ws
     mine = _stale_plan(fr_root, "q", "a")
     before_text = mine.read_text()
+    journal = mine.parent / "journal.md"
+    original = b"<!-- fr:journal-schema=5 -->\n# Journal: a\n"
+    journal.write_bytes(original)
     real = merged.merged_features
 
     def says_merged(space, product_root, **kw):  # type: ignore[no-untyped-def]
@@ -128,5 +154,9 @@ def test_a_merged_own_root_is_frozen_and_reported_never_rewritten(
     report = run_migrations(wt, dry_run=False)
 
     assert report.changed_paths == ()
-    assert report.elsewhere == (mine,)
+    assert set(report.elsewhere) == {mine, journal}
     assert mine.read_text() == before_text
+
+    (issue,) = validate_repo(wt, kind_name="journal").issues
+    assert "frozen" in issue.message and "migrate artifacts --yes" not in issue.message
+    assert journal.read_bytes() == original

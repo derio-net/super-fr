@@ -114,6 +114,8 @@ class OldFile:
     gone: int | None = None
     """When it was taken away, for a file of which the tip holds none, that a reader still has
     to know of (`fr.placement.convert` says which)."""
+    archive_path: str | None = None
+    """A move's original plan file when the live path would lose historical numbering."""
 
 
 @dataclass(frozen=True)
@@ -1353,7 +1355,15 @@ class _Placer:
                 (paths.from_old_root(item.rel) or item.rel)
                 == _named_for(item.kind, laid.formerly.spec)
             )
-            if item.kind in ("evidence", "note") or not own_name:
+            # A plan's former id alone cannot distinguish implemented/plans
+            # from plans. Preserve the archive paths alongside the renamed files.
+            if item.file.archive_path:
+                old_paths[item.file.archive_path] = path
+            elif (
+                item.kind in ("evidence", "note")
+                or not own_name
+                or (item.kind == "plan" and id_of_rel(item.rel) == ("plan-archived", item.name))
+            ):
                 old_paths[item.rel] = path
             if path.casefold() in taken:
                 if item.file.gone is not None:

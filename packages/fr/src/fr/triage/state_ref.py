@@ -101,6 +101,10 @@ class StateRefPushRefused(TriageError):  # noqa: N818 - named beside StateRefCon
     nothing on the remote moved, and the state stays local until a push succeeds."""
 
 
+class StateRefLandedError(TriageError):
+    """The ref landed but this host could not record the new base."""
+
+
 def _check_scope_id(scope_id: str) -> None:
     if not scope_id or "/" in scope_id or scope_id.startswith("."):
         raise TriageError(f"{scope_id!r} is not a scope id")
@@ -382,6 +386,7 @@ def push_state(
     state_repo: str,
     client: Any,
     repo: Path | None = None,
+    judgements_only: bytes | None = None,
 ) -> str:
     """Commit *state_dir*'s `REF_FILES` entries and push them to the scope's ref on
     *remote_repo* (the git URL or path of *state_repo*), only if the remote's ref is still
@@ -405,19 +410,37 @@ def push_state(
     # The guard scans the commit just built, not the directory again: a write to a carried
     # file after the scan cannot reach the ref unscanned. The commit is only local until
     # the push below, so a refusal leaves the remote untouched.
-    blobs = {rel: blob for _mode, blob, rel in gitseam.tree_files(cwd, sha)}
+    candidate = {rel: (mode, blob) for mode, blob, rel in gitseam.tree_files(cwd, sha)}
+    if judgements_only is not None:
+        # A scoped repair must never adopt unrelated edits, even ones racing the commit.
+        before = (
+            {rel: (mode, blob) for mode, blob, rel in gitseam.tree_files(cwd, parent)}
+            if parent
+            else {}
+        )
+        key = "judgements.yaml"
+        if (
+            key not in before
+            or key not in candidate
+            or candidate != before | {key: (before[key][0], candidate[key][1])}
+            or gitseam.blob_bytes(cwd, candidate[key][1]) != judgements_only
+        ):
+            raise StateRefConflict("state changed while preparing the close-out; preview again")
     guard_state(
         state_dir,
         scope=scope,
         state_repo=state_repo,
         client_for=lambda _r: client,
-        carried=sorted(blobs),
-        read=lambda rel: gitseam.blob_bytes(cwd, blobs[rel]),
+        carried=sorted(candidate),
+        read=lambda rel: gitseam.blob_bytes(cwd, candidate[rel][1]),
     )
+    if judgements_only is not None and local_tree(state_dir, repo=cwd) != candidate:
+        raise StateRefConflict("local state changed during the privacy check; preview again")
     try:
         landed = gitseam.push_ref_cas(cwd, remote_repo, sha, ref, expected_old=expected_old)
         if (
             not landed
+            and judgements_only is None
             and expected_old is not None
             and not gitseam.remote_ref(cwd, remote_repo, ref)
         ):
@@ -434,7 +457,15 @@ def push_state(
             f"{ref} on {remote_repo} is no longer {expected_old or 'absent'}: another writer "
             f"pushed it. {RETRY_LINE}"
         )
-    _write_base(state_dir, sha, remote=remote_repo, ref=ref)
+    try:
+        _write_base(state_dir, sha, remote=remote_repo, ref=ref)
+    except OSError as exc:
+        if judgements_only is None:
+            raise
+        raise StateRefLandedError(
+            f"{ref} landed at {sha}, but its local base could not be saved: {exc}; "
+            "run fr triage state fetch for this scope"
+        ) from exc
     return sha
 
 
