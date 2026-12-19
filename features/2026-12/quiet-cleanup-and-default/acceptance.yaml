@@ -771,3 +771,11 @@ amendments:
     why: R35 retired scripts/release.py, whose tag-time floor check ran only off the
       train path (super-fr already released by train); the PR-time check in check-change-fragment.py
       remains.
+  - row: version-floor-guard
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_change_fragment_gate.py#test_quiet_floors_name_the_release_the_fragment_predicts
+    why: R35 retired scripts/release.py, whose tag-time floor check ran only off the
+      train path (super-fr already released by train); the PR-time check in check-change-fragment.py
+      remains.
