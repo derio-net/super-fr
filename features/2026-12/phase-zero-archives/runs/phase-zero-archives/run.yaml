@@ -33,11 +33,19 @@ steps:
           findings: phase-zero,archive-provenance,d-r1,d-r2,d-r3
           unobserved: reviewer,reviewer-return
   deliver:
-    state: running
-    at: '2026-12-19T18:01:43+00:00'
+    state: done
+    at: '2026-12-19T18:50:56+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2131
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-19T18:01:43+00:00'
+          returned: '2026-12-19T18:49:57+00:00'
+          outcome: done
+        evidence:
+          tests: ci:261b81d08ab42b3756d8db4d7793d51fb62ea8d2+0ab54230f623ce9b046f66fd5e245ce86f70c2ba;tree=e1657e069ee5f33d62c1ebb8454b901df44eb2dd76632af9c286e2cc70e01e9c
+          docs: 7533b1d8813936f8096f124d12f9beb80d125ca2:b75ff1076a23f5ccad8235ca7cca8e58460a2684ef43551104aa6d97c146bbdd
+          settle: fix/fix:clean/green@261b81d08ab42b3756d8db4d7793d51fb62ea8d2
 fr_version: 10.1.1
 pr: https://github.com/derio-net/super-fr/pull/2131
