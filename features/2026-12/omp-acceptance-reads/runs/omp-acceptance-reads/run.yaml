@@ -43,3 +43,4 @@ steps:
           harness: omp
           session: 01a28f33-11aa-7545-b99e-cafb85689a8f
 fr_version: 10.1.1
+pr: https://github.com/derio-net/super-fr/pull/2126
