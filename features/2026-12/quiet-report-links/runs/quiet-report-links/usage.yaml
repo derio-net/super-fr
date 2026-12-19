@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-quiet-report-links
+captures:
+- host: h-5e5fc240
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-19T16:55:47+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 01a28f33-11ac-770d-8659-5c02d6f3b959
+    unavailable: reader failed

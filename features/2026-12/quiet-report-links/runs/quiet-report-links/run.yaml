@@ -3,17 +3,21 @@ run: 2026-12-quiet-report-links
 workflow: fr-debugging@1
 branch: fix/quiet-report-links
 started: '2026-12-19T16:48:16+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-19T16:48:55+00:00'
+    state: done
+    at: '2026-12-19T16:55:46+00:00'
+    emitted:
+      debug: debug/quiet-report-links.md
     units:
       step/debug:
         attempts:
         - dispatched: '2026-12-19T16:48:55+00:00'
           harness: omp
           session: 01a28f33-11ac-770d-8659-5c02d6f3b959
+          returned: '2026-12-19T16:55:46+00:00'
+          outcome: done
   review:
     state: pending
   deliver:
