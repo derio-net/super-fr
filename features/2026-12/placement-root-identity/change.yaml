@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Read merged features when Git spells the same checkout path with different capitalization, and report unrelated roots without a traceback.
