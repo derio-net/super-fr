@@ -742,3 +742,10 @@ amendments:
     ref: super-fr:tests/unit/test_release_script.py
     why: simplicity-r6 renamed scripts/release.py to release_forge.py and its tests
       to test_release_forge.py; R35 moved release making to the train program.
+  - row: release-on-merge
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_release_program.py
+    why: simplicity-r6 renamed scripts/release.py to release_forge.py and its tests
+      to test_release_forge.py; R35 moved release making to the train program.
