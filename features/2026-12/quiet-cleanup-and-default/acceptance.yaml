@@ -640,3 +640,37 @@ amendments:
     why: S5 phase 1 removed the hold readers, the hold relay and the workflow release
       path (R35, row hold-readers-removed), completing the half that remained; the release
       rule and the wave wait were already built.
+  - row: org-rollout-listing
+    op: set-status
+    base: 1
+    status: ci
+    notes: Offline fixtures and the installed scenario cover mixed inventory, redaction
+      including failures, no-write preview, explicit selection, refusal, forward recovery
+      and idempotent retry. No live org was read.
+    why: Offline fixtures and the installed scenario cover mixed inventory, redaction
+      including failures, no-write preview, explicit selection, refusal, forward recovery
+      and idempotent retry. No live org was read.
+  - row: org-rollout-listing
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_fr_adopt_quiet.py#test_preview_pages_hook_states_and_blockers_without_writing
+    why: Offline fixtures and the installed scenario cover mixed inventory, redaction
+      including failures, no-write preview, explicit selection, refusal, forward recovery
+      and idempotent retry. No live org was read.
+  - row: org-rollout-listing
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_fr_adopt_quiet.py#test_pending_work_is_retried_before_the_proof_can_be_recorded
+    why: Offline fixtures and the installed scenario cover mixed inventory, redaction
+      including failures, no-write preview, explicit selection, refusal, forward recovery
+      and idempotent retry. No live org was read.
+  - row: org-rollout-listing
+    op: add-level
+    base: 4
+    level: int
+    ref: super-fr:tests/integration/test_scenarios.py#test_quiet_default
+    why: Offline fixtures and the installed scenario cover mixed inventory, redaction
+      including failures, no-write preview, explicit selection, refusal, forward recovery
+      and idempotent retry. No live org was read.
