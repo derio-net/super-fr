@@ -86,6 +86,7 @@ import fr
 import fr_dispatch
 from fr.cli import app
 from fr.commands import apply_cmd
+from fr.config import change, protection
 from fr_dispatch import discover_plans, tick
 from typer.testing import CliRunner
 
@@ -94,6 +95,7 @@ src = Path(sys.argv[1]).resolve()
 for mod in (fr, fr_dispatch):
     assert Path(mod.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()), mod.__name__
 sys.path.append(str(src))
+from tests.unit.dispatch_pins import APPROVED, PinForge
 from tests.unit.fakes import FakeGhClient
 from tests.unit.test_tick_workitem import FakeRunner
 
@@ -123,26 +125,50 @@ git('.', 'fetch', '-q', 'origin', 'fr')
 git('.', 'clone', '-q', str(Path.home() / 'origin.git'), str(bridge))
 before = git(bridge, 'worktree', 'list')
 forge = FakeGhClient()
+# fr-config of the fictional product is protected (the captured rules reply); the pin pull
+# requests are recorded, never opened.
+forge.branch_rule_replies = {(repo, 'fr-config'): APPROVED}
+pins = PinForge()
 runner = FakeRunner()
 runner.name = 'cncd'
 cli = CliRunner()
-with patch.object(apply_cmd, '_make_gh_client', return_value=forge):
+with (
+    patch.object(apply_cmd, '_make_gh_client', return_value=forge),
+    patch.object(protection, '_origin_slug', lambda _root: repo),
+    patch.object(change, 'open_pr', pins.open_pr),
+    patch.object(change, 'prs_for_head', pins.prs_for_head),
+):
     # The same path at a different version is not a reachable input.
     (root / 'spec.md').write_text('only here')
     wrong = cli.invoke(app, ['apply', str(plan), '--to', 'cncd', '--yes'])
     assert wrong.exit_code and 'origin/fr' in wrong.output and not forge.issues, wrong.output
+    git(root, 'checkout', '--', 'spec.md')
+    # The first apply only proposes each plan's dispatch pin: nothing is queued.
+    proposed = cli.invoke(app, ['apply', '--all', '--to', 'cncd', '--yes'])
+    assert proposed.exit_code == 2 and len(pins.opened) == 2, proposed.output
+    assert not forge.issues and not forge.attempted_mutations
+    # A reviewer approves both pull requests; merging them lands the pins on fr-config.
+    heads = [f'origin/{head}' for head, _, _ in pins.opened]
+    config = Path.home() / 'config'
+    git('.', 'clone', '-q', '--branch', 'fr-config', str(Path.home() / 'origin.git'), str(config))
+    git(config, 'merge', '-q', '--no-edit', *heads)
+    git(config, 'push', '-q', 'origin', 'fr-config')
+    git('.', 'fetch', '-q', 'origin')
     result = cli.invoke(app, ['apply', '--all', '--to', 'cncd', '--yes'])
     assert result.exit_code == 0, (result.output, result.exception)
-assert len(forge.issues) == 2 and not discover_plans(repo, forge)
-git(bridge, 'fetch', '-q', 'origin')
-plans = discover_plans(repo, forge)
-assert len(plans) == 2
-for plan in plans:
-    report = tick(plan, forge, runner)
-    assert report.synced == 1 and not report.errors, report
-assert [item.payload['plan'].snapshot.spec_text for item in runner.dispatched] == ['# Spec 1\n', '# Spec 2\n']
-assert all(ref.ref == 'fr' for item in runner.dispatched for ref in item.inputs)
-assert not discover_plans(repo, forge)
+    assert len(pins.opened) == 2  # merged pins are reused, never proposed again
+    assert len(forge.issues) == 2 and not discover_plans(repo, forge, runner='cncd')
+    git(bridge, 'fetch', '-q', 'origin')
+    plans = discover_plans(repo, forge, runner='cncd')
+    assert len(plans) == 2
+    for plan in plans:
+        report = tick(plan, forge, runner)
+        assert report.synced == 1 and not report.errors, report
+    assert not discover_plans(repo, forge, runner='cncd')
+assert [item.payload['plan'].pinned.spec_text for item in runner.dispatched] == ['# Spec 1\n', '# Spec 2\n']
+assert all(
+    ref.ref == item.payload['plan'].pinned.commit for item in runner.dispatched for ref in item.inputs
+)
 assert git(bridge, 'worktree', 'list') == before and not git(bridge, 'status', '--porcelain')
 assert git(bridge, 'ls-files') == 'README'
 PY

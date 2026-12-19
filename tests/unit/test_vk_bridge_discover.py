@@ -15,6 +15,8 @@ import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr_dispatch.metrics import NullMetrics
 
+from tests.unit.dispatch_pins import authorize_all
+
 _META_TEMPLATE = f"""\
 schema_version: 2
 plan: {{slug}}
@@ -88,10 +90,11 @@ def test_quiet_discovery_skips_merges_before_closeout(
 
     work, author = quiet_inputs(tmp_path)
     monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
+    gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     (author / SECOND / "spec.md").write_text("only here")
     git(work, "commit", "-qm", "land first", "--allow-empty")
     git(work, "push", "-q", "origin", "main")
-    gh = FakeGhClient()
     for n in (1, 2):
         gh.add_issue("example/work", n, state="OPEN", labels={"fr:ready"})
     if via_forge:
@@ -105,7 +108,7 @@ def test_quiet_discovery_skips_merges_before_closeout(
     else:
         git(work, "branch", "feat/job-1")
     before = git(work, "worktree", "list")
-    plans = discover_plans("example/work", gh)
+    plans = discover_plans("example/work", gh, runner="cncd")
     assert [p.meta.plan for p in plans] == ["2026-04-two--job"]
     assert plans[0].snapshot and plans[0].snapshot.spec_text == "# Real spec 2\r\n"
     assert git(work, "worktree", "list") == before
@@ -122,12 +125,13 @@ def test_merge_between_discovery_and_tick_prevents_tracker_writes(
     from tests.unit.test_reachability import quiet_inputs
     from tests.unit.test_tick_workitem import FakeRunner
 
-    work, _ = quiet_inputs(tmp_path)
+    work, author = quiet_inputs(tmp_path)
     monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     gh.add_issue("example/work", 1, labels={"fr:ready"})
     gh.add_issue("example/work", 2, labels={"fr:ready", "fr:synced"})
-    (plan,) = discover_plans("example/work", gh)
+    (plan,) = discover_plans("example/work", gh, runner="cncd")
     git(work, "commit", "-qm", "land first", "--allow-empty")
     git(work, "push", "-q", "origin", "main")
     gh.add_pr(
@@ -138,6 +142,7 @@ def test_merge_between_discovery_and_tick_prevents_tracker_writes(
         merge_commit=git(work, "rev-parse", "HEAD").strip(),
     )
     runner = FakeRunner()
+    runner.name = "cncd"
     result = tick(plan, gh, runner)
     assert result.errors and "merged" in result.failures[0]
     assert not runner.dispatched and not gh.attempted_mutations
@@ -154,6 +159,7 @@ def test_quiet_never_revives_a_landing(tmp_path: Path, monkeypatch, proof: str) 
     work, author = quiet_inputs(tmp_path)
     monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     for n in (1, 2):
         gh.add_issue("example/work", n, labels={"fr:ready"})
     git(work, "commit", "-qm", "land first", "--allow-empty")
@@ -175,7 +181,7 @@ def test_quiet_never_revives_a_landing(tmp_path: Path, monkeypatch, proof: str) 
             record.write_text(f"- merged: {landed}\n  pr: 12\n  closeout: true\n")
     publish_inputs(work, author)
     failures: list[str] = []
-    plans = discover_plans("example/work", gh, failures=failures)
+    plans = discover_plans("example/work", gh, failures=failures, runner="cncd")
     assert not failures
     assert [p.meta.plan for p in plans] == ["2026-04-two--job"]
 
@@ -203,7 +209,7 @@ def test_bad_quiet_inputs_abort_the_whole_listing(tmp_path: Path, monkeypatch, b
             gh, "list_prs_by_head", RealGhRestClient(run=lambda _: bad).list_prs_by_head
         )
     failures: list[str] = []
-    assert discover_plans("example/work", gh, failures=failures) == []
+    assert discover_plans("example/work", gh, failures=failures, runner="cncd") == []
     assert failures and "origin/fr" in failures[0]
     assert not gh.attempted_mutations
 
@@ -225,11 +231,16 @@ def test_quiet_tracker_is_not_the_product(tmp_path: Path, monkeypatch) -> None:
         path.write_text(path.read_text().replace("example/work", "example/tracker"))
     publish_inputs(work, author)
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     gh.add_issue("example/tracker", 1, labels={"fr:ready"})
     gh.add_issue("example/work", 2, labels={"fr:synced"})
-    (plan,) = discover_plans("example/work", gh)
-    assert spec_url(plan) == f"https://github.com/example/work/blob/fr/{FIRST}/spec.md"
+    (plan,) = discover_plans("example/work", gh, runner="cncd")
+    assert plan.pinned is not None
+    assert spec_url(plan) == (
+        f"https://github.com/example/work/blob/{plan.pinned.commit}/{FIRST}/spec.md"
+    )
     runner = FakeRunner()
+    runner.name = "cncd"
     assert tick(plan, gh, runner).synced == 1
     (item,) = runner.dispatched
     assert item.repo == "example/tracker"
@@ -263,9 +274,10 @@ def test_waiting_plan_does_not_hide_claimed_plans(tmp_path: Path, monkeypatch) -
     (author / SECOND / "feature.yaml").write_text("fr_schema: 1\n")
     publish_inputs(work, author)
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     gh.add_issue("example/work", 1, labels={"fr:ready"})
     notices: list[str] = []
-    found = discover_plans("example/work", gh, notices=notices)
+    found = discover_plans("example/work", gh, notices=notices, runner="cncd")
     assert [p.meta.plan for p in found] == ["old-plan"]
     (notice,) = notices  # l-errors-r1: a pushed plan awaiting adoption is named, not hidden
     assert "2026-04-two" in notice and "fr run adopt" in notice
@@ -372,7 +384,8 @@ def test_quiet_discovery_reports_unreadable_inputs(
         publish_inputs(work, author)
     metrics = RecordingMetrics()
     failures: list[str] = []
-    assert discover_plans("example/work", gh, metrics=metrics, failures=failures) == []
+    found = discover_plans("example/work", gh, metrics=metrics, failures=failures, runner="cncd")
+    assert found == []
     assert metrics.reasons == [reason]
     (failure,) = failures
     assert failure.startswith(f"example/work: refusing discovery: {subject}: "), failure
@@ -387,19 +400,22 @@ def test_quiet_tick_labels_a_forge_failure_as_one(tmp_path: Path, monkeypatch) -
     from tests.unit.test_reachability import quiet_inputs
     from tests.unit.test_tick_workitem import FakeRunner, RecordingMetrics
 
-    work, _ = quiet_inputs(tmp_path)
+    work, author = quiet_inputs(tmp_path)
     monkeypatch.setenv("FR_REPOS_DIR", str(tmp_path))
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     gh.add_issue("example/work", 1, labels={"fr:ready"})
     gh.add_issue("example/work", 2, labels={"fr:synced"})
-    (plan,) = discover_plans("example/work", gh)
+    (plan,) = discover_plans("example/work", gh, runner="cncd")
 
     def offline(repo: str, branch: str) -> None:
         raise RuntimeError("no forge history")
 
     monkeypatch.setattr(gh, "list_prs_by_head", offline)
     metrics = RecordingMetrics()
-    result = tick(plan, gh, FakeRunner(), metrics=metrics)
+    runner = FakeRunner()
+    runner.name = "cncd"
+    result = tick(plan, gh, runner, metrics=metrics)
     assert metrics.reasons == ["gh_error"]
     (failure,) = result.failures
     assert failure.startswith(f"forge: {plan.meta.plan}: ") and "no forge history" in failure

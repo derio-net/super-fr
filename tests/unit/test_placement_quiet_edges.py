@@ -22,6 +22,7 @@ from fr.placement.quiet import ensure_worktree
 from fr.settings import SettingsError
 from typer.testing import CliRunner
 
+from tests.unit.dispatch_pins import authorize_all
 from tests.unit.settings_repo import feature_id_of, feature_path, git, make_repo
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
@@ -250,8 +251,9 @@ def test_quiet_apply_refuses_unwritable_tracking_before_create(
     from tests.unit.fakes import FakeGhClient
     from tests.unit.test_reachability import quiet_inputs
 
-    work, _ = quiet_inputs(tmp_path, tracked=False)
+    work, author = quiet_inputs(tmp_path, tracked=False)
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
 
     def unavailable(repo: Path) -> None:
@@ -283,6 +285,7 @@ def test_quiet_apply_requires_current_default_before_effect(tmp_path: Path, monk
     feature = author / SECOND / "feature.yaml"
     feature.write_text(feature.read_text() + f"heads: [{head}]\n")
     publish_inputs(work, author)
+    authorize_all(monkeypatch, work, author, gh)
     args = ("apply", "--all", "--to", "cncd")
     _invoke(work, *args)
     assert git(work, "rev-parse", "origin/main") == old and not gh.attempted_mutations
@@ -303,8 +306,9 @@ def test_quoted_marker_is_not_a_recoverable_creation(tmp_path: Path, monkeypatch
     from tests.unit.fakes import FakeGhClient
     from tests.unit.test_reachability import quiet_inputs
 
-    work, _ = quiet_inputs(tmp_path, tracked=False)
+    work, author = quiet_inputs(tmp_path, tracked=False)
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
     plan = QuietPlans(work).plan(Path("old-plan"))
     gh.add_issue("example/work", 77, body=f"Example:\n```\n{dispatch_marker(plan, 1)}\n```")
@@ -323,6 +327,7 @@ def test_a_published_undispatch_permits_a_new_queue_entry(tmp_path: Path, monkey
 
     work, author = quiet_inputs(tmp_path, tracked=False)
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
     args = ("apply", "old-plan", "--to", "cncd", "--yes")
     code, out = _invoke(work, *args)
@@ -352,6 +357,7 @@ def test_retry_recovers_dependencies_and_queue_labels(tmp_path: Path, monkeypatc
     (folder / "02.yaml").write_text(yaml.safe_dump(second))
     publish_inputs(work, author)
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
     gh._next_issue_number["example/work"] = 42
     create = gh.create_issue
@@ -397,6 +403,7 @@ def test_a_failed_create_names_the_mutations_it_never_tried(
     (folder / "02.yaml").write_text(yaml.safe_dump(second))
     publish_inputs(work, author)
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
 
     def refused(*args, **kwargs):
@@ -423,8 +430,9 @@ def test_a_capped_tracking_scan_refuses_before_any_create(
     from tests.unit.fakes import FakeGhClient
     from tests.unit.test_reachability import quiet_inputs
 
-    work, _ = quiet_inputs(tmp_path, tracked=False)
+    work, author = quiet_inputs(tmp_path, tracked=False)
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
     monkeypatch.setattr(dispatch_tracking, "_SCAN_LIMIT", 2)
     rows = [{"number": n, "body": ""} for n in (1, 2)]
@@ -463,8 +471,9 @@ def test_recovery_itself_can_lose_the_push(tmp_path: Path, monkeypatch) -> None:
     from tests.unit.fakes import FakeGhClient, FakeGhError
     from tests.unit.test_reachability import FIRST, quiet_inputs
 
-    work, _ = quiet_inputs(tmp_path, tracked=False)
+    work, author = quiet_inputs(tmp_path, tracked=False)
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
     args = ("apply", "old-plan", "--to", "cncd", "--yes")
     create = gh.create_issue
@@ -504,8 +513,9 @@ def test_quiet_apply_publishes_then_fresh_bridge_dispatches(
     from tests.unit.test_reachability import FIRST, quiet_inputs
     from tests.unit.test_tick_workitem import FakeRunner
 
-    work, _ = quiet_inputs(tmp_path, tracked=False)
+    work, author = quiet_inputs(tmp_path, tracked=False)
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
     bridge = tmp_path / "bridge"
     bridge.mkdir()
@@ -514,6 +524,7 @@ def test_quiet_apply_publishes_then_fresh_bridge_dispatches(
     checkout = bridge / "work"
     before = git(checkout, "worktree", "list")
     runner = FakeRunner()
+    runner.name = "cncd"
     with monkeypatch.context() as patch:
 
         def rejected(*args, **kwargs):
@@ -524,7 +535,7 @@ def test_quiet_apply_publishes_then_fresh_bridge_dispatches(
         assert code and "tracking push refused" in out and "retry" in out, out
         assert "no product checkout" not in out
     assert len(gh.issues) == 1
-    assert discover_plans("example/work", gh) == []
+    assert discover_plans("example/work", gh, runner="cncd") == []
     code, out = _invoke(work, "apply", "--all", "--to", "cncd", "--yes")
     assert code == 0, out
     assert "no product checkout" not in out
@@ -532,7 +543,7 @@ def test_quiet_apply_publishes_then_fresh_bridge_dispatches(
     assert all("runner:cncd" in issue.labels for issue in gh.issues.values())
     git(checkout, "fetch", "-q", "origin", "fr")
     assert "issues/1" in git(checkout, "show", f"origin/fr:{FIRST}/plans/job/01.yaml")
-    plans = discover_plans("example/work", gh)
+    plans = discover_plans("example/work", gh, runner="cncd")
     assert [p.meta.plan for p in plans] == ["old-plan", "2026-04-two--job"]
     for plan in plans:
         result = tick(plan, gh, runner)
@@ -540,7 +551,7 @@ def test_quiet_apply_publishes_then_fresh_bridge_dispatches(
     assert [i.tracking for i in runner.dispatched] == [
         f"https://github.com/example/work/issues/{n}" for n in (1, 2)
     ]
-    assert discover_plans("example/work", gh) == []
+    assert discover_plans("example/work", gh, runner="cncd") == []
     assert git(checkout, "worktree", "list") == before
     assert git(checkout, "status", "--porcelain") == ""
     assert not (checkout / "docs").exists()

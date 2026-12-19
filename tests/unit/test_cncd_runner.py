@@ -51,15 +51,19 @@ def test_discovered_quiet_payload_survives_without_a_checkout_of_fr(tmp_path, mo
     from fr_dispatch import discover_plans
     from fr_dispatch.item_graph import build_items
 
+    from tests.unit.dispatch_pins import authorize_all
     from tests.unit.fakes import FakeGhClient
     from tests.unit.test_reachability import FIRST, PHASE_SHAPE, quiet_inputs
 
     work, author = quiet_inputs(tmp_path)
     monkeypatch.setenv("FR_REPOS_DIR", str(work.parent))
     gh = FakeGhClient()
+    authorize_all(monkeypatch, work, author, gh)
     for n in (1, 2):
         gh.add_issue("example/work", n, labels={"fr:ready"})
-    plan = next(p for p in discover_plans("example/work", gh) if p.meta.plan == "old-plan")
+    plans = discover_plans("example/work", gh, runner="cncd")
+    plan = next(p for p in plans if p.meta.plan == "old-plan")
+    assert plan.pinned is not None
     assert not plan.dir.exists()
     directory = author / FIRST / "plans/job"
     expected = {p.name: p.read_bytes().decode() for p in directory.iterdir()}
@@ -67,6 +71,7 @@ def test_discovered_quiet_payload_survives_without_a_checkout_of_fr(tmp_path, mo
     body = build_ingest_payload(build_items(PHASE_SHAPE, plan)[0])
     assert body["source_path"] == FIRST + "/plans/job"
     assert body["source_ref"] == "fr"
+    assert body["source_commit"] == plan.pinned.commit
     assert body["files"] == expected
     assert body["spec_path"] == FIRST + "/spec.md"
     assert body["spec"] == "# Real spec 1\r\n"
