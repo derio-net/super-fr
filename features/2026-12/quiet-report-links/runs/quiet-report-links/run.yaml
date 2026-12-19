@@ -3,7 +3,7 @@ run: 2026-12-quiet-report-links
 workflow: fr-debugging@1
 branch: fix/quiet-report-links
 started: '2026-12-19T16:48:16+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,14 +19,20 @@ steps:
           returned: '2026-12-19T16:55:46+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-19T16:55:54+00:00'
+    state: done
+    at: '2026-12-19T17:15:15+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-19T16:55:54+00:00'
           harness: omp
           session: 01a28f33-11ac-770d-8659-5c02d6f3b959
+          returned: '2026-12-19T17:15:15+00:00'
+          outcome: done
+        evidence:
+          review: report-review
+          reviewer: DebugReportRecheck
+          findings: current-links,d-r1,d-r2,physical-spec,published-tree,directory-separators,renamed-plan,moved-python
   deliver:
     state: pending
 fr_version: 10.1.1
