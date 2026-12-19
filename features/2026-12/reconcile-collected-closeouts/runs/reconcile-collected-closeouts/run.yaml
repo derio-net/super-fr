@@ -32,13 +32,21 @@ steps:
           reviewer: CloseoutReview
           findings: reconcile-collected,d-r1,d-r2,d-r3,d-r4,d-r5
   deliver:
-    state: running
-    at: '2026-12-19T17:58:42+00:00'
+    state: done
+    at: '2026-12-19T19:29:14+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2130
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-19T17:58:42+00:00'
           harness: omp
           session: 01a28f56-f6aa-725b-a2a8-61d4d845d288
+          returned: '2026-12-19T19:28:17+00:00'
+          outcome: done
+        evidence:
+          tests: ci:ce0d2bd6d2d81fe8c16070eaf47d7917d003ed32+3bc212d7553064a914f944e8125a8eb8236a666c;tree=08575d052c74c39132eee0c4e8af2b7134e2926f8f5d90bf85834b3f0c5435c9
+          docs: 3bc212d7553064a914f944e8125a8eb8236a666c:cc248212db8044d113017c3e5cf06d49f12d00530def210ecaecb91cf431fc26
+          settle: fix/fix:clean/green@ce0d2bd6d2d81fe8c16070eaf47d7917d003ed32
 fr_version: 10.1.1
 pr: https://github.com/derio-net/super-fr/pull/2130
