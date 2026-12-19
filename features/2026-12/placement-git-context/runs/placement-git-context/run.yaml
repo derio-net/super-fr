@@ -3,7 +3,7 @@ run: 2026-12-placement-git-context
 workflow: fr-debugging@1
 branch: fix/placement-git-context
 started: '2026-12-19T16:47:41+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,14 +19,20 @@ steps:
           returned: '2026-12-19T17:00:07+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-19T17:00:13+00:00'
+    state: done
+    at: '2026-12-19T17:17:20+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-19T17:00:13+00:00'
           harness: omp
           session: 01a28f33-11aa-70bc-901a-b5ec2607ef9c
+          returned: '2026-12-19T17:17:20+00:00'
+          outcome: done
+        evidence:
+          review: debug-review
+          reviewer: GitContextRecheck
+          findings: checkout-fix,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,raw-paths,foreign-replay
   deliver:
     state: pending
 fr_version: 10.1.1
