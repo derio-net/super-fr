@@ -479,6 +479,8 @@ def push_ref_cas(cwd: Path, remote: str, sha: str, ref: str, *, expected_old: st
             now = remote_ref(cwd, remote, ref)
         except GitError:
             raise PushRefusedError(str(exc)) from exc
+        if now == sha:
+            return True  # the push landed, but its acknowledgement was lost
         if now != expected_old:
             return False
         raise PushRefusedError(str(exc)) from exc

@@ -119,7 +119,9 @@ when no list is configured). If no PR was opened,
 first check that the session has stopped, then add `--inactive`. Only when the
 branch is also absent and there is no evidence of an outstanding archive can fr
 record **closed without an archive**, not merged. An open, conflicting or unreadable
-PR still holds the move. No elapsed time settles a start.
+PR still holds the move. No elapsed time settles a start. A prior cancelled dispatch
+or a closed, unmerged collection does not rule out a later retry. A PR claimed by
+another archive or a collected branch shared by two repos is ambiguous and refuses.
 
 Review the result and repeat with `--yes` to record it. A scope with a state branch
 must be in sync first (`fr triage state fetch` with the same scope); fr pushes the

@@ -344,6 +344,81 @@ def test_a_terminal_flag_cannot_hide_a_contradictory_batch_start(
     assert "batch b1's close-out is under way" in _lines(path)
 
 
+def test_same_archive_branch_in_another_repo_cannot_release_both(
+    world: tuple[Path, Forge],
+) -> None:
+    path, client = world
+    doc = _doc()
+    doc["issues"]["other#3"] = {"tier": 1}
+    doc["batches"][2]["ids"] = ["other#3"]
+    doc["batches"][2]["events"][-1]["archive"] = ARCHIVE
+    doc["closeouts"].append(
+        dict(
+            doc["closeouts"][0],
+            repo="derio-net/other",
+            item=ITEM.replace("widgets", "other"),
+            planned=["b3"],
+        )
+    )
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    before = path.read_bytes()
+    client.rows[ARCHIVE] = []
+    _run("--inactive", "--yes", ok=False)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("number", [11, 13])
+@pytest.mark.parametrize("source", ["event", "marker"])
+def test_a_merge_cannot_belong_to_another_archive(
+    world: tuple[Path, Forge], number: int, source: str
+) -> None:
+    path, _ = world
+    doc = _doc()
+    if source == "event":
+        doc["batches"][2]["events"][-1]["archived"] = number
+    else:
+        doc["closeouts"].append(
+            dict(doc["closeouts"][0], branch=ARCHIVE + "2", item=ITEM + "2", pr=number, closed=True)
+        )
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    before = path.read_bytes()
+    _run("--yes", ok=False)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("prior", ["cancel", "closed"])
+def test_superseded_work_does_not_prevent_a_verified_retry(
+    world: tuple[Path, Forge], prior: str
+) -> None:
+    path, client = world
+    doc = _doc()
+    events = doc["batches"][0]["events"]
+    if prior == "cancel":
+        events[:0] = [
+            dict(events[0], at="2025-12-30T00:00:00Z", branch="fix/old"),
+            dict(kind="cancel", at="2025-12-31T00:00:00Z"),
+        ]
+    else:
+        old = "2026-01-01T22:00:00Z"
+        events.insert(1, dict(events[-1], archive=ARCHIVE + "2", at=old))
+        doc["closeouts"].insert(
+            0,
+            dict(
+                doc["closeouts"][0],
+                branch=ARCHIVE + "2",
+                item=ITEM + "2",
+                at=old,
+                closed=True,
+                pr=10,
+                planned=["b1"],
+            ),
+        )
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    _run("--yes")
+    assert sorted(client.views) == [11, 12, 13]
+    assert _lines(path) == ["batch b3's close-out is under way"]
+
+
 def test_start_only_requires_all_planned_merges_and_scope(world: tuple[Path, Forge]) -> None:
     path, client = world
     doc = _doc()
@@ -456,6 +531,35 @@ def test_publish_is_exact_and_a_landed_result_is_never_rolled_back(
         assert path.read_bytes() == (
             before + b"# operator edit\n" if race == "judgements" else before
         )
+
+
+def test_lost_acknowledgement_after_real_push_keeps_the_landed_result(
+    tmp_path: Path, world: tuple[Path, Forge], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, client = world
+    target = path.parent
+    remote = tmp_path / "remote.git"
+    _git(tmp_path, "init", "--bare", str(remote))
+    (target / "scope-durable.yaml").write_text(f"state_repo: {REPO}\n")
+    sid = scope_id(SCOPE)
+    ref = state_ref.ref_name(sid)
+    state_ref.push_state(
+        target, str(remote), sid, expected_old=None, scope=SCOPE, state_repo=REPO, client=client
+    )
+    git = gitseam.git
+
+    def lost_ack(args: list[str], cwd: Path) -> str:
+        out = git(args, cwd)
+        if args[0] == "push":
+            raise gitseam.GitError("lost reply")
+        return out
+
+    monkeypatch.setattr(gitseam, "git", lost_ack)
+    monkeypatch.setattr(gitseam, "remote_ref", lambda *args: _git(remote, "rev-parse", ref).strip())
+    _run("--yes")
+    assert _git(remote, "show", f"{ref}:judgements.yaml") == path.read_text()
+    assert state_ref.read_base(target) == _git(remote, "rev-parse", ref).strip()
+    assert load_judgements(path).closeouts[0].merged
 
 
 def test_durable_scope_must_match_then_publishes_one_reconciled_marker(

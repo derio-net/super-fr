@@ -120,7 +120,7 @@ def select(state: Judgements, scope: Scope, item: str) -> CollectedCloseout:
         or not _identity(marker, repo)
         or (scope.kind == "org" and repo.split("/")[0] != scope.target.lower())
         or (scope.kind != "org" and repo not in (scope.repos or (scope.target.lower(),)))
-        or sum(m.repo.lower() == repo and m.branch == marker.branch for m in state.closeouts) != 1
+        or sum(m.branch == marker.branch for m in state.closeouts) != 1
     ):
         raise TriageError(f"{item}: ambiguous or wrong repository, scope or archive branch")
     return marker
@@ -131,7 +131,7 @@ class Evidence:
     batches: list[Batch]
     linked: list[str]
     archives: set[int]
-    claimed: dict[int, str]
+    claimed: dict[int, str | None]  # dispatch owner, or None for another archive
 
     def can_close(self, marker: CollectedCloseout) -> bool:
         return bool(
@@ -143,6 +143,30 @@ class Evidence:
             and not marker.closes
             and not marker.handed
         )
+
+
+def _superseded(
+    state: Judgements, marker: CollectedCloseout, batch: Batch, branch: str | None, at: datetime
+) -> bool:
+    """A closed, unmerged collection makes its batch eligible for a later retry."""
+    matches = [m for m in state.closeouts if m.branch == branch]
+    if len(matches) != 1:
+        return False
+    old = matches[0]
+    return (
+        _identity(old, marker.repo)
+        and old.closed
+        and not old.merged
+        and old.at <= at < marker.at
+        and batch.id in (old.members or old.planned)
+        and (old.pr is None or old.pr > 0)
+        and all(
+            e.pr == old.pr
+            for b in state.batches
+            for e in b.events
+            if e.kind == "closeout_handback" and e.item == old.item
+        )
+    )
 
 
 def _evidence(state: Judgements, marker: CollectedCloseout) -> Evidence:
@@ -161,12 +185,7 @@ def _evidence(state: Judgements, marker: CollectedCloseout) -> Evidence:
         or len(ids) != len(selected)
         or not selected <= batches.keys()
         or not set(linked) <= selected
-        or sum(
-            m.item == marker.item
-            or (m.repo.lower() == marker.repo.lower() and m.branch == marker.branch)
-            for m in state.closeouts
-        )
-        != 1
+        or sum(m.item == marker.item or m.branch == marker.branch for m in state.closeouts) != 1
     ):
         raise TriageError("missing, partial or inconsistent close-out membership")
     archives = {marker.pr} if marker.pr is not None else set()
@@ -181,16 +200,34 @@ def _evidence(state: Judgements, marker: CollectedCloseout) -> Evidence:
         ):
             raise TriageError(f"{key}: missing or ambiguous dispatch")
         branches.add(dispatch.branch)
-    claimed: dict[int, str] = {}
+    claimed: dict[int, str | None] = {
+        m.pr: None
+        for m in state.closeouts
+        if m.repo.lower() == marker.repo.lower() and m.item != marker.item and m.pr is not None
+    }
     for batch in state.batches:
         member = batch.id in selected
+        start = dispatch_start(batch) if member else None
+        current = False
         for e in batch.events:
+            if e is start:
+                current = True
             if e.kind == "closeout_handback" and e.item == marker.item:
                 if not member or e.at < marker.at:
                     raise TriageError(f"{batch.id}: unexplained archive handback")
                 archives.add(e.pr)
             if batch.repo_name != name:
+                # The legacy readers join by branch alone. Do not change their answer
+                # for a different repository that reused this collection name.
+                if e.kind == "closeout" and e.archive == marker.branch:
+                    raise TriageError(f"{batch.id}: archive branch shared across repositories")
                 continue
+            if e.kind == "closeout" and e.archive != marker.branch and e.archived is not None:
+                claimed[e.archived] = None
+            if (e.kind == "closeout_handback" and e.item != marker.item) or (
+                e.kind == "archive_conflict" and (not member or e.at < marker.at)
+            ):
+                claimed[e.pr] = None
             if e.kind == "dispatch" and not member and e.branch in branches:
                 raise TriageError(f"{batch.id}: another batch claims the same branch")
             if e.kind in ("approval", "update", "enqueue", "red_handback", "handback_owed"):
@@ -200,13 +237,15 @@ def _evidence(state: Judgements, marker: CollectedCloseout) -> Evidence:
             if not member:
                 continue
             if e.kind == "closeout":
+                if e.archived is None and _superseded(state, marker, batch, e.archive, e.at):
+                    continue
                 if e.archive != marker.branch or e.at < marker.at:
                     raise TriageError(f"{batch.id}: a different close-out start")
                 if e.archived is not None:
                     archives.add(e.archived)
             elif e.kind == "archive_conflict" and e.at >= marker.at:
                 archives.add(e.pr)
-            elif e.kind == "cancel":
+            elif e.kind == "cancel" and (current or not start or e.at > start.at):
                 raise TriageError(f"{batch.id}: cancelled dispatch")
     if len(archives) > 1 or archives.intersection(claimed):
         raise TriageError("conflicting archive PR evidence")
