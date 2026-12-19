@@ -51,6 +51,25 @@ CONFIG_REF: Final = f"refs/heads/{CONFIG_BRANCH}"
 CONFIG_FETCH_REFSPEC: Final = f"+{CONFIG_REF}:{paths.SWITCH_REF}"
 """The fetch of the configuration branch, beside `FETCH_REFSPEC`."""
 
+PLACEMENT_COMMIT: Final = ("-c", f"core.hooksPath={os.devnull}", "commit")
+"""Only for fr-owned commits in the placement worktrees. Unlike --no-verify this also
+skips prepare-commit-msg and post-commit. Signing and every other git command are unchanged."""
+
+
+def placement_checkout(root: Path, branch: str) -> bool:
+    """A product branch with the same name is not a placement worktree."""
+    return (
+        branch in (QUIET_BRANCH, CONFIG_BRANCH)
+        and (root / ".git").is_file()
+        and (
+            root == (worktree_path(root).parent / branch).resolve()
+            or (str(paths._common_dir(root)), str(root)) in _OWNED
+        )
+        and head_branch(root) == branch
+        and read_switch(root) is not None
+    )
+
+
 _NETWORK_TIMEOUT_S: Final = 60
 _SOURCE: Final = f"{paths.SWITCH_REF}:{paths.SWITCH_SETTINGS}"
 _LEGACY_SOURCE: Final = f"{paths.LEGACY_SWITCH_REF}:{paths.LEGACY_SWITCH_SETTINGS}"
@@ -740,7 +759,7 @@ def _check_owner(root: Path, path: Path, branch: str = QUIET_BRANCH) -> None:
     repo's worktree would commit this repo's artifacts to that repo's `fr` branch and
     push them to its origin."""
     mine = paths._common_dir(Path(root))
-    if mine is not None and (str(mine), str(path)) in _OWNED:
+    if mine is not None and (str(mine), str(path)) in _OWNED and head_branch(path) == branch:
         return
     theirs = _git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
     owner = Path(theirs.stdout.strip()).resolve() if theirs.returncode == 0 else None
@@ -1279,6 +1298,9 @@ def quiet_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     if recorded is not None:
         check_quiet(root, recorded)
         path = recorded
+        # The recursive commit runs from this verified host mount, not the workspace
+        # carrying the marker. In a devcontainer $HOME cannot reconstruct its path.
+        _check_owner(root, path)
     check_branch(branch)
     if create and recorded is None:  # never a worktree created at a recorded path
         ensure_worktree(root)
@@ -1679,6 +1701,7 @@ def write_branch_file(
         wt = _ensure_linked(root, path, branch, tracking)
         _fast_forward_linked(root, wt, branch, tracking)
         with fr_worktree_lock(wt):
+            _check_owner(root, wt, branch)
             target = wt / rel
             try:
                 current = target.read_text()
@@ -1688,7 +1711,7 @@ def write_branch_file(
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(text)
                 _git(wt, "add", "--", rel)
-                done = _git(wt, "commit", "--quiet", "--no-verify", "-m", message, "--", rel)
+                done = _git(wt, *PLACEMENT_COMMIT, "--quiet", "-m", message, "--", rel)
                 if done.returncode != 0:
                     raise SettingsError(
                         f"placement quiet: cannot commit {rel} on `{branch}`: "
