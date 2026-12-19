@@ -36,11 +36,11 @@ hint and the `files` it expects to touch. After the header come `tasks:` and a `
 records each step's tick and the phase's completion. A task holds `steps:`, and every step has an id of the form
 `P<phase>.T<task>.S<step>` (for example `P2.T1.S3`) plus its text.
 
-Start new plans at phase 1. Some older archived plans start at `00.yaml`. You can read
-them and move them to quiet or stealth without renumbering: `P0.T1.S1` still names the
-same step and `depends_on: [0]` still refers to phase 0. Moving back to `repo`
-restores those plans to their archive folders. Live plans, strict validation and
-v1-to-v2 migration still require numbering from 1.
+Live plans, strict checks and v1-to-v2 migration start at phase 1. Some archived
+plans start at `00.yaml`. You can read them or move them to quiet or stealth
+without a change to phase numbers. `P0.T1.S1` still names the same step, and
+`depends_on: [0]` still refers to phase 0. A move back to `repo` restores those
+plans to their archive folders.
 
 The `tag` is `agentic` (an agent does it) or `manual` (a human does it, such as secrets, UI
 work or a deploy). Manual phases are never routed to a runner.
