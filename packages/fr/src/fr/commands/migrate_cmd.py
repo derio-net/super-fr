@@ -460,27 +460,55 @@ def _pathspec(inside: list[str], repo_root: Path, *, many: bool) -> str:
     return f"-- {shlex.join(inside)}"
 
 
+def _write_status(root: Path, paths: list[Path]) -> dict[Path, bytes] | None:
+    """Read both columns for just these paths. Git filenames are bytes, not text lines."""
+    import subprocess
+    from itertools import batched
+
+    from fr.git import GIT_TIMEOUT_SECONDS, git_argv
+
+    def git(*args: str) -> bytes:
+        return subprocess.check_output(
+            git_argv(root, "--no-optional-locks", "--literal-pathspecs", *args),
+            cwd=root,
+            stderr=subprocess.PIPE,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+
+    try:
+        if os.fsdecode(git("rev-parse", "--show-toplevel").removesuffix(b"\n")) != str(root):
+            return None
+        status = {}
+        # Bound argv even when the entire artifact root moved. Without rename
+        # detection each NUL field is exactly XY, a space and one literal path.
+        for batch in batched((str(p.relative_to(root)) for p in paths), 128):
+            entries = git(
+                "status",
+                "--porcelain=v1",
+                "-z",
+                "--no-renames",
+                "--untracked-files=all",
+                "--ignored",
+                "--",
+                *batch,
+            )
+            for entry in entries.split(b"\0"):
+                if entry:
+                    status[root / os.fsdecode(entry[3:])] = entry[:2]
+        return status
+    except OSError, subprocess.SubprocessError:
+        return None
+
+
 def _commit_candidates(root: Path, paths: list[Path], report: MigrationReport) -> list[str]:
     """Keep local moves together and never replace staged work with the working copy."""
-    from fr.artifacts.commit import GitContext, git_context
-    from fr.git import GitUnavailableError, git_answer, ignored_paths
-
-    state = git_context(root)
-    if not isinstance(state, GitContext) or state.toplevel != root:
+    status = _write_status(root, paths)
+    if status is None:
         typer.echo(f"Cannot verify Git state in {root}; check: {shlex.join(map(str, paths))}")
         return []
     # The migration doesn't stage. A staged change is somebody else's, even
     # when the destination was absent on disk at the time of the move.
-    try:
-        index = git_answer(root, "diff", "--cached", "--no-renames", "--name-only", "-z")
-    except GitUnavailableError as e:
-        typer.echo(f"Cannot check staged changes in {root}: {e}", err=True)
-        return []
-    if index.returncode:
-        typer.echo(f"Cannot check staged changes in {root}: {index.stderr.strip()}", err=True)
-        return []
-    staged = {root / name for name in index.stdout.split("\0") if name}
-    ignored = ignored_paths(root, (str(p) for p in paths if p not in state.dirty and p.exists()))
+    staged = {p for p, xy in status.items() if xy[:1] not in (b" ", b"?", b"!")}
     local = set(paths)
     held: set[Path] = set()
     for action in report.applied:
@@ -491,11 +519,11 @@ def _commit_candidates(root: Path, paths: list[Path], report: MigrationReport) -
             continue  # the configuration writer has already published the other end
         if source in staged or dest in staged:
             why = "preexisting staged changes; review both paths before committing"
-        elif source not in state.dirty:
+        elif source not in status:
             why = "untracked source; keep this move local"
-        elif str(dest) in ignored:
+        elif status.get(dest) == b"!!":
             why = "ignored destination; review both paths before committing"
-        elif action.destination_existed and dest in state.dirty:
+        elif action.destination_existed and dest in status:
             why = "preexisting destination changes; review both paths before committing"
         else:
             continue
@@ -508,9 +536,9 @@ def _commit_candidates(root: Path, paths: list[Path], report: MigrationReport) -
             continue
         if path in staged:
             typer.echo(f"Left uncommitted (review staged changes): {path}")
-        elif str(path) in ignored:
+        elif status.get(path) == b"!!":
             typer.echo(f"Left uncommitted (ignored by Git): {path}")
-        elif path in state.dirty:
+        elif path in status:
             changed.append(path.relative_to(root).as_posix())
     return changed
 

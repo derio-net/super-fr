@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shlex
 import subprocess
 from pathlib import Path
@@ -205,6 +206,33 @@ def test_ignored_journal_is_named_as_local_not_published(
         for line in output.splitlines()
     ), output
     assert not _commands(output) and "configuration branch" not in output
+
+
+@pytest.mark.parametrize("other", [b"unrelated-\xff", b"conflict\rname"])
+def test_unrelated_index_bytes_do_not_change_migration_advice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, other: bytes
+) -> None:
+    root = make_repo(tmp_path)
+    monkeypatch.chdir(root)
+    old = root / paths.OLD_ARTIFACT_ROOT / "conflict\nname"
+    old.parent.mkdir(parents=True)
+    old.write_text("move me")
+    git(root, "add", str(old))
+    git(root, "commit", "-qm", "old artifact")
+    blob = git(root, "rev-parse", "HEAD:README.md").strip()
+    unrelated = os.fsencode(paths.ARTIFACT_ROOT) + b"/" + other
+    git(root, "update-index", "--add", "--cacheinfo", "100644", blob, os.fsdecode(unrelated))
+    git(root, "update-index", "--skip-worktree", os.fsdecode(unrelated))
+    output = _migrate(root)
+    commands = _commands(output)
+    assert len(commands) == 2, output
+    for cmd in commands:
+        subprocess.run(cmd, check=True, capture_output=True)
+    assert git(root, "show", f"HEAD:{paths.ARTIFACT_ROOT}/conflict\nname") == "move me"
+    assert (
+        subprocess.check_output(["git", "diff", "--cached", "--name-only", "-z"], cwd=root)
+        == unrelated + b"\0"
+    )
 
 
 def test_first_rename_advice_survives_a_second_migration(
