@@ -18,6 +18,7 @@ from fr.triage.move_blockers import busy, judged
 from fr.triage.scope_config import scope_id
 from typer.testing import CliRunner
 
+from tests.unit.settings_repo import make_repo
 from tests.unit.test_triage_state_ref import _git, _Private
 
 REPO = "derio-net/widgets"
@@ -567,9 +568,9 @@ def test_durable_scope_must_match_then_publishes_one_reconciled_marker(
 ) -> None:
     path, client = world
     target = path.parent
-    remote = tmp_path / "remote.git"
-    _git(tmp_path, "init", "--bare", str(remote))
-    _git(target, "remote", "add", "origin", str(remote))
+    product = make_repo(tmp_path)
+    remote = tmp_path / "origin.git"
+    monkeypatch.setattr(triage_cmd, "state_remote", lambda repo: str(remote))
     (target / "scope-durable.yaml").write_text(f"state_repo: {REPO}\n")
     sid = scope_id(SCOPE)
     base = state_ref.push_state(
@@ -591,6 +592,8 @@ def test_durable_scope_must_match_then_publishes_one_reconciled_marker(
     data = _git(remote, "show", f"{state_ref.ref_name(sid)}:judgements.yaml")
     assert data == path.read_text()
     assert judged(load_judgements(path), REPO) == ["batch b3's close-out is under way"]
-    assert busy(REPO, product=target, state_remote=lambda repo: str(remote)) == [
+    # A different host sees the durable branch alone, never the first host's cache.
+    monkeypatch.setenv("HOME", str(tmp_path / "reader"))
+    assert busy(REPO, product=product, state_remote=lambda repo: str(remote)) == [
         "batch b3's close-out is under way"
     ]
