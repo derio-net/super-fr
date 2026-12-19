@@ -686,3 +686,10 @@ amendments:
     why: 'Owed after merge: the operator runs ops-post Test Plan step 2 (op org-rollout)
       on the selected repos; only a redacted summary is recorded. No live rollout in
       this PR.'
+  - row: dispatch-under-quiet
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_dispatch_pin.py#test_a_change_after_apply_refuses_until_a_fresh_apply_reauthorizes
+    why: 'D28: quiet dispatch runs only under a reviewed pin on protected fr-config,
+      re-verified each tick, with the pinned bytes.'
