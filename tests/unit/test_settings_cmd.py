@@ -185,8 +185,17 @@ def test_a_crash_in_setup_discovery_still_reports_the_published_switch(
     repo: Path, monkeypatch: pytest.MonkeyPatch, where: str
 ) -> None:
     from fr import _hosts, hostclient
+    from fr.config.app import WORKFLOW_PATH
 
     from tests.unit.fakes import FakeGhClient
+
+    # The app workflow on the default branch makes init ask for the app's variable.
+    path = repo / WORKFLOW_PATH
+    path.parent.mkdir(parents=True)
+    path.write_text("name: configure\n")
+    git(repo, "add", WORKFLOW_PATH)
+    git(repo, "commit", "-qm", "workflow")
+    git(repo, "push", "-q", "origin", "main")
 
     class Missing(FakeGhClient):
         def repo_variable(self, repo: str, name: str) -> str | None:
@@ -207,6 +216,36 @@ def test_a_crash_in_setup_discovery_still_reports_the_published_switch(
         sha = git(origin, "rev-parse", branch).strip()
         assert sha[:12] in result.output, (branch, result.output)
     assert "now quiet" in result.output and "Could not verify" in result.output
+
+
+@pytest.mark.parametrize("after", ["confirmed", "unreadable"])
+def test_a_lost_push_reply_is_reconciled_with_origin(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, after: str
+) -> None:
+    import subprocess
+
+    run = subprocess.run
+
+    def lose_reply(argv, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if argv[:2] == ["git", "ls-remote"] and after == "unreadable" and "HEAD" not in argv:
+            return subprocess.CompletedProcess(argv, 128, "", "connection reset")
+        done = run(argv, *args, **kwargs)
+        if argv[:2] == ["git", "push"] and "--atomic" in argv and done.returncode == 0:
+            raise subprocess.TimeoutExpired(argv, 30)
+        return done
+
+    monkeypatch.setattr(subprocess, "run", lose_reply)
+    result = runner.invoke(app, ["settings", "init"])
+    origin = repo.parent / "origin.git"
+    out = " ".join(result.output.split())
+    assert "neither was created" not in out
+    shas = [git(origin, "rev-parse", b).strip()[:12] for b in ("fr-config", "fr")]
+    if after == "confirmed":
+        assert result.exit_code == 0 and "now quiet" in out, out
+        assert all(sha in out for sha in shas)
+    else:
+        assert result.exit_code == 2 and "ls-remote" in out, out
+        assert git(repo, "rev-parse", "fr-config").strip()[:12] == shas[0]
 
 
 def test_a_rule_the_forge_will_not_enforce_says_why(
@@ -237,7 +276,7 @@ def test_an_empty_origin_says_push_first_or_repo(repo: Path) -> None:
     result = runner.invoke(app, ["settings", "init"])
     assert result.exit_code == 2
     out = " ".join(result.output.split())
-    assert "no commits" in out and "push" in out and "--repo" in out
+    assert "no commits" in out and "push" in out.lower() and "--repo" in out
 
 
 def test_a_push_rewrite_names_the_way_forward(repo: Path) -> None:
