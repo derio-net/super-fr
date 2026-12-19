@@ -26,6 +26,7 @@ from fr.triage.views import (
 )
 
 from tests.unit.triage_board_fixtures import (
+    REPO,
     URL,
     batch,
     busy,
@@ -330,6 +331,17 @@ def _free_batches() -> tuple[Facts, Judgements]:
         tiers=[{"n": n, "title": f"T{n}"} for n in range(1, 6)],
     )
     return f, jd
+
+
+@pytest.mark.parametrize("ci", [{}, {"ci": "push"}])
+def test_retired_release_blocks_the_whole_repo_on_the_board(ci: dict[str, str]) -> None:
+    f = facts([issue(1), issue(2)], config={REPO: {"queue": {"release": "workflow", **ci}}})
+    jd = judgements(
+        {"widgets#1": j(), "widgets#2": j()},
+        [batch("one", [1], wave=1), batch("two", [2], wave=2)],
+    )
+    assert not next_up(f, jd)
+    assert any("release: workflow" in n.text for n in needs_you(f, jd))
 
 
 def test_next_up_is_the_order_a_drive_plan_prints() -> None:

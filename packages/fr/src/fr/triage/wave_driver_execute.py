@@ -43,6 +43,7 @@ from fr.triage.errors import TriageError
 from fr.triage.fresh_sessions import (
     age_unreadable_line,
     drafts_unknown_line,
+    refused_handles,
     restart_exclude,
     restart_lines,
 )
@@ -329,7 +330,7 @@ class ExecuteMixin(DriverState):
             self.ports.emit("pass", summary_line(summary))
         finally:
             if self.yes:
-                self._restart_sessions()  # soft: never raises out of here
+                self._restart_sessions(facts, snap)  # soft: never raises out of here
         if self.pacer is not None and paced is not None:
             self.pacer.record_summary(
                 asdict(summary), digest=paced.digest, held=paced.dispatch_held is not None
@@ -364,7 +365,7 @@ class ExecuteMixin(DriverState):
         assert self.pacer is not None and self.pacer.state.summary is not None
         return False, Summary(**self.pacer.state.summary), []
 
-    def _restart_sessions(self) -> None:
+    def _restart_sessions(self, facts: Facts, snap: Snapshot) -> None:
         """Restart idle sessions once per recorded runner, after every session this pass
         started (driver-sessions §B, sr-7). Soft like `_sessions`: a runner that cannot
         load, refuses, or cannot restart is reported once per process, a raise is reported,
@@ -374,6 +375,9 @@ class ExecuteMixin(DriverState):
             return
         try:
             exclude = restart_exclude(self.target, self._pass_started, self.ports.now())
+            # A different repo's post-merge restart sweeps the entire runner.
+            if refused := facts.release_refusals():
+                exclude.extend(refused_handles(snap, refused))
         except Exception as exc:  # noqa: BLE001 - an unread state restarts nothing
             self._report_once(f"restart-state\0{exc}", f"no session restarted this pass: {exc}")
             return
@@ -834,6 +838,8 @@ class ExecuteMixin(DriverState):
         for batch in snap.batches:
             repo, last = snap.repos.get(batch.id), last_dispatch(batch)
             if not repo or last is None or snap.stages.get(batch.id) not in LIVE_STAGES:
+                continue
+            if facts.release_refusal(repo):
                 continue
             runner = self._try_runner(last.runner, "its runs are not checked for version drift")
             if runner is None or not callable(getattr(runner, "rehome", None)):

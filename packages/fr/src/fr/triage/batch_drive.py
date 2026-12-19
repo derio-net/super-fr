@@ -1256,11 +1256,17 @@ def drive_pass(snap: Snapshot) -> Pass:
     occupants = set(cap_occupants(snap, stages, waiting))
     before = frozenset(occupants)
     driven = {b.id for b in chosen}
-    in_flight = sum(1 for b in driven if stages.get(b) in IN_FLIGHT)
+    # A release refusal is operator work, not a reason to poll forever.
+    in_flight = sum(
+        stages.get(b) in IN_FLIGHT and snap.repos.get(b) not in release_held for b in driven
+    )
     by_id = {b.id: b for b in snap.batches}
     queue_needs = sum(a.kind == "queue-need" for q in queues for a in q.actions)
     pending, blocked = 0, archives_blocked + closeouts_held + queue_needs + len(placed)
-    pending += operator_work(snap.queue_pending, queues)  # p2-r2: an added PR is work
+    requests = snap.queue_pending
+    if release_held:
+        requests = {r: entries for r, entries in requests.items() if r not in release_held}
+    pending += operator_work(requests, queues)  # p2-r2: an added PR is work
     owing = [
         a for a in owed_actions(snap) if (a.repo or snap.repos.get(a.batch)) not in release_held
     ]

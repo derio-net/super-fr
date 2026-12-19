@@ -167,6 +167,33 @@ def test_a_named_batch_that_is_not_pr_open_is_refused(
     assert code == 2 and "not a pr-open batch here: b2" in out
 
 
+@pytest.mark.parametrize("named", [False, True])
+def test_retired_release_stops_foreground_merge_before_a_pass(
+    tmp_path: Path, world: World, clone: DriveCheckout, monkeypatch: pytest.MonkeyPatch, named: bool
+) -> None:
+    world.config = {"queue": {"release": "workflow"}}
+    _ready(world, tmp_path, 1)
+    monkeypatch.setattr(triage_batch_cmd, "one_pass", lambda _: pytest.fail("pass started"))
+    code, out = _merge(tmp_path, *(["b1"] if named else []), "--yes")
+    assert code == 2 and "release: workflow" in " ".join(out.split()), out
+    assert not world.queue_plans and not world.merged
+
+
+def test_foreground_merge_stops_if_release_mode_retires_while_waiting(
+    tmp_path: Path, world: World, clone: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ready(world, tmp_path, 1)
+
+    def retire(_: float) -> None:
+        assert world.config is None, "polled after the refusal"
+        world.config = {"queue": {"ci": "push", "release": "workflow"}}
+
+    monkeypatch.setattr(triage_batch_cmd, "_sleep", retire)
+    code, out = _merge(tmp_path, "--yes")
+    assert code == 1 and "release: workflow" in " ".join(out.split()), out
+    assert not world.merged
+
+
 def test_a_repo_whose_queue_is_held_stops_batch_merge_with_the_reason(
     tmp_path: Path, world: World, clone: DriveCheckout, monkeypatch: pytest.MonkeyPatch
 ) -> None:

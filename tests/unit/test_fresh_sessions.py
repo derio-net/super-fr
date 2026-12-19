@@ -138,6 +138,24 @@ def test_a_recovery_replacement_names_its_target_pane_and_an_in_place_one_its_pa
     assert fresh_handles(_judgements([_replacement(AFTER)]), CUTOFF) == {"w1:p5"}
 
 
+def test_mixed_restart_spares_old_sessions_of_a_refused_repo_only() -> None:
+    from fr.triage.batch_drive import Snapshot
+    from fr.triage.fresh_sessions import refused_handles
+
+    held = _judgements([_dispatch(BEFORE)]).batches[0]
+    other = held.model_copy(update={"id": "other", "events": [_dispatch(BEFORE, "w1:p2")]})
+    snap = Snapshot(
+        batches=(held, other),
+        stages={"b": "pr-open", "other": "pr-open"},
+        queue=(),
+        live={},
+        repos={"b": REPO, "other": "example-org/other"},
+        now=AFTER,
+        closeouts=(_marker(BEFORE),),
+    )
+    assert set(refused_handles(snap, {REPO})) == {"w1:p1", "w1:p6"}
+
+
 # ---------------------------------------------------------- restart_exclude (R1)
 
 

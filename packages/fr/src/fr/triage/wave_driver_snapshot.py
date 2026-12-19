@@ -311,6 +311,8 @@ class SnapshotMixin(DriverState):
             stale_live, asked = self._existing(facts, stale, repos, soft=True)
             existing |= stale_live
             probed = frozenset(b.id for b in stale if closeout_item_id(repos[b.id], b.id) in asked)
+        if release_held:
+            chosen = [b for b in chosen if repos.get(b.id) not in release_held]
         idle = self._idle(facts, chosen, repos, stages, archives, now) if self.yes else ()
         session_status = self._batch_sessions(facts, chosen, repos, live) if self.yes else {}
         ledgers = self._ledgers(facts, judgements, stages, repos, ids, skip)

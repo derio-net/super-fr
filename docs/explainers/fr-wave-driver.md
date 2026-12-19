@@ -213,7 +213,9 @@ is true now, not from what it remembers. In order, a pass:
     number the program makes from the inputs the release commit records. See the merge
     protection page. A missing `release:` behaves as `none`, which runs the queue without
     releases. A repo still set to `workflow` is held without starting its batches or
-    landing its queue entries; other repos continue. Set `release: train` or `release: none`.
+    landing its queue entries. Its sessions are not re-homed or restarted, and its open PRs
+    do not keep the driver polling. Other repos continue. When only blocked work remains,
+    the driver stops with exit 3. Set `release: train` or `release: none`.
 
     In a repo that turns it on,
     a pull request alone in the queue can skip the wait for its own run. Its combination

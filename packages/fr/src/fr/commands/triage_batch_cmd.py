@@ -169,7 +169,7 @@ from fr.triage.batch_preflight import _probe as _probe_of
 from fr.triage.batch_preflight import _refuse_held as _refuse_held_of
 from fr.triage.batch_preflight import _refuse_rejected as _refuse_rejected_of
 from fr.triage.batch_preflight import _tracking_gate as _tracking_gate_of
-from fr.triage.batch_preflight import check_member_issues
+from fr.triage.batch_preflight import check_member_issues, refuse_workflow_release
 from fr.triage.checkouts import checkout_map, cwd_toplevel, default_clone, quiet_toplevel
 from fr.triage.claim_sync import (
     ClaimEnv,
@@ -1138,8 +1138,7 @@ def _replacement_transaction(
         _fail("replacement requires a dispatched or pr-open unmerged batch")
     if (repo := batch_repo(batch, facts)) is None:
         _fail("batch repo is absent from scope facts")
-    if why := facts.release_refusal(repo):
-        _fail(f"{repo}: {why}; nothing written")
+    refuse_workflow_release(command_ports(), facts, repo)
     checkout = _open_checkout(checkout_path, repo)
     refuse_checkout(repo, checkout.path, _fail)  # p4-r11: R30, before a session
     dispatch_index = batch.events.index(original)
@@ -1758,11 +1757,15 @@ def _merge_progress(
     held or stopped (R23). `(False, "")` while a combination's checks are still running."""
     judgements = load_judgements(driver.target / "judgements.yaml")
     landed = queue_landed(judgements.queues)
-    stages = {b.id: derive_batch_stage(b, _load_state(driver.scope, driver.target, None)[1])
-              for b in judgements.batches}  # fmt: skip
+    facts = _load_state(driver.scope, driver.target, None)[1]
+    stages = {b.id: derive_batch_stage(b, facts) for b in judgements.batches}
     left = [n for n in names if n not in landed and stages.get(n) in ("pr-open", "dispatched")]
     if not left:
         return True, f"merged {plural(len(names), 'batch')}"
+    if pass_plan is not None:
+        for action in pass_plan.actions:
+            if action.kind == "blocked" and action.batch in left and action.repo:
+                return True, f"stopped: {action.detail}"
     plans = driver.last_queues
     for q in plans:
         for a in q.actions:
@@ -1834,6 +1837,7 @@ def batch_merge_command(
         )
     owner_repo = str(next(iter(repos)))
     # gates-and-queue R30: a refused repo's queue never lands; refuse before the first pass
+    refuse_workflow_release(command_ports(), facts, owner_repo)
     _placement_gate_of(command_ports(), checkout_path, owner_repo, yes=yes)
     names = [e.batch.id for e in queue]
     driver = build_driver(

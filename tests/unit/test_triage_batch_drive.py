@@ -150,6 +150,23 @@ def test_a_retired_workflow_holds_only_its_repo() -> None:
     assert [plan.repo for plan in result.queues] == [REPO]
     (need,) = [a for a in result.actions if a.kind == "blocked"]
     assert need.repo == other and "release: train" in need.detail and "release: none" in need.detail
+    assert result.summary.in_flight == 1
+
+
+@pytest.mark.parametrize("stage", ["pr-open", "dispatched"])
+def test_only_retired_batches_and_operator_entries_left_stalls(stage: str) -> None:
+    result = drive_pass(
+        _snap(
+            [_batch("held", 1)],
+            {"held": stage},
+            queue_pending={REPO: {"pr/9": NOW}},
+            wave_queues={REPO: QueueConfig(release="workflow")},
+        )
+    )
+    assert result.summary.stalled
+    assert result.summary.blocked == 1
+    assert not result.occupants and not result.queues
+    assert _kinds(result.actions) == [("blocked", "held")]
 
 
 def test_the_in_flight_cap_holds_and_waves_go_in_order() -> None:

@@ -26,8 +26,9 @@ pull request, see [the wave driver](fr-wave-driver.md).
 
 `fr triage check` reports an unstated `queue.release` separately from the retired
 `workflow` mode. Unstated means `none` (drive without releases). For `workflow`,
-fr refuses dispatch, adoption and queue admission in that repo until you set
-`train` or `none`; it keeps driving the rest of the scope.
+fr refuses dispatch, adoption, queue admission and foreground merge in that repo until
+you set `train` or `none`. The board shows the refusal even without `queue.ci` and
+the driver keeps serving the rest of the scope.
 
 A train's release program on the default branch can return `github_actions_bot: true`
 in its JSON answer to use GitHub Actions' fixed bot name and address on the release
