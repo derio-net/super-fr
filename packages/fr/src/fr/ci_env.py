@@ -40,14 +40,7 @@ def ci_truthy(environ: Mapping[str, str], name: str) -> bool:
     return (environ.get(name) or "").strip().lower() not in CI_FALSY
 
 
-def in_omp(environ: Mapping[str, str]) -> bool:
-    """The extension's pin or omp's own shell marker, not a generic Pi session."""
-    return environ.get("FR_HARNESS") == "omp" or bool(environ.get("OMP_BASH_SESSION"))
-
-
 def in_ci(env: Mapping[str, str] | None = None) -> bool:
-    """omp sets CI even in a persistent checkout. Provider markers still win there."""
+    """Whether any `CI_ENV_VARS` marker is truthy: the one "is this CI?" answer."""
     environ = os.environ if env is None else env
-    return any(
-        ci_truthy(environ, name) and (name != "CI" or not in_omp(environ)) for name in CI_ENV_VARS
-    )
+    return any(ci_truthy(environ, name) for name in CI_ENV_VARS)

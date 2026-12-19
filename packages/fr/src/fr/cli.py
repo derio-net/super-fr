@@ -152,7 +152,18 @@ app.command(
     name="repair",
     help="Normalize stale plan/spec refs + strip dead plan-config keys (dry-run; --yes to write).",
 )(repair_command)
-app.add_typer(acceptance_app, name="acceptance")
+
+
+def _acceptance_gate(ctx: typer.Context) -> None:
+    # Only here has Click resolved the verb (including token normalization).
+    ensure_artifacts_current(
+        argv=ctx.meta["fr_argv"],
+        invoked_subcommand="acceptance",
+        invoked_verb=ctx.invoked_subcommand,
+    )
+
+
+app.add_typer(acceptance_app, name="acceptance", callback=_acceptance_gate)
 app.add_typer(plan_app, name="plan")
 app.add_typer(spec_app, name="spec")
 app.add_typer(migrate_app, name="migrate")
@@ -248,4 +259,7 @@ def main(
     # artifacts either. Refuses a PATH-reached fr that disagrees with the fr the
     # harness's integrations pinned; see fr.binary_identity.
     enforce_binary_identity()
-    ensure_artifacts_current(argv=ctx.meta["fr_argv"], invoked_subcommand=ctx.invoked_subcommand)
+    if ctx.invoked_subcommand != "acceptance":
+        ensure_artifacts_current(
+            argv=ctx.meta["fr_argv"], invoked_subcommand=ctx.invoked_subcommand
+        )

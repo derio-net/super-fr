@@ -95,9 +95,9 @@ most are these.
   names no path, so the extension refuses it in a base clone while the pipeline is armed.
 - **Shell gate.** omp ignores a `block` answer for the operator's own shell command. So the
   extension answers with a failed result, which omp runs in place of the command.
-- **Acceptance reads.** omp sets `CI=true` even in a checkout you keep. That flag alone
-  does not make an omp shell a CI runner, even with a terminal attached. A provider marker
-  such as `GITHUB_ACTIONS=true` still does. `fr acceptance check`, `status` and `report`
+- **Acceptance reads.** omp sets `CI=true` even in a checkout you keep. CI checks still
+  apply, but the flag alone does not authorize an in-place migration in an omp shell.
+  A provider marker such as `GITHUB_ACTIONS=true` still does. `fr acceptance check`, `status` and `report`
   never migrate artifacts, even in CI. A stale plan does not hide a failing row. If the
   artifact root or acceptance data needs migration, the command refuses and tells you how
   to migrate it. `report` still writes the requested report. Commands that change rows

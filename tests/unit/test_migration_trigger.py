@@ -500,13 +500,24 @@ def test_acceptance_reads_run_without_migrating(
     if args[0] == "report":
         argv.extend(["--out", str(out)])
     env = {"GITHUB_ACTIONS": "true"} if provider else {"FR_NON_INTERACTIVE": "1"}
-    result = runner_cli.invoke(app, argv, env=env)
+    if provider:
+        argv[1] = argv[1].upper()
+    result = runner_cli.invoke(app, argv, env=env, token_normalize_func=str.lower)
     assert result.exit_code == code, result.output
     assert message in result.output
     if args[0] == "report" and code == 0:
         assert "Operator can do X" in out.read_text()
     assert _g(omp_base, "status", "--porcelain") == ""
     assert _g(omp_base, "rev-parse", "HEAD") == head
+
+
+def test_omp_check_keeps_the_ci_missing_default_ref_refusal(omp_base: Path) -> None:
+    _g(omp_base, "remote", "add", "origin", str(omp_base.parent / "missing.git"))
+    result = runner_cli.invoke(app, ["acceptance", "check", "--no-fetch"])
+    assert "ERROR: the repo has a remote but no default ref" in result.output
+    assert "refused" in result.output
+    assert result.exit_code != 0
+    assert _g(omp_base, "status", "--porcelain") == ""
 
 
 @pytest.mark.parametrize("verb", ["check", "status", "report"])
@@ -542,7 +553,7 @@ def test_acceptance_reads_refuse_obsolete_inputs(
 def test_omp_acceptance_writes_still_meet_the_gate(
     omp_base: Path, verb: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # An embedding process's argv and a row id are not the verb Click is running.
+    # An embedding process's argv and a note are not the verb Click is running.
     monkeypatch.setattr(sys, "argv", ["fr", "acceptance", "check"])
     argv = ["acceptance", verb, "--id", "r1"]
     if verb == "set-status":
@@ -557,8 +568,9 @@ def test_hosted_ci_still_migrates_before_an_acceptance_write(omp_base: Path) -> 
     head = _g(omp_base, "rev-parse", "HEAD")
     result = runner_cli.invoke(
         app,
-        ["acceptance", "set-status", "--id", "missing", "--status", "manual", "--notes", "check"],
+        ["acceptance", "SET-STATUS", "--id", "missing", "--status", "manual", "--notes", "check"],
         env={"GITHUB_ACTIONS": "true", "FR_NON_INTERACTIVE": "1"},
+        token_normalize_func=str.lower,
     )
     assert "migrated in place" in result.output
     assert f"<{CEILING_VERSION}" in (omp_base / ARTIFACT_ROOT / "plans/p/_meta.yaml").read_text()
@@ -1114,9 +1126,10 @@ def test_a_non_interactive_refusal_names_an_unreadable_file_not_a_migration(
 # =========================================================================
 
 
-@pytest.mark.parametrize("marker", [{"FR_HARNESS": "omp"}, {"OMP_BASH_SESSION": "1"}])
+@pytest.mark.parametrize("marker", [{"FR_HARNESS": "omp"}, {"OMP_BASH_SESSION": "0"}])
 def test_omp_ci_flag_is_neither_a_runner_nor_an_operator(marker: dict[str, str]) -> None:
     env = {"CI": "true", **marker}
+    assert trigger.in_ci(env)
     assert trigger.classify(env, _tty(), _tty()) is None
     env["FR_NON_INTERACTIVE"] = "1"
     assert trigger.classify(env, _pipe(), _pipe()) == "opt-out"

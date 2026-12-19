@@ -86,7 +86,7 @@ from fr.artifacts.runner import (
     inspection_failures,
 )
 from fr.ci_env import CI_ENV_VARS as CI_ENV_VARS
-from fr.ci_env import ci_truthy, in_omp
+from fr.ci_env import ci_truthy
 from fr.ci_env import in_ci as in_ci
 from fr.config.movers import mover as _mover
 from fr.isolation.marker import valid_workspace
@@ -348,7 +348,7 @@ def is_interactive(
 
     Three independent signals, all of which must say yes:
 
-    - **Neither CI nor an omp shell**, even if the agent has a TTY. CI markers survive a runner that
+    - **No CI marker is truthy** (`CI_ENV_VARS`). These survive a runner that
       *does* allocate a pty. Truthiness matters: `CI=false` is a person saying
       "not CI", and reading it as "CI is set" was a real trap — the previous
       test was `(environ.get("CI") or "").strip()`, so `CI=0` and `CI=false`
@@ -364,7 +364,7 @@ def is_interactive(
     predicate rather than inventing a second answer to the same question.
     """
     environ = os.environ if env is None else env
-    if in_omp(environ) or in_ci(environ):
+    if in_ci(environ):
         return False
     if ci_truthy(environ, NON_INTERACTIVE_ENV_VAR):
         return False
@@ -398,11 +398,15 @@ def classify(
     `is_interactive` stays the one answer to "is this an operator's terminal?".
     """
     environ = os.environ if env is None else env
-    if in_ci(environ):
+    # omp sets CI even in a persistent checkout (#2121). It is still CI for
+    # validation (e.g. missing refs must refuse), not evidence we can discard
+    # this checkout. Only a provider marker overrides that distinction.
+    omp = environ.get("FR_HARNESS") == "omp" or bool(environ.get("OMP_BASH_SESSION"))
+    if any(ci_truthy(environ, name) for name in CI_ENV_VARS if name != "CI" or not omp):
         return "ci"
     if ci_truthy(environ, NON_INTERACTIVE_ENV_VAR):
         return "opt-out"
-    if is_interactive(env=environ, stdin=stdin, stdout=stdout):
+    if not omp and is_interactive(env=environ, stdin=stdin, stdout=stdout):
         return "interactive"
     return None
 
@@ -424,17 +428,6 @@ def _refuse(emit: Callable[[str], None], lines: Sequence[str]) -> typer.Exit:
 
 
 _ACCEPTANCE_READS: Final = frozenset({"check", "status", "report"})
-
-
-def _acceptance_reader(command: str | None, argv: Sequence[str] | None) -> str | None:
-    """Only the verb counts, never a row id, note or other option value."""
-    if command != "acceptance":
-        return None
-    args = iter(sys.argv[1:] if argv is None else argv)
-    if next((t for t in args if t != "--"), None) != command:
-        return None
-    verb = next((t for t in args if t != "--"), None)
-    return verb if verb in _ACCEPTANCE_READS else None
 
 
 PLACEMENT_COMMAND: Final = "placement"
@@ -475,6 +468,7 @@ def ensure_artifacts_current(
     *,
     argv: Sequence[str] | None = None,
     invoked_subcommand: str | None = None,
+    invoked_verb: str | None = None,
     env: Mapping[str, str] | None = None,
     repo_root: Path | None = None,
     registry: MigrationRegistry | None = None,
@@ -559,12 +553,12 @@ def ensure_artifacts_current(
         if finishes_the_move(root, sys.argv[1:] if argv is None else argv):
             return
 
-    reader = _acceptance_reader(invoked_subcommand, argv)
-    if reader:
+    acceptance_read = invoked_subcommand == "acceptance" and invoked_verb in _ACCEPTANCE_READS
+    if acceptance_read:
         # A stale plan must neither be rewritten nor hide a failing row. Keep
         # the normal inspection of the data the fold needs: in particular, it
         # cannot see rows still in the retired matrix. Never migrate for a read.
-        refuse_only_old_root(root, f"acceptance {reader}", emit)
+        refuse_only_old_root(root, f"acceptance {invoked_verb}", emit)
         reg = registry or MIGRATIONS
         registry = replace(
             reg,
@@ -604,13 +598,13 @@ def ensure_artifacts_current(
     if not stale:
         return
 
-    if reader:
+    if acceptance_read:
         raise _refuse(
             emit,
             _will_not_act_here(
                 root,
                 registry,
-                f"`fr acceptance {reader}` does not migrate artifacts.",
+                f"`fr acceptance {invoked_verb}` does not migrate artifacts.",
                 "Migrate the acceptance data before reading it.",
             ),
         )
