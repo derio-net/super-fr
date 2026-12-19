@@ -113,7 +113,9 @@ fr triage reconcile-closeout --org example --item example/widgets/run/closeout-2
 ```
 
 fr checks the batches' dispatch PRs and the archive PR on the forge, looking up the
-exact archive branch even if its PR number was never recorded. If no PR was opened,
+exact archive branch even if its PR number was never recorded. Both kinds of PR must
+come from this repo and an allowed author (`pr_authors`, or the authenticated user
+when no list is configured). If no PR was opened,
 first check that the session has stopped, then add `--inactive`. Only when the
 branch is also absent and there is no evidence of an outstanding archive can fr
 record **closed without an archive**, not merged. An open, conflicting or unreadable
@@ -121,7 +123,10 @@ PR still holds the move. No elapsed time settles a start.
 
 Review the result and repeat with `--yes` to record it. A scope with a state branch
 must be in sync first (`fr triage state fetch` with the same scope); fr pushes the
-outcome there too. A local-only scope stays local. Retry the inventory or move:
+outcome there too, refusing a deleted state branch or unrelated local edits. If the
+push landed but the local base could not be saved, run the same state fetch to repair
+it. A local-only scope stays local. For a pre-S1 cache, confirm which copy is live
+before naming it explicitly with `--dir`. Retry the inventory or move:
 another scope or an independent batch close-out can still hold it. Neither the move
 nor inventory performs reconciliation.
 

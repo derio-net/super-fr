@@ -321,11 +321,12 @@ one, and nothing about the operator rides along (cloud-triage §B)."""
 def remote_ref(cwd: Path, remote: str, ref: str) -> str | None:
     """The sha *remote* has at the fully qualified *ref*, or None when it has none."""
     out = git(["ls-remote", "--refs", remote, ref], cwd)
-    for line in out.splitlines():
-        sha, _, name = line.partition("\t")
-        if name == ref:
-            return sha
-    return None
+    if not out:
+        return None
+    sha, _, name = out.removesuffix("\n").partition("\t")
+    if name != ref or not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", sha):
+        raise GitError(f"unreadable remote answer for {ref}")
+    return sha
 
 
 _NO_REMOTE_REF = "couldn't find remote ref"

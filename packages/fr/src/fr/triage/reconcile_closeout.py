@@ -8,10 +8,18 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from fr.ghclient import GhClient
-from fr.triage.batch import dispatch_start, last_dispatch
-from fr.triage.batch_drive import closeout_event, collected_item_id, collected_name
+from fr.triage.batch import dispatch_start, distrust, last_dispatch
+from fr.triage.batch_drive import collected_item_id, collected_name
+from fr.triage.collect import ClientForge, read_config_lenient
 from fr.triage.errors import TriageError
-from fr.triage.model import Batch, CloseoutEvent, CollectedCloseout, Judgements, Scope
+from fr.triage.model import (
+    Batch,
+    CollectedCloseout,
+    Judgements,
+    Scope,
+    TriageConfig,
+    trusted_logins,
+)
 from fr.triage.timestamps import parse_aware
 
 
@@ -22,7 +30,9 @@ class Merge:
     at: datetime
 
 
-def _merge(client: GhClient, repo: str, branch: str, base: str, since: datetime) -> Merge | None:
+def _merge(
+    client: GhClient, repo: str, branch: str, base: str, since: datetime, allowed: frozenset[str]
+) -> Merge | None:
     """One exact, same-repo PR, confirmed individually. Only an empty list means absent."""
     rows = client.list_prs_by_head(repo, branch)
     if rows == []:
@@ -31,6 +41,8 @@ def _merge(client: GhClient, repo: str, branch: str, base: str, since: datetime)
         raise TriageError(f"{branch}: incomplete or ambiguous PR history")
     row = rows[0]
     number, head = row.get("number"), row.get("headRefOid")
+    author = row.get("author")
+    login = author.get("login") if isinstance(author, dict) else None
     created = parse_aware(str(row.get("createdAt")))
     merged = parse_aware(str(row.get("mergedAt")))
     if (
@@ -38,13 +50,15 @@ def _merge(client: GhClient, repo: str, branch: str, base: str, since: datetime)
         or number <= 0
         or str(row.get("url")).lower() != f"https://github.com/{repo}/pull/{number}".lower()
         or row.get("isCrossRepository") is not False
+        or not isinstance(login, str)
+        or distrust(login, row["isCrossRepository"], allowed) is not None
         or row.get("headRefName") != branch
         or not isinstance(head, str)
         or not re.fullmatch("[0-9a-f]{40}", head)
         or row.get("state") != "MERGED"
         or created is None
         or merged is None
-        or not since.replace(microsecond=0) <= created <= merged
+        or not since <= created <= merged
     ):
         raise TriageError(f"{branch}: no matching merged PR in {repo} for this start")
     view = client.pr_view(repo, number)
@@ -70,31 +84,29 @@ def _identity(marker: CollectedCloseout, repo: str) -> bool:
     )
 
 
-def settled_start(batch: Batch, repo: str, markers: list[CollectedCloseout]) -> bool:
-    """Only a start linked to this ended collection, never a separate batch close-out."""
-    event = closeout_event(batch)
-    if not event or not event.archive:
-        return False
-    matches = [m for m in markers if m.branch == event.archive and m.repo.lower() == repo.lower()]
-    if len(matches) != 1:
-        return False
-    marker = matches[0]
-    if not _identity(marker, repo) or event.at < marker.at or marker.closed == marker.merged:
-        return False
-    dispatch = last_dispatch(batch)
-    if not dispatch or dispatch.at > marker.at:
-        return False
-    if marker.merged:
-        return bool(marker.pr and marker.pr > 0 and marker.head and batch.id in marker.members)
-    return (
-        marker.pr is None
-        and marker.head is None
-        and not marker.members
-        and not marker.files
-        and not marker.closes
-        and not marker.handed
-        and batch.id in marker.planned
-    )
+def settled_starts(state: Judgements, repo: str) -> set[str]:
+    """End only linked starts for which the whole recorded proof still agrees."""
+    settled: set[str] = set()
+    for marker in state.closeouts:
+        if not _identity(marker, repo) or marker.closed == marker.merged:
+            continue
+        try:
+            proof = _evidence(state, marker)
+        except TriageError:
+            continue
+        if marker.merged:
+            if (
+                marker.pr is None
+                or marker.pr <= 0
+                or not re.fullmatch("[0-9a-f]{40}", marker.head or "")
+                or proof.archives != {marker.pr}
+                or not set(proof.linked) <= set(marker.members)
+            ):
+                continue
+        elif not proof.can_close(marker):
+            continue
+        settled.update(proof.linked)
+    return settled
 
 
 def select(state: Judgements, scope: Scope, item: str) -> CollectedCloseout:
@@ -114,25 +126,91 @@ def select(state: Judgements, scope: Scope, item: str) -> CollectedCloseout:
     return marker
 
 
-def _batches(state: Judgements, marker: CollectedCloseout) -> tuple[list[Batch], list[str]]:
-    # Only recorded members can narrow the brief. If the verb stopped halfway through
-    # writing the member events, do not drop the rest, or call the brief an archive.
+@dataclass
+class Evidence:
+    batches: list[Batch]
+    linked: list[str]
+    archives: set[int]
+    claimed: dict[int, str]
+
+    def can_close(self, marker: CollectedCloseout) -> bool:
+        return bool(
+            marker.planned
+            and not self.archives
+            and marker.head is None
+            and not marker.members
+            and not marker.files
+            and not marker.closes
+            and not marker.handed
+        )
+
+
+def _evidence(state: Judgements, marker: CollectedCloseout) -> Evidence:
+    """Check all claimants, not just the batches the brief remembered to name."""
     name = marker.repo.split("/")[1].lower()
     batches = {b.id: b for b in state.batches if b.repo_name == name}
     linked = [
         b.id
         for b in batches.values()
-        if any(isinstance(e, CloseoutEvent) and e.archive == marker.branch for e in b.events)
+        if any(e.kind == "closeout" and e.archive == marker.branch for e in b.events)
     ]
     ids = marker.members or marker.planned or linked
+    selected = set(ids)
     if (
         not ids
-        or len(ids) != len(set(ids))
-        or not set(ids) <= batches.keys()
-        or not set(linked) <= set(ids)
+        or len(ids) != len(selected)
+        or not selected <= batches.keys()
+        or not set(linked) <= selected
+        or sum(
+            m.item == marker.item
+            or (m.repo.lower() == marker.repo.lower() and m.branch == marker.branch)
+            for m in state.closeouts
+        )
+        != 1
     ):
         raise TriageError("missing, partial or inconsistent close-out membership")
-    return [batches[key] for key in ids], linked
+    archives = {marker.pr} if marker.pr is not None else set()
+    branches = {marker.branch}
+    for key in ids:
+        dispatch = last_dispatch(batches[key])
+        if (
+            not dispatch
+            or dispatch.at > marker.at
+            or not dispatch.branch
+            or dispatch.branch in branches
+        ):
+            raise TriageError(f"{key}: missing or ambiguous dispatch")
+        branches.add(dispatch.branch)
+    claimed: dict[int, str] = {}
+    for batch in state.batches:
+        member = batch.id in selected
+        for e in batch.events:
+            if e.kind == "closeout_handback" and e.item == marker.item:
+                if not member or e.at < marker.at:
+                    raise TriageError(f"{batch.id}: unexplained archive handback")
+                archives.add(e.pr)
+            if batch.repo_name != name:
+                continue
+            if e.kind == "dispatch" and not member and e.branch in branches:
+                raise TriageError(f"{batch.id}: another batch claims the same branch")
+            if e.kind in ("approval", "update", "enqueue", "red_handback", "handback_owed"):
+                other = claimed.setdefault(e.pr, batch.id)
+                if other != batch.id and (member or other in selected):
+                    raise TriageError(f"{batch.id}: conflicting PR ownership")
+            if not member:
+                continue
+            if e.kind == "closeout":
+                if e.archive != marker.branch or e.at < marker.at:
+                    raise TriageError(f"{batch.id}: a different close-out start")
+                if e.archived is not None:
+                    archives.add(e.archived)
+            elif e.kind == "archive_conflict" and e.at >= marker.at:
+                archives.add(e.pr)
+            elif e.kind == "cancel":
+                raise TriageError(f"{batch.id}: cancelled dispatch")
+    if len(archives) > 1 or archives.intersection(claimed):
+        raise TriageError("conflicting archive PR evidence")
+    return Evidence([batches[key] for key in ids], linked, archives, claimed)
 
 
 def prove(
@@ -143,28 +221,27 @@ def prove(
     branch_absent: Callable[[str, str], bool],
     inactive: bool,
 ) -> tuple[CollectedCloseout, str]:
-    batches, linked = _batches(state, marker)
+    evidence = _evidence(state, marker)
     repo = marker.repo
+    config, _ = read_config_lenient(ClientForge(client), repo)
+    config = config or TriageConfig()
+    allowed = trusted_logins(config, None if config.pr_authors else client.viewer_login())
     base = client.repo_default_branch(repo)
     if not isinstance(base, str) or not base.strip():
         raise TriageError(f"cannot read the default branch of {repo}")
     numbers: set[int] = set()
-    archives = {marker.pr} if marker.pr is not None else set()
     proofs: list[str] = []
-    for batch in batches:
+    for batch in evidence.batches:
         start, dispatch = dispatch_start(batch), last_dispatch(batch)
-        event = closeout_event(batch)
+        if not start or not dispatch:
+            raise TriageError(f"{batch.id}: missing dispatch")
+        pr = _merge(client, repo, dispatch.branch, base, start.at, allowed)
         if (
-            not start
-            or not dispatch
-            or not dispatch.branch
-            or dispatch.at > marker.at
-            or dispatch.branch == marker.branch
-            or (event and (event.archive != marker.branch or event.at < marker.at))
+            pr is None
+            or pr.at > marker.at
+            or pr.number in numbers
+            or evidence.claimed.get(pr.number, batch.id) != batch.id
         ):
-            raise TriageError(f"{batch.id}: missing dispatch or a different start")
-        pr = _merge(client, repo, dispatch.branch, base, start.at)
-        if pr is None or pr.at > marker.at or pr.number in numbers:
             raise TriageError(f"{batch.id}: no distinct merge before the close-out")
         numbers.add(pr.number)
         proofs.append(f"{batch.id} #{pr.number}")
@@ -174,24 +251,13 @@ def prove(
             if entry.kind in ("approval", "update", "enqueue", "red_handback", "handback_owed"):
                 if entry.pr != pr.number:
                     raise TriageError(f"{batch.id}: conflicting dispatch PR numbers")
-            elif entry.kind == "closeout_handback" and entry.item == marker.item:
-                archives.add(entry.pr)
-            elif (
-                entry.kind == "closeout"
-                and entry.archive == marker.branch
-                and entry.archived is not None
-            ):
-                archives.add(entry.archived)
-            elif entry.kind == "archive_conflict" and entry.at >= marker.at:
-                archives.add(entry.pr)
-            elif entry.kind == "cancel":
-                raise TriageError(f"{batch.id}: cancelled dispatch")
-    archive = _merge(client, repo, marker.branch, base, marker.at)
+    archive = _merge(client, repo, marker.branch, base, marker.at, allowed)
     proof = ", ".join(proofs)
     if archive:
         if (
             archive.number in numbers
-            or archives - {archive.number}
+            or archive.number in evidence.claimed
+            or evidence.archives - {archive.number}
             or (marker.head is not None and marker.head != archive.head)
         ):
             raise TriageError("archive PR or head differs from the recorded proof")
@@ -200,19 +266,10 @@ def prove(
                 "merged": True,
                 "pr": archive.number,
                 "head": archive.head,
-                "members": marker.members or linked,
+                "members": marker.members or evidence.linked,
             }
         ), f"merged archive #{archive.number}; {proof}"
-    if (
-        archives
-        or marker.head is not None
-        or marker.members
-        or marker.files
-        or marker.closes
-        or marker.handed
-        or not marker.planned
-        or set(linked) - set(marker.planned)
-    ):
+    if not evidence.can_close(marker):
         raise TriageError("no archive PR found but recorded work is outstanding or incomplete")
     if not inactive:
         raise TriageError("no archive PR: confirm the session has stopped with --inactive")

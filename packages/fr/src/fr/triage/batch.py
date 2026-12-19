@@ -666,6 +666,16 @@ def _rewrite(
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise TriageError(f"{path}: cannot read judgements: {exc}") from exc
+    text, judgements = _replacement(path, text, key, block, unchanged)
+    if not dry_run:
+        write_text_atomic(path, text)
+    return judgements
+
+
+def _replacement(
+    path: Path, text: str, key: str, block: str, unchanged: Callable[[Judgements], bool]
+) -> tuple[str, Judgements]:
+    """Prepare and validate the exact bytes before either a local or a state-ref write."""
     try:
         current = parse_judgements(yaml.safe_load(text), path)
     except (yaml.YAMLError, ValidationError) as exc:
@@ -682,9 +692,7 @@ def _rewrite(
         judgements = parse_judgements(yaml.safe_load(text), path)
     except (yaml.YAMLError, ValidationError) as exc:
         raise TriageError(f"{path}: refusing to write invalid judgements: {exc}") from exc
-    if not dry_run:
-        write_text_atomic(path, text)
-    return judgements
+    return text, judgements
 
 
 def save_batches(
@@ -736,13 +744,28 @@ def save_exports(path: Path, exports: Sequence[Export], *, read: Sequence[Export
 
 
 def save_closeouts(
-    path: Path, closeouts: Sequence[CollectedCloseout], *, read: Judgements, dry_run: bool = False
-) -> Judgements:
-    """Write *closeouts* as `path`'s `closeouts:` section (exit-gates R15): the sibling of
-    `save_exports`, under the same refuse-or-write discipline."""
+    path: Path,
+    closeouts: Sequence[CollectedCloseout],
+    *,
+    read: Judgements,
+    original: bytes,
+    dry_run: bool = False,
+) -> bytes:
+    """Return the exact validated update, never bytes read back after writing."""
     docs = [c.model_dump(mode="json", exclude_defaults=True) for c in closeouts]
     block = yaml.safe_dump({"closeouts": docs}, sort_keys=False, allow_unicode=True, width=100)
-    return _rewrite(path, "closeouts", block, unchanged=lambda now: now == read, dry_run=dry_run)
+    text, result = _replacement(
+        path, original.decode(), "closeouts", block, lambda now: now == read
+    )
+    if result != read.model_copy(
+        update={"schema_": JUDGEMENTS_SCHEMA, "closeouts": list(closeouts)}
+    ):
+        raise TriageError(f"{path}: cannot safely replace just the close-outs")
+    if not dry_run:
+        if path.read_bytes() != original:
+            raise TriageError(f"{path}: judgements.yaml changed since it was read; re-run")
+        write_text_atomic(path, text)
+    return text.encode()
 
 
 def save_queues(

@@ -31,7 +31,7 @@ from fr.triage.model import (
     load_judgements,
     parse_judgements,
 )
-from fr.triage.reconcile_closeout import settled_start
+from fr.triage.reconcile_closeout import settled_starts
 from fr.triage.scope_config import load_durable
 from fr.triage.state_ref import REF_PREFIX
 from fr.triage.wave_queue import QueuePlan, queue_view, replay, state_kind
@@ -61,11 +61,12 @@ def judged(judgements: Judgements, repo: str) -> list[str]:
         for key, state in queue_view(plan, record).entries:
             if state_kind(state) in IN_FLIGHT:
                 out.append(f"queue entry {key} of {repo} is {state}")
+    settled = settled_starts(judgements, repo)
     for batch in judgements.batches:
         if (
             batch.repo_name == name
             and closeout_state(batch) == "started"
-            and not settled_start(batch, repo, judgements.closeouts)
+            and batch.id not in settled
         ):
             out.append(f"batch {batch.id}'s close-out is under way")
     for marker in judgements.closeouts:  # a collected close-out (review p4-r4)

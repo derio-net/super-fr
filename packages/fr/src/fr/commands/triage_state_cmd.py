@@ -39,7 +39,7 @@ from fr.commands.triage_cmd import (
 from fr.hostclient import FORGE_ERRORS, client_for_backend
 from fr.triage import gitseam, state_home
 from fr.triage.batch import save_closeouts
-from fr.triage.drive_lock import DRIVE_LOCK
+from fr.triage.drive_lock import live_driver
 from fr.triage.errors import TriageError
 from fr.triage.export_remotes import remote_slug
 from fr.triage.lease import load_lease
@@ -55,6 +55,7 @@ from fr.triage.reconcile_closeout import prove, select
 from fr.triage.scope_config import HOST_ID_ENV, host_id_path, load_durable, scope_id
 from fr.triage.state_ref import (
     BASE_FILE,
+    StateRefLandedError,
     fetch_state,
     local_tree,
     push_state,
@@ -312,9 +313,11 @@ def reconcile_closeout(
         path = target / "judgements.yaml"
         if not path.is_file() or path.is_symlink():
             raise TriageError("no regular judgements.yaml in this scope; use fr triage state fetch")
+        if dir_override is None:
+            state_home.refuse_older(target)
         with ExitStack() as locks:
-            if (target / DRIVE_LOCK).exists():
-                raise TriageError("a drive lock exists; stop the driver first")
+            if live_driver(target):
+                raise TriageError("a driver holds the scope; stop it first")
             if yes:
                 state_home.hold_shared(target)
                 locks.enter_context(drive_lock(target))
@@ -350,9 +353,8 @@ def reconcile_closeout(
             if yes and (path.read_bytes() != original or _synced(scope, target) != sync):
                 raise TriageError("scope changed during verification; preview again")
             updated = [outcome if m is marker else m for m in state.closeouts]
-            save_closeouts(path, updated, read=state, dry_run=not yes)
+            written = save_closeouts(path, updated, read=state, original=original, dry_run=not yes)
             if yes and sync:
-                written = path.read_bytes()
                 state_repo, remote, sid, base = sync
                 try:
                     push_state(
@@ -363,7 +365,10 @@ def reconcile_closeout(
                         scope=scope,
                         state_repo=state_repo,
                         client=client,
+                        judgements_only=written,
                     )
+                except StateRefLandedError:
+                    raise
                 except TriageError, OSError:
                     # Restore only our own write; never clobber a concurrent local edit.
                     if path.read_bytes() == written:

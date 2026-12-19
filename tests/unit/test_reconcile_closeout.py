@@ -72,6 +72,7 @@ class Forge(_Private):
             self.rows[branch] = [
                 {
                     "number": number,
+                    "author": {"login": "maintainer"},
                     "state": "MERGED",
                     "isCrossRepository": False,
                     "headRefName": branch,
@@ -81,6 +82,12 @@ class Forge(_Private):
                     "url": f"https://github.com/{REPO}/pull/{number}",
                 }
             ]
+
+    def viewer_login(self) -> str:
+        return "maintainer"
+
+    def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:
+        return "schema: 1" if path.endswith("settings.yaml") else "{}"
 
     def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
         assert repo == REPO
@@ -110,6 +117,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Forge]
     monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(tmp_path / "locks"))
     target = tmp_path / ".cache/fr/triage/derio-net"
     target.mkdir(parents=True)
+    _git(target, "init", "-q")
     path = target / "judgements.yaml"
     path.write_text(yaml.safe_dump(_doc(), sort_keys=False))
     client = Forge()
@@ -274,6 +282,68 @@ def test_no_proof_leaves_state_byte_identical(
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing-handback",
+        "other-handback",
+        "earlier-start",
+        "before-start",
+        "shared-branch",
+        "shared-pr",
+    ],
+)
+def test_conflicting_scope_evidence_refuses_even_outside_the_selected_members(
+    world: tuple[Path, Forge], case: str
+) -> None:
+    path, client = world
+    doc = _doc()
+    other = doc["batches"][2]["events"]
+    if case.endswith("handback"):
+        other.append(dict(kind="closeout_handback", at=AT, item=ITEM, pr=14, head="h"))
+        if case == "missing-handback":
+            client.rows[ARCHIVE] = []
+    elif case == "earlier-start":
+        events = doc["batches"][0]["events"]
+        events.insert(1, dict(events[-1], archive="chore/archive-own"))
+    elif case == "before-start":
+        doc["closeouts"][0]["at"] = "2026-01-02T00:00:00.500Z"
+        for b in doc["batches"][:2]:
+            b["events"][-1]["at"] = "2026-01-02T00:00:01Z"
+        client.rows[ARCHIVE][0].update(createdAt=AT, mergedAt=AT)
+    elif case == "shared-branch":
+        other[0]["branch"] = "fix/1"
+    else:
+        other.append(dict(kind="approval", at=AT, pr=11, head="a" * 40))
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    before = path.read_bytes()
+    _run("--yes", "--inactive", ok=False)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("case", ["bad-head", "closed-handback", "independent"])
+def test_a_terminal_flag_cannot_hide_a_contradictory_batch_start(
+    world: tuple[Path, Forge], case: str
+) -> None:
+    path, _ = world
+    doc = _doc()
+    marker = doc["closeouts"][0]
+    if case == "closed-handback":
+        marker["closed"] = True
+        doc["batches"][2]["events"].append(
+            dict(kind="closeout_handback", at=AT, item=ITEM, pr=14, head="h")
+        )
+    else:
+        marker.update(merged=True, members=["b1", "b2"], pr=13, head="a" * 40)
+        if case == "bad-head":
+            marker["head"] = "bad"
+        else:
+            events = doc["batches"][0]["events"]
+            events.insert(1, dict(events[-1], archive="chore/archive-own"))
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    assert "batch b1's close-out is under way" in _lines(path)
+
+
 def test_start_only_requires_all_planned_merges_and_scope(world: tuple[Path, Forge]) -> None:
     path, client = world
     doc = _doc()
@@ -288,6 +358,106 @@ def test_start_only_requires_all_planned_merges_and_scope(world: tuple[Path, For
     assert _lines(path) == ["batch b3's close-out is under way"]
 
 
+@pytest.mark.parametrize("branch", ["fix/1", ARCHIVE])
+def test_pr_authors_must_be_known_and_trusted(world: tuple[Path, Forge], branch: str) -> None:
+    path, client = world
+    before = path.read_bytes()
+    client.rows[branch][0]["author"] = None
+    _run("--yes", ok=False)
+    client.rows[branch][0]["author"] = {"login": "outsider"}
+    _run("--yes", ok=False)
+    assert path.read_bytes() == before
+
+
+def test_a_dead_driver_lock_is_reclaimed_only_on_apply(
+    world: tuple[Path, Forge], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, _ = world
+    lock = path.parent / "drive.lock"
+    lock.write_text(json.dumps({"pid": 42}))
+    monkeypatch.setattr("fr.triage.drive_lock.pid_alive", lambda pid: False)
+    _run()
+    assert lock.is_file()
+    _run("--yes")
+    assert not lock.exists()
+    assert load_judgements(path).closeouts[0].merged
+
+
+def test_pre_s1_cache_needs_explicit_directory(world: tuple[Path, Forge]) -> None:
+    path, _ = world
+    (path.parent / ".git").rename(path.parents[1] / "saved.git")
+    before = path.read_bytes()
+    assert "--dir" in _run("--yes", ok=False)
+    assert path.read_bytes() == before
+    assert "merged" in _run("--dir", str(path.parent), "--yes")
+
+
+def test_a_trailing_newline_cannot_hide_a_live_archive(world: tuple[Path, Forge]) -> None:
+    path, client = world
+    doc = _doc()
+    doc["closeouts"][0].update(item=ITEM + "\n", branch=ARCHIVE + "\n")
+    for batch in doc["batches"][:2]:
+        batch["events"][-1]["archive"] += "\n"
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    client.rows[ARCHIVE][0]["state"] = "OPEN"
+    client.rows[ARCHIVE + "\n"] = []
+    _run("--yes", "--inactive", item=ITEM + "\n", ok=False)
+    assert not client.views
+
+
+@pytest.mark.parametrize("race", ["judgements", "origins", "deleted", "base-write"])
+def test_publish_is_exact_and_a_landed_result_is_never_rolled_back(
+    tmp_path: Path, world: tuple[Path, Forge], monkeypatch: pytest.MonkeyPatch, race: str
+) -> None:
+    path, client = world
+    target = path.parent
+    remote = tmp_path / "remote.git"
+    _git(tmp_path, "init", "--bare", str(remote))
+    (target / "scope-durable.yaml").write_text(f"state_repo: {REPO}\n")
+    sid = scope_id(SCOPE)
+    ref = state_ref.ref_name(sid)
+    base = state_ref.push_state(
+        target, str(remote), sid, expected_old=None, scope=SCOPE, state_repo=REPO, client=client
+    )
+    monkeypatch.setattr(gitseam, "remote_ref", lambda *args: base)
+    before = path.read_bytes()
+    if race in ("judgements", "origins"):
+        commit = gitseam.commit_tree_from_paths
+
+        def intervening(*args: Any, **kwargs: Any) -> str:
+            if race == "judgements":
+                path.write_bytes(before + b"# operator edit\n")
+            else:
+                (target / "origins.yaml").write_text("schema: 1\n")
+            return commit(*args, **kwargs)
+
+        monkeypatch.setattr(gitseam, "commit_tree_from_paths", intervening)
+    elif race == "deleted":
+
+        def deleted(*args: Any, **kwargs: Any) -> bool:
+            assert kwargs["expected_old"] == base
+            monkeypatch.setattr(gitseam, "remote_ref", lambda *args: None)
+            return False
+
+        monkeypatch.setattr(gitseam, "push_ref_cas", deleted)
+    else:
+
+        def fail(*args: Any, **kwargs: Any) -> None:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(state_ref, "_write_base", fail)
+    message = _run("--yes", ok=False)
+    if race == "base-write":
+        assert "fr triage state fetch" in message
+        assert _git(remote, "show", f"{ref}:judgements.yaml") == path.read_text()
+        assert load_judgements(path).closeouts[0].merged
+    else:
+        assert _git(remote, "rev-parse", ref).strip() == base
+        assert path.read_bytes() == (
+            before + b"# operator edit\n" if race == "judgements" else before
+        )
+
+
 def test_durable_scope_must_match_then_publishes_one_reconciled_marker(
     tmp_path: Path, world: tuple[Path, Forge], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -295,7 +465,6 @@ def test_durable_scope_must_match_then_publishes_one_reconciled_marker(
     target = path.parent
     remote = tmp_path / "remote.git"
     _git(tmp_path, "init", "--bare", str(remote))
-    _git(target, "init", "-q")
     _git(target, "remote", "add", "origin", str(remote))
     (target / "scope-durable.yaml").write_text(f"state_repo: {REPO}\n")
     sid = scope_id(SCOPE)
