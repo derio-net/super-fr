@@ -32,3 +32,13 @@ The native case-insensitive linked fixture now passes strict validation and repo
 ### independent · discovery · Independent review found a loop and a snapshot alias boundary
 
 A non-strict resolve can leave a symlink loop unresolved and return it as a Git path. An alternate spelling of a materialized snapshot can miss the source mapping even when both roots name the same directory. Fail on link errors while still allowing missing historical paths, and look up a snapshot by directory identity when its literal root does not match.
+
+<!-- fr:journal kind=review scope=debug id=native-review created=2026-12-19T17:47:07+00:00 -->
+### native-review · review · PlacementIdentityReview returned no findings on 7884a7cc
+
+Separate read-only review of the diff from 7533b1d8 checked checkout identity, snapshot handling, containment and sibling batching. The reviewer returned a fenced `none`. The subsequent independent review boundaries are recorded separately.
+
+<!-- fr:journal kind=finding scope=debug id=snapshot-and-loop created=2026-12-19T17:47:07+00:00 state=fixed -->
+### snapshot-and-loop · finding [fixed] · Reject a link loop and retain the source of a case-aliased snapshot
+
+Independent review found that a loop with a missing suffix could survive non-strict resolution and that an alternate spelling of a snapshot missed its registered source. 90abc6d5 uses ALLOW_MISSING on Python 3.14 and verifies snapshot aliases by directory identity at registered depths. The regression reads an actual materialized snapshot with a Git prefix. Focused checks: 11 passed, one case-sensitive-only test skipped on the case-insensitive volume. Ruff, targeted mypy and docs check passed.

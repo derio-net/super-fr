@@ -3,7 +3,7 @@ run: 2026-12-placement-root-identity
 workflow: fr-debugging@1
 branch: fix/placement-root-identity
 started: '2026-12-19T17:27:06+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,14 +19,20 @@ steps:
           returned: '2026-12-19T17:40:20+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-19T17:40:34+00:00'
+    state: done
+    at: '2026-12-19T17:47:17+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-19T17:40:34+00:00'
           harness: omp
           session: 01a28f56-f6c0-7242-ab91-1608a240f8c7
+          returned: '2026-12-19T17:47:17+00:00'
+          outcome: done
+        evidence:
+          review: native-review
+          reviewer: PlacementIdentityReview
+          findings: verified-root,snapshot-and-loop
   deliver:
     state: pending
 fr_version: 10.1.1
