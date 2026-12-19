@@ -255,3 +255,8 @@ Inspect the raw listed names for files at plan directory boundaries before filte
 ### p2-r9-resolved · finding [fixed] · resolves p2-r9: Tracker identity displaced product identity (phase 2)
 
 Carry the product on the snapshot through tick and into refs and links and the ingest payload. Issue routing stays on the tracker. A mixed fixture checks both dispatch and subsequent squash refusal.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-19T07:39:30+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+The fresh-origin checks are separate from the shared quiet writer; explicit repair and environment validation still use the existing paths, so no additional refactor was needed.
