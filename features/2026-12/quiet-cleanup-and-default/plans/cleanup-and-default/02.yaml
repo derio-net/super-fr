@@ -23,6 +23,7 @@ phase:
   - tests/integration/test_bridge_*.py
   - packages/fr/src/fr/workflow/reachability.py
   - packages/fr/src/fr/commands/apply_cmd.py
+  - packages/fr/src/fr/commands/common.py
   - packages/fr/src/fr/parser.py
   - packages/fr/src/fr/artifacts/view.py
   - packages/fr-dispatch/src/fr_dispatch/*.py
@@ -85,7 +86,7 @@ tasks:
   - id: P2.T3.S2
     text: |-
       GREEN: build cncd input from the retained snapshot under quiet, keep repo folder safety and include the available spec. Put fetch guidance in the brief, not adapters. Add tests/scenarios/quiet-default.sh and register it in tests/integration/test_scenarios.py: installed candidate, local pushed quiet roots, real apply gate and discovery, recording fake runner/forge only, unchanged bridge worktrees and no product cursor. Run uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_default -q --no-cov. Update dispatch and goal pages. Amend dispatch-under-quiet to ci with test refs. Follow _prose.md for scoped checks and bounded tier.
-      No chmod: use a POSIX sh entry (explicit bash handoff if needed); register in the scenario inventory and match the walk's sh fallback for a non-executable script in the integration harness. Preserve direct execution for executable scripts.
+      No chmod or permission changes. The new tests/scenarios/quiet-default.sh was created executable (100755), like the existing scenarios. Register it in the inventory and use the existing direct-execution harness. No fallback is needed (t4r clarification).
 state:
   steps:
     P2.T1.S1:
