@@ -173,6 +173,12 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "creates quiet's `fr-config` branch (S1 R10): one orphan commit of fr's configuration, "
         "never forced, refused when the branch exists",
     ),
+    ("fr.settings.initialize", "publish_fresh"): Posture(
+        "exempt",
+        "creates quiet's `fr-config` and `fr` branches on a fresh origin (`fr settings init`, "
+        "S5 R39): two orphan commits of fr's own switch and README in one atomic push, never "
+        "a product branch, never forced, refused when either branch exists",
+    ),
     ("fr.config.change", "open_change"): Posture(
         "exempt",
         "pushes only `fr-config-change/<kind>-<hash>` (fr's own head for a configuration PR) or, "
