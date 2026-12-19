@@ -150,13 +150,17 @@ def test_a_branch_starts_it_after_the_conversion_and_its_rows_stay_merged(
     git(quiet.product, "push", "-q", "origin", f"{made.sha}:refs/heads/fr")
     git(quiet.product, "fetch", "-q", "origin")
 
+    # Conversion can put its merge ahead of the wall clock. Date both descendants after it.
+    converted_at = int(git(quiet.product, "show", "-s", "--format=%ct", made.sha))
     at = quiet.on("feat/waits-for-it")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", f"@{converted_at + 1} +0000")
     quiet.fr(at, "run", "adopt", ID)
     claimed = parse_feature(quiet.show(f"{HERE}/feature.yaml"))
     assert claimed.branch == "feat/waits-for-it"
     assert {r.id for r in effective(at).matrix.rows} == {"w1", "w2"}
 
     before = quiet.show(f"{HERE}/acceptance.yaml")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", f"@{converted_at + 2} +0000")
     quiet.fr(at, "acceptance", "set-status", "--id", "w1", "--status", "unwired", "--notes", "n")
     top = Path(next(w.split()[1] for w in git(
         at, "worktree", "list", "--porcelain").splitlines()
