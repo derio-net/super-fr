@@ -203,6 +203,7 @@ def release_status(
         warnings = (
             f"the repo's environments list (`environments:` in .fr/settings.yaml) "
             f"{envs_missing}: every gate instance holds a final until it lists them "
-            "(`fr settings init` asks at a terminal)",
+            "(add `environments:` to the settings: on `fr-config` under quiet, or "
+            "`fr settings init --repo` at a terminal under the repo placement)",
         )
     return ReleaseStatus(repo, last_final, since, tuple(waiting), warnings, tuple(closeout))

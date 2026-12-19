@@ -56,6 +56,8 @@ def app_status(client: GhClient, repo: str, *, workflow_present: bool | None = N
     errors: tuple[type[Exception], ...] = (
         UnsupportedForgeOperation,
         *FORGE_ERRORS,
+        OSError,
+        RuntimeError,
         ValueError,
         TypeError,
         KeyError,

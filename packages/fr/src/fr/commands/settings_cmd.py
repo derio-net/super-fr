@@ -273,15 +273,12 @@ def init_quiet(
     if fresh is not None:
         check_unchanged(root, fresh)
     if fresh is not None and not transition.keeps_old_copy():
-        commit = publish_fresh(root, fresh, text, message)
+        published = publish_fresh(root, fresh, text, message)
     else:
         write_settings(quiet_config_space(root), text, message=message)
         commit = git_answer(root, "rev-parse", "--short=12", CONFIG_REF).stdout.strip()
-    result = (
-        f"pushed the `{CONFIG_BRANCH}` branch ({commit}) and the `{QUIET_BRANCH}` branch to "
-        "origin: this repo is now quiet.\n"
-        f"{QUIET_LIMITATION}"
-    )
+        published = f"the `{CONFIG_BRANCH}` branch ({commit}) and the `{QUIET_BRANCH}` branch"
+    result = f"pushed {published} to origin: this repo is now quiet.\n{QUIET_LIMITATION}"
     if fresh is None:
         return (
             f"{result}\nThe policy keys are read from `{CONFIG_BRANCH}`: protect it as you "

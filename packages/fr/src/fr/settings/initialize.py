@@ -57,9 +57,13 @@ def _push_target(root: Path) -> str:
 
     fetch, push = urls(), urls("--push")
     if len(fetch) != 1 or push != fetch:
+        # A `pushurl`, a second URL or a `pushInsteadOf` rewrite: fr would inspect one
+        # repository and write the switch to another, which it cannot prove are the same.
         raise SettingsError(
-            "fr settings init: origin must have exactly one URL, used for both fetch and push "
-            "(it has a separate or more than one push URL); no switch was written"
+            "fr settings init: origin pushes somewhere other than the one URL it fetches "
+            "from (a pushurl, a second URL, or a pushInsteadOf rewrite); no switch was "
+            "written. Give origin one URL for both, or choose explicitly: "
+            "`fr settings init --quiet` (quiet) or `fr settings init --repo` (repo placement)"
         )
     return fetch[0]
 
@@ -111,7 +115,17 @@ def _fresh_default(root: Path, url: str) -> _Default:
             f"fr settings init: origin already has {', '.join(existing)}; no switch was written. "
             f"Inspect those branches or {_MOVE}"
         )
+    if branch and not tip:
+        raise SettingsError(
+            "fr settings init: origin's default branch has no commits yet; no switch was "
+            "written. Push the default branch first, or use `fr settings init --repo`"
+        )
     if not branch or not tip:
+        if not refs.stdout.strip():
+            raise SettingsError(
+                "fr settings init: origin has no commits yet; no switch was written. Push "
+                "the default branch first, or use `fr settings init --repo`"
+            )
         raise unreadable()
     return _Default(branch, tip)
 
@@ -185,7 +199,7 @@ def publish_fresh(root: Path, fresh: FreshOrigin, text: str, message: str) -> st
     """Create `fr-config` (the settings) and `fr` (its README) as orphan commits and push
     both in ONE atomic push to the inspected URL: origin gets both or neither, so a
     refused push never strands a live switch. Verified on origin before the tracking refs
-    move; nothing is ever forced. Returns `fr-config`'s commit."""
+    move; nothing is ever forced. Returns both branches with their commits, for the report."""
     from fr.artifacts import paths
     from fr.placement.quiet import (
         _CACHE,
@@ -219,29 +233,60 @@ def publish_fresh(root: Path, fresh: FreshOrigin, text: str, message: str) -> st
     # Push the constructed commits themselves, so no local writer can change what lands.
     refspecs = [f"{sha}:{ref}" for ref, sha in commits.items()]
     pushed = net(["git", "push", "--atomic", "--quiet", fresh.url, *refspecs])
-    if pushed.returncode != 0:
-        undo()
-        raise SettingsError(
-            f"fr settings init: origin refused `{CONFIG_BRANCH}` and `{QUIET_BRANCH}` "
-            f"together, so neither was created and nothing was forced: "
-            f"{(pushed.stderr or pushed.stdout or 'git push failed').strip()}"
-        )
+    # A failed push may still have landed (a lost reply, a timeout): only origin's own
+    # answer says which, and only an answer naming neither branch is a refusal.
     listed = net(["git", "ls-remote", fresh.url, *commits])
     found = {
         name: sha for sha, _, name in (line.partition("\t") for line in listed.stdout.splitlines())
     }
-    if listed.returncode != 0 or found != commits:
+    why = (pushed.stderr or pushed.stdout or "git push failed").strip()
+    if listed.returncode == 0 and found == commits:
+        pass  # landed, whatever the push reported
+    elif pushed.returncode != 0 and listed.returncode == 0 and not found:
+        undo()
         raise SettingsError(
-            f"fr settings init: pushed `{CONFIG_BRANCH}` and `{QUIET_BRANCH}` but cannot "
-            "confirm origin holds them; check `git ls-remote origin fr fr-config`"
+            f"fr settings init: origin refused `{CONFIG_BRANCH}` and `{QUIET_BRANCH}` "
+            f"together, so neither was created and nothing was forced: {why}"
+        )
+    elif listed.returncode == 0 and found:
+        undo()
+        raise SettingsError(
+            f"fr settings init: origin now holds `{CONFIG_BRANCH}`/`{QUIET_BRANCH}` commits "
+            f"other than the ones fr built; nothing was overwritten. Inspect them with "
+            f"`git ls-remote origin {CONFIG_BRANCH} {QUIET_BRANCH}` before anything else"
+        )
+    else:
+        # Unknown: keep the local branches, which hold what fr tried to publish.
+        raise SettingsError(
+            f"fr settings init: cannot tell whether origin took `{CONFIG_BRANCH}` "
+            f"({commits[CONFIG_REF][:12]}) and `{QUIET_BRANCH}` ({commits[QUIET_REF][:12]}) "
+            f"({why}). Check `git ls-remote origin {CONFIG_BRANCH} {QUIET_BRANCH}`: if both "
+            f"name these commits the switch is live, run `git fetch origin`; if neither "
+            f"exists, delete the local branches and retry"
         )
     git_answer(root, "update-ref", paths.SWITCH_REF, commits[CONFIG_REF])
     git_answer(root, "update-ref", paths.MEMORY_REF, commits[QUIET_REF])
     _CACHE.clear()
-    return commits[CONFIG_REF][:12]
+    config, memory = commits[CONFIG_REF][:12], commits[QUIET_REF][:12]
+    return f"`{CONFIG_BRANCH}` ({config}) and `{QUIET_BRANCH}` ({memory})"
 
 
 def setup_steps(root: Path, fresh: FreshOrigin) -> list[str]:
+    """What the published switch still needs. It runs after a push that cannot be undone,
+    so a failure to discover the setup is reported as unknown, never raised."""
+    try:
+        return _setup_steps(root, fresh)
+    except Exception as e:  # noqa: BLE001 - the switch is already published
+        from fr.placement.quiet import CONFIG_BRANCH
+
+        return [
+            f"Could not verify the {CONFIG_BRANCH} rule or the optional configuration app "
+            f"({type(e).__name__}); check them with `scripts/setup-config-app.sh "
+            "<owner>/<repo> --check` once `gh` can reach the forge."
+        ]
+
+
+def _setup_steps(root: Path, fresh: FreshOrigin) -> list[str]:
     from fr._hosts import is_local_url, origin_slug
     from fr.config.app import app_status
     from fr.config.protection import Enforced, ProtectionReadError, branch_protection
@@ -250,6 +295,7 @@ def setup_steps(root: Path, fresh: FreshOrigin) -> list[str]:
     from fr.placement.quiet import CONFIG_BRANCH
 
     rule: bool | None = None
+    why = ""
     app: bool | None = None
     repo = None if is_local_url(fresh.url) else origin_slug(root)
     if repo is None:
@@ -271,13 +317,14 @@ def setup_steps(root: Path, fresh: FreshOrigin) -> list[str]:
             if isinstance(answer, Enforced):
                 rule = True
             elif answer.verified:
-                rule = False
+                rule, why = False, answer.reason
         app = app_status(client, repo, workflow_present=fresh.app_workflow_present)
     command = f"scripts/setup-config-app.sh {repo}"
     out: list[str] = []
     if rule is False:
         out.append(
-            f"fr-config rule missing: review and protect the branch with `{command} --rules-only`."
+            f"fr-config rule missing ({why}): review and protect the branch with "
+            f"`{command} --rules-only`."
         )
     elif rule is None:
         out.append(
