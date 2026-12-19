@@ -49,8 +49,9 @@ def move_cmd(
     """Copy, verify, switch, then remove: every step idempotent and resumable.
 
     Refused while any workspace has uncommitted work. Out of `repo`, the removal is a
-    pushed branch and a printed `fr pr create` command; nothing is pushed to the default
-    branch, and git history still holds the files.
+    pushed branch and a printed way to open its PR: `fr pr create`, or under `git.pr: ask`
+    `--open-removal-pr` (to quiet) or a draft the operator opens. Nothing is pushed to the
+    default branch, and git history still holds the files.
     """
     from fr.placement.move import move, open_removal_pr
 

@@ -7,7 +7,7 @@ covers:
   - packages/fr/src/fr/cli.py
   - packages/fr/src/fr/commands/*.py
   - scripts/sync-readme.py
-reviewed: 2026-12-19 settings init defaults to quiet on a fresh origin; release status no longer judges queue holds
+reviewed: 2026-12-19 settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move's PR hint under git.pr ask (p4-r15)
 ---
 
 # The fr command line
@@ -51,9 +51,11 @@ finishes it. The removal names each file that the default branch got after the c
 leaves it there.
 
 The move does not start while any workspace has uncommitted work, and it never
-force-pushes. Out of `repo`, it removes the files through a pushed branch and a printed
-`fr pr create` command. `--run <id>`, in a stealth workspace, moves that one run. Only that
-workspace can finish such a move.
+force-pushes. Out of `repo`, it removes the files through a pushed branch and prints how to
+open its PR: `fr pr create` under `git.pr: auto`. Under `ask` that branch has no run to
+record an approval on. So a move to quiet prints its `--open-removal-pr` command; any other
+move leaves the draft to you. `--run <id>`, in a stealth workspace, moves that one run. Only
+that workspace can finish such a move.
 
 A branch left under the old placement is stopped by fr's CLI-entry gate, `fr push`,
 `deliver` and `fr validate artifacts`. The gate covers every command except the read-only

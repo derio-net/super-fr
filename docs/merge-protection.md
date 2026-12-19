@@ -16,7 +16,7 @@ covers:
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-19 fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35)
+reviewed: 2026-12-19 fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35); the standalone move's PR hint under git.pr ask (p4-r15)
 ---
 
 # Merge protection for `main`
@@ -265,7 +265,8 @@ PR first, then retry. Review and land the removal draft from
 `chore/fr-placement-move-to-quiet` too. Before proposing removal, the move checks
 the carried files against `fr-config` again. If a file changed or went missing,
 restore the expected copy by reviewed change before you retry.
-A standalone move still prints the PR command. Adoption explicitly asks
+A standalone move prints the PR command: `fr pr create` under `git.pr: auto`, and
+under `ask` the `--open-removal-pr` command below. Adoption explicitly asks
 `fr placement move --to quiet --open-removal-pr OWNER/REPO@SHA` to open the
 verified removal as a draft. With `git.pr: ask`, retry at a terminal to approve
 it. A change to either tip or the configuration during approval stops the

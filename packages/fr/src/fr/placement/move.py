@@ -22,8 +22,10 @@ its tracking repo. Four steps, as data (`STEP_FUNCS`), always in this order:
   commit, or `placement: repo` written there by a NEW commit (never a force push). Into
   `repo` it waits, paused, until the copy has landed on the default ref.
 - **remove**: out of `repo`, a branch deleting the files from the default branch,
-  pushed, with the `fr pr create` command printed and the reminder that git history
-  still holds them; nothing is pushed to the default branch and no PR is opened.
+  pushed, with the reminder that git history still holds them and how to open its PR:
+  `fr pr create` under `git.pr: auto`; under ask, where the branch has no run to record
+  an approval on, `--open-removal-pr` for the move to quiet, else a draft the operator
+  opens. Nothing is pushed to the default branch and no PR is opened.
 
 Every step is idempotent and the state file `<git common dir>/fr-placement-move.json`
 records the ones done, so a move killed anywhere completes when re-run, and a different
@@ -850,11 +852,34 @@ def _push_stealth(ctx: Ctx, place: move_write.Place, sha: str) -> None:
 COPY_BRANCH: Final = "chore/fr-placement-move-to-repo"
 
 
-def _pr_command(ctx: Ctx, branch: str, title: str, body: str) -> None:
+def _asks(ctx: Ctx, kind: str) -> bool:
+    """Whether `fr push` / `fr pr create` would ask for *kind* after this move: the move's own
+    modes or the settings now (unreadable ones refuse those commands too). Under `ask` both
+    record the approval in a run's journal, and a branch with none refuses (p4-r15)."""
+    kept = ctx.gate.modes if ctx.gate is not None else ctx.state.get("git") or {}
+    now = _modes_now(ctx.root)
+    return now is None or "ask" in (kept.get(kind), now[kind])
+
+
+def _pr_command(ctx: Ctx, branch: str, title: str, body: str, *, native: str | None = None) -> None:
+    """Print how to open the PR of *branch*: `fr pr create` under `git.pr: auto`. Under ask
+    the branch has no run to record an approval on, so *native* (a command that asks at the
+    terminal), else the PR is left to the operator (p4-r15)."""
     path = state_path(ctx.root).parent / BODY_NAME
     path.write_text(body)
-    ctx.emit(f"open its PR:  git switch {branch} && fr pr create --title {json.dumps(title)} "
-             f"--body-file {path}")  # fmt: skip
+    if not _asks(ctx, "pr"):
+        ctx.emit(f"open its PR:  git switch {branch} && fr pr create --title "
+                 f"{json.dumps(title)} --body-file {path}")  # fmt: skip
+        return
+    if native is not None:
+        ctx.emit(f"open its draft PR at a terminal, once the move has finished:  {native}")
+        return
+    default = ctx.default_ref().removeprefix("refs/remotes/origin/")
+    ctx.emit(
+        f"open its PR yourself, as a draft from {branch} into {default}: title "
+        f"{json.dumps(title)}, body in {path}. `fr pr create` would refuse here: under "
+        "git.pr: ask it records the approval in a run's journal, and this branch has no run"
+    )
 
 
 def _copy_repo(ctx: Ctx) -> None:
@@ -1502,6 +1527,8 @@ def _remove(ctx: Ctx) -> None:
         )
     _push_branch(root, branch, ctx)
     default = ref.rsplit("/", 1)[-1]
+    slug = _origin_slug(root) if ctx.to == paths.QUIET and ctx.source == paths.REPO else None
+    native = f"fr placement move --to quiet --open-removal-pr {slug}@{existing}" if slug else None
     ctx.emit(
         f"opened branch {branch} (pushed to origin): it deletes {len(gone)} fr file(s) from "
         f"{default}. Nothing was pushed to {default}, and no PR was opened."
@@ -1516,6 +1543,7 @@ def _remove(ctx: Ctx) -> None:
         f"chore(placement): remove fr's artifacts (moved to placement {ctx.to})",
         f"Removes fr's artifacts from the default branch: they now live under placement "
         f"{ctx.to} (`fr placement move`). Git history still holds them.\n",
+        native=native,
     )
 
 
@@ -1615,11 +1643,17 @@ def _tell_late(ctx: Ctx, late: _Late) -> None:
     if steps is None:
         ctx.told("to carry it: give each of these files a printable name first")
         return
+    journal = (
+        " The branch has no run: under git.push or git.pr: ask, first record the work with "
+        "`fr journal add --scope debug`, where both record the approval"
+        if _asks(ctx, "push") or _asks(ctx, "pr")
+        else ""
+    )
     ctx.emit(
         f"to carry it: `fr isolation up --branch {CARRY_BRANCH}`, then in that workspace:\n  "
         + "\n  ".join(steps)
-        + "\nand open its pull request (`fr push`, `fr pr create`). A change of a file that was "
-        "copied is kept in that branch's feature, and the command says where"
+        + f"\nand open its pull request with `fr push` and `fr pr create`.{journal} A change of "
+        "a file that was copied is kept in that branch's feature, and the command says where"
     )
 
 
