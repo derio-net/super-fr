@@ -305,3 +305,13 @@ The rule-missing line carries the forge's reason. Tested.
 ### p3-r4-resolved · finding [fixed] · resolves p3-r4: Fresh-origin refusals named no way forward (phase 3)
 
 An empty or unborn origin says to push first or use --repo; any push URL other than the fetch URL names pushurl, pushInsteadOf, --quiet and --repo. Tested.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-forward-recovery created=2026-12-19T09:05:51+00:00 phase=4 -->
+### p4-forward-recovery · discovery · A quiet switch alone does not establish a completed move (phase 4)
+
+The recovery review found a configuration-only move refused for lack of artifacts, a stale copy checkpoint that could publish the product, a stale switch that allowed removal after a carried file disappeared, a removal merge disconnected from the current default, and lost settings after removal. Native moves now carry configuration alone and check the retained copy and remote files; adoption verifies merge ancestry and the saved switch text. A visible app with a failed check stays pending without another setup write.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t1 created=2026-12-19T09:05:51+00:00 phase=4 -->
+### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
+
+The script shares the installed settings, queue and move readers through a read-only pipe, so no duplicate policy parser needed extraction.
