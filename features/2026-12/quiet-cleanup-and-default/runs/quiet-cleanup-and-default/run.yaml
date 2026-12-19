@@ -3,7 +3,7 @@ run: 2026-12-quiet-cleanup-and-default
 workflow: fr-goal@1
 branch: feat/quiet-cleanup-and-default
 started: '2026-12-19T05:31:38+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -147,13 +147,21 @@ steps:
     stdout: "1 deferred finding(s): p1-r10 → \nhttps://github.com/derio-net/super-fr/issues/2109\n\
       1 out-of-scope finding(s): p4-r15\n"
   lens-review:
-    state: running
-    at: '2026-12-19T09:43:55+00:00'
+    state: done
+    at: '2026-12-19T11:44:57+00:00'
     units:
       step/lens-review:
         attempts:
         - dispatched: '2026-12-19T09:43:55+00:00'
           harness: omp
           session: 01a28cc4-fc61-77d3-943f-4b7dbcdd5421
+          returned: '2026-12-19T11:44:56+00:00'
+          outcome: done
+        evidence:
+          review: s5-lens-review
+          reviewer: docs-accuracy=SfiveLensDocs2,errors=SfiveLensErrors2,security=SfiveLensSecurity2,simplicity=SfiveLensSimplicity2,tests=SfiveLensTests2
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8,l-errors-r9,l-errors-r10,l-errors-r11,l-security-r1,l-security-r2,l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-tests-r9
+          lenses: docs-accuracy=unobserved:l-docs-accuracy-r1,l-docs-accuracy-r2;errors=unobserved:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8,l-errors-r9,l-errors-r10,l-errors-r11;security=unobserved:l-security-r1,l-security-r2;simplicity=unobserved:l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6;tests=unobserved:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-tests-r9
+          unobserved: reviewer,reviewer-return
   deliver:
     state: pending

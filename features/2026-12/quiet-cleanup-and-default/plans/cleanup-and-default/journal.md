@@ -475,3 +475,308 @@ The marketplace install guard covers scripts/fr-adopt-quiet.py.
 ### p4-r15-resolved · finding [out-of-scope] · resolves p4-r15: The native move prints an fr pr create command that refuses under git.pr: ask on a branch with no run (phase 4)
 
 The standalone move prints an fr pr create command that needs a run journal under git.pr: ask; this predates S5 and the standalone default stays unchanged on purpose. The adoption path uses the new opt-in draft gate instead.
+
+<!-- fr:journal kind=review scope=plan id=s5-lens-review created=2026-12-19T11:44:52+00:00 -->
+### s5-lens-review · review · Lens review of the whole S5 diff by five reviewers
+
+One reviewer per lens (docs-accuracy, errors, security, simplicity, tests) over 9120a5d0..d14947de with the shape file, each dispatched individually; models anthropic/claude-opus-5-5 (medium/high). 30 findings, all in scope, all fixed red-first: round 1 a3915b2, round 2 84cf30b, D28 pin 7c8dae3..fd878f2 (operator decision for l-security-r1, independently reviewed), placement-refusal coverage ddf277f. An earlier batched dispatch was cancelled before any output because fr cannot attribute a multi-agent receipt.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-exit-gates.md said an asked final waits on the ledger; release_program refuses and the queue drops it
+
+SfiveLensDocs2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · gate-backfill.md and fr-exit-gates.md compared a candidate with the newest RC; the rule uses the newest contained tag of any kind
+
+SfiveLensDocs2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · QuietPlans.live silently skipped pushed features awaiting fr run adopt under --all and discovery
+
+SfiveLensErrors2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · A failed snapshot IssueCreate dropped later mutations without listing them
+
+SfiveLensErrors2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · Every quiet dispatch failure was labelled stale_artifact with an origin/fr prefix
+
+SfiveLensErrors2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · fr-adopt-quiet dropped causes in non-terminal runs
+
+SfiveLensErrors2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · git() reported every failure as clone-refused
+
+SfiveLensErrors2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · A timed-out write step read as unreadable
+
+SfiveLensErrors2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · The preview exited 0 with unreadable or blocked repos
+
+SfiveLensErrors2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-errors-r8 · finding [open] (reviewer: in scope) · publish_fresh ignored update-ref exits
+
+SfiveLensErrors2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-errors-r9 · finding [open] (reviewer: in scope) · setup_steps dropped causes
+
+SfiveLensErrors2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-errors-r10 · finding [open] (reviewer: in scope) · open_removal_pr collapsed forge errors and seven preconditions
+
+SfiveLensErrors2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-errors-r11 · finding [open] (reviewer: in scope) · setup-config-app.sh --rules-only without fr-config said done
+
+SfiveLensErrors2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · Quiet dispatch ran plan and spec text from unreviewed origin/fr, unbound to what apply published
+
+SfiveLensSecurity2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · An already-quiet repo counted completed on effective rules alone
+
+SfiveLensSecurity2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · The quiet-eligibility input test was written three times
+
+SfiveLensSimplicity2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-simplicity-r2 · finding [open] (reviewer: in scope) · The workflow-release refusal ran through a second channel beside refused_repos
+
+SfiveLensSimplicity2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-simplicity-r3 · finding [open] (reviewer: in scope) · The inputs-unchanged comparison was written four ways and QuietPlans.live was too long
+
+SfiveLensSimplicity2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-simplicity-r4 · finding [open] (reviewer: in scope) · A fourth local-URL rule
+
+SfiveLensSimplicity2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-simplicity-r5 · finding [open] (reviewer: in scope) · The notice was guarded twice
+
+SfiveLensSimplicity2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-simplicity-r6 · finding [open] (reviewer: in scope) · scripts/release.py no longer said what it is
+
+SfiveLensSimplicity2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · The adoption script was tested only against fake fr output
+
+SfiveLensTests2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · No route test for ref= in the real clients
+
+SfiveLensTests2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · The fake did not record ref-scoped probes
+
+SfiveLensTests2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · publish_fresh against a concurrent creator untested
+
+SfiveLensTests2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · Unverified NotEnforced output untested
+
+SfiveLensTests2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · Fail-closed evidence reads untested
+
+SfiveLensTests2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · _restart_sessions wiring untested
+
+SfiveLensTests2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-tests-r8 · finding [open] (reviewer: in scope) · The notice test read source comments
+
+SfiveLensTests2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9 created=2026-12-19T11:44:52+00:00 state=open review_scope=in -->
+### l-tests-r9 · finding [open] (reviewer: in scope) · open_removal_pr refusals untested
+
+SfiveLensTests2 at d14947de.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-exit-gates.md said an asked final waits on the ledger; release_program refuses and the queue drops it
+
+Corrected the page (84cf30b).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: gate-backfill.md and fr-exit-gates.md compared a candidate with the newest RC; the rule uses the newest contained tag of any kind
+
+Corrected both pages (84cf30b).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: QuietPlans.live silently skipped pushed features awaiting fr run adopt under --all and discovery
+
+Named in apply and discovery notices, never dispatched; test_apply_all_names_a_plan_awaiting_adoption, test_waiting_plan_does_not_hide_claimed_plans (84cf30b).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: A failed snapshot IssueCreate dropped later mutations without listing them
+
+ApplyResult.not_attempted listed in text and JSON; test_a_failed_create_names_the_mutations_it_never_tried (84cf30b).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: Every quiet dispatch failure was labelled stale_artifact with an origin/fr prefix
+
+Labelled by cause (forge_off, gh_error, settings, stale_artifact, later unpinned/unprotected); test_quiet_discovery_reports_unreadable_inputs, test_quiet_tick_labels_a_forge_failure_as_one (84cf30b).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: fr-adopt-quiet dropped causes in non-terminal runs
+
+Fixed reason in output, cause in the private log; test_native_and_reader_failures_stay_in_the_private_log (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: git() reported every failure as clone-refused
+
+Distinct ancestry and checkpoint refusals; test_foreign_checkpoint_is_distinct_from_a_clone_failure (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: A timed-out write step read as unreadable
+
+Names the step and a possibly landed write; test_interrupted_write_may_have_landed_and_retry_reads_the_remote (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: The preview exited 0 with unreadable or blocked repos
+
+Nonzero; test_preview_is_incomplete_for_each_problem_alone (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-errors-r8 -->
+### l-errors-r8-resolved · finding [fixed] · resolves l-errors-r8: publish_fresh ignored update-ref exits
+
+Checked, with fetch guidance; test_failed_tracking_update_says_the_switch_is_live_and_how_to_fetch_it (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-errors-r9 -->
+### l-errors-r9-resolved · finding [fixed] · resolves l-errors-r9: setup_steps dropped causes
+
+Sanitised cause kept; test_unknown_rule_reports_a_safe_cause_not_missing (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-errors-r10 -->
+### l-errors-r10-resolved · finding [fixed] · resolves l-errors-r10: open_removal_pr collapsed forge errors and seven preconditions
+
+Distinct fixed reasons and a sanitised forge cause; test_removal_draft_rejects_another_open_target_or_sanitises_a_forge_failure (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-errors-r11 -->
+### l-errors-r11-resolved · finding [fixed] · resolves l-errors-r11: setup-config-app.sh --rules-only without fr-config said done
+
+Exits nonzero naming the branch; test_rules_only_refuses_to_report_done_without_a_branch (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: Quiet dispatch ran plan and spec text from unreviewed origin/fr, unbound to what apply published
+
+Operator decision D28 (spec journal s5-dispatch-pin, R42): dispatch pinned to a reviewed pin on protected fr-config, re-verified every tick, workers get the pinned bytes; strict pin parse, pinned runner bytes and reachability, reviewed tracker routing with first assignments proven by the pinned header; tests/unit/test_dispatch_pin.py (7c8dae3, 24c72ff, d6def6c, aa0061d, 504f0cd, fd878f2).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: An already-quiet repo counted completed on effective rules alone
+
+Read-only bypass check required; rule-unverified status, no write for a healthy repo; test_effective_protection_without_verifiable_bypasses_is_not_a_write_or_proof (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: The quiet-eligibility input test was written three times
+
+One public default_input predicate; public is_fragment, carried_switch, parse_judgements (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-simplicity-r2 -->
+### l-simplicity-r2-resolved · finding [fixed] · resolves l-simplicity-r2: The workflow-release refusal ran through a second channel beside refused_repos
+
+drive_pass uses refused_repos only; placement-refused repos now left alone the same way, pinned by test_a_placement_refused_repo_is_left_alone_like_a_retired_one (84cf30b, ddf277f).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-simplicity-r3 -->
+### l-simplicity-r3-resolved · finding [fixed] · resolves l-simplicity-r3: The inputs-unchanged comparison was written four ways and QuietPlans.live was too long
+
+One input_changes and QuietPlans.unchanged; live split into helpers (84cf30b).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-simplicity-r4 -->
+### l-simplicity-r4-resolved · finding [fixed] · resolves l-simplicity-r4: A fourth local-URL rule
+
+Reuses stealth.is_local (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-simplicity-r5 -->
+### l-simplicity-r5-resolved · finding [fixed] · resolves l-simplicity-r5: The notice was guarded twice
+
+One guard, no command metadata (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-simplicity-r6 -->
+### l-simplicity-r6-resolved · finding [fixed] · resolves l-simplicity-r6: scripts/release.py no longer said what it is
+
+Renamed scripts/release_forge.py, _fr_status folded (84cf30b).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: The adoption script was tested only against fake fr output
+
+test_real_move_checkpoint_is_accepted_after_switch (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: No route test for ref= in the real clients
+
+Route tests for gh, REST, glab and tea (7f18d59).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: The fake did not record ref-scoped probes
+
+Recorded; test_the_fakes_ref_probe_is_a_recorded_forge_call (7f18d59).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: publish_fresh against a concurrent creator untested
+
+test_a_concurrent_creator_keeps_both_remote_refs_and_local_undo_is_checked (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: Unverified NotEnforced output untested
+
+Covered in test_unknown_rule_reports_a_safe_cause_not_missing (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: Fail-closed evidence reads untested
+
+test_a_strict_merged_read_refuses_what_it_cannot_prove, test_a_capped_tracking_scan_refuses_before_any_create, test_list_prs_by_head_requires_a_list_of_records (7f18d59).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: _restart_sessions wiring untested
+
+test_the_drivers_restart_spares_a_release_refused_repos_old_sessions (7f18d59).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-tests-r8 -->
+### l-tests-r8-resolved · finding [fixed] · resolves l-tests-r8: The notice test read source comments
+
+test_notice_is_silent_until_shipped_on_an_eligible_repo (a3915b2).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9-resolved created=2026-12-19T11:44:52+00:00 state=fixed resolves=l-tests-r9 -->
+### l-tests-r9-resolved · finding [fixed] · resolves l-tests-r9: open_removal_pr refusals untested
+
+Covered in test_removal_draft_rejects_another_open_target_or_sanitises_a_forge_failure (a3915b2).
