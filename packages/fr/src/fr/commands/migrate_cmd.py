@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import os
 import shlex
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 import typer
 from rich.console import Console
@@ -17,6 +17,9 @@ from fr.commands.common import require_migrated_layout
 from fr.config.movers import mover
 from fr.git_policy.templates import FR_COMMIT_TRAILER
 from fr.migrate import MigrationError, migrate_repo
+
+if TYPE_CHECKING:
+    from fr.artifacts.runner import MigrationReport
 
 console = Console()
 err_console = Console(stderr=True)
@@ -178,12 +181,9 @@ def artifacts_cmd(
     the retired vk key from archived plans (`drop-vk-version`; an archived file
     it cannot rewrite is reported and left as it is).
 
-    Dry-run by default, like every other fr mutation. **This verb never
-    commits** (spec §3.D; review r5-e9): committing is the CLI-entry gate's
-    job, where fr can see that it is interactive, on a branch, and not racing
-    another writer. Here the operator typed the command, so it applies
-    everywhere the gate would refuse — the default branch, a detached HEAD, a
-    pod, CI — and prints exactly what to commit instead of committing it.
+    Dry-run by default. With --yes, product and feature edits are left for
+    you to commit. The report gives separate commands for each checkout.
+    Configuration moves and shared epic migrations report their own publication.
 
     It does take the same advisory lock the gate does (review r5-e7): an
     operator running this while an agent's `fr` is mid-migration would
@@ -236,18 +236,18 @@ def artifacts_cmd(
     for skip in report.skipped:
         typer.echo(f"  skipped (already done by another writer): {_rel(skip.path, repo_root)}")
     epic_root = _epic_root(repo_root)
+    elsewhere = False
     for other in report.elsewhere:
         if epic_root is not None and other.resolve().is_relative_to(epic_root):
             continue  # the epic root's own run, below
-        typer.echo(
-            f"  stale, another feature's, not migrated here (its own workspace migrates it "
-            f"when it next runs fr): {other}"
-        )
+        elsewhere = True
+        typer.echo(f"  stale, another feature's, not migrated here (frozen if merged): {other}")
     for failure in report.failed:
         typer.echo(f"  FAILED: {_rel(failure.path, repo_root)} · {failure.error}", err=True)
         for companion in failure.also_wrote:
             typer.echo(
-                f"    it had already written {_rel(companion, repo_root)} (uncommitted)", err=True
+                f"    it had already written {_rel(companion, repo_root)}; check its state",
+                err=True,
             )
 
     for left in report.unrepairable:
@@ -259,13 +259,17 @@ def artifacts_cmd(
             err=True,
         )
 
+    # Report local writes even if the separate epic publication subsequently refuses.
+    if yes and report.applied:
+        _report_writes(repo_root, report, many=bool(renamed))
     epic_applied = 0 if path or epic_root is None else _migrate_epic_root(repo_root, yes=yes)
     if path:  # a per-file run offers nothing else
         if not report.applied and not report.failed:
-            typer.echo("the named files are already current.")
+            if not elsewhere:
+                typer.echo("the named files are already current.")
             return
     if not report.applied and not report.failed:
-        if epic_applied:
+        if epic_applied or elsewhere:
             _offer_adoption(repo_root, adopt=adopt, yes=yes)
             return
         if report.unrepairable:
@@ -277,26 +281,6 @@ def artifacts_cmd(
         return
     if not yes:
         typer.echo(f"\n{len(report.applied)} to migrate (dry-run; pass --yes to apply)")
-    else:
-        typer.echo(f"\n{len(report.applied)} migrated, not committed.")
-        if report.changed_paths:
-            # Says exactly what to commit (review r5-e9). This verb applies in
-            # contexts the automatic gate refuses — on `main`, on a detached
-            # HEAD, in a pod — precisely because the operator asked; the
-            # corollary is that they, not fr, decide when it lands in history.
-            inside, outside = _commit_paths(report.changed_paths, repo_root)
-            if outside:
-                # Under quiet and stealth a moved file's destination is the configuration
-                # checkout, which fr already committed and pushed (S1 R10).
-                typer.echo(
-                    "Already committed and pushed to the configuration branch: " + " ".join(outside)
-                )
-            typer.echo("Commit them yourself when you are ready:")
-            typer.echo(f"  {_add_command(inside, repo_root, many=bool(renamed))}")
-            typer.echo(
-                f"  git commit -m {shlex.quote(_migrate_subject(repo_root))}"
-                f" -m {shlex.quote(f'{FR_COMMIT_TRAILER}: migrate')}"
-            )
     if not path:
         _offer_adoption(repo_root, adopt=adopt, yes=yes)
 
@@ -333,7 +317,7 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     2026-12-09-epics-off-repo R14): a preview lists it; `--yes` migrates it on the placement
     branch's tip and lands it in one pushed commit through `fr.epic.root.commit_epic`.
     How many artifacts it migrated (or would)."""
-    from fr.artifacts.runner import MigrationReport, run_migrations
+    from fr.artifacts.runner import run_migrations
     from fr.epic.root import commit_epic
     from fr.settings import SettingsError
 
@@ -440,7 +424,7 @@ ROOT_RENAME_KIND = "artifact-root"
 """`fr.artifacts.root_rename.ACTION_KIND`, the kind of every move of the root rename."""
 
 
-def _root_renames(report: Any) -> list[tuple[Path, Path, int]]:
+def _root_renames(report: MigrationReport) -> list[tuple[Path, Path, int]]:
     """`(old root, new root, files moved)` per base the root rename moved (spec
     2026-12-09-quiet-cutover R48): thousands of moves are reported as one line each."""
     from fr.artifacts.root_rename import summary
@@ -448,11 +432,8 @@ def _root_renames(report: Any) -> list[tuple[Path, Path, int]]:
     return summary(report.applied)
 
 
-def _add_command(inside: list[str], repo_root: Path, *, many: bool) -> str:
-    """The `git add` that stages exactly *inside* (repo-relative), and nothing else. A root
-    rename moves thousands of files, so their list goes to a pathspec file in the git
-    directory and the command reads it (review p2-r6): naming a whole root instead would
-    sweep an operator's unrelated file below it into the commit."""
+def _pathspec(inside: list[str], repo_root: Path, *, many: bool) -> str:
+    """One literal pathspec for both add and commit, even for thousands of root moves."""
     if many:
         import subprocess
 
@@ -465,27 +446,72 @@ def _add_command(inside: list[str], repo_root: Path, *, many: bool) -> str:
         if done.returncode == 0 and done.stdout.strip():
             spec = (Path(repo_root) / done.stdout.strip()).resolve()
             spec.write_bytes(b"".join(r.encode() + b"\0" for r in inside))
-            return (
-                "git --literal-pathspecs add --pathspec-file-nul "
-                f"--pathspec-from-file={shlex.quote(str(spec))}"
-            )
-    return f"git add -- {' '.join(shlex.quote(r) for r in inside)}"
+            return f"--pathspec-file-nul --pathspec-from-file={shlex.quote(str(spec))}"
+    return f"-- {shlex.join(inside)}"
 
 
-def _commit_paths(paths: Iterable[Path], repo_root: Path) -> tuple[list[str], list[str]]:
-    """*paths* split into the product's own (relative to *repo_root*, for the printed
-    `git add`) and the rest, spelled whole: a `git add` naming a path outside the
-    checkout fails, so only the first may be printed in it."""
-    top = Path(repo_root).resolve()
-    inside: list[str] = []
-    outside: list[str] = []
-    for path in paths:
-        resolved = Path(path).resolve()
-        if resolved.is_relative_to(top):
-            inside.append(resolved.relative_to(top).as_posix())
+def _report_writes(repo_root: Path, report: MigrationReport, *, many: bool) -> None:
+    """Only a successful cross-space move proves publication, not an outside path."""
+    from fr.artifacts.commit import GitContext, git_context
+    from fr.artifacts.paths import STEALTH, live_space
+    from fr.config.migrate import SETTINGS
+    from fr.config.space import config_space
+    from fr.placement.stealth import tracking_root
+
+    typer.echo(f"\n{len(report.applied)} migrated.")
+    config = config_space(repo_root)
+    published: set[Path] = set()
+    if config.ref is not None:
+        # move_across checked the fetched tip. A settings move leaves the old
+        # switch untouched and verifies the new one instead of relocating it.
+        directory = config.dir.resolve()
+        for action in report.applied:
+            dest = action.moved_to
+            if action.kind == "settings-location" and action.untouched:
+                dest = config.file(SETTINGS)
+            if dest is not None and dest.resolve().is_relative_to(directory):
+                published.add(dest.resolve())
+        for path in sorted(published):
+            typer.echo(f"Already on the configuration branch ({config.ref}): {path}")
+
+    product = repo_root.resolve()
+    owners = {product: "product"}
+    space = live_space(repo_root)
+    if space is not None:
+        placement = tracking_root(space) if space.placement == STEALTH else space.root
+        owners[placement.resolve()] = f"{space.placement} placement"
+    if config.ref is not None:
+        owners[config.checkout.resolve()] = "configuration"
+
+    groups: dict[Path, list[Path]] = {}
+    for path in report.changed_paths:
+        real = path.resolve()
+        if real in published:
+            continue
+        owner = next((root for root in owners if real.is_relative_to(root)), None)
+        if owner is None:
+            typer.echo(f"Cannot identify the checkout; check this path: {path}", err=True)
         else:
-            outside.append(str(path))
-    return inside, outside
+            groups.setdefault(owner, []).append(real)
+
+    for root, paths in groups.items():
+        state = git_context(root)
+        if not isinstance(state, GitContext) or state.toplevel != root:
+            typer.echo(f"Cannot verify Git state in {root}; check: {shlex.join(map(str, paths))}")
+            continue
+        # A kept stealth source, or a move's already identical destination,
+        # is not an edit. Do not stage other writers' changes in this checkout.
+        changed = [p.relative_to(root).as_posix() for p in paths if p in state.dirty]
+        if not changed:
+            continue
+        typer.echo(f"Left uncommitted in the {owners[root]} checkout ({root}):")
+        git = f"git -C {shlex.quote(str(root))} --literal-pathspecs"
+        spec = _pathspec(changed, root, many=many and root == product)
+        typer.echo(f"  {git} add {spec}")
+        typer.echo(
+            f"  {git} commit --only -m {shlex.quote(_migrate_subject(repo_root))}"
+            f" -m {shlex.quote(f'{FR_COMMIT_TRAILER}: migrate')} {spec}"
+        )
 
 
 def _rel(path: Path, repo_root: Path) -> str:

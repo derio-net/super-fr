@@ -70,6 +70,17 @@ migrates it, CI included.
 `fr validate artifacts` is the read-only counterpart CI runs; `--kind <kind>` narrows it to
 one artifact kind.
 
+After a placement change, a carried journal can still have an older stamp. Validation
+names the owning feature's workspace, for example
+`fr isolation exec --branch fix/example -- fr migrate artifacts --yes`. Run it from
+the product repo with that workspace active. Merged features stay frozen.
+
+Review the paths before committing. `fr migrate artifacts --yes` prints separate
+`git -C` commands for uncommitted changes in the product and in the quiet `fr`
+worktree or stealth tracking clone. Each commit is limited to the listed paths.
+Files already on the configuration branch need no second commit there; a deletion
+in the product checkout can still need one.
+
 <!-- generated:cli-tree -->
 - `fr apply`: Render + observe + diff + apply for a plan.
 - `fr status`: Read-only plan report (allowlist-safe; never mutates).
