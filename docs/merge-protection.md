@@ -134,7 +134,8 @@ neither. It refuses an origin with a separate or second push URL. For an origin 
 local path, it asks no forge and names no path.
 
 To protect the branch alone, run `scripts/setup-config-app.sh <owner>/<repo> --rules-only`
-and review the tip it shows you. It runs only step 6 below. It never reads or changes the
+and review the tip it shows you. It runs only the ruleset (step 6 below) with its tip
+review (step 7). It never reads or changes the
 app's installation, environment, key, workflow or variable, so an app that is installed
 stays as it is. `--rules-only --check` checks the ruleset alone.
 

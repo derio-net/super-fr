@@ -196,6 +196,7 @@ def init_quiet(
     and pushed with a plain push. With *fresh_only*, the origin's default branch must
     hold no existing fr inputs and neither branch may exist, even for an interrupted
     initialization. *ask* gives the environments, after preflight and before any write."""
+    from fr.config import transition
     from fr.config.space import quiet_config_space, write_settings
     from fr.git import GitUnavailableError, git_answer
     from fr.git_policy.templates import fr_message

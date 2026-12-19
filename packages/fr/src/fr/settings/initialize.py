@@ -181,6 +181,66 @@ def check_unchanged(root: Path, fresh: FreshOrigin) -> None:
         raise SettingsError("fr settings init: origin's default branch moved; retry initialization")
 
 
+def publish_fresh(root: Path, fresh: FreshOrigin, text: str, message: str) -> str:
+    """Create `fr-config` (the settings) and `fr` (its README) as orphan commits and push
+    both in ONE atomic push to the inspected URL: origin gets both or neither, so a
+    refused push never strands a live switch. Verified on origin before the tracking refs
+    move; nothing is ever forced. Returns `fr-config`'s commit."""
+    from fr.artifacts import paths
+    from fr.placement.quiet import (
+        _CACHE,
+        CONFIG_BRANCH,
+        CONFIG_REF,
+        QUIET_BRANCH,
+        QUIET_REF,
+        _default_network,
+        _orphan_commit,
+    )
+    from fr.placement.readme import README_TEXT
+
+    commits = {
+        CONFIG_REF: _orphan_commit(root, {paths.SWITCH_SETTINGS: text}, message),
+        QUIET_REF: _orphan_commit(root, {paths.README_FILE: README_TEXT}, message),
+    }
+    made: list[str] = []
+
+    def undo() -> None:
+        for ref in made:
+            git_answer(root, "update-ref", "-d", ref, commits[ref])
+
+    for ref, sha in commits.items():
+        # an expected old value of zeros refuses a branch created since the check
+        if git_answer(root, "update-ref", ref, sha, "0" * 40).returncode != 0:
+            undo()
+            _refuse_local_branches(root)
+            raise SettingsError(f"fr settings init: cannot create local `{ref}`")
+        made.append(ref)
+    net = _default_network(root)
+    # Push the constructed commits themselves, so no local writer can change what lands.
+    refspecs = [f"{sha}:{ref}" for ref, sha in commits.items()]
+    pushed = net(["git", "push", "--atomic", "--quiet", fresh.url, *refspecs])
+    if pushed.returncode != 0:
+        undo()
+        raise SettingsError(
+            f"fr settings init: origin refused `{CONFIG_BRANCH}` and `{QUIET_BRANCH}` "
+            f"together, so neither was created and nothing was forced: "
+            f"{(pushed.stderr or pushed.stdout or 'git push failed').strip()}"
+        )
+    listed = net(["git", "ls-remote", fresh.url, *commits])
+    found = {
+        name: sha for sha, _, name in (line.partition("\t") for line in listed.stdout.splitlines())
+    }
+    if listed.returncode != 0 or found != commits:
+        raise SettingsError(
+            f"fr settings init: pushed `{CONFIG_BRANCH}` and `{QUIET_BRANCH}` but cannot "
+            "confirm origin holds them; check `git ls-remote origin fr fr-config`"
+        )
+    git_answer(root, "update-ref", paths.SWITCH_REF, commits[CONFIG_REF])
+    git_answer(root, "update-ref", paths.MEMORY_REF, commits[QUIET_REF])
+    _CACHE.clear()
+    return commits[CONFIG_REF][:12]
+
+
 def setup_steps(root: Path, fresh: FreshOrigin) -> list[str]:
     from fr._hosts import is_local_url, origin_slug
     from fr.config.app import app_status
@@ -216,9 +276,13 @@ def setup_steps(root: Path, fresh: FreshOrigin) -> list[str]:
     command = f"scripts/setup-config-app.sh {repo}"
     out: list[str] = []
     if rule is False:
-        out.append(f"fr-config rule missing: review and protect the branch with `{command}`.")
+        out.append(
+            f"fr-config rule missing: review and protect the branch with `{command} --rules-only`."
+        )
     elif rule is None:
-        out.append(f"Could not verify the fr-config rule; on GitHub use `{command} --check`.")
+        out.append(
+            f"Could not verify the fr-config rule; on GitHub use `{command} --check --rules-only`."
+        )
     if app is False:
         out.append(
             f"Optional configuration app missing: if wanted, set it up with "
