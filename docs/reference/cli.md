@@ -7,7 +7,7 @@ covers:
   - packages/fr/src/fr/cli.py
   - packages/fr/src/fr/commands/*.py
   - scripts/sync-readme.py
-reviewed: 2026-12-19 release status no longer judges queue holds; the command tree is unchanged
+reviewed: 2026-12-19 settings init defaults to quiet on a fresh origin; release status no longer judges queue holds
 ---
 
 # The fr command line
@@ -238,7 +238,7 @@ one artifact kind.
   - `fr debt issue`: Keep the one open `<repo>: Technical debt` issue current.
   - `fr debt archive-pr`: Open or refresh the one draft PR archiving long-merged plans.
 - `fr settings`: Per-repo feature settings: init, show, paths, check.
-  - `fr settings init`: Write `.fr/settings.yaml` with every key commented out at its default.
+  - `fr settings init`: Set up quiet on a fresh origin, or write product settings with --repo.
   - `fr settings show`: Print the effective settings and each key's source.
   - `fr settings paths`: Print the artifact path resolver's answers, for hooks and plugins.
   - `fr settings sync`: Bring the old settings copy in step after a reviewed change (retired in fr 9.2).

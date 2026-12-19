@@ -1,5 +1,6 @@
 #!/bin/sh
-# Quiet dispatch from a default-branch checkout. Only the forge and runner are doubles.
+# Fresh quiet initialization and quiet dispatch from a default-branch checkout.
+# Only the forge and runner are doubles.
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/_common.sh"
@@ -18,7 +19,58 @@ git add README
 git commit -qm seed
 git push -qu origin main
 git remote set-head origin main >/dev/null
-quiet_clone
+
+# An existing repo is not implicitly moved, even from a clone off its default branch.
+git clone -q --bare "$origin" "$HOME/existing.git"
+git clone -q "$HOME/existing.git" "$HOME/existing"
+(
+    cd "$HOME/existing"
+    mkdir -p "$ART/plans"
+    printf '# Existing plan\n' > "$ART/plans/previous.md"
+    git add "$ART/plans/previous.md"
+    git commit -qm 'existing artifact'
+    git push -q origin main
+    git switch -qc feature HEAD^
+    before="$(git --git-dir="$HOME/existing.git" show-ref)"
+    if out="$(fr settings init 2>&1)"; then
+        fail "init switched a repo with existing artifacts"
+    else
+        RC=$?
+        require_exit 2 "$out"
+    fi
+    expect_grep 'fr placement move --to quiet' "$out" "init gives move guidance"
+    [ ! -e .fr/settings.yaml ] || fail "refused init wrote product settings"
+    [ "$(git --git-dir="$HOME/existing.git" show-ref)" = "$before" ] || fail "init changed refs"
+    run_fr out settings init --repo
+    require_exit 0 "$out"
+    [ -f .fr/settings.yaml ] || fail "--repo wrote no product settings"
+    [ "$(git --git-dir="$HOME/existing.git" show-ref)" = "$before" ] || fail "--repo changed refs"
+)
+
+# Explicit initialization of a fresh clone writes only the two remote branches.
+git clone -q "$origin" "$HOME/bootstrap"
+(
+    cd "$HOME/bootstrap"
+    run_fr out settings paths --shell --no-create
+    require_exit 0 "$out"
+    expect_grep '^FR_PLACEMENT=repo$' "$out" "no switch means repo"
+    before="$(git rev-parse HEAD)"
+    run_fr out settings init
+    require_exit 0 "$out"
+    git show origin/fr-config:.fr/settings.yaml | grep -Fxq 'placement: quiet' ||
+        fail "fresh init wrote no quiet switch"
+    [ "$before" = "$(git rev-parse HEAD)" ] && [ -z "$(git status --porcelain)" ] ||
+        fail "fresh init changed the product checkout"
+    refs="$(git --git-dir="$origin" show-ref)"
+    if out="$(fr settings init 2>&1)"; then
+        fail "init replaced an existing quiet switch"
+    else
+        RC=$?
+        require_exit 2 "$out"
+    fi
+    [ "$(git --git-dir="$origin" show-ref)" = "$refs" ] || fail "init changed the quiet switch"
+)
+git fetch -q origin fr fr-config
 mkdir -p "$FR_REPOS_DIR"
 git clone -q --branch fr "$origin" "$HOME/author"
 "$(candidate_python)" -I - "$here/../.." <<'PY'

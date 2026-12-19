@@ -62,7 +62,7 @@ def test_show_json_lists_both_settle_keys_at_their_default(repo: Path) -> None:
 
 
 def test_init_documents_both_settle_keys_with_their_allowed_values(repo: Path) -> None:
-    result = runner.invoke(app, ["settings", "init"])
+    result = runner.invoke(app, ["settings", "init", "--repo"])
     assert result.exit_code == 0, result.output
     text = (repo / ".fr" / "settings.yaml").read_text()
     assert "settle:" in text

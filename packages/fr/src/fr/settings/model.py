@@ -368,7 +368,8 @@ class Settings(_Closed):
         PLACEMENTS,
         description="Default: artifacts live on the feature branch; this file says only repo.\n"
         "Quiet keeps them off the feature branch, switched on by .fr/settings.yaml on the\n"
-        "orphan `fr-config` branch (`fr settings init --quiet`), never by this key here.\n"
+        "orphan `fr-config` branch, never by this key here. Use `fr placement move --to quiet`\n"
+        "for an existing repo with settings; `fr settings init` sets up a fresh origin.\n"
         "Stealth is chosen per run and reads <target-dir>/.fr/settings.yaml on the\n"
         "tracking repo's `<branch>-config`.",
     )

@@ -39,7 +39,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, TypeGuard
 
 from fr.settings import SettingsError
 
@@ -123,6 +123,8 @@ class NotEnforced:
     repo: str
     branch: str
     reason: str
+    verified: bool = True
+    """False when the rule's absence could not be established."""
 
 
 Answer = Enforced | NotEnforced
@@ -182,8 +184,8 @@ def _text(exc: BaseException) -> str:
 _HTTP_404 = re.compile(r"\bHTTP 404\b")
 
 
-def _classify(exc: BaseException) -> str | None:
-    """The `NotEnforced` reason a failed rules read means, None when it is a failed read."""
+def _classify(exc: BaseException, repo: str, branch: str) -> NotEnforced | None:
+    """The enforcement answer a failed rules read implies, if defined."""
     from fr.ghclient import HostRefusedError, UnsupportedForgeOperation
     from fr.real_ghrestclient import FREE_PLAN_RULESETS_NOTICE
 
@@ -192,24 +194,43 @@ def _classify(exc: BaseException) -> str | None:
         return None
     for e in chain:
         if isinstance(e, UnsupportedForgeOperation):
-            return f"the {e.backend} forge adapter cannot read branch rules"
+            return NotEnforced(
+                repo,
+                branch,
+                f"the {e.backend} forge adapter cannot read branch rules",
+                verified=False,
+            )
     for e in chain:
         text = _text(e)
         if "HTTP 403" in text and FREE_PLAN_RULESETS_NOTICE in text:
-            return (
+            return NotEnforced(
+                repo,
+                branch,
                 "GitHub does not enforce rulesets on a private repository on the free plan "
-                "(HTTP 403)"
+                "(HTTP 403)",
             )
     for e in chain:
         if _HTTP_404.search(_text(e)):
-            return "the forge answered HTTP 404 for its rules (no such repository, or no access)"
+            return NotEnforced(
+                repo,
+                branch,
+                "the forge answered HTTP 404 for its rules (no such repository, or no access)",
+                verified=False,
+            )
     return None
 
 
-def _judge(reply: object) -> str | None:
-    """Why *reply* (the parsed rules list) is not an enforced branch, None when it is."""
-    if not isinstance(reply, list) or not all(isinstance(r, dict) for r in reply):
-        return "the forge's rules answer is not a list of rules"
+_BAD_RULES = "the forge's rules answer is not a list of rules"
+
+
+def _rules_list(reply: object) -> TypeGuard[list[dict[str, Any]]]:
+    return isinstance(reply, list) and all(
+        isinstance(r, dict) and isinstance(r.get("type"), str) for r in reply
+    )
+
+
+def _judge(reply: list[dict[str, Any]]) -> str | None:
+    """Why the forge's rules are not enforced, None when they are."""
     if not reply:
         return (
             "no ruleset on this branch (classic branch protection is not read; protect it "
@@ -227,7 +248,7 @@ def judge_rules(reply: object) -> str | None:
     """Why the effective rules *reply* (`GET repos/<repo>/rules/branches/<b>`, parsed) do not
     enforce an approved-pull-request rule, None when they do: the one check, for a caller that
     read the forge itself (`scripts/release.py`, via `fr release protection`)."""
-    return _judge(reply)
+    return _judge(reply) if _rules_list(reply) else _BAD_RULES
 
 
 def _counts_an_approval(rule: dict[str, Any]) -> bool:
@@ -271,19 +292,23 @@ def branch_protection(client: object, repo: str, branch: str) -> Answer:
 def _ask(client: object, repo: str, branch: str) -> Answer:
     reader = getattr(client, "branch_rules", None)
     if reader is None:
-        return NotEnforced(repo, branch, "this forge client cannot read branch rules")
+        return NotEnforced(
+            repo, branch, "this forge client cannot read branch rules", verified=False
+        )
     reply: Any
     try:
         reply = reader(repo=repo, branch=branch)
     except ValueError:  # the reply did not parse as JSON: an unreadable answer
         reply = None
     except Exception as exc:  # noqa: BLE001 — every backend's error, classified here
-        reason = _classify(exc)
-        if reason is None:
+        answer = _classify(exc, repo, branch)
+        if answer is None:
             raise ProtectionReadError(
                 f"the rules of {branch} on {repo} could not be read: {exc}"
             ) from exc
-        return NotEnforced(repo, branch, reason)
+        return answer
+    if not _rules_list(reply):
+        return NotEnforced(repo, branch, _BAD_RULES, verified=False)
     why = _judge(reply)
     return Enforced(repo, branch) if why is None else NotEnforced(repo, branch, why)
 

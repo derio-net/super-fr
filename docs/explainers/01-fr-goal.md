@@ -1464,11 +1464,11 @@ for a flag that bends this one.
 ### What can the repo settings change?
 
 A repository can change what fr does on its behalf with one committed file,
-`.fr/settings.yaml`. `fr settings init` writes it with every key commented out at
-its default, and with a line that says what the other value trades away.
+`.fr/settings.yaml`. `fr settings init --repo` writes the product copy with every key
+commented out at its default, and with a line that says what the other value trades away.
 `fr settings show` prints what is in effect and where each value came from.
-Every default is today's behaviour, so a repository without the file sees no
-change.
+A repository without a placement switch still uses `repo`; only an explicit
+initialization or move changes placement.
 
 fr reads the file from the default branch, never from your working tree or the
 feature branch. That is deliberate: otherwise a branch could relax the very
@@ -1541,18 +1541,24 @@ does not quietly fall back to the defaults.
 Some repositories do not want fr's records on their feature branches at all:
 no plans, journals or run cursors in the pull request, and no `chore(fr):`
 commits in its history. For them there is the **quiet** placement.
-`fr settings init --quiet` creates an orphan branch named `fr-config`, holding
-only `.fr/settings.yaml` with a line `placement: quiet` (every other key
-commented out at its default). Before fr 9.2 it also creates the orphan branch
-`fr`, holding the same file as a root `settings.yaml`: the old copy of the
-switch. It pushes the branches to `origin` with an ordinary push. When `origin`
-has only the old `fr` switch, it builds `fr-config` from that switch, byte for
-byte, instead of refusing. Before fr 9.2, when `origin` has only `fr-config`
-and the old copy was never pushed, it refuses and says how to finish; from 9.2
-it refuses because `origin` already has `fr-config`. It refuses when `origin`
-already has both branches, or an `fr` that is not a switch, because fr never
-overwrites a switch. It also refuses when there is no `origin` to push to, and
-when this clone already has a local branch of either name.
+Run `fr settings init` on a fresh repository with an `origin`. It pushes an orphan
+`fr-config` branch holding `.fr/settings.yaml` with `placement: quiet` and a separate
+`fr` branch for records. It tells you if `fr-config` still needs its protection rule or
+the optional configuration app is missing. If fr cannot check the forge, it says so.
+
+The unflagged command refuses to switch an existing repository when the default branch
+already holds fr records, product settings or configuration which belongs on `fr-config`.
+Use `fr placement move --to quiet` to carry those files. If there is no `origin`,
+initialization writes product settings and says why; `--repo` requests those settings
+explicitly. `--stealth` remains an explicit choice of tracking repository and branch.
+
+Explicit `fr settings init --quiet` still supports finishing an interrupted setup: if
+only `fr-config` was pushed, it can push the missing `fr` branch (before fr 9.2 the
+old-copy sync was needed instead). If `origin` holds only the old `fr` switch, it
+builds `fr-config` from those bytes. Initialization never overwrites an existing switch.
+The product-branch placement notice stays off until a separate release, after three
+consecutive waves on super-fr with no open `placement-defect` issue and quiet runner
+dispatch working.
 
 The switch is that file on `origin/fr-config`, with a line naming `placement`.
 fr fetches both branches and reads `fr-config` first. A repository without a

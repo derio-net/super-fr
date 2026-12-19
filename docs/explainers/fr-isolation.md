@@ -145,7 +145,7 @@ fetched `origin/fr` carrying `placement: quiet` (and a repo with an origin remot
 workspace whose marker records `placement: quiet` or `stealth`.
 
 The switch has exactly one spelling, the line `placement: quiet`, which
-`fr settings init --quiet` writes and fr itself insists on. The hook skips a commented-out
+`fr settings init` writes on a fresh origin and fr itself insists on. The hook skips a commented-out
 line, and no live line naming placement means repo. Any other live spelling (quoted, with a
 trailing comment, indented, in flow style, written twice) counts as quiet. So an odd
 spelling closes the gate rather than opening it. These direct reads need no `fr`.
@@ -232,6 +232,10 @@ the placement:
 | `quiet` | the orphan branch `fr-config`, checked out at `~/.cache/fr/worktrees/<repo>/fr-config` |
 | `stealth` | `<target-dir>/.fr/` on the tracking repo's branch `<branch>-config` |
 
+Without a placement switch fr still uses `repo`. Running `fr settings init` sets up quiet on a
+fresh origin; `--repo` or having no origin gives product settings. The command does not move
+existing fr inputs: that requires `fr placement move --to quiet`.
+
 A container has its own home directory, so a worktree that fr makes there is at a path your
 host does not have. Git allows one worktree for each branch. When the host finds `fr` or
 `fr-config` held by such a missing path, it takes the branch off that entry, says so and makes
@@ -277,7 +281,7 @@ commits between them. `fr settings sync --yes --expect <tip>` then writes the ol
 the tip you checked. fr writes it without `--expect` only when the forge protects the
 configuration branch. A write can also stop half way: fr pushed the new copy, and then
 the remote refused the old one. The same sync finishes it. Its preview says the old copy
-is absent, and `fr settings init` names that sync when you run it again. From fr 9.2 fr
+is absent, and `fr settings init --quiet` names that sync when you run it again. From fr 9.2 fr
 writes and reads only the new file. It never changes or deletes the old copy, no message
 names the sync, and `fr settings sync` exits 2 and says that it is retired.
 

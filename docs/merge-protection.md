@@ -14,7 +14,7 @@ covers:
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-19 train-only releases, no release app or bypass, and no retired queue hold (quiet cleanup R35)
+reviewed: 2026-12-19 fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35)
 ---
 
 # Merge protection for `main`
@@ -127,8 +127,14 @@ Keep no copy of the key that the repo's workflows can read.
 
 ### Set up a repo
 
-An org owner creates the app once per org, with the three permissions above, and installs it
-on the repos that adopt quiet. Then, for each repo:
+After `fr settings init` sets up quiet on a fresh origin, it reports whether the
+`fr-config` rule is missing, separately from the optional app. It reports an unknown when
+it could not check the forge. To protect the branch without installing an app, run
+`scripts/setup-config-app.sh <owner>/<repo>` and review the tip it shows you.
+
+If you also want the app, an org owner creates it once per org, with the three permissions
+above, and installs it on the repos where it will open configuration changes. Then, for
+each such repo:
 
 ```bash
 scripts/setup-config-app.sh <owner>/<repo> --key <app>.pem   # --dry-run shows each step first

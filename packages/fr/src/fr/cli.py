@@ -83,6 +83,7 @@ class _FrGroup(TyperGroup):
         from fr.settings import SettingsError
 
         command = self._command(ctx)
+        ctx.meta["fr.command"] = command
         try:
             # One git answer cache per command (spec 2026-11-19-local-suite-cost R1).
             with git_cache.scope():
@@ -243,6 +244,12 @@ def main(
     # artifacts either. Refuses a PATH-reached fr that disagrees with the fr the
     # harness's integrations pinned; see fr.binary_identity.
     enforce_binary_identity()
+    from fr.placement import notice
+    from fr.placement.modes import PATHS
+
+    command = ctx.meta.get("fr.command")
+    if notice.SHIPS and command not in (None, PATHS):
+        notice.notify(_FrGroup._root(), command)
     # The obligatory artifact-migration trigger (spec §3.C). It runs before
     # every non-exempt command: in an interactive context stale artifacts are
     # migrated and committed and the typed command then runs, and in a daemon /

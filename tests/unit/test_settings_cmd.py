@@ -11,7 +11,7 @@ from fr.cli import app
 from fr.settings.model import SCHEMA_VERSION, SCHEMAS, parse_settings
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import land_on_main, make_repo
+from tests.unit.settings_repo import git, land_on_main, make_repo
 
 runner = CliRunner()
 
@@ -24,7 +24,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_init_writes_every_key_commented_out_at_its_default(repo: Path) -> None:
-    result = runner.invoke(app, ["settings", "init"])
+    result = runner.invoke(app, ["settings", "init", "--repo"])
     assert result.exit_code == 0, result.output
     text = (repo / ".fr" / "settings.yaml").read_text()
     live = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
@@ -54,7 +54,7 @@ def test_init_writes_every_key_commented_out_at_its_default(repo: Path) -> None:
 
 
 def test_the_commented_file_uncommented_still_parses_to_the_defaults(repo: Path) -> None:
-    runner.invoke(app, ["settings", "init"])
+    runner.invoke(app, ["settings", "init", "--repo"])
     text = (repo / ".fr" / "settings.yaml").read_text()
     lines = [
         ln[1:] if ln.startswith("#") and not ln.startswith("##") else ln for ln in text.splitlines()
@@ -66,7 +66,7 @@ def test_the_commented_file_uncommented_still_parses_to_the_defaults(repo: Path)
 
 def test_the_disabled_list_uncommented_parses_back_to_an_empty_list(repo: Path) -> None:
     """A list default renders as a YAML flow list (spec 2026-11-28-alacarte-settings R6)."""
-    runner.invoke(app, ["settings", "init"])
+    runner.invoke(app, ["settings", "init", "--repo"])
     text = (repo / ".fr" / "settings.yaml").read_text()
     (line,) = [ln for ln in text.splitlines() if ln.lstrip("#").strip().startswith("disabled:")]
     assert yaml.safe_load(line.lstrip("#")) == {"disabled": []}
@@ -74,13 +74,208 @@ def test_the_disabled_list_uncommented_parses_back_to_an_empty_list(repo: Path) 
     assert ", ".join(map(str, SCHEMAS)) in text
 
 
-def test_init_does_not_commit_and_refuses_to_overwrite(repo: Path) -> None:
-    runner.invoke(app, ["settings", "init"])
-    again = runner.invoke(app, ["settings", "init"])
+def test_init_repo_does_not_commit_and_refuses_to_overwrite(repo: Path) -> None:
+    before = git(repo, "rev-parse", "HEAD")
+    assert runner.invoke(app, ["settings", "init", "--repo"]).exit_code == 0
+    again = runner.invoke(app, ["settings", "init", "--repo"])
     assert again.exit_code == 2
     assert "--force" in again.output
-    forced = runner.invoke(app, ["settings", "init", "--force"])
+    forced = runner.invoke(app, ["settings", "init", "--repo", "--force"])
     assert forced.exit_code == 0
+    assert git(repo, "rev-parse", "HEAD") == before
+    assert git(repo.parent / "origin.git", "branch", "--list").strip() == "* main"
+
+
+def test_init_defaults_to_quiet_with_origin_and_lists_the_missing_setup(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr import _hosts, hostclient
+
+    from tests.unit.fakes import FakeGhClient
+
+    monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
+    monkeypatch.setattr(hostclient, "client_for", lambda _: FakeGhClient())
+    # This file is unrelated even though it lives under .fr.
+    (repo / ".fr").mkdir()
+    (repo / ".fr" / "isolation-allow").write_text("data/**\n")
+    (repo / ".fr" / "extra.yaml").write_text("example: true\n")
+    git(repo, "add", ".fr")
+    git(repo, "commit", "-qm", "unrelated product files")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "switch", "-qc", "feature")
+    feature_only = repo / "docs" / "fr" / "specs" / "draft.md"
+    feature_only.parent.mkdir(parents=True)
+    feature_only.write_text("# Unpublished draft\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "draft on another branch")
+    before = git(repo, "rev-parse", "HEAD")
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 0, (result.output, result.exception)
+    origin = repo.parent / "origin.git"
+    text = git(origin, "show", "fr-config:.fr/settings.yaml")
+    assert parse_settings(yaml.safe_load(text), source="fr-config").placement == "quiet"
+    assert git(origin, "rev-parse", "--verify", "refs/heads/fr").strip()
+    rule, optional = [line for line in result.output.splitlines() if "setup-config-app.sh" in line]
+    assert "fr-config" in rule and "missing" in rule and "--key" not in rule
+    assert "optional" in optional.lower() and "--key" in optional
+    assert git(repo, "rev-parse", "HEAD") == before and not git(repo, "status", "--porcelain")
+    assert not (repo / ".fr" / "settings.yaml").exists()
+
+
+def test_init_degrades_to_unknown_when_the_forge_cannot_check_setup(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr import _hosts, hostclient
+    from fr.config.app import WORKFLOW_PATH
+    from fr.gh import GhError
+
+    from tests.unit.fakes import FakeGhClient
+
+    class UnavailableForge(FakeGhClient):
+        def repo_variable(self, repo: str, name: str) -> str | None:
+            raise GhError("offline")
+
+    path = repo / WORKFLOW_PATH
+    path.parent.mkdir(parents=True)
+    path.write_text("# existing app workflow\n")
+    git(repo, "add", WORKFLOW_PATH)
+    git(repo, "commit", "-qm", "app workflow")
+    git(repo, "push", "-q", "origin", "main")
+    client = UnavailableForge()
+    client.branch_rule_replies = {("example/work", "fr-config"): GhError("offline")}
+    monkeypatch.setattr(_hosts, "origin_slug", lambda _: "example/work")
+    monkeypatch.setattr(hostclient, "client_for", lambda _: client)
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 0, (result.output, result.exception)
+    lines = [line for line in result.output.splitlines() if "setup-config-app.sh" in line]
+    assert len(lines) == 2 and all(
+        "could not verify" in line.lower() and "--check" in line for line in lines
+    )
+
+
+def test_init_without_origin_writes_repo_settings_and_says_why(repo: Path) -> None:
+    git(repo, "remote", "remove", "origin")
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 0, result.output
+    assert "no `origin`" in result.output
+    assert (repo / ".fr" / "settings.yaml").is_file()
+    assert not git(repo, "branch", "--list", "fr", "fr-config")
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "docs/fr/plans/example.md",
+        "docs/superpowers/archived-plans/example.md",
+        "docs/acceptance/features/example.yaml",
+        ".fr/settings.yaml",
+        ".fr/ci.yaml",
+        ".fr/workflows/example.yaml",
+        ".devcontainer/fr-profiles.yaml",
+        "docs/superpowers/workflows/example.yaml",
+    ],
+)
+def test_init_refuses_artifacts_or_carried_config_on_origins_default(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, rel: str
+) -> None:
+    from fr.commands import settings_cmd
+
+    # The default branch moved on origin while our checked-out feature and remote-tracking ref
+    # stayed behind. Neither stale copy can establish that origin is fresh.
+    origin = repo.parent / "origin.git"
+    other = repo.parent / "other"
+    git(repo, "switch", "-qc", "feature")
+    git(repo.parent, "clone", "-q", str(origin), str(other))
+    old = git(repo, "rev-parse", "origin/main")
+    path = other / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("# existing\n")
+    git(other, "add", rel)
+    git(other, "commit", "-qm", "existing inputs")
+    git(other, "push", "-q", "origin", "main")
+    assert git(repo, "rev-parse", "origin/main") == old
+
+    def unexpected_prompt() -> None:
+        pytest.fail("init asked for environments despite existing inputs")
+
+    monkeypatch.setattr(settings_cmd, "_ask_environments", unexpected_prompt)
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2, result.output
+    assert rel in result.output and "fr placement move --to quiet" in result.output
+    assert not git(origin, "branch", "--list", "fr", "fr-config")
+    assert not git(repo, "status", "--porcelain")
+    assert not git(repo, "branch", "--list", "fr", "fr-config")
+
+
+def test_init_refuses_unpublished_product_settings_even_with_force(repo: Path) -> None:
+    (repo / ".fr").mkdir()
+    path = repo / ".fr" / "settings.yaml"
+    path.write_text("git:\n  push: ask\n")
+    for args in ([], ["--force"]):
+        result = runner.invoke(app, ["settings", "init", *args])
+        assert result.exit_code == 2, result.output
+    assert path.read_text() == "git:\n  push: ask\n"
+    assert not git(repo.parent / "origin.git", "branch", "--list", "fr", "fr-config")
+
+
+def test_init_ignores_local_git_replace_refs_when_checking_origin(repo: Path) -> None:
+    clean = git(repo, "rev-parse", "HEAD").strip()
+    land_on_main(repo, "git:\n  push: ask\n")
+    default = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "switch", "-qc", "feature", clean)
+    git(repo, "replace", default, clean)
+    assert not (repo / ".fr" / "settings.yaml").exists()
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2 and ".fr/settings.yaml" in result.output
+    assert "fr placement move --to quiet" in result.output
+    assert not git(repo.parent / "origin.git", "branch", "--list", "fr", "fr-config")
+
+
+def test_init_rechecks_origins_default_after_the_environment_prompt(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import settings_cmd
+
+    def change_default() -> None:
+        git(repo, "commit", "-qm", "advance during prompt", "--allow-empty")
+        git(repo, "push", "-q", "origin", "main")
+
+    monkeypatch.setattr(settings_cmd, "_ask_environments", change_default)
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2 and "origin's default branch moved" in result.output
+    assert not git(repo.parent / "origin.git", "branch", "--list", "fr", "fr-config")
+
+
+def test_init_refuses_when_origin_default_is_unreadable(repo: Path) -> None:
+    origin = repo.parent / "origin.git"
+    git(origin, "symbolic-ref", "HEAD", "refs/heads/not-pushed")
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2 and "origin" in result.output and "default branch" in result.output
+    assert not (repo / ".fr" / "settings.yaml").exists()
+    assert not git(origin, "branch", "--list", "fr", "fr-config")
+
+
+@pytest.mark.parametrize("branches", [("fr-config",), ("fr",), ("fr", "fr-config")])
+def test_init_leaves_an_existing_or_partial_switch_unchanged(
+    repo: Path, branches: tuple[str, ...]
+) -> None:
+    origin = repo.parent / "origin.git"
+    for branch in branches:
+        git(repo, "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+    # No local branch of either name was created by these pushes.
+    before = git(origin, "for-each-ref", "--format=%(refname) %(objectname)")
+    result = runner.invoke(app, ["settings", "init"])
+    assert result.exit_code == 2 and "origin already has" in result.output
+    assert git(origin, "for-each-ref", "--format=%(refname) %(objectname)") == before
+    assert not (repo / ".fr" / "settings.yaml").exists()
+
+
+@pytest.mark.parametrize("flags", [("--repo", "--quiet"), ("--repo", "--stealth", "track@main")])
+def test_init_placement_options_are_mutually_exclusive(repo: Path, flags: tuple[str, ...]) -> None:
+    result = runner.invoke(app, ["settings", "init", *flags])
+    assert result.exit_code == 2 and "--repo" in result.output
+    assert not (repo / ".fr" / "settings.yaml").exists()
+    assert not git(repo.parent / "origin.git", "branch", "--list", "fr", "fr-config")
 
 
 def test_show_prints_key_value_source(repo: Path) -> None:
@@ -157,7 +352,7 @@ def test_init_at_a_terminal_asks_for_the_environments(
     from fr.commands import settings_cmd
 
     monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
-    result = runner.invoke(app, ["settings", "init"], input="staging, prod\ny\nn\n")
+    result = runner.invoke(app, ["settings", "init", "--repo"], input="staging, prod\ny\nn\n")
     assert result.exit_code == 0, result.output
     text = (repo / ".fr" / "settings.yaml").read_text()
     s = parse_settings(yaml.safe_load(text), source="x")
@@ -170,7 +365,7 @@ def test_init_at_a_terminal_with_no_environment_writes_no_list(
     from fr.commands import settings_cmd
 
     monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
-    result = runner.invoke(app, ["settings", "init"], input="\n")
+    result = runner.invoke(app, ["settings", "init", "--repo"], input="\n")
     assert result.exit_code == 0, result.output
     text = (repo / ".fr" / "settings.yaml").read_text()
     assert parse_settings(yaml.safe_load(text), source="x").final_envs() is None
@@ -184,7 +379,7 @@ def test_init_refuses_a_bad_environment_name_at_the_terminal(
     monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
     result = runner.invoke(app, ["settings", "init"], input="Prod!\n")
     assert result.exit_code == 2 and "Prod!" in result.output
-    assert not (repo / ".fr" / "settings.yaml").exists()
+    assert not git(repo.parent / "origin.git", "branch", "--list", "fr", "fr-config")
 
 
 def test_init_off_a_terminal_asks_nothing(repo: Path) -> None:
@@ -199,7 +394,7 @@ def test_init_refuses_a_name_answered_twice_and_writes_nothing(
     from fr.commands import settings_cmd
 
     monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
-    result = runner.invoke(app, ["settings", "init"], input="prod, prod\ny\ny\n")
+    result = runner.invoke(app, ["settings", "init", "--repo"], input="prod, prod\ny\ny\n")
     assert result.exit_code == 2 and "prod" in result.output and "twice" in result.output
     assert not (repo / ".fr" / "settings.yaml").exists()
 
@@ -208,8 +403,6 @@ def test_init_quiet_refuses_a_name_answered_twice_and_pushes_nothing(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from fr.commands import settings_cmd
-
-    from tests.unit.settings_repo import git
 
     monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
     result = runner.invoke(app, ["settings", "init", "--quiet"], input="qa, qa\n")
@@ -240,9 +433,13 @@ def test_init_writes_the_environments_mapping_that_settings_reads(
     from fr.commands import settings_cmd
 
     monkeypatch.setattr(settings_cmd, "_at_terminal", lambda: True)
-    runner.invoke(app, ["settings", "init"], input="staging\ny\n")
-    text = (repo / ".fr" / "settings.yaml").read_text()
-    assert "  staging: {holds_final: true}" in text
+    result = runner.invoke(app, ["settings", "init"], input="staging, prod\ny\nn\n")
+    assert result.exit_code == 0, result.output
+    text = git(repo.parent / "origin.git", "show", "fr-config:.fr/settings.yaml")
+    assert parse_settings(yaml.safe_load(text), source="fr-config").final_envs() == {
+        "staging": True,
+        "prod": False,
+    }
 
 
 def test_init_checks_the_rendered_file_itself_for_a_repeated_name(
@@ -255,4 +452,4 @@ def test_init_checks_the_rendered_file_itself_for_a_repeated_name(
     monkeypatch.setattr(settings_cmd, "_ask_environments", lambda: [("qa", True), ("qa", False)])
     result = runner.invoke(app, ["settings", "init"])
     assert result.exit_code == 2 and "qa" in result.output
-    assert not (repo / ".fr" / "settings.yaml").exists()
+    assert not git(repo.parent / "origin.git", "branch", "--list", "fr", "fr-config")
