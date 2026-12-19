@@ -162,6 +162,7 @@ Smaller pieces of the same pipeline, each with its own page.
 - **The cost audit.** Reads what the harness recorded and splits the money across activities and steps, without ever pricing a token by hand. [Auditing a run's cost](fr-audit.md)
 - **Debugging.** Finds the cause first, in an isolated workspace, and delivers the fix as a reviewed pull request that pins the bug with a failing test. [Debugging with fr](fr-debugging.md)
 - **The triage board.** Keeps your judgements about a backlog in a file, so a re-run costs only what is new. [Ranking a backlog](fr-triage.md)
+- **Moving a repo with old triage state.** [Check a collected close-out](fr-triage.md#when-an-old-collected-close-out-blocks-a-placement-move) without restarting the driver.
 - **The DevOps gate.** Each manual operation is a typed record with a probe, sequenced around the merge by `fr ops gate` at your terminal. [The DevOps gate](fr-devops-gate.md)
 - **Four harnesses.** One command installs the CLI and the plugins for Claude Code, and the skills too where OpenCode, Hermes Agent or omp is present. [Install](../reference/install.md)
 

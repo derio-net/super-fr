@@ -19,6 +19,11 @@ herdr-core with the `herdr-core` runner (see [herdr-core sessions](#herdr-core-s
 The control session lives in the stable primary checkout, not the branch workspace
 that close-out can remove. Branch work still uses fr isolation.
 
+If a placement move names an old collected close-out, do not restart the driver to
+clear it. [Preview that item](explainers/fr-triage.md#when-an-old-collected-close-out-blocks-a-placement-move)
+in the original scope. `--inactive` confirms you checked that the session stopped;
+it does not stop or inspect a pane.
+
 `post_merge_restart: idle` uses the same eligibility as `fr-herdr restart-idle
 --yes`. Preview without `--yes` first. Claude resumes; managed OpenCode recovers
 fresh from durable cursors, records and journals. Never restart the initial goal.
