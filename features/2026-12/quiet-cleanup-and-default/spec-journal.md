@@ -47,3 +47,6 @@ After inferred adoption, before advance. Reviewed 441c4a4 against v10.1.1. Fixed
 
 <!-- fr:journal kind=lens scope=spec id=lens-security-1 created=2026-12-19T05:42:19+00:00 lens=security -->
 ### lens-security-1 · lens · Check operator consent, placement provenance, redaction and train credential and protection boundaries.
+
+<!-- fr:journal kind=lens scope=spec id=lens-simplicity-1 created=2026-12-19T05:42:28+00:00 lens=simplicity -->
+### lens-simplicity-1 · lens · Keep one eligibility decision across initialization and adoption and one release rule across entry points.
