@@ -15,13 +15,17 @@ from __future__ import annotations
 
 import os
 import subprocess
+from contextlib import ExitStack
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, NoReturn
 
 import typer
+import yaml
 from rich.markup import escape
 
 import fr.commands.triage_cmd as triage_cmd
+from fr.artifacts.atomic import write_text_atomic
 from fr.commands.triage_cmd import (
     DirOpt,
     OrgOpt,
@@ -32,9 +36,14 @@ from fr.commands.triage_cmd import (
     resolve_state_dir,
     triage_app,
 )
+from fr.hostclient import FORGE_ERRORS, client_for_backend
+from fr.triage import gitseam, state_home
+from fr.triage.batch import save_closeouts
+from fr.triage.drive_lock import DRIVE_LOCK
 from fr.triage.errors import TriageError
 from fr.triage.export_remotes import remote_slug
-from fr.triage.model import Scope
+from fr.triage.lease import load_lease
+from fr.triage.model import Scope, load_scope_facts, parse_judgements
 from fr.triage.operation_lock import state_write_lock
 from fr.triage.privacy import (
     EXPORT_DESTINATION,
@@ -42,8 +51,17 @@ from fr.triage.privacy import (
     durable_files,
     guard_state,
 )
-from fr.triage.scope_config import load_durable, scope_id
-from fr.triage.state_ref import fetch_state, push_state, read_base, ref_name
+from fr.triage.reconcile_closeout import prove, select
+from fr.triage.scope_config import HOST_ID_ENV, host_id_path, load_durable, scope_id
+from fr.triage.state_ref import (
+    BASE_FILE,
+    fetch_state,
+    local_tree,
+    push_state,
+    read_base,
+    ref_name,
+    ref_tree,
+)
 from fr.triage.state_sync import (
     ExportBlocked,
     SyncReport,
@@ -52,6 +70,7 @@ from fr.triage.state_sync import (
     export_state,
     import_state,
 )
+from fr.yamlio import StrictLoader
 
 state_app = typer.Typer(
     name="state",
@@ -245,6 +264,117 @@ def _ref_target(scope: Scope, target: Path, remote: str | None) -> tuple[str, st
             "terminal to choose one (cloud-triage R7)"
         )
     return state_repo, remote or triage_cmd.state_remote(state_repo), scope_id(scope)
+
+
+def _synced(scope: Scope, target: Path) -> tuple[str, str, str, str] | None:
+    """A local-only scope, or the exact durable snapshot we may replace. Never fetch
+    over the operator's preview or publish unrelated local changes."""
+    if load_durable(target).state_repo is None:
+        if (target / BASE_FILE).exists():
+            raise TriageError("state ref recorded without a state repo; cannot reconcile")
+        return None
+    if not os.environ.get(HOST_ID_ENV) and not host_id_path().is_file():
+        raise TriageError("use the host that owns this scope's state ref")
+    repo, remote, sid = _ref_target(scope, target, None)
+    ref = ref_name(sid)
+    base = read_base(target, remote=remote, ref=ref)
+    if (
+        not base
+        or gitseam.remote_ref(target, remote, ref) != base
+        or local_tree(target) != ref_tree(target, base)
+    ):
+        raise TriageError(f"scope differs from {ref}; use fr triage state fetch and preview again")
+    return repo, remote, sid, base
+
+
+@triage_app.command("reconcile-closeout")
+def reconcile_closeout(
+    item: Annotated[
+        str, typer.Option("--item", help="Exact OWNER/REPO/run/closeout-YYYY-MM-DD-N.")
+    ],
+    repo: RepoOpt = None,
+    org: OrgOpt = None,
+    dir_override: DirOpt = None,
+    inactive: bool = typer.Option(
+        False, "--inactive", help="Confirm the no-PR session has stopped."
+    ),
+    yes: bool = typer.Option(
+        False, "--yes", help="Record the verified outcome and sync the scope."
+    ),
+) -> None:
+    """Preview or record the outcome of one legacy collected close-out holding a move."""
+    from fr.commands.triage_batch_cmd import drive_lock
+
+    scope = triage_cmd._scope_of(repo, org)
+    try:
+        check_scope_name(scope.name)
+        target = resolve_state_dir(scope, dir_override, None, sync=False, prepare=False)
+        path = target / "judgements.yaml"
+        if not path.is_file() or path.is_symlink():
+            raise TriageError("no regular judgements.yaml in this scope; use fr triage state fetch")
+        with ExitStack() as locks:
+            if (target / DRIVE_LOCK).exists():
+                raise TriageError("a drive lock exists; stop the driver first")
+            if yes:
+                state_home.hold_shared(target)
+                locks.enter_context(drive_lock(target))
+                locks.enter_context(
+                    state_write_lock(target, wait=0, say=typer.echo, what="reconcile close-out")
+                )
+            lease = load_lease(target)
+            if lease and not lease.expired(datetime.now(UTC)):
+                raise TriageError("a driver holds the scope lease; stop it first")
+            if (target / "facts.json").exists():
+                load_scope_facts(target / "facts.json", scope)
+            original = path.read_bytes()
+            data = yaml.load(original, Loader=StrictLoader)  # noqa: S506 - safe loader
+            state = parse_judgements(data, path)
+            marker = select(state, scope, item)
+            sync = _synced(scope, target)
+            if marker.merged or marker.closed:
+                typer.echo(f"{item}: already ended")
+                return
+            client = client_for_backend("github")
+            outcome, proof = prove(
+                state,
+                marker,
+                client,
+                inactive=inactive,
+                branch_absent=lambda slug, branch: (
+                    gitseam.remote_ref(
+                        target, triage_cmd.state_remote(slug), f"refs/heads/{branch}"
+                    )
+                    is None
+                ),
+            )
+            if yes and (path.read_bytes() != original or _synced(scope, target) != sync):
+                raise TriageError("scope changed during verification; preview again")
+            updated = [outcome if m is marker else m for m in state.closeouts]
+            save_closeouts(path, updated, read=state, dry_run=not yes)
+            if yes and sync:
+                written = path.read_bytes()
+                state_repo, remote, sid, base = sync
+                try:
+                    push_state(
+                        target,
+                        remote,
+                        sid,
+                        expected_old=base,
+                        scope=scope,
+                        state_repo=state_repo,
+                        client=client,
+                    )
+                except TriageError, OSError:
+                    # Restore only our own write; never clobber a concurrent local edit.
+                    if path.read_bytes() == written:
+                        write_text_atomic(path, original.decode())
+                    raise
+            action = "recorded" if yes else "preview (repeat with --yes to record)"
+            typer.echo(f"{item}: {action}: {proof}")
+    except FORGE_ERRORS as exc:
+        triage_cmd.fail(f"cannot verify close-out PRs: {exc}")
+    except (TriageError, OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as exc:
+        triage_cmd.fail(str(exc))
 
 
 @state_app.command("push")
