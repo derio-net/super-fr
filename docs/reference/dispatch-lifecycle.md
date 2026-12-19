@@ -42,7 +42,7 @@ phase was handed to the runner, so the phase is never handed over twice. `manual
 human-only phase, which is never routed to an agent. An issue made without `--to` is
 tracking-only and carries no lifecycle label. Under `repo` the `runner:<name>` label picks
 each phase's runner, so phases of one plan may go to different runners. Under quiet the
-plan's dispatch pin (below) names the one runner for the whole plan: only that runner takes
+plan's dispatch pin (below) names the one runner for the whole plan. Only that runner takes
 its phases, whatever `runner:<name>` label an issue carries.
 
 The runner's dedup snapshot is the second check: before a handover, `tick` asks the runner which phases it
@@ -72,8 +72,8 @@ Under quiet the source is `origin/fr`, not the product branch, and dispatch also
 merged dispatch pin (below). A plan and its spec
 must belong to the same live feature and match the pushed bytes. Discovery excludes
 merged features, including squash or rebase merges that have not yet closed out.
-A pushed feature with no claim yet waits for `fr run adopt`: it is never dispatched,
-`fr apply --to --all` names it on its own line, and discovery logs it and returns it in
+A pushed feature with no claim yet waits for `fr run adopt` and is never dispatched.
+`fr apply --to --all` names it on its own line. Discovery logs it and returns it in
 `notices`. Naming that plan alone is refused.
 An unreadable history, missing input or failed merge check stops dispatch. `cncd`
 receives the files, the spec text and the paths on `fr`; the bridge needs no
@@ -86,47 +86,48 @@ URLs are committed and pushed on `fr` by `apply`. Under stealth `--to` is refuse
 
 Under quiet a runner takes a plan only under a **dispatch pin** merged on `fr-config`,
 at `.fr/dispatch-pins/<feature>--<plan>.yaml`. `fr apply --to <runner> --yes` proposes it
-as a pull request through the configuration branch's usual change path (it honours
-`git.pr: ask`) and queues, creates and tracks nothing until it merges; it exits 2
-meanwhile, and `--format json` gives each plan's `state` (`pending`, `failed`, `applied`),
-`cause` and `pr`. The pin holds `fr_dispatch_pin: 1`, `repo`, `feature`, `plan`, `runner`,
-`unit: phase`, `phases`, the applied `origin/fr` `commit`, the plan `directory`, the
-`spec` path, a `digest`, the `author` login and `trackers` (each phase's tracking issue at
-the commit, or null). It is read with a loader that refuses a repeated key, and each field
+as a pull request through the configuration branch's usual change path. It honours
+`git.pr: ask`. Until the pin merges, it queues, creates and tracks nothing, and exits 2.
+`--format json` gives each plan's `state` (`pending`, `failed`, `applied`), `cause` and
+`pr`. The pin holds `fr_dispatch_pin: 1`, `repo`, `feature`, `plan`, `runner`,
+`unit: phase` and `phases`. It also holds the applied `origin/fr` `commit`, the plan
+`directory`, the `spec` path and a `digest`. Last come the `author` login and `trackers`:
+each phase's tracking issue at the commit, or null. It is read with a loader that refuses a repeated key, and each field
 must have its exact type (`true` or `1.0` is no `1`). The digest covers the spec's bytes,
 every non-phase file of the plan folder, and each phase file without its `tracking_issue`
 and `state` block. The commit is the oldest commit, within the last 500 on `origin/fr`'s
 first-parent line, whose inputs still have that digest and trackers. The change branch is
-named by every field but the commit, so an open pull request for the same pin is reused
-after progress, after `fr-config` moved, or after another pin merged: fr checks that its
-head changes only the pin file, on an ancestor of `fr-config`, and that its commit holds
-the same inputs and trackers. A merged new pin for the plan replaces the old one,
+named by every field but the commit. So an open pull request for the same pin is reused
+after progress, after `fr-config` moved, or after another pin merged. Before reuse, fr checks
+that its head changes only the pin file, on an ancestor of `fr-config`. It also checks that its
+commit holds the same inputs and trackers. A merged new pin for the plan replaces the old one,
 whichever runner either names.
 
 `fr apply --yes`, `discover_plans` and every `tick` read it again, with no answer kept
 from an earlier call, in this order:
 
 1. the default branch, `fr` and `fr-config` are as current as origin's (else fetch);
-2. `fr-config` is enforced on the forge (a pull-request rule with a review that a later
-   push cannot keep, no force-push, no deletion); unprotected, unknown or unreadable holds
-   every plan of the repo (metric `unprotected`, subject `fr-config`);
+2. `fr-config` is enforced on the forge. That means a pull-request rule with a review that
+   a later push cannot keep, no force-push and no deletion. Unprotected, unknown or
+   unreadable holds every plan of the repo (metric `unprotected`, subject `fr-config`);
 3. the pin exists and parses in the current format;
 4. it names this repo, feature, plan, runner and `unit: phase`, and the plan's paths;
 5. its commit is on `origin/fr`, the bytes there hash to its digest and hold exactly its
    phases and trackers;
 6. the inputs on `origin/fr`'s tip still hash to its digest;
-7. each phase's tracker on the tip is the one the pin binds: the tracker at the commit,
-   or, for a phase untracked there, the first one written after it on `origin/fr`, which
-   must be in the plan's target repo at the commit, authored by `author`, and open with
-   the header apply renders under this pin (`fr.render.tracking_header`: the plan line
-   `fr@<pin commit>:<folder>` and fr's marker for the phase, in place, with no other
-   marker in the body). Any later change, a cleared tracker included, holds
-   the whole plan, so no dependant runs on a relinked predecessor.
+7. each phase's tracker on the tip is the one the pin binds. That is the tracker at the
+   commit. For a phase untracked there, it is the first one written after it on
+   `origin/fr`. That tracker must be in the plan's target repo at the commit, authored by
+   `author`. It must be open with the header apply renders under this pin
+   (`fr.render.tracking_header`). That header is the plan line `fr@<pin commit>:<folder>`
+   and fr's marker for the phase, in place. No other marker may be in the body. Any later
+   change, a cleared tracker included, holds the whole plan. So no dependant runs on a
+   relinked predecessor.
 
 A failure at 3 to 7 refuses that plan (metric `unpinned`, subject `dispatch pin`) and
 names the command that re-authorizes it. The plan a tick dispatches carries the bytes at
-the pinned commit: the work item's plan and phase are read from them, `cncd` receives
-those files and spec with `source_commit`, item inputs name that commit as their `ref`,
+the pinned commit. The work item's plan and phase are read from them. `cncd` receives
+those files and spec with `source_commit`. Item inputs name that commit as their `ref`,
 and the issue body links the plan and spec there. Eligibility and the tracker come from
 `origin/fr`'s tip, whose progress never reaches a runner. A retained item stays reachable
 while only progress moves the tip (`check_reachable` reads the pinned commit) and is
@@ -134,9 +135,9 @@ refused once its execution inputs change. Quiet `discover_plans` needs `runner=`
 a pin binds.
 
 An enforced `fr-config` shows that a rule is in force, not who approved a pin. The pin is
-authority only while the operator keeps a reviewed `fr-config` baseline, no bypass actor
-on its ruleset, a configuration app that only opens pull requests, and a person who
-reviews and approves each pin pull request.
+authority only while the operator keeps a reviewed `fr-config` baseline and no bypass
+actor on its ruleset. The configuration app must only open pull requests, and a person
+must review and approve each pin pull request.
 
 ## Optional runner protocols
 

@@ -58,7 +58,7 @@ train and let CI run again.
 
 Run required checks on pushes to `fr-queue/**`, not just on pull requests. A
 forge merge queue is not used. If you want the queue to make releases, set
-`queue.release: train` and give it a release program; adapt the guarded check
+`queue.release: train` and give it a release program. Adapt the guarded check
 and tag workflow to your release format. `queue.release: none` or an omitted
 `release:` runs the queue without releases. `queue.release: workflow` is retired:
 the driver refuses that repo until you choose `train` or `none`.
@@ -142,7 +142,7 @@ app's installation, environment, key, workflow or variable, so an app that is in
 stays as it is. `--rules-only --check` checks the ruleset alone.
 
 If you also want the app, an org owner creates it once per org, with the three permissions
-above, and installs it on the repos where it will open configuration changes. Then, for
+above. The owner installs it on the repos where it will open configuration changes. Then, for
 each such repo:
 
 ```bash
@@ -216,8 +216,9 @@ the script when the rule is missing. The notice never fails the check.
 ### Inventory and adopt quiet across an organization
 
 Use the scripts in a complete checkout or the installed marketplace copy. You need
-Python 3, the matching installed `fr` on `PATH` (its Python interpreter beside it),
-Git with an identity and working HTTPS credentials, and a recent `gh` with `--slurp`.
+Python 3 and the matching installed `fr` on `PATH`, with its Python interpreter beside it.
+You also need Git with an identity and working HTTPS credentials, and a recent `gh` with
+`--slurp`.
 Log in beforehand with access to every repository you intend to cover. The list
 can only include repositories visible to that login. Allow reads of branches,
 trees, PRs, rules, protection and Actions variables. Setup also needs Bash, `jq`,
@@ -252,8 +253,8 @@ verify the named `protect fr-config` ruleset, the script reports `rule-unverifie
 and counts it separately among pending repositories. It does **not** rewrite the
 rule or set up an app. This can happen when an organization or differently named
 ruleset supplies protection. In the repository and organization ruleset settings,
-inspect every active rule targeting `fr-config`, including inherited rules, and
-confirm that no actor can bypass the required review, force-push or deletion
+inspect every active rule targeting `fr-config`, including inherited rules. Confirm
+that no actor can bypass the required review, force-push or deletion
 restrictions. Ask a ruleset administrator if the bypass lists are hidden. A
 manual check does not override the script's nonzero result for automated proof.
 
@@ -341,7 +342,10 @@ its `check` job runs `scripts/release_check.py` and nothing else: no suite, no p
 these conditions are all true. The tip is a release commit that changes only the version
 values. It names an `fr-commit` that `origin/fr` contains. Its number follows from its
 recorded inputs. For a final, no gate waits that holds it. A gate's pass label counts only when an account
-with write access, and no bot, added it last. Otherwise it keeps one issue open that says why. The daily run
+with write access, and no bot, added it last. Otherwise it keeps one issue open that says why.
+Once the tip is tagged, it checks the `fr_version` floors added since the previous final.
+Each floor above that final must name the released final, also for an RC. A mismatch never
+blocks the tag. The job then fails and keeps one issue for that release naming each floor. The daily run
 keeps one other issue open while a release has been owed longer than
 `queue.release_owed_hours`. A `version` dispatch is refused. Ask the driver for a number
 with `fr triage queue release --version <X>` instead.

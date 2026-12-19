@@ -1066,7 +1066,9 @@ job, which holds the workflow token alone (no environment, no app key), runs
 that changes only the version, names an `fr-commit` on `origin/fr`, a `last-final` that is the
 newest final, a number `release_program.decide` makes from its recorded inputs (fragments, the
 `waited:` and `asked:` trailers) and, for a final, no holding gate waits; else one issue, `<!-- fr-release-check
--->`) and `owed` daily (one issue while an installable change waited longer than
+-->`; once tagged, the `fr_version` floors added since the previous final must name the released
+final, the RC's final for an RC: a mismatch never blocks the tag, exits 3 and keeps one issue per
+release, `<!-- fr-release-floor vX.Y.Z -->`) and `owed` daily (one issue while an installable change waited longer than
 `queue.release_owed_hours`); a `version` dispatch is refused naming the queue verb. The
 read-only `guard` job verifies the ref and protected, main-only `release` environment.
 `version-sync` accepts a release commit only as an `fr-queue/**` branch's last commit.

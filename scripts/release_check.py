@@ -21,6 +21,13 @@ publishes it when every one of these holds:
 - for a final, no gate instance that holds a final waits now (`release_forge.waiting_prs`: the
   forge read with the workflow token, fr's decision credential-free).
 
+Once the tip is tagged (by this run or an earlier one), `check` reads the `fr_version` floors
+(`floors.py`, spec 2026-09-26-version-bump-churn §3.E) added since the previous final under
+`packages/*/src`. Each lower bound above that final must name the released final: for an RC, the
+final it precedes. A mismatch never blocks the tag. It keeps one issue per version
+(`<!-- fr-release-floor vX.Y.Z[-rc.N] -->`) naming each floor and exits `EXIT_FLOOR`. A rerun
+edits that issue and never closes it: a later release cannot see an old floor again.
+
 Tagging a tagged commit changes nothing. An untagged release commit followed by a train's new
 release commit of the same number is never tagged: only the tip is. Otherwise `check` keeps one
 issue (`<!-- fr-release-check -->`) current with the reason, and closes it when a later run
@@ -29,7 +36,8 @@ installable change older than *N* hours waits on `main` with no tag above it, an
 none does. `queue-branch` is ci.yml's `version-sync` on an `fr-queue/**` push: a release commit
 is accepted as the branch's last commit and nowhere else.
 
-Exit 0 when the tip is tagged, nothing is due or the issue was written; 1 on a refusal.
+Exit 0 when the tip is tagged, nothing is due or the issue was written; 1 on a refusal; 3
+(`EXIT_FLOOR`) when the tip is tagged but a floor names another release.
 """
 
 from __future__ import annotations
@@ -46,6 +54,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import floors  # noqa: E402
 import installable  # noqa: E402
 import release_forge  # noqa: E402
 from release_program import (  # noqa: E402
@@ -57,6 +66,7 @@ from release_program import (  # noqa: E402
 )
 from versions import FINAL_TAG_RE, RC_TAG_RE, Version  # noqa: E402
 
+EXIT_FLOOR = 3  # tagged and released, but a floor names another release
 CHECK_MARKER = "<!-- fr-release-check -->"
 OWED_MARKER = "<!-- fr-release-owed -->"
 CHECK_TITLE = "release check: the tip of main is a release commit that was not tagged"
@@ -381,7 +391,57 @@ def check(repo: Path, cmds: release_forge.Commands) -> int:
     else:
         release_forge.tag_and_release(repo, verdict.version, cmds)
     keep_issue(cmds, CHECK_MARKER, CHECK_TITLE, None)
-    return 0
+    return check_floors(repo, verdict.version, cmds)
+
+
+# -- the tag-time floor check (spec 2026-09-26-version-bump-churn §3.E) ---------------------
+
+
+def floor_mismatches(repo: Path, version: str) -> list[str]:
+    """Every floor added since the previous final whose lower bound is above that final and
+    is not *version*, a final (at an RC, the final it precedes), as `path:line: ...`. The
+    previous final is the newest final the tip's parent holds, so the tip's own tag is never
+    it and a rerun judges the same floors."""
+    held = _out(repo, "tag", "--merged", "HEAD^1", "--list", "v*").split()
+    finals = [Version.from_tag(t) for t in held if FINAL_TAG_RE.match(t)]
+    if not finals:
+        return []
+    prev = max(finals)
+    changed = _out(repo, "diff", "--name-only", "--no-renames", prev.tag, "HEAD").splitlines()
+    bad: list[str] = []
+    for path in changed:
+        if not floors.is_floor_path(path):
+            continue
+        now = _git(repo, "show", f"HEAD:{path}", check=False)
+        if now.returncode != 0:  # deleted since the previous final
+            continue
+        before = _git(repo, "show", f"{prev.tag}:{path}", check=False)
+        old = before.stdout if before.returncode == 0 else None
+        for floor in floors.new_floors(old, now.stdout):
+            if not floors.lower_bound_ok(floor.lower, prev.semver, version):
+                bad.append(f"{path}:{floor.line}: >={floor.lower} should be >={version}")
+    return bad
+
+
+def check_floors(repo: Path, version: str, cmds: release_forge.Commands) -> int:
+    """After the tag: keep one issue per release naming each mismatched floor (EXIT_FLOOR),
+    or exit 0. Never closes the issue (a later run cannot see the floor again)."""
+    released = Version.parse(version)
+    final = released.final.semver
+    bad = floor_mismatches(repo, final)
+    if not bad:
+        return 0
+    keep_issue(cmds, f"<!-- fr-release-floor {released.tag} -->",
+               f"release {released.tag}: an fr_version floor names a different release",
+               f"`release_check.py` tagged {released.tag}, but these floors, added since the "
+               "previous final, name an unreleased version other than the one that shipped "
+               "them:\n\n" + "\n".join(f"- `{b}`" for b in bad) + "\n\n"
+               f"Fix: a patch PR setting each lower bound to `>={final}` "
+               "(spec 2026-09-26-version-bump-churn §3.E).")  # fmt: skip
+    print(f"ERROR: fr_version floor mismatch at {released.tag}:", file=sys.stderr)
+    for b in bad:
+        print(f"  - {b}", file=sys.stderr)
+    return EXIT_FLOOR
 
 
 def owed(repo: Path, cmds: release_forge.Commands, hours: int, now: datetime | None = None) -> int:

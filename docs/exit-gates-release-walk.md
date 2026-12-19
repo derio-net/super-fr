@@ -8,7 +8,7 @@ covers:
   - scripts/release_check.py
   - scripts/release_program.py
   - packages/fr/src/fr/release_status.py
-reviewed: 2026-12-19 rehearse the queue's train and guarded check/tag, not the retired staged release workflow (quiet cleanup R35)
+reviewed: 2026-12-19 rehearse the queue's train and guarded check/tag, not the retired staged release workflow; the check job's tag-time fr_version floor check (quiet cleanup R35)
 ---
 
 # Exit-gates release verification
@@ -29,9 +29,10 @@ the real org batches, scope state or a production driver as fixtures.
 
 Before execution, review and keep:
 
-- The source commit and hashes of the release program, check-and-tag workflow
-  and scripts, release-status/label decision code, installer/channel code, and
-  version/fragment tools and queue CI inputs. Pin the full tested source closure,
+- The source commit, and the hashes of the release program and the check-and-tag
+  workflow and scripts. Hash the release-status/label decision code and the
+  installer/channel code too. Hash the version/fragment tools and the queue CI
+  inputs as well. Pin the full tested source closure,
   not just the workflow file. Changes need a new equivalence review.
 - The disposable repository's valid final baseline, version surfaces, tag/commit
   times, pending fragment and actual fixture PR merge history. Unrelated super-fr merge
@@ -77,9 +78,10 @@ pass #1195 or any other original super-fr PR.
 Only after the original gates have independently and legitimately passed can the
 normal queue release a final. Do not remove labels to escape a gate.
 
-Keep the actual release-status result, the successful CI run for the release
-train, the landed release commit/tag, non-prerelease publication, resulting
-fragment state, explicit RC installer selection and default final installer selection.
+Keep the actual release-status result and the successful CI run for the release
+train. Keep the landed release commit/tag, its non-prerelease publication and the
+resulting fragment state. Keep the explicit RC installer selection and the default
+final installer selection too.
 Compare the source closure with the accepted rehearsal. Relevant changes since then
 need review and, where necessary, another rehearsal before the gate passes.
 
