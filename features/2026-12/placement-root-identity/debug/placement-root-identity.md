@@ -10,3 +10,8 @@ Reported: create linked worktrees below a parent whose spelling differs in case 
 ### identity · hypothesis · Compare the resolved checkout ancestor by directory identity
 
 Git reports the physical worktree via --show-toplevel. A case-only alias of HOME can leave a different parent spelling in the resolved feature path. Both _rel and the sibling reuse check in pushed_refs compare components lexically. Exercise the two paths on a linked product and placement worktree and check git reads stay batched.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause created=2026-12-19T17:31:35+00:00 -->
+### cause · root-cause · Resolved paths can still spell the same parent differently
+
+The attached reader gets its placement root from HOME and its Git toplevel from rev-parse. Path.resolve follows links but on case-insensitive macOS it can retain the supplied case. Path.relative_to compares components, not directory identities, so a valid ancestor fails the test. The sibling cache uses the same lexical assumption. A detached reader instead uses SnapshotSource.rel.
