@@ -7,13 +7,13 @@ from pathlib import Path, PurePosixPath
 
 from fr.artifacts import paths
 from fr.artifacts.layout import Layout, tree_of
+from fr.placement.forms import clean_place, old_place
 from fr.placement.move_paths import live_path
 from fr.settings import SettingsError
 
 
 def _resolve(layout: Layout, path: str) -> Path | None:
     """An exact former path first, then the root rename and the move out of the archive."""
-    path = path.removeprefix("./").rstrip("/")
     current = paths.from_old_root(path) or path
     for rel in dict.fromkeys((path, current, live_path(current))):
         try:
@@ -22,10 +22,10 @@ def _resolve(layout: Layout, path: str) -> Path | None:
                 continue
             if target.exists():
                 return target
-            # A placement-relative path is literal to emitted(). Re-resolve the plan's
-            # id (which knows its former names), keeping any file inside the plan.
+            # A placement-relative path is literal to emitted(). Re-resolve its id
+            # through the layout's aliases, retaining any file inside a plan.
             role = layout.id_of(target)
-            if role and role[0] in ("plan", "journal-plans"):
+            if role and role[0] in ("spec", "journal-specs", "plan", "journal-plans"):
                 top = target
                 while layout.id_of(top.parent) == role:
                     top = top.parent
@@ -51,7 +51,7 @@ class QuietLinks:
         """Only on an unconverted branch: invert the layout's lookup of the published
         files once. The conversion we read is local; none of its names are URLs."""
         from fr.artifacts.view import _ls
-        from fr.placement.forms import OLD, old_place
+        from fr.placement.forms import OLD
         from fr.placement.unconverted import forms_at
 
         repo, tip = self.view.repo, self.view.tip()
@@ -82,12 +82,21 @@ class QuietLinks:
                 parent = parent.parent
         return originals
 
+    @cached_property
+    def _published(self) -> dict[str, Path]:
+        return {name: target for target, name in (self._originals or {}).items()}
+
     def destination(self, path: str) -> tuple[Path, str] | None:
         """The file to probe for anchors, and its name on the fetched branch."""
-        if not paths.placement_bound(path) and (
-            (self.view.product / path).exists() or self.layout.id_of(path) is None
-        ):
-            return None
+        path = path.removeprefix("./").rstrip("/")
+        if not paths.placement_bound(path):
+            if (self.view.product / path).exists():
+                return None
+            if old_place(path) and (original := self._published.get(path)):
+                return original, path
+            # A shared evidence file has a place but no feature-scoped id.
+            if not clean_place(path) and self.layout.id_of(path) is None:
+                return None
         target = _resolve(self.layout, path)
         if target is None:
             return None

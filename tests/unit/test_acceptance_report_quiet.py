@@ -146,6 +146,9 @@ def test_local_conversion_never_appears_in_published_links(tmp_path: Path) -> No
             f"widgets:{plan}/01.yaml",
             f"widgets:{journal}#a",
             "epic:big",
+            f"widgets:{old_branch.MOVED}/{ARTIFACT_ROOT}/specs/{old_branch.SPEC}-design.md#R2",
+            f"widgets:{old_branch.X}/{plan}/#phase",
+            f"widgets:features/moved__legacy/{evidence}#L1",
         ),
         levels={"ui": (f"widgets:{evidence}",)},
     )
@@ -157,6 +160,9 @@ def test_local_conversion_never_appears_in_published_links(tmp_path: Path) -> No
         f"blob/fr/{old_branch.X}/{journal}#a",
         f"blob/fr/epics/{ARTIFACT_ROOT}/epics/big.md",
         f"blob/fr/features/moved__legacy/{evidence}",
+        f"blob/fr/{old_branch.MOVED}/{ARTIFACT_ROOT}/specs/{old_branch.SPEC}-design.md#R2",
+        f"tree/fr/{old_branch.X}/{plan}#phase",
+        f"blob/fr/features/moved__legacy/{evidence}#L1",
     }
     for fmt in ("html", "md"):
         report = render_report(matrix, root, root, "..", "github", "main", fmt)
@@ -165,3 +171,67 @@ def test_local_conversion_never_appears_in_published_links(tmp_path: Path) -> No
     for link in expected:
         kind, _, path = link.partition("#")[0].split("/", 2)
         assert git(root, "cat-file", "-t", f"origin/fr:{path}").strip() == kind
+
+
+def test_physical_references_after_feature_rename(
+    clean_quiet: CleanProduct, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    product = clean_quiet
+    product.feature("before")
+    product.write("before", {"spec.md": "# R1\n", "spec-journal.md": "# Notes\n"})
+    original = product.feature_id("before")
+    feature = product.feature_root("before")
+    old = feature.relative_to(product.wt).as_posix()
+    renamed = feature.with_name("after")
+    feature.rename(renamed)
+    new = renamed.relative_to(product.wt).as_posix()
+    with (renamed / "feature.yaml").open("a") as out:
+        out.write(f"formerly:\n  spec: {original}\n")
+    shared = product.wt / "repo/evidence"
+    shared.mkdir(parents=True, exist_ok=True)
+    (shared / "seen.md").write_text("seen\n")
+    (shared / "product.md").write_text("not product\n")
+    git(product.wt, "add", "-A")
+    git(product.wt, "commit", "-qm", "rename feature and publish shared evidence")
+    git(product.wt, "push", "-q", "origin", "HEAD:fr")
+    code = product.root / "repo/evidence/product.md"
+    code.parent.mkdir(parents=True)
+    code.write_text("product\n")
+    git(product.root, "add", "repo")
+    git(product.root, "commit", "-qm", "same path in product")
+    git(product.root, "push", "-q", "origin", "HEAD:main")
+    sha = git(product.root, "rev-parse", "HEAD").strip()
+    clone = tmp_path / "ci"
+    git(tmp_path, "clone", "-q", str(tmp_path / "origin.git"), str(clone))
+    git(clone, "checkout", "-q", "--detach", sha)
+    row = Row(
+        id="physical",
+        capability="widgets",
+        acceptance="Widget works",
+        status="ci",
+        origin=(
+            f"widgets:{old}/spec.md#R1",
+            f"widgets:{old}/spec-journal.md#notes",
+            "widgets:repo/evidence/seen.md#L1",
+            "widgets:repo/evidence/product.md#L1",
+        ),
+    )
+    matrix = Matrix(org="derio-net", repo="widgets", rows=(row,))
+    expected = {
+        f"fr/{new}/spec.md#R1",
+        f"fr/{new}/spec-journal.md#notes",
+        "fr/repo/evidence/seen.md#L1",
+        f"{sha}/repo/evidence/product.md#L1",
+    }
+    for root in (product.root, clone):
+        if root == clone:
+            monkeypatch.setenv("HOME", str(tmp_path / "ci-home"))
+            monkeypatch.setenv("CI", "true")
+        for fmt in ("html", "md"):
+            report = render_report(matrix, root, root, "..", "github", sha, fmt)
+            links = re.findall(r'https://github.com/derio-net/widgets/blob/([^">]+)', report)
+            assert set(links) == expected
+        for link in expected:
+            ref, path = link.partition("#")[0].split("/", 1)
+            rev = "origin/fr" if ref == "fr" else ref
+            assert git(root, "cat-file", "-t", f"{rev}:{path}").strip() == "blob"
