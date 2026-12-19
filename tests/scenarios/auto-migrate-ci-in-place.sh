@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Row auto-migrate-ci-in-place (spec 2026-11-01-auto-migrate-own-commit §F, R5
 # R10): in CI, on the default branch, a stale plan no longer turns `fr
-# acceptance check` red. The gate migrates the working tree in place, never
+# acceptance check` red. That read leaves it alone. For a gated command
+# the trigger migrates the working tree in place, never
 # commits, and warns on STDERR (plus a `::warning::` annotation under GitHub
 # Actions); stdout carries neither. The fixture is a fresh `git init` on `main`
 # with a minimal current-schema matrix (reports are derived, never committed) — no forge.
@@ -40,6 +41,12 @@ head="$(git rev-parse HEAD)"
 
 export CI=true GITHUB_ACTIONS=true
 fr acceptance check </dev/null >"$world/out" 2>"$world/err"; RC=$?
+require_exit 0 "$(cat "$world/out" "$world/err")"
+[ "$(git rev-parse HEAD)" = "$head" ] || fail "acceptance check committed"
+[ -z "$(git status --porcelain)" ] || fail "acceptance check changed the checkout"
+refuse_grep 'migrated in place' "$(cat "$world/err")" "no migration on an acceptance read"
+
+fr models get --harness claude-code </dev/null >"$world/out" 2>"$world/err"; RC=$?
 out="$(cat "$world/out")"
 err="$(cat "$world/err")"
 require_exit 0 "$out $err"
