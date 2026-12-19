@@ -1,5 +1,5 @@
 ---
-fr_schema: 3
+fr_schema: 4
 epic: metadata-off-product-branch#S5
 ---
 # The clean-up, quiet by default, and the org rollout
@@ -62,7 +62,7 @@ scripts/
 strategy: candidate
 - hold-readers-removed: none — unit tests in CI pin release.yml's jobs and show that release.py and `fr release status` read no hold
 - org-rollout-live: live — only the orgs' real repos, their app installations and their rules can show the rollout
-gate: org-rollout-live=devops
+gate: org-rollout-live=ops-post
 
 ## Test Plan
 

@@ -1,2 +1,2 @@
-<!-- fr:journal-schema=5 -->
+<!-- fr:journal-schema=6 -->
 # Journal: 2026-12-07-cleanup-and-default
