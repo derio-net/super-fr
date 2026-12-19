@@ -27,6 +27,7 @@ from fr.artifacts.clean_layout import (
     CleanLayout,
     clean_over,
     file_role,
+    role_of,
 )
 from fr.artifacts.clean_names import RUN_SEPARATOR
 from fr.artifacts.layout import MERGED, first_name, id_of_rel, is_one_file, repo_rel
@@ -104,6 +105,61 @@ class PlacementView(ArtifactView):
                 pushed=(self.repo, clean), pushed_base=self.prefix,
             )  # fmt: skip
         return self._layouts[sha]
+
+    def plan_directories(self) -> dict[str, str]:
+        """Every physical plan directory and its owning feature, including incomplete ones."""
+        layout = self.layout()
+        out: dict[str, str] = {}
+        with self._reading():
+            names = _ls(self.repo, self.tip(), f"{self.prefix}/{FEATURES}".lstrip("/"))
+        for path in names:
+            parts = self._below(path).split("/")
+            if len(parts) < 4:  # noqa: PLR2004
+                continue
+            fid = f"{parts[1]}-{parts[2]}"
+            role = role_of(fid, parts[1], parts[3:])
+            if parts[3:] == ["plans"] or (role and role[0] == "plan" and not role[2]):
+                raise ViewUnreachable(f"unsafe dispatch file in place of directory {path!r}")
+            if role and role[0] in ("plan", "journal-plans") and parts[3] != AFTER:
+                directory = layout.path("plan", role[1], feature=fid)
+                out[layout.name_of(directory)] = fid
+        return out
+
+    def dispatch_files(self, paths: list[str], *, commit: str | None = None) -> dict[str, str]:
+        """Actual blobs at the tip (or at *commit*), not converted names or migrated text.
+
+        Check modes before reading: a symlink is a blob too. A missing file, link,
+        submodule or non-text file must not masquerade as an empty runner input.
+        """
+        from fr.artifacts.view import unsafe_path
+
+        with self._reading():
+            sha = commit or self.tip()
+            raw = _git(self.repo, ["ls-tree", "-rz", sha, "--", *paths])
+            names = []
+            for entry in raw.split(b"\0"):
+                if not entry:
+                    continue
+                meta, _, name = entry.decode("utf-8", "surrogateescape").partition("\t")
+                if (
+                    not meta.startswith(("100644 blob ", "100755 blob "))
+                    or unsafe_path(name)
+                    or "\\" in name
+                    or not name.isprintable()
+                ):
+                    raise ViewUnreachable(f"unsafe dispatch file {name!r}")
+                names.append(name)
+            texts = _cat(self.repo, sha, names)
+            for name in names:
+                if name not in texts:
+                    raise ViewUnreachable(f"cannot read {name}")
+                if "\0" in texts[name]:
+                    raise ViewUnreachable(f"binary dispatch file {name}")
+                try:
+                    texts[name].encode()
+                except UnicodeError as e:
+                    raise ViewUnreachable(f"{name} is not UTF-8") from e
+            return texts
 
     def _clean(self, commit: str | None) -> str:
         pushed = self.layout(commit).pushed

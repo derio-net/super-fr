@@ -812,7 +812,7 @@ def quiet_carries(name: str) -> bool:
     verifications, models, trackers, `plan-config.yaml`, `profiles.yaml`). `isolation-allow`
     stays in the product (it moves within one checkout, and the edit gate reads it from the
     working tree), and `settings.yaml` is the switch: `fr placement move` carries the
-    product's copy itself, its placement set to quiet (`fr.placement.move._carried_switch`)."""
+    product's copy itself, its placement set to quiet (`fr.placement.move.carried_switch`)."""
     from fnmatch import fnmatchcase
 
     if name in QUIET_FILES:

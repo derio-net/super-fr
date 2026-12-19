@@ -318,6 +318,19 @@ def _requests(outbox: Path, kind: str) -> list[dict[str, Any]]:
     return [r for r in json.loads(outbox.read_text())["requests"] if r["kind"] == kind]
 
 
+def test_a_retired_repo_never_rehomes_an_idle_session_on_major_change(
+    tmp_path: Path, world: World, drive: list[Any]
+) -> None:
+    ws, state = _workspace(tmp_path, "ws")
+    _drifting(world, state, cursors={3: "5.17.1"})
+    world.config = {**CONFIG, "queue": {"release": "workflow", "ci": "push"}}
+    outbox = tmp_path / "outbox.json"
+    result = _pass(state, outbox, "--workspace", str(ws), "--state-repo", REPO)
+    assert "release: workflow" in " ".join(result.output.split()), result.output
+    assert _requests(outbox, "rehome") == []
+    assert not drift.load_ledger(state).rehomes
+
+
 def test_a_pass_rehomes_only_the_run_on_another_major_once(
     tmp_path: Path, world: World, drive: list[Any]
 ) -> None:

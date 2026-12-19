@@ -62,6 +62,8 @@ class ApplyResult:
     failures: tuple[ApplyFailure, ...]
     created_issues: dict[int, str]  # phase_number -> issue URL
     dry_run: bool
+    not_attempted: tuple[Mutation, ...] = ()
+    """The mutations never tried after a failed snapshot create stopped the run."""
 
 
 def _execute_one(m: Mutation, gh: GhClient, created: dict[int, str]) -> None:
@@ -143,6 +145,7 @@ def apply(
         return ApplyResult((), tuple(failures), {}, False)
 
     pending: list[Mutation] = list(d.mutations)
+    untried: tuple[Mutation, ...] = ()
     i = 0
     while i < len(pending):
         m = pending[i]
@@ -158,6 +161,10 @@ def apply(
             raise
         except Exception as e:  # noqa: BLE001 — accumulate gh-side failures
             failures.append(ApplyFailure(mutation=m, error=str(e)))
+            if plan is not None and plan.snapshot is not None and isinstance(m, IssueCreate):
+                # The issue might exist. Do not send dependent bodies with guessed numbers.
+                untried = tuple(pending[i + 1 :])
+                break
         i += 1
 
     return ApplyResult(
@@ -165,6 +172,7 @@ def apply(
         failures=tuple(failures),
         created_issues=created,
         dry_run=False,
+        not_attempted=untried,
     )
 
 

@@ -132,8 +132,23 @@ def discover_plans(
     *,
     metrics: MetricsPusher | None = None,
     failures: list[str] | None = None,
+    notices: list[str] | None = None,
+    runner: str | None = None,
 ) -> list[Plan]:
-    """Walk `docs/fr/plans/` in `repo`, return plans with a ready phase.
+    """Walk local repo plans or the fetched quiet branch for plans with a ready phase.
+
+    Under quiet, a ready plan is returned only with a verified dispatch pin for *runner*
+    (`fr.placement.dispatch_pin.verified`: `fr-config` enforced, the pin binding this repo,
+    feature, plan, runner and unit, its bytes unchanged on origin/fr), carrying the pinned
+    bytes; a plan refused for its pin is named in `failures` (metric `unpinned`, or
+    `unprotected` for `fr-config`) and the others are still listed. Quiet discovery without
+    *runner* refuses: a pin binds one runner.
+
+    Under quiet, a pushed plan whose feature has no claim yet waits for `fr run adopt`:
+    it is never dispatched, and it is named in a WARNING log and in `notices`, never
+    passed over in silence. A refused read is labelled by its cause (`refusal_cause`):
+    the forge policy (`forge_off`), the forge (`gh_error`), the settings (`settings`)
+    or the pushed inputs on origin/fr (`stale_artifact`).
 
     Returns `[]` (no exception) if the checkout is missing or the plans
     directory is absent. The per-plan I9 boundary still holds — one bad
@@ -152,7 +167,7 @@ def discover_plans(
     `NullMetrics()` so a caller that doesn't care sees no behavior change;
     `failures` defaults to `None` and is simply not written to.
 
-    This function never migrates and never shells out — it only reads.
+    This function never migrates or writes a worktree — it only reads.
     The bridge's checkout is hard-reset to `origin/main` every tick
     (#286), so a commit made here would be silently discarded next
     tick: refusing loudly is the only correct response to staleness in
@@ -167,7 +182,55 @@ def discover_plans(
     """
     m = metrics if metrics is not None else NullMetrics()
     repo_root = _repo_checkout_root(repo)
+    if not repo_root.is_dir():
+        return []
+    from fr.artifacts.paths import QUIET, STEALTH
+    from fr.placement.dispatch import (
+        QuietPlans,
+        read_placement,
+        refusal_cause,
+        require_dispatch_forge,
+    )
+    from fr.placement.dispatch_pin import PinError, PinHoldError, verified
+    from fr.settings import SettingsError
+
     out: list[Plan] = []
+    try:
+        placement = read_placement(repo_root)
+        if placement == STEALTH:
+            raise SettingsError("runner dispatch is unavailable under placement stealth")
+        if placement == QUIET:
+            require_dispatch_forge(repo_root)
+            if not runner:
+                raise PinError("quiet discovery needs the runner its dispatch pins name")
+            pushed = QuietPlans(repo_root)
+            for plan in pushed.live(gh, None, repo=repo):
+                if not _plan_projects_ready(plan, gh):
+                    continue
+                try:
+                    out.append(verified(pushed, gh, plan, runner))
+                except PinHoldError:
+                    raise  # fr-config itself is not trusted: no plan of this repo is
+                except PinError as e:
+                    msg = f"{repo}: refusing {plan.meta.plan}: dispatch pin: {e}"
+                    logger.error("bridge: %s", msg)
+                    m.push_failure_total(reason="unpinned")
+                    if failures is not None:
+                        failures.append(msg)
+            for fid in pushed.waiting:
+                notice = f"{repo}: origin/fr: {fid} waits for `fr run adopt`; not dispatched"
+                logger.warning("bridge: %s", notice)
+                if notices is not None:
+                    notices.append(notice)
+            return out
+    except Exception as e:  # the bridge reports a failed read without ending the daemon
+        reason, subject = refusal_cause(e)
+        msg = f"{repo}: refusing discovery: {subject}: {e}"
+        logger.error("bridge: %s", msg)
+        m.push_failure_total(reason=reason)
+        if failures is not None:
+            failures.append(msg)
+        return []
     for plan_dir in held_here(layout_for(repo_root, read_only=True), "plan").values():
         try:
             plan = parse(plan_dir)
@@ -251,6 +314,33 @@ def _eligible_items(
             continue
         eligible.append(item)
     return eligible
+
+
+def _pinned_items(plan: Plan, items: list[WorkItem], failures: list[str]) -> list[WorkItem]:
+    """The items the plan's verified dispatch pin authorizes: phase items of the phases it
+    names, each carrying the plan and phase read from the pinned bytes (`runner_plan`):
+    origin/fr's tip decided eligibility and the tracker, and never reaches a runner.
+    Anything else fails, named, and is not dispatched."""
+    from dataclasses import replace
+
+    from fr.placement.dispatch_pin import UNIT, phase_numbers, runner_plan
+
+    assert plan.pinned is not None
+    allowed = phase_numbers(plan.pinned)
+    sent = runner_plan(plan)
+    phases = {doc.phase.number: doc for doc in sent.phases}
+    kept: list[WorkItem] = []
+    for item in items:
+        number = _phase_number(item)
+        if item.unit != UNIT or number not in allowed or number not in phases:
+            failures.append(
+                f"{item.id}: not authorized by the dispatch pin (unit {item.unit!r}, "
+                f"phase {number}); not dispatched"
+            )
+            continue
+        payload = {**item.payload, "plan": sent, "phase": phases[number]}
+        kept.append(replace(item, payload=payload))
+    return kept
 
 
 _PHASE_ID_TAIL = re.compile(r"/phase/(\d+)$")
@@ -438,6 +528,15 @@ def tick(
     observed: GhState | None = None
     rendered: RenderedState | None = None
     if isinstance(plan, Plan):
+        from fr.placement.dispatch import for_tick, refusal_cause
+
+        try:
+            plan = for_tick(plan, gh, getattr(runner, "name", None))
+        except Exception as e:  # fail before any tracker write, even on a merge-read failure
+            reason, subject = refusal_cause(e)
+            m.push_failure_total(reason=reason)
+            m.push_heartbeat()
+            return TickResult(0, 1, 0, (f"{subject}: {plan.meta.plan}: {e}",))
         observed = observe(plan, gh)
         rendered = render(plan, observed)
         d = diff(rendered, observed, plan=plan)
@@ -456,6 +555,8 @@ def tick(
     items = _eligible_items(
         plan, observed, rendered, failures, workflow=workflow, repo=repo, run_id=run_id
     )
+    if isinstance(plan, Plan) and plan.pinned is not None:
+        items = _pinned_items(plan, items, failures)
 
     synced = 0
     deferred = 0

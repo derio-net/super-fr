@@ -30,7 +30,7 @@ from rich.console import Console
 from fr import plan_ops
 from fr.apply import apply
 from fr.artifacts.layout import held_here, layout_for
-from fr.artifacts.paths import KIND_DIRS, closed_out
+from fr.artifacts.paths import KIND_DIRS, QUIET, STEALTH, closed_out, outside_repo
 from fr.commands.common import (
     PlanReport,
     build_plan_report,
@@ -49,13 +49,14 @@ from fr.diff import (
 from fr.parser import Plan, PlanSchemaError, _find_repo_root
 from fr.plan_errors import PlanEditError
 from fr.services import ServicesError
-from fr.settings import require_forge
+from fr.settings import SettingsError, require_forge
 from fr.workflow.model import WorkflowError
 from fr.workflow.resolve import workflow_for_plan
 
 if TYPE_CHECKING:
     from fr.archive import MergeEvidence
     from fr.ghclient import GhClient
+    from fr.placement.dispatch import QuietPlans
 
 console = Console()
 err_console = Console(stderr=True)
@@ -257,6 +258,7 @@ def _apply_one(
     force: bool = False,
     to: str | None = None,
     evidence: MergeEvidence | None = None,
+    pushed: Plan | None = None,
 ) -> tuple[int, str, dict[str, Any]]:
     """Apply one plan with an injected GhClient.
 
@@ -276,8 +278,7 @@ def _apply_one(
         # The PLAN repo's declaration governs, for a cross-repo plan too
         # (gh#804): fr has no checkout of `target_repo` to read one from, and
         # the plan repo is the one that declared where its work is tracked.
-        plan_root = resolve_repo_root(plan_dir.resolve())
-        from fr.artifacts.paths import outside_repo
+        plan_root = resolve_repo_root() if pushed else resolve_repo_root(plan_dir.resolve())
 
         if outside_repo(resolve_repo_root()) is not None:
             # quiet/stealth: the plan dir is on `fr` or in the tracking clone; the forge
@@ -294,7 +295,7 @@ def _apply_one(
         return 2, tracking_problem, {"plan": str(plan_dir), "tracking_refused": tracking_problem}
 
     try:
-        report = build_plan_report(plan_dir, gh, force=force, queue_runner=to)
+        report = build_plan_report(pushed or plan_dir, gh, force=force, queue_runner=to)
     except PlanSchemaError as e:
         return 5, f"parse error: {e}", {"plan": str(plan_dir), "parse_error": str(e)}
 
@@ -316,9 +317,9 @@ def _apply_one(
     # Archive nudge — same gate as `fr archive`, so the surfaces agree.
     from fr.archive import archive_blockers, merge_evidence
 
-    if evidence is None:
+    if evidence is None and pushed is None:
         evidence = merge_evidence(plan.repo_root or resolve_repo_root(), fetch=True)
-    if not archive_blockers(plan, report.observed, evidence):
+    if evidence is not None and not archive_blockers(plan, report.observed, evidence):
         parts.append(
             f"\nplan complete — run `fr archive {plan.repo_relative_dir}` to move it "
             f"to implemented/."
@@ -392,6 +393,8 @@ def _apply_one(
         json_out["workflow_error"] = str(e)
         return 2, "\n".join(lines), json_out
     except Exception as e:  # noqa: BLE001 — wrap origin/HEAD errors with setup hint
+        if pushed is not None:
+            return 2, f"refuse to dispatch: check origin/fr: {e}", json_out
         lines = [
             parts[0],
             "",
@@ -409,6 +412,13 @@ def _apply_one(
         parts.extend(f"  {ref}" for ref in unverifiable)
 
     if missing:
+        if pushed is not None:
+            json_out["unreachable_paths"] = [str(p) for p in missing]
+            return (
+                2,
+                f"refuse to dispatch: {missing} changed on origin/fr; fetch and retry",
+                json_out,
+            )
         lines = [
             parts[0],
             "",
@@ -424,7 +434,7 @@ def _apply_one(
         json_out["unreachable_paths"] = [str(p) for p in missing]
         return 2, "\n".join(lines), json_out
 
-    return _do_mutations(plan_dir, gh, report, parts, json_out)
+    return _do_mutations(plan_dir, gh, report, parts, json_out, runner=to, force=force)
 
 
 def _do_mutations(
@@ -433,13 +443,34 @@ def _do_mutations(
     report: PlanReport,
     parts: list[str],
     json_out: dict[str, Any],
+    *,
+    runner: str | None = None,
+    force: bool = False,
 ) -> tuple[int, str, dict[str, Any]]:
     """Execute the diffed mutations + tracking-issue writeback."""
     plan = report.plan
     d = report.diff
-    result = apply(d, gh, plan=plan)
     writeback_failures: list[dict[str, Any]] = []
-    for phase_n, url in result.created_issues.items():
+    if plan.snapshot is not None:
+        from fr.placement.dispatch import QuietPlans, require_current
+        from fr.placement.dispatch_pin import verified
+        from fr.placement.dispatch_tracking import publish
+
+        assert plan.repo_root is not None and runner is not None
+        try:
+            require_current(plan.repo_root)
+            if any(isinstance(m, IssueCreate) for m in d.mutations):
+                result = publish(plan, d, gh, runner=runner, force=force)
+            else:
+                pushed = QuietPlans(plan.repo_root)
+                current = verified(pushed, gh, pushed.unchanged(gh, plan.snapshot), runner)
+                result = apply(d, gh, plan=current)
+        except SettingsError as e:
+            json_out["tracking_issue_writeback_failures"] = [{"error": str(e)}]
+            return 4, f"origin/fr tracking: {e}", json_out
+    else:
+        result = apply(d, gh, plan=plan)
+    for phase_n, url in () if plan.snapshot else result.created_issues.items():
         try:
             plan_ops.set_tracking_issue(plan_dir, phase_n, url)
         except (PlanEditError, OSError, PlanSchemaError) as e:
@@ -449,11 +480,22 @@ def _do_mutations(
         {"mutation": type(f.mutation).__name__, "error": f.error} for f in result.failures
     ]
     json_out["created_issues"] = {str(k): v for k, v in result.created_issues.items()}
+    json_out["not_attempted"] = [_mutation_to_json(m) for m in result.not_attempted]
     json_out["tracking_issue_writeback_failures"] = writeback_failures
     if result.failures:
         parts.append(f"\n{len(result.failures)} failure(s):")
         for f in result.failures:
             parts.append(f"  {type(f.mutation).__name__}: {f.error}")
+        if result.not_attempted:
+            parts.append(f"\n{len(result.not_attempted)} mutation(s) not attempted:")
+            parts.append(_format_diff(Diff(mutations=result.not_attempted)))
+        if plan.snapshot and any(isinstance(f.mutation, IssueCreate) for f in result.failures):
+            recovery = (
+                "Issue creation may have succeeded. Check the tracker and retry "
+                "`fr apply --yes --to` with the same plan and runner to recover existing issues."
+            )
+            json_out["recovery"] = recovery
+            parts.append(recovery)
     if writeback_failures:
         parts.append(f"\n{len(writeback_failures)} writeback failure(s):")
         for wf in writeback_failures:
@@ -471,20 +513,77 @@ def _do_mutations(
     return 0, "\n".join(parts), json_out
 
 
-def _refuse_dispatch_outside_repo() -> None:
-    """R23 "not available here": a runner works from its own checkout of the default
-    branch, where a quiet repo keeps no plan, so `--to` is refused naming the placement."""
-    from fr.artifacts.paths import REPO, outside_repo
-    from fr.settings import SettingsError
+class _PinnedPlans:
+    """`_pinned_plans`' answer: the plans ready to apply, each previewed pin, and a JSON
+    record for each plan held back (`state` pending or failed, `cause`, `pr`)."""
 
-    # The switch or the stealth marker alone (review p3-r10): no fr worktree is created
-    # and no feature id is checked just to refuse (R23, R24 "runner dispatch is refused").
+    def __init__(self) -> None:
+        self.ready: dict[Path, Plan] = {}
+        self.views: dict[Path, tuple[list[str], dict[str, Any]]] = {}
+        self.held: dict[Path, dict[str, Any]] = {}
+
+    def hold(self, plan: Plan, state: str, cause: str, pr: str | None = None) -> None:
+        self.held[plan.dir] = {
+            "plan": plan.meta.plan,
+            "applied": False,
+            "state": state,
+            "cause": cause,
+            "pr": pr,
+        }
+
+
+def _pinned_plans(
+    pushed: QuietPlans, gh: GhClient, plans: list[Plan], runner: str, *, yes: bool
+) -> _PinnedPlans:
+    """Under quiet (spec R42, D28): each plan with its verified dispatch pin for *runner*,
+    the preview of each pin, and the plans held back, each with its state and cause.
+
+    The preview writes nothing. With `--yes` a plan whose merged pin does not match gets its
+    pin proposed on `fr-config` (one pull request, reused while it is open) and is pending:
+    nothing is queued, created or tracked for it until the pin merges and the apply is run
+    again. An unverified `fr-config` fails every plan and proposes nothing."""
+    from fr.config.change import Proposed, describe
+    from fr.hostclient import FORGE_ERRORS
+    from fr.placement.dispatch_pin import PinError, Proposal, authorize, preview
+
+    refusals: tuple[type[BaseException], ...] = (PinError, SettingsError, OSError, *FORGE_ERRORS)
+    out = _PinnedPlans()
+    for plan in plans:
+        try:
+            if not yes:
+                out.views[plan.dir] = preview(pushed, plan, runner, gh.authenticated_login())
+                out.ready[plan.dir] = plan
+                continue
+            outcome = authorize(pushed, gh, plan, runner)
+        except refusals as exc:
+            err_console.print(
+                f"{plan.meta.plan}: refuse to dispatch: {exc}", markup=False, soft_wrap=True
+            )
+            out.hold(plan, "failed", str(exc))
+            continue
+        if isinstance(outcome, Proposal):
+            cause = (
+                f"dispatch pin {describe(outcome.opened)} (fr-config:{outcome.path}, origin/fr "
+                f"{outcome.pin.commit}). Nothing was queued or tracked: once a reviewer "
+                f"approves and merges it, fetch and run `fr apply {plan.meta.plan} --to "
+                f"{runner} --yes` again"
+            )
+            err_console.print(f"{plan.meta.plan}: {cause}", markup=False, soft_wrap=True)
+            url = None if isinstance(outcome.opened, Proposed) else outcome.opened
+            out.hold(plan, "pending", cause, url)
+            continue
+        out.ready[plan.dir] = outcome
+    return out
+
+
+def _dispatch_placement() -> str | None:
+    """Read only the switch. Stealth never sends a runner the product's private plans."""
     try:
-        placement = outside_repo(resolve_repo_root()) or REPO
+        placement = outside_repo(resolve_repo_root())
     except SettingsError as e:
         err_console.print(str(e), soft_wrap=True)
         raise typer.Exit(2) from e
-    if placement != REPO:
+    if placement == STEALTH:
         err_console.print(
             f"`fr apply --to` is not available under placement {placement} (R23, R24): a runner "
             "dispatches from the default branch, where this repo keeps no plan. Run the plan "
@@ -492,10 +591,11 @@ def _refuse_dispatch_outside_repo() -> None:
             soft_wrap=True,
         )
         raise typer.Exit(2)
+    return placement
 
 
 def apply_command(
-    plan_dir: Path | None = typer.Argument(None, callback=plan_folder, help="Path to plan folder."),
+    plan_dir: Path | None = typer.Argument(None, help="Path to plan folder."),
     all_plans: bool = typer.Option(False, "--all", help="Walk all plans in current repo."),
     yes: bool = typer.Option(
         False,
@@ -517,7 +617,9 @@ def apply_command(
         help=(
             "Queue phases to a registered runner (e.g. --to cncd): adds the "
             "fr:* queue lifecycle + runner:<name> labels and enforces the "
-            "reachability gate. Without --to, apply is tracking-only."
+            "reachability gate. Under quiet the plan first needs a reviewed dispatch "
+            "pin on fr-config for this runner, which --yes proposes. Without --to, "
+            "apply is tracking-only."
         ),
     ),
     output_format: str = typer.Option(
@@ -530,8 +632,9 @@ def apply_command(
 
     Defaults to a preview. Pass --yes to actually mutate GitHub state.
     """
-    if to is not None:
-        _refuse_dispatch_outside_repo()  # first: it must not create the fr worktree (p3-r10)
+    quiet = to is not None and _dispatch_placement() == QUIET
+    if not quiet:
+        plan_dir = plan_folder(plan_dir)
     if yes:
         # R24, review p4-r5: before any forge call, and read from the WORKSPACE (the plan
         # dir of a stealth run sits in the tracking clone, which has no marker).
@@ -596,7 +699,43 @@ def apply_command(
             )
             raise typer.Exit(2)
 
-    if all_plans:
+    snapshots: dict[Path, Plan] = {}
+    pin_views: dict[Path, tuple[list[str], dict[str, Any]]] = {}
+    held_back: dict[Path, dict[str, Any]] = {}
+    if quiet:
+        assert to is not None
+        from fr.artifacts.paths import AmbiguousArtifactError
+        from fr.placement.dispatch import QuietPlans
+
+        root = resolve_repo_root()
+        try:
+            if yes:
+                require_forge(root, "issues", "labels")
+            gh = _make_gh_client()
+            pushed_plans = QuietPlans(root)
+            plans = pushed_plans.for_apply(gh, plan_dir)
+        except (
+            SettingsError,
+            ServicesError,
+            AmbiguousArtifactError,
+            PlanSchemaError,
+            OSError,
+        ) as exc:
+            err_console.print(f"origin/fr: refuse to dispatch: {exc}", markup=False, soft_wrap=True)
+            raise typer.Exit(2) from exc
+        for fid in pushed_plans.waiting:  # never dispatched, but never hidden either
+            err_console.print(
+                f"origin/fr: {fid} waits for `fr run adopt`; not dispatched",
+                markup=False,
+                soft_wrap=True,
+            )
+        pinned = _pinned_plans(pushed_plans, gh, plans, to, yes=yes)
+        snapshots, pin_views, held_back = pinned.ready, pinned.views, pinned.held
+        targets = [plan.dir for plan in plans]  # in order, the held ones reported in place
+        if not targets:
+            console.print("no live plan folders on origin/fr.")
+            return
+    elif all_plans:
         held = layout_for(Path.cwd())
         if held.archives:
             plans_dir = held.path("plan")
@@ -642,16 +781,30 @@ def apply_command(
 
     from fr.archive import merge_evidence
 
-    gh = _make_gh_client()
-    # One merge-evidence read per invocation, not per plan (#544).
-    evidence = merge_evidence(resolve_repo_root(), fetch=True)
-    overall_rc = 0
+    # Quiet already checked merge evidence for the entire snapshot.
+    evidence = None
+    if not quiet:
+        gh = _make_gh_client()
+        evidence = merge_evidence(resolve_repo_root(), fetch=True)
+    overall_rc = 2 if held_back else 0
     json_results: list[dict[str, Any]] = []
     text_outputs: list[str] = []
     for t in targets:
+        if t in held_back:  # said on stderr already; JSON gets its state, cause and pull request
+            json_results.append(held_back[t])
+            continue
         rc, text_output, json_output = _apply_one(
-            t, gh, yes=yes, force=force, to=to, evidence=evidence
+            t, gh, yes=yes, force=force, to=to, evidence=evidence, pushed=snapshots.get(t)
         )
+        if t in pin_views:  # the preview shows what a reviewer of the pin would authorize
+            lines, doc = pin_views[t]
+            text_output = "\n".join([text_output, *lines])
+            json_output["pin"] = doc
+        if quiet:
+            applied = yes and rc == 0 and json_output.get("applied")
+            json_output["state"] = "applied" if applied else ("failed" if yes else "preview")
+            if yes and not applied:
+                json_output["cause"] = text_output.strip().splitlines()[-1]
         text_outputs.append(text_output)
         json_results.append(json_output)
         if rc != 0:

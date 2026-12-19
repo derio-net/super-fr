@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """The release guard (spec 2026-11-29-release-app-hardening-2 R7-R9).
 
-`release.yml`'s `guard` job runs this before `prepare`, so a run that would reach the
-`release` environment's key does so only when the environment exists and is protected as
-`scripts/setup-release-app.sh` (step `env`) makes it. A job that names an environment
-GitHub has not created creates it, with no protection, on first use; the guard is what
-turns that into a refusal.
+`release.yml`'s `guard` job runs this before the train checker can tag. No job enters
+the `release` environment; the main-only, non-bypassable policy remains a precondition.
+`scripts/setup-release-app.sh` creates and protects it without configuring an app.
 
 It exits 0 only for ref `refs/heads/main` and an environment with custom branch policies
 (`protected_branches` false), admins unable to bypass, and exactly one policy,
@@ -23,7 +21,7 @@ from collections.abc import Callable
 from typing import Any
 
 ENV_NAME = "release"
-FIX = "run scripts/setup-release-app.sh (step env) to create and protect it"
+FIX = "run scripts/setup-release-app.sh to create and protect it"
 
 Reader = Callable[[str], "tuple[int, Any]"]
 
@@ -57,7 +55,7 @@ def decide(ref: str, repo: str, read: Reader) -> str | None:
     if ref != "refs/heads/main":
         return (
             f"ref {ref} is not refs/heads/main; the {ENV_NAME} environment admits main "
-            "alone, so a run on any other ref gets no key"
+            "alone; no other ref may tag a release"
         )
     env_path = f"repos/{repo}/environments/{ENV_NAME}"
     got = _read(read, env_path)
@@ -66,8 +64,8 @@ def decide(ref: str, repo: str, read: Reader) -> str | None:
     status, env = got
     if status == 404:
         return (
-            f"the {ENV_NAME} environment does not exist; a job naming a missing environment "
-            f"would create it unprotected: {FIX}"
+            f"the {ENV_NAME} environment does not exist; nothing can tag without a "
+            f"protected environment: {FIX}"
         )
     if status != 200 or not isinstance(env, dict):
         return f"could not read {env_path}: HTTP {status}"

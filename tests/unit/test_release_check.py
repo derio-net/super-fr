@@ -28,7 +28,7 @@ _spec.loader.exec_module(rc)
 import version_surfaces as vs  # noqa: E402
 from release_program import BOT_EMAIL, BOT_NAME  # noqa: E402
 
-from tests.unit.test_release_script import _seed  # noqa: E402
+from tests.unit.test_release_forge import _seed  # noqa: E402
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -55,7 +55,9 @@ class Forge:
         self.calls.append(args)
         out = ""
         if args[:2] == ["issue", "list"]:
-            out = json.dumps(self.issues)
+            state = args[args.index("--state") + 1] if "--state" in args else "open"
+            out = json.dumps([i for i in self.issues
+                              if state == "all" or i.get("state", "OPEN") == "OPEN"])  # fmt: skip
         elif args[:2] == ["release", "view"] and not self.released:
             return subprocess.CompletedProcess(args, 1, "", "release not found")
         return subprocess.CompletedProcess(args, 0, out, "")
@@ -113,7 +115,7 @@ def _release(repo: Path, version: str, *, fr: str = "none", last: str = f"v{BASE
 
 
 def _cmds(forge: Forge, waiting: Callable[[], list[dict[str, object]]] | None = None) -> Any:
-    import release
+    import release_forge
 
     def decide(repo: Path, facts: Path) -> list[dict[str, object]]:
         return waiting() if waiting else []
@@ -121,7 +123,7 @@ def _cmds(forge: Forge, waiting: Callable[[], list[dict[str, object]]] | None = 
     def gh_read(args: list[str]) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(args, 0, "[]", "")
 
-    return release.Commands(gh=forge, gh_read=gh_read, decide=decide)
+    return release_forge.Commands(gh=forge, gh_read=gh_read, decide=decide)
 
 
 def _tag_of(repo: Path, tag: str) -> str:
@@ -136,6 +138,86 @@ def test_a_release_tip_that_changes_only_the_version_is_tagged_with_no_suite(rep
     created = [c for c in forge.calls if c[:2] == ["release", "create"]]
     assert created and "- a fix" in created[0][created[0].index("--notes") + 1]
     assert "fr-commit" not in created[0][created[0].index("--notes") + 1]
+
+
+def test_a_failed_tag_push_is_retried_without_pushing_main(repo: Path) -> None:
+    import release_forge
+
+    sha = _release(repo, "4.23.1")
+    hook = repo.parent / "origin.git" / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    before = _git(repo.parent / "origin.git", "rev-parse", "main")
+    forge = Forge()
+    with pytest.raises(release_forge.ReleaseError, match="git push v4.23.1 failed"):
+        rc.check(repo, _cmds(forge))
+    assert "v4.23.1" not in _git(repo, "tag")
+    assert "release create" not in forge.kinds()
+    hook.unlink()
+
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert _tag_of(repo.parent / "origin.git", "v4.23.1") == sha
+    assert _git(repo.parent / "origin.git", "rev-parse", "main") == before
+
+
+def test_a_failed_publication_retries_from_the_tag_without_retagging(repo: Path) -> None:
+    import release_forge
+
+    class Unavailable(Forge):
+        def __call__(self, args: list[str]) -> subprocess.CompletedProcess[str]:
+            if args[:2] == ["release", "create"]:
+                return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
+            return super().__call__(args)
+
+    _release(repo, "4.23.1")
+    with pytest.raises(release_forge.ReleaseError, match="HTTP 502"):
+        rc.check(repo, _cmds(Unavailable()))
+    tag = _git(repo.parent / "origin.git", "rev-parse", "v4.23.1")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert _git(repo, "rev-parse", "v4.23.1") == tag
+    (publication,) = [c for c in forge.calls if c[:2] == ["release", "create"]]
+    assert publication[2] == "v4.23.1"
+    assert "- a fix" in publication[publication.index("--notes") + 1]
+
+
+def test_an_unreadable_publication_refuses_before_creating_another(repo: Path) -> None:
+    import release_forge
+
+    class Unreadable(Forge):
+        def __call__(self, args: list[str]) -> subprocess.CompletedProcess[str]:
+            if args[:2] == ["release", "view"]:
+                return subprocess.CompletedProcess(args, 1, "", "HTTP 401")
+            return super().__call__(args)
+
+    _release(repo, "4.23.1")
+    _git(repo, "tag", "v4.23.1")
+    forge = Unreadable()
+    with pytest.raises(release_forge.ReleaseError, match="HTTP 401"):
+        rc.check(repo, _cmds(forge))
+    assert "release create" not in forge.kinds()
+
+
+@pytest.mark.parametrize("same_commit", [True, False])
+def test_only_a_concurrent_tag_of_the_same_commit_is_accepted(
+    repo: Path, same_commit: bool
+) -> None:
+    import release_forge
+
+    sha = _release(repo, "4.23.1")
+    _git(repo, "push", "-q", "origin", "HEAD:main")
+    origin = repo.parent / "origin.git"
+    _git(origin, "tag", "-a", "v4.23.1", "-m", "concurrent", "main" if same_commit else "main~1")
+    forge = Forge()
+    forge.released = True
+    if same_commit:
+        assert rc.check(repo, _cmds(forge)) == 0
+        assert _tag_of(origin, "v4.23.1") == sha
+    else:
+        with pytest.raises(release_forge.ReleaseError, match="git push v4.23.1 failed"):
+            rc.check(repo, _cmds(forge))
+        assert "v4.23.1" not in _git(repo, "tag")
+    assert "release create" not in forge.kinds()
 
 
 def test_tagging_a_tagged_tip_changes_nothing(repo: Path) -> None:
@@ -260,38 +342,49 @@ def test_a_release_commit_is_accepted_only_as_a_queue_branchs_last_commit(repo: 
 @pytest.mark.parametrize(
     ("text", "want"),
     [
-        (None, ("workflow", 24)),
+        (None, ("none", 24)),
         ("queue:\n  release: train\n  release_owed_hours: 6\n", ("train", 6)),
-        ("tiers: []\n", ("workflow", 24)),
+        ("tiers: []\n", ("none", 24)),
+        ("queue:\n  ci: push\n", ("none", 24)),
+        ("queue:\n  release: null\n", ("none", 24)),
     ],
 )
 def test_the_mode_is_read_from_fr_config(
     repo: Path, text: str | None, want: tuple[str, int]
 ) -> None:
     if text is not None:
-        _git(repo, "checkout", "-q", "--orphan", "fr-config")
-        _git(repo, "rm", "-rq", "--cached", ".")
-        (repo / ".fr").mkdir(exist_ok=True)
-        (repo / ".fr/triage.yaml").write_text(text)
-        _git(repo, "add", ".fr/triage.yaml")
-        _git(repo, "commit", "-qm", "config")
-        _git(repo, "push", "-q", "origin", "fr-config")
-        _git(repo, "checkout", "-q", "-f", "main")
-        _git(repo, "fetch", "-q", "origin")
+        _config(repo, text)
+    # The checked-out copy (including a manual dispatch from another ref) is never the input.
+    (repo / ".fr").mkdir(exist_ok=True)
+    (repo / ".fr/triage.yaml").write_text("queue: {release: workflow}\n")
     assert rc.read_mode(repo) == want
 
 
-def test_an_unreadable_mode_refuses(repo: Path) -> None:
+def _config(repo: Path, text: str) -> None:
     _git(repo, "checkout", "-q", "--orphan", "fr-config")
     _git(repo, "rm", "-rq", "--cached", ".")
     (repo / ".fr").mkdir(exist_ok=True)
-    (repo / ".fr/triage.yaml").write_text("queue:\n  release: trian\n")
+    (repo / ".fr/triage.yaml").write_text(text)
     _git(repo, "add", ".fr/triage.yaml")
     _git(repo, "commit", "-qm", "config")
     _git(repo, "push", "-q", "origin", "fr-config")
     _git(repo, "checkout", "-q", "-f", "main")
     _git(repo, "fetch", "-q", "origin")
-    with pytest.raises(rc.ReleaseError, match="trian"):
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        ("queue: {release: trian}\n", "trian"),
+        ("queue: {release: workflow}\n", r"retired.*release: train.*release: none"),
+        ("queue: [", "not valid YAML"),
+        ("[]", "not a mapping"),
+        ("queue: {release: train, release_owed_hours: false}\n", "release_owed_hours"),
+    ],
+)
+def test_an_unreadable_or_retired_mode_refuses(repo: Path, text: str, why: str) -> None:
+    _config(repo, text)
+    with pytest.raises(rc.ReleaseError, match=why):
         rc.read_mode(repo)
 
 
@@ -315,7 +408,7 @@ def test_an_asked_number_recorded_by_the_program_is_tagged(repo: Path) -> None:
 def test_the_published_notes_are_the_tags_commit_without_any_fr_trailer(repo: Path) -> None:
     """Review p10-r6: notes come from the tag's own commit, every fr trailer stripped, so an
     older commit of the same subject never lends its body."""
-    import release
+    import release_forge
 
     _release(repo, "4.23.1", waited="none")
     msg = _git(repo, "log", "-1", "--format=%B")
@@ -323,7 +416,7 @@ def test_the_published_notes_are_the_tags_commit_without_any_fr_trailer(repo: Pa
          msg.replace("- a fix", "- notes mention fr-queue-v1: in prose\nfr-queue-v1: example")
          + '\n\nfr-queue-v1: {"previous":"' + "a" * 40 + '","only":false}', bot=True)  # fmt: skip
     _git(repo, "tag", "-a", "v4.23.1", "-m", "v4.23.1")
-    notes = release.release_notes(repo, "4.23.1")
+    notes = release_forge.release_notes(repo, "v4.23.1")
     assert notes == (
         "### Patch changes\n\n- notes mention fr-queue-v1: in prose\nfr-queue-v1: example"
     )
@@ -370,12 +463,12 @@ def test_a_release_tip_with_two_parents_is_refused(repo: Path) -> None:
 
 
 def test_a_final_whose_waiting_read_fails_is_refused_as_unknown(repo: Path) -> None:
-    import release
+    import release_forge
 
     _release(repo, "4.23.1")
 
     def broken() -> list[dict[str, object]]:
-        raise release.GateStateUnknownError("the merged-PR read failed: HTTP 502")
+        raise release_forge.GateStateUnknownError("the merged-PR read failed: HTTP 502")
 
     why = _refusal(repo, _cmds(Forge(), broken))
     assert "what waits on a gate is unknown" in why and "HTTP 502" in why
@@ -391,3 +484,130 @@ def test_a_version_tagged_on_another_commit_is_refused(repo: Path) -> None:
 def test_a_release_subject_that_names_no_version_is_refused(repo: Path) -> None:
     _git(repo, "commit", "-q", "--allow-empty", "-m", "release: vnext", bot=True)
     assert "`release: vnext` names no version" in _refusal(repo, _cmds(Forge()))
+
+
+# -- the tag-time floor check (spec 2026-09-26-version-bump-churn §3.E) ------------------------
+
+FLOOR_FILE = "packages/demo/src/demo/new.py"
+
+
+def _floor(repo: Path, lower: str, path: str = FLOOR_FILE) -> None:
+    """A PR that adds a hand-written `fr_version` floor naming *lower*."""
+    (repo / path).write_text(f'SCOPE_FR_VERSION = ">={lower},<5.0.0"\n')
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "floor PR")
+
+
+def _creates(forge: Forge) -> list[list[str]]:
+    return [c for c in forge.calls if c[:2] == ["issue", "create"]]
+
+
+def test_a_floor_naming_the_wrong_release_still_tags_then_fails_and_files_an_issue(
+    repo: Path,
+) -> None:
+    # A PR guessed 4.24.0 (a minor), but only a patch fragment landed: this releases 4.23.1.
+    _floor(repo, "4.24.0")
+    sha = _release(repo, "4.23.1")
+    forge = Forge()
+    code = rc.check(repo, _cmds(forge))
+    assert code == rc.EXIT_FLOOR
+    assert code not in (0, 1)
+    assert _tag_of(repo, "v4.23.1") == sha  # the number itself is right, so it tags
+    assert _tag_of(repo.parent / "origin.git", "v4.23.1") == sha
+    assert len([c for c in forge.calls if c[:2] == ["release", "create"]]) == 1
+    (issue,) = _creates(forge)
+    title, body = issue[issue.index("--title") + 1], issue[issue.index("--body") + 1]
+    assert "4.23.1" in title
+    assert f"{FLOOR_FILE}:1" in body
+    assert ">=4.24.0" in body and ">=4.23.1" in body
+    assert rc.CHECK_MARKER not in body  # its own issue: a later pass never closes it
+
+
+@pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
+def test_a_rerun_over_a_reported_floor_mismatch_is_a_no_op(repo: Path, state: str) -> None:
+    """First-tag semantics: the mismatch fails and is reported once. A later run (the daily
+    timer, a rerun) over the tagged, published, reported tip exits 0 and writes nothing,
+    whether the report is still open or was closed."""
+    _floor(repo, "4.24.0")
+    _release(repo, "4.23.1")
+    first = Forge()
+    assert rc.check(repo, _cmds(first)) == rc.EXIT_FLOOR
+    (issue,) = _creates(first)
+    tag = _git(repo, "rev-parse", "v4.23.1").strip()
+
+    again = Forge()
+    again.released = True
+    again.issues = [{"number": 8, "body": issue[issue.index("--body") + 1], "state": state}]
+    assert rc.check(repo, _cmds(again)) == 0
+    assert _git(repo, "rev-parse", "v4.23.1").strip() == tag
+    assert [k for k in again.kinds() if k.startswith(("issue", "pr", "release create"))] == []
+
+
+def test_a_rerun_whose_floor_report_is_missing_files_it_once(repo: Path) -> None:
+    """A run that tagged and published but did not report (interrupted, or the issue write
+    failed) is completed by the next run: it files the report once and fails; the run after
+    finds it and is a no-op."""
+    _floor(repo, "4.24.0")
+    _release(repo, "4.23.1")
+    _git(repo, "tag", "-a", "v4.23.1", "-m", "v4.23.1")  # tagged and published, not reported
+    forge = Forge()
+    forge.released = True
+    assert rc.check(repo, _cmds(forge)) == rc.EXIT_FLOOR
+    (issue,) = _creates(forge)
+    assert f"{FLOOR_FILE}:1: >=4.24.0 should be >=4.23.1" in issue[issue.index("--body") + 1]
+    assert "release create" not in forge.kinds()
+
+    after = Forge()
+    after.released = True
+    after.issues = [{"number": 9, "body": issue[issue.index("--body") + 1]}]
+    assert rc.check(repo, _cmds(after)) == 0
+    assert [k for k in after.kinds() if k.startswith("issue")] == []
+
+
+def test_a_floor_naming_the_released_version_passes(repo: Path) -> None:
+    _floor(repo, "4.23.1")
+    _release(repo, "4.23.1")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert "v4.23.1" in _git(repo, "tag")
+    assert _creates(forge) == []
+
+
+def test_a_historical_floor_never_trips_the_release_check(repo: Path) -> None:
+    _floor(repo, "4.20.0", "packages/demo/src/demo/__init__.py")  # at or below the base
+    _release(repo, "4.23.1")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert _creates(forge) == []
+
+
+def test_a_floor_added_before_the_previous_final_is_not_judged(repo: Path) -> None:
+    """Only floors added since the previous final count: one the v4.23.0 tree already held,
+    however far above the release it is, is not this release's to name."""
+    fix = _git(repo, "rev-parse", "HEAD").strip()
+    _git(repo, "reset", "-q", "--hard", f"v{BASE}")
+    _floor(repo, "9.0.0")
+    _git(repo, "tag", "-f", "-a", f"v{BASE}", "-m", f"v{BASE}")
+    _git(repo, "cherry-pick", fix)
+    _release(repo, "4.23.1")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert "v4.23.1" in _git(repo, "tag")
+    assert _creates(forge) == []
+
+
+@pytest.mark.parametrize(("lower", "code"), [("4.23.1", 0), ("4.24.0", 3)])
+def test_a_candidate_judges_its_floors_against_the_final_it_precedes(
+    repo: Path, lower: str, code: int
+) -> None:
+    _floor(repo, lower)
+    _release(repo, "4.23.1-rc.1", waited="#5 tester")
+    forge = Forge()
+    assert rc.check(repo, _cmds(forge, lambda: [{"number": 5, "final": ["tester"]}])) == code
+    assert "v4.23.1-rc.1" in _git(repo, "tag")
+    if code == 0:
+        assert _creates(forge) == []
+    else:
+        (issue,) = _creates(forge)
+        body = issue[issue.index("--body") + 1]
+        assert f"{FLOOR_FILE}:1: >=4.24.0 should be >=4.23.1`" in body

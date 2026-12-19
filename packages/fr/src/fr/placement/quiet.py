@@ -1067,6 +1067,18 @@ def preview_problem(root: Path) -> str | None:
     return None
 
 
+def sync_adoption_copy() -> None:
+    """Bring adoption's own clean, linked memory checkout forward, never replay or reset."""
+    root = Path.cwd()
+    path = worktree_path(root)
+    _check_owner(root, path)
+    with fr_worktree_lock(path):
+        status = _git(path, "status", "--porcelain", "--untracked-files=all")
+        if status.returncode or status.stdout or fr_worktree_problem(path, dirty=False):
+            raise SettingsError("the adoption memory checkout is not clean")
+        fast_forward(root)
+
+
 def fast_forward(root: Path) -> None:
     """Move the fr worktree up to `origin/fr` when it is strictly behind (never a reset:
     a local `fr` that diverged keeps its commits, and `fr push` replays them)."""

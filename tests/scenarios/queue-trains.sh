@@ -593,7 +593,7 @@ from pathlib import Path
 
 root, scripts = Path(sys.argv[1]), Path(sys.argv[2]).resolve()
 sys.path.insert(0, str(scripts))
-import release  # noqa: E402
+import release_forge  # noqa: E402
 import release_check  # noqa: E402
 import version_surfaces as vs  # noqa: E402
 from release_program import BOT_EMAIL, BOT_NAME  # noqa: E402
@@ -656,11 +656,7 @@ def gh(args):
     return subprocess.CompletedProcess(args, 0, "[]", "")
 
 
-def no_suite(*a, **k):
-    raise AssertionError("the check ran a suite")
-
-
-cmds = release.Commands(gh=gh, test=no_suite, shard=no_suite, collect=no_suite)
+cmds = release_forge.Commands(gh=gh)
 release_commit("4.0.1-rc.1")
 print("tagged:", release_check.check(repo, cmds),
       git(origin, "rev-parse", "v4.0.1-rc.1^{commit}") == git(repo, "rev-parse", "HEAD"),

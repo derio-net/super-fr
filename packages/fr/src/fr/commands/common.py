@@ -183,7 +183,7 @@ class PlanReport:
 
 
 def build_plan_report(
-    plan_dir: Path, gh: GhClient, *, force: bool = False, queue_runner: str | None = None
+    plan_dir: Path | Plan, gh: GhClient, *, force: bool = False, queue_runner: str | None = None
 ) -> PlanReport:
     """parse -> observe -> render -> diff, no mutations.
 
@@ -194,7 +194,7 @@ def build_plan_report(
     from fr.parser import parse as _parse
     from fr.render import render as _render
 
-    plan = _parse(plan_dir)
+    plan = _parse(plan_dir) if isinstance(plan_dir, Path) else plan_dir
     observed = _observe(plan, gh)
     rendered = _render(plan, observed, queue_runner=queue_runner)
     d = _diff(rendered, observed, plan=plan, force_create=force)

@@ -38,6 +38,19 @@ class PlanSchemaError(Exception):
 
 
 @dataclass(frozen=True)
+class DispatchSnapshot:
+    """Inputs at one fetched fr commit. Physical names never replace cursor names."""
+
+    commit: str
+    directory: str
+    files: Mapping[str, str]
+    spec: str
+    spec_text: str
+    product: str
+    """Repository that owns the pushed inputs, independent of the issue tracker."""
+
+
+@dataclass(frozen=True)
 class Plan:
     dir: Path  # absolute path to the plan folder
     meta: PlanMeta
@@ -64,6 +77,11 @@ class Plan:
     # worktree or tracking clone), so settings, the acceptance fold and repo config read
     # from there are the placement's, not the product's. Always False otherwise.
     checkout_unnamed: bool = False
+    snapshot: DispatchSnapshot | None = None
+    pinned: DispatchSnapshot | None = None
+    """Under quiet, the plan and spec bytes at the commit the plan's merged dispatch pin
+    names, set only once the pin is verified (`fr.placement.dispatch_pin.verified`): what
+    a runner is given. `snapshot` stays the tip read, which tracking writes start from."""
 
     @property
     def prose_path(self) -> Path:
@@ -76,6 +94,8 @@ class Plan:
         Used by the renderer for the Issue-body `📋 Plan:` line so dispatched
         bodies don't leak the dispatcher's local filesystem layout.
         """
+        if self.snapshot is not None:
+            return Path(self.snapshot.directory)
         if self.repo_root is None:
             return self.dir
         try:
@@ -254,14 +274,28 @@ def parse(
     plan_dir = Path(plan_dir).resolve()
     if not plan_dir.is_dir():
         raise PlanSchemaError(f"not a directory: {plan_dir}")
+    parsed = parse_folder(
+        plan_dir, enforce_fr_version=enforce_fr_version, cross_feature=cross_feature
+    )
+    return _locate(parsed, say_unnamed)
+
+
+def parse_folder(
+    plan_dir: Path,
+    *,
+    files: Mapping[str, str] | None = None,
+    enforce_fr_version: bool = True,
+    cross_feature: bool = False,
+) -> Plan:
+    """Parse disk or committed file texts before resolving placement-specific names."""
     meta_path = plan_dir / "_meta.yaml"
-    if not meta_path.exists():
+    if not (meta_path.exists() if files is None else meta_path.name in files):
         raise PlanSchemaError(
             f"{plan_dir} is not a v2 plan (no _meta.yaml). "
             f"Run `fr migrate v1-to-v2` first if migrating from v1."
         )
     try:
-        text = meta_path.read_text()
+        text = meta_path.read_text() if files is None else files[meta_path.name]
         if cross_feature:
             from fr.artifacts.view import _as_current
 
@@ -288,7 +322,8 @@ def parse(
         raise PlanSchemaError(f"_meta.yaml: {e}") from e
 
     indexed_phase_files: list[tuple[int, Path]] = []
-    for p in plan_dir.iterdir():
+    entries = plan_dir.iterdir() if files is None else (plan_dir / n for n in files if "/" not in n)
+    for p in entries:
         m = _PHASE_FILE_RE.match(p.name)
         if m:
             indexed_phase_files.append((int(m.group(1)), p))
@@ -298,10 +333,12 @@ def parse(
     phase_texts: dict[int, str] = {}
     for _, f in indexed_phase_files:
         try:
-            raw = f.read_text()
+            raw = f.read_text() if files is None else files[f.name]
             doc = PhaseDoc.model_validate(yaml.safe_load(raw))
         except Exception as e:
             raise PlanSchemaError(f"{f.name}: {e}") from e
+        if files is not None and f.name != f"{doc.phase.number:02d}.yaml":
+            raise PlanSchemaError(f"{f.name} declares phase {doc.phase.number}")
         phases.append(doc)
         # Keyed by the PARSED phase number (not the filename index) — the
         # renderer looks up by `phase.phase.number`.
@@ -309,10 +346,18 @@ def parse(
 
     prose_path = plan_dir / "_prose.md"
     try:
-        prose = prose_path.read_text() if prose_path.exists() else None
+        if files is None:
+            prose = prose_path.read_text() if prose_path.exists() else None
+        else:
+            prose = files.get(prose_path.name)
     except (OSError, UnicodeError) as e:
         raise PlanSchemaError(f"{prose_path.name}: {e}") from e
 
+    return Plan(plan_dir, meta, tuple(phases), prose=prose, phase_texts=phase_texts)
+
+
+def _locate(parsed: Plan, say_unnamed: bool) -> Plan:
+    plan_dir, meta = parsed.dir, parsed.meta
     repo_root = _find_repo_root(plan_dir)
 
     from fr.artifacts.paths import plan_layout_root, product_checkout_for
@@ -359,10 +404,10 @@ def parse(
     return Plan(
         dir=plan_dir,
         meta=meta,
-        phases=tuple(phases),
+        phases=parsed.phases,
         repo_root=repo_root,
-        prose=prose,
-        phase_texts=phase_texts,
+        prose=parsed.prose,
+        phase_texts=parsed.phase_texts,
         spec_path=spec_path,
         spec_found=spec_found,
         checkout_unnamed=checkout_unnamed,

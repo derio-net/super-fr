@@ -17,6 +17,10 @@ reviewed: 2026-12-17 malformed omp parent paths leave a child unobservable, no s
 lists an ordered set of steps and the runner capabilities that it needs. It also names the
 unit that the shape works on as a whole (`run`, `phase` or `spec`).
 
+For [phase dispatch](dispatch-lifecycle.md), the plan and spec must be reachable on
+the default branch under `repo`. Under quiet the bridge checks the actual files on
+`origin/fr`, even when the shape names fewer inputs.
+
 `/fr-goal` with no argument uses the shape named `fr-goal`. `/fr-goal fr-goal-light` picks
 another shape. The shapes super-fr ships are in
 [plugins/super-fr/defaults/workflows/](https://github.com/derio-net/super-fr/tree/main/plugins/super-fr/defaults/workflows).

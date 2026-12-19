@@ -17,9 +17,10 @@ from fr.triage.queue_release_exec import build_release_train
 
 from tests.integration.queue_git import SCOPE, git, world
 from tests.unit.test_release_check import BASE, BOT_EMAIL, BOT_NAME, REPO, _git, _release, rc
-from tests.unit.test_release_script import _seed, vs
+from tests.unit.test_release_forge import _seed
 
 sys.path.insert(0, str(REPO / "scripts"))
+import version_surfaces as vs  # noqa: E402
 from queue_docs import docs_head  # noqa: E402
 
 pytestmark = pytest.mark.own_artifacts

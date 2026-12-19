@@ -120,7 +120,7 @@ def test_a_changed_or_new_test_file_selects_itself(index: ImportIndex) -> None:
 
 
 def test_a_change_outside_source_and_tests_selects_nothing(index: ImportIndex) -> None:
-    assert select(index, {"docs/x.md", "scripts/release.py"}) == set()
+    assert select(index, {"docs/x.md", "scripts/release_forge.py"}) == set()
 
 
 MENTIONS = {

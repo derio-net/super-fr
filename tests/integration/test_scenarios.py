@@ -286,6 +286,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "placement-merged-status",
         "quiet-closeout",
         "quiet-readers",
+        "quiet-default",
         "placement-fr-enabled",
         "placement-move-and-drift",
         "placement-move-clean-layout",
@@ -545,6 +546,20 @@ def test_quiet_closeout(installed: Path, tmp_path: Path) -> None:
 
 def test_quiet_readers(installed: Path, tmp_path: Path) -> None:
     _scenario("quiet-readers", installed, tmp_path)
+
+
+def test_quiet_default(installed: Path, tmp_path: Path) -> None:
+    scratch = tmp_path / "homes"
+    scratch.mkdir()
+    _scenario("quiet-default", installed, tmp_path, TMPDIR=str(scratch))
+    assert not list(scratch.iterdir())
+    failed = tmp_path / "failed"
+    failed.mkdir()
+    with pytest.raises(AssertionError, match="invalid date"):
+        _scenario(
+            "quiet-default", installed, failed, TMPDIR=str(scratch), GIT_AUTHOR_DATE="bad date"
+        )
+    assert not list(scratch.iterdir())
 
 
 def test_placement_fr_enabled(installed: Path, tmp_path: Path) -> None:

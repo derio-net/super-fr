@@ -71,6 +71,9 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "pushes the head (decision p2-config-pr-honours-git-pr)",
     ),
     # ---------------------------------------------------------------- terminal-ask
+    ("fr.placement.move", "open_removal_pr"): Posture(
+        "terminal-ask", "quiet adoption approves the verified removal draft outside any run"
+    ),
     ("fr.triage.gitseam", "Checkout.publish_branch"): Posture(
         "shared",
         "a batch branch's publish",
@@ -172,6 +175,12 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "exempt",
         "creates quiet's `fr-config` branch (S1 R10): one orphan commit of fr's configuration, "
         "never forced, refused when the branch exists",
+    ),
+    ("fr.settings.initialize", "publish_fresh"): Posture(
+        "exempt",
+        "creates quiet's `fr-config` and `fr` branches on a fresh origin (`fr settings init`, "
+        "S5 R39): two orphan commits of fr's own switch and README in one atomic push, never "
+        "a product branch, never forced, refused when either branch exists",
     ),
     ("fr.config.change", "open_change"): Posture(
         "exempt",

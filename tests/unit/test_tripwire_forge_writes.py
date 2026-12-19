@@ -165,6 +165,11 @@ GATED: dict[str, str] = {
         "asked through Gate.approve_remote (git.pr; stealth forces ask)",
     "fr/src/fr/commands/debt_cmd.py::_open_or_refresh":
         "the debt sweep's bot-owned branch PR, opened at the operator's command",
+    "fr/src/fr/placement/move.py::open_removal_pr":
+        "`fr placement move --to quiet --open-removal-pr`'s draft removing the files the move "
+        "copied: terminal-only at the operator's command (fr.git_policy.sites: terminal-ask), "
+        "asked through the move's RemoteWriteGate (git.pr; stealth forces ask) and the remote "
+        "re-read before create_pr; always a draft",
 }  # fmt: skip
 
 

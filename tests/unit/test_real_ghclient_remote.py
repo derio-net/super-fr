@@ -25,6 +25,22 @@ def test_list_dir_builds_contents_jq_and_splits(monkeypatch: pytest.MonkeyPatch)
     ]
 
 
+@pytest.mark.parametrize("call", ["file_exists", "list_dir"])
+def test_a_ref_read_names_the_ref_on_the_contents_route(
+    monkeypatch: pytest.MonkeyPatch, call: str
+) -> None:
+    """l-tests-r2: a read at `fr` never falls back to the default branch."""
+    seen: list[list[str]] = []
+
+    def fake_run(args: list[str]) -> str:
+        seen.append(args)
+        return ""
+
+    monkeypatch.setattr(_gh, "_run_gh", fake_run)
+    getattr(RealGhClient(), call)("owner/repo", "features/a b", ref="fr/x")
+    assert seen[0][:2] == ["api", "repos/owner/repo/contents/features/a%20b?ref=fr%2Fx"]
+
+
 def test_list_dir_gherror_is_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(args: list[str]) -> str:
         raise GhError("404")

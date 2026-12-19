@@ -26,7 +26,6 @@ from fr.labels import FR_AWAITING_LIVE
 from fr.triage.errors import TriageError
 from fr.triage.logins import matches
 from fr.triage.model import (
-    JUDGEMENTS_READS,
     JUDGEMENTS_SCHEMA,
     NO_PLAN_EMITTED,
     Batch,
@@ -45,9 +44,9 @@ from fr.triage.model import (
     QueueRemoveEvent,
     ReplacementEvent,
     TriageConfig,
-    _check_schema,
     batch_marker,
     claim_trusted,
+    parse_judgements,
     trusted_logins,
     withdrawn_marker,
 )
@@ -668,9 +667,7 @@ def _rewrite(
     except OSError as exc:
         raise TriageError(f"{path}: cannot read judgements: {exc}") from exc
     try:
-        current = Judgements.model_validate(
-            _check_schema(path, yaml.safe_load(text), JUDGEMENTS_READS)
-        )
+        current = parse_judgements(yaml.safe_load(text), path)
     except (yaml.YAMLError, ValidationError) as exc:
         raise TriageError(f"{path}: cannot read judgements: {exc}") from exc
     if not unchanged(current):
@@ -682,8 +679,7 @@ def _rewrite(
         text = _replace_top_level(text, "queues", _dump_queues(current.queues), prepend=False)
     text = _replace_top_level(text, key, block, prepend=False)
     try:
-        data = _check_schema(path, yaml.safe_load(text), JUDGEMENTS_READS)
-        judgements = Judgements.model_validate(data)
+        judgements = parse_judgements(yaml.safe_load(text), path)
     except (yaml.YAMLError, ValidationError) as exc:
         raise TriageError(f"{path}: refusing to write invalid judgements: {exc}") from exc
     if not dry_run:

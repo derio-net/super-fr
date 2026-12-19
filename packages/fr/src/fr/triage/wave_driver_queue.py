@@ -321,6 +321,8 @@ class QueueMixin(DriverState):
         """R7, R20, R22, R35: why *repo*'s queue cannot run at all, None when it can. A
         base branch that requires a forge merge queue is held: the queue lands by pushing
         the tested combination, which that rule refuses, and fr no longer enqueues."""
+        if why := facts.release_refusal(repo):
+            return why
         why = forge_refusal(self.client(facts, repo))
         if why is not None:
             return why
@@ -408,10 +410,12 @@ class QueueMixin(DriverState):
         defaults: dict[str, str] = {}
         slots: dict[str, Any] = {}
         trusted: list[tuple[str, Any]] = []
-        for repo in sorted(set(repos.values()) - skipped):
+        for repo in sorted(set(repos.values())):
+            if repo in skipped and facts.release_refusal(repo) is None:
+                continue
             block = self._queue_block(facts, repo)
             queues[repo] = queue_config(block, facts.config_for(repo))
-            if self._queue_refusal(facts, repo) is not None:
+            if repo in skipped or self._queue_refusal(facts, repo) is not None:
                 continue
             try:
                 checkout = self._fetched_reader(repo)

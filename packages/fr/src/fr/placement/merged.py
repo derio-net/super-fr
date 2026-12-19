@@ -364,11 +364,15 @@ def has_remote_branch(product_root: Path, ref: str, branch: str) -> bool:
     return f"refs/remotes/{remote_of(ref)}/{branch}" in _branch_refs(_Git(product_root))
 
 
-def _branch_refs(git: _Git) -> dict[str, str]:
+def _branch_refs(git: _Git, *, strict: bool = False) -> dict[str, str]:
     """Every local and remote-tracking branch ref and the commit it names, in one read."""
     listed = git.out(
         "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes"
     )
+    if strict and listed is None:
+        from fr.artifacts.view import ViewUnreachable
+
+        raise ViewUnreachable("cannot read product branch refs for dispatch")
     out: dict[str, str] = {}
     for line in (listed or "").splitlines():
         sha, _, name = line.partition(" ")
@@ -554,6 +558,7 @@ def merged_features(
     product_root: Path,
     *,
     forge: MergedPrs | None = None,
+    strict_refs: bool = False,
 ) -> MergedView:
     """Every feature of *where* (a layout, or the space one is made of), merged (ordered by
     R17) or not, judged against the default ref of the product repository at *product_root*;
@@ -571,7 +576,7 @@ def merged_features(
         return MergedView(None, (), ids, (why,) if why and features else ())
     git = _Git(product_root)
     tip = git.commit(ref)
-    refs = _branch_refs(git)
+    refs = _branch_refs(git, strict=strict_refs)
     key = _view_key(layout, product_root, forge, ref, tip, refs, features)
     if key in _VIEWS:
         return _VIEWS[key]
@@ -842,15 +847,29 @@ class ClientMergedPrs:
         """The same read over `wrap(client)` (`fr archive --dry-run`'s preview forge)."""
         return ClientMergedPrs(wrap(self._client), self._repo)
 
-    def merged_prs(self, branch: str) -> list[MergedPr]:
+    def merged_prs(self, branch: str, *, strict: bool = False) -> list[MergedPr]:
         out: list[MergedPr] = []
-        for pr in self._client.list_prs_by_head(self._repo, branch):
+        rows = self._client.list_prs_by_head(self._repo, branch)
+        if strict and len(rows) >= 100:  # noqa: PLR2004 - gh.list_prs_by_head's cap
+            raise ValueError(f"{branch}: potentially incomplete merged PR listing")
+        for pr in rows:
+            if strict and (
+                not isinstance(pr, dict)
+                or pr.get("headRefName") != branch
+                or not isinstance(pr.get("isCrossRepository"), bool)
+                or str(pr.get("state")).upper() not in ("MERGED", "OPEN", "CLOSED")
+            ):
+                raise ValueError(f"{branch}: incomplete PR evidence")
             merged = pr.get("mergedAt") or str(pr.get("state") or "").upper() == "MERGED"
             if not merged or pr.get("isCrossRepository") or pr.get("headRefName") != branch:
                 continue
             number = int(pr["number"])
             view = self._client.pr_view(self._repo, number)
+            if strict and (not isinstance(view, dict) or view.get("state") != "MERGED"):
+                raise ValueError(f"{branch}: unconfirmed merge for PR #{number}")
             commit = str(view.get("merge_commit") or "")
+            if strict and not commit:
+                raise ValueError(f"{branch}: no merge commit for PR #{number}")
             if commit:
                 head = view.get("head_oid") or pr.get("headRefOid") or None
                 read = view.get("labels")

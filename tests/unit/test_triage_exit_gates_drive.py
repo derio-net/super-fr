@@ -23,6 +23,7 @@ from fr.triage.batch_drive import (
     GatedRow,
     GateLedger,
     action_line,
+    awaiting_unlabelled,
     drive_pass,
     is_gated,
     summary_line,
@@ -513,6 +514,25 @@ def test_p4_r2_the_board_shows_a_gated_batchs_unfinished_post_merge() -> None:
     passed = [n for n in needs_you(_ledger_facts(world), _judgements()) if n.kind == "post-merge"]
 
     assert [n.ref for n in gated] == ["b1"] and [n.ref for n in passed] == ["b1"]
+
+
+def test_a_gate_in_another_repo_never_labels_a_workflow_refused_issue() -> None:
+    world = World()
+    world.config = {"queue": {"release": "workflow"}}
+    world.issues[7] = "open"
+    facts = world.facts()
+    other = "example-org/allowed"
+    allowed = facts.issues[0].model_copy(update={"repo": other})
+    facts = facts.model_copy(update={"issues": [*facts.issues, allowed], "repos": [REPO, other]})
+    row = GatedRow("row-a", "tester", walked=False, issues=(ISSUE, f"{other}#7"))
+    plan = drive_pass(
+        _landed(
+            ledgers=_ledger("gate:tester", rows=(row,)),
+            repos={"b1": other},
+            awaiting_unlabelled=awaiting_unlabelled(facts),
+        )
+    )
+    assert [a.key for a in plan.actions if a.kind == "awaiting-live"] == [f"{other}#7"]
 
 
 def test_p4_r8_every_pass_re_adds_a_missing_awaiting_live_label() -> None:

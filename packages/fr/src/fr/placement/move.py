@@ -22,8 +22,10 @@ its tracking repo. Four steps, as data (`STEP_FUNCS`), always in this order:
   commit, or `placement: repo` written there by a NEW commit (never a force push). Into
   `repo` it waits, paused, until the copy has landed on the default ref.
 - **remove**: out of `repo`, a branch deleting the files from the default branch,
-  pushed, with the `fr pr create` command printed and the reminder that git history
-  still holds them; nothing is pushed to the default branch and no PR is opened.
+  pushed, with the reminder that git history still holds them and how to open its PR:
+  `fr pr create` under `git.pr: auto`; under ask, where the branch has no run to record
+  an approval on, `--open-removal-pr` for the move to quiet, else a draft the operator
+  opens. Nothing is pushed to the default branch and no PR is opened.
 
 Every step is idempotent and the state file `<git common dir>/fr-placement-move.json`
 records the ones done, so a move killed anywhere completes when re-run, and a different
@@ -226,6 +228,9 @@ def _push_product(root: Path, branch: str, ctx: Ctx) -> None:
             f"fr placement move: stopped before pushing {branch}: {e}; re-run "
             f"{resume.command({'to': ctx.to, **ctx.state})} at a terminal to continue"
         ) from e
+    if ctx.gate.approved and CARRIED in ctx.state:
+        # The operator may have waited at the question while fr-config changed.
+        _verify_carried(ctx)
     try:
         push_product_branch(root, "origin", branch, rev=f"refs/heads/{branch}")
     except PushRefusedError as e:
@@ -453,7 +458,7 @@ FRAGMENT_KEYS: Final = frozenset({"bump", "summary"})
 """A change fragment's keys, as `scripts/changes.py` defines them: exactly these two."""
 
 
-def _is_fragment(rel: str, data: bytes) -> bool:
+def is_fragment(rel: str, data: bytes) -> bool:
     """Whether *rel* (below `.changes/`) is one of fr's change fragments: a YAML file
     directly in `.changes/` whose mapping has exactly `bump` and `summary` (review p4-r2).
     Another tool's files there (changie's, a changelog) are not."""
@@ -470,7 +475,7 @@ def _is_fragment(rel: str, data: bytes) -> bool:
 
 
 def _unreleased_fragments(root: Path) -> list[str]:
-    """Every change fragment of fr's shape (`_is_fragment`) on the default ref: one no
+    """Every change fragment of fr's shape (`is_fragment`) on the default ref: one no
     release consumed yet. Raises `MoveError` when the default ref cannot be read (review
     p4-r9): fr cannot tell then that none is pending."""
     from fr.placement.merged import default_ref
@@ -482,7 +487,7 @@ def _unreleased_fragments(root: Path) -> list[str]:
             "will not move while it cannot tell whether a change fragment is unreleased"
         )
     found = _files(root, ref, f"{CHANGES_DIR}/")
-    return sorted(p for p, (_, data) in found.items() if _is_fragment(p, data))
+    return sorted(p for p, (_, data) in found.items() if is_fragment(p, data))
 
 
 def blockers(
@@ -796,6 +801,11 @@ def _publish(ctx: Ctx) -> None:
         if not move_write.published(place, sha, place.tip):
             if place.tip != ctx.state.get("parent"):
                 raise _SourceMovedError(f"{place.name} moved since the copy: copying again")
+            if _sha(place.repo, move_write.KEEP_REF) != sha:
+                raise MoveError(
+                    "fr placement move: the checkpoint does not match the verified copy; "
+                    "check the saved move and its copy before retrying. Nothing was pushed"
+                )
             if ctx.to == paths.STEALTH:
                 _push_stealth(ctx, place, sha)
             else:
@@ -842,11 +852,34 @@ def _push_stealth(ctx: Ctx, place: move_write.Place, sha: str) -> None:
 COPY_BRANCH: Final = "chore/fr-placement-move-to-repo"
 
 
-def _pr_command(ctx: Ctx, branch: str, title: str, body: str) -> None:
+def _asks(ctx: Ctx, kind: str) -> bool:
+    """Whether `fr push` / `fr pr create` would ask for *kind* after this move: the move's own
+    modes or the settings now (unreadable ones refuse those commands too). Under `ask` both
+    record the approval in a run's journal, and a branch with none refuses (p4-r15)."""
+    kept = ctx.gate.modes if ctx.gate is not None else ctx.state.get("git") or {}
+    now = _modes_now(ctx.root)
+    return now is None or "ask" in (kept.get(kind), now[kind])
+
+
+def _pr_command(ctx: Ctx, branch: str, title: str, body: str, *, native: str | None = None) -> None:
+    """Print how to open the PR of *branch*: `fr pr create` under `git.pr: auto`. Under ask
+    the branch has no run to record an approval on, so *native* (a command that asks at the
+    terminal), else the PR is left to the operator (p4-r15)."""
     path = state_path(ctx.root).parent / BODY_NAME
     path.write_text(body)
-    ctx.emit(f"open its PR:  git switch {branch} && fr pr create --title {json.dumps(title)} "
-             f"--body-file {path}")  # fmt: skip
+    if not _asks(ctx, "pr"):
+        ctx.emit(f"open its PR:  git switch {branch} && fr pr create --title "
+                 f"{json.dumps(title)} --body-file {path}")  # fmt: skip
+        return
+    if native is not None:
+        ctx.emit(f"open its draft PR at a terminal, once the move has finished:  {native}")
+        return
+    default = ctx.default_ref().removeprefix("refs/remotes/origin/")
+    ctx.emit(
+        f"open its PR yourself, as a draft from {branch} into {default}: title "
+        f"{json.dumps(title)}, body in {path}. `fr pr create` would refuse here: under "
+        "git.pr: ask it records the approval in a run's journal, and this branch has no run"
+    )
 
 
 def _copy_repo(ctx: Ctx) -> None:
@@ -1047,7 +1080,7 @@ def _with_quiet(text: str) -> str:
     return f"{text}{'' if not text or text.endswith(chr(10)) else chr(10)}placement: quiet\n"
 
 
-def _carried_switch(text: str | None) -> str:
+def carried_switch(text: str | None) -> str:
     """The switch the move creates `fr-config` with: the product's `.fr/settings.yaml`
     *text* with placement quiet and every other key kept (R43a, review p4-r1), checked as
     every switch reader checks it. Raises `MoveError` when it is no valid quiet switch."""
@@ -1158,9 +1191,7 @@ def _foreign_config(ctx: Ctx) -> tuple[str | None, dict[str, str]]:
     product_settings = _product_settings(ctx)
     if product_settings is not None:
         branch = writer.tip(SETTINGS_REL)
-        if branch is not None and (_to_quiet(branch) or branch) == _carried_switch(
-            product_settings
-        ):
+        if branch is not None and (_to_quiet(branch) or branch) == carried_switch(product_settings):
             carried.add(SETTINGS_REL)
     tree = _tree(ctx.root, tip)
     return tip, {p: f"{mode} {blob}" for p, (mode, blob) in tree.items() if p not in carried}
@@ -1224,7 +1255,7 @@ def _carry_config(ctx: Ctx) -> None:
     executable = {rel.removeprefix(top) for rel, (mode, _) in found.items() if mode == "100755"}
     writer = migrate.QuietWriter(root)
     product_settings = _product_settings(ctx)
-    switch = _carried_switch(product_settings)
+    switch = carried_switch(product_settings)
     created = migrate.create_quiet_space(
         writer,
         quiet_config_space(root),
@@ -1233,7 +1264,7 @@ def _carry_config(ctx: Ctx) -> None:
         message=_fr_message(root, f"chore(fr): create {top} ({len(texts) + 1} files)"),
         executable=executable,
     )
-    ctx.state[CARRIED] = sorted({*found, *([SETTINGS_REL] if product_settings else [])})
+    ctx.state[CARRIED] = sorted({*found, *([SETTINGS_REL] if product_settings is not None else [])})
     if created:
         ctx.emit(f"created fr-config: the switch and {len(texts)} configuration file(s)")
         return
@@ -1319,6 +1350,144 @@ def _switch(ctx: Ctx) -> None:
 # --- remove -------------------------------------------------------------------------------
 
 
+def _expected_config(ctx: Ctx) -> dict[str, tuple[str, bytes]]:
+    expected = _config_files(ctx)
+    settings = _product_settings(ctx)
+    if settings is not None:
+        expected[SETTINGS_REL] = ("100644", carried_switch(settings).encode())
+    return expected
+
+
+def _verify_carried(ctx: Ctx) -> None:
+    """The switch may have happened in an earlier invocation. Check the pinned product's
+    files against a fresh fetch, not the checkpoint's claim or a stale tracking ref."""
+    expected = _expected_config(ctx)
+    if ctx.state.get(CARRIED) != sorted(expected):
+        raise MoveError("fr placement move: the checkpoint disagrees with the files for fr-config")
+    _check_remote_config(ctx.root, expected)
+
+
+def _check_remote_config(root: Path, expected: dict[str, tuple[str, bytes]]) -> str:
+    from fr.placement import quiet
+
+    _git(root, "fetch", "--quiet", "--no-tags", "origin", quiet.CONFIG_FETCH_REFSPEC)
+    tip = _sha(root, paths.SWITCH_REF)
+    if tip is None:
+        raise MoveError("fr placement move: fr-config disappeared")
+    held = _files(root, tip, keep=lambda p: p == SETTINGS_REL or p in expected)
+    wrong = [p for p, file in expected.items() if held.get(p) != file]
+    if SETTINGS_REL not in expected:
+        try:
+            switch = held[SETTINGS_REL][1].decode() if SETTINGS_REL in held else ""
+        except UnicodeDecodeError as e:
+            raise MoveError(f"fr placement move: fr-config:{SETTINGS_REL} is not UTF-8") from e
+        if quiet.parse_switch_text(switch, source=f"fr-config:{SETTINGS_REL}") is None:
+            wrong.append(SETTINGS_REL)
+    if wrong:
+        raise MoveError(
+            f"fr placement move: fr-config no longer holds the expected {forms.few(wrong)}; "
+            "restore it by reviewed change before retrying removal"
+        )
+    return tip
+
+
+_REMOVAL: Final = "chore/fr-placement-move-to-quiet"
+
+
+def _removal_refs(root: Path, default: str) -> dict[str, str]:
+    """The live default branch and all refs on which a removal draft depends."""
+    refs = {f"refs/heads/{b}" for b in (default, _REMOVAL, "fr", "fr-config")}
+    listing = _git(root, "ls-remote", "--symref", "origin", "HEAD", *sorted(refs))
+    lines = listing.decode().splitlines()
+    if f"ref: refs/heads/{default}\tHEAD" not in lines:
+        raise MoveError("removal-pr-changed: the remote default branch changed")
+    found = {name: sha for sha, name in (line.split("\t") for line in lines) if name in refs}
+    if found.keys() != refs:
+        raise MoveError("removal-pr-changed: a required branch is absent")
+    return found
+
+
+def open_removal_pr(root: Path, target: str) -> str:
+    """The opt-in second invocation of a quiet move. No run journal: ask on the terminal
+    as for the move's push. Never create from a branch that merely has the right name."""
+    from fr.git_policy.writer import RemoteWrite, RemoteWriteRefused
+    from fr.hostclient import FORGE_ERRORS, client_for_url
+    from fr.placement import quiet
+
+    repo, _, sha = target.partition("@")
+    if not re.fullmatch("[0-9a-f]{40}", sha) or repo != _origin_slug(root):
+        raise MoveError("removal-pr-target: expected the origin repository and removal SHA")
+    ctx = Ctx(root, paths.QUIET, paths.REPO, {}, print)
+    default = ctx.default_ref().removeprefix("refs/remotes/origin/")
+    before = _removal_refs(root, default)
+    tip = before[f"refs/heads/{default}"]
+    if before[f"refs/heads/{_REMOVAL}"] != sha:
+        raise MoveError("removal-pr-changed: the remote removal branch changed")
+    if _sha(root, f"refs/heads/{_REMOVAL}") != sha:
+        raise MoveError("removal-pr-changed: the local removal branch changed")
+    if _sha(root, "HEAD") != tip:
+        raise MoveError("removal-pr-changed: HEAD is not the remote default tip")
+    if ctx.default_tip() != tip:
+        raise MoveError("removal-pr-changed: the default tracking ref is stale")
+    if _sha(root, _FR_REF) != before[_FR_REF]:
+        raise MoveError("removal-pr-changed: local fr differs from origin/fr")
+    if state_path(root).exists():
+        raise MoveError("removal-pr-changed: the placement move is unfinished")
+    if dirty_workspaces(root):
+        raise MoveError("removal-pr-changed: a workspace is dirty")
+    parents = _git(root, "rev-list", "--parents", "-n", "1", sha).decode().split()
+    if len(parents) != 2 or not _ok(root, "merge-base", "--is-ancestor", parents[1], tip):
+        raise MoveError("removal-pr-changed: unexpected removal parent")
+    ctx.state["source_sha"] = parents[1]
+    expected = _expected_config(ctx)
+    removed = {*ctx.artifacts().source_paths(), *expected}
+    parent = _tree(root, ctx.pinned())
+    current = parent if ctx.pinned() == tip else _tree(root, tip)
+    if (
+        not removed
+        or any(p not in parent or parent[p] != current.get(p) for p in removed)
+        or {p: v for p, v in parent.items() if p not in removed} != _tree(root, sha)
+        or _late(ctx, tip).every
+    ):
+        raise MoveError("removal-pr-changed: unexpected removal delta")
+    if _check_remote_config(root, expected) != before[quiet.CONFIG_REF]:
+        raise MoveError("removal-pr-changed: configuration moved")
+    gate = _move_gate(ctx)
+    url = _git(root, "config", "--get", "remote.origin.url").decode().strip()
+    try:
+        client = client_for_url(url)
+        found = client.open_pr_in_repo(repo, _REMOVAL)
+        if found is not None:
+            view = client.pr_view(repo, int(found["number"]))
+            if view.get("base_ref") != default or view.get("head_oid") != sha:
+                raise MoveError("removal-pr-changed: another removal PR is already open")
+            return str(found["url"])
+        gate.approve([RemoteWrite("pr", _REMOVAL)])
+        if (
+            _origin_slug(root) != repo
+            or _removal_refs(root, default) != before
+            or client.open_pr_in_repo(repo, _REMOVAL) is not None
+        ):
+            raise MoveError("removal-pr-changed: the remote changed; review it before retrying")
+        made = client.create_pr(
+            repo,
+            head=_REMOVAL,
+            base=default,
+            draft=True,
+            title="chore(placement): remove files moved to quiet",
+            body="Remove the files copied to quiet. Earlier commits retain them.",
+        )
+    except RemoteWriteRefused as e:
+        raise MoveError("removal-pr-approval: approve this draft at a terminal") from e
+    except FORGE_ERRORS as e:
+        from fr._hosts import forge_cause
+
+        raise MoveError(
+            f"removal-pr-refused: cannot read or open the removal draft: {forge_cause(e)}"
+        ) from e
+    return str(made["url"])
+
+
 def _remove(ctx: Ctx) -> None:
     root = ctx.root
     if ctx.run is not None:
@@ -1340,6 +1509,8 @@ def _remove(ctx: Ctx) -> None:
     gone = sorted({*ctx.artifacts().source_paths(), *ctx.state.get(CARRIED, []), *late.moved})
     gone = [p for p in gone if p not in late.every]
     _tell_late(ctx, late)
+    if ctx.to == paths.QUIET:
+        _verify_carried(ctx)
     existing = old = _sha(root, f"refs/heads/{branch}")
     if existing is not None and _ok(root, "merge-base", "--is-ancestor", existing, tip):
         existing = None  # an earlier move's, which merged
@@ -1356,6 +1527,8 @@ def _remove(ctx: Ctx) -> None:
         )
     _push_branch(root, branch, ctx)
     default = ref.rsplit("/", 1)[-1]
+    slug = _origin_slug(root) if ctx.to == paths.QUIET and ctx.source == paths.REPO else None
+    native = f"fr placement move --to quiet --open-removal-pr {slug}@{existing}" if slug else None
     ctx.emit(
         f"opened branch {branch} (pushed to origin): it deletes {len(gone)} fr file(s) from "
         f"{default}. Nothing was pushed to {default}, and no PR was opened."
@@ -1370,6 +1543,7 @@ def _remove(ctx: Ctx) -> None:
         f"chore(placement): remove fr's artifacts (moved to placement {ctx.to})",
         f"Removes fr's artifacts from the default branch: they now live under placement "
         f"{ctx.to} (`fr placement move`). Git history still holds them.\n",
+        native=native,
     )
 
 
@@ -1469,11 +1643,17 @@ def _tell_late(ctx: Ctx, late: _Late) -> None:
     if steps is None:
         ctx.told("to carry it: give each of these files a printable name first")
         return
+    journal = (
+        " The branch has no run: under git.push or git.pr: ask, first record the work with "
+        "`fr journal add --scope debug`, where both record the approval"
+        if _asks(ctx, "push") or _asks(ctx, "pr")
+        else ""
+    )
     ctx.emit(
         f"to carry it: `fr isolation up --branch {CARRY_BRANCH}`, then in that workspace:\n  "
         + "\n  ".join(steps)
-        + "\nand open its pull request (`fr push`, `fr pr create`). A change of a file that was "
-        "copied is kept in that branch's feature, and the command says where"
+        + f"\nand open its pull request with `fr push` and `fr pr create`.{journal} A change of "
+        "a file that was copied is kept in that branch's feature, and the command says where"
     )
 
 
@@ -1710,6 +1890,15 @@ def _of_run_again(ctx: Ctx) -> None:
 
 def _steps(ctx: Ctx) -> str:
     """Run every step not yet done, in order; `done` or `paused`."""
+    if (
+        ctx.source == paths.REPO
+        and ctx.to == paths.QUIET
+        and ctx.state["done"] == ["copy", "verify"]
+        and "published" not in ctx.state
+    ):
+        # KEEP_REF preserves an object even before verification. A resumed checkpoint
+        # naming that object cannot by itself prove it passed: verify it again.
+        ctx.state["done"] = ["copy"]
     for step in STEPS:
         if step in ctx.state["done"]:
             continue

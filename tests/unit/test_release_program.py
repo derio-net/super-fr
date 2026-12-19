@@ -21,7 +21,7 @@ from fr.triage.model import QueueBlock
 from fr.triage.queue_exec import queue_config, queue_refusal
 from pydantic import ValidationError
 
-from tests.unit.test_release_script import _seed
+from tests.unit.test_release_forge import _seed
 
 pytestmark = pytest.mark.own_artifacts
 

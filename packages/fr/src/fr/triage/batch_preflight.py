@@ -159,6 +159,12 @@ def _tracking_gate(
         ports.console(f"warning: --yes would be refused — {exc}", markup=False, soft_wrap=True)
 
 
+def refuse_workflow_release(ports: DriverPorts, facts: Facts, repo: str) -> None:
+    """Refuse before any work starts, including a manual dispatch or adoption."""
+    if why := facts.release_refusal(repo):
+        ports.fail(f"{repo}: {why}; nothing written")
+
+
 def _placement_gate(
     ports: DriverPorts, checkout_path: Path | None, owner_repo: str, *, yes: bool
 ) -> None:

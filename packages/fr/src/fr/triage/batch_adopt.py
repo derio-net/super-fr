@@ -54,6 +54,7 @@ from fr.triage.batch_preflight import (
     _tracking_gate,
     _with_event,
     _with_runner,
+    refuse_workflow_release,
 )
 from fr.triage.driver import HOST, Driver
 from fr.triage.errors import TriageError
@@ -183,6 +184,7 @@ def adopt_batch(
     owner_repo = batch_repo(batch, facts)
     if owner_repo is None:
         ports.fail(f"batch {batch.id!r}: its repo {batch.repo_name!r} is not in this scope's facts")
+    refuse_workflow_release(ports, facts, owner_repo)
     new = batch_branch(batch)
     old = branch
     lifecycle = lifecycle_events(batch)

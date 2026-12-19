@@ -229,6 +229,7 @@ class CheckResult:
     state_repo_mismatch: list[tuple[str, str, str]] = field(default_factory=list)
     # Repos whose `queue:` block leaves `release:` out (spec 2026-11-30-queue-followups-2 R7).
     release_unstated: list[str] = field(default_factory=list)
+    release_refused: dict[str, str] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
         def row(i: Issue) -> dict[str, Any]:
@@ -251,6 +252,7 @@ class CheckResult:
                 for r, d, rec in self.state_repo_mismatch
             ],
             "release_unstated": list(self.release_unstated),
+            "release_refused": self.release_refused,
             "unranked": [row(i) for i in self.unranked],
             "unranked_prs": [pr_row(pr) for pr in self.unranked_prs],
             "settled": [row(i) for i in self.settled],
@@ -509,7 +511,7 @@ def unplaced_issues(facts: Facts, judgements: Judgements) -> list[Issue]:
 
 def release_unstated_repos(facts: Facts) -> list[str]:
     """The collected repos whose `queue:` block leaves `release:` out (spec
-    2026-11-30-queue-followups-2 R7): their drained hold waits for a release workflow."""
+    2026-11-30-queue-followups-2 R7); these default to `none` (R35)."""
     return sorted(
         repo
         for repo, cfg in facts.config.items()
@@ -576,6 +578,7 @@ def classify(
     return CheckResult(
         state_repo_mismatch=state_repo_mismatches(facts, recorded_state_repo),
         release_unstated=release_unstated_repos(facts),
+        release_refused=facts.release_refusals(),
         skipped=skipped_repos,
         config_ignored=ignored_keys,
         unranked=unranked,

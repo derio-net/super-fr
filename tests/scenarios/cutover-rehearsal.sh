@@ -522,36 +522,32 @@ git fetch -q origin
 out="$(gate "$event")"; RC=$?
 require_exit 0 "$out"
 
-# The release: a scratch clone of origin, the release script's forge read faked.
+# The release program gets a scratch clone and the queue's facts for the two merged PRs.
 rel="$mv_top/release"
 git clone -q "$origin" "$rel" || fail "clone for the release"
 cat > "$mv_top/release_probe.py" <<'PY'
-import importlib.util, json, subprocess, sys
+import json, subprocess, sys
 from pathlib import Path
-scripts = Path(sys.argv[1]); repo = Path(sys.argv[2])
+scripts, repo, facts_file = map(Path, sys.argv[1:4])
 sys.path.insert(0, str(scripts))
-spec = importlib.util.spec_from_file_location("release_script", scripts / "release.py")
-release = importlib.util.module_from_spec(spec); sys.modules["release_script"] = release
-spec.loader.exec_module(release)
-import version_surfaces as vs
+import release_program
 from datetime import UTC, datetime, timedelta
 merged = (datetime.now(UTC) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
 pr = {"title": "t", "url": "u", "mergedAt": merged, "labels": []}
 prs = [{**pr, "number": 1, "headRefName": "feat/adopt", "isCrossRepository": False},
        {**pr, "number": 2, "headRefName": "feat/adopt", "isCrossRepository": True,
         "headRepositoryOwner": {"login": "alice"}}]
-cmds = release.Commands()
-cmds.protection = lambda repo: None  # the forge's answer: fr-config is protected
-cmds.gh_read = lambda args: subprocess.CompletedProcess(args, 0, json.dumps(prs), "")
-cmds.decide = lambda repo, facts: []
-cmds.hold_decide = lambda repo, facts: {"held": None, "warnings": []}
-cmds.bump = lambda repo, new: vs.write_version(repo, new)
-cmds.lock_check = lambda repo: None
-cmds.migrate = lambda repo: None
-staged = release.prepare(repo, None, cmds)
-assert staged is not None and staged.version == "1.1.0", staged
+def rev(ref):
+    return subprocess.check_output(["git", "rev-parse", f"{ref}^{{commit}}"],
+                                   cwd=repo, text=True).strip()
+facts_file.write_text(json.dumps({
+    "schema": 1, "tags": {"v1.0.0": rev("v1.0.0")}, "waiting": [],
+    "fr_sha": rev("origin/fr"), "prs": prs, "earlier": {"feat/adopt": []},
+}))
+answer = release_program.run(repo, facts_file)
+assert answer["release"] == "final" and answer["version"] == "1.1.0", answer
 PY
-(cd "$rel" && git config commit.gpgsign false && scen_py "$mv_top/release_probe.py" "$scripts" "$rel") ||
+(cd "$rel" && scen_py "$mv_top/release_probe.py" "$scripts" "$rel" "$mv_top/release_facts.json") ||
   fail "the release did not compute from the fragment on fr"
 changed="$(git -C "$rel" show --name-status --format= HEAD)"
 refuse_grep '^[^M]' "$changed" "the release commit deleted or added a file"

@@ -636,7 +636,10 @@ def test_the_drivers_queue_is_held_on_an_unprotected_fr_config(
     )  # fmt: skip
     from fr.triage.model import QueueBlock, TriageConfig
 
-    facts = SimpleNamespace(config_for=lambda repo: TriageConfig(queue=QueueBlock(ci="push")))
+    facts = SimpleNamespace(
+        config_for=lambda repo: TriageConfig(queue=QueueBlock(ci="push")),
+        release_refusal=lambda repo: None,
+    )
     why = driver._queue_refusal(facts, "o/r")
     assert why is not None and "merge queue" in why and FIX in why
 

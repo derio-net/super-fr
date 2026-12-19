@@ -3,7 +3,7 @@ R21, §G).
 
 Lists every PR merged since the last final tag (`vX.Y.Z`, read from this checkout's
 tags) that a `gate:tester` or `gate:ops-post` label still holds, with its owed rows, read
-through the forge adapter. `scripts/release.py` does its own forge read (it holds the
+through the forge adapter. `scripts/release_forge.py` does its own forge read (it holds the
 release token) and hands the facts to `--from-json FILE`, which never reaches a forge:
 fr decides credential-free, through the same `release_status` the forge path calls. It
 touches no registered artifact, so `release` is in
@@ -88,7 +88,7 @@ class ClientReleaseForge:
 
 
 class FactsReleaseForge:
-    """`fr.release_status.ReleaseForge` over the facts `release.py` read from the forge:
+    """`fr.release_status.ReleaseForge` over the facts `release_forge.py` read from the forge:
     its merged PRs, each with its labels (names, or `{name: ...}` records)."""
 
     def __init__(self, prs: list[dict[str, Any]]) -> None:
@@ -102,13 +102,13 @@ class FactsReleaseForge:
         return self._labels.get(number, [])
 
     def ops_pre_verified(self, number: int) -> bool:
-        """What `release.py` read (R29c): `opsPrePass: verified` on the PR's record."""
+        """What `release_forge.py` read (R29c): `opsPrePass: verified` on the PR's record."""
         return any(
             int(p["number"]) == number and p.get("opsPrePass") == "verified" for p in self.prs
         )
 
     def vouched_passes(self, number: int) -> list[str]:
-        """What `release.py` read (t8-a2): the record's `passesVouched`; none when absent."""
+        """What `release_forge.py` read (t8-a2): the record's `passesVouched`; none when absent."""
         return _vouched(self.prs, number)
 
 
@@ -194,7 +194,6 @@ def _from_facts(root: Path, path: Path) -> ReleaseStatus:
             since=facts.get("since") or None,
             forge=FactsReleaseForge(prs),
             owed_rows=owed_rows_reader(root, "HEAD"),
-            hold=facts.get("hold") if isinstance(facts.get("hold"), dict) else None,
             final_envs=envs,
             envs_missing=envs_unread,
         )
@@ -230,8 +229,6 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
             since=since,
             forge=forge,
             owed_rows=owed_rows_reader(root),
-            hold=None,  # gates-and-queue R28, R35: the queue keeps no hold; none is read
-            hold_unread=None,
             final_envs=envs,
             envs_missing=envs_unread,
         )
@@ -283,8 +280,8 @@ def status_command(
         Path | None,
         typer.Option(
             "--from-json",
-            help="Decide from these facts (repo, last_final, since, prs with labels, "
-            "and the queue hold), read by release.py; never reaches a forge.",
+            help="Decide from these facts (repo, last_final, since, prs with labels); "
+            "never reaches a forge.",
         ),
     ] = None,
 ) -> None:
@@ -306,15 +303,6 @@ def status_command(
     typer.echo(f"last final: {status.last_final or '(none)'}")
     for warning in status.warnings:
         typer.echo(f"warning: {warning}", err=True)
-    if status.hold_unknown is not None:
-        typer.echo(
-            f"unknown: the merge queue hold could not be read ({status.hold_unknown}), "
-            "so no final can be confirmed"
-        )
-        return
-    if status.held is not None:
-        typer.echo(status.held.line())
-        return
     for w in (*status.waiting, *status.closeout_only):
         typer.echo(f"#{w.number} {w.title} ({w.url})")
         for gate in w.gates:
@@ -339,7 +327,7 @@ def protection_command(
         typer.Option(
             "--from-json",
             help="The configuration branch's effective rules (`GET repos/<repo>/rules/branches/"
-            "<b>`), read by release.py; never reaches a forge.",
+            "<b>`); never reaches a forge.",
         ),
     ],
     as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output.")] = False,

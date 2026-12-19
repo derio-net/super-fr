@@ -297,7 +297,8 @@ def _repo_file(settings: Settings) -> Settings:
         raise SettingsError(
             f"{SETTINGS_PATH}: placement: {settings.placement} is not set here: this file is "
             "the `repo` placement's. Quiet is switched on by .fr/settings.yaml on the "
-            "orphan `fr-config` branch (`fr settings init --quiet`)"
+            "orphan `fr-config` branch. Remove the misplaced key and run "
+            "`fr placement move --to quiet` to carry this repo's settings"
         )
     return settings
 

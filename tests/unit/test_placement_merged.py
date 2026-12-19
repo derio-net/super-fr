@@ -696,6 +696,46 @@ def test_the_forge_read_carries_the_merged_prs_labels_or_says_unread(
     assert pr.labels == read and pr.number == 7
 
 
+_STRICT_ROW = {
+    "number": 7,
+    "mergedAt": "2026-12-01T00:00:00Z",
+    "headRefName": "feat/a",
+    "isCrossRepository": False,
+    "state": "MERGED",
+}
+
+
+class _StrictClient:
+    def __init__(self, rows: list[dict[str, Any]], view: dict[str, Any]) -> None:
+        self.rows, self.view = rows, view
+
+    def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
+        return self.rows
+
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        return self.view
+
+
+@pytest.mark.parametrize(
+    ("rows", "view", "match"),
+    [
+        ([_STRICT_ROW] * 100, {"state": "MERGED", "merge_commit": "c" * 40}, "incomplete"),
+        ([_STRICT_ROW], {"state": "CLOSED", "merge_commit": "c" * 40}, "unconfirmed merge"),
+        ([_STRICT_ROW], {"state": "MERGED", "merge_commit": ""}, "no merge commit"),
+    ],
+)
+def test_a_strict_merged_read_refuses_what_it_cannot_prove(
+    rows: list[dict[str, Any]], view: dict[str, Any], match: str
+) -> None:
+    """l-tests-r6: dispatch's strict read is fail-closed: a listing at the 100-row cap, a
+    merge the PR view does not confirm, or a merge with no commit is never "not merged"."""
+    from fr.placement.merged import ClientMergedPrs
+
+    forge = ClientMergedPrs(_StrictClient(rows, view), "derio-net/widgets")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match=match):
+        forge.merged_prs("feat/a", strict=True)
+
+
 # --- T4.S3: a ledger fragment is an acceptance fragment validation reaches --------------
 
 

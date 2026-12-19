@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/gatebackfill/**
   - packages/fr/src/fr/commands/gate_cmd.py
-reviewed: 2026-12-18 last-gate release advice does not change tracker closure; 2026-12-16 the gate is ops-post, and a marker or plan file naming devops is read as it (gates-and-queue R29b); 2026-12-15 still true; the printed `--run <id>` names a converted run by its own id, quoted, and a cursor whose `run:` names another run prints `--no-run-evidence` (clean-layout-run-id d-r2); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-08 metadata-off-product-branch phase 3, where artifacts live on the fr branch the backfill reads every feature's specs, plans, journals and runs through the artifact view, and says so in one sentence; 2026-12-05 still true after batch gate-truth-2 (fr gate pass run lookup and refusals; no step this page describes moved); 2026-12-01 still true after gate-blockers-shared, only a docstring of gate_cmd.py changed; 2026-11-30 a gate in the plan file, the markers and the printed pass command may be an instance (`devops@prod`), and the printed command for an environment's instance never carries `--no-run-evidence` (tester-gate-walker R5, R6a); 2026-11-28 still true; `fr gate pass` now also refuses while a step or row the gate owns is open for the resolved run, for both gates (ops-gate-truth R11); the backfill commands are unchanged; 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-17 a tracker close reports every error kind and never raises (batch triage-intake)
+reviewed: 2026-12-19 last-gate advice no longer points to a workflow that makes releases; tracker closure is unchanged
 ---
 
 # `fr gate backfill` — bring old owed work into the gate lanes
@@ -190,10 +190,9 @@ tracked only, never re-gated"). It also records `gate_passed: true` in the plan 
 stale plan file cannot gate the PR again. It never adds `gate:<g>` to that PR, because that would
 hold the release again and reverse the pass.
 
-(While a gate does hold the release, a run cuts a release candidate only when something
-installable changed since the newest RC tag. With no RC, it compares with the last final. A
-merge of only chores prints `nothing installable changed since <tag>: no release`. So a merge of this
-page's repo-file commands cuts no RC.)
+(While a gate does hold the release, a train may make a release candidate. It makes one only
+when something installable changed since the newest release tag it contains. That tag may be
+a final or a candidate. Merging only this page's repo-file changes makes no RC.)
 
 The backfill still files, reuses or adopts the item's tracker, in a "tracked only" form. Its body ends with
 `<!-- fr-gate-passed:<g> pr:<n> -->` in place of the gate marker (an adopt comment ends with

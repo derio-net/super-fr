@@ -647,6 +647,7 @@ class RealGhRestClient:
         limit: int | None = None,
         key: str | None = None,
         keep: Callable[[dict[str, Any]], bool] | None = None,
+        require_records: bool = False,
     ) -> list[dict[str, Any]]:
         """Every record of a list route, `per_page=PER_PAGE`, page by page, until
         a short page or *limit* kept records. *key* names the list inside an
@@ -656,6 +657,10 @@ class RealGhRestClient:
         page = 1
         while limit is None or len(out) < limit:
             answer = self._api(f"{route}{sep}per_page={self.PER_PAGE}&page={page}")
+            if require_records and (
+                not isinstance(answer, list) or not all(isinstance(item, dict) for item in answer)
+            ):
+                raise GhError("GitHub did not return a list of records")
             items = (answer or {}).get(key, []) if key else (answer or [])
             out += [i for i in items if keep is None or keep(i)]
             if len(items) < self.PER_PAGE:
@@ -687,10 +692,14 @@ class RealGhRestClient:
     def _files(self, repo: str, number: int) -> list[dict[str, Any]]:
         return [_file_record(f) for f in self._paged(f"repos/{repo}/pulls/{number}/files")]
 
-    def _pulls_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
+    def _pulls_by_head(
+        self, repo: str, branch: str, *, require_records: bool = False
+    ) -> list[dict[str, Any]]:
         owner = repo.split("/", 1)[0]
         head = urllib.parse.quote(f"{owner}:{branch}", safe=":/")
-        return self._paged(f"repos/{repo}/pulls?head={head}&state=all")
+        return self._paged(
+            f"repos/{repo}/pulls?head={head}&state=all", require_records=require_records
+        )
 
     # ---- GhClient: issues ----
 
@@ -967,7 +976,23 @@ class RealGhRestClient:
 
     def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
         out = []
-        for p in self._pulls_by_head(repo, branch):
+        for p in self._pulls_by_head(repo, branch, require_records=True):
+            # Validate before _pr_state and _cross_repo fill missing values. A deleted
+            # fork has an explicit null repository; an omitted repository is unknown.
+            try:
+                head_repo = p["head"]["repo"]
+                base_name = p["base"]["repo"]["full_name"]
+                merged = p["merged_at"]
+                complete = (
+                    p["state"] in ("closed", "open")
+                    and (merged is None or (isinstance(merged, str) and bool(merged.strip())))
+                    and base_name.casefold() == repo.casefold()
+                    and (head_repo is None or bool(head_repo["full_name"].strip()))
+                )
+            except KeyError, TypeError, AttributeError:
+                complete = False
+            if not complete:
+                raise GhError(f"{repo}: incomplete merge evidence for {branch}")
             record = _pr_record(repo, p, self._web_host)
             record["files"] = self._files(repo, p["number"])
             out.append(record)
@@ -1335,9 +1360,11 @@ class RealGhRestClient:
         """A conditional REST read: unchanged on a 304 (spec 2026-10-12-quota-pacing R8)."""
         return _gh.probe(self._gh, path, etag)
 
-    def file_exists(self, repo: str, path: str) -> bool:
+    def file_exists(self, repo: str, path: str, *, ref: str | None = None) -> bool:
+        from fr.ghclient import contents_path
+
         try:
-            self._api(f"repos/{repo}/contents/{path}")
+            self._api(contents_path(repo, path, ref))
         except GhError as exc:
             if _is_404(exc):
                 return False
@@ -1354,9 +1381,11 @@ class RealGhRestClient:
         value = raw.get("value") if isinstance(raw, dict) else None
         return value if isinstance(value, str) else None
 
-    def list_dir(self, repo: str, path: str) -> list[str]:
+    def list_dir(self, repo: str, path: str, *, ref: str | None = None) -> list[str]:
+        from fr.ghclient import contents_path
+
         try:
-            raw = self._api(f"repos/{repo}/contents/{path}")
+            raw = self._api(contents_path(repo, path, ref))
         except GhError as exc:
             if _is_404(exc):
                 return []

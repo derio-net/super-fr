@@ -158,7 +158,7 @@ unmigrated repo. `cloud` writes nothing (`doctor` reads, `setup-script` prints) 
 diagnose an environment not yet fit for fr. `debt` writes nothing (`issue` writes only to the
 forge, with `--yes`; `archive-pr` only through a nested `fr archive`, which the gate checks on its
 own). `gate` writes only to the forge, with `--yes` (a merged PR's labels are the gate ledger). `release`
-writes nothing (`status` reads tags and the forge, and `release.py` runs it on the default branch).
+writes nothing (`status` reads tags and the forge; the train checker can supply offline facts).
 `settings` mutates no registered artifact (`show`/`check` read `.fr/settings.yaml` from the default
 ref; `init` writes that file, which is no artifact kind, and commits nothing).
 `docs` writes nothing (it reads `.fr/docs.yaml`, page files and read-only git, none a registered artifact) and runs in CI on a tree the gate would refuse.

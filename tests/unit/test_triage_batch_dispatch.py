@@ -692,6 +692,8 @@ def test_the_brief_carries_every_rule_the_run_depends_on() -> None:
     assert "claude-opus-5-5" not in brief
     assert "Do not name any member issue as a phase `tracking_issue`" in brief
     assert "draft PR" in brief
+    assert "`fr` branch" in brief
+    assert "git fetch origin` (default branch, fr and fr-config)" in brief
 
 
 # ------------------------------------------------- quoting (triage-intake R7)

@@ -352,7 +352,7 @@ def test_a_dispatched_proposal_whose_pull_request_exists_is_not_pending(
         return [{"state": "OPEN", "url": "u", "same_repo": True, "base": "fr-config"}]
 
     monkeypatch.setattr(change, "prs_for_head", listed)
-    monkeypatch.setattr(change, "_holds", lambda *a, **k: False)
+    monkeypatch.setattr(change, "proven_change", lambda *a, **k: None)
     again = write_settings(quiet_config_space(repo), NEW, message="chore(fr): labels off")
     assert isinstance(again, change.Proposed) and not again.pending
     assert len(forge.dispatches) == 1

@@ -91,7 +91,13 @@ git bundle create /safe/location/fr-before.bundle refs/remotes/origin/fr
 git bundle verify /safe/location/fr-before.bundle
 ```
 
-Finish any placement move first. Old-layout recovery in `move_write._put_aside` can
+Finish any placement move first. Even a repository with configuration alone uses
+the move: `fr-config` gets its settings and carried files, and `fr` starts with
+the placement README. If a move stops before publication, a retry verifies its
+copy again. A checkpoint that disagrees with the retained copy cannot authorize
+a push. Investigate the original clone rather than forcing either branch.
+
+Old-layout recovery in `move_write._put_aside` can
 require renaming a disused branch by deleting its old ref. The floor blocks that
 deletion too. Never delete an active `fr`. Never bypass protection to retry a push.
 

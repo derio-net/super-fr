@@ -404,6 +404,47 @@ def test_list_prs_projects_the_pr_list_fields() -> None:
     assert fake.routes() == [f"{R}/pulls?state=open&per_page=100&page=1"]
 
 
+@pytest.mark.parametrize("missing", ["state", "merged_at", "both", "base", "head"])
+def test_by_head_does_not_invent_open_state(missing: str) -> None:
+    def reply(argv: list[str]) -> str:
+        if "/files?" in str(argv):
+            return "[]"
+        same = {"full_name": REPO}
+        pull: dict[str, Any] = {
+            "number": 7,
+            "head": {"ref": "feat/job", "repo": same},
+            "base": {"ref": "main", "repo": same},
+        }
+        if missing in ("head", "base"):
+            pull.update(state="closed", merged_at="2026-03-01T10:00:00Z")
+            del pull[missing]["repo"]
+        elif missing == "state":
+            pull["merged_at"] = None
+        elif missing == "merged_at":
+            pull["state"] = "closed"
+        return json.dumps([pull])
+
+    with pytest.raises(GhError, match="merge evidence"):
+        RealGhRestClient(run=reply).list_prs_by_head(REPO, "feat/job")
+
+
+def test_by_head_preserves_a_deleted_fork() -> None:
+    def reply(argv: list[str]) -> str:
+        if "/files?" in str(argv):
+            return "[]"
+        pull = {
+            "number": 7,
+            "state": "closed",
+            "merged_at": "2026-03-01T10:00:00Z",
+            "head": {"ref": "feat/job", "repo": None},
+            "base": {"ref": "main", "repo": {"full_name": REPO}},
+        }
+        return json.dumps([pull])
+
+    (pr,) = RealGhRestClient(run=reply).list_prs_by_head(REPO, "feat/job")
+    assert pr["state"] == "MERGED" and pr["isCrossRepository"]
+
+
 def test_list_prs_by_head_carries_head_oid_and_files() -> None:
     client, fake = _client()
     got = client.list_prs_by_head(REPO, "docs/r8-light-path-benchmark")
@@ -500,6 +541,31 @@ def test_contents_reads() -> None:
         "# fr triage batches"
     )
     assert parse_api(fake.calls[-1])[1] == "Accept: application/vnd.github.raw+json"
+
+
+def test_a_ref_read_names_the_ref_on_the_contents_route() -> None:
+    """l-tests-r2: a read at `fr` never falls back to the default branch."""
+    routes: list[str] = []
+
+    def reply(argv: list[str]) -> str:
+        routes.extend(a for a in argv if a.startswith("repos/"))
+        return json.dumps([{"name": "01.yaml"}])
+
+    client = RealGhRestClient(run=reply)
+    assert client.list_dir(REPO, "features/a", ref="fr/x") == ["01.yaml"]
+    assert client.file_exists(REPO, "features/a/01.yaml", ref="fr/x")
+    assert routes == [
+        f"repos/{REPO}/contents/features/a?ref=fr%2Fx",
+        f"repos/{REPO}/contents/features/a/01.yaml?ref=fr%2Fx",
+    ]
+
+
+def test_list_prs_by_head_requires_a_list_of_records() -> None:
+    """l-tests-r6: an answer that is no list of records is no evidence, never an empty
+    history: `{}` would otherwise read as "no PR of this branch ever merged"."""
+    for answer in ("{}", '["x"]'):
+        with pytest.raises(GhError, match="list of records"):
+            RealGhRestClient(run=lambda argv, a=answer: a).list_prs_by_head(REPO, "feat/job")
 
 
 def test_file_exists_and_list_dir_read_a_404_as_absent() -> None:

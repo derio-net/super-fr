@@ -12,7 +12,7 @@ covers:
   - plugins/super-fr/skills/fr-init/SKILL.md
   - packages/fr/src/fr/commands/init_cmd.py
   - packages/fr/src/fr/commands/services_cmd.py
-reviewed: 2026-12-16 still true; omp-subagent-model says the fr-init interview uses omp's ask in an interactive session, which this page does not describe; 2026-12-15 still true; omp-harness phase 6 adds omp sentences to the harness clauses of the skills this page covers and changes none of the behaviour it describes; 2026-11-28 before fr 9.2 scaffold still adds to the old declarations file and from 9.2 it refuses and names the migration (S1 follow-ups R2); 2026-11-25 profile declarations move to `.fr/profiles.yaml` in the configuration space (S1 R9); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-13 init's writers refuse in a stealth workspace (placement-resolver p4-r3)
+reviewed: 2026-12-19 settings init, not scaffold, sets up quiet on a fresh origin (R39); 2026-12-16 still true; omp-subagent-model says the fr-init interview uses omp's ask in an interactive session, which this page does not describe; 2026-12-15 still true; omp-harness phase 6 adds omp sentences to the harness clauses of the skills this page covers and changes none of the behaviour it describes; 2026-11-28 before fr 9.2 scaffold still adds to the old declarations file and from 9.2 it refuses and names the migration (S1 follow-ups R2); 2026-11-25 profile declarations move to `.fr/profiles.yaml` in the configuration space (S1 R9); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-13 init's writers refuse in a stealth workspace (placement-resolver p4-r3)
 ---
 
 <!-- site:illustration crib -->
@@ -36,6 +36,16 @@ Unlike most fr skills, this one is interactive on purpose. What credentials a ru
 is a decision that belongs to you, so the skill is exempt from the unattended contract.
 Inside an [fr-goal](01-fr-goal.md) run, a missing profile pauses the run, you do the
 interview, and the run resumes.
+
+## Where should fr put its records?
+
+Scaffolding profiles does not switch placement. To initialize settings as well, run
+`fr settings init` on a fresh repository with an `origin` before adding fr configuration.
+That command creates the quiet switch and lists any remaining setup. Use
+`fr settings init --repo` if you want settings and records on the product branches.
+A repository without an `origin` gets product settings by default. Existing placements
+do not change automatically; use `fr placement move --to quiet` to carry an existing
+repository's fr settings, configuration and records.
 
 ## What does a worked example look like?
 

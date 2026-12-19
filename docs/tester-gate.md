@@ -257,8 +257,9 @@ and the queue does not count it when it keeps the waves' gates apart.
 A spec's `environments:` line must name only listed environments. fr has no default list.
 When the repo lists none, every environment a spec names is unlisted. The `brainstorm` and
 `spec-review` steps do not accept such a spec, and `fr validate artifacts` reports it. The message
-names the environments and the setting. With no list, it also names `fr settings init`,
-which asks for the environments at a terminal. Until the list exists, every instance holds a
+names the environments and the setting. With no list, it also says where to add one. Under
+quiet, that is `fr-config`. Under the repo placement, it is `fr settings init --repo`, which
+asks for the environments at a terminal. Until the list exists, every instance holds a
 final, and `fr release status` says that the list is missing, even when nothing waits.
 `fr release status` shows each waiting instance as holding the final or the close-out only.
 An fr older than the list refuses a `schema: 4` settings file.

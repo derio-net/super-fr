@@ -79,6 +79,7 @@ class _FrGroup(TyperGroup):
     def invoke(self, ctx: Any) -> Any:  # a click Context; fr never imports click
         from fr import git_cache
         from fr.artifacts.paths import AmbiguousArtifactError
+        from fr.placement import notice
         from fr.placement.modes import running
         from fr.settings import SettingsError
 
@@ -89,6 +90,7 @@ class _FrGroup(TyperGroup):
                 if command is None:
                     return super().invoke(ctx)
                 with running(command, self._root):
+                    notice.notify(self._root, command)
                     return super().invoke(ctx)
         except (SettingsError, AmbiguousArtifactError) as e:
             typer.echo(f"fr: settings: {e}", err=True)

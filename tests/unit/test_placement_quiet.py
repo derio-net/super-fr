@@ -158,7 +158,7 @@ def test_a_repo_file_claiming_quiet_is_refused_pointing_at_the_switch(tmp_path: 
     with pytest.raises(SettingsError) as caught:
         load_settings(root)
     message = str(caught.value)
-    assert ".fr/settings.yaml" in message and "fr settings init --quiet" in message
+    assert ".fr/settings.yaml" in message and "fr placement move --to quiet" in message
 
 
 def test_two_branches_of_one_name_share_no_directory(tmp_path: Path) -> None:

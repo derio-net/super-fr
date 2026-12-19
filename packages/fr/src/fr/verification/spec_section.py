@@ -113,8 +113,8 @@ def unlisted_envs(envs: tuple[str, ...], listed: Collection[str] | None) -> str 
     if not missing:
         return None
     if listed is None:
-        where = "lists none (run `fr settings init` at a terminal, or add `environments:` at "
-        where += "settings schema 4)"
+        where = "lists none (add `environments:` at settings schema 4: on `fr-config` under "
+        where += "quiet, or with `fr settings init --repo` at a terminal under repo)"
     else:
         where = f"lists {', '.join(listed) or 'none'}: add it there, or name a listed one"
     return (

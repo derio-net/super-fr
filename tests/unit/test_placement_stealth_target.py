@@ -58,6 +58,7 @@ def _files(root: Path) -> set[str]:
          "--tracking", "none"),
         ("settings", "init"),
         ("settings", "init", "--quiet"),
+        ("settings", "init", "--repo"),
     ],
 )  # fmt: skip
 def test_repo_configuration_writers_refuse_before_writing(

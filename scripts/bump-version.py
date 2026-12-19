@@ -26,7 +26,7 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 # The surface list lives in one module (spec 2026-09-26-version-bump-churn
-# §3.B); every reader — this script, the change-fragment gate, release.py —
+# §3.B); every reader — this script, the change-fragment gate, release_program.py —
 # imports it so there is exactly one list.
 sys.path.insert(0, str(REPO / "scripts"))
 from version_surfaces import Surface, spelling, version_surfaces, write_version  # noqa: E402

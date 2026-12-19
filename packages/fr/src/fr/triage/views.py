@@ -137,7 +137,7 @@ def queue_unconfigured(snap: Snapshot, facts: Facts) -> dict[str, tuple[str, str
         if repo is None or repo in out or snap.stages.get(b.id) != "pr-open":
             continue
         block = facts.config_for(repo).queue
-        if block is None or block.ci is None:
+        if (block is None or block.ci is None) and not facts.release_refusal(repo):
             out[repo] = (b.id, QUEUE_CONFIG_NEED.format(repo=repo))
     return out
 
@@ -219,7 +219,8 @@ def drive_snapshot(
     requested = {e.repo for e in judgements.queue_requests}  # p5-r2: a request's repo too
     queue_cfg = {
         r: queue_config(block, facts.config_for(r)) for r in sorted(set(repos.values()) | requested)
-        if (block := facts.config_for(r).queue) is not None and block.ci is not None
+        if (block := facts.config_for(r).queue) is not None
+        and (block.ci is not None or facts.release_refusal(r))
     }  # fmt: skip
     try:
         driven_by = scope_id(facts.scope)
@@ -722,7 +723,10 @@ def next_up(
     # The driver's own count (batch-driver-truth R1): its occupants, R36 included, plus what
     # this pass starts, never a second tally of the in-flight stages.
     in_flight = len(plan.occupants) + len(started)
+    refused = facts.release_refusals()
     for b in sorted(judgements.batches, key=dispatch_key):
+        if snap.repos.get(b.id) in refused:
+            continue  # the single per-repo Need covers all of its proposed batches
         if snap.stages.get(b.id) != "proposed" or b.id in started or b.id in skipped:
             continue
         labels = snap.dep_labels

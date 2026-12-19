@@ -190,6 +190,8 @@ def queue_add_command(
     scope = _scope(repo, org)
     target, facts, judgements = _load_state(scope, dir_override, workspace)
     owner_repo, number = _target(pr, facts)
+    if why := facts.release_refusal(owner_repo):
+        fail(f"{owner_repo}: {why}; nothing written")
     # gates-and-queue R30: the queue serves only a repo off the `repo` placement
     try:  # p4-r9: at the clone the driver reads, not whatever the working directory is
         clone = placement_gate.clone_option(owner_repo, checkout)
@@ -402,12 +404,18 @@ def queue_retry_command(
     from fr.triage.queue_record import halted, queue_writer
 
     scope = _scope(repo, org)
-    target, _, judgements = _load_state(scope, dir_override, workspace)
+    target, facts, judgements = _load_state(scope, dir_override, workspace)
     sid = scope_id(scope)
     stopped = halted(list(judgements.queues), sid, queue_repo)
     if not stopped:
         where = f" for {queue_repo}" if queue_repo else ""
         fail(f"no halted merge queue in scope {sid}{where}; nothing to retry", code=1)
+    for name, why in facts.release_refusals().items():
+        if name in stopped:
+            console.print(f"{name}: {why}; not retried", markup=False)
+            del stopped[name]
+    if not stopped:
+        fail("no eligible merge queue; nothing written", code=2)
     for name, halt in stopped.items():
         console.print(
             f"retry {name}'s merge queue ({halt.state}: {halt.detail}): append a queue_retry "
@@ -468,7 +476,7 @@ def queue_release_command(
     if version is not None and not _VERSION.match(version):
         fail(f"--version {version!r} is not X.Y.Z or X.Y.Z-rc.N", code=2)
     scope = _scope(repo, org)
-    target, _, judgements = _load_state(scope, dir_override, workspace)
+    target, facts, judgements = _load_state(scope, dir_override, workspace)
     sid = scope_id(scope)
     records = list(judgements.queues)
     names = queue_repos(records, sid, queue_repo)
@@ -479,6 +487,8 @@ def queue_release_command(
     if len(names) > 1:
         fail(f"scope {sid} has queues of {', '.join(names)}: name one", code=2)
     (name,) = names
+    if not cancel and (why := facts.release_refusal(name)):
+        fail(f"{name}: {why}; nothing written", code=2)
     if retry:
         block = blocked_releases(records, sid, name).get(name)
         if block is None:

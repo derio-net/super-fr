@@ -209,6 +209,7 @@ class ArtifactRef:
     kind: str
     repo: str
     path: str
+    ref: str | None = None  # branch in the named repository; None means its default
 
     def __post_init__(self) -> None:
         if self.path.startswith("./"):

@@ -9,13 +9,15 @@ and a handle another runner minted never matches a herdr pane.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Container, Iterator, Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fr.session_age import FRESH_SESSION_GRACE
 from fr.triage.model import (
     ArchiveConflictEvent,
+    Batch,
     CloseoutEvent,
     ConflictEvent,
     DispatchEvent,
@@ -24,20 +26,39 @@ from fr.triage.model import (
     load_judgements,
 )
 
+if TYPE_CHECKING:
+    from fr.triage.batch_drive import Snapshot
+
+
+def refused_handles(snap: Snapshot, refused: Container[str]) -> Iterator[str]:
+    """Spare even long-idle sessions of repos whose release mode refuses work."""
+    for batch in snap.batches:
+        if snap.repos.get(batch.id, "") in refused:
+            for _, handle in _batch_starts(batch):
+                if handle:
+                    yield handle
+    for marker in snap.closeouts:
+        if marker.repo in refused and marker.handle:
+            yield marker.handle
+
 
 def _started(judgements: Judgements) -> Iterator[tuple[datetime, str | None]]:
     """Every (when, handle) the state records as a session the driver started."""
     for batch in judgements.batches:
-        for event in batch.events:
-            if isinstance(event, DispatchEvent | CloseoutEvent):
-                yield event.at, event.handle
-            elif isinstance(event, ConflictEvent | ArchiveConflictEvent):
-                if event.delivered == "fresh":
-                    yield event.at, event.handle
-            elif isinstance(event, ReplacementEvent):
-                yield event.at, event.target_pane or event.pane
+        yield from _batch_starts(batch)
     for marker in judgements.closeouts:
         yield marker.at, marker.handle
+
+
+def _batch_starts(batch: Batch) -> Iterator[tuple[datetime, str | None]]:
+    for event in batch.events:
+        if isinstance(event, DispatchEvent | CloseoutEvent):
+            yield event.at, event.handle
+        elif isinstance(event, ConflictEvent | ArchiveConflictEvent):
+            if event.delivered == "fresh":
+                yield event.at, event.handle
+        elif isinstance(event, ReplacementEvent):
+            yield event.at, event.target_pane or event.pane
 
 
 def fresh_handles(judgements: Judgements, cutoff: datetime) -> frozenset[str]:

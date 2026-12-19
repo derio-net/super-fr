@@ -1,6 +1,6 @@
 """What counts as installable: the one definition (spec 2026-11-08-sweep-fixes R17).
 
-`release.py` asks it whether a release candidate would carry anything a consumer
+`release_program.py` asks it whether a release candidate would carry anything a consumer
 installs. It is a denylist on purpose: a path nobody thought about counts as
 installable, which costs at worst a spare RC and never a stranded change.
 `requires_bump` (`check-change-fragment.py`) is narrower, and

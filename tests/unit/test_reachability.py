@@ -17,10 +17,13 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.workflow.model import parse_manifest
 
 from tests.fixture_loader import unit_fixture
+from tests.unit.settings_repo import git, make_repo
+from tests.unit.test_placement_quiet import push_quiet_switch
 
 MINIMAL = unit_fixture("v2_plan_minimal")
 
@@ -43,6 +46,124 @@ REPORT_SHAPE = parse_manifest(
     "workflow: research\nschema: 1\nunit: run\n"
     "steps:\n  - id: write\n    kind: agent\n    emits: [report]\n"
 )
+
+
+FIRST = "features/2026-03/one"
+SECOND = "features/2026-04/two"
+
+
+def quiet_inputs(tmp_path: Path, *, tracked: bool = True, policy: str = "") -> tuple[Path, Path]:
+    """Two clean roots on a local bare origin; no cursor or placement worktree."""
+    import shutil
+
+    import yaml
+
+    work = make_repo(tmp_path)
+    push_quiet_switch(work, "schema: 1\nplacement: quiet\n" + policy)
+    base = git(work, "rev-parse", "HEAD").strip()
+    author = tmp_path / "author"
+    git(work, "clone", "-q", "--branch", "fr", str(tmp_path / "origin.git"), str(author))
+    for n, (path, fid) in enumerate(((FIRST, "2026-03-one"), (SECOND, "2026-04-two")), 1):
+        root = author / path
+        plan = root / "plans/job"
+        shutil.copytree(MINIMAL, plan)
+        old = "formerly:\n  spec: old-spec\n  plans: {job: old-plan}\n" if n == 1 else ""
+        (root / "feature.yaml").write_text(
+            f"fr_schema: 1\nbranch: feat/job-{n}\nbase: {base}\n{old}"
+        )
+        (root / "spec.md").write_bytes(f"# Real spec {n}\r\n".encode())
+        meta = yaml.safe_load((plan / "_meta.yaml").read_text())
+        meta.update(
+            plan="old-plan" if old else f"{fid}--job",
+            spec="old-spec" if old else fid,
+            target_repo="example/work",
+        )
+        (plan / "_meta.yaml").write_text(yaml.safe_dump(meta))
+        (plan / "_prose.md").write_text(f"Plan text {n}\n")
+        if tracked:
+            phase = yaml.safe_load((plan / "01.yaml").read_text())
+            phase["phase"]["tracking_issue"] = f"https://github.com/example/work/issues/{n}"
+            (plan / "01.yaml").write_text(yaml.safe_dump(phase))
+    publish_inputs(work, author)
+    return work, author
+
+
+def publish_inputs(work: Path, author: Path) -> None:
+    git(author, "add", "-A")
+    git(author, "commit", "-qm", "publish")
+    git(author, "push", "-q", "origin", "fr")
+    git(work, "fetch", "-q", "origin", "fr")
+
+
+@pytest.mark.parametrize("changed", ["01.yaml", "extra", "_prose.md", "../../spec.md"])
+def test_quiet_dispatch_checks_local_bytes(tmp_path: Path, changed: str) -> None:
+    from fr.placement.dispatch import QuietPlans
+    from fr.settings import SettingsError
+
+    repo, author = quiet_inputs(tmp_path)
+    directory = author / FIRST / "plans/job"
+    pushed = QuietPlans(repo)
+    plan = pushed.plan(directory)
+    assert plan.meta.plan == "old-plan"
+    assert plan.snapshot is not None
+    assert plan.snapshot.spec_text == "# Real spec 1\r\n"
+    (directory / changed).write_text("only here\n")
+    with pytest.raises(SettingsError, match="origin/fr"):
+        pushed.plan(directory)
+
+
+@pytest.mark.parametrize(
+    "problem", ["wrong", "missing", "malformed", "link", "absent", "phase", "binary"]
+)
+def test_quiet_refuses_unusable_pushed_inputs(tmp_path: Path, problem: str) -> None:
+    from fr.placement.dispatch import QuietPlans
+    from fr.settings import SettingsError
+
+    repo, author = quiet_inputs(tmp_path)
+    root = author / FIRST
+    if problem == "absent":
+        git(repo, "update-ref", "-d", "refs/remotes/origin/fr")
+    else:
+        if problem == "wrong":
+            meta = root / "plans/job/_meta.yaml"
+            meta.write_text(meta.read_text().replace("old-spec", "2026-04-two"))
+        elif problem == "missing":
+            (root / "spec.md").unlink()
+        elif problem == "phase":
+            import shutil
+
+            shutil.copyfile(root / "plans/job/01.yaml", root / "plans/job/02.yaml")
+        elif problem == "binary":
+            (root / "plans/job/other").write_bytes(b"not\0text")
+        elif problem == "link":
+            (root / "plans/job/extra").symlink_to("../../spec.md")
+        else:
+            (root / "feature.yaml").write_text("fr_schema: broken\n")
+        publish_inputs(repo, author)
+    with pytest.raises(SettingsError, match="origin/fr"):
+        QuietPlans(repo).plan(Path("old-plan"))
+
+
+def test_remote_inputs_use_the_named_branch(tmp_path: Path) -> None:
+    from fr_dispatch.reachability import check_reachable, unverifiable_inputs
+    from fr_dispatch.work_item import ArtifactRef, WorkItem
+
+    from tests.unit.fakes import FakeGhClient
+
+    remote = "example/remote"
+    inputs = (
+        ArtifactRef("plan", remote, "job", ref="fr"),
+        ArtifactRef("spec", remote, "story.md", ref="fr"),
+    )
+    item = WorkItem("example/work/story/job/phase/1", "phase", "test", "example/work", None, inputs)
+    gh = FakeGhClient()
+    gh.remote_files.add((remote, "story.md"))
+    gh.remote_tree[remote, "job/01.yaml"] = ""
+    assert unverifiable_inputs([item], home_repo=item.repo) == list(inputs)
+    refusal = check_reachable([item], tmp_path, home_repo=item.repo, gh=gh)
+    assert refusal and "origin/fr" in refusal and "story.md" in refusal and "job" in refusal
+    gh.ref_files.update({(remote, "fr", "story.md"), (remote, "fr", "job/01.yaml")})
+    assert check_reachable([item], tmp_path, home_repo=item.repo, gh=gh) is None
 
 
 # ── required_inputs: needs minus emits, repo-tracked only ──────────────

@@ -115,6 +115,13 @@ def redact_url(url: str) -> str:
     return url
 
 
+def forge_cause(exc: BaseException) -> str:
+    """A bounded forge diagnostic, with credentials, paths and URLs omitted."""
+    from fr.reason_text import exc_reason
+
+    return re.sub(r"\S*[/\\]\S*", "<path>", exc_reason(exc))
+
+
 def slug_from_url(url: str) -> str | None:
     """The `owner/repo` path of a remote URL (https, ssh://, scp-like)."""
     m = _REMOTE_PATH_RE.match(url.strip()) if url.strip() else None

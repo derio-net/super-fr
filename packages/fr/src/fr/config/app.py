@@ -41,15 +41,31 @@ def app_available(client: GhClient, repo: str) -> bool:
     pull request itself, as it did before the app. Read once per command and repo."""
     if repo in _CACHE:
         return _CACHE[repo]
+    found = app_status(client, repo) is True
+    _CACHE[repo] = found
+    return found
+
+
+def app_status(client: GhClient, repo: str, *, workflow_present: bool | None = None) -> bool | None:
+    """Installed, missing, or unreadable. A caller with the default tree may supply the
+    workflow's presence directly rather than rely on the forge's fail-soft file probe."""
     from fr.ghclient import UnsupportedForgeOperation
     from fr.hostclient import FORGE_ERRORS
 
-    errors: tuple[type[Exception], ...] = (UnsupportedForgeOperation, *FORGE_ERRORS)
-    found = False
+    # A malformed answer (not JSON, not the expected shape) is unknown, never a crash.
+    errors: tuple[type[Exception], ...] = (
+        UnsupportedForgeOperation,
+        *FORGE_ERRORS,
+        OSError,
+        RuntimeError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+    )
     try:
-        if client.file_exists(repo, WORKFLOW_PATH):
-            found = bool(client.repo_variable(repo, APP_VARIABLE))
+        if workflow_present is None:
+            workflow_present = client.file_exists(repo, WORKFLOW_PATH)
+        return workflow_present and bool(client.repo_variable(repo, APP_VARIABLE))
     except errors:
-        found = False
-    _CACHE[repo] = found
-    return found
+        return None

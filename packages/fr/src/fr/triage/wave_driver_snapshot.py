@@ -161,9 +161,12 @@ class SnapshotMixin(DriverState):
         qrepos = reader_repos(repos, judgements.queue_requests, scope_id(self.scope),
                               facts.repos)  # fmt: skip
         placements = self._placements(qrepos, unread)  # R30: a carried repo is read too
+        release_held = facts.release_refusals()
         try:
             for e in queue:
                 repo = repos[e.batch.id]
+                if repo in release_held:
+                    continue
                 client = self.client(facts, repo)
                 view = client.pr_view(repo, e.pr.number)
                 verdict, failing = checks_verdict(
@@ -206,7 +209,7 @@ class SnapshotMixin(DriverState):
             for b in judgements.batches:
                 if stages[b.id] not in ("merged", "partial") or b.id not in repos:
                     continue
-                if repos[b.id] in unread:
+                if repos[b.id] in unread or repos[b.id] in release_held:
                     continue
                 if repos[b.id] in carried:  # nothing read: unknown, so nothing planned
                     if closeout_event(b) is None:
@@ -273,12 +276,13 @@ class SnapshotMixin(DriverState):
                     stale.append(b)
             self._queue_needs, self._queue_live = {}, live
             queue_reads = self._wave_queue_reads(facts, judgements, qrepos, {*unread, *carried})
-            queue_reads.update(operator_reads(self, facts, judgements, qrepos, {*unread, *carried}))
+            skip = {*unread, *carried, *release_held}
+            queue_reads.update(operator_reads(self, facts, judgements, qrepos, skip))
             queue_reads["queue_released"] = self._ops_pre_reads(
-                facts, judgements, qrepos, queue, live, {*unread, *carried}
+                facts, judgements, qrepos, queue, live, skip
             )
             queue_reads.update(lineage_reads(
-                self, facts, judgements, qrepos, live, queue_reads["bases"], {*unread, *carried},
+                self, facts, judgements, qrepos, live, queue_reads["bases"], skip,
                 reads=queue_reads,
             ))  # fmt: skip
         except FORGE_ERRORS as exc:
@@ -286,7 +290,8 @@ class SnapshotMixin(DriverState):
         done_waves = finished_waves(judgements.batches, stages)
         # A carried repo's issues and claim comments are current (its probes answered
         # unchanged), so its owed claims are planned like any read repo's (p2-r6).
-        claim_plan = self._claim_plan(facts, judgements, repos, unread, now)
+        refused = {**unread, **release_held}
+        claim_plan = self._claim_plan(facts, judgements, repos, refused, now)
         default_branch = {r: self._default_branch(r) for r in archives}
         closing_sessions = self.yes and not self.keep_sessions
         sessions = frozenset[str]()
@@ -295,7 +300,9 @@ class SnapshotMixin(DriverState):
             finished = [
                 b
                 for b in chosen
-                if b.id in repos and is_finished(b, stages[b.id], archives.get(repos[b.id], ()))
+                if b.id in repos
+                and repos[b.id] not in release_held
+                and is_finished(b, stages[b.id], archives.get(repos[b.id], ()))
             ]
             sessions = self._sessions(facts, finished, repos)
         existing, probed = frozenset[str](), frozenset[str]()
@@ -304,10 +311,13 @@ class SnapshotMixin(DriverState):
             stale_live, asked = self._existing(facts, stale, repos, soft=True)
             existing |= stale_live
             probed = frozenset(b.id for b in stale if closeout_item_id(repos[b.id], b.id) in asked)
+        if release_held:
+            chosen = [b for b in chosen if repos.get(b.id) not in release_held]
         idle = self._idle(facts, chosen, repos, stages, archives, now) if self.yes else ()
         session_status = self._batch_sessions(facts, chosen, repos, live) if self.yes else {}
-        ledgers = self._ledgers(facts, judgements, stages, repos, ids, {*unread, *carried})
-        since, since_unread = self._final_since(set(qrepos.values()), unread)  # t8-b1
+        ledgers = self._ledgers(facts, judgements, stages, repos, ids, skip)
+        read_repos = set(qrepos.values())
+        since, since_unread = self._final_since(read_repos, refused)  # t8-b1
         gated_merged, gated_unread = gated_reads(
             facts,
             judgements.batches,
@@ -315,7 +325,7 @@ class SnapshotMixin(DriverState):
             since_unread=since_unread,
             vouch=self._gate_vouch(facts),  # t8-a2: a pass counts only when vouched
         )  # R36a
-        final_envs, envs_unread = self._final_envs(set(qrepos.values()), unread)  # R36b, p8-r4
+        final_envs, envs_unread = self._final_envs(read_repos, refused)  # R36b, p8-r4
         return Snapshot(
             gated_merged=gated_merged,
             gated_unread=gated_unread,
@@ -359,7 +369,7 @@ class SnapshotMixin(DriverState):
             rejected=rejected_by_batch(judgements.batches, facts),
             refused={b.id: why for b in chosen if (why := self.adapter.refusal(b)) is not None},
             ledgers=ledgers,
-            loose_ledgers=self.ports.loose_ledgers(self, facts, judgements, {*unread, *carried}),
+            loose_ledgers=self.ports.loose_ledgers(self, facts, judgements, skip),
             awaiting_unlabelled=awaiting_unlabelled(facts),
             ledger_unknown=fact_ledger_unknown(judgements.batches, facts, stages),
             post_merge_repos=frozenset(

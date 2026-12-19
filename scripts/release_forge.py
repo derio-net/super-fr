@@ -1,0 +1,616 @@
+"""Forge facts and tag operations for the train release checker."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import NoReturn
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from release_program import BOT_EMAIL, BOT_NAME, ReleaseError, release_subject_version  # noqa: E402
+from versions import FINAL_TAG_RE, Version  # noqa: E402
+
+REMOTE = "origin"
+BRANCH = "main"
+
+
+def _run_gh(args: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["gh", *args], capture_output=True, text=True)
+
+
+_AUTH_ENV_VARS = (
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+    "FR_RELEASE_STATUS_TOKEN",  # release.yml's workflow token for the merged-PR read
+)
+
+
+def _credential_free_env() -> dict[str, str]:
+    """The offline fr decision and local Git commands get no forge token."""
+    return {k: v for k, v in os.environ.items() if k not in _AUTH_ENV_VARS}
+
+
+STATUS_SCHEMA = 1
+STATUS_TOKEN_VAR = "FR_RELEASE_STATUS_TOKEN"
+MERGED_PR_LIMIT = 1000
+"""`gh pr list --limit`: a read that returns this many may be truncated, so it refuses."""
+MERGED_PR_FIELDS = (
+    "number,title,url,mergedAt,headRefName,headRefOid,labels,isCrossRepository,headRepositoryOwner"
+)
+
+
+def _run_gh_read(args: list[str]) -> subprocess.CompletedProcess[str]:
+    """A read-only `gh` call (the merged PRs and their labels). In release.yml it uses
+    the workflow token (`FR_RELEASE_STATUS_TOKEN`, pull-requests read), not the app's."""
+    env = dict(os.environ)
+    if env.get(STATUS_TOKEN_VAR):
+        env["GH_TOKEN"] = env[STATUS_TOKEN_VAR]
+    return subprocess.run(["gh", *args], capture_output=True, text=True, env=env)
+
+
+def _run_release_decide(
+    repo: Path, facts: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+) -> list[dict[str, object]]:
+    """`fr release status --from-json FACTS --json`'s `waiting` (exit-gates R21). Any
+    failure refuses: an empty answer would cut a final.
+
+    fr only decides here: this module already read the forge, so fr runs with no forge
+    credential (`_credential_free_env`, plus an empty gh config dir so no stored login
+    is readable either)."""
+    with tempfile.TemporaryDirectory(prefix="fr-release-gh-") as gh_config:
+        env = {**_credential_free_env(), "GH_CONFIG_DIR": gh_config}
+        r = run(
+            [
+                "uv",
+                "run",
+                "--locked",
+                "fr",
+                "release",
+                "status",
+                "--from-json",
+                str(facts),
+                "--json",
+            ],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+    def refuse(why: str) -> NoReturn:
+        raise ReleaseError(
+            "`fr release status --from-json` failed, so what still waits on a post-merge "
+            f"gate is unknown; refusing to choose between an RC and the final:\n{why}"
+        )
+
+    if r.returncode != 0:
+        refuse((r.stderr or r.stdout).strip() or f"exit {r.returncode}")
+    try:
+        doc = json.loads(r.stdout)
+    except json.JSONDecodeError as exc:
+        refuse(f"not JSON: {exc}")
+    if not isinstance(doc, dict) or doc.get("schema") != STATUS_SCHEMA:
+        refuse(f"no schema-{STATUS_SCHEMA} document in {r.stdout.strip()[:200]!r}")
+    waiting = doc.get("waiting")
+    if not isinstance(waiting, list):
+        refuse(f"no schema-{STATUS_SCHEMA} `waiting` list in {json.dumps(doc)[:200]!r}")
+    return waiting
+
+
+@dataclass(frozen=True)
+class Commands:
+    """The checker's forge writes, forge reads and offline gate decision."""
+
+    gh: Callable[[list[str]], subprocess.CompletedProcess[str]] = _run_gh
+    gh_read: Callable[[list[str]], subprocess.CompletedProcess[str]] = _run_gh_read
+    decide: Callable[[Path, Path], list[dict[str, object]]] = _run_release_decide
+
+
+# -- git ---------------------------------------------------------------------
+
+
+# Authenticates ONE git command through gh's credential helper, which reads
+# GH_TOKEN from this process's env. Nothing is persisted: checkout runs with
+# persist-credentials: false, so no config file holds the token.
+_PUSH_AUTH = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
+
+
+def _git(
+    repo: Path, *args: str, check: bool = True, auth: bool = False
+) -> subprocess.CompletedProcess[str]:
+    cmd = ["git", *(_PUSH_AUTH if auth else []), *args]
+    # Only an authenticated push reads the token (through gh's helper); every other git
+    # command runs credential-free.
+    env = None if auth else _credential_free_env()
+    r = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, env=env)
+    if check and r.returncode != 0:
+        raise ReleaseError(f"git {' '.join(args)} failed: {r.stderr.strip()}")
+    return r
+
+
+def _out(repo: Path, *args: str) -> str:
+    return _git(repo, *args).stdout
+
+
+def _bot(*args: str) -> list[str]:
+    return ["-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}", *args]
+
+
+def _rev(repo: Path, ref: str) -> str:
+    return _out(repo, "rev-parse", "--verify", f"{ref}^{{commit}}").strip()
+
+
+def last_final(repo: Path) -> Version | None:
+    """The highest final tag by version; an RC tag never counts."""
+    tags = _out(repo, "tag", "--list", "v*").splitlines()
+    return max((Version.from_tag(tag) for tag in tags if FINAL_TAG_RE.match(tag)), default=None)
+
+
+_PR_SUBJECT_RE = re.compile(r"\(#(\d+)\)\s*$|^Merge pull request #(\d+)\b")
+
+
+def logged_pr_dates(repo: Path, tag: Version) -> dict[int, str]:
+    """The PR numbers `git log --first-parent <tag>..HEAD` names, each with the committer
+    date of its newest commit: a squash merge's `(#N)` subject or a merge commit's
+    `Merge pull request #N`; the release bot's own commits are skipped. Only the
+    first-parent line: a commit inside a merge-committed branch is not a landing, and its
+    `(#N)` is usually an issue ref, not a PR (gh#1333)."""
+    out = _out(
+        repo, "log", "--first-parent", f"refs/tags/{tag.tag}..HEAD", "--format=%an%x00%cI%x00%s"
+    )
+    dates: dict[int, str] = {}
+    for line in out.splitlines():
+        author, _, rest = line.partition("\x00")
+        date, _, subject = rest.partition("\x00")
+        if author == BOT_NAME and release_subject_version(subject) is not None:
+            continue
+        m = _PR_SUBJECT_RE.search(subject)
+        if m:
+            dates.setdefault(int(m.group(1) or m.group(2)), date)  # newest first: keep it
+    return dates
+
+
+_REASON_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+_REASON_URL_CREDS = re.compile(r"(?<=://)[^/\s@]+@")
+_REASON_TOKENS = re.compile(
+    r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{10,})"
+)
+
+
+def _safe_reason(text: object, limit: int = 300) -> str:
+    """*text* on one line, with no control character, URL credential or token-shaped string,
+    at most *limit* characters (security scan of lens l-errors-r1): `fr.reason_text`'s
+    rule, restated here because this script imports no fr."""
+    flat = " ".join(_REASON_CONTROL.sub(" ", str(text)).split())
+    flat = _REASON_TOKENS.sub("***", _REASON_URL_CREDS.sub("***@", flat))
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+
+
+class GateStateUnknownError(Exception):
+    """What waits on a post-merge gate cannot be known: a final cannot be confirmed. Its text
+    is `_safe_reason`'s: it may carry git or gh output."""
+
+    def __init__(self, message: object) -> None:
+        super().__init__(_safe_reason(message))
+
+
+def _closed_unmerged(cmds: Commands, number: int, date: str) -> dict[str, object] | str:
+    """PR *number* as `gh pr list --state merged` would carry it, when the forge reports it
+    CLOSED with no `mergedAt` (a push landing GitHub did not mark merged, gh#1705): dated by
+    its first-parent commit. Otherwise a short reason string, for the message that names
+    the PR still missing."""
+    r = cmds.gh_read(["pr", "view", str(number), "--json", MERGED_PR_FIELDS + ",state"])
+    if r.returncode != 0:
+        return f"gh pr view failed: {(r.stderr or r.stdout).strip()}"
+    try:
+        view = json.loads(r.stdout or "{}")
+    except json.JSONDecodeError as exc:
+        return f"gh pr view did not return JSON: {exc}"
+    if not isinstance(view, dict):
+        return "gh pr view did not return an object"
+    if view.get("state") != "CLOSED":
+        return f"state {view.get('state')}"
+    if view.get("mergedAt"):
+        return "state CLOSED but mergedAt set"
+    view.pop("state")
+    return {**view, "mergedAt": date}
+
+
+OPS_PRE_PASS_LABELS = ("gate:ops-pre-passed", "fr-queue:release")
+"""The `ops-pre` pass labels, the new one and the old alias (spec 2026-12-09-gates-and-queue
+R29c), in `fr.labels.PRE_PASS_LABELS`' order."""
+_OPS_PRE_MARKERS = ("<!-- fr:gate-pass ops-pre ", "<!-- fr-queue:release ")
+_WRITE = ("admin", "maintain", "write")
+
+
+def _gh_json(cmds: Commands, args: list[str]) -> object:
+    r = cmds.gh_read(args)
+    if r.returncode != 0:
+        raise ValueError((r.stderr or r.stdout).strip()[:200])
+    return json.loads(r.stdout or "null")
+
+
+def _writes(cmds: Commands, slug: str, login: str, seen: dict[str, bool]) -> bool:
+    """Whether *login* is no bot and holds write, maintain or admin on *slug*."""
+    if login not in seen:
+        if not login or login.endswith("[bot]"):
+            seen[login] = False
+        else:
+            got = _gh_json(cmds, ["api", f"repos/{slug}/collaborators/{login}/permission"])
+            seen[login] = isinstance(got, dict) and got.get("permission") in _WRITE
+    return seen[login]
+
+
+_OPS_PRE_MARKER_RE = re.compile(
+    r"<!-- (?:fr:gate-pass ops-pre|fr-queue:release) head=(?P<head>[0-9a-f]+) "
+    r"patch-id=[0-9a-f]* -->"
+)
+
+
+def _landing_base(repo: Path, verified: str) -> str:
+    """`fr.triage.gitseam.Checkout.landing_base`: on `origin/main`'s first-parent line, the
+    commit before the first that holds *verified*. Raises `GateStateUnknownError` when
+    `origin/main` cannot be read, does not hold *verified*, or has nothing before it."""
+    r = _git(repo, "rev-list", "--first-parent", f"refs/remotes/origin/{BRANCH}", check=False)
+    if r.returncode != 0:
+        raise GateStateUnknownError(
+            f"origin/{BRANCH} could not be read, so the main the PR landed on is unknown: "
+            f"{r.stderr.strip()}"
+        )
+    line = r.stdout.split()
+    lo, hi = 0, len(line)  # line[:k] holds verified, line[k:] does not
+    while lo < hi:
+        mid = (lo + hi) // 2
+        got = _git(repo, "merge-base", "--is-ancestor", verified, line[mid], check=False)
+        if got.returncode not in (0, 1):
+            raise GateStateUnknownError(f"git could not read {verified}: {got.stderr.strip()}")
+        lo, hi = (mid + 1, hi) if got.returncode == 0 else (lo, mid)
+    if lo == 0 or lo >= len(line):
+        raise GateStateUnknownError(
+            f"the landing of {verified} on origin/{BRANCH}, and the main before it, cannot be told"
+        )
+    return line[lo]
+
+
+def ops_pre_pass_verified(
+    cmds: Commands, slug: str, pr: dict[str, object], repo: Path | None = None
+) -> bool:
+    """R29c (review p3-r4): whether merged *pr*'s `ops-pre` pass label was last added by a
+    write-access, non-bot account, and the last comment by such an author that opens with the
+    pass marker names the merged head, or a head the merged head follows by a clean
+    succession in *repo* (lens l-security-r2). A read that fails raises
+    `GateStateUnknownError` with its text (lens l-errors-r1): unknown, never "held"."""
+    names = [
+        str(x.get("name") if isinstance(x, dict) else x)
+        for x in pr.get("labels") or []  # type: ignore[union-attr]
+    ]
+    label = next((n for n in OPS_PRE_PASS_LABELS if n in names), None)
+    if label is None:
+        return False
+    number = pr.get("number")
+    merged = str(pr.get("headRefOid") or "")
+    if not merged:
+        raise GateStateUnknownError(f"PR #{number}'s merged head was not read")
+    seen: dict[str, bool] = {}
+    try:
+        events = _gh_json(cmds, ["api", "--paginate", "--slurp",
+                                 f"repos/{slug}/issues/{number}/events"])  # fmt: skip
+        flat = [e for page in events or [] for e in (page or [])]  # type: ignore[union-attr]
+        adds = [e for e in flat if isinstance(e, dict) and e.get("event") == "labeled"
+                and (e.get("label") or {}).get("name") == label]  # fmt: skip
+        if not adds or not _writes(
+            cmds, slug, str((adds[-1].get("actor") or {}).get("login") or ""), seen
+        ):
+            return False
+        pages = _gh_json(cmds, ["api", "--paginate", "--slurp",
+                                f"repos/{slug}/issues/{number}/comments"])  # fmt: skip
+        comments = [c for page in pages or [] for c in (page or [])]  # type: ignore[union-attr]
+        heads = [
+            m.group("head")
+            for c in comments
+            if isinstance(c, dict)
+            and (m := _OPS_PRE_MARKER_RE.match(str(c.get("body") or "").lstrip()))
+            and _writes(cmds, slug, str((c.get("user") or {}).get("login") or ""), seen)
+        ]
+    except (ValueError, TypeError, AttributeError) as exc:  # JSONDecodeError is a ValueError
+        raise GateStateUnknownError(
+            f"PR #{number}'s ops-pre pass could not be verified: {exc}"
+        ) from None
+    if not heads:
+        return False
+    verified = heads[-1]
+    if verified == merged or repo is None:
+        return verified == merged
+    try:
+        return _clean_succession(repo, verified, merged)
+    except ReleaseError as exc:  # a git read that failed: unknown
+        raise GateStateUnknownError(f"PR #{number}'s ops-pre pass: {exc}") from None
+
+
+def _post_merge_passes(pr: dict[str, object]) -> list[str]:
+    """`fr.labels.post_merge_passes`: *pr*'s `gate:<g>-passed` labels but `ops-pre`'s."""
+    names = [
+        str(x.get("name") if isinstance(x, dict) else x)
+        for x in pr.get("labels") or []  # type: ignore[union-attr]
+    ]
+    return [n for n in names if n.startswith("gate:") and n.endswith("-passed")
+            and n not in OPS_PRE_PASS_LABELS]  # fmt: skip
+
+
+def gate_passes_vouched(
+    cmds: Commands, slug: str, pr: dict[str, object], seen: dict[str, bool] | None = None
+) -> list[str]:
+    """Review t8-a2 (`fr.triage.ops_pre_pass.vouched_passes`): merged *pr*'s post-merge pass
+    labels whose newest event added them and was by a write-access, non-bot account. A read
+    that fails raises `GateStateUnknownError` with its text: unknown, never "passed"."""
+    passes = _post_merge_passes(pr)
+    if not passes:
+        return []
+    number = pr.get("number")
+    seen = {} if seen is None else seen
+    try:
+        events = _gh_json(cmds, ["api", "--paginate", "--slurp",
+                                 f"repos/{slug}/issues/{number}/events"])  # fmt: skip
+        flat = [e for page in events or [] for e in (page or [])]  # type: ignore[union-attr]
+        out: list[str] = []
+        for label in passes:
+            mine = [e for e in flat if isinstance(e, dict)
+                    and e.get("event") in ("labeled", "unlabeled")
+                    and (e.get("label") or {}).get("name") == label]  # fmt: skip
+            if not mine or mine[-1].get("event") != "labeled":
+                continue
+            login = str((mine[-1].get("actor") or {}).get("login") or "")
+            if _writes(cmds, slug, login, seen):
+                out.append(label)
+    except (ValueError, TypeError, AttributeError) as exc:  # JSONDecodeError is a ValueError
+        raise GateStateUnknownError(
+            f"PR #{number}'s gate passes could not be verified: {exc}"
+        ) from None
+    return out
+
+
+def _clean_succession(repo: Path, verified: str, merged: str) -> bool:
+    """Whether *merged* follows *verified* only by commits that cannot change the PR's diff
+    (`fr.triage.gitseam.Checkout.clean_succession`'s rule): on the first-parent chain, empty
+    commits and merges whose tree is the clean automatic merge of their parents and whose
+    second parent is on main as it stood before the PR landed (`_landing_base`; lens
+    l-security-r2: a merge brings main in, nothing else, and every commit of a merged PR is on
+    today's main through its landing). Raises `GateStateUnknownError` when git cannot say,
+    or the landing cannot be told."""
+    anc = _git(repo, "merge-base", "--is-ancestor", verified, merged, check=False)
+    if anc.returncode == 1:
+        return False
+    if anc.returncode != 0:
+        raise GateStateUnknownError(
+            f"git could not tell whether {merged} follows {verified}: {anc.stderr.strip()}"
+        )
+    chain = _out(repo, "rev-list", "--first-parent", "--parents", "--topo-order",
+                 f"{verified}..{merged}").splitlines()  # fmt: skip
+    if not chain or chain[-1].split()[1:2] != [verified]:
+        return False
+    before: str | None = None  # main as it stood before the PR landed, read at the first merge
+    for line in chain:
+        commit, *parents = line.split()
+        tree = _out(repo, "rev-parse", f"{commit}^{{tree}}").strip()
+        if len(parents) == 1:
+            if tree != _out(repo, "rev-parse", f"{parents[0]}^{{tree}}").strip():
+                return False
+        elif len(parents) == 2:
+            r = _git(repo, "merge-tree", "--write-tree", "--no-messages", *parents, check=False)
+            if r.returncode != 0 or r.stdout.split()[:1] != [tree]:
+                return False
+            if before is None:
+                before = _landing_base(repo, verified)
+            on_main = _git(repo, "merge-base", "--is-ancestor", parents[1], before, check=False)
+            if on_main.returncode == 1:
+                return False
+            if on_main.returncode != 0:
+                raise GateStateUnknownError(
+                    f"git could not tell whether {parents[1]} is on origin/{BRANCH}: "
+                    f"{on_main.stderr.strip()}"
+                )
+        else:
+            return False
+    return True
+
+
+def _repo_slug(cmds: Commands) -> str:
+    slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not slug:
+        named = cmds.gh_read(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])
+        slug = named.stdout.strip() if named.returncode == 0 else ""
+    return slug if re.fullmatch(r"[\w.-]+/[\w.-]+", slug) else ""
+
+
+def merged_facts(
+    repo: Path, cmds: Commands
+) -> tuple[Version | None, str | None, list[dict[str, object]]]:
+    """`(last final tag, its date, every PR merged since)`, cross-checked against the git
+    log; raises `GateStateUnknownError` (the read is the gate's and quiet fragments' one)."""
+    tag = last_final(repo)
+    since = _out(repo, "log", "-1", "--format=%cI", f"refs/tags/{tag.tag}").strip() if tag else None
+    args = ["pr", "list", "--state", "merged", "--base", BRANCH, "--limit", str(MERGED_PR_LIMIT)]
+    if since:
+        args += ["--search", f"merged:>={since}"]
+    args += ["--json", MERGED_PR_FIELDS]
+    r = cmds.gh_read(args)
+    if r.returncode != 0:
+        raise GateStateUnknownError(f"the merged-PR read failed: {(r.stderr or r.stdout).strip()}")
+    try:
+        prs = json.loads(r.stdout or "[]")
+    except json.JSONDecodeError as exc:
+        raise GateStateUnknownError(f"`gh pr list` did not return JSON: {exc}") from None
+    if not isinstance(prs, list) or not all(isinstance(p, dict) for p in prs):
+        raise GateStateUnknownError("`gh pr list` did not return a list of PRs")
+    if len(prs) >= MERGED_PR_LIMIT:
+        raise GateStateUnknownError(
+            f"the merged-PR read returned {len(prs)} PRs, its limit: it may be truncated"
+        )
+    if tag is not None:
+        read = {int(p["number"]) for p in prs if isinstance(p.get("number"), int)}
+        logged = logged_pr_dates(repo, tag)
+        missing = sorted(set(logged) - read)
+        why: dict[int, str] = {}
+        for n in list(missing):  # R7, gh#1704: a landing the forge closed unmerged still landed
+            landed = _closed_unmerged(cmds, n, logged[n])
+            if isinstance(landed, str):
+                why[n] = landed
+            else:
+                prs.append(landed)
+                missing.remove(n)
+        if missing:
+            names = ", ".join(f"#{n} ({why[n]})" for n in missing)
+            raise GateStateUnknownError(
+                f"the merged-PR read misses {names}, merged since {tag.tag}"
+            )
+    # R29c (review p3-r4): an `ops-pre` pass counts only once verified; unverified is held
+    passing = [p for p in prs if any(
+        (x.get("name") if isinstance(x, dict) else x) in OPS_PRE_PASS_LABELS
+        for x in p.get("labels") or [])]  # type: ignore[union-attr]  # fmt: skip
+    slug = _repo_slug(cmds) if passing else ""
+    if passing and not slug:  # lens l-errors-r1: nothing verified is unknown, never "held"
+        raise GateStateUnknownError(
+            "the repo's OWNER/NAME could not be read, so no ops-pre pass could be verified"
+        )
+    for p in passing:
+        if ops_pre_pass_verified(cmds, slug, p, repo):
+            p["opsPrePass"] = "verified"
+    # t8-a2: a post-merge pass counts only once vouched for (`passesVouched`, which
+    # `fr release status --from-json` reads); none recorded is no pass
+    vouching = [p for p in prs if _post_merge_passes(p)]
+    slug = slug or (_repo_slug(cmds) if vouching else "")
+    if vouching and not slug:
+        raise GateStateUnknownError(
+            "the repo's OWNER/NAME could not be read, so no gate pass could be verified"
+        )
+    seen: dict[str, bool] = {}
+    for p in vouching:
+        p["passesVouched"] = gate_passes_vouched(cmds, slug, p, seen)
+    return tag, since, prs
+
+
+def waiting_prs(
+    repo: Path,
+    cmds: Commands,
+    facts_read: tuple[Version | None, str | None, list[dict[str, object]]] | None = None,
+) -> list[dict[str, object]]:
+    """What still waits on a post-merge gate (exit-gates R20, R21); raises `GateStateUnknownError`.
+
+    release.py does the credentialed forge read itself (`cmds.gh_read`: every PR merged
+    into main since the last final tag, with its labels), checks it covers every PR the
+    git log names since that tag (the search index lags), writes the facts to a temp
+    file and lets fr decide from them credential-free (`cmds.decide`). A failed read, a
+    read at its limit, a PR the read misses or a failed decision is `GateStateUnknownError`.
+    A PR the log names that the forge reports closed unmerged counts as landed (spec
+    2026-11-26-landing-method R7, gh#1704): a push landing GitHub did not mark merged."""
+    tag, since, prs = facts_read if facts_read is not None else merged_facts(repo, cmds)
+    facts = {"last_final": tag.tag if tag else None, "since": since, "prs": prs}
+    with tempfile.TemporaryDirectory(prefix="fr-release-facts-") as tmp:
+        path = Path(tmp) / "facts.json"
+        path.write_text(json.dumps(facts))
+        try:
+            return cmds.decide(repo, path)
+        except ReleaseError as exc:
+            raise GateStateUnknownError(str(exc)) from None
+
+
+def merged_from_head(cmds: Commands, head: str) -> list[dict[str, object]]:
+    """Every PR merged into main from a head branch named *head*, at any time (p5-r2: the
+    previous merge from a reused head); a read that fails or may be truncated refuses."""
+    args = ["pr", "list", "--state", "merged", "--base", BRANCH, "--head", head,
+            "--limit", str(MERGED_PR_LIMIT), "--json", MERGED_PR_FIELDS]  # fmt: skip
+    r = cmds.gh_read(args)
+    try:
+        prs = json.loads(r.stdout or "[]") if r.returncode == 0 else None
+    except json.JSONDecodeError:
+        prs = None
+    if not isinstance(prs, list) or not all(isinstance(p, dict) for p in prs):
+        raise ReleaseError(
+            f"the PRs merged from {head!r} cannot be read, so its fragment's freshness cannot "
+            f"be told: {(r.stderr or r.stdout).strip()[:200]}"
+        )
+    if len(prs) >= MERGED_PR_LIMIT:
+        raise ReleaseError(f"the PRs merged from {head!r} reached the read's limit")
+    return [p for p in prs if p.get("headRefName") == head]
+
+
+FR_TRAILERS_RE = re.compile(
+    r"^(?:fr-commit|last-final|waited|asked): .*$\n?|^fr-queue-v1: \{.*\}\n*\Z", re.MULTILINE
+)
+
+
+def release_notes(repo: Path, tag: str) -> str:
+    """Read the notes from the tagged commit, never from another train with the same version."""
+    body = _out(repo, "log", "-1", "--format=%b", f"refs/tags/{tag}")
+    return FR_TRAILERS_RE.sub("", body).strip()
+
+
+def tag_and_release(repo: Path, version: str, cmds: Commands) -> None:
+    """The annotated tag and the GitHub Release, exactly as auto-tag.yml made them; an RC
+    is published as a GitHub pre-release (R20)."""
+    tag = Version.parse(version).tag
+    _git(repo, *_bot("tag", "-a", tag, "-m", tag))
+    pushed = _git(repo, "push", "--quiet", REMOTE, f"refs/tags/{tag}", auth=True, check=False)
+    if pushed.returncode != 0 and not _remote_tag_is_head(repo, tag):
+        _git(repo, "tag", "--delete", tag)
+        raise ReleaseError(f"git push {tag} failed: {pushed.stderr.strip()}")
+    # A dispatch run and a push run can both reach here (gh#1291 gave them separate
+    # concurrency groups): the one that loses the race finds the other's identical
+    # tag, or its Release, and is done, not red.
+    if pushed.returncode != 0 and release_exists(tag, cmds):
+        print(f"{tag} was tagged and released by a concurrent run")
+        return
+    create_release(repo, version, cmds)
+    print(f"tagged and released {tag}")
+
+
+def _remote_tag_is_head(repo: Path, tag: str) -> bool:
+    """Whether origin already has *tag* on the commit HEAD is (a concurrent run's)."""
+    # Both patterns: an exact ref alone does not list the peeled `^{}` line.
+    ref = f"refs/tags/{tag}"
+    r = _git(repo, "ls-remote", "--tags", REMOTE, ref, f"{ref}^{{}}", check=False)
+    if r.returncode != 0:
+        return False
+    refs = dict(reversed(line.split("\t", 1)) for line in r.stdout.splitlines() if "\t" in line)
+    # An annotated tag lists its peeled commit as `<ref>^{}`; a light one only itself.
+    remote = refs.get(f"refs/tags/{tag}^{{}}") or refs.get(f"refs/tags/{tag}")
+    return remote == _rev(repo, "HEAD")
+
+
+def create_release(repo: Path, version: str, cmds: Commands) -> None:
+    """The GitHub Release for *version*'s tag, which must already exist."""
+    parsed = Version.parse(version)
+    tag = parsed.tag
+    args = ["release", "create", tag, "--title", tag, "--verify-tag"]
+    notes = release_notes(repo, tag)
+    if notes:
+        args += ["--notes", notes]
+    if parsed.is_rc:
+        args.append("--prerelease")
+    args.append("--generate-notes")
+    r = cmds.gh(args)
+    if r.returncode != 0 and not release_exists(tag, cmds):  # a concurrent run's is fine
+        raise ReleaseError(f"gh release create {tag} failed: {r.stderr.strip()}")
+
+
+def release_exists(tag: str, cmds: Commands) -> bool:
+    """Whether *tag* has a GitHub Release. Only "not found" is a no: any other failed
+    read refuses, because guessing either way is wrong (a duplicate create, or a tag
+    left without its Release for good)."""
+    r = cmds.gh(["release", "view", tag, "--json", "tagName"])
+    if r.returncode == 0:
+        return True
+    err = (r.stderr or r.stdout).strip()
+    if "not found" in err.lower():
+        return False
+    raise ReleaseError(f"cannot tell whether {tag} has a GitHub Release: {err}")

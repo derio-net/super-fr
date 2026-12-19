@@ -266,6 +266,66 @@ def test_workitem_id_falls_back_to_a_sentinel_spec_slug_when_the_plan_has_no_spe
     ]
 
 
+def test_quiet_item_uses_physical_paths_and_rechecks_snapshot(tmp_path: Path) -> None:
+    from fr.placement.dispatch import QuietPlans
+    from fr.workflow.shapes import FR_GOAL_PHASE_DISPATCH
+    from fr_dispatch import build_items
+    from fr_dispatch.reachability import check_reachable
+
+    from tests.unit.test_reachability import FIRST, publish_inputs, quiet_inputs
+
+    work, author = quiet_inputs(tmp_path)
+    plan = QuietPlans(work).plan(Path("2026-03-one--job"))
+    items = build_items(FR_GOAL_PHASE_DISPATCH, plan)
+    assert [(r.path, r.ref) for r in items[0].inputs] == [
+        (f"{FIRST}/plans/job", "fr"),
+        (f"{FIRST}/spec.md", "fr"),
+    ]
+    assert check_reachable(items, work) is None
+    (author / FIRST / "spec.md").write_text("replaced\n")
+    publish_inputs(work, author)
+    refusal = check_reachable(items, work)
+    assert refusal and "origin/fr" in refusal and "spec.md" in refusal
+
+
+def test_no_input_shape_cannot_bypass_quiet_bytes(tmp_path: Path) -> None:
+    from fr.placement.dispatch import QuietPlans
+    from fr_dispatch import build_items
+    from fr_dispatch.reachability import check_reachable
+
+    from tests.unit.test_reachability import FIRST, RUN_SHAPE, publish_inputs, quiet_inputs
+
+    work, author = quiet_inputs(tmp_path)
+    plan = QuietPlans(work).plan(Path("old-plan"))
+    items = build_items(RUN_SHAPE, plan, run_id="run-a")
+    assert not items[0].inputs
+    (author / FIRST / "plans/job/_prose.md").write_text("a new plan\n")
+    publish_inputs(work, author)
+    refusal = check_reachable(items, work)
+    assert refusal and "origin/fr" in refusal and FIRST in refusal
+
+
+def test_tick_refuses_unpublished_plan_from_disk_before_writing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr import parse
+    from fr.placement.quiet import ensure_worktree
+    from fr_dispatch import tick
+
+    from tests.unit.test_reachability import FIRST, quiet_inputs
+
+    work, _ = quiet_inputs(tmp_path)
+    monkeypatch.chdir(work)
+    folder = ensure_worktree(work) / FIRST / "plans/job"
+    (folder / "_prose.md").write_text("not on the branch\n")
+    gh = FakeGhClient()
+    gh.add_issue("example/work", 1, labels={"fr:ready"})
+    runner = FakeRunner()
+    result = tick(parse(folder), gh, runner)
+    assert result.errors and "origin/fr" in result.failures[0]
+    assert not runner.dispatched and not gh.attempted_mutations
+
+
 def test_workitem_declares_its_inputs_and_workflow():
     from fr_dispatch import tick
 

@@ -75,7 +75,7 @@ def test_an_ops_pre_read_error_is_stored_redacted() -> None:
 
 
 def test_the_release_scripts_unknown_reason_is_redacted() -> None:
-    path = Path(__file__).resolve().parents[2] / "scripts" / "release.py"
+    path = Path(__file__).resolve().parents[2] / "scripts" / "release_forge.py"
     spec = importlib.util.spec_from_file_location("_release_for_safety", path)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
@@ -127,7 +127,7 @@ def test_invalid_release_config_never_shows_a_parser_excerpt(tmp_path: Path, suf
     _commit(root, ".fr/triage.yaml", f'queue:\n  release: "{URL * 3}"{suffix}\n')
     mode = gate_cmd.queue_release_mode(root)
     assert isinstance(mode, gate_cmd.ModeUnknown)
-    _clean(gate_cmd.release_line("o/r", mode))
+    _clean(gate_cmd.release_line(mode))
 
 
 def test_the_release_mode_and_environment_reads_keep_a_redacted_reason(

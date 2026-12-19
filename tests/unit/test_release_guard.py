@@ -68,7 +68,7 @@ def test_a_missing_environment_is_refused_naming_the_setup_script() -> None:
     verdict = guard.decide(MAIN, REPO, _reader(env=(404, {"message": "Not Found"})))
     assert verdict is not None
     assert "scripts/setup-release-app.sh" in verdict
-    assert "unprotected" in verdict
+    assert "protected environment" in verdict
 
 
 @pytest.mark.parametrize(

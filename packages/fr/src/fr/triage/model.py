@@ -705,6 +705,17 @@ class ExitBlock(_Strict):
         return read
 
 
+def queue_release_refusal(release: str | None) -> str | None:
+    """D27: read the old spelling without treating it as permission to start work."""
+    if release == "workflow":
+        return (
+            "`queue.release: workflow` in .fr/triage.yaml is retired; "
+            "set `queue.release: train` to release with the queue or `queue.release: none` "
+            "to run the queue without releases"
+        )
+    return None
+
+
 class QueueBlock(_Strict):
     """`.fr/triage.yaml`'s `queue:` (spec 2026-11-19-wave-merge-queue § Config): the repo's
     merges go through the wave driver's own merge queue. `ci` has no default on purpose:
@@ -714,7 +725,7 @@ class QueueBlock(_Strict):
     depth: int = Field(default=2, ge=1)
     land: Literal["push", "merge"] = "push"
     check_wait_minutes: int = Field(default=60, ge=1)
-    # None: left out, which behaves as `workflow` but is said at once as a Need (R5, R6).
+    # None: left out, which behaves as `none` but is reported (R35).
     # `train` (spec 2026-12-09-gates-and-queue R35a): each slot of a train ends with its release
     # commit, made by `release_program`; it needs `land: push` (`queue_refusal`).
     release: Literal["workflow", "none", "train"] | None = None
@@ -994,6 +1005,18 @@ class Facts(_Strict):
     def config_for(self, repo: str) -> TriageConfig:
         """*repo*'s collected config, or the defaults when it declares none."""
         return self.config.get(repo, TriageConfig())
+
+    def release_refusal(self, repo: str) -> str | None:
+        """Why the repo's collected release mode refuses work, if any."""
+        config = self.config.get(repo)
+        return queue_release_refusal(config.queue.release) if config and config.queue else None
+
+    def release_refusals(self) -> dict[str, str]:
+        return {
+            repo: why
+            for repo in sorted(self.config)
+            if (why := self.release_refusal(repo)) is not None
+        }
 
     @property
     def collected(self) -> list[str]:
@@ -2286,6 +2309,11 @@ def load_scope_facts(path: Path, scope: Scope) -> Facts:
     return facts
 
 
+def parse_judgements(data: object, path: Path) -> Judgements:
+    """Validate loaded YAML against the supported schemas and the judgements model."""
+    return Judgements.model_validate(_check_schema(path, data, JUDGEMENTS_READS))
+
+
 def load_judgements(path: Path) -> Judgements:
     """Read `judgements.yaml`, refusing a bad schema or shape with *path* in the message."""
     try:
@@ -2293,6 +2321,6 @@ def load_judgements(path: Path) -> Judgements:
     except (OSError, yaml.YAMLError) as exc:
         raise TriageError(f"{path}: cannot read judgements: {exc}") from exc
     try:
-        return Judgements.model_validate(_check_schema(path, data, JUDGEMENTS_READS))
+        return parse_judgements(data, path)
     except ValidationError as exc:
         raise TriageError(f"{path}: invalid judgements: {exc}") from exc

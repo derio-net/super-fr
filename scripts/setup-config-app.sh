@@ -4,7 +4,12 @@
 #
 #   setup-config-app.sh <owner>/<repo> [--dry-run] [--yes] [--accept-single-approver]
 #                                      [--app-slug SLUG] [--key PATH] [--trust-fr-config SHA]
-#   setup-config-app.sh <owner>/<repo> --check
+#   setup-config-app.sh <owner>/<repo> --rules-only [--dry-run] [--yes] [--trust-fr-config SHA]
+#   setup-config-app.sh <owner>/<repo> --check [--rules-only]
+#
+# --rules-only runs step 6 alone: it never reads or changes the app's installation, the
+# environment, the key, the workflow or the variable, so an installed app stays as it is.
+# The tip review of step 6 still applies. With --check it checks the ruleset alone.
 #
 # --check writes nothing and asks nothing: it exits 0 only when the branch fr-config is
 # protected (step 6) and, once any part of the app's setup is there (the workflow, its pull
@@ -66,21 +71,23 @@ WANT_PERMS='{"contents":"write","metadata":"read","pull_requests":"write"}'
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SOURCE="$HERE/workflows/fr-config-change.yml"
 
-repo="" dry=0 check=0 missing="" concluded=0 leaked=0 yes=0 accept=0 KEYPATH="" TRUST=""
+repo="" dry=0 check=0 rules=0 slug=0 missing="" concluded=0 leaked=0 yes=0 accept=0 KEYPATH="" TRUST=""
 usage() {
   echo "usage: $0 <owner>/<repo> [--dry-run] [--yes] [--accept-single-approver] [--app-slug SLUG] [--key PATH] [--trust-fr-config SHA]" >&2
-  echo "       $0 <owner>/<repo> --check" >&2
+  echo "       $0 <owner>/<repo> --rules-only [--dry-run] [--yes] [--trust-fr-config SHA]" >&2
+  echo "       $0 <owner>/<repo> --check [--rules-only]" >&2
   exit 2
 }
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1; shift ;;
     --check) check=1 dry=1; shift ;;
+    --rules-only) rules=1; shift ;;
     --yes) yes=1; shift ;;
     --accept-single-approver) accept=1; shift ;;
     --app-slug)
       [ $# -ge 2 ] || usage
-      APP_SLUG="$2"
+      APP_SLUG="$2" slug=1
       shift 2 ;;
     --key)
       [ $# -ge 2 ] || usage
@@ -105,6 +112,8 @@ esac
 owner="${repo%%/*}"
 # a key handed to --check would read as one already stored
 if [ "$check" -eq 1 ] && [ -n "$KEYPATH" ]; then usage; fi
+# the app's own options mean nothing to the ruleset alone
+if [ "$rules" -eq 1 ] && { [ -n "$KEYPATH" ] || [ "$slug" -eq 1 ] || [ "$accept" -eq 1 ]; }; then usage; fi
 [ -f "$SOURCE" ] || { echo "error: $SOURCE is missing; run this script from a complete super-fr checkout or marketplace copy" >&2; exit 1; }
 
 TMPD="$(mktemp -d)"
@@ -628,6 +637,7 @@ step_ruleset() {
   local list id current want merged b="refs/heads/$CONFIG_BRANCH"
   if ! read_json "repos/$repo/branches/$CONFIG_BRANCH"; then
     note "skipped: $repo has no $CONFIG_BRANCH branch yet; run this script again after \`fr placement move --to quiet\`"
+    if [ "$rules" -eq 1 ] && [ "$check" -eq 0 ]; then return 1; fi
     return 0
   fi
   list="$(gh api "repos/$repo/rulesets" </dev/null)"
@@ -715,8 +725,33 @@ run_check() {
   if [ "$app" -eq 1 ]; then echo "set up."; else echo "set up: the ruleset alone, without the configuration app"; fi
 }
 
+# run_rules_check: --check --rules-only. Reads the repo, the branch and its ruleset only.
+run_rules_check() {
+  read_json "repos/$repo"
+  DEFAULT_BRANCH="$(jq -r .default_branch <<<"$READ_OUT")"
+  read_json "repos/$repo/branches/$CONFIG_BRANCH" || missing=1
+  step_ruleset
+  concluded=1
+  if [ -n "$missing" ]; then
+    echo "not set up: $CONFIG_BRANCH is not protected"
+    exit 1
+  fi
+  echo "set up: the ruleset (the configuration app was not checked: --rules-only)"
+}
+
 if [ "$check" -eq 1 ]; then
-  run_check
+  if [ "$rules" -eq 1 ]; then run_rules_check; else run_check; fi
+  exit 0
+fi
+if [ "$rules" -eq 1 ]; then
+  read_json "repos/$repo"
+  DEFAULT_BRANCH="$(jq -r .default_branch <<<"$READ_OUT")"
+  for step in "1 app" "2 env" "3 key" "4 workflow" "5 variable"; do
+    echo "== $step =="
+    note "skipped: --rules-only"
+  done
+  step_ruleset
+  echo "done."
   exit 0
 fi
 step_app

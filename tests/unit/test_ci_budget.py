@@ -621,4 +621,4 @@ def test_fetch_workflow_text_sends_the_ref_as_a_get_query_parameter() -> None:
 def test_repo_budgets_match_the_ci_speed_targets() -> None:
     config = yaml.safe_load((REPO / ".github" / "ci-budget.yaml").read_text())
     assert config["workflows"]["ci.yml"]["budget_seconds"] == 360
-    assert config["workflows"]["release.yml"]["budget_seconds"] == 600
+    assert ci_budget.budget_for(config, "release.yml") == 240

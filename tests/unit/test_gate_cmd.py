@@ -110,7 +110,8 @@ def test_with_yes_it_swaps_the_label_and_comments(forge: Any) -> None:
     )
     (comment,) = [c[1] for c in fake.calls if c[0] == "comment_pr"]
     assert comment["pr"] == 5 and "tester" in comment["body"] and "walked live" in comment["body"]
-    assert f"gh workflow run release.yml --repo {REPO}" in result.output
+    assert "this was the PR's last gate" in result.output
+    assert "gh workflow run" not in result.output
 
 
 @pytest.mark.parametrize(
@@ -1338,7 +1339,7 @@ def test_under_a_train_the_last_gate_says_the_driver_releases_on_its_next_pass(
     assert other.exit_code == 0, other.output
     assert "queue.release cannot be told" in other.output
     assert "driver makes the final" not in other.output
-    assert f"--repo git.example.invalid/{REPO}" in other.output
+    assert "gh workflow run" not in other.output
 
 
 @pytest.mark.parametrize(
@@ -1346,10 +1347,10 @@ def test_under_a_train_the_last_gate_says_the_driver_releases_on_its_next_pass(
     [
         (_TRAIN, "train"),
         ("queue:\n  release: none\n", "none"),
-        ("queue: {release: workflow}\n", "workflow"),
-        ("queue: {ci: push}\n", "workflow"),
-        ("tiers: []\n", "workflow"),
-        (None, "workflow"),
+        ("queue: {release: workflow}\n", None),
+        ("queue: {ci: push}\n", "none"),
+        ("tiers: []\n", "none"),
+        (None, "none"),
         ("queue: [not, a, block]\n", None),
         ("queue: [", None),
     ],
@@ -1368,12 +1369,16 @@ def test_the_release_mode_is_read_from_the_repos_triage_config(
     got = gate_cmd.queue_release_mode(root)
     if want is None:  # lens l-errors-r6: unread says why, and the line names it
         assert isinstance(got, gate_cmd.ModeUnknown) and got.why
-        line = gate_cmd.release_line("o/r", got)
-        assert got.why in line and "gh workflow run" in line
+        line = gate_cmd.release_line(got)
+        assert got.why in line and "gh workflow run" not in line
+        if text is not None and "workflow" in text:
+            assert "release: train" in line and "release: none" in line
         return
     assert got == want
-    line = gate_cmd.release_line("o/r", got)
-    assert ("gh workflow run release.yml --repo o/r" in line) == (want != "train")
+    line = gate_cmd.release_line(got)
+    assert "gh workflow run" not in line
+    assert ("driver makes the final" in line) == (want == "train")
+    assert ("does not make releases" in line) == (want == "none")
     assert "cannot be told" not in line
 
 
@@ -1425,7 +1430,7 @@ def test_a_refused_train_cannot_promise_a_final(tmp_path: Path, text: str) -> No
     _commit(root, ".fr/triage.yaml", text)
     mode = gate_cmd.queue_release_mode(root)
     assert isinstance(mode, gate_cmd.ModeUnknown)
-    assert "driver makes the final" not in gate_cmd.release_line("o/r", mode)
+    assert "driver makes the final" not in gate_cmd.release_line(mode)
 
 
 def test_stealth_release_advice_needs_the_tracking_config_tip(

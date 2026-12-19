@@ -1,8 +1,8 @@
 """`fr settings` — the repo's feature settings (spec 2026-11-04-repo-feature-settings, R3).
 
 Read-only for the artifact-migration gate (`fr.artifacts.trigger.READ_ONLY_COMMANDS`):
-`init` writes `.fr/settings.yaml`, which is not a registered artifact, and never commits it;
-`init --quiet` writes a remote branch (the quiet switch), which is not an artifact either.
+`init --repo` writes `.fr/settings.yaml` without committing it; quiet initialization writes
+remote branches. Neither is a registered artifact.
 """
 
 from __future__ import annotations
@@ -104,7 +104,10 @@ def _refuse(error: Exception) -> typer.Exit:
 
 @settings_app.command("init")
 def init_cmd(
-    force: bool = typer.Option(False, "--force", help="Overwrite an existing file."),
+    force: bool = typer.Option(False, "--force", help="Overwrite an existing product file."),
+    repo: bool = typer.Option(
+        False, "--repo", help="Write `.fr/settings.yaml` in the product checkout instead."
+    ),
     quiet: bool = typer.Option(
         False,
         "--quiet",
@@ -121,79 +124,79 @@ def init_cmd(
         "<repo>@<branch> and push it compare-and-swap (refused if it exists).",
     ),
 ) -> None:
-    """Write `.fr/settings.yaml` with every key commented out at its default.
+    """Set up quiet on a fresh origin, or write product settings with --repo.
 
-    At a terminal it first asks for the repo's environments and whether a gate at each
-    holds a final release (`environments:`, schema 4); off one it asks nothing.
-    Writes only; commit it (and land it on the default branch) yourself. With
-    `--quiet`, create and push the `fr-config` branch instead (R3, R23) and the `fr`
-    branch (before fr 9.2 holding the old copy, from 9.2 empty).
+    Without flags and without an origin, write `.fr/settings.yaml` in the product instead.
+    Commit and land a product settings file yourself. To switch an existing repo with fr
+    artifacts or configuration, use `fr placement move --to quiet`. Quiet creates
+    `fr-config` and `fr` on origin; before fr 9.2, `fr` also holds the old settings copy.
+
+    At a terminal, fr asks for the repo's environments and whether a gate at each holds
+    a final release; off one it asks nothing.
     """
-
-    if stealth is not None:
-        if force or quiet:
-            typer.echo(
-                "--stealth takes neither --force (fr never overwrites a target's file on the "
-                "tracking branch) nor --quiet",
-                err=True,
-            )
-            raise typer.Exit(2)
-        try:
-            typer.echo(init_stealth(resolve_repo_root(), stealth))
-        except SettingsError as e:
-            raise _refuse(e) from e
-        return
     from fr.config import transition
     from fr.placement.stealth import refuse_repo_config
+    from fr.settings.initialize import has_origin
 
-    try:  # review p4-r3: from a stealth workspace, neither writes into the target
-        # `--quiet` creating fr-config from the old switch is a mover (spec
-        # 2026-11-28-s1-followups R3): the old switch still reads as quiet here.
+    try:
+        if sum((repo, quiet, stealth is not None)) > 1:
+            raise SettingsError("choose only one of --repo, --quiet, and --stealth")
+        root = resolve_repo_root()
+        if stealth is not None:
+            if force:
+                raise SettingsError("--stealth never overwrites a target's file; omit --force")
+            typer.echo(init_stealth(root, stealth))
+            return
+
+        # Creating fr-config from an old switch is still supported by explicit --quiet.
         with transition.moving():
             refuse_repo_config(
-                resolve_repo_root(),
+                root,
                 "fr settings init --quiet" if quiet else "fr settings init",
                 "an `fr` branch on its origin" if quiet else SETTINGS_PATH,
             )
+        automatic = not repo and not quiet
+        if quiet or (automatic and has_origin(root)):
+            if force:
+                raise SettingsError("quiet initialization never overwrites a switch; omit --force")
+            typer.echo(init_quiet(root, _ask_environments, fresh_only=automatic))
+            return
+        _init_repo(root, force, no_origin=automatic)
     except SettingsError as e:
         raise _refuse(e) from e
-    if quiet:
-        if force:
-            typer.echo(
-                "--force is not offered with --quiet: the `fr` branch is append-only and fr "
-                "never overwrites it",
-                err=True,
-            )
-            raise typer.Exit(2)
-        try:
-            pushed = init_quiet(resolve_repo_root(), _ask_environments)
-        except SettingsError as e:
-            raise _refuse(e) from e
-        typer.echo(pushed)
-        return
-    path = resolve_repo_root() / SETTINGS_PATH
-    if path.exists() and not force:
-        typer.echo(f"{SETTINGS_PATH} already exists; pass --force to overwrite it", err=True)
-        raise typer.Exit(2)
+
+
+def _init_repo(root: Path, force: bool, *, no_origin: bool) -> None:
+    from fr.artifacts.paths import QUIET, outside_repo
     from fr.config.space import repo_config_space, write_settings
 
-    try:
-        text = _checked_text("repo", _ask_environments())
-    except SettingsError as e:
-        raise _refuse(e) from e
-    write_settings(repo_config_space(resolve_repo_root()), text, message="")
+    if outside_repo(root) == QUIET:
+        raise SettingsError("this repository is already quiet; edit settings on `fr-config`")
+    path = root / SETTINGS_PATH
+    if os.path.lexists(path) and not force:
+        raise SettingsError(f"{SETTINGS_PATH} already exists; pass --force to overwrite it")
+    text = _checked_text("repo", _ask_environments())
+    write_settings(repo_config_space(root), text, message="")
+    if no_origin:
+        typer.echo("This repository has no `origin`; initializing in repo placement.")
     typer.echo(f"wrote {path}")
 
 
-def init_quiet(root: Path, ask: Callable[[], list[tuple[str, bool]] | None] = lambda: None) -> str:
+def init_quiet(
+    root: Path,
+    ask: Callable[[], list[tuple[str, bool]] | None] = lambda: None,
+    *,
+    fresh_only: bool = False,
+) -> str:
     """Create the quiet switch (`render_init("quiet")`): the orphan `fr-config` branch
     holding `.fr/settings.yaml`, then the orphan `fr` branch, before fr 9.2 holding the
     same bytes as its root `settings.yaml`, from 9.2 empty (spec
     2026-11-19-event-driven-a-la-carte R5, R6; 2026-11-28-s1-followups R4), each made with
     plumbing, so the checkout is never touched,
-    and pushed with a plain push. Refuses with no origin, or when origin or this clone
-    already has either branch. *ask* gives the environments (R36b), asked only once every
-    refusal has passed, and the file is checked before anything is written (p8-r3)."""
+    and pushed with a plain push. With *fresh_only*, the origin's default branch must
+    hold no existing fr inputs and neither branch may exist, even for an interrupted
+    initialization. *ask* gives the environments, after preflight and before any write."""
+    from fr.config import transition
     from fr.config.space import quiet_config_space, write_settings
     from fr.git import GitUnavailableError, git_answer
     from fr.git_policy.templates import fr_message
@@ -204,31 +207,42 @@ def init_quiet(root: Path, ask: Callable[[], list[tuple[str, bool]] | None] = la
         QUIET_REF,
         unreachable,
     )
+    from fr.settings.initialize import (
+        check_unchanged,
+        fresh_origin,
+        has_origin,
+        publish_fresh,
+        setup_steps,
+    )
     from fr.settings.render import QUIET_LIMITATION
 
+    fresh = fresh_origin(root) if fresh_only else None
     try:
-        if git_answer(root, "config", "--get", "remote.origin.url").returncode != 0:
+        if fresh is None and not has_origin(root):
             raise SettingsError(
                 "fr settings init --quiet: this repository has no `origin`; quiet keeps the "
                 "`fr` and `fr-config` branches on origin, so add one first"
             )
-        probe = git_answer(root, "ls-remote", "--exit-code", "origin", QUIET_REF, CONFIG_REF)
-        if probe.returncode == 0 and _origin_has_only_old_switch(root, probe.stdout):
-            from fr.config import transition
+        probe = (
+            None
+            if fresh_only
+            else git_answer(root, "ls-remote", "--exit-code", "origin", QUIET_REF, CONFIG_REF)
+        )
+        if probe is not None and probe.returncode == 0:
+            if _origin_has_only_old_switch(root, probe.stdout):
+                with transition.moving():  # a mover on both sides of S1's gate (R3)
+                    return _create_from_old_switch(root)
+            if _origin_has_only_new_switch(probe.stdout):
+                from fr.placement.quiet import finish_refusal, half_written
 
-            with transition.moving():  # a mover on both sides of S1's gate (R3)
-                return _create_from_old_switch(root)
-        if probe.returncode == 0 and _origin_has_only_new_switch(probe.stdout):
-            from fr.config import transition
-            from fr.placement.quiet import finish_refusal, half_written
-
-            if not transition.keeps_old_copy():
-                return _finish_memory_branch(root)
-            plan = half_written(root)
-            if plan is not None:
-                raise finish_refusal("fr settings init --quiet", plan)
+                if not transition.keeps_old_copy():
+                    return _finish_memory_branch(root)
+                plan = half_written(root)
+                if plan is not None:
+                    raise finish_refusal("fr settings init --quiet", plan)
         for ref, name in ((QUIET_REF, QUIET_BRANCH), (CONFIG_REF, CONFIG_BRANCH)):
-            if git_answer(root, "rev-parse", "--verify", "--quiet", ref).returncode == 0:
+            local = git_answer(root, "rev-parse", "--verify", "--quiet", ref)
+            if local.returncode == 0:
                 # p3-r9: the root commit made here is unrelated to any existing local
                 # branch, which a worktree would otherwise adopt and push as a second root.
                 raise SettingsError(
@@ -237,9 +251,11 @@ def init_quiet(root: Path, ask: Callable[[], list[tuple[str, bool]] | None] = la
                     f"is about to create. Rename or delete it (`git branch -m {name} "
                     f"{name}-old`) and retry"
                 )
+            if local.returncode != 1 or local.stderr:
+                raise SettingsError(f"fr settings init: cannot verify local `{name}`")
     except GitUnavailableError as e:
         raise SettingsError(f"fr settings init --quiet: {e}") from e
-    if probe.returncode == 0:
+    if probe is not None and probe.returncode == 0:
         found = " and ".join(
             f"`{line.split(chr(9), 1)[1].removeprefix('refs/heads/')}`"
             for line in probe.stdout.splitlines()
@@ -249,21 +265,26 @@ def init_quiet(root: Path, ask: Callable[[], list[tuple[str, bool]] | None] = la
             f"fr settings init --quiet: origin already has {found}; fr never overwrites "
             f"the switch (edit `.fr/settings.yaml` on `{CONFIG_BRANCH}` instead)"
         )
-    if probe.returncode != 2:
+    if probe is not None and probe.returncode != 2:
         raise unreachable(probe.stderr.strip() or "git ls-remote failed", None)
     # fr's own subject goes through the commit templates (R14), like every fr commit.
     message = fr_message(root, "chore(fr): switch this repo to the quiet placement")
     text = _checked_text("quiet", ask())
-    write_settings(quiet_config_space(root), text, message=message)
-    commit = git_answer(root, "rev-parse", "--short=12", CONFIG_REF).stdout.strip()
-    also = f" and the `{QUIET_BRANCH}` branch"
-    return (
-        f"pushed the `{CONFIG_BRANCH}` branch ({commit}){also} to "
-        "origin: this repo is now quiet.\n"
-        f"{QUIET_LIMITATION}\n"
-        f"The policy keys are read from `{CONFIG_BRANCH}`: protect it as you protect the "
-        "default branch."
-    )
+    if fresh is not None:
+        check_unchanged(root, fresh)
+    if fresh is not None and not transition.keeps_old_copy():
+        published = publish_fresh(root, fresh, text, message)
+    else:
+        write_settings(quiet_config_space(root), text, message=message)
+        commit = git_answer(root, "rev-parse", "--short=12", CONFIG_REF).stdout.strip()
+        published = f"the `{CONFIG_BRANCH}` branch ({commit}) and the `{QUIET_BRANCH}` branch"
+    result = f"pushed {published} to origin: this repo is now quiet.\n{QUIET_LIMITATION}"
+    if fresh is None:
+        return (
+            f"{result}\nThe policy keys are read from `{CONFIG_BRANCH}`: protect it as you "
+            "protect the default branch."
+        )
+    return "\n".join((result, *setup_steps(root, fresh)))
 
 
 def _finish_memory_branch(root: Path) -> str:

@@ -131,6 +131,118 @@ def _kinds(actions: Sequence[Action]) -> list[tuple[str, str]]:
 # ------------------------------------------------------------ dispatch (R3)
 
 
+def test_a_retired_workflow_holds_only_its_repo() -> None:
+    other = "example-org/other"
+    batches = [_batch("ok", 1), _batch("retired", 2), _batch("open", 3)]
+    result = drive_pass(
+        _snap(
+            batches,
+            {"ok": "proposed", "retired": "proposed", "open": "pr-open"},
+            repos={"ok": REPO, "retired": other, "open": other},
+            placements={REPO: "quiet", other: "quiet"},
+            max_inflight=1,
+            claims_owed=((f"{other}#2", "retired"), (f"{REPO}#1", "ok")),
+            wave_queues={REPO: QueueConfig(release="none"), other: QueueConfig(release="workflow")},
+        )
+    )
+    assert [a.batch for a in result.actions if a.kind == "dispatch"] == ["ok"]
+    assert [a.batch for a in result.actions if a.kind == "claim"] == ["ok"]
+    assert [plan.repo for plan in result.queues] == [REPO]
+    (need,) = [a for a in result.actions if a.kind == "blocked"]
+    assert need.repo == other and "release: train" in need.detail and "release: none" in need.detail
+    assert result.summary.in_flight == 1
+
+
+@pytest.mark.placement_strict
+@pytest.mark.parametrize("placement", ["repo", "unread: settings.yaml does not parse"])
+def test_a_placement_refused_repo_is_left_alone_like_a_retired_one(placement: str) -> None:
+    """Placement refusals share the release refusal's path (lens l-simplicity-r2): the refused
+    repo gets one Need and nothing else (no claim, dispatch, queue or in-flight slot), its
+    unmet dependants are blocked naming it, and a healthy repo still dispatches within the cap."""
+    other = "example-org/other"
+    batches = [
+        _batch("ok", 1),
+        _batch("refused", 2),
+        _batch("open", 3),
+        _batch("after", 4, after=["refused"]),
+    ]
+    result = drive_pass(
+        _snap(
+            batches,
+            {"ok": "proposed", "refused": "proposed", "open": "pr-open", "after": "proposed"},
+            repos={"ok": REPO, "refused": other, "open": other, "after": REPO},
+            placements={REPO: "quiet", other: placement},
+            placements_read=True,
+            max_inflight=1,
+            claims_owed=((f"{other}#2", "refused"), (f"{REPO}#1", "ok")),
+            wave_queues={REPO: QueueConfig(release="none"), other: QueueConfig(release="none")},
+        )
+    )
+    assert [a.batch for a in result.actions if a.kind == "dispatch"] == ["ok"]
+    assert [a.batch for a in result.actions if a.kind == "claim"] == ["ok"]
+    assert [plan.repo for plan in result.queues] == [REPO]
+    assert "open" not in result.occupants and "refused" not in result.occupants
+    blocked = {a.batch: a for a in result.actions if a.kind == "blocked"}
+    assert blocked["after"].detail.startswith("waits on refused")
+    needs = [a for a in result.actions if a.kind == "blocked" and a.repo == other]
+    assert len(needs) == 1 and ("placement" in needs[0].detail)
+    touched = {a.batch for a in result.actions if a.kind not in ("blocked", "held")}
+    assert not touched & {"refused", "open"}
+    assert result.summary.in_flight == 1
+
+
+@pytest.mark.placement_strict
+@pytest.mark.parametrize("placement", ["repo", "unread: settings.yaml does not parse"])
+def test_only_placement_refused_work_left_stalls(placement: str) -> None:
+    other = "example-org/other"
+    result = drive_pass(
+        _snap(
+            [_batch("held", 1)],
+            {"held": "pr-open"},
+            repos={"held": other},
+            placements={other: placement},
+            placements_read=True,
+            wave_queues={other: QueueConfig(release="none")},
+        )
+    )
+    assert result.summary.stalled and result.summary.in_flight == 0
+    assert not result.occupants and not result.queues
+    assert _kinds(result.actions) == [("blocked", "held")]
+
+
+@pytest.mark.parametrize("stage", ["pr-open", "dispatched"])
+def test_only_retired_batches_and_operator_entries_left_stalls(stage: str) -> None:
+    result = drive_pass(
+        _snap(
+            [_batch("held", 1)],
+            {"held": stage},
+            queue_pending={REPO: {"pr/9": NOW}},
+            wave_queues={REPO: QueueConfig(release="workflow")},
+        )
+    )
+    assert result.summary.stalled
+    assert result.summary.blocked == 1
+    assert not result.occupants and not result.queues
+    assert _kinds(result.actions) == [("blocked", "held")]
+
+
+@pytest.mark.parametrize("stage", ["pr-open", "merged"])
+def test_a_retired_dependency_blocks_only_its_unmet_chain(stage: str) -> None:
+    other = "example-org/held"
+    snap = _snap(
+        [_batch("last", 3, after=["next"]), _batch("next", 2, after=["dep"]), _batch("dep", 1)],
+        {"last": "proposed", "next": "proposed", "dep": stage},
+        repos={"last": REPO, "next": REPO, "dep": other},
+        wave_queues={other: QueueConfig(release="workflow")},
+    )
+    plan = drive_pass(snap)
+    if stage == "merged":
+        assert ("dispatch", "next") in _kinds(plan.actions)
+    else:
+        assert plan.summary.stalled
+        assert {a.batch for a in plan.actions if a.kind == "blocked"} == {"dep", "next", "last"}
+
+
 def test_the_in_flight_cap_holds_and_waves_go_in_order() -> None:
     batches = [
         _batch("w2-a", 1, wave=2),

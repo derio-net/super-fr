@@ -200,6 +200,14 @@ class ListingCapped(Exception):  # noqa: N818 — a signal carrying the partial 
         self.limit = limit
 
 
+def contents_path(repo: str, path: str, ref: str | None) -> str:
+    """Contents endpoint shared by the GitHub and tea clients."""
+    from urllib.parse import quote
+
+    query = f"?ref={quote(ref, safe='')}" if ref is not None else ""
+    return f"repos/{repo}/contents/{quote(path, safe='/')}{query}"
+
+
 def filter_issues_by_body(
     raw: list[dict[str, Any]], search: tuple[str, ...], limit: int
 ) -> list[dict[str, Any]]:
@@ -405,8 +413,8 @@ class GhClient(Protocol):
         """
         ...
 
-    def file_exists(self, repo: str, path: str) -> bool:
-        """True iff `path` exists on `repo`'s default branch (contents API).
+    def file_exists(self, repo: str, path: str, *, ref: str | None = None) -> bool:
+        """True iff `path` exists at `ref` (default: repo's default branch).
 
         Read-only. Used by the spec-archival decision (`fr archive` /
         `fr migrate dirs`) to resolve cross-repo plan rows — the
@@ -421,9 +429,9 @@ class GhClient(Protocol):
         (spec 2026-12-09-quiet-cutover R21)."""
         ...
 
-    def list_dir(self, repo: str, path: str) -> list[str]:
-        """Names of the entries directly under `path` on `repo`'s default
-        branch (contents API). Empty list when `path` is absent or not a
+    def list_dir(self, repo: str, path: str, *, ref: str | None = None) -> list[str]:
+        """Names directly under `path` at `ref` (default: repo's default
+        branch). Empty list when `path` is absent or not a
         directory. Read-only. Used by `fr spec status` to enumerate a
         cross-repo plan folder's `NN.yaml` files (#339).
         """

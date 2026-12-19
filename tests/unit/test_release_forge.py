@@ -1,0 +1,396 @@
+"""Offline tests of the release checker's forge facts, trust and tag helpers."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
+
+pytestmark = pytest.mark.own_artifacts
+
+REPO = Path(__file__).resolve().parents[2]
+SCRIPT = REPO / "scripts" / "release_forge.py"
+spec = importlib.util.spec_from_file_location("release_forge_script", SCRIPT)
+assert spec and spec.loader
+release_forge = importlib.util.module_from_spec(spec)
+sys.modules["release_forge_script"] = release_forge
+spec.loader.exec_module(release_forge)
+
+sys.path.insert(0, str(REPO / "scripts"))
+
+BASE = "4.23.0"
+PLAN_META = f"{ARTIFACT_ROOT}/plans/demo/_meta.yaml"
+ARCHIVED_META = f"{ARTIFACT_ROOT}/implemented/plans/old/_meta.yaml"
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+def _lock(version: str) -> str:
+    return (
+        "version = 1\n"
+        "\n"
+        "[[package]]\n"
+        'name = "demo"\n'
+        f'version = "{version}"\n'
+        'source = { editable = "packages/demo" }\n'
+        "\n"
+        "[[package]]\n"
+        'name = "requests"\n'
+        'version = "2.31.0"\n'
+        'source = { registry = "https://pypi.org/simple" }\n'
+        "\n"
+        "[[package]]\n"
+        'name = "super-fr-workspace"\n'
+        f'version = "{version}"\n'
+        'source = { editable = "." }\n'
+    )
+
+
+def _seed(repo: Path, version: str = BASE) -> None:
+    files = {
+        "pyproject.toml": f'[project]\nname = "super-fr-workspace"\nversion = "{version}"\n',
+        "packages/demo/pyproject.toml": f'[project]\nname = "demo"\nversion = "{version}"\n',
+        "packages/demo/src/demo/__init__.py": 'FLOOR = ">=4.20.0,<5.0.0"\n',
+        "packages/fr-opencode-plugin/package.json": json.dumps(
+            {"name": "fr-opencode-plugin", "version": version}, indent=2
+        )
+        + "\n",
+        "packages/fr-harness-core/package.json": json.dumps(
+            {"name": "fr-harness-core", "version": version}, indent=2
+        )
+        + "\n",
+        "packages/fr-omp-extension/package.json": json.dumps(
+            {"name": "fr-omp-extension", "version": version}, indent=2
+        )
+        + "\n",
+        "plugins/super-fr/.claude-plugin/plugin.json": json.dumps(
+            {"name": "super-fr", "version": version}, indent=4
+        )
+        + "\n",
+        ".claude-plugin/marketplace.json": json.dumps(
+            {"plugins": [{"name": "super-fr", "version": version}]}, indent=4
+        )
+        + "\n",
+        "uv.lock": _lock(version),
+        "README.md": "# demo\n",
+        ".changes/README.md": "# fragments\n",
+        PLAN_META: "slug: demo\nfr_version: '>=4.20.0,<5.0.0'\nschema_version: 2\n",
+        ARCHIVED_META: "slug: old\nfr_version: '>=3.0.0,<4.0.0'\n",
+    }
+    for rel, text in files.items():
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+
+WAITS = [{"number": 7, "final": ["tester"]}]
+
+
+def test_the_default_decide_runs_fr_credential_free_from_the_facts_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for var in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"):
+        monkeypatch.setenv(var, "secret")
+    monkeypatch.setenv("FR_RELEASE_STATUS_TOKEN", "secret")
+    facts = tmp_path / "facts.json"
+    facts.write_text("{}")
+    calls: list[tuple[list[str], object]] = []
+
+    def run(cmd: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
+        calls.append((cmd, kw.get("env")))
+        doc = {"schema": 1, "repo": "o/r", "last_final": "v1.0.0", "since": None, "waiting": WAITS}
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(doc), "")
+
+    assert release_forge._run_release_decide(tmp_path, facts, run=run) == WAITS
+    ((cmd, env),) = calls
+    assert cmd[-5:] == ["release", "status", "--from-json", str(facts), "--json"]
+    assert isinstance(env, dict)
+    assert "secret" not in env.values()
+    assert "GH_CONFIG_DIR" in env  # an empty gh config: no stored login either
+
+
+@pytest.mark.parametrize(
+    ("rc", "out"),
+    [(1, ""), (0, "not json"), (0, json.dumps({"schema": 1})), (0, json.dumps({"schema": 2}))],
+)
+def test_the_default_decide_fails_closed(tmp_path: Path, rc: int, out: str) -> None:
+    def run(cmd: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(cmd, rc, out, "boom")
+
+    with pytest.raises(release_forge.ReleaseError):
+        release_forge._run_release_decide(tmp_path, tmp_path / "f.json", run=run)
+
+
+def test_plain_git_commands_carry_no_forge_credential(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    envs: list[object] = []
+
+    def fake(cmd: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
+        envs.append(kw.get("env"))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(release_forge.subprocess, "run", fake)
+    release_forge._git(tmp_path, "tag", "--list")
+    release_forge._git(tmp_path, "push", "origin", "refs/tags/v1.0.0", auth=True)
+    plain, pushed = envs
+    assert isinstance(plain, dict) and "GH_TOKEN" not in plain
+    assert pushed is None  # the push alone authenticates, through gh's helper
+
+
+def test_the_merged_pr_read_uses_the_workflow_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "app-token")
+    monkeypatch.setenv("FR_RELEASE_STATUS_TOKEN", "workflow-token")
+    envs: list[object] = []
+
+    def fake(cmd: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
+        envs.append(kw.get("env"))
+        return subprocess.CompletedProcess(cmd, 0, "[]", "")
+
+    monkeypatch.setattr(release_forge.subprocess, "run", fake)
+    release_forge._run_gh_read(["pr", "list"])
+    (env,) = envs
+    assert isinstance(env, dict) and env["GH_TOKEN"] == "workflow-token"
+
+
+def test_the_forge_read_counts_only_landed_prs_including_a_closed_landing(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "commit", "--allow-empty", "-qm", "base")
+    _git(tmp_path, "tag", "v4.23.0")
+    _git(tmp_path, "switch", "-qc", "feature")
+    _git(tmp_path, "commit", "--allow-empty", "-qm", "references an unrelated issue (#77)")
+    _git(tmp_path, "switch", "-q", "main")
+    _git(tmp_path, "merge", "-q", "--no-ff", "-m", "Merge pull request #9", "feature")
+    _git(tmp_path, "commit", "--allow-empty", "-qm", "release: vnext documentation (#10)")
+
+    closed = {"state": "CLOSED", "number": 9, "labels": ["gate:tester"]}
+    answers = {"list": [], "9": closed, "10": {"state": "OPEN", "number": 10}}
+    with pytest.raises(release_forge.GateStateUnknownError, match=r"misses #10 \(state OPEN\)"):
+        release_forge.merged_facts(tmp_path, release_forge.Commands(gh_read=_gh_answers(answers)))
+    answers["10"] = {"state": "CLOSED", "number": 10, "labels": []}
+    _, _, prs = release_forge.merged_facts(
+        tmp_path, release_forge.Commands(gh_read=_gh_answers(answers))
+    )
+    assert [p["number"] for p in prs] == [9, 10]
+    assert prs[0]["mergedAt"] == _git(tmp_path, "log", "-1", "--format=%cI", "HEAD^").strip()
+
+
+def test_a_capped_merged_pull_request_read_is_unknown(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q", "-b", "main")
+    prs = [{"number": n} for n in range(release_forge.MERGED_PR_LIMIT)]
+    with pytest.raises(release_forge.GateStateUnknownError, match="its limit"):
+        release_forge.merged_facts(
+            tmp_path, release_forge.Commands(gh_read=_gh_answers({"list": prs}))
+        )
+
+
+def _gh_answers(
+    answers: dict[str, object],
+) -> Callable[[list[str]], subprocess.CompletedProcess[str]]:
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        key = next((k for k in answers if any(k in a for a in args)), None)
+        if key is None:
+            return subprocess.CompletedProcess(args, 1, "", "no such read")
+        return subprocess.CompletedProcess(args, 0, json.dumps(answers[key]), "")
+
+    return read
+
+
+def _ops_pre_pr(head: str = "a") -> dict[str, object]:
+    return {"number": 9, "headRefOid": head,
+            "labels": [{"name": "gate:ops-pre"}, {"name": "gate:ops-pre-passed"}]}  # fmt: skip
+
+
+def test_an_ops_pre_pass_is_verified_by_its_adder_and_marker() -> None:
+    """Review p3-r4 (R29c): the pass counts only when the label's last adder and a marker
+    comment's author are no bot and hold write permission; a bare label is no pass."""
+    labeled = [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
+                 "actor": {"login": "op"}}]]  # fmt: skip
+    marker = [
+        [{"body": "<!-- fr:gate-pass ops-pre head=a patch-id=b -->", "user": {"login": "op"}}]
+    ]
+    ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
+    cmds = release_forge.Commands(gh_read=_gh_answers(ok))
+    assert release_forge.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr())
+    for broken in (
+        {**ok, "/comments": [[]]},  # no marker
+        {**ok, "/permission": {"permission": "read"}},  # no write access
+    ):
+        assert not release_forge.ops_pre_pass_verified(
+            release_forge.Commands(gh_read=_gh_answers(broken)), "o/r", _ops_pre_pr()
+        )
+    for unread in ("/events", "/comments", "/permission"):  # lens l-errors-r1: unknown
+        partial = {k: v for k, v in ok.items() if k != unread}
+        with pytest.raises(release_forge.GateStateUnknownError, match="no such read"):
+            release_forge.ops_pre_pass_verified(
+                release_forge.Commands(gh_read=_gh_answers(partial)), "o/r", _ops_pre_pr()
+            )
+    bot = {**ok, "/events": [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
+                               "actor": {"login": "x[bot]"}}]]}  # fmt: skip
+    assert not release_forge.ops_pre_pass_verified(
+        release_forge.Commands(gh_read=_gh_answers(bot)), "o/r", _ops_pre_pr()
+    )
+
+
+def _succession_repo(tmp_path: Path) -> tuple[Path, str, str, str]:
+    """A repo with a head A, an empty commit after it (a clean succession) and a commit that
+    changes a file (no clean succession)."""
+    repo = tmp_path / "r"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+
+    def commit(*args: str) -> str:
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run(["git", "-C", str(repo), *who, "commit", "-q", *args], check=True)
+        return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()  # fmt: skip
+
+    (repo / "f").write_text("1\n")
+    subprocess.run(["git", "-C", str(repo), "add", "f"], check=True)
+    a = commit("-m", "a")
+    empty = commit("--allow-empty", "-m", "empty")
+    (repo / "f").write_text("2\n")
+    changed = commit("-am", "changed")
+    return repo, a, empty, changed
+
+
+def test_an_ops_pre_pass_is_bound_to_the_merged_head(tmp_path: Path) -> None:
+    """Lens l-security-r2: a marker at head A, a push B that changes the diff, merged at B, is
+    no pass; merged at A, or at a head A leads to by a clean succession, is one."""
+    repo, a, empty, changed = _succession_repo(tmp_path)
+    labeled = [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
+                 "actor": {"login": "op"}}]]  # fmt: skip
+    marker = [[{"body": f"<!-- fr:gate-pass ops-pre head={a} patch-id=c -->",
+                "user": {"login": "op"}}]]  # fmt: skip
+    ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
+    cmds = release_forge.Commands(gh_read=_gh_answers(ok))
+    assert release_forge.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(a), repo)
+    assert release_forge.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(empty), repo)
+    assert not release_forge.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(changed), repo)
+    with pytest.raises(release_forge.GateStateUnknownError, match="merged head"):
+        release_forge.ops_pre_pass_verified(cmds, "o/r", _ops_pre_pr(""), repo)
+
+
+def test_a_repo_slug_that_cannot_be_read_makes_the_gate_state_unknown(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Lens l-errors-r1: with a pass label to verify and no OWNER/NAME, nothing is verified,
+    and that is unknown, never a held PR."""
+    pr = {**_ops_pre_pr(), "title": "t", "url": "u", "mergedAt": "2026-12-01T00:00:00Z"}
+    monkeypatch.setattr(release_forge, "last_final", lambda repo: None)
+    monkeypatch.setattr(release_forge, "_repo_slug", lambda cmds: "")
+    cmds = release_forge.Commands(gh_read=lambda args: subprocess.CompletedProcess(
+        args, 0, json.dumps([pr]), ""))  # fmt: skip
+    with pytest.raises(release_forge.GateStateUnknownError, match="OWNER/NAME"):
+        release_forge.merged_facts(tmp_path, cmds)
+
+
+def _landed_pr(tmp_path: Path, bring_in: str) -> tuple[Path, str, str]:
+    """A PR at head A (its pass), then a clean merge of *bring_in* (`main` as it then stood, or
+    the author's own `side` branch), then landed on main by a merge commit, `origin/main`
+    published. Returns the repo, A and the merged head."""
+    repo, base, _empty, _changed = _succession_repo(tmp_path)
+
+    def git(*args: str) -> str:
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        return subprocess.run(["git", "-C", str(repo), *who, *args], check=True,
+                              capture_output=True, text=True).stdout.strip()  # fmt: skip
+
+    git("checkout", "-q", "-b", "feat", base)
+    (repo / "g").write_text("the PR's change\n")
+    git("add", "g")
+    git("commit", "-q", "-m", "feat")
+    a = git("rev-parse", "HEAD")
+    git("checkout", "-q", "-b", "side", base)
+    (repo / "evil").write_text("unreviewed\n")
+    git("add", "evil")
+    git("commit", "-q", "-m", "side")
+    git("checkout", "-q", "feat")
+    git("merge", "-q", "--no-edit", bring_in)
+    merged = git("rev-parse", "HEAD")
+    git("checkout", "-q", "main")
+    git("merge", "-q", "--no-ff", "--no-edit", "feat")
+    git("update-ref", "refs/remotes/origin/main", "main")
+    return repo, a, merged
+
+
+def test_an_ops_pre_pass_survives_a_merge_of_main_only(tmp_path: Path) -> None:
+    """Lens l-security-r2: after the PR merged, a clean merge of the author's own side branch
+    after the pass is no pass, though the side branch is reachable from main through the PR's
+    landing; a clean merge of main as it stood before the landing keeps it; with no
+    `origin/main` to judge the merge by, it is unknown."""
+    labeled = [[{"event": "labeled", "label": {"name": "gate:ops-pre-passed"},
+                 "actor": {"login": "op"}}]]  # fmt: skip
+
+    def cmds_for(a: str) -> Any:
+        marker = [[{"body": f"<!-- fr:gate-pass ops-pre head={a} patch-id=c -->",
+                    "user": {"login": "op"}}]]  # fmt: skip
+        ok = {"/events": labeled, "/comments": marker, "/permission": {"permission": "write"}}
+        return release_forge.Commands(gh_read=_gh_answers(ok))
+
+    repo, a, merged = _landed_pr(tmp_path / "main", "main")
+    assert release_forge.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
+    repo, a, merged = _landed_pr(tmp_path / "side", "side")
+    assert not release_forge.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
+    subprocess.run(["git", "-C", str(repo), "update-ref", "-d", "refs/remotes/origin/main"],
+                   check=True)  # fmt: skip
+    with pytest.raises(release_forge.GateStateUnknownError, match="origin/main"):
+        release_forge.ops_pre_pass_verified(cmds_for(a), "o/r", _ops_pre_pr(merged), repo)
+
+
+def _post_pass_pr() -> dict[str, object]:
+    names = ("gate:tester", "gate:tester-passed", "gate:ops-post@prod", "gate:ops-post@prod-passed")
+    return {"number": 9, "headRefOid": "a", "labels": [{"name": n} for n in names]}
+
+
+def test_a_post_merge_pass_is_vouched_for_only_by_a_writer() -> None:
+    """Review t8-a2 (R36b): `gate:<g>-passed` on a merged PR counts only when the newest add
+    of that label is by a write-access, non-bot account; `release_forge.py` records which, for
+    `fr release status --from-json` to read. A failed read is unknown."""
+    events = [[{"event": "labeled", "label": {"name": "gate:tester-passed"},
+                "actor": {"login": "op"}},
+               {"event": "labeled", "label": {"name": "gate:ops-post@prod-passed"},
+                "actor": {"login": "triager"}}]]  # fmt: skip
+
+    def perms(login: str) -> dict[str, str]:
+        return {"permission": {"op": "write", "triager": "triage"}[login]}
+
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        url = next(a for a in args if a.startswith("repos/"))
+        if url.endswith("/events"):
+            return subprocess.CompletedProcess(args, 0, json.dumps(events), "")
+        login = url.split("/collaborators/")[1].removesuffix("/permission")
+        return subprocess.CompletedProcess(args, 0, json.dumps(perms(login)), "")
+
+    cmds = release_forge.Commands(gh_read=read)
+    assert release_forge.gate_passes_vouched(cmds, "o/r", _post_pass_pr()) == ["gate:tester-passed"]
+    removed = [[*events[0], {"event": "unlabeled", "label": {"name": "gate:tester-passed"},
+                             "actor": {"login": "op"}}]]  # fmt: skip
+    answers = {"/events": removed, "/permission": {"permission": "write"}}
+    gone = release_forge.Commands(gh_read=_gh_answers(answers))
+    assert release_forge.gate_passes_vouched(gone, "o/r", _post_pass_pr()) == [
+        "gate:ops-post@prod-passed"
+    ]
+    with pytest.raises(release_forge.GateStateUnknownError, match="no such read"):
+        release_forge.gate_passes_vouched(
+            release_forge.Commands(gh_read=_gh_answers({})), "o/r", _post_pass_pr()
+        )
+    assert release_forge.gate_passes_vouched(release_forge.Commands(gh_read=_gh_answers({})), "o/r",
+                                       _ops_pre_pr()) == []  # fmt: skip

@@ -266,7 +266,7 @@ def test_a_queue_block_without_release_is_unstated() -> None:
     block = QueueBlock(ci="push")
     assert block.release is None
     cfg = queue_config(block)
-    assert cfg.release == "workflow" and cfg.release_stated is False
+    assert cfg.release == "none" and cfg.release_stated is False
     stated = queue_config(QueueBlock(ci="push", release="workflow"))
     assert stated.release == "workflow" and stated.release_stated is True
 

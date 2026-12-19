@@ -6,6 +6,25 @@ from tests.fixture_loader import unit_fixture
 FIXTURE = unit_fixture("v2_plan_minimal")
 
 
+def test_quiet_issue_names_the_actual_branch_and_folder(tmp_path):
+    from pathlib import Path
+
+    from fr.placement.dispatch import QuietPlans
+    from fr.render import render
+    from fr.states import GhState
+
+    from tests.unit.test_reachability import FIRST, quiet_inputs
+
+    repo, _ = quiet_inputs(tmp_path)
+    plan = QuietPlans(repo).plan(Path("old-plan"))
+    body = render(plan, GhState(phases={})).issue_per_phase[1].body
+    assert f"/blob/fr/{FIRST}/spec.md" in body
+    assert f"fr:{FIRST}/plans/job" in body
+    assert "Plan text 1" in body
+    assert plan.phase_texts[1] in body
+    assert str(tmp_path) not in body
+
+
 def test_render_body_uses_repo_relative_path_not_absolute():
     """Issue body must not leak the dispatcher's absolute filesystem path."""
     from fr import parse

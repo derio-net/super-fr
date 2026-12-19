@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 import shlex
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import PurePosixPath
@@ -200,10 +200,11 @@ def awaiting_unlabelled(facts: Facts) -> frozenset[str]:
     known open, so it is never labelled."""
     from fr.labels import FR_AWAITING_LIVE
 
+    refused = facts.release_refusals()
     return frozenset(
         f"{i.repo}#{i.number}"
         for i in facts.issues
-        if i.state == "open" and FR_AWAITING_LIVE.name not in i.labels
+        if i.state == "open" and i.repo not in refused and FR_AWAITING_LIVE.name not in i.labels
     )
 
 
@@ -893,7 +894,7 @@ def _conflict_probes(
     return out
 
 
-def _claim_actions(snap: Snapshot) -> list[Action]:
+def _claim_actions(snap: Snapshot, refused: Container[str]) -> list[Action]:
     """The claim writes of a pass, ahead of every other action (§3.F): claims, then
     refreshes, then releases, then the settles of closed issues. A batch outside the
     selection is left alone; one the snapshot does not know (a dropped member's old
@@ -913,7 +914,7 @@ def _claim_actions(snap: Snapshot) -> list[Action]:
         out.extend(
             Action(kind, bid, why, key=key)  # type: ignore[arg-type]
             for key, bid in owed
-            if mine(bid)
+            if mine(bid) and snap.repos.get(bid, key.partition("#")[0]) not in refused
         )
     return out
 
@@ -990,17 +991,16 @@ def _carries(
 def _queue_plans(
     snap: Snapshot,
     held: Iterable[str],
-    admitted: Sequence[Admitted] = (),
+    admitted: Sequence[Admitted],
+    refused: Mapping[str, str],
 ) -> list[QueuePlan]:
     """One wave-queue plan per repo the queue drives, in repo order."""
     if not snap.wave_queues:
         return []
-    from fr.triage.placement_gate import refused_repos
     from fr.triage.wave_queue import plan_queue
 
-    held, off = tuple(held), refused_repos(snap)  # R30: a refused repo's queue is not planned
     return [plan_queue(queue_snapshot(snap, repo, held, admitted))
-            for repo in sorted(snap.wave_queues) if repo not in off]  # fmt: skip
+            for repo in sorted(snap.wave_queues) if repo not in refused]  # fmt: skip
 
 
 def cap_occupants(
@@ -1021,7 +1021,12 @@ def drive_pass(snap: Snapshot) -> Pass:
     close sessions, then report duplicate candidates of newly finished waves — in that
     order. A landing the queue makes frees its slots on a LATER pass (the executor runs
     after the plan), never the pass that made it."""
-    actions: list[Action] = _claim_actions(snap)
+    from fr.triage.placement_gate import blocked_dependencies, placement_needs, refused_repos
+
+    # R30/D27: a repo whose placement or release mode prevents work is refused once, here,
+    # and everything below leaves its claims, batches, ledgers, sessions and queue alone.
+    refused = refused_repos(snap)
+    actions = _claim_actions(snap, refused)
     stages = dict(snap.stages)
     chosen = tuple(b for b in snap.batches if snap.selected is None or b.id in snap.selected)
 
@@ -1044,13 +1049,13 @@ def drive_pass(snap: Snapshot) -> Pass:
             detail = "; ".join(held_line(k, c, snap.now) for k, c in members)
             actions.append(Action("held", batch.id, detail))
 
-    # -1a. R30: a repo on the `repo` placement, or one whose placement is unread, is one Need;
-    # its batches are left alone like a held one's, and its queue is not planned.
-    from fr.triage.placement_gate import placement_needs, refused_repos
-
-    refused = refused_repos(snap)
+    # -1a. R30/D27: a repo whose placement or release mode prevents work is one Need;
+    # its batches are left alone and its queue is not planned.
     held_ids |= {b.id for b in snap.batches if snap.repos.get(b.id) in refused}
     placed = placement_needs(snap, refused, chosen)
+    dependencies = blocked_dependencies(snap, refused, chosen)
+    held_ids.update(a.batch for a in dependencies)
+    placed.extend(dependencies)
     actions.extend(placed)
 
     # 0. Report a PR on a batch branch that is not the batch's, once (gh#936). It
@@ -1148,9 +1153,10 @@ def drive_pass(snap: Snapshot) -> Pass:
         actions, closing = actions + plan, closing + 1 - held
         closeouts_held += held
     for loose in snap.loose_ledgers:  # 2026-11-28-tester-gate-auto-pass R1, R3: no batch owns it
-        actions.extend(
-            gate_actions("", loose.repo, loose.ledger, snap.awaiting_unlabelled, labelled)
-        )
+        if loose.repo not in refused:
+            actions.extend(
+                gate_actions("", loose.repo, loose.ledger, snap.awaiting_unlabelled, labelled)
+            )
 
     # 3. Archive.
     archives_blocked = 0
@@ -1226,13 +1232,13 @@ def drive_pass(snap: Snapshot) -> Pass:
 
     # 3c. The one non-batch entry (gates-and-queue R29): a PR `fr triage queue add` put in,
     # its `approved-fr` recorded on the queue's events (wave-queue-gaps R12).
-    for repo in sorted(snap.queue_operator):
+    for repo in sorted(snap.queue_operator.keys() - refused.keys()):
         admitted.extend(Admitted(repo, pr, at=at) for pr, at in snap.queue_operator[repo])
 
     # 3d. The wave merge queue: every merge the driver makes is an entry of it (R22, R32).
     from fr.triage.queue_reports import queue_reports
 
-    queues = _queue_plans(snap, held_ids, admitted)
+    queues = _queue_plans(snap, held_ids, admitted, refused)
     for qplan in queues:
         actions.extend(queue_reports(qplan))
     slotted = frozenset(k for q in queues for k in q.entries)
@@ -1247,15 +1253,19 @@ def drive_pass(snap: Snapshot) -> Pass:
     # summary's own figure is the selection's, which is what this drive waits on.
     from fr.triage.wave_queue import operator_work
 
-    occupants = set(cap_occupants(snap, stages, (k for q in queues for k in q.waiting)))
+    waiting = {k for q in queues for k in q.waiting}
+    waiting.update(bid for bid, repo in snap.repos.items() if repo in refused)
+    occupants = set(cap_occupants(snap, stages, waiting))
     before = frozenset(occupants)
     driven = {b.id for b in chosen}
-    in_flight = sum(1 for b in driven if stages.get(b) in IN_FLIGHT)
+    # A refused repo is operator work, not a reason to poll forever.
+    in_flight = sum(stages.get(b) in IN_FLIGHT and snap.repos.get(b) not in refused for b in driven)
     by_id = {b.id: b for b in snap.batches}
     queue_needs = sum(a.kind == "queue-need" for q in queues for a in q.actions)
     pending, blocked = 0, archives_blocked + closeouts_held + queue_needs + len(placed)
-    pending += operator_work(snap.queue_pending, queues)  # p2-r2: an added PR is work
-    owing = owed_actions(snap)  # batch-driver-truth R10: an owed eject hand-back is work
+    requests = {r: v for r, v in snap.queue_pending.items() if r not in refused}
+    pending += operator_work(requests, queues)
+    owing = [a for a in owed_actions(snap) if (a.repo or snap.repos.get(a.batch)) not in refused]
     actions.extend(owing)
     pending += len(owing)
     # belt and braces: a ci-rerun's batch is already in flight or closing, which keeps the pass
@@ -1312,7 +1322,6 @@ def drive_pass(snap: Snapshot) -> Pass:
     # 5. Close the sessions of finished batches. Never work remaining (R10): the
     # summary does not see it.
     if snap.close_sessions:
-        by_id = {b.id: b for b in snap.batches}
 
         def finished(bid: str) -> bool:
             b = by_id.get(bid)
@@ -1324,7 +1333,7 @@ def drive_pass(snap: Snapshot) -> Pass:
         collected_done: set[str] = set()  # gh#1494: each collected session closes once
         for batch in chosen:
             repo = snap.repos.get(batch.id, "")
-            if not finished(batch.id):
+            if repo in refused or not finished(batch.id):
                 continue
             items = [batch_item_id(repo, batch.id), closeout_item_id(repo, batch.id)]
             # gh#1494: the collected close-out's session, once its PR merged and every

@@ -115,7 +115,7 @@ def test_stealth_in_repo_settings_is_refused_by_the_loader(repo: Path) -> None:
 
 def test_quiet_in_the_repo_file_is_refused_pointing_at_the_fr_branch(repo: Path) -> None:
     _land_on_main(repo, "placement: quiet\n")
-    with pytest.raises(SettingsError, match="fr settings init --quiet"):
+    with pytest.raises(SettingsError, match="fr placement move --to quiet"):
         load_settings(repo)
 
 

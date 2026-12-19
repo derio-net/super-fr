@@ -13,7 +13,7 @@ Pinned here, so the NEXT major cannot repeat it:
   fr (the scope path is the one every fr-goal run takes at its `plan` step);
 - the parse error never tells a user to install an OLDER fr;
 - `scripts/floors.py` still sees a derived floor's lower bound, so
-  `check-change-fragment` and `release.py` keep checking it;
+  `check-change-fragment` and the release keep checking it;
 - no `>=X,<Y` literal survives in `packages/*/src` (tripwire).
 """
 

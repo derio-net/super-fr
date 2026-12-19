@@ -333,6 +333,10 @@ def spec_url(plan: Plan) -> str | None:
         repo, path = plan.meta.target_repo, plan.spec_path or spec
     from fr._hosts import blob_link
 
+    if plan.snapshot is not None:
+        # a verified pin names the commit a worker reads; before one, the branch
+        ref = plan.pinned.commit if plan.pinned is not None else "fr"
+        return blob_link("github.com", plan.snapshot.product, "github", ref, plan.snapshot.spec)
     return blob_link("github.com", repo, "github", "main", path)
 
 
@@ -421,6 +425,39 @@ def enrichment_block(plan: Plan, phase: PhaseDoc) -> str:
     return block
 
 
+def dispatch_marker(plan: Plan, number: int) -> str:
+    """Stable creation identity for a quiet phase whose URL is not published yet."""
+    assert plan.snapshot is not None
+    return (
+        f"<!-- fr-dispatch {plan.snapshot.product}@fr:{plan.snapshot.directory} phase:{number} -->"
+    )
+
+
+def tracking_header(plan: Plan, phase: PhaseDoc) -> str:
+    """The canonical header an issue body starts with: repo, plan, spec, phase and issue
+    lines, and, for a plan read from origin/fr, fr's dispatch marker. Under quiet, once a
+    dispatch pin is verified, the plan line names its commit (`fr@<commit>:<folder>`): the
+    header `fr.placement.dispatch_pin` reads back to prove an issue was made under that
+    pin."""
+    total = len(plan.phases)
+    repo = plan.snapshot.product if plan.snapshot else plan.meta.target_repo
+    url = spec_url(plan)
+    spec = f"[{plan.meta.spec}]({url})" if url else (plan.meta.spec or "—")
+    plan_path = str(plan.repo_relative_dir)
+    if plan.snapshot is not None:
+        plan_path = f"fr@{plan.pinned.commit}:{plan_path}" if plan.pinned else f"fr:{plan_path}"
+    tracking = (
+        f"📦 Repo:   {repo}\n"
+        f"📋 Plan:   {plan_path}\n"
+        f"📐 Spec:   {spec}\n"
+        f"🎯 Phase:  {phase.phase.number}/{total} — {phase.phase.title} [{phase.phase.tag}]\n"
+        f"🔗 Issue:  {phase.phase.tracking_issue or '(assigned on create)'}\n"
+    )
+    if plan.snapshot is not None:
+        tracking += dispatch_marker(plan, phase.phase.number) + "\n"
+    return tracking
+
+
 def render_body(
     phase: PhaseDoc,
     plan: Plan,
@@ -459,18 +496,8 @@ def render_body(
     (`apply()` closes Issues when the phase becomes Complete) so the
     hint that v1's body needed is structurally unnecessary now.
     """
-    total = len(plan.phases)
-    repo = plan.meta.target_repo
-    url = spec_url(plan)
-    spec = f"[{plan.meta.spec}]({url})" if url else (plan.meta.spec or "—")
-    plan_path = plan.repo_relative_dir
-    tracking = (
-        f"📦 Repo:   {repo}\n"
-        f"📋 Plan:   {plan_path}\n"
-        f"📐 Spec:   {spec}\n"
-        f"🎯 Phase:  {phase.phase.number}/{total} — {phase.phase.title} [{phase.phase.tag}]\n"
-        f"🔗 Issue:  {phase.phase.tracking_issue or '(assigned on create)'}\n"
-    )
+    repo = plan.snapshot.product if plan.snapshot else plan.meta.target_repo
+    tracking = tracking_header(plan, phase)
 
     def _dep_ref(n: int) -> str:
         issue_n = (phase_to_issue or {}).get(n)
