@@ -21,6 +21,7 @@ heads:
 - 2b94845d56f63ff2fd9936e9cba1376948e2bfd1
 - cf267c7e7b553dd5a272d7a6ccc62f60e3ac294b
 - fedbea233edd46700a1c369a4ca145ea0691c342
+- c4ab07c319a87d57deb4e819883ad0e0f87c3caf
 formerly:
   features:
   - moved__2026-12-09-quiet-cleanup-and-default
