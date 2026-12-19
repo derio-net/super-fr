@@ -33,3 +33,6 @@ At main 9120a5d08c22, fr 10.1.1 rejected the moved plan ceiling <10.0.0. Widened
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-cleanup-and-default-p4 created=2026-12-19T05:35:48+00:00 -->
 ### tier-2026-12-07-cleanup-and-default-p4 · decision · The operator clarification requires safe, one-way resumption across interrupted remote writes, trust decisions and partial clones.
+
+<!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-12-19T05:39:07+00:00 lens=errors -->
+### lens-errors-1 · lens · A missing input must never look like an empty plan set or consent to remigrate, repeat a write or change a protected ref.
