@@ -1,2 +1,0 @@
-bump: patch
-summary: Acceptance check, status and report no longer migrate artifacts, and omp’s CI flag alone no longer makes a checkout disposable.
