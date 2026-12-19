@@ -6,6 +6,8 @@ standalone_style: broadsheet
 covers:
   - scripts/setup-release-app.sh
   - scripts/setup-config-app.sh
+  - scripts/fr-adopt-quiet.py
+  - packages/fr/src/fr/commands/placement_cmd.py
   - scripts/workflows/fr-config-change.yml
   - .github/workflows/fr-config-change.yml
   - packages/fr/src/fr/config/change.py
@@ -210,6 +212,67 @@ step 6. It then exits with an error that names the skipped steps.
 With no app installed, the script creates the ruleset alone and says that a second reviewer
 must approve the configuration pull requests. `fr settings check` prints a notice that names
 the script when the rule is missing. The notice never fails the check.
+
+### Inventory and adopt quiet across an organization
+
+Use the scripts in a complete checkout or the installed marketplace copy. You need
+Python 3, the matching installed `fr` on `PATH` (its Python interpreter beside it),
+Git with an identity and working HTTPS credentials, and a recent `gh` with `--slurp`.
+Log in beforehand with access to every repository you intend to cover. The list
+can only include repositories visible to that login. Allow reads of branches,
+trees, PRs, rules, protection and Actions variables. Setup also needs Bash, `jq`,
+`openssl`, `curl` and permission to administer the relevant rules and, only if
+chosen, the app. An ops terminal may have only `PATH` and `HOME`: do not rely on
+an SSH agent or token environment variables.
+
+```bash
+python3 scripts/fr-adopt-quiet.py
+python3 scripts/fr-adopt-quiet.py --redacted
+python3 scripts/fr-adopt-quiet.py --yes
+```
+
+Enter organization names at the terminal, separated by spaces, or pass them as
+arguments. Without `--yes`, the script reads the forge and local state but makes
+no clone, plan or log. It checks the default branch for devcontainer profiles and
+current or archived plans, and looks for the quiet switch. An unreadable or
+truncated answer is not proof of absence. `native-preflight` means the move must
+still check the local clone, workspaces and any other configured state stores.
+Resolve open artifact branches, in-flight work, pending bookkeeping PRs and
+unreleased fragments first. The review flag describes the default branch; app
+presence means the workflow and repository variable are visible, not that the
+app's credentials were tested.
+
+`--yes` asks **which repositories** to select; there is no implicit “all”. Off
+a terminal, name the organizations and use `--only owner/repo,owner/other`.
+For each selection, the script reads the remote again. A clean quiet installation
+needs nothing, even without the app. Existing product inputs (including settings
+and carried configuration) go through `fr placement move --to quiet`; only an
+empty start uses `fr settings init`. When the move pauses, merge the configuration
+PR first, then retry. Review and land the removal draft from
+`chore/fr-placement-move-to-quiet` too. A switch alone is not completion.
+
+Missing protection uses `--rules-only`. Review the tip at the terminal, or provide
+`--trust-fr-config owner/repo=SHA` for the **exact** tip already reviewed. No tip
+is trusted automatically. Accepting the optional app is a separate choice for each
+repository (`--app owner/repo` with `--only`). Install the app on that repository
+first. Use the terminal to provide a key path on first setup. The rollout never
+accepts a single approver on your behalf. Complete a partial app setup separately
+using the procedure above and merge its workflow PR before retrying.
+
+Clones and private plans and logs stay under `$XDG_STATE_HOME/fr/adopt-quiet`
+(default `~/.local/state/fr/adopt-quiet`), outside any repository. Keep them for
+retries. Do not edit the clone or its checkpoint. An unexpected origin, a dirty
+clone, an uncorroborated move or missing evidence requires investigation, not
+another migration. **There is no undo.** Repair forward in the original clone
+and retry the same selection. A refused or pending step stops that repository;
+the others continue and the command exits nonzero. A retry checks the remote
+again, including merged PRs and removal of the product files.
+
+For a proof note, copy **only** the single `summary` line from the redacted
+inventory. After all selected work finishes, run the same apply directly a
+second time. Record only its anonymous summary with the app choice counts,
+`pending=0` and `changed=0`. Keep names, paths, command arguments, branch tips,
+logs and raw terminal output out of tracked evidence.
 
 ## What the wave driver does with it
 

@@ -1,0 +1,289 @@
+"""Run the actual script with only the external effects intercepted. No forge or clone."""
+
+import base64
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+from runpy import run_path
+from unittest.mock import patch
+
+HOME = Path.home()
+SOURCE = HOME / "forge.json"
+PROFILE = ".devcontainer/dev/devcontainer.json"
+SWITCH = ".fr/settings.yaml"
+WORKFLOW = ".github/workflows/fr-config-change.yml"
+REMOVE = "chore/fr-placement-move-to-quiet"
+CONFIG = "fr-config-change/settings-0"
+RULES = [
+    {"type": "deletion"},
+    {"type": "non_fast_forward"},
+    {
+        "type": "pull_request",
+        "parameters": {"required_approving_review_count": 1, "dismiss_stale_reviews_on_push": True},
+    },
+]
+
+
+def oid(text):
+    return hashlib.sha256(text.encode()).hexdigest()[:40]
+
+
+def meta(name, row):
+    return dict(
+        full_name=name,
+        archived=row.get("archived", False),
+        default_branch="main",
+        html_url=f"https://example.invalid/{name}",
+        clone_url=f"https://example.invalid/{name}.git",
+        id=int(oid(name)[:8], 16),
+    )
+
+
+def files(row):
+    main = row.get("main", {PROFILE: "{}"}).copy()
+    if row.get("app"):
+        main[WORKFLOW] = "workflow"
+    trees = {"main": main, **row.get("branches", {})}
+    if row.get("quiet"):
+        trees["fr-config"] = {SWITCH: row.get("switch", "placement: quiet\n")}
+        if row.get("carried"):
+            trees["fr-config"][".fr/ci.yaml"] = "tests: ci"
+        trees["fr"] = {"README.md": "memory"}
+    return trees
+
+
+def heads(row):
+    return {b: oid(b + json.dumps(tree, sort_keys=True)) for b, tree in files(row).items()}
+
+
+def pages(rows):
+    return [rows[:1], rows[1:]] if len(rows) > 1 else [rows]
+
+
+def api(world, path):
+    path, _, query = path.partition("?")
+    if path.startswith("orgs/"):
+        org = path.split("/")[1]
+        if org == "example-broken":
+            raise OSError("private-org-error")
+        return pages([meta(n, r) for n, r in world.items() if n.startswith(org + "/")])
+    _, owner, leaf, *rest = path.split("/")
+    name = owner + "/" + leaf
+    row = world[name]
+    path = "/".join(rest)
+    if row.get("unreadable"):
+        raise OSError("private-read-error")
+    if not path:
+        return meta(name, row)
+    if path == "branches":
+        return pages(
+            [dict(name=b, protected=False, commit={"sha": sha}) for b, sha in heads(row).items()]
+        )
+    if path.startswith("git/trees/"):
+        sha = path.split("/")[-1]
+        b = next(b for b, head in heads(row).items() if head == sha)
+        tree = [
+            dict(path=p, sha=oid(text), mode="100644", type="blob")
+            for p, text in files(row)[b].items()
+        ]
+        return dict(truncated=row.get("truncated", False), tree=tree)
+    if path.startswith("git/blobs/"):
+        sha = path.split("/")[-1]
+        text = next(t for tree in files(row).values() for t in tree.values() if oid(t) == sha)
+        return dict(
+            sha=sha,
+            size=len(text.encode()),
+            encoding="base64",
+            content=base64.b64encode(text.encode()).decode(),
+        )
+    if path.startswith("compare/"):
+        b = next(b for b, sha in heads(row).items() if path.endswith(sha))
+        return {"files": [{"filename": p, "status": "added"} for p in files(row)[b]]}
+    if path == "pulls":
+        return pages(
+            [
+                dict(
+                    head=dict(ref=b, sha=head, repo={"full_name": name}),
+                    base=dict(ref=base),
+                    merged_at=merged,
+                    state="closed" if merged else "open",
+                    merge_commit_sha=heads(row)[base] if merged else None,
+                )
+                for b, base, head, merged in row.get("pulls", [])
+                if not merged or "state=all" in query or "state=closed" in query
+            ]
+        )
+    if path == "rules/branches/main":
+        return pages(RULES if row.get("reviews") else [])
+    if path == "rules/branches/fr-config":
+        return pages(row.get("rules", RULES))
+    if path == "branches/main/protection":
+        return {"required_pull_request_reviews": {"required_approving_review_count": 0}}
+    if path == "actions/variables":
+        variables = [{"name": "FR_CONFIG_APP_ID", "value": "123"}] if row.get("app") else []
+        return [{"total_count": len(variables), "variables": variables}]
+    raise AssertionError(path)
+
+
+def command(world, cmd, cwd):
+    def effect(step):
+        with (HOME / "effects").open("a") as log:
+            print(name, step, file=log)
+
+    def save():
+        SOURCE.write_text(json.dumps(world))
+
+    if cmd[:3] == ["git", "ls-remote", "--get-url"]:
+        return cmd[-1]
+    if cmd[:2] == ["git", "clone"]:
+        root = Path(cmd[-1])
+        assert root.name.startswith("adopt-id-")
+        name = next(n for n, r in world.items() if meta(n, r)["clone_url"] == cmd[-2])
+        effect("clone")
+        (root / ".git").mkdir(parents=True)
+        (root / ".git/repo").write_text(name)
+        return ""
+    if cmd[0] == "bash":
+        name = cmd[2]
+        row = world[name]
+        if "--check" in cmd:
+            return (
+                ""
+                if row.get("rules", RULES) and ("--rules-only" in cmd or row.get("app"))
+                else None
+            )
+        if "--rules-only" in cmd:
+            assert cmd[3:] == [
+                "--rules-only",
+                "--yes",
+                "--trust-fr-config",
+                heads(row)["fr-config"],
+            ]
+            effect("rules")
+            if row.get("refuse_rules"):
+                return None
+            row["rules"] = RULES
+        else:
+            assert "--accept-single-approver" not in cmd
+            effect("app")
+            row["app"] = True
+        save()
+        return ""
+    dot = cwd / ".git"
+    name = (dot / "repo").read_text()
+    row = world[name]
+    branch = dot / "branch"
+    current = branch.read_text() if branch.exists() else "main"
+    checkpoint = dot / "fr-placement-move.json"
+    if cmd[0] == "git":
+        args = cmd[1:]
+        if args == ["rev-parse", "--show-toplevel"]:
+            return str(cwd)
+        if args[0] == "remote":
+            if row.get("wrong") and "--push" in args:
+                return "https://example.invalid/example-two/other.git"
+            return meta(name, row)["clone_url"]
+        if args[0] == "status":
+            return " M private-file" if row.get("dirty") else ""
+        if args[0] == "symbolic-ref":
+            return "origin/main" if args[-1] == "refs/remotes/origin/HEAD" else current
+        if args[0] == "fetch":
+            return ""
+        if args[0] == "switch":
+            branch.write_text(args[-1])
+            return ""
+        if args[0] == "for-each-ref":
+            return heads(row).get(REMOVE, "")
+        if args[0] == "rev-list":
+            return heads(row)[REMOVE] + " " + heads(row)["main"]
+        if args[0] == "rev-parse":
+            ref = args[-1].removeprefix("refs/remotes/origin/").removeprefix("refs/heads/")
+            if ref == "HEAD":
+                return heads(row)[current]
+            return heads(row).get(ref)
+        if args[0] == "cat-file":
+            return ""
+        if args[0] == "diff":
+            return "D\0.fr/ci.yaml\0" if not row.get("extra") else "D\0README\0"
+        if args[0] == "merge-base":
+            return ""
+    if cmd == ["fr", "settings", "init"]:
+        effect("init")
+        if row.get("refuse"):
+            return None
+        row.update(quiet=True)
+        save()
+        return ""
+    if cmd == ["fr", "placement", "move", "--to", "quiet"]:
+        effect("resume" if checkpoint.exists() else "move")
+        phase = row.pop("pause", "")
+        row.setdefault("branches", {})["fr"] = {"README.md": "memory"}
+        copy = heads(row)["fr"]
+        done = ["copy", "verify"]
+        state = {
+            "from": "repo",
+            "to": "quiet",
+            "run": None,
+            "tracking": None,
+            "layout": "clean",
+            "git": {"push": "auto", "pr": "auto"},
+            "done": done,
+            "source_sha": heads(row)["main"],
+            "copy": copy,
+            "published": copy,
+        }
+        if phase == "config":
+            row["pulls"] = [[CONFIG, "fr-config", oid("config"), None]]
+        if phase not in ("copy", "config"):
+            row.update(quiet=True, carried=True)
+            done.append("switch")
+            state["config_carried"] = [".fr/ci.yaml"]
+            if phase != "switch":
+                row["branches"][REMOVE] = {PROFILE: "{}"}
+        checkpoint.write_text(json.dumps(state))
+        save()
+        if phase in ("copy", "switch", "push"):
+            return None
+        if phase == "config":
+            return "paused: configuration"
+        checkpoint.unlink()
+        return ""
+    if cmd[:3] == ["fr", "pr", "create"]:
+        assert current == REMOVE and cmd[cmd.index("--base") + 1] == "main"
+        effect("pr")
+        if row.pop("before_pr", False):
+            save()
+            return None
+        row.setdefault("pulls", []).append([REMOVE, "main", heads(row)[REMOVE], None])
+        save()
+        return None if row.get("lost_pr") else ""
+    raise AssertionError(cmd)
+
+
+def run(cmd, **kwargs):
+    cmd = list(map(str, cmd))
+    world = json.loads(SOURCE.read_text())
+    if cmd[:2] == ["gh", "api"]:
+        assert set(cmd[2:-1]) <= {"--paginate", "--slurp"}, cmd
+        try:
+            out = json.dumps(api(world, cmd[-1]))
+        except OSError as exc:
+            return subprocess.CompletedProcess(cmd, 1, "", f"{exc} {HOME}/private-branch")
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+    output = command(world, cmd, Path(kwargs.get("cwd") or HOME))
+    return subprocess.CompletedProcess(
+        cmd, int(output is None), output or "", "private-operation-error"
+    )
+
+
+if __name__ == "__main__":
+    sys.argv.pop(0)
+    tty = (HOME / "tty").exists()
+    with (
+        patch.object(subprocess, "run", run),
+        patch.object(sys.stdin, "isatty", return_value=tty),
+        patch.object(sys.stdout, "isatty", return_value=tty),
+    ):
+        run_path(sys.argv[0], run_name="__main__")

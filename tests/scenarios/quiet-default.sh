@@ -146,4 +146,23 @@ assert not discover_plans(repo, forge)
 assert git(bridge, 'worktree', 'list') == before and not git(bridge, 'status', '--porcelain')
 assert git(bridge, 'ls-files') == 'README'
 PY
+# The operator's python3 drives the marketplace script. Only subprocess effects
+# are intercepted; parsing and blocker rules come from the installed candidate.
+export XDG_STATE_HOME="$HOME/state"
+rollout() {
+    python3 "$here/../unit/fixtures/adopt_quiet/offline.py" \
+        "$here/../../scripts/fr-adopt-quiet.py" example-one --redacted "$@"
+}
+printf '%s\n' '{"example-one/a":{},"example-one/b":{},"example-one/c":{"quiet":true}}' > "$HOME/forge.json"
+out="$(rollout)" || fail "offline inventory refused"
+expect_grep 'listed=3' "$out" "mixed inventory"
+expect_grep 'quiet without-app' "$out" "existing quiet installation"
+refuse_grep 'example-one|private-|https:' "$out" "private inventory output"
+[ ! -e "$XDG_STATE_HOME/fr/adopt-quiet" ] && [ ! -e "$HOME/effects" ] || fail "preview wrote state"
+out="$(rollout --yes --only example-one/a,example-one/c)" || fail "selected adoption refused"
+expect_grep 'completed=2 unchanged=1 pending=0 changed=1' "$out" "one fresh selected adoption"
+out="$(rollout --yes --only example-one/a,example-one/c)" || fail "direct retry refused"
+expect_grep 'completed=2 unchanged=2 pending=0 changed=0' "$out" "second apply changed nothing"
+[ "$(cat "$HOME/effects")" = "$(printf 'example-one/a clone\nexample-one/a init')" ] ||
+    fail "selected adoption repeated a step or touched another repository"
 echo 'ok: quiet-default'

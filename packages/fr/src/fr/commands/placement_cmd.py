@@ -10,6 +10,7 @@ DRIFT check alone stays out of their way: `migrate-branch` is that check's remed
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import typer
 
@@ -115,3 +116,104 @@ def migrate_branch_cmd() -> None:
     except SettingsError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e
+
+
+def _inventory(data: dict[str, Any]) -> dict[str, Any]:
+    """Judge one remote snapshot without a checkout, using the move's own vocabulary."""
+    from fnmatch import fnmatchcase
+
+    import yaml
+
+    from fr.artifacts.paths import (
+        ARTIFACT_ROOT,
+        OLD_ARTIFACT_ROOT,
+        SWITCH_SETTINGS,
+        placement_bound,
+    )
+    from fr.config.migrate import all_moved, quiet_carries
+    from fr.config.protection import judge_rules
+    from fr.config.space import SPACE_DIR
+    from fr.placement.move import BOOKKEEPING_HEADS, _carried_switch, _is_fragment
+    from fr.placement.quiet import parse_switch_text
+    from fr.settings.model import Settings, parse_settings
+    from fr.triage.errors import TriageError
+    from fr.triage.model import JUDGEMENTS_READS, Judgements, _check_schema
+    from fr.triage.move_blockers import busy, judged
+    from fr.yamlio import StrictLoader
+
+    if "roots" in data:
+        return {"roots": [ARTIFACT_ROOT, OLD_ARTIFACT_ROOT]}
+    repo = data["repo"]
+    if "state" in data:
+        try:
+            doc = yaml.load(data["state"], Loader=StrictLoader)  # noqa: S506 - safe loader
+            state = _check_schema(Path("judgements.yaml"), doc, JUDGEMENTS_READS)
+            return {"busy": judged(Judgements.model_validate(state), repo)}
+        except TriageError, yaml.YAMLError, ValueError:
+            return {"busy": ["state-unknown"]}
+
+    def checked(text: str | None) -> Settings:
+        try:
+            raw = yaml.load(text, Loader=StrictLoader) if text is not None else None  # noqa: S506
+            return parse_settings(raw, source=SWITCH_SETTINGS)
+        except yaml.YAMLError as exc:
+            raise SettingsError("invalid settings") from exc
+
+    product = checked(data["product"])
+    if product.placement != "repo":
+        raise SettingsError("invalid product placement")
+    switch = data["switch"]
+    quiet = False
+    settings = product
+    if switch is not None:
+        parsed = checked(switch)
+        quiet = parse_switch_text(switch) is not None
+        if quiet:
+            settings = parsed
+        elif parsed.placement != "repo":
+            raise SettingsError("invalid switch")
+    if settings.forge.report_comment == "on":
+        raise SettingsError("report comments cannot move to quiet")
+    legacy = tuple(m.old for m in all_moved() if m.across)
+    top = f"{SPACE_DIR}/"
+    return {
+        "quiet": quiet,
+        "carried": data["product"] is None or switch == _carried_switch(data["product"]),
+        "protected": judge_rules(data["rules"]) is None,
+        "inputs": [
+            path
+            for path in data["files"]
+            if placement_bound(path)
+            or path == SWITCH_SETTINGS
+            or (path.startswith(top) and quiet_carries(path.removeprefix(top)))
+            or any(fnmatchcase(path, old) for old in legacy)
+        ],
+        "branches": [
+            branch
+            for branch, changed in data["branches"].items()
+            if any(placement_bound(path) for path in changed)
+        ],
+        "bookkeeping": [head for head in data["heads"] if head.startswith(BOOKKEEPING_HEADS)],
+        "fragments": [
+            name for name, text in data["fragments"].items() if _is_fragment(name, text.encode())
+        ],
+        "state_repo": settings.triage.state_repo,
+        "busy": busy(repo),
+    }
+
+
+def read_inventory() -> None:
+    """Private pipe for fr-adopt-quiet. No CLI migration trigger, fetch or file write.
+
+    The operator's python3 need not have fr or a YAML parser. Start the installed tool's
+    interpreter once; only JSON crosses the pipe, never a command or a local path to open.
+    """
+    import json
+    import sys
+
+    for line in sys.stdin:
+        try:
+            answer = _inventory(json.loads(line))
+        except OSError, ValueError, SettingsError, RecursionError:
+            answer = {"unreadable": True}
+        print(json.dumps(answer), flush=True)
