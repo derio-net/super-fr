@@ -27,3 +27,8 @@ The case-insensitive fixture uses two HOME spellings, a linked product branch an
 Resolve links first and compare the ancestor at the checkout depth by directory identity when its spelling differs. Keep the Git suffix intact, reuse a sibling discovery only under that checkout, and report unverified paths as placement read failures. This also covers the attached old-layout reader and the legacy settings stamp. Snapshot-relative paths still come from their source.
 
 The native case-insensitive linked fixture now passes strict validation and reports the merged row with and without a legacy settings copy. The old-layout brief, unrelated checkout refusal, mixed file reads and escaping link pass too. The distinct case-sensitive sibling test is conditional on the volume. Detached validation and acceptance checks and the bounded Git-process tests for quiet and stealth passed.
+
+<!-- fr:journal kind=discovery scope=debug id=independent created=2026-12-19T17:43:46+00:00 -->
+### independent · discovery · Independent review found a loop and a snapshot alias boundary
+
+A non-strict resolve can leave a symlink loop unresolved and return it as a Git path. An alternate spelling of a materialized snapshot can miss the source mapping even when both roots name the same directory. Fail on link errors while still allowing missing historical paths, and look up a snapshot by directory identity when its literal root does not match.
