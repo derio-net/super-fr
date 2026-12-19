@@ -10,3 +10,8 @@ The placement write uses product time T. Conversion stamps its merge newest + 1.
 ### same-second · repro · Same-second adoption fails at the first effective(at)
 
 On 3a35ae9fd2f7 run tests/unit/test_never_started.py::test_a_branch_starts_it_after_the_conversion_and_its_rows_stay_merged with a pytest collection hook wrapping Shop.fr: before dispatch, setdefault GIT_COMMITTER_DATE to @<origin/main %ct> +0000. Product 1797696037, conversion 1797696038, adoption tip 1797696037: line 157 raised FoldError, placement history cannot establish the original freeze.
+
+<!-- fr:journal kind=root-cause scope=debug id=clock created=2026-12-19T16:01:06+00:00 -->
+### clock · root-cause · The fixture left the adoption and amendment on wall time
+
+After quiet.write at the product merge time, the fixture unset GIT_COMMITTER_DATE. Conversion creates a merge one second after the newest write. A fast adoption can then appear at the original cutoff despite descending from that later merge. RefHistory.intact_freeze correctly rejects that ancestry. Part of #1934.
