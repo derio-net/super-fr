@@ -234,6 +234,8 @@ class Snapshot:
     inputs: dict = field(default_factory=dict)
     pulls: list = field(default_factory=list)
     config: dict = field(default_factory=dict)
+    switch: str | None = None
+    expected_switch: str | None = None
     blocked: list = field(default_factory=list)
     quiet: bool = False
     protected: bool = False
@@ -332,9 +334,10 @@ def inspect(meta, judge):
     row.pulls = listing(f"repos/{name}/pulls?state=open")
     heads = [text(pr["head"]["ref"]) for pr in row.pulls]
     config_rules = rules(name, "fr-config") if "fr-config" in refs else []
+    row.switch = blob(name, config, SWITCH)
     answer = judge(
         name,
-        switch=blob(name, config, SWITCH),
+        switch=row.switch,
         product=blob(name, main, SWITCH),
         files=list(main),
         branches=changed,
@@ -345,7 +348,8 @@ def inspect(meta, judge):
         },
     )
     row.quiet = answer["quiet"]
-    if row.quiet and not answer["carried"]:
+    row.expected_switch = answer["expected_switch"]
+    if row.quiet and row.expected_switch is not None and row.switch != row.expected_switch:
         row.blocked.append(("config-mismatch", SWITCH))
     if not enabled and not row.quiet and "fr" not in refs:
         return None
@@ -590,6 +594,11 @@ def landed(pr):
     return pr["state"] == "closed" and bool(pr["merged_at"]) and oid(pr["merge_commit_sha"])
 
 
+def contains(row, branch, commit):
+    tip = row.refs[branch]
+    return tip == commit or get(f"repos/{row.name}/compare/{commit}...{tip}")["status"] == "ahead"
+
+
 def ask(question):
     return input(question + " [y/N] ").strip().lower() in ("y", "yes")
 
@@ -656,6 +665,9 @@ class Adoption:
         self.save()
 
     def check_config(self, row):
+        expected = self.plan["expected_switch"]
+        if row.quiet and expected is not None:
+            require(row.switch == expected, "config-mismatch")
         for head, sha in self.plan["config_prs"].items():
             prs = history(row, head, "fr-config")
             require(any(pr["head"]["sha"] == sha and landed(pr) for pr in prs), "config-pr")
@@ -680,12 +692,16 @@ class Adoption:
             sha = self.plan.get("removal")
             prs = history(row, REMOVE, default)
             require(
-                sha and any(pr["head"]["sha"] == sha and landed(pr) for pr in prs), "removal-pr"
+                sha
+                and any(
+                    pr["head"]["sha"] == sha
+                    and (merge := landed(pr))
+                    and contains(row, default, merge)
+                    for pr in prs
+                ),
+                "removal-pr",
             )
-            copy = oid(self.plan["copy"])
-            if row.refs.get("fr") != copy:
-                diff = get(f"repos/{row.name}/compare/{copy}...{row.refs['fr']}")
-                require(diff["status"] == "ahead", "copy-mismatch")
+            require(contains(row, "fr", oid(self.plan["copy"])), "copy-mismatch")
             for path, file in self.plan["carried"].items():
                 require(row.config.get(path) == tuple(file), "config-mismatch")
             return row
@@ -761,18 +777,13 @@ class Adoption:
             and not execute([*command, "--check", "--rules-only"], self.directory).returncode,
             "rules-incomplete",
         )
-        # An app chosen on an earlier run stays owed until its check passes. Without a fresh
-        # opt-in only the read-only check runs; setup writes only with one.
+        # A visible app is check-only, even with fresh consent. A failed read is not
+        # evidence that the app is missing or that writing it again would repair it.
         if self.app and not self.plan.get("app"):
             self.plan["app"] = True
             self.save()
         if self.plan.get("app"):
-
-            def app_ready(row):
-                return row.app and not execute([*command, "--check"], self.directory).returncode
-
-            ready = app_ready(row)
-            if not ready and self.app:
+            if not row.app and self.app:
                 require(not row.review, "review-required")
                 options = []
                 if self.terminal:
@@ -784,8 +795,13 @@ class Adoption:
                 else:
                     options = ["--yes"]
                 row = self.perform("app", *command, *options)
-                ready = app_ready(row)
-            require(row.state == "quiet" and row.protected and ready, "app-incomplete")
+            require(
+                row.state == "quiet"
+                and row.protected
+                and row.app
+                and not execute([*command, "--check"], self.directory).returncode,
+                "app-incomplete",
+            )
 
     def apply(self):
         require(self.row.refs, self.row.state)
@@ -821,6 +837,7 @@ class Adoption:
                 source=row.refs[row.meta["default_branch"]],
                 config=row.refs.get("fr-config"),
                 config_prs={},
+                expected_switch=row.expected_switch,
                 carried={
                     p: f for p, f in row.inputs.items() if p.startswith(".fr/") and p != SWITCH
                 },

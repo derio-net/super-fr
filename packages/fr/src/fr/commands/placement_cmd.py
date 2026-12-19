@@ -180,7 +180,9 @@ def _inventory(data: dict[str, Any]) -> dict[str, Any]:
     recorded, unread = cached_state_repos(cache_dirs(repo))
     return {
         "quiet": quiet,
-        "carried": data["product"] is None or switch == _carried_switch(data["product"]),
+        "expected_switch": _carried_switch(data["product"])
+        if data["product"] is not None
+        else None,
         "protected": judge_rules(data["rules"]) is None,
         "inputs": [
             path

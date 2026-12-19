@@ -205,11 +205,25 @@ def _commit(
     return parent
 
 
+def _carries_config(place: Place, commit: str) -> bool:
+    """A quiet move may have only configuration to carry. Its memory starts with the README."""
+    from fr.config.migrate import quiet_carries
+    from fr.config.space import SPACE_DIR
+
+    if place.placement != paths.QUIET:
+        return False
+    top = f"{SPACE_DIR}/"
+    return any(
+        p == paths.SWITCH_SETTINGS or quiet_carries(p.removeprefix(top))
+        for p in _tree(place.repo, commit, top)
+    )
+
+
 def of_repo(place: Place, source: Source, commit: str, say: Callable[[str], str]) -> Written:
     """The artifacts of a repository, *source*, read at *commit*, on the branch *place*."""
     store = Store(place.repo, commit)
     tree, modes = source.tree(lambda data: store.add("blob", data))
-    if not tree.files:
+    if not tree.files and not _carries_config(place, commit):
         raise MoveError("fr placement move: nothing to copy (no fr artifact found)")
     try:
         joined = join(tree, _pins(place))

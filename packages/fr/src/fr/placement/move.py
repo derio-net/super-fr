@@ -226,6 +226,9 @@ def _push_product(root: Path, branch: str, ctx: Ctx) -> None:
             f"fr placement move: stopped before pushing {branch}: {e}; re-run "
             f"{resume.command({'to': ctx.to, **ctx.state})} at a terminal to continue"
         ) from e
+    if ctx.gate.approved and CARRIED in ctx.state:
+        # The operator may have waited at the question while fr-config changed.
+        _verify_carried(ctx)
     try:
         push_product_branch(root, "origin", branch, rev=f"refs/heads/{branch}")
     except PushRefusedError as e:
@@ -796,6 +799,11 @@ def _publish(ctx: Ctx) -> None:
         if not move_write.published(place, sha, place.tip):
             if place.tip != ctx.state.get("parent"):
                 raise _SourceMovedError(f"{place.name} moved since the copy: copying again")
+            if _sha(place.repo, move_write.KEEP_REF) != sha:
+                raise MoveError(
+                    "fr placement move: the checkpoint does not match the verified copy; "
+                    "check the saved move and its copy before retrying. Nothing was pushed"
+                )
             if ctx.to == paths.STEALTH:
                 _push_stealth(ctx, place, sha)
             else:
@@ -1233,7 +1241,7 @@ def _carry_config(ctx: Ctx) -> None:
         message=_fr_message(root, f"chore(fr): create {top} ({len(texts) + 1} files)"),
         executable=executable,
     )
-    ctx.state[CARRIED] = sorted({*found, *([SETTINGS_REL] if product_settings else [])})
+    ctx.state[CARRIED] = sorted({*found, *([SETTINGS_REL] if product_settings is not None else [])})
     if created:
         ctx.emit(f"created fr-config: the switch and {len(texts)} configuration file(s)")
         return
@@ -1319,6 +1327,34 @@ def _switch(ctx: Ctx) -> None:
 # --- remove -------------------------------------------------------------------------------
 
 
+def _verify_carried(ctx: Ctx) -> None:
+    """The switch may have happened in an earlier invocation. Check the pinned product's
+    files against a fresh fetch, not the checkpoint's claim or a stale tracking ref."""
+    from fr.placement import quiet
+
+    expected = _config_files(ctx)
+    settings = _product_settings(ctx)
+    if settings is not None:
+        expected[SETTINGS_REL] = ("100644", _carried_switch(settings).encode())
+    if ctx.state.get(CARRIED) != sorted(expected):
+        raise MoveError("fr placement move: the checkpoint disagrees with the files for fr-config")
+    _git(ctx.root, "fetch", "--quiet", "--no-tags", "origin", quiet.CONFIG_FETCH_REFSPEC)
+    held = _files(ctx.root, paths.SWITCH_REF, keep=lambda p: p == SETTINGS_REL or p in expected)
+    wrong = [p for p, file in expected.items() if held.get(p) != file]
+    if settings is None:
+        try:
+            switch = held[SETTINGS_REL][1].decode() if SETTINGS_REL in held else ""
+        except UnicodeDecodeError as e:
+            raise MoveError(f"fr placement move: fr-config:{SETTINGS_REL} is not UTF-8") from e
+        if quiet.parse_switch_text(switch, source=f"fr-config:{SETTINGS_REL}") is None:
+            wrong.append(SETTINGS_REL)
+    if wrong:
+        raise MoveError(
+            f"fr placement move: fr-config no longer holds the expected {forms.few(wrong)}; "
+            "restore it by reviewed change before retrying removal"
+        )
+
+
 def _remove(ctx: Ctx) -> None:
     root = ctx.root
     if ctx.run is not None:
@@ -1340,6 +1376,8 @@ def _remove(ctx: Ctx) -> None:
     gone = sorted({*ctx.artifacts().source_paths(), *ctx.state.get(CARRIED, []), *late.moved})
     gone = [p for p in gone if p not in late.every]
     _tell_late(ctx, late)
+    if ctx.to == paths.QUIET:
+        _verify_carried(ctx)
     existing = old = _sha(root, f"refs/heads/{branch}")
     if existing is not None and _ok(root, "merge-base", "--is-ancestor", existing, tip):
         existing = None  # an earlier move's, which merged
@@ -1710,6 +1748,15 @@ def _of_run_again(ctx: Ctx) -> None:
 
 def _steps(ctx: Ctx) -> str:
     """Run every step not yet done, in order; `done` or `paused`."""
+    if (
+        ctx.source == paths.REPO
+        and ctx.to == paths.QUIET
+        and ctx.state["done"] == ["copy", "verify"]
+        and "published" not in ctx.state
+    ):
+        # KEEP_REF preserves an object even before verification. A resumed checkpoint
+        # naming that object cannot by itself prove it passed: verify it again.
+        ctx.state["done"] = ["copy"]
     for step in STEPS:
         if step in ctx.state["done"]:
             continue

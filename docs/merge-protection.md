@@ -249,7 +249,9 @@ needs nothing, even without the app. Existing product inputs (including settings
 and carried configuration) go through `fr placement move --to quiet`; only an
 empty start uses `fr settings init`. When the move pauses, merge the configuration
 PR first, then retry. Review and land the removal draft from
-`chore/fr-placement-move-to-quiet` too. A switch alone is not completion.
+`chore/fr-placement-move-to-quiet` too. Before proposing removal, the move checks
+the carried files against `fr-config` again. If a file changed or went missing,
+restore the expected copy by reviewed change before you retry.
 
 Missing protection uses `--rules-only`. Review the tip at the terminal, or provide
 `--trust-fr-config owner/repo=SHA` for the **exact** tip already reviewed. No tip
@@ -266,7 +268,9 @@ clone, an uncorroborated move or missing evidence requires investigation, not
 another migration. **There is no undo.** Repair forward in the original clone
 and retry the same selection. A refused or pending step stops that repository;
 the others continue and the command exits nonzero. A retry checks the remote
-again, including merged PRs and removal of the product files.
+again. The current default branch must contain the removal merge and no longer
+hold the inputs. The private plan keeps the expected settings text so a retry
+can check every carried setting on `fr-config` even after removal.
 
 For a proof note, copy **only** the single `summary` line from the redacted
 inventory. After all selected work finishes, run the same apply directly a
