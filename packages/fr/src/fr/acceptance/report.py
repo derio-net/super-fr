@@ -14,7 +14,9 @@ from __future__ import annotations
 import html
 import os
 from collections.abc import Mapping
+from functools import cached_property
 from pathlib import Path
+from urllib.parse import quote
 
 from fr.acceptance.anchors import is_python, line_of, node_line
 from fr.acceptance.model import (
@@ -26,7 +28,9 @@ from fr.acceptance.model import (
     same_repo,
     split_ref,
 )
-from fr.artifacts.layout import repo_rel
+from fr.acceptance.report_links import QuietLinks
+from fr.artifacts import paths
+from fr.artifacts.layout import Layout, layout_for, repo_rel
 from fr.git import git_env
 
 STATUS_LABEL = {
@@ -74,7 +78,7 @@ LEVEL_LABEL = {"unit": "UNIT", "api": "API", "int": "INT", "ui": "UI"}
 class LinkBuilder:
     """Resolves `<repo>:<path>[#frag]` refs to URLs in two modes.
 
-    github: own repo pinned to `ref`, sibling repos pinned to main.
+    github: product pinned to `ref`, quiet artifacts on `fr`, siblings on main.
     local:  paths relative to the emitted HTML, siblings via sibling_root
             (default `..` — repos as siblings; trap 2).
 
@@ -99,6 +103,16 @@ class LinkBuilder:
         self.org, self.own_repo = org, own_repo
         self.probe = probe
 
+    @cached_property
+    def _quiet(self) -> QuietLinks | None:
+        if self.probe and self.mode == "github" and paths.outside_repo(self.root) == paths.QUIET:
+            return QuietLinks(self.root)
+        return None
+
+    @property
+    def layout(self) -> Layout:
+        return self._quiet.layout if self._quiet else layout_for(self.root, read_only=True)
+
     def _base(self, repo: str) -> Path:
         return self.root if same_repo(repo, self.own_repo) else self.sibling / repo
 
@@ -117,31 +131,39 @@ class LinkBuilder:
                 return twin
         return path
 
-    def _anchor(self, repo: str, path: str, frag: str) -> str:
+    def _anchor(self, target: Path, frag: str) -> str:
         """A test's name anchor as the line it sits on in this checkout
         (gh#531) — github.com cannot jump to a name. Only when probing; without
         it the name is kept, which the forge ignores harmlessly."""
-        if not (self.probe and is_python(path)) or line_of(frag) is not None:
+        if not (self.probe and is_python(target.name)) or line_of(frag) is not None:
             return frag
         try:
-            line = node_line((self._base(repo) / path).read_text(), frag)
+            line = node_line(target.read_text(), frag)
         except OSError, UnicodeDecodeError:
             return frag
         return f"L{line}" if line is not None else frag
 
     def url(self, ref: str) -> str:
         repo, path, frag = split_ref(ref)
-        path = self._actual_path(repo, path)
         if self.mode == "github":
-            # v1 shortcut: sibling repos are pinned to literal `main` (a
-            # master-defaulted sibling gets stale links). Recorded in the
-            # plan's _prose.md; a per-repo override can come with demand.
-            if same_repo(repo, self.own_repo):
-                repo, branch = self.own_repo, self.ref
+            own = same_repo(repo, self.own_repo)
+            moved = self._quiet.destination(path) if own and self._quiet else None
+            if moved:
+                from fr.placement.quiet import QUIET_BRANCH
+
+                target, rel = moved
+                repo, branch = self.own_repo, QUIET_BRANCH
+                kind = "tree" if target.is_dir() else "blob"
+                path = quote(rel, safe="/")
             else:
-                branch = "main"
-            anchor = f"#{self._anchor(repo, path, frag)}" if frag else ""
-            return f"https://github.com/{self.org}/{repo}/blob/{branch}/{path}{anchor}"
+                # Siblings are pinned to literal `main`, independent of the product ref.
+                repo, branch = (self.own_repo, self.ref) if own else (repo, "main")
+                path = self._actual_path(repo, path)
+                target = self._base(repo) / path
+                kind = "blob"
+            anchor = f"#{self._anchor(target, frag)}" if frag else ""
+            return f"https://github.com/{self.org}/{repo}/{kind}/{branch}/{path}{anchor}"
+        path = self._actual_path(repo, path)
         base = self._base(repo)
         try:
             return os.path.relpath(base / path, self.out_dir)
@@ -425,14 +447,6 @@ def _identity(matrix: Matrix, root: Path) -> tuple[str, str]:
     return resolve_identity(matrix, root)
 
 
-def _path_view(matrix: Matrix, root: Path, own_repo: str) -> Matrix:
-    """Logical refs (`spec:<slug>`, R18) as the own-repo paths they resolve to, so
-    every link below is built from a path."""
-    from fr.acceptance.logical import path_view
-
-    return path_view(matrix, root, own_repo)
-
-
 # Reports are derived from the fold, never committed (spec 2026-11-04 R20):
 # `fr acceptance report` writes one of these two, both gitignored. The legacy names
 # are the retired committed set, kept only so `check` can refuse a tracked copy.
@@ -477,8 +491,9 @@ def render_report(
     links. Non-deterministic by design — a derived view, never committed."""
     import subprocess
 
+    from fr.acceptance.logical import path_view
+
     org, own_repo = _identity(matrix, root)
-    matrix = _path_view(matrix, root, own_repo)
     links = LinkBuilder(
         mode=link_mode,
         ref=ref,
@@ -488,6 +503,7 @@ def render_report(
         org=org,
         own_repo=own_repo,
     )
+    matrix = path_view(matrix, root, own_repo, layout=links.layout)
     ts = subprocess.run(
         ["git", "log", "-1", "--format=%cs %h"],
         env=git_env(),
