@@ -674,3 +674,15 @@ amendments:
     why: Offline fixtures and the installed scenario cover mixed inventory, redaction
       including failures, no-write preview, explicit selection, refusal, forward recovery
       and idempotent retry. No live org was read.
+  - row: org-rollout-live
+    op: set-status
+    base: 2
+    status: walk-owed
+    notes: 'Owed after merge: the operator runs ops-post Test Plan step 2 (op org-rollout)
+      on the selected repos; only a redacted summary is recorded. No live rollout in
+      this PR.'
+    issues:
+    - derio-net/super-fr#1953
+    why: 'Owed after merge: the operator runs ops-post Test Plan step 2 (op org-rollout)
+      on the selected repos; only a redacted summary is recorded. No live rollout in
+      this PR.'
