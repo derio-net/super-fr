@@ -818,7 +818,7 @@ def test_the_engines_number_names_what_it_makes(built: tuple[Path, str, Built]) 
     """A cached conversion is found by its tip and `ENGINE`, so a change to what is built needs
     another number, or readers keep the old answer."""
     _, _, made = built
-    assert (ENGINE, made.sha) == (8, "f68989e3866e63d2778e303f17f10384b26b98a9"), (
+    assert (ENGINE, made.sha) == (9, "f68989e3866e63d2778e303f17f10384b26b98a9"), (
         "the conversion of the same branch is another commit now: raise ENGINE in "
         "fr/placement/convert.py, then put both values here"
     )

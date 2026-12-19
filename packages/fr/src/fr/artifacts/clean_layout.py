@@ -243,20 +243,32 @@ def archived_plan(directory: Path) -> bool:
         if any(parent.match(rel) for rel in repo_rels(kind)):
             return True
 
+    # Conversion keeps legacy archived-plans in the placement's own archive.
+    if parent.match(f"{REPO_DIR}/{_REPO['plan-legacy-archived']}"):
+        return True
     root = parent.parent
     if parent.name != paths.PLANS_FOLDER or feature_at(root) is None:
         return False
     formerly = CleanLayout._formerly_at(root)
-    old = formerly.plans.get(directory.name) if formerly is not None else None
-    if old is None:
+    if formerly is None or directory.name not in formerly.plans:
         return False
+    old = formerly.plans[directory.name]
+    # An old placement branch can itself contain implemented/plans. A conversion
+    # keeps that path; a move from repo instead recorded the archive at merge.
+    now = directory.relative_to(root) / "_meta.yaml"
+    if any(
+        formerly.paths.get(f"{rel}/{old}/_meta.yaml") == now.as_posix()
+        for rel in repo_rels("plan-archived")
+    ):
+        return True
     text, _ = read_text_checked(root, root / AFTER / MERGED_FILE)
     if not text:
         return False
     records, _ = parse_cache(text)
-    return any(
-        is_full_sha(r.merged) and (r.closeout or (r.moved and old in r.archived)) for r in records
-    )
+    if not records:
+        return False
+    last = records[-1]
+    return is_full_sha(last.merged) and (last.closeout or (last.moved and old in last.archived))
 
 
 def role_of(fid: str, month: str, parts: Sequence[str]) -> tuple[str, str, str] | None:

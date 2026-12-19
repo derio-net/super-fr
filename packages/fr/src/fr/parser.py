@@ -273,14 +273,21 @@ def parse(
     wrong there, and a fresh quiet clone printed it once per live plan. `Plan.checkout_unnamed`
     is set either way.
     """
-    plan_dir = Path(plan_dir).resolve()
+    named = Path(plan_dir).absolute()
+    plan_dir = named.resolve()
     if not plan_dir.is_dir():
         raise PlanSchemaError(f"not a directory: {plan_dir}")
+    # A live symlink into an archive must not inherit historical numbering.
+    read_archive = named == plan_dir
+    if not read_archive:
+        from fr.artifacts.clean_layout import archived_plan
+
+        read_archive = archived_plan(named)
     parsed = parse_folder(
         plan_dir,
         enforce_fr_version=enforce_fr_version,
         cross_feature=cross_feature,
-        read_archive=True,
+        read_archive=read_archive,
     )
     return _locate(parsed, say_unnamed)
 

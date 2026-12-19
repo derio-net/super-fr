@@ -11,6 +11,7 @@ from fr.artifacts.validate import validate_artifact, validate_repo
 from fr.ops.load import load_ops
 from fr.parser import PlanSchemaError, parse, parse_folder, parse_strict
 from fr.placement import convert, unconverted
+from fr.placement.pins import pins_of
 
 from tests.unit import old_branch
 from tests.unit import test_placement_move as move
@@ -130,6 +131,56 @@ def test_move_preserves_zero_in_closed_and_partly_archived_features(tmp_path: Pa
     layout = layout_for(root, read_only=True)
     _check(layout.path("plan", SLUG), root)
     assert not validate_repo(root).issues
+
+
+def test_a_live_alias_to_an_archive_still_requires_positive_numbers(tmp_path: Path):
+    folder = repo_rel("plan-archived")
+    for rel, text in _files(folder).items():
+        move._write(tmp_path, rel, text)
+    live = tmp_path / repo_rel("plan", SLUG)
+    live.parent.mkdir()
+    live.symlink_to(tmp_path / folder / SLUG, target_is_directory=True)
+    with pytest.raises(PlanSchemaError, match="00.yaml"):
+        parse(live)
+    assert "00.yaml" in validate_plan(live / "_meta.yaml")[0]
+
+
+@pytest.mark.parametrize("kind", ["plan-archived", "plan-legacy-archived"])
+def test_conversion_keeps_archive_identity_without_a_closeout(tmp_path: Path, kind: str):
+    from fr.artifacts.clean_layout import clean_over
+
+    repo = tmp_path / "repo"
+    old = old_branch
+    facts = old.product(repo, old.MERGES)["feat/x"]
+    files = old.bookkeeping(old.X, "feat/x", facts, merged=True)
+    files.update(_files(f"{old.X}/{repo_rel(kind)}"))
+    tip = old.commits(repo, "refs/heads/fr", [(old.T0, files)])
+    made = convert.build(repo, tip, default_branch="main")
+    pins = pins_of({f.id: f.file for f in made.joined.features})
+    assert convert.build(repo, tip, default_branch="main", pins=pins).sha == made.sha
+    copy = unconverted._copy(repo, made.sha, "", made.sha)
+    layout = clean_over(copy, "quiet", product=repo)
+    plan = layout.emitted(f"{repo_rel(kind, SLUG)}/_meta.yaml").parent
+    _check(plan, repo)
+    assert layout.emitted(f"{repo_rel(kind, SLUG)}/00.yaml") == plan / "00.yaml"
+
+
+def test_an_old_closeout_does_not_archive_a_live_plan_of_another_merge(tmp_path: Path):
+    repo = tmp_path / "repo"
+    old = old_branch
+    facts = old.product(repo, old.MERGES)["feat/x"]
+    files = old.bookkeeping(old.X, "feat/x", facts)
+    files.update(_files(f"{old.X}/{repo_rel('plan')}"))
+    files[f"{old.X}/merged.yaml"] = (
+        f"- merged: {'a' * 40}\n  closeout: true\n"
+        + old.record(facts)
+        + "  moved: true\n  archived: [other]\n"
+    )
+    tip = old.commits(repo, "refs/heads/fr", [(old.T0, files)])
+    sha = convert.build(repo, tip, default_branch="main").sha
+    copy = unconverted._copy(repo, sha, "", sha)
+    plan = next(copy.rglob("00.yaml")).parent
+    assert "00.yaml" in validate_plan(plan / "_meta.yaml")[0]
 
 
 def test_converted_old_branch_uses_the_archived_plan_name_not_its_sibling(tmp_path: Path):

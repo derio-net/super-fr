@@ -1353,7 +1353,10 @@ class _Placer:
                 (paths.from_old_root(item.rel) or item.rel)
                 == _named_for(item.kind, laid.formerly.spec)
             )
-            if item.kind in ("evidence", "note") or not own_name:
+            # A plan's former id alone cannot distinguish implemented/plans
+            # from plans. Preserve the archive paths alongside the renamed files.
+            archived = item.kind == "plan" and id_of_rel(item.rel) == ("plan-archived", item.name)
+            if archived or item.kind in ("evidence", "note") or not own_name:
                 old_paths[item.rel] = path
             if path.casefold() in taken:
                 if item.file.gone is not None:
