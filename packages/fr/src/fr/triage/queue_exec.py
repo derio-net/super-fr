@@ -1167,7 +1167,7 @@ def queue_config(block: QueueBlock, repo: TriageConfig | None = None) -> QueueCo
         versioned=tuple(version.files) if version is not None else (),
         ci=block.ci, depth=block.depth, land=block.land,
         check_wait_minutes=block.check_wait_minutes,
-        release="workflow" if block.release is None else block.release,
+        release=block.release or "none",
         release_stated=block.release is not None,
         release_program=tuple(block.release_program or ()),
         release_owed_hours=block.release_owed_hours,
@@ -1179,6 +1179,10 @@ def queue_refusal(block: QueueBlock, *, ci_none: bool, versioned: bool = False) 
     """R7, R11, R20: why the driver refuses to run *block*'s queue, None when it may.
     *ci_none*: the repo's services say `ci none` on its default branch; *versioned*: its
     `.fr/triage.yaml` declares a `version:` block."""
+    from fr.triage.model import queue_release_refusal
+
+    if why := queue_release_refusal(block.release):
+        return why
     if block.ci is None:
         return (
             "the merge queue needs `queue.ci` in .fr/triage.yaml: add `ci: push` under "

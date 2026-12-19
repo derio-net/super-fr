@@ -40,7 +40,7 @@ def test_the_queue_block_takes_the_specs_defaults() -> None:
     config, ignored = parse_triage_config({"queue": {"ci": "push"}})
     assert ignored == () and config.queue is not None
     assert queue_config(config.queue) == QueueConfig(
-        ci="push", depth=2, land="push", check_wait_minutes=60, release="workflow",
+        ci="push", depth=2, land="push", check_wait_minutes=60, release="none",
         release_program=(), release_owed_hours=24, stall_hours=4, release_stated=False,
     )  # fmt: skip
     assert TriageConfig().queue is None  # no block: the repo is not driven by the queue
@@ -79,6 +79,14 @@ def test_queue_ci_none_is_refused_where_services_report_ci() -> None:
     why = queue_refusal(config.queue, ci_none=False)
     assert why is not None and "ci none" in why
     assert queue_refusal(config.queue, ci_none=True) is None
+
+
+def test_retired_workflow_config_parses_but_holds_the_queue() -> None:
+    config, _ = parse_triage_config({"queue": {"ci": "push", "release": "workflow"}})
+    assert config.queue is not None
+    why = queue_refusal(config.queue, ci_none=False)
+    assert why is not None
+    assert "queue.release: workflow" in why and "release: train" in why and "release: none" in why
 
 
 def test_queue_ci_push_is_accepted() -> None:

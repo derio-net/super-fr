@@ -1138,6 +1138,8 @@ def _replacement_transaction(
         _fail("replacement requires a dispatched or pr-open unmerged batch")
     if (repo := batch_repo(batch, facts)) is None:
         _fail("batch repo is absent from scope facts")
+    if why := facts.release_refusal(repo):
+        _fail(f"{repo}: {why}; nothing written")
     checkout = _open_checkout(checkout_path, repo)
     refuse_checkout(repo, checkout.path, _fail)  # p4-r11: R30, before a session
     dispatch_index = batch.events.index(original)

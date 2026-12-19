@@ -39,7 +39,7 @@ The rule (R35a): when no gate instance that holds a final waits, a final, if a f
 pending or the newest tag the tree contains is a release candidate; when one waits or the gate
 state cannot be read, a release candidate, if anything installable changed since the newest
 tag the tree contains (`installable.py`); otherwise no release. With no pending fragment and a
-final as the newest tag there is nothing to release, a candidate included (as `release.py`).
+final as the newest tag there is nothing to release, a candidate included.
 
 It prints ONE JSON answer (`ANSWER_SCHEMA`) on stdout: `{"schema", "release": "final" | "rc" |
 "none", "version", "commit", "message", "why", "last_final", "waited", "github_actions_bot"}`.
@@ -50,8 +50,7 @@ the fragments a final consumes), with the trailers `fr-commit: <sha | none>`, `l
 <tag | none>` and `waited: <instances | none | unknown>`. A refusal (exit 1) prints
 `{"schema", "error"}` and leaves the tree as it was; a usage error exits 2.
 
-`release.py` (the release workflow's path, until the clean-up) imports the commit check and
-the notes from here, so both make the same commit.
+`release_check.py` uses the same decision and diff checks before tagging the train.
 """
 
 from __future__ import annotations

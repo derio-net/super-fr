@@ -41,6 +41,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -81,31 +82,45 @@ def _out(repo: Path, *args: str) -> str:
 
 def read_mode(repo: Path) -> tuple[str, int]:
     """`queue.release` and `queue.release_owed_hours` of `.fr/triage.yaml` on `origin/fr-config`
-    (`workflow` and 24 when the branch or the file is absent). A file that cannot be read
-    refuses: the workflow must not guess which path releases."""
+    (`none` and 24 when the branch or file is absent). Unreadable input and the retired
+    `workflow` mode refuse rather than guessing that releases are disabled."""
     import yaml
 
-    has = _git(repo, "rev-parse", "--verify", "--quiet", f"{CONFIG_REF}^{{commit}}", check=False)
-    if has.returncode != 0:
-        return "workflow", 24
-    shown = _git(repo, "show", f"{CONFIG_REF}:{CONFIG_PATH}", check=False)
+    ref = f"refs/remotes/{CONFIG_REF}"
+    exists = _git(repo, "show-ref", "--exists", ref, check=False)
+    if exists.returncode == 2:
+        return "none", 24
+    if exists.returncode != 0:
+        raise ReleaseError(f"{CONFIG_REF} cannot be read: {exists.stderr.strip()}")
+    shown = _git(repo, "show", f"{ref}:{CONFIG_PATH}", check=False)
     if shown.returncode != 0:
-        listed = _git(repo, "ls-tree", "--name-only", CONFIG_REF, CONFIG_PATH, check=False)
+        listed = _git(repo, "ls-tree", "--name-only", ref, CONFIG_PATH, check=False)
         if listed.returncode == 0 and not listed.stdout.strip():
-            return "workflow", 24
+            return "none", 24
         raise ReleaseError(f"{CONFIG_REF}:{CONFIG_PATH} cannot be read: {shown.stderr.strip()}")
     try:
-        doc = yaml.safe_load(shown.stdout) or {}
-    except yaml.YAMLError as exc:
-        raise ReleaseError(f"{CONFIG_REF}:{CONFIG_PATH} is not YAML: {exc}") from None
-    queue = doc.get("queue") if isinstance(doc, dict) else None
+        doc = yaml.safe_load(shown.stdout)
+    except yaml.YAMLError:
+        raise ReleaseError(f"{CONFIG_REF}:{CONFIG_PATH} is not valid YAML") from None
+    if doc is None:
+        return "none", 24
+    if not isinstance(doc, dict):
+        raise ReleaseError(f"{CONFIG_REF}:{CONFIG_PATH} is not a mapping")
+    queue = doc.get("queue")
     if queue is None:
-        return "workflow", 24
+        return "none", 24
     if not isinstance(queue, dict):
         raise ReleaseError(f"{CONFIG_REF}:{CONFIG_PATH}: `queue` is not a mapping")
-    mode = queue.get("release", "workflow")
+    mode = queue.get("release")
+    if mode is None:
+        mode = "none"
+    if mode == "workflow":
+        raise ReleaseError(
+            f"{CONFIG_REF}:{CONFIG_PATH}: `queue.release: workflow` is retired; "
+            "set `queue.release: train` or `queue.release: none`"
+        )
     hours = queue.get("release_owed_hours", 24)
-    if mode not in ("workflow", "none", "train"):
+    if mode not in ("none", "train"):
         raise ReleaseError(f"{CONFIG_REF}:{CONFIG_PATH}: `queue.release` is {mode!r}")
     if not isinstance(hours, int) or isinstance(hours, bool) or hours < 1:
         raise ReleaseError(f"{CONFIG_REF}:{CONFIG_PATH}: `queue.release_owed_hours` is {hours!r}")
@@ -339,10 +354,14 @@ def keep_issue(cmds: release.Commands, marker: str, title: str, body: str | None
 def check(repo: Path, cmds: release.Commands) -> int:
     """R51, R53b: tag and publish the tip, or say why in the one issue."""
 
-    def merged() -> tuple[list[dict[str, object]], Callable[[str], list[dict[str, object]]]]:
-        return release.merged_facts(repo, cmds)[2], lambda h: release.merged_from_head(cmds, h)
+    @cache
+    def facts() -> tuple[Version | None, str | None, list[dict[str, object]]]:
+        return release.merged_facts(repo, cmds)
 
-    verdict = judge(repo, lambda: release.waiting_prs(repo, cmds), merged)
+    def merged() -> tuple[list[dict[str, object]], Callable[[str], list[dict[str, object]]]]:
+        return facts()[2], lambda h: release.merged_from_head(cmds, h)
+
+    verdict = judge(repo, lambda: release.waiting_prs(repo, cmds, facts()), merged)
     if verdict.version is None and verdict.why.startswith("the tip of main is no release"):
         print(verdict.why)
         keep_issue(cmds, CHECK_MARKER, CHECK_TITLE, None)

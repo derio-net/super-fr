@@ -48,21 +48,19 @@ def test_ci_pins_the_requires_python_floor() -> None:
     assert _workflow("ci.yml").get("env", {}).get("UV_PYTHON") == _floor()
 
 
-def test_release_suite_runs_on_the_requires_python_floor() -> None:
-    # scripts/release.py runs the whole suite on the staged tree before it
-    # pushes; that run must see the same interpreter as CI.
+def test_release_checker_runs_on_the_requires_python_floor() -> None:
     assert _workflow("release.yml").get("env", {}).get("UV_PYTHON") == _floor()
 
 
 @pytest.mark.parametrize(
-    ("workflow", "suite_jobs"), [("ci.yml", {"test", "collect"}), ("release.yml", {"test"})]
+    ("workflow", "jobs_at_floor"), [("ci.yml", {"test", "collect"}), ("release.yml", {"check"})]
 )
-def test_one_python_the_floor(workflow: str, suite_jobs: set[str]) -> None:
+def test_one_python_the_floor(workflow: str, jobs_at_floor: set[str]) -> None:
     # R3/R6: no job picks another interpreter, so every job inherits the
     # workflow's floor (#1589). setup-uv's `with: python-version` is the
     # override this repo's own setup action offers, so it is refused too.
     jobs = _workflow(workflow)["jobs"]
-    assert suite_jobs <= set(jobs)
+    assert jobs_at_floor <= set(jobs)
     for name, job in jobs.items():
         assert "python" not in (job.get("strategy") or {}).get("matrix", {}), name
         assert "UV_PYTHON" not in (job.get("env") or {}), name

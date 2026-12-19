@@ -190,6 +190,8 @@ def queue_add_command(
     scope = _scope(repo, org)
     target, facts, judgements = _load_state(scope, dir_override, workspace)
     owner_repo, number = _target(pr, facts)
+    if why := facts.release_refusal(owner_repo):
+        fail(f"{owner_repo}: {why}; nothing written")
     # gates-and-queue R30: the queue serves only a repo off the `repo` placement
     try:  # p4-r9: at the clone the driver reads, not whatever the working directory is
         clone = placement_gate.clone_option(owner_repo, checkout)

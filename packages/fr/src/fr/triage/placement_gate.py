@@ -125,17 +125,19 @@ _SETTLED: Final = frozenset({"cancelled", "abandoned", "obsolete", "left-scope"}
 def refused_repos(snap: Snapshot) -> dict[str, str]:
     """Every repo of a driver pass the batch engine refuses, with its one line: the repos its
     batches, its queues and its queue requests name, each judged by `refusal` on the
-    placement the pass read (absent: not read, so refused as unread). A snapshot that read
-    no placement at all (the board's, built from the facts alone) refuses none: it acts on
-    nothing, and the driver's own pass refuses."""
-    if not snap.placements_read:
-        return {}
+    placement the pass read (absent: not read, so refused as unread) and D27's release
+    mode. The board's offline snapshot judges the release mode but reads no placement."""
+    from fr.triage.model import queue_release_refusal
+
     repos = {*snap.repos.values(), *snap.wave_queues, *snap.queue_pending, *snap.queue_operator}
-    return {
-        repo: why
-        for repo in sorted(r for r in repos if r)
-        if (why := refusal(repo, snap.placements.get(repo))) is not None
-    }
+    out = {}
+    for repo in sorted(r for r in repos if r):
+        config = snap.wave_queues.get(repo)
+        if config is not None and (why := queue_release_refusal(config.release)) is not None:
+            out[repo] = f"{repo}: {why}"
+        elif snap.placements_read and (why := refusal(repo, snap.placements.get(repo))) is not None:
+            out[repo] = why
+    return out
 
 
 def placement_needs(

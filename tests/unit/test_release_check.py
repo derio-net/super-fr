@@ -138,6 +138,26 @@ def test_a_release_tip_that_changes_only_the_version_is_tagged_with_no_suite(rep
     assert "fr-commit" not in created[0][created[0].index("--notes") + 1]
 
 
+def test_a_failed_tag_push_is_retried_without_pushing_main(repo: Path) -> None:
+    import release
+
+    sha = _release(repo, "4.23.1")
+    hook = repo.parent / "origin.git" / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    before = _git(repo.parent / "origin.git", "rev-parse", "main")
+    forge = Forge()
+    with pytest.raises(release.ReleaseError, match="git push v4.23.1 failed"):
+        rc.check(repo, _cmds(forge))
+    assert "v4.23.1" not in _git(repo, "tag")
+    assert "release create" not in forge.kinds()
+    hook.unlink()
+
+    assert rc.check(repo, _cmds(forge)) == 0
+    assert _tag_of(repo.parent / "origin.git", "v4.23.1") == sha
+    assert _git(repo.parent / "origin.git", "rev-parse", "main") == before
+
+
 def test_tagging_a_tagged_tip_changes_nothing(repo: Path) -> None:
     _release(repo, "4.23.1")
     assert rc.check(repo, _cmds(Forge())) == 0
@@ -260,38 +280,49 @@ def test_a_release_commit_is_accepted_only_as_a_queue_branchs_last_commit(repo: 
 @pytest.mark.parametrize(
     ("text", "want"),
     [
-        (None, ("workflow", 24)),
+        (None, ("none", 24)),
         ("queue:\n  release: train\n  release_owed_hours: 6\n", ("train", 6)),
-        ("tiers: []\n", ("workflow", 24)),
+        ("tiers: []\n", ("none", 24)),
+        ("queue:\n  ci: push\n", ("none", 24)),
+        ("queue:\n  release: null\n", ("none", 24)),
     ],
 )
 def test_the_mode_is_read_from_fr_config(
     repo: Path, text: str | None, want: tuple[str, int]
 ) -> None:
     if text is not None:
-        _git(repo, "checkout", "-q", "--orphan", "fr-config")
-        _git(repo, "rm", "-rq", "--cached", ".")
-        (repo / ".fr").mkdir(exist_ok=True)
-        (repo / ".fr/triage.yaml").write_text(text)
-        _git(repo, "add", ".fr/triage.yaml")
-        _git(repo, "commit", "-qm", "config")
-        _git(repo, "push", "-q", "origin", "fr-config")
-        _git(repo, "checkout", "-q", "-f", "main")
-        _git(repo, "fetch", "-q", "origin")
+        _config(repo, text)
+    # The checked-out copy (including a manual dispatch from another ref) is never the input.
+    (repo / ".fr").mkdir(exist_ok=True)
+    (repo / ".fr/triage.yaml").write_text("queue: {release: workflow}\n")
     assert rc.read_mode(repo) == want
 
 
-def test_an_unreadable_mode_refuses(repo: Path) -> None:
+def _config(repo: Path, text: str) -> None:
     _git(repo, "checkout", "-q", "--orphan", "fr-config")
     _git(repo, "rm", "-rq", "--cached", ".")
     (repo / ".fr").mkdir(exist_ok=True)
-    (repo / ".fr/triage.yaml").write_text("queue:\n  release: trian\n")
+    (repo / ".fr/triage.yaml").write_text(text)
     _git(repo, "add", ".fr/triage.yaml")
     _git(repo, "commit", "-qm", "config")
     _git(repo, "push", "-q", "origin", "fr-config")
     _git(repo, "checkout", "-q", "-f", "main")
     _git(repo, "fetch", "-q", "origin")
-    with pytest.raises(rc.ReleaseError, match="trian"):
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        ("queue: {release: trian}\n", "trian"),
+        ("queue: {release: workflow}\n", r"retired.*release: train.*release: none"),
+        ("queue: [", "not valid YAML"),
+        ("[]", "not a mapping"),
+        ("queue: {release: train, release_owed_hours: false}\n", "release_owed_hours"),
+    ],
+)
+def test_an_unreadable_or_retired_mode_refuses(repo: Path, text: str, why: str) -> None:
+    _config(repo, text)
+    with pytest.raises(rc.ReleaseError, match=why):
         rc.read_mode(repo)
 
 
@@ -323,7 +354,7 @@ def test_the_published_notes_are_the_tags_commit_without_any_fr_trailer(repo: Pa
          msg.replace("- a fix", "- notes mention fr-queue-v1: in prose\nfr-queue-v1: example")
          + '\n\nfr-queue-v1: {"previous":"' + "a" * 40 + '","only":false}', bot=True)  # fmt: skip
     _git(repo, "tag", "-a", "v4.23.1", "-m", "v4.23.1")
-    notes = release.release_notes(repo, "4.23.1")
+    notes = release.release_notes(repo, "v4.23.1")
     assert notes == (
         "### Patch changes\n\n- notes mention fr-queue-v1: in prose\nfr-queue-v1: example"
     )

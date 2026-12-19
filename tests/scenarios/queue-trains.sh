@@ -656,11 +656,7 @@ def gh(args):
     return subprocess.CompletedProcess(args, 0, "[]", "")
 
 
-def no_suite(*a, **k):
-    raise AssertionError("the check ran a suite")
-
-
-cmds = release.Commands(gh=gh, test=no_suite, shard=no_suite, collect=no_suite)
+cmds = release.Commands(gh=gh)
 release_commit("4.0.1-rc.1")
 print("tagged:", release_check.check(repo, cmds),
       git(origin, "rev-parse", "v4.0.1-rc.1^{commit}") == git(repo, "rev-parse", "HEAD"),

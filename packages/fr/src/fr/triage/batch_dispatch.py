@@ -50,6 +50,7 @@ from fr.triage.batch_preflight import (
     _with_event,
     _with_runner,
     _withdraw_unowed,
+    refuse_workflow_release,
 )
 from fr.triage.batch_version import read_source, reserve
 from fr.triage.driver import HOST, Driver
@@ -770,6 +771,7 @@ def dispatch_batch(
     owner_repo = batch_repo(batch, facts)
     if owner_repo is None:
         ports.fail(f"batch {batch.id!r}: its repo {batch.repo_name!r} is not in this scope's facts")
+    refuse_workflow_release(ports, facts, owner_repo)
     _refuse_rejected(ports, batch, facts, f"batch {batch.id!r} cannot be dispatched")  # intake R6
     _tracking_gate(ports, checkout_path, owner_repo, yes=yes)  # before any forge call
     _placement_gate(ports, checkout_path, owner_repo, yes=yes)  # gates-and-queue R30

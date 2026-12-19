@@ -728,7 +728,7 @@ uv run --no-project python scripts/bump-version.py --check   # version lockstep
 uv run pytest -m "" -n auto --no-cov --store-durations   # refresh .test_durations (every test, scenarios included)
 ```
 
-The `test` job in CI is sharded 7 ways with pytest-split (the release's shards stay at 6), balanced by the
+The `test` job in CI is sharded 7 ways with pytest-split, balanced by the
 committed `.test_durations` file. Refresh it with the command above after a
 test file grows or shrinks a lot — a stale file only makes the shards less
 balanced, never wrong; the CI time-budget watcher is what notices when the
@@ -742,9 +742,8 @@ carries `-m "not scenario"`: the `scenario` marker (every test of
 `tests/integration/test_install_sh.py`, and every test of
 `tests/integration/test_scenarios.py` but its cheap
 `test_every_scenario_script_has_a_test_here` tripwire) is deselected from a plain
-local run. `-m ""` runs the whole suite. CI's `collect` and `test` jobs and the
-release's collect and shards replace `addopts`, and the release's one-process staged
-suite passes `-m ""`, so all of them run every test;
+local run. `-m ""` runs the whole suite. CI's `collect` and `test` jobs replace
+`addopts`, so they run every test;
 `tests/unit/test_scenario_tier_commands.py` pins each command line. `--fr-scope
 [<base>]` (`tests/fr_scope.py`, wired from `tests/conftest.py`) is the fast tier: the
 test files changed since the merge-base with `<base>` (default: the remote default
@@ -1035,133 +1034,13 @@ read-only and fine to run anywhere. A hand-written `fr_version` floor
 (`>=X.Y.Z,<X.Y.Z` under `packages/*/src`) naming an unreleased version must
 name the predicted one: the base version plus this PR's highest fragment bump.
 
-**Release identity.** `release.yml` pushes as the `super-fr-release` GitHub
-App, which serves this repo alone (installed here only, contents and issues write,
-metadata read; `derio-fr-automation` is frank's app and is never used here), when the repo variable `FR_AUTOMATION_APP_ID` is set (a token minted from
-the `release` environment secret `FR_AUTOMATION_APP_KEY` by a sha-pinned `actions/create-github-app-token`
-step, scoped to this repo with contents and issues write only, never persisted by
-checkout and stripped from the staged test run), and falls back to `GITHUB_TOKEN` when it is unset. The two differ in one
-way: a `GITHUB_TOKEN` push runs no CI on the release commit, an app push does,
-and `release.yml` then runs once more as a no-op. A `guard` job runs first (holds no
-secret, names no environment; `scripts/release_guard.py`, spec `2026-11-29-release-app-hardening-2`)
-and refuses a ref other than `main` and a `release` environment that is missing, not
-limited to `main` alone or bypassable by admins, in both token modes: the environment is required in both,
-and `prepare` needs the guard. Only `prepare` and `publish` name
-the `release` environment, whose branch policy allows `main` alone (spec
-`2026-11-21-release-app-hardening`; `test_release_workflow.py` pins it). One script,
-`scripts/setup-release-app.sh`, makes the app check, the environment, the key, the
-variable and three rulesets: `protect main` and `protect release tags` hold no bypass
-actor, and the app is the only bypass actor of `require ci-ok`, which the script
-creates only after a release was pushed by the app. Order, security model and
-consumer adoption: `docs/merge-protection.md`.
-
-On every push to `main`, `.github/workflows/release.yml` runs
-`scripts/release.py` as a **job graph** (spec `2026-11-01-ci-speed` §3.D):
-`prepare` → `collect` + six `test` shards → `split-check` → `publish`.
-`prepare` takes the highest pending bump, runs `bump-version.py`, migrates and commits no
-artifact (spec `2026-12-09-quiet-cutover` R27: `verify_staged` refuses a path below an
-artifact tree, and a plan's `fr_version` ceiling is widened by the next fr that reads it, in
-memory), `git rm`s the consumed
-fragments and commits `release: vX.Y.Z` locally, handing it on as a plan and a
-git bundle. `collect` and each shard check out exactly that commit (refusing any
-other, with `origin/main` pinned to its base) and **run the whole suite between
-them with `fr` installed at the new number**; `split-check` proves the shards ran
-every collected test. Only then does `publish` push it to `main` (the only
-commits that land there without a PR), tag it and publish a GitHub Release whose
-notes are the fragment summaries. In the `GITHUB_TOKEN` fallback no CI runs on
-the release commit, so that pre-push suite is the only test the new number gets
-(an app push does run CI): a red shard pushes, tags and publishes nothing (gh#854
-— 5.0.0 shipped refusing its own plans before it existed). It is why the Release
-workflow has its own budget in `.github/ci-budget.yaml`.
-
-`publish` pushes only onto the base `prepare` staged on. If `main` moved
-meanwhile, or the push loses the race, the run is **superseded**: it pushes
-nothing and exits 0, with no retry loop, because the push that moved `main`
-starts the run that releases. A rerun whose release commit already landed skips
-the push and only tags. To release a specific number, run the workflow by hand
-(`workflow_dispatch`) with an explicit `version`; a superseded `--version` run
-exits non-zero and prints the `gh workflow run release.yml -f version=<X>` that
-re-dispatches it, since no later run carries the override. `main`'s ruleset
-forbids only force-push and deletion today; **once
-a required-PR or required-checks rule is added (the script's require step), the app must
-be the bypass actor on it and `FR_AUTOMATION_APP_ID` must stay set (unsetting the
-variable after `require` falls back to `GITHUB_TOKEN`, which cannot bypass)**, or
-every release fails (release.py reports that refusal
-by name, never as a lost race).
-
-**Release gating** (spec `2026-10-14-exit-gates` R20, R21, R25, R26). Before it
-cuts anything, `release.py` reads every PR merged since the last final tag, with
-its labels, through `gh` (the workflow token, `FR_RELEASE_STATUS_TOKEN`), and asks
-`fr release status --from-json <facts> --json`, run with **no forge credential**
-in its environment, which of those PRs merged since the last **final** tag
-(`vX.Y.Z` exactly; an RC tag never counts) still carry `gate:tester` or
-`gate:ops-post` (or the old `gate:devops`) without the `-passed` label, or merged while
-`gate:ops-pre` was still held. While any do, a run cuts a release
-candidate instead: `release: vX.Y.Z-rc.N`, tagged and published as a GitHub
-pre-release, **consuming no fragment**, or nothing at all when nothing
-**installable** changed since the newest RC tag (the last final when no RC is above
-it; with neither tag, it cuts the RC). The run then prints `nothing installable
-changed since <tag>: no release`. `scripts/installable.py` is the one definition:
-every path except `docs/`, `tests/`, `.github/`, `.changes/`, root-level `*.md` and
-`.test_durations`, both sides of a move counted, so a merge landing only a fragment
-cuts no RC either, even a major bump. A failing `git diff` refuses the run, never
-reads as no change. Once nothing waits, the final `X.Y.Z` consumes
-the fragments, with or without an installable change since the RC (spec
-`2026-11-08-sweep-fixes` R16-R18 amends exit-gates R20 here). `release.yml` also runs
-daily, because a gate passes with no push to main.
-The read is cross-checked against the code: every PR `git log --first-parent <last final>..HEAD`
-names (`(#N)` or `Merge pull request #N`, the release bot's own commits skipped)
-must be in it. First parent only: a commit inside a merge-committed branch is no
-landing, and its `(#N)` is usually an issue ref (gh#1333). A rebase merge puts
-the branch's own subjects on that line, so an issue ref there still reads as a
-missed PR: land PRs by merge commit or squash. A PR the first-parent log names that the forge reports closed unmerged (a push landing GitHub did not mark merged, gh#1705) counts as landed, dated by its commit: `release.py` reads it with `gh pr view` (spec `2026-11-26-landing-method` R7). A failed read, a read at its 1000 cap, a PR the read misses, or a
-failed `fr` decision makes the gate state **unknown**, which cuts an RC, never a
-final and never a refusal over the gate state (nothing when nothing installable changed,
-the same no-op as above; a failing `git diff` there still refuses). So a
-token that cannot read labels means **RCs only** until it is fixed; `--version`
-stays the explicit override for a final. A computed version at or below HEAD's
-releases nothing (a removed fragment never moves the version backwards), and an
-untagged RC at HEAD (a failed tag push) is tagged on the next run.
-`FR_RELEASE_STATUS_TOKEN` is the workflow's `github.token`, so it also carries
-the `prepare` job's contents and issues write; it reaches only the `gh` read,
-never `fr` or repo code, and `publish` holds only `GH_TOKEN`. Exactly these calls
-authenticate: the `gh` read, the `gh release` and `gh issue` writes, the two pushes
-(the release commit and the tag) and the leased push of a `cleared` merge-queue hold (see
-below; the hold's fetch stays credential-free). The bump, `uv lock --check`, the migration, `fr`'s decision and every
-other git command run credential-free; the suite jobs get a read-only
-`GITHUB_TOKEN`, used only by checkout and never persisted, and no forge token in
-the suite's env.
-**The merge queue's hold** (spec `2026-11-19-wave-merge-queue` R17-R19, R27). Since spec
-`2026-12-09-gates-and-queue` R28 the queue is continuous (no waves, no open or drained phase)
-and fr writes no hold: the planner, the executor, `fr release status` and `fr placement convert`
-read none, and the rest of this paragraph describes what an older driver wrote and
-`scripts/release.py` still reads until its own plan (a missing ref reads as not held). A repo whose
-wave queue was landing kept one ref, `refs/heads/fr-hold/queue`, a commit whose message is
-`fr-hold: <open|drained|cleared> scope <id> wave <N|-> opened <ISO> refreshed <ISO>`. The driver
-pushed it: `open` at queue open and refreshed once an hour, `drained` after the last
-landing, `cleared` itself under `queue.release: none`. Every write after the first is a merge
-commit (first parent: the base, or the drained `main`; second: the hold it replaces), so each push
-is a fast-forward; readers read the first parent only. A write the remote refuses is a
-`queue_halt` whose detail starts `hold write refused` (`wave_queue.hold_halt`): the queue lands
-nothing and shows a Need until a hold write succeeds. While it is `open` and was refreshed
-within 24 hours, `release.py` cuts nothing (RC or final; `--version` too) and `fr release
-status` reports the repo held (`fr.release_status.hold_verdict`, from the `hold` key of its
-facts). The run that finishes, `prepare` when it cuts nothing or `publish` after its push,
-clears a `drained` hold its base contains with a leased push of a `cleared` commit (the third
-authenticated push); only a run that finished (`EXIT_OK`) clears, and a superseded, held or
-failed (`EXIT_FLOOR`) one does not. `publish` reads the hold again before its push. `release.yml`
-also runs on pushes to `fr-hold/**`, but there only its `hold-relay` job runs, for a `drained`
-hold's commit message and never for a deletion: it dispatches `release.yml` on `main` with
-`actions: write` alone. `prepare` never runs on the hold ref, so the hold branch's own workflow
-file never reaches the main-only `release` environment, and every drain starts a release.
-
 **A train makes the release** (spec `2026-12-09-gates-and-queue` R35a, R56).
 Under `queue.release: train` (needs `land: push`, a `queue.release_program`
 argument list and no `version:` block; `release_workflow` and `release_wait_hours` are dropped
 on read) each slot of a train ends with the release commit for the PRs up to it, and the landing
 moves `main` to the last green slot's release commit; the next slot builds on the slot's merge.
-The program is `scripts/release_program.py` here (stdlib only; `release.py` imports its shared
-pieces from it: the bot identity, the artifact trees, `verify_staged`, the notes). The driver
+The program is `scripts/release_program.py` here (stdlib only; the checker uses its
+version decision and release diff checks). The driver
 runs it from a git-less copy of `main`'s tip against a throwaway repository of its own
 (`gitseam.seed_sandbox`), with `mirror_env` as its whole environment (no forge token), and reads
 the facts for it (tags, the PRs the first-parent log names since the last final with their
@@ -1188,10 +1067,14 @@ that changes only the version, names an `fr-commit` on `origin/fr`, a `last-fina
 newest final, a number `release_program.decide` makes from its recorded inputs (fragments, the
 `waited:` and `asked:` trailers) and, for a final, no holding gate waits; else one issue, `<!-- fr-release-check
 -->`) and `owed` daily (one issue while an installable change waited longer than
-`queue.release_owed_hours`); a `version` dispatch is refused naming the queue verb; `prepare`
-and the suite do not run. `version-sync` accepts a release commit only as an `fr-queue/**`
-branch's last commit. `scripts/setup-release-app.sh` reads `queue.release` from `fr-config` and under
-`train` keeps `require ci-ok` with no bypass actor (R35e; `--train`/`--no-train` only confirm it): a train's tip already carries `ci-ok`, which admits any identity with write access.
+`queue.release_owed_hours`); a `version` dispatch is refused naming the queue verb. The
+read-only `guard` job verifies the ref and protected, main-only `release` environment.
+`version-sync` accepts a release commit only as an `fr-queue/**` branch's last commit.
+`scripts/setup-release-app.sh` checks and sets the environment, `protect main`,
+`protect release tags`, and no-bypass `require ci-ok`. The name is historical: no
+release app, secret, main push, suite or `fr-hold` ref remains in the workflow.
+`queue.release` omitted means `none` (still reported); `workflow` is readable only
+to hold work in that repo, with `train` and `none` as remedies (quiet cleanup R35, D27).
 
 An RC is spelled `X.Y.ZrcN` (PEP 440) in `pyproject.toml`/`uv.lock` and
 `X.Y.Z-rc.N` everywhere else. `scripts/versions.py`'s `Version` is the one

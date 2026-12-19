@@ -850,9 +850,20 @@ def test_check_lists_a_repo_whose_queue_leaves_release_unstated(tmp_path: Path) 
     assert "queue release unstated" in result.output
     assert REPO in result.output and "release:" in result.output
     out = " ".join(result.output.split())
-    assert "fr-hold" not in out, out  # p4-r12: the continuous queue keeps no hold (R28)
+    assert "defaults to none" in out and "fr-hold" not in out, out
     assert "release: train" in out and "release: none" in out, out  # R35a: the two to choose
     stated = _facts([_issue(1)]).to_json()
     stated["config"] = {REPO: {"queue": {"ci": "push", "release": "none"}}}
     (tmp_path / "facts.json").write_text(json.dumps(stated), encoding="utf-8")
     assert json.loads(_check(tmp_path, "--json").output)["release_unstated"] == []
+
+
+def test_check_lists_workflow_as_refused_not_unstated(tmp_path: Path) -> None:
+    doc = _facts([_issue(1)]).to_json()
+    doc["config"] = {REPO: {"queue": {"ci": "push", "release": "workflow"}}}
+    (tmp_path / "facts.json").write_text(json.dumps(doc), encoding="utf-8")
+    (tmp_path / "judgements.yaml").write_text(JUDGED, encoding="utf-8")
+    data = json.loads(_check(tmp_path, "--json").output)
+    assert data["release_unstated"] == []
+    assert list(data["release_refused"]) == [REPO]
+    assert "release: train" in data["release_refused"][REPO]

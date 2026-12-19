@@ -146,7 +146,7 @@ def test_ci_bun_job_tests_the_omp_extension_and_rebuilds_its_bundle() -> None:
 
 def test_python_test_jobs_need_no_bun() -> None:
     """Delivery copies the committed bundles, so no Python test job installs bun for it."""
-    for workflow, job in (("ci.yml", "test"), ("ci.yml", "scoped-tests"), ("release.yml", "test")):
+    for workflow, job in (("ci.yml", "test"), ("ci.yml", "scoped-tests")):
         assert not any(u.startswith("oven-sh/setup-bun@") for u in _uses(workflow, job)), (
             workflow,
             job,

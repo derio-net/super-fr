@@ -131,6 +131,27 @@ def _kinds(actions: Sequence[Action]) -> list[tuple[str, str]]:
 # ------------------------------------------------------------ dispatch (R3)
 
 
+def test_a_retired_workflow_holds_only_its_repo() -> None:
+    other = "example-org/other"
+    batches = [_batch("ok", 1), _batch("retired", 2), _batch("open", 3)]
+    result = drive_pass(
+        _snap(
+            batches,
+            {"ok": "proposed", "retired": "proposed", "open": "pr-open"},
+            repos={"ok": REPO, "retired": other, "open": other},
+            placements={REPO: "quiet", other: "quiet"},
+            max_inflight=1,
+            claims_owed=((f"{other}#2", "retired"), (f"{REPO}#1", "ok")),
+            wave_queues={REPO: QueueConfig(release="none"), other: QueueConfig(release="workflow")},
+        )
+    )
+    assert [a.batch for a in result.actions if a.kind == "dispatch"] == ["ok"]
+    assert [a.batch for a in result.actions if a.kind == "claim"] == ["ok"]
+    assert [plan.repo for plan in result.queues] == [REPO]
+    (need,) = [a for a in result.actions if a.kind == "blocked"]
+    assert need.repo == other and "release: train" in need.detail and "release: none" in need.detail
+
+
 def test_the_in_flight_cap_holds_and_waves_go_in_order() -> None:
     batches = [
         _batch("w2-a", 1, wave=2),

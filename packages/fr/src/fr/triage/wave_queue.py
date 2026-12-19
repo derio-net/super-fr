@@ -104,12 +104,12 @@ class QueueConfig:
     depth: int = 2
     land: Literal["push", "merge"] = "push"
     check_wait_minutes: int = 60
-    release: Literal["workflow", "none", "train"] = "workflow"
+    release: Literal["workflow", "none", "train"] = "none"
     # gates-and-queue R56: the repo's release program, an argument list run from the copy at
     # the tip of `main` once per slot of a train (`release: train` only)
     release_program: tuple[str, ...] = ()
     release_owed_hours: int = 24
-    release_stated: bool = True  # False: `queue.release` was left out (R5), read as `workflow`
+    release_stated: bool = True  # False: `queue.release` was left out (R5), read as `none`
     stall_hours: int = 4
     # R8e: the merge-ref witness runs only when the repo says its PR CI tests the merge commit.
     trust_merge_ref: bool = False
@@ -351,6 +351,10 @@ def queue_held_reason(qs: QueueSnapshot) -> str:
     """Why *qs*'s queue lands nothing now, "" when it may (batch-merge-readiness R5): this
     scope's queue is halted (R11, R28), or the repo's `.fr/triage.yaml` names no `queue.ci`,
     so the driver plans no queue for it (R7, R22)."""
+    from fr.triage.model import queue_release_refusal
+
+    if why := queue_release_refusal(qs.config.release):
+        return why
     if qs.config.ci is None:
         return "queue not configured: no `queue.ci` in .fr/triage.yaml, so nothing merges"
     record = current_record(qs)

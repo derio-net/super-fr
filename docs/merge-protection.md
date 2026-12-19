@@ -1,7 +1,7 @@
 ---
 title: "Merge protection for main"
 tldr: |
-  Main can require the ci-ok check and an up-to-date branch. The release workflow still pushes the release commit, as a GitHub App that only the ci-ok rule lets bypass. The app's key is a secret of the release environment, which only main can read.
+  The queue lands trains that have passed ci-ok. The guarded release workflow only checks and tags them: no app key, no push to main, and no bypass.
 standalone_style: broadsheet
 covers:
   - scripts/setup-release-app.sh
@@ -14,214 +14,58 @@ covers:
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-17 a post-merge pass label counts only from a writer (t8-a2); 2026-12-17 a train makes and lands its own release; release.yml checks and tags under queue.release train, and the setup script keeps require ci-ok with no bypass when fr-config says train (gates-and-queue R35e, R51); 2026-12-15 still true; the test and bun jobs install bun from .bun-version (omp-harness phase 2), which the page does not name; 2026-12-15 still true; the validate-artifacts job gains a read token and pull-requests read to judge an in-flight feature, no protection or required check changes (fix/unmerged-newer-stamp-ci); 2026-12-13 under quiet fr reads the request label from fr-config and adds it itself while that branch is protected (quiet-ci-label); 2026-12-13 setup-config-app.sh gains a read-only --check for an op to use (quiet-gate-ops); 2026-12-12 setup-config-app.sh checks the app's installation as the app, with a token the key signs, because GitHub refuses gh's own token there, and a branch that only rulesets protect no longer counts as requiring a review; 2026-12-10 still true; ci_lane.py's code tree also leaves out the old artifact root, as fr's does (suite-freshness fix), no lane rule changes; 2026-12-10 quiet-cutover lens fixes, the ruleset step shows fr-config and trusts only a reviewed tip (--trust-fr-config), and the move refuses foreign fr-config files without --keep-config-from-branch (l-security-r2); 2026-12-10 quiet-cutover phase 6, a new section describes the configuration app, its workflow and its setup command (R21-R23); 2026-12-09 still true; CI's test-running pytest steps pass --fr-ended (fix/release-9-2-ended-suite), which the page does not name; 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-01 bookkeeping-lane-cost lens fixes, the audit's fast path and its stated limits (stat, a path naming neither tree, a leftover thread), the lane's measured cost and the timeout rule, and the reused lane refuses a re-run, a cancelled re-run and a failed git read; 2026-11-30 bookkeeping-lane-cost, artifact-tests runs the reads_records tests with a runtime audit, a 10-minute job, a per-test timeout and a budget test, and a new reused lane (R18-R23); 2026-12-01 still true; artifact-tests gets timeout-minutes 30 (queue-followups-2, #1868), which the page does not name; 2026-11-30 forge-text-redaction (the brief's two rules are reworded; fr triage issue show reads an issue with outside text withheld); 2026-11-30 run-state-ci-cost lens fixes, settle refuses when no re-run started, the label is read after a fetch, fork pull requests get no write and no token, a re-run that defers again is not re-run, a failed deferral is named; 2026-11-29 run-state-ci-cost, a new CI on demand section describes the deferred draft lane, the request label, fr pr request-ci and the bookkeeping lane (R18); 2026-11-29 the proof token is minted with metadata read alone (l-security-r3); 2026-11-29 the guard job and the environment required in both modes, and the script confirms before it mints (release-app-hardening-2); 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
+reviewed: 2026-12-19 train-only releases, no release app or bypass, and no retired queue hold (quiet cleanup R35)
 ---
 
 # Merge protection for `main`
 
-A ruleset can make the `ci-ok` check and an up-to-date branch mandatory for this repo's `main`. The
-release workflow still has to push the release commit. So it does that as a
-GitHub App, `super-fr-release`, which only the `require ci-ok` ruleset lets bypass. Specs:
-the spec `2026-10-11-merge-train-safety` §F and
-the spec `2026-11-21-release-app-hardening`.
+Require `ci-ok` on an up-to-date branch, with no bypass. The queue tests each
+combination on `fr-queue/**`, including its release commit when owed, before it
+lands the train. `release.yml` does not create that commit or push to `main`.
 
 <!-- site:illustration badge-gate -->
 
-## Why an app
+## Set up train protection
 
-A push made with the workflow's `GITHUB_TOKEN` triggers no workflow. So a
-release commit pushed that way never gets CI, and a ruleset that needs checks
-would not accept it at all. With the app's token, a named identity that the ruleset
-can exempt pushes the commit, and CI runs on it. `release.yml` then runs
-once more on the release commit and finds nothing to do.
+Run `scripts/setup-release-app.sh --repo OWNER/REPO --dry-run` to preview. Run
+without `--dry-run` to apply; confirm each write. Declining a write stops the
+script, and rerunning a completed setup writes nothing. Despite its historical
+name, the script does not read or configure a release app.
 
-The release is a job graph, not one job (spec `2026-11-01-ci-speed` §3.D).
-`prepare` and `publish` mint the app token. `prepare` stages the release commit.
-Six `test` shards and a `collect` job run the suite on exactly that commit. They run
-with a read-only `GITHUB_TOKEN`, used only by checkout and never persisted, and with no
-forge token in the suite's env. `publish` pushes the commit only after `split-check`
-has proved that the shards ran every collected test.
+It keeps these protections:
 
-`publish` pushes only onto the commit that the release was staged on. If `main` moved
-in the meantime, or the push loses the race, the run is superseded. It then pushes
-nothing and exits 0, because the push that moved `main` starts the Release run that
-releases. A push made with `[skip ci]` or with the `GITHUB_TOKEN` starts no run, so the
-daily cron picks that one up instead. It never retries.
+- The `release` environment allows the branch `main` alone, and admins cannot
+  bypass its policy. The workflow guards on that policy but does not enter the
+  environment.
+- `require ci-ok` requires an up-to-date branch and has no bypass actor.
+- `protect main` prevents force-pushes and deletion, with no bypass actor.
+- `protect release tags` prevents moving or deleting `v*` tags, with no bypass
+  actor. The checker can still create a tag.
 
-A rerun whose release commit already landed skips the push and only tags it. A run
-dispatched with an explicit `version` exits non-zero instead. It prints the
-`gh workflow run release.yml -f version=<X>` that dispatches it again. A refusal by the
-ruleset is never treated as superseded: it fails, and names the ruleset and the app. A tag
-that has no GitHub Release gets its Release on the next run.
+Verify the environment and its deployment branch policies under Settings →
+Environments, and verify all three active rulesets under Settings → Rules.
+Do not add a bypass to fix a failed release: repair the failed check or update the
+train and let CI run again.
 
-Push and cron runs share one concurrency group and run one at a time. GitHub keeps only
-one pending run per group. A later push run would replace a pending dispatched run, and
-nothing would say so. So a dispatched run has a group of its own, and it can run beside
-a push run. Only one of them can push, by the rule above. When both reach the tag, the
-run that finds the other's tag on the same commit, or its Release, is done.
+## Adopting this in another repo
 
-`release.yml` chooses the mode by the repo variable `FR_AUTOMATION_APP_ID`.
-When the variable is not set, it falls back to `GITHUB_TOKEN`. That is why a repo that
-has not adopted the app continues to work.
+Run required checks on pushes to `fr-queue/**`, not just on pull requests. A
+forge merge queue is not used. If you want the queue to make releases, set
+`queue.release: train` and give it a release program; adapt the guarded check
+and tag workflow to your release format. `queue.release: none` or an omitted
+`release:` runs the queue without releases. `queue.release: workflow` is retired:
+the driver refuses that repo until you choose `train` or `none`.
 
-The `prepare` and `publish` jobs declare `environment: release` in both modes. Only the
-app-token step depends on the variable. So in `GITHUB_TOKEN` mode too, these jobs run
-only on `main`, and only when the repo has a `release` environment that allows `main`
-alone. The environment is required in both modes.
-
-A job that names an environment that does not exist makes GitHub create it, with no
-branch policy. To stop that, the `guard` job runs first. It holds no secret and names
-no environment. It runs `scripts/release_guard.py`, and `prepare` needs it, so `publish`
-needs it too. The guard checks these things, in this order, and stops at the first that fails:
-
-1. The ref is `refs/heads/main`. It reads nothing for this check. A `workflow_dispatch`
-   from another branch stops here, and the message names the ref.
-2. The `release` environment exists.
-3. Its branch policy is custom branches, not protected branches.
-4. Admins cannot bypass it.
-5. It has exactly one deployment branch policy, the branch `main`.
-
-When a check fails, or the guard cannot read the environment, the job prints one line
-that starts with `refusing:`. The workflow then stops before any job reaches the key.
-To fix it, run `scripts/setup-release-app.sh`. Its `env` step creates the environment and sets the policy.
-The guard reads with the workflow token, which has `actions: read` for this job.
-
-## Security model
-
-The app is `super-fr-release`. This is what it can do, and where its key lives.
-
-- **Why its own app.** An app's key works on every repo the app is installed on.
-  It also works with every permission the app has.
-  The environment and the rulesets protect this repo only.
-  So the app serves this repo alone, with the release permissions alone.
-  Its key is stored nowhere but the `release` environment.
-  Do not use an app that another system uses.
-  For example, `derio-fr-automation` is frank's app. Its key is on frank's cluster.
-  The script does not accept an app with more repos or more permissions.
-  Do not narrow a shared app to make the script pass. That breaks its other users.
-- **What the app can do.** It has contents write and issues write on this repo only.
-  It can push commits, create tags and releases, and write issues.
-  It bypasses only the `ci-ok` check.
-  It cannot force-push or delete `main`.
-  It cannot move or delete a `v*` tag.
-  The rulesets that hold those rules have no bypass actor.
-- **Where the key lives.** The key is a secret of the `release` environment.
-  Only the jobs `prepare` and `publish` name that environment.
-  Its deployment branch policy allows `main` and nothing else.
-  Admins cannot bypass that policy.
-  A run on any other ref gets no key.
-- **Who can read it.** Any job on `main` that names the environment can read it.
-  No rule requires a pull request.
-  So anyone with write access can push a job like that to `main`.
-  After the require step, that push must come from a branch that passes `ci-ok`.
-  So every user with write access can read the key.
-  Repo admins can read it too, because they can change the environment.
-  A branch run, a fork pull request and a user with read or triage access cannot read it.
-  A pull-request rule on `main` would limit this to reviewed code.
-  That is a separate decision.
-- **What a leak allows.** Until you revoke the key, a holder can do three things.
-  They can push a commit that skips CI onto `main`.
-  They can create tags and releases.
-  They can write issues.
-  Deleting the key in the app's settings stops new tokens at once. A token already
-  minted from it stays valid until it expires, at most 1 hour.
-
-The release token is minted per job and revoked when the job ends.
-It is never persisted in the checkout's git config.
-`release.py` strips every forge token from the staged test run.
-The token authenticates the two `git push` calls and the `gh release` and `gh issue` writes.
-It also authenticates a third push, which clears a drained merge queue hold.
-A push to the hold branch never gets the key.
-The `hold-relay` job of that push holds no secret.
-It only starts the release workflow on `main`.
-Every other git command runs credential-free, and that includes the fetch of the hold.
-
-## Operator steps, in order
-
-One script does the setup: `scripts/setup-release-app.sh`.
-It reads the live state first, and it does nothing for a step that is already right.
-It shows each write and asks `apply? [y/N]`.
-If you decline a step write, the script stops.
-If you decline an optional cleanup, the script goes on.
-`--dry-run` prints every write and makes none.
-
-1. **In the web UI, create the app** if it does not exist.
-    - Name it `super-fr-release`. Do not reuse an app that another system uses.
-    - Turn the webhook off.
-    - Set Repository permissions: Contents read and write, Issues read and write, Metadata read-only.
-    - Set every other permission to No access.
-    - Choose "Only on this account".
-2. **In the web UI, install the app** on the org. Choose "Only select repositories". Select this repo only.
-3. **In the web UI, generate a private key.** Download the `.pem` file. You do not need to copy the App ID: the script reads it from the installation.
-4. **Run the script before the PR that adds `environment: release` merges.**
-
-        scripts/setup-release-app.sh --repo OWNER/REPO --dry-run
-        scripts/setup-release-app.sh --repo OWNER/REPO
-
-    If the variable `FR_AUTOMATION_APP_ID` is set and no environment secret exists, releases fail.
-    The script says so and offers to unset the variable.
-    Decline the offer if the PR that adds the environment merges next.
-    If the variable holds another app's ID, the script replaces it after it stores the key.
-    The script then does these steps:
-    - It checks the app installation and its permissions.
-    - It creates the `release` environment with a main-only branch policy.
-    - When no environment secret exists (or with `--rotate-key`), it asks for the `.pem` path. It proves the key belongs to the app (`GET /app`). Then it asks you to confirm, with default no, before it mints an installation token. The token can only read metadata. The prompt names the installation and says the token is revoked at once. With the token, it checks that the app reaches only this repo. A declined or unanswered prompt stops the script with nothing stored. It stores the key as the environment secret.
-    - When the variable is not set, it waits to set it until main's `release.yml` declares the environment.
-    - It removes the app's bypass from `protect main`. When `protect main` still holds the old `ci-ok` rule, it keeps the bypass there and leaves the move to the require step (step 7).
-    - It creates `protect release tags`.
-    - It says that the require step waits for a release that the app pushed.
-5. **Merge the PR.** The Release run then passes `publish`.
-    With the variable set, the app pushes the release.
-    The new `v*` tag's commit then has a push-event CI run that `super-fr-release[bot]` triggered.
-6. **Run the script again if the variable is not set.** The variable is not set when you unset it in step 4, or when the repo never had it.
-    The script sets it now, because `main` declares the environment.
-    The next release goes out as the app.
-7. **Run the script again.** The require step creates `require ci-ok`.
-    It holds the `ci-ok` check with "require branches to be up to date".
-    The app is its only bypass actor.
-    `--force` skips only the release check.
-    If the old `protect main` still holds a `ci-ok` rule, the script creates `require ci-ok` first.
-    It then removes that rule and the app's bypass from `protect main` in one write.
-
-A second run over a finished setup writes nothing.
-If `ci-ok` is required before the release can bypass it, the next release fails with a protection refusal.
-`release.py` reports that refusal by name.
-
-## Verify each step
-
-Use `gh` for each check.
-
-- **App.** `gh api orgs/OWNER/installations` lists the installation. Its `repository_selection` is `selected`. Its permissions are contents write, issues write and metadata read.
-- **Environment.** `gh api repos/OWNER/REPO/environments/release` shows `can_admins_bypass: false`. `gh api repos/OWNER/REPO/environments/release/deployment-branch-policies` lists one policy, the branch `main`.
-- **Key.** `gh secret list --env release --repo OWNER/REPO` lists `FR_AUTOMATION_APP_KEY`. `gh secret list --repo OWNER/REPO` does not list it.
-- **Variable.** `gh variable list --repo OWNER/REPO` shows `FR_AUTOMATION_APP_ID`, set to the App ID.
-- **Rulesets.** `gh api repos/OWNER/REPO/rulesets` lists `protect main`, `protect release tags` and `require ci-ok`. Read each one by id. `protect main` and `protect release tags` have no bypass actor.
-- **Release.** The new `v*` tag's commit has a push-event Actions run with `super-fr-release[bot]` as the triggering actor.
-
-## Roll back
-
-Roll back one step at a time, in the reverse order.
-
-- **Require.** Delete the ruleset `require ci-ok` in Settings, Rules.
-- **Tags.** Delete the ruleset `protect release tags`.
-- **History.** Keep `protect main` as it is. To give the app a bypass again, use the web UI. Do not put the bypass back on `protect main`.
-- **Variable.** `gh variable delete FR_AUTOMATION_APP_ID --repo OWNER/REPO`. Releases return to `GITHUB_TOKEN` mode.
-- **Key.** `gh secret delete FR_AUTOMATION_APP_KEY --env release --repo OWNER/REPO`. Unset the variable first, or releases fail.
-- **Environment.** Delete the `release` environment in Settings, Environments. Remove `environment: release` from the workflow first.
-
-## Revoke or rotate a leaked key
-
-1. In the web UI, open the app's settings. Delete the leaked private key. No new token can be minted with it. A token already minted stays valid for at most 1 hour.
-2. Generate a new private key. Download the `.pem` file.
-3. Run `scripts/setup-release-app.sh --rotate-key`. It proves the new key and replaces the environment secret.
-4. Read the audit log of the org and the repo. Look for pushes, tags and releases by the app during the leak.
-5. Delete the `.pem` file when the script offers.
+If you are retiring an old release app, first confirm the train protections and
+check-and-tag workflow are in force. Then retire its unused credentials and
+installation separately. Do not remove the `release` environment or change the
+configuration app as part of that cleanup.
 
 ## The configuration app
 
-This section is about a second app. It is not the release app. The release app pushes the
-release commit. The configuration app opens the pull requests that change a repo's
-configuration branch, `fr-config`, when the repo uses the quiet placement.
+The optional configuration app opens the pull requests that change a repo's
+configuration branch, `fr-config`, when the repo uses the quiet placement. It
+does not make or tag releases.
 
 ### Why it exists
 
@@ -349,21 +193,6 @@ With no app installed, the script creates the ruleset alone and says that a seco
 must approve the configuration pull requests. `fr settings check` prints a notice that names
 the script when the rule is missing. The notice never fails the check.
 
-## Adopt this in another repo
-
-Copy the pieces that the repo needs:
-
-- a `ci-ok` aggregate job in its CI. Run it on pushes to `fr-queue/**` too: the wave
-  driver tests each combination there. A forge `merge_group` is not used;
-- the `app-token` step and the `steps.app-token.outputs.token || github.token` expression
-  from `release.yml`, and `environment: release` on the two jobs that use them;
-- the `guard` job and `scripts/release_guard.py`, so a missing environment is refused and not created;
-- the script, whose app slug, variable name, secret name and ruleset names are
-  constants at the top.
-
-Create a separate app for that repo, as in steps 1 to 3. Never reuse this repo's app.
-Set the app slug in the script to the new app's name. Then run the script with `--repo`.
-
 ## What the wave driver does with it
 
 The wave driver has its own merge queue, and it does not use a forge merge queue. A repo
@@ -411,10 +240,9 @@ The queue record lives on the triage state branch, so whoever can push that bran
 plant a commit there. A queue that is not set to `train` with `land: push` lands no recorded
 release commit at all.
 
-`scripts/setup-release-app.sh` reads `queue.release` from `.fr/triage.yaml` on the
-`fr-config` branch. When it is `train`, the require step keeps `require ci-ok` with no bypass
-actor, and removes the app's bypass when it is there. `--train` and `--no-train` only confirm
-the setting: when one disagrees with `fr-config`, the script stops before it writes anything.
+The check job needs the environment guard, reads gate facts with the workflow token,
+and passes them to `fr release status` without credentials. A failed tag or
+publication can be retried by the next run. The old queue hold never vetoes the tag.
 A push landing needs the merge method `merge`. GitHub marks a pushed pull request as
 merged only when its commit is a merge commit. After a squash or a rebase, GitHub closes
 the pull request as unmerged. So the driver holds a repo that lands by push with `squash`

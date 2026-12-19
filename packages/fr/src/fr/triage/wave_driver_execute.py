@@ -103,7 +103,7 @@ class ExecuteMixin(DriverState):
         chosen = {b.id for b in _chosen(self.ports, judgements.batches, self.named)}
         # A carried repo (quota-pacing R10) was not read this pass: its labels are read
         # live when its probes next change or at the full pass, never on carried facts.
-        unread = {s.repo for s in facts.skipped} | carried
+        unread = {s.repo for s in facts.skipped} | carried | facts.release_refusals().keys()
         by_repo: dict[str, list[tuple[Batch, int]]] = {}
         landed = queue_landed(judgements.queues)  # R12: never read again once landed
         for e in pr_open_queue(judgements.batches, facts, judgements.issues, landed=landed):

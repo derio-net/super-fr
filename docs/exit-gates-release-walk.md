@@ -5,8 +5,10 @@ tldr: |
 standalone_style: broadsheet
 covers:
   - scripts/release.py
+  - scripts/release_check.py
+  - scripts/release_program.py
   - packages/fr/src/fr/release_status.py
-reviewed: 2026-12-17 still true; release status lists an instance at an environment that holds no final under closeout_only, not waiting, and warns when the repo lists no environments (gates-and-queue R36b), which this walk does not reach; 2026-12-16 still true; release status also names a PR merged while gate:ops-pre was held, which this walk does not reach (gates-and-queue R29a); 2026-12-15 still true; under quiet, a fragment listing git cannot give now refuses the release instead of reading as no fragment (fr-branch-layout l-errors-r3), which the walk does not reach; 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-05 still true; release status also lists a mistyped gate hold, which keeps a release to RCs (batch gate-truth-2); 2026-11-26 still true after landing-method (the walk's PRs are merged; a closed-unmerged landing is counted as landed by release.py, which the walk does not exercise); 2026-11-21 still true; release.py's protection-refusal hint now names the "require ci-ok" ruleset and setup-release-app.sh (release-app-hardening); 2026-11-19 still true; the staged suite now passes -m "" so it keeps the scenario tier (local-suite-cost), the walk is unchanged; 2026-11-17 still true after batch release-truth; the walk's stages and evidence are unchanged; release.py now compares with an RC main contains and retries a missing GitHub Release; 2026-11-20 still true after the wave merge queue hold (a hold only delays a cut; the walk's stages are unchanged
+reviewed: 2026-12-19 rehearse the queue's train and guarded check/tag, not the retired staged release workflow (quiet cleanup R35)
 ---
 
 # Exit-gates release verification
@@ -27,17 +29,17 @@ the real org batches, scope state or a production driver as fixtures.
 
 Before execution, review and keep:
 
-- The super-fr source commit under test and hashes of release.yml, release.py,
-  release-status/label decision code, installer/channel code, version/fragment
-  tools and staged-suite inputs. Pin the full tested source closure, not only
-  the workflow file. Changes to that closure need a new equivalence review.
+- The source commit and hashes of the release program, check-and-tag workflow
+  and scripts, release-status/label decision code, installer/channel code, and
+  version/fragment tools and queue CI inputs. Pin the full tested source closure,
+  not just the workflow file. Changes need a new equivalence review.
 - The disposable repository's valid final baseline, version surfaces, tag/commit
   times, pending fragment and actual fixture PR merge history. Unrelated super-fr merge
   history or tags that you import can make the fixture's ledger invalid. Do not hide
   failed or incomplete reads.
 - All fixture-only substitutions (repository origin, credentials, release lookup
   and install prefix). None of them may change gate eligibility, RC/final selection,
-  fragment consumption, staged-tree checks or the full staged suite. If a faithful
+  fragment consumption, train validation or its required CI. If a faithful
   rehearsal cannot run without a change to these, stop and revise the plan for review.
 - The authorized workflow event and inputs. A push can trigger publication too.
   Under setup-only permission, do not enable or seed workflows that an event (such as a push) starts automatically.
@@ -47,14 +49,14 @@ Walk the normal path against real GitHub state:
 
 1. Merge an approved fixture PR with a real pending change fragment and a post-merge gate that did not pass.
    Capture the actual merged-PR labels and release-status result.
-2. Authorize the ordinary workflow run with **no version input/override**.
-   Capture its full staged-suite outcome, RC commit/tag and GitHub pre-release metadata.
+2. Authorize the normal release train with **no version override**.
+   Capture the train's green required CI, RC commit/tag and GitHub pre-release metadata.
    Make sure that the fragments stay pending. Unknown gate truth cannot count as
    successful evidence of the known held-gate case.
 3. Complete the fixture's actual verification. Separately authorize and record its gate pass.
    Keep the evidence/comment and the passed-label transition that matches it.
-4. Authorize the ordinary next run, again with no version input. Capture the full
-   staged-suite result, final commit/tag, non-prerelease publication and fragment consumption.
+4. Authorize the next train, again with no version override. Capture its green CI,
+   the final commit/tag, non-prerelease publication and the resulting fragment state.
    Make sure that the release-status list of PRs that wait is empty.
    For a release built by the queue, check that its published notes omit the
    `fr-queue-v1` trailer from the commit.
@@ -72,13 +74,12 @@ pass #1195 or any other original super-fr PR.
 
 ## B. Actual super-fr final follow-through
 
-Only after the original gates have independently and legitimately passed may an
-operator authorize the normal super-fr release workflow, or let its scheduled
-run continue. Do not remove labels or use an explicit version to escape a hold.
+Only after the original gates have independently and legitimately passed can the
+normal queue release a final. Do not remove labels to escape a gate.
 
-Observe and keep the actual release-status result and the successful full staged-suite
-run at the final version. Also keep the release commit/tag, non-prerelease publication, consumed
-fragments, explicit RC installer selection and default final installer selection.
+Keep the actual release-status result, the successful CI run for the release
+train, the landed release commit/tag, non-prerelease publication, resulting
+fragment state, explicit RC installer selection and default final installer selection.
 Compare the source closure with the accepted rehearsal. Relevant changes since then
 need review and, where necessary, another rehearsal before the gate passes.
 

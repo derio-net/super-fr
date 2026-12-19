@@ -241,6 +241,48 @@ def test_dispatch_and_adopt_run_the_placement_gate_before_any_forge_call() -> No
         assert source.index("_placement_gate(") < source.index(before), fn.__name__
 
 
+@pytest.mark.parametrize("verb", ["dispatch", "adopt"])
+def test_workflow_release_refuses_batch_entry_points_before_checkout(
+    tmp_path: Path, verb: str
+) -> None:
+    from fr.triage.batch_adopt import adopt_batch
+    from fr.triage.batch_dispatch import dispatch_batch
+    from fr.triage.model import FACTS_SCHEMA, Facts, Judgements
+
+    facts = Facts.model_validate(
+        {
+            "schema": FACTS_SCHEMA,
+            "scope": QUIET,
+            "kind": "repo",
+            "repos": [QUIET],
+            "collected_at": NOW.isoformat(),
+            "issues": [],
+            "config": {QUIET: {"queue": {"ci": "push", "release": "workflow"}}},
+        }
+    )
+    batch = _batch("retired", 1, QUIET, launch={"runner": "fake"})
+    judgements = Judgements.model_validate(
+        {
+            "schema": 3,
+            "tiers": [{"n": 1, "title": "Now"}],
+            "issues": {batch.ids[0]: {"tier": 1}},
+            "batches": [batch],
+        }
+    )
+    ports = _ports(tmp_path)
+
+    def unexpected(*args: object) -> None:
+        pytest.fail(f"{verb} tried to start work in a held repo")
+
+    ports.open_checkout = ports.claim_env = ports.make_client = ports.load_runner = unexpected
+    with pytest.raises(_RefusedError, match=r"release: train.*release: none.*nothing written"):
+        if verb == "dispatch":
+            dispatch_batch(tmp_path, facts, judgements, batch, yes=True, ports=ports)
+        else:
+            adopt_batch(tmp_path, facts, judgements, batch, tab="t", branch="feat/old",
+                        yes=True, ports=ports)  # fmt: skip
+
+
 # ------------------------------------------------------------ fr triage queue add
 
 
@@ -262,6 +304,29 @@ def test_queue_add_refuses_a_repo_off_the_served_placements_and_writes_nothing(
     assert code != 0 and said in out, out
     assert _requests(tmp_path) == []
     assert (tmp_path / "judgements.yaml").read_bytes() == before
+
+
+def test_queue_add_refuses_workflow_release_without_reading_the_pr(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import json
+
+    from tests.unit.test_triage_queue_cmd import REPO, FakeClient, _requests, _run, _state
+
+    _state(tmp_path)
+    facts = tmp_path / "facts.json"
+    doc = json.loads(facts.read_text())
+    doc["config"] = {REPO: {"queue": {"ci": "push", "release": "workflow"}}}
+    facts.write_text(json.dumps(doc))
+    client = FakeClient()
+
+    def unexpected(*args: object) -> None:
+        pytest.fail("queue add contacted the forge for a held repo")
+
+    monkeypatch.setattr(client, "pr_view", unexpected)
+    code, out = _run(monkeypatch, tmp_path, client, "add", "--pr", "10")
+    assert code == 2 and "release: train" in out and "release: none" in out
+    assert _requests(tmp_path) == []
 
 
 def test_placement_here_is_unread_outside_a_clone_of_the_repo(tmp_path: Path) -> None:

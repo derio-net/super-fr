@@ -16,7 +16,7 @@ covers:
   - docs/verification-strategies.md
   - docs/exit-gates-release-walk.md
   - docs/gate-backfill.md
-reviewed: 2026-12-18 explain train and workflow advice after the last gate; 2026-12-17 the queue writes no release hold, only the release script reads an older one; an ops-pre pass counts for the release only with its marker and a write-access label (gates-and-queue review p3-r4); 2026-12-16 the devops gate is two gates, ops-pre and ops-post; the old name is read, never written; an environment name has at most 29 characters (gates-and-queue R29a, R29b); 2026-12-15 still true; the gate backfill guide only gained a reviewed stamp (clean-layout-run-id); 2026-12-15 still true; the quiet ops-gap check folds the pinned feature root over every merged feature's rows, so an amendment of another feature's row no longer refuses stage 1 (fix ops-gap-quiet-cross-feature-rows); 2026-12-13 still true; one module now says where each of fr's files is, and no file moved (fr-branch-layout); 2026-12-12 the driver reads what was recorded after the merge (walks-after-merge); 2026-12-12 under quiet the driver holds a gate whose walk was recorded after the merge, and the gate's own command counts that walk (gate-after-move-to-quiet); 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-08 metadata-off-product-branch phase 5, deliver records n/a for a Test Plan step no gate owns that starts with the words Nothing to walk (R10, review p5-r2); 2026-12-08 `fr gate pass` finds the run of another feature through the artifact view, still true; 2026-12-01 gate-blockers-shared, the driver passes a gate only when its recorded steps, ops and rows all close it, else reports gate-held (R1-R5); 2026-11-30 gate instances - `environments:`, `[gate@env]` tags, `gate:<instance>` labels, the gate order and the refusal in `fr gate pass --gate <instance>`, and `fr tester gate` (tester-gate-walker R1-R6, R9); 2026-11-28 still true; the strategy guide now says the per-kind variable stops in fr 9.2, which this page does not mention; 2026-11-28 tester-gate-auto-pass, the driver also passes a walked gate on a merged pull request outside every batch; 2026-11-28 the Definition of Done, derived from the gates, manual phases and owed entries, `fr run dod` and the pickup briefs and the DevOps stage's final line that read it (ops-gate-truth R17-R20); 2026-11-28 `fr gate pass` refuses on the rows and steps a gate owns, for both gates, and a row counts as walked only when its latest walk passed (ops-gate-truth R10, R11); 2026-11-27 still true; docs/verification-strategies.md changed only its reviewed stamp (run-verdict,; 2026-12-05 a mistyped gate label (gate:devops@Prod) now holds its gate and the board names it; fr gate pass without --run is no longer refused by an archived cursor of an older shape (batch gate-truth-2); 2026-12-01 gate-blockers-shared, the driver passes a gate only when its recorded steps, ops and rows all close it, else reports gate-held (R1-R5); 2026-11-30 gate instances - `environments:`, `[gate@env]` tags, `gate:<instance>` labels, the gate order and the refusal in `fr gate pass --gate <instance>`, and `fr tester gate` (tester-gate-walker R1-R6, R9); 2026-11-28 still true; the strategy guide now says the per-kind variable stops in fr 9.2, which this page does not mention; 2026-11-28 tester-gate-auto-pass, the driver also passes a walked gate on a merged pull request outside every batch; 2026-11-28 the Definition of Done, derived from the gates, manual phases and owed entries, `fr run dod` and the pickup briefs and the DevOps stage's final line that read it (ops-gate-truth R17-R20); 2026-11-28 `fr gate pass` refuses on the rows and steps a gate owns, for both gates, and a row counts as walked only when its latest walk passed (ops-gate-truth R10, R11); 2026-11-27 still true; docs/verification-strategies.md changed only its reviewed stamp (run-verdict,
+reviewed: 2026-12-19 train-only release advice, tag checks and retired hold removal (quiet cleanup R35)
 ---
 
 ## What work cannot finish in the pull request?
@@ -171,48 +171,30 @@ even if a tracker stays open.** It does not authorize closing a GitHub parent wh
 a child is open or the child list cannot be verified.
 
 After the pull request's last gate, fr reads `queue.release` from the fetched default
-branch of `origin` (under quiet, from `origin/fr-config`). With `train`, the queue
-driver handles the release on its next pass. Otherwise fr prints the workflow command.
-If the checkout is for another repo or forge, the ref is unavailable or the configuration
-is invalid, fr says why it cannot choose between the two. Check the configuration
-rather than passing the gate again.
+branch of `origin` (under quiet, `origin/fr-config`). With `train`, the driver
+handles the release on its next pass. With `none` or no declaration, the queue does
+not release. The old `workflow` mode is refused: choose `train` or `none`. If the
+configuration cannot be read, fix it rather than passing the gate again.
 
 ## What gets released while a gate waits?
 
-This is where the gates meet the release. On every push to `main`, and once a day because a
-gate can pass with no push, the release script looks at every pull request merged since the
-last **final** tag. If any still holds a post-merge gate:
+A release train considers every pull request merged since the last **final** tag,
+including those in the train. If a gate still holds the final, or its state cannot
+be established, the train can make a **release candidate**, `vX.Y.Z-rc.N`, only
+when something installable changed since the latest candidate the tree contains
+(or since the last final). A candidate leaves change fragments pending.
+Documentation, tests and a change fragment on its own do not count as installable.
 
-- it cuts a **release candidate**, `vX.Y.Z-rc.N`, published as a pre-release. It consumes no
-  change fragments, so it does not spend the version the final will have;
-- or it cuts nothing, when nothing installable changed since the newest candidate that `main`
-  contains (or since the last final). A candidate tag on another commit is never the
-  comparison point. Documentation, tests and a fragment on its own are not installable.
+After the last gate passes, the next train can make the final. The release
+workflow does not make releases: it verifies the landed commit, rechecks whether
+a gate still holds a final, tags it and publishes it. A failed or incomplete
+gate read cannot confirm a final. Where the forge reports a pushed landing as
+closed without merging, the checker uses the landing date from Git and reads
+the pull request's labels from the forge.
 
-Once no pull request waits, the next run cuts the **final** release and consumes the
-fragments. People who install candidates test what merged while the gates are open; people
-who install finals only ever get what every gate passed.
-
-Release candidates are the safe direction when fr is unsure. The state is **unknown** when
-one of these happens:
-
-- the script cannot read the labels;
-- the read of merged pull requests comes back at its limit;
-- a pull request the git log names is missing from that read, and the forge does not report it as closed without a merge;
-- the decision itself fails.
-
-A pull request that the forge closed without a merge, after the queue pushed its commit, still counts as landed. The script then reads its labels and its closed state with `gh pr view`. Only the date comes from the git log: it is the commit's date.
-
-Unknown cuts a candidate, never a final and never an error. A token that cannot read
-labels therefore means candidates only, until someone fixes it. An explicit `--version`
-releases a final without asking the ledger: it is the operator's override, not a way around
-a hold.
-
-The merge queue writes no hold on the release any more: it has no waves, so no wave can
-be half landed. Only the release script still reads the hold that an older driver may have
-left. While that hold is open and was refreshed in the last day, the script cuts nothing,
-candidate or final, and when the queue is done the release clears it. `fr release status`
-lists what is waiting and reads no hold.
+To request a particular number, use `fr triage queue release --version <X>`.
+It does not bypass a gate: an asked final still waits on the same ledger.
+Neither the release workflow nor `fr release status` reads an old queue hold.
 
 ## How do you see what a run still owes?
 

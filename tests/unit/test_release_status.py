@@ -143,9 +143,7 @@ def test_the_json_shape_is_pinned() -> None:
                 "owed_rows": {"tester": ["row-a"]},
             }
         ],
-        "held": None,  # the queue hold (R18): additive, schema 1 stays
         "warnings": [],
-        "hold_unknown": None,
         "closeout_only": [],
     }
 
@@ -384,101 +382,50 @@ def test_p7_r7_a_read_at_its_limit_warns_and_an_unfetched_tag_is_said(
     assert "assuming this checkout's tags are current" in result.output
 
 
-# -- a merge queue's hold (spec 2026-11-19-wave-merge-queue R17, R18) -----------------------
-
-from datetime import UTC, datetime, timedelta  # noqa: E402
-
-from fr.release_status import hold_verdict  # noqa: E402
-
-_NOW = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
-
-
-def _hold(state: str, ago: timedelta = timedelta(hours=1), **kw: Any) -> dict[str, Any]:
-    return {"state": state, "scope": "s-1", "wave": 3,
-            "refreshed": (_NOW - ago).isoformat(), **kw}  # fmt: skip
-
-
-def test_a_fresh_open_hold_holds_naming_its_scope_and_wave() -> None:
-    held, warnings = hold_verdict(_hold("open"), _NOW)
-    assert held is not None and (held.scope, held.wave) == ("s-1", 3) and warnings == ()
-    assert "s-1" in held.line() and "wave 3" in held.line()
-
-
-def test_an_open_hold_refreshed_over_a_day_ago_warns_and_does_not_hold() -> None:
-    held, warnings = hold_verdict(_hold("open", timedelta(hours=25)), _NOW)
-    assert held is None
-    (warning,) = warnings
-    assert "s-1" in warning and "24 hours" in warning and "--delete fr-hold/queue" in warning
-
-
-def test_drained_cleared_and_no_hold_never_hold() -> None:
-    for hold in (_hold("drained"), _hold("cleared"), None, {}):
-        assert hold_verdict(hold, _NOW) == (None, ())
-
-
-def test_an_open_hold_with_no_readable_refresh_time_holds() -> None:
-    held, _ = hold_verdict({"state": "open", "scope": "s-1", "refreshed": "not a time"}, _NOW)
-    assert held is not None and held.refreshed == "not a time"
-    assert hold_verdict({"state": "open"}, _NOW)[0] is not None
-
-
-def test_from_json_reports_the_hold_and_exits_clean(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("refreshed", ["2099-01-01T00:00:00+00:00", "unreadable"])
+def test_from_json_ignores_retired_hold_but_still_checks_gates(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch, refreshed: str
 ) -> None:
     monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root, ref=None: lambda b: {})
+    monkeypatch.setattr(release_cmd, "_final_envs", lambda root: ({"prod": False}, None))
     facts = _facts(checkout)
     doc = json.loads(facts.read_text())
-    doc["hold"] = {"state": "open", "scope": "s-9", "wave": 2,
-                   "refreshed": datetime.now(UTC).isoformat()}  # fmt: skip
+    doc["hold"] = {"state": "open", "scope": "s-9", "wave": 2, "refreshed": refreshed}
+    doc["prs"] += [
+        {**_pr(10, "2026-10-04T00:00:00Z"), "labels": ["gate:tester@prod"]},
+        {**_pr(11, "2026-10-04T00:00:00Z"), "labels": ["gate:ops-pre", "gate:ops-pre-passed"]},
+        {
+            **_pr(12, "2026-10-04T00:00:00Z"),
+            "labels": ["gate:ops-pre", "gate:ops-pre-passed"],
+            "opsPrePass": "verified",
+        },
+    ]
     facts.write_text(json.dumps(doc))
+
     result = CliRunner().invoke(app, ["release", "status", "--from-json", str(facts), "--json"])
     assert result.exit_code == 0, result.output
     data = json.loads(result.stdout)
-    assert data["held"]["scope"] == "s-9" and data["held"]["wave"] == 2
-    assert not [w for w in data["warnings"] if "queue hold" in w]  # a fresh hold warns nothing
+    assert "held" not in data and "hold_unknown" not in data and not data["warnings"]
+    assert [(w["number"], w["final"]) for w in data["waiting"]] == [
+        (7, ["tester"]),
+        (11, ["ops-pre"]),
+    ]
+    assert [w["number"] for w in data["closeout_only"]] == [10]
+
     text = CliRunner().invoke(app, ["release", "status", "--from-json", str(facts)])
-    assert "held: the merge queue of scope s-9 (wave 2)" in text.output
-
-
-def test_a_naive_refresh_stamp_is_an_unreadable_hold_that_holds_with_a_warning() -> None:
-    """p4-r7: a stamp with no zone cannot be compared with the clock; it must not raise (the
-    CLI would report a malformed PR record) but hold, fail closed, naming the hold."""
-    held, warnings = hold_verdict(
-        {"state": "open", "scope": "s-1", "wave": 3, "refreshed": "2026-11-20T11:00:00"}, _NOW
-    )
-    assert held is not None and held.scope == "s-1"
-    (warning,) = warnings
-    assert (
-        "s-1" in warning and "unreadable refresh time" in warning and "holds the release" in warning
-    )
-    held, warnings = hold_verdict({"state": "open", "scope": "s-2", "refreshed": "garbage"}, _NOW)
-    assert held is not None and "s-2" in warnings[0] and "unreadable" in warnings[0]
-
-
-def test_from_json_with_a_naive_stamp_holds_instead_of_a_malformed_pr_record(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root, ref=None: lambda b: {})
-    facts = _facts(checkout)
-    doc = json.loads(facts.read_text())
-    doc["hold"] = {"state": "open", "scope": "s-9", "wave": 2, "refreshed": "2026-11-20T11:00:00"}
-    facts.write_text(json.dumps(doc))
-    result = CliRunner().invoke(app, ["release", "status", "--from-json", str(facts), "--json"])
-    assert result.exit_code == 0, result.output
-    data = json.loads(result.stdout)
-    assert data["held"]["scope"] == "s-9" and "unreadable refresh time" in data["warnings"][0]
+    assert text.exit_code == 0, text.output
+    assert "s-9" not in text.output and "warning:" not in text.output
+    assert "2 PR(s) wait: a release now is an RC" in text.output
 
 
 def test_the_forge_path_reads_no_hold_even_one_left_on_origin(
     checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """gates-and-queue R28, R35: the queue writes no hold, so `fr release status` reads none: an
-    open one an older driver left on the origin holds nothing here and is no unknown (the
-    release workflow's own read stays until the clean-up)."""
+    """An old open hold still on origin cannot veto a release."""
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
     _git(checkout, "remote", "add", "origin", str(origin))
-    stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stamp = "2099-01-01T00:00:00Z"
     _git(checkout, "commit", "-q", "--allow-empty", "-m",
          f"fr-hold: open scope s-5 wave 2 opened {stamp} refreshed {stamp}")  # fmt: skip
     _git(checkout, "push", "-q", "origin", "HEAD:refs/heads/fr-hold/queue")
@@ -488,7 +435,7 @@ def test_the_forge_path_reads_no_hold_even_one_left_on_origin(
     result = CliRunner().invoke(app, ["release", "status", "--json", "--repo", REPO])
     assert result.exit_code == 0, result.output
     data = json.loads(result.stdout[result.stdout.index("{") :])
-    assert data["held"] is None and data["hold_unknown"] is None
+    assert "held" not in data and "hold_unknown" not in data
     text = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
     assert "hold could not be read" not in text.output
 

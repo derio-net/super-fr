@@ -3,14 +3,9 @@
 
 The gate ledger is the merged PRs' labels (`fr.labels.held_gates`): a PR merged since
 the last FINAL tag that carries `gate:tester` or `gate:ops-post` without the matching
-`gate:<g>-passed` waits. `scripts/release.py` reads the forge itself and hands the
-facts to `fr release status --from-json` (no credential), whose JSON says whether it cuts
-a release candidate (anything waits, and something installable changed: `release.py`
-checks that) or the final (nothing does).
-
-A merge queue's hold (spec 2026-11-19-wave-merge-queue R17, R18) rides the same facts: a
-repo is held while its hold is `open` and was refreshed within 24 hours (`hold_verdict`); an
-older `open` hold is ignored with a warning, and `drained` and `cleared` holds never hold.
+`gate:<g>-passed` waits. The release checker hands its forge facts to
+`fr release status --from-json`, which decides without credentials whether any gates
+still hold a final.
 
 Pure given its inputs: the forge is a two-method protocol, the owed rows a callable,
 and the tag and its date are passed in. `fr.commands.release_cmd` wires the real ones.
@@ -19,9 +14,9 @@ and the tag and its date are passed in. `fr.commands.release_cmd` wires the real
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from typing import Any, Protocol
 
 from fr.gates import FinalEnvs, holds_final
@@ -128,40 +123,13 @@ class Waiting:
         }
 
 
-HOLD_FRESH = timedelta(hours=24)
-"""R18: an `open` hold refreshed longer ago than this holds no release."""
-
-
-@dataclass(frozen=True)
-class Held:
-    """A release held by a merge queue's `open` hold (R18): the scope and wave that hold it
-    and when it was last refreshed (None: the hold names no time, which holds)."""
-
-    scope: str
-    wave: int | None
-    refreshed: str | None
-
-    def to_json(self) -> dict[str, Any]:
-        return {"scope": self.scope, "wave": self.wave, "refreshed": self.refreshed}
-
-    def line(self) -> str:
-        wave = "between waves" if self.wave is None else f"wave {self.wave}"
-        return (
-            f"held: the merge queue of scope {self.scope} ({wave}) has the release held "
-            f"(hold open, refreshed {self.refreshed or 'at an unknown time'}); it is released "
-            "when the queue drains"
-        )
-
-
 @dataclass(frozen=True)
 class ReleaseStatus:
     repo: str
     last_final: str | None
     since: str | None
     waiting: tuple[Waiting, ...]
-    held: Held | None = None
     warnings: tuple[str, ...] = ()
-    hold_unknown: str | None = None  # why the hold could not be read: no final can be confirmed
     # R36b: merged PRs whose every held instance holds the close-out only: no final waits on them
     closeout_only: tuple[Waiting, ...] = ()
 
@@ -172,50 +140,9 @@ class ReleaseStatus:
             "last_final": self.last_final,
             "since": self.since,
             "waiting": [w.to_json() for w in self.waiting],
-            "held": None if self.held is None else self.held.to_json(),
             "warnings": list(self.warnings),
-            "hold_unknown": self.hold_unknown,
             "closeout_only": [w.to_json() for w in self.closeout_only],
         }
-
-
-def hold_verdict(
-    hold: Mapping[str, Any] | None, now: datetime | None = None
-) -> tuple[Held | None, tuple[str, ...]]:
-    """R18: whether *hold* (`state`, `scope`, `wave`, `refreshed`, as `release.py` reads the
-    ref) holds a release, and the warnings. Only `open` holds, and an `open` one refreshed
-    more than 24 hours ago is ignored, warned and named. A missing or unreadable refresh
-    time holds (fail closed); `drained`, `cleared` and no hold never do."""
-    if not hold or hold.get("state") != "open":
-        return None, ()
-    now = now or datetime.now(UTC)
-    scope = str(hold.get("scope") or "?")
-    wave = hold.get("wave")
-    refreshed = hold.get("refreshed")
-    when: datetime | None = None
-    warnings: tuple[str, ...] = ()
-    if refreshed:
-        try:
-            when = _when(str(refreshed))
-        except ValueError:
-            when = None
-        if when is not None and when.tzinfo is None:
-            when = None  # a stamp with no zone cannot be compared with the clock
-        if when is None:
-            warnings = (
-                f"the merge queue hold of scope {scope} has an unreadable refresh time "
-                f"({str(refreshed)!r}): it is treated as open, so it holds the release until "
-                "its queue writes it again or it is cleared with "
-                "`git push origin --delete fr-hold/queue`",
-            )
-    if when is not None and now - when > HOLD_FRESH:
-        return None, (
-            f"the merge queue hold of scope {scope} was last refreshed {refreshed}, more than "
-            "24 hours ago: ignored, so it holds no release; clear it with "
-            "`git push origin --delete fr-hold/queue`",
-        )
-    return Held(scope, wave if isinstance(wave, int) else None,
-                str(refreshed) if refreshed else None), warnings  # fmt: skip
 
 
 def _when(stamp: str) -> datetime:
@@ -229,16 +156,12 @@ def release_status(
     since: str | None,
     forge: ReleaseForge,
     owed_rows: Callable[[str], OwedRows | None],
-    hold: Mapping[str, Any] | None = None,
-    hold_unread: str | None = None,
-    now: datetime | None = None,
     final_envs: FinalEnvs = None,
     envs_missing: str | None = None,
 ) -> ReleaseStatus:
     """Every PR merged after *since* (the last final tag's commit time; None: every
     merged PR) whose labels hold a post-merge gate, oldest merge first. Only PRs merged
-    after *since* have their labels read. *hold* is the repo's merge queue hold, if any;
-    *hold_unread* says why it could not be read, which leaves the hold unknown.
+    after *since* have their labels read.
 
     *final_envs* is the repo's environments (gates-and-queue R36b; None: no list): a PR
     whose every held instance is at an environment that holds no final is listed in
@@ -275,20 +198,11 @@ def release_status(
                 final=final,
             )
         )
-    held, warnings = hold_verdict(hold, now)
+    warnings: tuple[str, ...] = ()
     if final_envs is None and envs_missing:
         warnings = (
-            *warnings,
             f"the repo's environments list (`environments:` in .fr/settings.yaml) "
             f"{envs_missing}: every gate instance holds a final until it lists them "
             "(`fr settings init` asks at a terminal)",
         )
-    if hold_unread is not None:
-        warnings = (
-            *warnings,
-            f"the merge queue hold could not be read ({hold_unread}): whether a queue holds "
-            "the release is unknown, so no final can be confirmed",
-        )
-    return ReleaseStatus(
-        repo, last_final, since, tuple(waiting), held, warnings, hold_unread, tuple(closeout)
-    )
+    return ReleaseStatus(repo, last_final, since, tuple(waiting), warnings, tuple(closeout))

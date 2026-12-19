@@ -26,7 +26,7 @@ from __future__ import annotations
 import shlex
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NoReturn
 
 import typer
 
@@ -67,7 +67,6 @@ gate_app = typer.Typer(
     no_args_is_help=True,
 )
 
-RELEASE_WORKFLOW = "release.yml"
 DEFAULT_HOST = "github.com"
 _FORGE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeOperation)
 
@@ -394,12 +393,6 @@ def _check_keep(client: Any, repo: str, pr: int, gate: str, keep: list[str]) -> 
     return read
 
 
-def release_command(repo: str) -> str:
-    """The dispatch that cuts the final once the last gate passed (R20), on a repo whose
-    queue does not make its releases."""
-    return f"gh workflow run {RELEASE_WORKFLOW} --repo {repo}"
-
-
 @dataclass(frozen=True)
 class ModeUnknown:
     """`queue.release` could not be told, and *why* (lens l-errors-r6): never a guessed mode."""
@@ -407,7 +400,7 @@ class ModeUnknown:
     why: str
 
 
-ReleaseMode = str | ModeUnknown
+ReleaseMode = Literal["none", "train"] | ModeUnknown
 
 
 def queue_release_mode(root: Path) -> ReleaseMode:
@@ -418,7 +411,7 @@ def queue_release_mode(root: Path) -> ReleaseMode:
     from fr.config.space import config_space
     from fr.git import remote_name
     from fr.settings.load import default_commit, show_at_commit
-    from fr.triage.model import parse_triage_config
+    from fr.triage.model import parse_triage_config, queue_release_refusal
 
     try:
         space = config_space(root)
@@ -433,14 +426,16 @@ def queue_release_mode(root: Path) -> ReleaseMode:
         else:
             text = space.at_default("triage")
         if text is None:
-            return "workflow"  # the ref exists but has no triage config
+            return "none"  # the ref exists but has no triage config
         config, _ = parse_triage_config(yaml.safe_load(text))
     except Exception as exc:  # noqa: BLE001 - advice must not undo a successful pass
         # Parser excerpts can contain a truncated credential that redaction cannot recognise.
         return ModeUnknown(f"its .fr/triage.yaml could not be read: {type(exc).__name__}")
     queue = config.queue
     if queue is None or queue.release is None:
-        return "workflow"
+        return "none"
+    if why := queue_release_refusal(queue.release):
+        return ModeUnknown(why)
     if queue.release == "train":
         from fr.triage.queue_exec import queue_refusal
 
@@ -448,7 +443,8 @@ def queue_release_mode(root: Path) -> ReleaseMode:
         why = queue_refusal(queue, ci_none=True, versioned=config.version is not None)
         if why:
             return ModeUnknown(why)
-    return queue.release
+        return "train"
+    return "none"
 
 
 def target_release_mode(repo: str, root: Path | None, host: str) -> ReleaseMode:
@@ -466,18 +462,15 @@ def target_release_mode(repo: str, root: Path | None, host: str) -> ReleaseMode:
     return queue_release_mode(root)
 
 
-def release_line(repo: str, mode: ReleaseMode) -> str:
+def release_line(mode: ReleaseMode) -> str:
     """What `fr gate pass` says once it passed a PR's last gate: under `queue.release: train`
     the driver makes the final on its next pass (R36, R52), with no workflow to dispatch."""
     last = "release: this was the PR's last gate"
     if mode == "train":
         return f"{last}; the queue's driver makes the final on its next pass (queue.release: train)"
     if isinstance(mode, ModeUnknown):
-        return (
-            f"{last}; queue.release cannot be told ({mode.why}). Check the release mode: "
-            f"for train, check the queue driver; only for workflow, run {release_command(repo)}"
-        )
-    return f"{last}; cut the final: {release_command(repo)}"
+        return f"{last}; queue.release cannot be told or used ({mode.why})"
+    return f"{last}; the queue does not make releases (queue.release: none)"
 
 
 def resolve_target(repo: str | None, host: str | None, root: Path) -> tuple[str, str]:
@@ -701,8 +694,7 @@ def pass_command(
         typer.echo(f"{', '.join(f'gate:{g}' for g in left)} still holds PR #{pr}: no release yet")
     else:
         mode = target_release_mode(repo, _repo_root(), forge_host)
-        target = repo if forge_host.lower() == DEFAULT_HOST else f"{forge_host}/{repo}"
-        typer.echo(release_line(target, mode))
+        typer.echo(release_line(mode))
     if not yes:
         typer.echo("nothing done; re-run with --yes to act")
     elif report.errors or ledger_failed:  # gh#1389: the pass stands, the rest is still owed

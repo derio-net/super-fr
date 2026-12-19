@@ -1004,12 +1004,15 @@ def check_command(
         )
     console.print(
         f"[bold]queue release unstated[/bold] ({len(result.release_unstated)}) — the repo's "
-        "`queue:` block leaves `release:` out; add `release: train` (each train ends with "
-        "its release commit, made by `release_program`) or `release: none`; `release: "
-        "workflow` stays only until the clean-up (the queue keeps no hold)"
+        "`queue:` block leaves `release:` out and defaults to none; set `release: train` to "
+        "release with the queue or `release: none` to make the default explicit"
     )
     for repo_name in result.release_unstated:
         console.print(f"  {escape(repo_name)}  add `release:` under `queue:`", soft_wrap=True)
+    if result.release_refused:
+        console.print(f"[bold]queue release refused[/bold] ({len(result.release_refused)})")
+        for repo_name, why in result.release_refused.items():
+            console.print(f"  {escape(repo_name)}  {escape(why)}", soft_wrap=True)
     console.print(
         f"[bold]closed in progress[/bold] ({len(result.closed_in_progress)}) — closed, still "
         f"labelled fr:in-progress or fr:claimed; {CLEARING_RULE}"

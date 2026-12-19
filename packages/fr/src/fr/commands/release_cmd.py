@@ -194,7 +194,6 @@ def _from_facts(root: Path, path: Path) -> ReleaseStatus:
             since=facts.get("since") or None,
             forge=FactsReleaseForge(prs),
             owed_rows=owed_rows_reader(root, "HEAD"),
-            hold=facts.get("hold") if isinstance(facts.get("hold"), dict) else None,
             final_envs=envs,
             envs_missing=envs_unread,
         )
@@ -230,8 +229,6 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
             since=since,
             forge=forge,
             owed_rows=owed_rows_reader(root),
-            hold=None,  # gates-and-queue R28, R35: the queue keeps no hold; none is read
-            hold_unread=None,
             final_envs=envs,
             envs_missing=envs_unread,
         )
@@ -283,8 +280,8 @@ def status_command(
         Path | None,
         typer.Option(
             "--from-json",
-            help="Decide from these facts (repo, last_final, since, prs with labels, "
-            "and the queue hold), read by release.py; never reaches a forge.",
+            help="Decide from these facts (repo, last_final, since, prs with labels); "
+            "never reaches a forge.",
         ),
     ] = None,
 ) -> None:
@@ -306,15 +303,6 @@ def status_command(
     typer.echo(f"last final: {status.last_final or '(none)'}")
     for warning in status.warnings:
         typer.echo(f"warning: {warning}", err=True)
-    if status.hold_unknown is not None:
-        typer.echo(
-            f"unknown: the merge queue hold could not be read ({status.hold_unknown}), "
-            "so no final can be confirmed"
-        )
-        return
-    if status.held is not None:
-        typer.echo(status.held.line())
-        return
     for w in (*status.waiting, *status.closeout_only):
         typer.echo(f"#{w.number} {w.title} ({w.url})")
         for gate in w.gates:
@@ -339,7 +327,7 @@ def protection_command(
         typer.Option(
             "--from-json",
             help="The configuration branch's effective rules (`GET repos/<repo>/rules/branches/"
-            "<b>`), read by release.py; never reaches a forge.",
+            "<b>`); never reaches a forge.",
         ),
     ],
     as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output.")] = False,
