@@ -402,17 +402,6 @@ def test_a_held_archived_file_is_held_like_any_other(repo) -> None:
 # --- this repo, after its own migration (R13) -----------------------------
 
 
-_PHASE_ZERO = "numbers its first phase 0 (00.yaml); PhaseHeader.number is ge=1 on origin/main too"
-
-ARCHIVED_PLANS_THAT_DO_NOT_PARSE: dict[str, str] = {
-    "2026-04-11-plugin-canonical-skills": _PHASE_ZERO,
-    "2026-04-13-workspace-lifecycle-skill-hook": _PHASE_ZERO,
-    "2026-04-14-archive-and-unified-descriptions": _PHASE_ZERO,
-}
-"""Archived plans that fail to parse on `origin/main` too, for a reason that is
-not `vk_version`, by slug, with the reason. History is not rewritten for them."""
-
-
 def test_no_plan_in_this_repo_carries_vk_version(own_artifact_root: Path) -> None:
     metas = [
         *own_artifact_root.glob(f"{ARTIFACT_ROOT}/plans/*/_meta.yaml"),
@@ -431,25 +420,11 @@ def test_every_archived_plan_in_this_repo_parses(own_artifact_root: Path) -> Non
         if yaml.safe_load(meta.read_text()).get("schema_version") != 2:
             continue
         slug = meta.parent.name
-        if slug in ARCHIVED_PLANS_THAT_DO_NOT_PARSE:
-            continue
         try:
             parse(meta.parent, enforce_fr_version=False)
         except Exception as e:
             failures.append(f"{slug}: {type(e).__name__}: {e}")
     assert failures == [], "\n".join(failures)
-
-
-@pytest.mark.parametrize("slug", sorted(ARCHIVED_PLANS_THAT_DO_NOT_PARSE))
-def test_every_allowlisted_archived_plan_still_fails_to_parse(
-    slug: str, own_artifact_root: Path
-) -> None:
-    # An entry that parses again is stale: remove it from the allowlist.
-    from fr.parser import parse
-
-    plan = own_artifact_root / f"{ARTIFACT_ROOT}/implemented/plans" / slug
-    with pytest.raises(Exception, match="phase.number|greater than or equal to 1"):
-        parse(plan, enforce_fr_version=False)
 
 
 def test_the_cli_does_not_call_the_repo_current_beside_an_unrepairable_file(

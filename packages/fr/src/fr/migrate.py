@@ -32,8 +32,7 @@ from fr._urls import is_cross_repo_spec
 from fr._yaml import LiteralStr, dump_plan_yaml
 from fr.artifacts.layout import layout_for, repo_rel
 from fr.artifacts.paths import KIND_DIRS
-from fr.parser import PlanSchemaError
-from fr.parser import parse as _parse_v2
+from fr.parser import PlanSchemaError, parse_folder
 from fr.plan.parser import _RE_STEP, _strip_fenced_regions
 from fr.plan.parser import parse_plan as _parse_v1
 from fr.plan_config import strip_dead_keys
@@ -345,7 +344,7 @@ def _migrate_one(
     # Tear the folder down so a renumber + re-run isn't blocked by leftovers,
     # and leave the source .md in place for the operator to fix.
     try:
-        _parse_v2(new_folder)
+        parse_folder(new_folder)
     except PlanSchemaError as e:
         shutil.rmtree(new_folder)
         raise MigrationError(f"{md_path.name}: migrated folder fails v2 validation: {e}") from e
