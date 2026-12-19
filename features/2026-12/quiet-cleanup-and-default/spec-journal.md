@@ -36,3 +36,6 @@ At main 9120a5d08c22, fr 10.1.1 rejected the moved plan ceiling <10.0.0. Widened
 
 <!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-12-19T05:39:07+00:00 lens=errors -->
 ### lens-errors-1 · lens · A missing input must never look like an empty plan set or consent to remigrate, repeat a write or change a protected ref.
+
+<!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-12-19T05:40:17+00:00 lens=tests -->
+### lens-tests-1 · lens · Exercise real pushed roots and retry effects in isolated fixtures without any external dispatch or rollout.
