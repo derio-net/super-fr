@@ -147,6 +147,13 @@ steps:
     stdout: "1 deferred finding(s): p1-r10 → \nhttps://github.com/derio-net/super-fr/issues/2109\n\
       1 out-of-scope finding(s): p4-r15\n"
   lens-review:
-    state: pending
+    state: running
+    at: '2026-12-19T09:43:55+00:00'
+    units:
+      step/lens-review:
+        attempts:
+        - dispatched: '2026-12-19T09:43:55+00:00'
+          harness: omp
+          session: 01a28cc4-fc61-77d3-943f-4b7dbcdd5421
   deliver:
     state: pending
