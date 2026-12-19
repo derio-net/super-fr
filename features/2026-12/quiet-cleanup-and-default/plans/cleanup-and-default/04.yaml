@@ -15,6 +15,7 @@ phase:
   - scripts/fr-adopt-quiet.py
   - scripts/install.sh
   - tests/unit/test_fr_adopt_quiet.py
+  - tests/unit/test_ops_prove.py
   - tests/unit/fixtures/**
   - packages/fr/src/fr/placement/move.py
   - packages/fr/src/fr/placement/drift.py
@@ -49,6 +50,8 @@ tasks:
   - id: P4.T2.S1
     text: |-
       RED: offline fixture records exact effects with --yes --only example-one/a,example-one/b and interactive selection. No implicit all; no changes to unselected, blocked, archived, unknown or healthy quiet repos. Cover rules-only repair without app, optional app opt-in, tip review, partial copy/switch, paused configuration PR (exit zero), refusal then next repo, crash before/after removal push and PR, wrong or dirty clone and corrupt checkpoint. Re-run after effects: only missing supported steps, no repeated move, setup or duplicate PR. Include minimal ops environment with PATH and HOME, no ssh agent or token env.
+      Test the proof-op lifecycle offline: a paused or incomplete selected action must exit nonzero after later repos run, never becoming applied-awaiting-proof. Retry reaches zero only on completion. Test one redacted summary line of at most 200 characters for multi-page preview and apply, counting selected, completed, unchanged, pending and changed repos so a direct second apply proves zero changes.
+      Confirm removal and config PRs landed and product cleanup from the remote, not just a switch or unchanged retry. Treat pending, failed, declined required steps and unreadable evidence as incomplete. Record app choices as anonymous counts. Test no app effects from rules-only and no later writes on the same repo after a refused authorized step.
   - id: P4.T2.S2
     text: |-
       GREEN: keep verified HTTPS clones, plan and log outside repos under XDG_STATE_HOME/fr/adopt-quiet (fallback ~/.local/state). Re-read authoritative state before acting. Use fr placement move --to quiet for product artifacts/config, fr settings init only for empty new inputs, and native resume only for a matching move. Never infer success from exit alone. Respect git policy and pending config PR; open only the verified removal PR from chore/fr-placement-move-to-quiet when owed. Use setup-config-app.sh with rules-only support, preserving explicit tip review and app consent; no automatic trust, app, bypass or reverse move. Fail closed per repo, continue others. Verify setup and retry by effects, not a local success flag.

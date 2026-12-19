@@ -29,12 +29,22 @@ This PR builds and verifies the tooling offline; the live rollout belongs to the
 | ID | Requirement |
 |---|---|
 | R35 | Remove the hold readers, relay and old workflow release path. Preserve the train's guarded check and tag, daily owed check, version-request refusal, release validation, token boundary, protected tags and no-bypass CI rule. No release-app key or main push in the checker. Unstated queue release means `none`; `workflow` stays readable but refuses work for that repo with `train` and `none` as remedies (D27). |
-| R39 | `fr settings init` with no flag creates the quiet switch on `fr-config` when the repo has an `origin` and its default branch holds no fr artifact and no `.fr/settings.yaml`, and prints each setup step the repo still lacks (the app's installation, the `fr-config` rule). `--repo` writes the product file. A repo with no `origin` gets the product file, with a line that says why. A repo whose default branch already holds artifacts is refused, naming `fr placement move --to quiet`. fr never changes a repo's placement by itself: a repo with no switch stays `repo`, and the model's default does not change. |
+| R39 | `fr settings init` with no flag creates the quiet switch on `fr-config` when the repo has an `origin` and its default branch holds no fr artifact and no product settings or carried configuration, and prints each setup step the repo still lacks (the app's installation, the `fr-config` rule). `--repo` writes the product file. A repo with no `origin` gets the product file, with a line that says why. A repo whose default branch already holds artifacts is refused, naming `fr placement move --to quiet`. fr never changes a repo's placement by itself: a repo with no switch stays `repo`, and the model's default does not change. |
 | R40 | A repo on `repo` with an `origin` prints one deprecation notice per process naming the setup command and `fr placement move --to quiet`. Nothing is moved unasked. |
 | R41 | R40's notice is in the code from this spec's last plan but is printed only when one constant says so. A later PR sets it, after: three consecutive waves on super-fr with no open issue labelled `placement-defect`, and runner dispatch works under quiet (R42). |
 | R42 | Quiet dispatch requires the actual plan folder and spec from a pushed feature root on `origin/fr`, not a path match with unpushed bytes. `fr apply --to` and bridge discovery work across live roots via the view and layout without a product cursor or a bridge worktree. Discovery excludes merged roots, fails loudly on unreadable input, and keeps normal eligibility and tracking gates. Work-item refs and rendered links identify the physical ref and paths; cncd carries the spec alongside the folder. Run briefs explain fetching quiet refs. Preserve repo dispatch and stealth refusal. |
 | R49 | A committed script, `scripts/fr-adopt-quiet.py`, takes org names as arguments and holds none. It lists each org's repos, keeps those that are fr-enabled by the hooks' test, read from the default branch and from the placement switch on `fr-config`, and prints one line per repo with its state: `repo`, quiet, without the app (which is optional), missing the `fr-config` rule, blocked (with each blocker of R44 and each open branch that carries artifacts), or archived or unreadable. It writes nothing without `--yes`. |
-| R50 | With `--yes` the script runs, for each repo the operator selects, in a clone it keeps between runs: `fr placement move --to quiet` (R43a) for a repo that holds artifacts, or `fr settings init` for one that holds none; the setup of R23; and it opens the removal PR itself. When the move pauses on a configuration PR, the script says so and goes on to the next repo. It stops at the first refusal of a repo, says which step refused, and goes on to the next repo. A second run skips every step already done. Its clones, its plan and its log are written outside every repo, and no org or repo name reaches a committed file. The rollout is an op of the last plan: `fr ops apply` runs the script with the terminal attached, and the script asks for the org names there. |
+| R50 | With `--yes` the script runs, for each repo the operator selects, in a clone it keeps between runs: `fr placement move --to quiet` (R43a) for a repo that holds artifacts, product settings or carried configuration, or `fr settings init` for one with none of those inputs; the applicable setup of R23; and it opens the removal PR itself if owed. When the move pauses on a configuration PR, the script says so and goes on to the next repo. It stops at the first refusal of a repo, says which step refused, and goes on to the next repo. A second run skips every step already done. Its clones, its plan and its log are written outside every repo, and no org or repo name reaches a committed file. The rollout is an op of the last plan: `fr ops apply` runs the script with the terminal attached, and the script asks for the org names there. |
+
+For R39, existing fr inputs include configuration the native move carries (for example
+`.fr/ci.yaml` even without settings); refuse automatic initialization rather than strand
+it. Leave unrelated files alone. R42 uses the existing queue boundary: apply publishes
+tracking and runner labels, then a later bridge tick sends eligible items. Tracking URLs
+must reach the placement durably; refuse before creating issues if writeback is unavailable.
+An interrupted publication names its recovery; do not dispatch before publication or
+create duplicate issues on retry. Both apply and discovery must establish that a root is
+live, not merely lacking close-out: exclude merged roots (including squash/rebase) and
+refuse indeterminate history or forge evidence before mutation or dispatch.
 
 R49/R50 apply to mixed inventories. An already healthy quiet repo is a no-op, including
 one without an app. Installation is optional and separate from rule repair. Repair only a
@@ -44,7 +54,9 @@ a configuration PR or an outstanding removal PR. Never remigrate a quiet repo or
 a switch. Leave unknown, ambiguous, blocked or unreadable states untouched; name the
 step and continue. Selection is explicit, never implied by `--yes`. A read-only preview
 creates no clone, state or log. Redacted evidence uses anonymous ids, counts and fixed
-reasons, including for errors. No external identities enter tracked records.
+reasons, including for errors. No external identities enter tracked records. An apply
+with unfinished selected work returns nonzero after processing the rest, so a proof op
+can be retried. Provide a one-line redacted proof summary (at most 200 characters).
 
 ## Design
 
@@ -53,25 +65,41 @@ the workflow's old release path and the hold's readers (R35).
 Dispatch under quiet (R42) is built next. Adoption is a setup a person runs once per
 repo (spec `2026-12-09-quiet-cutover` R23). R40's notice waits for R41. Last, the operator runs R49's script with the
 org names, as an op of this plan. Its steps: a run with no `--yes` to read the list;
-installing the app on the repos that should have it; a run with `--yes` on the repos
-chosen. Its evidence is the final listing with every name redacted.
+a run with `--yes` on the repos chosen. In step 2 authorize an optional app separately
+per repo or decline it. Rule repair alone must never change app configuration. Refusal
+stops that repo, including later setup steps. A move remains pending until configuration
+and any removal PR have landed and the default branch and quiet setup corroborate it.
 
 ## Design shape
 
 ```
 packages/fr/src/fr/
   workflow/reachability.py     ~ quiet: pushed feature root on origin/fr (R42)
-  settings                     ~ fr settings init: quiet by default (R39); one deprecation notice behind one constant (R40, R41)
+  commands/apply_cmd.py, render.py  ~ queue pushed inputs, publish tracking, link fr
+  commands/settings_cmd.py     ~ default to quiet only on fresh remote init (R39)
+  settings                     ~ unchanged repo default, notice switch off (R40, R41)
+  triage/, commands/gate_cmd.py ~ refuse workflow per repo, guide to train or none
+  release_status.py, commands/release_cmd.py  - hold decisions
 packages/fr-dispatch/src/fr_dispatch/
   __init__.py (discover_plans), reachability.py   ~ feature roots on origin/fr (R42)
+  work_item.py, item_graph.py   ~ ref and paths from the pushed snapshot
+packages/fr-cncd/src/fr_cncd/runner.py  ~ plan folder and spec from that snapshot
 scripts/
-  release.py                   - the hold's readers and the old release path (R35)
+  release.py                   - hold and old lifecycle; retain release_check.py dependencies
+  release_check.py             ~ train validation, daily owed and protected tag
+  setup-config-app.sh          ~ rules independent of app consent
   fr-adopt-quiet.py            + lists and moves the fr-enabled repos of the orgs named at run time (R49, R50)
 .github/workflows/
-  release.yml                  - hold-relay (R35)
+  release.yml                  - relay and staged workflow release; keep guarded train check
 ```
 
 ## Verification
+
+Offline candidate and fixture checks prove pushed bytes, tracking publication, fresh
+discovery and runner payload without a product cursor or bridge worktree; new versus
+existing placement and both notice states (shipped off); mixed inventory, redaction,
+no-write preview, explicit selection, refusal, forward recovery and idempotent retry.
+Live rollout is separate and operator-only.
 
 strategy: candidate
 - hold-readers-removed: none — CI tests the guarded train workflow, release decisions and status without a queue hold
@@ -80,8 +108,8 @@ gate: org-rollout-live=ops-post
 
 ## Test Plan
 
-1. [ops-post] (op: org-rollout-listing) The listing accounts for every fr-enabled repo, including existing quiet installations and blockers. Only the redacted listing is recorded.
-2. [ops-post] (op: org-rollout) (rows: org-rollout-live) Each selected repo ends quiet with the rule in place and the app only where chosen. A second run changes nothing. No unselected repo changed. Record only redacted evidence.
+1. [ops-post] (op: org-rollout-listing) The listing accounts for every fr-enabled repo, including existing quiet installations and blockers. Record only its redacted summary.
+2. [ops-post] (op: org-rollout) (rows: org-rollout-live) Authorize each optional app separately or decline it. Resume after configuration and removal PRs land. Every selected repo is confirmed quiet with its rule, no product artifacts or pending work, and app changes only where chosen. No unselected repo changed. A second apply completes without changes. Record only a redacted summary including the app choice and completion counts.
 
 ## Out of scope
 

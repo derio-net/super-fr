@@ -4,7 +4,7 @@ ops:
   summary: >-
     Enter orgs only at the terminal. Inspect the read-only inventory, including quiet
     repos, repair needs and blockers. Keep names out of records. Repeat with
-    `python3 scripts/fr-adopt-quiet.py --redacted` and use only that output for
+    `python3 scripts/fr-adopt-quiet.py --redacted` and use only its single summary line for
     `fr ops prove org-rollout-listing --note` (Test Plan step 1).
   phase: post-merge
   interactive: true
@@ -13,10 +13,13 @@ ops:
 - id: org-rollout
   summary: >-
     Select repos at the terminal. Install the optional configuration app separately
-    only where chosen. Review each configuration tip before protecting it. Stop on
-    unknown state; complete pending reviews before retrying. Confirm a second run
-    makes no change. Repeat the inventory with `python3 scripts/fr-adopt-quiet.py
-    --redacted` and use only redacted evidence for `fr ops prove org-rollout --note`
+    only where separately authorized; otherwise decline and leave the app untouched.
+    Review each configuration tip before protecting it. Stop on unknown state.
+    Retry after pending configuration and removal PRs land. Verify quiet, rule,
+    default-branch cleanup and app choices before proving. Confirm a second run
+    makes no change by running `python3 scripts/fr-adopt-quiet.py --yes` directly
+    with the same selection. Use only its one-line redacted result summary for
+    `fr ops prove org-rollout --note`
     (Test Plan step 2). Requires the installed fr, setup dependencies and gh login.
   phase: post-merge
   needs:

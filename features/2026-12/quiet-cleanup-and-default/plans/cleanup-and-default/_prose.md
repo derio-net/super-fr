@@ -60,6 +60,7 @@ The R41 switch stays off; #1953 tracks the separate activation PR.
 
 `ops.yaml`, post-merge: the rollout. `fr ops apply` runs the script with the terminal
 attached; the script asks for the org names there, and with `--yes` asks repo by repo.
-That output is not captured: the evidence is a further run with `--redacted`, whose output
-the operator records with `fr ops prove <op-id> --note`. D24: no undo, only supported
+That output is not captured. Use only the single redacted summary line from the
+`--redacted` inventory and the direct second apply respectively as the operator's
+`fr ops prove <op-id> --note` evidence. D24: no undo, only supported
 forward repairs. An already healthy quiet repo needs no action. The app is optional.

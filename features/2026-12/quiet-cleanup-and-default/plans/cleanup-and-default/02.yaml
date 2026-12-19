@@ -71,9 +71,11 @@ tasks:
   - id: P2.T2.S1
     text: |-
       RED: tests/unit/test_settings_quiet.py, test_placement_quiet_edges.py, test_vk_bridge_discover.py and test_v2_render.py: from a default-branch clone with no cursor, resolve a plan and --all across live pushed roots. Test --to with an offline recording runner, normal eligibility, stealth refusal, correct blob/fr links and plan text. Bridge sees every eligible pushed plan and no merged, local-only or ineligible ones, with checkout and git worktree list unchanged. Unreadable quiet inputs raise a named refusal with failures and metrics, not empty success. Missing repo checkout still yields no plans.
+      Include squash/rebase and still-unclosed merges. Refuse indeterminate merge evidence before mutation or dispatch for explicit apply, --all and bridge, with a named diagnostic, not a false live root.
   - id: P2.T2.S2
     text: |-
       GREEN: route quiet apply and discover_plans through a shared pushed snapshot reader, not held_here of the current branch. Parse actual plan files and preserve their texts and spec beyond snapshot lifetime; no writes to snapshots. Preserve schema checks, tracker policy and writeback only where legitimately writable. Keep dispatch behind reachability, including declared shapes needing fewer inputs. Update render.py links. Run named tests and tests/integration/test_bridge_e2e.py and path tripwires.
+      Apply queues work, it does not call the runner. Test a new tracking URL durably published via the placement writer, then fresh bridge discovery and tick to a recording runner. Refuse before issue creation if no safe writer; surface publication failure with recovery, demonstrate retry without duplicate issues. No bridge or product cursor required.
 - number: 3
   title: Runner input is complete after discovery returns
   steps:
@@ -83,6 +85,7 @@ tasks:
   - id: P2.T3.S2
     text: |-
       GREEN: build cncd input from the retained snapshot under quiet, keep repo folder safety and include the available spec. Put fetch guidance in the brief, not adapters. Add tests/scenarios/quiet-default.sh and register it in tests/integration/test_scenarios.py: installed candidate, local pushed quiet roots, real apply gate and discovery, recording fake runner/forge only, unchanged bridge worktrees and no product cursor. Run uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_default -q --no-cov. Update dispatch and goal pages. Amend dispatch-under-quiet to ci with test refs. Follow _prose.md for scoped checks and bounded tier.
+      No chmod: use a POSIX sh entry (explicit bash handoff if needed); register in the scenario inventory and match the walk's sh fallback for a non-executable script in the integration harness. Preserve direct execution for executable scripts.
 state:
   steps:
     P2.T1.S1:

@@ -38,6 +38,18 @@ phase:
   - tests/unit/test_*release*.py
   - tests/unit/test_*train*.py
   - tests/unit/test_ci_lanes_workflow.py
+  - tests/unit/test_build_ts.py
+  - tests/unit/test_gate_cmd.py
+  - tests/unit/test_reason_text_safety.py
+  - tests/unit/test_triage_*.py
+  - tests/integration/test_queue_*.py
+  - tests/scenarios/cutover-rehearsal.sh
+  - tests/scenarios/queue-trains.sh
+  - packages/fr/src/fr/commands/gate_cmd.py
+  - packages/fr/src/fr/commands/triage_queue_cmd.py
+  - packages/fr/src/fr/triage/batch*.py
+  - packages/fr/src/fr/triage/placement_gate.py
+  - packages/fr/src/fr/triage/wave_driver*.py
   - tests/scenarios/*release*.sh
   - tests/integration/test_scenarios.py
   - docs/explainers/*.md
@@ -66,6 +78,7 @@ tasks:
   - id: P1.T2.S2
     text: |-
       GREEN: keep release.yml guard, mode (origin/fr-config), check, daily owed and request refusal. Remove hold trigger/relay and prepare/collect/test/split-check/publish. Preserve pinned actions, permissions, environment guard, credential-free decisions, tag protection and no-bypass ci-ok. No app token, release environment or main push in check. Keep release_program.py and release_check.py and their necessary helpers from release.py; remove obsolete lifecycle, hold and app-push setup paths and update callers. Preserve unrelated protections. Update queue config, refusal, reporting and mode handling; fail closed on unreadable inputs. Update affected CI budget, Python floor, test tier, workflow, setup and shard tests; retain coverage of shared helpers. No remote ref actions.
+      Share the D27 refusal across queue and ordinary driver actions, batch dispatch/adopt and operator queue admission before starting work. Cover mixed repos and these entry points independently. Correct last-gate release advice in gate_cmd.py. Migrate cutover-rehearsal.sh from release.prepare to the actual train program preserving same-repo and fork fragment proofs; update queue-trains.sh and test_build_ts.py for retired shard paths.
       REFACTOR: remove dead imports and old instructions, update covered pages and regenerate changed mirrors. Add the quiet major fragment with uv run fr change add --bump major --summary "The queue refuses workflow releases; use train or none. Release checks and tags trains without queue holds. Settings init defaults to quiet for new remote repos; quiet dispatch and selective adoption are supported." Amend hold-readers-removed (not its predecessor) to ci with real test refs. Follow _prose.md for scoped checks and bounded tier.
 state:
   steps:
