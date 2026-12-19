@@ -128,3 +128,381 @@ amendments:
     ref: super-fr:tests/unit/test_triage_queue_placement.py
     why: CI covers train-only guarded checks, retired hold facts, per-repo refusal and
       the check/tag workflow. No release or remote hold was exercised.
+  - row: change-fragments-on-fr
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_release_program.py#test_quiet_fragments_are_read_on_fr_at_the_sha_the_facts_name
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: change-fragments-on-fr
+    op: drop-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_release_script.py#test_quiet_the_release_reads_the_fragments_of_the_merged_prs_and_deletes_none
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: ci-floor-python-3-14
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_ci_python_floor.py#test_release_checker_runs_on_the_requires_python_floor
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: ci-floor-python-3-14
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_ci_python_floor.py#test_release_suite_runs_on_the_requires_python_floor
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: ci-off-main
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_release_program.py#test_quiet_fragments_are_read_on_fr_at_the_sha_the_facts_name
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: ci-off-main
+    op: drop-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_release_script.py#test_a_staged_path_below_an_artifact_tree_refuses
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-closed-unmerged-landing
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_release_script.py#test_the_forge_read_counts_only_landed_prs_including_a_closed_landing
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-closed-unmerged-landing
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_release_script.py#test_r7_a_closed_unmerged_first_parent_landing_counts_as_landed
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-closed-unmerged-landing
+    op: set-status
+    base: 2
+    status: ci
+    notes: First-parent landing and forge facts decide inclusion even when the forge
+      reports closed unmerged.
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-guard-refuses
+    op: reword
+    base: 0
+    acceptance: Before checking or tagging, the release workflow refuses by name any
+      ref other than main and a release environment that is missing, not main-only or
+      bypassable by admins.
+    why: 'R35: keep the surviving guarantee without the retired release path.'
+  - row: release-guard-refuses
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py#test_main_and_daily_run_the_guarded_train_checker
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-guard-refuses
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_release_guard.py#test_a_missing_environment_is_refused_naming_the_setup_script
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-guard-refuses
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_release_guard.py#test_an_environment_admins_can_bypass_is_refused
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-guard-refuses
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_release_guard.py#test_policies_other_than_exactly_main_are_refused
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-guard-refuses
+    op: drop-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py#test_prepare_needs_the_guard_and_every_environment_job_reaches_it
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-guard-refuses
+    op: drop-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py#test_each_header_claim_holds_in_the_workflow
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-guard-refuses
+    op: set-status
+    base: 7
+    status: ci
+    notes: Guard and workflow fixtures check branch and environment before tagging.
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-in-train
+    op: add-level
+    base: 22
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py#test_main_and_daily_run_the_guarded_train_checker
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-in-train
+    op: drop-level
+    base: 23
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py#test_under_a_train_the_workflow_checks_and_tags_and_runs_no_suite
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-key-environment-scoped
+    op: reword
+    base: 0
+    acceptance: No job reads a release app key or enters the release environment. The
+      main-only guard still verifies the environment before checking and tagging.
+    why: 'R35: keep the surviving guarantee without the retired release path.'
+  - row: release-key-environment-scoped
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py#test_no_workflow_uses_the_retired_release_app_key_or_environment
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-key-environment-scoped
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py#test_only_tagging_needs_write_permissions_and_no_job_gets_an_app_key
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-key-environment-scoped
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py#test_r1_exactly_prepare_and_publish_declare_the_release_environment
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-key-environment-scoped
+    op: drop-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py#test_r1_no_other_workflow_job_declares_the_environment_or_names_the_key
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-skips-rc-nothing-installable
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_release_program.py#test_the_rule_decides_final_candidate_or_none
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-skips-rc-nothing-installable
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_release_script.py#test_something_waits_and_nothing_new_since_the_newest_rc_is_a_no_op
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-skips-rc-nothing-installable
+    op: set-status
+    base: 2
+    status: ci
+    notes: Train release program tested across installable changes, unchanged candidates
+      and final promotion.
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: release-staged-suite-sharded
+    op: retire
+    base: 0
+    notes: The staged six-shard release no longer exists. CI tests the train with its
+      release commit (release-in-train).
+    why: 'R35: The staged six-shard release no longer exists. CI tests the train with
+      its release commit (release-in-train).'
+  - row: release-superseded-not-retried
+    op: retire
+    base: 1
+    notes: The release workflow never pushes main; only a tested queue train can land.
+      The separate staged push and superseded outcome no longer exist.
+    why: 'R35: The release workflow never pushes main; only a tested queue train can
+      land. The separate staged push and superseded outcome no longer exist.'
+  - row: scenario-tier-deselected-locally
+    op: reword
+    base: 0
+    acceptance: A default local pytest run deselects the scenario tier, while the CI
+      shards run every test including scenarios. The train checker runs no separate
+      staged suite.
+    why: 'R35: keep the surviving guarantee without the retired release path.'
+  - row: scenario-tier-deselected-locally
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py#test_main_and_daily_run_the_guarded_train_checker
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: scenario-tier-deselected-locally
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_scenario_tier_commands.py#test_the_release_staged_suite_runs_the_scenario_tier
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: scenario-tier-deselected-locally
+    op: set-status
+    base: 3
+    status: ci
+    notes: The local default omits scenarios; CI runs them on the train. No second suite
+      in the release workflow.
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-app-check
+    op: retire
+    base: 0
+    notes: Setup provisions no release app and requests no installation permissions.
+    why: 'R35: Setup provisions no release app and requests no installation permissions.'
+  - row: setup-script-environment
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_setup_creates_protected_environment_and_rules_once
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-environment
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_repairs_the_environment_without_weakening_its_wait_timer
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-environment
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_an_absent_environment_is_created_then_given_the_main_policy
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-environment
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_an_environment_with_admin_bypass_and_reviewers_is_corrected
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-environment
+    op: drop-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_an_extra_policy_is_deleted
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-idempotent-confirmed
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_setup_creates_protected_environment_and_rules_once
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-idempotent-confirmed
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_unreadable_or_declined_environment_stops_before_protection_changes
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-idempotent-confirmed
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_a_finished_setup_prints_ok_for_every_step_and_writes_nothing
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-idempotent-confirmed
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_a_declined_step_write_stops_the_script_with_no_later_write
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-idempotent-confirmed
+    op: drop-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_dry_run_from_the_half_done_state_prints_every_pending_step_in_order
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-idempotent-confirmed
+    op: drop-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_the_end_to_end_order_and_an_idempotent_rerun
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-key-never-printed
+    op: reword
+    base: 0
+    acceptance: Release protection setup does not accept, read, print or store release
+      app keys or mint a JWT.
+    why: 'R35: keep the surviving guarantee without the retired release path.'
+  - row: setup-script-key-never-printed
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_protection_setup_does_not_read_app_credentials
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-key-never-printed
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_bad_arguments_exit_2_with_usage
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-key-never-printed
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_the_key_is_proved_then_stored_from_stdin_and_never_leaks
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-key-never-printed
+    op: drop-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_no_curl_argv_holds_a_credential
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-key-never-printed
+    op: drop-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_a_repository_level_secret_is_reported_and_offered_for_deletion
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-mint-confirmed
+    op: retire
+    base: 0
+    notes: No release installation token is minted or stored by train setup.
+    why: 'R35: No release installation token is minted or stored by train setup.'
+  - row: setup-script-rulesets
+    op: reword
+    base: 0
+    acceptance: Setup keeps main protected from deletion and force pushes, protects
+      v* tags from updates and deletion, requires ci-ok on an up-to-date branch, and
+      allows no bypass on any of the three. Existing coverage is preserved or the conflict
+      is refused.
+    why: 'R35: keep the surviving guarantee without the retired release path.'
+  - row: setup-script-rulesets
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_repair_removes_app_bypasses_and_preserves_existing_rules
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-rulesets
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_setup_preserves_every_protected_ref
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-rulesets
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_conflicting_scope_refuses_before_proposing_any_write
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-rulesets
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_setup_creates_protected_environment_and_rules_once
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-rulesets
+    op: drop-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_the_history_step_strips_the_bypass_in_place_and_keeps_every_rule
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-rulesets
+    op: drop-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_the_tag_ruleset_is_created_without_a_bypass
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-rulesets
+    op: drop-level
+    base: 7
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_require_creates_the_ruleset_with_the_app_as_its_only_bypass
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-rulesets
+    op: drop-level
+    base: 8
+    level: unit
+    ref: super-fr:tests/unit/test_setup_release_app.py#test_in_the_deferred_state_require_comes_first_then_one_put_removes_both
+    why: 'R35: replace obsolete workflow evidence with train and protection fixtures.'
+  - row: setup-script-variable-last
+    op: retire
+    base: 0
+    notes: Train releases never enable a release app variable.
+    why: 'R35: Train releases never enable a release app variable.'
