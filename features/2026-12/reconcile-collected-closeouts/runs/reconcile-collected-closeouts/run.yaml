@@ -32,6 +32,13 @@ steps:
           reviewer: CloseoutReview
           findings: reconcile-collected,d-r1,d-r2,d-r3,d-r4,d-r5
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-19T17:58:42+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-19T17:58:42+00:00'
+          harness: omp
+          session: 01a28f56-f6aa-725b-a2a8-61d4d845d288
 fr_version: 10.1.1
 pr: https://github.com/derio-net/super-fr/pull/2130
