@@ -34,13 +34,21 @@ steps:
           reviewer: CarryReview
           findings: carry-recovery,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6
   deliver:
-    state: running
-    at: '2026-12-19T17:53:05+00:00'
+    state: done
+    at: '2026-12-19T19:07:56+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2132
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-19T17:53:05+00:00'
           harness: omp
           session: 01a28f4f-a4de-73ae-bf59-3ebf4e95c2ed
+          returned: '2026-12-19T19:06:57+00:00'
+          outcome: done
+        evidence:
+          tests: ci:5ceb4f6b27c75a2dc6e2e6167a5f079bb74cc7a2+158916ef9e7f1a22c931c04def8fe7224e96c877;tree=d0c00ee425dffdcb596531f246c69cb01d4a3024134a1e2968eef6ff4fc36f67
+          docs: 158916ef9e7f1a22c931c04def8fe7224e96c877:fdea2c7b07202bc5398a2d57236b885d7f6bbcaa56efa6b6ba1751589343c14a
+          settle: fix/fix:clean/green@5ceb4f6b27c75a2dc6e2e6167a5f079bb74cc7a2
 fr_version: 10.1.1
 pr: https://github.com/derio-net/super-fr/pull/2132
