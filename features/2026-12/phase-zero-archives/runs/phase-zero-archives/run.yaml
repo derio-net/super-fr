@@ -40,3 +40,4 @@ steps:
         attempts:
         - dispatched: '2026-12-19T18:01:43+00:00'
 fr_version: 10.1.1
+pr: https://github.com/derio-net/super-fr/pull/2131
