@@ -10,3 +10,8 @@ Reported: install a shared pre-commit hook requiring product configuration, then
 ### f616a369dbd3 · root-cause · Carry and removal precede a fallible, independently locked record
 
 The carry fast-forwards fr, removal commits on the product, and only then atomic_push calls _record_pushed_head. Its commit_paths uses product commit hooks and leaves the index on failure; restoring book bytes does not undo staging. The rollback handler starts after that callback, operates by subject and reset, and treats even a lost push acknowledgement as rejection. The placement marker changes before any of these steps.
+
+<!-- fr:journal kind=finding scope=debug id=carry-recovery created=2026-12-19T17:33:13+00:00 state=fixed -->
+### carry-recovery · finding [fixed] · Isolate metadata commits and undo unpublished carries by exact tips
+
+The placement commit command disables only its own hooks, retaining signing. Keep one fr lock for the copy, normal product commit, head record and push. Check the two remote tips after transport failure before undoing owned paths and exact commits. The synthetic linked-worktree regression exercises shared and configured hooks, carry, removal, signer, rejected push, lost reply, unknown outcomes, retries and competing writes. 21 focused cases passed including the prior writer races and symlink refusals.
