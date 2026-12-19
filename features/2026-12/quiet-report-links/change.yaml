@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Fix GitHub links in HTML and Markdown acceptance reports so moved specs, journals and evidence open on the fr branch under quiet, while code stays on the requested ref.
