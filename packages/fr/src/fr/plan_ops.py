@@ -529,6 +529,15 @@ def _build_phase_doc(ps: PhaseSpec) -> dict[str, Any]:
     }
 
 
+def tracking_text(text: str, url: str | None) -> str:
+    """Change only the tracking field of an already validated phase."""
+    raw = yaml.safe_load(text)
+    if raw["phase"].get("tracking_issue") == url:
+        return text
+    raw["phase"]["tracking_issue"] = url
+    return rewrite_phase_text(text, raw, "phase")
+
+
 def set_tracking_issue(plan_dir: Path, phase_n: int, url: str) -> None:
     """Persist phase.tracking_issue back to <plan_dir>/<NN>.yaml.
 
@@ -540,11 +549,10 @@ def set_tracking_issue(plan_dir: Path, phase_n: int, url: str) -> None:
     if not phase_path.exists():
         raise PlanEditError(f"phase {phase_n} yaml not found: {phase_path}")
     text = phase_path.read_text()
-    raw = yaml.safe_load(text)
-    if raw["phase"].get("tracking_issue") == url:
+    updated = tracking_text(text, url)
+    if updated == text:
         return
-    raw["phase"]["tracking_issue"] = url
-    write_text_atomic(phase_path, rewrite_phase_text(text, raw, "phase"))
+    write_text_atomic(phase_path, updated)
     try:
         parse(plan_dir)
     except PlanSchemaError as e:
@@ -565,11 +573,10 @@ def clear_tracking_issue(plan_dir: Path, phase_n: int) -> bool:
     if not phase_path.exists():
         raise PlanEditError(f"phase {phase_n} yaml not found: {phase_path}")
     text = phase_path.read_text()
-    raw = yaml.safe_load(text)
-    if raw["phase"].get("tracking_issue") is None:
+    updated = tracking_text(text, None)
+    if updated == text:
         return False
-    raw["phase"]["tracking_issue"] = None
-    write_text_atomic(phase_path, rewrite_phase_text(text, raw, "phase"))
+    write_text_atomic(phase_path, updated)
     try:
         parse(plan_dir)
     except PlanSchemaError as e:

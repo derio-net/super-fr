@@ -365,6 +365,42 @@ def test_retry_recovers_dependencies_and_queue_labels(tmp_path: Path, monkeypatc
     assert len(gh.issues) == 2
 
 
+def test_recovery_itself_can_lose_the_push(tmp_path: Path, monkeypatch) -> None:
+    from fr.commands import apply_cmd
+    from fr.git_policy import push
+
+    from tests.unit.fakes import FakeGhClient, FakeGhError
+    from tests.unit.test_reachability import FIRST, quiet_inputs
+
+    work, _ = quiet_inputs(tmp_path, tracked=False)
+    gh = FakeGhClient()
+    monkeypatch.setattr(apply_cmd, "_make_gh_client", lambda: gh)
+    args = ("apply", "old-plan", "--to", "cncd", "--yes")
+    create = gh.create_issue
+
+    def lost(*args, **kwargs):
+        create(*args, **kwargs)
+        raise FakeGhError("lost reply")
+
+    def rejected(*args, **kwargs):
+        raise push.PushRefusedError("lost push")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(gh, "create_issue", lost)
+        code, out = _invoke(work, *args)
+        assert code and "lost reply" in out and "retry" in out
+    with monkeypatch.context() as patch:
+        patch.setattr(push, "_atomic_push", rejected)
+        code, out = _invoke(work, *args)
+        assert code and "lost push" in out and "retry" in out
+    url = "https://github.com/example/work/issues/1"
+    assert url in gh.issues["example/work", 1].body
+    code, out = _invoke(work, *args)
+    assert code == 0, out
+    assert url in git(work, "show", f"origin/fr:{FIRST}/plans/job/01.yaml")
+    assert len(gh.issues) == 1
+
+
 def test_quiet_apply_publishes_then_fresh_bridge_dispatches(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -395,10 +431,12 @@ def test_quiet_apply_publishes_then_fresh_bridge_dispatches(
         patch.setattr(push, "_atomic_push", rejected)
         code, out = _invoke(work, "apply", "old-plan", "--to", "cncd", "--yes")
         assert code and "tracking push refused" in out and "retry" in out, out
+        assert "no product checkout" not in out
     assert len(gh.issues) == 1
     assert discover_plans("example/work", gh) == []
     code, out = _invoke(work, "apply", "--all", "--to", "cncd", "--yes")
     assert code == 0, out
+    assert "no product checkout" not in out
     assert len(gh.issues) == 2
     assert all("runner:cncd" in issue.labels for issue in gh.issues.values())
     git(checkout, "fetch", "-q", "origin", "fr")

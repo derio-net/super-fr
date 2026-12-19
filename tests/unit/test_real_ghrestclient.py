@@ -404,6 +404,47 @@ def test_list_prs_projects_the_pr_list_fields() -> None:
     assert fake.routes() == [f"{R}/pulls?state=open&per_page=100&page=1"]
 
 
+@pytest.mark.parametrize("missing", ["state", "merged_at", "both", "base", "head"])
+def test_by_head_does_not_invent_open_state(missing: str) -> None:
+    def reply(argv: list[str]) -> str:
+        if "/files?" in str(argv):
+            return "[]"
+        same = {"full_name": REPO}
+        pull: dict[str, Any] = {
+            "number": 7,
+            "head": {"ref": "feat/job", "repo": same},
+            "base": {"ref": "main", "repo": same},
+        }
+        if missing in ("head", "base"):
+            pull.update(state="closed", merged_at="2026-03-01T10:00:00Z")
+            del pull[missing]["repo"]
+        elif missing == "state":
+            pull["merged_at"] = None
+        elif missing == "merged_at":
+            pull["state"] = "closed"
+        return json.dumps([pull])
+
+    with pytest.raises(GhError, match="merge evidence"):
+        RealGhRestClient(run=reply).list_prs_by_head(REPO, "feat/job")
+
+
+def test_by_head_preserves_a_deleted_fork() -> None:
+    def reply(argv: list[str]) -> str:
+        if "/files?" in str(argv):
+            return "[]"
+        pull = {
+            "number": 7,
+            "state": "closed",
+            "merged_at": "2026-03-01T10:00:00Z",
+            "head": {"ref": "feat/job", "repo": None},
+            "base": {"ref": "main", "repo": {"full_name": REPO}},
+        }
+        return json.dumps([pull])
+
+    (pr,) = RealGhRestClient(run=reply).list_prs_by_head(REPO, "feat/job")
+    assert pr["state"] == "MERGED" and pr["isCrossRepository"]
+
+
 def test_list_prs_by_head_carries_head_oid_and_files() -> None:
     client, fake = _client()
     got = client.list_prs_by_head(REPO, "docs/r8-light-path-benchmark")

@@ -10,13 +10,14 @@ import yaml
 from fr import plan_ops
 from fr._urls import parse_issue_url
 from fr.apply import ApplyResult, apply
+from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.commit import commit_paths, index_lock_held
 from fr.diff import Diff, IssueCreate, diff
 from fr.gh import GhError
 from fr.ghclient import GhClient
 from fr.git_policy import push, vouch
 from fr.observe import observe
-from fr.parser import Plan, PlanSchemaError
+from fr.parser import Plan, PlanSchemaError, parse_folder
 from fr.placement import quiet, stealth
 from fr.placement.dispatch import QuietPlans, _compare, require_current
 from fr.render import dispatch_marker, render
@@ -66,13 +67,17 @@ def _recover(pushed: QuietPlans, plan: Plan, changes: Diff, gh: GhClient) -> dic
             if state == "CLOSED" and _published(pushed, plan, change.phase_number, url):
                 continue
             body = record["body"]
-            header = change.body.partition(marker)[0] + marker + "\n"
+            # After an interrupted retry the normal projection may already have
+            # replaced the assignment prompt with this very issue's canonical URL.
+            prefix, _, _ = change.body.partition(marker)
+            header = prefix + marker + "\n"
+            assigned = prefix.removesuffix("(assigned on create)\n") + url + "\n" + marker + "\n"
             if (
                 state != "OPEN"
                 or parse_issue_url(url) != (repo, number)
                 or record["author"]["login"] != gh.authenticated_login()
                 or record["title"] != change.title
-                or not body.startswith(header)
+                or not body.startswith((header, assigned))
                 or body.count("<!-- fr-dispatch ") != 1
                 or change.phase_number in recovered
                 or url in recovered.values()
@@ -140,8 +145,11 @@ def publish(plan: Plan, changes: Diff, gh: GhClient, *, runner: str, force: bool
         written = [directory / f"{n:02d}.yaml" for n in urls]
         message = f"chore(fr): publish tracking for {plan.meta.plan}"
         try:
-            for n, url in urls.items():
-                plan_ops.set_tracking_issue(directory, n, url)
+            # The product owns the checks above, not the placement worktree.
+            # Validate only the folder here; commit_paths stages these paths itself.
+            for path, url in zip(written, urls.values()):
+                write_text_atomic(path, plan_ops.tracking_text(source.files[path.name], url))
+            parse_folder(directory)
             outcome = commit_paths(writer, written, message)
             if not outcome.committed:
                 raise SettingsError(outcome.reason)
@@ -156,7 +164,6 @@ def publish(plan: Plan, changes: Diff, gh: GhClient, *, runner: str, force: bool
     except (
         SettingsError,
         push.PushRefusedError,
-        plan_ops.PlanEditError,
         PlanSchemaError,
         GhError,
         RuntimeError,
