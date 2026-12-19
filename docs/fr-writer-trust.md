@@ -65,11 +65,10 @@ from another feature. Ancestors stay reachable. The latest contents need not be 
 different client need not perform those checks. Administrators can change the rules.
 
 A product repository's commit hooks are not a guard on `fr` or `fr-config`.
-Linked worktrees share the default hooks directory, but these branches lack the
-product files those hooks expect. fr skips hooks for its own placement commits
-only. `git commit` still honors signing, as do the product commits. The initial
-migration copy is built directly as a Git object, not signed by `git commit`.
-Product commit hooks and pre-push checks still run.
+Linked worktrees share the default hooks directory. These branches lack the
+product files those hooks expect. For its own placement commits, fr skips hooks
+but keeps Git's signing settings. The initial migration copy is an unsigned Git
+object. Product commit hooks and pre-push checks still run.
 
 An update restriction would narrow who can push, not what an allowed account can
 write. A shared account does not identify a session. Inventory host, cloud, gate,
