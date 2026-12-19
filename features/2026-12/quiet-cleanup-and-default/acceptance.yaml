@@ -68,3 +68,12 @@ rows:
     notes: 'split from release-without-hold when the spec became the epic metadata-off-product-branch
       (d36): the clean-up half of R35; built by the cleanup plan, phase 1'
     verify: none
+amendments:
+  - row: org-rollout-live
+    op: reword
+    base: 1
+    acceptance: Every selected fr-enabled repo ends quiet with the configuration rule
+      enforced and the app only where chosen. A second run changes nothing; no unselected
+      repo changes.
+    why: 'D10 and D24: the app is optional, quiet repos may need forward repair rather
+      than migration.'
