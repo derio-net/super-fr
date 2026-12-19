@@ -817,3 +817,15 @@ amendments:
     ref: super-fr:tests/unit/test_release_check.py#test_a_candidate_judges_its_floors_against_the_final_it_precedes
     why: 'R35 keeps release validation: the tag-time floor check moved from the retired
       scripts/release.py into the train checker scripts/release_check.py.'
+  - row: version-floor-guard
+    op: set-status
+    base: 7
+    status: ci
+    notes: 'Spec 2026-09-26-version-bump-churn §3.E: at PR time a new fr_version lower
+      bound above base must equal base + the PR highest added fragment bump (test_version_floors.py,
+      test_change_fragment_gate.py); at release time the train checker scripts/release_check.py
+      still tags, then exits 3 and keeps one issue naming each floor that differs from
+      the released version, an RC judged against its final (test_release_check.py; spec
+      2026-12-09-quiet-cleanup-and-default R35).'
+    why: 'R35 keeps release validation: the tag-time floor check moved from the retired
+      scripts/release.py into the train checker scripts/release_check.py.'
