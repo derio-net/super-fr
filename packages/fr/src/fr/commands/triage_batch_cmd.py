@@ -1749,7 +1749,7 @@ MERGE_WAIT_SECONDS = 3600
 
 
 def _merge_progress(
-    driver: WaveDriver, names: Sequence[str], pass_plan: Pass | None
+    driver: WaveDriver, repo: str, names: Sequence[str], pass_plan: Pass | None
 ) -> tuple[bool, str]:
     """Whether `batch merge` is finished with *names* after a pass, and what to tell the
     operator: every one of them landed, or left the foreground's reach (not approved, red,
@@ -1764,7 +1764,7 @@ def _merge_progress(
         return True, f"merged {plural(len(names), 'batch')}"
     if pass_plan is not None:
         for action in pass_plan.actions:
-            if action.kind == "blocked" and action.batch in left and action.repo:
+            if action.kind == "blocked" and action.repo == repo:
                 return True, f"stopped: {action.detail}"
     plans = driver.last_queues
     for q in plans:
@@ -1864,7 +1864,7 @@ def batch_merge_command(
                 _fail(refused)
             if not yes:
                 return
-            done, said = _merge_progress(driver, names, plan)
+            done, said = _merge_progress(driver, owner_repo, names, plan)
             if done:
                 console.print(said, markup=False, soft_wrap=True)
                 if said.startswith("stopped") or driver.failed_write:

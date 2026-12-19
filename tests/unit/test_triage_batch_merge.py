@@ -179,18 +179,28 @@ def test_retired_release_stops_foreground_merge_before_a_pass(
     assert not world.queue_plans and not world.merged
 
 
+@pytest.mark.parametrize("first_landed", [False, True])
 def test_foreground_merge_stops_if_release_mode_retires_while_waiting(
-    tmp_path: Path, world: World, clone: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    world: World,
+    clone: DriveCheckout,
+    monkeypatch: pytest.MonkeyPatch,
+    first_landed: bool,
 ) -> None:
-    _ready(world, tmp_path, 1)
+    _ready(world, tmp_path, 1, 2)
+    naps = []
 
-    def retire(_: float) -> None:
+    def retire(seconds: float) -> None:
+        naps.append(seconds)
         assert world.config is None, "polled after the refusal"
+        if first_landed:  # b1 still represents the repo's Need, but only b2 waits
+            world.prs[101].update(state="MERGED", merged_at=NOW.isoformat())
         world.config = {"queue": {"ci": "push", "release": "workflow"}}
 
     monkeypatch.setattr(triage_batch_cmd, "_sleep", retire)
-    code, out = _merge(tmp_path, "--yes")
-    assert code == 1 and "release: workflow" in " ".join(out.split()), out
+    code, out = _merge(tmp_path, "b1", "b2", "--yes")
+    assert len(naps) == 1 and code == 1 and "stopped:" in out, out
+    assert "release: workflow" in " ".join(out.split()), out
     assert not world.merged
 
 
