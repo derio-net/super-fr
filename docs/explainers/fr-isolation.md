@@ -314,6 +314,14 @@ does run a guarded program, it runs it from the fetched tip of the configuration
 never from your local checkout.
 
 
+## What if Git spells the worktree path differently?
+
+In an attached workspace, `fr validate artifacts` and `fr acceptance status` read the
+history of merged features. On a case-insensitive volume, a parent folder in Git's
+worktree path might differ in case from the one in your home path. You do not need to
+recreate the worktree. fr checks that both paths name the same directory. It keeps
+distinct directories separate and reports a path that links outside the checkout.
+
 ## What does a CI job read when it has no worktree?
 
 A forge's checkout action leaves a detached checkout and an empty home folder. No `fr`
