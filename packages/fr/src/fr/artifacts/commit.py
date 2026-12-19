@@ -1122,8 +1122,12 @@ def _commit_paths(
 
     # The pathspec on `commit` is what keeps an unrelated *staged* file out:
     # without it git records the whole index. It also leaves that file staged.
-    verify = ["--no-verify"] if no_verify else []
     from fr.git_policy.vouch import fr_head, made_since
+    from fr.placement.quiet import PLACEMENT_COMMIT, placement_checkout
+
+    command = ("commit", "--no-verify") if no_verify else ("commit",)
+    if placement_checkout(toplevel, state.branch):
+        command = PLACEMENT_COMMIT
 
     # on `fr`: what fr's commit must sit on to be recorded (gh#2057); `before` is the index's
     fr_tip = fr_head(toplevel)
@@ -1132,8 +1136,7 @@ def _commit_paths(
         # and signing run here. Still bounded, still reported.
         done = _git(
             toplevel,
-            "commit",
-            *verify,
+            *command,
             "-m",
             message,
             "--",

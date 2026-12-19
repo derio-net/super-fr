@@ -51,6 +51,20 @@ CONFIG_REF: Final = f"refs/heads/{CONFIG_BRANCH}"
 CONFIG_FETCH_REFSPEC: Final = f"+{CONFIG_REF}:{paths.SWITCH_REF}"
 """The fetch of the configuration branch, beside `FETCH_REFSPEC`."""
 
+PLACEMENT_COMMIT: Final = ("-c", f"core.hooksPath={os.devnull}", "commit")
+"""Only for fr-owned commits in the placement worktrees. Unlike --no-verify this also
+skips prepare-commit-msg and post-commit. Signing and every other git command are unchanged."""
+
+
+def placement_checkout(root: Path, branch: str) -> bool:
+    """A product branch with the same name is not a placement worktree."""
+    return (
+        branch in (QUIET_BRANCH, CONFIG_BRANCH)
+        and (root / ".git").is_file()
+        and root == (worktree_path(root).parent / branch).resolve()
+    )
+
+
 _NETWORK_TIMEOUT_S: Final = 60
 _SOURCE: Final = f"{paths.SWITCH_REF}:{paths.SWITCH_SETTINGS}"
 _LEGACY_SOURCE: Final = f"{paths.LEGACY_SWITCH_REF}:{paths.LEGACY_SWITCH_SETTINGS}"
@@ -1681,7 +1695,7 @@ def write_branch_file(
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(text)
                 _git(wt, "add", "--", rel)
-                done = _git(wt, "commit", "--quiet", "--no-verify", "-m", message, "--", rel)
+                done = _git(wt, *PLACEMENT_COMMIT, "--quiet", "-m", message, "--", rel)
                 if done.returncode != 0:
                     raise SettingsError(
                         f"placement quiet: cannot commit {rel} on `{branch}`: "

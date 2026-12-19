@@ -25,12 +25,16 @@ rewrite, and migrate-branch only copies the files into the tracking repo.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+import subprocess
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from fr.artifacts import paths
+from fr.git import GitUnavailableError
+from fr.git_policy.push import CarryPush, PushRefusedError
 from fr.placement import move_back, move_check
 from fr.placement.move_branch import into as into_clean
 from fr.placement.move_git import _files, _sha, _tree, inside, refuse_foreign
@@ -86,7 +90,7 @@ def marker_drift(root: Path) -> Drift | None:
 
 
 def _git(root: Path, *args: str) -> str | None:
-    from fr.git import GitUnavailableError, git_answer
+    from fr.git import git_answer
 
     try:
         done = git_answer(root, *args)
@@ -113,8 +117,8 @@ def branch_files(root: Path) -> tuple[str | None, list[str]]:
         return None, []
     # `d` excluded: a deletion carries no fr artifact anywhere (review p7-r3), so the
     # move's own removal branch, and a branch that drops a stale file, are not drift.
-    out = _git(root, "diff", "--name-only", "--no-renames", "--diff-filter=d", base, "HEAD")
-    names = [n for n in (out or "").splitlines() if n and paths.placement_bound(n)]
+    out = _git(root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", base, "HEAD")
+    names = [n for n in (out or "").split("\0") if n and paths.placement_bound(n)]
     return base, sorted(names)
 
 
@@ -125,7 +129,7 @@ def refs_problem(root: Path) -> str | None:
     """Why this checkout cannot see what drift detection reads (the default ref and its
     history, and so `origin/fr` too), or None. A repo with no remote has no placement to
     drift from (R23: no origin is `repo`)."""
-    from fr.git import GitRefusal, GitUnavailableError, remote_name
+    from fr.git import GitRefusal, remote_name
     from fr.placement.merged import default_ref
 
     try:
@@ -258,17 +262,6 @@ def refuse(root: Path, command: str, *, deep: bool = True) -> None:
 # --- fr placement migrate-branch ----------------------------------------------------------
 
 
-def _show(root: Path, rev: str, rel: str) -> bytes | None:
-    import subprocess
-
-    from fr.git import git_argv
-
-    done = subprocess.run(
-        git_argv(root, "show", f"{rev}:{rel}"), cwd=root, capture_output=True, check=False
-    )
-    return done.stdout if done.returncode == 0 else None
-
-
 def _run(root: Path, *args: str) -> str:
     from fr.git import git_answer
 
@@ -280,7 +273,6 @@ def _run(root: Path, *args: str) -> str:
 
 def _remote(root: Path) -> str:
     from fr.commands.push_cmd import remote_of
-    from fr.git_policy.push import PushRefusedError
 
     try:
         return remote_of(root)
@@ -314,8 +306,7 @@ def _prompt() -> Prompt:
 
 def _approve_push(gate: RemoteWriteGate, branch: str) -> None:
     """The remote-write gate before a product-branch push (spec
-    2026-11-30-push-settings-gate R4): a refusal is this command's own, exit 2, and the
-    commits already made are pushed by the re-run at a terminal."""
+    2026-11-30-push-settings-gate R4): a refusal is this command's own, exit 2."""
     from fr.git_policy.writer import RemoteWrite, RemoteWriteRefused
 
     try:
@@ -367,7 +358,6 @@ def _placement_branch(root: Path, placement: str) -> Place:
 
     if placement == paths.QUIET:
         top, base = quiet.ensure_worktree(root), ""
-        quiet.fast_forward(root)
         branch, name = quiet.QUIET_BRANCH, "the `fr` branch"
     else:
         space = stealth.stealth_space(root)
@@ -380,25 +370,24 @@ def _placement_branch(root: Path, placement: str) -> Place:
 
 def _carry(
     root: Path, placement: str, branch: str, files: Mapping[str, File], change: bytes | None,
-    message: str, emit: Callable[[str], None],
+    message: str, emit: Callable[[str], None], *, attempt: CarryPush | None = None,
 ) -> bool:  # fmt: skip
     """Put *files*, and the change fragment, on the placement branch as *branch*'s feature, in one
     commit; under stealth it is pushed too. Whether there was anything to put."""
     from fr.artifacts.commit import claim_base
     from fr.git_policy.templates import fr_message
-    from fr.placement import quiet, stealth, unconverted
+    from fr.placement import stealth, unconverted
     from fr.placement.quiet import fr_worktree_lock
 
     message = fr_message(root, message, of_run=False)  # a half-written tree has no run to read
-    if placement == paths.QUIET:
-        shared = quiet.ensure_worktree(root)
-    else:
-        shared = stealth.stealth_space(root).root.parent
-    with fr_worktree_lock(shared):
+    shared = attempt.shared if attempt else stealth.stealth_space(root).root.parent
+    with nullcontext() if attempt else fr_worktree_lock(shared):
         found = stealth.marker_tracking(root)
         if placement == paths.STEALTH and found is not None:
             stealth.sync(shared, found[0])
         place = _placement_branch(root, placement)
+        if attempt and place.tip != attempt.original_fr:
+            raise SettingsError("fr moved before the carry")
         sha = into_clean(place, root, branch, claim_base(root), files, change, message, emit)
         if sha is None:
             return False
@@ -407,12 +396,12 @@ def _carry(
             _push_stealth(root, found[0], place, sha)
             stealth.sync(shared, found[0])
         else:
-            # only forward, and only from the commit it was made on: the lock is held, and git
-            # refuses where somebody's uncommitted work is in the way
-            _run(shared, "merge", "--ff-only", "--quiet", sha)
-            from fr.git_policy.vouch import made
+            from fr.git_policy import vouch
 
-            made(shared, sha)  # fr's own commit: the push vouches for it by its sha (gh#2057)
+            assert attempt is not None  # noqa: S101 — quiet holds the lock through the push
+            attempt.carry = sha
+            vouch.move(shared, place.tip, sha)
+            vouch.made(shared, sha)
     unconverted.clear()
     return True
 
@@ -433,6 +422,128 @@ def _push_stealth(root: Path, ref: StealthRef, place: Place, sha: str) -> None:
         raise SettingsError(f"{COMMAND}: {place.name} moved meanwhile; run `{COMMAND}` again")
 
 
+_FAILURES = (
+    SettingsError,
+    PushRefusedError,
+    GitUnavailableError,
+    OSError,
+    subprocess.SubprocessError,
+)
+
+
+def _status(root: Path, names: list[str]) -> str:
+    return _run(root, "--literal-pathspecs", "status", "--porcelain", "--no-renames",
+                "--untracked-files=all", "--ignored", "--", *names).rstrip()  # fmt: skip
+
+
+def _remove(root: Path, base: str, names: list[str], subject: str, attempt: CarryPush) -> None:
+    """Replace only the clean carried paths with their base versions (including deletions)."""
+    dirty = _status(root, names)
+    if dirty:
+        raise SettingsError(f"uncommitted changes in the files to migrate: {dirty}")
+    before = attempt.product
+    if _run(root, "rev-parse", "HEAD").strip() != before:
+        raise SettingsError("the product branch moved before removal")
+    attempt.removing = True
+    _run(root, "--literal-pathspecs", "restore", "--source", base, "--staged", "--worktree",
+         "--", *names)  # fmt: skip
+    # This is a product commit. Its hooks and signing policy apply.
+    _run(root, "--literal-pathspecs", "commit", "-q", "-m", subject, "--", *names)
+    tip = _run(root, "rev-parse", "HEAD").strip()
+    changed = _run(root, "diff", "--no-renames", "--name-only", "-z", before, tip)
+    if _run(root, "show", "-s", "--format=%P", tip).strip() != before or set(
+        changed.rstrip("\0").split("\0")
+    ) != set(names):
+        raise SettingsError(f"the product branch moved or a hook changed the removal: {tip}")
+    _run(root, "--literal-pathspecs", "diff", "--quiet", base, tip, "--", *names)
+    attempt.product = tip
+
+
+def _undo_removal(
+    root: Path, branch: str, start: str, end: str, base: str, names: list[str]
+) -> None:
+    from fr.git_policy.vouch import move
+
+    if end != start:
+        move(root, end, start, name=branch)
+        return
+    if _run(root, "rev-parse", "HEAD").strip() != start:
+        raise SettingsError("product HEAD moved before rollback")
+    if not _status(root, names):
+        return
+    # A refused commit can leave our staged removal, but a hook can also have edited
+    # these files. Only put back the exact state we wrote. Never reset a whole index.
+    _run(root, "--literal-pathspecs", "diff", "--cached", "--quiet", base, "--", *names)
+    _run(root, "--literal-pathspecs", "diff", "--quiet", "--", *names)
+    if _run(root, "--literal-pathspecs", "ls-files", "--others", "--", *names):
+        raise SettingsError("a removed file was recreated")
+    _run(root, "--literal-pathspecs", "restore", "--source", start, "--staged", "--worktree",
+         "--", *names)  # fmt: skip
+
+
+@contextmanager
+def _migration(root: Path, branch: str, base: str, names: list[str]) -> Iterator[CarryPush]:
+    """Own only this attempt's changes. Keep the shared lock until publication or recovery."""
+    from fr.git_policy import vouch
+    from fr.placement import quiet, unconverted
+
+    shared = quiet.ensure_worktree(root)
+    with quiet.fr_worktree_lock(shared):
+        quiet.fast_forward(root)
+        start = _run(root, "rev-parse", "HEAD").strip()
+        old_fr = _run(shared, "rev-parse", "HEAD").strip()
+        attempt = CarryPush(shared, start, old_fr)
+        dirty = _status(root, names)
+        if dirty:
+            raise SettingsError(f"{COMMAND}: uncommitted changes in the files to migrate: {dirty}")
+        try:
+            yield attempt
+        except _FAILURES as exc:
+            problems = []
+            if attempt.publication in ("not attempted", "refused"):
+                try:
+                    if attempt.removing:
+                        _undo_removal(root, branch, start, attempt.product, base, names)
+                    tip = attempt.record or attempt.carry
+                    if tip and _run(shared, "rev-parse", "HEAD").strip() != old_fr:
+                        vouch.move(shared, tip, old_fr)
+                        unconverted.clear()
+                        for made in (attempt.record, attempt.carry):
+                            if made and _sha(shared, f"{vouch.MADE}{made}") == made:
+                                _run(shared, "update-ref", "-d", f"{vouch.MADE}{made}", made)
+                except _FAILURES as error:
+                    problems.append(str(error))
+            else:
+                problems.append("kept both local tips; check the remote before retrying")
+            for tree, label, old in ((root, branch, start), (shared, "fr", old_fr)):
+                try:
+                    now = _run(tree, "rev-parse", "HEAD").strip()
+                    changes = (
+                        _status(tree, names)
+                        if tree == root
+                        else _run(tree, "status", "--porcelain", "--untracked-files=all").rstrip()
+                    )
+                    if now != old or (tree == root and changes) or problems:
+                        problems.append(
+                            f"{label} at {now} (was {old}) in {tree}: {changes or 'clean'}"
+                        )
+                except _FAILURES as error:
+                    problems.append(f"{label} in {tree}: cannot inspect residue: {error}")
+            result = (
+                "rolled back"
+                if not problems
+                else (
+                    f"residue (carry {attempt.carry}, "
+                    f"removal {attempt.product if attempt.product != start else None}, "
+                    f"record {attempt.record}): " + "; ".join(problems)
+                )
+            )
+            raise SettingsError(
+                f"{COMMAND}: {exc}; publication {attempt.publication}; {result}. "
+                f"Run `{COMMAND}` again after resolving the refusal"
+            ) from exc
+
+
 def _into_outside(
     root: Path, branch: str, current: str, emit: Callable[[str], None], gate: RemoteWriteGate
 ) -> None:
@@ -441,11 +552,12 @@ def _into_outside(
     mid-step: a re-run with nothing left to move still pushes what an earlier run
     committed."""
     from fr.git_policy.product import push_product_branch
-    from fr.git_policy.push import PushRefusedError, fr_pending
+    from fr.git_policy.push import fr_pending
 
     if current != paths.QUIET:  # stealth never commits on the product branch (pr1431-r1)
         raise SettingsError(f"{COMMAND}: internal: into placement {current} is not quiet")
 
+    source = _sha(root, "HEAD")
     base, names = branch_files(root)
     remote = _remote(root)
     fragments = _branch_fragments(root, base, branch) if base is not None else []
@@ -455,34 +567,32 @@ def _into_outside(
         refuse_foreign(names, f"branch {branch}")
         # Read from git, never the working tree: a symlinked artifact refuses (its target
         # could be any file on the host) instead of being copied into the other placement.
-        at_head = _files(root, "HEAD", keep=set(names).__contains__)
+        if not source:
+            raise SettingsError(f"{COMMAND}: cannot read the product tip")
+        at_head = _files(root, source, keep=set(names).__contains__)
         # R54: the fragment is the feature's `change-fragment` artifact now
         change = change_model.dump(fragments[0][1]).encode() if fragments else None
-        message = f"chore(fr): migrate {branch}'s artifacts to placement {current}"
-        _carry(root, current, branch, at_head, change, message, emit)
-    names = [*names, *(rel for rel, _ in fragments)]
-    if names and base is not None:
-        for rel in names:
-            if _show(root, base, rel) is not None:
-                _run(root, "checkout", base, "--", rel)
-            else:
-                _run(root, "rm", "-q", "--cached", "--ignore-unmatch", "--", rel)
-                inside(root, rel).unlink(missing_ok=True)
-        _run(root, "commit", "-q", "--no-verify", "-m",
-             f"{_OFF_SUBJECT.format(branch=branch)} (placement {current}, R28)",
-             "--", *names)  # fmt: skip
-    code = bool(names) or _migration_pending(root, branch, remote)
-    if not code and not (current == paths.QUIET and fr_pending(root, remote)):
-        emit(f"nothing to migrate: {branch} carries no fr artifact (placement {current})")
-        return
-    if code:  # code=False pushes only quiet's `fr`, which is never gated (review p1-r2)
+        names = [*names, *(rel for rel, _ in fragments)]
         _approve_push(gate, branch)
-    try:
-        pushed = push_product_branch(root, remote, branch, code=code)
-    except PushRefusedError as e:
-        raise SettingsError(
-            f"{COMMAND}: the commits are made; push them with `fr push`: {e}"
-        ) from e
+        with _migration(root, branch, base, names) as attempt:
+            if attempt.product != source:
+                raise SettingsError("the product branch moved while preparing the carry")
+            message = f"chore(fr): migrate {branch}'s artifacts to placement {current}"
+            _carry(root, current, branch, at_head, change, message, emit, attempt=attempt)
+            subject = f"{_OFF_SUBJECT.format(branch=branch)} (placement {current}, R28)"
+            _remove(root, base, names, subject, attempt)
+            pushed = push_product_branch(root, remote, branch, carry=attempt)
+    else:
+        code = _migration_pending(root, branch, remote)
+        if not code and not fr_pending(root, remote):
+            emit(f"nothing to migrate: {branch} carries no fr artifact (placement {current})")
+            return
+        if code:
+            _approve_push(gate, branch)
+        try:
+            pushed = push_product_branch(root, remote, branch, code=code)
+        except PushRefusedError as e:
+            raise SettingsError(f"{COMMAND}: retry the pending push with `{COMMAND}`: {e}") from e
     what = f"migrated {len(names)} artifact(s) of {branch}" if names else (
         f"pushed the migration of {branch} an earlier run committed"
     )  # fmt: skip
@@ -496,7 +606,7 @@ def _into_stealth(root: Path, branch: str, emit: Callable[[str], None]) -> None:
     is itself a commit naming fr. So when the branch carries fr files this refuses after
     the copy, naming the unpushed commits that carry them and a command that rewrites
     them, or saying plainly that pushed ones have already reached the target."""
-    from fr.git_policy.push import PushRefusedError, commits_the_push_adds
+    from fr.git_policy.push import commits_the_push_adds
     from fr.placement.stealth import fr_paths_in
 
     base, names = branch_files(root)
@@ -580,7 +690,7 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
     one commit on each side, the placement recorded last (so a crash re-runs), pushed.
     The placement is recorded only once nothing is left unpushed (review p7-r2)."""
     from fr.git_policy.product import push_product_branch
-    from fr.git_policy.push import PushRefusedError, atomic_push, fr_pending
+    from fr.git_policy.push import atomic_push, fr_pending
     from fr.git_policy.templates import fr_message
     from fr.git_policy.vouch import fr_head, made_since
     from fr.placement import quiet
@@ -617,7 +727,7 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
             written.append(rel)
         if written:
             _run(root, "add", "--", *written)
-            _run(root, "commit", "-q", "--no-verify", "-m",
+            _run(root, "commit", "-q", "-m",
                  f"{_INTO_SUBJECT.format(branch=branch)} (R28)", "--", *written)  # fmt: skip
         move_check.run_to_product(root, layout, fid)  # before anything leaves `fr` or is pushed
         with quiet.fr_worktree_lock(frwt):
@@ -630,7 +740,7 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
             message = fr_message(root, f"chore(fr): {fid} migrated to placement repo (R28)",
                                  of_run=False)  # fmt: skip
             fr_tip = fr_head(frwt)
-            _run(frwt, "commit", "-q", "--no-verify", "-m", message, "--", prefix)
+            _run(frwt, *quiet.PLACEMENT_COMMIT, "-q", "-m", message, "--", prefix)
             made_since(frwt, fr_tip)  # fr's own commit: the push vouches for it (gh#2057)
         moved = len(files)
     code = moved > 0 or _migration_pending(root, branch, remote)
@@ -692,7 +802,12 @@ def migrate_branch(root: Path, *, emit: Callable[[str], None] = print) -> None:
         gate = gate_for(root, prompt=_prompt())
         if recorded != current:
             record_placement(root, current)
-        _into_outside(root, branch, current, emit, gate)
+        try:
+            _into_outside(root, branch, current, emit, gate)
+        except _FAILURES:
+            if recorded != current:
+                record_placement(root, recorded)
+            raise
     elif recorded == paths.QUIET:
         _into_repo(root, branch, emit, gate_for(root, prompt=_prompt()))
     else:

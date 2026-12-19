@@ -168,7 +168,7 @@ def _quiet(
             write_text_atomic(target, text)
             fr_tip = fr_head(frwt)
             for args in (("add", "--", where),
-                         ("commit", "-q", "--no-verify", "-m",
+                         (*quiet.PLACEMENT_COMMIT, "-q", "-m",
                           f"chore(fr): change fragment of {branch}", "--", where)):  # fmt: skip
                 done = git_answer(frwt, *args)
                 if done.returncode != 0:

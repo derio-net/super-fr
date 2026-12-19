@@ -1992,9 +1992,20 @@ recorded the old placement. From then on every fr command there, `fr push`,
 artifacts` (which is how CI notices) refuse, naming
 `fr placement migrate-branch`. None of them moves anything.
 `fr placement migrate-branch`, run in that workspace, moves the branch's own
-files to where the placement keeps them, as one commit on each side, and
-pushes both. Run again after an interrupted push, it pushes what it already
-committed. The branch gets a feature of its own there, and that feature always names
+files to where the placement keeps them and pushes both sides. When moving to
+quiet, fr commits the copy on `fr`, removes the files from the product branch,
+then records that branch's head on `fr`. Product commit hooks still run on the
+product branch. fr's own commits on `fr` and `fr-config` skip those hooks without
+changing Git settings or disabling signing.
+
+If the move to quiet fails before publication, fr takes back its own changes.
+If a writer moved a tip or edited a file in the meantime, inspect the reported
+commits and paths before retrying. If Git lost the reply to a push, fr checks
+both remote tips. Matching tips mean success. When publication is uncertain,
+fr keeps the local commits: check both remote branches, then run
+`fr placement migrate-branch` again in the same workspace to finish the push.
+
+The branch gets a feature of its own there, and that feature always names
 the workspace's branch, whatever a run's cursor says. The branch may also have changed
 a file of another feature: its spec, a journal, a plan or a run. That feature stays as
 it was and keeps its names. The changed file goes into the branch's own feature, below
