@@ -11,7 +11,7 @@ covers:
   - packages/fr/src/fr/git_policy/vouch.py
   - packages/fr/src/fr/placement/move_write.py
   - scripts/changes.py
-reviewed: 2026-12-18 clarified malformed bypass entries and conflicting organization sources
+reviewed: 2026-12-19 unchanged trust rules; the preflight reads the intended checkout without refreshing its index
 ---
 
 # Protecting quiet history without blocking writers

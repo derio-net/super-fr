@@ -31,6 +31,7 @@ from fr.git import (
     GitRefusal,
     GitUnavailableError,
     git_answer,
+    git_env,
     remote_default_ref,
     remote_name,
 )
@@ -394,6 +395,7 @@ def paths_dirty(repo_root: Path, *paths: Path) -> bool:
     for checkout, group in groups.items():
         done = subprocess.run(
             ["git", "-C", str(checkout), "status", "--porcelain", "--", *group],
+            env=git_env(),
             check=False,
             capture_output=True,
             text=True,

@@ -1356,7 +1356,9 @@ def fr_worktree_problem(fr_root: Path, *, dirty: bool = True) -> str | None:
 
 def _default_network(root: Path) -> Network:
     def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
-        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        from fr.git import git_env
+
+        env = git_env({"GIT_TERMINAL_PROMPT": "0"})
         try:
             return subprocess.run(
                 argv,
@@ -1826,10 +1828,10 @@ def _orphan_commit(
     `100755` (a moved `.fr/candidate-install` stays runnable)."""
     import tempfile
 
-    from fr.git import git_argv
+    from fr.git import git_argv, git_env
 
     with tempfile.TemporaryDirectory() as tmp:
-        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+        env = git_env({"GIT_INDEX_FILE": str(Path(tmp) / "index")})
 
         def run(*args: str, stdin: str | None = None) -> str:
             done = subprocess.run(

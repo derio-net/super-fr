@@ -61,6 +61,7 @@ from fr.commands.common import (
     require_migrated_layout,
     resolve_repo_root,
 )
+from fr.git import git_env
 from fr.isolation.branchrefs import resolve_branch_refs
 from fr.isolation.landing import (
     branch_changed_paths,
@@ -699,6 +700,7 @@ def _edited_in_worktree(repo_root: Path, path: Path) -> bool:
 
     rc = subprocess.run(
         ["git", "-C", str(repo_root), "diff", "--quiet", "--", str(path)],
+        env=git_env(),
         capture_output=True,
         check=False,
     ).returncode
@@ -1009,6 +1011,7 @@ def _porcelain(root: Path) -> set[str]:
 
     out = subprocess.run(
         ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=all"],
+        env=git_env(),
         capture_output=True,
         check=False,
     ).stdout

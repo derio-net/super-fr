@@ -14,6 +14,8 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
+from fr.git import git_env
+
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
 _BASE32 = "0123456789abcdefghijklmnopqrstuv"
@@ -67,7 +69,7 @@ def subprocess_runner(
             check=check,
             capture_output=capture,
             text=True,
-            env=env,
+            env=git_env(source=env) if argv[0] == "git" else env,
             timeout=timeout,
             stdin=subprocess.DEVNULL if timeout is not None else None,
         )

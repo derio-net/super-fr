@@ -7,7 +7,7 @@ covers:
   - packages/fr/src/fr/cli.py
   - packages/fr/src/fr/commands/*.py
   - scripts/sync-readme.py
-reviewed: 2026-12-19 settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move's PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-19 still true; acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
 ---
 
 # The fr command line

@@ -41,6 +41,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO
 
+from fr.git import git_env
+
 from .reap import GcAction
 from .runner import _home
 
@@ -67,7 +69,7 @@ class _Entry:
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False
+        ["git", "-C", str(cwd), *args], env=git_env(), capture_output=True, text=True, check=False
     )
 
 

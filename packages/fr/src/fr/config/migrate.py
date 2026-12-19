@@ -40,6 +40,7 @@ from fr.config.movers import mover
 from fr.config.space import ALLOWLIST, CONFIG_BRANCH
 from fr.config.space import SPACE_DIR as SPACE_DIR
 from fr.config.space import rel as rel
+from fr.git import git_env
 
 if TYPE_CHECKING:
     from fr.config.change import Opened
@@ -195,6 +196,7 @@ def quiet_stamp(path: Path) -> int | None:
     differs is the checkout."""
     done = subprocess.run(
         ["git", "-C", str(path.parent), "symbolic-ref", "-q", "HEAD"],
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -264,6 +266,7 @@ def _config_settings_for_legacy(path: Path) -> str | None:
     def sha(cwd: Path, ref: str) -> str | None:
         done = subprocess.run(
             ["git", "-C", str(cwd), "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+            env=git_env(),
             capture_output=True,
             text=True,
             check=False,
@@ -272,6 +275,7 @@ def _config_settings_for_legacy(path: Path) -> str | None:
 
     head = subprocess.run(
         ["git", "-C", str(path.parent), "rev-parse", "--show-toplevel"],
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -286,6 +290,7 @@ def _config_settings_for_legacy(path: Path) -> str | None:
     target = parent.relative_to(top).as_posix()
     branch = subprocess.run(
         ["git", "-C", str(top), "symbolic-ref", "--short", "-q", "HEAD"],
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -537,6 +542,7 @@ def is_executable(product: Path, source: Path) -> bool:
     rel_path = Path(source).relative_to(product).as_posix()
     tracked = subprocess.run(
         ["git", "-C", str(product), "ls-files", "--error-unmatch", "--", rel_path],
+        env=git_env(),
         capture_output=True,
         check=False,
     )
@@ -546,6 +552,7 @@ def is_executable(product: Path, source: Path) -> bool:
             return False
         listed = subprocess.run(
             ["git", "-C", str(product), "ls-tree", found[1], "--", rel_path],
+            env=git_env(),
             capture_output=True,
             text=True,
             check=False,
@@ -587,6 +594,7 @@ def _landed(product: Path, clean: set[str]) -> set[str]:
         return set()
     done = subprocess.run(
         ["git", "-C", str(product), "diff", "--name-only", found[1], "HEAD", "--"],
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -596,6 +604,7 @@ def _landed(product: Path, clean: set[str]) -> set[str]:
     differ = {line for line in done.stdout.splitlines() if line}
     present = subprocess.run(
         ["git", "-C", str(product), "ls-tree", "-r", "--name-only", found[1]],
+        env=git_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -611,7 +620,11 @@ def _clean_tracked(product: Path) -> set[str]:
 
     def lines(*args: str) -> set[str]:
         done = subprocess.run(
-            ["git", "-C", str(product), *args], capture_output=True, text=True, check=False
+            ["git", "-C", str(product), *args],
+            env=git_env(),
+            capture_output=True,
+            text=True,
+            check=False,
         )
         return {line for line in done.stdout.splitlines() if line}
 
@@ -649,7 +662,9 @@ def source_text(product: Path, source: Path) -> str:
     rel_path = refuse_link(product, source)
 
     def git(*args: str) -> subprocess.CompletedProcess[bytes]:
-        return subprocess.run(["git", "-C", str(product), *args], capture_output=True, check=False)
+        return subprocess.run(
+            ["git", "-C", str(product), *args], env=git_env(), capture_output=True, check=False
+        )
 
     if not git("ls-files", "--error-unmatch", "--", rel_path).returncode == 0:
         if not Path(source).is_file():
@@ -729,7 +744,9 @@ def profiles_body(product: Path, source: Path) -> str:
     rel_path = refuse_link(product, source)
 
     def git(*args: str) -> subprocess.CompletedProcess[bytes]:
-        return subprocess.run(["git", "-C", str(product), *args], capture_output=True, check=False)
+        return subprocess.run(
+            ["git", "-C", str(product), *args], env=git_env(), capture_output=True, check=False
+        )
 
     disk = Path(source).read_text()
     tracked = git("ls-files", "--error-unmatch", "--", rel_path).returncode == 0
@@ -942,7 +959,10 @@ def restore_committed(product: Path, source: Path) -> None:
     in the target's working tree. An untracked file is left as it is."""
     rel_path = refuse_link(product, source)
     shown = subprocess.run(
-        ["git", "-C", str(product), "show", f"HEAD:{rel_path}"], capture_output=True, check=False
+        ["git", "-C", str(product), "show", f"HEAD:{rel_path}"],
+        env=git_env(),
+        capture_output=True,
+        check=False,
     )
     if shown.returncode == 0 and Path(source).read_bytes() != shown.stdout:
         from fr.artifacts.atomic import write_text_atomic

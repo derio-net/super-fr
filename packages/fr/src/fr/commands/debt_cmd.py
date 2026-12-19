@@ -23,6 +23,7 @@ from fr.artifacts.layout import layout_for
 from fr.commands.common import resolve_repo_root
 from fr.debt.render import BOT_LOGINS  # the one definition, shared with `fr triage`
 from fr.forge_body import replace_hidden  # one predicate, shared with `read_failure`
+from fr.git import git_env
 
 if TYPE_CHECKING:
     from fr.archive import MergeEvidence
@@ -358,7 +359,7 @@ def _git(
         capture_output=True,
         text=True,
         check=False,
-        env=env,
+        env=git_env(source=env),
     )
     if check and done.returncode != 0:
         said = (done.stderr or done.stdout).strip()

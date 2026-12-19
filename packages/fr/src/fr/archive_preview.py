@@ -18,6 +18,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from fr.git import git_env
+
 SCRATCH_PREFIX = "fr-archive-dry-run-"
 
 # Every `GhClient` method is in exactly one set (a test pins it): a method the protocol
@@ -212,7 +214,7 @@ post-checkout hook would run on `worktree add`, review p3-r7)."""
 
 def _env() -> dict[str, str]:
     """The scratch's git environment: no LFS smudge, so `worktree add` downloads nothing."""
-    return {**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"}
+    return git_env({"GIT_LFS_SKIP_SMUDGE": "1"})
 
 
 def _git(root: Path, *argv: str, stdin: bytes | None = None) -> bytes:

@@ -26,6 +26,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from fr.git import git_env
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 
 __all__ = ["assert_no_repo_mutation", "build_plan_journal"]
@@ -40,6 +41,7 @@ def _porcelain(repo_root: Path) -> str:
     try:
         done = subprocess.run(
             ["git", "-C", str(repo_root), "status", "--porcelain"],
+            env=git_env(),
             capture_output=True,
             text=True,
             timeout=GIT_TIMEOUT_SECONDS,

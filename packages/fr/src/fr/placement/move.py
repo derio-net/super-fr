@@ -38,6 +38,7 @@ from __future__ import annotations
 import json
 import re
 import shlex
+import subprocess
 from collections.abc import Callable, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field
@@ -395,7 +396,10 @@ def dirty_workspaces(root: Path) -> list[str]:
         if real in seen:
             continue
         seen.add(real)
-        status = _git(where, "status", "--porcelain", check=False).decode().rstrip()
+        try:
+            status = _git(where, "status", "--porcelain").decode().rstrip()
+        except (MoveError, OSError, subprocess.TimeoutExpired) as exc:
+            raise MoveError(f"fr placement move: cannot read status in {where}: {exc}") from exc
         if status:
             first = status.splitlines()[0][3:]
             out.append(f"{where}{f' ({branch})' if branch else ''}: {first}")
