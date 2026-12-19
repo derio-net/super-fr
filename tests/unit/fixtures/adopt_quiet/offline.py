@@ -149,6 +149,10 @@ def command(world, cmd, cwd):
         name = cmd[2]
         row = world[name]
         if "--check" in cmd:
+            # A rule or app the forge shows but whose full check still fails (an unseen
+            # bypass actor, a missing environment).
+            if ("rules" if "--rules-only" in cmd else "app") in row.get("check_fails", ()):
+                return None
             return (
                 ""
                 if row.get("rules", RULES) and ("--rules-only" in cmd or row.get("app"))

@@ -199,6 +199,47 @@ def test_rule_review_and_app_are_distinct_authorizations(tmp_path: Path) -> None
     assert effects(tmp_path) == before
 
 
+def test_a_chosen_app_stays_owed_until_its_check_passes(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    db.write_text(json.dumps({A: {"quiet": True, "app": True, "check_fails": ["app"]}}))
+    first = rollout(tmp_path, [A], "--app", A)
+    assert first.returncode == 1 and "app-incomplete" in first.stdout, first.stdout
+    written = effects(tmp_path)
+    for answers in (None, "example-one\ny\n"):
+        if answers is None:
+            again = rollout(tmp_path, [A])
+        else:
+            (tmp_path / "tty").touch()
+            again = invoke(tmp_path, "--yes", answers=answers)
+            (tmp_path / "tty").unlink()
+        assert again.returncode == 1 and "app-incomplete" in again.stdout, again.stdout
+        assert "pending=1" in again.stdout and effects(tmp_path) == written
+    rows = json.loads(db.read_text())
+    rows[A]["check_fails"] = []
+    db.write_text(json.dumps(rows))
+    done = rollout(tmp_path, [A])
+    assert done.returncode == 0 and "pending=0" in proof(done)
+    assert effects(tmp_path) == written
+
+
+def test_a_failed_rule_check_is_owed_on_an_identical_retry(tmp_path: Path) -> None:
+    db = tmp_path / "forge.json"
+    world = {A: {"quiet": True, "rules": [], "check_fails": ["rules"]}}
+    db.write_text(json.dumps(world))
+    options = ["--trust-fr-config", f"{A}={heads(world[A])['fr-config']}"]
+    for _ in range(2):
+        result = rollout(tmp_path, [A], *options)
+        assert result.returncode == 1 and "rules-incomplete" in result.stdout, result.stdout
+        assert "pending=1" in proof(result)
+    assert effects(tmp_path) == [A + " rules"]
+    rows = json.loads(db.read_text())
+    rows[A]["check_fails"] = []
+    db.write_text(json.dumps(rows))
+    done = rollout(tmp_path, [A], *options)
+    assert done.returncode == 0 and "pending=0" in proof(done)
+    assert effects(tmp_path) == [A + " rules"]
+
+
 def moving(**options):
     return {"main": {PROFILE: "{}", ".fr/ci.yaml": "tests: ci"}, **options}
 
