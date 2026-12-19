@@ -67,6 +67,7 @@ from fr.artifacts.layout import (
     Want,
     id_of_rel,
     repo_rel,
+    repo_rels,
 )
 from fr.artifacts.view import unsafe_path
 from fr.settings import SettingsError
@@ -227,6 +228,35 @@ def feature_at(directory: Path) -> tuple[Path, str] | None:
     if features.name != FEATURES or split_id(fid) is None:
         return None
     return features.parent, fid
+
+
+def archived_plan(directory: Path) -> bool:
+    """Is this an archive folder, or the same plan after a move or conversion?
+
+    A mixed feature keeps the old ids of just the archived plans. Neither a merge
+    alone nor a former name makes a live plan historical.
+    """
+    from fr.placement.merged import parse_cache
+
+    parent = directory.parent
+    for kind in ("plan-archived", "plan-legacy-archived"):
+        if any(parent.match(rel) for rel in repo_rels(kind)):
+            return True
+
+    root = parent.parent
+    if parent.name != paths.PLANS_FOLDER or feature_at(root) is None:
+        return False
+    formerly = CleanLayout._formerly_at(root)
+    old = formerly.plans.get(directory.name) if formerly is not None else None
+    if old is None:
+        return False
+    text, _ = read_text_checked(root, root / AFTER / MERGED_FILE)
+    if not text:
+        return False
+    records, _ = parse_cache(text)
+    return any(
+        is_full_sha(r.merged) and (r.closeout or (r.moved and old in r.archived)) for r in records
+    )
 
 
 def role_of(fid: str, month: str, parts: Sequence[str]) -> tuple[str, str, str] | None:
