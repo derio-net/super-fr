@@ -159,6 +159,8 @@ def _quiet(
     from fr.git_policy.vouch import fr_head, made_since
 
     with quiet.fr_worktree_lock(frwt):
+        if not quiet.placement_checkout(frwt, quiet.QUIET_BRANCH):
+            raise SettingsError(f"{COMMAND}: {frwt} is not the quiet fr worktree")
         replaced = target.is_file()
         changed = not replaced or target.read_text() != text
         committed = False
@@ -168,7 +170,7 @@ def _quiet(
             write_text_atomic(target, text)
             fr_tip = fr_head(frwt)
             for args in (("add", "--", where),
-                         ("commit", "-q", "--no-verify", "-m",
+                         (*quiet.PLACEMENT_COMMIT, "-q", "-m",
                           f"chore(fr): change fragment of {branch}", "--", where)):  # fmt: skip
                 done = git_answer(frwt, *args)
                 if done.returncode != 0:

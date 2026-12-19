@@ -378,30 +378,32 @@ def rebuild(fr_root: Path, onto: str, commits: Sequence[str]) -> tuple[str, dict
     return parent, mapping
 
 
-def move(fr_root: Path, old: str, new: str) -> None:
-    """Move local `fr` from *old* to *new* in the fr worktree, which has it checked out: the
+def move(fr_root: Path, old: str, new: str, *, name: str = QUIET_BRANCH) -> None:
+    """Move the checked-out branch from *old* to *new* (also for migration rollback): the
     ref only if it is still *old*, then the index and the files that differ between the two,
     keeping every other change; put back as it was when that fails."""
     if old == new:
         return
-    branch = f"refs/heads/{QUIET_BRANCH}"
+    branch = f"refs/heads/{name}"
+    if _ok(fr_root, ["symbolic-ref", "-q", "HEAD"]).strip() != branch:
+        raise PushRefusedError(f"{fr_root} no longer has {branch} checked out")
     dirty = _dirty(fr_root, old, new)
     if dirty:
         raise PushRefusedError(
-            f"the fr worktree has uncommitted changes in {', '.join(dirty)}, which moving "
-            f"`{QUIET_BRANCH}` would change; nothing was moved"
+            f"uncommitted changes in {', '.join(dirty)} would be overwritten by moving "
+            f"`{name}`; nothing was moved"
         )
     done = run_git(fr_root, ["update-ref", branch, new, old])
     if done.returncode != 0:
         raise PushRefusedError(
-            f"`{QUIET_BRANCH}` moved while it was being rebuilt ({done.stderr.strip()}); "
+            f"`{name}` moved while it was being rebuilt ({done.stderr.strip()}); "
             "nothing was moved: run it again"
         )
     read = run_git(fr_root, ["read-tree", "-m", "-u", old, new])
     if read.returncode != 0:
         run_git(fr_root, ["update-ref", branch, old, new])
         raise PushRefusedError(
-            f"cannot bring the fr worktree's files to the rebuilt `{QUIET_BRANCH}` "
+            f"cannot bring the worktree's files to the rebuilt `{name}` "
             f"({read.stderr.strip()}); nothing was moved"
         )
 
@@ -419,10 +421,12 @@ def carry_made(fr_root: Path, mapping: dict[str, str]) -> None:
 def _dirty(fr_root: Path, old: str, new: str) -> list[str]:
     """The paths that differ between *old* and *new* and have uncommitted changes (staged,
     unstaged or untracked) in the fr worktree."""
-    touched = [n for n in _ok(fr_root, ["diff", "--name-only", "-z", old, new]).split("\0") if n]
+    changed = _ok(fr_root, ["diff", "--no-renames", "--name-only", "-z", old, new])
+    touched = [n for n in changed.split("\0") if n]
     if not touched:
         return []
-    status = _ok(fr_root, ["status", "--porcelain", "-z", "--untracked-files=all", "--",
+    status = _ok(fr_root, ["--literal-pathspecs", "status", "--porcelain", "-z",
+                           "--untracked-files=all", "--ignored", "--",
                            *touched]).split("\0")  # fmt: skip
     return sorted({entry[3:] for entry in status if len(entry) > 3})  # noqa: PLR2004
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -444,6 +445,87 @@ def replay(fr_root: Path, remote: str, tip: str | None = None) -> str:
     return new_tip
 
 
+@dataclass
+class CarryPush:
+    """One migration holding the shared lock from before the carry through recovery.
+
+    Only commits made in this attempt can be taken back. Once a push starts we must
+    prove non-publication before doing so, even if the git process failed or timed out.
+    """
+
+    shared: Path
+    product: str
+    original_fr: str
+    removing: bool = False
+    carry: str | None = None
+    record: str | None = None
+    publication: str = "not attempted"
+    paired: bool = False
+
+    @property
+    def metadata(self) -> str:
+        return self.record or self.carry or self.original_fr
+
+    def pair(self, root: Path, branch: str, *, keep: bool) -> None:
+        """Both refs or neither. A retry never guesses from subjects or a tracking ref."""
+        verb = "create" if keep else "delete"
+        _git(
+            root,
+            "update-ref",
+            "--stdin",
+            stdin=(
+                f"{verb} refs/fr/migrate-branch/{branch} {self.product}\n"
+                f"{verb} refs/fr/migrate-metadata/{branch} {self.metadata}\n"
+            ),
+        )
+        self.paired = keep
+
+    def remote_tips(self, root: Path, remote: str, branch: str) -> tuple[str | None, str | None]:
+        """Read both destinations together. A fetch mirror is not proof of a push."""
+        fetch = _git(root, "remote", "get-url", remote).splitlines()
+        push = _git(root, "remote", "get-url", "--push", "--all", remote).splitlines()
+        if len(push) != 1 or push != fetch:
+            raise PushRefusedError("cannot confirm publication from a different fetch URL")
+        code_ref, fr_ref = f"refs/heads/{branch}", f"refs/heads/{QUIET_BRANCH}"
+        listed = _git(root, "ls-remote", "--heads", remote, code_ref, fr_ref)
+        refs = {}
+        for row in listed.splitlines():
+            sha, sep, ref = row.partition("\t")
+            if (
+                not sep
+                or ref not in (code_ref, fr_ref)
+                or ref in refs
+                or not re.fullmatch(f"[0-9a-f]{{{len(self.product)}}}", sha)
+            ):
+                raise PushRefusedError("cannot read the remote tips")
+            refs[ref] = sha
+        return refs.get(code_ref), refs.get(fr_ref)
+
+    def observe(
+        self, root: Path, remote: str, branch: str, tip: str | None, *, rejected: bool
+    ) -> None:
+        code, metadata = self.remote_tips(root, remote, branch)
+        if code == self.product and metadata == self.metadata:
+            self.publication = "confirmed"
+        elif not rejected:
+            # Even a successful read of the old tips cannot exclude a receive-pack
+            # still finishing after a timeout or transport disconnect.
+            raise PushRefusedError("no final rejection from the destination")
+        elif code != self.product and (not tip or metadata != tip):
+            # A different, newer tip could include the attempted commit. A missing ref
+            # or a strict ancestor cannot. Never infer absence from a stale tracking ref.
+            for sent, seen in ((self.product, code), (tip, metadata)):
+                if (
+                    sent
+                    and seen
+                    and run_git(root, ["merge-base", "--is-ancestor", seen, sent]).returncode
+                ):
+                    raise PushRefusedError("the destination moved; inspect both remote refs")
+            self.publication = "refused"
+        else:
+            raise PushRefusedError("only one destination matches; inspect both remote refs")
+
+
 def atomic_push(
     root: Path,
     fr_root: Path,
@@ -452,6 +534,7 @@ def atomic_push(
     *,
     code: bool,
     record: Callable[[], str | None] | None = None,
+    carry: CarryPush | None = None,
 ) -> list[str]:
     """Quiet's push (R23): the feature branch and `fr` in ONE `git push --atomic` when
     code moved, `fr` alone when only bookkeeping did. When `fr` is rejected because
@@ -468,12 +551,22 @@ def atomic_push(
     from fr.settings import SettingsError
 
     try:
-        with fr_worktree_lock(fr_root):
+        if carry is not None and carry.shared != fr_root:
+            raise PushRefusedError("the placement worktree changed during migration")
+        with fr_worktree_lock(fr_root) if carry is None else nullcontext():
+            parent = (carry.carry or carry.original_fr) if carry else None
+            if carry and _sha(fr_root, "HEAD") != parent:
+                raise PushRefusedError("fr moved before recording the pushed head")
             subject = record() if record is not None else None
+            if carry is not None and subject is not None:
+                tip = _git(fr_root, "rev-parse", "HEAD").strip()
+                if not parent or _git(fr_root, "show", "-s", "--format=%P", tip).strip() != parent:
+                    raise PushRefusedError(f"fr moved while recording the pushed head: {tip}")
+                carry.record = tip
             try:
-                return _atomic_push(root, fr_root, remote, branch, code=code)
+                return _atomic_push(root, fr_root, remote, branch, code=code, carry=carry)
             except BaseException as e:
-                if subject is not None:
+                if subject is not None and carry is None:
                     _take_back(fr_root, subject, e)
                 raise
     except SettingsError as e:
@@ -499,7 +592,9 @@ def _take_back(fr_root: Path, subject: str, cause: BaseException) -> None:
     ) from cause
 
 
-def _atomic_push(root: Path, fr_root: Path, remote: str, branch: str, *, code: bool) -> list[str]:
+def _atomic_push(
+    root: Path, fr_root: Path, remote: str, branch: str, *, code: bool, carry: CarryPush | None
+) -> list[str]:
     from fr.git_policy import vouch
 
     # gh#2057: what `fr` carries is judged against origin/fr as it is now, every commit above it
@@ -513,7 +608,40 @@ def _atomic_push(root: Path, fr_root: Path, remote: str, branch: str, *, code: b
         names = ([branch] if code else []) + ([QUIET_BRANCH] if tip else [])
         if not names:
             return []
-        specs = ([branch] if code else []) + ([f"{tip}:refs/heads/{QUIET_BRANCH}"] if tip else [])
+        if carry:
+            expected = carry.metadata
+            if (
+                _sha(fr_root, "HEAD") != expected
+                or (tip or _sha(root, f"refs/remotes/{remote}/{QUIET_BRANCH}")) != expected
+                or _git(fr_root, "symbolic-ref", "-q", "HEAD").strip() != "refs/heads/fr"
+            ):
+                raise PushRefusedError(f"fr moved before the atomic push; expected {expected}")
+            if (
+                _sha(root, "HEAD") != carry.product
+                or _git(root, "symbolic-ref", "-q", "HEAD").strip() != f"refs/heads/{branch}"
+            ):
+                raise PushRefusedError(f"{branch} moved before the atomic push")
+            if carry.paired or tip is None:
+                # A fetch of a deleted branch can leave its tracking ref in place.
+                # Never turn an uncertain atomic send into a product-only retry.
+                observed, placed = carry.remote_tips(root, remote, branch)
+                if placed is None:
+                    raise PushRefusedError(f"{remote}/fr is missing; not recreating it")
+                if (observed, placed) == (carry.product, expected):
+                    carry.publication = "confirmed"
+                    if carry.paired:
+                        carry.pair(root, branch, keep=False)
+                    return [branch, QUIET_BRANCH]
+                if tip is None:
+                    # An earlier carry can already contain this exact removal's head.
+                    # Do not recreate it if deleted during the send. Check it again
+                    # after sending the product: Git would skip an up-to-date ref.
+                    if placed != expected:
+                        raise PushRefusedError("the destination lost the carried metadata")
+                elif observed == carry.product or placed == expected:
+                    raise PushRefusedError("the destination does not hold the expected pair")
+        product = f"{carry.product}:refs/heads/{branch}" if carry else branch
+        specs = ([product] if code else []) + ([f"{tip}:refs/heads/{QUIET_BRANCH}"] if tip else [])
         argv = (
             ["push", "--atomic", "-u", remote, *specs]
             if len(specs) > 1
@@ -521,11 +649,39 @@ def _atomic_push(root: Path, fr_root: Path, remote: str, branch: str, *, code: b
         )
         if any(a in FORCE_FLAGS or a.startswith("+") for a in argv[1:]):  # a last defence
             raise PushRefusedError(f"refusing a forced git call: git {' '.join(argv)}")
-        done = run_git(root, argv)
-        if done.returncode == 0:
+        if carry is not None:
+            if not carry.paired:
+                carry.pair(root, branch, keep=True)
+            argv.insert(1, "--porcelain")
+            carry.publication = "uncertain"
+        try:
+            done = run_git(root, argv)
+        except (OSError, subprocess.SubprocessError) as exc:
+            if carry is None:
+                raise
+            done = subprocess.CompletedProcess(argv, 1, "", str(exc))
+        if carry is not None:
+            # A ref Git reported as up to date was not part of its atomic update.
+            skipped = any(line.startswith("=\t") for line in done.stdout.splitlines())
+            if done.returncode == 0 and tip is not None and not skipped:
+                carry.publication = "confirmed"
+            else:
+                try:
+                    rejected = any(
+                        line.startswith("!\t") and "\t[remote rejected]" in line
+                        for line in done.stdout.splitlines()
+                    )
+                    carry.observe(root, remote, branch, tip, rejected=rejected)
+                except (PushRefusedError, OSError, subprocess.SubprocessError) as exc:
+                    raise PushRefusedError(f"{done.stderr.strip()}; {exc}") from exc
+                if carry.publication != "confirmed":
+                    raise PushRefusedError(f"push refused: {(done.stderr or done.stdout).strip()}")
+        if done.returncode == 0 or carry is not None:
             if tip is not None:
                 run_git(root, ["update-ref", f"refs/remotes/{remote}/{QUIET_BRANCH}", tip])
                 vouch.prune(fr_root, remote)
+            if carry is not None:
+                carry.pair(root, branch, keep=False)
             return names
         detail = (done.stderr or done.stdout).strip()
         listed = run_git(root, ["ls-remote", "--heads", remote, f"refs/heads/{QUIET_BRANCH}"])
