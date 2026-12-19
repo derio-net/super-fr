@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Read archived plans starting at phase zero without renumbering steps or losing references when moving to quiet or stealth.
