@@ -10,3 +10,8 @@ At 6eb4f0e2df run uv run pytest --fr-ended --no-cov tests/unit/test_placement_gi
 ### checkout-selection · hypothesis · Git environment outranks cwd and -C; porcelain refresh is independent of staging
 
 Compare the same explicit Git calls with inherited repository selectors removed only in their child environments. Disable optional index writes on probes, preserve explicit plumbing and check the status exit rather than reading stdout alone.
+
+<!-- fr:journal kind=root-cause scope=debug id=git-context created=2026-12-19T16:55:54+00:00 -->
+### git-context · root-cause · Inherited selectors override checkout discovery; status refresh is an optional write
+
+Git used the caller’s repository, work tree, object store or index instead of the directory passed to it. This mixed the linked product with quiet fr and fr-config. The move probe separately allowed a stat-cache write and ignored nonzero status, interpreting empty stdout as clean. The index-only control rules out staging as the cause of the path failures.
