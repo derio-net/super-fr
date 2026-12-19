@@ -829,3 +829,10 @@ amendments:
       2026-12-09-quiet-cleanup-and-default R35).'
     why: 'R35 keeps release validation: the tag-time floor check moved from the retired
       scripts/release.py into the train checker scripts/release_check.py.'
+  - row: version-floor-guard
+    op: drop-level
+    base: 8
+    level: unit
+    ref: super-fr:tests/unit/test_release_check.py#test_a_rerun_over_a_floor_mismatch_neither_retags_nor_opens_a_second_issue
+    why: The floor check reports a mismatch once, at first tag; a rerun over a reported
+      mismatch is a no-op.
