@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-never-started-git-dates
+captures:
+- host: h-157b6e36
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-19T16:02:52+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 01a28f05-46a6-71a7-8164-74db67a86b33
+    unavailable: reader failed

@@ -3,17 +3,21 @@ run: 2026-12-never-started-git-dates
 workflow: fr-debugging@1
 branch: fix/never-started-git-dates
 started: '2026-12-19T15:58:46+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-19T15:59:15+00:00'
+    state: done
+    at: '2026-12-19T16:02:51+00:00'
+    emitted:
+      debug: debug/never-started-git-dates.md
     units:
       step/debug:
         attempts:
         - dispatched: '2026-12-19T15:59:15+00:00'
           harness: omp
           session: 01a28f05-46a6-71a7-8164-74db67a86b33
+          returned: '2026-12-19T16:02:51+00:00'
+          outcome: done
   review:
     state: pending
   deliver:
