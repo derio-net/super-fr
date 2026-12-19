@@ -1,6 +1,8 @@
 fr_schema: 1
 branch: feat/quiet-cleanup-and-default
 base: 9120a5d08c22d3327e3eed680306f994f6ad10d7
+heads:
+- f78dd64479d49dc55dd4040aaddb688d02d21e66
 formerly:
   features:
   - moved__2026-12-09-quiet-cleanup-and-default
