@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Keep product hooks off quiet metadata commits and recover failed branch migrations without discarding unrelated work.
