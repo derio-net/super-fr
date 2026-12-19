@@ -3,17 +3,21 @@ run: 2026-12-omp-acceptance-reads
 workflow: fr-debugging@1
 branch: fix/omp-acceptance-reads
 started: '2026-12-19T16:47:45+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-19T16:48:18+00:00'
+    state: done
+    at: '2026-12-19T16:55:15+00:00'
+    emitted:
+      debug: debug/omp-acceptance-reads.md
     units:
       step/debug:
         attempts:
         - dispatched: '2026-12-19T16:48:18+00:00'
           harness: omp
           session: 01a28f33-11aa-7545-b99e-cafb85689a8f
+          returned: '2026-12-19T16:55:15+00:00'
+          outcome: done
   review:
     state: pending
   deliver:
