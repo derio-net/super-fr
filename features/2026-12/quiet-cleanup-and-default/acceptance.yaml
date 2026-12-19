@@ -614,3 +614,29 @@ amendments:
     why: Installed candidate covers fresh remote initialization, unchanged existing
       placements and refusal over artifacts. Notice behavior exercised with the switch
       both off and on; R41 stays off in this release, activation is separate (#1953).
+  - row: release-without-hold
+    op: set-status
+    base: 7
+    status: ci
+    notes: S5 phase 1 removed the hold readers, the hold relay and the workflow release
+      path (R35, row hold-readers-removed), completing the half that remained; the release
+      rule and the wave wait were already built.
+    why: S5 phase 1 removed the hold readers, the hold relay and the workflow release
+      path (R35, row hold-readers-removed), completing the half that remained; the release
+      rule and the wave wait were already built.
+  - row: release-without-hold
+    op: add-level
+    base: 8
+    level: unit
+    ref: super-fr:tests/unit/test_release_status.py
+    why: S5 phase 1 removed the hold readers, the hold relay and the workflow release
+      path (R35, row hold-readers-removed), completing the half that remained; the release
+      rule and the wave wait were already built.
+  - row: release-without-hold
+    op: add-level
+    base: 9
+    level: unit
+    ref: super-fr:tests/unit/test_release_workflow.py
+    why: S5 phase 1 removed the hold readers, the hold relay and the workflow release
+      path (R35, row hold-readers-removed), completing the half that remained; the release
+      rule and the wave wait were already built.
