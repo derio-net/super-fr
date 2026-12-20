@@ -345,6 +345,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "review-lenses-reviewer-return-checked",
         "review-lenses-shown-on-pr",
         "docs-check-default-base-readonly",
+        "docs-check-placement-advice",
         "acceptance-effective-matrix-fold",
         "acceptance-matrix-migration",
         "acceptance-fragments-amendments",
@@ -809,6 +810,11 @@ def test_run_leftovers(installed: Path, tmp_path: Path) -> None:
 
 def test_docs_check_default_base_readonly(installed: Path, tmp_path: Path) -> None:
     _scenario("docs-check-default-base-readonly", installed, tmp_path)
+
+
+def test_docs_check_placement_advice(installed: Path, tmp_path: Path) -> None:
+    """Row docs-check-placement-advice (spec 2026-12-docs-placement-accuracy R5, R8, R9)."""
+    _scenario("docs-check-placement-advice", installed, tmp_path)
 
 
 def test_acceptance_effective_matrix_fold(installed: Path, tmp_path: Path) -> None:
