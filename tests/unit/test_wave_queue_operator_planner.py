@@ -245,7 +245,7 @@ def test_the_executor_records_an_operator_eject_and_hands_nothing_back() -> None
     written: list[Any] = []
     handed: list[Any] = []
     owed: list[Any] = []
-    ports = SimpleNamespace(record=lambda e, **_: written.append(e), now=lambda: NOW,
+    ports = SimpleNamespace(repo=REPO, record=lambda e, **_: written.append(e), now=lambda: NOW,
                             owe=owed.append,
                             hand_back=lambda action: handed.append(action) or "handed")  # fmt: skip
     action = QueueAction("queue-eject", REPO, f"eject {OP}: removed", entries=(OP,),

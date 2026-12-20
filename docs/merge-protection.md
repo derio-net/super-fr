@@ -70,8 +70,8 @@ configuration app as part of that cleanup.
 
 ## Trust one quiet configuration commit
 
-Prefer an enforced review rule. On a private **github.com** repository where writers
-can already push directly to the product default, the owner can instead accept the
+Prefer an enforced review rule. A private **github.com** repository may already
+allow direct pushes to its default branch. In that case the owner can accept the
 risk of **one exact `fr-config` commit**. The two branches move independently.
 A writer could change an installer, direct a service to a different host, expose
 profile secrets, or change which tests or merges count. An owner grant is not a
@@ -81,8 +81,8 @@ Use a canonical HTTPS or Git SSH `origin` in a quiet checkout. Authenticate `gh`
 as the personal owner or an active owner of the organization, not a collaborator,
 repository administrator or bot. Git must be able to fetch. The credential needs
 read access to the private repository, metadata, contents, branches and effective
-rules, plus the authenticated user's organization membership for an organization
-(for example `read:org` with a classic token). Check organization SSO authorization.
+rules. For an organization, it must also read your membership (for example
+`read:org` with a classic token). Check organization SSO authorization.
 The repository must be active. Both its actual default and `fr-config` must be
 unprotected, including classic protection and rulesets. Only the specific GitHub
 Free private-repository rules limitation counts in place of empty rules, never

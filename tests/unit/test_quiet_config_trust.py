@@ -26,6 +26,8 @@ from tests.unit.settings_repo import git
 from tests.unit.test_config_degraded import MINE_CANDIDATE, MINE_LIGHT, PROFILES
 from tests.unit.test_config_protection_executors import INSTALL, RULES, SLUG, _quiet_with_config
 
+pytestmark = pytest.mark.own_artifacts
+
 BASE = f"repos/{SLUG}"
 CONFIG = f"{BASE}/branches/fr-config"
 DEFAULT = f"{BASE}/branches/stable"

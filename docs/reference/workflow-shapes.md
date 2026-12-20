@@ -141,7 +141,7 @@ The first hit wins:
 1. `.fr/workflows/<name>.yaml` in the repo's configuration space: your override, used whole.
    That space is the product checkout under `repo`, or the `fr-config` branch under `quiet`.
    Under `stealth` it is `<target-dir>/.fr/` on the tracking repo's `<branch>-config`.
-   On those branches fr requires enforcement or, under quiet only, a current
+   Both branches need enforcement by default. Only `quiet` accepts an
    [owner grant](../merge-protection.md#trust-one-quiet-configuration-commit).
    fr reads the authorized commit, not a local override. When it confirms that
    neither authority applies, it continues to the shipped sources. A failed
