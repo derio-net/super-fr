@@ -67,9 +67,15 @@ rows:
       never substitutes for applicable green evidence on the code and base being delivered.
     origin:
     - spec:2026-12-batch-workflow-solo#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_solo_ci.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_solo_ci
+    status: ci
+    notes: Installed candidate rejects advisory evidence and stale reuse. CI fixtures
+      cover pending, red, superseded and changed-base results and quiet metadata-only
+      publication.
     verify: candidate
     scenario: tests/scenarios/solo-ci.sh
   - id: solo-debug
