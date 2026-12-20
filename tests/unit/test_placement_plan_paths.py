@@ -155,6 +155,7 @@ def _delivered(worktree: Path) -> str:
     return SPEC
 
 
+@pytest.mark.legacy_workflows  # `_delivered` writes an `@1` cursor itself; schema 2 seals it
 def test_pickup_run_from_the_base_clone_finds_a_quiet_features_run(
     quiet: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

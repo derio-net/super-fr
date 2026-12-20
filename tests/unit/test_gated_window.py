@@ -380,3 +380,117 @@ def test_a_repo_the_pass_left_unread_is_never_opened_for_its_window_or_environme
     assert since == {} and unread == skip
     envs, unread = wave_driver_reads.ReadsMixin._final_envs(NoOpen(), {"o/gone"}, skip)  # type: ignore[arg-type]
     assert envs == {} and unread == skip
+
+
+# -- a schema-2 run's PR waits on what its delivery published (spec 2026-12-batch-workflow-solo
+# §D, R13): typed obligations, read the same way by the board and the driver --
+
+
+def _typed_world(labels: list[str], *, listed: bool, closed: bool = False) -> object:
+    """`_board_world` merged after the window, with #10 in the collected gated/passed lists
+    only when *listed* (a label removed by hand takes it off both), and batch m closed out
+    when *closed*."""
+    from tests.unit.triage_board_fixtures import (
+        DELIVERED,
+        dispatch,
+        facts,
+        issue,
+        j,
+        judgements,
+        pr,
+    )
+    from tests.unit.triage_board_fixtures import batch as mk_batch
+
+    merged = pr(10, "feat/batch-m", state="MERGED", merged_at="2026-12-12T10:00:00Z",
+                labels=labels)  # fmt: skip
+    open_ = pr(11, "feat/batch-a", labels=["approved-fr", "gate:tester"], **DELIVERED)
+    f = facts([issue(1, prs=[merged]), issue(2, prs=[open_])], schema=13,
+              config={"example-org/widgets": {"queue": {"ci": "push"}}},
+              gated_prs=[merged] if listed else [], passed_prs=[])  # fmt: skip
+    m_events = [dispatch("m")]
+    if closed:
+        m_events.append({"kind": "closeout", "at": "2026-12-12T11:00:00Z", "runner": "fake",
+                         "handle": "h", "archived": 12})  # fmt: skip
+    jd = judgements(
+        {"widgets#1": j(1), "widgets#2": j(1)},
+        [mk_batch("m", [1], wave=1, events=m_events),
+         mk_batch("a", [2], wave=2, events=[dispatch("a")])],
+    )  # fmt: skip
+    return f, jd
+
+
+def _typed(owed: dict[int, tuple[str, ...]] | Exception) -> tuple[list[int], object]:
+    asked: list[int] = []
+
+    def typed(repo: str, number: int) -> tuple[str, ...]:
+        asked.append(number)
+        if isinstance(owed, Exception):
+            raise owed
+        return owed.get(number, ())
+
+    return asked, typed
+
+
+def _both(f: object, jd: object, inputs: object) -> dict[str, str]:
+    """The waiting lines of the board, after asserting the driver's view reads the same."""
+    from dataclasses import replace
+
+    from fr.triage.gated_merged import gated_reads
+    from fr.triage.views import drive_snapshot
+
+    board = drive_snapshot(f, jd, gated=inputs)  # type: ignore[arg-type]
+    found, unread = gated_reads(
+        f, jd.batches, since=inputs.since, since_unread=inputs.since_unread,  # type: ignore[attr-defined]
+        vouch=inputs.vouch, typed=inputs.typed,  # type: ignore[attr-defined]
+    )  # fmt: skip
+    assert _waiting(replace(board, gated_merged=found, gated_unread=unread)) == _waiting(board)
+    return _waiting(board)
+
+
+def test_a_removed_label_erases_no_typed_obligation() -> None:
+    """Batch m's PR #10 lost its `gate:tester` label by hand, so collect lists it nowhere; its
+    run still owes `tester`, so the later gated batch a keeps waiting. Read from labels alone
+    (no typed reader), a would be admitted: the reading this replaces."""
+    from fr.triage.gated_merged import GatedInputs
+
+    from tests.unit.triage_board_fixtures import REPO
+
+    f, jd = _typed_world([], listed=False)  # type: ignore[misc]
+    asked, typed = _typed({10: ("tester",)})
+    inputs = GatedInputs(since={REPO: WINDOW}, typed=typed)  # type: ignore[arg-type]
+    assert _both(f, jd, inputs)["a"].startswith("waiting: gates of wave 1 (#10)")
+    assert set(asked) == {10}
+    assert "a" not in _both(f, jd, GatedInputs(since={REPO: WINDOW}))
+
+
+def test_a_pass_label_with_no_qualified_pass_credits_no_typed_obligation() -> None:
+    """#10 carries a vouched `gate:tester-passed`, but no qualified pass for its run, landing
+    and obligations: the label credits nothing, and a still waits. Once every run passed,
+    nothing holds."""
+    from fr.triage.gated_merged import GatedInputs
+
+    from tests.unit.triage_board_fixtures import REPO
+
+    f, jd = _typed_world(["gate:tester-passed"], listed=True)  # type: ignore[misc]
+    _, vouched = _vouched("gate:tester-passed")
+    _, owes = _typed({10: ("tester",)})
+    inputs = GatedInputs(since={REPO: WINDOW}, vouch=vouched, typed=owes)  # type: ignore[arg-type]
+    assert _both(f, jd, inputs)["a"].startswith("waiting: gates of wave 1 (#10)")
+    _, done = _typed({})
+    inputs = GatedInputs(since={REPO: WINDOW}, vouch=vouched, typed=done)  # type: ignore[arg-type]
+    assert "a" not in _both(f, jd, inputs)
+
+
+def test_a_closed_out_batch_is_not_read_and_an_unread_obligation_holds() -> None:
+    from fr.triage.gated_merged import GatedInputs
+
+    from tests.unit.triage_board_fixtures import REPO
+
+    f, jd = _typed_world([], listed=False, closed=True)  # type: ignore[misc]
+    asked, typed = _typed({10: ("tester",)})
+    assert "a" not in _both(f, jd, GatedInputs(since={REPO: WINDOW}, typed=typed))  # type: ignore[arg-type]
+    assert asked == []  # its close-out waited for every pass: nothing left to read
+    f, jd = _typed_world([], listed=False)  # type: ignore[misc]
+    _, broken = _typed(RuntimeError(f"HTTP 502 https://user:{TOKEN}@api.example.invalid/x"))
+    line = _both(f, jd, GatedInputs(since={REPO: WINDOW}, typed=broken))["a"]  # type: ignore[arg-type]
+    assert "typed obligations of #10 could not be read" in line and TOKEN not in line

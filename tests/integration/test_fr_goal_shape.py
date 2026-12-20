@@ -36,7 +36,6 @@ from fr.workflow.resolve import resolve_workflow
 from typer.testing import CliRunner
 
 from tests.unit.requirements_support import seed_requirements, write_phase_splits, write_shape_file
-from tests.unit.shipped_env import defaults_root
 from tests.unit.spec_review_support import spec_review_evidence
 
 pytestmark = pytest.mark.own_artifacts
@@ -135,7 +134,12 @@ def test_implement_step_is_the_only_for_each_phase_step() -> None:
     manifest = resolve_workflow("fr-goal", REPO_ROOT, shipped_root=SHIPPED_WORKFLOWS_DIR)
     for_each_steps: list[Step] = [s for s in manifest.steps if s.for_each is not None]
     assert [s.id for s in for_each_steps] == ["implement"]
-    assert for_each_steps[0].agent == "super-fr:fr-phase-executor"
+    # schema 2 (spec 2026-12-batch-workflow-solo §A): the group is the engine's, and the
+    # phase executor is the agent of the member each phase dispatches
+    group = for_each_steps[0]
+    assert (group.station, group.agent) == ("engine", None)
+    member = next(s for s in group.steps if s.id == "implement-phase")
+    assert member.agent == "super-fr:fr-phase-executor"
 
 
 # ---------------------------------------------------------------------------
@@ -197,13 +201,18 @@ def _workspace(tmp_path: Path, branch: str) -> Path:
 
 
 def _fr(root: Path, argv: list[str]):
+    """The walks here drive the engine as a legacy `fr-goal@1` cursor does (the shipped
+    default is schema 2; `tests/unit/test_shipped_solo_contract.py` pins its graph): a run
+    starts on the frozen version-1 definition."""
+    from tests.unit.shipped_env import legacy_defaults
+
     return CliRunner().invoke(
         app,
         argv,
         env={
             **os.environ,
             "FR_REPO_ROOT": str(root),
-            "FR_SHIPPED_DEFAULTS_DIR": str(defaults_root(SHIPPED_WORKFLOWS_DIR, "workflows")),
+            "FR_SHIPPED_DEFAULTS_DIR": str(legacy_defaults(root.parent)),
         },
     )
 

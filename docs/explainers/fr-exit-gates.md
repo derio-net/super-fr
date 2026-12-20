@@ -16,7 +16,7 @@ covers:
   - docs/verification-strategies.md
   - docs/exit-gates-release-walk.md
   - docs/gate-backfill.md
-reviewed: 2026-12-19 backfill still applies the same gates when checking a sibling worktree; train-only release advice, tag checks and retired hold removal (quiet cleanup R35)
+reviewed: 2026-12-20 a schema-2 run publishes its obligations at delivery; passes name run, landing and digest, and a shared instance label moves only on the complete join (spec 2026-12-batch-workflow-solo §D); 2026-12-19 backfill still applies the same gates when checking a sibling worktree; train-only release advice, tag checks and retired hold removal (quiet cleanup R35)
 ---
 
 ## What work cannot finish in the pull request?
@@ -119,6 +119,19 @@ holds the release as the plain gate does. The passed label is the record of a pa
 removes it. A label that names a gate but has a mistake in it, such as `gate:ops-post@Prod`
 (an environment name starts with a lower-case letter), still holds its gate, and no passed label
 releases it: change the label to a correct one. The board names such a label. Nothing about a gate lives in a file in the repo, so passing one needs no commit.
+
+A run on a `schema: 2` workflow also publishes what it owes. At delivery fr comments an
+obligations marker on the pull request: the run, a digest of the reviewed obligations,
+whether `ops-pre` is owed, and each post-merge instance. Removing a label does not remove
+what the marker says is owed. Each pass of that run names the run and the digest. A
+post-merge pass also names the landing, which is the merged head. A pass for another run,
+another landing or an older declaration does not count, and neither does a pass without
+these names. When two runs on one pull request both owe `tester@prod`, the label changes
+to passed only after both runs have passed it. Until then `fr gate pass` records the first
+pass and names the run that still owes it. A delivered declaration that changes at the
+same head voids the `ops-pre` pass. The queue, `fr release status` and the release checker
+(`scripts/release_forge.py`) read the same markers, and count a marker only from an
+account with write access.
 
 ## Who passes a gate?
 

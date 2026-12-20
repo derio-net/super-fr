@@ -347,7 +347,7 @@ def _stage_gate() -> Any:
 
     from tests.unit.test_ops_gate import _state
 
-    return SimpleNamespace(target=SimpleNamespace(slug="p", run=_state()))
+    return SimpleNamespace(target=SimpleNamespace(slug="p", run=_state(), evidence=("plan", "p")))
 
 
 SPEC_JOURNAL = f"{FEATURE}/spec-journal.md"

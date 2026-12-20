@@ -380,6 +380,7 @@ def test_an_adopted_historical_review_is_not_debt(tmp_path: Path, repo_root: Pat
         repo, adopt.PLAN_SLUG, [{"kind": "review", "id": "rev-h", "phase": 1, "title": "r"}]
     )
     state = adopt.adopt_run(repo, plan_dir, branch=adopt.BRANCH, shipped_root=shipped)
+    adopt._commit_all(repo)  # as `fr run adopt` commits it: a schema-2 cursor is read committed
 
     status = adopt._invoke(repo, shipped, ["run", "status", state.run])
     check = adopt._invoke(repo, shipped, ["run", "check", state.run])

@@ -171,7 +171,11 @@ def test_the_merged_pr_read_uses_the_workflow_token(
     assert isinstance(env, dict) and env["GH_TOKEN"] == "workflow-token"
 
 
-def test_the_forge_read_counts_only_landed_prs_including_a_closed_landing(tmp_path: Path) -> None:
+def test_the_forge_read_counts_only_landed_prs_including_a_closed_landing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # every merged PR's comments are read for typed obligations (§D), which names the repo
+    monkeypatch.setenv("GITHUB_REPOSITORY", "derio-net/example")
     _git(tmp_path, "init", "-q", "-b", "main")
     _git(tmp_path, "commit", "--allow-empty", "-qm", "base")
     _git(tmp_path, "tag", "v4.23.0")

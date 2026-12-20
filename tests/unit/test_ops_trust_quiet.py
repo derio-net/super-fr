@@ -80,7 +80,10 @@ def test_the_untrusted_refusal_names_a_plan_outside_the_checkout_by_its_path(
 
     monkeypatch.setenv("FR_OPS_TRUST_DIR", str(tmp_path / "store"))
     plan = tmp_path / "fr/features/2026-12/x/plans/p"
-    sel = SimpleNamespace(root=tmp_path / "ws", plan_dir=plan, fingerprint={"op:a": "x"}, tree={})
+    from fr.ops.source import OpsSource
+
+    source = OpsSource(root=tmp_path / "ws", key="p", plan_dir=plan)
+    sel = SimpleNamespace(root=tmp_path / "ws", source=source, fingerprint={"op:a": "x"}, tree={})
     with pytest.raises(typer.Exit):
         _require_trust("status", sel, runbook=False)  # type: ignore[arg-type]
     assert f"fr ops trust --plan {plan}`" in capsys.readouterr().err

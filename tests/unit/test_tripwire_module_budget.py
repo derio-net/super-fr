@@ -65,8 +65,10 @@ BUDGETS: dict[str, int] = {
     f"{SRC}plan_ops.py": 700,
     # #1516 split the value types, the wave-export leaf and the hand-back decisions out.
     # 1420 (gates-and-queue review p5-r5): the `repo` placement's collected close-out planning
-    # left; 1400 lines, +20 headroom.
-    f"{SRC}triage/batch_drive.py": 1420,
+    # left; 1400 lines, +20 headroom. 1430 (spec 2026-12-batch-workflow-solo §D): the typed
+    # dependency and close-out joins are read in the snapshot (`wave_driver_snapshot`) and
+    # decided in `fr.verification.lifecycle`; the pass keeps only the two fields it consults.
+    f"{SRC}triage/batch_drive.py": 1430,
 }
 
 HELD: frozenset[str] = frozenset(

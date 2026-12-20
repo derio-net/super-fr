@@ -19,7 +19,7 @@ from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
 from fr.workflow.check import check_workflow
 from fr.workflow.resolve import resolve_workflow
 
-from tests.integration.test_fr_goal_shape import SHIPPED_WORKFLOWS_DIR, _fr, _workspace
+from tests.integration.test_fr_goal_shape import SHIPPED_WORKFLOWS_DIR, _workspace
 from tests.unit.record_support import write_record
 
 pytestmark = pytest.mark.own_artifacts
@@ -28,6 +28,22 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 RUN = "r1"
 SLUG = "2026-11-25-broken-thing"
 JOURNAL_REL = f"{ARTIFACT_ROOT}/journals/debug/{SLUG}.md"
+
+
+def _fr(root: Path, argv: list[str]):
+    """These tests pin the legacy `fr-debugging@1` engine a recorded cursor keeps (the
+    shipped default is schema 2, driven in `test_solo_debug.py`): the run starts on the
+    frozen version-1 definition."""
+    import os
+
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    from tests.unit.shipped_env import legacy_defaults
+
+    shipped = legacy_defaults(root.parent)
+    env = {**os.environ, "FR_REPO_ROOT": str(root), "FR_SHIPPED_DEFAULTS_DIR": str(shipped)}
+    return CliRunner().invoke(app, argv, env=env)
 
 
 def _git(root: Path, *args: str) -> None:

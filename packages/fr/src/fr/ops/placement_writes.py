@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from fr.artifacts import paths
 from fr.artifacts.clean_layout import feature_at
-from fr.artifacts.layout import id_of_rel, layout_at, repo_rel, tree_of
+from fr.artifacts.layout import id_of_rel, layout_at, layout_for, repo_rel, tree_of
 from fr.placement.old_layout import OldLayout
 
 if TYPE_CHECKING:
@@ -126,6 +126,22 @@ def ops_journal(repo_root: Path, slug: str) -> Path:
             return path
         kept = archived_journal_path(repo_root, "plan", slug)
         return kept if kept.is_file() else path
+
+
+def debug_ops_journal(repo_root: Path, name: str) -> Path:
+    """Where `fr ops` records an op of a planless run whose debug journal is *name*: that
+    journal before its feature merged, the journal's `after-merge/` part after (nothing else is
+    added to a debug journal after the merge). Under `repo` the journal itself, live or kept."""
+    from fr.placement.ledger import known_merged
+
+    layout = layout_for(repo_root)
+    if layout.archives:
+        return layout.journal_parts("journal-debug", name)[0]
+    path = layout.path("journal-debug", name)
+    home = layout.home_of(path)
+    if home is not None and known_merged(repo_root, home.feature):
+        return layout.after_merge(home.feature, "journal-debug", name)
+    return path
 
 
 def commit_records(repo_root: Path, files: list[Path], message: str, *, quiet: bool) -> Any:
@@ -226,14 +242,15 @@ def require_clean(co: ArtifactCheckout) -> None:
 
 def stage_owned(gate: Gate, co: ArtifactCheckout, path: str) -> bool:
     """Whether *path* (relative to *co*'s toplevel) is one the stage writes: the run's plan
-    or spec journal (live or archived), or an acceptance fragment of the feature."""
+    journal (a planless run's debug journal) or spec journal (live or archived), or an
+    acceptance fragment of the feature."""
     from fr.ops.gate import _spec_slug
     from fr.ops.placement import journal_rels
 
     t = gate.target
     slug = _spec_slug(t.run)
     journals = {
-        *journal_rels(co, "plan", t.slug),
+        *journal_rels(co, *t.evidence),
         *(journal_rels(co, "spec", slug) if slug else ()),
     }
     mine = path.startswith(f"{co.feature_rel}/")
@@ -283,8 +300,11 @@ def repo_records(gate: Gate, root: Path) -> list[str]:
         for ref in ("MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD")
     ):
         return []
+    from fr.journal.model import SCOPE_DIRS
+
     t = gate.target
-    journals = [("plans", t.slug), ("specs", _spec_slug(t.run))]
+    evidence_scope, evidence_name = t.evidence
+    journals = [(SCOPE_DIRS[evidence_scope], evidence_name), ("specs", _spec_slug(t.run))]
     rels = [
         repo_rel(f"{base}-{scope}", slug)
         for base in ("journal", "journal-archived")

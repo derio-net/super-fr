@@ -766,10 +766,21 @@ class ExecuteMixin(DriverState):
         if off is not None:
             return f"PR #{action.pr}: gate:{action.gate} not passed: {off}", True
         comments_off = self.ledger_off(facts, repo, "comments")
+        from fr.triage.approval import marker_writer, read_lifecycle_markers
+
+        client = self.client(facts, repo)
+        try:  # §D: a typed instance passes only through its walker, bound to its run
+            life = read_lifecycle_markers(
+                self.ports.read_comments(client, repo, action.pr),
+                marker_writer(self.trust(facts, repo)),
+            )
+        except Exception as exc:  # noqa: BLE001 — unread obligations are unknown: no pass
+            self.failed_write = True
+            return f"gate pass not tried, retried next pass: {exc}", False
         try:
             pass_gate(
-                self.client(facts, repo), repo, action.pr, action.gate, why=why,
-                comment=comments_off is None, envs=action.envs, run=action.run,
+                client, repo, action.pr, action.gate, why=why,
+                comment=comments_off is None, envs=action.envs, run=action.run, life=life,
             )  # fmt: skip
         except GateOrderRefused as exc:  # R6: an earlier instance still holds; nothing written
             # Review p2-r2: a refusal did nothing, so it is no progress, and it is shown once

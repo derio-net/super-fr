@@ -83,6 +83,10 @@ and renew review and verification. For unfinished legacy fixes preview the
 same-run transition without `--reopen-debug`. During delivery, before opening
 the PR, hand the human `fr tester gate --run <id> --phase pre-merge` to preview
 and repeat with `--yes` at their terminal. Never offer tester proof yourself.
+Declared ops run with `--run <id>` in place of `--plan` (`fr ops trust`, `status`,
+`apply`, `attest`, `prove`); each call refuses a declaration changed since review. After
+landing, each post-merge instance passes per run (`fr gate pass --gate <instance> --run
+<id>`, which the walkers call): the shared label moves only once every run owing it passed.
 
 Keep the issued unit's ticket verbatim. For a review-only request use `fr-review` on the existing debug cursor with `--stop-after review`, before dispatch. Never adopt a fix or implement it to reach that review. The one driver receives a fresh independent review in this workspace and relays the handoff; a standalone pause is not permission to deliver.
 

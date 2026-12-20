@@ -28,6 +28,21 @@ def _fr(cwd: Path, *argv: str) -> tuple[int, str]:
     return result.exit_code, result.output
 
 
+def _resolve_brainstorm(worktree: Path, run_id: str, spec: str) -> tuple[int, str]:
+    """`fr run resolve --step brainstorm --emitted spec=<spec>` on the ticket `advance`
+    issued it: a schema-2 run takes no resolve without one."""
+    from fr.run import units
+    from fr.run.model import load_run_state
+
+    attempt = units.open_attempt(load_run_state(worktree, run_id).steps["brainstorm"],
+                                 "step/brainstorm")  # fmt: skip
+    ticket = ["--ticket", attempt.ticket.id] if attempt and attempt.ticket else []
+    return _fr(
+        worktree, "run", "resolve", run_id, "--step", "brainstorm", "--state", "done",
+        *ticket, "--answered-by", "agent", "--emitted", f"spec={spec}",
+    )  # fmt: skip
+
+
 @pytest.fixture
 def started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, str]:
     repo = make_repo(tmp_path)
@@ -56,20 +71,7 @@ def test_brainstorm_resolves_an_emitted_spec_under_quiet(
         "absolute": str(feature / "spec.md"),
         "fr-relative": f"{feature_path('q')}/spec.md",
     }[spelling]
-    code, out = _fr(
-        worktree,
-        "run",
-        "resolve",
-        run_id,
-        "--step",
-        "brainstorm",
-        "--state",
-        "done",
-        "--answered-by",
-        "agent",
-        "--emitted",
-        f"spec={value}",
-    )
+    code, out = _resolve_brainstorm(worktree, run_id, value)
     assert code == 0, out
     cursor = (feature / "runs/q/run.yaml").read_text()
     assert "spec: spec.md" in cursor, cursor
@@ -107,10 +109,7 @@ def test_a_spec_in_the_product_checkout_is_refused_under_quiet(
     stray = worktree / KIND_DIRS["spec"] / "stray.md"
     stray.parent.mkdir(parents=True)
     stray.write_text("# stray\n")
-    code, out = _fr(
-        worktree, "run", "resolve", run_id, "--step", "brainstorm", "--state", "done",
-        "--answered-by", "agent", "--emitted", f"spec={stray}",
-    )  # fmt: skip
+    code, out = _resolve_brainstorm(worktree, run_id, str(stray))
     assert code == 2, out
     assert "fr settings paths" in out
 
@@ -132,16 +131,14 @@ def test_an_emitted_path_cannot_leave_the_feature_root(
         link.unlink()
         link.symlink_to(other)
         value = "spec.md"
-    code, out = _fr(
-        worktree, "run", "resolve", run_id, "--step", "brainstorm", "--state", "done",
-        "--answered-by", "agent", "--emitted", f"spec={value}",
-    )  # fmt: skip
+    code, out = _resolve_brainstorm(worktree, run_id, value)
     assert code == 2, out
     assert f"spec={value!r}" in out, out
     cursor = (feature / "runs/q/run.yaml").read_text()
     assert "spec.md" not in cursor, cursor
 
 
+@pytest.mark.legacy_workflows  # it writes the cursor itself, which only an `@1` run allows
 def test_readers_of_the_emitted_paths_follow_the_artifact_root(
     started: tuple[Path, Path, str],
 ) -> None:
@@ -154,10 +151,7 @@ def test_readers_of_the_emitted_paths_follow_the_artifact_root(
     from fr.run.model import load_run_state
 
     worktree, feature, run_id = started
-    code, out = _fr(
-        worktree, "run", "resolve", run_id, "--step", "brainstorm", "--state", "done",
-        "--answered-by", "agent", "--emitted", f"spec={SPEC}",
-    )  # fmt: skip
+    code, out = _resolve_brainstorm(worktree, run_id, SPEC)
     assert code == 0, out
     code, out = _fr(
         worktree, "plan", "create", "--slug", "q", "--target-repo", "derio-net/q",

@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/gatebackfill/**
   - packages/fr/src/fr/commands/gate_cmd.py
-reviewed: 2026-12-19 evidence reads leave the checkout index untouched; last-gate advice no longer points to a workflow that makes releases; tracker closure is unchanged
+reviewed: 2026-12-20 still true; fr gate pass binds a schema-2 run's pass to its run and obligations, which a backfill of older work does not touch; 2026-12-19 evidence reads leave the checkout index untouched; last-gate advice no longer points to a workflow that makes releases; tracker closure is unchanged
 ---
 
 # `fr gate backfill` — bring old owed work into the gate lanes

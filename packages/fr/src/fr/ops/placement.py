@@ -168,16 +168,17 @@ def plan_dir(target: GateTarget, workspace: Path) -> Path:
     refuses (exit 2): the ops the stage trusts and the ops an `fr ops` call loads must be
     one plan. A byte-equal copy is that plan: the default branch still holds it between the
     move to quiet and the removal of its artifacts, an op of the cut-over's own stage."""
+    plan_rel = target.plan
     if target.placement == paths.REPO:
-        return Path(workspace) / target.plan_rel
+        return Path(workspace) / plan_rel
     if target.feature_root is None:
         raise _refusal(f"run {target.run.run}'s feature root under placement "
                        f"{target.placement} is unknown")  # fmt: skip
     mine = _plan_there(target)
-    copy = Path(workspace) / target.plan_rel
+    copy = Path(workspace) / plan_rel
     if copy.exists() and (why := _differs(copy, mine)) is not None:
         raise _refusal(
-            f"the ops workspace {workspace} holds {target.plan_rel} too, and its copy differs "
+            f"the ops workspace {workspace} holds {plan_rel} too, and its copy differs "
             f"from the artifact branch's ({mine}) under placement {target.placement}: {why}; "
             "remove it from the product branch, or make it equal, so one plan is read and "
             "trusted. Nothing was done"
@@ -217,10 +218,10 @@ def _plan_there(target: GateTarget) -> Path:
     from fr.ops.placement_writes import old_plan_dir
 
     root = feature_directory(target)
-    if (old := old_plan_dir(root, target.run, target.plan_rel)) is not None:
+    if (old := old_plan_dir(root, target.run, target.plan)) is not None:
         return old
     top = placement_root(root)
-    return _clean(target, top).emitted(target.plan_rel)
+    return _clean(target, top).emitted(target.plan)
 
 
 def _clean(target: GateTarget, top: Path) -> Layout:
@@ -738,10 +739,11 @@ class Exclusions:
 
     @cached_property
     def entries_plan(self) -> set[str]:
-        """Plan-journal entry ids: op evidence among them."""
+        """Entry ids of the journal op evidence is in: the plan's, or a planless run's debug
+        journal (`GateTarget.evidence`)."""
         from fr.ops.gate import head_entry_ids
 
-        ids = head_entry_ids(self._tree, self._head, "plan", self._gate.target.slug)
+        ids = head_entry_ids(self._tree, self._head, *self._gate.target.evidence)
         return ids | (set(self._pin.entries_plan) if self._pin else set())
 
     @cached_property
@@ -760,6 +762,8 @@ class Exclusions:
         from fr.ops.gate import head_manual_ticks
 
         t = self._gate.target
+        if t.plan_rel is None:  # a planless run has no phase to tick
+            return set()
         ticks = head_manual_ticks(self._tree, self._head, t.run, t.plan_rel)
         return ticks | (set(self._pin.manual_ticks) if self._pin else set())
 
@@ -808,12 +812,16 @@ def _at_pin(gate: Gate, tree: OpsTree, co: ArtifactCheckout) -> _AtPin:
     pin = _checked_pin(gate, co)
     try:
         slug = _spec_slug(t.run)
-        ticks = head_manual_ticks(
-            _PinTree(tree.path, co), pin, t.run, t.plan_rel, where="the artifact pin's"
+        ticks = (
+            head_manual_ticks(
+                _PinTree(tree.path, co), pin, t.run, t.plan_rel, where="the artifact pin's"
+            )
+            if t.plan_rel is not None
+            else set()
         )
         return _AtPin(
             frozenset(_pin_entries(co, pin, "spec", slug) if slug else ()),
-            frozenset(_pin_entries(co, pin, "plan", t.slug)),
+            frozenset(_pin_entries(co, pin, *t.evidence)),
             {r: frozenset(w) for r, w in _pin_walks(co, pin).items()},
             frozenset(ticks),
         )
@@ -1049,7 +1057,7 @@ def required_pin(gate: Gate, co: ArtifactCheckout, tip: str) -> str | None:
 
     t = gate.target
     slug = _spec_slug(t.run)
-    scopes = [("plan", t.slug), *([("spec", slug)] if slug else [])]
+    scopes = [t.evidence, *([("spec", slug)] if slug else [])]
     rels = [r for scope, name in scopes for r in journal_rels(co, scope, name)]
     commits = co.log(tip, rels)
     for commit in commits:

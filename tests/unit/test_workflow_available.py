@@ -117,6 +117,7 @@ def _disable(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
     monkeypatch.setattr(available, "_disabled_and_placement", lambda _root: (list(names), "repo"))
 
 
+@pytest.mark.legacy_workflows  # `_at_brainstorm` starts an `@1` run; it rebinds onto `@1` shapes
 def test_a_rebind_onto_a_disabled_shape_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

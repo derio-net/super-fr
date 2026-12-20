@@ -8,7 +8,7 @@ covers:
   - scripts/release_check.py
   - scripts/release_program.py
   - packages/fr/src/fr/release_status.py
-reviewed: 2026-12-19 rehearse the queue's train and guarded check/tag, not the retired staged release workflow; the check job's tag-time fr_version floor check (quiet cleanup R35)
+reviewed: 2026-12-20 the release checker reads every merged PR's obligations marker and qualified passes (lifecycleWaits) and binds an ops-pre release to the run and its reviewed obligations; fr release status reads the same (spec 2026-12-batch-workflow-solo §D); 2026-12-19 rehearse the queue's train and guarded check/tag, not the retired staged release workflow; the check job's tag-time fr_version floor check (quiet cleanup R35)
 ---
 
 # Exit-gates release verification

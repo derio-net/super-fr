@@ -266,8 +266,10 @@ def test_pickup_on_a_drifted_cursor_keeps_the_record_and_warns_once(tmp_path: Pa
     root = started_run(tmp_path)
     override = root / ".fr/workflows/fr-goal.yaml"
     override.parent.mkdir(parents=True, exist_ok=True)
+    # the shape the run started on (`started_run` drives the frozen `fr-goal@1`), plus a step
+    started = Path(__file__).resolve().parents[2] / "packages/fr/src/fr/workflow/v1/fr-goal.yaml"
     override.write_text(
-        _SHIPPED_MANIFEST.read_text() + '  - id: after-deliver\n    kind: cli\n    run: "true"\n'
+        started.read_text() + '  - id: after-deliver\n    kind: cli\n    run: "true"\n'
     )
     commit_all(root, "the shape gains a step")
 

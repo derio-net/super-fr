@@ -5515,6 +5515,10 @@ _SHIPPED_FR_GOAL = (
 )
 
 
+_V1_FR_GOAL = Path(__file__).resolve().parents[2] / "packages/fr/src/fr/workflow/v1/fr-goal.yaml"
+"""The frozen `fr-goal@1` definition (spec 2026-12-batch-workflow-solo §B)."""
+
+
 def _advance_backdated(repo: Path, shipped: Path, step_id: str) -> str:
     """Issue a real ticket with an old timestamp. Never edit a sealed cursor."""
     from unittest.mock import patch
@@ -5597,16 +5601,19 @@ def _build_at_implement(directory: Path) -> dict[str, object]:
 
 
 def _walk_to_implement(repo: Path, shipped: Path):
-    """Drive the REAL shipped `fr-goal` manifest to its `implement` group, and
-    return the advance that ran `plan-review` and briefed `phase/1/implement-phase`.
+    """Drive the REAL `fr-goal` manifest to its `implement` group, and return the
+    advance that ran `plan-review` and briefed `phase/1/implement-phase`.
 
     #501 is a message about `fr-goal`'s own ids (`phase/1/implement-phase`,
-    workflow `'fr-goal'`), so the fixture is the shipped file itself rather
-    than a convenient stand-in — this is the walking skeleton's proof that
-    the CLI harness reaches the real runtime.
+    workflow `'fr-goal'`), so the fixture is a real definition rather than a
+    convenient stand-in. The tests that start here drive the legacy `fr-goal@1`
+    contract (tokenless resolves, #496 manual phases, #499's refusal, the #500
+    session binding): the frozen version-1 definition a recorded `@1` cursor keeps
+    resolving to, since the shipped default is schema 2 (spec
+    2026-12-batch-workflow-solo; its contract is `test_shipped_solo_contract.py`).
     """
     shipped.mkdir(parents=True, exist_ok=True)
-    shutil.copy(_SHIPPED_FR_GOAL, shipped / "fr-goal.yaml")
+    shutil.copy(_V1_FR_GOAL, shipped / "fr-goal.yaml")
 
     spec_rel = f"{ARTIFACT_ROOT}/specs/2026-09-20-fixture-design.md"
     (repo / spec_rel).parent.mkdir(parents=True, exist_ok=True)

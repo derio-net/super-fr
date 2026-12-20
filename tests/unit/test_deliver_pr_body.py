@@ -108,11 +108,13 @@ def account_seeded_row(root: Path) -> None:
     assert out.exit_code == 0, out.output
 
 
-def _deliver(root: Path):
+def _deliver(root: Path, *, ticket: str | None = None):
     data = {
         "run": RUN, "step": "deliver", "outcome": "done",
         "emitted": {"pr": PR}, "evidence": {"tests": "suite.log"},
     }  # fmt: skip
+    if ticket is not None:  # a brief issued again (`--redispatch`) is answered by its ticket
+        data["ticket"] = ticket
     rec = write_record(root, data)
     return rec, fr(root, ["run", "resolve", RUN, "--step", "deliver", "--record", str(rec)])
 

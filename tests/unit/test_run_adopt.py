@@ -95,7 +95,9 @@ def _as_linked_worktree(repo: Path) -> Path:
     # Sibling of the test's own tmp dir, named after it: pytest tmp roots are
     # shared between tests in a run, so a fixed name collides.
     wt = repo.parent.resolve() / f"{repo.name}-fr-worktree"
-    _git(repo, "worktree", "add", "-q", "-b", BRANCH.replace("/", "-") + "-wt", str(wt))
+    # on the run's own branch, as `fr isolation up` cuts it: `advance` refuses a run whose
+    # checkout is on another (the product branch is part of what a unit is issued on)
+    _git(repo, "worktree", "add", "-q", "-b", BRANCH, str(wt))
     (wt / ".fr-isolation").write_text(
         json.dumps({"toplevel": str(wt), "branch": BRANCH, "mode": "worktree"})
     )
@@ -689,17 +691,22 @@ def _drive_to_plan_step(wt: Path, shipped: Path, plan_dir: Path) -> None:
     # of the spec brainstorm emitted, so brainstorm emits it and the review
     # carries its evidence.
     for step in ("brainstorm", "spec-review"):
-        assert _invoke(wt, shipped, ["run", "advance", "r-first"]).exit_code == 0
+        advanced = _invoke(wt, shipped, ["run", "advance", "r-first"])
+        assert advanced.exit_code == 0, (step, advanced.output)
         extra = (
             ["--emitted", f"spec={SPEC_REL}", "--answered-by", "agent"]
             if step == "brainstorm"
             else spec_review_evidence(wt, SPEC_REL)
         )
         resolved = _invoke(
-            wt, shipped, ["run", "resolve", "r-first", "--step", step, "--state", "done", *extra]
-        )
+            wt,
+            shipped,
+            ["run", "resolve", "r-first", "--step", step, "--state", "done",
+             *_issued(wt, step), *extra],
+        )  # fmt: skip
         assert resolved.exit_code == 0, resolved.output
-    assert _invoke(wt, shipped, ["run", "advance", "r-first"]).exit_code == 0
+    advanced = _invoke(wt, shipped, ["run", "advance", "r-first"])
+    assert advanced.exit_code == 0, advanced.output
     resolved = _invoke(
         wt,
         shipped,
@@ -711,12 +718,20 @@ def _drive_to_plan_step(wt: Path, shipped: Path, plan_dir: Path) -> None:
             "plan",
             "--state",
             "done",
+            *_issued(wt, "plan"),
             # ABSOLUTE — what an agent following SKILL.md passes.
             "--emitted",
             f"plan={plan_dir}",
         ],
     )
     assert resolved.exit_code == 0, resolved.output
+
+
+def _issued(wt: Path, step: str) -> list[str]:
+    """`--ticket <id>` of the open attempt `advance` issued *step* (a schema-2 run takes no
+    resolve without it); nothing when it issued none."""
+    attempt = units.open_attempt(load_run_state(wt, "r-first").steps[step], f"step/{step}")
+    return ["--ticket", attempt.ticket.id] if attempt and attempt.ticket else []
 
 
 def test_adopt_does_not_create_a_second_run_for_a_plan_recorded_absolutely(

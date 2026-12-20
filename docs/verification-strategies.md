@@ -5,7 +5,7 @@ tldr: |
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/verification/**
-reviewed: 2026-12-19 the environments rule is unchanged; the hint now names fr-config under quiet and explicit repo initialization otherwise
+reviewed: 2026-12-20 still true; the gate-pass marker gains run, landing and obligations for a schema-2 run (fr.verification.lifecycle), no strategy change; 2026-12-19 the environments rule is unchanged; the hint now names fr-config under quiet and explicit repo initialization otherwise
 ---
 
 # Verification strategies

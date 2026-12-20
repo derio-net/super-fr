@@ -656,10 +656,12 @@ def pass_command(
     if (out_of_order := order_refusal(labels, envs, gate, run=run_id)) is not None:
         _refuse(out_of_order)
     read = _check_keep(client, repo, pr, gate, kept)
+    life, qualifier = _typed_pass(client, repo, pr, gate, pr_run, view, walks=walks)
     left = sorted(held_gates((labels - {held}) | {passed}))
     typer.echo(f"PR #{pr} ({repo}): {held} -> {passed}")
     if comment:
-        typer.echo(f"comment: {gate_pass_comment(gate, notes, walks=walks, tracker=tracker)}")
+        shown = gate_pass_comment(gate, notes, walks=walks, tracker=tracker, qualifier=qualifier)
+        typer.echo(f"comment: {shown}")
     else:
         typer.echo("comment: none (forge.comments: off)")
     if yes:
@@ -667,13 +669,20 @@ def pass_command(
             if not _record_in_ledger(repo, pr, gate, walks, tracker, head_ref):
                 raise typer.Exit(code=1)
         try:
-            pass_gate(client, repo, pr, gate, why=notes, comment=comment, labels=labels,
-                      envs=envs, run=run_id, walks=walks, tracker=tracker)  # fmt: skip
+            owing = pass_gate(client, repo, pr, gate, why=notes, comment=comment, labels=labels,
+                              envs=envs, run=run_id, walks=walks, tracker=tracker,
+                              qualifier=qualifier, life=life)  # fmt: skip
         except GateOrderRefused as exc:
             _refuse(str(exc))
         except _FORGE_FAILURES as exc:
             typer.echo(f"fr gate pass: the forge refused: {exc}", err=True)
             raise typer.Exit(code=1) from exc
+        if owing:
+            typer.echo(
+                f"recorded: run {run_id}'s pass of {gate}; {held} stays until run(s) "
+                f"{', '.join(owing)} pass it too"
+            )
+            return
         typer.echo(f"passed: PR #{pr} now carries {passed}")
         recorded = walks == "owed" and not comment
         ledger_failed = not recorded and not _record_in_ledger(
@@ -699,6 +708,59 @@ def pass_command(
         typer.echo("nothing done; re-run with --yes to act")
     elif report.errors or ledger_failed:  # gh#1389: the pass stands, the rest is still owed
         raise typer.Exit(code=1)
+
+
+def _typed_pass(
+    client: Any,
+    repo: str,
+    pr: int,
+    gate: str,
+    run: RunState | None,
+    view: dict[str, Any],
+    *,
+    walks: str,
+) -> tuple[Any, Any]:
+    """`(lifecycle, qualifier)` for this pass (spec 2026-12-batch-workflow-solo §D): what the
+    PR's trusted comments publish, and for a schema-2 run the qualifier binding the pass to the
+    run, its landing (the merged head) and the digest of its reviewed obligations, which must
+    be the one its delivery published. Refuses (exit 2) a schema-2 run whose obligations are
+    unpublished or changed, an instance it does not owe, and owed walks for a typed one."""
+    from fr.settings import SettingsError
+    from fr.triage.approval import marker_writer, read_lifecycle_markers
+    from fr.triage.label_trust import TrustReader
+    from fr.verification.exit import run_exit
+    from fr.verification.labels import Qualifier
+    from fr.verification.lifecycle import run_owed
+
+    typed = run is not None and run.workflow.endswith("@2")
+    try:
+        comments = client.list_issue_comments(repo, pr)
+    except _FORGE_FAILURES as exc:  # UnsupportedForgeOperation among them
+        if not typed:  # nothing typed could have been published where comments cannot be read
+            return None, None
+        _refuse(f"cannot read the comments of PR #{pr} to read its typed obligations: {exc}")
+    life = read_lifecycle_markers(comments, marker_writer(TrustReader(client, repo)))
+    root = _repo_root()
+    if run is None or root is None or not typed:
+        return life, None  # a legacy pass: `pass_gate` refuses it for a typed instance
+    try:
+        want = run_owed(root, run, run_exit(root, run).gates)
+    except (ValueError, OSError, SettingsError) as exc:
+        _refuse(f"run {run.run}'s typed obligations cannot be read: {exc}")
+    published = life.owed.get(run.run)
+    if want is None or published is None or published.digest != want.digest:
+        _refuse(
+            f"run {run.run}'s reviewed obligations are not the ones published on PR #{pr} "
+            "(deliver it again so its obligations marker names them): nothing passes them"
+        )
+    if gate not in published.post:
+        _refuse(f"run {run.run} owes no {gate}: an unbound pass discharges nothing")
+    if walks != "ran":
+        _refuse(f"{gate} is a typed obligation of run {run.run}: its walks must have run")
+    landing = str(view.get("head_oid") or "")
+    if not landing:
+        _refuse(f"PR #{pr}'s merged head was not read, so the landing cannot be named")
+    return life, Qualifier(run.run, landing, published.digest)
 
 
 def _checked_walks(walks: str | None, tracker: str | None) -> str:

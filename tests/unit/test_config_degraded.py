@@ -192,7 +192,8 @@ def test_run_advance_resolves_its_shape_through_the_guard(
     from fr.run.steps import resolve_manifest_checked_schema
 
     root = _root(tmp_path)
-    state: object = SimpleNamespace(workflow="fr-goal-light@1", run="r1")
+    # a run of the shipped default's schema: the override is a copy of that shipped file
+    state: object = SimpleNamespace(workflow="fr-goal-light@2", run="r1")
     shape = resolve_manifest_checked_schema(root, state)  # type: ignore[arg-type]
     assert "REPO-OVERRIDE" not in shape.description
     protection._CACHE.clear()

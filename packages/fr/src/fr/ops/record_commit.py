@@ -91,9 +91,11 @@ def _dirty(path: Path) -> bool:
 class Recording:
     """The records one command writes to one plan's journal."""
 
-    def __init__(self, root: Path, slug: str) -> None:
+    def __init__(self, root: Path, slug: str, journal: Path | None = None) -> None:
         self.root = Path(root)
         self.slug = slug
+        self._journal = journal
+        """A planless run's evidence file (`fr.ops.source.OpsSource.journal`); None: the plan's."""
         self._push = False
         self._left: dict[Path, bytes] = {}
         """What this command itself wrote and could not commit: still its own while the
@@ -105,10 +107,13 @@ class Recording:
         try:
             return any(
                 _dirty(p) and not (p in self._left and p.read_bytes() == self._left[p])
-                for p in _journals(self.root, self.slug)
+                for p in self._files()
             )
         except GitUnavailableError, OSError:
             return True
+
+    def _files(self) -> list[Path]:
+        return [self._journal] if self._journal is not None else _journals(self.root, self.slug)
 
     def write(self, append: Callable[[], Any], *, phase: str | None = None) -> Any:
         """Run *append*, which writes one entry to the plan's journal, and commit it; the
@@ -123,7 +128,7 @@ class Recording:
         from fr.artifacts.commit import StealthPushError
         from fr.ops.placement_writes import commit_records
 
-        paths = [p for p in _journals(self.root, self.slug) if p.is_file()]
+        paths = [p for p in self._files() if p.is_file()]
         if held:
             _say(
                 f"fr: {entry.id} recorded but not committed: the journal of {self.slug} "
@@ -167,10 +172,10 @@ class Recording:
 
 
 @contextmanager
-def recording(root: Path, slug: str) -> Iterator[Recording]:
-    """The records a command writes for plan *slug*; pushed (quiet) when it ends, however
-    it ends."""
-    rec = Recording(root, slug)
+def recording(root: Path, slug: str, journal: Path | None = None) -> Iterator[Recording]:
+    """The records a command writes for plan *slug* (or, with *journal*, a planless run's
+    evidence file); pushed (quiet) when it ends, however it ends."""
+    rec = Recording(root, slug, journal)
     try:
         yield rec
     finally:

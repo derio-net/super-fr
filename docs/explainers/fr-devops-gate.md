@@ -15,7 +15,7 @@ covers:
   - packages/fr/src/fr/commands/gate_cmd.py
   - packages/fr/src/fr/run/dod.py
   - packages/fr/src/fr/commands/dod_cmd.py
-reviewed: 2026-12-19 the last-gate release message names the queue, not the retired release workflow; operations and evidence steps are unchanged
+reviewed: 2026-12-20 a schema-2 run's ops-pre marker names the run and its reviewed obligations digest, which must be the ones its delivery published; fr gate pass binds a post-merge pass to run, landing and digest (spec 2026-12-batch-workflow-solo §D); 2026-12-19 the last-gate release message names the queue, not the retired release workflow; operations and evidence steps are unchanged
 ---
 
 <!-- site:illustration pendants -->

@@ -11,7 +11,7 @@ fresh look at the live system.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection, Iterable, Mapping, Set
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -259,25 +259,43 @@ def _op_items(
     exclude_op_entries: Callable[[str], Set[str]] | None,
     layout: Layout | None,
 ) -> list[GateItem]:
-    """One item per plan op *keep* selects (a runbook op never: R2), closed by its latest
-    plan-journal entry unless `exclude_op_entries` names it."""
+    """One item per op *keep* selects (a runbook op never: R2), closed by its latest
+    evidence entry unless `exclude_op_entries` names it. The ops are the plan's, or a
+    planless debug run's pinned declaration (spec 2026-12-batch-workflow-solo §D) with its
+    evidence in its debug journal: the one `fr.ops.source` every `fr ops` verb reads."""
     from fr.ops.evidence import JournalEvidence, recorded_close, recorded_state
-    from fr.ops.load import load_ops
+    from fr.ops.load import LoadedOp, load_ops
+    from fr.ops.source import SourceError, run_source
+    from fr.run.followup import DEBUG
     from fr.verification.exit import run_plan, run_plan_dir
 
     plan_dir = run_plan_dir(repo_root, state, layout=layout)
-    if plan_dir is None:
-        if run_plan(state) is not None:
+    ops: Sequence[LoadedOp]
+    if plan_dir is not None:
+        journals = run_journals(repo_root, "plan", plan_dir, layout=layout)
+        journal = JournalEvidence(repo_root, plan_id(plan_dir), journals)
+        ops = load_ops(plan_dir, repo_root).ops
+    elif run_plan(state) is not None:
+        raise AcceptanceError(
+            f"run {state.run}'s plan {run_plan(state)} is not here, live or archived, so "
+            "which ops its gate holds cannot be told"
+        )
+    elif state.workflow == DEBUG:
+        try:  # unknown is never an empty set (R13): an unreadable pin holds the gate
+            source = run_source(repo_root, state.run, state=state)
+            ops = source.load().ops
+        except (SourceError, ValueError, OSError) as exc:
             raise AcceptanceError(
-                f"run {state.run}'s plan {run_plan(state)} is not here, live or archived, so "
-                "which ops its gate holds cannot be told"
-            )
+                f"run {state.run}'s pinned operations cannot be read, so which ops its gate "
+                f"holds cannot be told: {exc}"
+            ) from exc
+        journals = list(source.journals() or ())
+        journal = JournalEvidence(repo_root, source.key, journals)
+    else:
         return []
     out: list[GateItem] = []
-    journals = run_journals(repo_root, "plan", plan_dir, layout=layout)
-    journal = JournalEvidence(repo_root, plan_id(plan_dir), journals)
     plan_problem = _journal_problem(repo_root, journals)
-    for lo in load_ops(plan_dir, repo_root).ops:
+    for lo in ops:
         if lo.runbook or not keep(lo.op):  # R2: never in the R14 set; R6: its env
             continue
         what = f"op {lo.op.id} [{lo.op.phase}]"

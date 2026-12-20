@@ -12,6 +12,32 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+FROZEN_V1_WORKFLOWS = (
+    Path(__file__).resolve().parents[2] / "packages" / "fr" / "src" / "fr" / "workflow" / "v1"
+)
+"""The frozen version-1 definitions a recorded `@1` cursor resolves to (spec
+2026-12-batch-workflow-solo §B)."""
+
+
+def legacy_defaults(base: Path) -> Path:
+    """A `FR_SHIPPED_DEFAULTS_DIR` below *base* whose `workflows/` holds the frozen version-1
+    shapes: a test of the engine as a legacy (`@1`) cursor drives it. The shipped defaults are
+    schema 2 since phase 5 of that spec; the suite runs a new run on them only where a test
+    asks for them (`@pytest.mark.shipped_defaults`). Lenses and verifications fall through to
+    the wheel's copies, file by file."""
+    import shutil
+
+    root = Path(base) / "v1-defaults"
+    if not (root / "workflows").is_dir():
+        root.mkdir(parents=True, exist_ok=True)
+        staged = root / f".workflows-{os.getpid()}"
+        shutil.copytree(FROZEN_V1_WORKFLOWS, staged)
+        try:
+            staged.rename(root / "workflows")
+        except OSError:  # another worker made it first: the same bytes
+            shutil.rmtree(staged, ignore_errors=True)
+    return root
+
 
 def defaults_root(flat: Path, kind: str = "workflows") -> Path:
     """A `FR_SHIPPED_DEFAULTS_DIR` whose `<kind>/` is *flat* (created if missing)."""

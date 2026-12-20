@@ -22,7 +22,7 @@ covers:
   - packages/fr/src/fr/triage/batch_dispatch.py
   - packages/fr/src/fr/triage/batch_preflight.py
   - docs/cloud-setup.md
-reviewed: 2026-12-19 only trains make releases; retired workflow mode holds only its repo (quiet cleanup R35)
+reviewed: 2026-12-20 an after on a landed batch waits for every ops-post its typed obligations owe and its close-out for every post-merge pass, read from the PR's trusted markers; the rows-walked pass refuses a typed instance (spec 2026-12-batch-workflow-solo §D); 2026-12-19 only trains make releases; retired workflow mode holds only its repo (quiet cleanup R35)
 ---
 
 ## Why a loop and not a checklist?

@@ -251,10 +251,102 @@ def _writes(cmds: Commands, slug: str, login: str, seen: dict[str, bool]) -> boo
     return seen[login]
 
 
+_RUN = r"[A-Za-z0-9][A-Za-z0-9._-]*"
+_DIGEST = r"[0-9a-f]{64}"
 _OPS_PRE_MARKER_RE = re.compile(
     r"<!-- (?:fr:gate-pass ops-pre|fr-queue:release) head=(?P<head>[0-9a-f]+) "
-    r"patch-id=[0-9a-f]* -->"
+    rf"patch-id=(?P<patch>[0-9a-f]*)(?: run=(?P<run>{_RUN}) obligations=(?P<digest>{_DIGEST}))?"
+    r" -->"
 )
+# `fr.verification.lifecycle`'s grammar, read here independently (spec
+# 2026-12-batch-workflow-solo §D): a schema-2 run's published obligations, and its qualified
+# post-merge passes. `tests/unit/test_lifecycle_release_agreement.py` holds both readers equal.
+_OWED_RE = re.compile(
+    rf"<!-- fr:obligations run=(?P<run>{_RUN}) digest=(?P<digest>{_DIGEST}) "
+    r"pre=(?P<pre>yes|no) post=(?P<post>\S+) -->"
+)
+_QUALIFIED_PASS_RE = re.compile(
+    rf"<!-- fr:gate-pass (?P<gate>\S+) walks=ran run=(?P<run>{_RUN}) "
+    rf"landing=(?P<landing>[0-9a-f]{{7,64}}) obligations=(?P<digest>{_DIGEST}) -->"
+)
+_INSTANCE_RE = re.compile(r"(?:tester|ops-post)(?:@[a-z][a-z0-9-]{0,30})?")
+
+
+def _first_line(comment: object) -> str:
+    body = str(comment.get("body") or "") if isinstance(comment, dict) else ""
+    return body.lstrip().split("\n", 1)[0].rstrip()
+
+
+def _login(comment: object) -> str:
+    user = comment.get("user") if isinstance(comment, dict) else None
+    return str((user or {}).get("login") or "") if isinstance(user, dict) else ""
+
+
+def lifecycle_read(
+    cmds: Commands, slug: str, comments: list[object], seen: dict[str, bool]
+) -> tuple[
+    dict[str, tuple[str, bool, tuple[str, ...]]],
+    set[tuple[str, str, str, str]],
+    list[tuple[str, str, str | None, str | None]],
+]:
+    """`(owed, passes, releases)` of *comments* written by a write-access, non-bot account:
+    run -> (digest, pre owed, post instances) from the latest obligations marker per run;
+    the qualified passes as (instance, run, landing, digest); the release markers as (head,
+    patch-id, run, digest), oldest first. A malformed obligations marker is none."""
+    owed: dict[str, tuple[str, bool, tuple[str, ...]]] = {}
+    passes: set[tuple[str, str, str, str]] = set()
+    releases: list[tuple[str, str, str | None, str | None]] = []
+    for c in comments:
+        line = _first_line(c)
+        o, p, r = _OWED_RE.fullmatch(line), _QUALIFIED_PASS_RE.fullmatch(line), None
+        if o is None and p is None:
+            r = _OPS_PRE_MARKER_RE.match(line)
+        if (o is None and p is None and r is None) or not _writes(cmds, slug, _login(c), seen):
+            continue
+        if o is not None:
+            post = () if o["post"] == "none" else tuple(o["post"].split(","))
+            if all(_INSTANCE_RE.fullmatch(i) for i in post) and len(set(post)) == len(post):
+                owed.pop(o["run"], None)
+                owed[o["run"]] = (o["digest"], o["pre"] == "yes", post)
+        if p is not None:
+            passes.add((p["gate"], p["run"], p["landing"], p["digest"]))
+        if r is not None:
+            releases.append((r["head"], r["patch"], r["run"], r["digest"]))
+    return owed, passes, releases
+
+
+def lifecycle_waits_of(
+    owed: dict[str, tuple[str, bool, tuple[str, ...]]],
+    passes: set[tuple[str, str, str, str]],
+    landing: str,
+) -> list[str]:
+    """The post-merge instances a run's obligations still owe at *landing* with no qualified
+    pass for that run and digest (`fr.verification.lifecycle.missing_post`)."""
+    return sorted(
+        {
+            i
+            for run, (digest, _, post) in owed.items()
+            for i in post
+            if (i, run, landing, digest) not in passes
+        }  # fmt: skip
+    )
+
+
+def _pre_bound(
+    owed: dict[str, tuple[str, bool, tuple[str, ...]]],
+    releases: list[tuple[str, str, str | None, str | None]],
+    head: str,
+    patch: str,
+) -> bool:
+    """Whether every run owing `ops-pre` has its latest release bound to its current digest
+    and to the verified *head* or *patch* (`fr.verification.lifecycle.unbound_pre`)."""
+    for run, (digest, pre, _) in owed.items():
+        if not pre:
+            continue
+        mine = [r for r in releases if r[2] == run]
+        if not mine or mine[-1][3] != digest or (mine[-1][0] != head and mine[-1][1] != patch):
+            return False
+    return True
 
 
 def _landing_base(repo: Path, verified: str) -> str:
@@ -315,20 +407,23 @@ def ops_pre_pass_verified(
         pages = _gh_json(cmds, ["api", "--paginate", "--slurp",
                                 f"repos/{slug}/issues/{number}/comments"])  # fmt: skip
         comments = [c for page in pages or [] for c in (page or [])]  # type: ignore[union-attr]
-        heads = [
-            m.group("head")
+        found = [
+            (m.group("head"), m.group("patch"))
             for c in comments
             if isinstance(c, dict)
             and (m := _OPS_PRE_MARKER_RE.match(str(c.get("body") or "").lstrip()))
             and _writes(cmds, slug, str((c.get("user") or {}).get("login") or ""), seen)
         ]
+        owed, _, releases = lifecycle_read(cmds, slug, comments, seen)
     except (ValueError, TypeError, AttributeError) as exc:  # JSONDecodeError is a ValueError
         raise GateStateUnknownError(
             f"PR #{number}'s ops-pre pass could not be verified: {exc}"
         ) from None
-    if not heads:
+    if not found:
         return False
-    verified = heads[-1]
+    verified, patch = found[-1]
+    if not _pre_bound(owed, releases, verified, patch):
+        return False  # §D: a schema-2 run's release names its run and reviewed obligations
     if verified == merged or repo is None:
         return verified == merged
     try:
@@ -496,6 +591,25 @@ def merged_facts(
     seen: dict[str, bool] = {}
     for p in vouching:
         p["passesVouched"] = gate_passes_vouched(cmds, slug, p, seen)
+    # §D: a schema-2 run's typed obligations hold whatever its labels say; every merged PR's
+    # comments are read once (a removed label must not hide one), a failed read is unknown
+    slug = slug or (_repo_slug(cmds) if prs else "")
+    if prs and not slug:
+        raise GateStateUnknownError(
+            "the repo's OWNER/NAME could not be read, so no typed obligation could be read"
+        )
+    for p in prs:
+        try:
+            pages = _gh_json(cmds, ["api", "--paginate", "--slurp",
+                                    f"repos/{slug}/issues/{p['number']}/comments"])  # fmt: skip
+            comments = [c for page in pages or [] for c in (page or [])]  # type: ignore[union-attr]
+            owed, passes, _ = lifecycle_read(cmds, slug, comments, seen)
+        except (ValueError, TypeError, AttributeError) as exc:
+            p["lifecycleUnread"] = _safe_reason(exc)
+            continue
+        waits = lifecycle_waits_of(owed, passes, str(p.get("headRefOid") or ""))
+        if waits:
+            p["lifecycleWaits"] = waits
     return tag, since, prs
 
 

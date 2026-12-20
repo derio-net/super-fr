@@ -237,7 +237,12 @@ def drive_snapshot(
         **read.since_unread,
     }  # t8 leftover B1: no window is never "every merged PR" here, as no read is in the driver
     gated_lists = gated_reads(
-        facts, batches, since=read.since, since_unread=since_unread, vouch=read.vouch
+        facts,
+        batches,
+        since=read.since,
+        since_unread=since_unread,
+        vouch=read.vouch,
+        typed=read.typed,
     )  # R36a: the board reads the waiting list like the driver
     return Snapshot(
         batches=tuple(batches),
