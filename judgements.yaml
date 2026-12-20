@@ -38226,6 +38226,22 @@ batches:
     runner: herdr-core
     harness: omp
     model: openai-codex/gpt-6.3-astra
+- id: architecture-freshness
+  title: Verify the architecture fragment against fixed input
+  ids:
+  - super-fr#2137
+  rationale: 'Only #2137: agree the private snapshot path with t150 before working. Use offline controlled
+    inputs for check and CI. Prepare refreshed pins and repeatable output separately, never edit live
+    state or run arbitrary fetched scripts in CI. No usage edits, no docs/triage or frozen history edits.
+    Keep #1193 open. Coordinate paths and independent review with t150, tests: ci and bounded local tests.
+    No self-approval.'
+  order: 4
+  wave: 34
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
 features:
 - rank: 1
   title: "Keep quiet preflights read-only and placement writes recoverable"
