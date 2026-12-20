@@ -316,14 +316,17 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
             from fr.run.ci_evidence import CiEvidenceRefused, delivery_pr
 
             try:
-                actual = delivery_pr(repo_root, client, state.base_branch or "", state.branch)
+                identity = delivery_pr(repo_root, client, state.base_branch or "", state.branch)
             except CiEvidenceRefused as error:
                 raise RunRefusal((Say(f"refused: {error}", markup=False),)) from error
+            actual = identity["url"]
             if not pr or not same_pr(actual, pr):
                 raise RunRefusal(
                     (Say(f"refused: deliver the open PR for this branch: {actual}", markup=False),)
                 )
-        live = client.pr_body(ref, cwd=repo_root)
+            live = identity["body"]
+        else:
+            live = client.pr_body(ref, cwd=repo_root)
     except FORGE_ERRORS as e:
         # R12: fr's skills open every PR through `fr pr create` (always a draft).
         create = f"fr pr create --title <title> --body-file {rel}"

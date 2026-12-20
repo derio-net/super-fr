@@ -42,6 +42,7 @@ import os
 import subprocess
 import time
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -704,7 +705,7 @@ def _quiet_product_artifacts(
 
 def _quiet_commit(
     repo_root: Path, toplevel: Path, paths: Sequence[Path], elsewhere: list[Path]
-) -> tuple[Path, tuple[Path, ...]] | CommitOutcome:
+) -> ArtifactSpace | CommitOutcome:
     """Where a commit of paths outside *toplevel* is made: the fr worktree under quiet,
     when EVERY path is below this feature's own path there (R23: each commit touches
     one feature's path). Anything else is the existing outside-the-repo refusal."""
@@ -734,11 +735,7 @@ def _quiet_commit(
                 f"feature's path ({prefix}/), and {stray[0]} is not in it; {_UNCOMMITTED}"
             ),
         )
-    if space.placement == STEALTH:
-        from fr.placement.stealth import tracking_root
-
-        return tracking_root(space), _owner_file(repo_root, space)
-    return space.root, _owner_file(repo_root, space)
+    return space
 
 
 def _refuse_frozen(repo_root: Path, space: ArtifactSpace, paths: Sequence[Path]) -> None:
@@ -945,14 +942,15 @@ def _commit_paths(
         rerouted = _quiet_commit(repo_root, toplevel, paths, elsewhere)
         if isinstance(rerouted, CommitOutcome):
             return rerouted
-        fr_root, owned = rerouted
         from fr.placement.quiet import fr_worktree_lock, fr_worktree_problem
-        from fr.settings import SettingsError
 
-        files = (*paths, *owned)
         stealthy = _stealth_ref(repo_root)
         if stealthy is not None:
-            from fr.placement.stealth import commit_and_push
+            from fr.placement.stealth import commit_and_push, tracking_root
+
+            fr_root = tracking_root(rerouted)
+            owned = _owner_file(repo_root, rerouted)
+            files = (*paths, *owned)
 
             def tracking(wt: Path, todo: Sequence[Path], msg: str) -> CommitOutcome:
                 return commit_paths(
@@ -987,7 +985,8 @@ def _commit_paths(
                 restore_files(fr_root, list(owned))  # commit_paths restores the rest, p4-r2
             return pushed
 
-        # p3-r8: every workspace of the repo shares this worktree and its index.
+        # The ownership write belongs under the same guard as the commit.
+        fr_root = rerouted.root
         try:
             with fr_worktree_lock(fr_root):
                 problem = fr_worktree_problem(fr_root, dirty=False)
@@ -997,7 +996,7 @@ def _commit_paths(
                     )
                 return commit_paths(
                     fr_root,
-                    files,
+                    (*paths, *_owner_file(repo_root, rerouted)),
                     message,
                     no_verify=no_verify,
                     restore_index=restore_index,
@@ -1005,6 +1004,28 @@ def _commit_paths(
                 )
         except SettingsError as e:
             return CommitOutcome(committed=False, reason=f"refusing to commit: {e}; {_UNCOMMITTED}")
+    from fr.placement.quiet import QUIET_BRANCH, placement_checkout, quiet_writer
+
+    try:
+        placement = placement_checkout(toplevel, state.branch)
+        shared = placement and state.branch == QUIET_BRANCH
+        with quiet_writer(toplevel) if shared else nullcontext():
+            return _commit_here(
+                toplevel, paths, message, placement, no_verify, restore_index, lock_wait
+            )
+    except SettingsError as e:
+        return CommitOutcome(committed=False, reason=f"refusing to commit: {e}; {_UNCOMMITTED}")
+
+
+def _commit_here(
+    toplevel: Path,
+    paths: tuple[Path, ...],
+    message: str,
+    placement: bool,
+    no_verify: bool,
+    restore_index: bool,
+    lock_wait: float,
+) -> CommitOutcome:
     # Repo settings R14: fr's own `chore(fr): …` subject goes through the commit
     # templates here, the one seam. A policy fr cannot read refuses the commit.
     from fr.git_policy.templates import fr_message
@@ -1124,10 +1145,10 @@ def _commit_paths(
     # The pathspec on `commit` is what keeps an unrelated *staged* file out:
     # without it git records the whole index. It also leaves that file staged.
     from fr.git_policy.vouch import fr_head, made_since
-    from fr.placement.quiet import PLACEMENT_COMMIT, placement_checkout
+    from fr.placement.quiet import PLACEMENT_COMMIT
 
     command: tuple[str, ...] = ("commit", "--no-verify") if no_verify else ("commit",)
-    if placement_checkout(toplevel, state.branch):
+    if placement:
         command = PLACEMENT_COMMIT
 
     # on `fr`: what fr's commit must sit on to be recorded (gh#2057); `before` is the index's

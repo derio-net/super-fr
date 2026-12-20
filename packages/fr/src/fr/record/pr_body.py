@@ -1576,13 +1576,13 @@ def _settle_section(repo_root: Path, state: RunState) -> str:
 
 
 def _ci_line(repo_root: Path, witness: str) -> str:
-    """A `ci:<ci sha>+<base>;tree=<tree>` witness as the PR body says it (spec
+    """A `ci:<ci sha>+<base>` witness without its proof metadata (spec
     2026-10-07-cloud-triage §I step 6, p2-r8): what CI proved, never a local
     full-suite run. The gate names are the ones `.fr/ci.yaml` declares at HEAD
     and on the default branch; with none, the base branch's required checks."""
     from fr.run.ci_evidence import CiEvidenceRefused, declared_gates
 
-    shas, _, _tree = witness.removeprefix("ci:").partition(";tree=")
+    shas = witness.removeprefix("ci:").partition(";")[0]
     ci_sha, _, base = shas.partition("+")
     try:
         gates = declared_gates(repo_root, None)

@@ -248,10 +248,33 @@ def require_approval(
     _verify_answer(request, env)
     if journal.scope == "run":
         # Before any journal exists, keep the run's decision off the approved tree.
-        decision = git_dir / "fr" / "decisions" / _safe(journal.slug) / f"{_safe(request.id)}.json"
+        decision = _run_decision(git_dir, journal.slug, request.id)
         decision.parent.mkdir(parents=True, exist_ok=True)
         decision.write_text(json.dumps({**asdict(request), "answer": approval_label(request.id)}))
     return request
+
+
+def _run_decision(git_dir: Path, run: str, identity: str) -> Path:
+    return git_dir / "fr" / "decisions" / _safe(run) / f"{_safe(identity)}.json"
+
+
+def decided(git_dir: Path, run: str, kind: RequestKind, branch: str, binding: str) -> bool:
+    """Corroborate a past effect only. Never authorize a new write from a saved answer."""
+    identity = request_id(kind, branch, binding)
+    try:
+        decision = json.loads(_run_decision(git_dir, run, identity).read_text())
+    except OSError, ValueError:
+        return False
+    return (
+        isinstance(decision, dict)
+        and decision.get("answer") == approval_label(identity)
+        and decision.get("scope") == "run"
+        and decision.get("slug") == run
+        and decision.get("binding") == binding
+        and decision.get("id") == identity
+        and decision.get("kind") == kind
+        and decision.get("branch") == branch
+    )
 
 
 def consume_run_approval(git_dir: Path, branch: str, run: str) -> None:

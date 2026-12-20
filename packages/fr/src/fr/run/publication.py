@@ -15,6 +15,7 @@ from fr.git_policy.boundaries import Receipt
 from fr.git_policy.product import push_product_branch
 from fr.git_policy.templates import run_issue
 from fr.placement import drift, stealth
+from fr.run.ci_evidence import CiEvidenceRefused
 from fr.run.code_tree import code_tree
 from fr.run.model import RunState, RunStateError, dump_run_state
 from fr.run.ticket_inputs import digest
@@ -135,11 +136,29 @@ def _local_code(root: Path, state: RunState, dest: Destination) -> str | None:
     return None
 
 
+class PublicationPendingError(RunStateError):
+    """The result is committed. Never report that the record was not applied."""
+
+
+def _uncommitted(dest: Destination, state: RunState) -> str | None:
+    """A crash after cursor replacement can leave disk ahead of the open intent."""
+    from fr.artifacts.layout import layout_of
+
+    path = layout_of(dest.space).path("run", state.run)
+    checkout = dest.space.checkout
+    result = push.run_git(checkout, ["show", f"HEAD:./{path.relative_to(checkout)}"])
+    if result.returncode or result.stdout != path.read_text():
+        return "uncommitted cursor bytes; inspect the interrupted write before continuing"
+    return None
+
+
 def waiting(root: Path, state: RunState) -> str | None:
     if not state.workflow.endswith("@2"):
         return None
     try:
         dest = destination(root, state, reading=True)
+        if reason := _uncommitted(dest, state):
+            return reason
         pending = dest.outstanding()
         if pending:
             return f"publication pending for boundary {pending[-1][1].key}"
@@ -276,33 +295,46 @@ def _publish(root: Path, state: RunState, dest: Destination, commit: str, receip
     marker.unlink(missing_ok=True)
 
 
-def reconcile(root: Path, state: RunState, receipt: Receipt | None = None) -> None:
+def reconcile(root: Path, state: RunState, receipt: Receipt | None = None) -> bool:
+    """True only when this call recovered an earlier publication."""
     if not state.workflow.endswith("@2"):
-        return
+        return False
     key = receipt.key if receipt else ""
     try:
         dest = destination(root, state)
         if receipt:
             if receipt.destination == "local":
-                return
+                return False
             pending = [(push._git(dest.space.checkout, "rev-parse", "HEAD").strip(), receipt)]
         else:
+            if reason := _uncommitted(dest, state):
+                raise RunStateError(reason)
             pending = dest.outstanding()
         if pending:
             commit, result = pending[-1]
             key = result.key
             if len(pending) > 1:
                 raise push.PushRefusedError("multiple unpublished boundaries; inspect their owners")
-            _publish(root, state, dest, commit, result)
-        elif reason := _local_code(root, state, dest):
+            if receipt is None and result.owner == digest((state.branch, state.run)):
+                from fr.run.proof_recovery import revalidate
+
+                revalidate(root, state, key)
+            try:
+                _publish(root, state, dest, commit, result)
+            except RunStateError as exc:
+                raise push.PushRefusedError(str(exc)) from exc
+            return receipt is None
+        if reason := _local_code(root, state, dest):
             raise RunStateError(reason)
+        return False
     except (
+        CiEvidenceRefused,
         push.PushRefusedError,
         ask.AskRefusedError,
         StealthPushError,
         SettingsError,
         OSError,
     ) as exc:
-        raise RunStateError(
+        raise PublicationPendingError(
             f"boundary {key}: publication pending; retry fr run advance {state.run}: {exc}"
         ) from exc

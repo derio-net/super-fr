@@ -103,6 +103,8 @@ def verify_tests_log(
             warnings=tuple(warnings),
         )
     if windows is None:
+        if check_exit and (failure := _unobserved_exit(key, data)):
+            return failure
         opened_at = parse_timestamp(opened)
         if opened_at is not None and modified < opened_at:
             return Verdict(
@@ -220,6 +222,19 @@ def read_suite_log(
             if match[1] != b"0":
                 raise RunRefusal(refusal(f"{key}: suite reported exit={match[1].decode()}"))
     return path, data
+
+
+def _unobserved_exit(key: str, data: bytes) -> Verdict[str] | None:
+    """With no successful observed command, only a terminal success can close the unit."""
+    if re.search(rb"(?m)^exit=0[ \t\r\n]*\Z", data):
+        return None
+    return Verdict(
+        None,
+        refusal=refusal(
+            f"{key}: no observed successful suite command; the full suite log must end "
+            "with exit=0 (append the suite's actual exit status)."
+        ),
+    )
 
 
 def log_witness(path: Path, data: bytes, repo_root: Path) -> str:
@@ -574,6 +589,8 @@ def verify_phase_tests_log(
                 warnings=tuple(warnings),
             )
     else:
+        if check_exit and (failure := _unobserved_exit(key, data)):
+            return failure
         opened_at = parse_timestamp(opened)
         if opened_at is not None and modified < opened_at:
             return Verdict(

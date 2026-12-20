@@ -127,17 +127,26 @@ Each schema 2 unit, including a failed return or a phase member, ends in a commi
 Commit product edits first. A local repository without a remote keeps results local.
 If publication stops, `fr pickup --run <id> --json` identifies the pending boundary.
 Use `fr run advance <id>` from its original workspace to reconcile it. Do not edit
-the branch or rerun the step. A lost command with no recorded result needs inspection:
-the command may already have taken effect. Under `git.push: ask`, answer the exact
+the branch or rerun the step. Recovering a failed step publishes its failure; only
+advance again if you intend to retry the work. An uncommitted cursor or a lost
+command with no recorded result needs inspection: the command may already have
+taken effect. Use the record's `journal` entries for journal changes, not `edits`.
+For an edited spec or plan, emit the same artifact with its before and after digests.
+Under `git.push: ask`, answer the exact
 request for that boundary, even if the product head is unchanged. Permission to push
 does not authorize a draft PR. Under `repo`, each push to a PR branch can trigger CI.
 Prefer `quiet` to publish state alone on `fr` without a product CI run. When both code
 and state change, quiet pushes both together. Under `stealth`, state goes to the
 tracking repo; local code is not available on another host until you authorize a
-product push at delivery.
+product push at delivery. An abandoned attempt cannot spend the original approval.
+If opening a draft loses its reply, retry the identical `fr pr create` from the
+same workspace. It checks the existing draft instead of opening another. If the
+draft cannot be matched, inspect it on the forge before proceeding.
 
 For a unit that requires tests, use a fresh full-suite log or `tests=ci`. A fast
-tier is advice only. CI must cover the pushed code and the open PR's current base.
+tier is advice only. Include a final `exit=0` in a successful local log when the
+test command is not observable. CI must cover the pushed code and the open PR's
+current base. If publication was interrupted, recovery checks the proof again.
 If the checks are pending, exit 75 keeps the ticket: retry that same return after
 they finish. For a deferred draft use `fr pr request-ci` when ready. A missing,
 cancelled or failed gate is not proof. After a fix or a change to the base, fetch

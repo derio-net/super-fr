@@ -429,6 +429,7 @@ def test_phase_review_requires_the_spec_even_after_implementation(tmp_path: Path
         run.steps["implement"], "phase/1/implement-phase", "done"
     )
     save_run_state(root, run)
+    _commit_all(root)
     (root / spec).unlink()
     result = _invoke(
         root,

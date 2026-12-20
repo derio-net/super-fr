@@ -274,9 +274,21 @@ def note_loaded(repo_root: Path, state: RunState) -> None:
         refuse(repo_root, [run_path(repo_root, state.run)])
         writes.loaded_cursor = state.cursor
         if state.workflow.endswith("@2"):
-            from fr.run.publication import reconcile
+            from fr.run.publication import reconcile, waiting
 
-            reconcile(repo_root, state)
+            if writes.verb in {"advance", "resolve"}:
+                recovered = reconcile(repo_root, state)
+                if (
+                    recovered
+                    and writes.verb == "advance"
+                    and state.steps[state.cursor].state == "failed"
+                ):
+                    raise RunStateError(
+                        f"{state.cursor}: published the failed result without repeating work; "
+                        "advance again to retry the step"
+                    )
+            elif reason := waiting(repo_root, state):
+                raise RunStateError(reason)
             writes.strict = True
             if writes.guard is None:
                 writes.guard = ResolveGuard()
@@ -322,7 +334,7 @@ def commits_run_writes(
                     writes.paths.clear()
                     if not writes.guard.landed:
                         restore(writes.guard.originals)
-                if held is not None:
+                if held is not None and not writes.strict:
                     sys.stdout.write(held.getvalue())
                 raise
             finally:

@@ -1781,10 +1781,13 @@ def apply_record(
     from fr.placement.quiet import run_lock
     from fr.run import returns
     from fr.run.model import RunStateError, load_run_state
+    from fr.run.publication import PublicationPendingError, reconcile
     from fr.run.steps import resolve_manifest_for_state
     from fr.run.ticket_inputs import digest
     from fr.workflow.model import WorkflowError
 
+    if target is not None:
+        _check_drops(record, target.acceptance_drops, run_id)
     if run_id is None:
         if record.ticket or record.edits:
             raise RecordRefusedError("tickets require a run")
@@ -1794,7 +1797,7 @@ def apply_record(
             and target.journal_file
             and (repo_root / ".git").exists()
         ):
-            with run_lock(repo_root):
+            with run_lock(repo_root, writing=True):
                 try:
                     return _apply_record(
                         repo_root,
@@ -1816,8 +1819,6 @@ def apply_record(
                 raise RecordRefusedError("ticketed record must name the issued run")
             request = digest(record.model_dump(mode="json"))
             if returns.replay(state, record.ticket, request):
-                from fr.run.publication import reconcile
-
                 reconcile(repo_root, state)
                 return ApplyOutcome(
                     line=f"{record.step}: already recorded ({request})", replayed=True
@@ -1833,9 +1834,24 @@ def apply_record(
                 request,
                 record.edits,
             )
+            if permit and record.edits:
+                from fr.artifacts.layout import layout_for
+                from fr.run.evidence.emitted import repo_relative_artifact
+
+                layout = layout_for(repo_root)
+                for name in record.edits:
+                    emitted = record.emitted.get(name)
+                    if (
+                        not emitted
+                        or layout.emitted(repo_relative_artifact(name, emitted, repo_root))
+                        != permit.files[name].path
+                    ):
+                        raise RecordRefusedError(f"{name}: emit the edited input in this record")
             return _apply_record(
                 repo_root, run_id, record, target=target, record_file=record_file, permit=permit
             )
+        except PublicationPendingError:
+            raise
         except (RunStateError, WorkflowError) as error:
             raise RecordRefusedError(str(error)) from error
 
@@ -1862,7 +1878,6 @@ def _apply_record(
 
     target = target or RecordTarget()
     state: Any = None
-    _check_drops(record, target.acceptance_drops, run_id)
     if run_id is not None:
         if record.run is not None and record.run != run_id:
             raise RecordRefusedError(f"record is for run {record.run!r}, not {run_id!r}")

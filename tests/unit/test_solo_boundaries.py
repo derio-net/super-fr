@@ -89,6 +89,30 @@ def test_interruption_after_commit_is_not_rolled_back(tmp_path, monkeypatch):
     assert git(root, "rev-parse", "HEAD") == head
 
 
+def test_interrupted_cursor_write_cannot_start_the_successor(tmp_path, monkeypatch):
+    root, _, run = start(tmp_path, CLI.replace("echo edited", "echo edited >> ../count"))
+    cursor = run_path(root, "r")
+    commit = writes.commit_records
+    interrupted = []
+
+    def stop_after_save(*args, **kwargs):
+        if (tmp_path / "count").exists():
+            interrupted.append(cursor.read_bytes())
+            return refuse()
+        return commit(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(writes, "commit_records", stop_after_save)
+        assert run("run", "advance", "r").exit_code == 2
+    # The bytes left by a process death, when exception rollback cannot run.
+    cursor.write_bytes(interrupted[0])
+    assert status(run)["action"] == "wait"
+    result = run("run", "advance", "r")
+    assert result.exit_code == 2 and "uncommitted cursor" in result.output, result.output
+    assert (tmp_path / "count").read_text() == "edited\n"
+    assert not (tmp_path / "second").exists()
+
+
 def test_failed_cli_completion_leaves_only_uncertain_intent(tmp_path, monkeypatch):
     root, _, run = start(tmp_path, CLI.replace("echo edited", "echo edited >> ../count"))
     commit = writes.commit_records
@@ -125,6 +149,72 @@ def test_refused_flag_return_does_not_report_success(tmp_path, monkeypatch):
     result = run("run", "resolve", "r", "--step", "edit", "--ticket", ticket, "--state", "done")
     assert result.exit_code == 2 and "edit: done" not in result.output
     assert status(run)["ticket"] == ticket
+
+
+def test_early_delivery_commit_does_not_print_success_on_refusal(tmp_path, monkeypatch):
+    from tests.unit.test_solo_tickets import SHAPE
+
+    _, _, run = start(tmp_path, SHAPE.replace("id: edit", "id: deliver"))
+    ticket = _brief_of(run("run", "advance", "r").output)["unit"]["ticket"]
+    monkeypatch.setattr(writes, "commit_records", refuse)
+    result = run("run", "resolve", "r", "--step", "deliver", "--ticket", ticket, "--state", "done")
+    assert result.exit_code == 2 and "not committed" in result.output, result.output
+    assert "deliver: done" not in result.output
+    assert status(run)["ticket"] == ticket
+
+
+def test_a_direct_journal_edit_cannot_bypass_the_append_writer(tmp_path):
+    import hashlib
+
+    from fr.journal.model import journal_header, journal_path, spec_journal_slug
+
+    from tests.unit.test_run_adopt import _commit_all, _write_spec
+    from tests.unit.test_solo_tickets import SHAPE
+
+    shape = SHAPE.replace(
+        "skill: [read, correct]", "skill: write, emits: [spec, journal:spec]"
+    ).replace(
+        "  - {id: publish",
+        "  - {id: revise, kind: agent, station: editor, skill: revise,"
+        " needs: [journal:spec], emits: [journal:spec]}\n  - {id: publish",
+    )
+    root, _, run = start(tmp_path, shape)
+    spec = _write_spec(root)
+    slug = spec_journal_slug((root / spec).stem)
+    journal = journal_path(root, "spec", slug)
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    journal.write_text(journal_header(slug))
+    _commit_all(root)
+    ticket = _brief_of(run("run", "advance", "r").output)["unit"]["ticket"]
+    result = run(
+        "run",
+        "resolve",
+        "r",
+        "--step",
+        "edit",
+        "--ticket",
+        ticket,
+        "--state",
+        "done",
+        "--emitted",
+        f"spec={spec}",
+    )
+    assert result.exit_code == 0, result.output
+    brief = _brief_of(run("run", "advance", "r").output)
+    data = yaml.safe_load(brief["record"]["template"])
+    journal.write_text(journal.read_text() + "unrecorded change\n")
+    data["edits"] = {
+        "journal:spec": {
+            "before": brief["unit"]["inputs"]["journal:spec"],
+            "after": hashlib.sha256(journal.read_bytes()).hexdigest(),
+        }
+    }
+    path = root / brief["record"]["path"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(data))
+    result = run("run", "resolve", "r", "--step", "revise", "--record", str(path))
+    assert result.exit_code == 2 and "use journal entries" in result.output, result.output
+    assert path.exists() and load_run_state(root, "r").steps["revise"].state == "running"
 
 
 def test_blocked_record_keeps_its_reason(tmp_path):

@@ -6,7 +6,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
-from fr.git_policy.push import PushRefusedError, _git, _sha
+from fr.git_policy.push import QUIET_BRANCH, PushRefusedError, _git, _sha
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,9 @@ class Sending:
 SENDING: ContextVar[Sending | None] = ContextVar("sending_boundary", default=None)
 
 
-def history(root: Path, rev: str, *, owner: str = "", key: str = "") -> list[tuple[str, Receipt]]:
+def history(
+    root: Path, rev: str, *exclude: str, owner: str = "", key: str = ""
+) -> list[tuple[str, Receipt]]:
     pattern = "^Fr-Boundary: " + (key + " " if key else "")
     if owner:
         pattern += f".* {owner} "
@@ -47,6 +49,7 @@ def history(root: Path, rev: str, *, owner: str = "", key: str = "") -> list[tup
         f"--grep={pattern}",
         "--format=%H %(trailers:key=Fr-Boundary,valueonly,separator=%x20)",
         rev,
+        *exclude,
         "--",
     )
     results = []
@@ -90,14 +93,16 @@ def verify_replay(root: Path, original: str, replay: str) -> None:
 def outgoing(root: Path, ref: str, tip: str = "HEAD") -> list[tuple[str, Receipt]]:
     path = marker(root)
     base = _sha(root, ref)
-    if base is None:
-        # A new product branch inherits already-landed results from the default branch.
-        remote = ref.removeprefix("refs/remotes/").partition("/")[0]
-        base = _sha(root, f"refs/remotes/{remote}/HEAD")
+    remote, _, branch = ref.removeprefix("refs/remotes/").partition("/")
+    # Product branches inherit receipts from any fetched branch of this remote,
+    # including via a merge and in clones with no remote HEAD. Quiet is different:
+    # only the shared fr destination can account for its state, never a backup ref.
+    shared = branch == QUIET_BRANCH and (root / ".git").is_file()
+    exclude = () if shared else ("--not", f"--remotes={remote}")
     pending = (
         [
             (sha, r)
-            for sha, r in history(root, f"{base}..{tip}" if base else tip)
+            for sha, r in history(root, f"{base}..{tip}" if base else tip, *exclude)
             if r.destination != "local"
         ]
         if base != tip

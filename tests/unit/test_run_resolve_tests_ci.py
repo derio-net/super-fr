@@ -246,16 +246,18 @@ def test_the_pr_body_renders_a_ci_witness_as_ci_not_a_local_run(tmp_path: Path) 
     assert "Full suite run at delivery" not in body
 
 
-def test_the_pr_body_renders_a_reused_ci_witness_as_ci(tmp_path: Path) -> None:
+@pytest.mark.parametrize("proof", ["", ";proof=" + "a" * 64])
+def test_the_pr_body_renders_a_reused_ci_witness_as_ci(tmp_path: Path, proof: str) -> None:
     from fr.record.pr_body import render_pr_body
 
     repo, _ = _at_deliver_after(tmp_path)
     _declare_gates(repo)
-    witness = f"reused:phase/1/code:ci:{CI_SHA}+unknown;tree={code_tree(repo)}"
+    witness = f"reused:phase/1/code:ci:{CI_SHA}+unknown{proof};tree={code_tree(repo)}"
 
     body = render_pr_body(repo, _with_deliver_tests(repo, witness))
 
     assert f"CI (`ci-ok`) green on `{CI_SHA}` merged with `unknown`" in body
+    assert ";proof=" not in body
     assert "reused from `phase/1/code`" in body
     assert "Full suite" not in body
 

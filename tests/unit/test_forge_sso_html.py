@@ -85,6 +85,7 @@ RAISING: dict[str, Callable[[], Any]] = {
         "o/r", search=(), limit=10
     ),
     "real_glabclient:open_pr_in_repo": lambda: RealGlabClient().open_pr_in_repo("o/r", "b"),
+    "real_glabclient:open_pr_identity": lambda: RealGlabClient().open_pr_identity("o/r", "b"),
     "real_glabclient:pr_for_branch": _glab_pr_for_branch,
     "real_glabclient:repo_visibility": lambda: RealGlabClient().repo_visibility("o/r"),
     "real_glabclient:list_dir": lambda: RealGlabClient().list_dir("o/r", "docs"),

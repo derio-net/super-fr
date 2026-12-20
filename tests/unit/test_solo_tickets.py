@@ -358,6 +358,9 @@ def test_human_result_and_pr_preserve_one_chain(tmp_path, monkeypatch):
         with pytest.raises(RunStateError, match="predecessor"):
             human(issued["revision"])
         save_run_state(root, human(attempt.ticket.revision))
+        from tests.unit.test_run_adopt import _commit_all
+
+        _commit_all(root)
     result = run(
         "run", "resolve", "r", "--step", "deliver", "--state", "done", "--ticket", issued["ticket"]
     )

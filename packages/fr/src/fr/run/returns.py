@@ -341,6 +341,8 @@ def authorize(
     if edits:
         expected = expected.copy()
     for name, change in edits.items():
+        if name.startswith("journal:") or name == "debug":
+            raise RunStateError(f"{name}: use journal entries, not direct journal edits")
         if (
             name not in (step.emits or owner.emits)
             or name not in data.files

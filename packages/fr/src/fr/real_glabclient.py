@@ -391,6 +391,55 @@ class RealGlabClient(UnsupportedBatchOps):
         self._glab(["mr", "update", str(number), "--repo", repo, "--description", body])
 
     @_hosted
+    def open_pr_identity(self, repo: str, branch: str) -> dict[str, Any] | None:
+        endpoint = (
+            f"projects/{quote(repo, safe='')}/merge_requests?state=opened"
+            f"&source_branch={quote(branch, safe='')}&per_page=100"
+        )
+        found = None
+        page = 1
+        while True:
+            out = self._api(f"{endpoint}&page={page}")
+            rows = _glab._loads(out, "open merge requests")
+            if not isinstance(rows, list):
+                raise _glab.GlabError("unreadable GitLab merge request listing")
+            if not rows:
+                return found
+            for mr in rows:
+                if not isinstance(mr, dict) or mr.get("state") != "opened":
+                    raise _glab.GlabError("unreadable open GitLab merge request")
+                source = mr.get("source_project_id")
+                if type(source) is not int or type(mr.get("target_project_id")) is not int:
+                    raise _glab.GlabError("unknown GitLab merge request project")
+                if source != mr["target_project_id"] or mr.get("source_branch") != branch:
+                    continue
+                if found is not None:
+                    raise _glab.GlabError(f"multiple open merge requests for {branch}")
+                if (
+                    type(mr.get("iid")) is not int
+                    or not mr.get("web_url")
+                    or not mr.get("sha")
+                    or not mr.get("target_branch")
+                    or type(mr.get("draft")) is not bool
+                    or not isinstance(mr.get("title"), str)
+                    or not isinstance(mr.get("description", False), str | None)
+                ):
+                    raise _glab.GlabError("incomplete GitLab merge request")
+                found = {
+                    "number": mr["iid"],
+                    "url": mr["web_url"],
+                    "head_repo": repo,
+                    "head_ref": branch,
+                    "head_oid": mr["sha"],
+                    "base_ref": mr["target_branch"],
+                    "state": "OPEN",
+                    "draft": mr["draft"],
+                    "title": mr["title"],
+                    "body": mr["description"] or "",
+                }
+            page += 1
+
+    @_hosted
     def open_pr_in_repo(self, repo: str, branch: str) -> dict[str, Any] | None:
         out = self._glab(
             ["mr", "list", "--repo", repo, "--source-branch", branch, "--output", "json"]

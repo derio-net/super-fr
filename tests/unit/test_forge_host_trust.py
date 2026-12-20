@@ -111,6 +111,7 @@ def _glab_calls(tmp_path: Path) -> list[tuple[str, tuple[Any, ...], dict[str, An
         ("admission_issue", ("g/p", 1), {}),
         ("scan_issue_bodies", ("g/p",), {"limit": 5}),
         ("open_pr_in_repo", ("g/p", "b"), {}),
+        ("open_pr_identity", ("g/p", "b"), {}),
         (
             "create_pr",
             ("g/p",),

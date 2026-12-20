@@ -20,10 +20,11 @@ from rich.console import Console
 from rich.markup import escape
 
 from fr.commands.common import resolve_repo_root
+from fr.commands.run_ticket import serialized
 
 if TYPE_CHECKING:
     from fr.git_policy.ask import ApprovalJournal
-    from fr.run.model import RunState
+    from fr.run.model import RunState, Ticket
 
 err_console = Console(stderr=True)
 console = Console()
@@ -195,6 +196,31 @@ def _code_pending(rng: object) -> bool:
     return bool(getattr(rng, "commits", ())) or getattr(rng, "remote_sha", None) is None
 
 
+def _delivery_ticket(root: Path, state: RunState) -> Ticket:
+    """A running step survives abandonment. Only its live delivery agent can publish."""
+    from fr.git_policy.push import PushRefusedError
+    from fr.run import steps, tickets, units
+    from fr.run.publication import waiting
+
+    if reason := waiting(root, state):
+        raise PushRefusedError(reason)
+    decision = tickets.decide(root, state, steps.resolve_manifest_for_state(root, state))
+    attempt = units.open_attempt(state.steps[state.cursor], decision.key)
+    ticket = attempt.ticket if attempt else None
+    if (
+        not ticket
+        or ticket.effect != "agent"
+        or decision.terms["ticket"] != ticket.id
+        or decision.terms["wake"] != "return or abandon"
+    ):
+        raise PushRefusedError(
+            "under stealth, a product push needs a current delivery ticket; "
+            "inspect fr run status before retrying"
+        )
+    return ticket
+
+
+@serialized
 def push_cmd(
     set_aside: Annotated[
         str | None,
@@ -268,6 +294,7 @@ def push_cmd(
             or solo[0].steps["deliver"].state != "running"
         ):
             raise PushRefusedError("under stealth, authorize a product push only during delivery")
+        ticket = _delivery_ticket(repo_root, solo[0]) if solo else None
         if settings.git.push == "ask" and not solo:
             require_approval(
                 repo_root,
@@ -292,13 +319,10 @@ def push_cmd(
         # R8 (run-state-ci-cost): after the refusals and the approval, before the push, so
         # the push's own run sees the request label and is not deferred.
         code = _code_pending(rng)
-        if solo:
+        if ticket:
             from fr.git_policy.push import _git, _same_destination
-            from fr.run.publication import waiting
 
             state = solo[0]
-            if reason := waiting(repo_root, state):
-                raise PushRefusedError(reason)
             _same_destination(repo_root, remote)
             branch, head, git_dir = branch_context(repo_root)
             url = _git(repo_root, "remote", "get-url", "--push", remote)
@@ -310,7 +334,9 @@ def push_cmd(
                 journal=ApprovalJournal("run", state.run),
                 git_dir=git_dir,
                 still_current=True,
-                binding=digest((state.run, branch, head, url, rng.remote_sha)),
+                binding=digest(
+                    (state.run, ticket.id, ticket.revision, branch, head, url, rng.remote_sha)
+                ),
                 targets=(branch,),
             )
         if placement != STEALTH and (placement != QUIET or code):

@@ -147,6 +147,49 @@ class RealTeaClient(UnsupportedBatchOps):
         state = "MERGED" if merged else ("CLOSED" if raw.get("state") == "closed" else "OPEN")
         return {"state": state, "draft": bool(raw.get("draft", False))}
 
+    def open_pr_identity(self, repo: str, branch: str) -> dict[str, Any] | None:
+        found = None
+        for pull in _tea.api_pages(f"/repos/{repo}/pulls?state=open"):
+            if not isinstance(pull, dict) or pull.get("state") != "open":
+                raise _tea.TeaError("unreadable open Gitea pull request")
+            head = pull.get("head")
+            if not isinstance(head, dict) or not head.get("ref"):
+                raise _tea.TeaError("unknown Gitea pull request head")
+            if head["ref"] != branch:
+                continue
+            source = (head.get("repo") or {}).get("full_name")
+            if not source:
+                raise _tea.TeaError("unknown Gitea pull request repository")
+            if source.casefold() != repo.casefold():
+                continue
+            if found is not None:
+                raise _tea.TeaError(f"multiple open pull requests for {branch}")
+            base = pull.get("base")
+            if (
+                type(pull.get("number")) is not int
+                or not pull.get("html_url")
+                or not head.get("sha")
+                or not isinstance(base, dict)
+                or not base.get("ref")
+                or type(pull.get("draft")) is not bool
+                or not isinstance(pull.get("title"), str)
+                or not isinstance(pull.get("body", False), str | None)
+            ):
+                raise _tea.TeaError("incomplete Gitea pull request")
+            found = {
+                "number": pull["number"],
+                "url": pull["html_url"],
+                "head_repo": source,
+                "head_ref": branch,
+                "head_oid": head["sha"],
+                "base_ref": base["ref"],
+                "state": "OPEN",
+                "draft": pull["draft"],
+                "title": pull["title"],
+                "body": pull["body"] or "",
+            }
+        return found
+
     def pr_body(self, ref: str, *, cwd: Path) -> str:
         """The PR's `body`, found in `tea pulls list` by URL, index or head
         branch — tea has no single-shot body read by branch (the same bounded

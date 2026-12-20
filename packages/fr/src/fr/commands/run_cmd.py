@@ -73,7 +73,7 @@ from fr.models import (
     repo_models_path,
     resolved_config,
 )
-from fr.run import deliver, returns, solo, staffing, tickets, units
+from fr.run import deliver, publication, returns, solo, staffing, tickets, units
 from fr.run import liveness as _liveness
 from fr.run import repin as run_repin
 from fr.run.adopt import MANUAL_ITEM, AdoptError, Superseded, adopt_run
@@ -1884,6 +1884,9 @@ def status_cmd(
         # the problem and still prints what it can read.
         err_console.print(f"[yellow]warning: {escape(str(e))}[/yellow]", soft_wrap=True)
 
+    if pending := publication.waiting(repo_root, state):
+        typer.echo(f"{state.run}: {pending}")
+        return
     _render_cursor(state, console)
     if state.handoff:
         typer.echo(solo.handoff_text(state))
@@ -3851,6 +3854,8 @@ def _idle_reading(repo_root: Path, state: RunState) -> _liveness.Idle:
         manifest = _resolve_manifest_for_state(repo_root, state)
     except (RunStateError, WorkflowError, AdoptError) as e:
         return _liveness.Idle(False, "not-advanceable", str(e))
+    if pending := publication.waiting(repo_root, state):
+        return _liveness.Idle(False, "not-advanceable", pending)
     return _liveness.is_idle(state, manifest, refusals=_plan_refusals(repo_root, state, manifest))
 
 

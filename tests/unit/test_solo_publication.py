@@ -81,6 +81,47 @@ def test_rejected_then_recovered_command_is_never_repeated(tmp_path, history):
     assert bodies.count("Fr-Commit: boundary") == 2
 
 
+def test_recovering_failure_publishes_without_repeating_the_command(tmp_path):
+    wt, run = workspace(tmp_path, shape=CLI.replace("echo edited", "echo edited; exit 1"))
+    origin = tmp_path / "origin.git"
+    hook = reject(origin)
+    assert advance(run).exit_code == 2
+    hook.unlink()
+    recovered = advance(run)
+    assert recovered.exit_code == 2 and "published the failed result" in recovered.output, (
+        recovered.output
+    )
+    assert (wt.parent / "count").read_text() == "edited\n"
+    assert git(origin, "rev-parse", "feat/book") == git(wt, "rev-parse", "HEAD")
+    assert not (wt.parent / "second").exists()
+
+
+def test_committed_record_waits_in_all_projections_until_published(tmp_path):
+    from tests.unit.test_run_cli import _brief_of
+    from tests.unit.test_solo_tickets import SHAPE
+
+    wt, run = workspace(
+        tmp_path,
+        shape=SHAPE.replace(
+            "kind: cli, station: engine, run: echo ok", "kind: agent, station: writer, skill: write"
+        ),
+    )
+    brief = _brief_of(advance(run).output)
+    record = wt / brief["record"]["path"]
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(brief["record"]["template"])
+    hook = reject(tmp_path / "origin.git")
+    result = run("run", "resolve", "$run", "--step", "edit", "--record", str(record))
+    assert result.exit_code == 2 and "publication pending" in result.output, result.output
+    assert not record.exists() and "nothing applied" not in result.output
+    assert wait(run)["wake"] == "publication"
+    assert "publication pending" in run("run", "status", "$run").output
+    idle = run("run", "check", "$run", "--idle")
+    assert idle.exit_code == 0 and "publication pending" in idle.output, idle.output
+    hook.unlink()
+    assert _brief_of(advance(run).output)["step"] == "publish"
+
+
 def test_remote_success_with_lost_ack_does_not_send_twice(tmp_path, monkeypatch):
     wt, run = workspace(tmp_path)
     original = push.run_git

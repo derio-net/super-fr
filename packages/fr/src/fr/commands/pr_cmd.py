@@ -198,10 +198,9 @@ def create_cmd(
             )
         target = base or recorded_target or _default_branch(repo_root)
         if solo:
-            from fr.git_policy.ask import ApprovalJournal
+            from fr.git_policy.draft import open_draft
             from fr.git_policy.push import _git
             from fr.run.publication import waiting
-            from fr.run.ticket_inputs import digest
 
             if solo.cursor != "deliver" or waiting(repo_root, solo):
                 raise PushRefusedError("open the draft during delivery after publication")
@@ -212,32 +211,31 @@ def create_cmd(
                 raise PushRefusedError(
                     "publish the current product head with fr push before opening a draft"
                 )
-            if settings.git.pr == "ask":
-                origin = _git(repo_root, "remote", "get-url", "origin")
-                require_approval(
-                    repo_root,
-                    kind="pr",
-                    branch=branch,
-                    head=head,
-                    git_dir=git_dir,
-                    journal=ApprovalJournal("run", solo.run),
-                    still_current=True,
-                    binding=digest((ticket, revision, origin, head, target, title, body)),
-                    targets=(target,),
-                )
-        try:
-            client = client_for(repo_root)
-            if solo and client.open_pr_in_repo(repo, branch):
-                raise PushRefusedError(
-                    "an open PR already exists for this branch; inspect it before retrying"
-                )
-            made = client.create_pr(
-                repo, head=branch, base=target, title=title, body=body, draft=True
+            assert ticket and revision  # before_pr verified both against the live attempt
+            made, intent = open_draft(
+                repo_root,
+                git_dir,
+                client_for(repo_root),
+                repo=repo,
+                run=solo.run,
+                ticket=ticket,
+                revision=revision,
+                branch=branch,
+                head=head,
+                target=target,
+                title=title,
+                body=body,
+                approval=settings.git.pr == "ask",
             )
-        except FORGE_ERRORS as e:
-            raise PushRefusedError(f"the forge refused to open the PR: {e}") from e
-        if settings.git.pr == "ask":
-            consume(git_dir, "pr", branch)
+        else:
+            try:
+                made = client_for(repo_root).create_pr(
+                    repo, head=branch, base=target, title=title, body=body, draft=True
+                )
+            except FORGE_ERRORS as e:
+                raise PushRefusedError(f"the forge refused to open the PR: {e}") from e
+            if settings.git.pr == "ask":
+                consume(git_dir, "pr", branch)
     except (SettingsError, PushRefusedError, AskRefusedError) as e:
         err_console.print(escape(f"fr pr create: {e}"), soft_wrap=True)
         raise typer.Exit(2) from e
@@ -259,9 +257,13 @@ def create_cmd(
             writes.note(repo_root, save_run_state(repo_root, writes.last))
             writes.commit()
         except BaseException:
-            typer.echo(f"Draft {url} opened; inspect its recording before retrying.", err=True)
+            typer.echo(
+                f"Draft {url} exists; retry the identical fr pr create to reconcile its recording.",
+                err=True,
+            )
             raise
-        console.print(f"opened draft PR {url} (recorded on run {state.run})")
+        intent.unlink()
+        console.print(f"draft PR {url} recorded on run {state.run}")
         return
     try:
         save_run_state(repo_root, with_pr(repo_root, state, url))

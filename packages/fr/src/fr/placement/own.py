@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Final
 
@@ -182,10 +183,16 @@ def begin(product: Path, placement: str, root: Path, branch: str, fork: str | No
     written when it has one that has not merged, or whose merge this checkout does not hold
     (then it is the merged feature's own, and not the branch used again). The default branch
     starts no feature: refused."""
-    layout = clean_over(root, placement, product=product)
-    found = layout.feature_of_branch(branch, fork=fork)
-    if found is not None and (fork is not None or not _used_again(layout, found, product)):
-        return found
+    from fr.placement.quiet import quiet_writer
+
+    # A writer starting another run in an existing feature must not leave a
+    # cursor on disk when the shared tip is reserved. The first-claim callback
+    # and its offline fallback take the guarded lock again at commit time.
+    with quiet_writer(root) if placement == paths.QUIET else nullcontext():
+        layout = clean_over(root, placement, product=product)
+        found = layout.feature_of_branch(branch, fork=fork)
+        if found is not None and (fork is not None or not _used_again(layout, found, product)):
+            return found
     if fork is None and _is_default(product, branch):
         raise SettingsError(
             f"{branch!r} is the default branch, which is no feature's: nothing was written. "
