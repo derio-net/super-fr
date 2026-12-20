@@ -48,3 +48,9 @@ Amend the existing `epic-triage` row, not a duplicate. Cover the two actual hist
 ## Test Plan
 
 Nothing to walk after merge: the installed offline candidate, rendered board inspection and CI cover this read-only change before merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-epic-triage--epic-triage | `derio-net/super-fr` | `2026-12-batch-epic-triage--epic-triage` | — |

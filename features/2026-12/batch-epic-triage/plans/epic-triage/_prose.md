@@ -1,0 +1,5 @@
+# Triage epic relationships
+
+One end-to-end change: expose a read-only projection of native issue relationships and trusted order. The group is never stored as a member list. The board and check consume the same collected snapshot. Earlier wave numbers are not dependency edges. No driver scheduling, close, approval, live migration, publication, wayfinding or new tracking issue.
+
+The `epic-triage` row belongs to the original design; amend it through the current feature only. `triage-reopened-parent` proves the separate history-window regression in this run's installed `tests/scenarios/epics.sh`. Preserve evidence of #1195 in the 1000-PR result without treating #1189 as delivered. For visual inspection preserve an offline board with native extra children, an unavailable group, and an uncovered prerequisite. Run focused tests through the devcontainer, then `uv run pytest --fr-scope origin/main --fr-scope-budget 120 --fr-scope-deadline 240 --fr-ended -n 2 -q --no-cov`; only CI is suite evidence. Do not edit other features, real scope state, or unrelated model/wayfinding prose.

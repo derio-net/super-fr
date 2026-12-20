@@ -1,0 +1,155 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Native relationship facts, derived epic groups and nonblocking order diagnostics
+    (R18, R18a, R20, R21)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - epic-triage
+  - triage-reopened-parent
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/triage_cmd.py
+  - packages/fr/src/fr/gh*.py
+  - packages/fr/src/fr/real_gh*.py
+  - packages/fr/src/fr/issue_relations.py
+  - tests/unit/*.py
+  - tests/scenarios/epics.sh
+  - tests/scenarios/fixtures/epics/*.py
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - docs/epics.md
+  - docs/explainers/fr-triage.md
+  - docs/explainers/fr-wave-driver.md
+  estimate_lines: 1550
+tasks:
+- number: 1
+  title: Evolve facts and judgements without losing history
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_triage_epics.py loads facts 25, manual features, old queues and schema 17 history; exercise new native data, malformed and mixed keys including ids: [], and an epic under stamp 17.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: in triage/model.py write facts 26 and judgements 18, optional qualified links with state and completeness, validated index payloads, and normalized Feature.epic in place of ids. Keep old queue conversion below 17 only.
+  - id: P1.T1.S3
+    text: |-
+      REFACTOR: exercise the existing engine writer on legacy and current batch and queue event records, preserving history, hand-authored features and unknown-versus-empty semantics; update stale current/newer stamp assertions to use constants.
+- number: 2
+  title: Collect trusted order and native membership independently
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: use triage_fixtures.FakeForge and both GitHub adapter fixtures for many ordinary issues, one parent with closed and open children, an unseen closed parent, unavailable/failed and unsupported links, and request counts. Include malformed, truncated-display, admitted-only, untrusted, missing-author and trusted indexes.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: supply parent hints in bulk in both GitHub paths; use ClientForge and native list_sub_issues once per likely in-scope parent, not per issue. Parse the full body through find_index and intake author trust only. Preserve qualified identity, skip and carry semantics; no closed-history expansion or live mutations.
+  - id: P1.T2.S3
+    text: |-
+      REFACTOR: consolidate joins and current-state precedence, exercise partial refresh in both directions, reparenting, complete/nonempty proofs and failed refresh. Guard epic-only private references via privacy.state_keys; test public state refusal. Check ordinary backlog request bounds.
+- number: 3
+  title: Report parent state without historical false settlement
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: collect against a fixture that honors 200 and 1000 PR limits with merged #1195 only inside the larger window. Judge reopened #1189 with open #1191, #1192 and #1193; assert neither settled nor rendered done and preserve the linked PR in the larger result.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: derive stage in triage/stage.py for outstanding parents without deleting PRs or changing ordinary stages. Expose all three check sets through triage/check.py and commands/triage_cmd.py in text and JSON.
+  - id: P1.T3.S3
+    text: |-
+      REFACTOR: cover active PRs alongside merged history, positive child hints with a failed read, closed and childless issues, partial or unknown child states, trust and missing groups. Keep existing check exit semantics and sorted deterministic evidence.
+- number: 4
+  title: Use one read-time membership and order projection on the boards
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: exercise manual and epic features, native extras, unavailable and empty groups, placement and next-up; cover scheduled S2 needing S1 open, unbatched, earlier wave, explicit after, terminal batch, closed need and unrelated repo.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: share pure queries for membership, counts, placement and next-up. Render epic not collected where unavailable and escaped, per-open-batch unmet needs in the batch UI using the existing lifecycle; leave scheduling and ready checks unchanged.
+  - id: P1.T4.S3
+    text: |-
+      REFACTOR: check issue/backlog and kanban consumers for consistent state, links, multiple needs and absence of false warnings; verify no change to driver inputs or serialized judgements.
+- number: 5
+  title: Exercise installed commands and align operator guidance
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED: extend tests/scenarios/epics.sh and fixtures/epics with offline installed-candidate collection, check and board assertions for both windows, groups and warning suppression.
+  - id: P1.T5.S2
+    text: |-
+      GREEN: update only the fr-triage schema and relationship guidance, regenerate its OpenCode and Hermes mirrors, and update the corresponding triage explainer paragraphs and wave-driver review stamp. Keep the existing docs/epics.md relationship section and quiet change fragment.
+  - id: P1.T5.S3
+    text: |-
+      REFACTOR: run focused regression and schema/skill tests plus the bounded CI advisory tier with -n 2. Preserve reproducible offline HTML for browser inspection. Cite concrete evidence for the existing epic-triage amendment and the new triage-reopened-parent row; never claim an unrun walk.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
