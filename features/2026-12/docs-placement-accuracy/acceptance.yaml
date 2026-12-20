@@ -19,9 +19,17 @@ rows:
     - spec:2026-12-docs-placement-accuracy#R7
     - spec:2026-12-docs-placement-accuracy#R8
     - spec:2026-12-docs-placement-accuracy#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_docs_placement.py
+      - super-fr:tests/unit/test_docs_check.py
+      - super-fr:tests/unit/test_docs_quiet_config.py#test_a_quiet_repo_fails_a_page_that_gives_the_repo_layout_unqualified
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_docs_check_placement_advice
+    status: ci
+    notes: Unit tests over the pure scan (every R9 form) and the one evaluation (both
+      modes, repo silence, unreadable placement exit 2 and deliver refusal); the quiet-fixture
+      scenario runs the installed fr docs check end to end in CI.
     verify: candidate
     scenario: tests/scenarios/docs-check-placement-advice.sh
   - id: docs-placement-first-use-guidance
