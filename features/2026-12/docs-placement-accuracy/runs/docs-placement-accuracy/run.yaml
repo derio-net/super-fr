@@ -3,7 +3,7 @@ run: 2026-12-docs-placement-accuracy
 workflow: fr-goal@1
 branch: feat/docs-placement-accuracy
 started: '2026-12-20T20:32:43+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -41,13 +41,17 @@ steps:
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14
           unobserved: reviewer,reviewer-return
   plan:
-    state: running
-    at: '2026-12-20T21:54:25+00:00'
+    state: done
+    at: '2026-12-20T21:59:43+00:00'
+    emitted:
+      plan: plans/placement
     units:
       step/plan:
         attempts:
         - dispatched: '2026-12-20T21:54:25+00:00'
           harness: claude-code
+          returned: '2026-12-20T21:59:43+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
