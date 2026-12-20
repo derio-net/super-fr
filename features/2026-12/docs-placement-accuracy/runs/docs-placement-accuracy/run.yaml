@@ -69,8 +69,10 @@ steps:
         state: running
         attempts:
         - dispatched: '2026-12-20T22:00:50+00:00'
-          agent_type: super-fr:fr-phase-executor
+          agent: Phase1PlacementCheck
+          agent_type: fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: 01a29526-fb84-71b8-a788-f950223c07dc
