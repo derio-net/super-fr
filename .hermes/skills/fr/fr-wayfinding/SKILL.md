@@ -8,9 +8,8 @@ description: >
 
 # fr-wayfinding
 
-Chart independently deliverable subsystems in one epic and its journal. For one deliverable use `fr-brainstorming`.
-Do not write specs, requirements, plans, acceptance rows, code or a run cursor while charting.
-See the [epic guide](https://derio-net.github.io/super-fr/guides/epics.html) for the tables, placement and publication.
+Chart independent subsystems in one epic and journal, not specs, requirements, plans, acceptance rows, code or a run cursor.
+For one deliverable use `fr-brainstorming`. See the [epic guide](https://derio-net.github.io/super-fr/guides/epics.html).
 
 ## Open or resume
 
@@ -29,8 +28,9 @@ See the [epic guide](https://derio-net.github.io/super-fr/guides/epics.html) for
    Refuse an archived or closed chart. Stop on unreadable state; a blank render alone does not establish an empty journal.
    Reconcile pending edits and interrupted writes before proceeding. Reuse existing input and rows; never recreate the chart.
 
-Before exploration, record the operator's wording once, verbatim except for redacting secrets and third-party identities and paths.
-Keep it in a private scratch file, not the public brief. Pass text as data, not shell syntax. The sentinel preserves trailing newlines:
+Before exploration, record the operator's wording once, redacting secrets and third-party identities and paths. Use a private file, not the public brief.
+**Before any append**, check the exact redacted body as in the guide. Stop on a line starting `<!-- fr:journal`, boundary blank lines,
+a final newline, NUL or non-LF line breaks: journal or shell normalization can lose text or split entries. Never silently trim. Pass data, not shell syntax:
 
 ```sh
 brief=$(cat -- "$brief_file" && printf '.') || exit 1
@@ -93,22 +93,22 @@ Run `fr epic check "$slug" --offline` against the saved chart. Stop for review; 
 
 Only with separate issue read/write authority and compatible tracking, git and issue policies:
 
-1. Recheck offline. For new numbers use a named non-default branch and a committed chart (`repo`) or current saved chart (quiet).
-   Never render or publish under stealth. Stop on uncertainty.
-2. Preview with `fr epic publish "$slug"`. Confirm every proposed creation, number, link and index change explicitly with the operator.
-3. Only then run `fr epic publish "$slug" --yes` and `fr epic check "$slug"` online. Abandoning a PR cannot undo issue creation.
-   Keep the parent open. After interruption inspect printed and saved numbers and forge state before previewing again.
-   Never match by title, recreate uncertain issues or bypass drift refusals.
-4. Review the draft index. Commit/save edits, recheck, preview and confirm again before republishing. Preserve surrounding issue text.
+1. Recheck offline. For new numbers use a named non-default branch and a committed chart (`repo`) or current saved chart (quiet). Never render or publish under stealth.
+2. Show `fr epic render "$slug"` and the action preview `fr epic publish "$slug"`. Confirm creations, numbers, links and index changes explicitly with the operator.
+3. Only then run `fr epic publish "$slug" --yes` and `fr epic check "$slug"` online. Abandoning a PR cannot undo creation. Keep the parent open.
+   After interruption inspect printed and saved numbers and forge state before previewing again. Never match by title or recreate uncertain issues.
+4. Review the draft. Commit/save edits and repeat checks, render, preview and confirmation. Refresh requires the existing block to match the checkout or fetched authority.
+   A quiet save or unmerged new chart can leave neither matching. Stop on drift; review the diff and reconcile with the operator per the guide,
+   preserving surrounding text. Never force a refresh. Restart at preview with the reconciled render.
 
 ## Hand off eligible children
 
 After chart review and landing, read the landed chart and `fr epic status "$slug"`. In `Needs` order, check each target itself:
 skip delivered, frozen or closed work even with green prerequisites. Resume existing specs, plans or runs instead of duplicating them.
 Stop on unknown delivery. Immediately before `fr-brainstorming` for each eligible child run `fr epic check "$slug" --ready "$child"` (its S id).
-Stop on failure, including a blocking Q or open or unreadable need. Use `--offline` only where local evidence suffices;
-an unreadable issue is not proof of readiness. Add `epic: <slug>#S<n>` to the new spec and cite implemented decisions
-as `epic:<slug>#D<n>`. Never rewrite frozen specs.
+For stealth with a parent issue, append `--offline` to the check. Use offline checks only with sufficient local proof; stop on unknown issue state,
+a blocking Q, open or unreadable need or any failure. Add `epic: <slug>#S<n>` to the new spec and cite implemented decisions as `epic:<slug>#D<n>`.
+Never rewrite frozen specs.
 
 For board ranking, offer a Feature with the operator's rank, title, why and start and `epic: <repo-name>#N` (parent issue), not `ids`.
 Use only an authorized compatible handoff. Native children show membership, not `Needs`; those require the trusted index.

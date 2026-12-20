@@ -331,10 +331,41 @@ next question. An unanswered choice stays in `Open questions` and blocks its nam
 children. A decision copied from a checked journal entry is an import, not a new
 operator answer.
 
+Before appending a redacted brief, exchange or import, check that it fits a single
+journal entry. Quoting shell arguments alone cannot protect a pasted journal header.
+For example, check a private UTF-8 file **before** reading it into a shell variable:
+
+```sh
+python3 - "$brief_file" <<'PY'
+from pathlib import Path
+import sys
+
+body = Path(sys.argv[1]).read_bytes().decode("utf-8")
+lines = body.splitlines()
+if (not lines or not lines[0].strip() or not lines[-1].strip()
+        or "\n".join(lines) != body or "\0" in body
+        or any(line.startswith("<!-- fr:journal") for line in lines)):
+    sys.exit("Stop: this text cannot be recorded verbatim as one journal entry.")
+PY
+```
+
+On failure, stop before appending. Keep the original private and request a
+representable version. Do not silently drop surrounding newlines or quote an
+embedded header differently. Leave any affected question open.
+
 You can stop at a reviewed offline chart without publishing issues. Under quiet and
 stealth, offline checks skip issue reads, but saving a chart or journal writes to the
 placement branch; authorize these writes separately. Publishing requires its own
 preview and approval and is unavailable under stealth.
+Show `fr epic render <slug>` as well as `fr epic publish <slug>`: the latter lists
+actions, not the text to review. After edits, refresh only if the existing index
+still matches the checkout or the authoritative version described above. For a new
+unmerged chart there may be no default-branch version, and under quiet a save can
+already have replaced the last published version on `fr`. On drift, stop and compare
+the live block, last published chart and new render with the operator. Fetch the
+default branch under `repo`. Reconcile intended edits in the chart or have the
+operator restore a verified matching block without changing surrounding text.
+Repeat the check, render, preview and approval before publishing again.
 
 After the chart lands, check the state of each child and hand off only an eligible one
 to `fr-brainstorming`. `fr epic check <slug> --ready S<n>` checks a child's
