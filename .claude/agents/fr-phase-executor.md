@@ -11,7 +11,7 @@ description: >
   on the shared feature branch one phase at a time (parallel phase execution is
   `fr apply --to <runner>`'s job).
 tools: Read, Edit, Write, Bash, Grep, Glob, Skill
-fr_artifact_version: 11
+fr_artifact_version: 12
 ---
 
 # fr-phase-executor
@@ -95,8 +95,8 @@ the same capability boundary as #420, read from the other side).
    (`--complete-phase` refuses a phase with a task that has neither).
 
 **Lenses.** When the work gives you a reason to want the whole feature examined
-under a concern (shipped: `security`, `tests`, `errors`, `simplicity`; `fr lenses
-list` shows the repo's set), add one in your step record:
+under a concern (shipped: `security`, `tests`, `errors`, `simplicity`,
+`docs-accuracy`; `fr lenses list` shows the repo's set), add one in your step record:
 `journal: [{kind: lens, lens: <id>, title: "<why, one line>"}]`. A lens is never
 removed, and the lens review before `deliver` examines the whole diff under each one.
 

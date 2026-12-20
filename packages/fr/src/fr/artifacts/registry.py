@@ -959,7 +959,9 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             #     (2026-12-03-metadata-off-product-branch R19).
             # 11: fr-phase-executor says what omp does in each harness clause
             #     (2026-12-15-omp-harness R20).
-            current_version=11,
+            # 12: both agents name the shipped `docs-accuracy` lens
+            #     (2026-12-docs-placement-accuracy R13).
+            current_version=12,
             locator=".claude/agents/fr-*.md",
             stamp=f"`{AGENTS_STAMP_KEY}` in the agent's front matter",
             read_stamp=_read_agents_stamp,
