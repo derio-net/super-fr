@@ -1858,6 +1858,14 @@ no longer matches the cursor prevents this recovery. The cursor stays as it
 was. This supplies no test or review evidence, passes no gate and does not
 replace feature close-out.
 
+If a branch name was reused, follow the exact command printed by pickup:
+`--branch` can take the older feature's id when no branch claims that name.
+Archive needs the forge to confirm a squash or rebase by PR, head and merge
+commit. Status reads the pushed records offline; a note is an administrative
+record, not independently verifiable proof. Resolve dirty or conflicting records
+before retrying. An operator step cleared without asking counts only with its
+recorded reason; it never becomes an operator answer.
+
 `fr archive <plan>` and
 `fr archive --all` refuse, naming `--branch`.
 

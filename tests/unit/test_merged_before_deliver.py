@@ -215,8 +215,9 @@ def test_stale_note_or_local_edit_cannot_close_a_run(clean_quiet: CleanProduct) 
     run = p.feature_id("a")
     record = p.after("a", "merged")
     original = record.read_text()
-    cursor.write_text(_text(run, deliver="pending"))
-    assert _fr(p.root, "pickup", "--run", run).exit_code == 2
+    for changed in ("pending", "done"):
+        cursor.write_text(_text(run, deliver=changed))
+        assert _fr(p.root, "pickup", "--run", run).exit_code == 2
     cursor.write_text(_text(run))
     data = yaml.safe_load(original)
     assert data[-1]["merged_before_deliver"]["landing"] == sha
@@ -227,3 +228,66 @@ def test_stale_note_or_local_edit_cannot_close_a_run(clean_quiet: CleanProduct) 
         p.fr_commit("a")
         assert _fr(p.root, "pickup", "--run", run).exit_code == 2
         assert _owed(p) == ["fr archive --branch feat/a"]
+
+
+def test_open_review_cannot_be_retired(clean_quiet: CleanProduct) -> None:
+    p = clean_quiet
+    cursor = _seed(p)
+    state = yaml.safe_load(cursor.read_text())
+    state["steps"]["review"]["units"] = {
+        "step/review": {"attempts": [{"dispatched": state["started"]}]}
+    }
+    cursor.write_text(yaml.safe_dump(state))
+    p.fr_commit("a")
+    p.merge("a")
+    assert _owed(p) == []
+    assert _archive(p).exit_code == 2
+    assert _fr(p.root, "pickup", "--run", p.feature_id("a")).exit_code == 2
+
+
+def test_archive_rechecks_squash_record(
+    clean_quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.placement import merged
+
+    from tests.unit.placement_product import FakeForge
+
+    p = clean_quiet
+    _seed(p)
+    head = git(p.root, "rev-parse", "feat/a").strip()
+    sha = p.merge("a", squash=True)
+    tick()
+    append_record(p.feature_root("a"), sha, (head,), pr=7)
+    p.fr_commit("a")
+    assert _archive(p).exit_code == 2
+    for tip in (sha, head):
+        forge = FakeForge({"feat/a": [merged.MergedPr(7, tip, sha)]})
+        monkeypatch.setattr(merged, "forge_for", lambda root, forge=forge: (forge, ""))
+        result = _archive(p)
+        assert result.exit_code == (0 if tip == head else 2), result.output
+    assert _fr(p.root, "pickup", "--run", p.feature_id("a")).exit_code == 0
+
+
+def test_flow_ledger_dirty_note_and_stale_cache(clean_quiet: CleanProduct) -> None:
+    p = clean_quiet
+    _seed(p)
+    landing = p.merge("a")
+    tick()
+    record = p.after("a", "merged")
+    record.parent.mkdir(parents=True, exist_ok=True)
+    previous = {"merged": landing, "closeout": True, "extra": "keep me"}
+    record.write_text(json.dumps([previous]))
+    p.fr_commit("a")
+    assert _archive(p).exit_code == 0
+    data = yaml.safe_load(record.read_text())
+    assert data[0] == previous
+    note = data[-1]
+    record.write_text(json.dumps(data))
+    assert _archive(p).exit_code == 2
+    record.write_text(
+        yaml.safe_dump(data + [{"merged": git(p.root, "rev-parse", landing + "^").strip()}])
+    )
+    p.fr_commit("a")
+    assert _archive(p).exit_code == 0
+    assert yaml.safe_load(record.read_text()).count(note) == 1
+    assert _owed(p) == []

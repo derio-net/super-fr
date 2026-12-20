@@ -553,33 +553,47 @@ def _merged_feature_trees(
     merged = merged_features(layout, repo_root)
     if not merged.features:
         return []
-    from fr.run.early_merge import closure
+    from fr.run.early_merge import Snapshots, archive_target
+    from fr.run.model import RunStateError, parse_run_state
 
     live = [f for f in merged.features if not f.cached]
     view = view_for(repo_root)
     problems: list[FileProblem] = []
     runs = view.every("run", problems=problems)
-    # Older archives can still owe an explicit closure. Only examine the frozen
-    # snapshot for candidates; the usual delivered run needs no history read.
+    # Assign unfinished deliveries to this predicate alone, never to the legacy
+    # orphan sweep merely because their plan also landed. Include old archives.
+    candidates: list[tuple[MergedFeature, str]] = []
     for feature in merged.features:
-        for name, text in runs.get(feature.feature, {}).items():
-            if "deliver" not in text or ("pending" not in text and "running" not in text):
-                continue
-            served = name.removesuffix(".yaml")
+        files = runs.get(feature.feature, {})
+        for name, text in list(files.items()):
             try:
-                result = closure(repo_root, layout, merged, feature, served)
+                state = parse_run_state(text)
+            except RunStateError:
+                continue
+            delivery = state.steps.get("deliver")
+            if delivery is None or delivery.state == "done":
+                continue
+            del files[name]
+            if state.cursor == "deliver":
+                candidates.append((feature, name.removesuffix(".yaml")))
+    if candidates:
+        snapshots = Snapshots(repo_root, layout, (f for f, _ in candidates))
+        for feature, served in candidates:
+            try:
+                result = snapshots.closure(merged, feature, served)
+                if result and not result[1]:
+                    target = archive_target(layout, result[0])
+                    path = layout.path("run", served, feature=feature.feature)
+                    early_runs.append(
+                        Owed(
+                            "orphan_run",
+                            Path(layout.name_of(path)),
+                            archive_branch_command(target),
+                            feature.feature,
+                        )
+                    )
             except SettingsError:
                 continue  # no established landing and prerequisites: no archive advice
-            if result and not result[1]:
-                path = layout.path("run", served, feature=feature.feature)
-                early_runs.append(
-                    Owed(
-                        "orphan_run",
-                        Path(layout.name_of(path)),
-                        archive_branch_command(result[0].branch),
-                        feature.feature,
-                    )
-                )
     if not live:
         return []
     per_kind = {
@@ -660,8 +674,7 @@ def _owed_in_features(repo_root: Path) -> tuple[dict[OwedKind, list[Owed]], list
                         feature=feature.feature,
                     )
                 )
-    if early_runs:
-        found["orphan_run"] = list(dict.fromkeys([*found["orphan_run"], *early_runs]))
+    found["orphan_run"].extend(early_runs)
     return found, held
 
 

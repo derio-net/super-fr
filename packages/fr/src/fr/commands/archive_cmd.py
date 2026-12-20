@@ -284,9 +284,10 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     from fr.artifacts.bookkeeping import append
     from fr.artifacts.layout import feature_named, layout_of
     from fr.artifacts.paths import STEALTH, space_for
+    from fr.git import git_answer
     from fr.placement import merged as merged_status
     from fr.placement.quiet import owner_of
-    from fr.run.early_merge import closure
+    from fr.run.early_merge import Snapshots, ledger
     from fr.settings import SettingsError
 
     evidence = merge_evidence(repo_root, fetch=True)
@@ -301,7 +302,8 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     space = space_for(repo_root, create=not preview).usable()
     layout = layout_of(space, repo_root)
     try:
-        fid = layout.feature_of_branch(branch) or feature_named(layout, branch)
+        by_branch = layout.feature_of_branch(branch)
+        fid = by_branch or feature_named(layout, branch)
     except SettingsError as e:
         err_console.print(f"refusing to archive: {e}", soft_wrap=True, markup=False)
         raise typer.Exit(2) from e
@@ -316,6 +318,9 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     shown = layout.name_of(froot)
     merged_at = layout.name_of(layout.after_merge(fid, "merged"))
     owner = owner_of(space.root, fid)
+    if by_branch is None and branch == fid and owner is not None:
+        branch = owner
+        resolve_branch_refs(subprocess_runner, repo_root, branch, evidence.ref.ref.split("/", 1)[0])
     if owner is not None and owner != branch:
         err_console.print(
             f"refusing to archive — the feature path {shown} belongs to {owner!r}, not {branch!r}",
@@ -325,6 +330,14 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     forge, why_not = merged_status.forge_for(repo_root)
     if _PREVIEW is not None and isinstance(forge, merged_status.ClientMergedPrs):
         forge = forge.with_client(_PREVIEW.wrap)  # R11: every forge call is previewed
+
+    def head() -> str:
+        current = git_answer(space.root, "rev-parse", "--verify", "HEAD")
+        if current.returncode or not current.stdout.strip():
+            raise SettingsError("cannot read the placement worktree HEAD")
+        return current.stdout.strip()
+
+    before = head() if not preview else None
     view = merged_status.merged_features(space, repo_root, forge=forge)
     for notice in view.notices:
         err_console.print(f"note: {escape(notice)}", soft_wrap=True)
@@ -342,20 +355,22 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     # A previous archive (or close-out) may predate run closure. Never rewrite its
     # record, and do not give a new closure any of that record's other meanings.
     notes = []
-    for served in layout.held("run", feature=fid):
-        result = closure(repo_root, layout, view, feature, served, writing=True)
-        if result is None:
-            continue
-        note, recorded = result
-        if not recorded:
-            notes.append(note)
-        else:
-            typer.echo(f"already closed: {note.notice()}")
-    if notes:
-        if evidence.fetch_error:
-            raise SettingsError("cannot confirm the landing after a failed fetch")
-        if paths_dirty(space.root, record):
-            raise SettingsError(f"uncommitted merge records at {record}; nothing written")
+    cursors = layout.held("run", feature=fid)
+    if cursors:
+        snapshots = Snapshots(repo_root, layout, [feature])
+        if not preview and paths_dirty(space.root, record, *cursors.values()):
+            raise SettingsError(f"uncommitted merge records or cursor at {shown}; nothing written")
+        for served in cursors:
+            result = snapshots.closure(view, feature, served, writing=True, forge=forge)
+            if result is None:
+                continue
+            if evidence.fetch_error:
+                raise SettingsError("cannot confirm the landing after a failed fetch")
+            note, recorded = result
+            if not recorded:
+                notes.append(note)
+            elif feature.cached:
+                typer.echo(f"already closed: {note.notice()}")
     if feature.cached and not notes:
         if preview:
             unpushed = placement != STEALTH and _unpushed(space.root, record)
@@ -392,15 +407,34 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     )
     if notes:
         text += yaml.safe_dump([note.item() for note in notes], sort_keys=False)
-    written = [append(record, text)]
-    # The verified heads are owned evidence from here on: the merge survives the branch.
-    for head in feature.heads:
-        added = merged_status.record_head(froot, head)
-        if added is not None and added not in written:
-            written.append(added)
+
+    def prepare(written: list[Path]) -> None:
+        # Both placement adapters call here under their own commit lock. A
+        # concurrent commit invalidates the plan, even if its files are clean.
+        if paths_dirty(space.root, record, *cursors.values()) or head() != before:
+            raise SettingsError(f"{shown} changed during archive; retry against the new state")
+        prior = record.read_text() if record.exists() else ""
+        entries = ledger(prior)
+        # Ordinary block lists stay byte-for-byte append-only. A flow list
+        # (including JSON) or an explicit document terminator needs re-encoding.
+        try:
+            combined = ledger(prior + "\n" + text)
+        except SettingsError:
+            combined = None
+        updated = entries + ledger(text)
+        if combined == updated:
+            written.append(append(record, text))
+        else:
+            record.write_text(yaml.safe_dump(updated, sort_keys=False))
+            written.append(record)
+        for verified in feature.heads:
+            added = merged_status.record_head(froot, verified)
+            if added is not None and added not in written:
+                written.append(added)
+
     via = f" (PR #{feature.pr}, by the forge)" if feature.how == "forge" else ""
     _commit_merged_record(
-        repo_root, space, placement, written, f"chore(fr): record {branch} merged at {short}"
+        repo_root, space, placement, prepare, f"chore(fr): record {branch} merged at {short}"
     )
     typer.echo(f"recorded: {branch} merged at {short}{via} ({merged_at}); nothing moved (R25)")
     for note in notes:
@@ -456,7 +490,7 @@ def _push_fr(repo_root: Path, fr_root: Path, record: Path) -> None:
 
 
 def _commit_merged_record(
-    repo_root: Path, space: Any, placement: str, written: list[Path], message: str
+    repo_root: Path, space: Any, placement: str, prepare: Callable[[list[Path]], None], message: str
 ) -> None:
     """Commit the one record and push it; on any failure put the file back and exit 2
     (a push quiet's `fr` branch refused leaves the commit for `fr push` to retry)."""
@@ -466,6 +500,8 @@ def _commit_merged_record(
     from fr.placement import stealth
     from fr.placement.quiet import QUIET_BRANCH, fr_worktree_lock, fr_worktree_problem
     from fr.settings import SettingsError
+
+    written: list[Path] = []
 
     def refuse(why: str, wt: Path) -> None:
         stealth.restore_files(wt, written)
@@ -478,7 +514,8 @@ def _commit_merged_record(
         wt = stealth.tracking_root(space)
 
         def tracking(w: Path, todo: Any, msg: str) -> CommitOutcome:
-            return commit_paths(w, todo, msg, tracking_branch=True)
+            prepare(written)
+            return commit_paths(w, written, msg, tracking_branch=True)
 
         try:
             outcome = stealth.commit_and_push(
@@ -505,6 +542,7 @@ def _commit_merged_record(
             problem = fr_worktree_problem(fr_root, dirty=False)
             if problem is not None:
                 refuse(problem, fr_root)
+            prepare(written)
             outcome = commit_paths(fr_root, written, message)
     except SettingsError as e:
         refuse(str(e), fr_root)
