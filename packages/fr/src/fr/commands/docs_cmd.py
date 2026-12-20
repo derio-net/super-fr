@@ -41,7 +41,10 @@ def check_cmd(
         typer.Option("--base", help="Ref to diff from (default: the remote's default branch)."),
     ] = None,
 ) -> None:
-    """Fail when a covered path changed and its page did not (exit 1)."""
+    """Fail when a covered path changed and its page did not, or on placement advice (exit 1).
+
+    Under quiet and stealth it also fails a page that gives the `repo` layout without saying
+    which placement it means (the `placement` finding)."""
     root = resolve_repo_root()
     try:
         loaded = load_config(root)

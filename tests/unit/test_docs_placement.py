@@ -137,8 +137,22 @@ def test_a_config_commit_in_a_fence_without_its_space_is_reported() -> None:
     assert found(body) == [(L1 + 3, ".fr/docs.yaml")]
 
 
-def test_a_config_file_named_without_a_commit_is_not_reported() -> None:
-    assert found("The page list is `.fr/docs.yaml`.\n") == []
+@pytest.mark.parametrize(
+    "body",
+    [
+        "The page list is `.fr/docs.yaml`.\n",
+        "The build reads `.fr/docs.yaml` at the built commit.\n",
+        "- reads `.fr/docs.yaml`\n- links a file at the one commit named in the ref\n",
+        "With `.fr/docs.yaml`, each entry is a commit that nothing pushes.\n",
+    ],
+)
+def test_a_config_file_named_without_telling_the_reader_to_commit_it(body: str) -> None:
+    assert found(body) == []
+
+
+@pytest.mark.parametrize("verb", ["commit it", "commit `.fr/docs.yaml`", "git commit -m x"])
+def test_each_way_of_telling_the_reader_to_commit(verb: str) -> None:
+    assert found(f"Write `.fr/docs.yaml`, then {verb}.\n") == [(L1, ".fr/docs.yaml")]
 
 
 @pytest.mark.parametrize(

@@ -72,8 +72,14 @@ placement (so "repo placement" too), the configuration space or branch, `fr-conf
 CONFIG_FILE: Final = re.compile(r"(?<![\w./\-])\.fr/[\w.\-/]*")
 """A path in the configuration space (R6)."""
 
-COMMIT: Final = re.compile(r"(?i:\bgit\s+(?:add|commit)\b|\bcommit\b)")
-"""Telling the reader to add or commit a file (R6)."""
+COMMIT: Final = re.compile(
+    r"(?i:\bgit\s+(?:add|commit)\b"
+    r"|\bcommit\s+(?:it|them|both|the|this|these|those|your|each|every|all)\b"
+    r"|\bcommit\s+[`.])"
+)
+"""Telling the reader to add or commit a file (R6): `git add`, `git commit`, or "commit"
+used as a verb with its object ("commit it", "commit `.fr/x`"), never the noun ("at the
+built commit", "a commit that nothing pushes")."""
 
 FIXES: Final = (
     "say which placement it belongs to in this {unit} or a heading above it, or name where "

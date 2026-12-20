@@ -7,7 +7,7 @@ covers:
   - packages/fr/src/fr/cli.py
   - packages/fr/src/fr/commands/*.py
   - scripts/sync-readme.py
-reviewed: 2026-12-20 still true; isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-19 acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-20 `fr docs check` also fails a page that gives the `repo` layout unqualified in a quiet or stealth repo (its help and the row above say so; docs-placement-accuracy); 2026-12-20 still true; isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-19 acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
 ---
 
 # The fr command line
@@ -38,7 +38,7 @@ This is not verified delivery, even if the feature was already archived.
 | `fr acceptance status` | The open acceptance debt in one screen. See [the acceptance matrix](acceptance-matrix.md). |
 | `fr debt issue` | Preview the Technical debt issue. In a quiet checkout on the default branch, fr checks the merged acceptance fragments against `origin` without creating a feature. |
 | `fr run status <run-id>` | Where a workflow run's cursor is. See [workflow shapes](workflow-shapes.md). |
-| `fr docs check` | Fail when code a page covers changed and the page did not. See [docs currency](../docs-currency.md). |
+| `fr docs check` | Fail when code a page covers changed and the page did not, or, in a quiet or stealth repo, when a page gives the `repo` layout without saying which placement it means. See [docs currency](../docs-currency.md). |
 | `fr archive` | Move finished plans and their specs under `implemented/`. |
 
 Some commands write to the forge or rewrite many files at once (`fr apply`, `fr repair`,
@@ -272,7 +272,7 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr placement convert`: Convert the placement branch from the old layout to the clean one.
   - `fr placement migrate-branch`: Move this workspace branch's artifacts to the repo's current placement.
 - `fr docs`: Docs currency: pages must keep up with the code they cover (read-only).
-  - `fr docs check`: Fail when a covered path changed and its page did not (exit 1).
+  - `fr docs check`: Fail when a covered path changed and its page did not, or on placement advice (exit 1).
   - `fr docs status`: List every page with its covered globs and its `reviewed` stamp.
 - `fr lenses`: Review lenses: the angles a feature is reviewed from (read-only).
   - `fr lenses list`: Print the effective lenses and where each comes from.
