@@ -52,7 +52,7 @@ steps:
       self-review passed
   implement:
     state: running
-    at: '2026-12-20T19:20:20+00:00'
+    at: '2026-12-20T19:47:16+00:00'
     members:
     - implement-phase
     - review-phase
@@ -144,6 +144,15 @@ steps:
           reviewer: PublicationReview
           visual: none
           findings: p3-r1,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6,p3-r7,p3-r8,p3-r9,p3-r10,p3-r11,p3-r12,p3-r13
+      phase/4/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-20T19:47:16+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: omp
+          tier: hard
+          bound: openai-codex/gpt-6.3-astra
+          session: 09295f0e-81a8-43f1-b2a2-91e8032f52a3
   journal-check:
     state: pending
   lens-review:
