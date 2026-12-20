@@ -186,16 +186,31 @@ def test_site_build_checks_the_writing_standards_after_the_build() -> None:
 def test_the_docs_accuracy_lens_is_required_for_every_published_page(
     own_config_root: Path, page_globs: list[str]
 ) -> None:
-    """R15: `.fr/lenses.yaml` defines `docs-accuracy` and requires it for exactly the
-    page globs `.fr/docs.yaml` names."""
-    config = yaml.safe_load((own_config_root / ".fr/lenses.yaml").read_text())
-    lens = config["lenses"]["docs-accuracy"]
-    assert lens["title"].strip()
-    assert "`covers:`" in lens["brief"]
-    assert "file:line" in lens["brief"]
-    rules = [r for r in config["require"] if "docs-accuracy" in r["lenses"]]
-    assert len(rules) == 1
-    assert sorted(rules[0]["paths"]) == sorted(page_globs)
+    """R15: `.fr/lenses.yaml` requires `docs-accuracy` for exactly the page globs
+    `.fr/docs.yaml` names, and the lens is effective. It holds whether the repo still
+    replaces the lens or has dropped its copy with `fr lenses reset` (spec
+    2026-12-docs-placement-accuracy R11, R12): the shipped text then applies."""
+    from fr.lenses.model import parse_config
+    from fr.lenses.reset import reset_config
+    from fr.lenses.resolve import apply_config, shipped_lenses
+
+    text = (own_config_root / ".fr/lenses.yaml").read_text()
+    texts = [text]
+    if "docs-accuracy" in parse_config(text).lenses:  # the reset still waits to merge
+        texts.append(reset_config(text, "docs-accuracy", shipped_lenses()))
+    for each in texts:
+        config = parse_config(each)
+        rules = [r for r in config.require if "docs-accuracy" in r.lenses]
+        assert len(rules) == 1
+        assert sorted(rules[0].paths) == sorted(page_globs)
+
+        lens = apply_config(shipped_lenses(), config)["docs-accuracy"]
+        assert lens.title.strip()
+        assert "file:line" in lens.brief  # the repo's text and the shipped one both ask for it
+
+    shipped = " ".join(shipped_lenses()["docs-accuracy"].brief.split())
+    assert "in full" in shipped
+    assert "placement" in shipped and "does not say so" in shipped
 
 
 def test_the_authoring_rule_says_how_a_page_stays_accurate() -> None:
