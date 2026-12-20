@@ -3,7 +3,7 @@ run: 2026-12-wayfinding-candidate
 workflow: fr-goal-light@1
 branch: feat/wayfinding-candidate
 started: '2026-12-20T14:58:07+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -89,7 +89,10 @@ steps:
           visual: none
           findings: p1-r1,p1-r2,p1-r3,p1-r4
   journal-check:
-    state: pending
+    state: done
+    at: '2026-12-20T15:43:39+00:00'
+    exit: 0
+    stdout: ''
   lens-review:
     state: pending
   deliver:
