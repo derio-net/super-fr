@@ -3,7 +3,7 @@ run: 2026-12-docs-placement-accuracy
 workflow: fr-goal@1
 branch: feat/docs-placement-accuracy
 started: '2026-12-20T20:32:43+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -53,7 +53,11 @@ steps:
           returned: '2026-12-20T21:59:43+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: done
+    at: '2026-12-20T22:00:45+00:00'
+    exit: 0
+    stdout: |
+      self-review passed
   implement:
     state: pending
     members:
