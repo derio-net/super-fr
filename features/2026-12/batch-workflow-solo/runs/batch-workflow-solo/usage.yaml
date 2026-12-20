@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-workflow-solo
+captures:
+- host: h-4abb8efb
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-20T15:45:07+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 09295f0e-81a8-43f1-b2a2-91e8032f52a3
+    unavailable: reader failed

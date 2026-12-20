@@ -3,11 +3,14 @@ run: 2026-12-batch-workflow-solo
 workflow: fr-goal@1
 branch: feat/batch-workflow-solo
 started: '2026-12-20T15:02:34+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-20T15:03:04+00:00'
+    state: done
+    at: '2026-12-20T15:45:06+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
   spec-review:
     state: pending
   plan:

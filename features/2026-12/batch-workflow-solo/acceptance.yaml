@@ -1,0 +1,107 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-workflow-solo
+repo: derio-net/super-fr
+rows:
+  - id: solo-manifests
+    capability: Standalone workflows
+    acceptance: A maintainer can request just a design, checked plan or independent
+      review and resume explicitly without running intervening work twice, even across
+      a workflow upgrade. Invalid roles and unavailable staffing refuse before work
+      starts.
+    origin:
+    - spec:2026-12-batch-workflow-solo#R1
+    - spec:2026-12-batch-workflow-solo#R2
+    - spec:2026-12-batch-workflow-solo#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/solo-manifests.sh
+  - id: solo-tickets
+    capability: Workflow handoff
+    acceptance: A new session sees the same role, skills, evidence and next action or
+      wait as the current driver. Changed inputs, late returns and duplicate attempts
+      cannot complete other work.
+    origin:
+    - spec:2026-12-batch-workflow-solo#R3
+    - spec:2026-12-batch-workflow-solo#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/solo-tickets.sh
+  - id: solo-boundaries
+    capability: Recoverable step publication
+    acceptance: Each step can be recovered from its own commit after interrupted publication
+      without repeating effects, exposing private artifacts or starting dependent work
+      too early, under each placement and history policy.
+    origin:
+    - spec:2026-12-batch-workflow-solo#R6
+    - spec:2026-12-batch-workflow-solo#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/solo-boundaries.sh
+  - id: solo-ci
+    capability: Step proof
+    acceptance: State-only publication off the PR branch requests no product CI and
+      never substitutes for applicable green evidence on the code and base being delivered.
+    origin:
+    - spec:2026-12-batch-workflow-solo#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/solo-ci.sh
+  - id: solo-debug
+    capability: Planless fixes
+    acceptance: A fix declares reviewed operations and human checks or an explicit reason
+      for none. Its PR, preview, delivery and queue agree without a plan, require fresh
+      human proof when owed and preserve only the verified legacy exception.
+    origin:
+    - spec:2026-12-batch-workflow-solo#R9
+    - spec:2026-12-batch-workflow-solo#R9a
+    - spec:2026-12-batch-workflow-solo#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/solo-debug.sh
+  - id: solo-lifecycle
+    capability: Independent follow-up obligations
+    acceptance: A required pre op holds merge. After landing every required ops instance
+      holds dependencies and each post instance holds close-out until independently
+      passed, with final release and ordering rules unchanged.
+    origin:
+    - spec:2026-12-batch-workflow-solo#R11
+    - spec:2026-12-batch-workflow-solo#R12
+    - spec:2026-12-batch-workflow-solo#R13
+    - spec:2026-12-batch-workflow-solo#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/solo-lifecycle.sh
+  - id: solo-live-handoff
+    capability: Solo staffing on supported clients
+    acceptance: On each supported client the driver dispatches named children in the
+      same workspace, obtains separate review and resumes a deliberate stop with continuity
+      and no duplicate work.
+    origin:
+    - spec:2026-12-batch-workflow-solo#R1
+    - spec:2026-12-batch-workflow-solo#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: client-live
+    harnesses:
+    - claude
+    - opencode
+    - hermes
+    - omp
