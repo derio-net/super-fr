@@ -189,6 +189,28 @@ def _refuse_pushes(bare: Path) -> None:
     hook.chmod(0o755)
 
 
+@pytest.mark.parametrize("initial", [None, "a" * 40])
+def test_collect_never_pins_a_later_tip(
+    tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch, initial: str | None
+) -> None:
+    from fr.triage import debug_cutover
+
+    from tests.unit.triage_fixtures import FakeForge
+
+    forge = FakeForge(issues={REPO: []}, prs={REPO: []}, visibility={REPO: "private"})
+    monkeypatch.setattr(triage_cmd, "make_forge", lambda: forge)
+    ws, state = _workspace(tmp_path, "a", {"scope-durable.yaml": DURABLE})
+    monkeypatch.chdir(ws)
+    for pin in (initial, "b" * 40):
+        monkeypatch.setattr(debug_cutover, "placement", lambda *args, tip=pin: lambda repo: tip)
+        result = _invoke("collect", "--repo", REPO, "--dir", str(state))
+        assert result.exit_code == 0, result.output
+        assert _ref(origin)
+        assert not (state / "lease.yaml").exists()
+        assert (state / debug_cutover.FILE).exists()
+        assert debug_cutover.confirmed(state, scope_id(SCOPE), REPO) == initial
+
+
 def test_collect_whose_push_is_refused_warns_and_exits_zero(
     tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

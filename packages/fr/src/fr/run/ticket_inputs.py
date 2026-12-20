@@ -81,13 +81,19 @@ class Input:
                 )
                 == self.revision
             )
-        text = view.show(self.kind, f"{self.name}{self.path.suffix}", branch=branch, commit=tip)
+        name = self.path.name if view.placement == "repo" else f"{self.name}{self.path.suffix}"
+        kind = "run" if self.kind == "followup" and view.placement == "repo" else self.kind
+        text = view.show(kind, name, branch=branch, commit=tip)
         return text is not None and hashlib.sha256(text.encode()).hexdigest() == self.revision
 
 
 def artifact(layout: Layout, name: str, value: str, *, legacy: bool) -> Input:
     kind = "journal-debug" if name == "debug" else name
     path = layout.emitted(value)
+    if name == "debug" and not legacy:
+        from fr.artifacts.clean_layout import unlinked
+
+        unlinked(layout.root, path)
     if path.is_symlink() or not path.resolve().is_relative_to(layout.root.resolve()):
         raise RunStateError(f"unowned {name}")
     identity = layout.id_of(path)
@@ -216,7 +222,21 @@ def collect(root: Path, state: RunState, needs: tuple[str, ...]) -> Inputs:
         repo = digest(redact_url(url))
     revisions = {}
     files = {}
+    tree = code_tree(root, head)
     for name in needs:
+        if name == "followup" and state.workflow == "fr-debugging@2":
+            from fr.run.followup import obligations
+
+            try:
+                source = obligations(
+                    root, state, layout=layout, reviewed=state.cursor == "deliver", tree=tree
+                )
+                assert source.source and source.digest
+                files[name] = Input(name, state.run, source.source, source.digest)
+                revisions[name] = source.digest
+            except ValueError, SettingsError, OSError:
+                problems.append("unreadable followup or stale review; reshape --reopen-debug")
+            continue
         scope = name.removeprefix("journal:")
         refs = {
             step.emitted[scope]
@@ -247,7 +267,7 @@ def collect(root: Path, state: RunState, needs: tuple[str, ...]) -> Inputs:
         repo,
         layout.own or digest((repo, state.branch)),
         head,
-        code_tree(root, head),
+        tree,
         revisions,
         files,
         tuple(problems),

@@ -70,6 +70,20 @@ milestone review — runs autonomously.
 
 ## 3. Record — durable debug journal, flushed as you go
 
+**At cause confirmation on `fr-debugging@2`, ask the operator:** What must
+someone change or check before merge and after landing? In which environments,
+in what order, and what should the tester see? Preview `fr ops stub --run <id>`
+against the journal named by `emitted.debug`. Put `followup` in the debug record:
+`{schema_version: 1, none: <specific reason>}` or `schema_version: 1` with
+`environments`, typed `ops` and/or `tester` steps (`id`, `phase`, optional
+`env`, `action`, `expect`). No plan, runbook, or inferred absence. Include the
+declaration in the independent review. For a changed fix or declaration reconcile
+any holder, preview `fr run reshape <id> --reopen-debug`, then apply with `--yes`
+and renew review and verification. For unfinished legacy fixes preview the
+same-run transition without `--reopen-debug`. During delivery, before opening
+the PR, hand the human `fr tester gate --run <id> --phase pre-merge` to preview
+and repeat with `--yes` at their terminal. Never offer tester proof yourself.
+
 Keep the issued unit's ticket verbatim. For a review-only request use `fr-review` on the existing debug cursor with `--stop-after review`, before dispatch. Never adopt a fix or implement it to reach that review. The one driver receives a fresh independent review in this workspace and relays the handoff; a standalone pause is not permission to deliver.
 
 Record the investigation to the `debug`-scope journal
@@ -94,7 +108,7 @@ searchable:
 
 ## 4. Deliver
 
-Verify first (`superpowers:verification-before-completion`: failing test now passes, no others broken). A post-merge step is never spec or PR-body prose: a step a human runs after merge is an op in `ops.yaml` (`docs/ops.md`), one that changes only the wave driver's own state is the driver's, and `deliver` refuses a hand-written after-merge section in the live PR body. In a repo with `.fr/docs.yaml`, run `fr docs check` before opening the PR (`deliver` derives it too): a page covering a path the fix changed needs an edit, or its `reviewed` stamp updated when it is still true.
+Verify first (`superpowers:verification-before-completion`: failing test now passes, no others broken). A post-merge step is never spec or PR-body prose: use the reviewed `followup` for a planless fix or the plan's `ops.yaml` for planned work (`docs/ops.md`), one that changes only the wave driver's own state is the driver's, and `deliver` refuses a hand-written after-merge section in the live PR body. In a repo with `.fr/docs.yaml`, run `fr docs check` before opening the PR (`deliver` derives it too): a page covering a path the fix changed needs an edit, or its `reviewed` stamp updated when it is still true.
 Open ONE PR via `superpowers:finishing-a-development-branch`, pushing with `fr push` and opening the draft with `fr pr create --title <t> --body-file <f>` (under a declared request label, `.fr/ci.yaml`'s `request_label` on the default branch, or on `fr-config` under quiet, the draft's CI waits until `deliver`, where `fr push` adds it: a cancelled or absent `ci-ok` on an unlabelled draft is expected and nobody waits on it, and `fr pr request-ci` requests CI on demand) — never `git push` or the forge CLI: they apply the repo's git policy (`git.*` in `fr settings show --json`; under `push`/`pr: ask` each refuses once, printing a request id and the `fr journal add --scope debug … --answered-by operator` line for this session's debug journal (the one journal the branch added): ask the operator with your question tool, the request id in the question text and the exact option `Approve <request-id>` (plus a decline) offered, record the line once they approve, then run the command again). The provisional body is derived from
 `fr journal render --scope debug` (root cause + fix + the failing-test-first narrative).
 Record the review through `review`'s step record (§3) alone — a `kind: review` journal item naming the findings raised or that none were; never `fr journal add --kind review`, which the gate refuses as evidence when added before the step opens; the cursor refuses `review` without a dispatched reviewer's entry or while a finding is open, and offers `deliver` only after it resolves.

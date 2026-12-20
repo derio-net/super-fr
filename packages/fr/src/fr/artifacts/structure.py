@@ -650,6 +650,20 @@ def _split_problems(usage: Any) -> list[str]:
     return problems
 
 
+def validate_followup(path: Path) -> list[str]:
+    from fr.run.followup import Followup
+
+    data, problems = _load_mapping(path)
+    return problems if data is None else _model_problems(Followup, data)
+
+
+def validate_tester_results(path: Path) -> list[str]:
+    from fr.tester.pre import Results
+
+    data, problems = _load_mapping(path)
+    return problems if data is None else _model_problems(Results, data)
+
+
 def validate_record(path: Path) -> list[str]:
     """A step record (spec `2026-09-25-lean-cost-aware-process-design.md`
     §5.C.1) against `StepRecord`. Which sections its step may carry needs the

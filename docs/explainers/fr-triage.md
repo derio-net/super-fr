@@ -134,6 +134,14 @@ nor inventory performs reconciliation.
 
 ## Which files hold the state, and who writes them?
 
+The first collection under the new debug rules fixes one cutover for the
+whole scope. `debug-cutover.yaml` on the state branch records which
+placement tips were readable then. A legacy planless debug fix needs the
+same delivered run, branch, PR and head there and now, and an independent
+debug dispatch. A missing clone or later addition gets no retrospective
+credit. Until the writer publishes that snapshot, the queue holds the fix.
+An explicit operations hold still applies.
+
 Everything lives in the scope's state directory, `~/.cache/fr/triage/<scope>/` (`--dir`
 picks another). A scope is `owner--repo` for `--repo`, or the owner for `--org`;
 `--repo A/B,C/D` is a group. The directory is its own git repository. It holds the objects

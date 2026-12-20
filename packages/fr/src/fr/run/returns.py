@@ -283,6 +283,7 @@ class Permit:
         return tickets.replace(state, self.key, attempt.model_copy(update={"ticket": accepted}))
 
     overlay_results: dict[str, str]
+    followup: str | None = None
     refusal: Literal["failed", "blocked"] | None = None
     reason: str | None = None
     reported: dict[str, str] | None = None

@@ -276,6 +276,12 @@ def record_brief(
         gated=step.gate == "operator",
         journal=journal_scope(emits),
     )
+    if state.workflow == "fr-debugging@2" and step.id == "debug":
+        template += (
+            "\n# Required: ask about operations and human checks before resolving.\n"
+            "# followup: {schema_version: 1, none: <why no work remains>}\n"
+            "# Or: followup: {schema_version: 1, environments: [...], ops: [...], tester: [...]}\n"
+        )
     progress: str | None = None
     if path.is_file():
         try:

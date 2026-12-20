@@ -182,7 +182,17 @@ class ReachMixin(DriverState):
         if tip is not None and key in self._cursors:
             return self._cursors[key]
         opened = clone
-        got = answer_at(pr, (lambda: opened or self._reader(pr.repo)) if has_clone else None)
+        from fr.triage.debug_cutover import confirmed
+
+        def cutover() -> str | None:
+            if not self.leased:
+                return None
+            self.lease_check()
+            return confirmed(self.target, scope_id(self.scope), pr.repo)
+
+        got = answer_at(
+            pr, (lambda: opened or self._reader(pr.repo)) if has_clone else None, cutover=cutover
+        )
         if got.read == "unread":
             said = f"{pr.repo}#{pr.number}: run cursor not read: {got.detail}"
             self._report_once(f"cursor\0{pr.repo}\0{pr.head_oid}", said)

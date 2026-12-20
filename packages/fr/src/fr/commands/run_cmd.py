@@ -2859,6 +2859,9 @@ def _resolve_body(
         emits_owner = step if parent is None or step.emits else parent
         emitted_map = _parse_emitted(emitted, repo_root, emits_owner)
         note_outputs(repo_root, emitted_map)
+        from fr.run.followup import resolve_proof
+
+        followup = resolve_proof(repo_root, state, step, state_value, emitted_map, permit)
         # Against the STEP itself, never a parent: evidence is an obligation of
         # the step that carries it (the `review-phase` member), and falling
         # back to the group the way `emits` does would let a member satisfy an
@@ -3070,7 +3073,7 @@ def _resolve_body(
         visual=visual,
         holder=agent,  # the filled holder reaches the visual witness (review p2-r2)
     )
-    verified = {**verified, **_take_unobserved()}
+    verified = {**verified, **_take_unobserved(), **followup}
     if verified:
         state = _with_step(
             state, step_id, units.with_evidence(state.steps[step_id], flat_key, verified)

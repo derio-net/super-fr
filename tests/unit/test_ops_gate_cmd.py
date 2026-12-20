@@ -67,9 +67,12 @@ def _gate(*args: str) -> Any:
 
 def test_it_refuses_a_non_interactive_context(gate_repo: Path, monkeypatch) -> None:
     monkeypatch.setattr(ops_gate_cmd, "_interactive", lambda: False)
-    result = _gate("--run", "run-1")
-    assert result.exit_code == 2
-    assert "terminal" in result.output
+    preview = _gate("--run", "run-1")
+    assert preview.exit_code == 0 and "PR #5" in preview.output
+    for flags in (["--yes"], ["--artifact-pin", "a" * 40]):
+        result = _gate("--run", "run-1", *flags)
+        assert result.exit_code == 2
+        assert "terminal" in result.output
 
 
 def test_its_interactivity_is_the_artifact_gates_predicate(monkeypatch) -> None:

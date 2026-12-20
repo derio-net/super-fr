@@ -23,6 +23,39 @@ is next. The driver dispatches a new independent reviewer in the same
 workspace and stops at the handoff. It never adopts a fix from a document
 or continues to delivery without a request.
 
+## What else must happen for this fix?
+
+Before returning `debug`, run `fr ops stub --run <id>`. The checklist reads
+the debug journal named by the current record or the committed step. It
+lists the confirmed cause and fixed findings, never converts their titles
+into commands, and writes nothing. In the debug record, declare exactly one
+of the following:
+
+```yaml
+followup:
+  schema_version: 1
+  none: Only the error message changed.
+```
+
+```yaml
+followup:
+  schema_version: 1
+  environments: [prod]
+  ops:
+    - {id: prepare, phase: pre-merge, summary: Enable retries, check: proof}
+  tester:
+    - {id: reconnect, phase: pre-merge, action: Toggle connection, expect: Reconnected}
+    - {id: rollout, phase: post-merge, env: prod, action: Inspect replicas, expect: Ready}
+```
+
+The reviewer checks the fix and declaration together. If either changes,
+preview `fr run reshape <id> --reopen-debug`; reconcile an active holder
+first. Apply with `--yes`, then declare and review again. Don't put
+operator steps in a PR heading: the full record lists them by phase; a
+minimal PR keeps them private. For a human check before delivery, preview
+`fr tester gate --run <id> --phase pre-merge` in the clean fix workspace
+and have the operator repeat it at a terminal with `--yes`.
+
 ## Why is "just try something" the expensive path?
 
 A fix applied without understanding the cause is a guess that happens to pass. The next

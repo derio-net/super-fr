@@ -679,6 +679,7 @@ def _write_bytes_atomic(path: Path, data: bytes) -> None:
 @ops_app.command("stub")
 def stub(
     plan: Annotated[Path | None, PLAN_OPTION] = None,
+    run: Annotated[str | None, typer.Option("--run", help="Preview a debug fix checklist.")] = None,
     yes: Annotated[bool, typer.Option("--yes", help="Write ops.yaml and the spec edits.")] = False,
 ) -> None:
     """Propose an op stub per ops-post command step of the plan's spec (R11).
@@ -694,6 +695,17 @@ def stub(
     from fr.spec import TestPlanHeadingError
     from fr.verification.exit import exit_for_spec
 
+    if run is not None:
+        from fr.git import GitUnavailableError, repo_root
+        from fr.ops.debug_stub import checklist
+
+        if yes or plan is not None:
+            _refuse("--run is preview only; it takes neither --yes nor --plan", "stub")
+        try:
+            typer.echo("\n".join(checklist(repo_root(Path.cwd()), run)))
+        except (ValueError, GitUnavailableError) as exc:
+            _refuse(str(exc), "stub")
+        return
     root, plan_dir = _plan_dir("stub", plan)
     try:
         parsed = parse(plan_dir)

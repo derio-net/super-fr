@@ -18,6 +18,12 @@ usable by one.
 
 <!-- site:illustration up-gate -->
 
+A planless debug fix declares verification in its reviewed `followup`.
+Checks before merge are part of delivery, not post-merge labels. Each
+post-merge step adds `tester` or `tester@<environment>` to the exit.
+Operations remain separate: `ops-pre` is always unscoped. An unreadable
+declaration is not proof that no gates are owed.
+
 ## The four that ship
 
 | Strategy | When | Driver | Source | What it does |

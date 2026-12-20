@@ -323,6 +323,8 @@ _ONE_FILE: Final = (
 """The kinds whose artifact is one file, and its suffix. Any other is the entry of that name."""
 _BESIDE_A_RUN: Final = {
     "records": paths.RECORDS_SUFFIX,
+    "followup": ".followup.yml",
+    "tester-results": ".tester-results.yml",
     "shape": ".shape.md",
     "pr-body": ".pr-body.md",
     "heads": ".stealth.json",

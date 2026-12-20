@@ -381,7 +381,7 @@ def test_the_driver_keys_its_cursor_memo_on_the_placement_commit(
     reads: list[str] = []
     monkeypatch.setattr(reach, "placement_tip", lambda _c: next(tips))
 
-    def answer(pr: PullRequest, _open: object) -> CursorAnswer:
+    def answer(pr: PullRequest, _open: object, *, cutover: object) -> CursorAnswer:
         reads.append(pr.head_oid)
         return CursorAnswer(None, "read")
 

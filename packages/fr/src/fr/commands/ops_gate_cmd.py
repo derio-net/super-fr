@@ -27,6 +27,11 @@ def _refuse(message: str) -> NoReturn:
     raise typer.Exit(code=2)
 
 
+def gate_mutation(yes: bool, artifact_pin: str | None, exception: object | None) -> bool:
+    """Both walkers can preview without a terminal, never pin or change ordering/state."""
+    return yes or artifact_pin is not None or exception is not None
+
+
 def _interactive() -> bool:
     """An operator at a terminal (the artifact gate's predicate); a seam for tests."""
     from fr.artifacts.trigger import is_interactive
@@ -507,7 +512,7 @@ def gate(
 
     if before is not None and (not why or not why.strip()):
         _refuse("--before needs --why: a skip of the landing order is recorded with its reason")
-    if not _interactive():
+    if gate_mutation(yes, artifact_pin, before) and not _interactive():
         _refuse(
             "the DevOps stage runs only at a terminal (no terminal on stdin and stdout, or "
             "CI is set); nothing done"

@@ -1902,6 +1902,40 @@ def _apply_record(
 
     overlay = _Overlay()
     counts: dict[str, int] = {}
+    if record.followup is not None:
+        from fr.artifacts.layout import layout_for
+        from fr.run.followup import DEBUG, declaration_path, fingerprint
+        from fr.settings import SettingsError
+
+        if (
+            not permit
+            or not state
+            or state.workflow != DEBUG
+            or record.step != "debug"
+            or record.outcome != "done"
+        ):
+            raise RecordRefusedError(
+                "followup belongs only to a successful fr-debugging@2 debug record"
+            )
+        try:
+            from fr.artifacts.clean_layout import unlinked
+            from fr.journal.model import journal_write_path
+
+            record.followup.policy(repo_root)
+            layout = layout_for(repo_root)
+            if ctx.scope != "debug" or not ctx.slug:
+                raise ValueError("followup requires an owned debug journal")
+            unlinked(layout.root, journal_write_path(repo_root, "debug", ctx.slug))
+            path = declaration_path(layout, state.run)
+            if path.exists() and not state.declaration_only:
+                raise ValueError("unexpected followup; only debug resolve creates it")
+            text = record.followup.dump()
+            from dataclasses import replace
+
+            permit = replace(permit, followup=fingerprint(text))
+            overlay.put(path, text)
+        except (ValueError, SettingsError, OSError) as exc:
+            raise RecordRefusedError(str(exc)) from exc
     entries, journal_counts, journal_notices = _journal_writes(ctx, record, overlay, repo_root)
     counts.update(journal_counts)
     counts.update(_plan_writes(ctx, record, overlay))

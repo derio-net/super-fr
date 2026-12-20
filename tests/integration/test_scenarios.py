@@ -246,6 +246,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
     here = {
         "solo-manifests",
         "solo-tickets",
+        "solo-debug",
         "solo-boundaries",
         "solo-ci",
         "solo-live-handoff",
@@ -377,6 +378,10 @@ def test_every_scenario_script_has_a_test_here() -> None:
 
 def test_solo_tickets(installed: Path, tmp_path: Path) -> None:
     _scenario("solo-tickets", installed, tmp_path)
+
+
+def test_solo_debug(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-debug", installed, tmp_path)
 
 
 def test_solo_boundaries(installed: Path, tmp_path: Path) -> None:

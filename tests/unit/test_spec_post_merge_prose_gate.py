@@ -13,7 +13,7 @@ import pytest
 from fr.run.model import load_run_state
 from fr.run.verdict import RunRefusal
 
-from tests.unit.record_support import RUN, commit_all, head, snapshot, write_record
+from tests.unit.record_support import RUN, commit_all, fr, head, snapshot, write_record
 from tests.unit.test_spec_design_shape_gate import (
     FENCED_SECTION,
     SPEC_REL,
@@ -53,11 +53,17 @@ def test_brainstorm_accepts_a_rollout_with_prose_only(tmp_path: Path) -> None:
 
 
 def test_spec_review_refuses_a_spec_that_gained_a_rollout_command(tmp_path: Path) -> None:
-    from tests.unit.test_record_apply import _at_spec_review, _spec_review_record
+    from tests.unit.test_record_apply import _spec_review_record
 
-    root = _at_spec_review(tmp_path)
+    root = _at_brainstorm(tmp_path, FENCED_SECTION)
+    accepted = _resolve(root, _brainstorm_record(root))
+    assert accepted.exit_code == 0, accepted.output
+    # Change the spec before issuing review; editing it afterwards trips the
+    # stale-input guard first and never exercises the command check.
     (root / SPEC_REL).write_text((root / SPEC_REL).read_text() + f"\n## Rollout\n\n`{CMD}`\n")
     commit_all(root, "a rollout step")
+    issued = fr(root, ["run", "advance", RUN])
+    assert issued.exit_code == 0, issued.output
     record = write_record(root, _spec_review_record())
     commit_all(root, "spec-review record")
     _assert_prose_refused(root, record, "spec-review")
@@ -81,17 +87,18 @@ def _spec_at(mp: pytest.MonkeyPatch, tmp_path: Path, text: str | None) -> None:
     mp.setattr(fr.artifacts.paths, "emitted_path", lambda root, rel: root / rel)
 
 
+@pytest.mark.parametrize("heading", ["Rollout", "After merging", "After the merge", "Once merged"])
 def test_deliver_prose_gate_refuses_the_same_spec(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, heading: str
 ) -> None:
     from fr.run.deliver import deliver_prose_gate
 
-    _spec_at(monkeypatch, tmp_path, ROLLOUT)
+    _spec_at(monkeypatch, tmp_path, ROLLOUT.replace("## Rollout", f"## {heading}"))
     with pytest.raises(RunRefusal) as raised:
         deliver_prose_gate(tmp_path, STATE)
     assert raised.value.exit_code == 2
     text = _flat(" ".join(say.text for say in raised.value.lines))
-    for part in (SPEC_REL, "## Rollout", CMD, "ops.yaml", "fr ops"):
+    for part in (SPEC_REL, f"## {heading}", CMD, "ops.yaml", "fr ops"):
         assert part in text, part
 
 

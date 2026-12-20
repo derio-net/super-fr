@@ -349,11 +349,16 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
     if handwritten := handwritten_after_merge(live, minimal=minimal):  # post-merge-steps R4
         edit = pr_command(repo_root, "edit", ref=ref, body=rel)
         lines = "\n".join(f"  {line}" for line in handwritten)
+        carrier = (
+            "the reviewed debug followup (fr run reshape --reopen-debug)"
+            if state.workflow.startswith("fr-debugging@")
+            else "the plan's ops.yaml"
+        )
         raise RunRefusal(
             (
                 Say(
                     "refused: the PR body carries a hand-written after-merge section:\n"
-                    f"{lines}\nA step someone runs after merge belongs in the plan's ops.yaml, "
+                    f"{lines}\nA step someone runs after merge belongs in {carrier}, "
                     "whose ops fr renders under `## Manual operations`. Move it there, remove "
                     f"the section (`{edit}`), and resolve again",
                     markup=False,

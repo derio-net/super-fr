@@ -11,6 +11,13 @@ reviewed: 2026-12-19 still true; quiet-cleanup-and-default only renamed scripts/
 
 # fr ops — manual operations you can check and run
 
+A planless fix records operations in the debug record's `followup.ops`,
+not a new plan. `fr ops stub --run <id>` is a read-only checklist of the
+cause and fixed findings. Use `--plan` instead for the plan stub writer;
+never combine `--run` with `--plan` or `--yes`. A declaration needs a real
+check or proof, and a dependency must be possible in phase and environment
+order. Review is not permission to execute commands.
+
 A plan's manual operations used to be prose: "create the deploy key", "rotate the
 token after merge". Nothing checked them and nothing ran them. At delivery, someone
 found out by hand which ones were done, and in what order the others should run.

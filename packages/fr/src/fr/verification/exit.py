@@ -176,23 +176,30 @@ def _promote(exit_: Exit, repo_root: Path, state: RunState, layout: Layout | Non
     `ops-pre` for a pre-merge op, and for a post-merge op `ops-post@<env>` per environment,
     the unscoped `ops-post` for one with none (spec 2026-12-09-gates-and-queue R29a,
     2026-11-29-tester-gate-walker R2a)."""
-    from fr.ops.load import plan_op_promotion
-    from fr.settings import disabled
+    from fr.run.followup import DEBUG, obligations
+    from fr.settings import SettingsError, disabled
 
-    if disabled(repo_root, "gates"):
+    if state.workflow != DEBUG and (not run_plan(state) or disabled(repo_root, "gates")):
         return exit_
-    plan_dir = run_plan_dir(repo_root, state, layout=layout)
-    if plan_dir is None:
-        return exit_
-    instances, unknown = plan_op_promotion(repo_root, plan_dir)
-    if not instances:
-        return exit_
+    try:
+        source = obligations(repo_root, state, layout=layout, reviewed=state.cursor == "deliver")
+    except (OSError, ValueError, SettingsError) as exc:
+        both = frozenset({"ops-pre", "ops-post"})
+        return replace(
+            exit_,
+            gates=exit_.gates | both,
+            ops_promoted=True,
+            promoted=both,
+            promotion_unknown=True,
+            remap_problem=str(exc),
+        )
+    ops = frozenset(g for g in source.gates if g.startswith("ops-"))
     return replace(
         exit_,
-        gates=exit_.gates | instances,
-        ops_promoted=True,
-        promoted=instances,
-        promotion_unknown=unknown,
+        gates=exit_.gates | source.gates,
+        ops_promoted=bool(ops),
+        promoted=ops,
+        envs=source.declaration.environments if source.declaration else exit_.envs,
     )
 
 

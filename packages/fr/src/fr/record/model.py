@@ -40,6 +40,7 @@ from pydantic import (
 from fr.acceptance.model import Visual, Walk, check_issue_refs, check_status, check_verify
 from fr.artifacts.paths import KIND_DIRS
 from fr.journal.model import FindingState, JournalKind, ReviewScope
+from fr.run.followup import Followup
 from fr.run.model import AnsweredBy
 from fr.workflow.artifacts import ALWAYS_RECORD_SECTIONS, record_sections
 
@@ -389,6 +390,7 @@ class StepRecord(_Strict):
     schema_version: int = RECORD_SCHEMA_VERSION
     ticket: StrictStr | None = None
     edits: dict[StrictStr, OwnedEdit] = {}
+    followup: Followup | None = None
     run: StrictStr | None = None
     step: StrictStr | None = None
     item: StrictStr | None = None
@@ -500,7 +502,9 @@ def _problems(e: ValidationError) -> str:
 def parse_record(text: str, where: str = "record") -> StepRecord:
     """Parse and validate a record, or raise `RecordError` naming every problem."""
     try:
-        data = yaml.safe_load(text)
+        from fr.yamlio import StrictLoader
+
+        data = yaml.load(text, Loader=StrictLoader)  # noqa: S506
     except yaml.YAMLError as e:
         raise RecordError(f"{where}: not valid YAML: {e}") from e
     if data is None:

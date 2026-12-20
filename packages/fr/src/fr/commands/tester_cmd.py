@@ -20,6 +20,7 @@ from fr.commands.ops_gate_cmd import (
     _forge,
     _prompt,
     _remote_gate,
+    gate_mutation,
     locate,
     record_artifact_pin,
 )
@@ -48,6 +49,7 @@ def gate(
         str, typer.Option("--run", help="The delivered run whose tester gate this walks.")
     ],
     yes: Annotated[bool, typer.Option("--yes", help="Act; without it, preview.")] = False,
+    phase: Annotated[str, typer.Option("--phase", help="pre-merge or post-merge.")] = "post-merge",
     reset_step: Annotated[
         int | None,
         typer.Option(
@@ -87,7 +89,9 @@ def gate(
     from fr.tester import gate as engine
     from fr.tester.state import HostTesterState, TesterStateError, tester_state_path
 
-    if not _interactive():
+    if phase not in ("pre-merge", "post-merge"):
+        _refuse("--phase is pre-merge or post-merge")
+    if gate_mutation(yes, artifact_pin, reset_step) and not _interactive():
         _refuse(
             "the tester gate runs only at a terminal (no terminal on stdin and stdout, or "
             "CI is set); nothing done"
@@ -96,6 +100,29 @@ def gate(
         root = git_repo_root(Path.cwd())
     except Exception:  # noqa: BLE001 — any git failure means "not in a repo"
         _refuse("not inside a git repository")
+    if phase == "pre-merge":
+        from fr.git import GitUnavailableError
+        from fr.isolation.where import HostSideError
+        from fr.run.model import RunStateError
+        from fr.settings import SettingsError
+        from fr.tester.pre import walk
+
+        if any(arg is not None for arg in (stealth, artifact_pin, reset_step)):
+            _refuse("pre-merge uses this fix workspace; no reset, pin or stealth override")
+        try:
+            lines, passed = walk(root, run, _prompt() if yes else None)
+        except (
+            ValueError,
+            OSError,
+            HostSideError,
+            SettingsError,
+            RunStateError,
+            GitUnavailableError,
+        ) as exc:
+            _refuse(str(exc))
+        for line in lines:
+            typer.echo(line)
+        raise typer.Exit(0 if passed else 1)
     located = locate(root, run, stealth, _refuse)
     if artifact_pin is not None and (yes or reset_step is not None):
         _refuse("--artifact-pin records the pin and exits; it takes no --yes or --reset-step")

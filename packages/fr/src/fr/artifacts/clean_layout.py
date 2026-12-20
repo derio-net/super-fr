@@ -103,6 +103,7 @@ _PER_PLAN: Final = {"plan": "", "journal-plans": "journal.md"}
 _PER_RUN: Final = {
     "run": "run.yaml",
     "usage": "usage.yaml",
+    **{kind: f"{kind}.yaml" for kind in ("followup", "tester-results")},
     "records": "records",
     "shape": "shape.md",
     "pr-body": "pr-body.md",

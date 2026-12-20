@@ -27,6 +27,15 @@ machine, at your terminal, from a checkout that holds the run. It is the counter
 
 ## How do you run it?
 
+For a planless fix, during the `deliver` attempt and before opening a PR,
+run `fr tester gate --run <id> --phase pre-merge` in the fix workspace.
+A preview needs no terminal. Use `--yes` at a human terminal to record each
+answer and confirm it separately. Give evidence for `ran`, or a reason
+for `na` (not applicable), `fail` or `owed`. Only `ran` and a confirmed
+`na` count. Delivery checks the latest answers against the committed fix,
+reviewed declaration and this host's receipt. Reconfirm on another host.
+Pre-merge checks alone don't create a post-merge tester label.
+
 Start with a preview. It changes nothing:
 
 ```bash

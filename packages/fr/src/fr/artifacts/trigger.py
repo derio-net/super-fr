@@ -263,6 +263,17 @@ def asks_for_dry_run(
 ) -> bool:
     """Previews fail closed on stale trees, never exempting the command group."""
     tokens = sys.argv[1:] if argv is None else argv
+    if invoked_subcommand in ("ops", "tester"):
+        args = iter(tokens)
+        if next((t for t in args if t != "--"), None) != invoked_subcommand:
+            return False
+        verb = next((t for t in args if t != "--"), None)
+        if verb == "gate" or (verb == "stub" and invoked_subcommand == "ops"):
+            return not any(
+                t.partition("=")[0] in {"--yes", "--artifact-pin", "--before", "--reset-step"}
+                for t in args
+            )
+        return False
     if invoked_subcommand == "run":
         args = iter(tokens)
         if next((t for t in args if t != "--"), None) != "run":

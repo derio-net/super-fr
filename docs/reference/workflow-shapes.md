@@ -103,6 +103,11 @@ For example, after implementation, `fr run advance <id> --stop-after implement
 any work to get there. Use `--continue` too if the run is paused. The phase must be
 agentic. A pause is not a review, and a stop on the last step leaves the run finished.
 
+Ordinary `fr run adopt` writes immediately. Replacing an existing run
+with `--supersede` previews the replacement unless you pass `--yes`.
+For a debug fix already under review, use `fr run reshape <id> --reopen-debug`
+to preview reopening the declaration, review and delivery together.
+
 For a document without a cursor, preview the next review before adopting it:
 
 ```bash

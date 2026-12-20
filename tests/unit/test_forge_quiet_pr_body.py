@@ -168,7 +168,7 @@ def test_minimal_under_an_outside_placement_keeps_the_render_beside_the_cursor(
     monkeypatch.setattr(deliver, "refuse_premature_closes", lambda *_a: None)
     forge = SimpleNamespace(pr_body=lambda ref, cwd=None: PLAIN)
     monkeypatch.setattr(fr.hostclient, "client_for", lambda _root: forge)
-    state = SimpleNamespace(run=run, pr=None, branch="feat/view")
+    state = SimpleNamespace(run=run, pr=None, branch="feat/view", workflow="fr-goal@1")
 
     with run_cmd._refusals():
         deliver.deliver_pr_gate(

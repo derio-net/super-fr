@@ -32,6 +32,20 @@ def execution(shape: WorkflowManifest) -> dict[str, str]:
     return {name: digest(value) for name, value in fields.items()}
 
 
+def ticket_id(
+    repo: str,
+    feature: str,
+    run: str,
+    owner: str,
+    key: str,
+    number: int,
+    predecessor: str,
+    contract: str,
+) -> str:
+    """The issued identity, also checkable on a completed unit in another checkout."""
+    return digest((repo, feature, run, owner, key, number, predecessor, contract))
+
+
 def cursor_digest(state: RunState) -> str:
     return digest(dump_run_state(state))
 
@@ -137,17 +151,15 @@ class Decision:
         number = units.next_attempt_number(previous, self.owner.id, self.key)
         contract = digest(self.execution)
         ticket = Ticket(
-            id=digest(
-                (
-                    self.inputs.repo,
-                    self.inputs.feature,
-                    state.run,
-                    self.owner.id,
-                    self.key,
-                    number,
-                    predecessor,
-                    contract,
-                )
+            id=ticket_id(
+                self.inputs.repo,
+                self.inputs.feature,
+                state.run,
+                self.owner.id,
+                self.key,
+                number,
+                predecessor,
+                contract,
             ),
             number=number,
             contract=contract,
@@ -223,6 +235,8 @@ def decide(
     requirements = tuple(
         dict.fromkeys((*owner.needs, *step.needs, *(("plan",) if owner.iterates else ())))
     )
+    if state.workflow == "fr-debugging@2" and step.id in ("review", "deliver"):
+        requirements = tuple(dict.fromkeys((*requirements, "debug", "followup")))
     # Legacy spec and phase shapes receive their implied inputs from a runner,
     # not from a producing step. They have no cursor blob to authenticate.
     external = IMPLIED_INPUTS_BY_UNIT[shape.unit] if shape.schema_version == 1 else ()

@@ -22,6 +22,11 @@ reviewed: 2026-12-19 the last-gate release message names the queue, not the reti
 
 ## Why can a delivered PR still have work left?
 
+A fix without a plan can still declare manual operations. Read its
+reviewed `followup` in the full record. Preview `fr ops gate --run <id>`
+without a terminal; the preview creates no workspace, runs no probes and
+grants no trust. Changes still need an operator at a terminal.
+
 The DevOps stage is one of two post-merge gates. [Exit gates](fr-exit-gates.md) explains how a run gets a gate and how gates hold the release.
 
 Most runs end when the pull request is open and reviewed. A run whose plan carries

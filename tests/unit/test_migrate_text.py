@@ -121,6 +121,8 @@ def test_a_newer_stamp_is_reported_by_text_version_and_left_alone() -> None:
 MERGED_ROOT_FLOOR = {
     "acceptance-fragment": 2,
     "epic": 1,
+    "followup": 1,
+    "tester-results": 1,
     "journal": 5,
     "plan": 2,
     "record": 13,

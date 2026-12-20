@@ -171,6 +171,19 @@ class ExecuteMixin(DriverState):
                 self.scope, self.target, only=paced.only, after_write=after_write,
                 cursor_at=reader, anchor_views=self.view_of_repo,
             ) or {}  # fmt: skip
+        if self.leased:
+            from fr.triage.debug_cutover import publish
+            from fr.triage.scope_config import scope_id
+
+            try:
+                publish(
+                    self.target,
+                    scope_id(self.scope),
+                    self.lease_check,
+                    lambda: self.ports.push_now(self.scope, self.target),
+                )
+            except TriageError as exc:
+                raise ForgeReadError(str(exc), code=2) from exc
         for repo, keys in sorted(ignored.items()):
             self._report_once(
                 f"ignored\0{repo}\0{','.join(keys)}",
