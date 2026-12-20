@@ -97,6 +97,7 @@ def _pr_out(backend: str, native_state: str) -> str:
                 "source_project_id": 7,
                 "target_project_id": 7,
                 "squash_commit_sha": "b" * 40,
+                "merge_commit_sha": "c" * 40,
             }
         )
     # Gitea's API PullRequest (tests/fixtures/gitea/pulls_all.json), not tea's listing.
@@ -176,7 +177,8 @@ def test_pr_for_branch_sends_todays_argv_and_normalises_the_record(
     )
     if backend == "gitlab" and state == "MERGED":
         assert pr["headRefName"] == "feat/x" and pr["baseRefName"] == "trunk"
-        assert pr["headRefOid"] == "a" * 40 and pr["mergeCommit"] == {"oid": "b" * 40}
+        assert pr["headRefOid"] == "a" * 40 and pr["mergeCommit"] == {"oid": "c" * 40}
+        assert pr["squashCommit"] == {"oid": "b" * 40}
         assert pr["isCrossRepository"] is False
     assert run.calls == [(_PR_ARGV[backend], tmp_path)]
 

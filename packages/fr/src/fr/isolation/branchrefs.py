@@ -17,7 +17,7 @@ from typing import Any
 from fr.ghclient import CommandRunner
 from fr.git import git_env
 from fr.isolation.runner import Runner
-from fr.isolation.types import IsolationError, _git_common_dir
+from fr.isolation.types import IsolationError, IsolationState, _git_common_dir
 
 
 def _realpath(p: Path) -> Path:
@@ -168,7 +168,7 @@ def _forge_runner(run: Runner) -> CommandRunner:
 
 
 def resolve_branch_refs(
-    run: Runner, repo_root: Path, branch: str, remote: str
+    run: Runner, repo_root: Path, branch: str, remote: str, *, pin: bool = False
 ) -> tuple[list[str], bool]:
     """Fetch `<branch>` from `<remote>`, and report whether that fetch is
     trustworthy as `branch_fetched`.
@@ -208,16 +208,58 @@ def resolve_branch_refs(
             run, repo_root, ["git", "ls-remote", "--exit-code", remote, f"refs/heads/{branch}"]
         )
         branch_fetched = ls.returncode == 2
-    refs = [
-        cand
-        for cand in (f"{remote}/{branch}", branch)
-        if run(
-            ["git", "rev-parse", "--verify", "--quiet", f"{cand}^{{commit}}"],
-            cwd=repo_root,
-        ).returncode
-        == 0
-    ]
+    # Short names can resolve to tags. Verification pins both objects now;
+    # archive still needs the names for its own per-ref reporting.
+    refs = []
+    for name, full in ((f"{remote}/{branch}", tracking), (branch, f"refs/heads/{branch}")):
+        result = run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{full}^{{commit}}"], cwd=repo_root
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            value = result.stdout.strip() if pin else name
+            if value not in refs:
+                refs.append(value)
+        elif result.returncode != 1 or (full == tracking and fetch.returncode == 0):
+            branch_fetched = False
     return refs, branch_fetched
+
+
+def current_default(run: Runner, root: Path, branch: str, sha: str) -> bool:
+    """A cached origin/HEAD cannot authorize supersession on a former default."""
+    result = run_network(run, root, ["git", "ls-remote", "--symref", "origin", "HEAD"])
+    return result.returncode == 0 and result.stdout.splitlines() == [
+        f"ref: refs/heads/{branch}\tHEAD",
+        f"{sha}\tHEAD",
+    ]
+
+
+def confirm_checkout(run: Runner, state: IsolationState, tip: str, base: str, default: str) -> None:
+    """Recheck after the last network call, not just before the first one."""
+    root = state.worktree
+    name = run(["git", "symbolic-ref", "--quiet", "HEAD"], cwd=root)
+    heads = run(
+        [
+            "git",
+            "rev-parse",
+            "HEAD",
+            f"refs/heads/{state.branch}",
+            f"refs/remotes/origin/{default}",
+        ],
+        cwd=root,
+    )
+    status = run(
+        ["git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"],
+        cwd=root,
+    )
+    if (
+        name.returncode
+        or name.stdout.strip() != f"refs/heads/{state.branch}"
+        or heads.returncode
+        or heads.stdout.splitlines() != [tip, tip, base]
+        or status.returncode
+        or status.stdout
+    ):
+        raise IsolationError("workspace or checked refs changed during verification")
 
 
 def _why(what: str, result: subprocess.CompletedProcess[str]) -> str:

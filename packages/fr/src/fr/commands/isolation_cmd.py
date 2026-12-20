@@ -18,6 +18,7 @@ import typer
 from fr import cloud
 from fr.artifacts.paths import KIND_DIRS
 from fr.isolation import sessions as _sessions
+from fr.isolation.branchrefs import current_default
 from fr.isolation.external import ExternalTarget
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
@@ -940,7 +941,7 @@ def _down_all(
     cleared = clear_repo_sentinels(root)
     summary = f"isolation down --all: {len(torn)} torn down"
     if kept:
-        summary += f", {len(kept)} kept (rerun with --force to override)"
+        summary += f", {len(kept)} kept"
     summary += f", {cleared} sentinel(s) cleared."
     typer.echo(summary)
     # Each kept workspace's reason on its OWN lines, never inlined into the
@@ -1050,7 +1051,7 @@ def verify_merge(
     # only the host to go on, so it keeps the env-based selection.
     target = _target_or_exit(root) if state is None else _target_for_or_exit(root, state)
     _refuse_external(target, "verify-merge")
-    # Resolve default_branch if not explicitly provided
+    implicit_base = default_branch is None
     if default_branch is None:
         try:
             default_branch = _worktree_ops(target)._resolve_default_branch()
@@ -1070,7 +1071,12 @@ def verify_merge(
             lambda: _worktree_ops(target).verify_merge(state, default_branch=default_branch)
         )
     note = " (workspace already reaped; checked from the repo root)" if reaped else ""
-    if res.get("superseded"):
+    if res.get("superseded") and res["fetched"]:
+        if implicit_base and not current_default(_runner, root, default_branch, res["base_sha"]):
+            typer.echo(
+                "NOT verified — could not confirm the current default branch and tip.", err=True
+            )
+            raise typer.Exit(1)
         typer.echo(f"Landed on origin/{default_branch}, later superseded: {res['superseded']}")
     if res["verified"]:
         typer.echo(

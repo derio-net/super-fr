@@ -1643,7 +1643,9 @@ def test_down_content_check_uses_resolved_default_branch_not_literal_main(
     )
     assert not any("main" in c for c in fetches)
     merge_bases = [c for c in runner.git_calls if c[:2] == ["git", "merge-base"]]
-    assert merge_bases and any("origin/master" in c for c in merge_bases)
+    assert merge_bases and any(
+        _git_out(repo, "rev-parse", "origin/master") in c for c in merge_bases
+    )
 
 
 def test_down_unlanded_content_message_names_paths_without_destructive_advice(

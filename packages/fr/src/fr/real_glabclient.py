@@ -479,6 +479,7 @@ class RealGlabClient(UnsupportedBatchOps):
                     type(source) is int and source > 0 and source == raw.get("target_project_id")
                 ),
                 mergeCommit={"oid": raw.get("merge_commit_sha") or raw.get("squash_commit_sha")},
+                squashCommit={"oid": raw.get("squash_commit_sha")},
             )
         return record
 

@@ -120,9 +120,13 @@ landed and was later **superseded**. If a file was deleted and then re-created
 with different content, fr checks the deletion on the default branch's own
 history. A merge can identify the branch tip directly. For a squash, the
 merged PR must identify the same repository, branch, tip, base and landing
-commit. Restoring the original file counts as a revert, not a replacement.
-Inspect unverified paths before acting: replaying an old deletion can undo
-newer work. A dirty workspace still blocks cleanup.
+commit. A local file remote cannot establish that forge identity. Restoring
+the original file counts as a revert, not a replacement. Inspect unverified
+paths before acting: replaying an old deletion can undo newer work.
+Before removing a superseded workspace, fr checks the remote's current
+default, the surviving tips and the clean checkout again. An explicit
+`verify-merge --default-branch` checks the named base instead. Verification
+still requires a merged PR; cleanup can use a direct Git landing alone.
 
 <!-- site:illustration badge-gate -->
 

@@ -29,6 +29,8 @@ from fr.isolation.branchrefs import (
     _short,
     _why,
     classify_branch,
+    confirm_checkout,
+    current_default,
     fetch_placement,
     network_env,
     resolve_branch_refs,
@@ -715,7 +717,9 @@ class LocalWorktreeDevcontainerTarget:
     def _branch_refs(self, branch: str, remote: str) -> tuple[list[str], bool]:
         """`resolve_branch_refs`, raising IsolationError when neither ref
         resolves (verify-merge has nothing to check)."""
-        refs, branch_fetched = resolve_branch_refs(self.run, self.repo_root, branch, remote)
+        refs, branch_fetched = resolve_branch_refs(
+            self.run, self.repo_root, branch, remote, pin=True
+        )
         if not refs:
             raise IsolationError(
                 f"cannot resolve branch ref {branch!r} (neither local nor {remote}/{branch})."
@@ -735,8 +739,11 @@ class LocalWorktreeDevcontainerTarget:
         start: str | None = None,
         created_at: str | None = None,
     ) -> dict[str, Any]:
-        base_ref = f"{remote}/{default_branch}"
         fetched = self._fetch_base(cwd, remote, default_branch)
+        tracking = f"refs/remotes/{remote}/{default_branch}"
+        base_ref = self._rev(tracking)
+        if not base_ref:
+            raise IsolationError(f"cannot resolve {tracking}")
         landing = Landing(branch, default_branch, pr, created_at)
         results = [
             branch_changes_present(self.run, cwd, r, base_ref, start, landing=landing)
@@ -744,7 +751,11 @@ class LocalWorktreeDevcontainerTarget:
         ]
         missing = sorted({m for r in results for m in r.missing})
         superseded = sorted({p for r in results for p in r.superseded}.difference(missing))
-        changes_present = all(r.changes_present for r in results)
+        if superseded and len(results) > 1:
+            # Even a different tip with an empty diff can be a reused branch.
+            missing = sorted(set(missing).union(superseded))
+            superseded = []
+        changes_present = not missing
         pr_state = pr.get("state") if pr else None
         # `branch_fetched` (C2 review, #665/#598): a failed branch fetch whose
         # remote state is unknown (not confirmed gone via ls-remote) must not
@@ -759,6 +770,7 @@ class LocalWorktreeDevcontainerTarget:
             "pr_state": pr_state,
             "fetched": fetched,
             "branch_fetched": branch_fetched,
+            "base_sha": base_ref,
         }
 
     def _fetch_base(self, cwd: Path, remote: str, default: str) -> bool:
@@ -773,39 +785,9 @@ class LocalWorktreeDevcontainerTarget:
         *,
         superseded: list[str] | None = None,
     ) -> ReapHazard | None:
-        """PURE QUERY — runs no destructive command — so `gc --dry-run` (phase 3)
-        can ask exactly the question the live reap path enforces, instead of
-        predicting a different answer. `git fetch` is the one exception to
-        "no command that writes": it only advances remote-tracking refs, never
-        a workspace, branch, or working tree (spec §3.4).
-
-        The exits are ordered LOCAL-FIRST, NETWORK-SECOND, and the ordering is
-        load-bearing, not incidental: the free local check must short-circuit
-        before any candidate pays for a fetch.
-
-        1. Worktree directory already gone (removed out-of-band) → None, not a
-           hazard — the `_down_worktree_tail` post-condition check further down
-           treats that as already-torn-down. Nothing left to query, nothing
-           left to lose.
-        2. DIRTY WORKTREE (#435, phase 1): `git status --porcelain` in
-           `state.worktree`. Non-empty output is a hazard — tracked AND
-           untracked alike (decision d1: #435's own lost work was a newly
-           authored, therefore untracked, file). A NON-ZERO return code is
-           also a hazard (`kind="unverifiable"`) rather than being read as
-           clean — the #354 invariant ("a failed query is not evidence of
-           absence") applied to the working tree. Ignored paths (`.venv/`,
-           `.fr-isolation`, `__pycache__/`) never appear in `--porcelain`, so
-           routine workspace clutter cannot wedge the guard.
-        3. UNLANDED CONTENT (#467, phase 2): the worktree is clean, but the
-           branch may hold content that never reached `origin/<default>` — a
-           local-only commit, or one pushed to the branch after its PR merged
-           (the #320 orphan, caught for free). Fetches `origin/<default>`
-           first (a stale local ref would misread a genuinely-merged workspace
-           as unlanded), then compares content with `branch_changes_present`.
-           A failed fetch is `kind="unverifiable"`, the same #354 invariant
-           applied to the network call: offline defers a reap, never permits a
-           wrong one.
-        """
+        """Shared by down and gc previews. Check local hazards before paying for
+        a fetch. A failed query is never evidence of a safe teardown (#354).
+        A worktree already removed out of band has nothing left to protect."""
         if not state.worktree.is_dir():
             return None
         # DRIFTED CHECKOUT (gh#553): every later check speaks for
@@ -856,26 +838,10 @@ class LocalWorktreeDevcontainerTarget:
                 ),
             )
 
-        # Phase 2 (#467): the worktree is clean, but the BRANCH may still hold
-        # content that never reached origin/<default> — a local-only commit,
-        # or one pushed to the branch after its PR merged (the #320 orphan).
-        # Fetch first, using the RESOLVED default branch (never the literal
-        # "main" `verify_merge` defaults to — that default is a latent bug for
-        # a repo on master) — a stale local origin/<default> would read every
-        # genuinely-merged workspace as unlanded (spec §3.4). A failed fetch is
-        # itself a hazard, not a pass: the #354 invariant ("a failed query is
-        # not evidence of absence") applied to the network call — offline
-        # defers a reap, it never permits a wrong one.
-        # A repo with NO `origin` remote at all is a different thing from a
-        # fetch that failed, and conflating them made `down` unusable there
-        # (phase-2 review f3). There is no remote for the branch to be behind,
-        # so the content question is unanswerable AND meaningless; and nothing
-        # unrecoverable is at stake, because `git worktree remove` leaves the
-        # branch and its commits in the repo (phase-1 review f2) while guard 2
-        # above still covers the uncommitted work that genuinely has no object.
-        # Refusing here would mean a local-only repo could only ever be reaped
-        # with --force — the one lever an agent may not reach for on its own
-        # (decision d3). Local check, no network.
+        # A local-only repo has no remote landing to verify. Removal keeps the
+        # branch and its commits; the dirty check above protects the rest.
+        # With an origin, a failed fetch of its resolved default defers cleanup
+        # rather than relying on stale history (#354, #467).
         if self.run(["git", "remote", "get-url", "origin"], cwd=state.worktree).returncode != 0:
             return None
         default = self._resolve_default_branch()
@@ -888,30 +854,28 @@ class LocalWorktreeDevcontainerTarget:
                     [],
                     "Check connectivity to origin (or that the remote still exists), "
                     "then re-run `fr isolation down`.",
+                    offer_force=False,
                 ),
             )
         # Reuse the caller's forge lookup. A PR-less Git landing can still be
         # safe to reap; verify_merge additionally requires a MERGED PR.
         # Keep this probe total for gc, including when a history read fails.
         try:
-            base = f"origin/{default}"
+            base = self._rev(f"refs/remotes/origin/{default}")
+            tip = self._rev(f"refs/heads/{state.branch}")
+            if not tip or not base:
+                raise IsolationError("could not resolve branch or base")
             landing = Landing(state.branch, default, pr, state.created_at)
             result = branch_changes_present(
-                self.run, state.worktree, state.branch, base, state.base_sha, landing=landing
+                self.run, state.worktree, tip, base, state.base_sha, landing=landing
             )
             if result.superseded and not result.missing:
-                # A later push may exist only on the remote. Do not let an old
-                # landing authorize teardown for another use of this branch.
                 refs, fresh = self._branch_refs(state.branch, "origin")
-                if not fresh:
-                    raise IsolationError("could not confirm the remote branch")
-                for ref in refs:
-                    if ref != state.branch:
-                        other = branch_changes_present(
-                            self.run, state.worktree, ref, base, state.base_sha, landing=landing
-                        )
-                        if other.missing:
-                            result = other
+                if not fresh or refs != [tip]:
+                    raise IsolationError("could not confirm the remote branch at the verified tip")
+                if not current_default(self.run, self.repo_root, default, base):
+                    raise IsolationError("could not confirm the current default branch and tip")
+                confirm_checkout(self.run, state, tip, base, default)
                 if superseded is not None:
                     superseded.extend(result.superseded)
         except Exception as e:
@@ -921,8 +885,8 @@ class LocalWorktreeDevcontainerTarget:
                     state.branch,
                     f"could not be compared with origin/{default} ({e})",
                     [],
-                    "Check that the branch and origin/"
-                    f"{default} share history, then re-run `fr isolation down`.",
+                    "Inspect the workspace and remote history, then re-run `fr isolation down`.",
+                    offer_force=False,
                 ),
             )
         if result.missing:
@@ -1039,7 +1003,7 @@ class LocalWorktreeDevcontainerTarget:
             # From here staging/ may be the only copy: protect it (p4-f2).
             _preserve.mark_removal_attempted(record)
         wt = self.run(
-            ["git", "worktree", "remove", "--force", str(state.worktree)],
+            ["git", "worktree", "remove", *(["--force"] if force else []), str(state.worktree)],
             cwd=self.repo_root,
         )
         if wt.returncode != 0 and state.worktree.exists():
