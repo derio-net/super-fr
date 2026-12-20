@@ -358,3 +358,17 @@ Findings:
 - none
 
 Changed: Nothing. The quiet fr/fr-config claims, the atomic push and the 3 attempts match git_policy/push.py:392,533-660.
+
+<!-- fr:journal kind=discovery scope=spec id=page-gate-backfill created=2026-12-20T23:34:02+00:00 -->
+### page-gate-backfill · discovery · docs/gate-backfill.md: corrected
+
+Phase 3 audit.
+
+Findings:
+- 18-19: 'artifacts on the fr branch (the quiet or stealth placement)'; stealth uses the tracking repo (epic/root.py:73-80, gatebackfill/features.py:27)
+- 105: the repo-file commands are said to be 'for your own chore PR'; under quiet and stealth they write on the placement branch (placement/ledger.py:1-12)
+- 258-259: docs/acceptance/ and docs/fr/ clean, 'evidence comes from the working tree'; this holds for repo only (gatebackfill/close.py:36,198-216)
+- 279: .fr/profiles.yaml not located (config/migrate.py:112,840-850)
+- 294: 'reads .fr/settings.yaml on its default branch'; it reads fr-config when that branch holds a quiet switch (settings/remote.py:75-85, config/space.py:519)
+
+Changed: Each claim is qualified per placement, and the settings read is corrected to fr-config.
