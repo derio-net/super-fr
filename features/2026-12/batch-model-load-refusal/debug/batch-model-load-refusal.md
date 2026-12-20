@@ -10,3 +10,8 @@ Both verbs call _orchestrator inside a TriageError handler. load_models raises M
 ### invalid-yaml · repro · Dispatch and drive both lose the YAML diagnostic
 
 uv run pytest --fr-ended -n 2 --no-cov -q tests/unit/test_triage_batch_dispatch.py tests/unit/test_triage_batch_drive_cmd.py -k "malformed_bindings_before_launch or user_orchestrator_binding or closeout_and_batch_dispatch_resolve_the_same_model": four red cases (repo and user, both verbs) returned 1 without a file diagnostic; three valid-binding controls passed.
+
+<!-- fr:journal kind=root-cause scope=debug id=launch-error created=2026-12-20T15:12:27+00:00 -->
+### launch-error · root-cause · Shared preflight does not translate ModelsError into a triage configuration refusal
+
+Both reads in _orchestrator can raise ModelsError while evaluating the arguments to resolve_launch. The dispatch path used by both verbs handles TriageError, not ModelsError. Translate once to ConfigError there, retaining the file, parser problem and position before runner lookup.
