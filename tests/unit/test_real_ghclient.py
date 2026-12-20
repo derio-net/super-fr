@@ -126,6 +126,26 @@ def test_github_publication_checks_the_hosted_project(monkeypatch: pytest.Monkey
         RealGhClient(host="unknown.example").publication_project(REPO)
 
 
+def test_graphql_triage_keeps_unknown_child_but_action_reads_refuse(monkeypatch):
+    def run(args):
+        cursor = next((arg for arg in args if arg.startswith("after=")), None)
+        page = _native_page(1189)
+        conn = page["data"]["repository"]["issue"]["subIssues"]
+        if cursor:
+            second = cursor == f"after={conn['pageInfo']['endCursor']}"
+            return json.dumps(_native_page(1189, 2 if second else 3))
+        conn["nodes"][0]["state"] = None
+        return json.dumps(page)
+
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    client = RealGhClient()
+    _, children = client.read_issue_children(REPO, 1189)
+    assert len(children) == 5
+    assert children[0] == ChildState(QualifiedIssue(REPO, 1190), IssueState.UNKNOWN)
+    with pytest.raises(_gh.GhError, match="unreadable issue state"):
+        client.list_sub_issues(REPO, 1189)
+
+
 def test_graphql_sub_issues_follow_cursors_on_host(monkeypatch: pytest.MonkeyPatch) -> None:
     pages = [_native_page(1189, n) for n in (1, 2, 3)]
     # A later foreign child can have the same number as a local one.

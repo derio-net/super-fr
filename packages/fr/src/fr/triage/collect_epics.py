@@ -6,6 +6,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 from fr.epic.index import IndexBlockError, find_index
 from fr.ghclient import UnsupportedForgeOperation
@@ -50,6 +51,22 @@ def _index(raw: dict[str, Any], config: TriageConfig, viewer: str | None) -> Epi
     return EpicIndex.model_validate(asdict(parsed.data))
 
 
+def check_view_identity(repo: str, number: int, raw: dict[str, Any]) -> None:
+    """A transfer can redirect a single view. Never apply local index trust to it."""
+    if raw.get("number", number) != number:
+        raise ForgeError(f"{repo}#{number}: mismatched issue number")
+    body = raw.get("body")
+    if not isinstance(body, str) or "<!-- fr-epic:" not in body:
+        return
+    url = raw.get("url")
+    try:
+        path = urlsplit(url).path if isinstance(url, str) else ""
+    except ValueError:
+        path = ""
+    if type(raw.get("number")) is not int or path.lower() != f"/{repo.lower()}/issues/{number}":
+        raise ForgeError(f"{repo}#{number}: cannot verify the epic issue identity")
+
+
 def _viewed_parent_index(
     forge: Forge,
     repo: str,
@@ -58,7 +75,10 @@ def _viewed_parent_index(
     config: TriageConfig,
     viewer: str | None,
 ) -> EpicIndex | None:
-    if "authorAssociation" not in raw and "<!-- fr-epic:" in (raw.get("body") or ""):
+    body = raw.get("body")
+    if not isinstance(body, str) or "<!-- fr-epic:" not in body:
+        return None
+    if "authorAssociation" not in raw:
         author = raw.get("author")
         login = author.get("login") if isinstance(author, dict) else None
         if login and intake_reason(login, None, (), intake_trusted(config, viewer)):
@@ -92,20 +112,22 @@ class _ParentRead:
 class RelationshipFacts:
     parents: dict[QualifiedIssue, NativeParent]
     epics: dict[str, EpicIndex]
+    states: dict[QualifiedIssue, RelatedState]
 
     def attach(self, issues: list[Issue]) -> dict[str, NativeParent]:
-        """Transfer each parent record into its issue when that issue was collected."""
+        """Use the same fresh state for a child on its own row and in its parent's group."""
         for pos, issue in enumerate(issues):
-            if self.parents or issue.native is not None:
-                native = self.parents.pop(QualifiedIssue(issue.repo, issue.number), None)
-                if native is not None and native.state not in ("unknown", issue.state):
-                    # An ancestor's latest list can reopen this carried parent.
-                    # Its issue stage must use the same evidence as the group.
-                    issues[pos] = issue.model_copy(
-                        update={"native": native, "state": native.state, "closed_at": None}
-                    )
-                elif native != issue.native:
-                    issues[pos] = issue.model_copy(update={"native": native})
+            if not self.states and not self.parents and issue.native is None:
+                continue
+            identity = QualifiedIssue(issue.repo, issue.number)
+            native = self.parents.pop(identity, None)
+            state = self.states.get(identity, "unknown")
+            if state not in ("unknown", issue.state):
+                issues[pos] = issue.model_copy(
+                    update={"native": native, "state": state, "closed_at": None}
+                )
+            elif native != issue.native:
+                issues[pos] = issue.model_copy(update={"native": native})
         return {str(key): value for key, value in self.parents.items()}
 
 
@@ -200,7 +222,7 @@ def collect_relationships(
             if len(matches := by_name.get(name, [])) == 1:
                 candidates.add(QualifiedIssue(matches[0], int(number)))
     if not candidates:
-        return RelationshipFacts({}, epics)
+        return RelationshipFacts({}, epics, {})
 
     carried_states: dict[QualifiedIssue, RelatedState] = {
         QualifiedIssue(i.repo, i.number): i.state for i in issues if i.repo.lower() in carried_repos
@@ -330,4 +352,4 @@ def collect_relationships(
             if (owners := fresh_owners.get(child)) and owners != {parent}:
                 complete = False
         parents[parent] = NativeParent(state=state, complete=complete, children=children)
-    return RelationshipFacts(parents, epics)
+    return RelationshipFacts(parents, epics, states)

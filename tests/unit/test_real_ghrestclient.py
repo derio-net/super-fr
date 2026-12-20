@@ -120,6 +120,26 @@ def test_individual_view_keeps_native_hints_without_an_extra_request():
     assert len(fake.calls) == 1
 
 
+def test_rest_triage_keeps_unknown_child_but_action_reads_refuse():
+    fake = _NativeGh()
+
+    def run(argv):
+        out = fake(argv)
+        if argv[1].endswith("&page=1"):
+            page = json.loads(out)
+            del page[0]["state"]
+            return json.dumps(page)
+        return out
+
+    client = RealGhRestClient(run=run)
+    client.PER_PAGE = 2
+    _, children = client.read_issue_children(REPO, 1189)
+    assert len(children) == 5
+    assert children[0] == ChildState(QualifiedIssue(REPO, 1190), IssueState.UNKNOWN)
+    with pytest.raises(GhError, match="unreadable issue state"):
+        client.list_sub_issues(REPO, 1189)
+
+
 def test_rest_sub_issues_exhaust_pages_and_preserve_repository() -> None:
     fake = _NativeGh()
 

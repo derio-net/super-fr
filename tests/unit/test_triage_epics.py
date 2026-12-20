@@ -11,6 +11,7 @@ from fr.ghclient import UnsupportedForgeOperation
 from fr.issue_relations import ChildState, IssueState, NativeSnapshot, QualifiedIssue
 from fr.triage.admit import admit_marker, content_digest
 from fr.triage.batch import save_batches
+from fr.triage.batch_drive import drive_pass
 from fr.triage.check import classify
 from fr.triage.collect import collect_facts, collect_facts_counted
 from fr.triage.epics import EpicRelationships
@@ -29,7 +30,7 @@ from fr.triage.model import (
 )
 from fr.triage.privacy import PrivacyError, VisibilityUnreadable, guard_state, state_keys
 from fr.triage.render import render_backlog, render_issues
-from fr.triage.views import next_up
+from fr.triage.views import drive_snapshot, next_up
 from pydantic import ValidationError
 
 from tests.unit.triage_fixtures import NOW, FakeForge, _issue, _pr_closing
@@ -346,6 +347,24 @@ def test_text_admission_is_not_trust_in_epic_order():
     assert facts.native_parents()[PARENT].children == {CHILD: "closed"}
 
 
+@pytest.mark.parametrize("judged", [[], ["product#10"]])
+@pytest.mark.parametrize(
+    "change",
+    [{"number": 17}, {"url": "https://github.com/elsewhere/product/issues/10"}, {"url": ""}],
+)
+def test_individual_index_requires_matching_identity_without_losing_native_child(judged, change):
+    parent = _raw(10, "CLOSED", body=_index(("S1", 11, [])))
+    forge = _forge(
+        [_raw(11, nativeParent=PARENT)],
+        closed={(REPO, 10): {**parent, **change}},
+        sub_issues={(REPO, 10): (_child(11),)},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW, judged=judged)
+    assert not facts.epics
+    assert facts.native_parents()[PARENT].children == {CHILD: "open"}
+    assert not facts.native_parents()[PARENT].complete
+
+
 def test_ranked_closed_parent_is_bounded_and_closed_member_states_are_kept():
     raw = _raw(10, "CLOSED", body=_index(("S1", 11, [])), author={"login": "helper"})
     forge = _forge(
@@ -501,6 +520,30 @@ def test_oversize_issue_number_discards_index_not_native_evidence():
     )
     facts = collect_facts(forge, SCOPE, now=NOW)
     assert not facts.epics and facts.native_parents()[PARENT].children == {f"{REPO}#12": "open"}
+
+
+def test_fresh_parent_state_updates_the_carried_leaf_row_and_settlement_both_ways():
+    other = "team/other"
+    scope = Scope.group([REPO, other])
+    judged = _judged(11)
+    forge = FakeForge(
+        issues={REPO: [], other: [_raw(20, nativeChildCount=1)]},
+        prs={REPO: [], other: []},
+        closed={(REPO, 11): _raw(11, "CLOSED", closedAt=NOW.isoformat())},
+        sub_issues={(other, 20): (_child(11, "closed"),)},
+    )
+    previous = collect_facts(forge, scope, now=NOW, judged=judged.issues)
+    for state, stage in (("open", "backlog"), ("closed", "closed")):
+        forge.sub_issues[(other, 20)] = (_child(11, state),)
+        previous, _ = collect_facts_counted(
+            forge, scope, now=NOW, previous=previous, only=[other], judged=judged.issues
+        )
+        leaf = next(i for i in previous.issues if i.key == "product#11")
+        assert leaf.state == state and leaf.closed_at is None
+        assert classify(previous, judged).settled == ([leaf] if state == "closed" else [])
+        page = render_issues(previous, judged)
+        row = page.split('data-key="product#11"', 1)[1].split(">", 1)[0]
+        assert f'data-stage="{stage}"' in row
 
 
 def test_reopened_carried_parent_is_not_settled_by_its_old_issue_state():
@@ -698,6 +741,28 @@ def test_noncanonical_legacy_keys_do_not_cover_a_real_prerequisite(legacy):
     assert warning in render_backlog(facts, judged)
     board = build_board(facts, judged, {})
     assert warning in render_board(board, scope_args=(), rendered_at=NOW, refresh=0, notes=())
+
+
+def test_trusted_unmet_need_changes_the_warning_only_not_the_board_or_driver_decision():
+    judged = _judged(
+        12,
+        batches=[{"id": "later", "title": "Later", "ids": ["product#12"], "wave": 1}],
+    )
+    decisions = []
+    for needs in ([], ["S1"]):
+        body = _index(("S1", 11, []), ("S2", 12, needs))
+        forge = _forge(
+            [_raw(10, body=body), _raw(11), _raw(12)],
+            sub_issues={(REPO, 10): (_child(11), _child(12))},
+        )
+        facts = collect_facts(forge, SCOPE, now=NOW)
+        card = build_board(facts, judged, {}).card("later")
+        assert bool(card.epic_warnings) == bool(needs)
+        assert card.column == "proposed" and not card.blocked and card.hint == "dispatch next"
+        actions = drive_pass(drive_snapshot(facts, judged)).actions
+        assert [a.batch for a in actions if a.kind == "dispatch"] == ["later"]
+        decisions.append((actions, card.readiness, card.wait))
+    assert decisions[0] == decisions[1]
 
 
 def test_ranked_groups_share_membership_and_open_batch_warnings():

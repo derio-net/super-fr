@@ -40,7 +40,7 @@ from fr.labels import (
 )
 from fr.triage.admit import content_digest, latest_admit
 from fr.triage.claims import read_claims, to_issue_claim
-from fr.triage.collect_epics import collect_relationships
+from fr.triage.collect_epics import check_view_identity, collect_relationships
 from fr.triage.errors import ForgeError, TriageError
 from fr.triage.intake import ADMIT_UNSUPPORTED, intake_trusted, needs_admit_read, stored_reason
 from fr.triage.logins import matches, record_is_bot
@@ -1022,6 +1022,7 @@ def collect_facts_counted(
         viewed += 1
         try:
             raw = forge.view_issue(repo=repo, number=number)
+            check_view_identity(repo, number, raw)
         except ForgeError as exc:
             # Deleted, rate-limited, 5xx or no access — indistinguishable here, so
             # recorded, never dropped: `check` must not call it orphaned (r-p2-unviewed).
@@ -1085,6 +1086,7 @@ def collect_facts_counted(
         viewed += 1
         try:
             raw = forge.view_issue(repo=scope_repos_by_name[parent.repo], number=parent.number)
+            check_view_identity(parent.repo, parent.number, raw)
         except ForgeError:
             return None
         return raw if "/pull/" not in str(raw.get("url", "")) else None

@@ -731,7 +731,7 @@ class RealGhRestClient:
                         pass  # malformed native data is unread
         return hints
 
-    def _related_issue(self, raw: dict[str, Any]) -> ChildState:
+    def _related_issue(self, raw: dict[str, Any], *, allow_unknown: bool = False) -> ChildState:
         # The issues API also returns PRs. Never reinterpret one as a childless issue.
         if not isinstance(raw, dict) or "pull_request" in raw:
             raise GhError("GitHub did not return an issue")
@@ -742,7 +742,8 @@ class RealGhRestClient:
         issue = _gh.related_issue(url[len(prefix) :], raw["number"])
         if raw["url"] != f"{url}/issues/{issue.number}":
             raise GhError(f"{issue}: inconsistent issue URL")
-        return ChildState(issue, _gh.related_state(raw["state"]))
+        state = _gh.child_state(raw.get("state"), allow_unknown=allow_unknown)
+        return ChildState(issue, state)
 
     def _native_issue(self, issue: QualifiedIssue) -> dict[str, Any]:
         raw = self._api(f"repos/{issue.repo}/issues/{issue.number}")
@@ -751,10 +752,15 @@ class RealGhRestClient:
         return raw
 
     def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
-        return self.read_issue_children(repo, number)[1]
+        return self._children(repo, number, allow_unknown=False)[1]
 
     def read_issue_children(
         self, repo: str, number: int
+    ) -> tuple[IssueState, tuple[ChildState, ...]]:
+        return self._children(repo, number, allow_unknown=True)
+
+    def _children(
+        self, repo: str, number: int, *, allow_unknown: bool
     ) -> tuple[IssueState, tuple[ChildState, ...]]:
         issue = QualifiedIssue(repo, number)
         with _gh.relationship_response(issue):
@@ -767,7 +773,7 @@ class RealGhRestClient:
                 if not isinstance(items, list) or len(items) > self.PER_PAGE:
                     raise GhError(f"{issue}: invalid sub-issue page")
                 for item in items:
-                    child = self._related_issue(item)
+                    child = self._related_issue(item, allow_unknown=allow_unknown)
                     if item.get("parent_issue_url", raw["url"]) != raw["url"]:
                         raise GhError(f"{child.identity}: inconsistent parent issue")
                     children.add(child)

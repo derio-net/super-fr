@@ -287,11 +287,16 @@ class RealGhClient:
         self._host = host
 
     def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
-        return self.read_issue_children(repo, number)[1]
+        return self._children(repo, number, allow_unknown=False)[1]
 
-    @_hosted
     def read_issue_children(
         self, repo: str, number: int
+    ) -> tuple[IssueState, tuple[ChildState, ...]]:
+        return self._children(repo, number, allow_unknown=True)
+
+    @_hosted
+    def _children(
+        self, repo: str, number: int, *, allow_unknown: bool
     ) -> tuple[IssueState, tuple[ChildState, ...]]:
         issue = QualifiedIssue(repo, number)
         with _gh.relationship_response(issue):
@@ -304,7 +309,9 @@ class RealGhClient:
                 if not isinstance(items, list) or type(page["hasNextPage"]) is not bool:
                     raise _gh.GhError(f"{issue}: invalid sub-issue page")
                 for item in items:
-                    children.add(ChildState(_identity(item), _gh.related_state(item["state"])))
+                    child = _identity(item)
+                    state = _gh.child_state(item.get("state"), allow_unknown=allow_unknown)
+                    children.add(ChildState(child, state))
                 if not page["hasNextPage"]:
                     return _gh.related_state(node["state"]), children.finish()
                 cursor = page["endCursor"]
