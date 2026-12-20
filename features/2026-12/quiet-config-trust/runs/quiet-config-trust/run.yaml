@@ -58,15 +58,20 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-20T17:11:51+00:00'
           agent: TrustImplementation
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           tier: hard
           bound: openai-codex/gpt-6.3-astra
           session: 01a2945c-fba6-77b9-a9c7-a860ee168f1d
+          returned: '2026-12-20T17:40:25+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
