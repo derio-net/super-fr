@@ -10,3 +10,8 @@ State 3129b9c2050c, facts.json SHA256 465175177ac0732fc36e7de34110f20c3a9daa18a4
 ### compare · hypothesis · The authored output was retained across facts changes
 
 The reviewed builder filters pins to open issue numbers and lists dropped numbers. The state sync transports source and fragment as separate files; no freshness comparison against fixed facts was found.
+
+<!-- fr:journal kind=root-cause scope=debug id=stale created=2026-12-20T15:11:38+00:00 -->
+### stale · root-cause · No check ties the stored pipeline fragment to a reproducible build of its inputs
+
+The existing generator correctly excludes 30 no-longer-open pins. Its output can remain stale unnoticed because it is consumed as authored HTML without comparing it to a rebuild.
