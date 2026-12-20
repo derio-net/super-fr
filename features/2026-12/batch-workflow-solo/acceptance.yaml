@@ -103,9 +103,12 @@ rows:
     - spec:2026-12-batch-workflow-solo#R1
     - spec:2026-12-batch-workflow-solo#R3
     levels: {}
-    status: not-implemented
-    notes: ''
+    status: walk-owed
+    notes: Before merge, separately observe same-workspace dispatch, independent review,
+      intentional stop and new-session pickup on Claude Code, OpenCode, Hermes and omp.
+      No live evidence claimed.
     verify: client-live
+    scenario: tests/scenarios/solo-live-handoff.sh
     harnesses:
     - claude
     - opencode
