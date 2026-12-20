@@ -130,3 +130,55 @@ Fixed in f6951cd308; pinned by test_a_list_item_never_introduces_the_table_after
 ### p1-r5-resolved · finding [fixed] · resolves p1-r5: The tracked-root set was recomputed per page, O(pages x tracked) (phase 1)
 
 Fixed in f6951cd308; pinned by test_docs_check.py::test_evaluate_reads_the_tracked_roots_once_however_many_pages, test_docs_placement.py::test_tracked_roots_names_the_roots_the_product_tracks.
+
+<!-- fr:journal kind=decision scope=plan id=p2-reset-drops-an-emptied-lenses-key created=2026-12-20T23:06:48+00:00 phase=2 -->
+### p2-reset-drops-an-emptied-lenses-key · decision · fr lenses reset drops `lenses:` when its last definition goes, and keeps the key elsewhere in place (phase 2)
+
+`fr.lenses.reset.reset_config` re-reads the raw YAML mapping (so key order is the file's),
+removes one entry from `lenses:`, and removes the `lenses` key itself only when it is then
+empty; every other key keeps its position. Nothing left renders as `{}`. Multi-line strings
+(a lens brief) are dumped as literal blocks so the rewritten file stays readable. It
+validates the input through `parse_config` first, so a broken file is refused, never
+rewritten. Refusal order: an id fr does not ship, then an id the file does not define.
+
+<!-- fr:journal kind=decision scope=plan id=p2-reset-quiet-preview-fetches created=2026-12-20T23:06:48+00:00 phase=2 -->
+### p2-reset-quiet-preview-fetches · decision · Under quiet and stealth the reset preview fetches too, so it shows the file it would propose (phase 2)
+
+Both the preview and `--yes` call `writer.fetch()`, refuse when `writer.exists()` is false
+(naming `fr migrate artifacts --yes` or `fr settings init`), and build from
+`writer.tip(space.tree_path("lenses.yaml"))`; only `--yes` calls `propose`. The worktree file
+is never read (pinned by a test whose fr-config worktree holds a different, stale file).
+All refusals exit 2, like the group's other lens-config errors.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-migrate-path-scoped-to-agents created=2026-12-20T23:06:48+00:00 phase=2 -->
+### p2-migrate-path-scoped-to-agents · discovery · `fr migrate artifacts --yes` was run with `--path` for the two agent files only (phase 2)
+
+The unscoped dry-run also offered to migrate the epic journal
+`fr/epics/metadata-off-product-branch/journal.md` (journal 5 -> 6, devops -> ops-post), an
+artifact unrelated to this feature. To keep the phase to its scope, the agents re-render ran as
+`fr migrate artifacts --yes --path .claude/agents/fr-phase-executor.md --path
+.claude/agents/fr-spec-reviewer.md`; the epic journal is left as it was.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-row-docs-accuracy-lens-shipped created=2026-12-20T23:06:48+00:00 phase=2 -->
+### p2-row-docs-accuracy-lens-shipped · discovery · Row docs-accuracy-lens-shipped set to ci with its unit and int levels (phase 2)
+
+`fr acceptance set-status --id docs-accuracy-lens-shipped --status ci` added unit
+`tests/unit/test_lenses_reset.py` and the tripwire's docs-accuracy brief test, and int
+`tests/integration/test_scenarios.py#test_lenses_reset_shipped` (scenario
+`tests/scenarios/lenses-reset-shipped.sh`, which passed in the devcontainer). fr committed it
+on the fr branch as d2bd43f.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-20T23:06:48+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+One new manifest beside four of the same shape and its generated copy; the tests changed are set literals. Nothing to clean.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-20T23:06:48+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+reset.py is one pure function and a dumper; the command reuses writer_for, link_problem and read_text as they are. The quiet path repeats repos_cmd._propose's fetch/exists/propose sequence in four lines; folding both into a shared helper would change repos sync's messages, outside this phase.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-20T23:06:48+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+Skill, agent and docs text plus the generated mirrors, the agents kind's version bump by the documented procedure, and regenerated README/CLI blocks: no code to clean.
