@@ -43,3 +43,4 @@ steps:
         - dispatched: '2026-12-20T08:47:08+00:00'
           harness: claude-code
 fr_version: 10.1.1
+pr: https://github.com/derio-net/super-fr/pull/2135
