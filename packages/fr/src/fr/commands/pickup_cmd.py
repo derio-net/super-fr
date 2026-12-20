@@ -84,7 +84,7 @@ def pickup_command(
         except RunStateError as e:
             err_console.print(f"[red]{escape(str(e))}[/red]")
             raise typer.Exit(2) from e
-        if "deliver" in run_state.steps:
+        if run_state.cursor == "deliver" or "deliver" in run_state.steps:
             from fr.artifacts.layout import layout_for
             from fr.closeout import archive_branch_command
             from fr.placement.merged import merged_features

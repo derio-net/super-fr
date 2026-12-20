@@ -130,7 +130,9 @@ def test_p3_r1_a_tree_path_leaving_the_scratch_root_is_refused_by_the_consumer(
 
     feature = SimpleNamespace(feature="a", root=Path("x"), branch="feat/a")
     monkeypatch.setattr(
-        closeout, "_merged_feature_trees", lambda root: [(feature, {"../escape.md": "x"})]
+        closeout,
+        "_merged_feature_trees",
+        lambda root, early_runs: [(feature, {"../escape.md": "x"})],
     )
     with pytest.raises(SettingsError, match="outside"):
         closeout._owed_in_features(quiet.root)

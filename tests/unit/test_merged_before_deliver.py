@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.placement.merged import append_record, read_cache
 from fr.run.model import current_run_schema_version
@@ -291,3 +292,210 @@ def test_flow_ledger_dirty_note_and_stale_cache(clean_quiet: CleanProduct) -> No
     assert _archive(p).exit_code == 0
     assert yaml.safe_load(record.read_text()).count(note) == 1
     assert _owed(p) == []
+
+
+def _workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, steps: list[dict]) -> None:
+    defaults = tmp_path / "defaults"
+    folder = defaults / "workflows"
+    folder.mkdir(parents=True)
+    steps.append({"id": "deliver", "kind": "agent", "skill": "deliver", "needs": [steps[-1]["id"]]})
+    (folder / "test.yaml").write_text(
+        yaml.safe_dump({"schema": 1, "workflow": "test", "unit": "run", "steps": steps})
+    )
+    monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(defaults))
+
+
+@pytest.mark.parametrize("case", ["done", "flat", "missing-review", "no-deliver", "retag"])
+def test_group_members_come_from_the_frozen_plan(
+    clean_quiet: CleanProduct, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    p = clean_quiet
+    cursor = _seed(p)
+    plan = p.complete_plan("a")
+    _workflow(
+        tmp_path,
+        monkeypatch,
+        [
+            {"id": "plan", "kind": "agent", "skill": "plan", "emits": ["plan"]},
+            {
+                "id": "phases",
+                "kind": "agent",
+                "for_each": "phase",
+                "needs": ["plan"],
+                **(
+                    {"skill": "implement"}
+                    if case == "flat"
+                    else {
+                        "steps": [
+                            {"id": name, "kind": "agent", "skill": name}
+                            for name in ("implement", "review")
+                        ]
+                    }
+                ),
+            },
+        ],
+    )
+    units = {"phase/1/implement": {"state": "done"}, "phase/1/review": {"state": "done"}}
+    if case == "missing-review":
+        del units["phase/1/review"]
+    if case == "retag":
+        units = {"phase/1": {"state": "manual"}}
+    data = yaml.safe_load(cursor.read_text())
+    run = data["run"]
+    data.update(
+        workflow="test@1",
+        steps={
+            "plan": {"state": "done", "emitted": {"plan": repo_rel("plan", run + "--a")}},
+            "phases": {"state": "done", "members": ["implement", "review"], "units": units},
+            "deliver": {"state": "running"},
+        },
+    )
+    if case == "flat":
+        data["steps"]["phases"] = {"state": "done", "units": {"phase/1": {"state": "done"}}}
+    if case == "no-deliver":
+        del data["steps"]["deliver"]
+    cursor.write_text(yaml.safe_dump(data, sort_keys=False))
+    p.fr_commit("a")
+    p.merge("a")
+    tick()
+    if case == "retag":
+        phase = plan / "01.yaml"
+        changed = yaml.safe_load(phase.read_text())
+        changed["phase"]["tag"] = "manual"
+        phase.write_text(yaml.safe_dump(changed))
+    eligible = case in ("done", "flat")
+    assert _owed(p) == (["fr archive --branch feat/a"] if eligible else [])
+    result = _archive(p)
+    assert result.exit_code == (0 if eligible else 2), result.output
+    assert _fr(p.root, "pickup", "--run", run).exit_code == result.exit_code
+
+
+@pytest.mark.parametrize("reason", [True, False])
+def test_agent_clearance_requires_the_frozen_decision(
+    clean_quiet: CleanProduct, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reason: bool
+) -> None:
+    from fr.run.model import parse_run_state
+    from fr.run.provenance import flush_gate_decisions, gate_provenance
+    from fr.run.steps import complete_step, resolve_manifest_for_state
+
+    p = clean_quiet
+    cursor = _seed(p)
+    _workflow(
+        tmp_path,
+        monkeypatch,
+        [{"id": "ask", "kind": "agent", "skill": "ask", "gate": "operator", "emits": ["spec"]}],
+    )
+    data = yaml.safe_load(cursor.read_text())
+    data.update(
+        workflow="test@1",
+        cursor="ask",
+        steps={"ask": {"state": "blocked"}, "deliver": {"state": "pending"}},
+    )
+    state = parse_run_state(yaml.safe_dump(data))
+    git(p.root, "checkout", "-q", "feat/a")
+    p.at("a", "spec").write_text("# A\n")
+    emitted = {"spec": repo_rel("spec", state.run)}
+    answer = gate_provenance(
+        p.root,
+        "ask",
+        state.steps["ask"],
+        claimed=None,
+        no_questions=True,
+        reason="Exact change supplied.",
+        emitted=emitted,
+        state=state,
+        warn=lambda line: None,
+    )
+    flush_gate_decisions(p.root)
+    resolved = complete_step(
+        state,
+        resolve_manifest_for_state(p.root, state),
+        "ask",
+        "done",
+        answered_by=answer,
+        emitted=emitted,
+    )
+    git(p.root, "checkout", "-q", p.home)
+    if not reason:
+        p.at("a", "journal-specs").unlink()
+    cursor.write_text(
+        yaml.safe_dump(resolved.model_dump(mode="json", exclude_none=True), sort_keys=False)
+    )
+    p.fr_commit("a")
+    p.merge("a")
+    tick()
+    assert _owed(p) == (["fr archive --branch feat/a"] if reason else [])
+    result = _archive(p)
+    assert result.exit_code == (0 if reason else 2), result.output
+
+
+def test_reused_branch_targets_only_the_older_feature(clean_quiet: CleanProduct) -> None:
+    p = clean_quiet
+    _seed(p)
+    old = p.feature_id("a")
+    landing = p.merge("a")
+    tick()
+    append_record(p.feature_root("a"), landing, (git(p.root, "rev-parse", "feat/a").strip(),))
+    p.fr_commit("a")
+    p._book("a", landing, None)
+    p.fr_commit("a")
+    assert p.feature_id("a") != old
+    advised = f"fr archive --branch {old}"
+    assert _owed(p) == [advised]
+    assert advised in _fr(p.root, "pickup", "--run", old).output
+    assert _fr(p.root, "archive", "--branch", old).exit_code == 0
+    assert not p.after("a", "merged").exists()
+    assert _fr(p.root, "pickup", "--run", old).exit_code == 0
+
+
+@pytest.mark.parametrize("fixture", ["clean_quiet", "clean_stealthy"])
+def test_competing_remote_write_is_not_replayed(
+    fixture: str, request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import archive_cmd
+
+    p: CleanProduct = request.getfixturevalue(fixture)
+    cursor = _seed(p)
+    run = p.feature_id("a")
+    p.merge("a")
+    tick()
+    other = tmp_path / "other"
+    remote, branch = p.fr_push
+    url = git(p.wt, "remote", "get-url", remote).strip()
+    git(tmp_path, "clone", "-q", "--branch", branch, url, str(other))
+    rel = cursor.relative_to(p.wt)
+    record = p.after("a", "merged").relative_to(p.wt)
+    commit = archive_cmd._commit_merged_record
+
+    def race(*args, **kwargs):
+        (other / rel).write_text(_text(run, review="pending"))
+        git(other, "commit", "-qam", "chore(fr): concurrent write")
+        git(other, "push", "-q", "origin", branch)
+        return commit(*args, **kwargs)
+
+    monkeypatch.setattr(archive_cmd, "_commit_merged_record", race)
+    result = _archive(p)
+    assert result.exit_code == 2, result.output
+    git(other, "fetch", "-q", "origin")
+    assert git(other, "rev-parse", f"origin/{branch}") == git(other, "rev-parse", "HEAD")
+    assert "state: pending" in git(other, "show", f"origin/{branch}:{rel}")
+    assert not (p.wt / record).exists()
+
+
+@pytest.mark.parametrize("change", ["none", "newline", "deleted"])
+def test_archive_compares_exact_cursor_blobs(clean_quiet: CleanProduct, change: str) -> None:
+    p = clean_quiet
+    cursor = _seed(p)
+    frozen = cursor.read_bytes().rstrip(b"\n")
+    cursor.write_bytes(frozen)
+    p.fr_commit("a")
+    p.merge("a")
+    tick()
+    if change == "newline":
+        cursor.write_bytes(frozen + b"\n")
+        p.fr_commit("a")
+    elif change == "deleted":
+        cursor.unlink()
+    result = _archive(p)
+    assert result.exit_code == (0 if change == "none" else 2), result.output
+    assert p.after("a", "merged").exists() == (change == "none")

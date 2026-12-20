@@ -571,7 +571,9 @@ def _merged_feature_trees(
             except RunStateError:
                 continue
             delivery = state.steps.get("deliver")
-            if delivery is None or delivery.state == "done":
+            if delivery is None and state.cursor != "deliver":
+                continue
+            if delivery is not None and delivery.state == "done":
                 continue
             del files[name]
             if state.cursor == "deliver":

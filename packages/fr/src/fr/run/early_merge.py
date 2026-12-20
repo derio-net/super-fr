@@ -18,16 +18,18 @@ import yaml
 from fr import _hosts
 from fr.artifacts.feature_kind import FeatureFileError, parse_feature
 from fr.artifacts.layout import Layout, names_run
+from fr.artifacts.view import _cat_each
 from fr.journal.model import JournalParseError, parse_journal
+from fr.parser import PlanSchemaError, parse_folder
 from fr.placement.merged import MergedFeature, MergedPrs, MergedView, parse_cache
 from fr.placement.view import placement_view
-from fr.run.adopt import AdoptError, _pr_repo
+from fr.run.adopt import _pr_repo
 from fr.run.model import RunState, RunStateError, parse_run_state, validate_run_id
 from fr.run.provenance import gate_unobserved
 from fr.run.steps import (
     StepDriftError,
+    emitted_plan,
     expected_group_items,
-    group_phases,
     manual_items,
     resolve_manifest_for_state,
 )
@@ -93,6 +95,25 @@ class Snapshots:
             if commit
             for at, kind in ((commit, "feature"), (commit, "run"), (self.tip, "run"))
         )
+        # Layout.files gives normalized text. Compare the actual git blobs, including
+        # trailing whitespace and a missing final newline, in one batch (#2124).
+        prefix = self.pushed.pushed_base
+        exact = {
+            (at, f"{prefix}/{name}" if prefix else name): name
+            for (_, at, kind), files in self.files.items()
+            if kind == "run" and isinstance(files, dict)
+            for name in files
+        }
+        raw = _cat_each(self.pushed.pushed[0], list(exact))
+        self.blobs = {(at, exact[at, path]): text for (at, path), text in raw.items()}
+
+    def check_cursors(self, fid: str, paths: Iterable[Path]) -> None:
+        here = {self.layout.name_of(path) for path in paths}
+        frozen, _ = self.frozen[fid]
+        if not frozen and not here:
+            return
+        if not frozen or any(set(self.read(fid, "run", at)) != here for at in (frozen, self.tip)):
+            raise SettingsError(f"{fid}: run set differs from the frozen or pushed feature")
 
     @cached_property
     def origin(self) -> tuple[str | None, str | None]:
@@ -115,11 +136,13 @@ class Snapshots:
         )
         if not spec or not spec.endswith(".md"):
             return False
-        home = self.layout.home_of(self.layout.emitted(spec, feature=fid))
-        if not home or home.feature != fid:
+        path = self.layout.emitted(spec, feature=fid)
+        if path != self.layout.path("spec", fid, feature=fid):
             return False
         for at in (frozen, self.tip):
-            files = self.read(fid, "journal-spec", at)
+            if self.layout.name_of(path) not in self.read(fid, "spec", at):
+                return False
+            files = self.read(fid, "journal-specs", at)
             try:
                 entries = [
                     e
@@ -139,6 +162,34 @@ class Snapshots:
             elif entry.body != reason:
                 return False
         return True
+
+    def phases(self, fid: str, frozen: str, state: RunState) -> tuple[list[int], list[int]]:
+        """Only the committed plan can establish which phase reviews the run owed."""
+        rel = emitted_plan(state)
+        if not rel:
+            raise SettingsError(f"{state.run}: no plan for grouped prerequisites")
+        directory = self.layout.emitted(rel, feature=fid)
+        prefix = self.layout.name_of(directory) + "/"
+
+        def contents(at: str) -> dict[str, str]:
+            return {
+                name.removeprefix(prefix): text
+                for name, text in self.read(fid, "plan", at).items()
+                if name.startswith(prefix)
+            }
+
+        files = contents(frozen)
+        if files != contents(self.tip):
+            raise SettingsError(f"{state.run}: pushed plan differs from the frozen plan")
+        try:
+            plan = parse_folder(directory, files=files, cross_feature=True)
+        except PlanSchemaError as exc:
+            raise SettingsError(f"{state.run}: cannot establish phases: {exc}") from exc
+        agentic: list[int] = []
+        manual: list[int] = []
+        for doc in plan.phases:
+            (manual if doc.phase.tag == "manual" else agentic).append(doc.phase.number)
+        return agentic, manual
 
     def prerequisites(self, fid: str, frozen: str, state: RunState) -> None:
         try:
@@ -163,13 +214,13 @@ class Snapshots:
             ):
                 raise SettingsError(f"{state.run}: prerequisite {step.id} is unfinished")
             if step.for_each:
-                try:
-                    phases, manual = group_phases(self.root, state)
-                except (AdoptError, RunStateError, OSError) as exc:
-                    raise SettingsError(f"{state.run}: cannot establish phases: {exc}") from exc
-                expected = dict.fromkeys(expected_group_items(step, phases), "done") | manual_items(
-                    manual
+                phases, manual = self.phases(fid, frozen, state)
+                keys = (
+                    expected_group_items(step, phases)
+                    if step.steps
+                    else [f"phase/{n}" for n in phases]
                 )
+                expected = dict.fromkeys(keys, "done") | manual_items(manual)
                 if not expected or units != expected or set(record.units or {}) != set(expected):
                     raise SettingsError(f"{state.run}: incomplete members of {step.id}")
             if step.gate and (
@@ -205,9 +256,11 @@ class Snapshots:
         if not frozen:
             raise SettingsError(f"{served}: cannot establish the frozen cursor: {why}")
         for at in (frozen, self.tip):
-            if self.read(fid, "run", at).get(name) != text:
+            if self.blobs.get((at, name)) != text:
                 raise SettingsError(f"{served}: cursor differs from the frozen, pushed run")
         deliver = state.steps.get("deliver")
+        if state.cursor == "deliver" and deliver is None:
+            raise SettingsError(f"{served}: frozen cursor is missing its deliver step")
         if state.cursor != "deliver" or deliver is None or deliver.state == "done":
             return None
         self.prerequisites(fid, frozen, state)
@@ -262,7 +315,13 @@ class Snapshots:
         else:
             if not feature.pr or feature.heads != (head,):
                 raise SettingsError(f"{served}: missing merged PR identity")
-            matching = matching and bool(last and last.head == head and last.pr == feature.pr)
+            # A later close-out can omit the head and PR without cancelling the
+            # earlier, corroborated tuple. A conflicting tuple never counts.
+            proof = any(
+                r.merged == feature.sha and r.head == head and r.pr == feature.pr for r in cache
+            )
+            if matching and (not proof or (last and last.head and last.head != head)):
+                raise SettingsError(f"{served}: merge records do not establish this PR and head")
             if writing:
                 try:
                     found = forge.merged_prs(branch) if forge else []

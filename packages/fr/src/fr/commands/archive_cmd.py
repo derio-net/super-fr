@@ -356,8 +356,9 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     # record, and do not give a new closure any of that record's other meanings.
     notes = []
     cursors = layout.held("run", feature=fid)
+    snapshots = Snapshots(repo_root, layout, [feature])
+    snapshots.check_cursors(fid, cursors.values())
     if cursors:
-        snapshots = Snapshots(repo_root, layout, [feature])
         if not preview and paths_dirty(space.root, record, *cursors.values()):
             raise SettingsError(f"uncommitted merge records or cursor at {shown}; nothing written")
         for served in cursors:
@@ -382,7 +383,7 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
             )
             return
         if placement != STEALTH and _unpushed(space.root, record):
-            _push_fr(repo_root, space.root, record)
+            _push_fr(repo_root, space.root, record, snapshots.tip if cursors else None)
             typer.echo(f"already recorded: {branch} merged at {short}; pushed the record")
             return
         typer.echo(f"already recorded: {branch} merged at {short}; nothing to write")
@@ -434,7 +435,12 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
 
     via = f" (PR #{feature.pr}, by the forge)" if feature.how == "forge" else ""
     _commit_merged_record(
-        repo_root, space, placement, prepare, f"chore(fr): record {branch} merged at {short}"
+        repo_root,
+        space,
+        placement,
+        prepare,
+        f"chore(fr): record {branch} merged at {short}",
+        expected_tip=snapshots.tip if cursors else None,
     )
     typer.echo(f"recorded: {branch} merged at {short}{via} ({merged_at}); nothing moved (R25)")
     for note in notes:
@@ -472,13 +478,13 @@ def _unpushed(fr_root: Path, path: Path) -> bool:
     return done.returncode != 0 or bool(done.stdout.strip())
 
 
-def _push_fr(repo_root: Path, fr_root: Path, record: Path) -> None:
+def _push_fr(repo_root: Path, fr_root: Path, record: Path, expected: str | None) -> None:
     """Push the local `fr` (under its lock), or exit 2 naming the unpushed record."""
     from fr.git_policy.push import PushRefusedError, atomic_push
     from fr.placement.quiet import QUIET_BRANCH
 
     try:
-        atomic_push(repo_root, fr_root, "origin", QUIET_BRANCH, code=False)
+        atomic_push(repo_root, fr_root, "origin", QUIET_BRANCH, code=False, expected_fr=expected)
     except PushRefusedError as e:
         err_console.print(
             f"refusing to archive — the record {record} is committed on the local "
@@ -490,7 +496,13 @@ def _push_fr(repo_root: Path, fr_root: Path, record: Path) -> None:
 
 
 def _commit_merged_record(
-    repo_root: Path, space: Any, placement: str, prepare: Callable[[list[Path]], None], message: str
+    repo_root: Path,
+    space: Any,
+    placement: str,
+    prepare: Callable[[list[Path]], None],
+    message: str,
+    *,
+    expected_tip: str | None,
 ) -> None:
     """Commit the one record and push it; on any failure put the file back and exit 2
     (a push quiet's `fr` branch refused leaves the commit for `fr push` to retry)."""
@@ -526,6 +538,7 @@ def _commit_merged_record(
                 tracking,
                 target_remote=stealth.origin_url(repo_root),
                 target_root=repo_root,
+                expected_tip=expected_tip,
             )
         except StealthPushError as e:  # the worktree is already restored
             err_console.print(f"refusing to archive — {escape(str(e))}", soft_wrap=True)
@@ -537,6 +550,38 @@ def _commit_merged_record(
                 refuse(outcome.reason, wt)
         return
     fr_root = space.root
+    if expected_tip is not None:
+        # Keep validation, commit and non-replaying publication under one lock.
+        # atomic_push takes this decision back if the remote moved, so a later
+        # ordinary fr push cannot accidentally publish a stale closure.
+        def publish() -> str:
+            problem = fr_worktree_problem(fr_root, dirty=False)
+            if problem is not None:
+                refuse(problem, fr_root)
+            try:
+                prepare(written)
+                made = commit_paths(fr_root, written, message)
+            except SettingsError as exc:
+                refuse(str(exc), fr_root)
+                raise
+            if not made.committed:
+                refuse(made.reason, fr_root)
+            return message
+
+        try:
+            atomic_push(
+                repo_root,
+                fr_root,
+                "origin",
+                QUIET_BRANCH,
+                code=False,
+                record=publish,
+                expected_fr=expected_tip,
+            )
+        except PushRefusedError as exc:
+            err_console.print(f"refusing to archive — {escape(str(exc))}", soft_wrap=True)
+            raise typer.Exit(2) from exc
+        return
     try:
         with fr_worktree_lock(fr_root):
             problem = fr_worktree_problem(fr_root, dirty=False)
