@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: Triage groups issues by native epic relationships, reports inconsistent parent states and warns about unmet prerequisites without rescheduling work.
