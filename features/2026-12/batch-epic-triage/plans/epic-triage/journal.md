@@ -573,3 +573,8 @@ The shared documentation follow-up contains l-docs-accuracy-r17 and its page and
 ### l-docs-accuracy-r18-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r18: Batch dispatch can run debugging instead of fr-goal
 
 The shared documentation follow-up contains l-docs-accuracy-r18 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
+
+<!-- fr:journal kind=discovery scope=plan id=ci-50655178077-installer created=2026-12-20T17:28:29+00:00 phase=1 -->
+### ci-50655178077-installer · discovery · Separate CI observation: hard-tier model missing; installer output unavailable (phase 1)
+
+At 3a534718b84d1350c517697f2e224c087f65d000, job https://github.com/derio-net/super-fr/actions/runs/50655178077/job/156305627234 failed tests/integration/test_install_opencode_agents.py::test_an_unbound_tier_inherits_rather_than_pinning_an_empty_model at line 332: fr-phase-executor-hard.md lacked `model: provider/big-model`. The helper tests/integration/test_install_sh.py:128-139 captures stdout and stderr but only prints them on nonzero exit; the caller discarded that successful result. Neither stream is shown at the later assertion. Cause unknown. Separate from the skill block-mapping failure; no installer changes or manual rerun.
