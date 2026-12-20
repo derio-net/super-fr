@@ -22,6 +22,12 @@ Plan 3 of the epics design (`spec:2026-11-29-epics-architect`, R18, R20, R21). T
 - Show a nonblocking, escaped warning next to the relevant batch with the dependent and every outstanding need, in deterministic order. Use the existing batch lifecycle; match by repo and issue, not slug alone. Only positive open evidence warrants a warning. A covered need is still open for the independent readiness rule. Never change the driver, enqueue anything, edit live judgements, close issues or change labels to reconcile recommendations.
 - Document relationship semantics in the relationship section of `docs/epics.md` and the triage explainer, keeping wayfinding and its handoff out of scope. Use a minor fragment. Keep #1658 and #1652 open; the sole draft closes #2083. No member issue is a phase tracking issue.
 
+### Evidence precedence and visibility
+
+On an incremental refresh, reconcile both directions by qualified identity. A fresh issue state or exhaustive native read supersedes carried state, whether the parent or child repo was refreshed. A fresh change of parent invalidates contrary carried membership, not the fresh link. If either endpoint was due for refresh and failed, or fresh evidence conflicts, mark the disputed evidence incomplete and never infer completion; retain positive open evidence. Do not fetch out-of-scope repositories or expose their private references on a board. Check a feature's epic key in `triage/privacy.py` `state_keys` even when no issue or judgement names it: public state must refuse private or unreadable epic-only references. Exercise both partial refresh directions, reparenting, failed reads and the public/private case.
+
+For an open issue with positive parent evidence (including a nonzero count hint), outstanding **or unknown** children prevent an old merge from settling it. An open PR still yields its active stage, then ordinary labels and backlog apply. Keep normal stage precedence for unrelated issues without parent evidence, including older facts. The previous PR remains linked. Test concurrent active work and a failed native read.
+
 ## Design shape
 
 ```text
@@ -36,3 +42,9 @@ strategy: candidate
 gate: developer
 
 Amend the existing `epic-triage` row, not a duplicate. Cover the two actual history windows, old and new schemas including round-trip driver events, unknown versus empty and failed refresh, closed parents, untrusted or admitted-only authors, bounded requests, native extras, unavailable groups, unbatched and explicitly covered needs, earlier waves and closed prerequisites. Extend `tests/scenarios/epics.sh` with an offline installed-candidate fixture and inspect the rendered board for membership, unavailable notes and warnings. Use the bounded local tier with at most two workers and `tests: ci`. No live rollout or post-merge action. Independent review packet to the orchestrator before delivery; approval and merge are the operator's.
+
+`triage-reopened-parent` separately protects R18a: increasing the PR window cannot turn an open parent's unfinished work into settled work. It binds the installed scenario to this run; `epic-triage` remains the original design's group and order claim.
+
+## Test Plan
+
+Nothing to walk after merge: the installed offline candidate, rendered board inspection and CI cover this read-only change before merge.
