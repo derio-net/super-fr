@@ -1,0 +1,3 @@
+# Wayfinding authoring candidate
+
+One authoring workflow; no new runtime, scheduler or issue writer. Use the existing CLI rather than copying the upstream agent or building another chart parser. Start with the offline skill; keep its first reviewable pin independent of shared handoff edits. Coordinate S3 overlap before the second commit. Test observable chart and journal outcomes, not a grep for prose. A disposable scenario proves the installed CLI loop, not an operator answer. A real question belongs to an interactive operator only, after the pin is shared. Never call publication, triage or delivery here. The released-build walk is separately owed.

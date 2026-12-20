@@ -1,0 +1,83 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Chart a design and hand off only ready children
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - wayfinding-decision-trail
+  - epic-wayfinding-skill
+  - wayfinding-live-answer
+  tier: standard
+  files:
+  - plugins/super-fr/skills/fr-wayfinding/SKILL.md
+  - plugins/super-fr/skills/fr-brainstorming/SKILL.md
+  - plugins/super-fr/skills/fr-goal/SKILL.md
+  - plugins/super-fr/skills/fr-plan/SKILL.md
+  - .opencode/skills/*/SKILL.md
+  - .hermes/skills/fr/*/SKILL.md
+  - README.md
+  - docs/epics.md
+  - docs/explainers/*.md
+  - tests/scenarios/wayfinding.sh
+  - tests/integration/test_scenarios.py
+  - tests/unit/test_*skill*.py
+  - tests/integration/test_install_sh.py
+  - .changes/feat-wayfinding-candidate.yaml
+  estimate_lines: 1100
+tasks:
+- number: 1
+  title: Offline authoring and provenance
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Red: define the fictional multi-child wayfinding scenario with missing source, supersession, question and dependency refusals and a positive eligible child. Register it with tests/integration/test_scenarios.py; no handwritten operator tokens.
+  - id: P1.T1.S2
+    text: |-
+      Green: write the original neutral fr-wayfinding skill with explicit runnable journal examples, one-question loop, interruption handling, safe placement, publication and #2083 handoff. Keep an independent canonical pin before use.
+  - id: P1.T1.S3
+    text: |-
+      Refactor: align the synthetic conversion mapping, import and freeze checks with the chart grammar. Confirm every command works against the disposable repo without touching a real forge.
+- number: 2
+  title: Ship and connect the chart
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: exercise discovery through the existing installer test paths and compare a blocked child with an eligible one in the scenario. Keep shared skill hunks separate for S3 coordination.
+  - id: P1.T2.S2
+    text: |-
+      Green: put pre-question readiness and redirection in the canonical skills per R4 after reservation release. Sync OpenCode, Hermes and README with scripts/sync-opencode.py, scripts/sync-hermes.py and scripts/sync-readme.py. Document the wayfinding section and covered pages, add minor fragment.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: keep one authoring protocol and short references. Run targeted scenario, packaging, neutrality, sync and docs checks. Leave live proof outstanding.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
