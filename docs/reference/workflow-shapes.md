@@ -25,14 +25,50 @@ the default branch under `repo`. Under quiet the bridge checks the actual files 
 another shape. The shapes super-fr ships are in
 [plugins/super-fr/defaults/workflows/](https://github.com/derio-net/super-fr/tree/main/plugins/super-fr/defaults/workflows).
 
-`/fr-debugging` also has a shape, `fr-debugging`: `debug`, then `review`, then `deliver`. The
-`debug` step names its journal (`emitted: {debug: <path>}`, a file that must exist). The
-review evidence, the findings gate and the PR body read that journal. Its `deliver` needs no
-plan, so it owes only `tests`, `docs` and `settle`.
+`/fr-debugging` keeps its three steps: `debug`, `review`, `deliver`. A fix needs no plan.
+Record the cause and fix in its debug journal. In the debug record, declare follow-up
+operations and tester steps, or give a reason why none are needed. The reviewer checks
+that declaration alongside the fix. A human check due before merge must pass before
+delivery. A pre-merge operation holds the merge instead. After merge, each required
+environment needs its own pass.
 
-A step is either a `cli` step or an `agent` step. `fr run advance` executes the first kind
-itself. For the second kind, it prints a brief for the agent to carry out. The **run cursor**
-is the file that records which step the run is on.
+## Who does a step?
+
+In a `schema: 2` workflow, `staffing: solo` is the default. One session drives the cursor.
+It runs skills in the order listed and dispatches a named agent as a child in the same
+workspace. Reviews still need independent reviewers. The `station` names the role, not
+a model, a permission or a second workspace. For example:
+
+```yaml
+workflow: critique
+schema: 2
+unit: run
+staffing: solo
+steps:
+  - id: read
+    kind: agent
+    station: reviewer
+    skill: [editorial:read, editorial:critique]
+    agent: editorial:reader
+    emits: [report]
+```
+
+Use `station: engine` for a `cli` command or a group that iterates over phases. Give
+each member its own station. A workflow that needs continuity can name a `coordinator`
+with a `station` and a `reason`. The driver then leaves a handoff at every boundary.
+It gains no authority to answer questions or approve changes.
+
+For a reviewed design without implementation, start `fr-goal` with `--driver standalone
+--stop-after spec-review`. A stop survives a restart. Read the handoff with `fr pickup
+--run <id>`, then use `fr run advance <id> --continue` when you want the next step.
+An ordinary advance does not resume a deliberate pause.
+
+Each completed step has a commit. If publication stops, reconcile the pending commit
+before starting new work. Under `repo`, each push to a PR branch can trigger CI.
+Prefer `quiet` to publish state alone on `fr` without a product CI run. When both code
+and state change, quiet pushes both together. Under `stealth`, state goes to the
+tracking repo; local code is not available on another host until you authorize a
+product push at delivery.
 
 ## The commands
 
