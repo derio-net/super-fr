@@ -75,3 +75,8 @@ Preserve both SHAs and check the squash is the identified merge's second parent.
 ### d-r5-resolved · finding [fixed] · resolves d-r5: Remote-proof failures and down --all still recommend forced teardown for uncertain landings.
 
 Remove force suggestions from the aggregate and uncertain landing failures. Test the refusal on unresolved remote state.
+
+<!-- fr:journal kind=decision scope=debug id=proof-boundary created=2026-12-20T08:48:39+00:00 -->
+### proof-boundary · decision · Use a pinned first-parent landing, not unrelated historical equality
+
+Fixes #2123. Product 3c024730137470d6dad337a52c3084f7292fa655 on 7505b2f546ef0aa46cdd5306b306079192dd8e86. Verified 339 focused tests, including independent disposable down and refusal cases, caller, CLI sync and local.py budget checks. Bounded fast tier (120 s CI budget, 240 s deadline, --fr-ended -n 2 --import-mode=importlib) passed 1798, skipped 5; advisory only. Used importlib after default pytest import-file mismatches across workers. Ruff and mypy clean, 37 docs current. A file remote cannot establish forge identity for squash. Fresh default and checkout checks narrow but cannot eliminate concurrent ref races after the last check; unforced removal no longer passes --force. One native review; fr could not observe the reviewer transcript.
