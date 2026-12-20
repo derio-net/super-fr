@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Batch dispatch and drive now report malformed repo or user model bindings with the file and YAML location instead of failing with a traceback.
