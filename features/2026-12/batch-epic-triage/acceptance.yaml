@@ -35,3 +35,37 @@ amendments:
       the schedule.
     why: Make the reopened-parent regression and the warning-only scheduling contract
       explicit for plan 3.
+  - row: epic-triage
+    op: set-status
+    base: 3
+    status: ci
+    notes: CI covers native and trusted order evidence, bounded reads, incremental collection,
+      native members and warning-only order. Offline browser inspection distinguished
+      unavailable from empty and verified explicit after suppression.
+    why: CI covers native and trusted order evidence, bounded reads, incremental collection,
+      native members and warning-only order. Offline browser inspection distinguished
+      unavailable from empty and verified explicit after suppression.
+  - row: epic-triage
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_epics.py#test_ranked_groups_share_membership_and_open_batch_warnings
+    why: CI covers native and trusted order evidence, bounded reads, incremental collection,
+      native members and warning-only order. Offline browser inspection distinguished
+      unavailable from empty and verified explicit after suppression.
+  - row: epic-triage
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_triage_epics.py#test_collect_bounds_details_and_reads_index_before_display_truncation
+    why: CI covers native and trusted order evidence, bounded reads, incremental collection,
+      native members and warning-only order. Offline browser inspection distinguished
+      unavailable from empty and verified explicit after suppression.
+  - row: epic-triage
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_triage_epics.py#test_text_admission_is_not_trust_in_epic_order
+    why: CI covers native and trusted order evidence, bounded reads, incremental collection,
+      native members and warning-only order. Offline browser inspection distinguished
+      unavailable from empty and verified explicit after suppression.
