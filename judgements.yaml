@@ -1,5 +1,5 @@
 schema: 17
-ranked_at: 2026-12-19
+ranked_at: 2026-12-20
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,24 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2136":
+    tier: 3
+    theme: model-bindings
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "triage/batch_preflight.py:59-60 loads the product and user model files. A bad binding can escape as ModelsError instead of a named refusal."
+    note: "First criterion of #1192 before #1656. Prove dispatch and drive both refuse without runner effects; no installer or registration work."
+  "super-fr#2137":
+    tier: 4
+    theme: triage
+    cx: M
+    severity: low
+    kind: defect
+    verified: true
+    detail: "State 3129b9c2050c authored-src/pipeline.py reads facts.json and drops closed pins. The published fragment still counts pins from earlier facts."
+    note: "Check freshness and repeatability on fixed inputs for #1193. Stage a private refresh; publish only in a separate state-writer window. Keep usage correction and frozen history separate."
   "super-fr#2121":
     tier: 1
     theme: artifact-migration
@@ -38336,9 +38354,10 @@ features:
   - super-fr#1154
   - super-fr#1394
   - super-fr#1193
+  - super-fr#2137
   - super-fr#2029
   why: "Keep plans, debt and historical usage attributable after a move or a failed write."
-  start: "Split #1193 into audited usage correction and triage-state pin refresh with a reproducible build."
+  start: "Prove the architecture refresh on fixed facts in #2137; keep the historical usage correction separate under #1193."
 - rank: 12
   title: Docs, help and skill wording
   ids:
@@ -38538,7 +38557,7 @@ features:
   why: "Review what a profile can read and what evidence the operator actually sees before station binding."
 - rank: 34
   title: "Configuration and launch of dispatched sessions"
-  ids: ["super-fr#1192", "super-fr#2069", "super-fr#2067", "super-fr#2068", "super-fr#2110"]
+  ids: ["super-fr#1192", "super-fr#2136", "super-fr#2069", "super-fr#2067", "super-fr#2068", "super-fr#2110"]
   why: "Separate invalid model configuration (#1192) from temporary provider limits (#2110). Keep isolation, shell resolution, brief exposure and installer cleanup independent."
 - rank: 35
   title: "Independent test completion and freshness evidence"
