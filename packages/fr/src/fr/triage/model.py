@@ -482,6 +482,8 @@ class EpicSubFeature(_Strict):
 
 
 class EpicIndex(_Strict):
+    # A grant can admit this author's index for one pass, never for saved facts.
+    _owner_only: bool = PrivateAttr(default=False)
     slug: str
     sub_features: list[EpicSubFeature]
 

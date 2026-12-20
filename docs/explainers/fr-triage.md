@@ -280,9 +280,15 @@ children not listed in the epic index. A missing parent or an incomplete child l
 is all closed, and an open trusted epic without a ranked feature. Old merged PRs stay in the
 history but do not settle an open parent whose children are outstanding or unread.
 
-An index from an identified, trusted author supplies order, not membership. The board warns
-when an open batch member has a direct indexed need that is open, including an unbatched
-need. An explicit `after` naming a batch that holds the prerequisite covers the warning;
+An index from an identified, trusted author supplies order, not membership.
+If only a local owner grant qualifies the author, the index lasts for that pass.
+Neither saved facts nor a partial refresh carries it forward. Native children and
+their states remain, even for parents outside the issue list. An index from the
+viewer or a verified owner, member or collaborator keeps its independent authority.
+
+The board warns when an open batch member has a direct indexed need that is open,
+including an unbatched need. An explicit `after` naming a batch that holds the
+prerequisite covers the warning;
 an earlier wave alone does not. This advice does not schedule work, change readiness or
 replace the independent rules for closing a parent.
 

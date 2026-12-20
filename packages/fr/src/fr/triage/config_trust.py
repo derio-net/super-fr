@@ -81,12 +81,18 @@ def _pass(facts: Facts) -> tuple[str, str, str]:
     return facts.kind, facts.scope, facts.collected_at
 
 
-def for_disk(facts: Facts) -> dict[str, Any]:
-    """Keep local commands, author decisions and derived private text off disk."""
-    global _reload
+def shared_view(facts: Facts) -> Facts:
+    """What may survive this pass, whether carried in memory or read from disk."""
+    # An index has its own author proof, separate from native children and issue text.
+    if any(index._owner_only for index in facts.epics.values()):
+        facts = facts.model_copy(
+            update={
+                "epics": {key: index for key, index in facts.epics.items() if not index._owner_only}
+            }
+        )
     owners = {repo for repo, config in facts.config.items() if config._owner_repo}
     if not owners:
-        return facts.model_dump(mode="json", by_alias=True)
+        return facts
 
     from fr.triage.collect import _withhold_untrusted
     from fr.triage.model import TriageConfig
@@ -125,12 +131,22 @@ def for_disk(facts: Facts) -> dict[str, Any]:
             }
         )
         saved = _withhold_untrusted(saved)
-    _reload = saved, facts
+    return saved
+
+
+def for_disk(facts: Facts) -> dict[str, Any]:
+    """Only the collecting process can recover a live view after a write."""
+    global _reload
+    saved = shared_view(facts)
+    if saved is facts:
+        return saved.model_dump(mode="json", by_alias=True)
     # Keep only the negative release signal, not even defaults for other guarded keys.
     omissions = {
-        repo: set(GUARDED_TRIAGE_KEYS) - ({"queue"} if configs[repo].queue else set())
-        for repo in owners
+        repo: set(GUARDED_TRIAGE_KEYS) - ({"queue"} if saved.config[repo].queue else set())
+        for repo, config in facts.config.items()
+        if config._owner_repo
     }
+    _reload = (saved, facts) if omissions else None
     return saved.model_dump(mode="json", by_alias=True, exclude={"config": omissions})
 
 

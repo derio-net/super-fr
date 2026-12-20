@@ -476,6 +476,7 @@ def test_prior_facts_cannot_ride_a_new_grant(site: Site, monkeypatch: pytest.Mon
 def test_driver_reload_keeps_live_commands_but_disk_cannot_replay_authority(
     site: Site, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    from fr.triage.collect_epics import _index
     from fr.triage.model import (
         Facts,
         Issue,
@@ -486,10 +487,19 @@ def test_driver_reload_keeps_live_commands_but_disk_cannot_replay_authority(
         trusted_logins,
     )
 
+    from tests.unit.test_triage_epics import _index as index_body
+
     monkeypatch.delenv("GH_HOST", raising=False)
     site.grant()
     config, _ = read_config_lenient(ClientForge(Reader(site)), SLUG)
     assert config is not None
+
+    index = _index(
+        {"body": index_body(), "author": {"login": "author"}, "authorAssociation": "NONE"},
+        config,
+        "viewer",
+    )
+    assert index is not None
     stamp = "2026-12-20T00:00:00Z"
     claim = IssueClaim(
         signer="scope",
@@ -533,13 +543,16 @@ def test_driver_reload_keeps_live_commands_but_disk_cannot_replay_authority(
         prs=[pr],
         batch_prs=[pr],
         stale_in_progress=[closed],
+        epics={f"{SLUG}#1": index},
         config={SLUG: config},
     )
     path = tmp_path / "facts.json"
     path.write_text(json.dumps(facts.to_json()))
     saved = path.read_text()
     assert "local-" not in saved and "deploy" not in saved and "comment_id" not in saved
+    assert json.loads(saved)["epics"] == {}
     restored = load_facts(path)
+    assert restored.epics == facts.epics
     assert restored.issues == [issue] and restored.stale_in_progress == [closed]
     assert restored.batch_prs == [pr]
     live = restored.config_for(SLUG)
@@ -550,7 +563,9 @@ def test_driver_reload_keeps_live_commands_but_disk_cannot_replay_authority(
     site.invoke("--revoke")
     with pytest.raises(TriageError):
         check_config_fresh(live, TRIAGE)
-    later = load_facts(path).config_for(SLUG)
+    reloaded = load_facts(path)
+    assert not reloaded.epics
+    later = reloaded.config_for(SLUG)
     check_config_fresh(later, TRIAGE, strip_guarded=True)
     assert not later.post_merge and later.queue is None
     assert trusted_logins(later, "viewer") == {"viewer"}

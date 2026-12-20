@@ -40,7 +40,7 @@ from fr.labels import (
 )
 from fr.triage.admit import content_digest, latest_admit
 from fr.triage.claims import read_claims, to_issue_claim
-from fr.triage.collect_epics import check_view_identity, collect_relationships
+from fr.triage.collect_epics import check_view_identity, collect_relationships, index_body
 from fr.triage.errors import ForgeError, TriageError
 from fr.triage.intake import ADMIT_UNSUPPORTED, intake_trusted, needs_admit_read, stored_reason
 from fr.triage.logins import matches, record_is_bot
@@ -627,6 +627,8 @@ def _with_associations(
     limit: int,
     cache: Associations,
     state: str = "open",
+    *,
+    index_trusted: frozenset[str] | None = None,
 ) -> list[dict[str, Any]]:
     """*issues* with each record's `authorAssociation` filled in where the list lacked it
     (spec 2026-11-17-triage-intake R1).
@@ -636,7 +638,14 @@ def _with_associations(
     read is made only for an issue whose answer can change the outcome. A failed or
     unsupported read leaves the association unread: never admitted.
     """
-    if all("authorAssociation" in raw or _admitted(raw, trusted) for raw in issues):
+    # A grant-only login settles intake, but not whether an index can be saved.
+    if all(
+        "authorAssociation" in raw
+        or _admitted(
+            raw, index_trusted if index_trusted is not None and index_body(raw) else trusted
+        )
+        for raw in issues
+    ):
         return issues
     found = _association_read(forge, repo, limit, cache, state)
     if found is None:
@@ -671,8 +680,11 @@ def _withhold_untrusted_pr_titles(facts: Facts) -> Facts:
     a PR whose author was not read keeps none (2026-11-28-triage-privacy R6). Covers every
     PR facts hold: the top-level lists and each issue's linked PRs."""
 
+    default = TriageConfig()
+
     def keep(pr: PullRequest) -> PullRequest:
-        trusted = claim_trusted(facts.config_for(pr.repo), facts.viewer)
+        # Withholding a copy must not select that copy for a guarded action.
+        trusted = claim_trusted(facts.config.get(pr.repo, default), facts.viewer)
         if not pr.title or matches(pr.author, None, trusted):
             return pr
         return pr.model_copy(update={"title": ""})
@@ -858,6 +870,10 @@ def collect_facts_counted(
     """
     keep = _carry_set(only, previous)
     if keep and previous is not None:
+        from fr.triage.config_trust import shared_view
+
+        # An in-process caller can supply the live previous pass instead of facts.json.
+        previous = shared_view(previous)
         repos = list(previous.repos)
         warnings = [w for w in previous.warnings if w.source == "repos" or w.target in keep]
         listed_visibility: dict[str, str] = {}
@@ -901,6 +917,11 @@ def collect_facts_counted(
                 intake_trusted(repo_config or TriageConfig(), viewer),
                 issue_limit,
                 associations,
+                index_trusted=(
+                    intake_trusted(TriageConfig(), viewer)
+                    if repo_config and repo_config._owner_repo and repo_config.pr_authors
+                    else None
+                ),
             )
             # Kept local until the repo succeeds: a later claim-read failure skips the repo,
             # and none of its issues may then reach facts (review p1-r2).
