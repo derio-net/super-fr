@@ -19,24 +19,6 @@
       ],
       "truncated": false
     },
-    "epic-triage": {
-      "column": "running",
-      "column_since": "2026-12-20T15:08:15.996554Z",
-      "column_first_seen": true,
-      "wait": "agent",
-      "wait_since": "2026-12-20T15:29:49.237676Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "running",
-          "wait": "you",
-          "start": "2026-12-20T15:08:15.996554Z",
-          "end": "2026-12-20T15:29:49.237676Z",
-          "first_seen": true
-        }
-      ],
-      "truncated": false
-    },
     "workflow-solo": {
       "column": "running",
       "column_since": "2026-12-20T15:08:15.996554Z",
@@ -61,6 +43,31 @@
           "start": "2026-12-20T15:08:15.996554Z",
           "end": "2026-12-20T15:17:28.043811Z",
           "first_seen": true
+        }
+      ],
+      "truncated": false
+    },
+    "epic-triage": {
+      "column": "pr-open",
+      "column_since": "2026-12-20T15:33:53.044927Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-12-20T15:29:49.237676Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "you",
+          "start": "2026-12-20T15:08:15.996554Z",
+          "end": "2026-12-20T15:29:49.237676Z",
+          "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-20T15:29:49.237676Z",
+          "end": "2026-12-20T15:33:53.044927Z",
+          "first_seen": false
         }
       ],
       "truncated": false
