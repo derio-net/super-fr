@@ -53,7 +53,12 @@ from typer.testing import CliRunner
 
 from tests.unit.config_paths import profiles_file
 from tests.unit.fakes import TrustAnswers
-from tests.unit.test_triage_batch_dispatch import FakeRunner
+from tests.unit.test_triage_batch_dispatch import (
+    BROKEN_BINDINGS,
+    FakeRunner,
+    assert_binding_refusal,
+    malformed_bindings,
+)
 from tests.unit.triage_driver_helpers import make_driver
 
 REAL_CI_IS_NONE = triage_batch_cmd.ci_is_none
@@ -1899,6 +1904,29 @@ def test_the_lock_is_written_whole_before_it_is_visible(
     assert _drive(tmp_path, "--once", "--yes", "--single-pass")[0] == 0
     assert json.loads(seen[0])["pid"] == os.getpid()
     assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("drive.lock")) == []
+
+
+@pytest.mark.parametrize("source", ["repo", "user"])
+@pytest.mark.parametrize(("data", "problem"), BROKEN_BINDINGS)
+def test_drive_refuses_malformed_bindings_before_launch(
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runner: FakeRunner,
+    source: str,
+    data: bytes | None,
+    problem: tuple[str, ...],
+) -> None:
+    world.issues[1] = "open"
+    _put(world, 1, _me(), "b1", hours=1)
+    _state(tmp_path, world, _batch("b1", 1).replace(LAUNCH, "{runner: fake, harness: claude}"))
+    path = malformed_bindings(checkout.path, source, data)
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    assert_binding_refusal(code, out, path, problem)
+    assert runner.calls == []
+    assert "label 1" not in world.calls
+    assert not any(c["body"].startswith("<!-- fr-batch:") for c in world.comments[1])
+    assert _events(tmp_path, "b1") == []
 
 
 def test_closeout_and_batch_dispatch_resolve_the_same_model(

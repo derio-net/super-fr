@@ -496,6 +496,69 @@ def test_the_checkouts_repo_models_yaml_overrides_the_user_orchestrator_binding(
     assert item.payload["model"] == "repo-model"
 
 
+BROKEN_BINDINGS = [
+    pytest.param(
+        b"claude-code: [unclosed\n", ("expected ',' or ']'", "(line 2, column 1)"), id="yaml"
+    ),
+    pytest.param(
+        b"claude-code:\n  \x00", ("unacceptable character", "(line 2, column 3)"), id="nul"
+    ),
+    pytest.param(
+        "a:\x85b:\u2028c:\u2029\ufeff  \x00".encode(),
+        ("unacceptable character", "(line 4, column 3)"),
+        id="unicode-position",
+    ),
+    pytest.param(b"claude-code: !!bool maybe", ("invalid tagged scalar",), id="bool"),
+    pytest.param(b'claude-code: !!int ""', ("invalid tagged scalar",), id="int"),
+    pytest.param(b"claude-code: !!timestamp invalid", ("invalid tagged scalar",), id="timestamp"),
+    pytest.param(b'claude-code: "\\U00110000"', ("not valid YAML", "chr"), id="escape"),
+    pytest.param(b'claude-code: "\\UFFFFFFFF"', ("not valid YAML:",), id="overflow"),
+    pytest.param(b"claude-code: 2026-02-30", ("not valid YAML", "day"), id="date"),
+    pytest.param(b"claude-code: \xff\n", ("not valid UTF-8", "invalid start byte"), id="encoding"),
+    pytest.param(None, ("cannot read",), id="directory"),
+]
+
+
+def malformed_bindings(clone: Path, source: str, data: bytes | None) -> Path:
+    from fr.models import default_models_path
+
+    path = clone / ".fr" / "models.yaml" if source == "repo" else default_models_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if data is None:
+        path.mkdir()
+    else:
+        path.write_bytes(data)
+    return path
+
+
+def assert_binding_refusal(code: int, out: str, path: Path, problem: tuple[str, ...]) -> None:
+    assert code == 2, out
+    assert f"{path}:" in out
+    for part in problem:
+        assert part in out
+    assert "Traceback" not in out
+
+
+@pytest.mark.parametrize("source", ["repo", "user"])
+@pytest.mark.parametrize(("data", "problem"), BROKEN_BINDINGS)
+def test_dispatch_refuses_malformed_bindings_before_launch(
+    tmp_path: Path,
+    gh: FakeGhClient,
+    runner: FakeRunner,
+    checkout: FakeCheckout,
+    source: str,
+    data: bytes | None,
+    problem: tuple[str, ...],
+) -> None:
+    _state(tmp_path, judgements=_no_model_judgements())
+    path = malformed_bindings(checkout.path, source, data)
+    code, out = _dispatch(tmp_path, "lifecycle", "--yes")
+    assert_binding_refusal(code, out, path, problem)
+    assert runner.calls == []
+    assert _mutations(gh) == []
+    assert not load_judgements(tmp_path / "judgements.yaml").batches[0].events
+
+
 def test_dispatch_refuses_naming_fr_models_set_when_nothing_binds_a_model(
     tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout
 ) -> None:
