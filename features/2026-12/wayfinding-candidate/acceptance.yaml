@@ -61,3 +61,29 @@ amendments:
     - derio-net/super-fr#2084
     verify: live
     why: The released-build chart and publication walk remains separate from W2.
+  - row: epic-wayfinding-skill
+    op: set-status
+    base: 2
+    status: walk-owed
+    notes: Installed CLI discovery, skill mirrors and readiness exercised. The cross-harness
+      authoring, redirect and child handoff walk remains outstanding; no fresh operator
+      exchange.
+    why: Installed CLI discovery, skill mirrors and readiness exercised. The cross-harness
+      authoring, redirect and child handoff walk remains outstanding; no fresh operator
+      exchange.
+  - row: epic-wayfinding-skill
+    op: add-level
+    base: 3
+    level: int
+    ref: super-fr:tests/integration/test_scenarios.py#test_wayfinding
+    why: Installed CLI discovery, skill mirrors and readiness exercised. The cross-harness
+      authoring, redirect and child handoff walk remains outstanding; no fresh operator
+      exchange.
+  - row: epic-wayfinding-skill
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_skills_cmd.py
+    why: Installed CLI discovery, skill mirrors and readiness exercised. The cross-harness
+      authoring, redirect and child handoff walk remains outstanding; no fresh operator
+      exchange.
