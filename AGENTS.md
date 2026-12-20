@@ -599,10 +599,16 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `fr.proportionality.feature_diff` names; fail-closed: a rule-required lens that is not
     effective, or a remote whose default branch or merge-base cannot be read, is a `LensError`), and
     `review.py` (the `review-lens` block parser, `lens_review_rule`, the lens finding-id grammar
-    and the `lens_review` brief key). The PR body's `## Review lenses` section is
+    and the `lens_review` brief key). `reset.py` (`reset_config`, pure: drop one repo definition
+    of a shipped lens, every other key kept in order, re-rendered as YAML). Five lenses ship:
+    `security`, `tests`, `errors`, `simplicity`, `docs-accuracy` (spec
+    `2026-12-docs-placement-accuracy` R10). The PR body's `## Review lenses` section is
     `fr/record/pr_body.py`'s `_review_lenses` (not a required section). CLI: `fr lenses
-    list|show|check|status` (`commands/lenses_cmd.py`), read-only, so `lenses` is in
-    `READ_ONLY_COMMANDS`. Operator page: `docs/review-lenses.md`.
+    list|show|check|status|reset` (`commands/lenses_cmd.py`). `lenses` stays in
+    `READ_ONLY_COMMANDS`: it writes no artifact, and `reset` (R11) writes configuration only,
+    `.fr/lenses.yaml` in the checkout under `repo`, or, under quiet and stealth, a
+    configuration-change pull request built from the fetched configuration branch
+    (`fr.config.migrate.writer_for`). Operator page: `docs/review-lenses.md`.
   - **Cloud triage** (2026-10-07 spec, `cloud-triage`) — the wave driver and its
     workers in Claude Code cloud sessions. `fr.forgeapi` resolves the one host
     setting `forge.api: rest | graphql` (`FR_FORGE_API`, else `~/.config/fr/forge.yaml`,
@@ -957,7 +963,7 @@ tripwire will catch drift anyway:
   `tests/unit/test_tripwire_shipped_defaults.py` is the one guard: the tree holds
   exactly the three kinds, the copy is byte-equal and importlib-reachable, every
   workflow passes `check_workflow`, the four strategies keep their `when`/`driver`,
-  the four lenses exist. `fr._shipped` is the one resolver order for every kind:
+  the five lenses exist. `fr._shipped` is the one resolver order for every kind:
   repo `.fr/<kind>/<name>.yaml` (workflows and verifications only; under quiet/stealth
   read through `fr.config.degraded`, which falls back to the shipped file),
   `$FR_SHIPPED_DEFAULTS_DIR/<kind>/`, the per-kind `$FR_SHIPPED_{WORKFLOWS,VERIFICATIONS,LENSES}_DIR`

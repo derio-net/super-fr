@@ -7,7 +7,7 @@ covers:
   - packages/fr/src/fr/cli.py
   - packages/fr/src/fr/commands/*.py
   - scripts/sync-readme.py
-reviewed: 2026-12-20 `fr docs check` also fails a page that gives the `repo` layout unqualified in a quiet or stealth repo (its help and the row above say so; docs-placement-accuracy); 2026-12-20 still true; isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-19 acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-21 the tree gains `fr lenses reset`, and the `lenses` group says it writes configuration (docs-placement-accuracy R11, R13); 2026-12-20 `fr docs check` also fails a page that gives the `repo` layout unqualified in a quiet or stealth repo (its help and the row above say so; docs-placement-accuracy); 2026-12-20 still true; isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-19 acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
 ---
 
 # The fr command line
@@ -274,11 +274,12 @@ A stale shared epic needs the whole migration, without `--path`.
 - `fr docs`: Docs currency: pages must keep up with the code they cover (read-only).
   - `fr docs check`: Fail when a covered path changed and its page did not, or on placement advice (exit 1).
   - `fr docs status`: List every page with its covered globs and its `reviewed` stamp.
-- `fr lenses`: Review lenses: the angles a feature is reviewed from (read-only).
+- `fr lenses`: Review lenses: the angles a feature is reviewed from (read-only, but `reset` writes configuration).
   - `fr lenses list`: Print the effective lenses and where each comes from.
   - `fr lenses show`: Print one lens's instruction text.
   - `fr lenses check`: Fail (exit 1) when .fr/lenses.yaml has a problem.
   - `fr lenses status`: Print the feature's lens set.
+  - `fr lenses reset`: Drop the repo's own definition of a shipped lens, so the shipped text applies.
 - `fr change`: Change fragments: the bump and release note of a feature.
   - `fr change add`: Add or replace this feature's change fragment where the placement keeps it.
 - `fr epic`: Epics: a charted design with decisions and sub-features (create, check, status, render, publish, close, edit, save).
