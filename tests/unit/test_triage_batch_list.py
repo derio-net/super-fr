@@ -59,10 +59,12 @@ def test_schema_2_lists_each_batch_with_its_member_count(tmp_path: Path) -> None
     assert "2 issues" in line
 
 
-def test_schema_18_is_refused_naming_the_schema(tmp_path: Path) -> None:
-    code, out = _list(tmp_path, "schema: 18\n" + _JUDGED)
+def test_newer_judgements_are_refused_naming_the_schema(tmp_path: Path) -> None:
+    from fr.triage.model import JUDGEMENTS_SCHEMA
+
+    code, out = _list(tmp_path, f"schema: {JUDGEMENTS_SCHEMA + 1}\n" + _JUDGED)
     assert code == 2, out
-    assert "unsupported schema 18" in " ".join(out.split())
+    assert f"unsupported schema {JUDGEMENTS_SCHEMA + 1}" in " ".join(out.split())
 
 
 def test_schema_1_carrying_batches_is_refused(tmp_path: Path) -> None:

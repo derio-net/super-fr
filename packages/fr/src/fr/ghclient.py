@@ -699,6 +699,8 @@ class GhClient(Protocol):
         keeps only issues carrying all of them."""
         ...
 
+    def issue_association(self, repo: str, number: int) -> str: ...
+
     def issue_associations(self, repo: str, state: str, limit: int) -> dict[int, str]:
         """Each issue's author association (`OWNER`, `MEMBER`, `NONE`, ...) by number, for
         the issues of *state* (spec 2026-11-17-triage-intake R1). glab and tea raise
@@ -943,6 +945,9 @@ class UnsupportedBatchOps:
         labels: Sequence[str] | None = None,
     ) -> list[dict[str, Any]]:
         raise self._unsupported("list_issues")
+
+    def issue_association(self, repo: str, number: int) -> str:
+        raise self._unsupported("issue_association")
 
     def issue_associations(self, repo: str, state: str, limit: int) -> dict[int, str]:
         raise self._unsupported("issue_associations")

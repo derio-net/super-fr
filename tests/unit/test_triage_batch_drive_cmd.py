@@ -39,6 +39,7 @@ from fr.triage.errors import ForgeError
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import (
+    JUDGEMENTS_SCHEMA,
     CursorPosition,
     Facts,
     Issue,
@@ -3308,7 +3309,7 @@ def test_a_conflict_is_messaged_to_the_idle_batch_session(
     assert messenger.dispatched == []
     (line,) = _lines(out, "queue-eject")
     assert "ejected; stopped: PR #101" in line and "handed back to its session" in line
-    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 17
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == JUDGEMENTS_SCHEMA
 
 
 @pytest.mark.parametrize("status", ["idle", "absent", "working"])
@@ -5516,7 +5517,7 @@ def test_the_driver_records_queue_trusted_once_under_yes_and_never_in_plan_mode(
         1, SLOT_SHA, MERGE_REF, "sha-101", FETCHED_MAIN)  # fmt: skip
     assert (event.tree, event.since, event.checks) == ("t" * 40, NOW, ["test"])
     assert f"merge ref {MERGE_REF[:12]}" in out
-    assert load_judgements(tmp_path / "judgements.yaml").schema_ == 17
+    assert load_judgements(tmp_path / "judgements.yaml").schema_ == JUDGEMENTS_SCHEMA
 
     # a later pass proves the slot again: still green, and the event is not written twice
     code, out = _drive(tmp_path, "--once", "--yes")

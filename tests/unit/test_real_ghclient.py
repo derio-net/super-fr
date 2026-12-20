@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from fr import gh as _gh
 from fr.ghclient import UnsupportedForgeOperation, declares_unsupported
-from fr.issue_relations import ChildState, IssueState, QualifiedIssue
+from fr.issue_relations import NATIVE_ISSUE_FIELDS, ChildState, IssueState, QualifiedIssue
 from fr.real_ghclient import RealGhClient, _coerce_ci_state
 from fr.real_glabclient import RealGlabClient
 from fr.real_teaclient import RealTeaClient
@@ -26,6 +26,54 @@ from tests.unit.github_rest_support import FIXTURES, REPO, forbidden
 def _native_page(number: int, page: int = 1) -> dict[str, Any]:
     path = FIXTURES / "graphql" / f"sub_issues_{number}_page_{page}.json"
     return dict(json.loads(path.read_text()))
+
+
+def test_graphql_list_has_bounded_native_hints_and_preserves_issues_on_failure(monkeypatch):
+    captured = _native_page(1189)["data"]["repository"]["issue"]
+    parent = {"number": captured["number"], "repository": captured["repository"]}
+    calls = []
+
+    def run(args):
+        calls.append(args)
+        if args[:2] == ["issue", "list"]:
+            assert not any("nativeParent" in arg for arg in args)
+            return json.dumps([{"number": n} for n in range(1100, 1200)] + [{"number": 1200}])
+        assert args[:2] == ["api", "graphql"]
+        assert not any(arg.startswith("number=") for arg in args)
+        if "after=first" in args:
+            raise _gh.GhError("relationship query unavailable")
+        nodes = [
+            {
+                "number": n,
+                "parent": parent if n == 1191 else None,
+                "subIssues": {
+                    "totalCount": captured["subIssues"]["totalCount"] if n == 1189 else 0
+                },
+            }
+            for n in range(1100, 1200)
+        ]
+        return json.dumps(
+            {
+                "data": {
+                    "repository": {
+                        "issues": {
+                            "nodes": nodes,
+                            "pageInfo": {"hasNextPage": True, "endCursor": "first"},
+                        }
+                    }
+                }
+            }
+        )
+
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    records = RealGhClient().list_issues(
+        REPO, "open", 101, ",".join(("number", *NATIVE_ISSUE_FIELDS))
+    )
+    by_id = {i["number"]: i for i in records}
+    assert by_id[1191]["nativeParent"] == f"{REPO}#1189"
+    assert by_id[1189]["nativeChildCount"] == captured["subIssues"]["totalCount"]
+    assert by_id[1200] == {"number": 1200}
+    assert len(calls) == 3 and "first=100" in calls[1] and "first=1" in calls[2]
 
 
 def test_github_publication_checks_the_hosted_project(monkeypatch: pytest.MonkeyPatch) -> None:

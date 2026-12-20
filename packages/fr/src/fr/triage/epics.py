@@ -1,0 +1,155 @@
+"""Read-time epic membership and order advice. Neither schedules work."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from fr.issue_relations import QualifiedIssue
+from fr.triage.batch import is_open
+from fr.triage.model import Batch, Facts, Feature, Issue, Judgements, NativeParent, issue_key
+
+
+@dataclass(frozen=True)
+class Members:
+    keys: Sequence[str]
+    native: NativeParent | None = None
+
+    def includes_open(self, issue: Issue) -> bool:
+        if issue.state != "open":
+            return False
+        if self.native is None:
+            return issue.key in self.keys
+        return self.native.children.get(str(QualifiedIssue(issue.repo, issue.number))) == "open"
+
+    def open_count(self, manual_open: set[str]) -> int:
+        if self.native is None:
+            return sum(key in manual_open for key in self.keys)
+        return sum(state == "open" for state in self.native.children.values())
+
+
+@dataclass(frozen=True)
+class RelationshipChecks:
+    closed_parents_with_open_children: dict[str, list[str]]
+    parents_with_all_children_closed: list[str]
+    open_epics_without_feature: list[str]
+
+
+@dataclass(frozen=True)
+class UnmetNeed:
+    member: QualifiedIssue
+    needs: tuple[QualifiedIssue, ...]
+
+
+class EpicRelationships:
+    def __init__(self, facts: Facts) -> None:
+        self.facts = facts
+        self.parents = facts.native_parents()
+        self.repos: dict[str, set[str]] = defaultdict(set)
+        for repo in facts.repos:
+            self.repos[repo.split("/", 1)[1].lower()].add(repo.lower())
+        self.visible = {repo.lower() for repo in facts.collected}
+
+    def _identity(self, key: str) -> QualifiedIssue | None:
+        name, _, number = key.partition("#")
+        repos = self.repos.get(name, ())
+        if len(repos) == 1:
+            return QualifiedIssue(next(iter(repos)), int(number))
+        return None  # a basename naming more than one repo is ambiguous
+
+    def members(self, feature: Feature) -> Members | None:
+        if feature.epic is None:
+            return Members(feature.ids)
+        parent = self._identity(feature.epic)
+        if parent is None or parent.repo not in self.visible:
+            return None
+        native = self.parents.get(str(parent))
+        if native is None or not native.complete or native.state == "unknown":
+            return None
+        keys = []
+        for child in sorted(map(QualifiedIssue.parse, native.children)):
+            if child.repo not in self.visible:
+                return None  # never show a partial group as complete
+            key = issue_key(child.repo, child.number)
+            keys.append(key if self._identity(key) == child else str(child))
+        return Members(keys, native)
+
+    def checks(self, judgements: Judgements) -> RelationshipChecks:
+        ranked = {self._identity(f.epic) for f in judgements.features if f.epic is not None}
+        closed_open: dict[str, list[str]] = {}
+        all_closed: list[str] = []
+        missing_feature: list[str] = []
+        for parent, native in sorted(self.parents.items()):
+            identity = QualifiedIssue.parse(parent)
+            if identity.repo not in self.visible:
+                continue
+            children = {
+                child: state
+                for child, state in native.children.items()
+                if QualifiedIssue.parse(child).repo in self.visible
+            }
+            opened = sorted(k for k, s in children.items() if s == "open")
+            if native.state == "closed" and opened:
+                closed_open[parent] = opened
+            if children and len(children) == len(native.children) and not native.unfinished:
+                all_closed.append(parent)
+            if native.state == "open" and parent in self.facts.epics and identity not in ranked:
+                missing_feature.append(parent)
+        return RelationshipChecks(closed_open, all_closed, missing_feature)
+
+    def batch_warnings(self, batches: Sequence[Batch]) -> dict[str, tuple[UnmetNeed, ...]]:
+        if not self.facts.epics or not batches:
+            return {}
+        states: dict[QualifiedIssue, str] = {
+            QualifiedIssue(i.repo, i.number): i.state for i in self.facts.issues
+        }
+        native_states: dict[QualifiedIssue, str] = {}
+        for parent in self.parents.values():
+            for key, state in parent.children.items():
+                child = QualifiedIssue.parse(key)
+                if (
+                    child.repo in self.visible
+                    and state != "unknown"
+                    and native_states.get(child) != "open"
+                ):
+                    native_states[child] = state
+        # The reconciled native list may be newer than an untouched repo's issue list.
+        states.update(native_states)
+        needs: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)
+        for key, index in self.facts.epics.items():
+            repo = QualifiedIssue.parse(key).repo
+            if repo not in self.visible:
+                continue
+            indexed = {
+                row.id: QualifiedIssue.parse(row.issue, repo=repo)
+                for row in index.sub_features
+                if row.issue is not None
+            }
+            for row in index.sub_features:
+                member = indexed.get(row.id)
+                if states.get(member) != "open" or member is None:
+                    continue
+                for before in row.needs:
+                    need = indexed.get(before)
+                    if need is not None and states.get(need) == "open":
+                        needs[member].add(need)
+        batch_members = {
+            batch.id: {item for k in batch.ids if (item := self._identity(k)) is not None}
+            for batch in batches
+        }
+        out = {}
+        for batch in batches:
+            if not (members := batch_members[batch.id].intersection(needs)) or not is_open(
+                batch, self.facts
+            ):
+                continue
+            covered = set().union(*(batch_members[d] for d in batch.after if d in batch_members))
+            warnings = tuple(
+                UnmetNeed(member, tuple(sorted(unmet)))
+                for member in sorted(members)
+                if (unmet := needs[member] - covered)
+            )
+            if warnings:
+                out[batch.id] = warnings
+        return out

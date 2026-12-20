@@ -46,7 +46,7 @@ from fr.triage.kanban import (
     cutoff_hidden_waves,
 )
 from fr.triage.readiness import Readiness
-from fr.triage.render import FONTS, _safe_url, esc, issue_title, noun
+from fr.triage.render import FONTS, _safe_url, epic_order_warning, esc, issue_title, noun
 from fr.triage.waits import Role, Wait
 from fr.triage.wave_report import WaveReport, span
 
@@ -435,6 +435,8 @@ def _body(card: Card, scope_args: Sequence[str], collected_at: str = "") -> str:
     if card.readiness is not None:
         parts.append(_readiness(card.readiness, collected_at))
     parts.append("<h4>Issues</h4><ul>" + "".join(_member(m) for m in card.members) + "</ul>")
+    if card.epic_warnings:
+        parts.append(epic_order_warning(card.epic_warnings))
     closed = [m.key for m in card.members if m.stage == "closed"]
     if closed and card.column in ("proposed", "waiting"):
         parts.append(f'<p class="meta">already closed: {esc(", ".join(closed))}</p>')

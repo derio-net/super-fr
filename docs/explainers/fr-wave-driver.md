@@ -22,7 +22,7 @@ covers:
   - packages/fr/src/fr/triage/batch_dispatch.py
   - packages/fr/src/fr/triage/batch_preflight.py
   - docs/cloud-setup.md
-reviewed: 2026-12-19 only trains make releases; retired workflow mode holds only its repo (quiet cleanup R35)
+reviewed: 2026-12-20 epic relationship warnings on the board do not change the driver
 ---
 
 ## Why a loop and not a checklist?

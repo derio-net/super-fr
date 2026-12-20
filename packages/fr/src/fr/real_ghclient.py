@@ -39,7 +39,7 @@ from fr.ghclient import (
     run_cli,
     split_response,
 )
-from fr.issue_relations import ChildState, QualifiedIssue
+from fr.issue_relations import NATIVE_ISSUE_FIELDS, ChildState, QualifiedIssue
 from fr.labels import LabelDef
 
 # Re-exported for `fr.triage.collect`, which reads the forge only through the
@@ -104,6 +104,14 @@ _CHILDREN_QUERY = (
     "totalCount nodes { number state repository { nameWithOwner } } "
     "pageInfo { hasNextPage endCursor } } } } }"
 )
+_ISSUE_HINTS_QUERY = (
+    "query($owner: String!, $name: String!, $first: Int!, $after: String) { "
+    "repository(owner: $owner, name: $name) { "
+    "issues(first: $first, after: $after, states: OPEN, "
+    "orderBy: {field: CREATED_AT, direction: DESC}) { "
+    "nodes { number parent { number repository { nameWithOwner } } "
+    "subIssues(first: 1) { totalCount } } pageInfo { hasNextPage endCursor } } } }"
+)
 _ATTACH_MUTATION = (
     "mutation($parent: ID!, $child: ID!) { "
     "addSubIssue(input: {issueId: $parent, subIssueId: $child, replaceParent: false}) "
@@ -138,6 +146,50 @@ def _issue_node(issue: QualifiedIssue, query: str, after: str | None = None) -> 
         raise _gh.GhError(f"{issue}: missing GitHub issue ID")
     _gh.related_state(node["state"])
     return node
+
+
+def _issue_hints(repo: str, issues: list[dict[str, Any]], limit: int) -> None:
+    """One bounded bulk companion read, never a request per ordinary issue."""
+    if not issues:
+        return
+    owner, name = repo.split("/")
+    by_number = {i["number"]: i for i in issues}
+    wanted = len(by_number)
+    seen: set[str] = set()
+    remaining = limit
+    args = ["api", "graphql", "-f", f"query={_ISSUE_HINTS_QUERY}", "-f", f"owner={owner}",
+            "-f", f"name={name}"]  # fmt: skip
+    cursor = []
+    try:
+        while remaining > 0 and wanted:
+            size = min(remaining, 100)
+            conn = _relationship_data([*args, "-F", f"first={size}", *cursor])["repository"][
+                "issues"
+            ]
+            nodes, page = conn["nodes"], conn["pageInfo"]
+            if not isinstance(nodes, list) or not 0 < len(nodes) <= size:
+                return
+            for node in nodes:
+                record = by_number.pop(node["number"], None)
+                if record is None:
+                    continue
+                count = node["subIssues"]["totalCount"]
+                if type(count) is int and count >= 0:
+                    record["nativeChildCount"] = count
+                parent = _parent_of(QualifiedIssue(repo, node["number"]), node)
+                record["nativeParent"] = str(parent) if parent else None
+                wanted -= 1
+            if page["hasNextPage"] is not True:
+                return
+            after = page["endCursor"]
+            if not isinstance(after, str) or not after or after in seen:
+                return
+            seen.add(after)
+            cursor = ["-f", f"after={after}"]
+            remaining -= size  # bound calls even if a page is short
+    except _gh.GhError, KeyError, TypeError, ValueError:
+        # Unread native fields are not an empty child list; keep the issue list usable.
+        return
 
 
 def _parent_of(issue: QualifiedIssue, node: dict[str, Any]) -> QualifiedIssue | None:
@@ -951,11 +1003,20 @@ class RealGhClient:
         fields: str | None = None,
         labels: Sequence[str] | None = None,
     ) -> list[dict[str, Any]]:
-        extra: dict[str, Any] = {} if fields is None else {"fields": fields}
-        return cast(
-            "list[dict[str, Any]]",
-            _gh.list_issues(repo=repo, state=state, limit=limit, labels=labels, **extra),
+        wanted = fields.split(",") if fields is not None else ()
+        native = state == "open" and not labels and any(f in NATIVE_ISSUE_FIELDS for f in wanted)
+        cli_fields = (
+            _gh.ISSUE_LIST_FIELDS
+            if fields is None
+            else ",".join(f for f in wanted if f not in NATIVE_ISSUE_FIELDS)
         )
+        issues = cast(
+            "list[dict[str, Any]]",
+            _gh.list_issues(repo=repo, state=state, limit=limit, labels=labels, fields=cli_fields),
+        )
+        if native:
+            _issue_hints(repo, issues, limit)
+        return issues
 
     @_hosted
     def issue_associations(self, repo: str, state: str, limit: int) -> dict[int, str]:

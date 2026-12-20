@@ -69,11 +69,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
+from fr.issue_relations import QualifiedIssue
 from fr.labels import FR_IN_PROGRESS
 from fr.triage.batch import closeout_state, derive_batch_stage, is_open
 from fr.triage.claims import expired, from_issue_claim, holder, owed_claims
 from fr.triage.debt import is_marked, issue_figures
 from fr.triage.dedupe import CandidateGroup, candidates
+from fr.triage.epics import EpicRelationships
 from fr.triage.intake import untrusted_issues
 from fr.triage.model import (
     Batch,
@@ -230,6 +232,9 @@ class CheckResult:
     # Repos whose `queue:` block leaves `release:` out (spec 2026-11-30-queue-followups-2 R7).
     release_unstated: list[str] = field(default_factory=list)
     release_refused: dict[str, str] = field(default_factory=dict)
+    closed_parents_with_open_children: dict[str, list[str]] = field(default_factory=dict)
+    parents_with_all_children_closed: list[str] = field(default_factory=list)
+    open_epics_without_feature: list[str] = field(default_factory=list)
 
     def to_json(self) -> dict[str, Any]:
         def row(i: Issue) -> dict[str, Any]:
@@ -253,6 +258,9 @@ class CheckResult:
             ],
             "release_unstated": list(self.release_unstated),
             "release_refused": self.release_refused,
+            "closed_parents_with_open_children": self.closed_parents_with_open_children,
+            "parents_with_all_children_closed": self.parents_with_all_children_closed,
+            "open_epics_without_feature": self.open_epics_without_feature,
             "unranked": [row(i) for i in self.unranked],
             "unranked_prs": [pr_row(pr) for pr in self.unranked_prs],
             "settled": [row(i) for i in self.settled],
@@ -493,19 +501,31 @@ def awaiting_live_issues(facts: Facts) -> list[Issue]:
     return [i for i in facts.issues if is_awaiting_live(i)]
 
 
-def unplaced_issues(facts: Facts, judgements: Judgements) -> list[Issue]:
+def unplaced_issues(
+    facts: Facts, judgements: Judgements, relationships: EpicRelationships | None = None
+) -> list[Issue]:
     """The unplaced set: see the module docstring."""
     placed: set[str] = set()
     for batch in judgements.batches:
         if is_open(batch, facts):
             placed.update(batch.ids)
-    for feature in judgements.features:
-        placed.update(feature.ids)
+    native: set[str] = set()
+    if judgements.features:
+        relationships = relationships or EpicRelationships(facts)
+        for feature in judgements.features:
+            if (members := relationships.members(feature)) is not None:
+                if members.native is None:
+                    placed.update(members.keys)
+                else:
+                    native.update(members.native.children)
     placed.update(k for k, j in judgements.issues.items() if j.kind == "parked" or j.duplicate_of)
     return [
         i
         for i in facts.issues
-        if i.state == "open" and i.key not in placed and not is_set_apart(i, facts)
+        if i.state == "open"
+        and i.key not in placed
+        and (not native or str(QualifiedIssue(i.repo, i.number)) not in native)
+        and not is_set_apart(i, facts)
     ]
 
 
@@ -575,7 +595,12 @@ def classify(
         else:
             unreachable.append(Unreachable(key=key, reason=reason))
     ignored_keys, skipped_repos = skew_entries(facts)
+    relationships = EpicRelationships(facts)
+    epic_checks = relationships.checks(judgements)
     return CheckResult(
+        closed_parents_with_open_children=epic_checks.closed_parents_with_open_children,
+        parents_with_all_children_closed=epic_checks.parents_with_all_children_closed,
+        open_epics_without_feature=epic_checks.open_epics_without_feature,
         state_repo_mismatch=state_repo_mismatches(facts, recorded_state_repo),
         release_unstated=release_unstated_repos(facts),
         release_refused=facts.release_refusals(),
@@ -588,7 +613,7 @@ def classify(
         unreachable=unreachable,
         stale=stale_dispatches(facts),
         closed_in_progress=list(facts.stale_in_progress),
-        unplaced=unplaced_issues(facts, judgements),
+        unplaced=unplaced_issues(facts, judgements, relationships),
         no_severity=[
             i
             for i in facts.issues

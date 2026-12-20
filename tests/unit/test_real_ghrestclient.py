@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from fr.gh import ISSUE_LIST_FIELDS, ISSUE_VIEW_FIELDS, PR_LIST_FIELDS, GhError
 from fr.ghclient import GhClient
-from fr.issue_relations import ChildState, IssueState, QualifiedIssue
+from fr.issue_relations import NATIVE_ISSUE_FIELDS, ChildState, IssueState, QualifiedIssue
 from fr.real_ghrestclient import RealGhRestClient
 
 from tests.unit.github_rest_support import (
@@ -90,6 +90,27 @@ def test_parent_close_checks_all_pages_before_even_a_comment(comment: bool, part
         else:
             client.edit_issue_state(REPO, 1189, state="CLOSED")
     assert not any("-X" in call for call in fake.calls)
+
+
+def test_rest_list_projects_native_hints_without_detail_reads():
+    captured = _NativeGh()
+
+    def run(argv):
+        captured.calls.append(argv)
+        assert f"{R}/issues?state=open" in argv[1]
+        no_backlink = {**captured.child, "number": 1192, "sub_issues_summary": {"total": 0}}
+        no_backlink.pop("parent_issue_url", None)
+        return json.dumps([captured.parent, captured.child, no_backlink])
+
+    records = RealGhRestClient(run=run).list_issues(
+        REPO, "open", 100, ",".join(("number", *NATIVE_ISSUE_FIELDS))
+    )
+    parent, child, unknown = records
+    assert parent["nativeChildCount"] == captured.parent["sub_issues_summary"]["total"]
+    assert child["nativeParent"] == f"{REPO}#1189"
+    assert unknown == {"number": 1192, "nativeChildCount": 0}
+    assert len(captured.calls) == 1
+    _assert_rest_only(captured)
 
 
 def test_rest_sub_issues_exhaust_pages_and_preserve_repository() -> None:

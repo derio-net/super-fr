@@ -52,7 +52,7 @@ from fr.ghclient import (
     run_cli,
     split_response,
 )
-from fr.issue_relations import ChildState, QualifiedIssue
+from fr.issue_relations import NATIVE_ISSUE_FIELDS, ChildState, QualifiedIssue
 from fr.labels import LabelDef
 
 GhRun = Callable[[list[str]], str]
@@ -704,18 +704,41 @@ class RealGhRestClient:
 
     # ---- GhClient: issues ----
 
+    def _issue_api_prefix(self) -> str:
+        host = (self.relationship_host or self._web_host).lower()
+        if host == GITHUB_HOST or host.endswith(".ghe.com"):
+            return f"https://api.{host}/repos/"
+        return f"https://{host}/api/v3/repos/"
+
+    def _native_hints(self, raw: dict[str, Any]) -> dict[str, Any]:
+        hints: dict[str, Any] = {}
+        summary = raw.get("sub_issues_summary")
+        count = summary.get("total") if isinstance(summary, dict) else None
+        if type(count) is int and count >= 0:
+            hints["nativeChildCount"] = count
+        parent = raw.get("parent_issue_url")
+        if parent is None:
+            if "parent_issue_url" in raw:
+                hints["nativeParent"] = None
+        elif isinstance(parent, str):
+            prefix = self._issue_api_prefix()
+            if parent.lower().startswith(prefix):
+                repo, sep, number = parent[len(prefix) :].partition("/issues/")
+                if sep:
+                    try:
+                        hints["nativeParent"] = str(QualifiedIssue.parse(f"{repo}#{number}"))
+                    except ValueError:
+                        pass  # malformed native data is unread
+        return hints
+
     def _related_issue(self, raw: dict[str, Any]) -> ChildState:
         # The issues API also returns PRs. Never reinterpret one as a childless issue.
         if not isinstance(raw, dict) or "pull_request" in raw:
             raise GhError("GitHub did not return an issue")
         url = raw["repository_url"]
-        host = (self.relationship_host or self._web_host).lower()
-        if host == GITHUB_HOST or host.endswith(".ghe.com"):
-            prefix = f"https://api.{host}/repos/"
-        else:
-            prefix = f"https://{host}/api/v3/repos/"
+        prefix = self._issue_api_prefix()
         if not isinstance(url, str) or not url.lower().startswith(prefix):
-            raise GhError(f"GitHub returned an invalid issue repository on {host}")
+            raise GhError("GitHub returned an invalid issue repository URL")
         issue = _gh.related_issue(url[len(prefix) :], raw["number"])
         if raw["url"] != f"{url}/issues/{issue.number}":
             raise GhError(f"{issue}: inconsistent issue URL")
@@ -828,7 +851,14 @@ class RealGhRestClient:
             limit=limit,
             keep=lambda i: "pull_request" not in i,
         )
-        return [_project(_issue_record(i), fields or _gh.ISSUE_LIST_FIELDS) for i in raw]
+        requested = (fields or _gh.ISSUE_LIST_FIELDS).split(",")
+        native = set(requested).intersection(NATIVE_ISSUE_FIELDS)
+        ordinary = ",".join(f for f in requested if f not in native)
+        records = [_project(_issue_record(i), ordinary) for i in raw]
+        if native:
+            for record, issue in zip(records, raw, strict=True):
+                record.update({k: v for k, v in self._native_hints(issue).items() if k in native})
+        return records
 
     def issue_associations(self, repo: str, state: str, limit: int) -> dict[int, str]:
         raw = self._paged(

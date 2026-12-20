@@ -68,6 +68,7 @@ from fr.triage.batch_drive import (
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.check import batch_awaits_live, classify, stale_dispatches
 from fr.triage.driver_record import DriverRecord, stopped, stopped_line
+from fr.triage.epics import EpicRelationships
 from fr.triage.errors import TriageError
 from fr.triage.handback_plan import run_owns_red
 from fr.triage.handback_rules import (
@@ -742,13 +743,12 @@ def next_up(
             reason = f"the in-flight cap holds it ({in_flight} of {max_inflight} in flight)"
         rows.append(row(b, reason, True))
 
+    relationships = EpicRelationships(facts) if judgements.features else None
     for feature in sorted(judgements.features, key=lambda f: (f.rank, f.title)):
-        open_ids = [
-            i.key
-            for i in facts.issues
-            if i.state == "open" and i.key in feature.ids and not is_set_apart(i, facts)
-        ]
-        if not open_ids:
+        members = relationships.members(feature) if relationships is not None else None
+        if members is None or not any(
+            members.includes_open(i) and not is_set_apart(i, facts) for i in facts.issues
+        ):
             continue
         why = (f": {feature.why}" if feature.why else "") + (
             f" (start: {feature.start})" if feature.start else ""
@@ -758,12 +758,12 @@ def next_up(
                 "feature",
                 feature.title,
                 feature.title,
-                batch_tier(feature.ids, issues),
-                size_of(feature.ids, issues),
+                batch_tier(members.keys, issues),
+                size_of(members.keys, issues),
                 (),
                 f"feature rank {feature.rank}{why}",
                 False,
-                max_severity(feature.ids, issues),
+                max_severity(members.keys, issues),
             )  # fmt: skip
         )
     return rows
