@@ -3,7 +3,7 @@ run: 2026-12-wayfinding-candidate
 workflow: fr-goal-light@1
 branch: feat/wayfinding-candidate
 started: '2026-12-20T14:58:07+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -47,7 +47,11 @@ steps:
           reviewer: ChartSpec
           findings: s1,s2,s3,s4,s5,s6
   plan-review:
-    state: pending
+    state: done
+    at: '2026-12-20T15:13:44+00:00'
+    exit: 0
+    stdout: |
+      self-review passed
   implement:
     state: pending
     members:
