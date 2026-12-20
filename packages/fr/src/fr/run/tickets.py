@@ -9,7 +9,7 @@ from typing import Any
 from fr.git import GitUnavailableError
 from fr.run import liveness, solo, steps, units
 from fr.run.adopt import AdoptError
-from fr.run.brief import dispatch_tier, effective_tier
+from fr.run.brief import dispatch_tier, effective_tier, manual_placement_errors
 from fr.run.model import Attempt, RunState, RunStateError, Ticket, dump_run_state, load_run_state
 from fr.run.ticket_inputs import Inputs, collect
 from fr.run.ticket_inputs import digest as digest
@@ -76,10 +76,13 @@ def before_advance(root: Path, state: RunState, shape: WorkflowManifest, redispa
         issued = verify_cursor(root, state, key, active)
         if issued.effect == "command":
             raise RunStateError("uncertain command effect; inspect before recovery")
-        if not redispatch:
-            decision = decide(root, state, shape)
-            if decision.terms["wake"] == "restore or abandon":
-                raise RunStateError(", ".join(decision.terms["blockers"]) + "; restore or abandon")
+        decision = decide(root, state, shape)
+        if decision.key != key or "held phase no longer eligible" in decision.terms["blockers"]:
+            raise RunStateError(
+                f"{key}: held phase no longer eligible; restore the plan or abandon"
+            )
+        if not redispatch and decision.terms["wake"] == "restore or abandon":
+            raise RunStateError(", ".join(decision.terms["blockers"]) + "; restore or abandon")
 
 
 def public(value: Any) -> Any:
@@ -90,12 +93,11 @@ def public(value: Any) -> Any:
         return [public(item) for item in value]
     if not isinstance(value, str):
         return value
+    import re
+
     from fr.reason_text import safe_reason
 
-    if any(
-        part.startswith(("/", "~/", "\\\\")) or ":/" in part or ":\\" in part
-        for part in value.split()
-    ):
+    if re.search(r"(?:^|[^A-Za-z0-9._-])(?:~?/|\\\\)|[A-Za-z]:[\\/]|[\r\n]", value):
         return "<private>"
     return safe_reason(value, limit=len(value) + 1)
 
@@ -154,6 +156,26 @@ class Decision:
             feature=self.inputs.feature,
             references=self.inputs.references(),
             station=self.step.role,
+            terms=public(
+                {
+                    name: self.terms[name]
+                    for name in (
+                        "step",
+                        "kind",
+                        "agent",
+                        "tier",
+                        "skills",
+                        "requires",
+                        "gate",
+                        "coordinator",
+                        "prerequisites",
+                        "emits",
+                        "evidence",
+                        "executor",
+                        "station_defaulted",
+                    )
+                }
+            ),
             effect="gate"
             if liveness.gate_pending(self.owner, previous.steps[self.owner.id])
             else "command"
@@ -178,6 +200,12 @@ def next_unit(root: Path, state: RunState, owner: Step) -> tuple[Step, str, str 
     solo.check_member_stop(root, state, owner, phases, state.stop_after)
     expected_keys = steps.expected_group_items(owner, phases)
     record = state.steps[owner.id]
+    held = next(
+        (k for o, k, a in liveness.open_attempts(state) if o == owner.id and a.ticket), None
+    )
+    if held:
+        item, member = steps.phase_member(owner, held)
+        return member, held, item
     active = next((k for k in expected_keys if units.unit_state(record, k) == "running"), None)
     key = active or next((k for k in expected_keys if units.unit_state(record, k) != "done"), None)
     if key is None:
@@ -212,6 +240,22 @@ def decide(
     attempt = held.holder if held else None
     ticket = attempt.ticket if attempt else None
     blockers = list(inputs.problems)
+    if owner.iterates:
+        if (
+            ticket
+            and "plan" in inputs.revisions
+            and ticket.inputs.get("plan") != inputs.revisions["plan"]
+        ):
+            phases, _ = steps.group_phases(root, state)
+            if key not in steps.expected_group_items(owner, phases):
+                blockers.append("held phase no longer eligible")
+        if record.state != "running" and manual_placement_errors(root, state)[1]:
+            blockers.append("mis-placed manual phase")
+    if state.stop_after and state.stop_after.step == state.cursor:
+        try:
+            solo.require_inputs(root, state, owner)
+        except RunStateError as error:
+            blockers.append(str(error))
     if state.missing_capability:
         blockers.append(state.missing_capability)
     if "order" in changes:
@@ -228,7 +272,7 @@ def decide(
     wake = None
     phase = steps.item_phase(item) if item else None
     tier = effective_tier(step, owner)
-    if phase:
+    if phase and not ticket:
         tier = dispatch_tier(root, state, tier, phase)
     contract = digest(fields)
     if ticket and attempt:
@@ -238,8 +282,10 @@ def decide(
             blockers.append("unexpected cursor revision")
         if ticket.contract != contract:
             blockers.append("changed contract: " + ", ".join(changes))
-        if not inputs.same_source(ticket) or ticket.inputs != inputs.revisions:
+        if not inputs.same_source(ticket) or ticket.expected_inputs != inputs.revisions:
             blockers.append("changed inputs")
+        if inputs.product_changed(ticket):
+            blockers.append("changed product code")
     if blockers:
         wake = "restore or abandon" if ticket else "repair"
     elif state.paused:
@@ -302,10 +348,14 @@ def decide(
     }
     if ticket:
         terms.update(
-            station=ticket.station, space=ticket.space, repo=ticket.repo, feature=ticket.feature
+            station=ticket.station,
+            space=ticket.space,
+            repo=ticket.repo,
+            feature=ticket.feature,
+            **ticket.terms,
         )
     if remote:
-        terms.update(inputs.publication(root, state))
+        terms.update(inputs.publication(root, state, ticket))
         if blockers or supplied:
             terms["remote_ready"] = False
         if supplied:
@@ -339,6 +389,68 @@ def capability(
     return state.model_copy(update={"missing_capability": reason})
 
 
+def check_supersession(root: Path, state: RunState, shape: WorkflowManifest) -> None:
+    """Never infer completion by abandoning an uncertain command or copying stale proof."""
+    contract = digest(execution(shape))
+    expected: dict[str, str] = {}
+    for step in state.steps.values():
+        for key in units.unit_keys(step):
+            for attempt in units.attempts(step, key):
+                ticket = attempt.ticket
+                if not ticket or attempt.outcome in ("failed", "abandoned"):
+                    continue
+                if not attempt.returned:
+                    verify_cursor(root, state, key, attempt)
+                    if ticket.effect == "command":
+                        raise AdoptError("uncertain command effect; inspect before superseding")
+                if ticket.contract != contract:
+                    raise AdoptError("execution changed; cannot transfer issued proof")
+                expected.update(ticket.expected_inputs)
+                expected.update(ticket.results or {})
+                if ticket.station == "reviewer" or ticket.effect == "gate":
+                    inputs = collect(root, state, ())
+                    if inputs.product_changed(ticket):
+                        raise AdoptError("product changed since review; cannot transfer proof")
+    if expected:
+        inputs = collect(root, state, tuple(expected))
+        if inputs.problems or inputs.revisions != expected:
+            raise AdoptError("inputs changed; cannot transfer issued proof")
+
+
+def refresh_gate(root: Path, state: RunState, shape: WorkflowManifest) -> RunState:
+    """A CLI clearance covers exactly the approved command, inputs and code."""
+    owner = steps.step_by_id(shape, state.cursor)
+    record = state.steps.get(owner.id)
+    if not record or owner.kind != "cli" or record.gate != "cleared" or record.state == "done":
+        return state
+    key = liveness.flat_unit_key(owner.id)
+    prior = next(
+        (
+            a.ticket
+            for a in reversed(units.attempts(record, key))
+            if a.ticket and a.ticket.effect == "gate" and a.outcome == "done"
+        ),
+        None,
+    )
+    if not prior:
+        return state
+    inputs = collect(root, state, owner.needs)
+    if (
+        owner.gate
+        and prior.contract == digest(execution(shape))
+        and not inputs.problems
+        and inputs.same_source(prior)
+        and inputs.revisions == prior.expected_inputs
+        and not inputs.product_changed(prior)
+    ):
+        return state
+    if not owner.gate:
+        raise RunStateError("approved gate removed; restore the workflow before proceeding")
+    return steps.with_step(
+        state, owner.id, record.model_copy(update={"gate": None, "answered_by": None})
+    )
+
+
 def start_command(root: Path, state: RunState, shape: WorkflowManifest, now: str) -> RunState:
     decision = decide(root, state, shape)
     record = state.steps[state.cursor]
@@ -353,7 +465,21 @@ def project(root: Path, run: str) -> dict[str, Any]:
     try:
         state = load_run_state(root, run, read_only=True)
         manifest = steps.resolve_manifest_for_state(root, state)
-        terms = decide(root, state, manifest, remote=True).terms
+        state = refresh_gate(root, state, manifest)
+        try:
+            terms = decide(root, state, manifest, remote=True).terms
+        except AdoptError, RunStateError:
+            if not steps.step_by_id(manifest, state.cursor).iterates:
+                raise
+            return {
+                "version": 1,
+                "run": state.run,
+                "step": state.cursor,
+                "action": "wait",
+                "blockers": ["unreadable plan or phase selection"],
+                "wake": "repair plan",
+                "remote_ready": False,
+            }
         return {k: public(v) for k, v in terms.items()}
     except (
         OSError,

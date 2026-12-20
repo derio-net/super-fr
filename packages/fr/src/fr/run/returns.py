@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Literal
 
 from fr.run import liveness, steps, tickets, units
 from fr.run.model import Attempt, RunState, RunStateError, Ticket, Transition
-from fr.run.ticket_inputs import digest, revision
+from fr.run.ticket_inputs import Input, digest
 from fr.workflow.model import WorkflowManifest
 
 if TYPE_CHECKING:
@@ -67,7 +67,8 @@ def transition(
         decision.key != key
         or decision.inputs.problems
         or not decision.inputs.same_source(ticket)
-        or decision.inputs.revisions != ticket.inputs
+        or decision.inputs.revisions != ticket.expected_inputs
+        or decision.inputs.product_changed(ticket)
     ):
         raise RunStateError(f"{key}: inputs changed before {event}")
     original = units.open_attempt(state.steps[state.cursor], key)
@@ -96,31 +97,55 @@ def transition(
     change = Transition(event=event, predecessor=predecessor, results=results)
     updated = ticket.model_copy(update={"transitions": (*ticket.transitions, change)})
     if event == "evidence" and "pr" in results:
-        if state.pr or state.cursor != "deliver":
-            raise RunStateError("cannot replace an existing PR or add one outside delivery")
+        if state.pr:
+            raise RunStateError("cannot replace an existing PR")
         state = state.model_copy(update={"pr": results["pr"]})
     return tickets.sealed(state, key, attempt, updated)
 
 
-def before_pr(root: Path, state: RunState) -> None:
+def require_revision(
+    state: RunState, ticket: Ticket, token: str | None, revision: str | None
+) -> None:
+    if token == ticket.id and revision == ticket.revision:
+        return
+    if state.workflow.endswith("@1") and not token and not revision and ticket.number == 1:
+        return  # the original single-dispatch, legacy claim interface
+    raise RunStateError("missing or stale --ticket and --revision; use the issued unit")
+
+
+def before_pr(root: Path, state: RunState, token: str | None, revision: str | None) -> None:
     """Refuse an invalid ticket before the irreversible forge operation."""
     for owner, key, attempt in liveness.open_attempts(state):
         if not attempt.ticket:
             continue
-        if owner != "deliver":
-            raise RunStateError(f"{key}: PR recording must wait for delivery")
-        current(root, state, owner, key, attempt.ticket.id)
+        if attempt.ticket.effect != "agent" or not token or not revision:
+            raise RunStateError(
+                f"{key}: PR recording needs the open agent's --ticket and --revision"
+            )
+        require_revision(state, attempt.ticket, token, revision)
+        current(root, state, owner, key, token)
         decision = tickets.decide(root, state, steps.resolve_manifest_for_state(root, state))
         if decision.key != key or decision.terms["wake"] == "restore or abandon":
             raise RunStateError("cannot publish over changed delivery inputs")
+        return
+    if (
+        token
+        or revision
+        or state.workflow.endswith("@2")
+        or any(
+            a.ticket
+            for rec in state.steps.values()
+            for k in units.unit_keys(rec)
+            for a in units.attempts(rec, k)
+        )
+    ):
+        raise RunStateError("PR evidence requires an open agent ticket")
 
 
 def with_pr(root: Path, state: RunState, url: str) -> RunState:
     """Bind the existing PR writer to its pre-forge cursor, never a fresh read."""
     for owner, key, attempt in liveness.open_attempts(state):
         if attempt.ticket:
-            if owner != "deliver":
-                raise RunStateError(f"{key}: PR recording must wait for delivery")
             return transition(
                 root,
                 state,
@@ -132,6 +157,54 @@ def with_pr(root: Path, state: RunState, url: str) -> RunState:
                 results={"pr": url},
             )
     return state.model_copy(update={"pr": url})
+
+
+def journal_update(
+    root: Path, scope: str, path: Path, writes: Mapping[Path, str | None]
+) -> RunState | None:
+    """A first-generation flag return can still use the one-entry journal verbs.
+
+    Never adopt arbitrary journal contents: only the overlay built by the verb,
+    at the issued preimage, under the same lock as its cursor commit.
+    """
+    from fr.run.running import runs_on_branch
+
+    name = f"journal:{scope}"
+    runs, unreadable = runs_on_branch(root)
+    if unreadable:
+        raise RunStateError("cannot determine which ticket owns the journal")
+    updated = None
+    for state in runs:
+        for owner, key, attempt in liveness.open_attempts(state):
+            ticket = attempt.ticket
+            if not ticket or name not in ticket.inputs:
+                continue
+            shape = steps.resolve_manifest_for_state(root, state)
+            decision = tickets.decide(root, state, shape)
+            entry = decision.inputs.files.get(name)
+            if not entry or entry.path != path:
+                continue
+            if (
+                updated
+                or shape.schema_version != 1
+                or ticket.number != 1
+                or name not in ticket.terms["emits"]
+                or owner != state.cursor
+                or decision.key != key
+                or decision.terms["wake"] == "restore or abandon"
+            ):
+                raise RunStateError(f"{name}: use the issued step record; cannot amend this input")
+            tickets.verify_cursor(root, state, key, attempt)
+            change = Transition(
+                event="journal", predecessor=ticket.revision, results={name: entry.read(writes)}
+            )
+            updated = tickets.sealed(
+                state,
+                key,
+                attempt,
+                ticket.model_copy(update={"transitions": (*ticket.transitions, change)}),
+            )
+    return updated
 
 
 def finish_command(
@@ -171,7 +244,7 @@ class Permit:
     ticket: Ticket
     request: str
     before: dict[str, str]
-    files: dict[str, Path]
+    files: dict[str, Input]
 
     def accept(
         self,
@@ -185,10 +258,9 @@ class Permit:
         if self.ticket.contract != digest(tickets.execution(shape)):
             raise RunStateError("contract changed during record application")
         results = {}
-        for name, path in self.files.items():
-            # Reconstruct the expected result exclusively from the validated overlay.
+        for name, entry in self.files.items():
             # A directory must still match in every other file, not just its phase file.
-            after = revision(path)
+            after = entry.read()
             if after != self.overlay_results.get(name, self.before[name]):
                 raise RunStateError(f"unowned {name} replacement during return")
             if after != self.ticket.inputs[name]:
@@ -199,10 +271,10 @@ class Permit:
     overlay_results: dict[str, str]
 
     def prepare(self, writes: Mapping[Path, str | None]) -> None:
-        for name, path in self.files.items():
-            if revision(path) != self.before[name]:
+        for name, entry in self.files.items():
+            if entry.read() != self.before[name]:
                 raise RunStateError(f"{name} changed before record application")
-            self.overlay_results[name] = revision(path, writes)
+            self.overlay_results[name] = entry.read(writes)
 
 
 def authorize(
@@ -221,15 +293,20 @@ def authorize(
         shape.schema_version == 1
         and not token
         and not edits
-        and (
-            owner.id != state.cursor
-            or not any(a.ticket for o, _, a in liveness.open_attempts(state) if o == owner.id)
+        and not any(
+            a.ticket
+            for k in units.unit_keys(state.steps[owner.id])
+            for a in units.attempts(state.steps[owner.id], k)
         )
     ):
         return None
     key = steps.unit_key(root, state, step, group, item)
     ticket = current(root, state, owner.id, key, token)
     if not ticket:
+        if state.steps[owner.id].state != "done" and any(
+            a.ticket for a in units.attempts(state.steps[owner.id], key)
+        ):
+            raise RunStateError(f"{key}: no matching open ticket; redispatch first")
         if edits:
             raise RunStateError("edits require an issued ticket")
         return None
@@ -241,7 +318,11 @@ def authorize(
         raise RunStateError(", ".join(data.problems))
     if not data.same_source(ticket):
         raise RunStateError(f"{key}: placement, feature or logical input identity changed")
-    expected = ticket.inputs.copy() if edits else ticket.inputs
+    if data.product_changed(ticket):
+        raise RunStateError(f"{key}: issued product code changed; abandon and reissue")
+    expected = ticket.expected_inputs
+    if edits:
+        expected = expected.copy()
     for name, change in edits.items():
         if (
             name not in (step.emits or owner.emits)
@@ -260,7 +341,7 @@ def authorize(
         ticket,
         request,
         data.revisions,
-        {name: entry.path for name, entry in data.files.items()},
+        data.files,
         {},
     )
 

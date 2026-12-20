@@ -79,6 +79,32 @@ def test_pr_create_opens_a_draft_and_records_the_url_on_the_cursor(
     assert git(repo, "status", "--porcelain", "--", "docs") == "", "the cursor is committed"
 
 
+def test_pr_writer_checks_the_callers_ticket_before_opening(tmp_path, forge):
+    from tests.unit.test_solo_tickets import SHAPE, start, status
+
+    repo, _, run = start(tmp_path, SHAPE.replace("id: edit", "id: deliver"))
+    git(repo, "remote", "add", "origin", str(tmp_path / "base"))
+    body = tmp_path / "draft.md"
+    body.write_text("Summary.\n")
+    args = ["pr", "create", "--title", "work", "--body-file", str(body)]
+    assert run("run", "advance", "r").exit_code == 0
+    issued = status(run)
+    for extra in (
+        [],
+        ["--ticket", issued["ticket"], "--revision", "old"],
+        ["--ticket", "other", "--revision", issued["revision"]],
+    ):
+        refusal = run(*args, *extra)
+        assert refusal.exit_code == 2 and "--ticket" in refusal.output, refusal.output
+    assert not any(name == "create_pr" for name, _ in forge.calls)
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    made = run(*args, "--ticket", issued["ticket"], "--revision", issued["revision"])
+    assert made.exit_code == 0, (made.output, made.exception)
+    assert load_run_state(repo, "r").pr.endswith("/pull/100")
+    assert status(run)["revision"] != issued["revision"]
+
+
 def test_pr_create_uses_the_runs_recorded_merge_target(tmp_path: Path, forge: FakeGhClient) -> None:
     from fr.run.model import save_run_state
 

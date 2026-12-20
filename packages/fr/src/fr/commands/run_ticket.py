@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from functools import wraps
+from pathlib import Path
 
 import typer
 
@@ -14,12 +15,28 @@ from fr.workflow.model import WorkflowError
 
 
 def serialized[**P](command: Callable[P, None]) -> Callable[P, None]:
+    return _serialized(command, resolve_repo_root)
+
+
+def serialized_plan[**P](command: Callable[P, None]) -> Callable[P, None]:
+    """Plan creation uses the given working directory, even outside a repository."""
+    return _serialized(command, Path.cwd, standalone=True)
+
+
+def _serialized[**P](
+    command: Callable[P, None], root: Callable[[], Path], *, standalone: bool = False
+) -> Callable[P, None]:
     @wraps(command)
     def under_lock(*args: P.args, **kwargs: P.kwargs) -> None:
         from fr.placement.quiet import run_lock
 
+        if kwargs.get("preview") or (kwargs.get("supersede") and not kwargs.get("yes")):
+            return command(*args, **kwargs)
         try:
-            with run_lock(resolve_repo_root()):
+            directory = root()
+            if standalone and not (directory / ".git").exists():
+                return command(*args, **kwargs)
+            with run_lock(directory):
                 command(*args, **kwargs)
         except (RunStateError, WorkflowError, AdoptError, GitUnavailableError, RunRefusal) as error:
             typer.echo(str(error), err=True)

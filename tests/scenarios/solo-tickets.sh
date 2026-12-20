@@ -30,7 +30,8 @@ require_exit 0 "$out"
 unit() { printf '%s\n' "$1" | "$(candidate_python)" -c 'import json,sys
 print(json.loads(next(line for line in sys.stdin if line.startswith("{")))["unit"][sys.argv[1]])' "$2"; }
 first="$(unit "$out" ticket)" || fail "ticket in brief"
-run_fr out run claim chapters --step edit --ticket "$first" --abandoned
+revision="$(unit "$out" revision)" || fail "issued predecessor"
+run_fr out run claim chapters --step edit --ticket "$first" --revision "$revision" --abandoned
 require_exit 0 "$out"
 run_fr out run advance chapters
 require_exit 0 "$out"

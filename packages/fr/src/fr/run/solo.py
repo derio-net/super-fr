@@ -38,6 +38,7 @@ def require_inputs(root: Path, state: RunState, step: Step) -> None:
     """An entry selector is not permission to reconstruct absent inputs."""
     required = {
         "spec-review": ("spec",),
+        "plan": ("spec",),
         "spec-plan-review": ("spec", "plan"),
         "plan-review": ("plan", "spec"),
         "review": ("debug",),
@@ -164,12 +165,14 @@ def boundary(
     record = state.steps[state.cursor]
     complete = record.state == "done" and current.id == shape.steps[-1].id
     result = f"{step} phase/{phase} {member}" if member else step
+    from fr.run.ticket_inputs import digest
+
     handoff = Handoff(
         result=f"{result}: done",
         coordinator=shape.coordinator,
         artifacts=tuple(
-            f"{kind}:{value}"
-            for item in state.steps.values()
+            f"run:{state.run}#{digest((producer, kind, value))}"
+            for producer, item in state.steps.items()
             for kind, value in (item.emitted or {}).items()
         ),
         open_decisions=(f"run:{state.run}#{state.cursor}",)

@@ -2423,6 +2423,13 @@ def _walk_grouped_with_plan(
         if phase_tier is not None:
             header.insert(header.index("  tag: agentic") + 1, f"  tier: {phase_tier}")
         phase_yaml.write_text("\n".join(header))
+    # Match plan creation: the review member consumes the seeded plan journal.
+    from fr.journal.model import journal_header, journal_path
+
+    journal = journal_path(repo, "plan", slug)
+    if not journal.exists():
+        journal.parent.mkdir(parents=True, exist_ok=True)
+        journal.write_text(journal_header(slug))
     _invoke(repo, shipped, ["run", "start", "grouped", "--branch", "b", "--run-id", "r1"])
     issued = _invoke(repo, shipped, ["run", "advance", "r1"])
     brief = _brief_of(issued.output)
@@ -5092,7 +5099,7 @@ def test_resolve_after_an_abandon_leaves_the_closed_record_alone(tmp_path: Path)
         ["run", "resolve", "r1", "--step", "code", "--item", "phase/1", "--state", "done"],
     )
 
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 2 and "no matching open ticket" in result.output, result.output
     records = _dispatch_of(repo, "implement", "phase/1/code")
     assert len(records) == 1
     assert records[0] == before

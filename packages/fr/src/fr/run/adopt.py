@@ -1094,8 +1094,10 @@ def adopt_run(
     from fr.workflow.check import check_workflow
 
     document = stop_after is not None and stop_after.step in solo.DOCUMENT_REVIEWS
-    if (preview or expect is not None) and not document:
-        raise AdoptError("--preview and --expect require --stop-after a document review")
+    if (preview or expect is not None) and not (
+        document or stop_after and stop_after.step == "plan"
+    ):
+        raise AdoptError("--preview and --expect require --stop-after plan or a document review")
     if stop_after and stop_after.step == "review":
         raise AdoptError("debug review requires an existing debug run")
 
@@ -1134,7 +1136,7 @@ def adopt_run(
                 notes.append(
                     f"preview: {state.run} next: {state.cursor}; adopt with --expect {revision}"
                 )
-        elif document and expect != revision:
+        elif expect != revision:
             raise AdoptError("review inputs not previewed or changed; repeat with --preview")
         else:
             save_run_state(repo_root, state)
@@ -1263,6 +1265,9 @@ def adopt_run(
     # Select on the state that would actually be saved. Real attempts and
     # completed members take precedence over progress inferred from files.
     if old_id is not None and old_state is not None:
+        from fr.run.tickets import check_supersession
+
+        check_supersession(repo_root, old_state, manifest)
         state = carry_forward(old_state, state, now=started)
     if stop_after:
         state = solo.select(repo_root, manifest, state, stop_after, entering=True)

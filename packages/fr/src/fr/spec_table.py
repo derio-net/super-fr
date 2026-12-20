@@ -100,6 +100,17 @@ def append_spec_row(
     Idempotent: if a row with `file == file` already exists, no-op.
     """
     text = spec_path.read_text()
+    updated = with_plan_row(
+        spec_path, text, plan_name=plan_name, repo=repo, file=file, depends_on=depends_on
+    )
+    if updated != text:
+        write_text_atomic(spec_path, updated)
+
+
+def with_plan_row(
+    spec_path: Path, text: str, *, plan_name: str, repo: str, file: str, depends_on: str
+) -> str:
+    """The deterministic result a planning attempt can authorize."""
     m = SPEC_TABLE_HEADER_RE.search(text)
     if not m:
         raise PlanEditError(
@@ -134,8 +145,7 @@ def append_spec_row(
     # success (and the empty table then broke `fr archive`'s spec-sweep).
     table_region = text[m.end() : abs_offset]
     if f"`{file}`" in table_region or f"| {file} |" in table_region:
-        return  # already present
+        return text  # already present
 
     new_row = f"| {plan_name} | `{repo}` | `{file}` | {depends_on} |\n"
-    new_text = text[:abs_offset] + new_row + text[abs_offset:]
-    write_text_atomic(spec_path, new_text)
+    return text[:abs_offset] + new_row + text[abs_offset:]

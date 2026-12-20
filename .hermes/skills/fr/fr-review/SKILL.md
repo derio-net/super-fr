@@ -43,7 +43,7 @@ prior dispatch or the driver. Give the reviewer the applicable artifacts, decisi
 and exact return rule. No child gets a new workspace or operator powers.
 
 Claim the returned child id with `fr run claim <id> --step <step> [--item phase/N]
---ticket <ticket> --agent <child>` as soon as known. Receive the actual return.
+--ticket <ticket> --revision <revision> --agent <child>` as soon as known. Receive the actual return.
 Check the findings against the work. Preserve every id and scope, journal the review
 and each disposition; unresolved work holds. Do not invent a return or take over
 implementation. Use the issued record template, including `ticket`, and resolve

@@ -65,10 +65,14 @@ def validate(
         raise RunStateError(
             f"{key}: dispatch {step.agent} in this workspace and claim its child id"
         )
+    independent(state, key, child)
     observed = dispatches_since(attempt.dispatched)
     if observed is None:
         note_unobserved("dispatch")
         return f"{key}: named dispatch unobservable; child identity recorded as claimed only"
-    if not any(d.agent_id == child and same_agent(d.agent_type, step.agent) for d in observed):
+    matches = [d for d in observed if d.agent_id == child and same_agent(d.agent_type, step.agent)]
+    if len(matches) != 1:
         raise RunStateError(f"{key}: no matching {step.agent} dispatch for {child}")
+    if not matches[0].returned:
+        raise RunStateError(f"{key}: no observed return from {child}; wait for completion")
     return None

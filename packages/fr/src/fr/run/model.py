@@ -81,7 +81,7 @@ class Transition(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
     predecessor: str
-    event: Literal["claim", "evidence", "human"]
+    event: Literal["claim", "evidence", "human", "plan-table", "journal"]
     results: dict[str, str]
 
 
@@ -96,6 +96,7 @@ class Ticket(BaseModel):
     repo: str
     feature: str
     station: str
+    terms: dict[str, Any]
     references: dict[str, str]
     prior_evidence: dict[str, str] | None = None
     effect: Literal["agent", "gate", "command"]
@@ -108,6 +109,17 @@ class Ticket(BaseModel):
     transitions: tuple[Transition, ...] = ()
     receipt: str | None = None
     results: dict[str, str] | None = None
+
+    @property
+    def expected_inputs(self) -> dict[str, str]:
+        """Apply only the changes made by checked artifact writers."""
+        if not self.transitions:
+            return self.inputs
+        expected = self.inputs.copy()
+        for change in self.transitions:
+            if change.event in ("plan-table", "journal"):
+                expected.update(change.results)
+        return expected
 
 
 class Attempt(BaseModel):

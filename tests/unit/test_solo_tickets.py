@@ -69,6 +69,7 @@ def test_contract_is_normalized_and_rechecked(tmp_path):
     _write_shape(shipped, "solo", changed.replace("editor", "designer"))
     wait = status(run)
     assert "station" in str(wait["changes"]) and wait["wake"] == "restore or abandon"
+    assert wait["station"] == issued["station"] and wait["skills"] == issued["skills"]
     for args in (["resolve", "--state", "done"], ["claim", "--agent", "child"]):
         result = run("run", args[0], "r", "--step", "edit", *args[1:], "--ticket", issued["ticket"])
         assert result.exit_code == 2 and "station" in result.output, result.output
@@ -91,14 +92,23 @@ def test_claim_does_not_make_an_old_return_current(tmp_path):
 
     first = issue()
     claim = ["run", "claim", "r", "--step", "edit"]
-    assert run(*claim, "--ticket", first["ticket"], "--abandoned").exit_code == 0
+    assert (
+        run(
+            *claim, "--ticket", first["ticket"], "--revision", first["revision"], "--abandoned"
+        ).exit_code
+        == 0
+    )
     second = issue()
     assert second["attempt"] == 2 and second["ticket"] != first["ticket"]
     resolve = ["run", "resolve", "r", "--step", "edit", "--state", "done", "--agent", "child"]
     for args in (resolve, [*claim, "--agent", "child"]):
         assert run(*args, "--ticket", first["ticket"]).exit_code == 2
         assert run(*args).exit_code == 2
-    assert run(*claim, "--ticket", second["ticket"], "--agent", "child").exit_code == 0
+    claiming = [*claim, "--ticket", second["ticket"], "--agent", "child"]
+    assert run(*claiming, "--revision", first["revision"]).exit_code == 2
+    assert run(*claiming).exit_code == 2
+    assert run(*claiming, "--revision", second["revision"]).exit_code == 0
+    assert run(*claiming, "--revision", second["revision"]).exit_code == 2
     held = status(run)
     assert held["revision"] != second["revision"]
     cursor = run_path(root, "r")
@@ -193,12 +203,100 @@ def test_only_owned_input_edits_are_accepted(tmp_path):
 def test_projection_does_not_copy_host_text_from_the_workflow(tmp_path):
     shape = SHAPE.replace(
         "unit: run",
-        f"unit: run\ncoordinator: {{station: writer, reason: 'see {tmp_path}/private'}}",
+        f"unit: run\ncoordinator: {{station: writer, reason: 'file={tmp_path}/private'}}",
     )
     _, _, run = start(tmp_path, shape)
     unit = status(run)
     assert unit["coordinator"]["station"] == "writer"
     assert str(tmp_path) not in json.dumps(unit)
+
+
+def test_command_preflight_can_be_repaired_before_dispatch(tmp_path, monkeypatch):
+    shape = SHAPE.replace(
+        "  - {id: edit, kind: agent, station: editor, skill: [read, correct]}\n", ""
+    )
+    root, _, run = start(tmp_path, shape)
+    monkeypatch.setenv("FR_CLI_STEP_TIMEOUT", "invalid")
+    refused = run("run", "advance", "r")
+    assert refused.exit_code == 2 and "FR_CLI_STEP_TIMEOUT" in refused.output
+    assert not units.attempts(load_run_state(root, "r").steps["publish"], "step/publish")
+    monkeypatch.delenv("FR_CLI_STEP_TIMEOUT")
+    assert run("run", "advance", "r").exit_code == 0
+    assert status(run)["action"] == "complete"
+
+
+def test_replaced_command_must_be_approved_again(tmp_path):
+    shape = SHAPE.replace(
+        "  - {id: edit, kind: agent, station: editor, skill: [read, correct]}\n", ""
+    )
+    shape = shape.replace("run: echo ok", "gate: operator, run: echo ok")
+    root, shipped, run = start(tmp_path, shape)
+    assert run("run", "advance", "r").exit_code == 0
+    issued = status(run)
+    cleared = run(
+        "run",
+        "resolve",
+        "r",
+        "--step",
+        "publish",
+        "--ticket",
+        issued["ticket"],
+        "--state",
+        "done",
+        "--answered-by",
+        "agent",
+    )
+    assert cleared.exit_code == 0, (cleared.output, cleared.exception)
+    _write_shape(shipped, "solo", shape.replace("echo ok", "touch surprise"))
+    assert status(run)["wake"] == "operator response"
+    blocked = run("run", "advance", "r")
+    assert blocked.exit_code == 0 and "blocked" in blocked.output, blocked.output
+    assert status(run)["ticket"] != issued["ticket"]
+    assert not (root / "surprise").exists()
+
+
+def test_legacy_abandonment_does_not_authorize_a_tokenless_return(tmp_path):
+    root, _, run = start(
+        tmp_path,
+        """workflow: solo
+schema: 1
+unit: run
+steps:
+  - {id: edit, kind: agent}
+""",
+    )
+    assert run("run", "advance", "r").exit_code == 0
+    assert run("run", "claim", "r", "--step", "edit", "--abandoned").exit_code == 0
+    late = run("run", "resolve", "r", "--step", "edit", "--state", "done")
+    assert late.exit_code == 2 and "no matching open ticket" in late.output
+    assert load_run_state(root, "r").steps["edit"].state == "running"
+
+
+def test_named_child_must_have_finished(tmp_path, monkeypatch):
+    from fr.run import staffing
+    from fr.run.observed import ChildDispatch
+
+    _, _, run = start(tmp_path, SHAPE.replace("station: editor", "station: editor, agent: reader"))
+    assert run("run", "advance", "r").exit_code == 0
+    args = [
+        "run",
+        "resolve",
+        "r",
+        "--step",
+        "edit",
+        "--ticket",
+        status(run)["ticket"],
+        "--state",
+        "done",
+        "--agent",
+        "child",
+    ]
+    observed = [ChildDispatch("child", "reader", None, None)]
+    monkeypatch.setattr(staffing, "dispatches_since", lambda _: observed)
+    refused = run(*args)
+    assert refused.exit_code == 2 and "no observed return" in refused.output
+    observed[0] = ChildDispatch("child", "reader", None, "complete")
+    assert run(*args).exit_code == 0
 
 
 def test_interrupted_cli_never_runs_again_and_cannot_be_claimed(tmp_path, monkeypatch):

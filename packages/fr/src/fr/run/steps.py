@@ -548,9 +548,20 @@ def rebind_shape(
         check_target(rebound, state.stop_after)
     if rebound.schema_version != manifest.schema_version:
         raise RunStateError("cross-schema rebind refused; use `fr run reshape` first")
+    from fr.run.tickets import execution
+
+    def first_terms(shape: WorkflowManifest) -> dict[str, str]:
+        return {
+            k: v
+            for k, v in execution(shape).items()
+            if k.startswith("0.") or k in {"unit", "staffing", "coordinator", "requires"}
+        }
+
     errors = check_workflow(rebound, repo_root)
     if errors:
         raise RunStateError(f"shape: {target!r} refused — not a valid workflow: {errors[0]}")
+    if first_terms(manifest) != first_terms(rebound):
+        raise RunStateError("shape: first step has different execution terms or prerequisites")
     from fr.workflow.available import refuse_disabled
 
     try:

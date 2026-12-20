@@ -119,6 +119,8 @@ def _request_ci_after_create(repo_root: Path, runs: list[Any], made: dict[str, A
 @pr_app.command("create")
 @serialized
 def create_cmd(
+    ticket: str | None = typer.Option(None, "--ticket"),
+    revision: str | None = typer.Option(None, "--revision"),
     title: str = typer.Option(..., "--title", help="The PR title."),
     body_file: Path = typer.Option(..., "--body-file", help="A file holding the PR body."),
     base: str | None = typer.Option(
@@ -148,7 +150,9 @@ def create_cmd(
         state = runs[0] if runs else None
         _refuse_recorded_pr(repo_root, state.pr if state is not None else None)
         if state is not None:
-            before_pr(repo_root, state)
+            before_pr(repo_root, state, ticket, revision)
+        elif ticket or revision:
+            raise PushRefusedError("no run owns that ticket")
         try:
             body = body_file.read_text()
         except (OSError, UnicodeDecodeError) as e:

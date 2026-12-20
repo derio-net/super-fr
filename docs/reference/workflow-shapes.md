@@ -78,7 +78,10 @@ execute a skill name as a command. An interrupted command holds for inspection:
 a missing receipt does not mean the command had no effect.
 
 On a schema-2 run, keep `ticket` in the issued template. Pass it as `--ticket`
-to `fr run claim` and to a flag-based `fr run resolve`. A late response cannot
+to a flag-based `fr run resolve`. The driver supplies both `--ticket` and
+`--revision` from the issued unit to `fr run claim`, `fr plan create` and
+`fr pr create`. Use the successor revision after a verified transition, never
+a replacement ticket to finish an old request. A late response cannot
 finish a replacement. For an input the step also emits, include
 `edits: {spec: {before: <issued digest>, after: <result digest>}}` when
 correcting the spec. A change to another input cannot be accepted as a correction.

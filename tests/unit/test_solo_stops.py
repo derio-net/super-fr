@@ -221,14 +221,19 @@ steps:
 
 @pytest.mark.parametrize(
     ("shape", "stop"),
-    [("fr-goal", "spec-review"), ("fr-goal-light", "spec-plan-review"), ("fr-goal", "plan-review")],
+    [
+        ("fr-goal", "spec-review"),
+        ("fr-goal-light", "spec-plan-review"),
+        ("fr-goal", "plan-review"),
+        ("fr-goal", "plan"),
+    ],
 )
 def test_document_preview_rechecks_inputs_without_inventing_review(tmp_path: Path, shape, stop):
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
     shipped.mkdir()
     spec = _write_spec(root)
-    target = root / spec if stop == "spec-review" else _write_plan(root, phases=1)
-    if stop == "plan-review":
+    target = root / spec if stop in ("spec-review", "plan") else _write_plan(root, phases=1)
+    if stop in ("plan-review", "plan"):
         spec_review_evidence(root, spec)
     _commit_all(root)
     args = ["run", "adopt", str(target), "--workflow", shape, "--run-id", "r", "--stop-after", stop]

@@ -799,17 +799,16 @@ def test_grouped_goal_walks_implement_review_per_phase_to_deliver(tmp_path: Path
     assert lens_brief["lens_review"]["set"] == []
     lensed = _fr(root, ["run", "resolve", "r1", "--step", "lens-review", "--state", "done"])
     assert lensed.exit_code == 0, lensed.output
-    checked = _fr(root, ["run", "advance", "r1"])
-    assert checked.exit_code == 0, checked.output
-    assert load_run_state(root, "r1").cursor == "deliver"
-    assert _walk_brief(checked.output)["step"] == "deliver"
-
-    # `deliver` hashes the proportionality report, which reads the plan at
-    # HEAD — committed, as it is by the time a real run delivers.
+    # Publish the fixture's staged validator and plan before issuing the
+    # delivery ticket; that ticket is specific to the committed code tree.
     import subprocess
 
     subprocess.run(["git", "-C", str(root), "add", plan_rel], check=True)
     subprocess.run(["git", "-C", str(root), "commit", "-qm", "plan"], check=True)
+    checked = _fr(root, ["run", "advance", "r1"])
+    assert checked.exit_code == 0, checked.output
+    assert load_run_state(root, "r1").cursor == "deliver"
+    assert _walk_brief(checked.output)["step"] == "deliver"
     # The seeded `unwired` row cites the spec: `deliver` asks where its rest is
     # tracked (exit-gates R9), so it carries an issue.
     tracked = _fr(
@@ -820,26 +819,23 @@ def test_grouped_goal_walks_implement_review_per_phase_to_deliver(tmp_path: Path
         ],
     )
     assert tracked.exit_code == 0, tracked.output
-    assert (
-        _fr(
-            root,
-            [
-                "run",
-                "resolve",
-                "r1",
-                "--step",
-                "deliver",
-                "--state",
-                "done",
-                "--emitted",
-                "pr=https://example.com/pr/1",
-                # debug C5: the suite the orchestrator ran during delivery.
-                "--evidence",
-                f"tests={_fresh_suite_log(root)}",
-            ],
-        ).exit_code
-        == 0
+    delivered = _fr(
+        root,
+        [
+            "run",
+            "resolve",
+            "r1",
+            "--step",
+            "deliver",
+            "--state",
+            "done",
+            "--emitted",
+            "pr=https://example.com/pr/1",
+            "--evidence",
+            f"tests={_fresh_suite_log(root)}",
+        ],
     )
+    assert delivered.exit_code == 0, delivered.output
     done = load_run_state(root, "r1")
     assert done.cursor == "deliver"
     assert done.steps["deliver"].state == "done"

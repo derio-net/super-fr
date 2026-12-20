@@ -160,6 +160,66 @@ def test_remote_ticket_needs_both_placement_and_product(walk: Walk) -> None:
     assert not changed["product_reachable"] and not changed["remote_ready"]
 
 
+def test_published_plan_and_journal_are_independently_pinned(walk: Walk) -> None:
+    import json
+
+    run = feature_id_of("widget")
+    (walk.shipped / "tiny.yaml").write_text(
+        SHAPE.replace("id: plan\n", "id: plan\n    needs: [spec]\n").replace(
+            "id: deliver\n", "id: finish\n    needs: [plan, journal:plan]\n"
+        )
+    )
+    walk.fr("run", "start", "tiny", "--branch", BRANCH)
+    walk.fr("run", "advance", run)
+    spec = Path(walk.paths()["FR_SPEC_FILE"])
+    spec.write_text(SPEC)
+    walk.resolve(
+        "design",
+        f"journal:\n  - {{kind: decision, id: d1, title: scope}}\nemitted: {{spec: {spec}}}\n",
+    )
+
+    def unit():
+        return json.loads(walk.fr("run", "status", run, "--json"))["unit"]
+
+    issued = unit()
+    args = [
+        "plan",
+        "create",
+        "--slug",
+        "widget",
+        "--target-repo",
+        "derio-net/widget",
+        "--spec",
+        str(spec),
+        "--ticket",
+        issued["ticket"],
+        "--revision",
+    ]
+    walk.fr(*args, "stale", code=2)
+    assert "Implementation Plans" not in spec.read_text()
+    walk.fr(*args, issued["revision"])
+    assert "Implementation Plans" in spec.read_text()
+    assert unit()["revision"] != issued["revision"]
+    plan = Path(walk.paths()["FR_PLANS_DIR"]) / "widget"
+    walk.resolve(
+        "plan",
+        "journal:\n  - {kind: decision, id: d2, title: one phase, global: true}\n"
+        f"emitted: {{plan: {plan}}}\n",
+    )
+    (walk.worktree / "seed").write_text("product")
+    git(walk.worktree, "add", "seed")
+    git(walk.worktree, "commit", "-qm", "feat(widget): seed")
+    walk.fr("push")
+    published = unit()
+    assert set(published["inputs"]) == {"plan", "journal:plan"}
+    assert published["publication"] == "published", published
+    journal = plan / "journal.md"
+    journal.write_text(journal.read_text() + "\nchanged\n")
+    assert "changed inputs" in unit()["blockers"]
+    journal.unlink()
+    assert "unreadable or unowned journal:plan" in unit()["blockers"]
+
+
 def test_a_whole_feature_is_where_the_clean_layout_has_it(walk: Walk) -> None:
     run, here = feature_id_of("widget"), feature_path("widget")
     quiet = walk.ref == "fr"

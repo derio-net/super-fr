@@ -266,31 +266,48 @@ def test_the_rebind_helper_refuses_when_another_step_left_pending(tmp_path: Path
 
 
 def _plan(root: Path, slug: str, tags: list[str]) -> str:
-    from fr.plan_ops import PhaseSpec, create
+    from contextlib import chdir
 
-    create(
-        repo_root=root,
-        slug=slug,
-        spec=SPEC_REL,
-        target_repo="derio-net/super-fr",
-        fr_version=f">=3.0.0,<{CEILING_VERSION}",
-        phases=[
-            PhaseSpec(
-                number=n,
-                title=f"Phase {n}",
-                tag=tag,  # type: ignore[arg-type]
-                tasks=(
-                    {
-                        "number": 1,
-                        "title": "t1",
-                        "steps": [{"id": f"P{n}.T1.S1", "text": "do it"}],
-                    },
-                ),
-            )
-            for n, tag in enumerate(tags, start=1)
-        ],
-        prose="# p\n",
+    import yaml
+
+    phases = root.parent / "light-phases.yaml"
+    phases.write_text(
+        yaml.safe_dump(
+            [
+                {
+                    "number": n,
+                    "title": f"Phase {n}",
+                    "tag": tag,
+                    "tasks": [
+                        {
+                            "number": 1,
+                            "title": "t1",
+                            "steps": [{"id": f"P{n}.T1.S1", "text": "do it"}],
+                        }
+                    ],
+                }
+                for n, tag in enumerate(tags, start=1)
+            ]
+        )
     )
+    with chdir(root):
+        _ok(
+            root,
+            [
+                "plan",
+                "create",
+                "--slug",
+                slug,
+                "--spec",
+                SPEC_REL,
+                "--target-repo",
+                "derio-net/super-fr",
+                "--fr-version",
+                f">=3.0.0,<{CEILING_VERSION}",
+                "--phases-file",
+                str(phases),
+            ],
+        )
     commit_all(root, "plan")
     return f"{ARTIFACT_ROOT}/plans/{slug}"
 

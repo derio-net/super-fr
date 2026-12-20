@@ -25,7 +25,9 @@ def digest(value: Any) -> str:
     ).hexdigest()
 
 
-def revision(path: Path, writes: Mapping[Path, str | None] | None = None) -> str:
+def revision(
+    path: Path, writes: Mapping[Path, str | None] | None = None, *, exclude: Path | None = None
+) -> str:
     if path.is_symlink():
         raise RunStateError("linked input")
     if writes and path in writes:
@@ -41,11 +43,11 @@ def revision(path: Path, writes: Mapping[Path, str | None] | None = None) -> str
     for child in path.rglob("*"):
         if child.is_symlink():
             raise RunStateError("linked input")
-        if child.is_file():
+        if child != exclude and child.is_file():
             files[child.relative_to(path).as_posix()] = revision(child)
     if writes:
         for target, text in writes.items():
-            if target.is_relative_to(path):
+            if target != exclude and target.is_relative_to(path):
                 name = target.relative_to(path).as_posix()
                 if text is None:
                     files.pop(name, None)
@@ -62,6 +64,10 @@ class Input:
     name: str
     path: Path
     revision: str
+    exclude: Path | None = None
+
+    def read(self, writes: Mapping[Path, str | None] | None = None) -> str:
+        return revision(self.path, writes, exclude=self.exclude)
 
     def matches(self, view: ArtifactView, tip: str, branch: str) -> bool:
         if self.kind == "plan":
@@ -89,7 +95,22 @@ def artifact(layout: Layout, name: str, value: str, *, legacy: bool) -> Input:
         if not (legacy and layout.archives):
             raise RunStateError(f"unowned {name}")
         return Input(kind, digest(value), path, revision(path))
-    return Input(kind, identity[1], path, revision(path))
+    exclude = layout.path("journal-plans", identity[1]) if kind == "plan" else None
+    return Input(kind, identity[1], path, revision(path, exclude=exclude), exclude)
+
+
+def _journal(layout: Layout, scope: str, value: str) -> Input:
+    from fr.journal.model import journal_kinds, spec_journal_slug
+
+    source = artifact(layout, scope, value, legacy=False)
+    if scope == "debug":
+        return source
+    kind = journal_kinds(scope)[0]
+    slug = spec_journal_slug(source.name) if scope == "spec" else source.name
+    path = layout.path(kind, slug)
+    if held_here(layout, kind).get(slug) != path:
+        raise RunStateError(f"unowned journal:{scope}")
+    return Input(kind, slug, path, revision(path))
 
 
 @dataclass(frozen=True)
@@ -113,7 +134,16 @@ class Inputs:
             self.feature,
         ) and ticket.references == self.references()
 
-    def publication(self, root: Path, state: RunState) -> dict[str, Any]:
+    def product_changed(self, ticket: Ticket) -> bool:
+        """Review and delivery proof cover code, not later bookkeeping commits."""
+        return self.tree != ticket.code_tree and (
+            ticket.effect == "gate"
+            or ticket.station == "reviewer"
+            or "reviewer" in ticket.terms["evidence"]
+            or ticket.terms["step"] == "deliver"
+        )
+
+    def publication(self, root: Path, state: RunState, ticket: Ticket | None) -> dict[str, Any]:
         """The fetched feature branch for product, not origin/HEAD. Placement is separate."""
         branch = f"refs/remotes/origin/{state.branch}"
         result: dict[str, Any] = {
@@ -125,7 +155,16 @@ class Inputs:
         try:
             remote = git_answer(root, "rev-parse", "--verify", "--quiet", f"{branch}^{{commit}}")
             product = remote.stdout.strip() if not remote.returncode else None
-            result["product_reachable"] = bool(product and product == self.head)
+            head = ticket.product_head if ticket else self.head
+            result["product_reachable"] = bool(
+                product
+                and product == self.head
+                and (
+                    head == product
+                    or git_answer(root, "merge-base", "--is-ancestor", head, product).returncode
+                    == 0
+                )
+            )
             if self.layout.archives:
                 if not product:
                     return result
@@ -184,12 +223,13 @@ def collect(root: Path, state: RunState, needs: tuple[str, ...]) -> Inputs:
     revisions = {}
     files = {}
     for name in needs:
+        scope = name.removeprefix("journal:")
         refs = {
-            step.emitted[name]
+            step.emitted[scope]
             for step in state.steps.values()
-            if step.emitted and name in step.emitted
+            if step.emitted and scope in step.emitted
         }
-        if name not in REPO_TRACKED_ARTIFACTS:
+        if scope not in REPO_TRACKED_ARTIFACTS:
             # Non-file tokens (reports, journal output, etc.) may be witnessed only by
             # their producer's record. Do not treat their value as a path or print it.
             if refs:
@@ -198,7 +238,12 @@ def collect(root: Path, state: RunState, needs: tuple[str, ...]) -> Inputs:
         try:
             if len(refs) != 1:
                 raise RunStateError(f"no unique {name}")
-            entry = artifact(layout, name, next(iter(refs)), legacy=state.workflow.endswith("@1"))
+            value = next(iter(refs))
+            entry = (
+                _journal(layout, scope, value)
+                if scope != name
+                else artifact(layout, name, value, legacy=state.workflow.endswith("@1"))
+            )
             files[name] = entry
             revisions[name] = entry.revision
         except OSError, ValueError, SettingsError, RunStateError:

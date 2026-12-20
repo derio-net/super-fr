@@ -102,7 +102,7 @@ from fr.run.brief import (
     resolve_hint,
     template_context,
 )
-from fr.run.cli_step import run_step
+from fr.run.cli_step import preflight, run_step
 from fr.run.debug_journal import debug_slug
 from fr.run.historical import (
     HISTORICAL_REVIEWER,
@@ -1583,6 +1583,7 @@ def _is_tracked(repo_root: Path, path: Path) -> bool:
 
 
 @run_app.command("adopt")
+@serialized
 @_commits_run_writes("adopt")
 def adopt_cmd(
     preview: bool = typer.Option(False, "--preview"),
@@ -2220,6 +2221,7 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         if state.stop_after and state.stop_after.step == state.cursor:
             solo.require_inputs(repo_root, state, step)
         tickets.before_advance(repo_root, state, manifest, redispatch)
+        state = tickets.refresh_gate(repo_root, state, manifest)
     except (RunStateError, WorkflowError, AdoptError) as e:
         err_console.print(f"[red]{escape(str(e))}[/red]")
         raise typer.Exit(2) from e
@@ -2365,6 +2367,10 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         raise typer.Exit(2)
 
     if manifest.schema_version == 2:
+        try:
+            preflight(command, repo_root, step.id)
+        except ValueError as exc:
+            raise RunStateError(str(exc)) from exc
         state = tickets.start_command(repo_root, state, manifest, _now())
         _save_run_state(repo_root, state)
         result = _commit_run_writes_now()
@@ -3511,6 +3517,7 @@ def _claim_identity(
     key: str,
     *,
     ticket: str | None = None,
+    revision: str | None = None,
     agent: str,
     harness: str | None,
     model: str | None,
@@ -3551,6 +3558,7 @@ def _claim_identity(
             warn=_say,
         )
     if issued:
+        returns.require_revision(state, issued, ticket, revision)
         updated = returns.transition(
             repo_root,
             state,
@@ -3592,6 +3600,7 @@ def _claim_open_unit(
     run_id: str | None,
     *,
     ticket: str | None = None,
+    revision: str | None = None,
     agent: str,
     agent_type: str,
     harness: str | None,
@@ -3642,6 +3651,7 @@ def _claim_open_unit(
         model=model,
         agent_type=agent_type,
         ticket=ticket,
+        revision=revision,
     )
 
 
@@ -3649,6 +3659,7 @@ def _claim_open_unit(
 @serialized
 @_commits_run_writes("claim", lambda kw: "abandoned" if kw.get("abandoned") else "claimed")
 def claim_cmd(
+    revision: str | None = typer.Option(None, "--revision"),
     ticket: str | None = typer.Option(
         None, "--ticket", help="Issued ticket from the unit (schema 2)."
     ),
@@ -3701,16 +3712,8 @@ def claim_cmd(
 ) -> None:
     """Put the orchestrator's reported identity onto the dispatch for a unit.
 
-    `fr run advance` already opened that dispatch (spec §3, §4.C). The identity is the
-    `agent`/`harness` half of `Attempt`, which only the orchestrator can report. fr
-    itself can only derive `agent_type`/`model` and time its own act.
-
-    Requires an OPEN dispatch record for the unit: a claim annotates a
-    dispatch `fr run advance` made, it does not invent one. Re-claiming the
-    SAME agent id is idempotent; a DIFFERENT one while the first is open is
-    refused, naming both — the two-writers hazard this whole feature exists
-    to make visible. `--abandoned` closes the record instead, for a dispatch
-    that is never returning; see its own help text.
+    Supply the ticket and revision issued to the driver. A claim annotates an
+    open dispatch; it cannot invent one or replace a different holder.
     """
     if abandoned and agent is not None:
         err_console.print(
@@ -3759,6 +3762,7 @@ def claim_cmd(
             repo_root,
             run_id,
             ticket=ticket,
+            revision=revision,
             agent=agent,
             agent_type=agent_type,
             harness=resolved_harness,
@@ -3772,14 +3776,19 @@ def claim_cmd(
         if state.paused:
             raise RunStateError(solo.pause_message(state))
         step, parent = _find_step(manifest, step_id)
-        key = _unit_key(repo_root, state, step, parent, item)
+        if abandoned and parent and item and ticket:
+            # The issued phase may no longer be present in the plan.
+            key = f"{item}/{step.id}" if parent.steps else item
+        else:
+            key = _unit_key(repo_root, state, step, parent, item)
     except (RunStateError, WorkflowError, AdoptError) as e:
         err_console.print(f"[red]{escape(str(e))}[/red]")
         raise typer.Exit(2) from e
 
     owner_id = parent.id if parent is not None else step.id
     if abandoned:
-        returns.current(repo_root, state, owner_id, key, ticket, abandon=True)
+        if issued := returns.current(repo_root, state, owner_id, key, ticket, abandon=True):
+            returns.require_revision(state, issued, ticket, revision)
         _claim_abandon(repo_root, state, owner_id, key)
         return
 
@@ -3794,13 +3803,11 @@ def claim_cmd(
         model=model,
         agent_type=agent_type,
         ticket=ticket,
+        revision=revision,
     )
 
 
 def _open_dispatches(state: RunState) -> list[tuple[str, str, UnitAttempt]]:
-    """Every currently-open `(step_id, key, attempt)` in `state` — see
-    `fr.run.liveness.open_attempts`, where it moved so the idle reading and
-    this report walk the same list."""
     return _liveness.open_attempts(state)
 
 

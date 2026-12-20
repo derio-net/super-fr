@@ -1797,6 +1797,24 @@ def apply_record(
     if run_id is None:
         if record.ticket or record.edits:
             raise RecordRefusedError("tickets require a run")
+        if (
+            target
+            and target.journal_scope in {"plan", "spec", "debug"}
+            and target.journal_file
+            and (repo_root / ".git").exists()
+        ):
+            with run_lock(repo_root):
+                try:
+                    return _apply_record(
+                        repo_root,
+                        None,
+                        record,
+                        target=target,
+                        record_file=record_file,
+                        journal_locked=True,
+                    )
+                except (RunStateError, WorkflowError) as error:
+                    raise RecordRefusedError(str(error)) from error
         return _apply_record(repo_root, run_id, record, target=target, record_file=record_file)
     with run_lock(repo_root):
         try:
@@ -1836,6 +1854,7 @@ def _apply_record(
     target: RecordTarget | None = None,
     record_file: Path | None = None,
     permit: Permit | None = None,
+    journal_locked: bool = False,
 ) -> ApplyOutcome:
     """Validate, build in memory, write atomically, gate, commit once.
 
@@ -1920,6 +1939,13 @@ def _apply_record(
             notices=notices,
         )
     if run_id is None:
+        if journal_locked and ctx.scope and ctx.journal_file in overlay.writes and ctx.journal_file:
+            from fr.run.model import save_run_state
+            from fr.run.returns import journal_update
+
+            updated = journal_update(repo_root, ctx.scope, ctx.journal_file, overlay.writes)
+            if updated is not None:
+                commit_paths.append(save_run_state(repo_root, updated))
         overlay.write()
         outcome = _commit(repo_root, commit_paths, target.message or "chore(fr): record")
         return ApplyOutcome(
