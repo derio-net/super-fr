@@ -568,3 +568,8 @@ The shared documentation follow-up contains l-docs-accuracy-r16 and its page and
 ### l-docs-accuracy-r17-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r17: Batch cancel skips some member comments and labels
 
 The shared documentation follow-up contains l-docs-accuracy-r17 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r18-resolved-2 created=2026-12-20T17:04:14+00:00 state=open resolves=l-docs-accuracy-r18 tracked_by=derio-net/super-fr#2143 -->
+### l-docs-accuracy-r18-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r18: Batch dispatch can run debugging instead of fr-goal
+
+The shared documentation follow-up contains l-docs-accuracy-r18 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
