@@ -427,6 +427,7 @@ def test_supersede_refuses_an_old_cursor_the_current_model_cannot_parse(
     # wrote, which `find_run_for_plan` still recognises but this model refuses
     data = _yaml.safe_load(path.read_text())
     data["schema_version"] = 4
+    data.pop("execution")  # v4 predates the execution contract
     for record in data["steps"].values():
         units_map = record.pop("units", None) or {}
         if units_map:

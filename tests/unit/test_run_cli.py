@@ -731,8 +731,7 @@ def test_resolve_refuses_a_cli_step_pointing_at_advance_instead(tmp_path: Path) 
 def test_resolve_never_invokes_a_model_either(tmp_path: Path, monkeypatch) -> None:
     import fr.commands.run_cmd as run_cmd
 
-    def _boom(*args, **kwargs):
-        raise AssertionError("fr run resolve must never execute anything")
+    _boom = _boom_but_git("fr run resolve must never execute a model or command")
 
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
@@ -5509,22 +5508,16 @@ _SHIPPED_FR_GOAL = (
 )
 
 
-_BACKDATED = "2026-01-01T00:00:00+00:00"
+def _advance_backdated(repo: Path, shipped: Path, step_id: str) -> str:
+    """Issue a real ticket with an old timestamp. Never edit a sealed cursor."""
+    from unittest.mock import patch
 
-
-def _backdate(repo: Path, step_id: str) -> str:
-    """Rewind a step record's `at` so a refresh is observable.
-
-    `_now()` has second resolution, so two `advance`s in one test run land on
-    the same timestamp far more often than not — asserting "`at` moved" would
-    be a coin flip. Backdating makes the claim deterministic.
-    """
-    from fr.run.model import save_run_state
-
-    state = load_run_state(repo, "r1")
-    record = state.steps[step_id].model_copy(update={"at": _BACKDATED})
-    save_run_state(repo, state.model_copy(update={"steps": {**state.steps, step_id: record}}))
-    return _BACKDATED
+    stale = "2026-01-01T00:00:00+00:00"
+    with patch("fr.commands.run_cmd._now", return_value=stale):
+        issued = _invoke(repo, shipped, ["run", "advance", "r1"])
+    assert issued.exit_code == 0, issued.output
+    assert load_run_state(repo, "r1").steps[step_id].at == stale
+    return stale
 
 
 def _drive_the_group(repo: Path, shipped: Path) -> list[str]:
@@ -6304,9 +6297,6 @@ def test_advance_still_briefs_a_blocked_gated_agent_step(tmp_path: Path) -> None
     assert load_run_state(repo, "r1").steps["brainstorm"].state == "blocked"
 
 
-_BACKDATED = "2026-01-01T00:00:00+00:00"
-
-
 def test_redispatch_re_emits_the_brief_for_the_outstanding_unit_only(tmp_path: Path) -> None:
     """`--redispatch` is the deliberate escape for a genuinely lost agent. It
     re-briefs the unit that IS outstanding — never a different one, and never
@@ -6345,8 +6335,7 @@ def test_redispatch_refreshes_the_dispatch_time_and_that_units_snapshot(
     _write_shape(shipped, "grouped", _GROUPED_SHAPE)
     _started_grouped_with_plan(repo, shipped)
     _seed_journal(repo, shipped)
-    _invoke(repo, shipped, ["run", "advance", "r1"])  # dispatches phase/1/code
-    stale = _backdate(repo, "implement")
+    stale = _advance_backdated(repo, shipped, "implement")
 
     result = _invoke(repo, shipped, ["run", "advance", "r1", "--redispatch"])
 
@@ -6396,8 +6385,7 @@ def test_redispatch_re_briefs_a_running_top_level_step(tmp_path: Path) -> None:
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "agentic", _AGENT_SHAPE)
     _invoke(repo, shipped, ["run", "start", "agentic", "--branch", "b", "--run-id", "r1"])
-    _invoke(repo, shipped, ["run", "advance", "r1"])
-    stale = _backdate(repo, "plan")
+    stale = _advance_backdated(repo, shipped, "plan")
 
     result = _invoke(repo, shipped, ["run", "advance", "r1", "--redispatch"])
 
@@ -6779,10 +6767,23 @@ def test_commit_subject_of_a_grouped_member_advance_claim_and_resolve(tmp_path: 
 
     res = _invoke(repo, shipped, ["run", "advance", "r1", "--redispatch"])
     assert res.exit_code == 0, res.output
+    ticket = _brief_of(res.output)["unit"]["ticket"]
     res = _invoke(
         repo,
         shipped,
-        ["run", "resolve", "r1", "--step", "code", "--item", "phase/1", "--state", "done"],
+        [
+            "run",
+            "resolve",
+            "r1",
+            "--step",
+            "code",
+            "--item",
+            "phase/1",
+            "--state",
+            "done",
+            "--ticket",
+            ticket,
+        ],
     )
     assert res.exit_code == 0, res.output
     assert _subject(repo) == "chore(fr): run r1 — resolve code phase/1 done"
