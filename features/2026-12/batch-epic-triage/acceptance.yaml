@@ -14,9 +14,13 @@ rows:
       visible.
     origin:
     - spec:2026-12-batch-epic-triage#R18a
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_epics.py#test_reopened_parent_keeps_both_history_windows_and_active_pr
+    status: ci
+    notes: 'CI regression for 200 and 1000 PR windows, concurrent open PR and failed
+      child read. Offline browser inspection shows #1189 in backlog alongside merged
+      #1195.'
     verify: candidate
     scenario: tests/scenarios/epics.sh
     issues:
