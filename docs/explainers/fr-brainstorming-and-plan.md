@@ -102,7 +102,9 @@ fr plan edit docs/fr/plans/2026-11-11-webhook-rate-limit --complete-phase 1
 
 `pickup` prints the phase as Markdown: title, dependencies, tasks and steps, and the
 plan's prose. `--tick` marks a step done. `--complete-phase` closes the phase once every
-step has its tick.
+step has its tick. This is separate from `fr pickup --run`, which reports
+a run closed after merge without verified delivery rather than giving it a
+normal handoff.
 
 ## What does fr-brainstorming add?
 

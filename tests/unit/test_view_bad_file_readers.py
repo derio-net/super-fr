@@ -143,7 +143,7 @@ def test_closeout_reads_a_merged_feature_past_another_features_bad_file(
         view_mod, "view_for", lambda root: _View({"feat__a": {"r-a.yaml": GOOD_RUN}}, [other])
     )
 
-    got = closeout._merged_feature_trees(tmp_path)
+    got = closeout._merged_feature_trees(tmp_path, [])
 
     assert got[0][0] is feature and f"{KIND_DIRS['run']}/r-a.yaml" in got[0][1]
     assert "r-bad.yaml" in capsys.readouterr().err
@@ -151,4 +151,4 @@ def test_closeout_reads_a_merged_feature_past_another_features_bad_file(
     own = view_mod.FileProblem("feat__a", "r-bad.yaml", "YAMLError: x")
     monkeypatch.setattr(view_mod, "view_for", lambda root: _View({}, [own]))
     with pytest.raises(view_mod.ViewFileError, match="feat__a"):
-        closeout._merged_feature_trees(tmp_path)
+        closeout._merged_feature_trees(tmp_path, [])

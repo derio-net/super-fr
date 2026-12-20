@@ -120,6 +120,9 @@ the GitHub ruleset editor. Record its ID. Confirm exit 0 before these tests.
   changes survive and the tip from B remains an ancestor. A fetches and replays when
   it loses a race, with at most three push attempts. Repeat with conflicting edits to
   the same file. Expect refusal naming the path, not a forced update.
+- When archiving a run merged before delivery, change the placement tip from
+  another clone before publication. Expect refusal, not replay: retry archive
+  against the new tip so it checks the frozen run again.
 - **Disposable repository only:** attempt deletion and a forced divergent update.
   Expect refusal and the original tip. Include the rejected update in an atomic
   push with a valid code update. Neither ref should move.
