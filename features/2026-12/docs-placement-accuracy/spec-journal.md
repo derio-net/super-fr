@@ -297,3 +297,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-docs-placement-accuracy--placement-p3 created=2026-12-20T21:56:37+00:00 -->
 ### phase-split-2026-12-docs-placement-accuracy--placement-p3 · decision · ask: auditing and correcting the published pages (R1-R4, R3a, R14) is its own ask, starting with the 13 guides
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-docs-placement-accuracy--placement-p4 created=2026-12-20T21:56:54+00:00 -->
+### phase-split-2026-12-docs-placement-accuracy--placement-p4 · decision · review-size: the 16 explainers (about 6,200 lines, 01-fr-goal.md alone 2,166) are too large to review with the guides
