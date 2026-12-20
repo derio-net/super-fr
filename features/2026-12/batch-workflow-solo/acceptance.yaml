@@ -17,9 +17,12 @@ rows:
     - spec:2026-12-batch-workflow-solo#R1
     - spec:2026-12-batch-workflow-solo#R2
     - spec:2026-12-batch-workflow-solo#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_solo_manifests
+    status: ci
+    notes: Installed solo-manifests scenario and standalone, migration and compatibility
+      tests wired into CI. Focused fixture runs passed; CI result is separate.
     verify: candidate
     scenario: tests/scenarios/solo-manifests.sh
   - id: solo-tickets
