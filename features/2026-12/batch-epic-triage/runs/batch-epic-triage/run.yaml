@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-triage
 workflow: fr-goal@1
 branch: feat/batch-epic-triage
 started: '2026-12-20T15:01:49+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -51,8 +51,8 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: running
-    at: '2026-12-20T16:20:46+00:00'
+    state: done
+    at: '2026-12-20T16:43:32+00:00'
     members:
     - implement-phase
     - review-phase
@@ -73,12 +73,20 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-20T16:20:46+00:00'
           agent: EpicPhaseReview
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           session: cc112d41-1830-4383-968f-776678fc9ea6
+          returned: '2026-12-20T16:43:31+00:00'
+          outcome: done
+        evidence:
+          review: epic-phase-review
+          reviewer: EpicCorrectedReview
+          visual: none
+          findings: first-view-trust,first-unread-child,first-link-conflict,first-actionable,first-zero,board-legacy-keys,board-unknown,invalid-index,bounded-hints,current-state,active-history,p1b-r1,p1b-r2,p1b-r3,p1b-r4,p1b-r5
   journal-check:
     state: pending
   lens-review:
