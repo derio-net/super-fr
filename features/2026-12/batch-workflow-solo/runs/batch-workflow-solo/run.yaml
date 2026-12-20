@@ -177,6 +177,7 @@ steps:
         state: running
         attempts:
         - dispatched: '2026-12-20T21:57:12+00:00'
+          agent: SoloLifecycle
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: hard
