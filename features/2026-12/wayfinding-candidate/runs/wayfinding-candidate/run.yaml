@@ -12,7 +12,14 @@ steps:
     emitted:
       spec: spec.md
   plan:
-    state: pending
+    state: running
+    at: '2026-12-20T15:03:46+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-20T15:03:46+00:00'
+          harness: omp
+          session: 01a293f4-93fe-72bc-a83f-9569ae62c730
   spec-plan-review:
     state: pending
   plan-review:
