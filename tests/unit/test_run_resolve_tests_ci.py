@@ -261,10 +261,13 @@ def test_the_pr_body_renders_a_reused_ci_witness_as_ci(tmp_path: Path) -> None:
 
 
 def test_the_missing_tests_hint_offers_ci_where_a_ci_is_configured(tmp_path: Path) -> None:
-    repo, shipped = _at_deliver_after(tmp_path)
+    # CI belongs to the reviewed product before the delivery ticket is issued.
+    repo, shipped, _ = _at_code(tmp_path)
     (repo / ".github" / "workflows").mkdir(parents=True)
     (repo / ".github" / "workflows" / "ci.yml").write_text("on: pull_request\n")
     _commit_all(repo, "ci")
+    assert _invoke(repo, shipped, [*_CODE, "--agent", "impl-1"]).exit_code == 0
+    _to_deliver(repo, shipped)
 
     result = _deliver(repo, shipped, None, "s-c")
 

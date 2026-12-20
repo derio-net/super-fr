@@ -1,0 +1,308 @@
+"""One placement decision for a checked result, a retry, and read-only pickup."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from contextvars import ContextVar
+from dataclasses import dataclass
+from pathlib import Path
+
+from fr.artifacts.commit import StealthPushError, on_default_branch
+from fr.artifacts.paths import QUIET, STEALTH, ArtifactSpace, read_space, space_for
+from fr.git import GitRefusal, remote_default_ref, remote_name
+from fr.git_policy import ask, boundaries, push
+from fr.git_policy.boundaries import Receipt
+from fr.git_policy.product import push_product_branch
+from fr.git_policy.templates import run_issue
+from fr.placement import drift, stealth
+from fr.run.code_tree import code_tree
+from fr.run.model import RunState, RunStateError, dump_run_state
+from fr.run.ticket_inputs import digest
+from fr.settings import SettingsError, load_settings
+
+# The CLI supplies the existing live PR guard and conditional CI request. No
+# command-layer import in the engine, and no second implementation of either.
+GUARDS: ContextVar[tuple[Callable[[Path], None], Callable[[Path, str, bool], None]] | None] = (
+    ContextVar("publication_guards", default=None)
+)
+
+
+@dataclass(frozen=True)
+class Destination:
+    space: ArtifactSpace
+    remote: str | None
+    branch: str
+
+    @property
+    def ref(self) -> str:
+        return f"refs/remotes/{self.remote}/{self.branch}"
+
+    def identity(self) -> str:
+        if self.remote is None:
+            return "local"
+        root = self.space.root
+        push._same_destination(root, self.remote)
+        url = push._git(root, "remote", "get-url", "--push", self.remote).strip()
+        return digest((self.space.placement, url, self.branch))
+
+    def outstanding(self) -> list[tuple[str, Receipt]]:
+        if not self.remote and not boundaries.marker(self.space.root).exists():
+            return []
+        return boundaries.outgoing(self.space.root, self.ref)
+
+
+def destination(root: Path, state: RunState, *, reading: bool = False) -> Destination:
+    space = read_space(root) if reading else space_for(root)
+    if space.placement == STEALTH:
+        found = stealth.marker_tracking(root)
+        if not found:
+            raise RunStateError("unreadable tracking destination")
+        return Destination(space, "origin", found[0].branch)
+    remote = remote_name(root)
+    if isinstance(remote, GitRefusal):
+        raise RunStateError(remote.reason)
+    return Destination(space, remote, "fr" if space.placement == QUIET else state.branch)
+
+
+def _product(root: Path, state: RunState, remote: str, *, compose: bool) -> bool:
+    """The same subject and history policy as fr push, never applied to fr itself."""
+    settings = load_settings(root).settings
+    branch = state.branch
+    rng = push.unpushed(root, remote, branch)
+    if not rng.commits and rng.remote_sha is None:
+        # A fresh quiet feature at an already-published main has no product change.
+        base = f"{remote}/{state.base_branch}" if state.base_branch else remote_default_ref(root)
+        if (
+            isinstance(base, str)
+            and not push.run_git(root, ["merge-base", "--is-ancestor", "HEAD", base]).returncode
+        ):
+            return False
+    if not rng.commits and rng.remote_sha == push._sha(root, "HEAD"):
+        return False
+    issue = run_issue(root)
+    push.check_subjects(settings, rng.commits, issue)
+    if compose and settings.git.history == "squash-unpushed":
+        push.squash(root, settings, branch, rng.commits, issue)
+    return True
+
+
+def before_commit(
+    root: Path, state: RunState, paths: list[Path], originals: dict[Path, bytes | None]
+) -> str:
+    from fr.artifacts.layout import layout_of
+    from fr.placement.ledger import known_merged
+
+    dest = destination(root, state)
+    try:
+        identity = dest.identity()
+        if (
+            dest.space.placement == QUIET
+            and dest.remote
+            and _product(root, state, dest.remote, compose=True)
+        ):
+            fid = dest.space.feature
+            if not fid:
+                raise RunStateError("missing quiet feature")
+            book = layout_of(dest.space).bookkeeping(fid)
+            before = book.snapshot()
+            for path, data in before.items():
+                if push._git(
+                    dest.space.root, "--literal-pathspecs", "status", "--porcelain", "--", str(path)
+                ):
+                    raise RunStateError("cannot record a boundary over dirty feature bookkeeping")
+                originals.setdefault(path, data)
+            changed = book.add_head(
+                push._git(root, "rev-parse", "HEAD").strip(), merged=known_merged(root, fid)
+            )
+            if changed:
+                paths.append(changed)
+        return identity
+    except (push.PushRefusedError, SettingsError) as error:
+        raise RunStateError(f"publication preflight: {error}") from error
+
+
+def _local_code(root: Path, state: RunState, dest: Destination) -> str | None:
+    if dest.space.placement != STEALTH:
+        return None
+    found = boundaries.history(dest.space.root, "HEAD", owner=digest((state.branch, state.run)))
+    if found:
+        receipt = found[0][1]
+        if push.run_git(root, ["merge-base", "--is-ancestor", receipt.product, "HEAD"]).returncode:
+            if state.cursor != "deliver" or not push.composed_from(
+                root, state.branch, receipt.product
+            ):
+                return f"local product {receipt.product} unavailable; restore it on this host"
+    return None
+
+
+def waiting(root: Path, state: RunState) -> str | None:
+    if not state.workflow.endswith("@2"):
+        return None
+    try:
+        dest = destination(root, state, reading=True)
+        pending = dest.outstanding()
+        if pending:
+            return f"publication pending for boundary {pending[-1][1].key}"
+        return _local_code(root, state, dest)
+    except push.PushRefusedError, SettingsError, RunStateError, OSError, UnicodeError:
+        return "unreadable boundary publication; repair placement"
+
+
+def _fetch(dest: Destination) -> str | None:
+    remote, branch = dest.remote, dest.branch
+    assert remote
+    root = dest.space.root
+    ref = f"refs/heads/{branch}"
+    answer = push._git(root, "ls-remote", "--heads", remote, ref).split()
+    if not answer:
+        if push._sha(root, dest.ref):
+            raise push.PushRefusedError(
+                "published destination disappeared; inspect before retrying"
+            )
+        return None
+    if answer[0] != push._sha(root, dest.ref):
+        push._git(root, "fetch", "--quiet", "--no-tags", remote, f"+{ref}:{dest.ref}")
+    return push._git(root, "rev-parse", dest.ref).strip()
+
+
+def _confirmed(
+    root: Path, state: RunState, dest: Destination, receipt: Receipt, tip: str | None, commit: str
+) -> bool:
+    if not tip:
+        return False
+    checkout = dest.space.root
+    matching = boundaries.history(checkout, tip, key=receipt.key)
+    if not matching:
+        return False
+    if len(matching) != 1 or matching[0][1] != receipt:
+        raise push.PushRefusedError("conflicting receipt; inspect published content")
+    remote_commit = matching[0][0]
+    boundaries.verify_replay(checkout, commit, remote_commit)
+    if dest.space.placement == QUIET:
+        assert dest.remote
+        if _product(root, state, dest.remote, compose=False):
+            raise push.PushRefusedError("published state does not have matching reachable code")
+    elif dest.space.placement != STEALTH and code_tree(root, remote_commit) != receipt.tree:
+        raise push.PushRefusedError("published boundary has different code")
+    return True
+
+
+def _publish(root: Path, state: RunState, dest: Destination, commit: str, receipt: Receipt) -> None:
+    from fr.artifacts.layout import layout_of
+    from fr.run.boundary import clean, head
+
+    remote = dest.remote
+    if receipt.owner != digest((state.branch, state.run)):
+        raise push.PushRefusedError("another run owns this pending boundary")
+    if not remote or dest.identity() != receipt.destination:
+        raise push.PushRefusedError("publication destination changed")
+    checkout = dest.space.root
+    rel = layout_of(dest.space).path("run", state.run).relative_to(checkout)
+    if push._git(checkout, "show", f"{commit}:./{rel}") != dump_run_state(state):
+        raise push.PushRefusedError("cursor differs from committed boundary")
+    clean(root, state.branch)
+    product = head(root)
+    if (dest.space.placement in (QUIET, STEALTH) and product != receipt.product) or code_tree(
+        root
+    ) != receipt.tree:
+        raise push.PushRefusedError("product changed; restore the recorded revision")
+    git_dir = Path(push._git(root, "rev-parse", "--absolute-git-dir").strip())
+    from fr.artifacts.atomic import write_text_atomic
+
+    marker = boundaries.marker(checkout)
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    if not marker.exists():
+        write_text_atomic(marker, f"{receipt.key} {commit}")
+    tip = _fetch(dest)
+    if not _confirmed(root, state, dest, receipt, tip, commit):
+        if head(checkout) != commit:
+            raise push.PushRefusedError("unpublished boundary is not the tip; inspect later writes")
+        if dest.space.placement == STEALTH:
+            tracking = stealth.marker_tracking(root)
+            assert tracking
+            token = boundaries.SENDING.set(boundaries.Sending(receipt, product, False))
+            try:
+                stealth.push_pending(
+                    tracking[0], checkout, target_remote=stealth.origin_url(root), target_root=root
+                )
+            finally:
+                boundaries.SENDING.reset(token)
+        else:
+            drift.refuse(root, "fr push")
+            if on_default_branch(root) is not None:
+                raise push.PushRefusedError("refusing to publish on the default branch")
+            guards = GUARDS.get()
+            if not guards:
+                raise push.PushRefusedError("resume with fr run advance to apply the push guards")
+            guards[0](root)
+            quiet = dest.space.placement == QUIET
+            code = _product(root, state, remote, compose=not quiet)
+            product = head(root)
+            if not quiet:
+                commit = product
+            if load_settings(root).settings.git.push == "ask":
+                targets = [dest.branch] + ([state.branch] if quiet and code else [])
+                binding = digest(
+                    (
+                        receipt.key,
+                        receipt.payload,
+                        receipt.destination,
+                        product,
+                        targets,
+                        head(checkout),
+                    )
+                )
+                ask.require_approval(
+                    root,
+                    kind="push",
+                    git_dir=git_dir,
+                    journal=ask.ApprovalJournal("run", state.run),
+                    branch=state.branch,
+                    head=product,
+                    still_current=True,
+                    binding=binding,
+                    targets=tuple(targets),
+                )
+            if code:
+                guards[1](root, state.branch, True)
+            token = boundaries.SENDING.set(boundaries.Sending(receipt, product, code))
+            try:
+                push_product_branch(root, remote, state.branch, code=code)
+            finally:
+                boundaries.SENDING.reset(token)
+        if not _confirmed(root, state, dest, receipt, _fetch(dest), commit):
+            raise push.PushRefusedError("missing published receipt; inspect the destination")
+    ask.consume_run_approval(git_dir, state.branch, state.run)
+    marker.unlink(missing_ok=True)
+
+
+def reconcile(root: Path, state: RunState, receipt: Receipt | None = None) -> None:
+    if not state.workflow.endswith("@2"):
+        return
+    key = receipt.key if receipt else ""
+    try:
+        dest = destination(root, state)
+        if receipt:
+            if receipt.destination == "local":
+                return
+            pending = [(push._git(dest.space.root, "rev-parse", "HEAD").strip(), receipt)]
+        else:
+            pending = dest.outstanding()
+        if pending:
+            commit, result = pending[-1]
+            key = result.key
+            if len(pending) > 1:
+                raise push.PushRefusedError("multiple unpublished boundaries; inspect their owners")
+            _publish(root, state, dest, commit, result)
+        elif reason := _local_code(root, state, dest):
+            raise RunStateError(reason)
+    except (
+        push.PushRefusedError,
+        ask.AskRefusedError,
+        StealthPushError,
+        SettingsError,
+        OSError,
+    ) as exc:
+        raise RunStateError(
+            f"boundary {key}: publication pending; retry fr run advance {state.run}: {exc}"
+        ) from exc

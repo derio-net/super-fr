@@ -64,6 +64,12 @@ from another feature. Ancestors stay reachable. The latest contents need not be 
 `fr push` vets pending commits locally and sends the exact vetted metadata tip. A
 different client need not perform those checks. Administrators can change the rules.
 
+Prefer quiet for a schema 2 workflow: a step that changes only state publishes `fr`
+alone without requesting product CI. With changed code, the two branches move
+together. If a boundary waits for permission or the remote refuses the pair,
+other features cannot push it for you. Resume the owning run with `fr run advance`
+in its original workspace before pushing other work.
+
 A product repository's commit hooks are not a guard on `fr` or `fr-config`.
 Linked worktrees share the default hooks directory. These branches lack the
 product files those hooks expect. For its own placement commits, fr skips hooks

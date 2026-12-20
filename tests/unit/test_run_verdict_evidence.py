@@ -131,7 +131,9 @@ def _entry(**kw: Any) -> JournalEntry:
 
 
 def _state(**steps: Any) -> Any:
-    return SimpleNamespace(run="r1", steps=steps, base_branch=None)
+    return SimpleNamespace(
+        run="r1", workflow="fr-goal@1", cursor="review", steps=steps, base_branch=None
+    )
 
 
 PLANNED = _state(plan=SimpleNamespace(emitted={"plan": f"{ARTIFACT_ROOT}/plans/p"}, units=None))

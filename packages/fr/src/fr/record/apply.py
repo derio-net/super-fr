@@ -187,18 +187,6 @@ class _Overlay:
             write_text_atomic(path, text)
 
 
-def _restore(before: dict[Path, bytes | None]) -> None:
-    for path, data in before.items():
-        if data is None:
-            if path.is_file():
-                path.unlink()
-            continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(f".{path.name}.fr-restore")
-        tmp.write_bytes(data)
-        tmp.replace(path)
-
-
 # --- the run side: what a record for this step may carry, and where ---------
 
 
@@ -1766,6 +1754,9 @@ def _short_head(repo_root: Path) -> str | None:
 
 
 def _is_tracked(repo_root: Path, path: Path) -> bool:
+    from fr.artifacts.paths import artifact_root
+
+    repo_root = artifact_root(repo_root)
     done = subprocess.run(
         git_argv(repo_root, "-C", str(repo_root), "ls-files", "--error-unmatch", "--", str(path)),
         env=git_env(),
@@ -1825,6 +1816,9 @@ def apply_record(
                 raise RecordRefusedError("ticketed record must name the issued run")
             request = digest(record.model_dump(mode="json"))
             if returns.replay(state, record.ticket, request):
+                from fr.run.publication import reconcile
+
+                reconcile(repo_root, state)
                 return ApplyOutcome(
                     line=f"{record.step}: already recorded ({request})", replayed=True
                 )
@@ -1864,6 +1858,8 @@ def _apply_record(
     disk changed) or `typer.Exit` from one of `fr run resolve`'s own gates
     (every byte restored first).
     """
+    from fr.run.writes import restore as _restore
+
     target = target or RecordTarget()
     state: Any = None
     _check_drops(record, target.acceptance_drops, run_id)
@@ -1970,6 +1966,16 @@ def _apply_record(
     # the cursor and the usage capture included, is remembered before it moves,
     # and restored on ANY exit unless a commit already landed — a restore after
     # a commit would leave a tree that disagrees with HEAD.
+    strict = state.workflow.endswith("@2")
+    if strict and permit and record.outcome != "done":
+        from dataclasses import replace
+
+        permit = replace(
+            permit,
+            refusal=record.outcome,
+            reason=record.reason,
+            reported=dict(record.evidence) or None,
+        )
     guard = ResolveGuard()
     record_bytes: bytes | None = None
     tracked_record = False
@@ -1978,11 +1984,13 @@ def _apply_record(
         tracked_record = _is_tracked(repo_root, record_file)
 
     def drop_tracked_record() -> list[Path]:
-        if not tracked_record or record_file is None or not record_file.is_file():
+        if record_file is None or record_bytes is None or not (tracked_record or strict):
             return []
+        if not record_file.is_file() or record_file.read_bytes() != record_bytes:
+            raise RecordRefusedError("record changed during resolution")
         guard.originals.setdefault(record_file, record_bytes)
         record_file.unlink()
-        return [record_file]
+        return [record_file] if tracked_record else []
 
     guard.before_commit = drop_tracked_record
     try:
@@ -1998,7 +2006,7 @@ def _apply_record(
             evidence=dict(record.evidence),
             emitted=dict(record.emitted),
             no_questions=record.no_questions,
-            reason=record.reason,
+            reason=None if strict and record.outcome != "done" else record.reason,
             questions=record.questions,
             also_commit=commit_paths,
             guard=guard,
@@ -2011,7 +2019,7 @@ def _apply_record(
         if not guard.landed:
             _restore({**guard.originals, **before})
         raise
-    if record_bytes is not None and not tracked_record and record_file is not None:
+    if not strict and record_bytes is not None and not tracked_record and record_file is not None:
         record_file.unlink(missing_ok=True)  # every write landed and every gate passed
     word = record.outcome if record.outcome != "blocked" else "blocked (resolved failed)"
     subject = " ".join(x for x in (record.step, record.item, word) if x)

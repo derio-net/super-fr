@@ -480,6 +480,17 @@ def project(root: Path, run: str) -> dict[str, Any]:
                 "wake": "repair plan",
                 "remote_ready": False,
             }
+        from fr.run.publication import waiting
+
+        if pending := waiting(root, state):
+            terms.update(
+                action="wait",
+                blockers=[pending],
+                wake="publication",
+                remote_ready=False,
+                publication=pending,
+                handoff=None,
+            )
         return {k: public(v) for k, v in terms.items()}
     except (
         OSError,

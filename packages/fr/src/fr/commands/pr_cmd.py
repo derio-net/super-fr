@@ -170,7 +170,8 @@ def create_cmd(
                     "pass a plain summary instead"
                 )
         _refuse_fr_naming_under_stealth(repo_root, title, body)
-        if settings.git.pr == "ask":
+        solo = state if state and state.workflow.endswith("@2") else None
+        if settings.git.pr == "ask" and not solo:
             require_approval(
                 repo_root,
                 kind="pr",
@@ -196,8 +197,41 @@ def create_cmd(
                 "the PR must use the target reviewed by this run"
             )
         target = base or recorded_target or _default_branch(repo_root)
+        if solo:
+            from fr.git_policy.ask import ApprovalJournal
+            from fr.git_policy.push import _git
+            from fr.run.publication import waiting
+            from fr.run.ticket_inputs import digest
+
+            if solo.cursor != "deliver" or waiting(repo_root, solo):
+                raise PushRefusedError("open the draft during delivery after publication")
+            pushed = _git(
+                repo_root, "ls-remote", "--heads", "origin", f"refs/heads/{branch}"
+            ).split()
+            if not pushed or pushed[0] != head:
+                raise PushRefusedError(
+                    "publish the current product head with fr push before opening a draft"
+                )
+            if settings.git.pr == "ask":
+                origin = _git(repo_root, "remote", "get-url", "origin")
+                require_approval(
+                    repo_root,
+                    kind="pr",
+                    branch=branch,
+                    head=head,
+                    git_dir=git_dir,
+                    journal=ApprovalJournal("run", solo.run),
+                    still_current=True,
+                    binding=digest((ticket, revision, origin, head, target, title, body)),
+                    targets=(target,),
+                )
         try:
-            made = client_for(repo_root).create_pr(
+            client = client_for(repo_root)
+            if solo and client.open_pr_in_repo(repo, branch):
+                raise PushRefusedError(
+                    "an open PR already exists for this branch; inspect it before retrying"
+                )
+            made = client.create_pr(
                 repo, head=branch, base=target, title=title, body=body, draft=True
             )
         except FORGE_ERRORS as e:
@@ -208,9 +242,26 @@ def create_cmd(
         err_console.print(escape(f"fr pr create: {e}"), soft_wrap=True)
         raise typer.Exit(2) from e
     url = str(made["url"])
-    _request_ci_after_create(repo_root, [state] if state is not None else [], made)
+    from fr.artifacts.paths import STEALTH, outside_repo
+
+    if outside_repo(repo_root) != STEALTH:
+        _request_ci_after_create(repo_root, [state] if state is not None else [], made)
     if state is None:
         console.print(f"opened draft PR {url} (this branch has no run to record it on)")
+        return
+    if solo:
+        from fr.run.writes import ResolveGuard, RunWrites
+
+        writes = RunWrites(verb="pr create", strict=True, guard=ResolveGuard())
+        try:
+            writes.remember(run_path(repo_root, state.run))
+            writes.last = with_pr(repo_root, state, url)
+            writes.note(repo_root, save_run_state(repo_root, writes.last))
+            writes.commit()
+        except BaseException:
+            typer.echo(f"Draft {url} opened; inspect its recording before retrying.", err=True)
+            raise
+        console.print(f"opened draft PR {url} (recorded on run {state.run})")
         return
     try:
         save_run_state(repo_root, with_pr(repo_root, state, url))

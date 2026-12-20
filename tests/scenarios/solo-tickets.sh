@@ -17,9 +17,9 @@ unit: run
 coordinator: {station: editor, reason: Keep the two chapters consistent}
 steps:
   - {id: edit, kind: agent, station: writer, skill: [read, revise]}
-  - {id: bind, kind: cli, station: engine, run: 'echo bound >> book'}
+  - {id: bind, kind: cli, station: engine, run: 'echo bound >> ../book'}
 YAML
-git add "$shape" && git_ci commit -qm editorial || fail "commit fixture"
+git add "$shape" && git_ci commit -qm 'test(book): editorial' || fail "commit fixture"
 run_fr out run start editorial --branch feat/walk --run-id chapters
 require_exit 0 "$out"
 run_fr out run advance chapters --missing-skill read
@@ -60,7 +60,7 @@ run_fr out run advance chapters
 require_exit 0 "$out"
 run_fr out run advance chapters
 require_exit 0 "$out"
-[ "$(cat book)" = bound ] || fail 'command did not execute exactly once'
+[ "$(cat ../book)" = bound ] || fail 'command did not execute exactly once'
 run_fr out run status chapters --json
 require_exit 0 "$out"
 [ "$(unit "$out" action)" = complete ] || fail "no completion"

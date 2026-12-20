@@ -525,7 +525,9 @@ def _check_pushed(repo_root: Path) -> tuple[str, str]:
     return branch, head
 
 
-def _open_pr(client: Any, repo: str, branch: str) -> tuple[int, str, str]:
+def _open_pr(
+    client: Any, repo: str, branch: str, *, head: str | None = None, for_ci: bool = True
+) -> tuple[int, str, str]:
     """§I step 4: `(number, checks page URL, base branch)` of the branch's open
     PR, refused when none or conflicting. Reads no file list (p2-r7). Only a PR whose head
     is in this repo: a fork's PR on the same branch name is not the branch's (l-security-r2)."""
@@ -537,8 +539,14 @@ def _open_pr(client: Any, repo: str, branch: str) -> tuple[int, str, str]:
         )
     number = int(found["number"])
     view = client.pr_view(repo, number)
+    if head is not None and (
+        view.get("state") != "OPEN"
+        or view.get("head_ref") != branch
+        or view.get("head_oid") != head
+    ):
+        raise CiEvidenceRefused(f"PR #{number} does not have the open pushed head {branch}@{head}")
     mergeable = str(view.get("mergeable") or "UNKNOWN")
-    if mergeable == "CONFLICTING":
+    if for_ci and mergeable == "CONFLICTING":
         raise CiEvidenceRefused(
             f"tests: ci — PR #{number} conflicts with its base; GitHub runs no "
             "pull_request workflow for a conflicting PR. Resolve the conflict and push."
@@ -718,12 +726,54 @@ def _failed_deferral(repo_root: Path, checks: list[dict[str, Any]]) -> str:
     return f": {deferral_failed_line(label, run)}, then resolve again."
 
 
+def proof_base(root: Path, expected: str, *, actual: str | None = None) -> str:
+    """Bind schema-2 proof to the base whose gates we read. Never accept a stale fetch."""
+    from fr.git import GitRefusal, remote_default_ref, remote_name
+
+    remote = remote_name(root)
+    if remote is None and actual is None:
+        return "local"
+    if isinstance(remote, GitRefusal):
+        raise CiEvidenceRefused(remote.reason)
+    if not remote or (actual is not None and remote != "origin"):
+        raise CiEvidenceRefused("cannot verify the product base against origin")
+    if not expected:
+        ref = remote_default_ref(root)
+        if not isinstance(ref, str):
+            raise CiEvidenceRefused(f"cannot identify {remote}'s default base; fetch it first")
+        expected = ref.removeprefix(f"{remote}/")
+    if actual is not None and actual != expected:
+        raise CiEvidenceRefused(f"PR base {actual!r} is not the run's base {expected!r}")
+    fetched = _git(root, "rev-parse", "--verify", f"refs/remotes/{remote}/{expected}").strip()
+    live = _git(root, "ls-remote", remote, f"refs/heads/{expected}").split()
+    if not live or live[0] != fetched:
+        raise CiEvidenceRefused(
+            f"base {remote}/{expected} changed or disappeared; fetch and recheck"
+        )
+    return fetched
+
+
+def delivery_pr(root: Path, client: Any, expected: str, branch: str) -> str:
+    """Local suite evidence, too, must deliver the PR at the product revision verified."""
+    from fr._hosts import origin_slug
+
+    repo = origin_slug(root)
+    current, head = _check_pushed(root)
+    if not repo or current != branch:
+        raise CiEvidenceRefused(f"cannot identify the pushed PR for {branch}")
+    # Conflict policy belongs to settlement, including the managed-branch exception.
+    _, checks_page, base = _open_pr(client, repo, branch, head=head, for_ci=False)
+    proof_base(root, expected, actual=base)
+    return checks_page.removesuffix("/checks")
+
+
 def verify_ci(
     repo_root: Path,
     client: Any = None,
     *,
     now: Callable[[], float] = time.time,
     request: Callable[..., Any] | None = None,
+    expected_base: str | None = None,
 ) -> str:
     """The `tests: ci` witness for a `done` resolve, or raise (§I steps 1-6).
 
@@ -743,7 +793,12 @@ def verify_ci(
         from fr.hostclient import client_for
 
         client = client_for(repo_root)
-    pr, checks_page, base = _open_pr(client, repo, branch)
+    pr, checks_page, base = _open_pr(
+        client, repo, branch, head=head if expected_base is not None else None
+    )
+    pinned = (
+        proof_base(repo_root, expected_base, actual=base) if expected_base is not None else None
+    )
     gates = _gate_names(repo_root, client, repo, base)
     ci_sha, checks, walked, ci_running = _ci_sha(repo_root, client, repo, gates)
     if ci_running:
@@ -878,6 +933,15 @@ def verify_ci(
             f"tests: ci — gate check(s) {', '.join(absent)} absent on {ci_sha[:12]}: "
             "CI finished without reporting them."
         )
+    if pinned is not None:
+        for name, results in by_gate.items():
+            for result in results:
+                if is_superseded(str(result.get("run_conclusion") or "")):
+                    raise CiEvidenceRefused(f"tests: ci — {name} belongs to a superseded run")
+                if result.get("base_sha") != pinned:
+                    raise CiEvidenceRefused(f"tests: ci — {name} did not verify base {pinned}")
+        if _git(repo_root, "rev-parse", "HEAD").strip() != head:
+            raise CiEvidenceRefused("tests: ci — product head changed while reading checks")
     base_sha = next((c.get("base_sha") for g in gates for c in by_gate[g] if c.get("base_sha")), "")
     try:
         tree = code_tree(repo_root)

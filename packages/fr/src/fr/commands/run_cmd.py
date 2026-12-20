@@ -127,7 +127,7 @@ from fr.run.model import (
     validate_run_id,
 )
 from fr.run.writes import RUN_WRITES as _RUN_WRITES
-from fr.run.writes import ResolveGuard, save_run_state_noted
+from fr.run.writes import ResolveGuard, note_outputs, save_run_state_noted
 from fr.run.writes import RunWrites as _RunWrites
 from fr.run.writes import capture_usage as _capture_usage
 from fr.run.writes import commit_run_writes_now as _commit_run_writes_now
@@ -144,7 +144,6 @@ if TYPE_CHECKING:
 from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import KIND_DIRS, emitted_path
 from fr.run import leftovers as _leftovers
-from fr.run.evidence.ci import ci_tests_witness as _ci_tests_witness
 from fr.run.evidence.derived import docs_witness as _docs_witness
 from fr.run.evidence.derived import proportionality_witness as _proportionality_witness
 from fr.run.evidence.derived import single_phase_witness as _single_phase_witness
@@ -163,11 +162,8 @@ from fr.run.evidence.review import check_returned_findings as _check_returned_fi
 from fr.run.evidence.review import refuse_unboundable_historical as _refuse_unboundable_historical
 from fr.run.evidence.review import verify_historical_bound as _verify_historical_bound
 from fr.run.evidence.review import verify_reviewer as _verify_reviewer
-from fr.run.evidence.suite import TESTS_CI, TESTS_REUSE
 from fr.run.evidence.suite import local_stamp_witness as _local_stamp_witness
-from fr.run.evidence.suite import reuse_tests_witness as _reuse_tests_witness
-from fr.run.evidence.suite import verify_phase_tests_log as _verify_phase_tests_log
-from fr.run.evidence.suite import verify_tests_log as _verify_tests_log
+from fr.run.evidence.suite import tests_witness
 from fr.run.evidence.target import PHASE_EVIDENCE as _PHASE_EVIDENCE
 from fr.run.evidence.target import VERIFIABLE_EVIDENCE as _VERIFIABLE_EVIDENCE
 from fr.run.evidence.target import evidence_hint as _evidence_hint
@@ -348,7 +344,7 @@ def _closeout_handoff_lines(repo_root: Path, state: RunState, *, committed: bool
         sha = git_answer(artifact_root(repo_root), "rev-parse", "--short", "HEAD").stdout.strip()
     except GitUnavailableError:
         sha = None
-    if sha:
+    if sha and not state.workflow.endswith("@2"):
         return [f"cursor committed as {sha} — push it (fr push) so the PR carries it", *closeout]
     return closeout
 
@@ -533,25 +529,18 @@ def _verified_evidence(
                 else None,
                 warn=_say,
             )
-    # `tests: ci` first: the phase-log branch below would read it as a path.
-    if "tests" in offered and offered["tests"] == TESTS_CI:
-        verified["tests"] = _witness(_ci_tests_witness(key, repo_root, done=state_value == "done"))
-    elif "tests" in offered and phase is not None:
+    if "tests" in offered:
         verified["tests"] = _witness(
-            _verify_phase_tests_log(
+            tests_witness(
                 key,
                 offered["tests"],
                 repo_root,
+                state,
+                done=state_value == "done",
+                phase=phase is not None,
                 opened=opened,
                 holder=holder or (attempt.agent if attempt is not None else None),
-                record_tree=state_value == "done",
             )
-        )
-    elif "tests" in offered and offered["tests"] == TESTS_REUSE:
-        verified["tests"] = _witness(_reuse_tests_witness(key, repo_root, state))
-    elif "tests" in offered:
-        verified["tests"] = _witness(
-            _verify_tests_log(key, offered["tests"], repo_root, opened=opened)
         )
     if "walk" in offered:
         assert walk_owed is not None
@@ -2373,9 +2362,7 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
             raise RunStateError(str(exc)) from exc
         state = tickets.start_command(repo_root, state, manifest, _now())
         _save_run_state(repo_root, state)
-        result = _commit_run_writes_now()
-        if result is not None and not (result.committed or result.unchanged):
-            raise RunStateError("command attempt not committed; command not run")
+        _commit_run_writes_now()
     try:
         returncode, stdout, failure = run_step(command, repo_root, step.id)
     except ValueError as e:  # #1507 a bad timeout, or R12's `.fr` refusal: never run
@@ -2388,6 +2375,7 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         state, manifest, state.cursor, status, exit_code=returncode, stdout=stdout
     )
     _save_run_state(repo_root, new_state)
+    _commit_run_writes_now()
     if failure is None:
         console.print(f"{step.id}: done (exit 0)")
         return "cli-done"
@@ -2867,6 +2855,7 @@ def _resolve_body(
             state = permit.accept(repo_root, state, manifest)
         emits_owner = step if parent is None or step.emits else parent
         emitted_map = _parse_emitted(emitted, repo_root, emits_owner)
+        note_outputs(repo_root, emitted_map)
         # Against the STEP itself, never a parent: evidence is an obligation of
         # the step that carries it (the `review-phase` member), and falling
         # back to the group the way `emits` does would let a member satisfy an
@@ -3304,7 +3293,8 @@ def resolve_in_process(
         writes.commit()
     except BaseException:
         writes.paths = {}  # a refusal commits nothing; the engine restores the bytes
-        sys.stderr.write(held.getvalue())
+        if not writes.strict:
+            sys.stderr.write(held.getvalue())
         raise
     finally:
         _RUN_WRITES.reset(token)

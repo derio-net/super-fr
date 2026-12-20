@@ -256,9 +256,9 @@ through a template need not keep `{type}` or `{scope}`, so `fr push` cannot tell
 fr's commits from the subject alone; the trailer survives every template, and a
 trailer lives in the body, so a subject stays byte-identical."""
 
-FrCommitKind = Literal["migrate", "bookkeeping"]
+FrCommitKind = Literal["migrate", "bookkeeping", "boundary"]
 
-_TRAILER_LINE = re.compile(rf"^{FR_COMMIT_TRAILER}: (migrate|bookkeeping)$")
+_TRAILER_LINE = re.compile(rf"^{FR_COMMIT_TRAILER}: (migrate|bookkeeping|boundary)$")
 
 
 def fr_commit_kind(message: str) -> FrCommitKind | None:
@@ -269,6 +269,8 @@ def fr_commit_kind(message: str) -> FrCommitKind | None:
     for line in paragraphs[-1].splitlines():
         m = _TRAILER_LINE.match(line.strip())
         if m is not None:
+            if m.group(1) == "boundary":
+                return "boundary"
             return "migrate" if m.group(1) == "migrate" else "bookkeeping"
     return None
 

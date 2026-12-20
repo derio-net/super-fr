@@ -207,9 +207,13 @@ def same_pr(recorded: str, pr: str) -> bool:
 def deliver_pr_ask_gate(repo_root: Path, state: RunState, pr: str | None) -> None:
     """Under `git.pr: ask` (spec 2026-11-04-repo-feature-settings R12), `deliver`
     accepts only the PR `fr pr create` opened: the one the cursor recorded."""
+    from fr.artifacts.paths import STEALTH
     from fr.settings import load_settings
 
-    if load_settings(repo_root).settings.git.pr != "ask":
+    settings = load_settings(repo_root).settings
+    if settings.git.pr != "ask" and not (
+        state.workflow.endswith("@2") and settings.placement == STEALTH
+    ):
         return
     if state.pr is None:
         raise RunRefusal(
@@ -308,6 +312,17 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
     # read the PR, and a gate that cannot read it never passes (gh#742).
     try:
         client = client_for(repo_root)
+        if state.workflow.endswith("@2"):
+            from fr.run.ci_evidence import CiEvidenceRefused, delivery_pr
+
+            try:
+                actual = delivery_pr(repo_root, client, state.base_branch or "", state.branch)
+            except CiEvidenceRefused as error:
+                raise RunRefusal((Say(f"refused: {error}", markup=False),)) from error
+            if not pr or not same_pr(actual, pr):
+                raise RunRefusal(
+                    (Say(f"refused: deliver the open PR for this branch: {actual}", markup=False),)
+                )
         live = client.pr_body(ref, cwd=repo_root)
     except FORGE_ERRORS as e:
         # R12: fr's skills open every PR through `fr pr create` (always a draft).

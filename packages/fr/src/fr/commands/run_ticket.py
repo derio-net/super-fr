@@ -36,8 +36,22 @@ def _serialized[**P](
             directory = root()
             if standalone and not (directory / ".git").exists():
                 return command(*args, **kwargs)
+            from fr.commands.push_cmd import refuse_closed_pr, request_ci_before_push
+            from fr.run.publication import GUARDS
+
             with run_lock(directory):
-                command(*args, **kwargs)
+                token = GUARDS.set(
+                    (
+                        refuse_closed_pr,
+                        lambda repo, branch, code: request_ci_before_push(
+                            repo, branch, moves_head=code
+                        ),
+                    )
+                )
+                try:
+                    command(*args, **kwargs)
+                finally:
+                    GUARDS.reset(token)
         except (RunStateError, WorkflowError, AdoptError, GitUnavailableError, RunRefusal) as error:
             typer.echo(str(error), err=True)
             raise typer.Exit(2) from error

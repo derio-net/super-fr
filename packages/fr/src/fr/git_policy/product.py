@@ -103,7 +103,12 @@ def push_product_branch(
              f"+refs/heads/{branch}:refs/remotes/{remote}/{branch}")  # fmt: skip
         return [branch]
     if placement != QUIET:
-        _git(root, "push", "-u", remote, branch)
+        from fr.git_policy.boundaries import SENDING, protect
+
+        sending = SENDING.get()
+        tip = sending.product if sending else _git(root, "rev-parse", "HEAD").strip()
+        protect(root, f"refs/remotes/{remote}/{branch}", tip, code=True)
+        _git(root, "push", "-u", remote, f"{tip}:refs/heads/{branch}" if sending else branch)
         return [branch]
     from fr.artifacts.paths import space_for
 

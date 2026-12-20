@@ -109,6 +109,18 @@ class Ticket(BaseModel):
     transitions: tuple[Transition, ...] = ()
     receipt: str | None = None
     results: dict[str, str] | None = None
+    refusal: Literal["blocked", "failed"] | None = None
+    reason: str | None = None
+    reported: dict[str, str] | None = None
+
+    def product_changed(self, tree: str) -> bool:
+        """Review and delivery proof cover code, not later bookkeeping commits."""
+        return tree != self.code_tree and (
+            self.effect == "gate"
+            or self.station == "reviewer"
+            or "reviewer" in self.terms["evidence"]
+            or self.terms["step"] == "deliver"
+        )
 
     @property
     def expected_inputs(self) -> dict[str, str]:

@@ -123,12 +123,26 @@ previews a compatible upgrade. Repeat with `--yes` to apply it. Reconcile open
 attempts first. A completed fix that still awaits delivery returns to its declaration
 and independent review; the old review remains in history, not as proof.
 
-Each completed step has a commit. If publication stops, reconcile the pending commit
-before starting new work. Under `repo`, each push to a PR branch can trigger CI.
+Each schema 2 unit, including a failed return or a phase member, ends in a commit.
+Commit product edits first. A local repository without a remote keeps results local.
+If publication stops, `fr pickup --run <id> --json` identifies the pending boundary.
+Use `fr run advance <id>` from its original workspace to reconcile it. Do not edit
+the branch or rerun the step. A lost command with no recorded result needs inspection:
+the command may already have taken effect. Under `git.push: ask`, answer the exact
+request for that boundary, even if the product head is unchanged. Permission to push
+does not authorize a draft PR. Under `repo`, each push to a PR branch can trigger CI.
 Prefer `quiet` to publish state alone on `fr` without a product CI run. When both code
 and state change, quiet pushes both together. Under `stealth`, state goes to the
 tracking repo; local code is not available on another host until you authorize a
 product push at delivery.
+
+For a unit that requires tests, use a fresh full-suite log or `tests=ci`. A fast
+tier is advice only. CI must cover the pushed code and the open PR's current base.
+If the checks are pending, exit 75 keeps the ticket: retry that same return after
+they finish. For a deferred draft use `fr pr request-ci` when ready. A missing,
+cancelled or failed gate is not proof. After a fix or a change to the base, fetch
+the base and obtain fresh proof rather than reusing the old result. A stealth
+phase needs local proof before delivery; do not publish early to get CI.
 
 ## The commands
 

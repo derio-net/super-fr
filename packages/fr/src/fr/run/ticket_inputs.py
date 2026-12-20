@@ -135,13 +135,7 @@ class Inputs:
         ) and ticket.references == self.references()
 
     def product_changed(self, ticket: Ticket) -> bool:
-        """Review and delivery proof cover code, not later bookkeeping commits."""
-        return self.tree != ticket.code_tree and (
-            ticket.effect == "gate"
-            or ticket.station == "reviewer"
-            or "reviewer" in ticket.terms["evidence"]
-            or ticket.terms["step"] == "deliver"
-        )
+        return ticket.product_changed(self.tree)
 
     def publication(self, root: Path, state: RunState, ticket: Ticket | None) -> dict[str, Any]:
         """The fetched feature branch for product, not origin/HEAD. Placement is separate."""

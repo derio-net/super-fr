@@ -141,20 +141,23 @@ def _plan(root: Path) -> None:
     )
 
 
-def _build_started_run(directory: Path) -> dict[str, object]:
+def _build_started_run(
+    directory: Path, *, branch: str = "feat/rec", verification: str = ""
+) -> dict[str, object]:
     """Build the template: a workspace whose run `r1` has just briefed
     `implement-phase phase/1`; returns that brief."""
-    root = _workspace(directory, "feat/rec")
+    root = _workspace(directory, branch)
     (root / "docs").mkdir(parents=True, exist_ok=True)
     (root / "docs" / "spec.md").write_text(
         "# spec\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|------|------|------|------------|\n"
+        + (f"\n## Verification\n\n{verification}\n" if verification else "")
     )
     _plan(root)
     commit_all(root, "spec and plan")
     # plan-review's advance goes on to brief implement-phase phase/1 (R5).
-    brief = _drive_to_implement(root, RUN, "feat/rec", "docs/spec.md", PLAN_REL)
+    brief = _drive_to_implement(root, RUN, branch, "docs/spec.md", PLAN_REL)
     assert (brief["step"], brief["item"]) == ("implement-phase", "phase/1"), brief
     commit_all(root, "cursor")
     # the self-check: a template built wrong fails here, naming itself (review p2-r1)

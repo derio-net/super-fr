@@ -56,6 +56,7 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "the one product-branch pusher (the placement's guards); each caller asks its own way",
         {
             ("fr.commands.push_cmd", "push_cmd"): "run-ask",
+            ("fr.run.publication", "_publish"): "run-ask",
             ("fr.placement.move", "_push_product"): "terminal-ask",
             ("fr.placement.drift", "_into_outside"): "terminal-ask",
             ("fr.placement.drift", "_into_repo"): "terminal-ask",

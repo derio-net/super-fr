@@ -33,7 +33,7 @@ console = Console()
 err_console = Console(stderr=True)
 
 
-def print_unit(root: Path, run: str) -> None:
+def print_unit(root: Path, run: str) -> bool:
     from fr.run.tickets import project
 
     try:
@@ -42,6 +42,7 @@ def print_unit(root: Path, run: str) -> None:
         typer.echo(str(error), err=True)
         raise typer.Exit(2) from error
     typer.echo(json.dumps({"unit": unit}, sort_keys=True))
+    return bool(unit["wake"] == "publication")
 
 
 def pickup_command(
@@ -131,7 +132,8 @@ def pickup_command(
                         typer.echo(f"Closed after merge: {note.notice()}")
                         return
         if run_state.workflow.endswith("@2"):
-            print_unit(repo_root, run)
+            if print_unit(repo_root, run):
+                return
             if not run_state.handoff and run_state.steps[run_state.cursor].state != "done":
                 return
         if run_state.handoff:

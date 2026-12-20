@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -231,6 +231,8 @@ def finish_command(
         {},
     )
     assert permit
+    if status == "failed":
+        permit = replace(permit, refusal="failed", reason=f"command exited {code}")
     checked = permit.accept(root, state, shape)
     return steps.with_step(
         checked, state.cursor, close_dispatch(checked.steps[state.cursor], key, status)
@@ -265,10 +267,25 @@ class Permit:
                 raise RunStateError(f"unowned {name} replacement during return")
             if after != self.ticket.inputs[name]:
                 results[name] = after
-        accepted = self.ticket.model_copy(update={"receipt": self.request, "results": results})
+        from fr.run.writes import RUN_WRITES
+
+        accepted = self.ticket.model_copy(
+            update={
+                "receipt": self.request,
+                "results": results,
+                "refusal": self.refusal,
+                "reason": self.reason,
+                "reported": self.reported,
+            }
+        )
+        if shape.schema_version == 2 and (writes := RUN_WRITES.get()):
+            writes.returning = (accepted, self.owner, self.key)
         return tickets.replace(state, self.key, attempt.model_copy(update={"ticket": accepted}))
 
     overlay_results: dict[str, str]
+    refusal: Literal["failed", "blocked"] | None = None
+    reason: str | None = None
+    reported: dict[str, str] | None = None
 
     def prepare(self, writes: Mapping[Path, str | None]) -> None:
         for name, entry in self.files.items():

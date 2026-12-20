@@ -26,7 +26,7 @@ unit: run
 coordinator: {station: editor, reason: Consistency}
 steps:
   - {id: edit/one, kind: cli, station: engine, run: echo edited}
-  - {id: check, kind: cli, station: engine, run: touch second}
+  - {id: check, kind: cli, station: engine, run: touch ../second}
 """
 
 
@@ -42,7 +42,7 @@ def test_cli_pause_is_durable_and_terminal_stop_does_not_pause(tmp_path: Path):
     for _ in range(2):
         result = _invoke(root, shipped, ["run", "advance", "r"])
         assert result.exit_code == 0 and "paused" in result.output, result.output
-        assert not (root / "second").exists()
+        assert not (tmp_path / "second").exists()
     run = load_run_state(root, "r")
     assert run.paused and run.cursor == "check" and run.steps["check"].state == "pending"
     assert units.attempts(run.steps["edit/one"], "step/edit/one")[0].outcome == "done"
@@ -59,7 +59,7 @@ def test_cli_pause_is_durable_and_terminal_stop_does_not_pause(tmp_path: Path):
     )
     assert refused.exit_code == 2 and load_run_state(root, "r").paused
     result = _invoke(root, shipped, ["run", "advance", "r", "--continue", "--stop-after", "check"])
-    assert result.exit_code == 0 and (root / "second").exists(), result.output
+    assert result.exit_code == 0 and (tmp_path / "second").exists(), result.output
     assert not load_run_state(root, "r").paused
     pickup = _invoke(root, shipped, ["pickup", "--run", "r"])
     assert pickup.exit_code == 0 and "Next: complete" in pickup.output, pickup.output

@@ -1136,6 +1136,13 @@ def _push(wt: Path, ref: StealthRef, *, expected_tip: str | None = None) -> None
                 f"{ref.text}; the step is NOT recorded (R24)"
             )
         head = _git(wt, "rev-parse", "HEAD").stdout.strip()
+        from fr.git_policy.boundaries import protect
+        from fr.git_policy.push import PushRefusedError as BoundaryRefused
+
+        try:
+            protect(wt, _remote_ref(ref), head, code=False)
+        except BoundaryRefused as exc:
+            raise StealthPushError(str(exc)) from exc
         try:
             landed = push_ref_cas(
                 wt, "origin", head, f"refs/heads/{ref.branch}", expected_old=old or None
@@ -1219,8 +1226,12 @@ def commit_and_push(
                 ),
             )
         old = _git(wt, "rev-parse", "HEAD").stdout.strip()
+        from fr.git_policy.templates import fr_commit_kind
+
         outcome = commit(wt, files, message)
-        if not outcome.committed:
+        # Publication and reconciliation belong to the run transaction for a
+        # boundary. Its containing commit must survive even a rejected push.
+        if not outcome.committed or fr_commit_kind(message) == "boundary":
             return outcome
         try:
             if expected_tip is None:

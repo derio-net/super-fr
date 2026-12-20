@@ -20,7 +20,9 @@ from fr.run.evidence.suite import TESTS_CI
 from fr.run.verdict import Verdict
 
 
-def ci_tests_witness(key: str, repo_root: Path, *, done: bool) -> Verdict[str]:
+def ci_tests_witness(
+    key: str, repo_root: Path, *, done: bool, expected_base: str | None = None
+) -> Verdict[str]:
     """`tests: ci`: on a `done` resolve the `verify_ci` witness, else the bare
     claim (a failed unit vouches for no tree, and asks no forge). A pending gate
     refuses with `CI_PENDING_EXIT` and any other refusal with 2, both before any write.
@@ -36,7 +38,9 @@ def ci_tests_witness(key: str, repo_root: Path, *, done: bool) -> Verdict[str]:
     if not done:
         return Verdict(TESTS_CI)
     try:
-        return Verdict(ci_evidence.verify_ci(repo_root))
+        if expected_base is None:
+            return Verdict(ci_evidence.verify_ci(repo_root))
+        return Verdict(ci_evidence.verify_ci(repo_root, expected_base=expected_base))
     except HostRefusedError as e:
         return Verdict(
             None,
