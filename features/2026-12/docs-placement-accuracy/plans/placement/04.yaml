@@ -1,0 +1,58 @@
+schema_version: 2
+phase:
+  number: 4
+  title: Audit and correct the explainers, docs/explainers/*.md (R1-R3a, R14)
+  tag: agentic
+  depends_on:
+  - 3
+  tracking_issue: null
+  acceptance:
+  - docs-placement-first-use-guidance
+  tier: standard
+  files:
+  - docs/explainers/*.md
+  estimate_lines: 600
+tasks:
+- number: 1
+  title: Read every explainer whole against the code
+  steps:
+  - id: P4.T1.S1
+    text: |-
+      For each of the 16 docs/explainers/*.md pages (01-fr-goal.md in full), apply phase 3's reading to every placement statement, including the landing page's terminal lines, flows and figures named by `<!-- site:figure -->` (scripts/site/figures/), with file:line evidence.
+- number: 2
+  title: Correct them, quiet first
+  steps:
+  - id: P4.T2.S1
+    text: |-
+      Correct as in phase 3 (prose and examples, quiet first, R3a defaults, others' text kept, stamps updated); a false claim in a figure is fixed in its scripts/site/figures source only if it is a placement claim.
+  - id: P4.T2.S2
+    text: |-
+      Run `uv run fr docs check --base origin/main` until no placement finding remains on the explainers and build the site; read the rendered pages you changed.
+- number: 3
+  title: Return the dispositions
+  steps:
+  - id: P4.T3.S1
+    text: |-
+      Return one disposition per page with findings and evidence; run the declared fast tier last.
+state:
+  steps:
+    P4.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

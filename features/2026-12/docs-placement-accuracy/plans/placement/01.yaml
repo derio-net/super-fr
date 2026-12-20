@@ -1,0 +1,134 @@
+schema_version: 2
+phase:
+  number: 1
+  title: The placement finding in fr docs check (R5-R9, R13 docs-check parts)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - docs-check-placement-advice
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/docs/**
+  - packages/fr/src/fr/commands/docs_cmd.py
+  - packages/fr/src/fr/run/evidence/derived.py
+  - tests/unit/test_docs_placement.py
+  - tests/unit/test_docs_check.py
+  - tests/unit/test_build_site.py
+  - tests/fixtures/run_verdict/derived/docs_witness-*.txt
+  - tests/scenarios/docs-check-placement-advice.sh
+  - tests/scenarios/_docs_fixture.sh
+  - tests/integration/test_scenarios.py
+  - docs/docs-currency.md
+  - plugins/super-fr/rules/docs-currency.md
+  - .claude/rules/explainers-currency.md
+  - .opencode/instructions/*.md
+  - .hermes/SOUL.d/*.md
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: Smoke the phase loop on the existing docs tests
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Run the existing docs tests in the devcontainer (`fr isolation exec -- uv run pytest tests/unit/test_docs_check.py -q --no-cov --fr-ended`) and confirm they pass on the untouched tree, so later reds are the new tests' own.
+- number: 2
+  title: Pure placement scan (R5-R7, R9)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: tests/unit/test_docs_placement.py over the pure function in packages/fr/src/fr/docs/placement.py (page path, text, placement, tracked paths -> list of Finding). Cases: unqualified paragraph, list item, table row and block quote naming docs/fr/, docs/superpowers/, docs/acceptance/ (each reported with its source line); the same qualified by the unit itself, by the paragraph introducing its list or table, and by a heading above; an unqualified item beside a qualified sibling item (still reported); a fence qualified by its lead-in and by a `#`, `//` or `<!-- -->` comment line inside it; a fence whose only placement word is in a command line (still reported); R6: a list telling the reader to `git add`/commit a `.fr/` file with no configuration-space wording (reported), and with it (not); boundaries: `docs/fr-writer-trust.md`, `docs/acceptance.md`, `mydocs/fr/x` and `site/docs/fr/x` not reported, `docs/fr` ending a path reported; a root under which `tracked` has a file not reported; placement `repo` reports nothing, `stealth` and `quiet` report; front matter and HTML comments outside fences are not read and line numbers after them stay the source file's.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: implement placement.py as the spec's Design says: blank front matter and comments outside fences line for line, walk lines keeping the heading chain, the introducing paragraph and the current unit, apply R5's qualifier and path grammar and R6's block rule, one finding per (page, line, path), kind "placement", message `<page>:<line>: names <path>, which exists only under the repo placement; this repo is <placement>` plus both fixes.
+  - id: P1.T2.S3
+    text: |-
+      REFACTOR: keep the qualifier and path patterns as named module constants with one docstring each; no I/O in the module.
+- number: 3
+  title: Wire it into the one evaluation (R8)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: in tests/unit/test_docs_check.py (and the derived-witness tests if they pin evaluate's signature): evaluate on a quiet repo with an unqualified page returns the placement finding in both modes (base and structure only); on a repo placement it does not; an unreadable placement (config_space raising SettingsError) is a DocsEnvError, so `fr docs check` exits 2 and deliver's docs_witness refuses rather than crashing; render.findings_text prints the finding with both fixes.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: load_config hands back the placement it resolved inside its SettingsError wrap (a small result object or tuple; update docs_cmd.py and run/evidence/derived.py), Page keeps the text load_pages read (excluded from equality and from status output), evaluate takes the placement and adds placement findings for quiet and stealth, Finding's docstring names the kind, render prints it.
+  - id: P1.T3.S3
+    text: |-
+      REFACTOR: one call path for the placement from load_config to evaluate; no second config_space call; run ruff format and ruff check on the touched files.
+- number: 4
+  title: Scenario end to end (R9)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: tests/scenarios/docs-check-placement-advice.sh plus its test in tests/integration/test_scenarios.py (and the scenario list there): a fixture repo made quiet the way existing quiet scenarios do it (read tests/scenarios/epics-quiet.sh and quiet-readers.sh; `.fr/docs.yaml` on fr-config), a page with an unqualified docs/fr/ path fails `fr docs check` with exit 1 naming page:line and both fixes; qualifying it passes; the same page passes in a repo-placement fixture.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: make the scenario pass against the installed candidate; set the row docs-check-placement-advice's levels (unit and int refs) and status in the phase record's acceptance section.
+- number: 5
+  title: Say it where readers look (R4 docs-currency part, R13)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      Edit docs/docs-currency.md: rewrite "Adopt it in your repo" so it leads with quiet (`.fr/docs.yaml` lives on fr-config and reaches it by a pull request to that branch; read the code for how fr and the operator change fr-config) and gives repo and stealth where they differ, before any `git add`; document the placement finding (what it reads, what qualifies, both fixes, that it runs only under quiet and stealth) and that an existing quiet or stealth repo fails the check after upgrading until its pages are qualified; read the whole page for contradictions with the new text; update its reviewed stamp.
+  - id: P1.T5.S2
+    text: |-
+      Update plugins/super-fr/rules/docs-currency.md and .claude/rules/explainers-currency.md to name the placement finding; run `uv run python scripts/sync-opencode.py` and `uv run python scripts/sync-hermes.py`; then run `uv run fr docs check --base origin/main` and keep its placement findings list (the later page phases fix them) in the phase return.
+  - id: P1.T5.S3
+    text: |-
+      Run the declared fast tier last in the devcontainer: `fr isolation exec -- uv run pytest --fr-scope origin/main --fr-scope-budget 120 --fr-scope-deadline 240 --fr-ended -n 4 -q --no-cov`, plus the new scenario's test by name.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

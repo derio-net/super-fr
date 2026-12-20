@@ -1,0 +1,110 @@
+schema_version: 2
+phase:
+  number: 2
+  title: The shipped docs-accuracy lens and fr lenses reset (R10-R13 lens parts)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - docs-accuracy-lens-shipped
+  tier: standard
+  files:
+  - plugins/super-fr/defaults/lenses/docs-accuracy.yaml
+  - packages/fr/src/fr/defaults/lenses/docs-accuracy.yaml
+  - packages/fr/src/fr/lenses/**
+  - packages/fr/src/fr/commands/lenses_cmd.py
+  - packages/fr/src/fr/artifacts/trigger.py
+  - packages/fr/src/fr/artifacts/registry.py
+  - packages/fr/src/fr/artifacts/agents_kind.py
+  - packages/fr/src/fr/agents/**
+  - .claude/agents/fr-*.md
+  - plugins/super-fr/agents/fr-phase-executor.md
+  - plugins/super-fr/agents/fr-spec-reviewer.md
+  - plugins/super-fr/skills/fr-brainstorming/SKILL.md
+  - plugins/super-fr/skills/fr-execute/SKILL.md
+  - plugins/super-fr/skills/fr-plan/SKILL.md
+  - .opencode/**
+  - .hermes/**
+  - tests/unit/test_lenses_*.py
+  - tests/unit/test_tripwire_shipped_defaults.py
+  - tests/unit/test_tripwire_agents_data.py
+  - tests/scenarios/lenses-reset-shipped.sh
+  - tests/integration/test_scenarios.py
+  - docs/review-lenses.md
+  - docs/reference/cli.md
+  - README.md
+  - AGENTS.md
+  estimate_lines: 700
+tasks:
+- number: 1
+  title: Ship the lens (R10)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: update tests/unit/test_tripwire_shipped_defaults.py, test_lenses_resolve.py and test_lenses_cmd.py to expect five shipped lenses including docs-accuracy, whose brief asks for every touched page read in full, contradictions across sections (opening, adoption steps, examples, diagrams, lifecycle, CI and fetch) and placement-only path advice, with page line and code file:line, ending with the shared out-of-lens sentence.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: write plugins/super-fr/defaults/lenses/docs-accuracy.yaml (start from fr-config/.fr/lenses.yaml's text and strengthen it per R10), run `uv run python scripts/sync-defaults-data.py`.
+- number: 2
+  title: fr lenses reset (R11)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: tests/unit/test_lenses_reset.py: pure fr/lenses/reset.py drops one definition, keeps every other key and their order, gives an empty mapping when nothing remains, refuses an id not shipped or not defined by the repo; the command under repo previews without --yes and rewrites the checkout file with --yes; under quiet with a fake writer (fr.config.migrate.writer_for monkeypatched) it fetches, refuses with no configuration branch, builds from writer.tip(space.tree_path("lenses.yaml")) not the worktree file, and proposes the result, printing the URL; the preview says comments are not kept.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: implement fr/lenses/reset.py and the `reset` verb in commands/lenses_cmd.py; keep lenses in READ_ONLY_COMMANDS and update the module docstring, group help and the trigger.py note to say reset writes configuration only.
+  - id: P2.T2.S3
+    text: |-
+      Scenario tests/scenarios/lenses-reset-shipped.sh plus its test in tests/integration/test_scenarios.py: `fr lenses list` shows docs-accuracy as shipped; a repo-placement fixture defining docs-accuracy in .fr/lenses.yaml with a require rule previews, then `--yes` drops the definition and keeps the rule; `fr lenses show docs-accuracy` then reports the shipped source. Set the row's levels and status in the record.
+- number: 3
+  title: Every text that lists the shipped lenses (R13)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      Name the fifth lens in plugins/super-fr/skills/{fr-brainstorming,fr-execute,fr-plan}/SKILL.md and plugins/super-fr/agents/fr-{phase-executor,spec-reviewer}.md; follow AGENTS.md's agents procedure exactly (scripts/sync-agents-data.py, the agents kind's current_version in fr/artifacts/registry.py, fr.agents.CANONICAL_SHA256 and PINNED_AT_VERSION, the rerender hop in MIGRATIONS, `uv run fr migrate artifacts --yes`), then scripts/sync-opencode.py and scripts/sync-hermes.py.
+  - id: P2.T3.S2
+    text: |-
+      Update docs/review-lenses.md (five shipped texts, the docs-accuracy text, `fr lenses reset` and when to use it, the read-only wording), AGENTS.md's lens notes, and regenerate README.md and docs/reference/cli.md with `uv run python scripts/sync-readme.py`; update each touched page's reviewed stamp.
+  - id: P2.T3.S3
+    text: |-
+      Run the declared fast tier last in the devcontainer (same command as phase 1), plus the new scenario's test by name.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

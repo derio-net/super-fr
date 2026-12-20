@@ -1,0 +1,58 @@
+schema_version: 2
+phase:
+  number: 3
+  title: Audit and correct the guides, docs/*.md (R1-R4, R3a, R14)
+  tag: agentic
+  depends_on:
+  - 2
+  tracking_issue: null
+  acceptance:
+  - docs-placement-first-use-guidance
+  tier: standard
+  files:
+  - docs/*.md
+  estimate_lines: 500
+tasks:
+- number: 1
+  title: Read every guide whole against the code
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      For each of the 13 docs/*.md pages, read the whole page and check every placement statement against the code (fr.artifacts.paths and layout, fr.config.space, fr.settings init, fr.placement, the relevant command modules): opening and tldr, adoption and first-use steps, examples, diagrams and figures, lifecycle (create, archive, close-out, move), CI and fetch instructions, and statements in different sections that contradict each other. Record file:line evidence per finding.
+- number: 2
+  title: Correct them, quiet first (R3, R3a, R4)
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      Correct each false or misleading statement in the page's prose and examples, leading with quiet and giving repo and stealth where they differ, with R3a's defaults; fix docs/epics.md per R4 at its first path. Keep text other open PRs added (R14); touch only placement guidance. Update each changed page's reviewed stamp with what changed.
+  - id: P3.T2.S2
+    text: |-
+      Run `uv run fr docs check --base origin/main` until no placement finding remains on docs/*.md, build the site (`uv run python scripts/build-site.py` per docs/docs-currency.md's build section) and read the rendered guides/docs-currency.html and guides/epics.html first-use sections.
+- number: 3
+  title: Return the dispositions
+  steps:
+  - id: P3.T3.S1
+    text: |-
+      Return one disposition per page (no placement claims / true as written / corrected: what) with its findings and file:line evidence, for the orchestrator's spec-journal entries; run the declared fast tier last.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

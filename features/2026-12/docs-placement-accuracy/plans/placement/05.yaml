@@ -1,0 +1,65 @@
+schema_version: 2
+phase:
+  number: 5
+  title: Audit and correct the reference, docs/reference/*.md and its help-string
+    sources (R1-R3a, R14)
+  tag: agentic
+  depends_on:
+  - 4
+  tracking_issue: null
+  acceptance:
+  - docs-placement-first-use-guidance
+  tier: standard
+  files:
+  - docs/reference/*.md
+  - packages/fr/src/fr/commands/*.py
+  - plugins/super-fr/skills/*/SKILL.md
+  - README.md
+  - .opencode/skills/**
+  - .hermes/skills/**
+  - tests/unit/test_*help*.py
+  estimate_lines: 400
+tasks:
+- number: 1
+  title: Read every reference page whole against the code
+  steps:
+  - id: P5.T1.S1
+    text: |-
+      For each of the 8 docs/reference/*.md pages apply phase 3's reading; in docs/reference/cli.md's generated tree trace each false placement claim (for example `fr journal add`, `fr run cost`, `fr init scaffold`) to its help string or skill description.
+- number: 2
+  title: Correct them at their source
+  steps:
+  - id: P5.T2.S1
+    text: |-
+      Correct page prose as in phase 3; fix generated claims in the help strings or skill descriptions (text only, no behaviour change; update any test asserting the old text), regenerate with `uv run python scripts/sync-readme.py`, and after a skill edit run scripts/sync-opencode.py and scripts/sync-hermes.py.
+  - id: P5.T2.S2
+    text: |-
+      Run `uv run fr docs check --base origin/main`: no finding of any kind may remain on any page; build the site and read the rendered reference pages you changed.
+- number: 3
+  title: Return the dispositions
+  steps:
+  - id: P5.T3.S1
+    text: |-
+      Return one disposition per page with findings and evidence; record the change fragment with `uv run fr change add --bump minor --summary "<the R13 summary: placement finding in fr docs check (an existing quiet or stealth repo with unqualified repo-layout page advice fails it after upgrading), shipped docs-accuracy lens, fr lenses reset>"`; run the declared fast tier last.
+state:
+  steps:
+    P5.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
