@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/gatebackfill/**
   - packages/fr/src/fr/commands/gate_cmd.py
-reviewed: 2026-12-21 stealth keeps the artifacts in the tracking repo, not on `fr`; the repo-file commands and the clean-tree condition for closes say which placement they mean; a pass reads a quiet repo's settings on `fr-config`; `.fr/profiles.yaml` is in the configuration space (docs-placement-accuracy); 2026-12-19 evidence reads leave the checkout index untouched; last-gate advice no longer points to a workflow that makes releases; tracker closure is unchanged
+reviewed: 2026-12-21 under quiet and stealth a merged feature's plan is frozen, so its `--tick` line is refused and a `plan:` key is discharged only through its owed journal entry, while `closeout outcome` and `set-status` record in `after-merge/` and push at once (review p3-r1); stealth keeps the artifacts in the tracking repo, not on `fr`; the repo-file commands and the clean-tree condition for closes say which placement they mean; a pass reads a quiet repo's settings on `fr-config`; `.fr/profiles.yaml` is in the configuration space (docs-placement-accuracy); 2026-12-19 evidence reads leave the checkout index untouched; last-gate advice no longer points to a workflow that makes releases; tracker closure is unchanged
 ---
 
 # `fr gate backfill` — bring old owed work into the gate lanes
@@ -106,9 +106,22 @@ comment and output then say that the next backfill will close it, unless that ch
 driver's rows-walked pass never keeps keys, because its rows are walked.
 
 The repo-file commands that the dry run prints (`fr plan edit --tick`, `fr closeout outcome`,
-`fr acceptance set-status`) are yours to run. Under the `repo` placement they change files of
-the product, so run them on a branch for your own chore PR. Under quiet and stealth they write
-fr's records on the placement branch, and need no PR. Backfill itself never writes either.
+`fr acceptance set-status`) are yours to run. Backfill itself never writes them. Where they
+write depends on the placement:
+
+- **Quiet and stealth.** On a merged feature, `fr closeout outcome` and `fr acceptance
+  set-status` record in that feature's `after-merge/` directory on the placement branch, and
+  push at once. No PR is involved. A merged feature's plan is frozen, so `fr plan edit --tick`
+  on it, run from a product checkout, is refused, and nothing is written. Do not run it in
+  the placement worktree either: there it would commit into the frozen part, unpushed. A
+  `plan:` key of a merged feature is then discharged only when its `owed` journal entry is
+  resolved `fixed` with `fr journal resolve` (the tracker prints that command when such an
+  entry exists). Without one, the phase stays unticked and the key stays owed: the `--tick`
+  lines printed for it are refused the same way. A printed
+  `<plan-dir>` names another feature's plan that has not merged: run the line in that
+  feature's workspace, as its note says.
+- **`repo`.** The commands change files of the product, so run them on a branch for your own
+  chore PR.
 
 ## Decisions
 

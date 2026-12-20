@@ -16,7 +16,7 @@ covers:
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-21 the driver serves only a quiet or stealth repo; `.fr/triage.yaml` is on `fr-config` under quiet; fr's progress commits reach a draft only under `repo`, and the merge tree holds fr's records only there (docs-placement-accuracy); 2026-12-19 configuration proposals still use their own index even from a hook; fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35); the standalone move's PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-21 issue intake's `pr_authors` file is located on `fr-config` under quiet (review p3-r6); the driver serves only a quiet or stealth repo; `.fr/triage.yaml` is on `fr-config` under quiet; fr's progress commits reach a draft only under `repo`, and the merge tree holds fr's records only there (docs-placement-accuracy); 2026-12-19 configuration proposals still use their own index even from a hook; fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35); the standalone move's PR hint under git.pr ask (p4-r15)
 ---
 
 # Merge protection for `main`
@@ -500,7 +500,8 @@ operator approved it. Spec: `2026-11-17-triage-intake`.
 
 An issue is eligible when at least one of these is true:
 
-- Its author is the user that ran `collect`, or a login in `pr_authors` of `.fr/triage.yaml`.
+- Its author is the user that ran `collect`, or a login in `pr_authors` of `.fr/triage.yaml`
+  (in the repo's configuration space: the `fr-config` branch under quiet).
 - Its author association is `OWNER`, `MEMBER` or `COLLABORATOR`.
 - It has the `ready-fr` label and an admit marker that a trusted account wrote. The
   marker's digest equals the digest of the issue's current title and body. `fr triage admit
