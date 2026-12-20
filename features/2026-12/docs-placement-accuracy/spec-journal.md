@@ -303,3 +303,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-docs-placement-accuracy--placement-p5 created=2026-12-20T21:57:10+00:00 -->
 ### phase-split-2026-12-docs-placement-accuracy--placement-p5 · decision · review-size: the 8 reference pages plus the help-string sources of the generated CLI tree are a separate review
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-docs-placement-accuracy--placement-p3-1 created=2026-12-20T21:58:28+00:00 -->
+### phase-split-2026-12-docs-placement-accuracy--placement-p3-1 · decision · review-size: the 37-page audit (R1-R4, R3a, R14) is split by section; the 13 guides (about 3,900 lines) are one reviewable diff
