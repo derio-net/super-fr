@@ -35,12 +35,20 @@ steps:
           findings: superseded,d-r1,d-r2,d-r3,d-r4,d-r5
           unobserved: reviewer,reviewer-return
   deliver:
-    state: running
-    at: '2026-12-20T08:47:08+00:00'
+    state: done
+    at: '2026-12-20T09:31:40+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2135
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-20T08:47:08+00:00'
           harness: claude-code
+          returned: '2026-12-20T09:30:45+00:00'
+          outcome: done
+        evidence:
+          tests: ci:3690ecb31508f031eb29b8668f2af30364979e55+7a1c63abd3daaf47926a749bf87d4e4d96516f77;tree=cecfc1e3f3844765e6ec8de0e144a320c2861e9de472cc60841a2d78ab22dd1f
+          docs: 7a1c63abd3daaf47926a749bf87d4e4d96516f77:34b7c2f1473976baa95e2ed2eea461a0ef98dbe18750c66550324a69f3a081e1
+          settle: fix/fix:clean/green@3690ecb31508f031eb29b8668f2af30364979e55
 fr_version: 10.1.1
 pr: https://github.com/derio-net/super-fr/pull/2135
