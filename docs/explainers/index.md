@@ -38,7 +38,7 @@ covers:
   - packages/fr/src/fr/commands/gate_cmd.py
   - packages/fr/src/fr/triage/batch_drive.py
   - scripts/release_forge.py
-reviewed: 2026-12-19 the queue makes releases and the guarded workflow only checks and tags
+reviewed: 2026-12-20 still true for a feature run; fr-goal sends larger designs to fr-wayfinding before starting a feature run; 2026-12-19 the queue makes releases and the guarded workflow only checks and tags
 writing_standard: none
 ---
 

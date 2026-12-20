@@ -32,6 +32,9 @@ way. Nothing is decoration.
 
 Trust is not a vibe. fr assembles it, one guarantee at a time.
 
+For a design that spans several deliverable features, [chart an epic first](../epics.md#chart-an-epic-with-fr-wayfinding).
+A feature run then builds one eligible child, not the parent.
+
 ## The flow: /fr-goal
 
 The same sequence runs every time, in an isolated workspace, and it pauses only

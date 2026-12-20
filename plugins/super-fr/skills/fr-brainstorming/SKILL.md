@@ -42,6 +42,15 @@ fr isolation up --branch <feature-branch> [--profile <name>]
 - From here on, follow the fr-isolation skill's exec-bridge discipline:
   read/edit files in the worktree, run every command through
   `fr isolation exec -- ...`.
+- **Epic intake and handoff.** Redirect a design spanning independently deliverable
+  subsystems to `fr-wayfinding` before starting a feature cursor or writing a spec.
+  If a feature gate is already open, leave it blocked, report the run ID, and chart in
+  a distinct workspace and session. Do not answer the gate with chart questions or
+  reuse the run as a child. For a child, read the landed chart, check the target
+  itself as described in `fr-wayfinding`, and run `fr epic check <slug> --ready S<n>`
+  in isolation before asking a child question. Stop on failure. In the new spec put
+  `epic: <slug>#S<n>` in front matter and cite the implemented decisions as
+  `epic:<slug>#D<n>`; do not rewrite frozen specs.
 - **Standalone invocation only:** also start the run cursor now —
   `fr run start fr-goal --branch <feature-branch> --driver standalone`, or
   `fr run adopt <plan-dir|spec>` when work already exists on disk — so

@@ -150,6 +150,11 @@ development environment. If nobody has set that up, it pauses and offers the
 setup interview; it does not work directly on your machine
 (`plugins/super-fr/skills/fr-brainstorming/SKILL.md:23-53`).
 
+If the request spans several independently deliverable features, start with
+[fr-wayfinding](../epics.md#chart-an-epic-with-fr-wayfinding), not a feature run. If
+that becomes clear at an open feature gate, leave the original run blocked and chart
+in a separate workspace and session.
+
 ## How does the workflow fit together?
 
 The simple loop above combines several narrower super-fr features, and the

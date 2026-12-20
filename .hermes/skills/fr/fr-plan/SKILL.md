@@ -37,6 +37,12 @@ number). The renderer / observer / diff / apply chain depends on this shape.
 
 ## Procedure
 
+**Epic child.** If the spec names `epic: <slug>#S<n>`, read the landed chart and its
+decisions first. Check the target itself as described in `fr-wayfinding` and run
+`fr epic check <slug> --ready S<n>` in isolation before asking planning questions or
+creating or editing the plan. Stop on failure. Plan against the linked spec and the
+decisions it cites, not the whole chart; never rewrite a frozen spec.
+
 1. Read context (recent commits, existing plans, spec file).
 2. Confirm scope. Decompose if too large.
 3. Propose 2-3 approaches with tradeoffs. Recommend one.
