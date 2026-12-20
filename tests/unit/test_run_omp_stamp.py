@@ -52,6 +52,19 @@ def _seed(root: Path, text: str) -> Path:
     return path
 
 
+def test_the_run_kind_moved_to_thirteen_and_the_model_writes_it() -> None:
+    """The first stamp capable of carrying an omp attempt remains round-trippable."""
+    import yaml
+    from fr.run.legacy_v13 import RunStateV13
+    from fr.run.model import dump_run_state
+
+    state = parse_run_state(V13_OMP)
+    saved = RunStateV13.model_validate(yaml.safe_load(dump_run_state(state)))
+    assert saved.schema_version == 13
+    assert saved.model_dump(exclude_none=True) == state.model_dump(exclude_none=True)
+    assert current_run_schema_version() == ARTIFACT_KINDS["run"].current_version >= 13
+
+
 def test_a_cursor_whose_attempt_records_omp_reads_under_the_live_model() -> None:
     state = parse_run_state(V13_OMP)
     (attempt,) = state.steps["implement"].units["phase/1/implement-phase"].attempts
@@ -68,6 +81,18 @@ def test_the_hop_is_registered_stamp_only_from_twelve_to_thirteen() -> None:
     chain = MIGRATIONS.chain("run", 12)
     assert (chain[0].from_version, chain[0].to_version) == (12, 13)
     assert "stamp only" in chain[0].description
+
+
+def test_a_v12_cursor_is_stamped_thirteen_and_its_body_is_untouched() -> None:
+    """Exercise the historical hop independently of the hops after it."""
+    from fr.artifacts.runner import MigrationRegistry, migrate_text
+
+    registry = MigrationRegistry(
+        kinds={"run": dataclasses.replace(ARTIFACT_KINDS["run"], current_version=13)}
+    )
+    registry.register(MIGRATIONS.chain("run", 12)[0])
+    migrated = migrate_text("run", V12, registry=registry)
+    assert migrated == V12.replace("schema_version: 12", "schema_version: 13")
 
 
 def test_a_v12_cursor_is_stamped_current_and_its_body_is_untouched(tmp_path: Path) -> None:

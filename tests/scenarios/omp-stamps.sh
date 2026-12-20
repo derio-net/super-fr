@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Row omp-harness-stamps (spec 2026-12-15-omp-harness R22): a run cursor whose attempt records the
-# harness `omp` carries the run kind's version 13 and `fr validate artifacts` passes on it, and
-# a version-12 cursor is `stale, migratable` (stamp only), never a validation error. The fixture
-# is a fresh `git init` with two hand-written cursors; no forge.
+# Version 13 introduced omp. Both that cursor and its v12 predecessor must
+# remain migratable, and the installed reader must accept the migrated attempt.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 
 git init -q -b main . || fail "git init"
+scenario_require_fresh_repo
 runs=${ART}/runs
 mkdir -p "$runs"
 cursor() { # <schema_version> <harness>
@@ -14,8 +13,14 @@ cursor() { # <schema_version> <harness>
 }
 
 cursor 13 omp > "$runs/r1.yaml"
+run_fr out validate artifacts --kind run --allow-migratable
+require_exit 0 "$out"
+expect_grep 'stale, migratable' "$out" "version 13 still admits the omp harness"
+run_fr out migrate artifacts --yes --path "$runs/r1.yaml"
+require_exit 0 "$out"
 run_fr out validate artifacts --kind run
 require_exit 0 "$out"
+expect_grep 'harness: omp$' "$(cat "$runs/r1.yaml")" "migration kept the omp attempt"
 
 cursor 12 claude-code > "$runs/r1.yaml"
 before="$(cksum < "$runs/r1.yaml")"
