@@ -24,6 +24,20 @@ rows:
     notes: ''
     verify: candidate
     scenario: tests/scenarios/wayfinding.sh
+  - id: wayfinding-live-answer
+    capability: Epics
+    acceptance: An operator using the released skill can trace a fresh answer to the
+      corresponding decision and see an unanswered question stay undecided.
+    origin:
+    - spec:2026-12-wayfinding-candidate#R2
+    levels: {}
+    status: walk-owed
+    notes: Separately authorized released-build interactive walk only; candidate rehearsal
+      is not this proof.
+    verify: live
+    issues:
+    - derio-net/super-fr#1658
+    - derio-net/super-fr#2084
 amendments:
   - row: epic-wayfinding-skill
     op: set-status
