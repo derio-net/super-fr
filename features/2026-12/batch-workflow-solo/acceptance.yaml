@@ -87,9 +87,12 @@ rows:
     - spec:2026-12-batch-workflow-solo#R9
     - spec:2026-12-batch-workflow-solo#R9a
     - spec:2026-12-batch-workflow-solo#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_solo_debug
+    status: ci
+    notes: Installed solo-debug plus disposable declaration, human receipt, cutover,
+      stale reader and lost lease/CAS controls; no live collection or client walk.
     verify: candidate
     scenario: tests/scenarios/solo-debug.sh
   - id: solo-lifecycle
