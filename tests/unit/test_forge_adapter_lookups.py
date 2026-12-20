@@ -67,7 +67,9 @@ _DEFAULT_BRANCH_OUT = {
 }
 
 _PR_ARGV = {
-    "github": ["gh", "pr", "view", "feat/x", "--json", "state,url,mergedAt,updatedAt"],
+    "github": ["gh", "pr", "view", "feat/x", "--json",
+               "state,url,mergedAt,updatedAt,headRefName,headRefOid,baseRefName,"
+               "isCrossRepository,mergeCommit"],
     "gitlab": ["glab", "mr", "view", "feat/x", "--output", "json"],
     "gitea": [
         "tea", "api", "-i", "/repos/{owner}/{repo}/pulls?state=all&sort=recentupdate&limit=50",
@@ -84,7 +86,20 @@ def _pr_out(backend: str, native_state: str) -> str:
         )
     if backend == "gitlab":
         merged_at = "2026-10-01T00:00:00Z" if native_state == "merged" else None
-        return json.dumps({"state": native_state, "web_url": "u", "merged_at": merged_at})
+        return json.dumps(
+            {
+                "state": native_state,
+                "web_url": "u",
+                "merged_at": merged_at,
+                "source_branch": "feat/x",
+                "target_branch": "trunk",
+                "sha": "a" * 40,
+                "source_project_id": 7,
+                "target_project_id": 7,
+                "squash_commit_sha": "b" * 40,
+                "merge_commit_sha": "c" * 40,
+            }
+        )
     # Gitea's API PullRequest (tests/fixtures/gitea/pulls_all.json), not tea's listing.
     merged = native_state == "merged"
     merged_at = "2026-10-01T00:00:00Z" if merged else None
@@ -153,7 +168,18 @@ def test_pr_for_branch_sends_todays_argv_and_normalises_the_record(
     run = _Scripted(out=_pr_out(backend, _NATIVE[backend][state]))
     pr = _client(backend).pr_for_branch("feat/x", cwd=tmp_path, run=run)
     merged_at = "2026-10-01T00:00:00Z" if state == "MERGED" else None
-    assert pr == {"state": state, "url": "u", "mergedAt": merged_at, "updatedAt": None}
+    assert pr is not None
+    assert (pr["state"], pr["url"], pr["mergedAt"], pr["updatedAt"]) == (
+        state,
+        "u",
+        merged_at,
+        None,
+    )
+    if backend == "gitlab" and state == "MERGED":
+        assert pr["headRefName"] == "feat/x" and pr["baseRefName"] == "trunk"
+        assert pr["headRefOid"] == "a" * 40 and pr["mergeCommit"] == {"oid": "c" * 40}
+        assert pr["squashCommit"] == {"oid": "b" * 40}
+        assert pr["isCrossRepository"] is False
     assert run.calls == [(_PR_ARGV[backend], tmp_path)]
 
 

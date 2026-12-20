@@ -63,17 +63,30 @@ def subprocess_runner(
     and an expiry returns exit 124 with a `timed out` stderr instead of
     raising, so a caller reads it as a failure (for a probe: `unknown`)."""
     try:
-        return subprocess.run(
+        # Git's NUL-delimited names are filesystem bytes. Text mode silently
+        # turns CR into LF, potentially checking a different file.
+        nul = (
+            capture
+            and Path(argv[0]).name == "git"
+            and "-z" in argv
+            and ("diff" in argv or "log" in argv)
+        )
+        result = subprocess.run(
             argv,
             cwd=cwd,
             check=check,
             capture_output=capture,
-            text=True,
+            text=not nul,
             # Explicit environments (including exec passthrough) are complete.
             env=git_env() if env is None and Path(argv[0]).name == "git" else env,
             timeout=timeout,
             stdin=subprocess.DEVNULL if timeout is not None else None,
         )
+        if nul:
+            return subprocess.CompletedProcess(
+                argv, result.returncode, os.fsdecode(result.stdout), os.fsdecode(result.stderr)
+            )
+        return result
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(
             argv, 124, stdout="", stderr=f"{argv[0]}: timed out after {timeout:g}s\n"

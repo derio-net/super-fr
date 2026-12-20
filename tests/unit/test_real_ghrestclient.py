@@ -648,6 +648,28 @@ def test_pr_for_branch_derives_the_repo_from_origin(tmp_path: Path) -> None:
     }
 
 
+@pytest.mark.parametrize(("source", "cross"), [(7, False), (8, True), (None, True)])
+def test_pr_for_branch_binds_a_squash_to_its_source(tmp_path: Path, source, cross) -> None:
+    import json
+
+    pull = {
+        "state": "closed",
+        "merged_at": "2026-10-01T00:00:00Z",
+        "merge_commit_sha": "b" * 40,
+        "head": {"repo": {"id": source}, "ref": "topic", "sha": "a" * 40},
+        "base": {"repo": {"id": 7}, "ref": "trunk"},
+    }
+
+    def run(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([pull]))
+
+    pr = RealGhRestClient().pr_for_branch("topic", cwd=_checkout(tmp_path), run=run)
+    assert pr is not None and pr["state"] == "MERGED"
+    assert pr["headRefName"] == "topic" and pr["baseRefName"] == "trunk"
+    assert pr["isCrossRepository"] is cross
+    assert pr["headRefOid"] == "a" * 40 and pr["mergeCommit"]["oid"] == "b" * 40
+
+
 def test_default_branch_derives_the_repo_from_origin(tmp_path: Path) -> None:
     repo = _checkout(tmp_path)
     runner = _Runner(FixtureGh())

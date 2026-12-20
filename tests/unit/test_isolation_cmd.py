@@ -978,13 +978,46 @@ def test_verify_merge_reaped_verified(repo: Path, monkeypatch: pytest.MonkeyPatc
     assert "✓" in res.output
 
 
+def test_verify_merge_reaped_requires_fresh_default_unless_explicit(repo, monkeypatch):
+    stub = _ReapedStub(_reaped_res(superseded=["b.py"], base_sha="a" * 40))
+    monkeypatch.setattr(isolation_cmd, "current_default", lambda *args: False)
+    res = _invoke_reaped(repo, monkeypatch, stub)
+    assert res.exit_code == 1 and "current default" in res.output
+    assert "superseded" not in res.output
+    res = runner.invoke(
+        app,
+        [
+            "isolation",
+            "verify-merge",
+            "--repo",
+            str(repo),
+            "--branch",
+            "feat/r",
+            "--default-branch",
+            "main",
+        ],
+    )
+    assert res.exit_code == 0 and "superseded: ['b.py']" in res.output
+
+
 def test_verify_merge_reaped_changes_missing_exits_1(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    stub = _ReapedStub(_reaped_res(verified=False, changes_present=False, missing=["a.py"]))
+    stub = _ReapedStub(
+        _reaped_res(
+            verified=False,
+            changes_present=False,
+            missing=["a.py"],
+            superseded=["b.py"],
+            base_sha="a" * 40,
+        )
+    )
+    monkeypatch.setattr(isolation_cmd, "current_default", lambda *args: True)
     res = _invoke_reaped(repo, monkeypatch, stub)
     assert res.exit_code == 1
-    assert "a.py" in res.output
+    assert "changes missing from origin/main: ['a.py']" in res.output
+    assert "superseded: ['b.py']" in res.output
+    assert "cherry-pick" not in res.output and "fresh PR" not in res.output
     assert "already reaped" in res.output
 
 

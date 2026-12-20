@@ -19,7 +19,7 @@ import shutil
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, cast
+from typing import IO, TYPE_CHECKING, Any, cast
 
 from fr.isolation import preserve as _preserve
 from fr.isolation.branchrefs import _realpath
@@ -149,7 +149,7 @@ class GcSweeper:
             # which judges the branch itself.
             pr_state = None
         if pr_state == "MERGED":
-            return self._reap_or_classify(wt, state, "merged", dry_run)
+            return self._reap_or_classify(wt, state, "merged", dry_run, pr)
         if pr_state == "OPEN":
             return GcAction(wt, state.branch, "open", "skipped")
         # No MERGED/OPEN PR. Before warning forever, check whether the branch's
@@ -164,7 +164,12 @@ class GcSweeper:
         )
 
     def _reap_or_classify(
-        self, wt: str, state: IsolationState, verdict: str, dry_run: bool
+        self,
+        wt: str,
+        state: IsolationState,
+        verdict: str,
+        dry_run: bool,
+        pr: dict[str, Any] | None = None,
     ) -> GcAction:
         """Shared tail for both reap-eligible verdicts (MERGED-by-PR and
         merged-by-content, phase 3, #467 spec §3.5): the classification that
@@ -231,14 +236,14 @@ class GcSweeper:
             # for a workspace the live run then reaps — the preview/live
             # divergence this dry-run change exists to remove (phase-3 review
             # f5). Same sibling idiom as `_merged_by_content`.
-            hazard = sibling._reap_hazard(state)
+            hazard = sibling._reap_hazard(state, pr)
             if hazard is not None:
                 return GcAction(wt, state.branch, verdict, "would-skip", hazard.detail)
             return GcAction(wt, state.branch, verdict, "would-reap")
         try:
             # Said before anything is removed, and only once no hazard refuses the teardown
             # (`down` asks again): a log line must not name a removal that never happened.
-            hazard = sibling._reap_hazard(state)
+            hazard = sibling._reap_hazard(state, pr)
             if hazard is not None:
                 return GcAction(wt, state.branch, verdict, "skipped", hazard.detail)
             started = datetime.now(UTC).isoformat(timespec="seconds")

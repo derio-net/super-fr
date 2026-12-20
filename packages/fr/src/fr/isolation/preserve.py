@@ -187,6 +187,7 @@ class TeardownReport:
     preserved_files: int = 0
     skipped: list[str] = field(default_factory=list)
     unpreserved_runs: list[str] = field(default_factory=list)
+    superseded: list[str] = field(default_factory=list)
 
 
 @dataclass
