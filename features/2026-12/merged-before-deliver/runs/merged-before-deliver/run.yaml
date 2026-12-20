@@ -1,0 +1,14 @@
+schema_version: 13
+run: 2026-12-merged-before-deliver
+workflow: fr-debugging@1
+branch: fix/merged-before-deliver
+started: '2026-12-20T08:22:00+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 10.1.1
