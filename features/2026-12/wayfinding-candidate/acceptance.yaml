@@ -19,9 +19,13 @@ rows:
     - spec:2026-12-wayfinding-candidate#R4
     - spec:2026-12-wayfinding-candidate#R5
     - spec:2026-12-wayfinding-candidate#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_wayfinding
+    status: ci
+    notes: 'CI runs the installed CLI in a fictional repository: input, imports and
+      refusals, supersession, frozen specs, blocked and eligible children. No interactive
+      proof claimed.'
     verify: candidate
     scenario: tests/scenarios/wayfinding.sh
   - id: wayfinding-live-answer
