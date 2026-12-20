@@ -3,7 +3,7 @@ run: 2026-12-wayfinding-candidate
 workflow: fr-goal-light@1
 branch: feat/wayfinding-candidate
 started: '2026-12-20T14:58:07+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -94,14 +94,21 @@ steps:
     exit: 0
     stdout: ''
   lens-review:
-    state: running
-    at: '2026-12-20T15:43:46+00:00'
+    state: done
+    at: '2026-12-20T15:59:17+00:00'
     units:
       step/lens-review:
         attempts:
         - dispatched: '2026-12-20T15:43:46+00:00'
           harness: omp
           session: 01a2940f-db21-71e5-81bc-e284264b31b5
+          returned: '2026-12-20T15:59:16+00:00'
+          outcome: done
+        evidence:
+          review: wayfinding-lens-review
+          reviewer: docs-accuracy=ChartDocsReceipt,errors=FinalChartErrors,tests=ChartTestReceipt
+          findings: l-errors-r1,l-errors-r2,l-errors-r3,l-docs-accuracy-r1
+          lenses: docs-accuracy=15:l-docs-accuracy-r1;errors=26:l-errors-r1,l-errors-r2,l-errors-r3;tests=26:none
   deliver:
     state: pending
 fr_version: 10.1.1
