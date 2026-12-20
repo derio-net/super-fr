@@ -21,6 +21,8 @@ from fr.settings import SettingsError
 from fr.triage.errors import TriageError
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from fr.config.space import ConfigSpace
     from fr.triage.model import Facts, TriageConfig
 
@@ -35,13 +37,16 @@ class _Source:
     config: TriageConfig
     values: str
     selected: bool = False
-    written: tuple[str, str, str] | None = None
 
 
 _sources: dict[str, _Source] = {}
+# Only the latest write of this collect can be reloaded with the live view.
+_reload: tuple[Facts, Facts] | None = None
 
 
 def forget() -> None:
+    global _reload
+    _reload = None
     _sources.clear()
 
 
@@ -76,34 +81,92 @@ def _pass(facts: Facts) -> tuple[str, str, str]:
     return facts.kind, facts.scope, facts.collected_at
 
 
-def omit_guarded(facts: Facts, data: dict[str, Any]) -> None:
-    """Never persist an owner's executable values or trusted authors in shared facts."""
-    for repo, config in facts.config.items():
-        if config._owner_repo is None:
-            continue
-        for key in GUARDED_TRIAGE_KEYS:
-            data["config"][repo].pop(key, None)
-        source = _sources.get(repo.lower())
-        if source is not None and source.config is config:
-            source.written = _pass(facts)
+def for_disk(facts: Facts) -> dict[str, Any]:
+    """Keep local commands, author decisions and derived private text off disk."""
+    global _reload
+    owners = {repo for repo, config in facts.config.items() if config._owner_repo}
+    if not owners:
+        return facts.model_dump(mode="json", by_alias=True)
+
+    from fr.triage.collect import _withhold_untrusted
+    from fr.triage.model import TriageConfig
+
+    configs = facts.config.copy()
+    restricted: set[str] = set()
+    for repo in owners:
+        config = configs[repo]
+        if config.pr_authors:
+            restricted.add(repo)
+        safe = config.model_dump(exclude=set(GUARDED_TRIAGE_KEYS))
+        if facts.release_refusal(repo):
+            # A stop is not permission. Standalone commands must still report it.
+            safe["queue"] = {"release": "workflow"}
+        configs[repo] = TriageConfig.model_validate(safe)
+    saved = facts.model_copy(update={"config": configs})
+    if restricted:
+        # Stored claim and admission markers have no author association. They cannot
+        # prove independent authority once this pass ends. Never infer a settlement.
+        names = {repo.partition("/")[2].lower() for repo in restricted}
+        saved = saved.model_copy(
+            update={
+                "issues": [
+                    issue.model_copy(
+                        update={"claims": [], "admit_read": False, "admit_digest": None}
+                    )
+                    if issue.repo in restricted
+                    else issue
+                    for issue in facts.issues
+                ],
+                "stale_in_progress": [
+                    item
+                    for item in facts.stale_in_progress
+                    if item.key.partition("#")[0].lower() not in names
+                ],
+            }
+        )
+        saved = _withhold_untrusted(saved)
+    _reload = saved, facts
+    # Keep only the negative release signal, not even defaults for other guarded keys.
+    omissions = {
+        repo: set(GUARDED_TRIAGE_KEYS) - ({"queue"} if configs[repo].queue else set())
+        for repo in owners
+    }
+    return saved.model_dump(mode="json", by_alias=True, exclude={"config": omissions})
 
 
-def restore_collected(facts: Facts) -> None:
-    """The driver reloads facts after writing. Only the live collect can supply guarded keys."""
-    if not _sources:
-        return
-    for repo, config in facts.config.items():
-        source = _sources.get(repo.lower())
-        if source is None or source.written != _pass(facts):
-            continue
-        if (
-            config.model_fields_set.intersection(GUARDED_TRIAGE_KEYS)
-            or config.model_dump(exclude=set(GUARDED_TRIAGE_KEYS))
-            != source.config.model_dump(exclude=set(GUARDED_TRIAGE_KEYS))
-            or source.values != source.config.model_dump_json(by_alias=True)
-        ):
+def restore_collected(facts: Facts) -> Facts:
+    """Only restore the actual collecting pass, never replay a previous author decision."""
+    if _reload is None or _pass(_reload[0]) != _pass(facts):
+        return facts
+    saved, live = _reload
+    if facts != saved:
+        raise TriageError(_RECOLLECT)
+    for config in live.config.values():
+        if config._owner_repo:
+            check_fresh(config)
+    return live
+
+
+def queue_guard(repo: str) -> TriageConfig | None:
+    """Keep the original binding even if a later grant replaces or clears the cache."""
+    source = _sources.get(repo.lower())
+    return source.config if source is not None else None
+
+
+def recheck_queue(config: TriageConfig, root: Path) -> None:
+    from fr.config.space import config_space
+
+    try:
+        space = config_space(root)
+        source = _sources.get(config._owner_repo or "")
+        if source is None or source.config is not config or not source.selected:
             raise TriageError(_RECOLLECT)
-        facts.config[repo] = source.config
+        grant = trust.snapshot(space)
+        if grant != source.grant:
+            raise TriageError(_RECOLLECT)
+        require_current(space, grant)
+    except SettingsError as exc:
+        raise TriageError(f"{_RECOLLECT}: {exc}") from exc
 
 
 def select(repo: str, config: TriageConfig) -> None:

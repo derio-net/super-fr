@@ -24,7 +24,7 @@ from typer.testing import CliRunner
 
 from tests.unit.settings_repo import git
 from tests.unit.test_config_degraded import MINE_CANDIDATE, MINE_LIGHT, PROFILES
-from tests.unit.test_config_protection_executors import RULES, SLUG, _quiet_with_config
+from tests.unit.test_config_protection_executors import INSTALL, RULES, SLUG, _quiet_with_config
 
 BASE = f"repos/{SLUG}"
 CONFIG = f"{BASE}/branches/fr-config"
@@ -474,23 +474,73 @@ def test_prior_facts_cannot_ride_a_new_grant(site: Site, monkeypatch: pytest.Mon
 def test_driver_reload_keeps_live_commands_but_disk_cannot_replay_authority(
     site: Site, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    from fr.triage.model import Facts, load_facts, trusted_logins
+    from fr.triage.model import (
+        Facts,
+        Issue,
+        IssueClaim,
+        PullRequest,
+        StaleInProgress,
+        load_facts,
+        trusted_logins,
+    )
 
     monkeypatch.delenv("GH_HOST", raising=False)
     site.grant()
     config, _ = read_config_lenient(ClientForge(Reader(site)), SLUG)
     assert config is not None
+    stamp = "2026-12-20T00:00:00Z"
+    claim = IssueClaim(
+        signer="scope",
+        batch="batch",
+        claimed=stamp,
+        heartbeat=stamp,
+        expires=stamp,
+        comment_id=12,
+        created_at=stamp,
+    )
+    pr = PullRequest(
+        repo=SLUG,
+        number=3,
+        author="author",
+        title="local-title",
+        state="OPEN",
+        is_draft=False,
+        url="url",
+    )
+    issue = Issue(
+        repo=SLUG,
+        number=1,
+        title="local-issue",
+        state="open",
+        url="url",
+        author="author",
+        prs=[pr],
+        claims=[claim],
+        admit_digest="local-digest",
+        admit_read=True,
+    )
+    closed = StaleInProgress(
+        key=f"{SLUG.split('/')[1]}#2", title="local-closed", url="url", state="held", claims=[claim]
+    )
     facts = Facts(
         scope=SLUG,
         kind="repo",
-        collected_at="2026-12-20T00:00:00Z",
+        collected_at=stamp,
         repos=[SLUG],
-        issues=[],
+        issues=[issue],
+        prs=[pr],
+        batch_prs=[pr],
+        stale_in_progress=[closed],
         config={SLUG: config},
     )
     path = tmp_path / "facts.json"
     path.write_text(json.dumps(facts.to_json()))
-    live = load_facts(path).config_for(SLUG)
+    saved = path.read_text()
+    assert "local-" not in saved and "deploy" not in saved and "comment_id" not in saved
+    restored = load_facts(path)
+    assert restored.issues == [issue] and restored.stale_in_progress == [closed]
+    assert restored.batch_prs == [pr]
+    live = restored.config_for(SLUG)
     assert live.post_merge == ["deploy"]
     assert protection.refusal_at(site.root, None, "run queue") is None
     check_config_fresh(live, TRIAGE)
@@ -551,7 +601,9 @@ def test_unknown_evidence_refuses_execution_without_leaking_gh_output(site: Site
     )
     with pytest.raises(protection.ProtectionReadError) as error:
         profiles_config(site.root)
-    assert "secret" not in str(error.value)
+    from fr.triage.quota import is_rate_limited
+
+    assert is_rate_limited(str(error.value)) and "secret" not in str(error.value)
     assert "forge" not in profiles_config(site.root, unknown_ok=True)
     assert "secret" not in site.invoke()
 
@@ -625,3 +677,190 @@ def test_shipped_strategy_rechecks_export_after_manifest_lookup(
     with pytest.raises(WalkError, match="lost its owner authorization"):
         _walk(site.root)
     assert not (site.root / "ran").exists()
+
+
+def test_bad_storage_does_not_conceal_real_enforcement(site: Site) -> None:
+    site.grant()
+    site.file.write_text("invalid")
+    site.replies[RULE + "fr-config"] = json.loads(
+        (RULES / "pull-request-approved-dismiss-stale.json").read_text()
+    )
+    output = site.invoke()
+    assert "enforcement" in output and site.sha in output and "invalid or unreadable" in output
+    site.grant(ok=False)
+
+
+def test_absent_authorized_profiles_use_the_no_file_service_default(site: Site) -> None:
+    from fr.services.resolve import resolve_services
+
+    site.grant()
+    assert profiles_config(site.root) == {}
+    assert resolve_services(site.root).ci.source == "default"
+
+
+@pytest.mark.parametrize("site", [FILES], indirect=True)
+def test_successful_fetch_of_another_tip_is_not_authority(site: Site) -> None:
+    site.grant()
+    other = git(site.root, "rev-parse", site.sha + "^").strip()
+    git(site.root.parent / "origin.git", "update-ref", "refs/heads/fr-config", other)
+    assert "does not match" in site.grant(ok=False)
+    with pytest.raises(protection.UncheckedTipError, match="does not match"):
+        protection.read_checked(quiet_config_space(site.root), None, "ops", "run")
+
+
+@pytest.mark.parametrize(
+    "site", [{".fr/candidate-install": INSTALL.format(sentinel="authorized")}], indirect=True
+)
+def test_owner_walk_runs_only_the_authorized_executable(site: Site) -> None:
+    from tests.unit.test_config_protection_executors import _walk
+
+    site.grant()
+    dirty = quiet_config_space(site.root).dir / "candidate-install"
+    dirty.write_text(INSTALL.format(sentinel="dirty"))
+    _walk(site.root)
+    assert (site.root / "authorized").exists() and not (site.root / "dirty").exists()
+
+
+@pytest.mark.parametrize("site", [FILES], indirect=True)
+def test_export_refuses_an_existing_destination(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import tempfile
+
+    site.grant()
+    mkdtemp = tempfile.mkdtemp
+
+    def occupied(*, prefix: str) -> str:
+        path = Path(mkdtemp(prefix=prefix))
+        (path / ".fr").mkdir()
+        (path / ".fr/candidate-install").write_text("collision")
+        return str(path)
+
+    monkeypatch.setattr(tempfile, "mkdtemp", occupied)
+    with pytest.raises(protection.UncheckedTipError, match="cannot export"):
+        tip.export_checked(quiet_config_space(site.root), None, "install")
+
+
+@pytest.mark.parametrize("site", [FILES], indirect=True)
+def test_shipped_walk_refuses_an_override_appearing_after_selection(site: Site) -> None:
+    from fr.verification.walk import WalkError
+
+    from tests.unit.test_config_protection_executors import _walk
+
+    manifest = resolve_strategy("candidate", site.root)
+    assert "REPO-OVERRIDE" not in manifest.description
+    site.grant()
+    with pytest.raises(WalkError, match="changed or lost authority"):
+        _walk(site.root, manifest=manifest)
+
+
+@pytest.mark.parametrize("site", [FILES], indirect=True)
+def test_default_walk_survives_an_unreadable_installer(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.verification.effective import effective_shape_default
+
+    site.grant()
+    entry = trust.entry_at
+
+    def unreadable(space: Any, sha: str, name: str) -> tuple[str, str] | None:
+        if name == ".fr/candidate-install":
+            raise protection.UncheckedTipError("unreadable installer")
+        return entry(space, sha, name)
+
+    monkeypatch.setattr(trust, "entry_at", unreadable)
+    with pytest.raises(protection.UncheckedTipError, match="unreadable installer"):
+        effective_shape_default("candidate", site.root)
+
+
+@pytest.mark.parametrize("site", [TRIAGE_FILES], indirect=True)
+def test_missing_exact_switch_is_not_a_missing_optional_config(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GH_HOST", raising=False)
+    site.grant()
+
+    class Missing(Reader):
+        def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:
+            if ref == site.sha and path == ".fr/settings.yaml":
+                raise gh.GhError("not found (HTTP 404)")
+            return super().read_file_at_ref(repo, path, ref)
+
+    with pytest.raises(TriageError, match=site.sha):
+        read_config_lenient(ClientForge(Missing(site)), SLUG)
+
+
+@pytest.mark.parametrize("site", [TRIAGE_FILES], indirect=True)
+def test_retired_release_refusal_survives_the_end_of_the_pass(
+    site: Site, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from fr.triage.model import Facts, load_facts
+
+    monkeypatch.delenv("GH_HOST", raising=False)
+    site.grant()
+
+    class Retired(Reader):
+        def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:
+            if path == ".fr/triage.yaml":
+                return TRIAGE + "  release: workflow\n"
+            return super().read_file_at_ref(repo, path, ref)
+
+    config, _ = read_config_lenient(ClientForge(Retired(site)), SLUG)
+    assert config is not None
+    facts = Facts(
+        scope=SLUG,
+        kind="repo",
+        collected_at="2026-12-20T00:00:00Z",
+        repos=[SLUG],
+        issues=[],
+        config={SLUG: config},
+    )
+    path = tmp_path / "facts.json"
+    path.write_text(json.dumps(facts.to_json()))
+    protection.forget()
+    stored = load_facts(path)
+    assert stored.release_refusal(SLUG) and not stored.config_for(SLUG).post_merge
+
+
+@pytest.mark.parametrize("site", [TRIAGE_FILES], indirect=True)
+@pytest.mark.parametrize("change", ["external-revoke", "protected"])
+def test_driver_rechecks_between_collection_reload_and_action(
+    site: Site, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, change: str
+) -> None:
+    from dataclasses import replace
+
+    from fr.triage.gitseam import Checkout
+    from fr.triage.model import Facts, load_facts
+    from fr.triage.queue_exec import QueueExecutor
+    from fr.triage.wave_queue import QueueAction, QueuePlan
+
+    from tests.unit.test_queue_exec import _eject_ports
+
+    monkeypatch.delenv("GH_HOST", raising=False)
+    site.grant()
+    config, _ = read_config_lenient(ClientForge(Reader(site)), SLUG)
+    assert config is not None
+    facts = Facts(
+        scope=SLUG,
+        kind="repo",
+        collected_at="2026-12-20T00:00:00Z",
+        repos=[SLUG],
+        issues=[],
+        config={SLUG: config},
+    )
+    path = tmp_path / "facts.json"
+    path.write_text(json.dumps(facts.to_json()))
+    assert load_facts(path).config_for(SLUG).pr_authors == ["author"]
+    calls: list[str] = []
+    executor = QueueExecutor(
+        replace(_eject_ports(calls), repo=SLUG, checkout=Checkout.at(site.root))
+    )
+    if change == "external-revoke":
+        site.file.unlink()
+    else:
+        site.replies[DEFAULT]["protected"] = True
+    action = QueueAction(kind="queue-train", repo=SLUG, detail="train")
+    lines = executor.execute(QueuePlan(repo=SLUG, actions=(action,)), None)
+    assert not calls and "queue-held" in lines[0]
+    with pytest.raises(TriageError, match="re-run"):
+        load_facts(path)

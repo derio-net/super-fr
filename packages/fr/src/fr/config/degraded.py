@@ -180,7 +180,8 @@ def read_profiles(space: ConfigSpace, cfg: Path, *, unknown_ok: bool = False) ->
         try:
             grant = trust.snapshot(space)
             if grant is not None:
-                return yaml.safe_load(trust.read(space, grant.sha, PROFILES) or "") or {}
+                text = trust.read(space, grant.sha, PROFILES)
+                return None if text is None else yaml.safe_load(text) or {}
         except protection.ProtectionError as exc:
             if not unknown_ok:
                 raise

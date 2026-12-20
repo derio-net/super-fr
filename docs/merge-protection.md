@@ -169,8 +169,10 @@ nowhere that a person with write access cannot push. The app holds three permiss
 more: contents write, pull requests write and metadata read. With pull requests write, its
 token can also approve a pull request.
 
-A repo without the app keeps the old way. There, fr opens the pull request with your credential,
-and the configuration's executable parts stay degraded until a second person approves.
+Without the app, fr opens the pull request with your credential. Under enforced review
+another person must approve it. On an eligible unprotected quiet repository, the
+[local grant](#trust-one-quiet-configuration-commit) can authorize a commit already
+on `fr-config`; it neither approves nor merges the pull request.
 The app serves a repo when the default branch holds the workflow and the repository variable
 `FR_CONFIG_APP_ID` is set.
 

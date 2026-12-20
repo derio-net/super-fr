@@ -48,6 +48,15 @@ def _get(route: str, *, rules: bool = False) -> Any:
     try:
         return github_config_api(route)
     except (GhError, OSError, ValueError) as exc:
+        if isinstance(exc, GhError):
+            from fr.triage.quota import is_rate_limited
+
+            if any(
+                is_rate_limited(s) or "(HTTP 429)" in s for s in (str(exc), exc.stderr, exc.stdout)
+            ):
+                raise protection.ProtectionReadError(
+                    f"github.com rate limit while checking {route}; wait for quota to reset"
+                ) from exc
         if rules and isinstance(exc, GhError) and "(HTTP 403)" in exc.stderr:
             try:
                 body = json.loads(exc.stdout)
@@ -317,8 +326,14 @@ def manage(root: Path, *, expect: str | None, revoke: bool) -> str:
     try:
         from fr.config.space import config_space
 
-        record = grants.load(repo)
-        stored = record.sha if record else "none"
+        try:
+            record = grants.load(repo)
+            stored = record.sha if record else "none"
+        except SettingsError as exc:
+            if expect is not None:
+                raise
+            record = None
+            reason = f"{exc}. "
         if config_space(root).placement != "quiet":
             raise SettingsError("owner grants apply only under quiet")
         branch = _branch(repo, CONFIG_BRANCH)
@@ -344,5 +359,5 @@ def manage(root: Path, *, expect: str | None, revoke: bool) -> str:
     except SettingsError as exc:
         if expect is not None:
             raise SettingsError(f"{target}: {exc}. {_HELP}") from exc
-        reason = f"{exc}. "
+        reason += f"{exc}. "
     return f"{target}: {authority}; stored {stored}; observed {observed}\n{reason}{_HELP} {_REVIEW}"

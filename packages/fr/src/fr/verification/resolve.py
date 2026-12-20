@@ -66,13 +66,16 @@ def resolve_strategy(
         raise StrategyError(
             f"{path}: manifest names itself {manifest.verification!r}, but its file is {name!r}"
         )
-    if repo_root is not None and path.parent == repo_verifications_dir(repo_root):
+    if repo_root is not None:
         from fr.config.space import config_space
 
         if config_space(repo_root).placement == "quiet":
             import hashlib
 
-            manifest._quiet_identity = ("repo", hashlib.sha256(data).hexdigest())
+            manifest._quiet_identity = (
+                _label(path.parent, repo_root),
+                hashlib.sha256(data).hexdigest(),
+            )
     return manifest
 
 

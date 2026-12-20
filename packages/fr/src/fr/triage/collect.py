@@ -1305,7 +1305,15 @@ def read_config_lenient(forge: Forge, repo: str) -> tuple[TriageConfig | None, t
         ref = forge_ref(forge, repo) or DEFAULT_BRANCH_REF
         grant = config_trust.for_read(forge, repo) if ref != DEFAULT_BRANCH_REF else None
         if grant is not None:
-            switch = forge.read_file_at_ref(repo=repo, path=SETTINGS_PATH, ref=grant.sha)
+            try:
+                switch = forge.read_file_at_ref(repo=repo, path=SETTINGS_PATH, ref=grant.sha)
+            except ForgeError as exc:
+                if _NOT_FOUND not in str(exc):
+                    raise
+                raise TriageError(
+                    f"{repo}: cannot verify the quiet switch at {grant.sha}; "
+                    "check access and renew the grant"
+                ) from exc
             if parse_switch_text(switch, source=grant.sha, branch=ref) is None:
                 raise TriageError(f"{repo}: no quiet switch at {grant.sha}")
         body = forge.read_file_at_ref(repo=repo, path=CONFIG_PATH, ref=grant.sha if grant else ref)

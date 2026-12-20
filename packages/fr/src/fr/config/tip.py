@@ -71,7 +71,9 @@ def _owner_export(space: ConfigSpace, grant: Grant) -> Path:
             if got != oid or kind != b"blob" or data[end : end + 1] != b"\n":
                 raise ValueError("incomplete blob")
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(memoryview(data)[start:end])
+            # A second git name can alias the first on the export filesystem.
+            with dest.open("xb") as file:
+                file.write(memoryview(data)[start:end])
             dest.chmod(permissions)
             start = end + 1
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:

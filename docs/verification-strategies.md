@@ -46,8 +46,9 @@ The configuration space is the product checkout under `repo`. It is the `fr-conf
 under `quiet`, and the tracking repo's `<branch>-config` branch under `stealth`.
 
 A repo strategy can run commands. Under `quiet` and `stealth`, fr requires protection
-of the configuration branch by default (see below). Otherwise fr uses the shipped strategy
-of the same name and says why. Before fr 9.2, a strategy that still
+of the configuration branch by default (see below). If neither enforcement nor a quiet
+owner grant applies, fr uses the shipped strategy of the same name. If fr cannot verify
+the policy or fetch the authorized tip, it stops instead. Before fr 9.2, a strategy that still
 sits in `docs/superpowers/verifications/` is read until `fr migrate artifacts --yes` moves <!-- fr-paths-fallback -->
 it. From fr 9.2 the command exits 2 and names the migration.
 

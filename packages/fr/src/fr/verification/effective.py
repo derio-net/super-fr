@@ -76,7 +76,7 @@ def install_problem(manifest: StrategyManifest, repo_root: Path) -> str | None:
     program = manifest.install[0]
     if "/" not in program or program.startswith("/"):
         return None
-    from fr.config import trust
+    from fr.config import protection, trust
     from fr.config.space import config_space, in_space
     from fr.settings import SettingsError
 
@@ -92,6 +92,9 @@ def install_problem(manifest: StrategyManifest, repo_root: Path) -> str | None:
                     f"strategy {manifest.verification!r} needs executable {program} at {grant.sha}"
                 )
         path = install_path(program, repo_root)
+    except protection.ProtectionError:
+        # Unknown authority is not evidence that the default walk is unavailable.
+        raise
     except SettingsError as exc:
         return f"strategy {manifest.verification!r} needs the repo's `{program}`: {exc}"
     if path.is_file() and os.access(path, os.X_OK):

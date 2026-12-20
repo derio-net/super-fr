@@ -145,7 +145,10 @@ Under quiet, `collect` can read guarded `.fr/triage.yaml` values such as `pr_aut
 [owner grant](../merge-protection.md#trust-one-quiet-configuration-commit).
 These values are available to the collecting process for that pass only. The driver
 can use them after reloading its facts, but `facts.json` omits them: a separate
-command cannot inherit trusted authors or commands from a previous grant.
+command cannot inherit trusted authors or commands from a previous grant. Where
+the grant supplied trusted authors, saved facts also omit claims, closed-issue
+settlements and admissions, and withhold text that needed that trust. The refusal
+for retired `queue.release: workflow` is kept even in saved facts.
 The setting `triage.state_repo` still needs real protection.
 
 | File | Written by | Holds |
@@ -253,7 +256,9 @@ It always exits 0 and prints sets, not verdicts:
   request is ready. `check` compares the lists of every batch that is dispatched or has an open
   pull request. A file one plan names exactly and the other names by a pattern counts as
   shared. Two patterns never count, because they would flag almost every pair. Files the repo
-  generates, files every batch bumps, and batches ordered with `after` are left out. It is
+  generates, files every batch bumps, and batches ordered with `after` are left out.
+  Standalone reports can still show generated and version files if the exclusions
+  came only from an owner grant: those settings are not saved in facts. It is
   advice only: it reads the branches your local clone already has, never fetches, and changes
   nothing. `check` reads only the clone you run it in, so it compares only the batches of that
   clone's repo. The Batches page does the same when you run `fr triage batches` yourself, and

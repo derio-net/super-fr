@@ -620,7 +620,8 @@ def profiles_config(repo_root: Path, *, unknown_ok: bool = False) -> dict[str, A
     if space.placement != "repo":
         from fr.config.degraded import read_profiles
 
-        return cast(dict[str, Any], read_profiles(space, cfg, unknown_ok=unknown_ok))
+        data = read_profiles(space, cfg, unknown_ok=unknown_ok)
+        return {} if data is None else cast(dict[str, Any], data)
     if cfg.is_file():
         return yaml.safe_load(cfg.read_text()) or {}
     return {}

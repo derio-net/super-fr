@@ -1035,11 +1035,9 @@ class Facts(_Strict):
 
     def to_json(self) -> dict[str, Any]:
         """The `facts.json` document, with `schema` spelled as on disk."""
-        from fr.triage.config_trust import omit_guarded
+        from fr.triage.config_trust import for_disk
 
-        data = self.model_dump(mode="json", by_alias=True)
-        omit_guarded(self, data)
-        return data
+        return for_disk(self)
 
 
 # ----------------------------------------------------------- judgements.yaml
@@ -2309,8 +2307,7 @@ def load_facts(path: Path) -> Facts:
         facts = _withhold_untrusted(facts.model_copy(update={"issues": unread}))
     from fr.triage.config_trust import restore_collected
 
-    restore_collected(facts)
-    return facts
+    return restore_collected(facts)
 
 
 def load_scope_facts(path: Path, scope: Scope) -> Facts:
