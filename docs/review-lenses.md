@@ -12,7 +12,7 @@ covers:
   - packages/fr/src/fr/lenses/**
   - plugins/super-fr/defaults/lenses/**
   - packages/fr/src/fr/commands/lenses_cmd.py
-reviewed: 2026-12-21 the fifth shipped lens, docs-accuracy, and `fr lenses reset`, which drops a repo's own copy of a shipped lens (docs-placement-accuracy R10, R11, R13); 2026-12-14 still true; the journals are read through the layout (fr-branch-layout); 2026-12-02 lens ids continue after the plan journal's highest, and a lens leftover returns the run once (run-leftovers-phase R10, R10a); 2026-11-28 still true; the per-kind lens variable is refused from fr 9.2 (S1 follow-ups R6) and this page names only `$FR_SHIPPED_DEFAULTS_DIR`; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 the shipped texts move to `plugins/super-fr/defaults/lenses/` (wheel `fr/defaults/lenses/`), `FR_SHIPPED_DEFAULTS_DIR` points at another tree, and `.fr/lenses.yaml` is read from the configuration space (S1 R1, R15, R16); 2026-11-24 the brief gains a `shape` key and the return rule a sentence on it (show-me-visuals R16); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; explicit run merge targets and fail-closed target alignment
+reviewed: 2026-12-21 the path rules in force, the default branch's lens texts and the PR section's note on a changed `.fr/lenses.yaml` say they mean the `repo` placement; under quiet and stealth both sides are the configuration branch's tip (docs-placement-accuracy); 2026-12-21 the fifth shipped lens, docs-accuracy, and `fr lenses reset`, which drops a repo's own copy of a shipped lens (docs-placement-accuracy R10, R11, R13); 2026-12-14 still true; the journals are read through the layout (fr-branch-layout); 2026-12-02 lens ids continue after the plan journal's highest, and a lens leftover returns the run once (run-leftovers-phase R10, R10a); 2026-11-28 still true; the per-kind lens variable is refused from fr 9.2 (S1 follow-ups R6) and this page names only `$FR_SHIPPED_DEFAULTS_DIR`; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-25 the shipped texts move to `plugins/super-fr/defaults/lenses/` (wheel `fr/defaults/lenses/`), `FR_SHIPPED_DEFAULTS_DIR` points at another tree, and `.fr/lenses.yaml` is read from the configuration space (S1 R1, R15, R16); 2026-11-24 the brief gains a `shape` key and the return rule a sentence on it (show-me-visuals R16); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; explicit run merge targets and fail-closed target alignment
 ---
 
 <!-- site:illustration up-audit -->
@@ -113,11 +113,12 @@ Outside a run, `fr journal add --scope plan --slug <plan> --global
 Nothing closes or withdraws it, because the point is that a concern once raised stays raised.
 
 **A path rule needs one.** A repo can say that a change to certain files always
-gets a lens, whatever any agent thought (see the config below). The rules in force are
-the union of the merge target's rules and the branch's own. By default the target is
-the remote's default branch. So one pull request can add a
+gets a lens, whatever any agent thought (see the config below). Under the `repo`
+placement, the rules in force are the union of the merge target's rules and the branch's
+own. By default the target is the remote's default branch. So one pull request can add a
 repo's first rule and be held to it. But no pull request can remove a rule from under
-itself.
+itself. Under quiet and stealth a branch cannot change the configuration, so the rules in
+force are those on the configuration branch's tip.
 
 ### A non-default merge target
 
@@ -193,9 +194,9 @@ The pull request body gets a **Review lenses** section after the findings sectio
 | security | rule `src/auth/**` (src/auth/session.py) | 2 | l-security-r1 fixed, l-security-r2 out of scope (#1432) |
 | tests | implement-phase phase 2: "the retry path is only tested with a mock" | 5 | none |
 
-With an empty set, the section says that no lens was requested for this change. If the
-branch changed `.fr/lenses.yaml`, the section says so, because a branch can change what a
-lens asks. Where fr could not read a reviewer's return, the count reads "not observable".
+With an empty set, the section says that no lens was requested for this change. Under the
+`repo` placement, if the branch changed `.fr/lenses.yaml`, the section says so, because a
+branch can change what a lens asks. Where fr could not read a reviewer's return, the count reads "not observable".
 A run that began before lenses existed says so. Under `forge.pr_body: minimal`, the
 section is in the full render that is kept beside the run, not on the pull request.
 
@@ -228,11 +229,12 @@ A lens id is lowercase letters, digits and hyphens, and it starts with a letter.
 is that it travels inside journal headers and finding ids. A path rule cannot ask for a lens
 that the repo has disabled. `fr lenses check` fails a config that does.
 
-A branch is reviewed under the lenses that its default branch already has. It can add a
-lens and use it in the same pull request. If it rewrites or disables a lens that the
+Under the `repo` placement, a branch is reviewed under the lenses that its default branch
+already has. It can add a lens and use it in the same pull request. If it rewrites or disables a lens that the
 default branch has, its own review still uses the default branch's text. A warning
 from fr says so. The change takes effect once it is merged. The author of a change does
-not get to write the instructions that its reviewer gets.
+not get to write the instructions that its reviewer gets. Under quiet and stealth the
+lenses come from the configuration branch, which a feature branch cannot change.
 
 ### Going back to a shipped text
 

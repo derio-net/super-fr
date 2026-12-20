@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/gatebackfill/**
   - packages/fr/src/fr/commands/gate_cmd.py
-reviewed: 2026-12-19 evidence reads leave the checkout index untouched; last-gate advice no longer points to a workflow that makes releases; tracker closure is unchanged
+reviewed: 2026-12-21 stealth keeps the artifacts in the tracking repo, not on `fr`; the repo-file commands and the clean-tree condition for closes say which placement they mean; a pass reads a quiet repo's settings on `fr-config`; `.fr/profiles.yaml` is in the configuration space (docs-placement-accuracy); 2026-12-19 evidence reads leave the checkout index untouched; last-gate advice no longer points to a workflow that makes releases; tracker closure is unchanged
 ---
 
 # `fr gate backfill` — bring old owed work into the gate lanes
@@ -16,9 +16,9 @@ some examples: a row that still waits for a live walk, and a manual phase that n
 Others are an owed Test Plan step, and an issue closed with its ask unmet. `fr gate backfill` finds them, and finds the
 PR that delivered each one. It puts them where the gate ledger and the triage board look: a
 `gate:<g>` label on the merged PR and one `fr:owed` tracker issue. It runs per repo, from that
-repo's checkout. A repo can keep its artifacts on the `fr` branch (the quiet or stealth
-placement). Then it reads the specs, plans, journals and runs of every feature there, not
-only those of this checkout.
+repo's checkout. A repo can keep its artifacts off its product branches: on the `fr` branch
+under the quiet placement, or on a branch of a tracking repo under stealth. Then it reads the
+specs, plans, journals and runs of every feature there, not only those of this checkout.
 
 <!-- site:illustration up-archive -->
 
@@ -106,7 +106,9 @@ comment and output then say that the next backfill will close it, unless that ch
 driver's rows-walked pass never keeps keys, because its rows are walked.
 
 The repo-file commands that the dry run prints (`fr plan edit --tick`, `fr closeout outcome`,
-`fr acceptance set-status`) are for your own chore PR. Backfill never writes a repo file.
+`fr acceptance set-status`) are yours to run. Under the `repo` placement they change files of
+the product, so run them on a branch for your own chore PR. Under quiet and stealth they write
+fr's records on the placement branch, and need no PR. Backfill itself never writes either.
 
 ## Decisions
 
@@ -192,7 +194,7 @@ hold the release again and reverse the pass.
 
 (While a gate does hold the release, a train may make a release candidate. It makes one only
 when something installable changed since the newest release tag it contains. That tag may be
-a final or a candidate. Merging only this page's repo-file changes makes no RC.)
+a final or a candidate. Under `repo`, merging only this page's repo-file changes makes no RC.)
 
 The backfill still files, reuses or adopts the item's tracker, in a "tracked only" form. Its body ends with
 `<!-- fr-gate-passed:<g> pr:<n> -->` in place of the gate marker (an adopt comment ends with
@@ -255,8 +257,10 @@ someone resolves that entry.
 to look at. A key that became discharged after the dry run waits for the next dry run. A key that is no longer
 discharged is skipped.
 
-Closes happen only when HEAD equals the default ref as last fetched, and `docs/acceptance/` and
-`docs/fr/` are clean. The reason is that the evidence comes from the working tree.
+Closes happen only when HEAD equals the default ref as last fetched, and the product checkout's
+`docs/acceptance/` and `docs/fr/` are clean. Under the `repo` placement those two directories
+hold the evidence, which comes from the working tree. Under quiet and stealth the evidence is
+read from the placement branch, and the check of those two product directories still runs.
 Otherwise, or when no default ref resolves, a note says so and nothing closes. Under `tracking:
 none` nothing closes. A second `--yes` writes nothing.
 
@@ -274,7 +278,8 @@ a forge that cannot do an operation. The exit code is 1 when any entry failed.
 
 ## Tracking `none` and the repo's forge settings
 
-Under `tracking: {type: none}` in `.fr/profiles.yaml`, `--yes` writes only the PR gate
+Under `tracking: {type: none}` in `.fr/profiles.yaml` (in the repo's configuration space: the
+`fr-config` branch under quiet, the product under `repo`), `--yes` writes only the PR gate
 labels: no tracker, no comment, no `fr:awaiting-live`. The plan file and summary still list every
 owed item. An unreadable services declaration stops the command before any write.
 
@@ -291,5 +296,6 @@ ledger, so only `forge.labels` decides them:
   `fr:gate-pass` comment, so the retry no longer asks for one.
 
 `fr gate pass` reads these settings from the current checkout when its `origin` is the PR's repo.
-Otherwise it reads them from that repo's `.fr/settings.yaml` on its default branch. A read that
-fails stops the command; it does not fall back to the defaults.
+Otherwise it reads that repo's `.fr/settings.yaml` through the forge: on its `fr-config` branch
+when that branch holds a quiet switch, else on its default branch. A read that fails stops the
+command; it does not fall back to the defaults.
