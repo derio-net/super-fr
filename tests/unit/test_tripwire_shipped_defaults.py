@@ -6,7 +6,7 @@ canonical; `packages/fr/src/fr/defaults/<kind>/` is the generated wheel copy,
 written by `scripts/sync-defaults-data.py`. This file replaces the three per-kind
 tripwires (`test_tripwire_shipped_{workflows,verifications,lenses}.py`) and keeps
 their assertions: each workflow passes `check_workflow`, the four strategies keep
-their `when` and `driver`, the four lenses exist, the copy is byte-equal and
+their `when` and `driver`, the five lenses exist, the copy is byte-equal and
 reachable through `importlib.resources`.
 
 Every glob is required to be NON-empty: a tripwire that passes vacuously over an
@@ -342,7 +342,7 @@ def test_every_shipped_strategy_passes_check() -> None:
 
 # ── lenses (was test_tripwire_shipped_lenses.py) ────────────────────────────
 
-SHIPPED_LENSES = {"security", "tests", "simplicity", "errors"}
+SHIPPED_LENSES = {"security", "tests", "simplicity", "errors", "docs-accuracy"}
 CLOSING = "A problem you see outside this lens is still reported, as an ordinary finding."
 
 
@@ -352,8 +352,28 @@ def _lenses() -> dict[str, Lens]:
     }
 
 
-def test_the_shipped_lenses_are_exactly_the_four_of_the_spec() -> None:
+def test_the_shipped_lenses_are_exactly_the_five_of_the_specs() -> None:
     assert {p.name for p in SHIPPED_LENSES_DIR.glob("*")} == {f"{n}.yaml" for n in SHIPPED_LENSES}
+
+
+def test_the_docs_accuracy_brief_asks_for_whole_pages_contradictions_and_placement() -> None:
+    """Spec 2026-12-docs-placement-accuracy R10: what the reviewer is told to read and report."""
+    brief = " ".join(_lenses()["docs-accuracy"].brief.split())
+
+    assert "in full" in brief
+    for section in (
+        "opening",
+        "adoption steps",
+        "examples",
+        "diagrams",
+        "lifecycle",
+        "CI",
+        "fetch",
+    ):
+        assert section in brief, section
+    assert "contradict" in brief
+    assert "placement" in brief and "does not say so" in brief
+    assert "page line" in brief and "file:line" in brief
 
 
 def test_each_lens_parses_and_its_stem_is_its_id() -> None:

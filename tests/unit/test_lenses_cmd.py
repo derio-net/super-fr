@@ -49,7 +49,8 @@ def test_list_prints_the_effective_lenses(repo: Path) -> None:
 
     assert r.exit_code == 0, r.output
     lines = [ln for ln in r.output.splitlines() if ln.strip()]
-    assert len(lines) == 4
+    assert len(lines) == 5
+    assert any("docs-accuracy" in ln and "shipped" in ln for ln in lines)
     assert any("security" in ln and "Security" in ln and "shipped" in ln for ln in lines)
 
 
@@ -60,7 +61,7 @@ def test_list_json_is_the_same_as_data(repo: Path) -> None:
 
     assert r.exit_code == 0, r.output
     rows = {row["id"]: row for row in json.loads(r.output)}
-    assert set(rows) == {"security", "tests", "simplicity", "a11y"}
+    assert set(rows) == {"security", "tests", "simplicity", "docs-accuracy", "a11y"}
     assert rows["a11y"] == {"id": "a11y", "title": "A11y", "source": "repo"}
 
 
@@ -77,7 +78,7 @@ def test_show_an_unknown_lens_exits_2_naming_the_effective_ids(repo: Path) -> No
 
     assert r.exit_code == 2
     assert "nope" in r.output
-    for lens_id in ("security", "tests", "simplicity", "errors"):
+    for lens_id in ("security", "tests", "simplicity", "errors", "docs-accuracy"):
         assert lens_id in r.output
 
 

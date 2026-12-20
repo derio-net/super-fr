@@ -16,10 +16,10 @@ def _write(root: Path, text: str) -> None:
     (root / ".fr" / "lenses.yaml").write_text(text)
 
 
-def test_no_config_is_the_four_shipped_lenses(tmp_path: Path) -> None:
+def test_no_config_is_the_five_shipped_lenses(tmp_path: Path) -> None:
     got = effective_lenses(tmp_path)
 
-    assert set(got) == {"security", "tests", "simplicity", "errors"}
+    assert set(got) == {"security", "tests", "simplicity", "errors", "docs-accuracy"}
     assert {lens.source for lens in got.values()} == {"shipped"}
 
 
@@ -34,7 +34,7 @@ def test_disable_replace_and_add(tmp_path: Path) -> None:
 
     got = effective_lenses(tmp_path)
 
-    assert set(got) == {"security", "tests", "simplicity", "accessibility"}
+    assert set(got) == {"security", "tests", "simplicity", "docs-accuracy", "accessibility"}
     assert got["tests"].source == "shipped"
     assert got["security"].source == "repo (replaces shipped)"
     assert got["security"].brief == "mine"
