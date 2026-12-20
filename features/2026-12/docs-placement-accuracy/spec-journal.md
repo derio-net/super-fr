@@ -291,3 +291,6 @@ row_kinds:
 run_gate: developer
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-docs-placement-accuracy--placement-p2 created=2026-12-20T21:56:21+00:00 -->
+### phase-split-2026-12-docs-placement-accuracy--placement-p2 · decision · ask: the shipped docs-accuracy lens and fr lenses reset (R10-R13) are their own reviewable ask
