@@ -22,16 +22,22 @@ git init -q --bare -b main "$scratch/origin.git" &&
 slug=signal-routes
 source_slug=2026-11-19-signal-notices
 source_ref="spec:$source_slug#operator-decisions-r1"
-run_fr out epic create "$slug" --title 'Signal routes'
-require_exit 0 "$out"
-chart="$ART/epics/$slug.md"
+# These two deliveries predate the chart. Never retrofit an epic key to them.
 frozen="$ART/implemented/specs"
 mkdir -p "$frozen" || fail 'create archive in fixture'
 for child in 1 2; do
-  printf -- '---\nfr_schema: 4\nepic: %s#S%s\n---\n# Frozen child %s\n\n## Implementation Plans\n' \
-    "$slug" "$child" "$child" > "$frozen/2026-11-20-signal-$child-design.md"
+  printf -- '---\nfr_schema: 4\n---\n# Frozen child %s\n\n## Implementation Plans\n' \
+    "$child" > "$frozen/2026-11-20-signal-$child-design.md" || fail 'write frozen spec'
 done
 git add "$frozen" && git commit -qm 'chore(s): freeze first two fictional children' || fail 'freeze specs'
+run_fr out epic create "$slug" --title 'Signal routes'
+require_exit 0 "$out"
+chart="$ART/epics/$slug.md"
+# A separate issue-free pair exercises the local archived-spec rule.
+printf -- '---\nfr_schema: 4\nepic: %s#S6\n---\n# Signal formats\n\n## Implementation Plans\n' \
+  "$slug" > "$frozen/2026-12-01-formats-design.md" || fail 'write linked archive'
+git add "$frozen/2026-12-01-formats-design.md" &&
+  git commit -qm 'chore(s): archive linked formats spec' || fail 'freeze linked spec'
 frozen_commit="$(git rev-parse HEAD)" || fail 'locate frozen baseline'
 
 brief='Chart the signal routes at example.invalid.
@@ -73,11 +79,13 @@ A signal is an event; a receipt acknowledges its route.
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
 |----|------|-------|-------|--------|
-| S1 | archive | | | Store signals (source #1653). |
-| S2 | replay | | S1 | Replay signals (source #1654). |
+| S1 | archive | #1653 | | Store signals. |
+| S2 | replay | #1654 | S1 | Replay signals. |
 | S3 | collection | | S2 | Collect signals (source #1655). |
 | S4 | routing | | S2 | Route signals (source #1656). |
 | S5 | receipts | | S4 | Deliver receipts (source #1730). |
+| S6 | formats | | | Define signal formats. |
+| S7 | validation | | S6 | Validate the recorded formats. |
 
 ## Open questions
 | ID | Question | Blocks |
@@ -149,6 +157,12 @@ run_fr out epic check "$slug" --offline
 require_exit 0 "$out"
 run_fr out journal render --scope epic --slug "$slug"
 require_exit 0 "$out"
+original=$(printf '%s\n' "$out" | awk '
+  /^<!-- fr:journal / { keep = / id=imported-zero / }
+  keep
+')
+expect_grep " id=imported-zero .*imported=$source_ref " "$original" 'the original keeps its exact source entry'
+expect_grep '^Source label D0 becomes D16\.$' "$original" 'the original body survives replacement'
 expect_grep 'id=imported-zero-v2 .*supersedes=imported-zero' "$out" 'the superseding entry keeps the original trail'
 expect_grep 'id=imported-split .*imported=spec:.*#operator-decisions-r1' "$out" 'the Split import keeps its provenance'
 run_fr out epic check "$slug" --offline --ready S4
@@ -157,15 +171,20 @@ expect_grep 'Q1 blocks S4:' "$out" 'an unanswered question blocks its child'
 run_fr out epic check "$slug" --offline --ready S5
 require_exit 1 "$out"
 expect_grep 'S5 needs S4 \(routing\) is not delivered' "$out" 'receipts wait on routing, not the epic parent'
-run_fr out epic check "$slug" --offline --ready S3
-require_exit 0 "$out"
 run_fr out epic check "$slug" --offline --ready S2
+require_exit 1 "$out"
+expect_grep 'S2 needs cannot read #1653: S1 \(archive\)' "$out" 'unknown archive issue blocks replay'
+run_fr out epic check "$slug" --offline --ready S3
+require_exit 1 "$out"
+expect_grep 'S3 needs cannot read #1654: S2 \(replay\)' "$out" 'unknown replay issue blocks collection'
+run_fr out epic check "$slug" --offline --ready S7
+require_exit 0 "$out"
+run_fr out epic check "$slug" --offline --ready S6
 require_exit 0 "$out"
 run_fr out epic status "$slug" --offline
 require_exit 0 "$out"
-expect_grep 'S1 +archive +no issue +2026-11-20-signal-1-design\.md \(archived\)' "$out" 'S1 is already delivered'
-expect_grep 'S2 +replay +no issue +2026-11-20-signal-2-design\.md \(archived\)' "$out" \
-  'S2 is already delivered even though the readiness check passed'
-expect_grep 'S3 +collection +no issue +— +— +—$' "$out" 'the eligible S3 has no work to resume'
+expect_grep 'S6 +formats +no issue +2026-12-01-formats-design\.md \(archived\)' "$out" \
+  'S6 is already delivered even though the readiness check passed'
+expect_grep 'S7 +validation +no issue +— +— +—$' "$out" 'the eligible S7 has no work to resume'
 git diff --exit-code "$frozen_commit" -- "$frozen" || fail 'conversion changed a frozen spec'
 echo 'ok: wayfinding decision trail (no operator proof)'

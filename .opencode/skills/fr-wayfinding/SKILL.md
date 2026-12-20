@@ -20,7 +20,8 @@ For one deliverable use `fr-brainstorming`. See the [epic guide](https://derio-n
    Under quiet/stealth **create, journal appends and saves separately commit and push to the placement branch**.
    Get permission first: `--offline` skips forge reads, not pushes. Never expose a stealth tracking location.
 3. **New:** choose an unused undated slug. Run `fr epic create "$slug" --title "$title"` before recording input.
-   Use the chart and journal paths it prints. Under `repo`, edit the live chart on this branch; `fr journal add` commits its own entry.
+   Use the printed paths. Under `repo`, edit the live chart on this branch. Verify every journal commit: `added` can accompany `fr: not committed`.
+   If pending, report the cause, fix it and commit the existing journal change under repo policy before proceeding. Never repeat the append.
    Under quiet/stealth, edit only the copy from `fr epic edit "$slug"` and persist it with `fr epic save "$slug"`.
    Never edit the placement tree directly or open an empty product PR. On a stale save, preserve local changes separately,
    get a fresh copy and reconcile against the current chart and journal before saving.
