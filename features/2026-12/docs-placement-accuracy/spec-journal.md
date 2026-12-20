@@ -404,3 +404,19 @@ Findings:
 - none
 
 Changed: Nothing.
+
+<!-- fr:journal kind=discovery scope=spec id=page-ops created=2026-12-20T23:35:05+00:00 -->
+### page-ops · discovery · docs/ops.md: corrected
+
+Phase 3 audit.
+
+Findings:
+- 40: '# docs/fr/plans/<plan>/ops.yaml' unqualified (layout FR_PLANS_DIR)
+- 158: fr ops trust --plan docs/fr/plans/<plan> unqualified
+- 'Run it from a checkout that holds the run's cursor ... base clone' holds only under repo
+- The stage table (stages 3 and 8: rebase, archive, housekeeping PR), the instance walkers, 'What the stage trusts' and 'When the default branch moved' state repo behaviour that contradicts the page's own 'Under quiet and stealth' section (ops/placement_writes.py; closeout)
+- 535: docs/fr/implemented/journals/ is checked in the PR diff under every placement (ops/gate.py:69,1351)
+- Stage 1: .fr/profiles.yaml lives on fr-config under quiet (ops/gate.py:66,1358)
+- Ops-gap fix: 'fix on the PR branch' is wrong under quiet, where the fix goes on the artifact branch and the next run pins its new tip (ops/gate.py:1316-1324)
+
+Changed: Fence comments give the plan folder per placement ($FR_PLANS_DIR), and a lead-in to the stage table says it describes repo. The walker, trust and default-branch sections and the gap fix are qualified per placement; .fr/profiles.yaml and .fr/triage.yaml are located on fr-config.
