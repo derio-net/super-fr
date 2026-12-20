@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-model-load-refusal
+captures:
+- host: h-f9bfc731
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-20T15:16:48+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 34807b01-fffd-4df9-ac73-31560be8b788
+    unavailable: reader failed

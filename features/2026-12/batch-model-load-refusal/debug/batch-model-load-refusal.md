@@ -15,3 +15,8 @@ uv run pytest --fr-ended -n 2 --no-cov -q tests/unit/test_triage_batch_dispatch.
 ### launch-error · root-cause · Shared preflight does not translate ModelsError into a triage configuration refusal
 
 Both reads in _orchestrator can raise ModelsError while evaluating the arguments to resolve_launch. The dispatch path used by both verbs handles TriageError, not ModelsError. Translate once to ConfigError there, retaining the file, parser problem and position before runner lookup.
+
+<!-- fr:journal kind=finding scope=debug id=malformed-models created=2026-12-20T15:16:46+00:00 state=fixed -->
+### malformed-models · finding [fixed] · Refuse malformed model bindings before batch launch
+
+_orchestrator translates ModelsError from either read into ConfigError with the original diagnostic. The dispatch and drive CLI tests now exit 2 with the bad path, parser problem and location. Neither calls the runner, adds a taken marker nor records a dispatch. All three valid-binding controls passed.
