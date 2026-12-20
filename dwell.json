@@ -19,31 +19,6 @@
       ],
       "truncated": false
     },
-    "epic-triage": {
-      "column": "pr-open",
-      "column_since": "2026-12-20T15:33:53.044927Z",
-      "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-20T15:29:49.237676Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "running",
-          "wait": "you",
-          "start": "2026-12-20T15:08:15.996554Z",
-          "end": "2026-12-20T15:29:49.237676Z",
-          "first_seen": true
-        },
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-12-20T15:29:49.237676Z",
-          "end": "2026-12-20T15:33:53.044927Z",
-          "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
     "workflow-solo": {
       "column": "pr-open",
       "column_since": "2026-12-20T15:50:31.073953Z",
@@ -89,6 +64,38 @@
           "wait": "agent",
           "start": "2026-12-20T15:17:28.043811Z",
           "end": "2026-12-20T15:37:59.317867Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "epic-triage": {
+      "column": "needs-reviewer",
+      "column_since": "2026-12-20T18:05:45.527804Z",
+      "column_first_seen": false,
+      "wait": "you",
+      "wait_since": "2026-12-20T18:05:45.527804Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "you",
+          "start": "2026-12-20T15:08:15.996554Z",
+          "end": "2026-12-20T15:29:49.237676Z",
+          "first_seen": true
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-20T15:29:49.237676Z",
+          "end": "2026-12-20T15:33:53.044927Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-20T15:33:53.044927Z",
+          "end": "2026-12-20T18:05:45.527804Z",
           "first_seen": false
         }
       ],
