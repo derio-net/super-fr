@@ -1,0 +1,28 @@
+schema_version: 13
+run: 2026-12-wayfinding-candidate
+workflow: fr-goal@1
+branch: feat/wayfinding-candidate
+started: '2026-12-20T14:58:07+00:00'
+cursor: brainstorm
+steps:
+  brainstorm:
+    state: pending
+  spec-review:
+    state: pending
+  plan:
+    state: pending
+  plan-review:
+    state: pending
+  implement:
+    state: pending
+    members:
+    - implement-phase
+    - review-phase
+  journal-check:
+    state: pending
+  lens-review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 10.1.1
+issue: 2084
