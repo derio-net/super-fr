@@ -209,3 +209,136 @@ The final focused devcontainer selection passed 58 tests, including installed so
 ### p2-compatibility · discovery · Preserve v13 acceptance anchors and exercise sealed dispatch on redispatch (phase 2)
 
 Draft matrix job 156306364416 no longer reported missing spec references but found two historical omp test anchors absent. Restored substantive writer round-trip through the frozen v13 reader and the isolated v12 to v13 hop, retaining current end-to-end migration. Updated the installed scenario to migrate its old omp attempt before strict validation. Ten targeted checks passed including that scenario. No frozen acceptance changes. The first serial bounded run passed 785 with five fixture failures. Rebuilt v4 without a modern execution map, allowed git only in the no-model execution guard, controlled time before issuing the sealed tickets, and returned the actual replacement ticket. All five targeted cases passed.
+
+<!-- fr:journal kind=review scope=plan id=reviewed-tickets created=2026-12-20T18:27:58+00:00 phase=2 -->
+### reviewed-tickets · review · TicketReview independently reviewed solo dispatch, work ownership and projection (phase 2)
+
+TicketReview raised p2-r1 through p2-r16 against the issued-work contract. All sixteen are in scope. Client observations remain operator-owned, not inferred from installed scenarios.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · Plan retagging or removal can hide a held member and advance past its open ticket. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · Normal plan creation changes the pinned spec without an authorized same-attempt transition. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · Local and pushed plan hashes disagree on the clean-layout plan journal. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · Required journal inputs are silently omitted from ticket revisions and drift checks. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · Claim and PR evidence writers infer the current predecessor instead of checking the caller’s issued revision. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · A changed CLI command or input can reuse an earlier operator gate clearance. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · Deterministic CLI preflight refusals leave an unrecoverable uncertain-effect ticket. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · Schema-1 ticketed abandonment permits a late tokenless completion before reissue. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r9 · finding [open] (reviewer: in scope) · First-step shape rebind credits incompatible execution terms without their required work. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r10 · finding [open] (reviewer: in scope) · Supersession bypasses attempt serialization and can abandon uncertain commands or transfer incompatible proof. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r11 · finding [open] (reviewer: in scope) · Named-agent validation accepts reused child identities and dispatches without observed returns. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r12 · finding [open] (reviewer: in scope) · OpenCode automatic child claims omit the required ticket and silently fail on schema 2. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r13 · finding [open] (reviewer: in scope) · Standalone planning instructions use rejected preview and checked-plan stop selectors. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r14 · finding [open] (reviewer: in scope) · Unit projections omit manual and standalone input blockers enforced by advance. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r15 · finding [open] (reviewer: in scope) · Issued projections mix current terms with pinned contracts and do not enforce the applicable product revision. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16 created=2026-12-20T18:27:58+00:00 phase=2 state=open review_scope=in -->
+### p2-r16 · finding [open] (reviewer: in scope) · Public handoffs expose raw emitted prose and embedded host paths instead of logical references. (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: Plan retagging or removal can hide a held member and advance past its open ticket. (phase 2)
+
+Select the outstanding attempt first and refuse advance when it no longer belongs to the plan. Explicit abandonment uses its own key.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: Normal plan creation changes the pinned spec without an authorized same-attempt transition. (phase 2)
+
+Under the placement lock bind the exact preimage and canonical plan-row addition to the issued planning attempt and commit the cursor with that table.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: Local and pushed plan hashes disagree on the clean-layout plan journal. (phase 2)
+
+Exclude the layout-owned plan journal from the plan directory digest on disk and in the write overlay as the placement view does.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: Required journal inputs are silently omitted from ticket revisions and drift checks. (phase 2)
+
+Derive the journal identity from its owning artifact and require its distinct revision through the record overlay and publication checks.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: Claim and PR evidence writers infer the current predecessor instead of checking the caller’s issued revision. (phase 2)
+
+Check the ticket and caller revision before the claim and before draft creation under lock. Reject stale or missing evidence writers.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: A changed CLI command or input can reuse an earlier operator gate clearance. (phase 2)
+
+Compare the last successful gate ticket to the command contract and its inputs and code before trusting clearance again.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: Deterministic CLI preflight refusals leave an unrecoverable uncertain-effect ticket. (phase 2)
+
+Check configuration and timeout before opening an effectful command. A real interruption retains the uncertain hold.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: Schema-1 ticketed abandonment permits a late tokenless completion before reissue. (phase 2)
+
+Refuse tokenless completion of an abandoned ticket even on schema 1.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r9 -->
+### p2-r9-resolved · finding [fixed] · resolves p2-r9: First-step shape rebind credits incompatible execution terms without their required work. (phase 2)
+
+Require equal normalized first-step terms and workflow requirements before rebinding.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r10 -->
+### p2-r10-resolved · finding [fixed] · resolves p2-r10: Supersession bypasses attempt serialization and can abandon uncertain commands or transfer incompatible proof. (phase 2)
+
+Serialize replacement and validate carried ticket contracts and inputs. Refuse uncertain command effects.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r11 -->
+### p2-r11-resolved · finding [fixed] · resolves p2-r11: Named-agent validation accepts reused child identities and dispatches without observed returns. (phase 2)
+
+Exclude previously used identities and require the matching observed dispatch to have a return. Report unobservable dispatch separately.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r12 -->
+### p2-r12-resolved · finding [fixed] · resolves p2-r12: OpenCode automatic child claims omit the required ticket and silently fail on schema 2. (phase 2)
+
+The schema-2 driver claims using the issued identity. Legacy automatic claims cannot guess a replacement ticket.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r13 -->
+### p2-r13-resolved · finding [fixed] · resolves p2-r13: Standalone planning instructions use rejected preview and checked-plan stop selectors. (phase 2)
+
+Allow preview and input recheck for plan entry. Select the next check explicitly on continuing the planning pause.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r14 -->
+### p2-r14-resolved · finding [fixed] · resolves p2-r14: Unit projections omit manual and standalone input blockers enforced by advance. (phase 2)
+
+Check manual placement and standalone input ownership in the projected decision. Name unreadable phase selection and its repair action.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r15 -->
+### p2-r15-resolved · finding [fixed] · resolves p2-r15: Issued projections mix current terms with pinned contracts and do not enforce the applicable product revision. (phase 2)
+
+Retain the issued projection terms and compare the applicable code revision and remote ancestry independently of the current contract.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16-resolved created=2026-12-20T18:27:58+00:00 phase=2 state=fixed resolves=p2-r16 -->
+### p2-r16-resolved · finding [fixed] · resolves p2-r16: Public handoffs expose raw emitted prose and embedded host paths instead of logical references. (phase 2)
+
+Use opaque output references in handoffs and redact embedded paths from projected free text.
