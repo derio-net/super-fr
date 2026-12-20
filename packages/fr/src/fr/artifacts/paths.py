@@ -246,6 +246,15 @@ class ArtifactSpace:
     """Why fr writes nothing here (the branch is not in the clean layout, spec
     2026-12-12-fr-branch-layout R19): raised by whoever asks for a place in it."""
 
+    @property
+    def checkout(self) -> Path:
+        """Git checkout to lock and publish, even before the first target file exists."""
+        if self.placement == STEALTH:
+            from fr.placement.stealth import tracking_root
+
+            return tracking_root(self)
+        return self.root
+
     def usable(self) -> ArtifactSpace:
         """This space, or `SettingsError` saying why nothing is written in it."""
         if self.refused is not None:

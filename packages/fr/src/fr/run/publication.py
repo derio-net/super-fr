@@ -40,15 +40,15 @@ class Destination:
     def identity(self) -> str:
         if self.remote is None:
             return "local"
-        root = self.space.root
+        root = self.space.checkout
         push._same_destination(root, self.remote)
         url = push._git(root, "remote", "get-url", "--push", self.remote).strip()
         return digest((self.space.placement, url, self.branch))
 
     def outstanding(self) -> list[tuple[str, Receipt]]:
-        if not self.remote and not boundaries.marker(self.space.root).exists():
+        if not self.remote and not boundaries.marker(self.space.checkout).exists():
             return []
-        return boundaries.outgoing(self.space.root, self.ref)
+        return boundaries.outgoing(self.space.checkout, self.ref)
 
 
 def destination(root: Path, state: RunState, *, reading: bool = False) -> Destination:
@@ -124,7 +124,7 @@ def before_commit(
 def _local_code(root: Path, state: RunState, dest: Destination) -> str | None:
     if dest.space.placement != STEALTH:
         return None
-    found = boundaries.history(dest.space.root, "HEAD", owner=digest((state.branch, state.run)))
+    found = boundaries.history(dest.space.checkout, "HEAD", owner=digest((state.branch, state.run)))
     if found:
         receipt = found[0][1]
         if push.run_git(root, ["merge-base", "--is-ancestor", receipt.product, "HEAD"]).returncode:
@@ -151,7 +151,7 @@ def waiting(root: Path, state: RunState) -> str | None:
 def _fetch(dest: Destination) -> str | None:
     remote, branch = dest.remote, dest.branch
     assert remote
-    root = dest.space.root
+    root = dest.space.checkout
     ref = f"refs/heads/{branch}"
     answer = push._git(root, "ls-remote", "--heads", remote, ref).split()
     if not answer:
@@ -170,7 +170,7 @@ def _confirmed(
 ) -> bool:
     if not tip:
         return False
-    checkout = dest.space.root
+    checkout = dest.space.checkout
     matching = boundaries.history(checkout, tip, key=receipt.key)
     if not matching:
         return False
@@ -196,7 +196,7 @@ def _publish(root: Path, state: RunState, dest: Destination, commit: str, receip
         raise push.PushRefusedError("another run owns this pending boundary")
     if not remote or dest.identity() != receipt.destination:
         raise push.PushRefusedError("publication destination changed")
-    checkout = dest.space.root
+    checkout = dest.space.checkout
     rel = layout_of(dest.space).path("run", state.run).relative_to(checkout)
     if push._git(checkout, "show", f"{commit}:./{rel}") != dump_run_state(state):
         raise push.PushRefusedError("cursor differs from committed boundary")
@@ -285,7 +285,7 @@ def reconcile(root: Path, state: RunState, receipt: Receipt | None = None) -> No
         if receipt:
             if receipt.destination == "local":
                 return
-            pending = [(push._git(dest.space.root, "rev-parse", "HEAD").strip(), receipt)]
+            pending = [(push._git(dest.space.checkout, "rev-parse", "HEAD").strip(), receipt)]
         else:
             pending = dest.outstanding()
         if pending:

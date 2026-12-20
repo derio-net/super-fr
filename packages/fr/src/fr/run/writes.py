@@ -133,10 +133,10 @@ class RunWrites:
             return None
         guard = self.guard
         if self.strict and guard:
-            from fr.artifacts.paths import artifact_root
+            from fr.artifacts.paths import space_for
 
             root = next(iter(self.paths))
-            checkout = artifact_root(root)
+            checkout = space_for(root).checkout
             parent = boundary.head(checkout)
             try:
                 result = self._commit()

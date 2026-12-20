@@ -1337,7 +1337,7 @@ def run_lock(root: Path) -> Iterator[None]:
     Only this transaction's inner commit may borrow it. A different process,
     even a fork with the same context variables, takes its own lock.
     """
-    checkout = paths.space_for(root).root
+    checkout = paths.space_for(root).checkout
     with fr_worktree_lock(checkout):
         token = _RUN_LOCK.set((os.getpid(), _fr_git_dir(checkout)))
         try:
