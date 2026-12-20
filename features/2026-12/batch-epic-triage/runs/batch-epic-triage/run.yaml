@@ -109,14 +109,25 @@ steps:
           findings: l-security-r1,l-tests-r1,l-tests-r2,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13,l-docs-accuracy-r14,l-docs-accuracy-r15,l-docs-accuracy-r16,l-docs-accuracy-r17,l-docs-accuracy-r18
           lenses: docs-accuracy=24:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13,l-docs-accuracy-r14,l-docs-accuracy-r15,l-docs-accuracy-r16,l-docs-accuracy-r17,l-docs-accuracy-r18;security=46:l-security-r1;tests=46:l-tests-r1,l-tests-r2
   deliver:
-    state: running
-    at: '2026-12-20T16:54:10+00:00'
+    state: done
+    at: '2026-12-20T17:49:32+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2140
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-20T16:54:10+00:00'
           harness: omp
           session: cc112d41-1830-4383-968f-776678fc9ea6
+          returned: '2026-12-20T17:46:48+00:00'
+          outcome: done
+        evidence:
+          tests: ci:c4dfb646ca9eb26c732231ab196596386a57ac3a+b322354cc955b3eafd0104d100271ee95ccf3385;tree=1a932a46c5c009e867dfd5342c2d9563fd09a695f2341bc00b9d94f68df22174
+          walk: 20261220T173100Z.log@53f248f87b23
+          proportionality: 6b77a9753d72f0ce2ead453dde5e02f9ce0f50e8:5475ab3c6f488b96117cb7a5324b72717136e960890c406615a738bcacf2f7a8
+          docs: 6b77a9753d72f0ce2ead453dde5e02f9ce0f50e8:30da3c685588512f34ebab5cf2e4c4008e8de96b9008788ff51257856167fd83
+          visual: none
+          settle: managed
 fr_version: 10.1.1
 issue: 2083
 pr: https://github.com/derio-net/super-fr/pull/2140
