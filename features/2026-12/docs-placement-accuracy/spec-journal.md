@@ -463,3 +463,8 @@ Also (review p3-r1, ec5a927123): under quiet and stealth, closeout outcome and s
 ### page-review-lenses-2 · discovery · docs/review-lenses.md: corrected (after the phase-3 review)
 
 Also (p3-r2): the non-default merge target changes only the merge-base under quiet and stealth. This supersedes the disposition page-review-lenses.
+
+<!-- fr:journal kind=discovery scope=spec id=page-ops-2 created=2026-12-20T23:59:45+00:00 -->
+### page-ops-2 · discovery · docs/ops.md: corrected (after the phase-3 review)
+
+Also (p3-r3, p3-r4): the git.pr ask paragraph, op-closure and outcome bullets qualified (artifact branch after the artifact pin under quiet and stealth). This supersedes the disposition page-ops.
