@@ -180,8 +180,10 @@ which is no artifact kind, and commits nothing.
 `fr docs` (2026-11-11 docs-currency, R8) writes nothing: it reads `.fr/docs.yaml` (not a registered
 artifact kind, like `.fr/debt.yaml`), page files and read-only git, and must run in CI on a tree
 the gate would refuse.
-`fr lenses` (2026-11-12 review-lenses, R3) writes nothing: it reads `.fr/lenses.yaml` (not a
-registered artifact kind) and the shipped lens manifests, and must run on a stale repo."""
+`fr lenses` (2026-11-12 review-lenses, R3) writes no artifact: it reads `.fr/lenses.yaml` (not a
+registered artifact kind) and the shipped lens manifests, and must run on a stale repo. Its
+`reset` (2026-12-docs-placement-accuracy R11) writes configuration only: `.fr/lenses.yaml` in
+the checkout, or a pull request to the configuration branch."""
 
 EXEMPT_COMMANDS: Final[frozenset[str]] = frozenset({"migrate", *READ_ONLY_COMMANDS})
 """`fr migrate` cannot require itself — and `fr migrate artifacts` (dry-run by
