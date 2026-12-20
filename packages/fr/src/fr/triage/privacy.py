@@ -206,14 +206,21 @@ def key_repos(keys: Iterable[str], scope: Scope, facts: Facts | None) -> dict[st
     from_facts = {normalize_key(f"{i.repo.split('/', 1)[1]}#{i.number}"): i.repo
                   for i in (facts.issues if facts else [])}  # fmt: skip
     members = [scope.target] if scope.kind == "repo" else list(scope.repos)
-    by_name = {r.split("/", 1)[1].lower(): r for r in members}
+    by_name: dict[str, set[str]] = {}
+    for member in members:
+        by_name.setdefault(member.split("/", 1)[1].lower(), set()).add(member)
     by_full = {r.lower(): r for r in members}
     owners = {r.split("/", 1)[0] for r in members} if scope.kind != "org" else {scope.owner}
     out: dict[str, str] = {}
     for key in keys:
         canon = normalize_key(key)
         name = canon.split("#", 1)[0]
-        repo = from_facts.get(canon) or by_name.get(name)
+        matching = by_name.get(name, set())
+        if len(matching) > 1:
+            # A basename key can refer to either repo. Neither may leak to public state.
+            out.update({f"{repo.lower()}#{canon.split('#', 1)[1]}": repo for repo in matching})
+            continue
+        repo = from_facts.get(canon) or next(iter(matching), None)
         if repo is None and "/" in name:
             # A snapshot's PR key is `OWNER/REPO#n`: the repo is named in full.
             repo = by_full.get(name, name)
@@ -269,8 +276,8 @@ def guard_write(
 
 def state_keys(state_dir: Path) -> list[str]:
     """Every issue key the state directory's ref files name: judged issues, batch and
-    pattern members, and classified origins. An unreadable file is a `TriageError`:
-    what cannot be read cannot be shown safe."""
+    pattern members, ranked features' epic refs, and classified origins. An unreadable file
+    is a `TriageError`: what cannot be read cannot be shown safe."""
     from fr.triage.origins import load_origins
 
     keys: set[str] = set()
@@ -280,6 +287,7 @@ def state_keys(state_dir: Path) -> list[str]:
         keys |= set(judgements.issues)
         keys |= {k for b in judgements.batches for k in b.ids}
         keys |= {k for p in judgements.patterns for k in p.ids}
+        keys |= {f.epic for f in judgements.features if f.epic is not None}
     keys |= set(load_origins(state_dir / "origins.yaml").issues)
     for snap in strict_snapshots(state_dir):
         keys |= {*snap.issues, *snap.prs}

@@ -27,6 +27,7 @@ SCRATCH_PREFIX = "fr-archive-dry-run-"
 READS = frozenset(
     {
         "view_issue",
+        "read_issue_children",
         "list_sub_issues",
         "parent_issue",
         "list_linked_prs",
@@ -60,6 +61,7 @@ READS = frozenset(
         "repo_merge_methods",
         "list_repos",
         "list_issues",
+        "issue_association",
         "issue_associations",
         "list_prs",
         "list_open_prs",

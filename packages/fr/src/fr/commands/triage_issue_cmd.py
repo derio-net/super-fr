@@ -108,7 +108,7 @@ def show_command(
         _fail(f"{key}: the forge {host} cannot list issue comments, so nothing can be shown")
     forge = ClientForge(client)
     try:
-        raw = forge.view_issue(repo=repo, number=number)
+        raw = forge.issue_text(repo=repo, number=number)
         if "/pull/" in str(raw.get("url") or ""):
             _fail(f"{key} is a pull request, not an issue")
         config, _ = read_config_lenient(forge, repo)

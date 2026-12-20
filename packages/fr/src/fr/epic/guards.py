@@ -112,8 +112,8 @@ def _trusted_index(
     if intake_reason(login, None, (), trusted) is None:
         return True
     association = record.get("authorAssociation")
-    if not association and (read := getattr(client, "issue_association", None)) is not None:
-        association = read(repo, record["number"])
+    if not association and not declares_unsupported(client, "issue_association"):
+        association = client.issue_association(repo, record["number"])
     if not isinstance(association, str) or not association:
         if declares_unsupported(client, "issue_associations"):
             return False

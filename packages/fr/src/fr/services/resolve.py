@@ -64,18 +64,26 @@ def is_version_two(config: dict[str, Any]) -> bool:
 
 def _read_config(repo_root: Path, *, lenient: bool) -> dict[str, Any] | None:
     """The raw file as a mapping, or None when there is no file."""
+    from fr.config.degraded import read_profiles
+    from fr.config.space import PROFILES, branch_fetched, config_space
+    from fr.config.trust import configured
     from fr.isolation.types import profiles_path
 
     try:
-        if not profiles_path(repo_root).is_file():
-            from fr.config.space import PROFILES, branch_fetched, config_space
-
-            space = config_space(repo_root)
-            if not branch_fetched(space) or space.at_default(PROFILES) is None:
+        cfg = profiles_path(repo_root)
+        space = config_space(repo_root)
+        if configured(space):
+            # Preserve absence at the exact tip: {} would select legacy CI detection.
+            config = read_profiles(space, cfg, unknown_ok=True)
+            if config is None:
                 return None
-        # Read-only: under quiet and stealth an unreadable protection answer takes the
-        # degraded view ("protection unknown"), never refuses (review p4-r3).
-        config = profiles_config(repo_root, unknown_ok=True)
+        else:
+            if not cfg.is_file() and (
+                not branch_fetched(space) or space.at_default(PROFILES) is None
+            ):
+                return None
+            # Read-only callers take the degraded view when protection is unknown.
+            config = profiles_config(repo_root, unknown_ok=True)
     except Exception as exc:  # noqa: BLE001 — lenient never raises; strict refuses by name
         if lenient:
             return None

@@ -307,7 +307,7 @@ names the sync, and `fr settings sync` exits 2 and says that it is retired.
 **Configuration that runs commands.** Some files run commands or decide what merges: the
 candidate install, the command keys of `.fr/triage.yaml`, `.fr/ops.yaml`, and three keys of
 `.fr/ci.yaml`. Under quiet and stealth anyone who can push to the configuration branch
-could change them. So fr uses them only when the forge enforces a rule on that branch. The
+could change them. By default fr requires the forge to enforce a rule on that branch. The
 rule is a ruleset that requires a pull request with at least one approving review and
 blocks force-pushes and deletion. A push after the approval must not keep it. So set the
 rule to dismiss stale approvals on push, or to require approval of the most recent push.
@@ -315,12 +315,19 @@ fr reads the rules of the branch, but it cannot see who may bypass them. Keep th
 list of that ruleset empty. fr also trusts what the branch held before you added the rule,
 so check that content once when you add it.
 
-When the forge does not enforce such a rule, fr does not trust these files. It refuses to
+Under quiet only, an eligible private github.com repository's owner can use
+[`fr settings trust`](../merge-protection.md#trust-one-quiet-configuration-commit)
+to inspect and authorize one exact `fr-config` commit. That is not enforcement.
+It also covers profile secrets, ops flags and services, workflow overrides and
+verification strategies. The grant belongs to the user on that host. It cannot
+replace protection for `settings sync` without `--expect`, even before retirement.
+
+Without enforcement or a valid grant, fr does not trust these files. It refuses to
 run the candidate install or the `.fr/ops.yaml` runbook, and it says how to fix that. It
 ignores the guarded keys of `.fr/ci.yaml` and `.fr/triage.yaml` as though they were absent,
 and it says so once. Then `deliver` asks for a local full-suite log, and the triage driver
 runs no command from `.fr/triage.yaml`. GitHub does not enforce rulesets on a private repo
-on the free plan, so there fr always acts like this. A rules read that fails refuses. Workflow shapes, verification
+on the free plan, so there this is the default. A rules read that fails refuses. Workflow shapes, verification
 strategies and profile declarations do not lock you out. fr uses the shipped shape or
 strategy instead, and reads the profiles without their secrets and service blocks. When fr
 does run a guarded program, it runs it from the fetched tip of the configuration branch,

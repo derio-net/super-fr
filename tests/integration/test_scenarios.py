@@ -258,6 +258,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "triage-closed-recovery",
         "run-leftovers",
         "s1-followups",
+        "quiet-config-trust",
         "acceptance-reports-derived-published",
         "consumer-ci-pin",
         "herdr-closed-recovery-live",
@@ -392,6 +393,11 @@ def test_cutover_rehearsal(installed: Path, tmp_path: Path) -> None:
     computed from the fragments on `fr` (the clean layout's, spec
     2026-12-12-fr-branch-layout R25)."""
     _scenario("cutover-rehearsal", installed, tmp_path)
+
+
+def test_quiet_config_trust(installed: Path, tmp_path: Path) -> None:
+    """A github.com owner's explicit quiet commit, with synthetic responses and a local remote."""
+    _scenario("quiet-config-trust", installed, tmp_path)
 
 
 def test_s1_followups(installed: Path, tmp_path: Path) -> None:

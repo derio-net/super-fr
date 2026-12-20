@@ -472,7 +472,15 @@ def run_walk(
     base = dict(os.environ if env is None else env)
     _protected(repo_root, manifest, forge, rows)
     _contract(repo_root, manifest)
-    manifest_source, manifest_sha256 = strategy_identity(manifest.verification, repo_root)
+
+    def current_identity() -> tuple[str, str]:
+        identity = strategy_identity(manifest.verification, repo_root)
+        if manifest._quiet_identity is not None and identity != manifest._quiet_identity:
+            raise WalkError(
+                "the quiet verification strategy changed or lost authority; start again"
+            )
+        return identity
+
     if manifest.source == "prerelease":
         raise WalkError(
             f"strategy {manifest.verification!r} installs from a pre-release, which `walk` "
@@ -514,9 +522,20 @@ def run_walk(
             "source": str(repo_root),
         }
         ran: list[_Ran] = []
-        guarded = config_space(repo_root).placement != _REPO
+        space = config_space(repo_root)
+        guarded = space.placement != _REPO
 
         def record(name: str, argv: Sequence[str], cwd: Path) -> str:
+            if manifest._quiet_identity is not None and name.startswith(ROW_PREFIX):
+                current_identity()
+            if guarded and (name == INSTALL or name.startswith(ROW_PREFIX)):
+                from fr.config.tip import check_exports
+                from fr.settings import SettingsError
+
+                try:
+                    check_exports(space, argv)
+                except SettingsError as exc:
+                    raise WalkError(str(exc)) from exc
             r, out = _run(name, argv, cwd, child)
             ran.append(r)
             return out
@@ -554,7 +573,9 @@ def run_walk(
             return change
 
         assert manifest.install is not None
-        out = record(INSTALL, render_template(manifest.install), repo_root)
+        install = render_template(manifest.install)
+        manifest_source, manifest_sha256 = current_identity()
+        out = record(INSTALL, install, repo_root)
         moved = operator_fr_moved()
         if moved is None and ran[-1].step.exit == 0:
             tool = next((ln.strip() for ln in reversed(out.splitlines()) if ln.strip()), "")

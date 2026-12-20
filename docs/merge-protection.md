@@ -68,6 +68,65 @@ check-and-tag workflow are in force. Then retire its unused credentials and
 installation separately. Do not remove the `release` environment or change the
 configuration app as part of that cleanup.
 
+## Trust one quiet configuration commit
+
+Prefer an enforced review rule. A private **github.com** repository may already
+allow direct pushes to its default branch. In that case the owner can accept the
+risk of **one exact `fr-config` commit**. The two branches move independently.
+A writer could change an installer, direct a service to a different host, expose
+profile secrets, or change which tests or merges count. An owner grant is not a
+review, a GitHub permission or a promise to trust later commits.
+
+Use a canonical HTTPS or Git SSH `origin` in a quiet checkout. Authenticate `gh`
+as the personal owner or an active owner of the organization, not a collaborator,
+repository administrator or bot. Git must be able to fetch. The credential needs
+read access to the private repository, metadata, contents, branches and effective
+rules. For an organization, it must also read your membership (for example
+`read:org` with a classic token). Check organization SSO authorization.
+The repository must be active. Both its actual default and `fr-config` must be
+unprotected, including classic protection and rulesets. Only the specific GitHub
+Free private-repository rules limitation counts in place of empty rules, never
+a generic 403, 404, missing permission or a partial rule. Do not remove protection
+to qualify. Set up full enforcement instead.
+
+```sh
+fr settings trust
+git fetch origin refs/heads/fr-config:refs/remotes/origin/fr-config
+tip=$(git --no-replace-objects rev-parse refs/remotes/origin/fr-config)
+git --no-replace-objects ls-tree -r "$tip"
+git --no-replace-objects show "$tip:.fr/settings.yaml"
+```
+
+Compare the full SHA with `observed`. Inspect **every file** in that tree, not
+just the last diff. Use `git --no-replace-objects show "$tip:<path>"` for each.
+Only if you accept those exact contents:
+
+```sh
+fr settings trust --grant --expect "$tip"
+fr settings trust
+fr settings trust --revoke
+```
+
+Inspection shows enforcement, owner grant or neither, and the stored and observed
+commits. The last command removes the grant locally, even offline. The private
+record under `~/.config/fr/config-trust/` belongs to this user on this machine;
+do not commit it, share it or link it into a checkout. It cannot protect against
+an already compromised user account. Neither `fr` artifacts nor a profile, PR or
+environment setting can authorize a commit.
+
+fr checks identity, policy and the tip again on use. A changed tip, transfer,
+different account or new default invalidates the grant. If a read fails, check
+`gh auth status --hostname github.com`, permissions, origin and connectivity;
+inspect again and review the new tree before renewing. `--no-fetch` for placement
+does not make stale configuration executable. Configuration changes still use
+pull requests. This grant covers executable profiles, workflows, strategies,
+candidate install, ops configuration, guarded CI settings and guarded triage
+values. It does **not** replace ops trust, authorize dispatch pins, select
+`triage.state_repo`, or allow fr to write a CI request label. Those last three
+still require enforcement under quiet. The [shared `fr` history](fr-writer-trust.md)
+has different guarantees. The rollout script's `--trust-fr-config` below is a
+separate confirmation for setting up rules, not this grant.
+
 ## The configuration app
 
 The optional configuration app opens the pull requests that change a repo's
@@ -110,8 +169,10 @@ nowhere that a person with write access cannot push. The app holds three permiss
 more: contents write, pull requests write and metadata read. With pull requests write, its
 token can also approve a pull request.
 
-A repo without the app keeps the old way. There, fr opens the pull request with your credential,
-and the configuration's executable parts stay degraded until a second person approves.
+Without the app, fr opens the pull request with your credential. Under enforced review
+another person must approve it. On an eligible unprotected quiet repository, the
+[local grant](#trust-one-quiet-configuration-commit) can authorize a commit already
+on `fr-config`; it neither approves nor merges the pull request.
 The app serves a repo when the default branch holds the workflow and the repository variable
 `FR_CONFIG_APP_ID` is set.
 

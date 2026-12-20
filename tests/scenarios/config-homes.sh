@@ -295,7 +295,7 @@ for rules in free-plan approved; do
   else
     refuse_grep 'ignoring workflows/fr-goal' "$out" "an enforced fr-config's shape is used"
     # The verdict came from the forge (lens review l-tests-r4): this start asked the rules route.
-    expect_grep '^api (-i )?repos/example-org/demo/rules/branches/fr-config$' \
+    expect_grep '^api (-i |--hostname github.com )?repos/example-org/demo/rules/branches/fr-config$' \
       "$(cat "$FAKE_GH_LOG")" "enforced: fr read the rules of fr-config from the forge"
   fi
   load_paths

@@ -12,6 +12,7 @@ import yaml
 from fr.triage.batch import save_queue_requests
 from fr.triage.errors import TriageError
 from fr.triage.model import (
+    JUDGEMENTS_SCHEMA,
     Judgements,
     QueueAddEvent,
     QueueEntryRef,
@@ -114,7 +115,7 @@ def test_save_queue_requests_writes_and_stamps_14(tmp_path: Path) -> None:
     save_queue_requests(path, [_add()], read=[])
 
     text = path.read_text("utf-8")
-    assert "# keep me" in text and "\nschema: 17\n" in text
+    assert "# keep me" in text and f"\nschema: {JUDGEMENTS_SCHEMA}\n" in text
     assert load_judgements(path).queue_requests == [_add()]
 
 
