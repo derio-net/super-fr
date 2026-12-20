@@ -1,4 +1,4 @@
-schema: 17
+schema: 18
 ranked_at: 2026-12-20
 tiers:
 - n: 1
@@ -29674,6 +29674,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-20T21:02:14.609310Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -37872,6 +37879,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-20T21:02:19.702335Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -38938,6 +38952,15 @@ batches:
     patch_id: b289123a9c4b509da2e151ca034a9ebf56ed1df0
   - kind: post_merge
     at: '2026-12-20T20:58:36.175072Z'
+  - kind: closeout
+    at: '2026-12-20T21:02:41.799682Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-epic-triage
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-20T21:03:31.380034Z'
+    keys:
+    - super-fr#2083
 - id: workflow-solo
   title: 'S3: manifests, station roles, step commits and solo staffing'
   ids:
@@ -38988,6 +39011,15 @@ batches:
     patch_id: f941f52b319a751c91424e5ee322ff6afb4561b5
   - kind: post_merge
     at: '2026-12-20T20:58:44.929867Z'
+  - kind: closeout
+    at: '2026-12-20T21:03:04.310143Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-model-load-refusal
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-20T21:03:31.380034Z'
+    keys:
+    - super-fr#2136
 - id: architecture-freshness
   title: Verify the architecture fragment against fixed input
   ids:
@@ -39017,6 +39049,15 @@ batches:
     patch_id: be990f733bd9f941899c7d00f190cccf2c8550eb
   - kind: post_merge
     at: '2026-12-20T20:58:39.845382Z'
+  - kind: closeout
+    at: '2026-12-20T21:03:26.361639Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-architecture-freshness
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-20T21:03:31.380034Z'
+    keys:
+    - super-fr#2137
 features:
 - rank: 1
   title: "Keep quiet preflights read-only and placement writes recoverable"
@@ -42615,6 +42656,9 @@ queues:
   - kind: train_end
     at: '2026-12-20T20:58:53.049914Z'
     detail: 'the train ends: landed epic-triage, architecture-freshness, model-load-refusal'
+  - kind: queue_merged
+    at: '2026-12-20T21:01:45.910562Z'
+    main: 5c077570ebc8e0710ebbea630edb0ccc1620ad89
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
