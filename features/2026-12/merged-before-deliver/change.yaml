@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Explicitly close runs merged before delivery with fr archive --branch, without changing frozen cursors or claiming verified delivery.
