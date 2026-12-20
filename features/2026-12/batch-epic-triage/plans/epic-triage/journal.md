@@ -538,3 +538,8 @@ The shared documentation follow-up contains l-docs-accuracy-r10 and its page and
 ### l-docs-accuracy-r11-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r11: Distinguish driver execution of operator preapproval from fresh approval
 
 The shared documentation follow-up contains l-docs-accuracy-r11 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12-resolved-2 created=2026-12-20T17:02:37+00:00 state=open resolves=l-docs-accuracy-r12 tracked_by=derio-net/super-fr#2143 -->
+### l-docs-accuracy-r12-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r12: Close-outs no longer enter the merge queue
+
+The shared documentation follow-up contains l-docs-accuracy-r12 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
