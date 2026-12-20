@@ -36,9 +36,14 @@ rows:
     - spec:2026-12-quiet-config-trust#R4
     - spec:2026-12-quiet-config-trust#R5
     - spec:2026-12-quiet-config-trust#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_quiet_config_trust.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_quiet_config_trust
+    status: ci
+    notes: CI exercises disposable owner and policy changes, immutable consumer reads
+      and installed grant/inspect/revoke flow.
     verify: candidate
     scenario: tests/scenarios/quiet-config-trust.sh
 amendments:
