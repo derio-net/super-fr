@@ -496,6 +496,35 @@ def test_the_checkouts_repo_models_yaml_overrides_the_user_orchestrator_binding(
     assert item.payload["model"] == "repo-model"
 
 
+def malformed_bindings(clone: Path, source: str) -> Path:
+    from fr.models import default_models_path
+
+    path = clone / ".fr" / "models.yaml" if source == "repo" else default_models_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("claude-code: [unclosed\n")
+    return path
+
+
+def assert_binding_refusal(code: int, out: str, path: Path) -> None:
+    assert code == 2, out
+    assert f"{path}: not valid YAML: expected ',' or ']'" in out
+    assert "(line 2, column 1)" in out
+    assert "Traceback" not in out
+
+
+@pytest.mark.parametrize("source", ["repo", "user"])
+def test_dispatch_refuses_malformed_bindings_before_launch(
+    tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout, source: str
+) -> None:
+    _state(tmp_path, judgements=_no_model_judgements())
+    path = malformed_bindings(checkout.path, source)
+    code, out = _dispatch(tmp_path, "lifecycle", "--yes")
+    assert_binding_refusal(code, out, path)
+    assert runner.calls == []
+    assert _mutations(gh) == []
+    assert not load_judgements(tmp_path / "judgements.yaml").batches[0].events
+
+
 def test_dispatch_refuses_naming_fr_models_set_when_nothing_binds_a_model(
     tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout
 ) -> None:
