@@ -420,3 +420,13 @@ Findings:
 - Ops-gap fix: 'fix on the PR branch' is wrong under quiet, where the fix goes on the artifact branch and the next run pins its new tip (ops/gate.py:1316-1324)
 
 Changed: Fence comments give the plan folder per placement ($FR_PLANS_DIR), and a lead-in to the stage table says it describes repo. The walker, trust and default-branch sections and the gap fix are qualified per placement; .fr/profiles.yaml and .fr/triage.yaml are located on fr-config.
+
+<!-- fr:journal kind=discovery scope=spec id=page-review-lenses created=2026-12-20T23:35:21+00:00 -->
+### page-review-lenses · discovery · docs/review-lenses.md: corrected
+
+Phase 3 audit.
+
+Findings:
+- Path rules as the union of the target's and the branch's, the default branch's lens texts, and the PR note on a changed .fr/lenses.yaml all hold only under repo. Under quiet and stealth both sides are fr-config's tip (lenses/rules.py:123-136), which contradicts the page's own .fr/lenses.yaml section.
+
+Changed: Those three passages are qualified to repo, with the quiet/stealth rule added.
