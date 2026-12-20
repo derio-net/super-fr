@@ -38211,6 +38211,21 @@ batches:
     runner: herdr-core
     handle: t1dh
     branch: feat/batch-workflow-solo
+- id: model-load-refusal
+  title: Handle malformed bindings before batch dispatch
+  ids:
+  - super-fr#2136
+  rationale: 'Only #2136: exercise both dispatch and drive on repo and user model loading failures, no
+    traceback or runner effects. Keep #1192 open. Own model-error preflight and focused tests, not new
+    bindings or workflow manifests. Isolated fixtures, tests: ci with bounded local tier. No live triage
+    writes. Coordinate paths and independent review with t150; never self-approve.'
+  order: 3
+  wave: 34
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
 features:
 - rank: 1
   title: "Keep quiet preflights read-only and placement writes recoverable"
