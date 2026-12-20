@@ -117,9 +117,13 @@ def _at_tip(space: ConfigSpace) -> str | None:
     `fast_tier` in any brief, and the gate set falls back to the base's required checks. A
     failed protection read refuses, and so does a failed fetch of the tip, or an origin that
     is not the repository whose rules are read (`fetch_tip`)."""
+    from fr.config import trust
     from fr.settings import SettingsError
 
     try:
+        grant = trust.snapshot(space)
+        if grant is not None:
+            return trust.read(space, grant.sha, CI_CONFIG)
         text = space.at_default(CI_CONFIG)
     except SettingsError as e:
         raise CiEvidenceRefused(f"git could not read {CI_CONFIG}: {e}") from e

@@ -140,6 +140,12 @@ picks another). A scope is `owner--repo` for `--repo`, or the owner for `--org`;
 of the scope's state branch and the remote it pushes to, so fr syncs the state with no
 product clone. A repo's `.fr/` holds configuration only, never triage state.
 
+Under quiet, `collect` can read guarded `.fr/triage.yaml` values such as `pr_authors`,
+`queue` and `post_merge` at the exact commit of a current
+[owner grant](../merge-protection.md#trust-one-quiet-configuration-commit).
+A saved `facts.json` cannot carry that authority into a later pass. Re-collect
+after a change. The setting `triage.state_repo` still needs real protection.
+
 | File | Written by | Holds |
 |---|---|---|
 | `facts.json` | `fr triage collect` | forge data: issues, labels, PRs (it only reads the forge) |

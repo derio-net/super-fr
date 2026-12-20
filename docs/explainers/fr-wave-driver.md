@@ -665,7 +665,12 @@ clean, and the driver tries again on the next pass. Only batches are tried, and 
 
 A repo can set `merge_method` in `.fr/triage.yaml`. The driver uses it before the forge's
 default method, because the default is only the default of the person who asks. Without
-either, the driver uses the one method the repo allows. Under the quiet and stealth placements the file is on the configuration branch. There the driver ignores the keys that run commands or decide merges (`post_merge`, the version commands, `mirrors`, `generated`, `pr_authors`, `queue`, `exit`, `export`) unless the forge enforces a pull-request rule on that branch. It says so once per repo. Where a repo allows several and fr
+either, the driver uses the one method the repo allows. Under quiet and stealth the file
+is on the configuration branch. The driver ignores keys that run commands or decide merges
+(`post_merge`, the version commands, `mirrors`, `generated`, `pr_authors`, `queue`, `exit`,
+`export`) unless the forge enforces a pull-request rule there or, under quiet only, a
+[current owner grant](../merge-protection.md#trust-one-quiet-configuration-commit)
+covers the exact commit collected this pass. It says so once per repo. Where a repo allows several and fr
 reaches the forge through REST only, the driver refuses every merge until you name one.
 
 When the queue lands by push, only a merge commit works. GitHub closes a pushed pull

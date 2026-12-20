@@ -1297,11 +1297,18 @@ def read_config_lenient(forge: Forge, repo: str) -> tuple[TriageConfig | None, t
     and skips just that repo in org scope (review r2p-f4). Any other forge failure
     propagates like the list calls' do, the quiet switch probe's included; a malformed
     switch on `fr-config` is refused like a bad config (review p1-r2)."""
+    from fr.placement.quiet import parse_switch_text
     from fr.settings import SettingsError
+    from fr.triage import config_trust
 
     try:
         ref = forge_ref(forge, repo) or DEFAULT_BRANCH_REF
-        body = forge.read_file_at_ref(repo=repo, path=CONFIG_PATH, ref=ref)
+        grant = config_trust.for_read(forge, repo) if ref != DEFAULT_BRANCH_REF else None
+        if grant is not None:
+            switch = forge.read_file_at_ref(repo=repo, path=SETTINGS_PATH, ref=grant.sha)
+            if parse_switch_text(switch, source=grant.sha, branch=ref) is None:
+                raise TriageError(f"{repo}: no quiet switch at {grant.sha}")
+        body = forge.read_file_at_ref(repo=repo, path=CONFIG_PATH, ref=grant.sha if grant else ref)
     except SettingsError as exc:
         raise TriageError(f"{repo}: its configuration switch cannot be read: {exc}") from exc
     except ForgeError as exc:
@@ -1312,10 +1319,13 @@ def read_config_lenient(forge: Forge, repo: str) -> tuple[TriageConfig | None, t
         data = yaml.safe_load(body) or {}
     except yaml.YAMLError as exc:
         raise TriageError(f"{repo}: {CONFIG_PATH} is not valid triage config: {exc}") from exc
-    if ref != DEFAULT_BRANCH_REF:
+    if ref != DEFAULT_BRANCH_REF and grant is None:
         data = _guarded(forge, repo, ref, data)
     try:
-        return parse_triage_config(data)
+        config, ignored = parse_triage_config(data)
+        if grant is not None:
+            config_trust.bind(grant, config)
+        return config, ignored
     except ValidationError as exc:
         raise TriageError(f"{repo}: {CONFIG_PATH} is not valid triage config: {exc}") from exc
 

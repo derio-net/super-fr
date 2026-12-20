@@ -26,6 +26,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PrivateAttr,
     StrictInt,
     ValidationError,
     field_validator,
@@ -760,6 +761,8 @@ class TriageConfig(_Strict):
     a 3-day stale-dispatch threshold.
     """
 
+    # In-memory provenance only. A value from facts.json is never an owner authorization.
+    _owner_repo: str | None = PrivateAttr(default=None)
     defaults: ConfigDefaults = ConfigDefaults()
     version: VersionBlock | None = None
     stale_dispatch_days: int = Field(default=3, ge=0)
@@ -1004,7 +1007,13 @@ class Facts(_Strict):
 
     def config_for(self, repo: str) -> TriageConfig:
         """*repo*'s collected config, or the defaults when it declares none."""
-        return self.config.get(repo, TriageConfig())
+        from fr.triage.config_trust import select
+
+        config = self.config.get(repo)
+        if config is None:
+            return TriageConfig()
+        select(repo, config)
+        return config
 
     def release_refusal(self, repo: str) -> str | None:
         """Why the repo's collected release mode refuses work, if any."""

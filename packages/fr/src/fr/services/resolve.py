@@ -71,7 +71,11 @@ def _read_config(repo_root: Path, *, lenient: bool) -> dict[str, Any] | None:
             from fr.config.space import PROFILES, branch_fetched, config_space
 
             space = config_space(repo_root)
-            if not branch_fetched(space) or space.at_default(PROFILES) is None:
+            from fr.config.trust import configured
+
+            if not configured(space) and (
+                not branch_fetched(space) or space.at_default(PROFILES) is None
+            ):
                 return None
         # Read-only: under quiet and stealth an unreadable protection answer takes the
         # degraded view ("protection unknown"), never refuses (review p4-r3).

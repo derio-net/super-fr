@@ -135,17 +135,13 @@ def resolve_workflow(
     candidates = _shipped.lookup_candidates(name, repo_dir, shipped_workflow_dirs(shipped_root))
 
     for path in candidates:
-        if path.is_file():
-            if path.parent == repo_dir:
-                from fr.config.degraded import usable_bytes
+        if path.parent == repo_dir:
+            from fr.config.degraded import usable_bytes
 
-                # The whole manifest is executable configuration (its `kind: cli` argv,
-                # R7): under quiet and stealth, the protected branch's reviewed tip, or
-                # ignored for the shipped shape while that branch is not protected.
-                data = usable_bytes(repo_root, path, f"run workflow shape {name!r}")
-                if data is None:
-                    continue
+            data = usable_bytes(repo_root, path, f"run workflow shape {name!r}")
+            if data is not None:
                 return parse_manifest(data.decode("utf-8"))
+        elif path.is_file():
             return parse_manifest(path.read_text())
 
     searched = " and ".join(str(p) for p in candidates)

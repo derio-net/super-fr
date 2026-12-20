@@ -141,6 +141,10 @@ The first hit wins:
 1. `.fr/workflows/<name>.yaml` in the repo's configuration space: your override, used whole.
    That space is the product checkout under `repo`, or the `fr-config` branch under `quiet`.
    Under `stealth` it is `<target-dir>/.fr/` on the tracking repo's `<branch>-config`.
+   On those branches fr requires enforcement or, under quiet only, a current
+   [owner grant](../merge-protection.md#trust-one-quiet-configuration-commit).
+   fr reads the authorized commit, not a local override. Without either authority
+   it continues to the shipped sources.
 2. `$FR_SHIPPED_DEFAULTS_DIR/workflows/<name>.yaml`, when that variable is set. This is the
    escape hatch for tests and for harnesses that are not Claude Code. The older
    `$FR_SHIPPED_WORKFLOWS_DIR` works only before fr 9.2, with a notice that names the new
@@ -165,9 +169,10 @@ Each command prints a notice until then. From fr 9.2 the command exits 2 and nam
 `fr migrate artifacts --yes`.
 
 Under `quiet` and `stealth`, a shape can run commands, so it is executable configuration.
-Then fr uses a repo shape only when the forge enforces a pull-request rule on the configuration
-branch. Otherwise fr uses the shipped shape of the same name and says why, once per command.
-A shell command cannot be pointed at the reviewed tip. So under these two placements, fr
+The normal authority is an enforced pull-request rule on the configuration branch.
+Without enforcement or the quiet grant above, fr uses the shipped shape of the same
+name and says why, once per command. A shell command cannot be pointed at the
+authorized tip. So under these two placements, fr
 refuses a `cli` step whose `run:` holds a `.fr/` path. The command exits with code 2 and
 names the step and the path, before it runs anything.
 [Isolation](../explainers/fr-isolation.md) explains the protection rule.

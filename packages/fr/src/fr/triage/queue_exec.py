@@ -1391,11 +1391,7 @@ def required_names(client: ChecksForge, checkout: Checkout, repo: str, default: 
             space.at_default("ci")  # a missing configuration space refuses first
             what = f"gate the merge queue on {rel('ci')}'s gate_checks"
             # protected, and its freshly fetched tip (review p3-r2)
-            text = read_checked(space, client, "ci", what, guarded=lambda t: True)
-            if text is None:  # absent at the tip: still only a protected branch says so
-                from fr.config.protection import require_protected
-
-                require_protected(space, client, what)
+            text = read_checked(space, client, "ci", what, guard_absence=True)
     except SettingsError as exc:
         raise TriageError(f"{repo}: its {rel('ci')} cannot be read: {exc}") from exc
     declared = gate_checks_of(text)
