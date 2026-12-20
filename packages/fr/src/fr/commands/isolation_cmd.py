@@ -806,6 +806,8 @@ def _echo_ended_runs(report: TeardownReport) -> None:
     """What a teardown ended and where its records went, on stderr (spec
     §3.D.3). Never claims "preserved" for a run whose file was not copied, and
     never blames --no-preserve for a failure that was not one (p4-f3/f4)."""
+    if report.superseded:
+        typer.echo(f"down: {report.branch} landed, later superseded: {report.superseded}")
     for run_id, cursor in report.ended_runs:
         if report.preserved_dir is not None and run_id not in report.unpreserved_runs:
             tail = (
@@ -1013,8 +1015,8 @@ def verify_merge(
 ) -> None:
     """Verify a merged branch's changes actually reached the base branch.
 
-    Squash/rebase/merge-safe: checks content presence on `origin/<default>`,
-    not commit ancestry (the #320 close-out). Exit 1 if not verified — the fix
+    Checks content and landing history on `origin/<default>`; later changes
+    can supersede landed work. Exit 1 if not verified — the fix
     may have orphaned (a commit pushed after the PR merged). With an explicit
     --branch whose workspace gc already reaped, the same check runs from the
     repo root, against every ref of the branch that survives (`origin/<b>`
@@ -1068,9 +1070,11 @@ def verify_merge(
             lambda: _worktree_ops(target).verify_merge(state, default_branch=default_branch)
         )
     note = " (workspace already reaped; checked from the repo root)" if reaped else ""
+    if res.get("superseded"):
+        typer.echo(f"Landed on origin/{default_branch}, later superseded: {res['superseded']}")
     if res["verified"]:
         typer.echo(
-            f"verify-merge: {res['branch']} ✓ changes present on "
+            f"verify-merge: {res['branch']} ✓ changes landed on "
             f"origin/{default_branch}, PR MERGED.{note}"
         )
         return
@@ -1088,7 +1092,7 @@ def verify_merge(
         reasons.append(f"PR state is {res['pr_state']} (expected MERGED)")
     typer.echo(
         f"verify-merge: {res['branch']} ✗ NOT verified{note} — {'; '.join(reasons)}. "
-        "Do NOT declare done; recover (cherry-pick onto the base branch / open a fresh PR).",
+        "Stop and inspect the PR and base history before deciding how to proceed.",
         err=True,
     )
     raise typer.Exit(1)

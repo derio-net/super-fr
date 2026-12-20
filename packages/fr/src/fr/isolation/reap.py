@@ -7,7 +7,7 @@ imports `fr.isolation.local`.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -23,6 +23,7 @@ class MergeVerification:
     changed: list[str]  # files the branch changed since its merge-base
     missing: list[str]  # changed files NOT yet present on the base ref
     changes_present: bool
+    superseded: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -102,7 +103,9 @@ def _merged_before(pr: dict[str, Any], created_at: str) -> bool:
     return merged < created
 
 
-def _hazard_detail(branch: str, headline: str, paths: list[str], remedy: str) -> str:
+def _hazard_detail(
+    branch: str, headline: str, paths: list[str], remedy: str, *, offer_force: bool = True
+) -> str:
     """One shared voice for every reap-hazard message (spec §3.8) — phases 2
     and 3 add two more callers (unlanded-content, unverifiable-fetch), and all
     three must read as the same product, not three ad hoc f-strings.
@@ -110,8 +113,8 @@ def _hazard_detail(branch: str, headline: str, paths: list[str], remedy: str) ->
     `remedy` is per-hazard and NOT optional: the three hazards do not have the
     same way out, and a single hardcoded clause was wrong for two of them
     (phase-1 review f1). "Commit or stash them" has no referent when the
-    hazard is that `git status` itself failed, and the way out of unlanded
-    content is to push, not to stash.
+    hazard is that `git status` itself failed. An uncertain landing calls for
+    inspection, not a push or a forced teardown.
 
     The `--force` sentence deliberately says what --force *does* rather than
     "destroys the work", because that is not uniformly true (phase-1 review
@@ -133,6 +136,8 @@ def _hazard_detail(branch: str, headline: str, paths: list[str], remedy: str) ->
         listed = ", ".join(shown) + (f", +{rest} more" if rest > 0 else "")
         lines.append(f"  {listed}")
     lines.append(remedy)
+    if not offer_force:
+        return "\n".join(lines)
     lines.append(
         f"Or reap it anyway with `fr isolation down --branch {branch} --force`, "
         "which removes the worktree and fr's record of it (the branch and any "

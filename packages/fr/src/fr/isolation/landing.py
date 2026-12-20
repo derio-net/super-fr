@@ -11,10 +11,11 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Literal
 
 from fr.artifacts.layout import archived_rel
 from fr.isolation.branchrefs import _main_worktree_root
-from fr.isolation.reap import MergeVerification
+from fr.isolation.reap import MergeVerification, _merged_before
 from fr.isolation.runner import Runner
 from fr.isolation.types import IsolationError, load_state
 
@@ -52,6 +53,8 @@ class _LogCommit:
     """One commit of `_branch_blob_was_on_base`'s log: its raw diff lines for
     the path, and the non-blank lines its patch added and removed there."""
 
+    sha: str
+    parents: list[str]
     raw: list[list[str]] = field(default_factory=list)
     added: list[str] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
@@ -61,7 +64,7 @@ _COMMIT_MARK = "\x01"
 
 
 def _parse_log(stdout: str) -> list[_LogCommit]:
-    """Split `git log --format=%x01 --raw -p -U0` output into commits.
+    """Split `git log --format=%x01%H %P --raw -p -U0` output into commits.
 
     A hunk line is `+`/`-` only between an `@@` header and the next
     `diff --git`, so a removed line whose text starts `-- ` (shown as `--- …`)
@@ -70,8 +73,9 @@ def _parse_log(stdout: str) -> list[_LogCommit]:
     commits: list[_LogCommit] = []
     in_hunk = False
     for line in stdout.splitlines():
-        if line == _COMMIT_MARK:
-            commits.append(_LogCommit())
+        if line.startswith(_COMMIT_MARK):
+            sha, *parents = line[1:].split()
+            commits.append(_LogCommit(sha, parents))
             in_hunk = False
         elif not commits:
             continue
@@ -190,50 +194,10 @@ def _branch_blob_was_on_base(
     if want.returncode != 0 or not want.stdout.strip():
         return False
     blob = want.stdout.strip()
-    log = run(
-        [
-            "git",
-            # A user's `log.follow` would chase the path across a rename (a
-            # match under another name); colour would hide every `:` line.
-            "-c",
-            "log.follow=false",
-            "log",
-            "--no-color",
-            "--no-abbrev",
-            "--raw",
-            # The patch rides the same call (#739): zero context, and never a
-            # user's external diff driver or textconv filter, whose output
-            # would not be the committed lines.
-            "-p",
-            "--unified=0",
-            "--no-ext-diff",
-            "--no-textconv",
-            # `-m`: a merge commit prints no raw lines without it, so a blob that
-            # exists on the base only as a merge result (a conflict resolution)
-            # would read as never landed (Opus fix review f2).
-            "-m",
-            # The base's own line, oldest first: the revert check below needs
-            # "before the landing" and "after it" to mean something. Without
-            # `--first-parent`, a side branch merged LATER (a merge-commit PR
-            # forked before the landing) lists its commits after the landing,
-            # and one writing an old blob would un-land it (#716 review f1).
-            # With it, `-m` diffs each merge against its first parent only.
-            "--first-parent",
-            "--topo-order",
-            "--reverse",
-            "--format=%x01",  # prints _COMMIT_MARK, one line per commit
-            f"{merge_base}..{base_ref}",
-            "--",
-            bpath,
-        ],
-        cwd=repo_root,
-    )
-    if log.returncode != 0:
-        return False
     held: set[str] = set()  # every blob the path held before (and at) the landing
     landed = False
     branch_patch: tuple[list[str], list[str]] | None = None  # read once, only if needed
-    for commit in _parse_log(log.stdout):
+    for commit in _path_history(run, repo_root, merge_base, base_ref, bpath):
         # `:oldmode newmode oldsha newsha status[score]` — the new blob is
         # field 3, present on every raw line (add/modify/delete/rename alike).
         for fields in commit.raw:
@@ -266,6 +230,128 @@ def _branch_blob_was_on_base(
     return landed
 
 
+def _path_history(run: Runner, root: Path, fork: str, base: str, path: str) -> list[_LogCommit]:
+    """Only changes on the base's own line, including merges against parent one.
+
+    Keep commit identity and the patch in one call. A rename, pathspec wildcard,
+    textconv or external diff must not supply evidence from a different file.
+    """
+    log = run(
+        [
+            "git",
+            "-c",
+            "log.follow=false",
+            "--literal-pathspecs",
+            "log",
+            "--no-color",
+            "--no-abbrev",
+            "--raw",
+            "--no-renames",
+            "-p",
+            "--unified=0",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--diff-merges=first-parent",
+            "--first-parent",
+            "--topo-order",
+            "--reverse",
+            "--format=%x01%H %P",
+            f"{fork}..{base}",
+            "--",
+            path,
+        ],
+        cwd=root,
+    )
+    return _parse_log(log.stdout) if log.returncode == 0 else []
+
+
+@dataclass(frozen=True)
+class Landing:
+    """The workspace identity, not a by-name MERGED verdict (#2123)."""
+
+    branch: str
+    default: str
+    pr: dict[str, Any] | None
+    created_at: str | None
+
+    def conflicts(self, tip: str) -> bool:
+        pr = self.pr or {}
+        return (
+            (self.created_at is not None and _merged_before(pr, self.created_at))
+            or pr.get("baseRefName", self.default) != self.default
+            or pr.get("headRefName", self.branch) != self.branch
+            or pr.get("headRefOid", tip) != tip
+            or pr.get("isCrossRepository") is True
+        )
+
+    def proves(self, commit: _LogCommit, tip: str) -> bool:
+        pr = self.pr or {}
+        # The tip itself (fast-forward), or a direct merge of that exact tip.
+        if commit.sha == tip or commit.parents[1:] == [tip]:
+            return True
+        # A squash has no parent link to the tip. Require a positive same-repo
+        # match on *all* fields, including the actual first-parent delete commit.
+        merge = pr.get("mergeCommit")
+        return (
+            len(commit.parents) == 1
+            and pr.get("state") == "MERGED"
+            and pr.get("isCrossRepository") is False
+            and pr.get("headRefName") == self.branch
+            and pr.get("headRefOid") == tip
+            and pr.get("baseRefName") == self.default
+            and isinstance(merge, dict)
+            and merge.get("oid") == commit.sha
+        )
+
+
+def _deletion_superseded(
+    run: Runner, root: Path, fork: str, branch: str, base: str, path: str, landing: Landing
+) -> bool:
+    """No post-image: prove the delete itself, then a different re-creation.
+
+    A failed blob lookup isn't evidence of deletion. Ask for the exact old
+    object and a D on both sides; a merge that discarded the change followed
+    by an unrelated deletion must never pass. Restoring a pre-landing blob
+    remains a revert even when another edit follows it.
+    """
+    raw = _git_out(
+        run,
+        root,
+        [
+            "--literal-pathspecs",
+            "diff",
+            "--raw",
+            "--no-abbrev",
+            "--no-renames",
+            "--diff-filter=D",
+            fork,
+            branch,
+            "--",
+            path,
+        ],
+        "branch deletion",
+    )
+    if not raw:
+        return False
+    old = raw.partition("\t")[0].split()[2]
+    held = {old}
+    deleted = False
+    replaced = False
+    for commit in _path_history(run, root, fork, base, path):
+        if len(commit.raw) != 1 or len(commit.raw[0]) != 5:
+            return False
+        before, after, status = commit.raw[0][2:5]
+        if deleted:
+            if after in held:
+                return False
+            replaced = bool(after.strip("0"))
+        elif status == "D" and before == old and landing.proves(commit, branch):
+            deleted = True
+        elif after.strip("0"):
+            held.add(after)
+    return replaced
+
+
 def _landed_at(
     run: Runner,
     repo_root: Path,
@@ -274,7 +360,7 @@ def _landed_at(
     base_ref: str,
     path: str,
     base_path: str,
-) -> bool:
+) -> Literal["present", "superseded", "missing"]:
     """The branch's contribution to `path` (per-line containment, then blob
     equality) against `base_ref:base_path`."""
     added = _branch_added_lines(run, repo_root, merge_base, branch, path)
@@ -283,13 +369,21 @@ def _landed_at(
         if show.returncode == 0:
             base_lines = set(show.stdout.splitlines())
             if all(line in base_lines for line in added):
-                return True
-    return _branch_blob_was_on_base(run, repo_root, merge_base, branch, base_ref, path, base_path)
+                return "present"
+    if _branch_blob_was_on_base(run, repo_root, merge_base, branch, base_ref, path, base_path):
+        return "superseded"
+    return "missing"
 
 
 def _branch_change_present_in_file(
-    run: Runner, repo_root: Path, merge_base: str, branch: str, base_ref: str, path: str
-) -> bool:
+    run: Runner,
+    repo_root: Path,
+    merge_base: str,
+    branch: str,
+    base_ref: str,
+    path: str,
+    landing: Landing | None,
+) -> Literal["present", "superseded", "missing"]:
     """Is the branch's contribution to `path` reflected on `base_ref`?
 
     Per-line containment (#387): every non-blank line the branch added to `path`
@@ -313,17 +407,31 @@ def _branch_change_present_in_file(
     the closeout's appended lines (usage capture, cursor advance) on top of the
     branch's content.
 
-    Conservative in the missing direction: a file whose branch-side change added
-    no identifiable line and whose blob never appeared on the base (a pure
-    deletion that did NOT land byte-identically) reports *not present*, i.e. a
-    safe "STOP and check", never a false "verified".
+    A re-created deletion needs its own positive landing proof (#2123).
     """
-    if _landed_at(run, repo_root, merge_base, branch, base_ref, path, path):
-        return True
+    result = _landed_at(run, repo_root, merge_base, branch, base_ref, path, path)
+    if result == "present":
+        return result
+    if landing:
+        tip = _git_out(
+            run,
+            repo_root,
+            ["rev-parse", "--verify", f"{branch}^{{commit}}"],
+            "branch tip",
+            nonempty=True,
+        )
+        if landing.conflicts(tip):
+            return "missing"
+        if result == "missing" and _deletion_superseded(
+            run, repo_root, merge_base, tip, base_ref, path, landing
+        ):
+            return "superseded"
+    if result == "superseded":
+        return result
     archived = archived_rel(path)
-    return archived is not None and _landed_at(
-        run, repo_root, merge_base, branch, base_ref, path, archived
-    )
+    if archived is None:
+        return "missing"
+    return _landed_at(run, repo_root, merge_base, branch, base_ref, path, archived)
 
 
 def _diff_names(run: Runner, repo_root: Path, args: list[str]) -> list[str]:
@@ -547,13 +655,19 @@ def branch_changed_paths(
 
 
 def branch_changes_present(
-    run: Runner, repo_root: Path, branch: str, base_ref: str, start: str | None = None
+    run: Runner,
+    repo_root: Path,
+    branch: str,
+    base_ref: str,
+    start: str | None = None,
+    *,
+    landing: Landing | None = None,
 ) -> MergeVerification:
     """Are the branch's changes present on `base_ref` (e.g. origin/main)?
 
-    Compares CONTENT, not commit identity / ancestry — so it is correct across
-    squash, merge-commit, and rebase merges alike (an ancestry/patch-id check
-    would false-negative on squash). Two-stage:
+    Compare content across squash, merge-commit and rebase landings. Verification
+    and teardown also supply `landing` to prove superseded deletions, for which
+    no branch blob exists. Two-stage:
 
     1. Fast path — a file whose `base_ref` content is byte-identical to the
        branch's is present, full stop (covers the clean squash/rebase/merge
@@ -580,12 +694,17 @@ def branch_changes_present(
     if not changed:
         return MergeVerification(changed=[], missing=[], changes_present=True)
     differing = _diff_names(run, repo_root, [branch, base_ref, "--", *changed])
-    missing = [
-        path
-        for path in differing
-        if not _branch_change_present_in_file(run, repo_root, merge_base, branch, base_ref, path)
-    ]
-    return MergeVerification(changed=changed, missing=missing, changes_present=not missing)
+    missing = []
+    superseded = []
+    for path in differing:
+        result = _branch_change_present_in_file(
+            run, repo_root, merge_base, branch, base_ref, path, landing
+        )
+        if result == "missing":
+            missing.append(path)
+        elif result == "superseded":
+            superseded.append(path)
+    return MergeVerification(changed, missing, not missing, superseded)
 
 
 _OWN_COMMIT = re.compile(

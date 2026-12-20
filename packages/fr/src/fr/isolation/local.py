@@ -35,7 +35,7 @@ from fr.isolation.branchrefs import (
     run_network,
 )
 from fr.isolation.gc import GcSweeper
-from fr.isolation.landing import branch_changes_present, recorded_start
+from fr.isolation.landing import Landing, branch_changes_present, recorded_start
 from fr.isolation.preserve import TeardownReport
 from fr.isolation.reap import (
     GcAction,
@@ -649,7 +649,7 @@ class LocalWorktreeDevcontainerTarget:
     ) -> dict[str, Any]:
         """Confirm the branch's changes reached `<remote>/<default_branch>`.
 
-        Squash/rebase/merge-safe (content-based, not ancestry). `verified`
+        Content plus landing evidence for superseded deletions. `verified`
         requires ALL FOUR positive confirmations — content present AND the PR
         is `MERGED` AND the `<remote>/<default_branch>` ref is fresh (fetch
         succeeded) AND the branch's own remote state is known
@@ -678,6 +678,7 @@ class LocalWorktreeDevcontainerTarget:
             refs=refs,
             branch_fetched=branch_fetched,
             start=state.base_sha,
+            created_at=state.created_at,
         )
 
     def verify_merge_reaped(
@@ -732,14 +733,17 @@ class LocalWorktreeDevcontainerTarget:
         *,
         branch_fetched: bool,
         start: str | None = None,
+        created_at: str | None = None,
     ) -> dict[str, Any]:
         base_ref = f"{remote}/{default_branch}"
-        fetch = self._run_network(["git", "fetch", remote, default_branch], cwd=cwd)
-        fetched = fetch.returncode == 0
+        fetched = self._fetch_base(cwd, remote, default_branch)
+        landing = Landing(branch, default_branch, pr, created_at)
         results = [
-            branch_changes_present(self.run, cwd, r, base_ref, start) for r in refs or [branch]
+            branch_changes_present(self.run, cwd, r, base_ref, start, landing=landing)
+            for r in refs or [branch]
         ]
         missing = sorted({m for r in results for m in r.missing})
+        superseded = sorted({p for r in results for p in r.superseded}.difference(missing))
         changes_present = all(r.changes_present for r in results)
         pr_state = pr.get("state") if pr else None
         # `branch_fetched` (C2 review, #665/#598): a failed branch fetch whose
@@ -751,12 +755,24 @@ class LocalWorktreeDevcontainerTarget:
             "verified": verified,
             "changes_present": changes_present,
             "missing": missing,
+            "superseded": superseded,
             "pr_state": pr_state,
             "fetched": fetched,
             "branch_fetched": branch_fetched,
         }
 
-    def _reap_hazard(self, state: IsolationState) -> ReapHazard | None:
+    def _fetch_base(self, cwd: Path, remote: str, default: str) -> bool:
+        # Even with a narrow fetch refspec, update the exact tracking ref we judge.
+        refspec = f"+refs/heads/{default}:refs/remotes/{remote}/{default}"
+        return self._run_network(["git", "fetch", remote, refspec], cwd=cwd).returncode == 0
+
+    def _reap_hazard(
+        self,
+        state: IsolationState,
+        pr: dict[str, Any] | None = None,
+        *,
+        superseded: list[str] | None = None,
+    ) -> ReapHazard | None:
         """PURE QUERY — runs no destructive command — so `gc --dry-run` (phase 3)
         can ask exactly the question the live reap path enforces, instead of
         predicting a different answer. `git fetch` is the one exception to
@@ -863,8 +879,7 @@ class LocalWorktreeDevcontainerTarget:
         if self.run(["git", "remote", "get-url", "origin"], cwd=state.worktree).returncode != 0:
             return None
         default = self._resolve_default_branch()
-        fetch = self._run_network(["git", "fetch", "origin", default], cwd=state.worktree)
-        if fetch.returncode != 0:
+        if not self._fetch_base(state.worktree, "origin", default):
             return ReapHazard(
                 kind="unverifiable",
                 detail=_hazard_detail(
@@ -875,30 +890,30 @@ class LocalWorktreeDevcontainerTarget:
                     "then re-run `fr isolation down`.",
                 ),
             )
-        # Deliberately NOT `self.verify_merge(state)` — the tempting reuse and
-        # the wrong one (spec §3.3). verify_merge is fetch + branch_changes_present
-        # + `self._pr(state)`, and that third call shells out to gh/glab/tea; gc
-        # has already made exactly that call one line earlier
-        # (`GcSweeper._gc_one`, fr.isolation.gc) to
-        # classify the workspace, so reusing verify_merge would buy a SECOND
-        # host-CLI round trip per reap candidate on a host-wide sweep, only to
-        # recompute a PR state the caller is already holding — and then discard
-        # `verified`, which the PR-less merged-by-content path can never
-        # satisfy anyway. Do the two steps this guard actually needs directly.
-        # TOTAL, never raising (phase-2 review f4): `branch_changes_present`
-        # raises IsolationError when `git merge-base` fails (unrelated
-        # histories, a base ref that vanished between the fetch and here).
-        # A guard that raises is worse than one that refuses — `GcSweeper._gc_one`'s
-        # `if dry_run:` arms sit OUTSIDE their `try`, so an exception escaping
-        # here aborts the whole host-wide sweep, breaking gc's documented
-        # "one failed workspace never aborts the sweep" invariant. Unknown
-        # state is not "safe to reap"; it is `unverifiable`, which phase 3
-        # classifies as a skip. Mirrors `_merged_by_content`'s own
-        # `except Exception: return False`.
+        # Reuse the caller's forge lookup. A PR-less Git landing can still be
+        # safe to reap; verify_merge additionally requires a MERGED PR.
+        # Keep this probe total for gc, including when a history read fails.
         try:
+            base = f"origin/{default}"
+            landing = Landing(state.branch, default, pr, state.created_at)
             result = branch_changes_present(
-                self.run, state.worktree, state.branch, f"origin/{default}", state.base_sha
+                self.run, state.worktree, state.branch, base, state.base_sha, landing=landing
             )
+            if result.superseded and not result.missing:
+                # A later push may exist only on the remote. Do not let an old
+                # landing authorize teardown for another use of this branch.
+                refs, fresh = self._branch_refs(state.branch, "origin")
+                if not fresh:
+                    raise IsolationError("could not confirm the remote branch")
+                for ref in refs:
+                    if ref != state.branch:
+                        other = branch_changes_present(
+                            self.run, state.worktree, ref, base, state.base_sha, landing=landing
+                        )
+                        if other.missing:
+                            result = other
+                if superseded is not None:
+                    superseded.extend(result.superseded)
         except Exception as e:
             return ReapHazard(
                 kind="unverifiable",
@@ -915,9 +930,10 @@ class LocalWorktreeDevcontainerTarget:
                 kind="unlanded-content",
                 detail=_hazard_detail(
                     state.branch,
-                    f"has {len(result.missing)} changed file(s) that are not on origin/{default}",
+                    f"has {len(result.missing)} changed file(s) not verified on origin/{default}",
                     result.missing,
-                    "Push the branch.",
+                    "Inspect the branch and base history before deciding how to proceed.",
+                    offer_force=False,
                 ),
             )
         return None
@@ -953,9 +969,8 @@ class LocalWorktreeDevcontainerTarget:
         self._spawn_gc()
         return report
 
-    def _open_pr_refusal(self, state: IsolationState) -> str | None:
+    def _open_pr_refusal(self, state: IsolationState, pr: dict[str, Any] | None) -> str | None:
         """The open-PR guard's refusal text, or None when no PR is open."""
-        pr = self._pr(state)
         if pr and pr.get("state") == "OPEN":
             return (
                 f"PR for {state.branch} is still open ({pr.get('url', '?')}) — "
@@ -970,10 +985,11 @@ class LocalWorktreeDevcontainerTarget:
         blast-radius listing predicts rather than guesses — including the
         `isolation: <b> holds active run <id> …` prefix (#575, spec §3.D.1)."""
         runs = _preserve.branch_runs(state.worktree, state.branch)
-        open_pr = self._open_pr_refusal(state)
+        pr = self._pr(state)
+        open_pr = self._open_pr_refusal(state, pr)
         if open_pr is not None:
             return _preserve.name_runs(runs, open_pr, state.branch)
-        hazard = self._reap_hazard(state)
+        hazard = self._reap_hazard(state, pr)
         return (
             _preserve.name_runs(runs, hazard.detail, state.branch) if hazard is not None else None
         )
@@ -1006,11 +1022,13 @@ class LocalWorktreeDevcontainerTarget:
                 f"under {KIND_DIRS['superpowers']}/, an explicit per-call decision."
             )
         runs = _preserve.branch_runs(state.worktree, state.branch)
-        open_pr = self._open_pr_refusal(state)
+        pr = self._pr(state)
+        open_pr = self._open_pr_refusal(state, pr)
         if open_pr is not None and not force:
             raise IsolationError(_preserve.name_runs(runs, open_pr, state.branch))
+        superseded: list[str] = []
         if not force:
-            hazard = self._reap_hazard(state)
+            hazard = self._reap_hazard(state, pr, superseded=superseded)
             if hazard is not None:
                 raise ReapRefused(
                     ReapHazard(hazard.kind, _preserve.name_runs(runs, hazard.detail, state.branch))
@@ -1059,6 +1077,7 @@ class LocalWorktreeDevcontainerTarget:
             preserved_files=len(record.files) if record is not None and preserved else 0,
             skipped=list(record.skipped) if record is not None else [],
             unpreserved_runs=record.unpreserved_runs() if record is not None else [],
+            superseded=superseded,
         )
 
     def _teardown_container(self, state: IsolationState) -> None:

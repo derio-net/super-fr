@@ -1373,10 +1373,11 @@ It refuses, exit 2, a run whose delivery is not actually done.
 
 The brief opens with `fr isolation verify-merge --branch <b>`. That command
 resolves the remote's own default branch itself (no flag needed). It freshly
-fetches that branch, confirms the PR state, and compares content, not commit
-identity. So it supports squash, rebase and merge commits. If a late fix is
-missing, it says to stop and recover (cherry-pick or a fresh PR); it does not
-archive incomplete work.
+fetches that branch, confirms the PR state, and checks both content and landing
+history. A later edit can supersede a landed change, including a deletion
+followed by a different file at the same path. For a squashed deletion, the
+forge must tie the exact head to the landing on that base. If a change is
+missing or uncertain, stop and inspect the history rather than replaying it.
 
 Next the brief brings up the housekeeping workspace, `fr isolation up --branch
 chore/archive-<slug>`. The Test Plan outcomes are committed with the close-out, and

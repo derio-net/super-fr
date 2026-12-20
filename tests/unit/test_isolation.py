@@ -1638,13 +1638,15 @@ def test_down_content_check_uses_resolved_default_branch_not_literal_main(
     target.down(st, force=False)  # must not raise — content matches origin/master
 
     fetches = [c for c in runner.git_calls if c[:2] == ["git", "fetch"]]
-    assert any(c[2:] == ["origin", "master"] for c in fetches)
+    assert any(
+        c[2:] == ["origin", "+refs/heads/master:refs/remotes/origin/master"] for c in fetches
+    )
     assert not any("main" in c for c in fetches)
     merge_bases = [c for c in runner.git_calls if c[:2] == ["git", "merge-base"]]
     assert merge_bases and any("origin/master" in c for c in merge_bases)
 
 
-def test_down_unlanded_content_message_names_paths_and_push_remedy(
+def test_down_unlanded_content_message_names_paths_without_destructive_advice(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, runner, target, st = _upped(
@@ -1658,10 +1660,10 @@ def test_down_unlanded_content_message_names_paths_and_push_remedy(
     detail = exc_info.value.hazard.detail
     assert st.branch in detail
     assert "feature.txt" in detail
-    assert "not on origin/main" in detail
-    assert "Push the branch." in detail
-    assert "--force" in detail
-    assert "the branch and any commits on it remain in the repo" in detail
+    assert "not verified on origin/main" in detail
+    assert "Inspect" in detail
+    assert "Push the branch" not in detail
+    assert "--force" not in detail
 
 
 def test_down_force_tears_down_unlanded_content(
@@ -2152,7 +2154,7 @@ def test_gc_merged_by_content_reap_refusal_reports_skipped_not_reap_failed(
 
     synthetic = ReapHazard(kind="dirty-worktree", detail="isolation: feat/work synthetic hazard")
     monkeypatch.setattr(
-        LocalWorktreeDevcontainerTarget, "_reap_hazard", lambda self, state: synthetic
+        LocalWorktreeDevcontainerTarget, "_reap_hazard", lambda self, state, pr: synthetic
     )
 
     (action,) = [a for a in target.gc() if a.branch == "feat/work"]
@@ -2209,7 +2211,7 @@ def test_gc_content_reap_dry_run_predicts_a_reap_refusal_as_would_skip(
 
     synthetic = ReapHazard(kind="dirty-worktree", detail="isolation: feat/work synthetic hazard")
     monkeypatch.setattr(
-        LocalWorktreeDevcontainerTarget, "_reap_hazard", lambda self, state: synthetic
+        LocalWorktreeDevcontainerTarget, "_reap_hazard", lambda self, state, pr: synthetic
     )
 
     (action,) = [a for a in target.gc(dry_run=True) if a.branch == "feat/work"]

@@ -463,12 +463,24 @@ class RealGlabClient(UnsupportedBatchOps):
             state = "CLOSED"
         else:
             state = "OPEN"
-        return {
+        record: dict[str, Any] = {
             "state": state,
             "url": raw.get("web_url", ""),
             "mergedAt": raw.get("merged_at"),
             "updatedAt": raw.get("updated_at"),
         }
+        if state == "MERGED":
+            source = raw.get("source_project_id")
+            record.update(
+                headRefName=raw.get("source_branch"),
+                headRefOid=raw.get("sha"),
+                baseRefName=raw.get("target_branch"),
+                isCrossRepository=not (
+                    type(source) is int and source > 0 and source == raw.get("target_project_id")
+                ),
+                mergeCommit={"oid": raw.get("merge_commit_sha") or raw.get("squash_commit_sha")},
+            )
+        return record
 
     @_hosted
     def issues_enabled(self, repo: str | None = None) -> bool | None:

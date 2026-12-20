@@ -188,6 +188,11 @@ class TestBranchLookups:
             "url": "http://gitea.example.com:3000/walker/fr-walk-scratch/pulls/2",
             "mergedAt": "2026-11-01T08:26:40Z",
             "updatedAt": "2026-11-01T08:26:41Z",
+            "baseRefName": "main",
+            "headRefName": "fr-walk/pr",
+            "headRefOid": "628dd9910d469aff6fcb77ccee2dfa5eb30c7561",
+            "isCrossRepository": False,
+            "mergeCommit": {"oid": "3d17d4bb8b093cf785b49e4ae67b1d7c69a1b623"},
         }
 
     def test_pr_for_branch_is_none_for_an_unknown_branch(self, api, tmp_path: Path) -> None:

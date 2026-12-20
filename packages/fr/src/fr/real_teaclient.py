@@ -42,6 +42,7 @@ from fr.ghclient import (
     UnsupportedBatchOps,
     contents_path,
     filter_issues_by_body,
+    pull_landing,
 )
 from fr.labels import LabelDef
 
@@ -372,6 +373,7 @@ class RealTeaClient(UnsupportedBatchOps):
                 "url": entry.get("html_url", ""),
                 "mergedAt": entry.get("merged_at") if merged else None,
                 "updatedAt": entry.get("updated_at"),
+                **(pull_landing(entry) if merged else {}),
             }
         return None
 

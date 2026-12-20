@@ -37,6 +37,28 @@ class PublicationProject:
     default_branch: str | None
 
 
+def pull_landing(pull: dict[str, Any]) -> dict[str, Any]:
+    """GitHub REST and Gitea expose the same head/base objects for a merge."""
+    head, base = pull.get("head"), pull.get("base")
+    if not isinstance(head, dict) or not isinstance(base, dict):
+        return {}
+    source, target = head.get("repo"), base.get("repo")
+    same = (
+        isinstance(source, dict)
+        and isinstance(target, dict)
+        and type(source.get("id")) is int
+        and source["id"] > 0
+        and source["id"] == target.get("id")
+    )
+    return {
+        "headRefName": head.get("ref"),
+        "headRefOid": head.get("sha"),
+        "baseRefName": base.get("ref"),
+        "isCrossRepository": not same,
+        "mergeCommit": {"oid": pull.get("merge_commit_sha")},
+    }
+
+
 def pr_label_names(raw: Sequence[Any] | None) -> list[str]:
     """The label names of a forge payload's `labels` list (`[{name, ...}, ...]`), shared by
     both GitHub clients' `pr_view`; a payload with no `labels` key is theirs to report as
@@ -742,7 +764,9 @@ class GhClient(Protocol):
         """The PR/MR whose head is *branch* in the repository at *cwd*:
         `{"state": "OPEN"|"MERGED"|"CLOSED", "url": str, "mergedAt": str|None,
         "updatedAt": str|None}`, each forge's own state vocabulary coerced to that
-        one. None when there is none, or the CLI fails, is missing or prints something
+        one. A merged PR may also carry headRefName, headRefOid, baseRefName,
+        isCrossRepository and mergeCommit.oid for isolation's landing check.
+        None when there is none, or the CLI fails, is missing or prints something
         unparseable."""
         ...
 

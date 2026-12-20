@@ -132,7 +132,7 @@ def _merged_answers(fetch_default: subprocess.CompletedProcess[str]) -> dict:
         ("git", "merge-base"): _cp(0, "abc\n"),
         ("git", "diff"): _cp(0, ""),
         ("git", "rev-parse"): _cp(0, "sha\n"),
-        ("git", "fetch", "origin", "main"): fetch_default,
+        ("git", "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"): fetch_default,
     }
 
 
@@ -148,7 +148,7 @@ def test_verify_merge_fetch_is_bounded_and_a_timeout_is_not_verified(
     ok = _Scripted(_merged_answers(_cp(0)))
     res = LocalWorktreeDevcontainerTarget(repo, runner=ok).verify_merge(st, "main")
     assert res["verified"] is True and res["fetched"] is True
-    (fetch,) = ok.select("git", "fetch", "origin", "main")
+    (fetch,) = ok.select("git", "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main")
     assert fetch[2]["timeout"] > 0
     assert fetch[1] == st.worktree
 
@@ -169,7 +169,7 @@ def test_verify_merge_reaped_fetches_are_bounded(
     target = LocalWorktreeDevcontainerTarget(repo, runner=rec)
     res = target.verify_merge_reaped("feat/x", "main")
     assert res["verified"] is True
-    (dflt,) = rec.select("git", "fetch", "origin", "main")
+    (dflt,) = rec.select("git", "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main")
     refspec = "+refs/heads/feat/x:refs/remotes/origin/feat/x"
     (br,) = rec.select("git", "fetch", "origin", refspec)
     assert dflt[2]["timeout"] > 0 and br[2]["timeout"] > 0
@@ -228,14 +228,14 @@ def test_reap_hazard_fetch_is_bounded_and_timeout_is_unverifiable(
     # The fetch is the ONLY call we care about here; ignore other cmds.
     answers = {
         ("git", "remote", "get-url"): _cp(0, "origin\n"),  # origin exists
-        ("git", "fetch", "origin", "main"): _cp(124),  # timeout
+        ("git", "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"): _cp(124),
     }
     rec = _Scripted(answers)
     target = LocalWorktreeDevcontainerTarget(repo, runner=rec)
     hazard = target._reap_hazard(st)
 
     # Assert the fetch was called with _run_network: a timeout exit code.
-    (fetch,) = rec.select("git", "fetch", "origin", "main")
+    (fetch,) = rec.select("git", "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main")
     # _run_network always sets a timeout kwarg
     assert fetch[2]["timeout"] > 0
     # The cwd must be the worktree (where the branch exists)

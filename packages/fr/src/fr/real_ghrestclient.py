@@ -47,6 +47,7 @@ from fr.ghclient import (
     next_cursor,
     permission_of,
     pr_label_names,
+    pull_landing,
     require_closable,
     run_cli,
     split_response,
@@ -1238,6 +1239,7 @@ class RealGhRestClient:
             "url": chosen.get("html_url", ""),
             "mergedAt": chosen.get("merged_at"),
             "updatedAt": chosen.get("updated_at"),
+            **(pull_landing(chosen) if chosen.get("merged_at") else {}),
         }
 
     # ---- GhClient: repo and files ----

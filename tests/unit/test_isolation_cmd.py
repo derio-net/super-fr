@@ -981,10 +981,14 @@ def test_verify_merge_reaped_verified(repo: Path, monkeypatch: pytest.MonkeyPatc
 def test_verify_merge_reaped_changes_missing_exits_1(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    stub = _ReapedStub(_reaped_res(verified=False, changes_present=False, missing=["a.py"]))
+    stub = _ReapedStub(
+        _reaped_res(verified=False, changes_present=False, missing=["a.py"], superseded=["b.py"])
+    )
     res = _invoke_reaped(repo, monkeypatch, stub)
     assert res.exit_code == 1
-    assert "a.py" in res.output
+    assert "changes missing from origin/main: ['a.py']" in res.output
+    assert "superseded: ['b.py']" in res.output
+    assert "cherry-pick" not in res.output and "fresh PR" not in res.output
     assert "already reaped" in res.output
 
 
