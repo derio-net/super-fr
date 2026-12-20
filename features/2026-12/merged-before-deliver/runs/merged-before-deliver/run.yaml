@@ -34,6 +34,13 @@ steps:
           reviewer: EarlyMergeReview
           findings: explicit-closure,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-20T08:51:04+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-20T08:51:04+00:00'
+          harness: omp
+          session: 01a29289-90d4-75dc-a86d-965e53891931
 fr_version: 10.1.1
 pr: https://github.com/derio-net/super-fr/pull/2134
