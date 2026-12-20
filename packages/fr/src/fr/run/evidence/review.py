@@ -137,9 +137,10 @@ def verify_reviewer(
     implementers = (
         {
             a.agent
-            for record in state.steps.values()
+            for owner, record in state.steps.items()
             for unit_key in (record.units or {})
-            if unit_key.startswith(f"phase/{phase}/") and unit_key != key
+            if (unit_key == f"phase/{phase}" or unit_key.startswith(f"phase/{phase}/"))
+            and (owner, unit_key) != (state.cursor, key)
             for a in units.attempts(record, unit_key)
             if a.agent_type is not None and a.agent is not None
         }

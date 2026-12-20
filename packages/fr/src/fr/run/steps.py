@@ -627,6 +627,11 @@ def complete_step(
     that finally executes the step.
     """
     prior = state.steps.get(step_id)
+    if state.declaration_only and step_id == "debug" and prior and prior.emitted:
+        original = prior.emitted.get("debug")
+        if emitted and emitted.get("debug", original) != original:
+            raise RunStateError("declaration-only work cannot replace the original debug journal")
+        emitted = {**prior.emitted, **(emitted or {})}
     # The successor is the PRIOR record with the fields completion decides
     # overwritten — never a record rebuilt from a list of fields to keep.
     # Finding f7 is why: this used to be `StepRecord(state=…, gate=prior.gate,

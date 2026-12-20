@@ -15,6 +15,7 @@ from fr.journal.model import (
     spec_journal_slug,
     unauthorized_fixes,
 )
+from fr.render import plan_locally_complete
 from fr.run.adopt import (
     AdoptError,
     Adoption,
@@ -94,6 +95,10 @@ def infer_review(
     if plan:
         if not plan.phases:
             raise AdoptError("plan review needs a plan with phases")
+        if any(plan_locally_complete(phase) for phase in plan.phases):
+            raise AdoptError(
+                "plan already has completed work; use ordinary adoption to keep progress"
+            )
         for path in target.rglob("*"):
             if path.is_symlink():
                 raise AdoptError(f"a review input is a link: {path}")

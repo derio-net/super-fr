@@ -272,7 +272,19 @@ def asks_for_dry_run(
         for token in args:
             if token == "--":
                 break
-            flags.add(token)
+            if token in {
+                "--expect",
+                "--stop-after",
+                "--stop-phase",
+                "--stop-member",
+                "--branch",
+                "--run-id",
+                "--workflow",
+                "--pr",
+            }:
+                next(args, None)  # a flag spelling can itself be the option value
+            else:
+                flags.add(token)
         return (verb == "adopt" and "--preview" in flags) or (
             verb == "reshape" and "--yes" not in flags
         )

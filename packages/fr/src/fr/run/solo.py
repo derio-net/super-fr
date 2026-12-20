@@ -64,6 +64,28 @@ def require_owned(root: Path, state: RunState, context: str, required: tuple[str
             raise RunStateError(f"{context}: missing or unowned {name}")
 
 
+def check_member_stop(
+    root: Path, state: RunState, group: Step, agentic: list[int], stop: StopAfter | None
+) -> None:
+    """Check selection against the plan in force on every entry and return."""
+    if stop is None or stop.step != group.id or stop.member is None:
+        return
+    if stop.phase not in agentic:
+        raise RunStateError(f"phase {stop.phase} is not an agentic phase in the emitted plan")
+    member = next((child for child in group.steps if child.id == stop.member), None)
+    if member is None:
+        raise RunStateError(f"{stop.member} is no longer a member of {group.id}")
+    key = f"phase/{stop.phase}/{stop.member}"
+    if units.unit_state(state.steps[group.id], key) == "done":
+        raise RunStateError(f"{key} is already done")
+    if stop.member == "review-phase":
+        from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
+
+        required = REPO_TRACKED_ARTIFACTS.intersection((*group.needs, *member.needs))
+        if required:
+            require_owned(root, state, key, tuple(sorted(required)))
+
+
 def select(
     root: Path,
     shape: WorkflowManifest,
@@ -96,14 +118,9 @@ def select(
             require_inputs(root, state, step)
         if stop.member is not None:
             agentic, _ = group_phases(root, state)
-            if stop.phase not in agentic:
-                raise RunStateError(
-                    f"phase {stop.phase} is not an agentic phase in the emitted plan"
-                )
-            key = f"phase/{stop.phase}/{stop.member}"
-            if units.unit_state(record, key) == "done":
-                raise RunStateError(f"{key} is already done")
+            check_member_stop(root, state, step, agentic, stop)
             if stop.member == "review-phase":
+                key = f"phase/{stop.phase}/{stop.member}"
                 statuses = units.unit_states(record)
                 next_key = next(
                     (k for k in expected_group_items(step, agentic) if statuses.get(k) != "done"),

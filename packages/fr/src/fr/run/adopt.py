@@ -1257,6 +1257,10 @@ def adopt_run(
         raise AdoptError(
             "supersession would lose a stop or reshape history; resume the existing run"
         )
+    # Select on the state that would actually be saved. Real attempts and
+    # completed members take precedence over progress inferred from files.
+    if old_id is not None and old_state is not None:
+        state = carry_forward(old_state, state, now=started)
     if stop_after:
         state = solo.select(repo_root, manifest, state, stop_after, entering=True)
     if old_id is None or old_state is None:
@@ -1264,9 +1268,6 @@ def adopt_run(
         save_run_state(repo_root, state)
         return state
 
-    # The carried units are applied AFTER inference (§D): a review the old
-    # cursor resolved keeps its real evidence over an inferred historical one.
-    state = carry_forward(old_state, state, now=started)
     effects = superseded if superseded is not None else Superseded(old=old_id)
     effects.old = old_id
     effects.holds = open_holds(old_state)

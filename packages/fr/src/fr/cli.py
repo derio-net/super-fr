@@ -93,7 +93,12 @@ class _FrGroup(TyperGroup):
             with git_cache.scope():
                 if command is None:
                     return super().invoke(ctx)
-                with running(command, self._root):
+                from fr.artifacts.trigger import asks_for_dry_run
+
+                preview = command in {"run adopt", "run reshape"} and asks_for_dry_run(
+                    argv=tokens, invoked_subcommand="run"
+                )
+                with running(command, self._root, preview=preview):
                     notice.notify(self._root, command)
                     return super().invoke(ctx)
         except (SettingsError, AmbiguousArtifactError) as e:

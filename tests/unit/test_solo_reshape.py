@@ -110,6 +110,34 @@ def test_reopen_preserves_fix_and_history_without_granting_review(tmp_path, monk
     assert new.steps["deliver"].state == "pending"
 
 
+def test_declaration_retry_keeps_original_journal(tmp_path, monkeypatch):
+    from fr.run.steps import complete_step
+
+    old, data = _upgrade(tmp_path, monkeypatch)
+    target = parse_manifest(yaml.safe_dump(data))
+    state = reshape(_legacy(), target, source=old)
+    failed = complete_step(state, target, "debug", "failed")
+    assert failed.steps["debug"].emitted == {"debug": "history.md"}
+    done = complete_step(failed, target, "debug", "done")
+    assert done.cursor == "review" and done.steps["debug"].emitted == {"debug": "history.md"}
+    with pytest.raises(RunStateError, match="original debug journal"):
+        complete_step(failed, target, "debug", "done", emitted={"debug": "other.md"})
+
+
+@pytest.mark.parametrize("base", ["HEAD", "refs/heads/main", "../bad"])
+def test_invalid_legacy_target_never_acquires_a_new_stamp(tmp_path, base):
+    from fr.artifacts.run_cursor import UnreadableRunCursorError
+    from fr.artifacts.run_solo import check_source
+
+    state = _legacy().model_copy(update={"schema_version": 13, "base_branch": base})
+    path = tmp_path / "run.yaml"
+    original = state.model_dump_json(exclude_none=True)
+    path.write_text(original)
+    with pytest.raises(UnreadableRunCursorError, match="invalid merge target"):
+        check_source(path)
+    assert path.read_text() == original
+
+
 def test_old_fix_must_transition_before_delivery_but_stays_readable(tmp_path, monkeypatch):
     old, _ = _upgrade(tmp_path, monkeypatch)
     state = _legacy()

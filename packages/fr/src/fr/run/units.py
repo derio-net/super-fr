@@ -332,6 +332,11 @@ def fan_out_states(state: RunState) -> dict[str, str]:
 
 
 def _owner(state: RunState, key: str) -> str | None:
+    # Flat loops share phase/N keys. The cursor owns the current evidence
+    # window, even if an earlier loop already closed the same phase.
+    current = state.steps.get(state.cursor)
+    if current and key in (current.units or {}):
+        return state.cursor
     for step_id, record in state.steps.items():
         if key in (record.units or {}):
             return step_id

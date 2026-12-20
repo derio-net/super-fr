@@ -942,6 +942,7 @@ def _advance_group(
     """
     try:
         agentic, manual = _group_phases(repo_root, state)
+        solo.check_member_stop(repo_root, state, step, agentic, state.stop_after)
     except (RunStateError, AdoptError) as e:
         err_console.print(f"[red]{step.id}: {escape(str(e))}[/red]", soft_wrap=True)
         raise typer.Exit(2) from e
@@ -2452,6 +2453,7 @@ def _resolve_member(
     # key valid".
     try:
         agentic, manual = _group_phases(repo_root, state)
+        solo.check_member_stop(repo_root, state, group, agentic, state.stop_after)
     except (RunStateError, AdoptError) as e:
         err_console.print(f"[red]{group.id}: {escape(str(e))}[/red]", soft_wrap=True)
         raise typer.Exit(2) from e
@@ -2853,8 +2855,8 @@ def _resolve_body(
             raise RunStateError(solo.pause_message(state))
         step, parent = _find_step(manifest, step_id)
         stop = state.stop_after
-        if stop and stop.member and stop.step == step_id and parent is None:
-            raise RunStateError(f"resolve the selected member {stop.member}, not group {step_id}")
+        if step.steps and (manifest.schema_version == 2 or (stop and stop.step == step_id)):
+            raise RunStateError(f"resolve the selected member, not group {step_id}")
         # A member validates against its own declared emits, falling back to
         # the group's; a top-level step always validates against its own —
         # even when it declares none, so `--emitted` on a non-emitting step
@@ -3131,18 +3133,20 @@ def _resolve_body(
             state = _leftovers.after_generated(repo_root, state, manifest, step, generated)
         _save_run_state(repo_root, state)
         return
-    new_state = _complete_step(
-        state,
-        manifest,
-        step_id,
-        state_value,  # type: ignore[arg-type]  # validated above
-        emitted=emitted_map,
-        # A gated `agent` step is the shape of the measured failure (spec §1):
-        # it goes straight from `blocked` to `done` here and never acquires
-        # `gate: cleared`, so provenance is the only trace that its gate was
-        # cleared at all.
-        answered_by=gate_by,
-    )
+    try:
+        new_state = _complete_step(
+            state,
+            manifest,
+            step_id,
+            state_value,  # type: ignore[arg-type]  # validated above
+            emitted=emitted_map,
+            # A gated agent goes straight from blocked to done, so provenance
+            # is the only trace that its gate was cleared.
+            answered_by=gate_by,
+        )
+    except RunStateError as exc:
+        err_console.print(f"[red]{escape(str(exc))}[/red]")
+        raise typer.Exit(2) from exc
     deliver.deliver_local_stamp_write(repo_root, local_stamps)
     if "pr" in step.emits and state_value == "done":
         deliver.deliver_na_outcomes_write(repo_root, new_state)  # R10

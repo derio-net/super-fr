@@ -873,9 +873,13 @@ def _emitted(text: str) -> tuple[str | None, list[str]]:
     import yaml
 
     from fr.artifacts.emitted import named
+    from fr.run.model import current_run_schema_version
 
     try:
         data = yaml.safe_load(text)
+        stamp = data.get("schema_version", 1)
+        if type(stamp) is not int or not 1 <= stamp <= current_run_schema_version():
+            raise ValueError(f"unsupported run schema_version: {stamp!r}")
         steps = data["steps"]
         emitted = [record.get("emitted") for record in steps.values()]
         specs = [e.get("spec") for e in emitted if e is not None]

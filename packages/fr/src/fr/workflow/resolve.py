@@ -154,20 +154,8 @@ def resolve_workflow(
     """
     repo_dir = repo_workflows_dir(repo_root)
     shipped = shipped_workflow_dirs(shipped_root)
-    if recorded == "1" and name in {"fr-goal", "fr-goal-light", "fr-debugging"}:
-        # A reviewed repo override still wins wholesale. Neither a newer wheel nor a
-        # stale marketplace supplies a replacement for a known historical release.
-        from importlib.resources import files
-
-        from fr.config.degraded import usable_bytes
-
-        override = repo_dir / f"{name}.yaml"
-        if override.is_file():
-            data = usable_bytes(repo_root, override, f"run workflow shape {name!r}")
-            if data is not None:
-                return parse_manifest(data.decode("utf-8"))
-        return parse_manifest(files("fr.workflow").joinpath("v1", f"{name}.yaml").read_text())
-    candidates = _shipped.lookup_candidates(name, repo_dir, shipped)
+    frozen = recorded == "1" and name in {"fr-goal", "fr-goal-light", "fr-debugging"}
+    candidates = _shipped.lookup_candidates(name, repo_dir, [] if frozen else shipped)
 
     for path in candidates:
         if path.is_file():
@@ -182,6 +170,12 @@ def resolve_workflow(
                     continue
                 return parse_manifest(data.decode("utf-8"))
             return parse_manifest(path.read_text())
+
+    if frozen:
+        # Only the shipped fallback changes; repo trust and discovery are common.
+        from importlib.resources import files
+
+        return parse_manifest(files("fr.workflow").joinpath("v1", f"{name}.yaml").read_text())
 
     searched = " and ".join(str(p) for p in candidates)
     raise UnknownWorkflowError(f"unknown workflow shape {name!r} — searched {searched}")

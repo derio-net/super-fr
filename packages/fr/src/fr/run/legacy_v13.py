@@ -2,7 +2,7 @@
 
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 
 class _Frozen(BaseModel):
@@ -67,3 +67,14 @@ class RunStateV13(_Frozen):
     issue: int | None = None
     pr: str | None = None
     base_branch: str | None = None
+
+    @field_validator("base_branch")
+    @classmethod
+    def _safe_base_branch(cls, value: str | None) -> str | None:
+        from fr.artifacts.paths import unsafe_branch
+
+        if value is not None:
+            why = unsafe_branch(value)
+            if why is not None or value == "HEAD" or value.startswith("refs/"):
+                raise ValueError(f"invalid merge target {value!r}: {why or 'use a branch name'}")
+        return value

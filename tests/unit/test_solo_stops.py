@@ -99,6 +99,91 @@ def test_member_stop_validates_phase_and_suspends_before_next_member(tmp_path: P
     )
 
 
+def test_whole_group_stop_requires_the_actual_members(tmp_path: Path):
+    root, shipped = _repo(tmp_path), tmp_path / "shipped"
+    _write_shape(shipped, "grouped", _GROUPED_SHAPE)
+    _started_grouped_with_plan(root, shipped)
+    first = _invoke(root, shipped, ["run", "advance", "r1", "--stop-after", "implement"])
+    assert _brief_of(first.output)["step"] == "code"
+    result = _invoke(
+        root, shipped, ["run", "resolve", "r1", "--step", "implement", "--state", "done"]
+    )
+    assert result.exit_code == 2 and "member" in result.output, result.output
+    assert load_run_state(root, "r1").cursor == "implement"
+
+
+def test_retagged_member_stop_holds_before_return_or_redispatch(tmp_path: Path):
+    from tests.unit.test_run_adopt import _with_manual_phase
+
+    root, shipped = _repo(tmp_path), tmp_path / "shipped"
+    _write_shape(shipped, "grouped", _GROUPED_SHAPE)
+    plan = _write_plan(root, phases=2)
+    _walk_grouped_with_plan(root, shipped, str(plan.relative_to(root)))
+    selected = _invoke(
+        root,
+        shipped,
+        [
+            "run",
+            "advance",
+            "r1",
+            "--stop-after",
+            "implement",
+            "--stop-phase",
+            "2",
+            "--stop-member",
+            "code",
+        ],
+    )
+    assert _brief_of(selected.output)["item"] == "phase/1", selected.output
+    _with_manual_phase(plan, 2)
+    before = load_run_state(root, "r1")
+    for args in (
+        ["advance", "r1", "--redispatch"],
+        ["resolve", "r1", "--step", "code", "--item", "phase/1", "--state", "done"],
+    ):
+        result = _invoke(root, shipped, ["run", *args])
+        assert result.exit_code == 2 and "not an agentic phase" in result.output, result.output
+        assert load_run_state(root, "r1") == before
+
+
+def test_flat_review_uses_its_own_attempt_and_excludes_the_phase_author():
+    from fr.run.evidence.review import verify_reviewer
+    from fr.run.evidence.target import EvidenceTarget
+    from fr.run.model import Attempt, RunState, StepRecord
+    from fr.run.verdict import RunRefusal
+
+    def loop(who, when):
+        record = StepRecord(state="running")
+        return units.with_attempt_appended(
+            record,
+            "phase/1",
+            Attempt(
+                dispatched=when,
+                agent=who,
+                agent_type="worker",
+            ),
+        )
+
+    state = RunState(
+        run="r",
+        branch="work",
+        workflow="flat@2",
+        started="then",
+        cursor="check",
+        steps={"write": loop("writer", "first"), "check": loop("reader", "second")},
+    )
+    assert units.last_attempt(state, "phase/1").dispatched == "second"
+    with pytest.raises(RunRefusal, match="IMPLEMENTED"):
+        verify_reviewer(
+            "phase/1",
+            "writer",
+            state,
+            target=EvidenceTarget("plan", 1),
+            opened="second",
+            warn=lambda _: None,
+        )
+
+
 def test_flat_solo_iteration_opens_and_closes_a_phase_attempt(tmp_path: Path):
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
     _write_shape(
@@ -152,6 +237,33 @@ def test_document_preview_rechecks_inputs_without_inventing_review(tmp_path: Pat
     run = load_run_state(root, "r")
     assert run.cursor == stop and run.steps[stop].state == "pending"
     assert run.stop_after.step == stop and not run.steps[stop].units
+
+
+@pytest.mark.parametrize(
+    ("shape", "stop"), [("fr-goal", "plan-review"), ("fr-goal-light", "spec-plan-review")]
+)
+def test_review_does_not_restart_a_progressed_plan(tmp_path: Path, shape: str, stop: str):
+    root, shipped = _repo(tmp_path), tmp_path / "shipped"
+    shipped.mkdir()
+    spec = _write_spec(root)
+    plan = _write_plan(root, phases=1, complete=1)
+    spec_review_evidence(root, spec)
+    _commit_all(root)
+    out = _invoke(
+        root,
+        shipped,
+        [
+            "run",
+            "adopt",
+            str(plan),
+            "--workflow",
+            shape,
+            "--stop-after",
+            stop,
+            "--preview",
+        ],
+    )
+    assert out.exit_code == 2 and "completed work" in out.output, out.output
 
 
 def test_plan_check_cannot_infer_a_prerequisite_review(tmp_path: Path):
@@ -287,6 +399,41 @@ def test_phase_review_requires_completed_implementation(tmp_path: Path) -> None:
     assert run.stop_after.phase == 1 and run.stop_after.member == "review-phase"
 
 
+def test_phase_review_requires_the_spec_even_after_implementation(tmp_path: Path) -> None:
+    from fr.run.model import save_run_state
+
+    root, shipped = _repo(tmp_path), tmp_path / "shipped"
+    shipped.mkdir()
+    spec = _write_spec(root)
+    plan = _write_plan(root, phases=1)
+    _commit_all(root)
+    adopted = _invoke(root, shipped, ["run", "adopt", str(plan), "--run-id", "r"])
+    assert adopted.exit_code == 0, adopted.output
+    run = load_run_state(root, "r")
+    run.steps["implement"] = units.with_unit_state(
+        run.steps["implement"], "phase/1/implement-phase", "done"
+    )
+    save_run_state(root, run)
+    (root / spec).unlink()
+    result = _invoke(
+        root,
+        shipped,
+        [
+            "run",
+            "advance",
+            "r",
+            "--stop-after",
+            "implement",
+            "--stop-phase",
+            "1",
+            "--stop-member",
+            "review-phase",
+        ],
+    )
+    assert result.exit_code == 2 and "missing or unowned spec" in result.output, result.output
+    assert not units.attempts(load_run_state(root, "r").steps["implement"], "phase/1/review-phase")
+
+
 def test_missing_input_cannot_authorize_an_existing_review(tmp_path: Path) -> None:
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
     shipped.mkdir()
@@ -332,6 +479,21 @@ def test_incompatible_rebind_cannot_discard_the_selected_stop(tmp_path: Path) ->
         rebind_shape(
             state, resolve_manifest_for_state(root, state), "brainstorm", "fr-goal-light", root
         )
+
+
+@pytest.mark.parametrize(
+    "args", [["adopt", "absent", "--stop-after", "spec-review", "--preview"], ["reshape", "absent"]]
+)
+def test_preview_does_not_try_to_repair_placement(tmp_path: Path, monkeypatch, args) -> None:
+    from fr.placement import modes, straggler
+
+    root, shipped = _repo(tmp_path), tmp_path / "shipped"
+    shipped.mkdir()
+    monkeypatch.setattr(modes, "refused", lambda _: "local straggler")
+    monkeypatch.setattr(straggler, "fold_in", lambda _: pytest.fail("preview tried to write"))
+    out = _invoke(root, shipped, ["run", *args])
+    missing = "requires a live, owned spec" if args[0] == "adopt" else "absent"
+    assert out.exit_code == 2 and missing in out.output, out.output
 
 
 def test_preview_is_not_a_migration_trigger(tmp_path: Path, monkeypatch) -> None:
