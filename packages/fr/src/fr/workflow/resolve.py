@@ -114,11 +114,10 @@ def search_dirs(repo_root: Path, shipped_dir: Path | None = None) -> list[Path]:
 def discover_names(repo_root: Path, shipped_dir: Path | None = None) -> list[str]:
     """Every shape name `resolve_workflow` could resolve, sorted: the one list
     `fr workflow check --all`, `fr settings check` and the disabled refusal read."""
-    names: set[str] = set()
-    for d in search_dirs(repo_root, shipped_dir):
-        if d.is_dir():
-            names |= {p.stem for p in d.glob("*.yaml")}
-    return sorted(names)
+    from fr.config.degraded import manifest_listing
+
+    repo, *shipped = search_dirs(repo_root, shipped_dir)
+    return [name for name, _ in manifest_listing(repo_root, repo, shipped)]
 
 
 def resolve_workflow(

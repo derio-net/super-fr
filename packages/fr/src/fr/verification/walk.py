@@ -522,11 +522,20 @@ def run_walk(
             "source": str(repo_root),
         }
         ran: list[_Ran] = []
-        guarded = config_space(repo_root).placement != _REPO
+        space = config_space(repo_root)
+        guarded = space.placement != _REPO
 
         def record(name: str, argv: Sequence[str], cwd: Path) -> str:
             if manifest._quiet_identity is not None and name.startswith(ROW_PREFIX):
                 current_identity()
+            if guarded and (name == INSTALL or name.startswith(ROW_PREFIX)):
+                from fr.config.tip import check_exports
+                from fr.settings import SettingsError
+
+                try:
+                    check_exports(space, argv)
+                except SettingsError as exc:
+                    raise WalkError(str(exc)) from exc
             r, out = _run(name, argv, cwd, child)
             ran.append(r)
             return out

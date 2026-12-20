@@ -106,6 +106,25 @@ def usable_bytes(root: Path, path: Path, what: str) -> bytes | None:
     return text.encode()
 
 
+def manifest_listing(root: Path, repo_dir: Path, shipped: list[Path]) -> list[tuple[str, Path]]:
+    """An owner grant makes the authorized tree, not the checkout, the repo inventory."""
+    from fr import _shipped
+    from fr.config import protection, trust
+    from fr.config.space import config_space
+
+    space = config_space(root)
+    if not repo_dir.is_relative_to(space.dir) or (grant := trust.snapshot(space)) is None:
+        return _shipped.listing(repo_dir, shipped)
+    prefix = space.tree_path(repo_dir.relative_to(space.dir).as_posix()) + "/"
+    names = protection._git_out(
+        root, "--no-replace-objects", "ls-tree", "-z", "--name-only", grant.sha, "--", prefix
+    )
+    if names is None:
+        raise protection.UncheckedTipError(f"cannot list {prefix} at {grant.sha}")
+    repo_names = {Path(name).stem for name in names.split("\0") if name.endswith(".yaml")}
+    return _shipped.listing(repo_dir, shipped, repo_names=repo_names)
+
+
 def degrade_profiles(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """*data* (a parsed `profiles.yaml`) without its security-relevant keys, and the dotted
     names of every key dropped."""

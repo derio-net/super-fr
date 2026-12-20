@@ -97,11 +97,17 @@ def _branch(repo: str, name: str) -> dict[str, Any]:
 
 def _unprotected(branch: dict[str, Any], rules: list[dict[str, Any]]) -> None:
     policy = branch.get("protection", {})
+    checks = policy.get("required_status_checks", {}) if isinstance(policy, dict) else None
     if (
         branch["protected"]
         or rules
         or not isinstance(policy, dict)
         or policy.get("enabled", False) is not False
+        or not isinstance(checks, dict)
+        or checks.get("enforcement_level", "off") != "off"
+        or checks.get("strict", False) is not False
+        or checks.get("checks", []) != []
+        or checks.get("contexts", []) != []
     ):
         raise SettingsError(f"{branch['name']} is not unprotected; use full fr-config enforcement")
 

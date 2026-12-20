@@ -94,7 +94,7 @@ class Site:
 
 @pytest.fixture
 def site(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Site:
-    home = tmp_path / "home"
+    home = tmp_path.resolve() / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -192,6 +192,24 @@ def test_only_positive_unprotected_personal_or_organization_ownership(
         target[key] = value
     assert "secret" not in site.grant(ok=False)
     assert not (Path.home() / ".config/fr").exists()
+
+
+@pytest.mark.parametrize("route", [CONFIG, DEFAULT])
+@pytest.mark.parametrize(
+    "checks",
+    [
+        {"enforcement_level": "everyone"},
+        {"contexts": ["build"]},
+        {"checks": [{"context": "build"}]},
+        {"contexts": None},
+        "unknown",
+    ],
+)
+def test_classic_summary_cannot_contradict_unprotected_flag(
+    site: Site, route: str, checks: object
+) -> None:
+    site.replies[route]["protection"] = {"enabled": False, "required_status_checks": checks}
+    assert "not unprotected" in site.grant(ok=False)
 
 
 def test_exact_free_plan_for_both_branches_and_active_organization_owner(site: Site) -> None:
@@ -341,6 +359,33 @@ def test_stale_tracking_and_unavailable_fetch_do_not_supply_guarded_bytes(site: 
         protection.read_checked(space, None, "ops", "run")
 
 
+@pytest.mark.parametrize(
+    "site",
+    [
+        {
+            **FILES,
+            ".fr/workflows/extra.yaml": MINE_LIGHT,
+            ".fr/verifications/extra.yaml": MINE_CANDIDATE,
+        }
+    ],
+    indirect=True,
+)
+def test_manifest_inventory_uses_authorized_snapshot_only(site: Site) -> None:
+    from fr.verification.resolve import list_strategies
+    from fr.workflow.resolve import discover_names
+
+    site.grant()
+    config = quiet_config_space(site.root).dir
+    for folder in ("workflows", "verifications"):
+        (config / folder / "extra.yaml").rename(config / folder / "dirty.yaml")
+    (config / "verifications/candidate.yaml").unlink()
+    names = discover_names(site.root)
+    assert "extra" in names and "dirty" not in names
+    entries = dict(list_strategies(site.root))
+    assert entries["extra"] == entries["candidate"] == "repo"
+    assert "dirty" not in entries
+
+
 def test_enforcement_needs_no_owner_identity(site: Site) -> None:
     site.replies[RULE + "fr-config"] = json.loads(
         (RULES / "pull-request-approved-dismiss-stale.json").read_text()
@@ -423,6 +468,40 @@ def test_prior_facts_cannot_ride_a_new_grant(site: Site, monkeypatch: pytest.Mon
     assert protection.refusal_at(site.root, None, "run post_merge")
     with pytest.raises(TriageError):
         check_config_fresh(latest, TRIAGE)
+
+
+@pytest.mark.parametrize("site", [TRIAGE_FILES], indirect=True)
+def test_driver_reload_keeps_live_commands_but_disk_cannot_replay_authority(
+    site: Site, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from fr.triage.model import Facts, load_facts, trusted_logins
+
+    monkeypatch.delenv("GH_HOST", raising=False)
+    site.grant()
+    config, _ = read_config_lenient(ClientForge(Reader(site)), SLUG)
+    assert config is not None
+    facts = Facts(
+        scope=SLUG,
+        kind="repo",
+        collected_at="2026-12-20T00:00:00Z",
+        repos=[SLUG],
+        issues=[],
+        config={SLUG: config},
+    )
+    path = tmp_path / "facts.json"
+    path.write_text(json.dumps(facts.to_json()))
+    live = load_facts(path).config_for(SLUG)
+    assert live.post_merge == ["deploy"]
+    assert protection.refusal_at(site.root, None, "run queue") is None
+    check_config_fresh(live, TRIAGE)
+    assert protection.refusal_at(site.root, None, "run post_merge") is None
+    site.invoke("--revoke")
+    with pytest.raises(TriageError):
+        check_config_fresh(live, TRIAGE)
+    later = load_facts(path).config_for(SLUG)
+    check_config_fresh(later, TRIAGE, strip_guarded=True)
+    assert not later.post_merge and later.queue is None
+    assert trusted_logins(later, "viewer") == {"viewer"}
 
 
 @pytest.mark.parametrize("site", [TRIAGE_FILES], indirect=True)
@@ -521,3 +600,28 @@ def test_retained_override_cannot_run_after_revocation(site: Site) -> None:
     site.invoke("--revoke")
     with pytest.raises(WalkError, match="lost authority"):
         _walk(site.root, manifest=manifest)
+
+
+@pytest.mark.parametrize(
+    "site", [{".fr/candidate-install": "#!/bin/sh\ntouch ran\n"}], indirect=True
+)
+def test_shipped_strategy_rechecks_export_after_manifest_lookup(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.verification import resolve
+    from fr.verification.walk import WalkError
+
+    from tests.unit.test_config_protection_executors import _walk
+
+    site.grant()
+    original = resolve.strategy_identity
+
+    def revoke_after_export(name: str, root: Path) -> tuple[str, str]:
+        identity = original(name, root)
+        site.file.unlink()
+        return identity
+
+    monkeypatch.setattr(resolve, "strategy_identity", revoke_after_export)
+    with pytest.raises(WalkError, match="lost its owner authorization"):
+        _walk(site.root)
+    assert not (site.root / "ran").exists()

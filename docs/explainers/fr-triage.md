@@ -143,8 +143,10 @@ product clone. A repo's `.fr/` holds configuration only, never triage state.
 Under quiet, `collect` can read guarded `.fr/triage.yaml` values such as `pr_authors`,
 `queue` and `post_merge` at the exact commit of a current
 [owner grant](../merge-protection.md#trust-one-quiet-configuration-commit).
-A saved `facts.json` cannot carry that authority into a later pass. Re-collect
-after a change. The setting `triage.state_repo` still needs real protection.
+These values are available to the collecting process for that pass only. The driver
+can use them after reloading its facts, but `facts.json` omits them: a separate
+command cannot inherit trusted authors or commands from a previous grant.
+The setting `triage.state_repo` still needs real protection.
 
 | File | Written by | Holds |
 |---|---|---|

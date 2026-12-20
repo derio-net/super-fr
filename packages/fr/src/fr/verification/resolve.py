@@ -140,8 +140,11 @@ def list_strategies(repo_root: Path, *, shipped_root: Path | None = None) -> lis
     The label is where `resolve_strategy` would take it from: `repo`, `env`,
     `wheel` or `marketplace`.
     """
+    from fr.config.degraded import manifest_listing
+
     shipped = shipped_verification_dirs(shipped_root)
+    repo_dir = repo_verifications_dir(repo_root)
     return [
         (name, _label(directory, repo_root))
-        for name, directory in _shipped.listing(repo_verifications_dir(repo_root), shipped)
+        for name, directory in manifest_listing(repo_root, repo_dir, shipped)
     ]

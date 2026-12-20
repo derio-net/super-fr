@@ -15,12 +15,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from fr.config.grants import Grant
     from fr.config.space import ConfigSpace
 
-_OWNER_EXPORTS: set[Path] = set()
+_OWNER_EXPORTS: dict[Path, Grant] = {}
 
 
-def _owner_export(space: ConfigSpace, sha: str) -> Path:
+def _owner_export(space: ConfigSpace, grant: Grant) -> Path:
     """Fresh, literal blobs. Local attributes, filters and replacements cannot rewrite them."""
     import subprocess
     import tempfile
@@ -29,6 +32,7 @@ def _owner_export(space: ConfigSpace, sha: str) -> Path:
     from fr.git import git_argv, git_env
 
     repo = space.product
+    sha = grant.sha
 
     def git(*args: str, stdin: bytes | None = None) -> bytes:
         return subprocess.run(
@@ -73,8 +77,25 @@ def _owner_export(space: ConfigSpace, sha: str) -> Path:
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         _remove(out)
         raise UncheckedTipError(f"cannot export the authorized configuration at {sha}") from exc
-    _OWNER_EXPORTS.add(out)
+    _OWNER_EXPORTS[out] = grant
     return out
+
+
+def check_exports(space: ConfigSpace, argv: Sequence[str]) -> None:
+    """The strategy identity alone says nothing about an exported installer's grant."""
+    if not _OWNER_EXPORTS:
+        return
+    from fr.config import trust
+    from fr.config.protection import UncheckedTipError
+
+    grants = {
+        _OWNER_EXPORTS[parent]
+        for arg in argv
+        for parent in Path(arg).parents
+        if parent in _OWNER_EXPORTS
+    }
+    if grants and (len(grants) != 1 or trust.snapshot(space) not in grants):
+        raise UncheckedTipError("the exported program lost its owner authorization; start again")
 
 
 _EXPORTS: dict[tuple[str, str, str], Path] = {}
@@ -107,7 +128,7 @@ def export_checked(
 
     grant = trust.snapshot(space, no_fetch=no_fetch)
     if grant is not None:
-        return _owner_export(space, grant.sha)
+        return _owner_export(space, grant)
     require_protected(space, client, what)
     fetch_tip(space, what, no_fetch=no_fetch, command=command)
     assert space.ref is not None

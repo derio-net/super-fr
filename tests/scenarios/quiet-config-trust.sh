@@ -7,6 +7,7 @@ if [ "$#" = 0 ]; then
 fi
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 world="$(mktemp -d)"
+world="$(cd "$world" && pwd -P)"  # macOS temp roots can be reached through /var.
 trap 'rm -rf "$world"' EXIT
 export HOME="$world/home" GH_CONFIG_DIR="$world/gh-config" PATH="$world/bin:$PATH"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=ssh
