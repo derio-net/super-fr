@@ -1,0 +1,112 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Manifest contracts, frozen shapes and standalone stops
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - solo-manifests
+  skeleton: true
+  tier: hard
+  files:
+  - packages/fr/src/fr/workflow/*
+  - packages/fr/src/fr/run/*
+  - packages/fr/src/fr/commands/*
+  - packages/fr/src/fr/record/*
+  - packages/fr/src/fr/artifacts/*
+  - packages/fr/src/fr/verification/*
+  - packages/fr/src/fr/triage/cursor.py
+  - packages/fr/src/fr/defaults/*
+  - plugins/super-fr/defaults/workflows/*
+  - scripts/sync-defaults-data.py
+  - tests/*
+  - docs/*
+  - README.md
+  estimate_lines: 1550
+tasks:
+- number: 1
+  title: 'Smoke: start a solo run through the installed workflow surface'
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: exercise schema 2 start, nested and flat stations, invalid CLI combinations and disabled shapes in test_workflow_model and test_workflow_check.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: enforce A at load, check and start including coordinator pairing and ordered skill validation. Keep schema 1 semantics.
+  - id: P1.T1.S3
+    text: |-
+      REFACTOR: share the validated station and staffing projection across CLI and engine, with no new runner protocol.
+- number: 2
+  title: Keep existing runs on their trusted shape
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: test overrides, changed defaults, disabled shapes, drift, future stamps and matching-prefix upgrades with preserved receipts.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: freeze the three old packaged shapes without listing duplicates; use one version-aware resolver for every run reader including PR, verification and attribution.
+  - id: P1.T2.S3
+    text: |-
+      GREEN: require a previewed compatible reshape with no lost work or open attempt. Support declaration-only reopening at the debug transition, never infer proof.
+  - id: P1.T2.S4
+    text: |-
+      REFACTOR: keep version migrations with their registry and compatibility readers. Switch the shipped defaults only in phase 5.
+- number: 3
+  title: Pause after the selected unit and resume explicitly
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: cover every standalone target, no-run document review, unsafe inference, invalid selectors, restart, chaining and terminal stops in adoption and run CLI tests.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: share read-only review preview with adoption, validate start and advance stops, persist the pause and handoff before dependent work, require explicit continuation.
+  - id: P1.T3.S3
+    text: |-
+      REFACTOR: centralize pause handling for pickup, advance and idle. Wire solo-manifests.sh in test_scenarios.py and update covered workflow guidance.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

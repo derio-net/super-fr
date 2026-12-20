@@ -1,0 +1,127 @@
+schema_version: 2
+phase:
+  number: 5
+  title: Join qualified lifecycle passes and ship the three solo shapes
+  tag: agentic
+  depends_on:
+  - 4
+  tracking_issue: null
+  acceptance:
+  - solo-lifecycle
+  tier: hard
+  files:
+  - packages/fr/src/fr/ops/*
+  - packages/fr/src/fr/tester/*
+  - packages/fr/src/fr/commands/*
+  - packages/fr/src/fr/verification/*
+  - packages/fr/src/fr/triage/*
+  - packages/fr/src/fr/placement/*
+  - packages/fr/src/fr/journal/*
+  - packages/fr/src/fr/artifacts/*
+  - packages/fr/src/fr/run/*
+  - packages/fr/src/fr/workflow/*
+  - packages/fr/src/fr/closeout.py
+  - packages/fr/src/fr/gates.py
+  - packages/fr/src/fr/defaults/*
+  - plugins/super-fr/defaults/workflows/*
+  - plugins/super-fr/skills/*
+  - .opencode/skills/*
+  - .hermes/skills/*
+  - scripts/release_forge.py
+  - tests/*
+  - docs/*
+  - README.md
+  estimate_lines: 3100
+tasks:
+- number: 1
+  title: Run pinned operations on both sides of landing
+  steps:
+  - id: P5.T1.S1
+    text: |-
+      RED: exercise pre and post operations without a plan, changed obligations at unchanged HEAD, foreign evidence, missing trust and a fresh host.
+  - id: P5.T1.S2
+    text: |-
+      GREEN: carry the verified run pin through trust, status, apply, attest and prove. Route typed evidence to the debug journal then after-merge ledger with narrow pin exclusions.
+  - id: P5.T1.S3
+    text: |-
+      GREEN: qualify pre authority by reviewed revision, preserve trusted writer and product checks, prevent label removal or a prior release from granting admission.
+  - id: P5.T1.S4
+    text: |-
+      REFACTOR: share plan and run source execution and gap checks, preserve placement privacy, access and pre-only semantics.
+- number: 2
+  title: Require each applicable post pass before the relevant join
+  steps:
+  - id: P5.T2.S1
+    text: |-
+      RED: cover sibling tester@prod obligations, unscoped barriers, post order, lost labels, unrelated passes, missing landing and a non-final environment.
+  - id: P5.T2.S2
+    text: |-
+      GREEN: derive lifecycle units and waits from pinned expected sets, qualify trusted markers by run, landing, instance and digest, verify live state and separate tester from ops.
+  - id: P5.T2.S3
+    text: |-
+      GREEN: enforce qualified direct pass, all-ops dependency and all-post plus outcome close-out rules, preserve release and obsolete exceptions, test scripts/release_forge.py and driver agreement and use only the existing archive or close-out owner.
+  - id: P5.T2.S4
+    text: |-
+      REFACTOR: share joins across readers and walkers and cover them with solo-lifecycle.sh and integrated scenario registration.
+- number: 3
+  title: Make the complete workflow the installed default
+  steps:
+  - id: P5.T3.S1
+    text: |-
+      RED: pin the existing three graphs, expected role assignments, split continuation, trusted overrides and legacy cursor compatibility in shipped contract tests.
+  - id: P5.T3.S2
+    text: |-
+      GREEN: switch all three canonical defaults to schema 2 with delivery continuation, regenerate wheel and skill mirrors and generated tables, update covered operator pages.
+  - id: P5.T3.S3
+    text: |-
+      REFACTOR: check the whole installed path against frozen readers, current placement and existing release owners without adding a scheduler or live mutations.
+state:
+  steps:
+    P5.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T1.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

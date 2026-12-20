@@ -1,0 +1,111 @@
+schema_version: 2
+phase:
+  number: 3
+  title: Durable publication and code-bound verification
+  tag: agentic
+  depends_on:
+  - 2
+  tracking_issue: null
+  acceptance:
+  - solo-boundaries
+  - solo-ci
+  tier: hard
+  files:
+  - packages/fr/src/fr/run/*
+  - packages/fr/src/fr/record/*
+  - packages/fr/src/fr/records_commit.py
+  - packages/fr/src/fr/artifacts/*
+  - packages/fr/src/fr/commands/*
+  - packages/fr/src/fr/placement/*
+  - packages/fr/src/fr/git_policy/*
+  - packages/fr/src/fr/ci_request.py
+  - tests/*
+  - docs/*
+  - README.md
+  estimate_lines: 2400
+tasks:
+- number: 1
+  title: Commit one receipt per executed unit
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      RED: inject commit refusals, competing state writes, interruptions before and after commit, contradictory returns and CLI effects into record and run durability tests.
+  - id: P3.T1.S2
+    text: |-
+      GREEN: persist execution intent before CLI effects, incorporate owned outputs, handoff, proof, cursor, transient consumption and final-member completion in one checked boundary.
+  - id: P3.T1.S3
+    text: |-
+      REFACTOR: use one transaction owner, roll back only before commit, defer success and chaining until publication, preserve unresolved external effects for inspection.
+- number: 2
+  title: Recover publication without replaying work
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      RED: test lost acknowledgements, retry, diverged code, shared quiet lock, unchanged-head consent, both history policies, local-only and cross-host stealth.
+  - id: P3.T2.S2
+    text: |-
+      GREEN: publish repo segments and quiet state-only or atomic pairs through the existing guarded pusher. Preserve boundary trailers and bind approvals to exact payloads.
+  - id: P3.T2.S3
+    text: |-
+      GREEN: protect pending shared boundaries from every publisher. Retain committed tracking state through rejection, reconcile exact receipt and reachable product independently, prevent early target writes or blanket consent.
+  - id: P3.T2.S4
+    text: |-
+      REFACTOR: consolidate recovery and waiting decisions across advance, resolve and pickup. Add installed solo-boundaries scenario and placement advice.
+- number: 3
+  title: Keep CI proof specific to code and base
+  steps:
+  - id: P3.T3.S1
+    text: |-
+      RED: cover no product CI for metadata alone, explicit request, pending exit 75, missing, superseded, advisory, red and changed-base results.
+  - id: P3.T3.S2
+    text: |-
+      GREEN: bind witnesses to pushed code and applicable base, protect local proof reuse and delivery, retain the attempt while pending and invalidate stale results after fixes.
+  - id: P3.T3.S3
+    text: |-
+      REFACTOR: keep one suite and CI witness path, add solo-ci scenario and register both candidate scenarios.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

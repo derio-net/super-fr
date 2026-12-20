@@ -1,0 +1,105 @@
+schema_version: 2
+phase:
+  number: 2
+  title: Attempt-bound work, solo handoffs and independent review
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - solo-tickets
+  - solo-live-handoff
+  tier: hard
+  files:
+  - packages/fr/src/fr/run/*
+  - packages/fr/src/fr/record/*
+  - packages/fr/src/fr/commands/*
+  - packages/fr/src/fr/workflow/*
+  - packages/fr/src/fr/artifacts/*
+  - packages/fr/src/fr/placement/*
+  - plugins/super-fr/skills/*
+  - .opencode/skills/*
+  - .hermes/skills/*
+  - tests/*
+  - docs/*
+  - README.md
+  estimate_lines: 1900
+tasks:
+- number: 1
+  title: Versioned unit decisions and immutable contracts
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: test identical decisions across status JSON, pickup and advance, inaccessible spaces, unissued changes, interrupted attempts and issued drift.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: expose C identity, execution terms, prerequisites, blockers, revisions and wake conditions. Resolve pinned placement inputs once and check separate product reachability.
+  - id: P2.T1.S3
+    text: |-
+      REFACTOR: reuse the liveness and unit owner for flat, member and phase keys; never expose host paths or substitute inferred history.
+- number: 2
+  title: Accept exactly the issued return
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: race abandonment against a late return and contrast claim, human evidence and owned edits with foreign replacements and replay.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: pin contract and inputs, guard the revision chain under lock, validate record identity, enforce independent review and preserve failed and abandoned attempts.
+  - id: P2.T2.S3
+    text: |-
+      REFACTOR: share checks at issue, claim and completion; wire the installed solo-tickets scenario and preserve held and explicitly unobserved evidence.
+- number: 3
+  title: Drive standalone review and coordinator continuity
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      RED: cover ordered skill-only and named work, missing capabilities, coordinator handoff and self-review refusal.
+  - id: P2.T3.S2
+    text: |-
+      GREEN: implement the solo discipline and standalone fr-review entry, update canonical skills and skill listing, regenerate both mirrors and tables, preserve wayfinding ownership.
+  - id: P2.T3.S3
+    text: |-
+      REFACTOR: add executable solo-live-handoff.sh for genuine per-client observations and link the row as walk-owed. No synthetic walk or live run by the executor.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

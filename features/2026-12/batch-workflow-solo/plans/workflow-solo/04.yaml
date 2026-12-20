@@ -1,0 +1,115 @@
+schema_version: 2
+phase:
+  number: 4
+  title: Reviewed planless declarations and pre-delivery tester proof
+  tag: agentic
+  depends_on:
+  - 3
+  tracking_issue: null
+  acceptance:
+  - solo-debug
+  tier: hard
+  files:
+  - packages/fr/src/fr/artifacts/*
+  - packages/fr/src/fr/commands/*
+  - packages/fr/src/fr/run/*
+  - packages/fr/src/fr/record/*
+  - packages/fr/src/fr/verification/*
+  - packages/fr/src/fr/ops/*
+  - packages/fr/src/fr/tester/*
+  - packages/fr/src/fr/triage/*
+  - packages/fr/src/fr/placement/*
+  - packages/fr/src/fr/journal/*
+  - plugins/super-fr/skills/fr-debugging/*
+  - .opencode/skills/*
+  - .hermes/skills/*
+  - tests/*
+  - docs/*
+  - README.md
+  estimate_lines: 2400
+tasks:
+- number: 1
+  title: Declare operations and human checks without creating a plan
+  steps:
+  - id: P4.T1.S1
+    text: |-
+      RED: test explicit absence, typed mixed work, malformed YAML, ownership, links, disabled gates, runbook, dependencies and environment rules.
+  - id: P4.T1.S2
+    text: |-
+      GREEN: register layout-owned stamped followup and tester-results, validate the record at debug resolve and bind the declaration to fresh independent review.
+  - id: P4.T1.S3
+    text: |-
+      GREEN: support safe run stub preview from confirmed causes and fixes, preserve plan behavior, update cause questions, canonical instructions and mirrors.
+  - id: P4.T1.S4
+    text: |-
+      REFACTOR: use one pinned obligations reader for planned and planless work, including no-follow-up and unknown states.
+- number: 2
+  title: Require genuine human pre-merge evidence
+  steps:
+  - id: P4.T2.S1
+    text: |-
+      RED: test pure nonterminal previews, changed code, forged evidence, missing host receipts, mixed outcomes, pre-only work and stale or missing reviews.
+  - id: P4.T2.S2
+    text: |-
+      GREEN: accept confirmed pre results before PR lookup, maintain versioned history and host receipts and derive tester-pre for the clean fix and declaration at deliver.
+  - id: P4.T2.S3
+    text: |-
+      REFACTOR: share preview guards and evidence checking without weakening mutation restrictions or giving post credit for pre work.
+- number: 3
+  title: Distinguish proven absence from unreadable obligations
+  steps:
+  - id: P4.T3.S1
+    text: |-
+      RED: exercise legacy delivered exception and unfinished transition, multiple cursors, forged attribution, prose aliases and minimal bodies.
+  - id: P4.T3.S2
+    text: |-
+      GREEN: route exit, pickup, PR rendering, prose guard and queue corroboration through the shared reader and frozen lookup; require cutover and current proof with facts-25 threshold and independent debug intent.
+  - id: P4.T3.S3
+    text: |-
+      REFACTOR: keep unrelated relationships and scheduling unchanged. Wire solo-debug.sh and document preview and adoption.
+state:
+  steps:
+    P4.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T1.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
