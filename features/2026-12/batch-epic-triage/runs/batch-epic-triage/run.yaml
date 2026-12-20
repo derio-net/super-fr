@@ -109,7 +109,14 @@ steps:
           findings: l-security-r1,l-tests-r1,l-tests-r2,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13,l-docs-accuracy-r14,l-docs-accuracy-r15,l-docs-accuracy-r16,l-docs-accuracy-r17,l-docs-accuracy-r18
           lenses: docs-accuracy=24:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13,l-docs-accuracy-r14,l-docs-accuracy-r15,l-docs-accuracy-r16,l-docs-accuracy-r17,l-docs-accuracy-r18;security=46:l-security-r1;tests=46:l-tests-r1,l-tests-r2
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-20T16:54:10+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-20T16:54:10+00:00'
+          harness: omp
+          session: cc112d41-1830-4383-968f-776678fc9ea6
 fr_version: 10.1.1
 issue: 2083
 pr: https://github.com/derio-net/super-fr/pull/2140
