@@ -523,3 +523,8 @@ The shared documentation follow-up contains l-docs-accuracy-r7 and its page and 
 ### l-docs-accuracy-r8-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r8: Moved hunks do not retain approval
 
 The shared documentation follow-up contains l-docs-accuracy-r8 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved-2 created=2026-12-20T17:01:42+00:00 state=open resolves=l-docs-accuracy-r9 tracked_by=derio-net/super-fr#2143 -->
+### l-docs-accuracy-r9-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r9: Explain obsolete and gate conditions for after
+
+The shared documentation follow-up contains l-docs-accuracy-r9 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
