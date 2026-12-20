@@ -326,3 +326,15 @@ Findings:
 - none
 
 Changed: Nothing. Re-read whole after phase 1's rewrite; the adoption steps, the config, CI fetch and build sections match docs/load.py:39-63 and scripts/build-site.py:1250-1290.
+
+<!-- fr:journal kind=discovery scope=spec id=page-epics created=2026-12-20T23:33:16+00:00 -->
+### page-epics · discovery · docs/epics.md: corrected
+
+Phase 3 audit.
+
+Findings:
+- 32-33: gives docs/fr/epics/<slug>.md and the move to docs/fr/implemented/epics/ as the only truth (artifacts/clean_layout.py:127 epics/<slug>/{epic.md,journal.md,closed.yaml}; epic/root.py:1-20)
+- 86: the journal is given only as docs/fr/journals/epics/<slug>.md (paths.py:102)
+- 'resolves live first, then archived', 'every live and archived spec', 'delivered when ... archived', 'If a move ... fails' state the repo behaviour without saying so (epic/speclink.py:59-70)
+
+Changed: 'The file' opens with quiet and stealth (epic root epics/<slug>/ holding epic.md, journal.md, closed.yaml; FR_EPICS_DIR), then repo with its archive move. The journal, reference, spec-link, readiness and close passages are qualified per placement.
