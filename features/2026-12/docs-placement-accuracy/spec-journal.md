@@ -430,3 +430,16 @@ Findings:
 - Path rules as the union of the target's and the branch's, the default branch's lens texts, and the PR note on a changed .fr/lenses.yaml all hold only under repo. Under quiet and stealth both sides are fr-config's tip (lenses/rules.py:123-136), which contradicts the page's own .fr/lenses.yaml section.
 
 Changed: Those three passages are qualified to repo, with the quiet/stealth rule added.
+
+<!-- fr:journal kind=discovery scope=spec id=page-tester-gate created=2026-12-20T23:35:36+00:00 -->
+### page-tester-gate · discovery · docs/tester-gate.md: corrected
+
+Phase 3 audit.
+
+Findings:
+- tldr and stage 7: 'archives the run' / 'opens the housekeeping PR' hold only under repo; quiet and stealth close out (the page's own quiet section)
+- 156: '# docs/fr/plans/<slug>/probes.yaml' unqualified
+- 242: .fr/settings.yaml not located
+- Example step 4 and 'Where do the records go?' ('evidence branch, never on the default branch'; last walker archives) contradict the quiet section
+
+Changed: The tldr, the stage 7 row, the git.push/pr ask text, the example and the records section are qualified. probes.yaml is located via $FR_PLANS_DIR, and settings.yaml in the configuration space.
