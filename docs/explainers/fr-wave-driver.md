@@ -22,7 +22,7 @@ covers:
   - packages/fr/src/fr/triage/batch_dispatch.py
   - packages/fr/src/fr/triage/batch_preflight.py
   - docs/cloud-setup.md
-reviewed: 2026-12-19 only trains make releases; retired workflow mode holds only its repo (quiet cleanup R35)
+reviewed: 2026-12-20 epic relationship warnings on the board do not change the driver
 ---
 
 ## Why a loop and not a checklist?
@@ -529,6 +529,11 @@ A looping driver sorts every failure into one of two kinds.
 
 `--once`, a run without `--yes` and the cloud entry `fr triage drive pass` keep their exit
 codes for every failure.
+
+An unreadable or malformed `models.yaml` in the target repo or your user configuration stops a batch
+launch with exit 2. The driver names the file and problem, including the YAML line and
+column when available. Fix the file before resuming. A wave claim can already exist,
+but the failed launch starts no runner and adds no dispatch marker.
 
 A pass can also meet state that a newer fr wrote: a `facts.json` or `judgements.yaml` whose
 schema number is higher than this fr reads. Trying again cannot help, so the driver does not

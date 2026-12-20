@@ -1,5 +1,5 @@
 {
-  "schema": 25,
+  "schema": 26,
   "scope": "derio-net--super-fr",
   "kind": "repo",
   "collected_at": "2026-10-14T00:00:00Z",
@@ -26,7 +26,8 @@
       "content_digest": null,
       "admit_digest": null,
       "admit_read": false,
-      "admit_unread": null
+      "admit_unread": null,
+      "native": null
     }
   ],
   "prs": [],
@@ -69,5 +70,7 @@
   "gated_unread": [],
   "passed_prs": [],
   "ignored_claims": [],
-  "state_repo_declared": {}
+  "state_repo_declared": {},
+  "other_parents": {},
+  "epics": {}
 }

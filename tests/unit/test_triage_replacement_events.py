@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import pytest
 from fr.triage.batch import derive_batch_stage, last_dispatch, save_batches
 from fr.triage.model import (
+    JUDGEMENTS_SCHEMA,
     Batch,
     CancelEvent,
     Facts,
@@ -59,7 +60,7 @@ def test_replacement_schema_roundtrip_and_original_dispatch(tmp_path, result):
     path.write_text("schema: 2\ntiers: [{n: 1, title: Now}]\nissues:\n  repo#1: {tier: 1}\n")
     save_batches(path, [b], read=[])
     loaded = load_judgements(path)
-    assert loaded.schema_ == 17
+    assert loaded.schema_ == JUDGEMENTS_SCHEMA
     assert loaded.batches == [b]
     assert last_dispatch(b) == original
     assert (

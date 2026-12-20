@@ -98,6 +98,16 @@ def related_state(state: str) -> IssueState:
     return IssueState(state.lower())
 
 
+def child_state(raw: object, *, allow_unknown: bool) -> IssueState:
+    """Only triage consumes uncertain states; action reads refuse on the first one."""
+    try:
+        return related_state(raw if isinstance(raw, str) else "")
+    except GhError:
+        if allow_unknown:
+            return IssueState.UNKNOWN
+        raise
+
+
 class SubIssues:
     """Check page progress against the forge's independent total on both GitHub APIs."""
 

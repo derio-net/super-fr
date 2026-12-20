@@ -8,7 +8,7 @@ covers:
   - packages/fr/src/fr/triage/batch*.py
   - packages/fr/src/fr/triage/wave_driver*.py
   - packages/fr/src/fr/commands/triage_batch_cmd.py
-reviewed: 2026-12-20 checking the collected quiet configuration before dispatch does not change session controls
+reviewed: 2026-12-20 dispatch checks quiet configuration and rejects malformed model bindings before runner startup; session controls are unchanged
 ---
 
 # Herdr control sessions
