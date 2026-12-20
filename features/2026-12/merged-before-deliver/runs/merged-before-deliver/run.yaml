@@ -3,7 +3,7 @@ run: 2026-12-merged-before-deliver
 workflow: fr-debugging@1
 branch: fix/merged-before-deliver
 started: '2026-12-20T08:22:00+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,14 +19,20 @@ steps:
           returned: '2026-12-20T08:31:37+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-20T08:31:43+00:00'
+    state: done
+    at: '2026-12-20T08:50:54+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-20T08:31:43+00:00'
           harness: omp
           session: 01a29289-90d4-75dc-a86d-965e53891931
+          returned: '2026-12-20T08:50:54+00:00'
+          outcome: done
+        evidence:
+          review: early-merge-review
+          reviewer: EarlyMergeReview
+          findings: explicit-closure,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6
   deliver:
     state: pending
 fr_version: 10.1.1
