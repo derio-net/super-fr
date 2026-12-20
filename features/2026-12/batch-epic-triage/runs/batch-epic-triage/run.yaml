@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-triage
 workflow: fr-goal@1
 branch: feat/batch-epic-triage
 started: '2026-12-20T15:01:49+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -93,14 +93,21 @@ steps:
     exit: 0
     stdout: ''
   lens-review:
-    state: running
-    at: '2026-12-20T16:43:56+00:00'
+    state: done
+    at: '2026-12-20T16:53:58+00:00'
     units:
       step/lens-review:
         attempts:
         - dispatched: '2026-12-20T16:43:56+00:00'
           harness: omp
           session: cc112d41-1830-4383-968f-776678fc9ea6
+          returned: '2026-12-20T16:53:57+00:00'
+          outcome: done
+        evidence:
+          review: epic-lens-review
+          reviewer: docs-accuracy=EpicDocsLens,security=EpicTrustLens,tests=EpicTestsLens
+          findings: l-security-r1,l-tests-r1,l-tests-r2,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13,l-docs-accuracy-r14,l-docs-accuracy-r15,l-docs-accuracy-r16,l-docs-accuracy-r17,l-docs-accuracy-r18
+          lenses: docs-accuracy=24:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13,l-docs-accuracy-r14,l-docs-accuracy-r15,l-docs-accuracy-r16,l-docs-accuracy-r17,l-docs-accuracy-r18;security=46:l-security-r1;tests=46:l-tests-r1,l-tests-r2
   deliver:
     state: pending
 fr_version: 10.1.1
