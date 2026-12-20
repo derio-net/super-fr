@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-merged-before-deliver
+captures:
+- host: h-fcc8c749
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-20T08:31:38+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 01a29289-90d4-75dc-a86d-965e53891931
+    unavailable: reader failed

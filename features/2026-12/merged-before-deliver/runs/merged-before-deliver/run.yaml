@@ -3,17 +3,21 @@ run: 2026-12-merged-before-deliver
 workflow: fr-debugging@1
 branch: fix/merged-before-deliver
 started: '2026-12-20T08:22:00+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-20T08:22:31+00:00'
+    state: done
+    at: '2026-12-20T08:31:37+00:00'
+    emitted:
+      debug: debug/merged-before-deliver.md
     units:
       step/debug:
         attempts:
         - dispatched: '2026-12-20T08:22:31+00:00'
           harness: omp
           session: 01a29289-90d4-75dc-a86d-965e53891931
+          returned: '2026-12-20T08:31:37+00:00'
+          outcome: done
   review:
     state: pending
   deliver:
