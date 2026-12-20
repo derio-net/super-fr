@@ -108,6 +108,12 @@ normal handoff.
 
 ## What does fr-brainstorming add?
 
+To stop at the design, use `fr run start fr-goal --branch <branch> --driver standalone
+--stop-after brainstorm`. Choose `spec-review` instead if you want an independent
+review first. `fr pickup --run <id>` shows the handoff. Only `fr run advance <id>
+--continue` resumes the run. See [workflow shapes](../reference/workflow-shapes.md)
+for selecting a later stop or reviewing a document without a cursor.
+
 It is the ordinary brainstorming discipline (understand the goal, explore, propose
 approaches, refine) with one change: **isolation comes before everything**, even a
 harmless-looking read. If the branch is `feat/<slug>` from the first command, a

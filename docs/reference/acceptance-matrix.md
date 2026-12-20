@@ -28,6 +28,10 @@ default branch's history added them. Every reader (`check`, `status`, `fr debt`,
 self-review, the PR body, close-out) reads that fold. Two features that edit their own
 fragments no longer touch the same file.
 
+When a merged row takes its verification strategy from a run, the run's recorded
+workflow version matters. Installing new workflow defaults does not reassign the
+row to a different gate.
+
 Under the quiet and stealth placements, the default branch holds no fragment. Each
 feature has one fragment, the `acceptance.yaml` in its own directory. A feature counts as
 merged when its code branch merged. The proof is a head of its own on the default branch, past

@@ -160,13 +160,56 @@ steps:
         parse_manifest(text)
 
 
-def test_schema_2_is_rejected_naming_the_supported_version() -> None:
-    text = "workflow: x\nschema: 2\nunit: run\nsteps: []\n"
+def test_future_schema_is_rejected_naming_the_supported_versions() -> None:
+    text = "workflow: x\nschema: 3\nunit: run\nsteps: []\n"
     with pytest.raises(WorkflowError) as exc_info:
         parse_manifest(text)
     message = str(exc_info.value)
     assert "1" in message
     assert "2" in message
+
+
+SOLO = """workflow: editorial
+schema: 2
+unit: run
+steps:
+  - {id: edit, kind: agent, station: editor, agent: reader, skill: [read, revise]}
+  - {id: flat, kind: agent, station: writer, for_each: phase, skill: draft}
+  - id: chapters
+    kind: agent
+    station: engine
+    for_each: phase
+    steps:
+      - {id: polish, kind: agent, station: copy-editor, agent: checker}
+"""
+
+
+def test_solo_group_does_not_inherit_the_member_station() -> None:
+    shape = parse_manifest(SOLO + "coordinator: {station: editor, reason: Consistency}\n")
+    assert shape.staffing == "solo"
+    assert shape.coordinator.station == "editor"
+    edit, flat, group = shape.steps
+    assert edit.skills == ("read", "revise")
+    assert flat.role == "writer"
+    assert group.role == "engine" and group.steps[0].role == "copy-editor"
+
+
+@pytest.mark.parametrize("change", [
+    "staffing: stations", "coordinator: {station: editor}", "coordinator: {reason: why}",
+    "coordinator: {station: engine, reason: no}", "coordinator: {station: ed, reason: ' '}",
+    "coordinator: {station: Editor, reason: why}", "continuation: merge",
+])
+def test_bad_staffing_or_coordinator(change: str) -> None:
+    with pytest.raises(WorkflowError):
+        parse_manifest(SOLO + change)
+
+
+def test_legacy_roles_are_defaults_not_manifest_observations() -> None:
+    manifest = parse_manifest(NESTED_MANIFEST)
+    plan, group = manifest.steps
+    assert plan.station is None and plan.role == "architect"
+    assert group.role == "engine" and group.steps[1].role == "reviewer"
+    assert Step(id="new", kind="agent").role == "generalist"
 
 
 def test_missing_schema_fails_loud() -> None:

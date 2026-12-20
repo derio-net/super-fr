@@ -280,6 +280,10 @@ Quote every title and note in the YAML: an unquoted `: ` breaks the file.
 
 ## What are batches and the driver?
 
+A driver checking an older batch reads its recorded workflow version. Installing a
+newer default does not change what an earlier run delivered. A run paused after a
+review still owes delivery.
+
 A **batch** is a group of judged issues delivered as one [fr-goal](01-fr-goal.md) run (an
 fr-debugging run for a batch created or edited with `--skill debug`) and one pull request. The `fr triage batch` verbs are `list`, `create`, `edit`, `cancel`,
 `suggest` (candidate groupings, and each pair of batches in one wave of one repo that expect to change the same file; input, never the answer), `dispatch`, `adopt`, `merge`,

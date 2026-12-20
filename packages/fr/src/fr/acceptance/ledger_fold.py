@@ -607,7 +607,7 @@ class Admission:
         from fr.verification.model import StrategyError
         from fr.verification.resolve import resolve_strategy
         from fr.workflow.model import WorkflowError
-        from fr.workflow.resolve import resolve_workflow
+        from fr.workflow.resolve import recorded_workflow
 
         feature = self.view.get(owner)
         if feature is None:
@@ -623,7 +623,7 @@ class Admission:
                 if shape is None:
                     raise WorkflowError("its run names no workflow")
                 if shape not in self._defaults:
-                    default = resolve_workflow(shape, self.root).verification
+                    default = recorded_workflow(shape, self.root).verification
                     if default is not None:
                         resolve_strategy(default, self.root)
                     self._defaults[shape] = default

@@ -263,6 +263,19 @@ def asks_for_dry_run(
 ) -> bool:
     """Previews fail closed on stale trees, never exempting the command group."""
     tokens = sys.argv[1:] if argv is None else argv
+    if invoked_subcommand == "run":
+        args = iter(tokens)
+        if next((t for t in args if t != "--"), None) != "run":
+            return False
+        verb = next((t for t in args if t != "--"), None)
+        flags = set()
+        for token in args:
+            if token == "--":
+                break
+            flags.add(token)
+        return (verb == "adopt" and "--preview" in flags) or (
+            verb == "reshape" and "--yes" not in flags
+        )
     if invoked_subcommand == "epic":
         # Root, group and verb each consume their own option terminator. Only
         # --yes in the verb's options can authorize a real publication.

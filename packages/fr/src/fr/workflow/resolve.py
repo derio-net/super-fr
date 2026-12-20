@@ -121,8 +121,25 @@ def discover_names(repo_root: Path, shipped_dir: Path | None = None) -> list[str
     return sorted(names)
 
 
+def recorded_workflow(
+    workflow: str, repo_root: Path, *, shipped_root: Path | None = None
+) -> WorkflowManifest:
+    """Resolve a cursor identity, never executing a definition copied into the cursor."""
+    name, separator, version = workflow.partition("@")
+    if separator and version not in {"1", "2"}:
+        raise WorkflowError(f"unsupported recorded workflow schema: {workflow!r}; upgrade fr")
+    shape = resolve_workflow(name, repo_root, shipped_root=shipped_root, recorded=version)
+    if shape.workflow != name or (separator and version != str(shape.schema_version)):
+        raise WorkflowError(
+            f"run was started against {workflow!r}, but {name!r} now declares schema "
+            f"{shape.schema_version} ({shape.workflow}); restore the trusted definition "
+            "or explicitly rebind with `fr run reshape`."
+        )
+    return shape
+
+
 def resolve_workflow(
-    name: str, repo_root: Path, *, shipped_root: Path | None = None
+    name: str, repo_root: Path, *, shipped_root: Path | None = None, recorded: str = ""
 ) -> WorkflowManifest:
     """Resolve shape `name`: a repo-authored manifest wins wholesale over the
     shipped one of the same name; falls back to shipped when absent.
@@ -132,7 +149,21 @@ def resolve_workflow(
     was expected to be shipped, which installation is missing it.
     """
     repo_dir = repo_workflows_dir(repo_root)
-    candidates = _shipped.lookup_candidates(name, repo_dir, shipped_workflow_dirs(shipped_root))
+    shipped = shipped_workflow_dirs(shipped_root)
+    if recorded == "1" and name in {"fr-goal", "fr-goal-light", "fr-debugging"}:
+        # A reviewed repo override still wins wholesale. Neither a newer wheel nor a
+        # stale marketplace supplies a replacement for a known historical release.
+        from importlib.resources import files
+
+        from fr.config.degraded import usable_bytes
+
+        override = repo_dir / f"{name}.yaml"
+        if override.is_file():
+            data = usable_bytes(repo_root, override, f"run workflow shape {name!r}")
+            if data is not None:
+                return parse_manifest(data.decode("utf-8"))
+        return parse_manifest(files("fr.workflow").joinpath("v1", f"{name}.yaml").read_text())
+    candidates = _shipped.lookup_candidates(name, repo_dir, shipped)
 
     for path in candidates:
         if path.is_file():

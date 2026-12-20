@@ -72,7 +72,7 @@ from fr.models import (
     repo_models_path,
     resolved_config,
 )
-from fr.run import deliver, units
+from fr.run import deliver, solo, units
 from fr.run import liveness as _liveness
 from fr.run import repin as run_repin
 from fr.run.adopt import MANUAL_ITEM, AdoptError, Superseded, adopt_run
@@ -185,7 +185,7 @@ from fr.run.provenance import gates as _gates
 from fr.run.provenance import queue_gate_decision as _queue_gate_decision
 from fr.run.provenance import refuse_gate_flags as _refuse_gate_flags
 from fr.run.provenance import refuse_missing_emits as _refuse_missing_emits
-from fr.run.reshape import ReshapeError, diff_ids, reshape
+from fr.run.reshape import ReshapeError, diff_ids, reshape_current
 from fr.run.steps import complete_step as _complete_step
 from fr.run.steps import derive_run_id, new_run_id
 from fr.run.steps import emitted_plan as _emitted_plan
@@ -195,6 +195,7 @@ from fr.run.steps import group_done_line as _group_done_line
 from fr.run.steps import group_phases as _group_phases
 from fr.run.steps import item_phase as _item_phase
 from fr.run.steps import manual_items as _manual_items
+from fr.run.steps import phase_member
 from fr.run.steps import phase_tier as _phase_tier
 from fr.run.steps import rebind_shape as _rebind_shape
 from fr.run.steps import rebound as _rebound
@@ -897,34 +898,11 @@ def _print_member_dispatch(
     resolved_tier: str | None,
     repo_root: Path,
 ) -> None:
-    """The three stdout lines a dispatched grouped unit produces, in the one
-    order that is safe to print them.
-
-    Extracted (P5.T2.S3) because the order is an INVARIANT with two separate
-    reasons behind it, and it had accumulated twelve lines of comment at the
-    tail of an already-long `_advance_group` — which is where a future editor
-    appending "just one more line" would never think to look:
-
-    1. **The JSON brief is last.** `run_cmd` treats it as the line a naive
-       `tail -1` parses off stdout (spec §3.B), so the resolve hint goes
-       BEFORE it, never after — the same ordering constraint the
-       gate-degradation notice in `advance_cmd` carries its own comment for.
-       Nothing printed before it may contain a `{`, or the tests' tolerant
-       `output[output.index("{"):]` lifts the wrong span (`p1-d1`).
-    2. **Every line is `soft_wrap=True`.** rich picks width 80 whenever stdout
-       is not a tty — exactly when a harness is piping it — and folding the
-       brief hands `tail -1` a fragment (`p1-f1`); folding the hint makes a
-       pasteable command unpasteable (`r1-f2`).
-
-    Taking `member` rather than its id keeps the dispatch key spelled once:
-    `item/member.id` is the `items`-map key, the display id and the hint's
-    two flags, and `resolve_hint` takes (member, item) while
-    `_split_member_id` returns (item, member) — opposite orders that are
-    easy to splat into each other by accident.
-    """
+    """Print the pasteable hint before the final JSON line. Never wrap either."""
     _note_subject(step=member.id, item=item, outcome="running")
     _commit_run_writes_now()
-    console.print(f"{step.id}: dispatch brief ({item}/{member.id})", soft_wrap=True)
+    key = f"{item}/{member.id}" if step.steps else item
+    console.print(f"{step.id}: dispatch brief ({key})", soft_wrap=True)
     console.print(
         f"  resolve with: {resolve_hint(state.run, member.id, item)}   (or --state failed)",
         soft_wrap=True,
@@ -989,17 +967,14 @@ def _advance_group(
     running = next((key for key in expected if items.get(key) == "running"), None)
     hold = _hold_on(record, running, running=True) if running is not None else None
     if running is not None and hold is not None and not redispatch:
-        # `_split_member_id` returns (item, member); `resolve_hint` takes
-        # (member, item). Same two strings, opposite order — do not splat one
-        # into the other (phase 1, `p1-d1`).
-        item, _, member_id = running.rpartition("/")
+        item, active = phase_member(step, running)
         err_console.print(
             already_running_refusal(
                 step.id,
                 running,
                 record.at,
                 state.run,
-                member_id,
+                active.id,
                 item,
                 hold.holder,
             ),
@@ -1044,8 +1019,7 @@ def _advance_group(
     if record.state != "running":
         with _refusals():
             manual_placement_preflight(repo_root, state, step.id)
-    item, _, member_id = pending.rpartition("/")
-    member = next(m for m in step.steps if m.id == member_id)
+    item, member = phase_member(step, pending)
     phase_n = int(item.rsplit("/", 1)[-1])
     tier = dispatch_tier(repo_root, state, effective_tier(member, step), phase_n)
     # Before anything below marks the unit running or saves (R8): a refusal
@@ -1290,6 +1264,9 @@ def _repin_or_exit(step: Callable[..., Any], *args: Any) -> Any:
 @_commits_run_writes("start")
 def start_cmd(
     workflow: str = typer.Argument(..., help="Workflow shape name (resolved repo > shipped)."),
+    stop_after: str | None = typer.Option(None, "--stop-after"),
+    stop_phase: int | None = typer.Option(None, "--stop-phase"),
+    stop_member: str | None = typer.Option(None, "--stop-member"),
     branch: str = typer.Option(..., "--branch", help="Branch this run operates on."),
     run_id: str | None = typer.Option(
         None, "--run-id", help="Override the derived run id (default: date + sanitized branch)."
@@ -1356,7 +1333,12 @@ def start_cmd(
         repo_root = target.resolve()
     try:
         manifest = resolve_workflow(workflow, repo_root)
-    except WorkflowError as e:
+        selected = solo.selector(stop_after, stop_phase, stop_member)
+        if selected:
+            solo.check_target(manifest, selected)
+            if selected.member:
+                raise RunStateError("select a member with advance after the plan is emitted")
+    except (WorkflowError, RunStateError) as e:
         err_console.print(f"[red]{escape(str(e))}[/red]")
         raise typer.Exit(2) from e
     if not manifest.steps:
@@ -1412,7 +1394,9 @@ def start_cmd(
         # under the run" case, arranged by fr itself.
         try:
             manifest = resolve_workflow(workflow, workspace)
-        except WorkflowError as e:
+            if selected:
+                solo.check_target(manifest, selected)
+        except (WorkflowError, RunStateError) as e:
             err_console.print(f"[red]{escape(str(e))}[/red]")
             raise typer.Exit(2) from e
         shape_errors = check_workflow(manifest, workspace)
@@ -1494,6 +1478,7 @@ def start_cmd(
         cursor=manifest.steps[0].id,
         steps=steps,
         driver="standalone" if driver == "standalone" else None,
+        stop_after=selected,
         fr_version=_fr_version(),
         issue=issue,
     )
@@ -1535,6 +1520,7 @@ def reshape_cmd(
     yes: bool = typer.Option(
         False, "--yes", help="Write the reshaped cursor (default: preview the diff only)."
     ),
+    reopen_debug: bool = typer.Option(False, "--reopen-debug", help="Reopen declaration and review."),
 ) -> None:
     """Move a drifted cursor onto the shape's current step list.
 
@@ -1546,12 +1532,12 @@ def reshape_cmd(
     Dry-run by default; `--yes` writes one `chore(fr):` commit.
     """
     repo_root = resolve_repo_root()
-    state = _load_or_exit(repo_root, run_id)
     try:
-        # Not `_resolve_manifest_checked_schema`: its refusal says "start a new
-        # run", and rule 1 of `reshape` names the way on (`adopt --supersede`).
-        manifest = resolve_workflow(state.workflow.partition("@")[0], repo_root)
-        new = reshape(state, manifest)
+        state = (
+            _load_or_exit(repo_root, run_id)
+            if yes else load_run_state(repo_root, run_id, read_only=True)
+        )
+        new = reshape_current(repo_root, state, reopen_debug=reopen_debug)
     except (RunStateError, WorkflowError, ReshapeError) as e:
         err_console.print(f"[red]{escape(str(e))}[/red]", soft_wrap=True)
         raise typer.Exit(2) from e
@@ -1563,6 +1549,10 @@ def reshape_cmd(
         console.print(f"{state.run}: nothing to reshape")
         return
     parts = []
+    if state.workflow != new.workflow:
+        parts.append(f"{state.workflow} -> {new.workflow}")
+    if new.declaration_only:
+        parts.append("reopen debug (declaration only), then independent review")
     if added:
         parts.append(f"added: {', '.join(added)}")
     if removed:
@@ -1623,6 +1613,11 @@ def _is_tracked(repo_root: Path, path: Path) -> bool:
 @run_app.command("adopt")
 @_commits_run_writes("adopt")
 def adopt_cmd(
+    preview: bool = typer.Option(False, "--preview"),
+    expect: str | None = typer.Option(None, "--expect"),
+    stop_after: str | None = typer.Option(None, "--stop-after"),
+    stop_phase: int | None = typer.Option(None, "--stop-phase"),
+    stop_member: str | None = typer.Option(None, "--stop-member"),
     target: Path = typer.Argument(
         ...,
         help="Plan folder to adopt (or the spec, when no plan exists yet). Under quiet and "
@@ -1665,35 +1660,10 @@ def adopt_cmd(
 ) -> None:
     """Give in-flight work a run cursor, inferred from artifacts that exist.
 
-    The other half of the 2026-08-30 artifact-migration framework (§3.E): the
-    installed fr changes under work already under way, and `fr run start` would
-    put the cursor at step one with the spec and plan already written. Adoption
-    reads what is on disk instead — spec only, plan with no phase complete, some
-    phases complete, all complete, a PR already open — and lands the cursor on
-    the step that state implies, recording the emitted spec and plan so
-    archival keys on them afterwards.
-
-    The run is named after the plan folder unless `--run-id` names it (a spec
-    with no plan: date + branch). It records the checked-out branch unless
-    `--branch` names one, and says so when that is the default branch.
-
-    Explicit by design. `fr migrate artifacts` *reports* which plans could be
-    adopted, and adopts only with `--adopt`; nothing creates a run as a side
-    effect of an unrelated command.
-
-    Over a plan that already has a run it refuses, naming `fr run reshape` and
-    `--supersede`. `--supersede` replaces that run (spec
-    2026-10-05-run-upgrade-midflight §C): the old cursor's gate answers, emitted
-    artifacts, units, attempts and evidence are carried into the fresh one, any
-    open attempt closed `abandoned`, its usage file moved to the new id. Dry-run
-    by default; `--yes` writes one commit.
-
-    Under quiet and stealth a feature has one branch. Adopting a spec or plan that
-    no branch worked on yet gives its feature to this branch; another branch's is
-    refused, unless `--take-over` says that nobody works on it there. The run that
-    branch left then stays as it is, and the adopted one is the feature's next
-    (`<feature>--run-2`); with `--supersede` it replaces that run, carrying its answers
-    forward, and like any replacement it is a preview without `--yes`.
+    Ordinary adoption writes immediately. To start at an owed document review, pass
+    --stop-after with --preview, then repeat with --expect instead of --preview.
+    --supersede replaces the existing run, carrying answers and history, only with --yes.
+    --take-over claims a feature nobody still works on under quiet or stealth.
     """
     repo_root = resolve_repo_root()
     notes: list[str] = []
@@ -1711,11 +1681,18 @@ def adopt_cmd(
             take_over=take_over,
             dry_run=not yes,
             superseded=effects,
+            stop_after=solo.selector(stop_after, stop_phase, stop_member),
+            preview=preview,
+            expect=expect,
             warn=lambda line: typer.echo(line, err=True),
         )
-    except (AdoptError, RunStateConflictError) as e:
+    except (AdoptError, RunStateError, WorkflowError) as e:
         err_console.print(f"[red]{escape(str(e))}[/red]")
         raise typer.Exit(2) from e
+    if preview:
+        for note in notes:
+            typer.echo(note)
+        return
     if effects.old and not effects.written_new:
         _print_supersede_preview(state, effects, notes)
         return
@@ -1748,16 +1725,7 @@ def adopt_cmd(
 
 
 def _fan_out_items(state: RunState) -> dict[str, str]:
-    """The per-phase items of the step that fans out — NOT of the cursor.
-
-    `build_run_state` attaches `items` to the `for_each: phase` step
-    (`implement` in the shipped fr-goal shape), and adoption deliberately moves
-    the cursor PAST it when every phase is done. Reading the cursor's record
-    therefore made "N/M phases complete" vanish for `review` and `deliver` —
-    the two cases where the answer is most worth printing. At most one step
-    fans out, so scanning for the record that carries items needs no knowledge
-    of the workflow's step names.
-    """
+    """Per-phase work remains visible after the cursor moves past it."""
     return units.fan_out_states(state)
 
 
@@ -1773,18 +1741,7 @@ def _missing_run_exit(repo_root: Path, run_id: str, path: Path) -> NoReturn:
 
 
 def _load_or_exit(repo_root: Path, run_id: str) -> RunState:
-    """Load a run, or exit 2 naming the FILE (review r5-e3) — or, when there is
-    no file, explaining where the run went (`_missing_run_exit`).
-
-    Every load site in this module goes through here (the three that also
-    resolve a manifest call it inside their own `try`; `typer.Exit` passes
-    through their `except`).
-
-    Every `fr run` subcommand needs this and each did it slightly differently.
-    A missing or unparseable run file is an ordinary operator situation — a
-    typo'd id, a half-written file, a bad merge — and must never be a
-    traceback; `RunStateError` already carries the path.
-    """
+    """Report a missing or unreadable cursor by file name and record the loaded revision."""
     path = run_path(repo_root, run_id)
     if not path.exists():  # a present-but-unreadable file keeps its own error (p5-f9)
         _missing_run_exit(repo_root, run_id, path)
@@ -1956,6 +1913,8 @@ def status_cmd(run_id: str = typer.Argument(..., help="Run id.")) -> None:
         err_console.print(f"[yellow]warning: {escape(str(e))}[/yellow]", soft_wrap=True)
 
     _render_cursor(state, console)
+    if state.handoff:
+        typer.echo(solo.handoff_text(state))
     _render_step_and_items(state, console, _unevidenced_units(repo_root, state))
 
 
@@ -2162,6 +2121,10 @@ def _observed_holder(state: RunState, key: str) -> str | None:
 @models_errors_exit
 def advance_cmd(
     run_id: str = typer.Argument(..., help="Run id."),
+    resume: bool = typer.Option(False, "--continue"),
+    stop_after: str | None = typer.Option(None, "--stop-after"),
+    stop_phase: int | None = typer.Option(None, "--stop-phase"),
+    stop_member: str | None = typer.Option(None, "--stop-member"),
     redispatch: bool = typer.Option(
         False,
         "--redispatch",
@@ -2173,30 +2136,23 @@ def advance_cmd(
 ) -> None:
     """Advance the cursor by one step.
 
-    `kind: cli` executes directly (exit code + stdout captured; cursor
-    moves only on success). `kind: agent` is NEVER executed — it emits a
-    dispatch brief and marks itself `running`. A `gate: operator` step whose
-    gate is unanswered marks `blocked` and executes nothing; an `agent` step
-    still prints its brief there, since the gate stops the run, not the
-    harness's view of what the step is. `fr run resolve` answers the gate.
-
-    A unit somebody is ALREADY HOLDING is refused — exit 2, and no brief of
-    any kind (gh-499, where an identical second brief read as an instruction
-    to dispatch a second `fr-phase-executor` into the one worktree the first
-    was already writing). `--redispatch` is the deliberate escape.
-    An `agent` step already `running` is REFUSED (#499, spec §3.A) rather
-    than re-briefed: fr-goal dispatches phase executors into one shared
-    isolation worktree, so a second brief means two writers in one tree.
-    `--redispatch` is the deliberate escape, and refuses in turn when
-    nothing is outstanding.
-
-    Consecutive `kind: cli` steps run in this ONE invocation (spec
-    2026-09-29-fr-goal-light-path §B, R5): the advance repeats while the
-    previous step was a cli step that passed, and ends on the first brief,
-    gate, failure, refusal or the end of the run — one commit per step, as a
-    single advance has always made.
+    Run consecutive CLI steps until a gate, brief, refusal, failure or pause.
+    --continue resumes a pause; --stop-after selects the next successful boundary.
+    A held unit needs explicit --redispatch.
     """
     repo_root = resolve_repo_root()
+    try:
+        selected = solo.selector(stop_after, stop_phase, stop_member)
+        if selected or resume:
+            if redispatch:
+                raise RunStateError("do not combine --redispatch with --continue or a stop")
+            state = _load_or_exit(repo_root, run_id)
+            shape = _resolve_manifest_for_state(repo_root, state)
+            updated = solo.select(repo_root, shape, state, selected, resume=resume, entering=True)
+            _save_run_state(repo_root, updated)
+            _commit_run_writes_now()
+    except (RunStateError, WorkflowError, AdoptError) as e:
+        raise typer.BadParameter(str(e)) from e
     stop = _advance_chain(repo_root, run_id, redispatch=redispatch)
     if stop == "cli-failed":
         raise typer.Exit(1)
@@ -2254,6 +2210,11 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         state = _load_or_exit(repo_root, run_id)
         manifest = _resolve_manifest_for_state(repo_root, state)
         step = _step_by_id(manifest, state.cursor)
+        if state.paused:
+            typer.echo(solo.handoff_text(state))
+            return "gate"
+        if state.stop_after and state.stop_after.step == state.cursor:
+            solo.require_inputs(repo_root, state, step)
     except (RunStateError, WorkflowError, AdoptError) as e:
         err_console.print(f"[red]{escape(str(e))}[/red]")
         raise typer.Exit(2) from e
@@ -2348,7 +2309,7 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         return "gate"
 
     if step.kind == "agent":
-        if step.steps:
+        if step.iterates:
             return _advance_group(repo_root, state, manifest, step, record, redispatch=redispatch)
         # #499 (spec §3.A): the same rule as `_advance_group`'s, at the other
         # call site. This sits AFTER the `_gate_pending` block on purpose — a
@@ -2419,11 +2380,16 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         raise typer.Exit(2)
 
     try:
+        dispatched = _now()
         returncode, stdout, failure = run_step(command, repo_root, step.id)
     except ValueError as e:  # #1507 a bad timeout, or R12's `.fr` refusal: never run
         err_console.print(f"[red]{escape(str(e))}[/red]")
         raise typer.Exit(2) from None
     status: Literal["done", "failed"] = "failed" if failure else "done"
+    if manifest.schema_version == 2:
+        attempt = UnitAttempt(dispatched=dispatched, returned=_now(), outcome=status)
+        record = units.with_attempt_appended(record, _liveness.flat_unit_key(step.id), attempt)
+        state = _with_step(state, step.id, record)
     new_state = _complete_step(
         state, manifest, state.cursor, status, exit_code=returncode, stdout=stdout
     )
@@ -2510,18 +2476,7 @@ def _resolve_member(
             "has exactly one writer; resolve the running unit first.[/red]"
         )
         raise typer.Exit(2)
-    # The unit must have been BRIEFED — checked AFTER the one-writer refusal
-    # above, so "run `fr run advance`" is only ever said when advance would
-    # actually brief it rather than refuse a held unit. The flat path has always refused a step
-    # that is not running ("advance first"); this path checked the group and
-    # the other units and never the unit itself, so a never-advanced unit went
-    # absent -> done with no attempt: no holder, no cost, and — for a review —
-    # evidence attached to work nothing records anyone being asked to do.
-    # `close_on_resolve` is silent when nothing is open ON PURPOSE (adopted
-    # cursors), so nothing downstream would ever notice; the check belongs
-    # here, before the write. A unit that is `running` with no record still
-    # resolves — a cursor migrated from before dispatch records existed carries
-    # those; `adopt` itself never writes `running`, only `done` and `pending`.
+    # Legacy running units lack attempts. Pending ones were never dispatched.
     if items.get(key) in (None, "pending"):
         err_console.print(
             f"[red]{key}: refused — this unit was never briefed, so there is no dispatch "
@@ -2588,15 +2543,18 @@ def _resolve_member(
         _save_run_state(repo_root, _complete_step(updated, manifest, group.id, "failed"))
         console.print(f"{member.id} {item}: failed")
         return
-    done = all(items.get(k) == "done" for k in expected)
-    if done and not _leftovers_generated(repo_root, updated, group).phase:
-        _save_run_state(
-            repo_root, _complete_step(updated, manifest, group.id, "done", emitted=merged_emitted)
-        )
-        console.print(_group_done_line(group.id, expected, manual), soft_wrap=True)
-        return
+    pending = next((k for k in expected if items.get(k) != "done"), None)
+    if pending is None and not _leftovers_generated(repo_root, updated, group).phase:
+        updated = _complete_step(updated, manifest, group.id, "done", emitted=merged_emitted)
+    updated = solo.boundary(
+        updated, manifest, group.id, member=member.id,
+        phase=_item_phase(item) if item else None, next_unit=pending,
+    )
     _save_run_state(repo_root, updated)
-    console.print(f"{member.id} {item}: done")
+    if updated.steps[group.id].state == "done":
+        console.print(_group_done_line(group.id, expected, manual), soft_wrap=True)
+    else:
+        console.print(f"{member.id} {item}: done")
 
 
 @run_app.command("resolve")
@@ -2885,6 +2843,8 @@ def _resolve_body(
     try:
         state = _load_or_exit(repo_root, run_id)
         manifest = _resolve_manifest_for_state(repo_root, state)
+        if state.paused:
+            raise RunStateError(solo.pause_message(state))
         step, parent = _find_step(manifest, step_id)
         # A member validates against its own declared emits, falling back to
         # the group's; a top-level step always validates against its own —
@@ -3227,7 +3187,9 @@ def _next_unit(
     try:
         state = load_run_state(repo_root, run_id)
         manifest = _resolve_manifest_for_state(repo_root, state)
-        _step, parent = _find_step(manifest, step_id)
+        if state.paused:
+            return solo.pause_message(state)
+        _, parent = _find_step(manifest, step_id)
     except RunStateError, WorkflowError, AdoptError:
         return None
     if parent is not None:
@@ -3240,8 +3202,8 @@ def _next_unit(
             items = units.unit_states(grec)
             for key in _expected_group_items(parent, agentic):
                 if items.get(key) != "done":
-                    unit, _, member = key.rpartition("/")
-                    return f"{member} {unit}"
+                    unit, member = phase_member(parent, key)
+                    return f"{member.id} {unit}"
             return parent.id
     cursor = state.steps.get(state.cursor)
     if (
@@ -3786,7 +3748,9 @@ def claim_cmd(
     assert run_id is not None and step_id is not None  # guarded above
     try:
         state = _load_or_exit(repo_root, run_id)
-        manifest = _resolve_manifest_for_state(repo_root, state)
+        manifest = _resolve_manifest_for_state(repo_root, state, reconciling=True)
+        if state.paused:
+            raise RunStateError(solo.pause_message(state))
         step, parent = _find_step(manifest, step_id)
         key = _unit_key(repo_root, state, step, parent, item)
     except (RunStateError, WorkflowError, AdoptError) as e:
@@ -3825,6 +3789,7 @@ one code both harness adapters act on, and they act on nothing else."""
 
 _IDLE_REPORT_ORDER: tuple[str, ...] = (
     "idle",
+    "paused",
     "held",
     "gate",
     "manual",
@@ -3847,7 +3812,7 @@ def _plan_refusals(
     """
     step = next((s for s in manifest.steps if s.id == state.cursor), None)
     record = state.steps.get(state.cursor)
-    if step is None or record is None or step.kind != "agent" or not step.steps:
+    if step is None or record is None or step.kind != "agent" or not step.iterates:
         return []
     try:
         _group_phases(repo_root, state)

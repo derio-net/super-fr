@@ -16,7 +16,7 @@ from pathlib import Path
 
 from fr.artifacts import MIGRATIONS, run_migrations
 from fr.artifacts.paths import ARTIFACT_ROOT
-from fr.artifacts.registry import read_version
+from fr.artifacts.registry import ARTIFACT_KINDS, read_version
 from fr.run.model import parse_run_state
 from fr.usage.file import MIGRATED_HOST, host_label, load_usage, usage_path
 
@@ -37,7 +37,7 @@ def _seed(root: Path, text: str | None = None) -> Path:
 
 def test_the_hop_is_registered_and_moves_six_to_seven() -> None:
     chain = MIGRATIONS.chain("run", 6)
-    hops = [(6, 7), (7, 8), (8, 9), (9, 10), (10, 11), (11, 12), (12, 13)]
+    hops = [(v, v + 1) for v in range(6, ARTIFACT_KINDS["run"].current_version)]
     assert [(m.from_version, m.to_version) for m in chain] == hops
 
 
@@ -47,7 +47,7 @@ def test_a_v6_cursor_migrates_with_its_figures_moved_into_usage(tmp_path: Path) 
     assert report.failed == (), report.failed
 
     text = cursor.read_text()
-    assert read_version("run", cursor) == 13  # 6 -> 7, then the additive stamp-only hops
+    assert read_version("run", cursor) == ARTIFACT_KINDS["run"].current_version
     parse_run_state(text)  # the LIVE model reads it
     for gone in ("estimate:", "measured:", "main_session:"):
         assert gone not in text

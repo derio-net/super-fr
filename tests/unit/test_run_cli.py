@@ -1154,6 +1154,8 @@ def test_the_dispatch_brief_is_exhaustive_of_steps_agent_relevant_fields(tmp_pat
     # (spec 2026-10-06-model-binding-churn R6), and `commit_templates` the repo's
     # commit subject templates (spec 2026-11-04-repo-feature-settings R14).
     assert set(brief) == step_fields | {
+        "staffing",
+        "station_defaulted",
         "run",
         "workflow",
         "step",
@@ -2195,7 +2197,10 @@ def test_a_shape_whose_schema_version_moved_is_refused(tmp_path: Path) -> None:
     cursor was never computed for."""
     repo, shipped = _started_two_step(tmp_path)
     assert load_run_state(repo, "r1").workflow == "cli-only@1"
-    _write_shape(shipped, "cli-only", _CLI_ONLY_SHAPE.replace("schema: 1", "schema: 2"))
+    upgraded = _CLI_ONLY_SHAPE.replace("schema: 1", "schema: 2").replace(
+        "kind: cli", "kind: cli\n    station: engine"
+    )
+    _write_shape(shipped, "cli-only", upgraded)
 
     result = _invoke(repo, shipped, ["run", "advance", "r1"])
 
@@ -7148,6 +7153,9 @@ def _grouped_oi_repo(tmp_path: Path, journal: str | None) -> tuple[Path, Path]:
 
 
 _MEMBER_BRIEF_KEYS = {
+    "station",
+    "staffing",
+    "station_defaulted",
     "commit_templates",  # spec 2026-11-04-repo-feature-settings R14
     "run",
     "workflow",

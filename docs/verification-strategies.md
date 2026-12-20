@@ -32,6 +32,10 @@ from; `fr verification check <name>` (or `--all`) validates manifests.
 
 ## Resolution order
 
+When the default comes from a workflow, fr uses the version the run started with.
+For example, `fr-goal@1` keeps its schema 1 default after a newer shape ships.
+A conflicting repo override must be reconciled, not treated as the older version.
+
 A strategy name resolves in this order, and the first hit wins. A repo file replaces a
 shipped one wholesale (fields are not merged):
 

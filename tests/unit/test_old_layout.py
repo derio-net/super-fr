@@ -186,7 +186,7 @@ def test_a_cursor_names_the_specs_it_named() -> None:
         f"run: r\nworkflow: fr-goal@1\nsteps:\n  a: {{emitted: {{spec: {spec}}}}}\n"
         "  b: {emitted: null}\n  c: {}\n"
     )
-    assert old_layout._emitted_specs(text) == ("fr-goal", {"s"})
+    assert old_layout._emitted_specs(text) == ("fr-goal@1", {"s"})
     odd = text.replace(spec, "[1]")
     for wrong in ("steps: 3\n", "a: [", odd):
         with pytest.raises(RowUnknownError, match="a run cursor cannot be read"):

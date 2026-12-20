@@ -208,10 +208,10 @@ def raw_shape_default(repo_root: Path, state: RunState) -> str | None:
     """The run's workflow shape's declared default strategy, BEFORE the
     `effective_shape_default` filter (`None` when it declares none)."""
     from fr.workflow.model import WorkflowError
-    from fr.workflow.resolve import resolve_workflow
+    from fr.workflow.resolve import recorded_workflow
 
     try:
-        return resolve_workflow(state.workflow.partition("@")[0], repo_root).verification
+        return recorded_workflow(state.workflow, repo_root).verification
     except WorkflowError, OSError:
         return None
 

@@ -46,6 +46,9 @@ After that, the CI gate keeps all of it honest.
 
 ## How honest is each status?
 
+Pausing a run at a design or review does not satisfy a row. Its verification
+requirements still apply, using the workflow version recorded for that run.
+
 Statuses move explicitly, with a reason, never silently:
 
 | Status | Meaning |

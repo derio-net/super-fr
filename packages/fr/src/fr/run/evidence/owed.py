@@ -70,6 +70,9 @@ def unevidenced_units(repo_root: Path, state: RunState) -> dict[tuple[str, str],
             for key in units.unit_keys(record):
                 matches = key == suffix if member.id == step_id else key.endswith(suffix)
                 unit_state = record.state if member.id == step_id else units.unit_state(record, key)
+                if member.iterates and not member.steps:
+                    matches = key.startswith("phase/")
+                    unit_state = units.unit_state(record, key)
                 if not matches or unit_state != "done":
                     continue
                 held = units.evidence_of(record, key)

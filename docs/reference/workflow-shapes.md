@@ -63,6 +63,33 @@ For a reviewed design without implementation, start `fr-goal` with `--driver sta
 --run <id>`, then use `fr run advance <id> --continue` when you want the next step.
 An ordinary advance does not resume a deliberate pause.
 
+`--stop-after brainstorm` stops at the design itself. Use `plan` or `plan-review` for
+a plan or a checked plan. Select a member only once the run has emitted the plan.
+For example, after implementation, `fr run advance <id> --stop-after implement
+--stop-phase 2 --stop-member review-phase` asks for the next owed review, not for
+any work to get there. Use `--continue` too if the run is paused. The phase must be
+agentic. A pause is not a review, and a stop on the last step leaves the run finished.
+
+For a document without a cursor, preview the next review before adopting it:
+
+```bash
+fr run adopt <spec-file> --stop-after spec-review --preview
+fr run adopt <spec-file> --stop-after spec-review --expect <revision-from-preview>
+```
+
+For the combined check, name the plan directory and use `--workflow fr-goal-light
+--stop-after spec-plan-review`. For the mechanical check use `--stop-after plan-review`;
+the spec journal must already show the required review and no open findings. If the
+inputs change, preview again. A debug review needs the existing fix run.
+
+A schema 2 CLI command runs once, never inside a loop. A flat agent loop issues one
+attempt per agentic phase. Groups have only agent members. Neither form of loop takes
+an operator gate. Older runs retain their recorded shape version, including the
+packaged schema 1 definitions or a compatible repo override. `fr run reshape <id>`
+previews a compatible upgrade. Repeat with `--yes` to apply it. Reconcile open
+attempts first. A completed fix that still awaits delivery returns to its declaration
+and independent review; the old review remains in history, not as proof.
+
 Each completed step has a commit. If publication stops, reconcile the pending commit
 before starting new work. Under `repo`, each push to a PR branch can trigger CI.
 Prefer `quiet` to publish state alone on `fr` without a product CI run. When both code

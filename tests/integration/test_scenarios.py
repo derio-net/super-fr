@@ -244,6 +244,7 @@ def test_the_install_refuses_a_source_without_the_package(
 def test_every_scenario_script_has_a_test_here() -> None:
     on_disk = {p.stem for p in SCENARIOS.glob("*.sh") if not p.name.startswith("_")}
     here = {
+        "solo-manifests",
         "omp-parity",
         "herdr-omp",
         "herdr-core-dispatch",
@@ -368,6 +369,10 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "run-found-anywhere",
     }
     assert on_disk == here
+
+
+def test_solo_manifests(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-manifests", installed, tmp_path)
 
 
 def test_config_homes(installed: Path, tmp_path: Path) -> None:

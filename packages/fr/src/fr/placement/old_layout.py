@@ -252,7 +252,7 @@ def _emitted_specs(text: str) -> tuple[str | None, set[str]]:
     ) as e:  # fmt: skip
         raise RowUnknownError(f"a run cursor cannot be read ({type(e).__name__}: {e})") from e
     slugs = {_slug(s) for s in specs if isinstance(s, str)}
-    return (shape.partition("@")[0] if isinstance(shape, str) else None), slugs
+    return (shape if isinstance(shape, str) else None), slugs
 
 
 def shown_name(feature: str, name: str = "", *, recorded: bool = False) -> str:

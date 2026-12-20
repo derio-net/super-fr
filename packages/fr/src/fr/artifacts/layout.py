@@ -888,7 +888,7 @@ def _emitted(text: str) -> tuple[str | None, list[str]]:
         raise RowUnknownError(f"a run cursor cannot be read ({type(e).__name__}: {e})") from e
     shape = data.get("workflow")
     return (
-        shape.partition("@")[0] if isinstance(shape, str) else None,
+        shape if isinstance(shape, str) else None,
         [named("spec", s, run) for s in specs if isinstance(s, str)],
     )
 

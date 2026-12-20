@@ -42,6 +42,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.emitted import kept, named
 from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import KIND_DIRS
+from fr.workflow.model import Coordinator
 
 StepState = Literal["pending", "running", "done", "failed", "blocked"]
 """A step's lifecycle in run state — distinct from `fr.item_state.ItemState`
@@ -363,6 +364,39 @@ def current_run_schema_version() -> int:
     return artifact_kind("run").current_version
 
 
+class StopAfter(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+    step: str
+    phase: int | None = None
+    member: str | None = None
+
+    @model_validator(mode="after")
+    def _paired(self) -> StopAfter:
+        if (self.phase is None) != (self.member is None) or (
+            self.phase is not None and self.phase < 1
+        ):
+            raise ValueError("a member stop needs a positive phase and member together")
+        return self
+
+
+class Handoff(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    result: str
+    coordinator: Coordinator | None = None
+    artifacts: tuple[str, ...]
+    open_decisions: tuple[str, ...]
+    next_action: str
+
+
+class ShapeHistory(BaseModel):
+    """Prior position and proof, never a source of executable workflow instructions."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    workflow: str
+    cursor: str
+    steps: dict[str, StepRecord]
+
+
 class RunState(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -404,6 +438,11 @@ class RunState(BaseModel):
     started: str  # ISO 8601; kept as a string for round-trip stability
     cursor: str  # the step id currently active (running/blocked) or next-up
     steps: dict[str, StepRecord]
+    reshape_history: tuple[ShapeHistory, ...] | None = None
+    stop_after: StopAfter | None = None
+    paused: Literal[True] | None = None
+    handoff: Handoff | None = None
+    declaration_only: Literal[True] | None = None
     driver: Literal["standalone"] | None = None
     """Who drives the run (gh#761): absent when the pipeline (`/fr-goal`)
     does; `standalone` when standalone fr-brainstorming started the cursor.
@@ -647,6 +686,11 @@ def _emitted_below_the_new_root(raw: dict[str, Any]) -> None:
 
 def _each_emitted(raw: dict[str, Any], change: Callable[[str, str], str]) -> None:
     """Give each step's `emitted` path to *change*, with its key, and keep what it returns."""
+    history = raw.get("reshape_history")
+    if isinstance(history, list):
+        for prior in history:
+            if isinstance(prior, dict) and "reshape_history" not in prior:
+                _each_emitted(prior, change)
     steps = raw.get("steps")
     if not isinstance(steps, dict):
         return
@@ -786,7 +830,7 @@ def read_run_state(path: Path) -> RunState:
     return state
 
 
-def load_run_state(repo_root: Path, run_id: str) -> RunState:
+def load_run_state(repo_root: Path, run_id: str, *, read_only: bool = False) -> RunState:
     """Read + parse the run state for `run_id`. Raises `RunStateError` if absent, and when
     the cursor's `run:` is no name of its file (`fr.run.cursors.refuse_misnamed`, #2055): a
     state that calls itself another run would be saved over that run's cursor. A converted
@@ -794,7 +838,7 @@ def load_run_state(repo_root: Path, run_id: str) -> RunState:
     from fr.run import cursors
     from fr.settings import SettingsError
 
-    layout = layout_for(repo_root)
+    layout = layout_for(repo_root, read_only=read_only)
     path = layout.path("run", run_id)
     if not path.is_file():
         raise RunStateError(f"no run state at {path}")

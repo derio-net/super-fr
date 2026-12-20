@@ -245,6 +245,10 @@ def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Con
         raise RecordRefusedError(f"{record.step}: record has no `outcome` (done|failed|blocked)")
     try:
         state = load_run_state(repo_root, run_id)
+        if state.paused:
+            from fr.run.solo import pause_message
+
+            raise RecordRefusedError(pause_message(state))
         manifest = resolve_manifest_for_state(repo_root, state)
         step, parent = find_step(manifest, record.step)
     except (RunStateError, WorkflowError, AdoptError) as e:

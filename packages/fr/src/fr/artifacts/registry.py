@@ -665,7 +665,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 13: `Attempt.harness` may name `omp` (spec 2026-12-15-omp-harness R22), migration
             # `fr.artifacts.run_omp_harness`. The set the field validates against grew, which an
             # older fr reads as a validation error; the stamp makes it say "newer fr; upgrade".
-            current_version=13,
+            # 14: solo stops, handoffs and reshape history (`fr.artifacts.run_solo`).
+            current_version=14,
             locator=repo_glob("run", "*.yaml"),
             clean=("run",),
             stamp="`schema_version` in the run yaml",

@@ -110,6 +110,12 @@ def pickup_command(
                             raise typer.Exit(2)
                         typer.echo(f"Closed after merge: {note.notice()}")
                         return
+        if run_state.handoff:
+            from fr.run.solo import handoff_text
+
+            typer.echo(handoff_text(run_state))
+            if run_state.paused or run_state.steps[run_state.cursor].state != "done":
+                return
         try:
             if devops_gated(repo_root, run_state):  # spec 2026-10-22-fr-ops R16
                 brief = devops_brief(repo_root, run_state)

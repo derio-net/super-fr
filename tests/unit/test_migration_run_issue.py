@@ -56,7 +56,9 @@ def test_the_run_kind_reached_version_eleven() -> None:
 
 def test_the_hop_is_registered_and_moves_ten_to_eleven() -> None:
     chain = MIGRATIONS.chain("run", 10)
-    assert [(m.from_version, m.to_version) for m in chain] == [(10, 11), (11, 12), (12, 13)]
+    assert [(m.from_version, m.to_version) for m in chain] == [
+        (v, v + 1) for v in range(10, ARTIFACT_KINDS["run"].current_version)
+    ]
 
 
 def test_a_v10_cursor_is_stamped_eleven_and_its_body_is_untouched(tmp_path: Path) -> None:
@@ -66,8 +68,10 @@ def test_a_v10_cursor_is_stamped_eleven_and_its_body_is_untouched(tmp_path: Path
     report = run_migrations(tmp_path, dry_run=False)
 
     assert report.failed == (), report.failed
-    assert read_version("run", cursor) == 13
-    assert cursor.read_text() == V10.replace("schema_version: 10", "schema_version: 13")
+    assert read_version("run", cursor) == ARTIFACT_KINDS["run"].current_version
+    assert cursor.read_text() == V10.replace(
+        "schema_version: 10", f"schema_version: {ARTIFACT_KINDS['run'].current_version}"
+    )
     state = parse_run_state(cursor.read_text())
     assert state.issue is None and state.pr is None, "an old run records neither"
 
@@ -90,7 +94,7 @@ def test_a_body_already_wholly_v11_lets_the_runner_finish_the_stamp(tmp_path: Pa
     report = run_migrations(tmp_path, dry_run=False)
 
     assert report.failed == (), report.failed
-    assert read_version("run", cursor) == 13
+    assert read_version("run", cursor) == ARTIFACT_KINDS["run"].current_version
     assert parse_run_state(cursor.read_text()).issue == 123
 
 
@@ -199,7 +203,7 @@ def test_fr_run_start_records_the_issue(tmp_path: Path, issue_forge, outsider: b
     assert result.exit_code == 0, result.output
     state = load_run_state(repo, "r1")
     assert state.issue == 123
-    assert state.schema_version == 13
+    assert state.schema_version == ARTIFACT_KINDS["run"].current_version
 
 
 def test_fr_run_start_without_issue_records_none(tmp_path: Path) -> None:

@@ -177,7 +177,7 @@ def _planless_debug(
     from fr.placement.view import PlacementView
     from fr.run.model import RunState, current_run_schema_version
     from fr.workflow.model import WorkflowError
-    from fr.workflow.resolve import resolve_workflow
+    from fr.workflow.resolve import recorded_workflow
 
     if not isinstance(view, PlacementView):
         return None
@@ -251,7 +251,7 @@ def _planless_debug(
     ):
         return None
     try:
-        shape = resolve_workflow("fr-debugging", view.product)
+        shape = recorded_workflow(state.workflow, view.product)
     except WorkflowError, OSError, UnicodeError:
         return None
     if (

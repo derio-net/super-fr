@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fr.workflow.check import check_workflow
 from fr.workflow.model import parse_manifest
 from typer.testing import CliRunner
@@ -32,6 +33,52 @@ runner_cli = CliRunner()
 
 def _manifest(text: str):
     return parse_manifest(text)
+
+
+@pytest.mark.parametrize("step", [
+    "kind: cli, station: engine, run: echo, for_each: phase",
+    "kind: cli, station: engine, run: echo, skill: x",
+    "kind: cli, station: engine, run: echo, tier: hard",
+    "kind: cli, station: editor, run: echo",
+    "kind: agent, station: engine, agent: reader",
+    "kind: agent, station: editor, skill: x, run: echo",
+    "kind: agent, station: editor, agent: ' '",
+    "kind: agent, station: bad_role, agent: x",
+    "kind: agent, agent: x",
+    "kind: agent, station: ed, skill: x, emits: [pr]",
+    "kind: agent, station: ed, skill: x, gate: operator, for_each: phase",
+    "kind: agent, station: engine, for_each: phase, steps: [{id: b, kind: agent, agent: x}]",
+    "kind: agent, station: engine, for_each: phase, steps: [{id: b, kind: cli, station: engine, run: echo}]",
+    "kind: agent, station: engine, for_each: phase, steps: [{id: b, kind: agent, station: ed, agent: x, gate: operator}]",
+])
+def test_solo_invalid_execution_refused_at_check_and_before_isolation(
+    tmp_path: Path, step: str
+) -> None:
+    repo = _repo(tmp_path)
+    shipped = tmp_path / "shipped"
+    shipped.mkdir()
+    (shipped / "solo.yaml").write_text(
+        f"workflow: solo\nschema: 2\nunit: run\nsteps: [{{id: a, {step}}}]\n"
+    )
+    for args, code in [(["workflow", "check", "solo"], 1), (["run", "start", "solo", "--branch", "b"], 2)]:
+        result = _invoke(None, repo, shipped, args)
+        assert result.exit_code == code, result.output
+        assert "workflow" in result.output and "isolation" not in result.output
+
+
+def test_solo_start_and_ordered_agent_brief(tmp_path: Path) -> None:
+    from tests.unit.test_run_cli import _brief_of, _invoke, _repo, _write_shape
+    from tests.unit.test_workflow_model import SOLO
+
+    repo = _repo(tmp_path)
+    shipped = tmp_path / "shipped"
+    _write_shape(shipped, "editorial", SOLO)
+    result = _invoke(repo, shipped, ["run", "start", "editorial", "--branch", "b", "--run-id", "r"])
+    assert result.exit_code == 0, result.output
+    brief = _brief_of(_invoke(repo, shipped, ["run", "advance", "r"]).output)
+    assert brief["workflow"] == "editorial@2" and brief["staffing"] == "solo"
+    assert brief["station"] == "editor" and not brief["station_defaulted"]
+    assert brief["agent"] == "reader" and brief["skill"] == ["read", "revise"]
 
 
 def test_clean_manifest_has_no_errors() -> None:
@@ -179,7 +226,7 @@ def test_cli_exits_one_on_an_unsupported_schema_version(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
     shipped.mkdir()
-    (shipped / "future.yaml").write_text("workflow: future\nschema: 2\nunit: run\nsteps: []\n")
+    (shipped / "future.yaml").write_text("workflow: future\nschema: 3\nunit: run\nsteps: []\n")
     result = _invoke(None, repo, shipped, ["workflow", "check", "future"])
     assert result.exit_code == 1
     assert "schema" in result.output.lower()

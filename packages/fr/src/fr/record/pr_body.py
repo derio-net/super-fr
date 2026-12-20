@@ -1839,10 +1839,10 @@ def _no_lens_review(repo_root: Path, state: RunState) -> str:
     `fr-debugging`), its run predates the step, or, when the shape cannot be resolved or
     parsed (`WorkflowError`, an unreadable file), that error, never a guess (l-errors-r4)."""
     from fr.workflow.model import WorkflowError
-    from fr.workflow.resolve import resolve_workflow
+    from fr.workflow.resolve import recorded_workflow
 
     try:
-        manifest = resolve_workflow(state.workflow.partition("@")[0], repo_root)
+        manifest = recorded_workflow(state.workflow, repo_root)
     except (WorkflowError, OSError) as e:
         return f"fr could not read the workflow shape: {e}"
     if any(step.id == "lens-review" for step in manifest.steps):
