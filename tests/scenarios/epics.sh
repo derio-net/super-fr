@@ -127,4 +127,6 @@ git init -q --bare -b main "$origin" && git remote add origin "$origin" \
   && git push -q origin HEAD:main && git remote set-head origin main \
   || fail "local default branch"
 "$(candidate_python)" "$here/fixtures/epics/publish.py" || fail "epic publication or close safety"
+"$(candidate_python)" "$here/fixtures/epics/triage.py" "$PWD/epic-triage" \
+  || fail "offline epic triage and reopened-parent history windows"
 echo "ok: epics"

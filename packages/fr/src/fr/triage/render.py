@@ -50,6 +50,7 @@ from fr.triage.components import (
 )
 from fr.triage.debt import digest_for, issue_figures, untrusted_for
 from fr.triage.driver_record import DriverView
+from fr.triage.epics import EpicRelationships, UnmetNeed
 from fr.triage.fragments import Entry, Resolved, moved_notes, splice
 from fr.triage.merge_stops import MergeStop
 from fr.triage.mergeability import conflicting
@@ -814,7 +815,24 @@ def _masthead(
     )
 
 
-def _batch_card(batch: Batch, facts: Facts, linker: Linker | None = None) -> str:
+def epic_order_warning(warnings: Sequence[UnmetNeed]) -> str:
+    if not warnings:
+        return ""
+    items = "".join(
+        f"<li>{esc(str(w.member))} needs {esc(', '.join(map(str, w.needs)))} still open</li>"
+        for w in warnings
+    )
+    return (
+        f'<div class="epic-order-warning"><strong>Epic order warning</strong><ul>{items}</ul></div>'
+    )
+
+
+def _batch_card(
+    batch: Batch,
+    facts: Facts,
+    linker: Linker | None = None,
+    warnings: Sequence[UnmetNeed] = (),
+) -> str:
     """A closed `details` the board's links open (R5); `data-stage` is what the stage
     filter toggles."""
     stage = derive_batch_stage(batch, facts)
@@ -841,7 +859,7 @@ def _batch_card(batch: Batch, facts: Facts, linker: Linker | None = None) -> str
         f'<details class="batch" data-batch="{esc(batch.id)}" id="batch-{esc(batch.id)}" '
         f'data-stage="{stage}"><summary><span class="mono">{esc(batch.id)}</span> '
         f'{esc(batch.title)} <span class="pill bstage-{stage}">{stage}</span></summary>'
-        f'<div class="detail">{"".join(lines)}</div></details>'
+        f'{epic_order_warning(warnings)}<div class="detail">{"".join(lines)}</div></details>'
     )
 
 
@@ -873,7 +891,10 @@ def _batches(
     """The Batches fold (spec 2026-09-25-triage-batches §3.G); empty with no batches."""
     if not judgements.batches:
         return ""
-    cards = "".join(_batch_card(b, facts, linker) for b in judgements.batches)
+    warnings = EpicRelationships(facts).batch_warnings(judgements.batches)
+    cards = "".join(
+        _batch_card(b, facts, linker, warnings.get(b.id, ())) for b in judgements.batches
+    )
     cards += '<p class="filter-empty" hidden>No batches match the selected stages.</p>'
     steps = planned_merge_order(judgements.batches, facts, judgements.issues)
     order = (
@@ -1131,17 +1152,26 @@ def _features_table(judgements: Judgements, facts: Facts, linker: Linker | None 
     if not judgements.features:
         return ""
     open_keys = {i.key for i in facts.issues if i.state == "open"}
-    rows = "".join(
-        f'<tr data-feature="{esc(f.title)}"><td>{f.rank}</td><td>{esc(f.title)}</td>'
-        f'<td class="mono">{_keys(f.ids, linker)}</td><td>{inline(f.why, linker)}</td>'
-        f"<td>{inline(f.start, linker)}</td>"
-        f"<td>{sum(1 for k in f.ids if k in open_keys)} open</td></tr>"
-        for f in sorted(judgements.features, key=lambda f: (f.rank, f.title))
-    )
+    relationships = EpicRelationships(facts)
+    rows = []
+    for f in sorted(judgements.features, key=lambda f: (f.rank, f.title)):
+        members = relationships.members(f)
+        keys = _keys(members.keys, linker) if members is not None else ""
+        state = "epic not collected"
+        if members is not None:
+            opened, unknown = members.counts(open_keys)
+            state = f"{opened} open"
+            if unknown:
+                state += f", {unknown} unknown"
+        rows.append(
+            f'<tr data-feature="{esc(f.title)}"><td>{f.rank}</td><td>{esc(f.title)}</td>'
+            f'<td class="mono">{keys}</td><td>{inline(f.why, linker)}</td>'
+            f"<td>{inline(f.start, linker)}</td><td>{state}</td></tr>"
+        )
     head = "".join(f"<th>{c}</th>" for c in ("Rank", "Feature", "Issues", "Why", "Start", "State"))
     table = (
         f'<div class="tablewrap"><table class="grid"><thead><tr>'
-        f"{head}</tr></thead><tbody>{rows}</tbody></table></div>"
+        f"{head}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
     )
     return fold("ranked-features", "Ranked features", len(judgements.features), table)
 

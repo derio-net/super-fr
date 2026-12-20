@@ -215,6 +215,39 @@ published epics. A failed or incomplete child read is not permission to close.
 Closing the last child leaves the parent open. Check the result, then close the
 parent explicitly if its other gates allow it. It still cannot enter a batch.
 
+## Read relationships on the triage board
+
+To rank a parent alongside manual feature groups, give its entry in
+`judgements.yaml` an `epic` key **instead of** `ids` (schema 18):
+
+```yaml
+features:
+  - rank: 1
+    title: Split the backlog
+    epic: "super-fr#1652"
+    why: Keep the remaining work visible together.
+    start: Check which child is ready.
+```
+
+`fr triage collect` reads native GitHub relationships separately from the
+epic index. The group follows the parent's children, including children not
+yet charted. It never writes that list back into the feature. An unavailable
+parent or child list shows `epic not collected`, not a confirmed empty group.
+When membership is known but a child's state is not, the group lists the
+child and counts it as `unknown` separately from the open children.
+Recollect after upgrading from facts older than schema 26.
+
+`fr triage check` reports closed parents with open children, parents whose
+children are all closed, and open epics without a feature. A past merge does
+not settle a reopened parent with outstanding children.
+
+Only an index by a trusted author supplies the chart's order. Admitting an
+outside author's issue text does not grant that trust. If a scheduled child
+needs another open issue, the board warns unless the batch explicitly comes
+`after` a batch containing that issue. An earlier wave alone does not count.
+The warning never schedules work, and `after` does not make an open need
+ready.
+
 ## The commands
 
 Run them from a normal checkout. Each verb gets the repo from the current directory.

@@ -19,7 +19,7 @@ covers:
   - packages/fr/src/fr/commands/triage_origins_cmd.py
   - packages/fr/src/fr/commands/triage_kanban_cmd.py
   - packages/fr/src/fr/commands/triage_drive_loop.py
-reviewed: 2026-12-19 checkout status probes leave sibling indexes untouched; check reports retired and unstated release modes (quiet cleanup R35)
+reviewed: 2026-12-20 ranked epic groups and read-only order warnings
 ---
 
 For the checks on a queue slot, including how quiet CI identifies each contributing
@@ -67,7 +67,7 @@ scope's state directory (`~/.cache/fr/triage/example-org--example-repo/`; `colle
 the path), and you create it on the first run:
 
 ```yaml
-schema: 12
+schema: 18
 ranked_at: 2026-11-11
 tiers:
   - {n: 1, title: "Data loss", description: "Work destroyed with no prompt or salvage."}
@@ -257,6 +257,22 @@ It always exits 0 and prints sets, not verdicts:
   that went quiet, issues waiting on a post-merge walk, issues in no batch, and pairs the
   engine proposes as duplicates. A proposal is not a verdict: you judge every group.
 
+For a ranked feature backed by a [GitHub epic](../epics.md#read-relationships-on-the-triage-board),
+use `epic: "example-repo#1189"` in `features`, instead of `ids`. Keep the rank, title,
+why and start. Membership comes from native children when the board is read, including
+children not listed in the epic index. A missing parent or an incomplete child list says
+`epic not collected`, not zero children. Recollect if your facts predate schema 26.
+
+`check` reports a closed parent with open children, a parent whose complete nonempty child list
+is all closed, and an open trusted epic without a ranked feature. Old merged PRs stay in the
+history but do not settle an open parent whose children are outstanding or unread.
+
+An index from an identified, trusted author supplies order, not membership. The board warns
+when an open batch member has a direct indexed need that is open, including an unbatched
+need. An explicit `after` naming a batch that holds the prerequisite covers the warning;
+an earlier wave alone does not. This advice does not schedule work, change readiness or
+replace the independent rules for closing a parent.
+
 You triage open pull requests in the same loop. Each carries an intent anchor, the thing
 that says what the PR is for: the issue it closes, a spec, a debug journal, or none. You mark
 it `delivers`, `partial`, `drift` or `unanchored` with one line. It is shallow by design: never a code review.
@@ -286,6 +302,12 @@ fr-debugging run for a batch created or edited with `--skill debug`) and one pul
 `drive`, `replace` and `focus` (`closeout`, `defer` and `requeue` are gone, and `queue-retry` is now `fr triage queue retry`). `dispatch`, `merge` and `cancel` write to the
 forge only with `--yes`; without it they print the plan. A `cancel` of a batch that was never
 dispatched labels and comments nothing, needs no clone, and only releases the claims of this scope.
+
+`dispatch` reads the target repo's model bindings and your user bindings before starting
+the runner. A missing `models.yaml` supplies no bindings. An unreadable file, invalid UTF-8
+or malformed YAML stops dispatch with exit 2. The message names the file and problem,
+including the YAML line and column when available. Fix the file and retry; the batch has
+not been marked in progress.
 
 `create` and `edit` check proposed members against the forge. Use a child instead of
 an issue with native children (even closed ones) or a trusted [epic index](../epics.md).

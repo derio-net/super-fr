@@ -58,7 +58,7 @@ def recheck_admitted(batch: Batch, facts: Facts, client: GhClient) -> None:
             continue
         again = f"run fr triage admit {issue.repo}#{issue.number}"
         try:
-            raw = forge.view_issue(repo=issue.repo, number=issue.number)
+            raw = forge.issue_text(repo=issue.repo, number=issue.number)
             live, _ = live_admission(
                 forge, issue.repo, issue.number, raw, facts.config_for(issue.repo).pr_authors
             )

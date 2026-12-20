@@ -59,6 +59,13 @@ def _decode(encoded: str, slug: str) -> IndexData:
         payload = json.loads(raw.decode("utf-8"), object_pairs_hook=_mapping)
     except (binascii.Error, ValueError, RecursionError) as e:
         raise IndexBlockError(f"invalid fr-epic-data: {e}") from e
+    return index_data(payload, slug)
+
+
+def index_data(payload: object, slug: str) -> IndexData:
+    """Validate decoded index data, including when a reader loads collected facts."""
+    if not _OPEN.fullmatch(f"<!-- fr-epic:{slug} -->") or slug.startswith("."):
+        raise IndexBlockError("invalid epic index slug")
     if not isinstance(payload, dict) or payload.keys() != {"slug", "sub_features"}:
         raise IndexBlockError("invalid fr-epic-data fields")
     if payload["slug"] != slug or not isinstance(payload["sub_features"], list):
@@ -78,6 +85,10 @@ def _decode(encoded: str, slug: str) -> IndexData:
                 or issue in issues
             ):
                 raise IndexBlockError(f"invalid or duplicate issue for {sid}")
+            try:
+                int(issue[1:])
+            except ValueError as exc:
+                raise IndexBlockError(f"unreadable issue number for {sid}") from exc
             issues.add(issue)
         if not isinstance(needs, list) or not all(isinstance(n, str) for n in needs):
             raise IndexBlockError(f"invalid needs for {sid}")
