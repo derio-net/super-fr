@@ -14,6 +14,10 @@ or bumps its `reviewed` stamp with a note saying it is still true. The gate is
 page's front matter names the paths it `covers`, and the PR fails when a covered path
 changed and the page did not. The shipped rule `docs-currency` lists the triggers; a skill's pipeline, a CLI verb an
 explainer names, a shipped default and a minor or major bump are the usual ones.
+This repo is on the quiet placement, so the same gate also fails a page that gives fr's
+`repo` layout (a path below the artifact root, or a `git add` of a `.fr/` file) without
+saying which placement it means: the `placement` finding, described in
+`docs/docs-currency.md` under "Placement advice in a quiet or stealth repo".
 
 Internal refactors, test-only changes and anything invisible to a reader who does not
 work on this repo are not triggers. The test is whether a newcomer reading the page
@@ -139,7 +143,7 @@ and look at the pages: a renderer change shows up in every page at once.
 
 ## Enforcement
 
-- `fr docs check` — the currency gate, in CI and at `deliver`.
+- `fr docs check` — the currency gate and its `placement` finding, in CI and at `deliver`.
 - `tests/unit/test_tripwire_explainers_fresh.py` — no rendered explainer is tracked, and
   every configured page parses with `fr.docs`.
 - `tests/unit/test_build_site.py` — routes, link rewriting, the landing parser and its refusals,
