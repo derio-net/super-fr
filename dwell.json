@@ -19,31 +19,11 @@
       ],
       "truncated": false
     },
-    "architecture-freshness": {
-      "column": "running",
-      "column_since": "2026-12-20T15:08:15.996554Z",
-      "column_first_seen": true,
-      "wait": "agent",
-      "wait_since": "2026-12-20T15:08:15.996554Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
     "epic-triage": {
       "column": "running",
       "column_since": "2026-12-20T15:08:15.996554Z",
       "column_first_seen": true,
       "wait": "you",
-      "wait_since": "2026-12-20T15:08:15.996554Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
-    "model-load-refusal": {
-      "column": "running",
-      "column_since": "2026-12-20T15:08:15.996554Z",
-      "column_first_seen": true,
-      "wait": "agent",
       "wait_since": "2026-12-20T15:08:15.996554Z",
       "wait_first_seen": true,
       "intervals": [],
@@ -57,6 +37,42 @@
       "wait_since": "2026-12-20T15:08:15.996554Z",
       "wait_first_seen": true,
       "intervals": [],
+      "truncated": false
+    },
+    "architecture-freshness": {
+      "column": "pr-open",
+      "column_since": "2026-12-20T15:17:28.043811Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-12-20T15:08:15.996554Z",
+      "wait_first_seen": true,
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-20T15:08:15.996554Z",
+          "end": "2026-12-20T15:17:28.043811Z",
+          "first_seen": true
+        }
+      ],
+      "truncated": false
+    },
+    "model-load-refusal": {
+      "column": "pr-open",
+      "column_since": "2026-12-20T15:17:28.043811Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-12-20T15:08:15.996554Z",
+      "wait_first_seen": true,
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-20T15:08:15.996554Z",
+          "end": "2026-12-20T15:17:28.043811Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "consumer-ci-pin": {
