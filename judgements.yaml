@@ -42705,3 +42705,9 @@ queue_requests:
   pr: 1935
   by: YiannisDermitzakis
   preapproved: true
+- kind: queue_add
+  at: '2026-12-20T19:46:39.693512Z'
+  repo: derio-net/super-fr
+  scope: s-f7ea4061
+  pr: 2144
+  by: YiannisDermitzakis
