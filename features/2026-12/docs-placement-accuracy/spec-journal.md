@@ -453,3 +453,8 @@ Findings:
 - 80/89/143: .fr/triage.yaml, .fr/settings.yaml and the example .fr/verifications/staging.yaml not located (the page says elsewhere that strategies live in the configuration space)
 
 Changed: Each mention names the configuration space, fr-config under quiet.
+
+<!-- fr:journal kind=discovery scope=spec id=page-gate-backfill-2 created=2026-12-20T23:59:15+00:00 -->
+### page-gate-backfill-2 · discovery · docs/gate-backfill.md: corrected (after the phase-3 review)
+
+Also (review p3-r1, ec5a927123): under quiet and stealth, closeout outcome and set-status record in after-merge/ and push at once, a merged plan's --tick is refused, a merged feature's plan: key is discharged through its owed journal entry, and <plan-dir> means another feature's workspace. This supersedes the disposition page-gate-backfill.
