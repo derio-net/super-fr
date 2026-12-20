@@ -3,7 +3,7 @@ run: 2026-12-batch-workflow-solo
 workflow: fr-goal@1
 branch: feat/batch-workflow-solo
 started: '2026-12-20T15:02:34+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -12,17 +12,25 @@ steps:
     emitted:
       spec: spec.md
   spec-review:
-    state: running
-    at: '2026-12-20T15:45:23+00:00'
+    state: done
+    at: '2026-12-20T16:02:36+00:00'
     units:
       step/spec-review:
         attempts:
         - dispatched: '2026-12-20T15:45:23+00:00'
+          agent: SoloSpecFinal
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           tier: hard
           bound: openai-codex/gpt-6.3-astra
           session: 09295f0e-81a8-43f1-b2a2-91e8032f52a3
+          returned: '2026-12-20T16:02:21+00:00'
+          outcome: done
+        evidence:
+          review: spec-review-final
+          reviewer: SoloSpecFinal
+          findings: first-review-s1,first-review-s2,first-review-s3,first-review-s4,first-review-s5,first-review-s6,first-review-s7,first-review-s8,first-review-s9,first-review-s10,first-review-s11,first-review-s12,s13,s14,s15,s16,s17,s18,s19
   plan:
     state: pending
   plan-review:
