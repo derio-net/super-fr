@@ -3,11 +3,14 @@ run: 2026-12-docs-placement-accuracy
 workflow: fr-goal@1
 branch: feat/docs-placement-accuracy
 started: '2026-12-20T20:32:43+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-20T20:33:01+00:00'
+    state: done
+    at: '2026-12-20T20:47:04+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
   spec-review:
     state: pending
   plan:

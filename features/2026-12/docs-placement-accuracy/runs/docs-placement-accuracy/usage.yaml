@@ -1,0 +1,14 @@
+schema_version: 2
+run: 2026-12-docs-placement-accuracy
+captures:
+- host: h-18246293
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-20T20:47:07+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 01a284a2-1579-7650-952d-a69d7cd8c7b6
+    unavailable: reader failed
+  - session: 01a29526-fb84-71b8-a788-f950223c07dc
+    unavailable: reader failed

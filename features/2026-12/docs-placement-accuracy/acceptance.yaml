@@ -1,0 +1,57 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-docs-placement-accuracy
+repo: derio-net/super-fr
+rows:
+  - id: docs-check-placement-advice
+    capability: docs-currency
+    acceptance: In a quiet or stealth repo, `fr docs check` fails a page that gives
+      a repo-layout artifact path, or tells the reader to commit a .fr/ file, without
+      saying which placement it holds for, naming the page line and both fixes; placement-qualified
+      text passes, and a repo-placement repo gets no such finding.
+    origin:
+    - spec:2026-12-docs-placement-accuracy#R5
+    - spec:2026-12-docs-placement-accuracy#R6
+    - spec:2026-12-docs-placement-accuracy#R7
+    - spec:2026-12-docs-placement-accuracy#R8
+    - spec:2026-12-docs-placement-accuracy#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/docs-check-placement-advice.sh
+  - id: docs-placement-first-use-guidance
+    capability: docs-currency
+    acceptance: The published guides tell a reader where each configuration file and
+      artifact lives, leading with quiet and giving repo and stealth where they differ,
+      with defaults as the code has them, from the first instruction on.
+    origin:
+    - spec:2026-12-docs-placement-accuracy#R1
+    - spec:2026-12-docs-placement-accuracy#R2
+    - spec:2026-12-docs-placement-accuracy#R3
+    - spec:2026-12-docs-placement-accuracy#R4
+    - spec:2026-12-docs-placement-accuracy#R13
+    - spec:2026-12-docs-placement-accuracy#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: docs-accuracy-lens-shipped
+    capability: review-lenses
+    acceptance: fr ships a docs-accuracy lens that reviews every touched page whole
+      for contradictions and placement-only path advice, and `fr lenses reset <id>`
+      lets a repo drop its own replacement of a shipped lens, proposed on the configuration
+      branch under quiet and stealth.
+    origin:
+    - spec:2026-12-docs-placement-accuracy#R10
+    - spec:2026-12-docs-placement-accuracy#R11
+    - spec:2026-12-docs-placement-accuracy#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/lenses-reset-shipped.sh
