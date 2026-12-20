@@ -38105,6 +38105,22 @@ batches:
     patch_id: 21717d4627b17e74e02a646c0cc2d7fad21d0f2c
   - kind: post_merge
     at: '2026-12-18T21:45:32.859237Z'
+- id: epic-triage
+  title: 'Epics 3/4: trusted relationships, derived triage groups and order warnings'
+  ids:
+  - super-fr#2083
+  rationale: 'Implement #2083 against the existing R18/R20/R21 spec on fr and current schemas; protect
+    driver history and exercise #1189 at both 200 and 1000 PRs. Own relationship collection, grouping,
+    and order diagnostics only; no live state edits or implicit scheduling. Coordinate the interface with
+    t1d7 and the independent review with t150; never close #1658 or #1652. Test in isolation, using tests:
+    ci and the bounded local tier. Leave approval to the operator.'
+  order: 1
+  wave: 34
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
 features:
 - rank: 1
   title: "Keep quiet preflights read-only and placement writes recoverable"
