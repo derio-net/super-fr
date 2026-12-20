@@ -558,3 +558,8 @@ The shared documentation follow-up contains l-docs-accuracy-r14 and its page and
 ### l-docs-accuracy-r15-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r15: Absent checks are not a hold under ci_none
 
 The shared documentation follow-up contains l-docs-accuracy-r15 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r16-resolved-2 created=2026-12-20T17:03:41+00:00 state=open resolves=l-docs-accuracy-r16 tracked_by=derio-net/super-fr#2143 -->
+### l-docs-accuracy-r16-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r16: Not every --yes pass renders the board
+
+The shared documentation follow-up contains l-docs-accuracy-r16 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
