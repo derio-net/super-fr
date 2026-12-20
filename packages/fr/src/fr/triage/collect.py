@@ -236,6 +236,11 @@ class ClientForge:
         with _forge_errors():
             return self._client.view_issue_record(repo, number, native=True)
 
+    def issue_text(self, *, repo: str, number: int) -> dict[str, Any]:
+        """Admission and issue show need the original record, not a relationship query."""
+        with _forge_errors():
+            return self._client.view_issue_record(repo, number)
+
     def read_file_at_ref(self, *, repo: str, path: str, ref: str) -> str:
         with _forge_errors():
             return self._client.read_file_at_ref(repo, path, ref)

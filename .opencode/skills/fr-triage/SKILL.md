@@ -79,28 +79,17 @@ issues:
     kind: defect            # optional: defect | feature | parked (parked = deliberately not now)
   "super-fr#470": {tier: 1, duplicate_of: "super-fr#435", distinct_from: ["super-fr#469"]}  # original (never a duplicate itself, no chains); keys judged NOT duplicates, each once
 features:                   # optional ranked groups; "start" is shown, never run
-  - rank: 1
-    title: "Isolation GC"
-    ids: ["super-fr#435"]
-    why: "Data loss first"
-    start: "/fr-goal ..."
+  - {rank: 1, title: "Isolation GC", ids: ["super-fr#435"], why: "Data loss first", start: "/fr-goal ..."}
 patterns:
-  - title: "Remote state justifies local destruction"
-    ids: ["super-fr#435"]
+  - {title: "Remote state justifies local destruction", ids: ["super-fr#435"]}
 batches:                    # written by the `batch` verbs; judged keys, one repo, one open batch
   - id: merged-trust        # a slug: [a-z][a-z0-9-]{0,39}
     title: "Stop trusting MERGED for local teardown"
     ids: ["super-fr#435"]   # optional: rationale, order, wave, after, bump (patch|minor|major), skill, launch
 ```
 
-A ranked feature may use `epic: "super-fr#1652"` instead of `ids` (not both, even if `ids` is empty).
-Keep its rank, title, why and start. Native children, including children not in the index, supply the
-members on each read. Never copy them into the judgement. `epic not collected` means the parent or
-its membership is unavailable, not empty. Recollect if your facts predate schema 26.
-Only an identified, trusted author can supply index order; admission alone does not grant that trust.
-The board warns when an open batch member has an open indexed need, unless `after` explicitly names a
-batch holding that need. An earlier wave or an unbatched need is not covered. The warning does not
-change scheduling or readiness.
+Use `epic: "super-fr#1652"` instead of `ids` (never both, even with empty `ids`). Keep rank, title, why and start. Never copy native children into the judgement: the group includes even unindexed children. `epic not collected` means unavailable, not empty. Recollect facts older than schema 26.
+Only a trusted author supplies index order; admitting text is not trust. An open batch member with an open prerequisite warns unless `after` names its batch. An earlier wave or unbatched need is not covered. Warnings never change scheduling or readiness.
 
 Quote every title, description, detail, note and body: a `: ` inside unquoted text, or a leading `-`, breaks the
 file. Set `ranked_at` to today whenever you change a judgement. Keys are case-insensitive (two differing only by case conflict). `detail`, `note` and pattern `body` interpret only `` `code` `` and `**bold**`.
