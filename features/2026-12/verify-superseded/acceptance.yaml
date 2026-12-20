@@ -20,3 +20,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_isolation.py#test_down_unlanded_content_message_names_paths_and_push_remedy
     why: '#2123: verify before acting; a replay could undo a later replacement.'
+  - row: isolation-reap-preserves-unlanded
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_isolation_superseded.py#test_down_keeps_unproven_or_live_work
+    why: '#2123: verify before acting; a replay could undo a later replacement.'
