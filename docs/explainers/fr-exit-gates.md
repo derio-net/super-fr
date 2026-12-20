@@ -16,7 +16,7 @@ covers:
   - docs/verification-strategies.md
   - docs/exit-gates-release-walk.md
   - docs/gate-backfill.md
-reviewed: 2026-12-19 backfill still applies the same gates when checking a sibling worktree; train-only release advice, tag checks and retired hold removal (quiet cleanup R35)
+reviewed: 2026-12-20 trusting a quiet configuration commit changes which strategy is available, not the order of gate selection or who can pass a gate
 ---
 
 ## What work cannot finish in the pull request?
