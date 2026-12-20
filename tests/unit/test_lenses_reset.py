@@ -14,6 +14,7 @@ from fr.config import migrate
 from fr.config.space import ConfigSpace
 from fr.lenses.model import LensError, parse_config
 from fr.lenses.reset import reset_config
+from fr.settings import SettingsError
 from typer.testing import CliRunner
 
 runner = CliRunner()
@@ -149,6 +150,37 @@ def test_a_refusal_exits_2_and_writes_nothing(repo: Path, lens_id: str, says: st
     assert (repo / ".fr" / "lenses.yaml").read_text() == CONFIG
 
 
+def test_an_undecodable_file_is_refused_with_exit_2_not_a_traceback(repo: Path) -> None:
+    (repo / ".fr" / "lenses.yaml").write_bytes(b"\xff\xfe\x00bad")
+
+    r = runner.invoke(app, ["lenses", "reset", "docs-accuracy", "--yes"])
+
+    assert r.exit_code == 2, r.output
+    assert not isinstance(r.exception, UnicodeDecodeError)
+    assert "cannot read" in r.output
+    assert (repo / ".fr" / "lenses.yaml").read_bytes() == b"\xff\xfe\x00bad"
+
+
+def test_a_file_it_cannot_write_is_refused_with_exit_2(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = repo / ".fr" / "lenses.yaml"
+    real = Path.write_text
+
+    def write_text(self: Path, *args: object, **kwargs: object) -> int:
+        if self == target:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "write_text", write_text)
+
+    r = runner.invoke(app, ["lenses", "reset", "docs-accuracy", "--yes"])
+
+    assert r.exit_code == 2, r.output
+    assert "cannot write" in r.output and "Permission denied" in r.output
+    assert target.read_text() == CONFIG
+
+
 # ── the command under quiet, through the configuration writer ───────────────
 
 
@@ -246,6 +278,55 @@ def test_quiet_with_no_configuration_branch_refuses_naming_how_to_create_one(
     assert "no configuration branch" in r.output
     assert "fr migrate artifacts --yes" in r.output
     assert writer.proposed == []
+
+
+def test_stealth_reads_and_proposes_the_file_below_the_target_dir(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clone = tmp_path / "stealth--x-config"
+    (clone / "target" / ".fr").mkdir(parents=True)
+    (clone / "target" / ".fr" / "lenses.yaml").write_text("disable: [tests]\n")
+    space = ConfigSpace(
+        placement="stealth",
+        dir=clone / "target" / ".fr",
+        checkout=clone,
+        product=repo,
+        ref="origin/main-config",
+        prefix="target/.fr",
+        tracking="o/t@main",
+    )
+    monkeypatch.setattr(lenses_cmd, "config_space", lambda _root: space)
+    writer = _Writer(CONFIG)
+    _writer(monkeypatch, writer)
+
+    r = runner.invoke(app, ["lenses", "reset", "docs-accuracy", "--yes"])
+
+    assert r.exit_code == 0, r.output
+    assert writer.asked == ["target/.fr/lenses.yaml"]
+    [(path, text, _message)] = writer.proposed
+    assert path == "target/.fr/lenses.yaml"
+    assert text == reset_config(CONFIG, "docs-accuracy", SHIPPED)
+    assert "origin/main-config" in r.output
+
+
+@pytest.mark.parametrize("failing", ["fetch", "tip", "propose"])
+def test_a_writer_that_fails_is_refused_with_exit_2_and_proposes_nothing(
+    repo: Path, quiet: Path, monkeypatch: pytest.MonkeyPatch, failing: str
+) -> None:
+    writer = _Writer(CONFIG)
+    proposed = writer.proposed
+
+    def boom(*_args: object, **_kwargs: object) -> None:
+        raise SettingsError(f"{failing} failed: the remote is unreachable")
+
+    monkeypatch.setattr(writer, failing, boom)
+    _writer(monkeypatch, writer)
+
+    r = runner.invoke(app, ["lenses", "reset", "docs-accuracy", "--yes"])
+
+    assert r.exit_code == 2, r.output
+    assert f"{failing} failed: the remote is unreachable" in r.output
+    assert proposed == []
 
 
 def test_quiet_refuses_an_id_the_tip_does_not_define(

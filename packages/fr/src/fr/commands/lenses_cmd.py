@@ -198,12 +198,18 @@ def _reset_in_checkout(root: Any, space: ConfigSpace, lens_id: str, *, yes: bool
     why = link_problem(root, path)
     if why is not None:
         raise _refuse(f"{why}: replace the link first")
-    text = read_text(path, str(REPO_CONFIG_REL)) if path.is_file() else None
+    try:
+        text = read_text(path, str(REPO_CONFIG_REL)) if path.is_file() else None
+    except LensError as e:
+        raise _refuse(str(e)) from e
     new = _reset_text(text, lens_id)
     if not yes:
         _preview(f"write {REPO_CONFIG_REL}", new)
         return
-    path.write_text(new, encoding="utf-8")
+    try:
+        path.write_text(new, encoding="utf-8")
+    except OSError as e:
+        raise _refuse(f"{REPO_CONFIG_REL}: cannot write: {e}") from e
     typer.echo(
         f"fr lenses reset: wrote {REPO_CONFIG_REL} without {lens_id!r} ({_NOT_KEPT}); "
         "commit it on a branch and open a pull request"
