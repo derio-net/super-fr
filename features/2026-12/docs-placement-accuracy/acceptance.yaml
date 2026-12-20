@@ -49,7 +49,6 @@ rows:
     origin:
     - spec:2026-12-docs-placement-accuracy#R10
     - spec:2026-12-docs-placement-accuracy#R11
-    - spec:2026-12-docs-placement-accuracy#R12
     levels: {}
     status: not-implemented
     notes: ''
