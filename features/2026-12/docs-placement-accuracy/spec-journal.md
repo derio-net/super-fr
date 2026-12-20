@@ -300,3 +300,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-docs-placement-accuracy--placement-p4 created=2026-12-20T21:56:54+00:00 -->
 ### phase-split-2026-12-docs-placement-accuracy--placement-p4 · decision · review-size: the 16 explainers (about 6,200 lines, 01-fr-goal.md alone 2,166) are too large to review with the guides
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-docs-placement-accuracy--placement-p5 created=2026-12-20T21:57:10+00:00 -->
+### phase-split-2026-12-docs-placement-accuracy--placement-p5 · decision · review-size: the 8 reference pages plus the help-string sources of the generated CLI tree are a separate review
