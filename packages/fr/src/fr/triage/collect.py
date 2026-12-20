@@ -30,7 +30,7 @@ from fr.config.space import forge_ref, rel
 from fr.gates import OLD_GATE_NAMES, POST_MERGE_OPS_GATE
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
-from fr.issue_relations import NATIVE_ISSUE_FIELDS, ChildState, QualifiedIssue
+from fr.issue_relations import NATIVE_ISSUE_FIELDS, ChildState, NativeSnapshot, QualifiedIssue
 from fr.labels import (
     FR_CLAIMED,
     FR_IN_PROGRESS,
@@ -56,7 +56,6 @@ from fr.triage.model import (
     IssueClaim,
     IssueState,
     PullRequest,
-    RelatedState,
     Scope,
     Skipped,
     StaleInProgress,
@@ -110,7 +109,9 @@ class Forge(Protocol):
         labels: Sequence[str] | None = None,
     ) -> list[dict[str, Any]]: ...
 
-    def list_sub_issues(self, *, repo: str, number: int) -> tuple[ChildState, ...]: ...
+    def list_sub_issues(
+        self, *, repo: str, number: int
+    ) -> NativeSnapshot | tuple[ChildState, ...]: ...
 
     def issue_associations(self, *, repo: str, state: str, limit: int) -> dict[int, str]: ...
     def issue_association(self, *, repo: str, number: int) -> str: ...
@@ -200,9 +201,10 @@ class ClientForge:
         with _forge_errors():
             return self._client.list_issues(repo, state, limit, fields, labels)
 
-    def list_sub_issues(self, *, repo: str, number: int) -> tuple[ChildState, ...]:
+    def list_sub_issues(self, *, repo: str, number: int) -> NativeSnapshot:
         with _forge_errors():
-            return self._client.list_sub_issues(repo, number)
+            state, children = self._client.read_issue_children(repo, number)
+            return NativeSnapshot(QualifiedIssue(repo, number), state, children)
 
     def issue_associations(self, *, repo: str, state: str, limit: int) -> dict[int, str]:
         with _forge_errors():
@@ -232,7 +234,7 @@ class ClientForge:
 
     def view_issue(self, *, repo: str, number: int) -> dict[str, Any]:
         with _forge_errors():
-            return self._client.view_issue_record(repo, number)
+            return self._client.view_issue_record(repo, number, native=True)
 
     def read_file_at_ref(self, *, repo: str, path: str, ref: str) -> str:
         with _forge_errors():
@@ -985,7 +987,7 @@ def collect_facts_counted(
     unviewed: list[Unviewed] = []
     unviewed_issues: set[QualifiedIssue] = set()
     judged_prs: list[PullRequest] = []
-    raw_viewed: list[tuple[str, dict[str, Any], RelatedState]] = []
+    raw_viewed: list[tuple[str, dict[str, Any]]] = []
     finished_prs = {
         (p.repo.lower(), p.number): p
         for p in (previous.judged_prs if previous else [])
@@ -1023,7 +1025,8 @@ def collect_facts_counted(
             # Deleted, rate-limited, 5xx or no access — indistinguishable here, so
             # recorded, never dropped: `check` must not call it orphaned (r-p2-unviewed).
             unviewed.append(Unviewed(key=issue_key(repo, number), reason=str(exc)))
-            unviewed_issues.add(QualifiedIssue(repo, number))
+            if number > 0:  # Older judgement keys can name #0, never a native issue.
+                unviewed_issues.add(QualifiedIssue(repo, number))
             continue
         if "/pull/" in str(raw.get("url", "")):
             # A PR past the PR list's limit: `gh issue view` resolves it anyway (R11).
@@ -1055,7 +1058,7 @@ def collect_facts_counted(
             issue_limit,
             associations,
         )
-        raw_viewed.append((repo, raw, state))
+        raw_viewed.append((repo, raw))
         trusted_here = intake_trusted(config.get(repo, TriageConfig()), viewer)
         admission = _comment_facts(
             forge,
@@ -1089,13 +1092,12 @@ def collect_facts_counted(
         return raw if "/pull/" not in str(raw.get("url", "")) else None
 
     scope_repos_by_name = {r.lower(): r for r in collected}
-    raw_open: Iterator[tuple[str, dict[str, Any], RelatedState]] = (
-        (repo, raw, "open") for repo, raw in raw_issues
-    )
     relationships = collect_relationships(
         forge,
-        chain(raw_open, raw_viewed),
+        raw_issues,
         out,
+        viewed=raw_viewed,
+        failed=unviewed_issues,
         repos=repos,
         refreshed=collected,
         carried=keep,
@@ -1106,15 +1108,15 @@ def collect_facts_counted(
         read_seen_parent=view_parent,
     )
     other_parents = relationships.attach(out)
-    # A parent can have current work outside the history window. Only this stage
-    # exception uses the separately collected open PR list as additional history.
-    if open_prs and any(i.native is not None and i.native.unfinished for i in out):
+    # Keep active links even on a completed parent. A later partial refresh
+    # can reopen its children without reading the PR's repository again.
+    if open_prs and any(i.native is not None for i in out):
         active = invert(open_prs, scope)
         for pos, issue in enumerate(out):
             owner, name = issue.repo.split("/", 1)
-            current = active.get(_ref(owner, name, issue.number))
-            if current and issue.native is not None and issue.native.unfinished:
-                joined = {(p.repo, p.number): p for p in chain(issue.prs, current)}
+            active_links = active.get(_ref(owner, name, issue.number))
+            if active_links and issue.native is not None:
+                joined = {(p.repo, p.number): p for p in chain(issue.prs, active_links)}
                 out[pos] = issue.model_copy(
                     update={"prs": sorted(joined.values(), key=lambda p: (pr_rank(p), -p.number))}
                 )

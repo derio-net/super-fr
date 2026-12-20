@@ -1157,9 +1157,12 @@ def _features_table(judgements: Judgements, facts: Facts, linker: Linker | None 
     for f in sorted(judgements.features, key=lambda f: (f.rank, f.title)):
         members = relationships.members(f)
         keys = _keys(members.keys, linker) if members is not None else ""
-        state = (
-            f"{members.open_count(open_keys)} open" if members is not None else "epic not collected"
-        )
+        state = "epic not collected"
+        if members is not None:
+            opened, unknown = members.counts(open_keys)
+            state = f"{opened} open"
+            if unknown:
+                state += f", {unknown} unknown"
         rows.append(
             f'<tr data-feature="{esc(f.title)}"><td>{f.rank}</td><td>{esc(f.title)}</td>'
             f'<td class="mono">{keys}</td><td>{inline(f.why, linker)}</td>'

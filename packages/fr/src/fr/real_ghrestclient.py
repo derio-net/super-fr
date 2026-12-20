@@ -52,7 +52,7 @@ from fr.ghclient import (
     run_cli,
     split_response,
 )
-from fr.issue_relations import NATIVE_ISSUE_FIELDS, ChildState, QualifiedIssue
+from fr.issue_relations import NATIVE_ISSUE_FIELDS, ChildState, IssueState, QualifiedIssue
 from fr.labels import LabelDef
 
 GhRun = Callable[[list[str]], str]
@@ -751,6 +751,11 @@ class RealGhRestClient:
         return raw
 
     def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
+        return self.read_issue_children(repo, number)[1]
+
+    def read_issue_children(
+        self, repo: str, number: int
+    ) -> tuple[IssueState, tuple[ChildState, ...]]:
         issue = QualifiedIssue(repo, number)
         with _gh.relationship_response(issue):
             raw = self._native_issue(issue)
@@ -767,7 +772,7 @@ class RealGhRestClient:
                         raise GhError(f"{child.identity}: inconsistent parent issue")
                     children.add(child)
                 if len(items) < self.PER_PAGE:
-                    return children.finish()
+                    return _gh.related_state(raw["state"]), children.finish()
                 page += 1
 
     def _parent_of(self, issue: QualifiedIssue, expected_url: str | None) -> QualifiedIssue | None:
@@ -822,7 +827,7 @@ class RealGhRestClient:
         """The issue author's association with the repo, as `RealGhClient.issue_association`."""
         return str(self._api(f"repos/{repo}/issues/{number}").get("author_association") or "")
 
-    def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
+    def view_issue_record(self, repo: str, number: int, *, native: bool = False) -> dict[str, Any]:
         raw = self._api(f"repos/{repo}/issues/{number}")
         if (
             not isinstance(raw, dict)
@@ -833,7 +838,11 @@ class RealGhRestClient:
         if type(raw.get("number")) is not int or raw["number"] != number:
             raise GhError(f"{repo}#{number}: missing or mismatched issue number")
         try:
-            return _project(_issue_record(raw), _gh.ISSUE_VIEW_FIELDS)
+            record = _project(_issue_record(raw), _gh.ISSUE_VIEW_FIELDS)
+            if native:
+                record.update(self._native_hints(raw))
+                record["authorAssociation"] = _upper(raw.get("author_association"))
+            return record
         except (KeyError, AttributeError, TypeError, ValueError) as exc:
             raise GhError(f"{repo}#{number}: malformed issue record") from exc
 

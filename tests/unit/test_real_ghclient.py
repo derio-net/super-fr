@@ -52,6 +52,7 @@ def test_graphql_list_has_bounded_native_hints_and_preserves_issues_on_failure(m
             }
             for n in range(1100, 1200)
         ]
+        nodes[91]["subIssues"] = None  # The backlink and subsequent nodes are independent.
         return json.dumps(
             {
                 "data": {
@@ -71,9 +72,28 @@ def test_graphql_list_has_bounded_native_hints_and_preserves_issues_on_failure(m
     )
     by_id = {i["number"]: i for i in records}
     assert by_id[1191]["nativeParent"] == f"{REPO}#1189"
+    assert "nativeChildCount" not in by_id[1191]
+    assert by_id[1192]["nativeChildCount"] == 0
     assert by_id[1189]["nativeChildCount"] == captured["subIssues"]["totalCount"]
     assert by_id[1200] == {"number": 1200}
     assert len(calls) == 3 and "first=100" in calls[1] and "first=1" in calls[2]
+
+
+def test_open_view_beyond_list_limit_keeps_a_parent_with_only_closed_children(monkeypatch):
+    page = _native_page(1189)
+    node = page["data"]["repository"]["issue"]
+    node["state"] = "OPEN"
+    node["parent"] = None
+
+    def run(args):
+        if args[:2] == ["issue", "view"]:
+            return json.dumps({"number": 1189, "state": "OPEN"})
+        assert "subIssues(first: 1)" in " ".join(args)
+        return json.dumps(page)
+
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    raw = RealGhClient().view_issue_record(REPO, 1189, native=True)
+    assert raw["nativeChildCount"] == node["subIssues"]["totalCount"]
 
 
 def test_github_publication_checks_the_hosted_project(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -283,6 +303,7 @@ def test_native_relationships_explicitly_unsupported(
 ) -> None:
     client = adapter()
     for op, args in (
+        ("read_issue_children", (REPO, 1189)),
         ("list_sub_issues", (REPO, 1189)),
         ("parent_issue", (REPO, 1191)),
         ("attach_sub_issue", (QualifiedIssue(REPO, 1189), QualifiedIssue(REPO, 1191))),

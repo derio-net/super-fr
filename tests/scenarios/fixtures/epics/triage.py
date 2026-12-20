@@ -79,6 +79,7 @@ class OfflineForge:
             issue(1301, "Known empty", body=epic("empty")),
             issue(1302, "Unavailable membership", body=epic("unavailable")),
             issue(1303, "No matching feature", body=epic("unranked-epic")),
+            issue(1305, "Unknown child state", nativeChildCount=1),
         ]
         unrelated = {**PR, "state": "MERGED", "closingIssuesReferences": []}
         self.prs = [{**unrelated, "number": n} for n in range(1600, 1400, -1)] + [
@@ -112,6 +113,7 @@ class OfflineForge:
             1300: [(1304, "closed")],
             1301: [],
             1303: [],
+            1305: [(1306, "unknown")],
         }
         return tuple(
             ChildState(QualifiedIssue(repo, n), IssueState(state)) for n, state in children[number]
@@ -184,6 +186,7 @@ def main(root):
                 (1, "Payment children", 1189),
                 (2, "Unavailable group", 1302),
                 (3, "Known empty group", 1301),
+                (4, "Unknown state group", 1305),
             )
         ],
         "batches": [
@@ -197,7 +200,7 @@ def main(root):
         path = state / "judgements.yaml"
         path.write_text(yaml.safe_dump(judgements))
         run(state, "collect", "--pr-limit", str(window))
-        assert forge.details == [1189, 1200, 1300, 1301, 1302, 1303], forge.details
+        assert forge.details == [1189, 1200, 1300, 1301, 1302, 1303, 1305], forge.details
         forge.details.clear()
         data = json.loads((state / "facts.json").read_text())
         assert data["schema"] == 26
@@ -228,6 +231,8 @@ def main(root):
         assert (
             "0 open" in issues.split('data-feature="Known empty group"', 1)[1].split("</tr>", 1)[0]
         )
+        unknown = issues.split('data-feature="Unknown state group"', 1)[1].split("</tr>", 1)[0]
+        assert "payments#1306" in unknown and "0 open, 1 unknown" in unknown
         for page in (backlog, batches):
             assert page.count("Epic order warning") == 1
             assert f"{REPO}#1192 needs {REPO}#1191 still open" in page

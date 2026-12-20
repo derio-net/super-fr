@@ -232,6 +232,8 @@ features:
 epic index. The group follows the parent's children, including children not
 yet charted. It never writes that list back into the feature. An unavailable
 parent or child list shows `epic not collected`, not a confirmed empty group.
+When membership is known but a child's state is not, the group lists the
+child and counts it as `unknown` separately from the open children.
 Recollect after upgrading from facts older than schema 26.
 
 `fr triage check` reports closed parents with open children, parents whose

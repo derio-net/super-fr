@@ -39,7 +39,7 @@ from fr.ghclient import (
     run_cli,
     split_response,
 )
-from fr.issue_relations import NATIVE_ISSUE_FIELDS, ChildState, QualifiedIssue
+from fr.issue_relations import NATIVE_ISSUE_FIELDS, ChildState, IssueState, QualifiedIssue
 from fr.labels import LabelDef
 
 # Re-exported for `fr.triage.collect`, which reads the forge only through the
@@ -104,13 +104,21 @@ _CHILDREN_QUERY = (
     "totalCount nodes { number state repository { nameWithOwner } } "
     "pageInfo { hasNextPage endCursor } } } } }"
 )
+_HINT_FIELDS = "parent { number repository { nameWithOwner } } subIssues(first: 1) { totalCount }"
+_VIEW_HINTS_QUERY = (
+    "query($owner: String!, $name: String!, $number: Int!) { "
+    "repository(owner: $owner, name: $name) { issue(number: $number) { "
+    + _ISSUE_FIELDS
+    + " "
+    + _HINT_FIELDS
+    + " } } }"
+)
 _ISSUE_HINTS_QUERY = (
     "query($owner: String!, $name: String!, $first: Int!, $after: String) { "
     "repository(owner: $owner, name: $name) { "
     "issues(first: $first, after: $after, states: OPEN, "
     "orderBy: {field: CREATED_AT, direction: DESC}) { "
-    "nodes { number parent { number repository { nameWithOwner } } "
-    "subIssues(first: 1) { totalCount } } pageInfo { hasNextPage endCursor } } } }"
+    "nodes { number " + _HINT_FIELDS + " } pageInfo { hasNextPage endCursor } } } }"
 )
 _ATTACH_MUTATION = (
     "mutation($parent: ID!, $child: ID!) { "
@@ -148,6 +156,18 @@ def _issue_node(issue: QualifiedIssue, query: str, after: str | None = None) -> 
     return node
 
 
+def _apply_hints(issue: QualifiedIssue, node: dict[str, Any], record: dict[str, Any]) -> None:
+    summary = node.get("subIssues")
+    count = summary.get("totalCount") if isinstance(summary, dict) else None
+    if type(count) is int and count >= 0:
+        record["nativeChildCount"] = count
+    try:
+        parent = _parent_of(issue, node)
+    except _gh.GhError, KeyError, TypeError, ValueError:
+        return  # An unread backlink loses neither the count nor other issues' hints.
+    record["nativeParent"] = str(parent) if parent else None
+
+
 def _issue_hints(repo: str, issues: list[dict[str, Any]], limit: int) -> None:
     """One bounded bulk companion read, never a request per ordinary issue."""
     if not issues:
@@ -159,7 +179,7 @@ def _issue_hints(repo: str, issues: list[dict[str, Any]], limit: int) -> None:
     remaining = limit
     args = ["api", "graphql", "-f", f"query={_ISSUE_HINTS_QUERY}", "-f", f"owner={owner}",
             "-f", f"name={name}"]  # fmt: skip
-    cursor = []
+    cursor: list[str] = []
     try:
         while remaining > 0 and wanted:
             size = min(remaining, 100)
@@ -170,14 +190,12 @@ def _issue_hints(repo: str, issues: list[dict[str, Any]], limit: int) -> None:
             if not isinstance(nodes, list) or not 0 < len(nodes) <= size:
                 return
             for node in nodes:
+                if not isinstance(node, dict) or type(node.get("number")) is not int:
+                    continue
                 record = by_number.pop(node["number"], None)
                 if record is None:
                     continue
-                count = node["subIssues"]["totalCount"]
-                if type(count) is int and count >= 0:
-                    record["nativeChildCount"] = count
-                parent = _parent_of(QualifiedIssue(repo, node["number"]), node)
-                record["nativeParent"] = str(parent) if parent else None
+                _apply_hints(QualifiedIssue(repo, node["number"]), node, record)
                 wanted -= 1
             if page["hasNextPage"] is not True:
                 return
@@ -268,8 +286,13 @@ class RealGhClient:
     def __init__(self, host: str | None = None) -> None:
         self._host = host
 
-    @_hosted
     def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
+        return self.read_issue_children(repo, number)[1]
+
+    @_hosted
+    def read_issue_children(
+        self, repo: str, number: int
+    ) -> tuple[IssueState, tuple[ChildState, ...]]:
         issue = QualifiedIssue(repo, number)
         with _gh.relationship_response(issue):
             node = _issue_node(issue, _CHILDREN_QUERY)
@@ -283,7 +306,7 @@ class RealGhClient:
                 for item in items:
                     children.add(ChildState(_identity(item), _gh.related_state(item["state"])))
                 if not page["hasNextPage"]:
-                    return children.finish()
+                    return _gh.related_state(node["state"]), children.finish()
                 cursor = page["endCursor"]
                 if (
                     children.complete
@@ -298,6 +321,7 @@ class RealGhClient:
                 total = following["subIssues"]["totalCount"]
                 if (
                     node["id"] != following["id"]
+                    or node["state"] != following["state"]
                     or type(total) is not int
                     or total != children.total
                 ):
@@ -1072,8 +1096,17 @@ class RealGhClient:
         return _gh.probe(_gh._run_gh, path, etag)
 
     @_hosted
-    def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
-        return cast("dict[str, Any]", _gh.view_issue(repo, number))
+    def view_issue_record(self, repo: str, number: int, *, native: bool = False) -> dict[str, Any]:
+        raw = cast("dict[str, Any]", _gh.view_issue(repo, number))
+        if native and raw.get("state") == "OPEN" and "/pull/" not in str(raw.get("url")):
+            # Judged open issues beyond the bulk cutoff need the same cheap hints.
+            issue = QualifiedIssue(repo, number)
+            try:
+                with _gh.relationship_response(issue):
+                    _apply_hints(issue, _issue_node(issue, _VIEW_HINTS_QUERY), raw)
+            except _gh.GhError:
+                pass  # The ordinary issue view remains usable without native fields.
+        return raw
 
     @_hosted
     def default_branch(self, *, cwd: Path, run: CommandRunner | None = None) -> str | None:

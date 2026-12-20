@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from fr.issue_relations import QualifiedIssue
 from fr.triage.batch import is_open
 from fr.triage.model import Batch, Facts, Feature, Issue, Judgements, NativeParent, issue_key
+from fr.triage.sets import is_set_apart
 
 
 @dataclass(frozen=True)
@@ -16,17 +17,28 @@ class Members:
     keys: Sequence[str]
     native: NativeParent | None = None
 
-    def includes_open(self, issue: Issue) -> bool:
-        if issue.state != "open":
-            return False
+    def actionable(self, issue: Issue, facts: Facts) -> bool:
         if self.native is None:
-            return issue.key in self.keys
-        return self.native.children.get(str(QualifiedIssue(issue.repo, issue.number))) == "open"
+            if issue.state != "open" or issue.key not in self.keys:
+                return False
+        else:
+            if self.native.children.get(f"{issue.repo.lower()}#{issue.number}") != "open":
+                return False
+            if issue.state != "open":
+                # A fresh native read can reopen a carried child. Apply the same
+                # intake and owed-work filters as for any other open issue.
+                issue = issue.model_copy(update={"state": "open"})
+        return not is_set_apart(issue, facts)
 
-    def open_count(self, manual_open: set[str]) -> int:
+    def counts(self, manual_open: set[str]) -> tuple[int, int]:
+        """Known open and unknown, with no inference from a missing manual issue."""
         if self.native is None:
-            return sum(key in manual_open for key in self.keys)
-        return sum(state == "open" for state in self.native.children.values())
+            return sum(key in manual_open for key in self.keys), 0
+        opened = unknown = 0
+        for state in self.native.children.values():
+            opened += state == "open"
+            unknown += state == "unknown"
+        return opened, unknown
 
 
 @dataclass(frozen=True)
@@ -54,9 +66,13 @@ class EpicRelationships:
     def _identity(self, key: str) -> QualifiedIssue | None:
         name, _, number = key.partition("#")
         repos = self.repos.get(name, ())
-        if len(repos) == 1:
-            return QualifiedIssue(next(iter(repos)), int(number))
-        return None  # a basename naming more than one repo is ambiguous
+        if len(repos) != 1:
+            return None  # a basename naming more than one repo is ambiguous
+        try:
+            return QualifiedIssue.parse(f"#{number}", repo=next(iter(repos)))
+        except ValueError:
+            # Legacy manual keys such as #0 and #011 are not native issue identities.
+            return None
 
     def members(self, feature: Feature) -> Members | None:
         if feature.epic is None:
@@ -128,7 +144,7 @@ class EpicRelationships:
             }
             for row in index.sub_features:
                 member = indexed.get(row.id)
-                if states.get(member) != "open" or member is None:
+                if member is None or states.get(member) != "open":
                     continue
                 for before in row.needs:
                     need = indexed.get(before)

@@ -31,7 +31,7 @@ from tests.unit.github_rest_support import (
 SHA_1080 = "095092b8f4ec27dffd445d5c8f1f717f9cd216e0"
 
 READS = (
-    "list_sub_issues parent_issue scan_issue_bodies "
+    "read_issue_children list_sub_issues parent_issue scan_issue_bodies "
     "view_issue view_issue_record list_issues list_prs list_open_prs list_prs_by_head pr_view "
     "list_merged_prs_by_label "
     "pr_checks pr_required_checks pr_status_by_url pr_body list_issue_comments list_linked_prs "
@@ -111,6 +111,13 @@ def test_rest_list_projects_native_hints_without_detail_reads():
     assert unknown == {"number": 1192, "nativeChildCount": 0}
     assert len(captured.calls) == 1
     _assert_rest_only(captured)
+
+
+def test_individual_view_keeps_native_hints_without_an_extra_request():
+    fake = _NativeGh()
+    raw = RealGhRestClient(run=fake).view_issue_record(REPO, 1189, native=True)
+    assert raw["nativeChildCount"] == fake.parent["sub_issues_summary"]["total"]
+    assert len(fake.calls) == 1
 
 
 def test_rest_sub_issues_exhaust_pages_and_preserve_repository() -> None:
@@ -834,6 +841,7 @@ def _every_call(client: RealGhRestClient, repo_dir: Path, run: Any) -> dict[str,
     return {
         "view_issue": lambda: client.view_issue(REPO, 1),
         "parent_issue": lambda: client.parent_issue(REPO, 1),
+        "read_issue_children": lambda: client.read_issue_children(REPO, 1),
         "list_sub_issues": lambda: client.list_sub_issues(REPO, 1),
         "attach_sub_issue": lambda: client.attach_sub_issue(
             QualifiedIssue(REPO, 1), QualifiedIssue(REPO, 2)

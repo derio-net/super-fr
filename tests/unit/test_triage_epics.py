@@ -7,10 +7,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import ValidationError
-
 from fr.ghclient import UnsupportedForgeOperation
-from fr.issue_relations import ChildState, IssueState, QualifiedIssue
+from fr.issue_relations import ChildState, IssueState, NativeSnapshot, QualifiedIssue
 from fr.triage.admit import admit_marker, content_digest
 from fr.triage.batch import save_batches
 from fr.triage.check import classify
@@ -32,6 +30,7 @@ from fr.triage.model import (
 from fr.triage.privacy import PrivacyError, VisibilityUnreadable, guard_state, state_keys
 from fr.triage.render import render_backlog, render_issues
 from fr.triage.views import next_up
+from pydantic import ValidationError
 
 from tests.unit.triage_fixtures import NOW, FakeForge, _issue, _pr_closing
 
@@ -56,13 +55,28 @@ def test_old_facts_do_not_infer_membership_and_new_facts_keep_unknown_distinct_f
 
 
 @pytest.mark.parametrize(
-    "epic", [{"epic": "product/10"}, {"epic": "product#10", "ids": []}, {"epic": None}]
+    "epic",
+    [
+        {"epic": "product/10"},
+        {"epic": "product#10", "ids": []},
+        {"epic": None},
+        {"epic": "product#0"},
+        {"epic": "product#010"},
+    ],
 )
 def test_invalid_epic_feature_keys(epic):
     with pytest.raises(ValidationError):
         Judgements.model_validate(
             {"schema": JUDGEMENTS_SCHEMA, "features": [{"rank": 1, "title": "E", **epic}]}
         )
+
+
+def test_saved_facts_reject_a_slug_the_body_parser_rejects():
+    forge = _forge([_raw(10, body=_index())], sub_issues={(REPO, 10): ()})
+    facts = collect_facts(forge, SCOPE, now=NOW).to_json()
+    facts["epics"][PARENT]["slug"] = ".hidden"
+    with pytest.raises(ValidationError, match="invalid epic index slug"):
+        Facts.model_validate(facts)
 
 
 def test_epic_feature_requires_new_stamp_and_round_trips_without_synthesized_members():
@@ -347,6 +361,148 @@ def test_ranked_closed_parent_is_bounded_and_closed_member_states_are_kept():
     assert PARENT in facts.epics
 
 
+@pytest.mark.parametrize("state", ["CLOSED", "OPEN"])
+def test_judged_parent_outside_open_window_uses_individual_association(state, monkeypatch):
+    body = _index(("S1", 11, []), ("S2", 12, ["S1"]))
+    parent = _raw(10, state, author={"login": "member"}, body=body)
+    forge = _forge(
+        [_raw(11, nativeParent=PARENT), _raw(12, nativeParent=PARENT)],
+        closed={(REPO, 10): parent},
+        sub_issues={(REPO, 10): (_child(11), _child(12))},
+        associations={REPO: {}},
+    )
+    calls = []
+
+    def association(*, repo, number):
+        calls.append((repo, number))
+        return "MEMBER"
+
+    monkeypatch.setattr(forge, "issue_association", association)
+    facts = collect_facts(forge, SCOPE, now=NOW, issue_limit=2, judged=["product#10"])
+    judged = _judged(12, batches=[{"id": "later", "title": "Later", "ids": ["product#12"]}])
+    assert calls == [(REPO, 10)]
+    assert "team/product#12 needs team/product#11" in render_backlog(facts, judged)
+    assert classify(facts, judged).open_epics_without_feature == (
+        [PARENT] if state == "OPEN" else []
+    )
+
+
+def test_failed_judged_child_view_prevents_settlement_and_legacy_zero_is_unreachable():
+    class Unavailable(FakeForge):
+        def view_issue(self, *, repo, number):
+            raise ForgeError("unread")
+
+    merged = _pr_closing(owner="team", name="product", number=10, pr_number=30)
+    forge = Unavailable(
+        issues={REPO: [_raw(10, nativeChildCount=1)]},
+        prs={REPO: [{**merged, "state": "MERGED"}]},
+        sub_issues={(REPO, 10): (_child(11, "closed"),)},
+    )
+    judged = _judged(0, 10, 11, schema=17)
+    facts = collect_facts(forge, SCOPE, now=NOW, judged=judged.issues)
+    check = classify(facts, judged)
+    assert {u.key for u in check.unreachable} == {"product#0", "product#11"}
+    assert not check.parents_with_all_children_closed and not check.settled
+    assert not facts.native_parents()[PARENT].complete
+
+
+@pytest.mark.parametrize("first,second", [("closed", "open"), ("open", "closed")])
+def test_duplicate_in_fresh_list_retains_open_evidence_in_either_order(first, second):
+    forge = _forge(
+        [_raw(10, nativeChildCount=1)],
+        sub_issues={(REPO, 10): (_child(11, first), _child(11, second))},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW)
+    parent = facts.native_parents()[PARENT]
+    assert not parent.complete and parent.children == {CHILD: "open"}
+
+
+def test_fresh_null_backlink_and_disagreeing_owners_keep_positive_evidence():
+    forge = _forge(
+        [_raw(11, nativeParent=None), _raw(20, nativeChildCount=1)],
+        closed={(REPO, 10): _raw(10, "CLOSED")},
+        sub_issues={(REPO, 10): (_child(11, "closed"),), (REPO, 20): (_child(11),)},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW, ranked_epics=["product#10"])
+    assert classify(facts, _judged()).closed_parents_with_open_children == {PARENT: [CHILD]}
+    assert all(not native.complete for native in facts.native_parents().values())
+
+
+@pytest.mark.parametrize("state", [None, "CLOSED"])
+def test_detail_open_conflicts_with_missing_or_closed_parent_state(state, monkeypatch):
+    forge = _forge(
+        [_raw(11, nativeParent=PARENT)],
+        closed={(REPO, 10): _raw(10, state)},
+    )
+    snapshot = NativeSnapshot(QualifiedIssue.parse(PARENT), IssueState.OPEN, (_child(11),))
+    monkeypatch.setattr(forge, "list_sub_issues", lambda **kwargs: snapshot)
+    facts = collect_facts(forge, SCOPE, now=NOW, judged=["product#10"])
+    assert not facts.native_parents()[PARENT].complete
+    assert not classify(facts, _judged()).closed_parents_with_open_children
+
+
+def test_nested_parents_reconcile_bounded_views_then_follow_fresh_ancestor_reads():
+    other = "team/other"
+    scope = Scope.group([REPO, other])
+    grand = f"{other}#20"
+    forge = FakeForge(
+        issues={REPO: [_raw(11, nativeParent=PARENT)], other: [_raw(20, nativeChildCount=1)]},
+        prs={REPO: [], other: []},
+        closed={(REPO, 10): _raw(10, "OPEN")},
+        sub_issues={(REPO, 10): (_child(11),), (other, 20): (_child(10, "closed"),)},
+    )
+    first = collect_facts(forge, scope, now=NOW, issue_limit=1)
+    assert not first.native_parents()[grand].complete
+    assert first.native_parents()[grand].children == {PARENT: "open"}
+    for state in ("closed", "open"):
+        forge.sub_issues[(other, 20)] = (_child(10, state),)
+        first, _ = collect_facts_counted(forge, scope, now=NOW, only=[other], previous=first)
+        check = classify(first, _judged())
+        assert first.native_parents()[PARENT].state == state
+        assert check.closed_parents_with_open_children == (
+            {PARENT: [CHILD]} if state == "closed" else {}
+        )
+
+
+@pytest.mark.parametrize("owed", [False, True])
+def test_reactivated_child_and_cross_repo_pr_survive_parent_only_refresh(owed):
+    other = "team/other"
+    scope = Scope.group([REPO, other])
+    merged = _pr_closing(owner="team", name="product", number=10, pr_number=30)
+    active = {**merged, "number": 31, "state": "OPEN", "isDraft": False}
+
+    class SeparateActive(FakeForge):
+        def list_open_prs(self, *, repo, limit):
+            return [active] if repo == other else []
+
+    forge = SeparateActive(
+        issues={REPO: [_raw(10, nativeChildCount=1)], other: []},
+        prs={REPO: [{**merged, "state": "MERGED"}], other: []},
+        closed={(other, 11): _raw(11, "CLOSED", labels=[{"name": "fr:owed"}] if owed else [])},
+        sub_issues={(REPO, 10): (_child(11, "closed", other),)},
+    )
+    keys = ["other#11"]
+    first = collect_facts(forge, scope, now=NOW, judged=keys)
+    assert first.issues[0].stage == "merged"
+    forge.sub_issues[(REPO, 10)] = (_child(11, repo=other),)
+    fresh, _ = collect_facts_counted(
+        forge, scope, now=NOW, only=[REPO], previous=first, judged=keys
+    )
+    assert fresh.issues[0].stage == "pr-ready"
+    ranked = _judged(features=[{"rank": 1, "title": "Native", "epic": "product#10"}])
+    assert [r.title for r in next_up(fresh, ranked)] == ([] if owed else ["Native"])
+
+
+def test_oversize_issue_number_discards_index_not_native_evidence():
+    body = _index(("S1", "9" * 4400, []), ("S2", 12, ["S1"]))
+    forge = _forge(
+        [_raw(10, nativeChildCount=1, body=body), _raw(12)],
+        sub_issues={(REPO, 10): (_child(12),)},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW)
+    assert not facts.epics and facts.native_parents()[PARENT].children == {f"{REPO}#12": "open"}
+
+
 def test_identical_issue_numbers_never_satisfy_another_repos_epic_need():
     other = "elsewhere/inventory"
     scope = Scope.group([REPO, other])
@@ -399,6 +555,9 @@ def test_private_child_and_unknown_state_do_not_prove_completion():
     assert native[f"{REPO}#20"].children == {f"{REPO}#21": "unknown"}
     assert not classify(facts, _judged()).parents_with_all_children_closed
     assert "outside/private" not in json.dumps(facts.to_json())
+    ranked = _judged(features=[{"rank": 1, "title": "Partial", "epic": "product#20"}])
+    row = render_issues(facts, ranked).split('data-feature="Partial"', 1)[1].split("</tr>", 1)[0]
+    assert "product#21" in row and "0 open, 1 unknown" in row
 
 
 def test_conflicting_fresh_state_keeps_positive_evidence_without_proving_closure():
@@ -409,6 +568,29 @@ def test_conflicting_fresh_state_keeps_positive_evidence_without_proving_closure
     facts = collect_facts(forge, SCOPE, now=NOW)
     assert not facts.native_parents()[PARENT].complete
     assert facts.native_parents()[PARENT].children == {CHILD: "open"}
+
+
+@pytest.mark.parametrize("legacy", ["0", "011"])
+def test_noncanonical_legacy_keys_do_not_cover_a_real_prerequisite(legacy):
+    body = _index(("S1", 11, []), ("S2", 12, ["S1"]))
+    forge = _forge(
+        [_raw(10, body=body), _raw(11), _raw(12)],
+        sub_issues={(REPO, 10): (_child(11), _child(12))},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW)
+    judged = _judged(
+        legacy,
+        12,
+        schema=17,
+        batches=[
+            {"id": "early", "title": "Legacy", "ids": [f"product#{legacy}"]},
+            {"id": "later", "title": "Real", "ids": ["product#12"], "after": ["early"]},
+        ],
+    )
+    warning = "team/product#12 needs team/product#11 still open"
+    assert warning in render_backlog(facts, judged)
+    board = build_board(facts, judged, {})
+    assert warning in render_board(board, scope_args=(), rendered_at=NOW, refresh=0, notes=())
 
 
 def test_ranked_groups_share_membership_and_open_batch_warnings():

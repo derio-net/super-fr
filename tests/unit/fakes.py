@@ -213,6 +213,12 @@ class FakeGhClient(TrustAnswers):
         except KeyError as exc:
             raise FakeGhError(f"HTTP 404: issue {issue} not found") from exc
 
+    def read_issue_children(
+        self, repo: str, number: int
+    ) -> tuple[IssueState, tuple[ChildState, ...]]:
+        state = self._issue(QualifiedIssue(repo, number)).state
+        return IssueState(state.lower()), self.list_sub_issues(repo, number)
+
     def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
         self.calls.append(("list_sub_issues", {"repo": repo, "number": number}))
         parent = QualifiedIssue(repo, number)
@@ -227,7 +233,7 @@ class FakeGhClient(TrustAnswers):
         self.calls.append(("parent_issue", {"repo": repo, "number": number}))
         return self._issue(QualifiedIssue(repo, number)).parent
 
-    def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
+    def view_issue_record(self, repo: str, number: int, *, native: bool = False) -> dict[str, Any]:
         """The raw record: title and body as the forge holds them now."""
         self.calls.append(("view_issue_record", {"repo": repo, "number": number}))
         if (repo, number) not in self.issues:

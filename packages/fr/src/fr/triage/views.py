@@ -101,7 +101,6 @@ from fr.triage.readiness import (
     snapshot_readiness,
 )
 from fr.triage.scope_config import scope_id
-from fr.triage.sets import is_set_apart
 from fr.triage.timestamps import parse_aware
 
 CX_RANK = {"XS": 0, "S": 1, "S-M": 2, "M": 3, "L": 4, "-": 5}
@@ -746,9 +745,7 @@ def next_up(
     relationships = EpicRelationships(facts) if judgements.features else None
     for feature in sorted(judgements.features, key=lambda f: (f.rank, f.title)):
         members = relationships.members(feature) if relationships is not None else None
-        if members is None or not any(
-            members.includes_open(i) and not is_set_apart(i, facts) for i in facts.issues
-        ):
+        if members is None or not any(members.actionable(i, facts) for i in facts.issues):
             continue
         why = (f": {feature.why}" if feature.why else "") + (
             f" (start: {feature.start})" if feature.start else ""

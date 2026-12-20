@@ -5,11 +5,12 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
+from itertools import chain
 from typing import TYPE_CHECKING, Any
 
 from fr.epic.index import IndexBlockError, find_index
 from fr.ghclient import UnsupportedForgeOperation
-from fr.issue_relations import QualifiedIssue
+from fr.issue_relations import NativeSnapshot, QualifiedIssue
 from fr.triage.errors import ForgeError
 from fr.triage.intake import intake_reason, intake_trusted
 from fr.triage.model import EpicIndex, Facts, Issue, NativeParent, RelatedState, TriageConfig
@@ -73,7 +74,7 @@ def _viewed_parent_index(
 
 
 def _carried_open(
-    prior: NativeParent | None, carried_repos: frozenset[str]
+    prior: NativeParent | None, carried_repos: set[str]
 ) -> dict[QualifiedIssue, RelatedState]:
     return {
         child: state
@@ -84,8 +85,8 @@ def _carried_open(
 
 @dataclass(frozen=True)
 class _ParentRead:
-    state: RelatedState
     children: dict[QualifiedIssue, RelatedState] | None
+    complete: bool = False
 
 
 @dataclass(frozen=True)
@@ -105,9 +106,11 @@ class RelationshipFacts:
 
 def collect_relationships(
     forge: Forge,
-    records: Iterable[tuple[str, dict[str, Any], RelatedState]],
+    listed: Iterable[tuple[str, dict[str, Any]]],
     issues: Sequence[Issue],
     *,
+    viewed: Iterable[tuple[str, dict[str, Any]]],
+    failed: set[QualifiedIssue],
     repos: Sequence[str],
     refreshed: Sequence[str],
     carried: frozenset[str],
@@ -141,8 +144,13 @@ def collect_relationships(
     candidates = set(old)
     default = TriageConfig()
 
-    for repo, raw, state in records:
+    records = chain(
+        ((repo, raw, False) for repo, raw in listed),
+        ((repo, raw, True) for repo, raw in viewed),
+    )
+    for repo, raw, individual in records:
         item = QualifiedIssue(repo, raw["number"])
+        state: RelatedState = _state(raw.get("state")) if individual else "open"
         states[item] = state
         if (count := raw.get("nativeChildCount")) is not None and type(count) is int and count >= 0:
             counts[item] = count
@@ -163,7 +171,12 @@ def collect_relationships(
                         if identity.repo in scope:
                             inbound[identity][item] = state
                             candidates.add(identity)
-        if (index := _index(raw, config.get(repo, default), viewer)) is not None:
+        index = (
+            _viewed_parent_index(forge, repo, item.number, raw, config.get(repo, default), viewer)
+            if individual
+            else _index(raw, config.get(repo, default), viewer)
+        )
+        if index is not None:
             candidates.add(item)
             epics[str(item)] = index
 
@@ -180,41 +193,66 @@ def collect_relationships(
     if not candidates:
         return RelationshipFacts({}, epics)
 
-    carried_states = {
+    carried_states: dict[QualifiedIssue, RelatedState] = {
         QualifiedIssue(i.repo, i.number): i.state for i in issues if i.repo.lower() in carried_repos
     }
     reads: dict[QualifiedIssue, _ParentRead] = {}
     fresh_owners: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)
+    disputed = set(failed)
+
+    # Reconcile a qualified issue once, even when it is itself a parent, or
+    # two fresh lists report it. No ordering of the reads can hide open work.
+    def observe(issue: QualifiedIssue, observed: RelatedState) -> None:
+        known = states.get(issue)
+        if known is not None and known != observed:
+            disputed.add(issue)
+            observed = "open" if "open" in (known, observed) else "unknown"
+        states[issue] = observed
+
+    need_view = candidates.difference(states)
     for parent in sorted(candidates):
         if parent.repo not in fresh_repos:
             continue
-        state = states.get(parent, "unknown")
-        if parent not in states:
-            raw = read_seen_parent(parent)
-            if raw is None and parent not in inbound:
-                continue  # no positive evidence that a ranked or previously known parent still exists
-            if raw is not None:
-                state = _state(raw.get("state"))
+        if parent in need_view:
+            record = read_seen_parent(parent)
+            if record is None:
+                disputed.add(parent)
+                if parent not in inbound:
+                    continue  # No positive evidence the ranked or former parent still exists.
+            else:
+                observe(parent, _state(record.get("state")))
                 if index := _viewed_parent_index(
                     forge,
                     scope[parent.repo],
                     parent.number,
-                    raw,
+                    record,
                     config.get(scope[parent.repo], default),
                     viewer,
                 ):
                     epics[str(parent)] = index
         try:
-            children = {
-                child.identity: _state(child.state.value)
-                for child in forge.list_sub_issues(repo=scope[parent.repo], number=parent.number)
-            }
+            listing = forge.list_sub_issues(repo=scope[parent.repo], number=parent.number)
         except ForgeError, UnsupportedForgeOperation:
-            reads[parent] = _ParentRead(state, None)
+            reads[parent] = _ParentRead(None)
+            continue
+        if isinstance(listing, NativeSnapshot):
+            observe(parent, _state(listing.state.value))
+            if listing.children is None:
+                reads[parent] = _ParentRead(None)
+                continue
+            entries = listing.children
         else:
-            reads[parent] = _ParentRead(state, children)
-            for child in children:
-                fresh_owners[child].add(parent)
+            entries = listing
+        listed_children: dict[QualifiedIssue, RelatedState] = {}
+        for entry in entries:
+            child_state = _state(entry.state.value)
+            observe(entry.identity, child_state)
+            listed_children[entry.identity] = child_state
+            fresh_owners[entry.identity].add(parent)
+        reads[parent] = _ParentRead(
+            listed_children,
+            len(listed_children) == len(entries) == counts.get(parent, len(entries)),
+        )
 
     parents: dict[QualifiedIssue, NativeParent] = {}
     for parent in sorted(candidates):
@@ -222,19 +260,20 @@ def collect_relationships(
         read = reads.get(parent)
         raw_children: Mapping[QualifiedIssue, RelatedState]
         if read is not None:
-            state = read.state
-            complete = read.children is not None and state != "unknown"
+            state = states.get(parent, "unknown")
+            complete = read.complete and state != "unknown" and parent not in disputed
             if read.children is not None:
                 raw_children = read.children
-                if parent in counts and counts[parent] != len(raw_children):
-                    complete = False
             else:
                 # A failed refresh does not keep a stale complete membership list. An
                 # untouched child repo can still supply its earlier positive open evidence.
                 raw_children = _carried_open(prior, carried_repos)
         elif parent.repo in carried_repos:
-            state = carried_states.get(parent, prior.state if prior else "unknown")
-            complete = prior is not None and prior.complete
+            previous_state: RelatedState = (
+                prior.state if prior else carried_states.get(parent, "unknown")
+            )
+            state = states.get(parent, previous_state)
+            complete = prior is not None and prior.complete and parent not in disputed
             raw_children = (
                 {QualifiedIssue.parse(k): s for k, s in prior.children.items()} if prior else {}
             )
@@ -255,24 +294,20 @@ def collect_relationships(
                 continue
             if child in backlinks and backlinks[child] != parent:
                 complete = False
-                continue
+                if not fresh_list:
+                    continue
             owners = fresh_owners.get(child)
             if owners and owners != {parent}:
                 complete = False
                 if parent not in owners:
                     continue
             live = states.get(child)
-            if live is not None:
-                if fresh_list and known not in (live, "unknown"):
-                    complete = False
-                    live = "open" if "open" in (known, live) else live
-            elif child.repo not in carried_repos and (
-                child.repo not in fresh_repos or not fresh_list
+            if child in disputed or (
+                child.repo not in carried_repos and (child.repo not in fresh_repos or live is None)
             ):
-                # No fresh state from the other endpoint. A newly read open child is
-                # still evidence, but an absent or failed refresh cannot prove closure.
                 complete = False
-                live = "open" if fresh_list and known == "open" else "unknown"
+                if live != "open":
+                    live = "unknown"
             children[str(child)] = live if live is not None else known
         for child, state_here in inbound.get(parent, {}).items():
             key = str(child)

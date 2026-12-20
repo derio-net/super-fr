@@ -1157,8 +1157,9 @@ class Feature(_Strict):
     @field_validator("epic")
     @classmethod
     def _epic_is_a_key(cls, v: str | None) -> str:
-        if v is None or not KEY_RE.fullmatch(v) or not int(v.rsplit("#", 1)[1]):
+        if v is None or not KEY_RE.fullmatch(v) or "#0" in v:
             raise ValueError("feature epic must be '<repo-name>#<positive number>'")
+        int(v.partition("#")[2])  # Refuse numbers that cannot be read at collection time.
         return normalize_key(v)
 
     @model_validator(mode="after")
