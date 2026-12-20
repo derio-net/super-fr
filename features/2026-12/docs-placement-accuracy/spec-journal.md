@@ -316,3 +316,13 @@ Findings:
 - 30: tells the reader to set merge_method in `.fr/triage.yaml` without saying the file is on fr-config under quiet (config/migrate.py:51-58 QUIET_FILES; triage/collect.py:1292 reads it at forge_ref)
 
 Changed: The merge-method row says .fr/triage.yaml is in the configuration space, on fr-config under quiet.
+
+<!-- fr:journal kind=discovery scope=spec id=page-docs-currency created=2026-12-20T23:33:01+00:00 -->
+### page-docs-currency · discovery · docs/docs-currency.md: true-as-written
+
+Phase 3 audit.
+
+Findings:
+- none
+
+Changed: Nothing. Re-read whole after phase 1's rewrite; the adoption steps, the config, CI fetch and build sections match docs/load.py:39-63 and scripts/build-site.py:1250-1290.
