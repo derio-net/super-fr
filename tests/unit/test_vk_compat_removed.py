@@ -439,9 +439,9 @@ def test_no_shipped_skill_is_fr_runner() -> None:
 def test_published_pages_name_no_vk_runner(own_config_root: Path) -> None:
     from fr.docs.load import load_config, load_pages
 
-    config = load_config(own_config_root)
-    assert config is not None
-    pages, errors = load_pages(REPO, config, _tracked())
+    loaded = load_config(own_config_root)
+    assert loaded is not None
+    pages, errors = load_pages(REPO, loaded.config, _tracked())
     assert errors == []
     assert pages
     # install.md names the vibe_kanban MCP entry the installer removes: that is not a runner.

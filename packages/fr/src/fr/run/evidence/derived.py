@@ -104,14 +104,14 @@ def docs_witness(
 
     warnings: list[Say] = []
     try:
-        config = load_config(repo_root)
-        if config is None:
+        loaded = load_config(repo_root)
+        if loaded is None:
             return Verdict("none")
         base = witness_base(
             key, repo_root, "docs", announce=announce, warn=warnings.append, state=state
         )
         with noted_on_crash(warnings):
-            outcome = evaluate(repo_root, config, base)
+            outcome = evaluate(repo_root, loaded.config, base, loaded.placement)
             merge_base = merge_base_of(repo_root, base)
     except RunRefusal as r:
         return Verdict(None, refusal=r.lines, exit_code=r.exit_code, warnings=tuple(warnings))

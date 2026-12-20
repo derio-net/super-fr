@@ -100,7 +100,7 @@ def test_rebuilt_slot_passes_tag_judge_and_docs(
         assert identity.split() == [BOT_NAME, BOT_EMAIL] * 2
 
     git(w.clone, "checkout", "-q", "--detach", docs_head(w.clone))
-    outcome = evaluate(w.clone, DocsConfig(pages=["components.md"]), "origin/main")
+    outcome = evaluate(w.clone, DocsConfig(pages=["components.md"]), "origin/main", "repo")
     assert not outcome.findings
     assert outcome.changed == (None if only else [".changes/p.yaml", "a.txt"])
 
@@ -194,7 +194,7 @@ def test_a_dependency_edit_in_a_bumped_file_still_needs_its_page(candidate: Path
     vs.write_version(repo, "4.23.1")
     _tip(repo, "4.23.1")
     git(repo, "checkout", "-q", "--detach", docs_head(repo))
-    outcome = evaluate(repo, DocsConfig(pages=["components.md"]), "origin/main")
+    outcome = evaluate(repo, DocsConfig(pages=["components.md"]), "origin/main", "repo")
     assert outcome.changed == ["packages/demo/pyproject.toml"]
     assert [f.kind for f in outcome.findings] == ["stale"]
 

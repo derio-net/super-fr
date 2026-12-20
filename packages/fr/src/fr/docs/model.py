@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,11 +23,14 @@ class DocsConfig(BaseModel):
 
 @dataclass(frozen=True)
 class Page:
-    """A page: its path, the globs it covers and its `reviewed` stamp."""
+    """A page: its path, the globs it covers and its `reviewed` stamp. `text` is the page
+    as read, for the placement finding (spec 2026-12-docs-placement-accuracy R8); equality
+    and every output leave it out."""
 
     path: str
     covers: tuple[str, ...]
     reviewed: str
+    text: str = field(default="", compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -59,4 +62,4 @@ def parse_page(path: str, text: str) -> Page | PageError:
         return PageError(path, "front matter lacks `reviewed`")
     if not isinstance(reviewed, str) or _REVIEWED.fullmatch(reviewed.strip()) is None:
         return PageError(path, "`reviewed` must be `<ISO date> <one-line note>`")
-    return Page(path, tuple(covers), reviewed.strip())
+    return Page(path, tuple(covers), reviewed.strip(), text)

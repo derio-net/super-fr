@@ -7,6 +7,7 @@ Read-only git only: `ls-files`, `merge-base`, `rev-parse`, `diff`. Never
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
@@ -25,10 +26,20 @@ class DocsEnvError(Exception):
     """A usage or environment error: bad config, no git, no base (exit 2)."""
 
 
-def load_config(root: Path) -> DocsConfig | None:
-    """The strict config, or None when the repo has no `.fr/docs.yaml` (R1). Under quiet and
-    stealth a checkout without the configuration worktree (CI) reads the fetched branch: that
-    worktree's absence is not "no config" (gh#1974)."""
+@dataclass(frozen=True)
+class LoadedConfig:
+    """The strict config and the placement of the configuration space it was read from,
+    which the placement finding judges the pages by (spec 2026-12-docs-placement-accuracy
+    R8): read once, inside the wrap that makes an unreadable placement a `DocsEnvError`."""
+
+    config: DocsConfig
+    placement: str
+
+
+def load_config(root: Path) -> LoadedConfig | None:
+    """The strict config with its placement, or None when the repo has no `.fr/docs.yaml`
+    (R1). Under quiet and stealth a checkout without the configuration worktree (CI) reads
+    the fetched branch: that worktree's absence is not "no config" (gh#1974)."""
     from fr.settings import SettingsError
 
     try:
@@ -46,7 +57,7 @@ def load_config(root: Path) -> DocsConfig | None:
         return None
     try:
         data = yaml.safe_load(text) or {}
-        return DocsConfig.model_validate(data)
+        return LoadedConfig(DocsConfig.model_validate(data), space.placement)
     except (yaml.YAMLError, ValidationError) as e:
         first = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
         raise DocsEnvError(f"{CONFIG_PATH} is unusable: {first}") from e
