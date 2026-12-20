@@ -23,10 +23,18 @@
       "column": "running",
       "column_since": "2026-12-20T15:08:15.996554Z",
       "column_first_seen": true,
-      "wait": "you",
-      "wait_since": "2026-12-20T15:08:15.996554Z",
-      "wait_first_seen": true,
-      "intervals": [],
+      "wait": "agent",
+      "wait_since": "2026-12-20T15:29:49.237676Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "you",
+          "start": "2026-12-20T15:08:15.996554Z",
+          "end": "2026-12-20T15:29:49.237676Z",
+          "first_seen": true
+        }
+      ],
       "truncated": false
     },
     "workflow-solo": {
