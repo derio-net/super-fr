@@ -15,3 +15,9 @@ The reviewed builder filters pins to open issue numbers and lists dropped number
 ### stale · root-cause · No check ties the stored pipeline fragment to a reproducible build of its inputs
 
 The existing generator correctly excludes 30 no-longer-open pins. Its output can remain stale unnoticed because it is consumed as authored HTML without comparing it to a rebuild.
+
+<!-- fr:journal kind=finding scope=debug id=fixed-input created=2026-12-20T15:17:04+00:00 state=fixed -->
+### fixed-input · finding [fixed] · Check the reviewed pipeline twice against a supplied snapshot
+
+Regression first (54568cda45): the stale-byte test failed because the checker did not exist. scripts/check_architecture_freshness.py pins reviewed Python by SHA256, builds twice in fresh directories from the same input bytes, compares placed pins with facts and the stored fragment with the builds. CI runs synthetic offline cases only. Seven tests passed locally with --fr-ended -n 2, plus Ruff lint and format.
+Private replay: the old fragment failed with 30 closed pins named. The separately refreshed selection places 37 of 234, 20 defects. Two checks (four clean builds) matched SHA256 fbcc121844cff24b962392030550e7133261d24503fc0e9f589f4dcf1036a2ab. No state publication or historical changes.

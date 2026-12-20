@@ -3,17 +3,21 @@ run: 2026-12-batch-architecture-freshness
 workflow: fr-debugging@1
 branch: fix/batch-architecture-freshness
 started: '2026-12-20T15:09:42+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-20T15:10:19+00:00'
+    state: done
+    at: '2026-12-20T15:17:06+00:00'
+    emitted:
+      debug: debug/batch-architecture-freshness.md
     units:
       step/debug:
         attempts:
         - dispatched: '2026-12-20T15:10:19+00:00'
           harness: omp
           session: 38c32056-d47a-49e4-8ddd-99b54dd52ac5
+          returned: '2026-12-20T15:17:06+00:00'
+          outcome: done
   review:
     state: pending
   deliver:
