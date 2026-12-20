@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: Private GitHub repository owners can explicitly trust one quiet fr-config commit on their machine, inspect its eligibility, and revoke it without weakening review-only controls.
