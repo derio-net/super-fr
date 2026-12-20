@@ -536,7 +536,9 @@ _NAMES_PLANS = tuple(f"{KIND_DIRS[kind]}/" for kind in ("spec", "run"))
 """What names a plan that may be another feature's: a spec's table, a run's record."""
 
 
-def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str, str]]]:
+def _merged_feature_trees(
+    repo_root: Path, early_runs: list[Owed]
+) -> list[tuple[MergedFeature, dict[str, str]]]:
     """Every merged, not yet archived feature outside `repo` with its files of
     `_FEATURE_KINDS` (repo-relative path -> text), read through the view in one pass per
     kind. `merged_features` decides "merged" (as `_feature_sweep` does for plans); a
@@ -549,12 +551,41 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
 
     layout = layout_for(repo_root)
     merged = merged_features(layout, repo_root)
-    live = [f for f in merged.features if not f.cached]
-    if not live:
+    if not merged.features:
         return []
+    from fr.run.early_merge import closure
+
+    live = [f for f in merged.features if not f.cached]
     view = view_for(repo_root)
     problems: list[FileProblem] = []
-    per_kind = {kind: view.every(kind, problems=problems) for kind in _FEATURE_KINDS}
+    runs = view.every("run", problems=problems)
+    # Older archives can still owe an explicit closure. Only examine the frozen
+    # snapshot for candidates; the usual delivered run needs no history read.
+    for feature in merged.features:
+        for name, text in runs.get(feature.feature, {}).items():
+            if "deliver" not in text or ("pending" not in text and "running" not in text):
+                continue
+            served = name.removesuffix(".yaml")
+            try:
+                result = closure(repo_root, layout, merged, feature, served)
+            except SettingsError:
+                continue  # no established landing and prerequisites: no archive advice
+            if result and not result[1]:
+                path = layout.path("run", served, feature=feature.feature)
+                early_runs.append(
+                    Owed(
+                        "orphan_run",
+                        Path(layout.name_of(path)),
+                        archive_branch_command(result[0].branch),
+                        feature.feature,
+                    )
+                )
+    if not live:
+        return []
+    per_kind = {
+        kind: runs if kind == "run" else view.every(kind, problems=problems)
+        for kind in _FEATURE_KINDS
+    }
     # a merged feature's own bad file fails the read; another feature's is named (p7-r1)
     own_problems(problems, [f.feature for f in live])
 
@@ -602,7 +633,8 @@ def _owed_in_features(repo_root: Path) -> tuple[dict[OwedKind, list[Owed]], list
     }  # fmt: skip
     held: list[HeldSpec] = []
     layout = layout_for(repo_root)
-    for feature, tree in _merged_feature_trees(repo_root):
+    early_runs: list[Owed] = []
+    for feature, tree in _merged_feature_trees(repo_root, early_runs):
         with tempfile.TemporaryDirectory(prefix="fr-owed-") as scratch:
             root = Path(scratch).resolve()
             for rel, text in tree.items():
@@ -628,6 +660,8 @@ def _owed_in_features(repo_root: Path) -> tuple[dict[OwedKind, list[Owed]], list
                         feature=feature.feature,
                     )
                 )
+    if early_runs:
+        found["orphan_run"] = list(dict.fromkeys([*found["orphan_run"], *early_runs]))
     return found, held
 
 

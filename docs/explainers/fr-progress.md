@@ -134,6 +134,11 @@ archives everything that branch added, and prints `held:` for anything not yet r
 archive leaves acceptance rows alone: they cite a spec as `spec:<slug>`, which names it in
 either place.
 
+Under quiet or stealth, `fr status` also lists a merged run waiting only for its
+last `deliver`, even if the feature was already archived. Run the printed
+`fr archive --branch` command to record that the run closed **without verified
+delivery**. This changes neither the frozen cursor nor any gate or close-out outcome.
+
 To see what an archive would do before you run it, add `--dry-run`. fr runs the same
 archive with a forge that records each write and does not make it. In the repo placement
 it runs in a temporary git worktree of your checkout, which it adds and then removes. Under

@@ -279,10 +279,14 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     *preview* (`--dry-run`, R10/R11) resolves the merge by reads alone — no placement worktree is
     created — prints the record it would append and the push it would make, and returns before
     anything is appended, committed or pushed."""
+    import yaml
+
+    from fr.artifacts.bookkeeping import append
     from fr.artifacts.layout import feature_named, layout_of
     from fr.artifacts.paths import STEALTH, space_for
     from fr.placement import merged as merged_status
     from fr.placement.quiet import owner_of
+    from fr.run.early_merge import closure
     from fr.settings import SettingsError
 
     evidence = merge_evidence(repo_root, fetch=True)
@@ -335,7 +339,24 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
         raise typer.Exit(2)
     short = feature.sha[:12]
     record = merged_status.merged_file(froot)
-    if feature.cached:
+    # A previous archive (or close-out) may predate run closure. Never rewrite its
+    # record, and do not give a new closure any of that record's other meanings.
+    notes = []
+    for served in layout.held("run", feature=fid):
+        result = closure(repo_root, layout, view, feature, served, writing=True)
+        if result is None:
+            continue
+        note, recorded = result
+        if not recorded:
+            notes.append(note)
+        else:
+            typer.echo(f"already closed: {note.notice()}")
+    if notes:
+        if evidence.fetch_error:
+            raise SettingsError("cannot confirm the landing after a failed fetch")
+        if paths_dirty(space.root, record):
+            raise SettingsError(f"uncommitted merge records at {record}; nothing written")
+    if feature.cached and not notes:
         if preview:
             unpushed = placement != STEALTH and _unpushed(space.root, record)
             typer.echo(
@@ -356,13 +377,22 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
             "the stealth tracking ref (compare-and-swap)" if placement == STEALTH else "`origin fr`"
         )
         via_pr = f" (PR #{feature.pr})" if feature.pr else ""
+        for note in notes:
+            typer.echo(f"would close: {note.notice()}")
         typer.echo(
             f"would record: {branch} merged at {short}{via_pr} "
             f"in {merged_at}; nothing moved (R25)\n"
             f"would commit it in one commit and push it to {target}"
         )
         return
-    written = [merged_status.append_record(froot, feature.sha, feature.heads, pr=feature.pr)]
+    text = (
+        ""
+        if feature.cached
+        else merged_status.record_text(feature.sha, feature.heads, pr=feature.pr)
+    )
+    if notes:
+        text += yaml.safe_dump([note.item() for note in notes], sort_keys=False)
+    written = [append(record, text)]
     # The verified heads are owned evidence from here on: the merge survives the branch.
     for head in feature.heads:
         added = merged_status.record_head(froot, head)
@@ -373,6 +403,8 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
         repo_root, space, placement, written, f"chore(fr): record {branch} merged at {short}"
     )
     typer.echo(f"recorded: {branch} merged at {short}{via} ({merged_at}); nothing moved (R25)")
+    for note in notes:
+        typer.echo(f"closed: {note.notice()}")
 
 
 def _refuse_cannot_tell(repo_root: Path, placement: str) -> None:
