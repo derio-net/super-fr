@@ -38121,6 +38121,22 @@ batches:
     runner: herdr-core
     harness: omp
     model: openai-codex/gpt-6.3-astra
+- id: workflow-solo
+  title: 'S3: manifests, station roles, step commits and solo staffing'
+  ids:
+  - super-fr#1655
+  rationale: 'Resume the preserved private S3 design as read-only input (ask t150 for its local location
+    before brainstorming); do not reuse old receipts. Incorporate the operator issue thread, #1866 planless
+    and #1748 step proof, current split gates and quiet/stealth. S4 Router and #2084 wayfinding are separate;
+    keep #1652 open. Coordinate shared paths and independent review with t150. Use tests: ci and the bounded
+    local tier. Leave approval to the operator.'
+  order: 2
+  wave: 34
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
 features:
 - rank: 1
   title: "Keep quiet preflights read-only and placement writes recoverable"
