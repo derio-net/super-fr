@@ -9,6 +9,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/epic/**
   - packages/fr/src/fr/commands/epic_cmd.py
+  - plugins/super-fr/skills/fr-wayfinding/SKILL.md
 reviewed: 2026-12-16 still true; the epic root records the sha of each commit it makes on fr so a push of fr vouches for it (fix/quiet-fr-writes), a detail the page does not describe; 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 epics under quiet and stealth, the epic root, edit and save, the closed record, the move
 ---
 
@@ -321,6 +322,22 @@ does not validate or migrate them.
 A move out of quiet, to `repo` or to stealth, does not carry the epic root. When the `fr`
 branch holds a file below `epics/`, fr refuses that move before it writes anything.
 
-## Not in this release
+## Chart an epic with fr-wayfinding
 
-The `fr-wayfinding` skill is not in this release.
+Use `fr-wayfinding` when a design spans independently deliverable features. It starts
+in isolation and builds the chart and its journal, not a feature spec or run. The skill
+asks one consequential question at a time and records the actual answer before the
+next question. An unanswered choice stays in `Open questions` and blocks its named
+children. A decision copied from a checked journal entry is an import, not a new
+operator answer.
+
+You can stop at a reviewed offline chart without publishing issues. Under quiet and
+stealth, offline checks skip issue reads, but saving a chart or journal writes to the
+placement branch; authorize these writes separately. Publishing requires its own
+preview and approval and is unavailable under stealth.
+
+After the chart lands, check the state of each child and hand off only an eligible one
+to `fr-brainstorming`. `fr epic check <slug> --ready S<n>` checks a child's
+prerequisites and open questions, not whether the child itself has already been
+delivered. Skip delivered work; resume an existing live spec or run rather than
+starting another.
