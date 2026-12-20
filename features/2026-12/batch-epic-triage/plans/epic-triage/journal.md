@@ -548,3 +548,8 @@ The shared documentation follow-up contains l-docs-accuracy-r12 and its page and
 ### l-docs-accuracy-r13-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r13: Close-out is per eligible batch, not wave-wide
 
 The shared documentation follow-up contains l-docs-accuracy-r13 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r14-resolved-2 created=2026-12-20T17:03:08+00:00 state=open resolves=l-docs-accuracy-r14 tracked_by=derio-net/super-fr#2143 -->
+### l-docs-accuracy-r14-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r14: Replace obsolete archive and close-out PR recovery instructions
+
+The shared documentation follow-up contains l-docs-accuracy-r14 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
