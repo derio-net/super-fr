@@ -96,6 +96,21 @@ def test_open_view_beyond_list_limit_keeps_a_parent_with_only_closed_children(mo
     assert raw["nativeChildCount"] == node["subIssues"]["totalCount"]
 
 
+def test_closed_individual_view_keeps_changed_native_parent(monkeypatch):
+    page = _native_page(1189)
+    node = page["data"]["repository"]["issue"]
+    node.update(state="CLOSED", parent={"number": 88, "repository": node["repository"]})
+
+    def run(args):
+        if args[:2] == ["issue", "view"]:
+            return json.dumps({"number": 1189, "state": "CLOSED"})
+        return json.dumps(page)
+
+    monkeypatch.setattr(_gh, "_run_gh", run)
+    raw = RealGhClient().view_issue_record(REPO, 1189, native=True)
+    assert raw["nativeParent"] == f"{REPO}#88"
+
+
 def test_github_publication_checks_the_hosted_project(monkeypatch: pytest.MonkeyPatch) -> None:
     def run(args: list[str]) -> str:
         assert args == ["api", f"repos/{REPO}"]

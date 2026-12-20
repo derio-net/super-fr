@@ -975,6 +975,7 @@ def collect_facts_counted(
     ]
     prior = previous if keep else None
     if prior is not None:
+        config.update({r: c for r, c in prior.config.items() if r in keep})
         out.extend(
             i.model_copy(update={"prs": linked(i.repo, i.number)})
             for i in prior.issues
@@ -1081,9 +1082,6 @@ def collect_facts_counted(
 
     def view_parent(parent: QualifiedIssue) -> dict[str, Any] | None:
         nonlocal viewed
-        # A failed judgement read of the same issue must not be replayed as a parent read.
-        if parent in unviewed_issues:
-            return None
         viewed += 1
         try:
             raw = forge.view_issue(repo=scope_repos_by_name[parent.repo], number=parent.number)
@@ -1128,7 +1126,6 @@ def collect_facts_counted(
     ]
     if prior is not None:
         unlinked += [p for p in prior.prs if p.repo in keep]
-        config.update({r: c for r, c in prior.config.items() if r in keep})
         ignored_claims += [c for c in prior.ignored_claims if c.repo in keep]
     batch_prs = _batch_prs(
         forge,

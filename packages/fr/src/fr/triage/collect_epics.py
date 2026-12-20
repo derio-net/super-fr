@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
-from itertools import chain
 from typing import TYPE_CHECKING, Any
 
 from fr.epic.index import IndexBlockError, find_index
@@ -99,7 +98,13 @@ class RelationshipFacts:
         for pos, issue in enumerate(issues):
             if self.parents or issue.native is not None:
                 native = self.parents.pop(QualifiedIssue(issue.repo, issue.number), None)
-                if native != issue.native:
+                if native is not None and native.state not in ("unknown", issue.state):
+                    # An ancestor's latest list can reopen this carried parent.
+                    # Its issue stage must use the same evidence as the group.
+                    issues[pos] = issue.model_copy(
+                        update={"native": native, "state": native.state, "closed_at": None}
+                    )
+                elif native != issue.native:
                     issues[pos] = issue.model_copy(update={"native": native})
         return {str(key): value for key, value in self.parents.items()}
 
@@ -132,7 +137,8 @@ def collect_relationships(
         {
             key: index
             for key, index in previous.epics.items()
-            if QualifiedIssue.parse(key).repo in carried_repos
+            if (identity := QualifiedIssue.parse(key)).repo in carried_repos
+            and identity not in failed
         }
         if previous is not None
         else {}
@@ -144,12 +150,8 @@ def collect_relationships(
     candidates = set(old)
     default = TriageConfig()
 
-    records = chain(
-        ((repo, raw, False) for repo, raw in listed),
-        ((repo, raw, True) for repo, raw in viewed),
-    )
-    for repo, raw, individual in records:
-        item = QualifiedIssue(repo, raw["number"])
+    def ingest(item: QualifiedIssue, raw: dict[str, Any], *, individual: bool) -> None:
+        repo = scope[item.repo]
         state: RelatedState = _state(raw.get("state")) if individual else "open"
         states[item] = state
         if (count := raw.get("nativeChildCount")) is not None and type(count) is int and count >= 0:
@@ -179,6 +181,13 @@ def collect_relationships(
         if index is not None:
             candidates.add(item)
             epics[str(item)] = index
+        elif individual:
+            epics.pop(str(item), None)  # A new view supersedes even a carried index.
+
+    for repo, raw in listed:
+        ingest(QualifiedIssue(repo, raw["number"]), raw, individual=False)
+    for repo, raw in viewed:
+        ingest(QualifiedIssue(repo, raw["number"]), raw, individual=True)
 
     # An operator-ranked parent is a bounded candidate even if all its children
     # are closed and no open issue would otherwise bring it into view.
@@ -200,6 +209,21 @@ def collect_relationships(
     fresh_owners: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)
     disputed = set(failed)
 
+    # Finish the bounded view pass before merging any detail states. Each
+    # in-scope ancestor reached by native backlink is viewed at most once.
+    pending = sorted(candidates.difference(states), reverse=True)
+    while pending:
+        parent = pending.pop()
+        if parent.repo not in fresh_repos or parent in states or parent in disputed:
+            continue
+        record = read_seen_parent(parent)
+        if record is None:
+            disputed.add(parent)
+            continue
+        ingest(parent, record, individual=True)
+        if (ancestor := backlinks.get(parent)) is not None and ancestor.repo in fresh_repos:
+            pending.append(ancestor)
+
     # Reconcile a qualified issue once, even when it is itself a parent, or
     # two fresh lists report it. No ordering of the reads can hide open work.
     def observe(issue: QualifiedIssue, observed: RelatedState) -> None:
@@ -209,27 +233,9 @@ def collect_relationships(
             observed = "open" if "open" in (known, observed) else "unknown"
         states[issue] = observed
 
-    need_view = candidates.difference(states)
     for parent in sorted(candidates):
-        if parent.repo not in fresh_repos:
+        if parent.repo not in fresh_repos or (parent not in states and parent not in inbound):
             continue
-        if parent in need_view:
-            record = read_seen_parent(parent)
-            if record is None:
-                disputed.add(parent)
-                if parent not in inbound:
-                    continue  # No positive evidence the ranked or former parent still exists.
-            else:
-                observe(parent, _state(record.get("state")))
-                if index := _viewed_parent_index(
-                    forge,
-                    scope[parent.repo],
-                    parent.number,
-                    record,
-                    config.get(scope[parent.repo], default),
-                    viewer,
-                ):
-                    epics[str(parent)] = index
         try:
             listing = forge.list_sub_issues(repo=scope[parent.repo], number=parent.number)
         except ForgeError, UnsupportedForgeOperation:
@@ -273,7 +279,12 @@ def collect_relationships(
                 prior.state if prior else carried_states.get(parent, "unknown")
             )
             state = states.get(parent, previous_state)
-            complete = prior is not None and prior.complete and parent not in disputed
+            complete = (
+                prior is not None
+                and prior.complete
+                and parent not in disputed
+                and counts.get(parent, len(prior.children)) == len(prior.children)
+            )
             raw_children = (
                 {QualifiedIssue.parse(k): s for k, s in prior.children.items()} if prior else {}
             )

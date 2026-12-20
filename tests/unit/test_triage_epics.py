@@ -503,6 +503,113 @@ def test_oversize_issue_number_discards_index_not_native_evidence():
     assert not facts.epics and facts.native_parents()[PARENT].children == {f"{REPO}#12": "open"}
 
 
+def test_reopened_carried_parent_is_not_settled_by_its_old_issue_state():
+    other = "team/other"
+    scope = Scope.group([REPO, other])
+    grand = f"{other}#20"
+    merged = _pr_closing(owner="team", name="product", number=10, pr_number=30)
+    forge = FakeForge(
+        issues={REPO: [_raw(11, nativeParent=PARENT)], other: [_raw(20, nativeChildCount=1)]},
+        prs={REPO: [{**merged, "state": "MERGED"}], other: []},
+        closed={(REPO, 10): _raw(10, "CLOSED", nativeParent=grand, closedAt=NOW.isoformat())},
+        sub_issues={(REPO, 10): (_child(11),), (other, 20): (_child(10, "closed"),)},
+    )
+    judged = _judged(10)
+    first = collect_facts(forge, scope, now=NOW, judged=judged.issues)
+    assert classify(first, judged).settled
+    forge.sub_issues[(other, 20)] = (_child(10),)
+    fresh, _ = collect_facts_counted(
+        forge, scope, now=NOW, only=[other], previous=first, judged=judged.issues
+    )
+    parent = next(i for i in fresh.issues if i.key == "product#10")
+    assert parent.state == "open" and parent.closed_at is None and parent.stage == "backlog"
+    assert not classify(fresh, judged).settled
+    page = render_issues(fresh, judged)
+    assert 'data-stage="backlog"' in page.split('data-key="product#10"', 1)[1].split(">", 1)[0]
+
+
+def test_ranked_parent_view_contributes_count_and_nested_backlink():
+    forge = _forge(
+        [],
+        closed={
+            (REPO, 10): _raw(10, nativeChildCount=2, nativeParent=f"{REPO}#20"),
+            (REPO, 20): _raw(20, "CLOSED"),
+        },
+        sub_issues={(REPO, 10): (_child(11, "closed"),), (REPO, 20): (_child(10),)},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW, ranked_epics=["product#10"])
+    checks = classify(facts, _judged())
+    assert not facts.native_parents()[PARENT].complete
+    assert not checks.parents_with_all_children_closed
+    assert checks.closed_parents_with_open_children == {f"{REPO}#20": [PARENT]}
+    assert _parent_calls(forge) == [(REPO, 10), (REPO, 20)]
+
+
+def test_closed_child_with_fresh_reparenting_cannot_complete_old_group():
+    other = "team/other"
+    scope = Scope.group([REPO, other])
+    new = f"{REPO}#20"
+    forge = FakeForge(
+        issues={
+            REPO: [_raw(10, nativeChildCount=1), _raw(20)],
+            other: [_raw(11, nativeParent=PARENT)],
+        },
+        prs={REPO: [], other: []},
+        closed={(other, 11): _raw(11, "CLOSED", nativeParent=new)},
+        sub_issues={(REPO, 10): (_child(11, repo=other),)},
+    )
+    first = collect_facts(forge, scope, now=NOW)
+    forge.issues[other] = []
+    fresh, _ = collect_facts_counted(
+        forge, scope, now=NOW, previous=first, only=[other], judged=["other#11"]
+    )
+    assert not fresh.native_parents()[PARENT].complete
+    assert not fresh.native_parents()[PARENT].children
+    assert fresh.native_parents()[new].children == {f"{other}#11": "closed"}
+    assert not classify(fresh, _judged()).parents_with_all_children_closed
+
+
+@pytest.mark.parametrize("change", ["removed", "malformed", "untrusted"])
+def test_new_judgement_cannot_reuse_a_carried_index_after_a_fresh_view(change):
+    other = "team/other"
+    scope = Scope.group([REPO, other])
+    original = _index(("S1", 11, []), ("S2", 12, ["S1"]))
+    forge = FakeForge(
+        issues={REPO: [_raw(11, nativeParent=PARENT), _raw(12)], other: []},
+        prs={REPO: [], other: []},
+        closed={(REPO, 10): _raw(10, "CLOSED", body=original)},
+        sub_issues={(REPO, 10): (_child(11),)},
+    )
+    first = collect_facts(forge, scope, now=NOW)
+    judged = _judged(12, batches=[{"id": "later", "title": "Later", "ids": ["product#12"]}])
+    assert PARENT in first.other_parents and "Epic order warning" in render_backlog(first, judged)
+    if change == "untrusted":
+        forge.closed[(REPO, 10)] = _raw(
+            10, "CLOSED", body=original, author={"login": "outside"}, authorAssociation="NONE"
+        )
+    else:
+        body = "" if change == "removed" else "<!-- fr-epic:broken -->"
+        forge.closed[(REPO, 10)] = _raw(10, "CLOSED", body=body)
+    fresh, _ = collect_facts_counted(
+        forge, scope, now=NOW, previous=first, only=[other], judged=["product#10"]
+    )
+    assert PARENT not in fresh.epics
+    assert "Epic order warning" not in render_backlog(fresh, judged)
+
+
+def test_open_need_known_only_through_independently_viewed_parent_still_warns():
+    body = _index(("S1", 11, []), ("S2", 12, ["S1"]))
+    forge = _forge(
+        [_raw(10, body=body), _raw(12), _raw(13, nativeParent=CHILD)],
+        closed={(REPO, 11): _raw(11)},
+        sub_issues={(REPO, 10): ForgeError("unavailable"), (REPO, 11): (_child(13),)},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW)
+    judged = _judged(12, batches=[{"id": "later", "title": "Later", "ids": ["product#12"]}])
+    assert CHILD in facts.other_parents
+    assert "team/product#12 needs team/product#11" in render_backlog(facts, judged)
+
+
 def test_identical_issue_numbers_never_satisfy_another_repos_epic_need():
     other = "elsewhere/inventory"
     scope = Scope.group([REPO, other])

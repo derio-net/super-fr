@@ -121,15 +121,18 @@ class EpicRelationships:
             QualifiedIssue(i.repo, i.number): i.state for i in self.facts.issues
         }
         native_states: dict[QualifiedIssue, str] = {}
-        for parent in self.parents.values():
+
+        def observe(key: str, state: str) -> None:
+            if state == "unknown":
+                return
+            issue = QualifiedIssue.parse(key)
+            if issue.repo in self.visible and native_states.get(issue) != "open":
+                native_states[issue] = state
+
+        for ref, parent in self.parents.items():
+            observe(ref, parent.state)
             for key, state in parent.children.items():
-                child = QualifiedIssue.parse(key)
-                if (
-                    child.repo in self.visible
-                    and state != "unknown"
-                    and native_states.get(child) != "open"
-                ):
-                    native_states[child] = state
+                observe(key, state)
         # The reconciled native list may be newer than an untouched repo's issue list.
         states.update(native_states)
         needs: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)

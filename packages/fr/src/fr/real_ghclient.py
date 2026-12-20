@@ -1098,8 +1098,12 @@ class RealGhClient:
     @_hosted
     def view_issue_record(self, repo: str, number: int, *, native: bool = False) -> dict[str, Any]:
         raw = cast("dict[str, Any]", _gh.view_issue(repo, number))
-        if native and raw.get("state") == "OPEN" and "/pull/" not in str(raw.get("url")):
-            # Judged open issues beyond the bulk cutoff need the same cheap hints.
+        if (
+            native
+            and raw.get("state") in ("OPEN", "CLOSED")
+            and "/pull/" not in str(raw.get("url"))
+        ):
+            # A judged issue can close and move to another parent in the same refresh.
             issue = QualifiedIssue(repo, number)
             try:
                 with _gh.relationship_response(issue):
