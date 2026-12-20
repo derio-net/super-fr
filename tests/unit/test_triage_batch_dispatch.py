@@ -496,30 +496,48 @@ def test_the_checkouts_repo_models_yaml_overrides_the_user_orchestrator_binding(
     assert item.payload["model"] == "repo-model"
 
 
-def malformed_bindings(clone: Path, source: str) -> Path:
+BROKEN_BINDINGS = [
+    pytest.param(b"claude-code: [unclosed\n", "not valid YAML: expected ',' or ']'", id="yaml"),
+    pytest.param(b"claude-code: \xff\n", "not valid UTF-8: invalid start byte", id="encoding"),
+    pytest.param(None, "cannot read", id="directory"),
+]
+
+
+def malformed_bindings(clone: Path, source: str, data: bytes | None) -> Path:
     from fr.models import default_models_path
 
     path = clone / ".fr" / "models.yaml" if source == "repo" else default_models_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("claude-code: [unclosed\n")
+    if data is None:
+        path.mkdir()
+    else:
+        path.write_bytes(data)
     return path
 
 
-def assert_binding_refusal(code: int, out: str, path: Path) -> None:
+def assert_binding_refusal(code: int, out: str, path: Path, problem: str) -> None:
     assert code == 2, out
-    assert f"{path}: not valid YAML: expected ',' or ']'" in out
-    assert "(line 2, column 1)" in out
+    assert f"{path}: {problem}" in out
+    if "YAML" in problem:
+        assert "(line 2, column 1)" in out
     assert "Traceback" not in out
 
 
 @pytest.mark.parametrize("source", ["repo", "user"])
+@pytest.mark.parametrize(("data", "problem"), BROKEN_BINDINGS)
 def test_dispatch_refuses_malformed_bindings_before_launch(
-    tmp_path: Path, gh: FakeGhClient, runner: FakeRunner, checkout: FakeCheckout, source: str
+    tmp_path: Path,
+    gh: FakeGhClient,
+    runner: FakeRunner,
+    checkout: FakeCheckout,
+    source: str,
+    data: bytes | None,
+    problem: str,
 ) -> None:
     _state(tmp_path, judgements=_no_model_judgements())
-    path = malformed_bindings(checkout.path, source)
+    path = malformed_bindings(checkout.path, source, data)
     code, out = _dispatch(tmp_path, "lifecycle", "--yes")
-    assert_binding_refusal(code, out, path)
+    assert_binding_refusal(code, out, path, problem)
     assert runner.calls == []
     assert _mutations(gh) == []
     assert not load_judgements(tmp_path / "judgements.yaml").batches[0].events

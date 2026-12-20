@@ -528,7 +528,7 @@ A looping driver sorts every failure into one of two kinds.
 `--once`, a run without `--yes` and the cloud entry `fr triage drive pass` keep their exit
 codes for every failure.
 
-A malformed `models.yaml` in the target repo or your user configuration stops a batch
+An unreadable or malformed `models.yaml` in the target repo or your user configuration stops a batch
 launch with exit 2. The driver names the file and problem, including the YAML line and
 column when available. Fix the file before resuming. A wave claim can already exist,
 but the failed launch starts no runner and adds no dispatch marker.

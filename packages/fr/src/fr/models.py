@@ -77,10 +77,16 @@ def _yaml_problem(exc: yaml.YAMLError) -> str:
 
 def load_models(path: Path) -> ModelsConfig:
     """Parse a ``harness → tier → model`` mapping. A missing file yields ``{}``."""
-    if not path.exists():
-        return {}
     try:
-        raw = yaml.safe_load(path.read_text()) or {}
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except UnicodeDecodeError as exc:
+        raise ModelsError(f"{path}: not valid UTF-8: {exc.reason} at byte {exc.start}") from exc
+    except OSError as exc:
+        raise ModelsError(f"{path}: cannot read: {exc.strerror or exc}") from exc
+    try:
+        raw = yaml.safe_load(text) or {}
     except yaml.YAMLError as exc:
         raise ModelsError(f"{path}: not valid YAML: {_yaml_problem(exc)}") from exc
     if not isinstance(raw, dict):

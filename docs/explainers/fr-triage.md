@@ -287,10 +287,11 @@ fr-debugging run for a batch created or edited with `--skill debug`) and one pul
 forge only with `--yes`; without it they print the plan. A `cancel` of a batch that was never
 dispatched labels and comments nothing, needs no clone, and only releases the claims of this scope.
 
-`dispatch` reads the target repo’s model bindings and your user bindings before starting
-the runner. If either `models.yaml` is malformed, it exits 2 and names the file and problem.
-For invalid YAML it includes the line and column when available. Fix that file and retry;
-the batch has not been marked in progress.
+`dispatch` reads the target repo's model bindings and your user bindings before starting
+the runner. A missing `models.yaml` supplies no bindings. An unreadable file, invalid UTF-8
+or malformed YAML stops dispatch with exit 2. The message names the file and problem,
+including the YAML line and column when available. Fix the file and retry; the batch has
+not been marked in progress.
 
 `create` and `edit` check proposed members against the forge. Use a child instead of
 an issue with native children (even closed ones) or a trusted [epic index](../epics.md).
