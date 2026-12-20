@@ -11,7 +11,7 @@ tldr: |
   (rarely two), and it carries the work to a pull request. The steps it follows
   are not buried in the tool: they are a workflow shape, a short YAML file that
   lists the steps, and your own repository can extend or replace it. Before the first step runs,
-  `fr run start` creates a separate Git worktree and development container, so
+  `fr run start` creates or reuses an isolated workspace, so
   the autonomous run cannot wander through your original checkout. It also keeps a durable
   record of the run's progress on the feature branch, so you can review the run
   or pick it back up after the chat ends. Inside that boundary the agent writes
@@ -63,8 +63,9 @@ and the tool that runs them stays as it is.
 
 That autonomy begins with a hard physical boundary, and the boundary exists
 before the first step of the shape runs. The run does not set it up as a step;
-it gets it ready-made. **`fr run start` creates the isolated workspace**: a
-separate Git worktree, plus the project's development container. Only then does it write
+it gets it ready-made. **`fr run start` creates or reuses the isolated workspace**:
+typically a separate Git worktree plus the project's development container.
+For an epic child the readiness check already needs that workspace. Only then does `start` write
 down that a run exists. Everything after that happens inside it.
 
 Autonomous
@@ -88,7 +89,7 @@ operator through it.
 
 ```mermaid
 flowchart TD
-    A[You describe the outcome] --> X[fr run start creates the workspace and the run record]
+    A[You describe the outcome] --> X[fr run start ensures isolation and creates the run record]
     X --> B[Agent studies the existing project inside it]
     B --> C[You answer a question round, rarely two]
     C --> D[Agent writes the design and acceptance tests]
@@ -137,7 +138,7 @@ compatibility requirements, examples or known risks instead.
 Because the pipeline is a shape, the command also takes an optional shape name.
 `/fr-goal` runs the feature-delivery shape this article describes.
 `/fr-goal <name>` runs another one that the project or the plugin provides
-(`plugins/super-fr/skills/fr-goal/SKILL.md:14-27`). Most requests never need
+(`plugins/super-fr/skills/fr-goal/SKILL.md:11-15`). Most requests never need
 the argument. When you use it, nothing in the rest of this article changes:
 the machinery is the same, and only the list of steps differs.
 
