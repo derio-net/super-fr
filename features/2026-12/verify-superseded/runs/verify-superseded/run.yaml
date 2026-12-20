@@ -1,0 +1,14 @@
+schema_version: 13
+run: 2026-12-verify-superseded
+workflow: fr-debugging@1
+branch: fix/verify-superseded
+started: '2026-12-20T08:21:56+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 10.1.1
