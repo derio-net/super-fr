@@ -48,6 +48,7 @@ ASK_STATE: Any = SimpleNamespace(
 def _settings(*, pr: str = "auto", pr_body: str = "full") -> Any:
     return SimpleNamespace(
         settings=SimpleNamespace(
+            placement="repo",
             git=SimpleNamespace(pr=pr),
             forge=SimpleNamespace(
                 pr_body=pr_body,

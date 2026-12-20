@@ -35,6 +35,13 @@ def test_proven_absence_or_typed_obligations(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="gates"):
         mixed.policy(repo)
     empty.policy(repo)
+    # p4-r2: a pre-merge human check bears no gate, so gates off does not refuse it.
+    pre_only = parse_followup(
+        "schema_version: 1\ntester:\n"
+        "  - {id: a, phase: pre-merge, action: Switch, expect: Reconnect}\n"
+    )
+    assert not pre_only.gates
+    pre_only.policy(repo)
 
 
 @pytest.mark.parametrize(

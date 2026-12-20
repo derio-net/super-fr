@@ -96,8 +96,8 @@ class Followup(BaseModel):
         if self.none:
             return
         settings = load_settings(root).settings
-        if settings.artifacts.gates == "off":
-            raise ValueError("followup work requires gates; artifacts.gates is off")
+        if settings.artifacts.gates == "off" and self.gates:
+            raise ValueError("gate-bearing followup work requires gates; artifacts.gates is off")
         if problem := unlisted_envs(self.environments, settings.final_envs()):
             raise ValueError(problem)
 

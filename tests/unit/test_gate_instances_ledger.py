@@ -109,7 +109,7 @@ def test_collect_rereads_a_known_pr_whose_env_instance_is_held() -> None:
     since = COLLECT_NOW - timedelta(days=30)
     known = {(repo, 1): [PROD], (repo, 2): ["gate:tester", "gate:tester-passed"]}
     out = _ledger_reads(
-        forge, prs, [("alpha", p.head_ref, since) for p in prs], [repo], None, known
+        forge, prs, [("alpha", p.head_ref, since) for p in prs], [repo], None, known, frozenset()
     )
     asked = [kw["number"] for name, kw in forge.calls if name == "pr_labels"]
     assert asked == [1]  # an env instance still held: its labels are read again

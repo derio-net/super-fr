@@ -243,5 +243,7 @@ def test_an_unreadable_ops_carrier_marks_the_promotion_unknown(tmp_path: Path) -
     (tmp_path / PLAN / "ops.yaml").write_text("ops: [\n")
     exit_ = run_exit(tmp_path, state)
     assert "ops-post" in exit_.gates and exit_.promotion_unknown
+    # p4-r1: an unreadable carrier is not a gate-remap failure.
+    assert exit_.remap_problem is None
     ok = tmp_path / "ok"
     assert not run_exit(ok, _repo(ok, ops="post-merge")).promotion_unknown

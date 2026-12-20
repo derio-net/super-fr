@@ -183,7 +183,9 @@ def _promote(exit_: Exit, repo_root: Path, state: RunState, layout: Layout | Non
         return exit_
     try:
         source = obligations(repo_root, state, layout=layout, reviewed=state.cursor == "deliver")
-    except (OSError, ValueError, SettingsError) as exc:
+    except OSError, ValueError, SettingsError:
+        # An unreadable source holds both gates (l-errors-r4). It is not a gate remap
+        # failure: `remap_problem` stays for a real `exit:` remap.
         both = frozenset({"ops-pre", "ops-post"})
         return replace(
             exit_,
@@ -191,7 +193,6 @@ def _promote(exit_: Exit, repo_root: Path, state: RunState, layout: Layout | Non
             ops_promoted=True,
             promoted=both,
             promotion_unknown=True,
-            remap_problem=str(exc),
         )
     ops = frozenset(g for g in source.gates if g.startswith("ops-"))
     return replace(

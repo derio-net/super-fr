@@ -204,6 +204,18 @@ def same_pr(recorded: str, pr: str) -> bool:
     return number.isdigit() and recorded.rstrip("/").rsplit("/", 1)[-1] == number
 
 
+def after_merge_carrier(state: RunState) -> str:
+    """Where a post-merge step belongs, as a route the run's version accepts (p4-r3)."""
+    if state.workflow == "fr-debugging@1":
+        return (
+            f"the reviewed debug followup (preview `fr run reshape {state.run}`, "
+            "then declare it on fr-debugging@2)"
+        )
+    if state.workflow.startswith("fr-debugging@"):
+        return f"the reviewed debug followup (`fr run reshape {state.run} --reopen-debug`)"
+    return "the plan's ops.yaml"
+
+
 def deliver_pr_ask_gate(repo_root: Path, state: RunState, pr: str | None) -> None:
     """Under `git.pr: ask` (spec 2026-11-04-repo-feature-settings R12), `deliver`
     accepts only the PR `fr pr create` opened: the one the cursor recorded."""
@@ -349,11 +361,7 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
     if handwritten := handwritten_after_merge(live, minimal=minimal):  # post-merge-steps R4
         edit = pr_command(repo_root, "edit", ref=ref, body=rel)
         lines = "\n".join(f"  {line}" for line in handwritten)
-        carrier = (
-            "the reviewed debug followup (fr run reshape --reopen-debug)"
-            if state.workflow.startswith("fr-debugging@")
-            else "the plan's ops.yaml"
-        )
+        carrier = after_merge_carrier(state)
         raise RunRefusal(
             (
                 Say(
