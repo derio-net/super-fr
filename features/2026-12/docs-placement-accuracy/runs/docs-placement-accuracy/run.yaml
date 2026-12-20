@@ -13,7 +13,7 @@ steps:
       spec: spec.md
   spec-review:
     state: running
-    at: '2026-12-20T20:47:26+00:00'
+    at: '2026-12-20T21:40:16+00:00'
     units:
       step/spec-review:
         attempts:
@@ -22,6 +22,14 @@ steps:
           harness: omp
           tier: hard
           bound: openai-codex/gpt-6.3-astra
+          session: 01a29526-fb84-71b8-a788-f950223c07dc
+          returned: '2026-12-20T21:40:16+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-20T21:40:16+00:00'
+          agent_type: super-fr:fr-spec-reviewer
+          harness: omp
+          tier: hard
+          bound: anthropic/claude-opus-5-5
           session: 01a29526-fb84-71b8-a788-f950223c07dc
   plan:
     state: pending
