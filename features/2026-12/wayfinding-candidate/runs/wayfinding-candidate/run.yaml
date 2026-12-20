@@ -3,7 +3,7 @@ run: 2026-12-wayfinding-candidate
 workflow: fr-goal-light@1
 branch: feat/wayfinding-candidate
 started: '2026-12-20T14:58:07+00:00'
-cursor: spec-plan-review
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -27,17 +27,25 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: running
-    at: '2026-12-20T15:05:49+00:00'
+    state: done
+    at: '2026-12-20T15:12:12+00:00'
     units:
       step/spec-plan-review:
         attempts:
         - dispatched: '2026-12-20T15:05:49+00:00'
+          agent: ChartSpec
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           tier: hard
           bound: openai-codex/gpt-6.3-astra
           session: 01a293f4-93fe-72bc-a83f-9569ae62c730
+          returned: '2026-12-20T15:11:56+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: ChartSpec
+          findings: s1,s2,s3,s4,s5,s6
   plan-review:
     state: pending
   implement:
