@@ -29278,6 +29278,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-20T14:58:59.992794Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -37098,6 +37105,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-20T14:59:04.967140Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -37974,6 +37988,11 @@ batches:
     patch_id: a584cb20990626879672110c02cfc96f666cb7ae
   - kind: post_merge
     at: '2026-12-18T18:33:59.320829Z'
+  - kind: closeout
+    at: '2026-12-20T14:59:09.899826Z'
+    runner: hand
+    handle: archived
+    archived: 0
 - id: rework-cleanup
   title: Clean up a new rework plan when the spec row is refused
   ids:
@@ -38000,6 +38019,11 @@ batches:
     patch_id: e0d3414f1280e2fecbff7bf0e68f2483b26198d8
   - kind: post_merge
     at: '2026-12-18T18:34:02.855289Z'
+  - kind: closeout
+    at: '2026-12-20T14:59:14.856328Z'
+    runner: hand
+    handle: archived
+    archived: 0
 - id: model-family-warning
   title: Avoid a false family warning for provider-qualified model IDs
   ids:
@@ -38026,6 +38050,11 @@ batches:
     patch_id: ab2e3995af76cd033b5e501add408d67dd1ba0e1
   - kind: post_merge
     at: '2026-12-18T20:02:29.039527Z'
+  - kind: closeout
+    at: '2026-12-20T14:59:19.789460Z'
+    runner: hand
+    handle: archived
+    archived: 0
 - id: test-plan-headings
   title: Keep child headings out of Test Plan steps
   ids:
@@ -38052,6 +38081,11 @@ batches:
     patch_id: 8625c9b58aae9d4b7b3f121487a6ae134a540a79
   - kind: post_merge
     at: '2026-12-18T20:02:32.556649Z'
+  - kind: closeout
+    at: '2026-12-20T14:59:24.760808Z'
+    runner: hand
+    handle: archived
+    archived: 0
 - id: model-path-wrap
   title: Check the full changed agent path even when terminal output wraps
   ids:
@@ -38079,6 +38113,11 @@ batches:
     patch_id: 8d9f07d4b0dbfc3c8bddbf107b878d66e0a43b22
   - kind: post_merge
     at: '2026-12-18T21:45:29.277600Z'
+  - kind: closeout
+    at: '2026-12-20T14:59:29.744993Z'
+    runner: hand
+    handle: archived
+    archived: 0
 - id: scope-test-path
   title: Keep a following test path distinct from the optional scope base
   ids:
@@ -38105,6 +38144,11 @@ batches:
     patch_id: 21717d4627b17e74e02a646c0cc2d7fad21d0f2c
   - kind: post_merge
     at: '2026-12-18T21:45:32.859237Z'
+  - kind: closeout
+    at: '2026-12-20T14:59:34.735467Z'
+    runner: hand
+    handle: archived
+    archived: 0
 - id: epic-triage
   title: 'Epics 3/4: trusted relationships, derived triage groups and order warnings'
   ids:
@@ -38121,6 +38165,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: openai-codex/gpt-6.3-astra
+  events:
+  - kind: dispatch
+    at: '2026-12-20T14:59:44.106786Z'
+    runner: herdr-core
+    handle: t1dg
+    branch: feat/batch-epic-triage
 - id: workflow-solo
   title: 'S3: manifests, station roles, step commits and solo staffing'
   ids:
@@ -38137,6 +38187,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: openai-codex/gpt-6.3-astra
+  events:
+  - kind: dispatch
+    at: '2026-12-20T15:00:16.775404Z'
+    runner: herdr-core
+    handle: t1dh
+    branch: feat/batch-workflow-solo
 features:
 - rank: 1
   title: "Keep quiet preflights read-only and placement writes recoverable"
@@ -41632,6 +41688,17 @@ queues:
   - kind: train_end
     at: '2026-12-18T21:45:39.016949Z'
     detail: 'the train ends: landed model-path-wrap, scope-test-path'
+  - kind: queue_merged
+    at: '2026-12-20T14:57:37.353365Z'
+    main: 9120a5d08c22d3327e3eed680306f994f6ad10d7
+  - kind: release_train
+    at: '2026-12-20T14:58:41.474280Z'
+    base: 6b77a9753d72f0ce2ead453dde5e02f9ce0f50e8
+    slot: 1
+    release:
+      sha: b322354cc955b3eafd0104d100271ee95ccf3385
+      kind: rc
+      version: 11.0.0-rc.1
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
