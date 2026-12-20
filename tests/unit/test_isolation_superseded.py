@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.isolation import landing, local
 from fr.isolation.reap import ReapRefused
 from fr.isolation.runner import subprocess_runner
@@ -380,8 +381,8 @@ def test_later_unrelated_deletion_pin_cannot_override_a_discard(tmp_path, monkey
 
 def test_discarded_edit_cannot_borrow_earlier_archive_history(tmp_path, monkeypatch):
     repo, runner, target, state = _upped(tmp_path, monkeypatch)
-    src = "docs/fr/specs/s1.md"
-    dst = "docs/fr/implemented/specs/s1.md"
+    src = f"{ARTIFACT_ROOT}/specs/s1.md"
+    dst = f"{ARTIFACT_ROOT}/implemented/specs/s1.md"
     (repo / src).parent.mkdir(parents=True, exist_ok=True)
     _commit_in_worktree(repo, src, "original\n")
     _git_out(state.worktree, "merge", "--ff-only", "main")
