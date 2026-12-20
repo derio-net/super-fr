@@ -348,3 +348,13 @@ Findings:
 - none
 
 Changed: Nothing.
+
+<!-- fr:journal kind=discovery scope=spec id=page-fr-writer-trust created=2026-12-20T23:33:46+00:00 -->
+### page-fr-writer-trust · discovery · docs/fr-writer-trust.md: true-as-written
+
+Phase 3 audit.
+
+Findings:
+- none
+
+Changed: Nothing. The quiet fr/fr-config claims, the atomic push and the 3 attempts match git_policy/push.py:392,533-660.
