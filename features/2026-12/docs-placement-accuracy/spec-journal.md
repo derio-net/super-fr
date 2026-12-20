@@ -338,3 +338,13 @@ Findings:
 - 'resolves live first, then archived', 'every live and archived spec', 'delivered when ... archived', 'If a move ... fails' state the repo behaviour without saying so (epic/speclink.py:59-70)
 
 Changed: 'The file' opens with quiet and stealth (epic root epics/<slug>/ holding epic.md, journal.md, closed.yaml; FR_EPICS_DIR), then repo with its archive move. The journal, reference, spec-link, readiness and close passages are qualified per placement.
+
+<!-- fr:journal kind=discovery scope=spec id=page-exit-gates-release-walk created=2026-12-20T23:33:31+00:00 -->
+### page-exit-gates-release-walk · discovery · docs/exit-gates-release-walk.md: no-placement-claims
+
+Phase 3 audit.
+
+Findings:
+- none
+
+Changed: Nothing.
