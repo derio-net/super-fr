@@ -189,3 +189,23 @@ Restored frozen target validation. HEAD, fully qualified refs and traversal all 
 ### p1b-r10-resolved · finding [fixed] · resolves p1b-r10: Future run stamps with familiar fields can supply merged defaults (phase 1)
 
 Validate the stamp before extracting workflow identity. A future cursor leaves the dependent walk owed.
+
+<!-- fr:journal kind=decision scope=plan id=p2-issued-ticket created=2026-12-20T18:01:10+00:00 phase=2 -->
+### p2-issued-ticket · decision · One unit decision, one open attempt and its validated successors (phase 2)
+
+Each ticket holds the execution digest, station, source and initial revisions. The cursor seal covers the attempt and its transitions. Claim, evidence and human-result writers compare the predecessor under the placement lock; the record engine checks owned preimages and the expected overlay before recording a return. A command left open is uncertain, not ready to rerun. Record 14 carries ticket and edits; the older live run continues to use its own record schema.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-placement-identity created=2026-12-20T18:01:10+00:00 phase=2 -->
+### p2-placement-identity · discovery · A local checkout path does not identify a movable repository (phase 2)
+
+The relocated workspace fixture exposed that the path of a local origin can change between issue and pickup. Local repositories use the product history root rather than a host path. Projection checks published placement inputs and the product feature branch separately; publication receipts and CI orchestration belong to the following phase.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-client-handoff created=2026-12-20T18:01:10+00:00 phase=2 -->
+### p2-client-handoff · discovery · Installed scenario and client walks have separate evidence (phase 2)
+
+The final focused devcontainer selection passed 58 tests, including installed solo-tickets and refusal of a non-interactive solo-live-handoff. Ruff and scoped mypy passed. No live client walk was run; independent Claude Code, OpenCode, Hermes and omp observations remain owed. The three shipped defaults stay on schema 1 until the cutover phase.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-compatibility created=2026-12-20T18:01:10+00:00 phase=2 -->
+### p2-compatibility · discovery · Preserve v13 acceptance anchors and exercise sealed dispatch on redispatch (phase 2)
+
+Draft matrix job 156306364416 no longer reported missing spec references but found two historical omp test anchors absent. Restored substantive writer round-trip through the frozen v13 reader and the isolated v12 to v13 hop, retaining current end-to-end migration. Updated the installed scenario to migrate its old omp attempt before strict validation. Ten targeted checks passed including that scenario. No frozen acceptance changes. The first serial bounded run passed 785 with five fixture failures. Rebuilt v4 without a modern execution map, allowed git only in the no-model execution guard, controlled time before issuing the sealed tickets, and returned the actual replacement ticket. All five targeted cases passed.
