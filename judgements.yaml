@@ -29646,6 +29646,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-20T20:31:05.561548Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -37816,6 +37823,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-20T20:31:10.956152Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -42494,6 +42508,55 @@ queues:
     at: '2026-12-20T20:24:09.205238Z'
     detail: 'not landed: the release changed: it could not be computed again (the release facts could
       not be read: Post "https://api.github.com/graphql": unexpected EOF)'
+  - kind: train_open
+    at: '2026-12-20T20:28:29.794712Z'
+    base: b322354cc955b3eafd0104d100271ee95ccf3385
+    members:
+    - batch: epic-triage
+    - batch: architecture-freshness
+    - batch: model-load-refusal
+  - kind: queue_built
+    at: '2026-12-20T20:29:35.511131Z'
+    slot: 1
+    sha: 5a30eab9f30878d10bed19ffc0362d94e5aa9b79
+    entry:
+      batch: epic-triage
+    head: e8d5c0b73ecf6304222740b12e881cd0bb9f551a
+    patch_id: b289123a9c4b509da2e151ca034a9ebf56ed1df0
+    base: b322354cc955b3eafd0104d100271ee95ccf3385
+    parent: b322354cc955b3eafd0104d100271ee95ccf3385
+    release:
+      sha: 810eefa78fe4266e25e7e4d64a63ec2c5977912e
+      kind: rc
+      version: 11.0.0-rc.2
+  - kind: queue_built
+    at: '2026-12-20T20:30:13.650115Z'
+    slot: 2
+    sha: ee037d814e051ea4660fb841c3f4f4801008d0d8
+    entry:
+      batch: architecture-freshness
+    head: 52742c34b5daa35c2e085f181f6f44a32ee16310
+    patch_id: be990f733bd9f941899c7d00f190cccf2c8550eb
+    base: b322354cc955b3eafd0104d100271ee95ccf3385
+    parent: 5a30eab9f30878d10bed19ffc0362d94e5aa9b79
+    release:
+      sha: d9cec9fcfe196f9fb5fb3ccf4df77dc6ef89a35e
+      kind: rc
+      version: 11.0.0-rc.2
+  - kind: queue_built
+    at: '2026-12-20T20:30:52.972432Z'
+    slot: 3
+    sha: 2595783af8f9d4fa3509eb820f81106c927a8b75
+    entry:
+      batch: model-load-refusal
+    head: dc8e329865dceb04c44c7a9c88bdbfb9748eecb2
+    patch_id: f941f52b319a751c91424e5ee322ff6afb4561b5
+    base: b322354cc955b3eafd0104d100271ee95ccf3385
+    parent: ee037d814e051ea4660fb841c3f4f4801008d0d8
+    release:
+      sha: 5c077570ebc8e0710ebbea630edb0ccc1620ad89
+      kind: rc
+      version: 11.0.0-rc.2
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
