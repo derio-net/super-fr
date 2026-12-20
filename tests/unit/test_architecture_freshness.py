@@ -12,7 +12,7 @@ pytestmark = pytest.mark.own_artifacts
 CHECK = Path(__file__).resolve().parents[2] / "scripts/check_architecture_freshness.py"
 PIPELINE = "authored-src/pipeline.py"
 FRAGMENT = "architecture/pipeline.html"
-SOURCE = b'''\
+SOURCE = b"""\
 import json
 from pathlib import Path
 
@@ -24,7 +24,7 @@ placed = pinned & {i["number"] for i in issues if i["state"] == "open"}
 output = root / "architecture/pipeline.html"
 assert not output.exists()
 output.write_bytes(old + str(sorted(placed)).encode())
-'''
+"""
 
 
 @pytest.fixture
@@ -84,6 +84,21 @@ def test_matching_bytes_cannot_mask_counting_a_closed_pin(snapshot: Path) -> Non
     result = check(snapshot, source)
     assert result.returncode == 1, result.stderr
     assert "#20" in result.stderr and "placed" in result.stderr
+
+
+def test_absent_fragment_needs_a_rebuild(snapshot: Path) -> None:
+    fragment = snapshot / FRAGMENT
+    fragment.unlink()
+    result = check(snapshot)
+    assert result.returncode == 1 and FRAGMENT in result.stderr and "rebuild" in result.stderr
+    assert not fragment.exists()
+
+
+def test_ambiguous_issue_number_is_not_last_write_wins(snapshot: Path) -> None:
+    issues = [{"number": 10, "state": state} for state in ("closed", "open")]
+    (snapshot / "facts.json").write_text(json.dumps({"issues": issues}))
+    result = check(snapshot)
+    assert result.returncode == 2 and "unique issue numbers" in result.stderr
 
 
 def test_unreviewed_generator_is_not_run(snapshot: Path) -> None:
