@@ -288,3 +288,84 @@ pages, exit 0. guides/docs-currency.html's "Adopt it in your repo" leads with qu
 ### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
 
 Prose corrections to thirteen Markdown pages, each a local qualification of one statement; no code, and no repeated text worth folding into a shared section.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-20T23:58:33+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · gate-backfill.md said fr plan edit --tick writes a merged feature's plan on the placement branch with no PR under quiet; that plan is frozen (phase 3)
+
+Reviewer ReviewPhase3Guides (in scope: a page this phase owns still misleads about placement). Evidence: docs/gate-backfill.md:108-111 at d1b6493f24.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-20T23:58:33+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · review-lenses.md: 'uses that target's rules' was unqualified; under quiet/stealth the rules are fr-config's tip (phase 3)
+
+Reviewer ReviewPhase3Guides (in scope: a page this phase owns still misleads about placement). Evidence: docs/review-lenses.md:136 at d1b6493f24.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-20T23:58:33+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · ops.md: the git.pr ask paragraph named a housekeeping PR with no placement (phase 3)
+
+Reviewer ReviewPhase3Guides (in scope: a page this phase owns still misleads about placement). Evidence: docs/ops.md:517-522 at d1b6493f24.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-20T23:58:33+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · ops.md: the op-closure rule 'on the ops branch after the recorded head' is repo-only (phase 3)
+
+Reviewer ReviewPhase3Guides (in scope: a page this phase owns still misleads about placement). Evidence: docs/ops.md:536-539 at d1b6493f24.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-20T23:58:33+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · tester-gate.md: the exit table under 'Under quiet and stealth' named archive, fr archive and the housekeeping PR (phase 3)
+
+Reviewer ReviewPhase3Guides (in scope: a page this phase owns still misleads about placement). Evidence: docs/tester-gate.md:74-80 at d1b6493f24.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-12-20T23:58:33+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · merge-protection.md: issue intake's .fr/triage.yaml was not located, although the disposition said it was (phase 3)
+
+Reviewer ReviewPhase3Guides (in scope: a page this phase owns still misleads about placement). Evidence: docs/merge-protection.md:503 at d1b6493f24.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7 created=2026-12-20T23:58:33+00:00 phase=3 state=open review_scope=out -->
+### p3-r7 · finding [open] (reviewer: out of scope) · origin/main moved: the merge conflicts, and main's new quiet-config text needs the R14 check (phase 3)
+
+Reviewer ReviewPhase3Guides (out of scope: not caused by this change). Evidence: git merge-tree HEAD origin/main at d1b6493f24.
+
+<!-- fr:journal kind=review scope=plan id=review-p3 created=2026-12-20T23:58:33+00:00 phase=3 -->
+### review-p3 · review · Phase 3 review: 6 in-scope and 1 out-of-scope finding; the in-scope ones fixed in ec5a927123 (phase 3)
+
+The dispatched reviewer ReviewPhase3Guides (anthropic/claude-opus-5-5) reviewed d1b6493f24 against spec R1-R4, R3a and R14, reading each changed page whole.
+
+It confirmed: R4 on epics.md, the claims about where configuration lives, the quiet behaviour of the ops gate and tester gate, the lens rules, that R14 kept other text, and that the four unchanged pages are clean.
+
+It raised p3-r1..p3-r6 (in scope; each verified against the code and fixed in ec5a927123) and p3-r7 (out of scope; main was merged in bb86f583fc).
+
+Afterwards, fr docs check reports no placement finding on docs/*.md, the site builds 37 pages, and the fast tier (-n 0) gave 2113 passed, exit 0.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-20T23:58:33+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: gate-backfill.md said fr plan edit --tick writes a merged feature's plan on the placement branch with no PR under quiet; that plan is frozen (phase 3)
+
+Fixed in ec5a927123: gate-backfill.md:108-122 now splits the printed commands by placement: a merged plan's --tick is refused (artifacts/commit.py:719-757, placement/frozen.py:27-50); closeout outcome and set-status record in after-merge/ and push at once; a plan: key is discharged through its owed entry.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-20T23:58:33+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: review-lenses.md: 'uses that target's rules' was unqualified; under quiet/stealth the rules are fr-config's tip (phase 3)
+
+Fixed in ec5a927123: review-lenses.md:136-138 now qualifies it per placement (lenses/rules.py:121-133).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-20T23:58:33+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: ops.md: the git.pr ask paragraph named a housekeeping PR with no placement (phase 3)
+
+Fixed in ec5a927123: ops.md:517-523 now gives the housekeeping PR as the repo case only, and stage 8's code PR under quiet/stealth.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-20T23:58:33+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: ops.md: the op-closure rule 'on the ops branch after the recorded head' is repo-only (phase 3)
+
+Fixed in ec5a927123: ops.md:537-544 now gives the artifact branch after the artifact pin under quiet/stealth (ops/placement.py:791-816).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-20T23:58:33+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: tester-gate.md: the exit table under 'Under quiet and stealth' named archive, fr archive and the housekeeping PR (phase 3)
+
+Fixed in ec5a927123: tester-gate.md:74-82: the table now has its own section and gives both placements' exit-1 causes (tester/gate.py:514-521).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-12-20T23:58:33+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: merge-protection.md: issue intake's .fr/triage.yaml was not located, although the disposition said it was (phase 3)
+
+Fixed in ec5a927123: merge-protection.md:503-504 now locates it in the configuration space (config/migrate.py:50-58).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved created=2026-12-20T23:58:33+00:00 phase=3 state=open resolves=p3-r7 out_of_scope=true -->
+### p3-r7-resolved · finding [out-of-scope] · resolves p3-r7: origin/main moved: the merge conflicts, and main's new quiet-config text needs the R14 check (phase 3)
+
+Not caused by this change: main moved after this branch was cut. It was handled in this phase all the same: merge bb86f583fc took in origin/main with both sides kept (reviewed lines combined, generated blocks regenerated), and main's new owner-grant and epics text was checked under R14. It needed no correction.
