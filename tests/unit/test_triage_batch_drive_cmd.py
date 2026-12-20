@@ -1914,7 +1914,7 @@ def test_drive_refuses_malformed_bindings_before_launch(
     runner: FakeRunner,
     source: str,
     data: bytes | None,
-    problem: str,
+    problem: tuple[str, ...],
 ) -> None:
     world.issues[1] = "open"
     _put(world, 1, _me(), "b1", hours=1)

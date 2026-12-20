@@ -497,9 +497,17 @@ def test_the_checkouts_repo_models_yaml_overrides_the_user_orchestrator_binding(
 
 
 BROKEN_BINDINGS = [
-    pytest.param(b"claude-code: [unclosed\n", "not valid YAML: expected ',' or ']'", id="yaml"),
-    pytest.param(b"claude-code: \xff\n", "not valid UTF-8: invalid start byte", id="encoding"),
-    pytest.param(None, "cannot read", id="directory"),
+    pytest.param(
+        b"claude-code: [unclosed\n", ("expected ',' or ']'", "(line 2, column 1)"), id="yaml"
+    ),
+    pytest.param(
+        b"claude-code:\n  \x00", ("unacceptable character", "(line 2, column 3)"), id="nul"
+    ),
+    pytest.param(b'claude-code: "\\U00110000"', ("not valid YAML", "chr"), id="escape"),
+    pytest.param(b'claude-code: "\\UFFFFFFFF"', ("not valid YAML:",), id="overflow"),
+    pytest.param(b"claude-code: 2026-02-30", ("not valid YAML", "day"), id="date"),
+    pytest.param(b"claude-code: \xff\n", ("not valid UTF-8", "invalid start byte"), id="encoding"),
+    pytest.param(None, ("cannot read",), id="directory"),
 ]
 
 
@@ -515,11 +523,11 @@ def malformed_bindings(clone: Path, source: str, data: bytes | None) -> Path:
     return path
 
 
-def assert_binding_refusal(code: int, out: str, path: Path, problem: str) -> None:
+def assert_binding_refusal(code: int, out: str, path: Path, problem: tuple[str, ...]) -> None:
     assert code == 2, out
-    assert f"{path}: {problem}" in out
-    if "YAML" in problem:
-        assert "(line 2, column 1)" in out
+    assert f"{path}:" in out
+    for part in problem:
+        assert part in out
     assert "Traceback" not in out
 
 
@@ -532,7 +540,7 @@ def test_dispatch_refuses_malformed_bindings_before_launch(
     checkout: FakeCheckout,
     source: str,
     data: bytes | None,
-    problem: str,
+    problem: tuple[str, ...],
 ) -> None:
     _state(tmp_path, judgements=_no_model_judgements())
     path = malformed_bindings(checkout.path, source, data)

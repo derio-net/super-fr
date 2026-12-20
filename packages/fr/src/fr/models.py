@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 
 import yaml
+from yaml.reader import ReaderError
 
 from fr.artifacts.paths import KIND_DIRS
 
@@ -64,7 +65,7 @@ def default_models_path() -> Path:
     return xdg_config_home() / "fr" / "models.yaml"
 
 
-def _yaml_problem(exc: yaml.YAMLError) -> str:
+def _yaml_problem(exc: yaml.YAMLError | ValueError | OverflowError, text: str) -> str:
     """What is wrong and where. PyYAML's first line is its parsing CONTEXT
     ("while parsing a flow sequence"); the problem and its mark are what an
     operator needs to fix the file."""
@@ -72,7 +73,13 @@ def _yaml_problem(exc: yaml.YAMLError) -> str:
     mark = getattr(exc, "problem_mark", None)
     if problem and mark is not None:
         return f"{problem} (line {mark.line + 1}, column {mark.column + 1})"
-    return (str(exc).strip().splitlines() or [""])[0]
+    first = (str(exc).strip().splitlines() or [""])[0]
+    if isinstance(exc, ReaderError):
+        # The reader reports a character offset instead of a problem mark.
+        line = text.count("\n", 0, exc.position) + 1
+        column = exc.position - text.rfind("\n", 0, exc.position)
+        return f"{first} (line {line}, column {column})"
+    return first
 
 
 def load_models(path: Path) -> ModelsConfig:
@@ -87,8 +94,9 @@ def load_models(path: Path) -> ModelsConfig:
         raise ModelsError(f"{path}: cannot read: {exc.strerror or exc}") from exc
     try:
         raw = yaml.safe_load(text) or {}
-    except yaml.YAMLError as exc:
-        raise ModelsError(f"{path}: not valid YAML: {_yaml_problem(exc)}") from exc
+    except (yaml.YAMLError, ValueError, OverflowError) as exc:
+        # PyYAML can propagate scalar conversion errors (dates and Unicode escapes).
+        raise ModelsError(f"{path}: not valid YAML: {_yaml_problem(exc, text)}") from exc
     if not isinstance(raw, dict):
         raise ModelsError(f"{path}: top level must be a harness→tier→model mapping")
     out: ModelsConfig = {}
