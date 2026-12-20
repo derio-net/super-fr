@@ -204,6 +204,7 @@ steps:
           returned: '2026-12-20T23:25:25+00:00'
           outcome: abandoned
         - dispatched: '2026-12-20T23:25:52+00:00'
+          agent: SoloCiFix
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: hard
