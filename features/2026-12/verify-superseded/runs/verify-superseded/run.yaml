@@ -35,5 +35,11 @@ steps:
           findings: superseded,d-r1,d-r2,d-r3,d-r4,d-r5
           unobserved: reviewer,reviewer-return
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-20T08:47:08+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-20T08:47:08+00:00'
+          harness: claude-code
 fr_version: 10.1.1
