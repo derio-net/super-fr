@@ -306,3 +306,13 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-docs-placement-accuracy--placement-p3-1 created=2026-12-20T21:58:28+00:00 -->
 ### phase-split-2026-12-docs-placement-accuracy--placement-p3-1 · decision · review-size: the 37-page audit (R1-R4, R3a, R14) is split by section; the 13 guides (about 3,900 lines) are one reviewable diff
+
+<!-- fr:journal kind=discovery scope=spec id=page-cloud-setup created=2026-12-20T23:32:46+00:00 -->
+### page-cloud-setup · discovery · docs/cloud-setup.md: corrected
+
+Phase 3 audit.
+
+Findings:
+- 30: tells the reader to set merge_method in `.fr/triage.yaml` without saying the file is on fr-config under quiet (config/migrate.py:51-58 QUIET_FILES; triage/collect.py:1292 reads it at forge_ref)
+
+Changed: The merge-method row says .fr/triage.yaml is in the configuration space, on fr-config under quiet.
