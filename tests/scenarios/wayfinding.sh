@@ -40,11 +40,18 @@ git add "$frozen/2026-12-01-formats-design.md" &&
   git commit -qm 'chore(s): archive linked formats spec' || fail 'freeze linked spec'
 frozen_commit="$(git rev-parse HEAD)" || fail 'locate frozen baseline'
 
+# A write may succeed on disk but fail to commit. Do not lose that warning in out.
+journal_committed() {
+  require_exit 0 "$out"
+  refuse_grep 'fr: not committed' "$out" 'journal entry was not committed'
+  expect_grep 'fr: committed ' "$out" 'missing journal commit receipt'
+}
+
 brief='Chart the signal routes at example.invalid.
 Keep the archive and replay boundaries; chart collection, routing and then receipts.'
 run_fr out journal add --scope epic --slug "$slug" --kind discovery --input \
   --id epic-input --title 'Fictional redacted input' --body="$brief"
-require_exit 0 "$out"
+journal_committed
 run_fr out journal render --scope epic --slug "$slug"
 require_exit 0 "$out"
 expect_grep 'input=true' "$out" 'the redacted brief was written as epic input'
@@ -56,7 +63,7 @@ expect_grep '^Keep the archive and replay boundaries; chart collection, routing 
 import_decision() {
   run_fr out journal add --scope epic --slug "$slug" --kind decision \
     --imported "$source_ref" "$@"
-  require_exit 0 "$out"
+  journal_committed
 }
 import_decision --id imported-zero --title 'Carry D0 as D16' --body 'Source label D0 becomes D16.'
 cat > "$chart" <<'MD'
@@ -81,11 +88,12 @@ A signal is an event; a receipt acknowledges its route.
 |----|------|-------|-------|--------|
 | S1 | archive | #1653 | | Store signals. |
 | S2 | replay | #1654 | S1 | Replay signals. |
-| S3 | collection | | S2 | Collect signals (source #1655). |
-| S4 | routing | | S2 | Route signals (source #1656). |
-| S5 | receipts | | S4 | Deliver receipts (source #1730). |
+| S3 | collection | #1655 | S2 | Collect signals. |
+| S4 | routing | #1656 | S2 | Route signals. |
+| S5 | receipts | #1730 | S4 | Deliver receipts. |
 | S6 | formats | | | Define signal formats. |
 | S7 | validation | | S6 | Validate the recorded formats. |
+| S8 | exporting | | S7 | Export validated signals. |
 
 ## Open questions
 | ID | Question | Blocks |
@@ -103,11 +111,11 @@ source_notes='Keep collection separate from routing (D0). A receipt is a separat
 legacy=$(for n in {1..15}; do printf 'D%s: Retain signal rule %s.\n' "$n" "$n"; done)
 run_fr out journal add --scope spec --slug "$source_slug" --kind discovery --input \
   --id example-input --title 'Fictional source discovery' --body 'Document the recorded signal rules.'
-require_exit 0 "$out"
+journal_committed
 run_fr out journal add --scope spec --slug "$source_slug" --kind decision \
   --id operator-decisions-r1 --title 'Recorded signal rules' --body="$source_notes
 $legacy"
-require_exit 0 "$out"
+journal_committed
 run_fr out journal render --scope spec --slug "$source_slug"
 require_exit 0 "$out"
 expect_grep 'operator-decisions-r1' "$out" 'the named source entry exists'
@@ -157,12 +165,6 @@ run_fr out epic check "$slug" --offline
 require_exit 0 "$out"
 run_fr out journal render --scope epic --slug "$slug"
 require_exit 0 "$out"
-original=$(printf '%s\n' "$out" | awk '
-  /^<!-- fr:journal / { keep = / id=imported-zero / }
-  keep
-')
-expect_grep " id=imported-zero .*imported=$source_ref " "$original" 'the original keeps its exact source entry'
-expect_grep '^Source label D0 becomes D16\.$' "$original" 'the original body survives replacement'
 expect_grep 'id=imported-zero-v2 .*supersedes=imported-zero' "$out" 'the superseding entry keeps the original trail'
 expect_grep 'id=imported-split .*imported=spec:.*#operator-decisions-r1' "$out" 'the Split import keeps its provenance'
 run_fr out epic check "$slug" --offline --ready S4
@@ -170,7 +172,10 @@ require_exit 1 "$out"
 expect_grep 'Q1 blocks S4:' "$out" 'an unanswered question blocks its child'
 run_fr out epic check "$slug" --offline --ready S5
 require_exit 1 "$out"
-expect_grep 'S5 needs S4 \(routing\) is not delivered' "$out" 'receipts wait on routing, not the epic parent'
+expect_grep 'S5 needs cannot read #1656: S4 \(routing\)' "$out" 'receipts wait on routing, not the epic parent'
+run_fr out epic check "$slug" --offline --ready S8
+require_exit 1 "$out"
+expect_grep 'S8 needs S7 \(validation\) is not delivered' "$out" 'export waits for local validation'
 run_fr out epic check "$slug" --offline --ready S2
 require_exit 1 "$out"
 expect_grep 'S2 needs cannot read #1653: S1 \(archive\)' "$out" 'unknown archive issue blocks replay'
@@ -187,4 +192,39 @@ expect_grep 'S6 +formats +no issue +2026-12-01-formats-design\.md \(archived\)' 
   'S6 is already delivered even though the readiness check passed'
 expect_grep 'S7 +validation +no issue +— +— +—$' "$out" 'the eligible S7 has no work to resume'
 git diff --exit-code "$frozen_commit" -- "$frozen" || fail 'conversion changed a frozen spec'
+
+# Only the chart is ours to commit. A fresh reader must recover every journal entry.
+git add "$chart" && git commit -qm 'chore(s): record the signal chart' -- "$chart" || fail 'commit chart'
+git clone -q --no-local . "$scratch/review" && cd "$scratch/review" || fail 'open clean chart checkout'
+run_fr out epic check "$slug" --offline
+require_exit 0 "$out"
+"$(candidate_python)" -P - "$chart" "$journal" "$source_ref" <<'PY' || fail 'recover chart provenance'
+from pathlib import Path
+import sys
+from fr.epic.model import parse_epic
+from fr.journal.model import parse_journal
+
+chart, journal, source = sys.argv[1:]
+epic = parse_epic(Path(chart).read_text())
+entries = {e.id: e for e in parse_journal(Path(journal).read_text())}
+assert [s.issue for s in epic.sub_features[:5]] == ["#1653", "#1654", "#1655", "#1656", "#1730"]
+expected = {f"D{n}": (f"carried-{n}", f"D{n}: Retain signal rule {n}.") for n in range(1, 16)}
+expected["D16"] = ("imported-zero-v2", "D0 maps to D16: collection never routes signals.")
+expected["D17"] = ("imported-split", "Source label Split becomes D17.")
+assert {d.id: (d.journal, entries[d.journal].body) for d in epic.decisions} == expected
+assert all(entries[d.journal].imported == source for d in epic.decisions)
+assert entries["imported-zero-v2"].supersedes == "imported-zero"
+assert entries["imported-zero"].imported == source
+assert entries["imported-zero"].body == "Source label D0 becomes D16."
+PY
+
+# Exercise a real exit-zero commit failure in the throwaway clone, not the chart above.
+GIT_AUTHOR_NAME='' run_fr out journal add --scope epic --slug "$slug" --kind discovery \
+  --id pending-note --title 'Uncommitted observation' --body 'Keep this entry for recovery.'
+require_exit 0 "$out"
+expect_grep 'fr: not committed' "$out" 'a failed commit must be reported even on success'
+if (journal_committed) >/dev/null 2>&1; then fail 'accepted an uncommitted journal entry'; fi
+expect_grep 'id=pending-note ' "$(cat "$journal")" 'recover the existing append without repeating it'
+git diff --quiet HEAD -- "$journal"
+[ "$?" -eq 1 ] || fail 'the failed commit should leave the journal pending'
 echo 'ok: wayfinding decision trail (no operator proof)'

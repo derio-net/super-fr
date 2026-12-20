@@ -104,12 +104,12 @@ Only with separate issue read/write authority and compatible tracking, git and i
 
 ## Hand off eligible children
 
-After chart review and landing, read the landed chart and `fr epic status "$slug"`. In `Needs` order, check each target itself:
-skip delivered, frozen or closed work even with green prerequisites. Resume existing specs, plans or runs instead of duplicating them.
-Stop on unknown delivery. Immediately before `fr-brainstorming` for each eligible child run `fr epic check "$slug" --ready "$child"` (its S id).
-For stealth with a parent issue, append `--offline` to the check. Use offline checks only with sufficient local proof; stop on unknown issue state,
-a blocking Q, open or unreadable need or any failure. Add `epic: <slug>#S<n>` to the new spec and cite implemented decisions as `epic:<slug>#D<n>`.
-Never rewrite frozen specs.
+After review and landing, compare local chart and delivery evidence with the freshly fetched default or placement tip before each handoff.
+On stale, divergent or uncertain evidence, stop and reconcile with the owner. In `Needs` order read `fr epic status "$slug"`; skip delivered, frozen or closed targets.
+An empty Run cell misses pre-spec work: check active workspaces and pending cursors across branches by child issue and slug. Resume existing work; stop if unsure.
+Immediately before `fr-brainstorming` run `fr epic check "$slug" --ready "$child"` (its S id). For stealth with a parent add `--offline`; require sufficient local proof.
+Stop on unknown issue state, blocking Q, open or unreadable need or any failure, even with other green checks. Never rewrite frozen specs.
+Add `epic: <slug>#S<n>` to the new spec and cite implemented decisions as `epic:<slug>#D<n>`.
 
 For board ranking, offer a Feature with the operator's rank, title, why and start and `epic: <repo-name>#N` (parent issue), not `ids`.
 Use only an authorized compatible handoff. Native children show membership, not `Needs`; those require the trusted index.
