@@ -443,3 +443,13 @@ Findings:
 - Example step 4 and 'Where do the records go?' ('evidence branch, never on the default branch'; last walker archives) contradict the quiet section
 
 Changed: The tldr, the stage 7 row, the git.push/pr ask text, the example and the records section are qualified. probes.yaml is located via $FR_PLANS_DIR, and settings.yaml in the configuration space.
+
+<!-- fr:journal kind=discovery scope=spec id=page-verification-strategies created=2026-12-20T23:35:51+00:00 -->
+### page-verification-strategies · discovery · docs/verification-strategies.md: corrected
+
+Phase 3 audit.
+
+Findings:
+- 80/89/143: .fr/triage.yaml, .fr/settings.yaml and the example .fr/verifications/staging.yaml not located (the page says elsewhere that strategies live in the configuration space)
+
+Changed: Each mention names the configuration space, fr-config under quiet.
