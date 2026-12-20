@@ -1,0 +1,16 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-verify-superseded
+repo: derio-net/super-fr
+rows:
+amendments:
+  - row: isolation-reap-preserves-unlanded
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_isolation.py#test_down_unlanded_content_message_names_paths_without_destructive_advice
+    why: '#2123: verify before acting; a replay could undo a later replacement.'
