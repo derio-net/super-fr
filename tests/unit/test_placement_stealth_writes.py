@@ -162,7 +162,11 @@ def test_a_refused_push_fails_the_resolve_and_moves_nothing(
     local_before = git(wt, "rev-parse", "HEAD")
     record = wt / FEATURE / "runs/s/records/work.yaml"
     record.parent.mkdir(parents=True, exist_ok=True)
-    record.write_text(f"schema_version: 13\nrun: {RUN}\nstep: work\noutcome: done\n")
+    from fr.record.model import RECORD_SCHEMA_VERSION
+
+    record.write_text(
+        f"schema_version: {RECORD_SCHEMA_VERSION}\nrun: {RUN}\nstep: work\noutcome: done\n"
+    )
     bytes_before = _snapshot(wt)
     _decline_pushes(track)
 

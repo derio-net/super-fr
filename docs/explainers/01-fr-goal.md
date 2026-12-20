@@ -415,6 +415,14 @@ its run record goes to the archive with it.
 
 ### Who is holding this phase right now?
 
+`fr run status <id> --json` shows the unit the driver can issue or is waiting
+for. On a schema-2 run, give the child its `ticket`, keep it in the return
+record and include `--ticket <ticket>` on claims, including abandonment.
+The driver loads ordered skills and dispatches named agents in the same
+workspace. It never substitutes itself for a child or reviewer. A coordinator
+keeps the result, outstanding decisions and next action together across sessions;
+that role does not inherit the operator's authority.
+
 That question sounds like idle curiosity until a phase has run for an hour and
 you cannot tell whether the agent doing it is alive. It came up for real. The
 orchestrator dispatched eight phase executors across two runs. Hours later the

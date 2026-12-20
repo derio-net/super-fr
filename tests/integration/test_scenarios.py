@@ -245,6 +245,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
     on_disk = {p.stem for p in SCENARIOS.glob("*.sh") if not p.name.startswith("_")}
     here = {
         "solo-manifests",
+        "solo-tickets",
+        "solo-live-handoff",
         "omp-parity",
         "herdr-omp",
         "herdr-core-dispatch",
@@ -369,6 +371,22 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "run-found-anywhere",
     }
     assert on_disk == here
+
+
+def test_solo_tickets(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-tickets", installed, tmp_path)
+
+
+def test_solo_live_handoff_requires_operator() -> None:
+    result = subprocess.run(
+        ["bash", str(SCENARIOS / "solo-live-handoff.sh")],
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 3 and "walk still owed" in result.stderr
 
 
 def test_solo_manifests(installed: Path, tmp_path: Path) -> None:

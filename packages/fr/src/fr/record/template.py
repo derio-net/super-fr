@@ -47,6 +47,7 @@ def render_template(
     evidence: list[str],
     emitted: list[str],
     resolve: str,
+    ticket: str | None = None,
     gated: bool = False,
     journal: str | None = None,
 ) -> str:
@@ -72,6 +73,13 @@ def render_template(
     ]
     if item is not None:
         lines.append(f"item: {item}")
+    if ticket:
+        lines.extend(
+            [
+                f"ticket: {ticket}",
+                "# edits: {spec: {before: <issued digest>, after: <result digest>}}",
+            ]
+        )
     lines.append("outcome: done            # done | failed | blocked")
     if gated:
         lines.append(
@@ -247,12 +255,20 @@ def record_brief(
     if item is not None:
         resolve += f" --item {item}"
     resolve += f" --record {rel}"
+    from fr.run import units
+    from fr.run.liveness import flat_unit_key
+
+    key = f"{item}/{step.id}" if item and group and group.steps else item or flat_unit_key(step.id)
+    owner = state.steps.get(group.id if group else step.id)
+    attempt = units.open_attempt(owner, key) if owner else None
+    ticket = attempt.ticket.id if attempt and attempt.ticket else None
     template = render_template(
         run=state.run,
         step=step.id,
         item=item,
         allowed=allowed,
         tick_ids=ticks,
+        ticket=ticket,
         refactor_tasks=gaps,
         evidence=_owed_evidence(repo_root, state, step),
         emitted=[n for n in _EMITTED_NAMES if n in emits],
@@ -263,7 +279,19 @@ def record_brief(
     progress: str | None = None
     if path.is_file():
         try:
-            progress = f"record in progress: {in_progress_summary(load_record(path))} — {rel}"
+            pending = load_record(path)
+            if (
+                ticket
+                and ticket != pending.ticket
+                and (
+                    pending.ticket
+                    or state.workflow.endswith("@2")
+                    or (attempt and attempt.ticket and attempt.ticket.number > 1)
+                )
+            ):
+                progress = f"Different attempt: do not reuse, retag or submit this record — {rel}"
+            else:
+                progress = f"record in progress: {in_progress_summary(pending)} — {rel}"
         except RecordError as e:
             progress = f"record in progress but unreadable ({e}) — {rel}"
     return RecordBrief(path=rel, template=template, in_progress=progress)

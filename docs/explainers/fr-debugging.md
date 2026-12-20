@@ -18,6 +18,11 @@ reviewed: 2026-12-17 still true; checking child issues before closing a tracker 
 
 <!-- site:illustration up-bay -->
 
+For review alone, use `fr-review` on the existing debug run when `review`
+is next. The driver dispatches a new independent reviewer in the same
+workspace and stops at the handoff. It never adopts a fix from a document
+or continues to delivery without a request.
+
 ## Why is "just try something" the expensive path?
 
 A fix applied without understanding the cause is a guess that happens to pass. The next

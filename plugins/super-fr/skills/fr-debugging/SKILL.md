@@ -70,6 +70,8 @@ milestone review — runs autonomously.
 
 ## 3. Record — durable debug journal, flushed as you go
 
+Keep the issued unit's ticket verbatim. For a review-only request use `fr-review` on the existing debug cursor with `--stop-after review`, before dispatch. Never adopt a fix or implement it to reach that review. The one driver receives a fresh independent review in this workspace and relays the handoff; a standalone pause is not permission to deliver.
+
 Record the investigation to the `debug`-scope journal
 (`journals/debug/<YYYY-MM-DD-slug>.md`) via `fr journal add --scope debug`, appended
 **as you go** — not written up at the end. Continuous flush is the point: the

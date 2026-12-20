@@ -217,6 +217,8 @@ def is_idle(
         from fr.run.solo import pause_message
 
         return _stop("paused", pause_message(state))
+    if state.missing_capability:
+        return _stop("not-advanceable", state.missing_capability)
     step = next((s for s in manifest.steps if s.id == state.cursor), None)
     record = state.steps.get(state.cursor)
     if step is None or record is None:

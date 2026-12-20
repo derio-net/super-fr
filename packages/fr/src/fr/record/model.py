@@ -66,7 +66,7 @@ __all__ = [
     "records_dir",
 ]
 
-RECORD_SCHEMA_VERSION = 13
+RECORD_SCHEMA_VERSION = 14
 """Bumped 1 -> 2 for `questions` (spec
 `2026-09-26-dynamic-brainstorm-question-rounds-design.md` §3.B) — a shape
 change under `.claude/rules/artifact-versioning.md`. Migration:
@@ -377,11 +377,18 @@ class QuestionRounds(_Strict):
         return self
 
 
+class OwnedEdit(_Strict):
+    before: StrictStr
+    after: StrictStr
+
+
 class StepRecord(_Strict):
     """The §5.C.1 record. Every section is optional; which ones a step may
     carry is `allowed_sections`' business, not the model's."""
 
     schema_version: int = RECORD_SCHEMA_VERSION
+    ticket: StrictStr | None = None
+    edits: dict[StrictStr, OwnedEdit] = {}
     run: StrictStr | None = None
     step: StrictStr | None = None
     item: StrictStr | None = None

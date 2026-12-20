@@ -200,7 +200,17 @@ steps:
     _walk_grouped_with_plan(root, shipped)
     first = _invoke(root, shipped, ["run", "advance", "r1"])
     assert _brief_of(first.output)["item"] == "phase/1"
-    resolve = ["run", "resolve", "r1", "--step", "edit", "--state", "done"]
+    resolve = [
+        "run",
+        "resolve",
+        "r1",
+        "--step",
+        "edit",
+        "--state",
+        "done",
+        "--ticket",
+        _brief_of(first.output)["unit"]["ticket"],
+    ]
     assert _invoke(root, shipped, resolve).exit_code == 2
     result = _invoke(root, shipped, resolve + ["--item", "phase/1"])
     assert result.exit_code == 0, result.output

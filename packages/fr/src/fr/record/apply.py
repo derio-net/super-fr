@@ -70,6 +70,7 @@ in this session counts (spec 2026-10-14 R12)."""
 
 if TYPE_CHECKING:
     from fr.artifacts.commit import CommitOutcome
+    from fr.run.returns import Permit
 
 __all__ = [
     "ApplyOutcome",
@@ -152,6 +153,7 @@ class ApplyOutcome:
     written: tuple[Path, ...] = ()
     entries: tuple[JournalEntry, ...] = ()
     notices: tuple[str, ...] = ()
+    replayed: bool = False
 
 
 # --- the in-memory overlay ---------------------------------------------------
@@ -1785,6 +1787,56 @@ def apply_record(
     target: RecordTarget | None = None,
     record_file: Path | None = None,
 ) -> ApplyOutcome:
+    from fr.placement.quiet import run_lock
+    from fr.run import returns
+    from fr.run.model import RunStateError, load_run_state
+    from fr.run.steps import resolve_manifest_for_state
+    from fr.run.ticket_inputs import digest
+    from fr.workflow.model import WorkflowError
+
+    if run_id is None:
+        if record.ticket or record.edits:
+            raise RecordRefusedError("tickets require a run")
+        return _apply_record(repo_root, run_id, record, target=target, record_file=record_file)
+    with run_lock(repo_root):
+        try:
+            state = load_run_state(repo_root, run_id)
+            if not record.step:
+                raise RecordRefusedError("record names no `step`")
+            if record.ticket and record.run != run_id:
+                raise RecordRefusedError("ticketed record must name the issued run")
+            request = digest(record.model_dump(mode="json"))
+            if returns.replay(state, record.ticket, request):
+                return ApplyOutcome(
+                    line=f"{record.step}: already recorded ({request})", replayed=True
+                )
+            shape = resolve_manifest_for_state(repo_root, state)
+            permit = returns.authorize(
+                repo_root,
+                state,
+                shape,
+                record.step,
+                record.item,
+                record.ticket,
+                request,
+                record.edits,
+            )
+            return _apply_record(
+                repo_root, run_id, record, target=target, record_file=record_file, permit=permit
+            )
+        except (RunStateError, WorkflowError) as error:
+            raise RecordRefusedError(str(error)) from error
+
+
+def _apply_record(
+    repo_root: Path,
+    run_id: str | None,
+    record: StepRecord,
+    *,
+    target: RecordTarget | None = None,
+    record_file: Path | None = None,
+    permit: Permit | None = None,
+) -> ApplyOutcome:
     """Validate, build in memory, write atomically, gate, commit once.
 
     `run_id` names the run whose step `record` resolves; `None` is a verb's
@@ -1908,6 +1960,8 @@ def apply_record(
 
     guard.before_commit = drop_tracked_record
     try:
+        if permit:
+            permit.prepare(overlay.writes)
         overlay.write()
         result = run_cmd.resolve_in_process(
             repo_root,
@@ -1925,6 +1979,7 @@ def apply_record(
             visual=record.visual,
             shape=record.shape,
             record_rows=_record_rows(repo_root, record, record_file),
+            permit=permit,
         )
     except BaseException:
         if not guard.landed:

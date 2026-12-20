@@ -59,6 +59,35 @@ for them. Give each member its own station. A workflow that needs continuity can
 with a `station` and a `reason`. The driver then leaves a handoff at every boundary.
 It gains no authority to answer questions or approve changes.
 
+### Which work can start now?
+
+`fr run status <id> --json` and `fr pickup --run <id> --json` show the same
+`unit` as the dispatch brief. Version 1 of this object names the run, owning
+step, item and attempt, the role, ordered skills, named child, evidence,
+logical inputs and their revisions. Read `action`, `blockers` and `wake`
+before acting. A local checkout is not proof that the product branch and the
+placement have both published those inputs. The command uses fetched refs;
+it does not fetch or install anything.
+
+One driver loads skills in order, or gives them to the named child in the
+current workspace. Even a review that lists only skills needs an independent
+child, not the driver or an earlier reviewer. Before dispatch, report missing
+capabilities with `fr run advance <id> --missing-skill <name>` or
+`--cannot-dispatch`. Restore the capability, then use `--available`. Do not
+execute a skill name as a command. An interrupted command holds for inspection:
+a missing receipt does not mean the command had no effect.
+
+On a schema-2 run, keep `ticket` in the issued template. Pass it as `--ticket`
+to `fr run claim` and to a flag-based `fr run resolve`. A late response cannot
+finish a replacement. For an input the step also emits, include
+`edits: {spec: {before: <issued digest>, after: <result digest>}}` when
+correcting the spec. A change to another input cannot be accepted as a correction.
+A changed workflow is checked before issuing new work. For a held ticket restore
+the issued terms or abandon the attempt before asking for a new one. Use
+`fr run reshape` for structural changes, not a second dispatch.
+
+### How do I stop at one review?
+
 For a reviewed design without implementation, start `fr-goal` with `--driver standalone
 --stop-after spec-review`. A stop survives a restart. Read the handoff with `fr pickup
 --run <id>`, then use `fr run advance <id> --continue` when you want the next step.

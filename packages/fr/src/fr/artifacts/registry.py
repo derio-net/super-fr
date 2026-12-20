@@ -828,8 +828,9 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # R4), migration `fr.artifacts.record_lens`, stamp only; 12 -> 13 for
             # the `answer-reopened-scope` round-2 trigger (spec
             # `2026-11-29-batch-ci-evidence-truth-design` R14, Design E), migration
-            # `fr.artifacts.record_reopened`, stamp only.
-            current_version=13,
+            # `fr.artifacts.record_reopened`, stamp only. 13 -> 14: issued tickets
+            # and input edits; no attempt inferred on migration.
+            current_version=14,
             locator=repo_glob("run", f"*{RECORDS_SUFFIX}/*.yaml"),
             clean=("records:*.yaml",),
             stamp="`schema_version` in the record yaml",

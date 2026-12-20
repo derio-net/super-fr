@@ -569,9 +569,15 @@ def rebound(state: RunState, rebound: WorkflowManifest, step_id: str) -> RunStat
         s.id: StepRecord(state="pending", members=[m.id for m in s.steps] or None)
         for s in rebound.steps
     }
+    from fr.run.tickets import execution
+
     steps[step_id] = state.steps[step_id]
     return state.model_copy(
-        update={"workflow": f"{rebound.workflow}@{rebound.schema_version}", "steps": steps}
+        update={
+            "workflow": f"{rebound.workflow}@{rebound.schema_version}",
+            "steps": steps,
+            "execution": execution(rebound),
+        }
     )
 
 

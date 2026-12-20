@@ -20,6 +20,7 @@ from rich.markup import escape
 
 from fr._hosts import origin_slug
 from fr.commands.common import resolve_repo_root
+from fr.commands.run_ticket import serialized
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.settle import poll as _settle_poll
 
@@ -116,6 +117,7 @@ def _request_ci_after_create(repo_root: Path, runs: list[Any], made: dict[str, A
 
 
 @pr_app.command("create")
+@serialized
 def create_cmd(
     title: str = typer.Option(..., "--title", help="The PR title."),
     body_file: Path = typer.Option(..., "--body-file", help="A file holding the PR body."),
@@ -129,6 +131,7 @@ def create_cmd(
     from fr.git_policy.push import PushRefusedError
     from fr.records_commit import commit_records
     from fr.run.model import RunStateConflictError, run_path, save_run_state
+    from fr.run.returns import before_pr, with_pr
     from fr.settings import SettingsError, load_settings
 
     repo_root = resolve_repo_root()
@@ -144,6 +147,8 @@ def create_cmd(
         # No run is an fr-debugging session (p4-r5): nothing to record the PR on.
         state = runs[0] if runs else None
         _refuse_recorded_pr(repo_root, state.pr if state is not None else None)
+        if state is not None:
+            before_pr(repo_root, state)
         try:
             body = body_file.read_text()
         except (OSError, UnicodeDecodeError) as e:
@@ -204,7 +209,7 @@ def create_cmd(
         console.print(f"opened draft PR {url} (this branch has no run to record it on)")
         return
     try:
-        save_run_state(repo_root, state.model_copy(update={"pr": url}))
+        save_run_state(repo_root, with_pr(repo_root, state, url))
     except RunStateConflictError as e:
         # super-fr#1511: the PR is open; only recording it on the cursor refused.
         err_console.print(

@@ -106,7 +106,9 @@ class Walk:
         run = feature_id_of("widget")
         record = Path(self.paths()["FR_FEATURE_DIR"]) / "runs/widget/records" / f"{step}.yaml"
         record.parent.mkdir(parents=True, exist_ok=True)
-        head = f"schema_version: 13\nrun: {run}\nstep: {step}\noutcome: done\n"
+        from fr.record.model import RECORD_SCHEMA_VERSION
+
+        head = f"schema_version: {RECORD_SCHEMA_VERSION}\nrun: {run}\nstep: {step}\noutcome: done\n"
         record.write_text(head + text)
         self.fr("run", "resolve", run, "--step", step, "--record", str(record))
 
@@ -130,6 +132,32 @@ def walk(
         at = (track, "main", "local--origin/")
     monkeypatch.chdir(state.worktree)
     yield Walk(product, state.worktree, *at, shipped=shipped)
+
+
+def test_remote_ticket_needs_both_placement_and_product(walk: Walk) -> None:
+    import json
+
+    run = feature_id_of("widget")
+    walk.fr("run", "start", "tiny", "--branch", BRANCH)
+
+    def unit():
+        return json.loads(walk.fr("run", "status", run, "--json"))["unit"]
+
+    local = unit()
+    assert not local["remote_ready"] and not local["product_reachable"]
+    assert local["feature"] == run and local["space"] in ("quiet", "stealth")
+    (walk.worktree / "seed").write_text("first product revision")
+    git(walk.worktree, "add", "seed")
+    git(walk.worktree, "commit", "-qm", "feat(widget): seed")
+    walk.fr("push")
+    published = unit()
+    assert published["remote_ready"], (published["publication"], published["product_reachable"])
+    assert published["placement_commit"] == git(walk.remote, "rev-parse", walk.ref).strip()
+    (walk.worktree / "one").write_text("unpushed code")
+    git(walk.worktree, "add", "one")
+    git(walk.worktree, "commit", "-m", "more code")
+    changed = unit()
+    assert not changed["product_reachable"] and not changed["remote_ready"]
 
 
 def test_a_whole_feature_is_where_the_clean_layout_has_it(walk: Walk) -> None:

@@ -117,4 +117,4 @@ rework plan — do not reopen the parent.
 
 ## Integration
 
-Upstream: brainstorming hands off via fr-plan-override. Downstream: `fr apply` for GitHub-side work; `executing-plans` for the agent loop.
+Standalone: use the sole applicable run, select `fr run advance <id> --stop-after plan` before dispatch (`plan-review` for a checked plan, `--continue` only to leave an intentional pause). With no run, preview `fr run adopt <spec> --stop-after plan --preview` first; use the requested stop and adopt with the printed `--expect` only when plan is next. Refuse ambiguity, missing prerequisites or a skipped entry. Keep the ticket, observe any owed independent review and relay the handoff; do not start implementation. For a check alone use `fr-review`. Upstream: fr-plan-override. Downstream: `fr apply` for GitHub-side work; `executing-plans` for the agent loop.

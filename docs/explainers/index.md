@@ -43,6 +43,10 @@ writing_standard: none
 ---
 
 ## How a run goes
+
+To stop after just the next review, use
+[fr-review](fr-brainstorming-and-plan.md). The driver leaves a handoff, not
+an instruction to start implementing.
 <!-- landing:flow -->
 
 <!-- site:figure run-pipeline -->

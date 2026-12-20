@@ -159,6 +159,10 @@ promises its users.
 
 ## Autonomy with seams
 
+Solo means one driver, not self-review. Even when a review names only skills,
+a fresh independent reviewer must return its findings. Use `fr-review` to ask
+for just the review currently owed and stop before the next step.
+
 fr runs unattended almost end to end. It stays that way precisely because it does not try
 to automate the four things a human should own; it designs clean seams around them
 instead.

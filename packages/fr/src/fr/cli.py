@@ -88,6 +88,7 @@ class _FrGroup(TyperGroup):
         tokens = [*getattr(ctx, "_protected_args", ()), *ctx.args]
         ctx.meta["fr_argv"] = tokens
         command = self._command(tokens)
+        ctx.meta["unit_projection"] = command in {"run status", "pickup"} and "--json" in tokens
         try:
             # One git answer cache per command (spec 2026-11-19-local-suite-cost R1).
             with git_cache.scope():
@@ -98,7 +99,7 @@ class _FrGroup(TyperGroup):
                 preview = command in {"run adopt", "run reshape"} and asks_for_dry_run(
                     argv=tokens, invoked_subcommand="run"
                 )
-                with running(command, self._root, preview=preview):
+                with running(command, self._root, preview=preview or ctx.meta["unit_projection"]):
                     notice.notify(self._root, command)
                     return super().invoke(ctx)
         except (SettingsError, AmbiguousArtifactError) as e:
@@ -264,7 +265,7 @@ def main(
     # artifacts either. Refuses a PATH-reached fr that disagrees with the fr the
     # harness's integrations pinned; see fr.binary_identity.
     enforce_binary_identity()
-    if ctx.invoked_subcommand != "acceptance":
+    if ctx.invoked_subcommand != "acceptance" and not ctx.meta.get("unit_projection"):
         ensure_artifacts_current(
             argv=ctx.meta["fr_argv"], invoked_subcommand=ctx.invoked_subcommand
         )

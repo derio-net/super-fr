@@ -47,6 +47,7 @@ from fr.bindings.wording import (
     substitution_line,
 )
 from fr.commands.common import models_errors_exit, resolve_repo_root
+from fr.commands.run_ticket import serialized
 from fr.git import GitUnavailableError, git_answer
 from fr.harness import HARNESSES
 from fr.harness.detect import detect_harness
@@ -72,7 +73,7 @@ from fr.models import (
     repo_models_path,
     resolved_config,
 )
-from fr.run import deliver, solo, units
+from fr.run import deliver, returns, solo, staffing, tickets, units
 from fr.run import liveness as _liveness
 from fr.run import repin as run_repin
 from fr.run.adopt import MANUAL_ITEM, AdoptError, Superseded, adopt_run
@@ -396,29 +397,11 @@ def _verified_evidence(
     emits the plan it is the only place that plan is named (the cursor holds
     none yet), and the `single-phase` witness reads it.
 
-    Three rules, in this order:
-
-    1. `--state failed` requires nothing. A failed review unit met no
-       obligation, so demanding proof of one would make a failure
-       unreportable — the run would wedge on exactly the outcome the cursor
-       most needs to record.
-    2. Every obligation the step declares must be offered, or the resolve is
-       REFUSED naming the flag. This is gh#430 closed: `review-phase` leaves
-       no artifact of its own, so a skipped review used to resolve identically
-       to one that did the work. Now it cannot reach `done` at all.
-    3. Each offered id is verified against the unit's `_EvidenceTarget`. A
-       phase unit uses gh#517's OWN rule (`fr.journal.model.reviews_phase`) —
-       a `kind=review` plan-journal entry carrying `phase=N` for THIS unit's
-       phase. `spec-review` (2026-09-24 spec §E) uses the spec journal: a
-       `kind=review` entry created after the step opened. Without that, any
-       id at all satisfies the gate and "skipped" and "passed clean" are the
-       same state again with extra steps.
-
-    Fail-closed on a flat `step/<id>` with no target — one that reviews no
-    journal fr can locate: review evidence is evidence about a reviewed
-    journal, and fr will say it cannot verify rather than store an id nothing
-    checked.
+    Failed units owe nothing. An offered witness is always checked. A successful
+    unit must satisfy every declared obligation against its own evidence target.
     """
+    if state_value == "done" and (gap := staffing.validate(state, step, key, offered, holder)):
+        err_console.print(gap, markup=False)
     if not step.evidence and not offered:
         # `parse_evidence` already refused an offered name the step does not
         # declare — bar `OFFERED_EVIDENCE` on a phase unit — so this is the
@@ -545,7 +528,9 @@ def _verified_evidence(
                 state,
                 target=target,
                 opened=since,
-                expected_agent=step.agent if target.phase is None else None,
+                expected_agent=step.agent
+                if target.phase is None or state.workflow.endswith("@2")
+                else None,
                 warn=_say,
             )
     # `tests: ci` first: the phase-log branch below would read it as a path.
@@ -916,7 +901,8 @@ def _print_member_dispatch(
             harness=detect_harness(os.environ),
             repo_root=repo_root,
         )
-    console.print(json.dumps(brief, sort_keys=True), soft_wrap=True)
+    brief["unit"] = tickets.project(repo_root, state.run)
+    typer.echo(json.dumps(brief, sort_keys=True))
 
 
 AdvanceStop = Literal["brief", "gate", "cli-done", "cli-failed", "refused", "complete"]
@@ -952,18 +938,6 @@ def _advance_group(
     # every save below writes — the completion path included. They are never
     # in `expected`, so they cannot be dispatched, resolved or counted.
     items = {**units.unit_states(record), **_manual_items(manual)}
-    # #499 (spec §3.A): the pending-picker below is `!= "done"`, which cannot
-    # tell `running` from `pending` — so a second `advance` re-emitted a
-    # byte-identical brief for a unit already dispatched. A `running` key is
-    # the refusal's subject, and it wins over any later pending one: the
-    # group is serial by construction (`_resolve_member` refuses a second
-    # writer), so an outstanding unit is the only thing this step is doing.
-    #
-    # LIFECYCLE, not refusal: `running` answers "which unit is outstanding",
-    # which is what `--redispatch` re-briefs and what its nothing-is-running
-    # refusal is about. Whether an outstanding unit may be briefed AGAIN is a
-    # different question with one answer, `_hold_on` (decision u1) — an
-    # `--abandoned` unit is still `running` here and is not held.
     running = next((key for key in expected if items.get(key) == "running"), None)
     hold = _hold_on(record, running, running=True) if running is not None else None
     if running is not None and hold is not None and not redispatch:
@@ -1020,22 +994,15 @@ def _advance_group(
         with _refusals():
             manual_placement_preflight(repo_root, state, step.id)
     item, member = phase_member(step, pending)
+    decision = tickets.decide(repo_root, state, manifest)
+    previous = state
     phase_n = int(item.rsplit("/", 1)[-1])
     tier = dispatch_tier(repo_root, state, effective_tier(member, step), phase_n)
     # Before anything below marks the unit running or saves (R8): a refusal
     # leaves the cursor exactly as it was.
     _guard_dispatch_binding(repo_root, state, step.id, pending, tier)
     dispatched_at = _now()
-    # The write-claim: this unit is now outstanding. A resolve for any OTHER
-    # unit while it is running is a second writer — refused in `_resolve_member`.
-    # Unconditional (not setdefault): a retried failed unit is running again,
-    # not still failed.
     items[pending] = "running"
-    # `dispatch` reopens independently of `items`/`state`: an `--abandoned`
-    # unit leaves BOTH unchanged (still "running") so its hold looks
-    # unchanged to this comparison, yet its last dispatch record is CLOSED —
-    # exactly the case a fresh hold must open a new record for
-    # (`dispatch_needs_open`).
     held = held_record(record, pending)
     if held is not None:
         record = close_dispatch(record, pending, "abandoned")
@@ -1059,6 +1026,7 @@ def _advance_group(
             repo_root=repo_root,
             at=dispatched_at,
         )
+        state = decision.issue(state, previous)
     _save_run_state(repo_root, state)
     resolved_tier = _phase_tier(repo_root, state, phase_n)
     _print_member_dispatch(step, member, item, state, resolved_tier, repo_root)
@@ -1479,6 +1447,7 @@ def start_cmd(
         steps=steps,
         driver="standalone" if driver == "standalone" else None,
         stop_after=selected,
+        execution=tickets.execution(manifest),
         fr_version=_fr_version(),
         issue=issue,
     )
@@ -1871,6 +1840,8 @@ def target_cmd(
             target_ref(root, base)
             console.print(f"run {run_id} already targets {base}")
             return
+        if _liveness.open_attempts(state):
+            raise TargetError("resolve or abandon the active attempt before changing the target")
         manifest = _resolve_manifest_for_state(root, state)
         reviewed = any(
             _reviews_the_feature(_evidence_target(step, None))
@@ -1897,7 +1868,10 @@ def target_cmd(
 
 
 @run_app.command("status")
-def status_cmd(run_id: str = typer.Argument(..., help="Run id.")) -> None:
+def status_cmd(
+    run_id: str = typer.Argument(..., help="Run id."),
+    as_json: bool = typer.Option(False, "--json", help="Read the current unit without advancing."),
+) -> None:
     """Print the cursor, every step's state, who is holding each dispatched
     unit, since when, and whether it has returned (spec §4.C).
 
@@ -1907,6 +1881,11 @@ def status_cmd(run_id: str = typer.Argument(..., help="Run id.")) -> None:
     went with run 7 (spec 2026-09-25-lean-cost-aware-process §5.B.4).
     """
     repo_root = resolve_repo_root()
+    if as_json:
+        from fr.commands.pickup_cmd import print_unit
+
+        print_unit(repo_root, run_id)
+        return
     state = _load_or_exit(repo_root, run_id)
     try:
         _resolve_manifest_for_read(repo_root, state)
@@ -2120,11 +2099,15 @@ def _observed_holder(state: RunState, key: str) -> str | None:
 
 
 @run_app.command("advance")
+@serialized
 @_commits_run_writes("advance")
 @models_errors_exit
 def advance_cmd(
     run_id: str = typer.Argument(..., help="Run id."),
     resume: bool = typer.Option(False, "--continue"),
+    missing: str | None = typer.Option(None, "--missing-skill"),
+    no_dispatch: bool = typer.Option(False, "--cannot-dispatch"),
+    available: bool = typer.Option(False, "--available"),
     stop_after: str | None = typer.Option(None, "--stop-after"),
     stop_phase: int | None = typer.Option(None, "--stop-phase"),
     stop_member: str | None = typer.Option(None, "--stop-member"),
@@ -2146,6 +2129,20 @@ def advance_cmd(
     repo_root = resolve_repo_root()
     try:
         selected = solo.selector(stop_after, stop_phase, stop_member)
+        if missing is not None or no_dispatch or available:
+            if selected or resume or redispatch:
+                raise RunStateError("resolve capability holds separately")
+            state = _load_or_exit(repo_root, run_id)
+            updated = tickets.capability(
+                repo_root,
+                state,
+                _resolve_manifest_for_state(repo_root, state),
+                missing,
+                no_dispatch,
+                available,
+            )
+            _save_run_state(repo_root, updated)
+            _commit_run_writes_now()
         if selected or resume:
             if redispatch:
                 raise RunStateError("do not combine --redispatch with --continue or a stop")
@@ -2202,6 +2199,9 @@ def _advance_once(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
     """One `advance` step — its prints unchanged; its exits become a stop."""
     try:
         return _advance_step(repo_root, run_id, redispatch=redispatch)
+    except (RunStateError, WorkflowError, AdoptError, GitUnavailableError) as error:
+        typer.echo(str(error), err=True)
+        return "refused"
     except typer.Exit:
         # A failed cli step RETURNS `cli-failed`; every exit, whatever its code,
         # is a refusal that wrote nothing it had not already said (review r1-1).
@@ -2215,9 +2215,11 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         step = _step_by_id(manifest, state.cursor)
         if state.paused:
             typer.echo(solo.handoff_text(state))
+            typer.echo(json.dumps({"unit": tickets.project(repo_root, run_id)}))
             return "gate"
         if state.stop_after and state.stop_after.step == state.cursor:
             solo.require_inputs(repo_root, state, step)
+        tickets.before_advance(repo_root, state, manifest, redispatch)
     except (RunStateError, WorkflowError, AdoptError) as e:
         err_console.print(f"[red]{escape(str(e))}[/red]")
         raise typer.Exit(2) from e
@@ -2235,14 +2237,6 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         raise typer.Exit(2)
 
     if redispatch and record.state != "running":
-        # Placed before every other branch, including the gate: a `blocked`,
-        # `pending`, `done` or `failed` step has no outstanding dispatch, and
-        # a `cli` step is never `running` at all — fr executes it inline — so
-        # this is also what keeps the flag from becoming a second way to run
-        # a command. Reported rather than silently downgraded (spec §3.A).
-        # LIFECYCLE, not the held-question: "was anything ever dispatched
-        # here" is a fact about the step's state. Whether a dispatched unit
-        # may be briefed again is `_hold_on`'s, below.
         err_console.print(
             nothing_running_refusal(state.cursor, f" (the step is {record.state})", state.run),
             soft_wrap=True,
@@ -2250,20 +2244,9 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         raise typer.Exit(2)
 
     if record.state == "done" and _next_step_id(manifest, state.cursor) is None:
-        # The run is finished: the cursor sits on the LAST step and that step
-        # is done. Without this, one more `advance` flipped the last step from
-        # `done` back to `running` (verified live, review r5-b3) — and for a
-        # `cli` last step it would have RE-EXECUTED the command, after
-        # `fr run check` had already exited 0. Nothing is written here; a
-        # finished run is read-only until something else moves it.
         console.print(f"run {state.run} complete — cursor {state.cursor!r} is done")
-        # spec §3.D.2: the same `fr pickup --run` handoff `resolve` prints
-        # when `deliver` lands `done` — repeated here because a run can be
-        # rediscovered by `advance` long after that one printing scrolled
-        # out of the delivering session's transcript. Nothing is pending this
-        # call (nothing was written above), so `_commit_run_writes_now()` is a
-        # no-op — called anyway (p4-r1) so `committed` reflects a real outcome
-        # rather than assuming one.
+        if manifest.schema_version == 2:
+            typer.echo(json.dumps({"unit": tickets.project(repo_root, run_id)}, sort_keys=True))
         outcome = _commit_run_writes_now()
         for line in _closeout_handoff_lines(
             repo_root,
@@ -2274,13 +2257,24 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         return "complete"
 
     if _gate_pending(step, record):
-        if record.state != "blocked":
+        if record.state != "blocked" or (
+            manifest.schema_version == 2 and not _liveness.open_attempts(state)
+        ):
+            previous = state
             new_record = record.model_copy(update={"state": "blocked", "at": _now()})
-            _save_run_state(repo_root, _with_step(state, state.cursor, new_record))
-        # soft_wrap on both: the gate line ends in a command the operator
-        # copy-pastes, and the brief is JSON a harness parses off stdout —
-        # rich's default folding would break a long token mid-string and
-        # produce invalid JSON.
+            state = _with_step(state, state.cursor, new_record)
+            if manifest.schema_version == 2:
+                decision = tickets.decide(repo_root, previous, manifest)
+                state = open_dispatch(
+                    state,
+                    state.cursor,
+                    decision.key,
+                    agent_type=step.agent,
+                    tier=step.tier,
+                    repo_root=repo_root,
+                )
+                state = decision.issue(state, previous)
+            _save_run_state(repo_root, state)
         try:
             notice = _gate_degradation_notice()
         except HarnessError as e:
@@ -2289,40 +2283,29 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         # R10: where fr cannot observe who answers, the resolve must carry the
         # claim — so the command the agent copies carries it too.
         claim = "" if notice is None else " --answered-by <operator|agent>"
+        if manifest.schema_version == 2:
+            claim += f" --ticket {tickets.decide(repo_root, state, manifest).terms['ticket']}"
         console.print(
             f"{step.id}: blocked on operator gate — answer it, then "
             f"`fr run resolve {state.run} --step {step.id} --state done{claim}`",
             soft_wrap=True,
         )
-        # spec §3.D.1: printed BEFORE the agent brief (below), not after — the
-        # brief is a single JSON line a harness parses off stdout, and this
-        # notice must not become the last line a naive `tail -1` reads.
         if notice is not None:
             console.print(notice, soft_wrap=True)
-        # A gate stops the RUN, not the harness's view of the step: an `agent`
-        # step still prints its brief here, because the skill/agent named in it
-        # is how the operator's question gets asked in the first place. Nothing
-        # is executed either way — a `cli` step's side effect is exactly what
-        # the gate is guarding.
         _commit_run_writes_now()
         if step.kind == "agent":
             with _refusals():
                 gate_brief = build_brief(step, state, repo_root=repo_root)
-            console.print(json.dumps(gate_brief, sort_keys=True), soft_wrap=True)
+            gate_brief["unit"] = tickets.project(repo_root, run_id)
+            typer.echo(json.dumps(gate_brief, sort_keys=True))
+        elif manifest.schema_version == 2:
+            typer.echo(json.dumps({"unit": tickets.project(repo_root, run_id)}))
         return "gate"
 
     if step.kind == "agent":
         if step.iterates:
             return _advance_group(repo_root, state, manifest, step, record, redispatch=redispatch)
-        # #499 (spec §3.A): the same rule as `_advance_group`'s, at the other
-        # call site. This sits AFTER the `_gate_pending` block on purpose — a
-        # gated step is `blocked`, never `running`, and its brief is how the
-        # operator's question gets asked, so the two must not interact.
         key = _unit_key(repo_root, state, step, None, None)
-        # The same ONE question as the grouped call site (`_hold_on`, decision
-        # u1). `state == "running"` is passed in as a fact about the unit, not
-        # tested here: after `claim --abandoned` the step is still `running`
-        # and must be briefed again.
         hold = _hold_on(record, key, running=record.state == "running")
         if hold is not None and not redispatch:
             err_console.print(
@@ -2335,10 +2318,9 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
                 soft_wrap=True,
             )
             raise typer.Exit(2)
-        # R8, the flat path: the tier its `open_dispatch` below receives.
+        previous = state
+        decision = tickets.decide(repo_root, state, manifest)
         _guard_dispatch_binding(repo_root, state, step.id, key, step.tier)
-        with _refusals():
-            brief = build_brief(step, state, repo_root=repo_root)
         held = held_record(record, key)
         if held is not None:
             record = close_dispatch(record, key, "abandoned")
@@ -2357,10 +2339,14 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
                     tier=step.tier,
                     repo_root=repo_root,
                 )
+                state = decision.issue(state, previous)
+            with _refusals():
+                brief = build_brief(step, state, repo_root=repo_root)
             _save_run_state(repo_root, state)
         _commit_run_writes_now()
         console.print(f"{step.id}: dispatch brief")
-        console.print(json.dumps(brief, sort_keys=True), soft_wrap=True)
+        brief["unit"] = tickets.project(repo_root, run_id)
+        typer.echo(json.dumps(brief, sort_keys=True))
         return "brief"
 
     # kind == "cli"
@@ -2372,27 +2358,26 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         raise typer.Exit(2) from e
 
     if not command.strip():
-        # `subprocess.run("", shell=True)` exits 0, so an omitted `run:` used
-        # to report a green step that did nothing (review fix r2-f2).
-        # `check_workflow` rejects the authored form; this catches the
-        # hand-built manifest and the template that renders to nothing.
         err_console.print(
             f"[red]{step.id}: kind: cli with no `run:` command — a cli step's "
             "exit code is its verdict, so there is nothing to be the verdict[/red]"
         )
         raise typer.Exit(2)
 
+    if manifest.schema_version == 2:
+        state = tickets.start_command(repo_root, state, manifest, _now())
+        _save_run_state(repo_root, state)
+        result = _commit_run_writes_now()
+        if result is not None and not (result.committed or result.unchanged):
+            raise RunStateError("command attempt not committed; command not run")
     try:
-        dispatched = _now()
         returncode, stdout, failure = run_step(command, repo_root, step.id)
     except ValueError as e:  # #1507 a bad timeout, or R12's `.fr` refusal: never run
         err_console.print(f"[red]{escape(str(e))}[/red]")
         raise typer.Exit(2) from None
     status: Literal["done", "failed"] = "failed" if failure else "done"
     if manifest.schema_version == 2:
-        attempt = UnitAttempt(dispatched=dispatched, returned=_now(), outcome=status)
-        record = units.with_attempt_appended(record, _liveness.flat_unit_key(step.id), attempt)
-        state = _with_step(state, step.id, record)
+        state = returns.finish_command(repo_root, state, manifest, returncode, stdout, status)
     new_state = _complete_step(
         state, manifest, state.cursor, status, exit_code=returncode, stdout=stdout
     )
@@ -2401,6 +2386,8 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         console.print(f"{step.id}: done (exit 0)")
         return "cli-done"
     err_console.print(failure)
+    if manifest.schema_version == 2:
+        typer.echo(json.dumps({"unit": tickets.project(repo_root, run_id)}, sort_keys=True))
     # A return value, not `typer.Exit(1)`: only this branch knows a step ran and failed, so only
     # it may say so (review r1-1). Every `typer.Exit` raised under `_advance_step` is a refusal.
     return "cli-failed"
@@ -2422,14 +2409,7 @@ def _resolve_member(
     model: str | None = None,
     visual: tuple[VisualEvidence, ...] | None = None,
 ) -> None:
-    """Record one `(phase, member)` outcome on its group's item map.
-
-    The group completes — via the same `_complete_step` cursor asymmetry as
-    every other step — only when every expected `phase/<n>/<member>` key is
-    done; a `failed` unit fails the group at once and holds the cursor, same
-    as a failed step. Whole-group completion (`resolve --step <group>`) stays
-    available for harnesses that do not address members.
-    """
+    """Record one member; its final sibling completes the group."""
     grec = state.steps.get(group.id)
     if grec is None:  # pragma: no cover — drift guarantees top-level records
         err_console.print(f"[red]{group.id}: no step record in run {state.run!r}[/red]")
@@ -2458,21 +2438,11 @@ def _resolve_member(
         err_console.print(f"[red]{group.id}: {escape(str(e))}[/red]", soft_wrap=True)
         raise typer.Exit(2) from e
     expected = _expected_group_items(group, agentic)
-    # The manual markers are `_advance_group`'s to write (a group can only be
-    # resolved after it was advanced, so they are already here); merged again
-    # only so a cursor written before #496 acquires them on its next resolve
-    # rather than completing with the omission unrecorded.
     items = {**units.unit_states(grec), **_manual_items(manual)}
     if items.get(key) == "done" and state_value == "done":
         err_console.print(f"[red]{key}: already recorded done[/red]")
         raise typer.Exit(2)
-    # One writer at a time: any OTHER outstanding unit means a second writer
-    # is active (a finished executor still writing, or the orchestrator
-    # alongside it) — resolve the running unit first instead of interleaving.
-    # LIFECYCLE, not the held-question (`_hold_on`): this guards `resolve`
-    # against a second WRITER, and an `--abandoned` unit still counts — it is
-    # unresolved work that must be re-briefed or resolved before another
-    # unit's outcome is recorded over it.
+    # An abandoned unit remains unresolved: no other writer may take its place.
     running = sorted(k for k, v in items.items() if v == "running" and k != key)
     if running:
         err_console.print(
@@ -2490,14 +2460,7 @@ def _resolve_member(
             soft_wrap=True,
         )
         raise typer.Exit(2)
-    # R5 (spec 2026-10-02-opencode-observe-2 §D): the holder is filled FIRST,
-    # before any evidence is derived — the visual witness refuses an unclaimed
-    # unit — and written through the claim path `close_on_resolve` takes.
     agent = agent if agent is not None else _observed_holder(state, key)
-    # The evidence gate runs BEFORE any write (§4.E). A refusal must leave
-    # the unit exactly as it found it — a half-resolved review is a worse
-    # state than an unresolved one, and is indistinguishable from the skipped
-    # review this gate exists to make impossible.
     if state_value == "done":
         with _refusals():
             _refuse_missing_emits(key, member.emits or group.emits, emitted_map, grec.emitted)
@@ -2566,10 +2529,14 @@ def _resolve_member(
 
 
 @run_app.command("resolve")
+@serialized
 @_commits_run_writes("resolve", lambda kw: kw.get("state_value"), after=_capture_on_new_host)
 def resolve_cmd(
     run_id: str = typer.Argument(..., help="Run id."),
     step_id: str = typer.Option(..., "--step", help="Step id to resolve (must be `running`)."),
+    ticket: str | None = typer.Option(
+        None, "--ticket", help="Issued ticket from the unit (schema 2)."
+    ),
     state_value: str | None = typer.Option(
         None, "--state", help="done | failed (required unless --record)."
     ),
@@ -2702,6 +2669,7 @@ def resolve_cmd(
             flag
             for flag, value in (
                 ("--state", state_value),
+                ("--ticket", ticket),
                 ("--emitted", emitted),
                 ("--evidence", evidence),
                 ("--no-questions", no_questions),
@@ -2738,6 +2706,7 @@ def resolve_cmd(
         raise typer.Exit(2)
     questions = _questions_from_flags(question_rounds, round_two_trigger, round_two_reason)
     _resolve_body(
+        ticket=ticket,
         run_id=run_id,
         step_id=step_id,
         state_value=state_value,
@@ -2831,6 +2800,8 @@ def _resolve_body(
     model: str | None = None,
     visual: tuple[VisualEvidence, ...] | None = None,
     shape: str | None = None,
+    ticket: str | None = None,
+    permit: returns.Permit | None = None,
 ) -> None:
     """`fr run resolve`'s body, callable in process — the flag form and the
     step-record engine (`fr.record.apply`) both run exactly this.
@@ -2850,6 +2821,27 @@ def _resolve_body(
     _GATE_DECISIONS.set(None)
     try:
         state = _load_or_exit(repo_root, run_id)
+        request = tickets.digest(
+            (
+                run_id,
+                step_id,
+                item,
+                state_value,
+                emitted,
+                evidence,
+                no_questions,
+                reason,
+                questions.model_dump() if questions else None,
+                answered_by,
+                agent,
+                harness,
+                model,
+                shape,
+            )
+        )
+        if returns.replay(state, ticket, request):
+            typer.echo(f"{step_id}: already recorded ({request})")
+            return
         manifest = _resolve_manifest_for_state(repo_root, state)
         if state.paused:
             raise RunStateError(solo.pause_message(state))
@@ -2861,6 +2853,12 @@ def _resolve_body(
         # the group's; a top-level step always validates against its own —
         # even when it declares none, so `--emitted` on a non-emitting step
         # stays refused (rule 3) rather than silently recorded.
+        if permit is None:
+            permit = returns.authorize(
+                repo_root, state, manifest, step_id, item, ticket, request, {}
+            )
+        if permit:
+            state = permit.accept(repo_root, state, manifest)
         emits_owner = step if parent is None or step.emits else parent
         emitted_map = _parse_emitted(emitted, repo_root, emits_owner)
         # Against the STEP itself, never a parent: evidence is an obligation of
@@ -2987,6 +2985,11 @@ def _resolve_body(
                 "or clears a blocked step's operator gate)[/red]"
             )
             raise typer.Exit(2)
+        if permit:
+            record = close_dispatch(
+                record, permit.key, "done" if state_value == "done" else "failed"
+            )
+            state = _with_step(state, step_id, record)
         if state_value == "done":
             unobserved = _take_unobserved()
             if unobserved:
@@ -3245,6 +3248,7 @@ def resolve_in_process(
     visual: tuple[VisualEvidence, ...] = (),
     shape: str | None = None,
     record_rows: tuple[str, dict[str, str]] | None = None,
+    permit: returns.Permit | None = None,
 ) -> InProcessResolve:
     """`fr run resolve` for the step-record engine: the SAME body the flags run
     (every gate included), with the engine's written paths noted into the same
@@ -3283,6 +3287,7 @@ def resolve_in_process(
                 reason=reason,
                 questions=questions,
                 answered_by=_answered_by_or_exit(answered_by),
+                permit=permit,
                 agent=agent,
                 harness=harness,
                 model=model,
@@ -3322,9 +3327,7 @@ def _resolve_with_record(
     from fr.record.model import RecordError, load_record, records_dir
 
     repo_root = resolve_repo_root()
-    # p3-r9: a record is resolved against the repo root (never the cwd) and
-    # must live in this run's records dir — the engine deletes and commits
-    # it, which must never reach an arbitrary file.
+    # The engine consumes the record: it must be owned by this run.
     path = record_file if record_file.is_absolute() else repo_root / record_file
     home = records_dir(repo_root, run_id)
     if not path.resolve().is_relative_to(home.resolve()):
@@ -3340,6 +3343,8 @@ def _resolve_with_record(
     except RecordError as e:
         err_console.print(f"[red]{e}[/red] Nothing applied.", soft_wrap=True, markup=False)
         raise typer.Exit(2) from e
+    if record.ticket and (record.run, record.step, record.item) != (run_id, step_id, item):
+        raise RunStateError("ticketed record must name exactly the issued run, step and item")
     for name, flag, value in (("step", "--step", step_id), ("item", "--item", item)):
         mine = getattr(record, name)
         if value is not None and mine is not None and mine != value:
@@ -3364,7 +3369,7 @@ def _resolve_with_record(
     # deliver's closeout handoff is NOT printed here: the body prints it into
     # the held stdout, and `resolve_in_process` replays it among the notices
     # above — printing it again duplicated it on a real terminal.
-    if advance and record.outcome == "done":
+    if advance and record.outcome == "done" and not outcome.replayed:
         _advance_after_record(repo_root, run_id)
 
 
@@ -3488,17 +3493,7 @@ def _claim_abandon(repo_root: Path, state: RunState, owner_id: str, key: str) ->
     """Close `key`'s open dispatch as `abandoned`, WITHOUT resolving the step
     it belongs to (spec §4.C, §1.C).
 
-    The step's `items`/`state` are left exactly as they are — still
-    `running` — so the next `fr run advance` sees the unit as still pending
-    and briefs it again, appending a fresh `Attempt` alongside this
-    now-closed one (`dispatch_needs_open`). This is the sanctioned recovery
-    for an executor that is never coming back: nothing can retire it from the
-    orchestrator side, so freeing the tree has to be a named operator act.
-
-    It also MEASURES the attempt it closes (§4.D). An agent that produced
-    nothing still burned tokens, and that is the spend most worth seeing —
-    before this, abandoning a unit discarded its cost entirely, and the next
-    `advance`'s estimate overwrote the only trace it had.
+    Keep the step running so advance can issue a fresh attempt.
     """
     record = state.steps[owner_id]
     _open_dispatch_record(record, key)  # refuses when there is nothing to abandon
@@ -3515,6 +3510,7 @@ def _claim_identity(
     owner_id: str,
     key: str,
     *,
+    ticket: str | None = None,
     agent: str,
     harness: str | None,
     model: str | None,
@@ -3523,21 +3519,11 @@ def _claim_identity(
     """Fill `key`'s open dispatch record with the orchestrator's reported
     `agent`/`harness`/`model` (spec §3, §4.C).
 
-    Idempotent for the SAME `agent` id (a re-claim fills empty fields only and
-    otherwise keeps the first claim's values, warning on a different one —
-    `merge_claim`); refuses a DIFFERENT one while the
-    first is still open, naming both — the two-writers hazard this whole
-    feature exists to make visible.
-
-    `agent_type` is the agent that actually RAN (gh#537): on OpenCode the tier
-    rides in the agent's name (`fr-phase-executor-<tier>`), so the manifest id
-    `advance` recorded never says which tier did the work. An unclaimed
-    attempt takes it when it is that agent or one of its tier variants
-    (`_ran_as`); a claimed one keeps its first value (warning on a different
-    tier, `merge_claim`). A different agent entirely is refused.
+    `claimed_identity` merges repeated claims; a different agent is refused.
     """
     record = state.steps[owner_id]
     open_record = _open_dispatch_record(record, key)
+    issued = returns.current(repo_root, state, owner_id, key, ticket)
     dispatched = open_record.agent_type
     if dispatched is not None and open_record.agent is not None:
         # A claimed attempt's agent_type may already be a tier variant: judge
@@ -3564,11 +3550,25 @@ def _claim_identity(
             agent_type=agent_type,
             warn=_say,
         )
+    if issued:
+        updated = returns.transition(
+            repo_root,
+            state,
+            key,
+            claimed,
+            token=issued.id,
+            predecessor=issued.revision,
+            event="claim",
+            results={},
+        )
+    else:
+        updated = _with_step(
+            state, owner_id, units.with_last_attempt_replaced(record, key, claimed)
+        )
     if claimed == open_record:
         console.print(f"{key}: already claimed by {agent} (no change)", soft_wrap=True)
         return
-    new_record = units.with_last_attempt_replaced(record, key, claimed)
-    _save_run_state(repo_root, _with_step(state, owner_id, new_record))
+    _save_run_state(repo_root, updated)
     console.print(f"{key}: claimed by {agent}", soft_wrap=True)
 
 
@@ -3591,6 +3591,7 @@ def _claim_open_unit(
     repo_root: Path,
     run_id: str | None,
     *,
+    ticket: str | None = None,
     agent: str,
     agent_type: str,
     harness: str | None,
@@ -3640,12 +3641,17 @@ def _claim_open_unit(
         harness=harness,
         model=model,
         agent_type=agent_type,
+        ticket=ticket,
     )
 
 
 @run_app.command("claim")
+@serialized
 @_commits_run_writes("claim", lambda kw: "abandoned" if kw.get("abandoned") else "claimed")
 def claim_cmd(
+    ticket: str | None = typer.Option(
+        None, "--ticket", help="Issued ticket from the unit (schema 2)."
+    ),
     run_id: str | None = typer.Argument(
         None, help="Run id. Optional with --open-unit: the runs of the checked-out branch."
     ),
@@ -3752,6 +3758,7 @@ def claim_cmd(
         _claim_open_unit(
             repo_root,
             run_id,
+            ticket=ticket,
             agent=agent,
             agent_type=agent_type,
             harness=resolved_harness,
@@ -3772,6 +3779,7 @@ def claim_cmd(
 
     owner_id = parent.id if parent is not None else step.id
     if abandoned:
+        returns.current(repo_root, state, owner_id, key, ticket, abandon=True)
         _claim_abandon(repo_root, state, owner_id, key)
         return
 
@@ -3785,6 +3793,7 @@ def claim_cmd(
         harness=resolved_harness,
         model=model,
         agent_type=agent_type,
+        ticket=ticket,
     )
 
 

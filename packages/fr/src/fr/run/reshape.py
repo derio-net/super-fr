@@ -150,10 +150,13 @@ def _transition(
                 raise ReshapeError(f"{old.id}: cannot remove obligations or work")
             continue
         _compatible(old, by_id[old.id], completed=not restart and _holds_something(record))
+    from fr.run.tickets import execution
+
     previous = ShapeHistory(workflow=state.workflow, cursor=state.cursor, steps=state.steps)
     changed = state.model_copy(
         update={
             "workflow": f"{target.workflow}@2",
+            "execution": execution(target),
             "schema_version": current_run_schema_version(),
             "reshape_history": (*(state.reshape_history or ()), previous),
         }
@@ -247,4 +250,6 @@ def reshape(
 
     if steps == state.steps and list(state.steps) == order:
         return state
-    return state.model_copy(update={"steps": steps})
+    from fr.run.tickets import execution
+
+    return state.model_copy(update={"steps": steps, "execution": execution(manifest)})

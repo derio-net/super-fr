@@ -26,6 +26,7 @@ import sys
 import time
 from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
@@ -1326,11 +1327,34 @@ def _fr_git_dir(fr_root: Path) -> Path:
     return Path(done.stdout.strip())
 
 
+_RUN_LOCK: ContextVar[tuple[int, Path] | None] = ContextVar("fr_run_lock", default=None)
+
+
+@contextmanager
+def run_lock(root: Path) -> Iterator[None]:
+    """Take the same lock as commit/replay, before even reading the attempt.
+
+    Only this transaction's inner commit may borrow it. A different process,
+    even a fork with the same context variables, takes its own lock.
+    """
+    checkout = paths.space_for(root).root
+    with fr_worktree_lock(checkout):
+        token = _RUN_LOCK.set((os.getpid(), _fr_git_dir(checkout)))
+        try:
+            yield
+        finally:
+            _RUN_LOCK.reset(token)
+
+
 @contextmanager
 def fr_worktree_lock(fr_root: Path) -> Iterator[None]:
     """Hold the fr worktree's exclusive lock (review p3-r8), waiting a bounded
     `LOCK_WAIT_SECONDS` for another fr command to release it, then refusing, named."""
-    path = _fr_git_dir(fr_root) / LOCK_NAME
+    git_dir = _fr_git_dir(fr_root)
+    if _RUN_LOCK.get() == (os.getpid(), git_dir):
+        yield
+        return
+    path = git_dir / LOCK_NAME
     with path.open("a") as handle:
         deadline = time.monotonic() + LOCK_WAIT_SECONDS
         while True:

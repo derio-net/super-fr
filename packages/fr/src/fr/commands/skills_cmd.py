@@ -22,6 +22,11 @@ SKILLS: list[tuple[str, str, str]] = [
         "fr plan {create,edit,rework,rework-add,rework-list,self-review}",
     ),
     (
+        "fr-review",
+        "Run the next owed review and stop (skill).",
+        "fr run status --json  →  fr run advance --stop-after  →  fr run resolve --record",
+    ),
+    (
         "fr-dispatch",
         "Reconcile a plan's GitHub Issues (skill).",
         "fr status  →  fr apply [--yes] [--force]  ·  fr undispatch / fr archive to invert/finish",

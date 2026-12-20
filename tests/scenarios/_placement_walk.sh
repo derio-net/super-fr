@@ -99,7 +99,7 @@ walk_run() {
 "
   done
   walk_resolve "$run" brainstorm <<EOF
-schema_version: 13
+schema_version: 14
 run: $run
 step: brainstorm
 outcome: done
@@ -123,7 +123,7 @@ EOF
   if [ "$shape" = fr-goal ]; then
     walk_expect spec-review
     walk_resolve "$run" spec-review <<EOF
-schema_version: 13
+schema_version: 14
 run: $run
 step: spec-review
 outcome: done
@@ -169,7 +169,7 @@ EOF
   refuse_grep 'serves no ask|no matrix row citing|unknown acceptance row' "$out" \
     "self-review reads the plan where it lives"
   walk_resolve "$run" plan <<EOF
-schema_version: 13
+schema_version: 14
 run: $run
 step: plan
 outcome: done
@@ -184,7 +184,7 @@ EOF
   if [ "$shape" = fr-goal-light ]; then
     walk_expect spec-plan-review
     walk_resolve "$run" spec-plan-review <<EOF
-schema_version: 13
+schema_version: 14
 run: $run
 step: spec-plan-review
 outcome: done
@@ -207,7 +207,7 @@ EOF
     echo "r$n" > "$slug-$n.txt" && mkdir -p tests && printf 'def test_%s():\n    assert True\n' "$n" > "tests/test_$tag$n.py"
     git add -A && git commit -qm "feat($slug): requirement $n" || fail "code commit $n"
     walk_resolve "$run" implement-phase "phase/$n" <<EOF
-schema_version: 13
+schema_version: 14
 run: $run
 step: implement-phase
 item: phase/$n
@@ -222,7 +222,7 @@ EOF
     require_exit 0 "$out"
     walk_expect review-phase
     walk_resolve "$run" review-phase "phase/$n" <<EOF
-schema_version: 13
+schema_version: 14
 run: $run
 step: review-phase
 item: phase/$n
@@ -243,7 +243,7 @@ EOF
   expect_grep 'journal-check: done' "$BRIEF" "journal-check ran"
   expect_grep 'no lens is in this feature' "$BRIEF" "the lens set is computed"
   walk_resolve "$run" lens-review <<EOF
-schema_version: 13
+schema_version: 14
 run: $run
 step: lens-review
 outcome: done
@@ -266,7 +266,7 @@ EOF
   echo "$phases passed" > "$WALK_TMP/$run-suite.log"
   local deliver_record
   deliver_record="$(cat <<EOF
-schema_version: 13
+schema_version: 14
 run: $run
 step: deliver
 outcome: done
@@ -313,7 +313,10 @@ from fr.run.model import load_run_state, run_path, save_run_state
 
 run, url = sys.argv[1:3]
 root = Path.cwd()
-save_run_state(root, load_run_state(root, run).model_copy(update={"pr": url}))
+from fr.placement.quiet import run_lock
+from fr.run.returns import with_pr
+with run_lock(root):
+    save_run_state(root, with_pr(root, load_run_state(root, run), url))
 commit_records(root, [run_path(root, run)], f"chore(fr): run {run} — pr create")
 PY
     printf '%s\n' "$deliver_record" > "$RECORD"

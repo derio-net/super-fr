@@ -1154,6 +1154,7 @@ def test_the_dispatch_brief_is_exhaustive_of_steps_agent_relevant_fields(tmp_pat
     # (spec 2026-10-06-model-binding-churn R6), and `commit_templates` the repo's
     # commit subject templates (spec 2026-11-04-repo-feature-settings R14).
     assert set(brief) == step_fields | {
+        "unit",
         "staffing",
         "station_defaulted",
         "run",
@@ -2424,7 +2425,9 @@ def _walk_grouped_with_plan(
             header.insert(header.index("  tag: agentic") + 1, f"  tier: {phase_tier}")
         phase_yaml.write_text("\n".join(header))
     _invoke(repo, shipped, ["run", "start", "grouped", "--branch", "b", "--run-id", "r1"])
-    _invoke(repo, shipped, ["run", "advance", "r1"])  # plan running + brief
+    issued = _invoke(repo, shipped, ["run", "advance", "r1"])
+    brief = _brief_of(issued.output)
+    ticket_flags = ["--ticket", brief["unit"]["ticket"]] if brief["workflow"].endswith("@2") else []
     result = _invoke(
         repo,
         shipped,
@@ -2438,6 +2441,7 @@ def _walk_grouped_with_plan(
             "done",
             "--emitted",
             f"plan={ARTIFACT_ROOT}/plans/{slug}",
+            *ticket_flags,
         ],
     )
     assert result.exit_code == 0, result.output
@@ -7153,6 +7157,7 @@ def _grouped_oi_repo(tmp_path: Path, journal: str | None) -> tuple[Path, Path]:
 
 
 _MEMBER_BRIEF_KEYS = {
+    "unit",
     "station",
     "staffing",
     "station_defaulted",

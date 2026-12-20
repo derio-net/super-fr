@@ -459,6 +459,8 @@ def build_run_state(
         )
         for index, step in enumerate(manifest.steps)
     }
+    from fr.run.tickets import execution
+
     state = RunState(
         # Born stamped with the version this fr writes — an adopted cursor is
         # a new artifact, not an old one, so it must not arrive stale.
@@ -468,6 +470,7 @@ def build_run_state(
         branch=branch,
         started=started,
         cursor=adoption.cursor,
+        execution=execution(manifest),
         steps=steps,
     )
     if grouped and adoption.phases:
