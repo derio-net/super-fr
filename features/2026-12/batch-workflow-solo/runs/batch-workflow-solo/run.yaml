@@ -186,6 +186,7 @@ steps:
           returned: '2026-12-20T22:00:38+00:00'
           outcome: abandoned
         - dispatched: '2026-12-20T22:01:07+00:00'
+          agent: SoloLifecycle2
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: hard
