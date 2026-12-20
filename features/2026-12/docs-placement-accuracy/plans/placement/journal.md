@@ -70,3 +70,63 @@ The task adds one scenario script and its test. Its fr-config write repeats the 
 ### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
 
 Docs and rule text only, plus the mirrors and the CLI tree the sync scripts regenerate; there is no code in the task to clean.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-20T22:51:25+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · A fence or indented quote inside a list item ended the list, so qualified numbered steps were flagged (phase 1)
+
+Reviewer ReviewPhase1Placement (in scope: this change's scan behaves against R5). Evidence: placement.py:286,327,340 at 4d065039ac.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-20T22:51:25+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · A nested list was not qualified by the parent item that introduces it (phase 1)
+
+Reviewer ReviewPhase1Placement (in scope: this change's scan behaves against R5). Evidence: placement.py:329-334 at 4d065039ac.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-20T22:51:25+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · The commit pattern read noun uses of 'commit' as an instruction (false R6 findings) (phase 1)
+
+Reviewer ReviewPhase1Placement (in scope: this change's scan behaves against R5). Evidence: placement.py:77 at 4d065039ac.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-20T22:51:25+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · lead_in() let a list item introduce a table, and a rule-separated list inherit the previous list's last item (false negatives) (phase 1)
+
+Reviewer ReviewPhase1Placement (in scope: this change's scan behaves against R5). Evidence: placement.py:278,301-303 at 4d065039ac.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-20T22:51:25+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · The tracked-root set was recomputed per page, O(pages x tracked) (phase 1)
+
+Reviewer ReviewPhase1Placement (in scope: this change's scan behaves against R5). Evidence: placement.py:137, gate.py:47-48 at 4d065039ac.
+
+<!-- fr:journal kind=decision scope=plan id=p1-nested-introducer created=2026-12-20T22:51:25+00:00 phase=1 -->
+### p1-nested-introducer · decision · Nested lists and blocks inside an item are introduced by the enclosing item (replaces p1-r6-introducer) (phase 1)
+
+A nested list (and a block inside an item) is introduced by its enclosing item, which is qualified by its own text or its list's lead-in; only a paragraph introduces a top-level list or table, and a thematic break resets the lead-in. This replaces the phase-1 decision p1-r6-introducer, reversed by review finding p1-r2.
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2026-12-20T22:51:25+00:00 phase=1 -->
+### review-p1 · review · Phase 1 review: 5 in-scope findings, all fixed in f6951cd308 (phase 1)
+
+Dispatched reviewer ReviewPhase1Placement (anthropic/claude-opus-5-5) reviewed b322354cc9..4d065039ac against spec R4, R5-R9, R13 and plan phase 1: wiring, single placement read, exit 2 / deliver refusal, render, R9 tests, scenario and docs-currency.md/rules text all found correct; raised p1-r1..p1-r5 (all in scope). Each verified against the code and fixed with a test failing before the fix (f6951cd308). Fast tier with -n 0 after the fixes: 1611 passed, 6 skipped. The two proportionality-witness failures the reviewer saw on the host fail on base b322354cc9 too (colour codes on the host) and pass in the devcontainer: not this change.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-20T22:51:25+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: A fence or indented quote inside a list item ended the list, so qualified numbered steps were flagged (phase 1)
+
+Fixed in f6951cd308; pinned by test_a_fence_and_its_explanation_inside_an_item_keep_the_list_open, test_an_indented_quote_inside_an_item_keeps_the_list_open, test_a_continuation_after_an_items_fence_is_still_reported_when_unqualified.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-20T22:51:25+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: A nested list was not qualified by the parent item that introduces it (phase 1)
+
+Fixed in f6951cd308; pinned by test_a_nested_list_is_qualified_by_the_item_that_introduces_it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-20T22:51:25+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: The commit pattern read noun uses of 'commit' as an instruction (false R6 findings) (phase 1)
+
+Fixed in f6951cd308; pinned by test_the_noun_commit_followed_by_a_clause_is_not_an_instruction, test_commit_in_imperative_position_is_an_instruction.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-20T22:51:25+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: lead_in() let a list item introduce a table, and a rule-separated list inherit the previous list's last item (false negatives) (phase 1)
+
+Fixed in f6951cd308; pinned by test_a_list_item_never_introduces_the_table_after_it, test_a_thematic_break_ends_what_introduces_the_list_after_it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-20T22:51:25+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: The tracked-root set was recomputed per page, O(pages x tracked) (phase 1)
+
+Fixed in f6951cd308; pinned by test_docs_check.py::test_evaluate_reads_the_tracked_roots_once_however_many_pages, test_docs_placement.py::test_tracked_roots_names_the_roots_the_product_tracks.

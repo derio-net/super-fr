@@ -81,13 +81,20 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-20T22:39:32+00:00'
           agent: ReviewPhase1Placement
           harness: omp
           model: anthropic/claude-opus-5-5
           session: 01a29526-fb84-71b8-a788-f950223c07dc
+          returned: '2026-12-20T22:51:39+00:00'
+          outcome: done
+        evidence:
+          review: review-p1
+          reviewer: ReviewPhase1Placement
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
   journal-check:
     state: pending
   lens-review:
