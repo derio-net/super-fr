@@ -58,8 +58,16 @@ rows:
     origin:
     - spec:2026-12-docs-placement-accuracy#R10
     - spec:2026-12-docs-placement-accuracy#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_lenses_reset.py
+      - super-fr:tests/unit/test_tripwire_shipped_defaults.py#test_the_docs_accuracy_brief_asks_for_whole_pages_contradictions_and_placement
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_lenses_reset_shipped
+    status: ci
+    notes: Unit tests over the pure reset (order kept, emptied keys, refusals) and the
+      command under repo and under quiet with a fake configuration writer (fetched tip,
+      no-branch refusal, proposal); the tripwire pins the shipped lens and its brief;
+      the scenario runs the installed fr lenses list/show/reset under repo in CI.
     verify: candidate
     scenario: tests/scenarios/lenses-reset-shipped.sh
