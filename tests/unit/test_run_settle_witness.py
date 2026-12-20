@@ -335,7 +335,7 @@ def test_tests_ci_still_refuses_a_conflicting_pr_with_conflicts_off(
     from fr.run import ci_evidence
 
     monkeypatch.setattr(ci_evidence, "_check_services", lambda _root: None)
-    monkeypatch.setattr(ci_evidence, "_check_pushed", lambda _root: ("feat/rec", HEAD))
+    monkeypatch.setattr(ci_evidence, "_check_pushed", lambda _root, *, recovery: ("feat/rec", HEAD))
     forge = _use(monkeypatch, Forge(mergeable="CONFLICTING", merge_state="DIRTY"))
     monkeypatch.setattr("fr._hosts.origin_slug", lambda _root: REPO)
     monkeypatch.setattr("fr.hostclient.client_for", lambda _root: forge)
