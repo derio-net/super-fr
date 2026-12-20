@@ -294,3 +294,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-docs-placement-accuracy--placement-p2 created=2026-12-20T21:56:21+00:00 -->
 ### phase-split-2026-12-docs-placement-accuracy--placement-p2 · decision · ask: the shipped docs-accuracy lens and fr lenses reset (R10-R13) are their own reviewable ask
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-docs-placement-accuracy--placement-p3 created=2026-12-20T21:56:37+00:00 -->
+### phase-split-2026-12-docs-placement-accuracy--placement-p3 · decision · ask: auditing and correcting the published pages (R1-R4, R3a, R14) is its own ask, starting with the 13 guides
