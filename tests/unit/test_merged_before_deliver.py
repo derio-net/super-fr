@@ -112,6 +112,49 @@ def test_converted_run_recovered_once_even_after_archive(quiet: Product, archive
         assert "isolation down" not in pickup.output
 
 
+@pytest.mark.parametrize("archived", [False, True])
+def test_product_run_moved_to_quiet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, archived: bool
+) -> None:
+    """Land the product cursor, move the repository, and land the removal PR."""
+    from fr.artifacts.layout import layout_for
+    from fr.placement.merged import read_records
+
+    from tests.unit import test_placement_move as move
+
+    move.tick()
+    root = move.make_repo(tmp_path)
+    monkeypatch.chdir(root)
+    move._no_pr(monkeypatch)
+    directory = KIND_DIRS["run-archived" if archived else "run"]
+    move._merge(root, "feat/a", {f"{directory}/{OLD}.yaml": _text(OLD), "a.txt": "landed\n"})
+    landing = git(root, "rev-parse", "origin/main").strip()
+    move._run(root, "quiet")
+    move._land(root, "chore/fr-placement-move-to-quiet")
+    layout = layout_for(root)
+    fid = layout.feature_of_branch("feat/a")
+    assert fid is not None
+    cursor = layout.path("run", OLD)
+    frozen = cursor.read_bytes()
+    ledger = layout.after_merge(fid, "merged")
+    (before,) = read_records(ledger)[0]
+    assert before.merged == landing and before.moved is not archived
+    assert before.closeout is archived
+    status = _fr(root, "status", "--format", "json")
+    assert status.exit_code == 0, status.output
+    assert [o["clear"] for o in json.loads(status.stdout)["owed"]] == ["fr archive --branch feat/a"]
+    assert _fr(root, "pickup", "--run", OLD).exit_code == 2
+    move.tick()
+    result = _fr(root, "archive", "--branch", "feat/a")
+    assert result.exit_code == 0 and "not verified" in result.output, result.output
+    assert cursor.read_bytes() == frozen
+    assert read_records(ledger)[0][0] == before
+    assert json.loads(_fr(root, "status", "--format", "json").stdout)["owed"] == []
+    pickup = _fr(root, "pickup", "--run", OLD)
+    assert pickup.exit_code == 0 and landing[:12] in pickup.output, pickup.output
+    assert "not verified" in pickup.output
+
+
 def test_stealth_pending_is_not_automatic(clean_stealthy: CleanProduct) -> None:
     p = clean_stealthy
     cursor = _seed(p, deliver="pending")
