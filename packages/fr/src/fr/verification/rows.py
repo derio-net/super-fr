@@ -74,6 +74,7 @@ def load_remap(repo_root: Path) -> tuple[dict[str, str], str | None]:
     from pydantic import ValidationError
 
     from fr.config.space import config_space, rel
+    from fr.config.trust import configured
     from fr.settings import SettingsError
     from fr.triage.model import parse_triage_config
 
@@ -89,7 +90,7 @@ def load_remap(repo_root: Path) -> tuple[dict[str, str], str | None]:
             if not path.is_file():
                 return {}, None
             text: str | None = path.read_text()
-        elif last is None and not path.is_file():
+        elif last is None and not path.is_file() and not configured(space):
             return {}, None
         else:  # R7, review p3-r2: the fetched tip of a protected branch, never the checkout
             text = _tip_text(space)

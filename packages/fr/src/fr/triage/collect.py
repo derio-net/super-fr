@@ -40,7 +40,7 @@ from fr.labels import (
 )
 from fr.triage.admit import content_digest, latest_admit
 from fr.triage.claims import read_claims, to_issue_claim
-from fr.triage.collect_epics import check_view_identity, collect_relationships
+from fr.triage.collect_epics import check_view_identity, collect_relationships, index_body
 from fr.triage.errors import ForgeError, TriageError
 from fr.triage.intake import ADMIT_UNSUPPORTED, intake_trusted, needs_admit_read, stored_reason
 from fr.triage.logins import matches, record_is_bot
@@ -627,6 +627,8 @@ def _with_associations(
     limit: int,
     cache: Associations,
     state: str = "open",
+    *,
+    index_trusted: frozenset[str] | None = None,
 ) -> list[dict[str, Any]]:
     """*issues* with each record's `authorAssociation` filled in where the list lacked it
     (spec 2026-11-17-triage-intake R1).
@@ -636,7 +638,14 @@ def _with_associations(
     read is made only for an issue whose answer can change the outcome. A failed or
     unsupported read leaves the association unread: never admitted.
     """
-    if all("authorAssociation" in raw or _admitted(raw, trusted) for raw in issues):
+    # A grant-only login settles intake, but not whether an index can be saved.
+    if all(
+        "authorAssociation" in raw
+        or _admitted(
+            raw, index_trusted if index_trusted is not None and index_body(raw) else trusted
+        )
+        for raw in issues
+    ):
         return issues
     found = _association_read(forge, repo, limit, cache, state)
     if found is None:
@@ -671,8 +680,11 @@ def _withhold_untrusted_pr_titles(facts: Facts) -> Facts:
     a PR whose author was not read keeps none (2026-11-28-triage-privacy R6). Covers every
     PR facts hold: the top-level lists and each issue's linked PRs."""
 
+    default = TriageConfig()
+
     def keep(pr: PullRequest) -> PullRequest:
-        trusted = claim_trusted(facts.config_for(pr.repo), facts.viewer)
+        # Withholding a copy must not select that copy for a guarded action.
+        trusted = claim_trusted(facts.config.get(pr.repo, default), facts.viewer)
         if not pr.title or matches(pr.author, None, trusted):
             return pr
         return pr.model_copy(update={"title": ""})
@@ -858,6 +870,10 @@ def collect_facts_counted(
     """
     keep = _carry_set(only, previous)
     if keep and previous is not None:
+        from fr.triage.config_trust import shared_view
+
+        # An in-process caller can supply the live previous pass instead of facts.json.
+        previous = shared_view(previous)
         repos = list(previous.repos)
         warnings = [w for w in previous.warnings if w.source == "repos" or w.target in keep]
         listed_visibility: dict[str, str] = {}
@@ -901,6 +917,11 @@ def collect_facts_counted(
                 intake_trusted(repo_config or TriageConfig(), viewer),
                 issue_limit,
                 associations,
+                index_trusted=(
+                    intake_trusted(TriageConfig(), viewer)
+                    if repo_config and repo_config._owner_repo and repo_config.pr_authors
+                    else None
+                ),
             )
             # Kept local until the repo succeeds: a later claim-read failure skips the repo,
             # and none of its issues may then reach facts (review p1-r2).
@@ -1373,11 +1394,26 @@ def read_config_lenient(forge: Forge, repo: str) -> tuple[TriageConfig | None, t
     and skips just that repo in org scope (review r2p-f4). Any other forge failure
     propagates like the list calls' do, the quiet switch probe's included; a malformed
     switch on `fr-config` is refused like a bad config (review p1-r2)."""
+    from fr.placement.quiet import parse_switch_text
     from fr.settings import SettingsError
+    from fr.triage import config_trust
 
     try:
         ref = forge_ref(forge, repo) or DEFAULT_BRANCH_REF
-        body = forge.read_file_at_ref(repo=repo, path=CONFIG_PATH, ref=ref)
+        grant = config_trust.for_read(forge, repo) if ref != DEFAULT_BRANCH_REF else None
+        if grant is not None:
+            try:
+                switch = forge.read_file_at_ref(repo=repo, path=SETTINGS_PATH, ref=grant.sha)
+            except ForgeError as exc:
+                if _NOT_FOUND not in str(exc):
+                    raise
+                raise TriageError(
+                    f"{repo}: cannot verify the quiet switch at {grant.sha}; "
+                    "check access and renew the grant"
+                ) from exc
+            if parse_switch_text(switch, source=grant.sha, branch=ref) is None:
+                raise TriageError(f"{repo}: no quiet switch at {grant.sha}")
+        body = forge.read_file_at_ref(repo=repo, path=CONFIG_PATH, ref=grant.sha if grant else ref)
     except SettingsError as exc:
         raise TriageError(f"{repo}: its configuration switch cannot be read: {exc}") from exc
     except ForgeError as exc:
@@ -1388,10 +1424,13 @@ def read_config_lenient(forge: Forge, repo: str) -> tuple[TriageConfig | None, t
         data = yaml.safe_load(body) or {}
     except yaml.YAMLError as exc:
         raise TriageError(f"{repo}: {CONFIG_PATH} is not valid triage config: {exc}") from exc
-    if ref != DEFAULT_BRANCH_REF:
+    if ref != DEFAULT_BRANCH_REF and grant is None:
         data = _guarded(forge, repo, ref, data)
     try:
-        return parse_triage_config(data)
+        config, ignored = parse_triage_config(data)
+        if grant is not None:
+            config_trust.bind(grant, config)
+        return config, ignored
     except ValidationError as exc:
         raise TriageError(f"{repo}: {CONFIG_PATH} is not valid triage config: {exc}") from exc
 

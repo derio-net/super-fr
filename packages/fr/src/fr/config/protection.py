@@ -26,8 +26,9 @@ unreadable reply and a forge whose adapter cannot read rules (GitLab, Gitea) are
 The answer is kept in memory until `forget()` (each `fr triage collect`, so each driver pass,
 starts afresh), never on disk.
 
-`require_protected(space, client, what)` is the one guard every executor calls: under `repo`
-it returns at once; otherwise it refuses with `ProtectionError` naming the reason and the fix.
+`require_protected` is enforcement only: neither an owner grant nor a profile can vouch
+for a dispatch pin, a CI label write or a settings sync. Guarded content may also come
+from an independently verified quiet owner snapshot (`fr.config.trust`).
 fr also runs exactly what was reviewed (review p3-r2): `fetch_tip` fetches the configuration
 branch from the repository whose rules were read, `read_checked` reads a file at that tip,
 and `fr.config.tip.export_checked` exports the tip's `.fr/` to a private directory a program
@@ -162,7 +163,9 @@ def forget() -> None:
     """Drop every cached answer and exported tip: the next ask reads the forge (and
     fetches) again."""
     from fr.config.tip import drop_exports
+    from fr.triage import config_trust
 
+    config_trust.forget()
     _CACHE.clear()
     _FETCHED.clear()
     drop_exports()
@@ -382,13 +385,27 @@ def protection_of(space: ConfigSpace, client: object | None = None) -> Answer | 
     if isinstance(found, NotEnforced):
         return found
     repo, branch = found
+    from fr.config import degraded, trust
+
+    # A legitimate profile can select another service host. That service cannot
+    # attest to protection on the product origin, even for a later pin check.
+    if space.placement == "quiet" and trust.origin(space.product) == repo.lower():
+        from fr.config.grants import present
+
+        reader = trust.GithubRules()
+        if present(repo):
+            return _ask(reader, repo, branch)
+        return branch_protection(reader, repo, branch)
     if client is None or space.placement == _STEALTH:
+        token = degraded._BUILDING_CLIENT.set(True)
         try:
             client = _default_client(space)
         except Exception as exc:  # noqa: BLE001 — a client fr cannot build is a failed read
             raise ProtectionReadError(
                 f"the rules of {branch} on {repo} could not be read: {exc}"
             ) from exc
+        finally:
+            degraded._BUILDING_CLIENT.reset(token)
     return branch_protection(client, repo, branch)
 
 
@@ -469,7 +486,7 @@ def fetch_tip(
         )
     else:
         _fetch(repo, space.ref.removeprefix("origin/"), ref, what, command)
-    _FETCHED.add((str(repo), ref))
+        _FETCHED.add((str(repo), ref))
 
 
 def _check_origin(space: ConfigSpace, repo: Path, what: str) -> None:
@@ -552,6 +569,7 @@ def read_checked(
     what: str,
     *,
     guarded: Callable[[str], bool] = lambda text: True,
+    guard_absence: bool = False,
     no_fetch: bool = False,
     command: str | None = None,
 ) -> str | None:
@@ -560,22 +578,36 @@ def read_checked(
     under `repo`, `at_default` as before. Under quiet and stealth the branch is fetched
     (`fetch_tip`) and, when the text is there and *guarded* says it holds something
     guarded, `require_protected` must pass. None: absent at the tip."""
+    from fr.config import trust
+
     if space.placement == _REPO:
         return space.at_default(name)
+    if no_fetch and trust.configured(space):
+        require_protected(space, client, what)
+    grant = trust.snapshot(space, no_fetch=no_fetch)
+    if grant is not None:
+        return trust.read(space, grant.sha, name)
     fetch_tip(space, what, no_fetch=no_fetch, command=command)
     text = space.at_default(name)
-    if text is not None and guarded(text):
+    if (text is None and guard_absence) or (text is not None and guarded(text)):
         require_protected(space, client, what)
     return text
 
 
 def refusal_at(root: Path, client: object | None, what: str) -> str | None:
-    """`require_protected` for the checkout at *root*, as the reason it refuses (None: go
-    ahead). A configuration space that cannot be resolved refuses too."""
+    """Guard collected triage actions at *root*. A local grant alone is not evidence
+    for the selected values: they must still be this pass's exact authorized config."""
     from fr.config.space import config_space
 
     try:
-        require_protected(config_space(root), client, what)
+        from fr.config import trust
+        from fr.triage.config_trust import require_current
+
+        space = config_space(root)
+        grant = trust.snapshot(space)
+        require_current(space, grant)
+        if grant is None:
+            require_protected(space, client, what)
     except SettingsError as exc:
         return str(exc)
     return None

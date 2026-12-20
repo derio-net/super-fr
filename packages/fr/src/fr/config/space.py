@@ -702,11 +702,3 @@ def _old_ignored(old: Path, why: str) -> None:
             f"fr: ignoring {old}, the old location: {why}; run fr migrate artifacts --yes",
             file=sys.stderr,
         )
-
-
-def _in_space_checkout(space: ConfigSpace, path: Path) -> bool:
-    try:
-        Path(path).resolve().relative_to(space.checkout.resolve())
-    except ValueError:
-        return False
-    return True

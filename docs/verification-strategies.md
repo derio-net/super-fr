@@ -45,9 +45,10 @@ shipped one wholesale (fields are not merged):
 The configuration space is the product checkout under `repo`. It is the `fr-config` branch
 under `quiet`, and the tracking repo's `<branch>-config` branch under `stealth`.
 
-A repo strategy can run commands. Under `quiet` and `stealth`, fr uses one only when the
-forge protects the configuration branch (see below). Otherwise fr uses the shipped strategy
-of the same name and says why. Before fr 9.2, a strategy that still
+A repo strategy can run commands. Under `quiet` and `stealth`, fr requires protection
+of the configuration branch by default (see below). If neither enforcement nor a quiet
+owner grant applies, fr uses the shipped strategy of the same name. If fr cannot verify
+the policy or fetch the authorized tip, it stops instead. Before fr 9.2, a strategy that still
 sits in `docs/superpowers/verifications/` is read until `fr migrate artifacts --yes` moves <!-- fr-paths-fallback -->
 it. From fr 9.2 the command exits 2 and names the migration.
 
@@ -178,15 +179,17 @@ A repo without it cannot use `candidate`, `client-live` or `prerelease`, and
 `fr verification walk` says so by name.
 
 Under `quiet` and `stealth`, the contract is on the configuration branch. The walk
-runs it only when the forge protects that branch. The ruleset must require a pull
+normally requires the forge to protect that branch. The ruleset must require a pull
 request with at least one approving review. A push after the approval must not keep
 it. So set the rule to dismiss stale approvals on push, or to require approval of the most
 recent push. It must also block force-pushes and deletion. fr reads the rules of the branch, but it cannot see the bypass actors of a
 ruleset. Thus a ruleset with bypass actors passes this check, so keep its bypass list
 empty.
 
-GitHub does not enforce rulesets on a private repo on the free plan. There, and on a
-forge whose rules fr cannot read, the walk refuses and gives the fix. A failed read of
+GitHub does not enforce rulesets on a private repo on the free plan. Under quiet an
+eligible [owner grant](merge-protection.md#trust-one-quiet-configuration-commit)
+can authorize the strategy and install contract at one exact `fr-config` commit.
+Without either authority the walk refuses and gives the fix. A failed read of
 the rules also refuses. When the walk runs, it first fetches the configuration branch.
 Then it runs the contract from that fetched tip, copied to a private directory. Every argument
 of the install or scenario command that is a file in the configuration space runs from

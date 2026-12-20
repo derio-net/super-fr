@@ -33,7 +33,7 @@ from typing import Any, Literal, cast
 from fr import _hosts
 from fr import gh as _gh
 from fr.checkstate import bucket_verdict, is_superseded, verdict_of
-from fr.gh import GhError
+from fr.gh import GhError as GhError
 from fr.ghclient import (
     MERGE_METHODS,
     BaseRules,
@@ -581,6 +581,12 @@ def _project(record: dict[str, Any], fields: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # The client.
 # ---------------------------------------------------------------------------
+
+
+def github_config_api(route: str) -> Any:
+    """Read policy evidence from github.com, never a profile or gh's ambient host."""
+    with _gh.host_scope(None):
+        return json.loads(_gh._run_gh(["api", "--hostname", GITHUB_HOST, route]))
 
 
 class RealGhRestClient:

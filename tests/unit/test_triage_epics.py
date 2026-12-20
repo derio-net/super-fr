@@ -26,6 +26,7 @@ from fr.triage.model import (
     Facts,
     Judgements,
     Scope,
+    TriageConfig,
     load_judgements,
 )
 from fr.triage.privacy import PrivacyError, VisibilityUnreadable, guard_state, state_keys
@@ -180,6 +181,126 @@ def _parent_calls(forge: FakeForge) -> list[tuple[str, int]]:
         for method, args in forge.calls
         if method == "list_sub_issues"
     ]
+
+
+@pytest.fixture
+def local_authors(monkeypatch):
+    """Only the local collecting pass grants this login extra authority."""
+    config = TriageConfig(pr_authors=["author"])
+    config._owner_repo = REPO
+    monkeypatch.setattr(
+        "fr.triage.collect.read_config_lenient",
+        lambda forge, repo: (config if repo == REPO else None, ()),
+    )
+
+
+def test_local_epic_order_is_not_shared_but_native_evidence_and_independent_order_are(
+    local_authors,
+):
+    body = _index(("S1", 11, []), ("S2", 12, ["S1"]))
+    forge = _forge(
+        [
+            _raw(10, body=body, author={"login": "author"}, authorAssociation="NONE"),
+            _raw(11, nativeParent=PARENT),
+            _raw(12),
+            _raw(13, body="x" * 2500 + _index(), author={"login": "author"}),
+            _raw(14, body=_index(), authorAssociation="NONE"),  # The viewer.
+        ],
+        associations={REPO: {13: "MEMBER"}},
+        sub_issues={(REPO, 10): (_child(11), _child(12)), (REPO, 13): (), (REPO, 14): ()},
+    )
+    live = collect_facts(forge, SCOPE, now=NOW)
+    saved = Facts.model_validate(live.to_json())
+    assert forge.association_calls == [REPO]
+    assert set(saved.epics) == {f"{REPO}#13", f"{REPO}#14"}
+    assert saved.issues[0].body == "" and saved.issues[3].body == "x" * 2000
+    assert saved.native_parents() == live.native_parents()
+    assert saved.native_parents()[PARENT].children == {CHILD: "open", f"{REPO}#12": "open"}
+    ranked = _judged(12, batches=[{"id": "later", "title": "Later", "ids": ["product#12"]}])
+    assert "Epic order warning" in render_backlog(live, ranked)
+    assert "Epic order warning" not in render_backlog(saved, ranked)
+
+
+def test_regular_configured_author_keeps_index_without_an_association(monkeypatch):
+    config = TriageConfig(pr_authors=["author"])
+    monkeypatch.setattr("fr.triage.collect.read_config_lenient", lambda forge, repo: (config, ()))
+    forge = _forge(
+        [_raw(10, body=_index(), author={"login": "author"})],
+        sub_issues={(REPO, 10): ()},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW)
+    assert PARENT in Facts.model_validate(facts.to_json()).epics
+    assert not forge.association_calls
+
+
+@pytest.mark.parametrize("route", ["judged", "ranked", "backlink"])
+@pytest.mark.parametrize("association", ["COLLABORATOR", "NONE", "unreadable"])
+def test_individual_index_needs_independent_proof_to_survive(
+    route, association, local_authors, monkeypatch
+):
+    parent = _raw(10, "CLOSED", body=_index(), author={"login": "author"})
+    forge = _forge(
+        [_raw(11, nativeParent=PARENT)] if route == "backlink" else [],
+        closed={(REPO, 10): parent},
+        sub_issues={(REPO, 10): (_child(11),)},
+    )
+
+    def read_association(*, repo, number):
+        assert (repo, number) == (REPO, 10)
+        if association == "unreadable":
+            raise ForgeError("association unavailable")
+        return association
+
+    monkeypatch.setattr(forge, "issue_association", read_association)
+    live = collect_facts(
+        forge,
+        SCOPE,
+        now=NOW,
+        judged=["product#10"] if route == "judged" else [],
+        ranked_epics=["product#10"] if route == "ranked" else [],
+    )
+    saved = Facts.model_validate(live.to_json())
+    assert PARENT in live.epics
+    assert (PARENT in saved.epics) == (association == "COLLABORATOR")
+    assert (PARENT in saved.other_parents) == (route != "judged")
+    assert saved.native_parents()[PARENT] == live.native_parents()[PARENT]
+    assert saved.native_parents()[PARENT].children == {CHILD: "open"}
+
+
+@pytest.mark.parametrize("disk", [False, True])
+def test_local_index_and_author_are_not_carried_to_a_partial_refresh(disk, local_authors):
+    other = "team/other"
+    scope = Scope.group([REPO, other])
+    parent = _raw(10, "CLOSED", body=_index(), author={"login": "author"}, authorAssociation="NONE")
+    forge = FakeForge(
+        issues={REPO: [_raw(11, nativeParent=PARENT)], other: [_raw(10, body=_index())]},
+        prs={REPO: [], other: []},
+        closed={(REPO, 10): parent},
+        sub_issues={(REPO, 10): (_child(11),), (other, 10): ()},
+    )
+    first = collect_facts(forge, scope, now=NOW)
+    assert PARENT in first.other_parents and PARENT in first.epics
+    prior = Facts.model_validate(first.to_json()) if disk else first
+    fresh, _ = collect_facts_counted(forge, scope, now=NOW, only=[other], previous=prior)
+    assert set(fresh.epics) == {f"{other}#10"}
+    assert fresh.other_parents[PARENT] == first.other_parents[PARENT]
+    assert not fresh.config_for(REPO).pr_authors
+    assert _parent_calls(forge).count((REPO, 10)) == 1
+    # A new judgement can view a carried parent. Never let the old login grant admit it.
+    for association in ("NONE", "OWNER"):
+        parent["authorAssociation"] = association
+        viewed, _ = collect_facts_counted(
+            forge, scope, now=NOW, only=[other], previous=prior, judged=["product#10"]
+        )
+        assert (PARENT in viewed.epics) == (association == "OWNER")
+        assert viewed.native_parents()[PARENT].children == {CHILD: "open"}
+    parent["url"] = "https://github.com/elsewhere/product/issues/10"
+    failed, _ = collect_facts_counted(
+        forge, scope, now=NOW, only=[other], previous=prior, judged=["product#10"]
+    )
+    assert PARENT not in failed.epics
+    assert not failed.native_parents()[PARENT].complete
+    assert failed.native_parents()[PARENT].children == {CHILD: "open"}
 
 
 def test_collect_bounds_details_and_reads_index_before_display_truncation():

@@ -29,15 +29,15 @@ def _state(raw: object) -> RelatedState:
     )
 
 
+def index_body(raw: dict[str, Any]) -> str | None:
+    body = raw.get("body")
+    return body if isinstance(body, str) and "<!-- fr-epic:" in body else None
+
+
 def _index(raw: dict[str, Any], config: TriageConfig, viewer: str | None) -> EpicIndex | None:
-    body, account = raw.get("body"), raw.get("author")
+    body, account = index_body(raw), raw.get("author")
     author = account.get("login") if isinstance(account, dict) else None
-    if (
-        not isinstance(body, str)
-        or "<!-- fr-epic:" not in body
-        or not isinstance(author, str)
-        or not author.strip()
-    ):
+    if body is None or not isinstance(author, str) or not author.strip():
         return None
     # An admission attests to issue text, not authority to prescribe dependencies.
     if intake_reason(author, raw.get("authorAssociation"), (), intake_trusted(config, viewer)):
@@ -48,15 +48,23 @@ def _index(raw: dict[str, Any], config: TriageConfig, viewer: str | None) -> Epi
         return None
     if parsed is None:
         return None
-    return EpicIndex.model_validate(asdict(parsed.data))
+    index = EpicIndex.model_validate(asdict(parsed.data))
+    if config._owner_repo and config.pr_authors:
+        # Decide before truncation, including for a parent with no Issue row.
+        index._owner_only = (
+            intake_reason(
+                author, raw.get("authorAssociation"), (), intake_trusted(TriageConfig(), viewer)
+            )
+            is not None
+        )
+    return index
 
 
 def check_view_identity(repo: str, number: int, raw: dict[str, Any]) -> None:
     """A transfer can redirect a single view. Never apply local index trust to it."""
     if raw.get("number", number) != number:
         raise ForgeError(f"{repo}#{number}: mismatched issue number")
-    body = raw.get("body")
-    if not isinstance(body, str) or "<!-- fr-epic:" not in body:
+    if index_body(raw) is None:
         return
     url = raw.get("url")
     try:
@@ -75,20 +83,21 @@ def _viewed_parent_index(
     config: TriageConfig,
     viewer: str | None,
 ) -> EpicIndex | None:
-    body = raw.get("body")
-    if not isinstance(body, str) or "<!-- fr-epic:" not in body:
+    if index_body(raw) is None:
         return None
     if "authorAssociation" not in raw:
         author = raw.get("author")
         login = author.get("login") if isinstance(author, dict) else None
-        if login and intake_reason(login, None, (), intake_trusted(config, viewer)):
+        independent = TriageConfig() if config._owner_repo else config
+        if login and intake_reason(login, None, (), intake_trusted(independent, viewer)):
             try:
                 raw = {
                     **raw,
                     "authorAssociation": forge.issue_association(repo=repo, number=number),
                 }
             except ForgeError, UnsupportedForgeOperation:
-                return None
+                # The login may still qualify for this pass alone.
+                return _index(raw, config, viewer)
     return _index(raw, config, viewer)
 
 

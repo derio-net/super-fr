@@ -78,7 +78,9 @@ request yet, it reads the `files:` of each phase of the plan the batch's run wro
 branch, and with no plan it takes the paths its issues name. Each line says which of the
 three it used (`PR`, `plan` or `cited`). When a plan cannot be read, one more line names the batch
 and the reason, and its cited paths are compared instead. It leaves out generated files and the version files,
-because the queue settles those itself. The verbs still write the batch, and the later
+because the queue settles those itself. Standalone commands using saved facts can
+still flag those files if their exclusions came only from a local owner grant.
+The verbs still write the batch, and the later
 dispatch brief tells the session that whichever batch lands second gets the conflict hand-back.
 It also tells a session under quiet to fetch the default branch, `fr` and `fr-config` before reading the plan
 or configuration. The artifacts live on the `fr` branch, not the product branch.
@@ -670,7 +672,13 @@ clean, and the driver tries again on the next pass. Only batches are tried, and 
 
 A repo can set `merge_method` in `.fr/triage.yaml`. The driver uses it before the forge's
 default method, because the default is only the default of the person who asks. Without
-either, the driver uses the one method the repo allows. Under the quiet and stealth placements the file is on the configuration branch. There the driver ignores the keys that run commands or decide merges (`post_merge`, the version commands, `mirrors`, `generated`, `pr_authors`, `queue`, `exit`, `export`) unless the forge enforces a pull-request rule on that branch. It says so once per repo. Where a repo allows several and fr
+either, the driver uses the one method the repo allows. Under quiet and stealth the file
+is on the configuration branch. The driver ignores keys that run commands or decide merges
+(`post_merge`, the version commands, `mirrors`, `generated`, `pr_authors`, `queue`, `exit`)
+unless the forge enforces a pull-request rule there or, under quiet only, a
+[current owner grant](../merge-protection.md#trust-one-quiet-configuration-commit)
+covers the exact commit collected this pass. Neither authority brings back the retired
+`export` key. Where a repo allows several and fr
 reaches the forge through REST only, the driver refuses every merge until you name one.
 
 When the queue lands by push, only a merge commit works. GitHub closes a pushed pull

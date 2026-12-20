@@ -140,6 +140,17 @@ picks another). A scope is `owner--repo` for `--repo`, or the owner for `--org`;
 of the scope's state branch and the remote it pushes to, so fr syncs the state with no
 product clone. A repo's `.fr/` holds configuration only, never triage state.
 
+Under quiet, `collect` can read guarded `.fr/triage.yaml` values such as `pr_authors`,
+`queue` and `post_merge` at the exact commit of a current
+[owner grant](../merge-protection.md#trust-one-quiet-configuration-commit).
+These values are available to the collecting process for that pass only. The driver
+can use them after reloading its facts, but `facts.json` omits them: a separate
+command cannot inherit trusted authors or commands from a previous grant. Where
+the grant supplied trusted authors, saved facts also omit claims, closed-issue
+settlements and admissions, and withhold text that needed that trust. The refusal
+for retired `queue.release: workflow` is kept even in saved facts.
+The setting `triage.state_repo` still needs real protection.
+
 | File | Written by | Holds |
 |---|---|---|
 | `facts.json` | `fr triage collect` | forge data: issues, labels, PRs (it only reads the forge) |
@@ -245,7 +256,9 @@ It always exits 0 and prints sets, not verdicts:
   request is ready. `check` compares the lists of every batch that is dispatched or has an open
   pull request. A file one plan names exactly and the other names by a pattern counts as
   shared. Two patterns never count, because they would flag almost every pair. Files the repo
-  generates, files every batch bumps, and batches ordered with `after` are left out. It is
+  generates, files every batch bumps, and batches ordered with `after` are left out.
+  Standalone reports can still show generated and version files if the exclusions
+  came only from an owner grant: those settings are not saved in facts. It is
   advice only: it reads the branches your local clone already has, never fetches, and changes
   nothing. `check` reads only the clone you run it in, so it compares only the batches of that
   clone's repo. The Batches page does the same when you run `fr triage batches` yourself, and
@@ -267,9 +280,15 @@ children not listed in the epic index. A missing parent or an incomplete child l
 is all closed, and an open trusted epic without a ranked feature. Old merged PRs stay in the
 history but do not settle an open parent whose children are outstanding or unread.
 
-An index from an identified, trusted author supplies order, not membership. The board warns
-when an open batch member has a direct indexed need that is open, including an unbatched
-need. An explicit `after` naming a batch that holds the prerequisite covers the warning;
+An index from an identified, trusted author supplies order, not membership.
+If only a local owner grant qualifies the author, the index lasts for that pass.
+Neither saved facts nor a partial refresh carries it forward. Native children and
+their states remain, even for parents outside the issue list. An index from the
+viewer or a verified owner, member or collaborator keeps its independent authority.
+
+The board warns when an open batch member has a direct indexed need that is open,
+including an unbatched need. An explicit `after` naming a batch that holds the
+prerequisite covers the warning;
 an earlier wave alone does not. This advice does not schedule work, change readiness or
 replace the independent rules for closing a parent.
 

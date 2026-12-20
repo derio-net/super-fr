@@ -261,8 +261,9 @@ A stale shared epic needs the whole migration, without `--path`.
 - `fr debt`: What this repo owes: acceptance, plans and owed actions (read-only).
   - `fr debt issue`: Keep the one open `<repo>: Technical debt` issue current.
   - `fr debt archive-pr`: Open or refresh the one draft PR archiving long-merged plans.
-- `fr settings`: Per-repo feature settings: init, show, paths, check.
+- `fr settings`: Per-repo feature settings: init, show, paths, check, trust.
   - `fr settings init`: Set up quiet on a fresh origin, or write product settings with --repo.
+  - `fr settings trust`: Inspect or manage the github.com owner's local grant for quiet configuration.
   - `fr settings show`: Print the effective settings and each key's source.
   - `fr settings paths`: Print the artifact path resolver's answers, for hooks and plugins.
   - `fr settings sync`: Bring the old settings copy in step after a reviewed change (retired in fr 9.2).
