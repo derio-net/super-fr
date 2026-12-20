@@ -21,3 +21,28 @@ The existing generator correctly excludes 30 no-longer-open pins. Its output can
 
 Regression first (54568cda45): the stale-byte test failed because the checker did not exist. scripts/check_architecture_freshness.py pins reviewed Python by SHA256, builds twice in fresh directories from the same input bytes, compares placed pins with facts and the stored fragment with the builds. CI runs synthetic offline cases only. Seven tests passed locally with --fr-ended -n 2, plus Ruff lint and format.
 Private replay: the old fragment failed with 30 closed pins named. The separately refreshed selection places 37 of 234, 20 defects. Two checks (four clean builds) matched SHA256 fbcc121844cff24b962392030550e7133261d24503fc0e9f589f4dcf1036a2ab. No state publication or historical changes.
+
+<!-- fr:journal kind=review scope=debug id=architecture-review created=2026-12-20T15:20:48+00:00 -->
+### architecture-review · review · ArchReview found a stringified issue number could mask a closed pin
+
+Independent review of the checker and controlled tests returned d-r1. Separate cross-check by t150 found the repository scope mismatch.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-20T15:20:48+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · Reject non-integer issue numbers
+
+A stringified closed issue can be reported as missing while freshness passes.
+
+<!-- fr:journal kind=finding scope=debug id=project-scope created=2026-12-20T15:20:48+00:00 state=open review_scope=in -->
+### project-scope · finding [open] (reviewer: in scope) · Require the repository the generator links to
+
+A foreign snapshot with matching numbers and titles could pass despite hardcoded super-fr links.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-20T15:20:48+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: Reject non-integer issue numbers
+
+Require unique positive integer issue IDs, rejecting booleans, strings, floats and zero before building. Parameterized coverage passed.
+
+<!-- fr:journal kind=finding scope=debug id=project-scope-resolved created=2026-12-20T15:20:48+00:00 state=fixed resolves=project-scope -->
+### project-scope-resolved · finding [fixed] · resolves project-scope: Require the repository the generator links to
+
+Check kind, scope, repos and every issue's repo. Foreign and mixed cases, original stale rejection and four repeatable candidate builds verified at f0df87954d; all 16 focused tests and Ruff passed.
