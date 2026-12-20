@@ -1,0 +1,7 @@
+<!-- fr:journal-schema=6 -->
+# Journal: 2026-12-batch-architecture-freshness--batch-architecture-freshness
+
+<!-- fr:journal kind=repro scope=debug id=replay created=2026-12-20T15:11:04+00:00 -->
+### replay · repro · Published pipeline reports 36 of 57 pinned; fixed facts rebuild to 6 of 234
+
+State 3129b9c2050c, facts.json SHA256 465175177ac0732fc36e7de34110f20c3a9daa18a41efa6831da9505c1dafaed. On a private copy run python -IS authored-src/pipeline.py; 30 pins drop and architecture/pipeline.html changes from 4d1e239c5a69 to 027d51ac7d8a.
