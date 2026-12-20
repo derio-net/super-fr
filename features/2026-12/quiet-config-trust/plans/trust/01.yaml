@@ -1,0 +1,137 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Authorize one immutable quiet configuration commit end to end
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - quiet-owner-authority
+  - quiet-owner-consumers
+  - s1-executable-config-protection
+  tier: hard
+  files:
+  - packages/fr/src/fr/config/*
+  - packages/fr/src/fr/commands/settings_cmd.py
+  - packages/fr/src/fr/commands/*trust*.py
+  - packages/fr/src/fr/*gh*client.py
+  - packages/fr/src/fr/hostclient.py
+  - packages/fr/src/fr/_hosts.py
+  - packages/fr/src/fr/services*
+  - packages/fr/src/fr/settings/*
+  - packages/fr/src/fr/run/ci_evidence.py
+  - packages/fr/src/fr/triage/collect.py
+  - packages/fr/src/fr/triage/batch_dispatch.py
+  - packages/fr/src/fr/workflow/resolve.py
+  - packages/fr/src/fr/triage/queue_exec.py
+  - packages/fr/src/fr/triage/model.py
+  - packages/fr/src/fr/verification/*
+  - tests/unit/*
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/quiet-config-trust.sh
+  - docs/*
+  - README.md
+  estimate_lines: 1850
+tasks:
+- number: 1
+  title: Prove current authority and manage a private host grant (R1–R3)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Write tests/unit/test_quiet_config_trust.py for grant/inspect/revoke with disposable git, home and GitHub replies. Deny non-owner, pending member, wrong host, malformed record, transferred/reused slug, public/inactive repo and protected or unknown branches.
+  - id: P1.T1.S2
+    text: |-
+      Add fr settings trust with explicit --grant --expect SHA and offline --revoke. Require current authenticated ownership, exact canonical target, real default and fr-config unprotected including classic and rulesets, distinguishing Free plan from errors. Show authority and remediation.
+  - id: P1.T1.S3
+    text: |-
+      Factor strict parsing and private atomic record handling out of the CLI. Keep eligibility independent of profile or caller overrides and separate from real Enforced.
+- number: 2
+  title: Bind consumer reads and exports to immutable authorized bytes (R4–R6)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Add real profile, workflow, strategy, candidate, ops and CI tests with dirty copies, replaced objects, moving refs, stale no-fetch, revoked or demoted owner, changed visibility and policy in one process. Prove repo, stealth, enforced and default controls.
+  - id: P1.T2.S2
+    text: |-
+      Implement shared effective trust and exact-commit reads/exports at guarded boundaries. Fetch and match current GitHub tip, ignore local overrides, recheck positive trust, preserve bootstrap degradation and strict-only checks.
+  - id: P1.T2.S3
+    text: |-
+      Consolidate snapshot discovery and diagnostics: missing local override is not missing at the authorized SHA. Consume selected bytes once. Exercise a warm fetch cache and placement --no-fetch separately. Preserve workflow signature and shipped order.
+- number: 3
+  title: Cover clone-less triage and independent protections (R4–R6)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Test guarded triage collection by SHA and action guards across passes; include stale facts, grant withdrawal, and unchanged protected-only pin, state_repo and CI label behavior.
+  - id: P1.T3.S2
+    text: |-
+      Use the shared decision in triage/collect.py and guarded execution reads. Bind the actual collected values at the freshness boundary to the exact authority rechecked at use, refusing stale facts even after a new grant. Leave driver code, routing and label mutation guards unchanged.
+  - id: P1.T3.S3
+    text: |-
+      Keep one eligibility policy for forge and local readers. Verify no opt-in result can satisfy a protection-only caller or poison later protection checks.
+- number: 4
+  title: Exercise the installed CLI and explain operational limits (R7–R8)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Add executable tests/scenarios/quiet-config-trust.sh and register test_quiet_config_trust in tests/integration/test_scenarios.py. Assert real default degradation, owner grant and effective use, movement and revocation without network or real credentials.
+  - id: P1.T4.S2
+    text: |-
+      Update operator guidance for prerequisites, risk, commands, strict controls and fr history limits. Generate the CLI reference with scripts/sync-readme.py. Supply the minor release fragment and acceptance evidence through fr.
+  - id: P1.T4.S3
+    text: |-
+      Run the affected tests and installed scenario in the devcontainer, then the coordinated bounded advisory tier at -n 1 --import-mode=importlib. Record the results, leaving CI as the suite witness.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
