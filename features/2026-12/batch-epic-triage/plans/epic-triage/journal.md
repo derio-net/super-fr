@@ -528,3 +528,8 @@ The shared documentation follow-up contains l-docs-accuracy-r8 and its page and 
 ### l-docs-accuracy-r9-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r9: Explain obsolete and gate conditions for after
 
 The shared documentation follow-up contains l-docs-accuracy-r9 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved-2 created=2026-12-20T17:02:02+00:00 state=open resolves=l-docs-accuracy-r10 tracked_by=derio-net/super-fr#2143 -->
+### l-docs-accuracy-r10-resolved-2 · finding [deferred → derio-net/super-fr#2143] · resolves l-docs-accuracy-r10: Adoption refuses an actual branch rename
+
+The shared documentation follow-up contains l-docs-accuracy-r10 and its page and code citations. This inherited discrepancy is deferred there; the original reviewer scope stands.
