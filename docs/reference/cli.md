@@ -25,6 +25,10 @@ need to unset Git's checkout or index variables for fr to read the quiet worktre
 
 ## The ones you will meet first
 
+Under quiet or stealth, if `fr pickup --run` says the branch merged before
+`deliver` resolved, use `fr archive --branch <branch>` to record the closure.
+This is not verified delivery, even if the feature was already archived.
+
 | Command | What it does |
 |---|---|
 | `fr isolation up --branch <b>` | Create the isolated workspace for a branch. See [fr-isolation](../explainers/fr-isolation.md). |
