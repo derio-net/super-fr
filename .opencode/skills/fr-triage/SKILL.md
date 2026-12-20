@@ -79,9 +79,14 @@ issues:
     kind: defect            # optional: defect | feature | parked (parked = deliberately not now)
   "super-fr#470": {tier: 1, duplicate_of: "super-fr#435", distinct_from: ["super-fr#469"]}  # original (never a duplicate itself, no chains); keys judged NOT duplicates, each once
 features:                   # optional ranked groups; "start" is shown, never run
-  - {rank: 1, title: "Isolation GC", ids: ["super-fr#435"], why: "Data loss first", start: "/fr-goal ..."}
+  - rank: 1
+    title: "Isolation GC"
+    ids: ["super-fr#435"]
+    why: "Data loss first"
+    start: "/fr-goal ..."
 patterns:
-  - {title: "Remote state justifies local destruction", ids: ["super-fr#435"]}
+  - title: "Remote state justifies local destruction"
+    ids: ["super-fr#435"]
 batches:                    # written by the `batch` verbs; judged keys, one repo, one open batch
   - id: merged-trust        # a slug: [a-z][a-z0-9-]{0,39}
     title: "Stop trusting MERGED for local teardown"
@@ -104,15 +109,9 @@ file. Set `ranked_at` to today whenever you change a judgement. Keys are case-in
 1. **Tier by what the failure costs**: lost work, then a failure that looks like success, then friction. Never by age, label, reporter or how loud the issue is.
 2. **Verify against current main, at scale too.** Before `verified: true`, re-read the cited `file:line` at current main — snippets go stale, and at forty issues a fixed bug stays ranked as live. If you did not re-read it, write `verified: false`.
 3. **Record line drift** in `detail` (`was :1013, now :1312`); a bug already fixed on main is a close recommendation, not a ranking.
-4. **Hunt duplicates and batches.** Same predicate, same file, same sentence: record a duplicate in the
-   structured `duplicate_of` field (or `distinct_from` for a pair that only looks alike), never as prose in
-   `note`, and name the batch when issues share a subsystem. A shared root cause across three or more issues becomes a
-   `patterns` entry.
-5. **Forge actions are unrun commands.** A close, a dedupe (on GitHub, `gh issue close N --duplicate-of <url>`, which `check`
-   prints for every judged duplicate) or a relabel is the exact forge CLI command (on GitHub, `gh …`) in
-   `note` or your report, for the operator to run. Never act on the forge unasked. `batch dispatch|adopt|merge|cancel|drive` act only
-   with `--yes` (without it they print the plan; `drive` with no ids plans the batches with a wave, else all); pass
-   `--yes` only when the operator asked for that action in this session.
+4. **Hunt duplicates and batches.** Same predicate, file or sentence? Record duplicates in `duplicate_of` and lookalikes in `distinct_from`, never in `note`. Name the batch for a shared subsystem. Three or more issues with one cause merit a `patterns` entry.
+5. **Forge actions are unrun commands.** Put the exact close, dedupe or relabel command in `note` or your report for the operator. On GitHub, `check` prints `gh issue close N --duplicate-of <url>` for each judged duplicate.
+   Never act on the forge unasked. Without `--yes`, `batch dispatch|adopt|merge|cancel|drive` print the plan (`drive` without ids plans batches with a wave, else all). Pass `--yes` only when the operator requested that action this session.
 
 ## Privacy
 
