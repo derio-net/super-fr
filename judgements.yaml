@@ -29618,6 +29618,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-20T20:00:22.088636Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -37760,6 +37767,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-20T20:00:27.184998Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -38819,6 +38833,11 @@ batches:
     runner: herdr-core
     handle: t1dg
     branch: feat/batch-epic-triage
+  - kind: approval
+    at: '2026-12-20T19:57:47.678474Z'
+    pr: 2140
+    head: e8d5c0b73ecf6304222740b12e881cd0bb9f551a
+    patch_id: b289123a9c4b509da2e151ca034a9ebf56ed1df0
 - id: workflow-solo
   title: 'S3: manifests, station roles, step commits and solo staffing'
   ids:
@@ -38862,6 +38881,11 @@ batches:
     runner: herdr-core
     handle: t1dm
     branch: fix/batch-model-load-refusal
+  - kind: approval
+    at: '2026-12-20T19:57:47.678474Z'
+    pr: 2138
+    head: dc8e329865dceb04c44c7a9c88bdbfb9748eecb2
+    patch_id: f941f52b319a751c91424e5ee322ff6afb4561b5
 - id: architecture-freshness
   title: Verify the architecture fragment against fixed input
   ids:
@@ -38884,6 +38908,11 @@ batches:
     runner: herdr-core
     handle: t1dn
     branch: fix/batch-architecture-freshness
+  - kind: approval
+    at: '2026-12-20T19:57:47.678474Z'
+    pr: 2139
+    head: 52742c34b5daa35c2e085f181f6f44a32ee16310
+    patch_id: be990f733bd9f941899c7d00f190cccf2c8550eb
 features:
 - rank: 1
   title: "Keep quiet preflights read-only and placement writes recoverable"
@@ -42400,6 +42429,25 @@ queues:
   - kind: queue_merged
     at: '2026-12-20T15:21:15.694974Z'
     main: b322354cc955b3eafd0104d100271ee95ccf3385
+  - kind: train_open
+    at: '2026-12-20T19:58:55.979787Z'
+    base: b322354cc955b3eafd0104d100271ee95ccf3385
+    members:
+    - batch: epic-triage
+  - kind: queue_built
+    at: '2026-12-20T19:59:59.616340Z'
+    slot: 1
+    sha: 38d743d41c04acb4b32c19a5effdea55b03995ff
+    entry:
+      batch: epic-triage
+    head: e8d5c0b73ecf6304222740b12e881cd0bb9f551a
+    patch_id: b289123a9c4b509da2e151ca034a9ebf56ed1df0
+    base: b322354cc955b3eafd0104d100271ee95ccf3385
+    parent: b322354cc955b3eafd0104d100271ee95ccf3385
+    release:
+      sha: be3a1cbb7581a6b55a32ab4514acf2f233e569c6
+      kind: rc
+      version: 11.0.0-rc.2
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
