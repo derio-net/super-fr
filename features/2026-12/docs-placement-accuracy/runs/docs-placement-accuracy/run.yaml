@@ -60,7 +60,7 @@ steps:
       self-review passed
   implement:
     state: running
-    at: '2026-12-20T23:18:25+00:00'
+    at: '2026-12-20T23:36:30+00:00'
     members:
     - implement-phase
     - review-phase
@@ -140,6 +140,12 @@ steps:
           outcome: done
         evidence:
           visual: none
+      phase/3/review-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-20T23:36:30+00:00'
+          harness: omp
+          session: 01a29526-fb84-71b8-a788-f950223c07dc
   journal-check:
     state: pending
   lens-review:
