@@ -10,3 +10,8 @@ Synthetic history: branch deletes a tracked file, main merges the branch and the
 ### no-blob · hypothesis · Deletion has no branch blob to search for
 
 The existing first-parent history fallback can recognize a rewritten blob or patch but exits on failed branch:path lookup. A deletion has neither an added line nor a blob. Test for an actual delete at the tip’s landing, pinning a squash to the same repository, branch, head, base and merge commit instead of inferring it from absence.
+
+<!-- fr:journal kind=root-cause scope=debug id=root created=2026-12-20T08:25:49+00:00 -->
+### root · root-cause · The history fallback requires a post-image
+
+branch_changes_present checks differing paths by added lines, then _branch_blob_was_on_base returns false when rev-parse branch:path fails. After a later re-creation a landed deletion always hits both misses. Both verification and the teardown guard consume that result. The PR lookup currently lacks the identity needed to distinguish a squash from an unrelated deletion.
