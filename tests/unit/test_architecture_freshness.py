@@ -33,8 +33,17 @@ def snapshot(tmp_path: Path) -> Path:
     old.parent.mkdir(parents=True)
     old.write_bytes(b"then: [10, 20, 30]\nnow: ")
     (tmp_path / PIPELINE).write_bytes(SOURCE)
-    issues = [{"number": 10, "state": "open"}, {"number": 20, "state": "closed"}]
-    (tmp_path / "facts.json").write_text(json.dumps({"issues": issues}))
+    project = "derio-net/super-fr"
+    facts = {
+        "kind": "repo",
+        "scope": "derio-net--super-fr",
+        "repos": [project],
+        "issues": [
+            {"repo": project, "number": 10, "state": "open"},
+            {"repo": project, "number": 20, "state": "closed"},
+        ],
+    }
+    (tmp_path / "facts.json").write_text(json.dumps(facts))
     (tmp_path / FRAGMENT).parent.mkdir()
     (tmp_path / FRAGMENT).write_bytes(old.read_bytes() + b"[10]")
     return tmp_path
@@ -94,11 +103,34 @@ def test_absent_fragment_needs_a_rebuild(snapshot: Path) -> None:
     assert not fragment.exists()
 
 
-def test_ambiguous_issue_number_is_not_last_write_wins(snapshot: Path) -> None:
-    issues = [{"number": 10, "state": state} for state in ("closed", "open")]
-    (snapshot / "facts.json").write_text(json.dumps({"issues": issues}))
+@pytest.mark.parametrize("number", [10, "20", True, 20.0, 0])
+def test_invalid_issue_number_cannot_hide_a_closed_pin(snapshot: Path, number: object) -> None:
+    path = snapshot / "facts.json"
+    facts = json.loads(path.read_bytes())
+    facts["issues"][1]["number"] = number
+    path.write_text(json.dumps(facts))
     result = check(snapshot)
-    assert result.returncode == 2 and "unique issue numbers" in result.stderr
+    assert result.returncode == 2 and "unique positive integer" in result.stderr
+
+
+@pytest.mark.parametrize("foreign", ["snapshot", "scope", "repos", "issue", "kind"])
+def test_foreign_or_mixed_facts_refused_before_build(snapshot: Path, foreign: str) -> None:
+    path = snapshot / "facts.json"
+    facts = json.loads(path.read_bytes())
+    if foreign == "snapshot":
+        path.write_text(path.read_text().replace("super-fr", "another"))
+    else:
+        if foreign == "scope":
+            facts["scope"] = "derio-net--another"
+        elif foreign == "repos":
+            facts["repos"].append("derio-net/another")
+        elif foreign == "issue":
+            facts["issues"][0]["repo"] = "derio-net/another"
+        else:
+            facts["kind"] = "org"
+        path.write_text(json.dumps(facts))
+    result = check(snapshot)
+    assert result.returncode == 2 and "derio-net/super-fr" in result.stderr
 
 
 def test_unreviewed_generator_is_not_run(snapshot: Path) -> None:

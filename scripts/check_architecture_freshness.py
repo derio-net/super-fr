@@ -18,6 +18,7 @@ PIPELINE = Path("authored-src/pipeline.py")
 OLD = Path("authored-src/old/architecture-2026-10-02.html")
 FACTS = Path("facts.json")
 FRAGMENT = Path("architecture/pipeline.html")
+PROJECT = "derio-net/super-fr"
 
 # Read the author's pin set before filtering and the set used for the displayed
 # count. Historical diagrams also link closed issues; don't scrape the HTML.
@@ -59,10 +60,24 @@ def check(snapshot: Path, digest: str) -> int:
     inputs = {path: (snapshot / path).read_bytes() for path in (PIPELINE, OLD, FACTS)}
     if hashlib.sha256(inputs[PIPELINE]).hexdigest() != digest:
         raise ValueError(f"{PIPELINE} SHA256 mismatch; review the source before running it")
-    issues = json.loads(inputs[FACTS])["issues"]
+    # The authored links hardcode this repository; a number alone is local to it.
+    facts = json.loads(inputs[FACTS])
+    issues = facts["issues"]
+    if (
+        facts["kind"] != "repo"
+        or facts["scope"] != PROJECT.replace("/", "--")
+        or facts["repos"] != [PROJECT]
+        or not isinstance(issues, list)
+        or any(issue["repo"] != PROJECT for issue in issues)
+    ):
+        raise ValueError(f"{FACTS}: expected a single {PROJECT} snapshot and its issues only")
     states = {issue["number"]: issue["state"] for issue in issues}
-    if len(states) != len(issues) or not set(states.values()) <= {"open", "closed"}:
-        raise ValueError(f"{FACTS}: expected unique issue numbers and open/closed states")
+    if (
+        len(states) != len(issues)
+        or any(type(n) is not int or n < 1 for n in states)
+        or not set(states.values()) <= {"open", "closed"}
+    ):
+        raise ValueError(f"{FACTS}: expected unique positive integer IDs and open/closed states")
     stored = snapshot / FRAGMENT
     expected = stored.read_bytes() if stored.is_file() else None
     first = build(inputs)
