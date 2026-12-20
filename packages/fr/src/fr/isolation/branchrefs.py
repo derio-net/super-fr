@@ -237,6 +237,16 @@ def confirm_checkout(run: Runner, state: IsolationState, tip: str, base: str, de
     """Recheck after the last network call, not just before the first one."""
     root = state.worktree
     name = run(["git", "symbolic-ref", "--quiet", "HEAD"], cwd=root)
+    tracking = run(
+        [
+            "git",
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            f"refs/remotes/origin/{state.branch}^{{commit}}",
+        ],
+        cwd=root,
+    )
     heads = run(
         [
             "git",
@@ -254,6 +264,8 @@ def confirm_checkout(run: Runner, state: IsolationState, tip: str, base: str, de
     if (
         name.returncode
         or name.stdout.strip() != f"refs/heads/{state.branch}"
+        or tracking.returncode not in (0, 1)
+        or (tracking.returncode == 0 and tracking.stdout.strip() != tip)
         or heads.returncode
         or heads.stdout.splitlines() != [tip, tip, base]
         or status.returncode

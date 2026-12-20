@@ -6,8 +6,9 @@ import json
 from pathlib import Path
 
 import pytest
-from fr import _hosts
+from fr.isolation import landing, local
 from fr.isolation.reap import ReapRefused
+from fr.isolation.runner import subprocess_runner
 from fr.isolation.types import IsolationError, load_state
 
 from tests.unit.test_isolation import (
@@ -23,8 +24,9 @@ from tests.unit.test_isolation import (
 def _product(monkeypatch):
     # The Git transport stays a local bare repository. Only the identity that
     # a real origin would supply to the forge comparison is synthetic.
-    monkeypatch.setattr(_hosts, "origin_hostname", lambda root: "git.example.invalid")
-    monkeypatch.setattr(_hosts, "origin_slug", lambda root: "group/product")
+    monkeypatch.setattr(
+        landing, "_origin_url", lambda *args: "https://git.example.invalid/group/product.git"
+    )
 
 
 def _land(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
@@ -263,11 +265,13 @@ def test_uncertain_remote_never_suggests_forcing_down(tmp_path, monkeypatch):
     assert "--force" not in str(exc.value)
 
 
-@pytest.mark.parametrize("case", ["other-repo", "file", "other-host", "other-group", "no-url"])
+@pytest.mark.parametrize(
+    "case", ["other-repo", "file", "other-host", "other-group", "other-port", "no-url"]
+)
 def test_squash_needs_the_actual_origin(tmp_path, monkeypatch, case):
     repo, runner, target, state, pr = _land(tmp_path, monkeypatch, "squash")
     if case == "file":
-        monkeypatch.setattr(_hosts, "origin_hostname", lambda root: None)
+        monkeypatch.setattr(landing, "_origin_url", lambda *args: "file:///group/product.git")
     elif case == "no-url":
         del pr["url"]
     else:
@@ -275,6 +279,7 @@ def test_squash_needs_the_actual_origin(tmp_path, monkeypatch, case):
             "other-repo": "https://git.example.invalid/group/other/pull/42",
             "other-host": "https://elsewhere.invalid/group/product/pull/42",
             "other-group": "https://git.example.invalid/another/product/pull/42",
+            "other-port": "https://git.example.invalid:8443/group/product/pull/42",
         }[case]
     runner.pr_by_branch = {state.branch: json.dumps(pr)}
     assert not target.verify_merge(state, "main")["verified"]
@@ -331,3 +336,92 @@ def test_unforced_remove_preserves_an_edit_after_the_final_check(tmp_path, monke
         target.down(state)
     assert draft.read_text() == "late"
     assert "--force" not in _worktree_remove_calls(runner)[0]
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://git.example.invalid:443/group/product.git",
+        "ssh://git@git.example.invalid:2222/group/product.git",
+        "git@git.example.invalid:group/product.git",
+    ],
+)
+def test_squash_matches_web_service_not_ssh_port(tmp_path, monkeypatch, origin):
+    _, _, target, state, _ = _land(tmp_path, monkeypatch, "squash")
+    monkeypatch.setattr(landing, "_origin_url", lambda *args: origin)
+    assert target.verify_merge(state, "main")["verified"]
+
+
+def test_down_refuses_tracking_change_during_final_network_read(tmp_path, monkeypatch):
+    repo, runner, target, state, _ = _land(tmp_path, monkeypatch, "merge")
+    read = local.current_default
+
+    def during_read(*args):
+        _git_out(repo, "checkout", "-qb", "other-clone", state.branch)
+        _commit_in_worktree(repo, "draft")
+        _git_out(repo, "push", "origin", f"HEAD:refs/heads/{state.branch}")
+        return read(*args)
+
+    monkeypatch.setattr(local, "current_default", during_read)
+    with pytest.raises(ReapRefused):
+        target.down(state)
+    assert not _worktree_remove_calls(runner)
+    assert "draft" in target.verify_merge(state, "main")["missing"]
+
+
+def test_later_unrelated_deletion_pin_cannot_override_a_discard(tmp_path, monkeypatch):
+    repo, runner, target, state, pr = _land(tmp_path, monkeypatch, "discard")
+    pr["mergeCommit"] = {"oid": _git_out(repo, "rev-parse", "HEAD^")}
+    runner.pr_by_branch = {state.branch: json.dumps(pr)}
+    assert target.verify_merge(state, "main")["missing"] == ["README.md"]
+    with pytest.raises(ReapRefused):
+        target.down(state)
+
+
+def test_discarded_edit_cannot_borrow_earlier_archive_history(tmp_path, monkeypatch):
+    repo, runner, target, state = _upped(tmp_path, monkeypatch)
+    src = "docs/fr/specs/s1.md"
+    dst = "docs/fr/implemented/specs/s1.md"
+    (repo / src).parent.mkdir(parents=True, exist_ok=True)
+    _commit_in_worktree(repo, src, "original\n")
+    _git_out(state.worktree, "merge", "--ff-only", "main")
+    _commit_in_worktree(state.worktree, src, "branch\n")
+    (repo / dst).parent.mkdir(parents=True, exist_ok=True)
+    _commit_in_worktree(repo, dst, "branch\n")
+    _commit_in_worktree(repo, dst, "replacement\n")
+    _git_out(repo, *_ID, "merge", "--no-ff", "--no-edit", "-s", "ours", state.branch)
+    _git_out(repo, "push", "origin", "main")
+    runner.pr_by_branch = {state.branch: '{"state":"MERGED"}'}
+    assert target.verify_merge(state, "main")["missing"] == [src]
+    with pytest.raises(ReapRefused):
+        target.down(state)
+
+
+@pytest.mark.parametrize("name", ['a"b', "a\tb", "a\\b", "a\nb", "a\rb", "a\udcffb"])
+def test_nul_delimited_history_preserves_path_identity(tmp_path, monkeypatch, name):
+    repo, _, _, state = _upped(tmp_path, monkeypatch)
+    _commit_in_worktree(repo, name, "original\n")
+    _git_out(state.worktree, "merge", "--ff-only", "main")
+    (state.worktree / name).unlink()
+    _git_out(state.worktree, *_ID, "commit", "-qam", "delete")
+    _git_out(repo, *_ID, "merge", "--no-ff", "--no-edit", state.branch)
+    _commit_in_worktree(repo, name, "replacement\n")
+    proof = landing.Landing(state.branch, "main", None, None)
+    result = landing.branch_changes_present(
+        subprocess_runner, repo, state.branch, "main", landing=proof
+    )
+    assert result.changes_present and result.superseded == [name]
+
+
+def test_cr_and_non_utf8_names_cannot_take_credit_for_siblings(tmp_path, monkeypatch):
+    repo, _, _, state = _upped(tmp_path, monkeypatch)
+    names = ["a\rb", "a\udcffb"]
+    for name in names:
+        _commit_in_worktree(state.worktree, name, "topic\n")
+    for sibling in ["a\nb", "a\ufffdb"]:
+        _commit_in_worktree(repo, sibling, "topic\n")
+    proof = landing.Landing(state.branch, "main", None, None)
+    result = landing.branch_changes_present(
+        subprocess_runner, repo, state.branch, "main", landing=proof
+    )
+    assert not result.changes_present and result.missing == names

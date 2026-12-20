@@ -82,7 +82,7 @@ _COMMIT_MARK = "\x01"
 
 
 def _parse_log(stdout: str, path: str) -> list[_LogCommit]:
-    """Split `git log --format=%x01%H --raw -p -U0` output into commits.
+    """Split `git log --format=%x01%H --raw -z -p -U0` output into commits.
 
     A hunk line is `+`/`-` only between an `@@` header and the next
     `diff --git`, so a removed line whose text starts `-- ` (shown as `--- …`)
@@ -90,26 +90,27 @@ def _parse_log(stdout: str, path: str) -> list[_LogCommit]:
     """
     commits: list[_LogCommit] = []
     in_hunk = False
-    for line in stdout.splitlines():
-        if line.startswith(_COMMIT_MARK):
-            commits.append(_LogCommit(line[1:]))
-            in_hunk = False
-        elif not commits:
-            continue
-        elif line.startswith("diff --git "):
-            in_hunk = False
-        elif line.startswith("@@"):
-            in_hunk = True
-        elif in_hunk and line[:1] in ("+", "-"):
-            if line[1:].strip():
-                (commits[-1].added if line[0] == "+" else commits[-1].removed).append(line[1:])
-        elif not in_hunk and line.startswith(":"):
-            meta, _, name = line[1:].partition("\t")
-            # A literal pathspec still follows children when a directory
-            # replaces the file. Never attribute a child's blob or patch to it.
-            if name != path:
-                return []
-            commits[-1].raw.append(meta.split())
+    fields = iter(stdout.split("\0"))
+    for block in fields:
+        for line in block.split("\n"):
+            if line.startswith(_COMMIT_MARK):
+                commits.append(_LogCommit(line[1:]))
+                in_hunk = False
+            elif not commits:
+                continue
+            elif line.startswith("diff --git "):
+                in_hunk = False
+            elif line.startswith("@@"):
+                in_hunk = True
+            elif in_hunk and line[:1] in ("+", "-"):
+                if line[1:].strip():
+                    (commits[-1].added if line[0] == "+" else commits[-1].removed).append(line[1:])
+            elif not in_hunk and line.startswith(":"):
+                # The next NUL field is a filename, never patch text. Even
+                # literal pathspecs include children of a replacement directory.
+                if next(fields, None) != path:
+                    return []
+                commits[-1].raw.append(line[1:].split())
     return commits
 
 
@@ -270,10 +271,9 @@ def _path_history(run: Runner, root: Path, fork: str, base: str, path: str) -> l
             "git",
             "-c",
             "log.follow=false",
-            "-c",
-            "core.quotePath=false",
             "--literal-pathspecs",
             "log",
+            "-z",
             "--no-color",
             "--no-abbrev",
             "--raw",
@@ -316,19 +316,42 @@ class Landing:
         )
 
 
-def _origin_pr(root: Path, url: str) -> bool:
-    """An internal PR in some other repository isn't a proof for origin."""
-    host, slug = _hosts.origin_hostname(root), _hosts.origin_slug(root)
-    if not host or not slug:
+def _origin_url(run: Runner, root: Path) -> str:
+    result = run(["git", "remote", "get-url", "origin"], cwd=root)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def _origin_pr(run: Runner, root: Path, url: str) -> bool:
+    """An internal PR at another namespace or service isn't a proof for origin."""
+    origin = _origin_url(run, root)
+    slug = _hosts.slug_from_url(origin)
+    if not slug:
         return False
+    if "://" not in origin:
+        host, sep, path = origin.partition(":")
+        if not sep or "/" in host:
+            return False
+        origin = f"ssh://{host}/{path}"
     try:
-        parts = urlsplit(url)
+        remote, web = urlsplit(origin), urlsplit(url)
+        if (
+            not remote.hostname
+            or web.hostname != remote.hostname
+            or web.scheme not in ("https", "http")
+        ):
+            return False
+        defaults = {"http": 80, "https": 443}
+        if remote.scheme in defaults:
+            if remote.scheme != web.scheme or (remote.port or defaults[remote.scheme]) != (
+                web.port or defaults[web.scheme]
+            ):
+                return False
+        elif remote.scheme not in ("ssh", "git"):
+            return False
     except ValueError:
         return False
     return (
-        parts.scheme in ("https", "http")
-        and parts.hostname == host.lower()
-        and re.fullmatch(rf"/{re.escape(slug)}/(?:pull|pulls|-/merge_requests)/[0-9]+", parts.path)
+        re.fullmatch(rf"/{re.escape(slug)}/(?:pull|pulls|-/merge_requests)/[0-9]+", web.path)
         is not None
     )
 
@@ -368,6 +391,9 @@ class _Proof:
             ["rev-list", "--first-parent", "--parents", f"{self.fork}..{self.base}"],
             "first-parent landing history",
         ).splitlines()
+        # The PR pin may name a later, unrelated commit. A direct Git
+        # landing is authoritative even when that landing discarded the edit.
+        pinned_parents = None
         for i, row in enumerate(line):
             sha, *parents = row.split()
             if sha == self.tip:
@@ -377,21 +403,23 @@ class _Proof:
             if parents[1:] == [self.tip]:
                 return {sha}
             if sha == oid:
-                squash = pr.get("squashCommit")
-                if (
-                    pr.get("state") == "MERGED"
-                    and pr.get("isCrossRepository") is False
-                    and pr.get("headRefName") == self.landing.branch
-                    and pr.get("headRefOid") == self.tip
-                    and pr.get("baseRefName") == self.landing.default
-                    and _origin_pr(self.root, str(pr.get("url") or ""))
-                    and (
-                        len(parents) == 1
-                        or (isinstance(squash, dict) and parents[1:] == [squash.get("oid")])
-                    )
-                ):
-                    return {sha}
-                return set()
+                pinned_parents = parents
+        squash = pr.get("squashCommit")
+        if (
+            pinned_parents
+            and isinstance(oid, str)
+            and pr.get("state") == "MERGED"
+            and pr.get("isCrossRepository") is False
+            and pr.get("headRefName") == self.landing.branch
+            and pr.get("headRefOid") == self.tip
+            and pr.get("baseRefName") == self.landing.default
+            and _origin_pr(self.run, self.root, str(pr.get("url") or ""))
+            and (
+                len(pinned_parents) == 1
+                or (isinstance(squash, dict) and pinned_parents[1:] == [squash.get("oid")])
+            )
+        ):
+            return {oid}
         return set() if "mergeCommit" in pr or "headRefOid" in pr else None
 
     def accepts(self, sha: str, *, deletion: bool) -> bool:
@@ -417,6 +445,7 @@ def _deletion_superseded(
             "--literal-pathspecs",
             "diff",
             "--raw",
+            "-z",
             "--no-abbrev",
             "--no-renames",
             "--diff-filter=D",
@@ -427,9 +456,10 @@ def _deletion_superseded(
         ],
         "branch deletion",
     )
-    if not raw:
+    meta, _, name = raw.partition("\0")
+    if name != path + "\0":
         return False
-    old = raw.partition("\t")[0].split()[2]
+    old = meta.split()[2]
     held = {old}
     deleted = False
     replaced = False
@@ -462,8 +492,13 @@ def _landed_at(
     equality) against `base_ref:base_path`."""
     added = _branch_added_lines(run, repo_root, merge_base, branch, path)
     if added:
-        show = run(["git", "cat-file", "blob", f"{base_ref}:{base_path}"], cwd=repo_root)
-        if show.returncode == 0:
+        try:
+            show = run(["git", "cat-file", "blob", f"{base_ref}:{base_path}"], cwd=repo_root)
+        except UnicodeDecodeError:
+            # A missing blob's diagnostic can contain raw filename bytes.
+            # No textual evidence; still check the first-parent object ids.
+            show = None
+        if show is not None and show.returncode == 0:
             base_lines = set(show.stdout.splitlines())
             if all(line in base_lines for line in added):
                 return "present"
@@ -516,7 +551,7 @@ def _branch_change_present_in_file(
     archived = archived_rel(path)
     if archived is None:
         return "missing"
-    return _landed_at(run, repo_root, merge_base, branch, base_ref, path, archived)
+    return _landed_at(run, repo_root, merge_base, branch, base_ref, path, archived, proof)
 
 
 def _diff_names(run: Runner, repo_root: Path, args: list[str]) -> list[str]:
