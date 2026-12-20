@@ -20,3 +20,58 @@ branch_changes_present checks differing paths by added lines, then _branch_blob_
 ### superseded · finding [fixed] · Prove the deletion at the landing, not from absence
 
 The first-parent log identifies an actual deletion of the fork blob by the exact Git tip, its direct merge, or a same-repo merged PR bound to that tip, base and squash commit. A later replacement is superseded; restoring the old blob remains a refusal. Both surviving refs, fresh fetches, workspace age and dirty checks protect teardown. Synthetic live/reaped and real disposable down cases in test_isolation_superseded.py; 256 focused tests passed including reverts, unrelated deletes, discarded merges, wrong base, fork, branch reuse, late local and remote commits, and dirty trees. Ruff clean.
+
+<!-- fr:journal kind=review scope=debug id=review-2123 created=2026-12-20T08:46:51+00:00 -->
+### review-2123 · review · LandingReview found five in-scope issues
+
+Static review of the landing proof, teardown, forge normalization, CLI, regression coverage and documentation. No out-of-scope findings.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-20T08:46:51+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · A surviving ref restoring the fork contents bypasses tip checks and lets an old superseded deletion authorize unlanded work.
+
+A squash head and a newer tip with an empty net diff must not share a proof.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-20T08:46:51+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · An unrelated historical edit can count as superseded even when the identified merge discarded the branch change.
+
+Equality before a known landing does not witness the path at the landing.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-20T08:46:51+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · Fast-forward deletion proof misses an actual first-parent deletion before the branch tip.
+
+A later commit in the same fast-forward can touch another path.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-20T08:46:51+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · GitLab squash-plus-merge loses the squash identity and rejects a provable deletion landing.
+
+The merge and squash can be distinct commits.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-20T08:46:51+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · Remote-proof failures and down --all still recommend forced teardown for uncertain landings.
+
+A failed comparison is not a reason to discard the workspace.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-20T08:46:51+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: A surviving ref restoring the fork contents bypasses tip checks and lets an old superseded deletion authorize unlanded work.
+
+Pin fully qualified objects, compare divergent tips even for empty net diffs and recheck the checkout after fetching. Covered by both local and remote fork restorations, shadowing tags, detached work and late changes.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-20T08:46:51+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: An unrelated historical edit can count as superseded even when the identified merge discarded the branch change.
+
+Require the first matching patch or blob at the identified landing. Cover independent equality before an ours merge and an omitting squash, the genuine theirs merge, literal pathspecs, descendant paths and rename restoration.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-20T08:46:51+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: Fast-forward deletion proof misses an actual first-parent deletion before the branch tip.
+
+With the tip on the first-parent line, accept a deletion on that segment after the recorded fork. Exercise the two-commit case through verify and real unforced teardown.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-20T08:46:51+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: GitLab squash-plus-merge loses the squash identity and rejects a provable deletion landing.
+
+Preserve both SHAs and check the squash is the identified merge's second parent. Exercise the adapter and the two-parent history separately.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-20T08:46:51+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: Remote-proof failures and down --all still recommend forced teardown for uncertain landings.
+
+Remove force suggestions from the aggregate and uncertain landing failures. Test the refusal on unresolved remote state.

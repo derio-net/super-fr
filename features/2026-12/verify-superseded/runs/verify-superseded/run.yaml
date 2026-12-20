@@ -3,7 +3,7 @@ run: 2026-12-verify-superseded
 workflow: fr-debugging@1
 branch: fix/verify-superseded
 started: '2026-12-20T08:21:56+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,14 +19,21 @@ steps:
           returned: '2026-12-20T08:33:09+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-20T08:33:17+00:00'
+    state: done
+    at: '2026-12-20T08:46:55+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-20T08:33:17+00:00'
           harness: omp
           session: 01a29289-9052-72a0-9b4a-45d51864d1af
+          returned: '2026-12-20T08:46:55+00:00'
+          outcome: done
+        evidence:
+          review: review-2123
+          reviewer: LandingReview
+          findings: superseded,d-r1,d-r2,d-r3,d-r4,d-r5
+          unobserved: reviewer,reviewer-return
   deliver:
     state: pending
 fr_version: 10.1.1
