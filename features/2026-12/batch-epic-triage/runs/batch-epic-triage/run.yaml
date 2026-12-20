@@ -76,6 +76,7 @@ steps:
         state: running
         attempts:
         - dispatched: '2026-12-20T16:20:46+00:00'
+          agent: EpicPhaseReview
           harness: omp
           session: cc112d41-1830-4383-968f-776678fc9ea6
   journal-check:
