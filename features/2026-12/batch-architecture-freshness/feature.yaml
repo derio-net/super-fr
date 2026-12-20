@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: fix/batch-architecture-freshness
 base: 6b77a9753d72f0ce2ead453dde5e02f9ce0f50e8
+heads:
+- 54568cda456857a070a9082cefcc2bcbbb1bba1e
