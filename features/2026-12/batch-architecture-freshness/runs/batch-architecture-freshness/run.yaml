@@ -1,0 +1,15 @@
+schema_version: 13
+run: 2026-12-batch-architecture-freshness
+workflow: fr-debugging@1
+branch: fix/batch-architecture-freshness
+started: '2026-12-20T15:09:42+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 10.1.1
+issue: 2137
