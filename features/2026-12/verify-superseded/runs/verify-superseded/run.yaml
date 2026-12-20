@@ -3,17 +3,21 @@ run: 2026-12-verify-superseded
 workflow: fr-debugging@1
 branch: fix/verify-superseded
 started: '2026-12-20T08:21:56+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-20T08:22:31+00:00'
+    state: done
+    at: '2026-12-20T08:33:09+00:00'
+    emitted:
+      debug: debug/verify-superseded.md
     units:
       step/debug:
         attempts:
         - dispatched: '2026-12-20T08:22:31+00:00'
           harness: omp
           session: 01a29289-9052-72a0-9b4a-45d51864d1af
+          returned: '2026-12-20T08:33:09+00:00'
+          outcome: done
   review:
     state: pending
   deliver:

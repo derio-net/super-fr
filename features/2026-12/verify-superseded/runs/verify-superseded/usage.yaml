@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-verify-superseded
+captures:
+- host: h-58cbed0f
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-20T08:33:09+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 01a29289-9052-72a0-9b4a-45d51864d1af
+    unavailable: reader failed
