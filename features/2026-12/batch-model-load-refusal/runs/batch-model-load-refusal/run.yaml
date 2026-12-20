@@ -3,7 +3,7 @@ run: 2026-12-batch-model-load-refusal
 workflow: fr-debugging@1
 branch: fix/batch-model-load-refusal
 started: '2026-12-20T15:08:52+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -19,14 +19,20 @@ steps:
           returned: '2026-12-20T15:16:48+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-20T15:16:54+00:00'
+    state: done
+    at: '2026-12-20T15:30:40+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-20T15:16:54+00:00'
           harness: omp
           session: 34807b01-fffd-4df9-ac73-31560be8b788
+          returned: '2026-12-20T15:30:40+00:00'
+          outcome: done
+        evidence:
+          review: binding-read-review
+          reviewer: BindingReadReview
+          findings: malformed-models,d-r1,d-r2,d-r3,d-r4
   deliver:
     state: pending
 fr_version: 10.1.1
