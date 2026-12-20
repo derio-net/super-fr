@@ -90,6 +90,7 @@ steps:
         state: running
         attempts:
         - dispatched: '2026-12-20T17:16:55+00:00'
+          agent: SoloTickets
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: hard
