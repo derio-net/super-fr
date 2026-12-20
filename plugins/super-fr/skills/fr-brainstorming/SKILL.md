@@ -13,10 +13,7 @@ description: >
 
 # fr-brainstorming
 
-`superpowers:brainstorming`, wrapped in isolation. Exploration commands,
-spec drafts, and everything downstream happen in the isolation workspace,
-so a brainstorm that becomes a build never has to relocate, and a brainstorm
-that dies leaves the base repo pristine.
+Run `superpowers:brainstorming` in isolation. Keep exploration, spec drafts and downstream work in the workspace so the base repo stays untouched.
 
 **Announce at start:** "I'm using fr-brainstorming to design this in isolation."
 
@@ -42,15 +39,10 @@ fr isolation up --branch <feature-branch> [--profile <name>]
 - From here on, follow the fr-isolation skill's exec-bridge discipline:
   read/edit files in the worktree, run every command through
   `fr isolation exec -- ...`.
-- **Epic intake and handoff.** Redirect a design spanning independently deliverable
-  subsystems to `fr-wayfinding` before starting a feature cursor or writing a spec.
-  If a feature gate is already open, leave it blocked, report the run ID, and chart in
-  a distinct workspace and session. Do not answer the gate with chart questions or
-  reuse the run as a child. For a child, read the landed chart, check the target
-  itself as described in `fr-wayfinding`, and run `fr epic check <slug> --ready S<n>`
-  in isolation before asking a child question. Stop on failure. In the new spec put
-  `epic: <slug>#S<n>` in front matter and cite the implemented decisions as
-  `epic:<slug>#D<n>`; do not rewrite frozen specs.
+- **Epic intake.** Redirect independently deliverable subsystems to `fr-wayfinding` before starting a feature cursor or writing a spec.
+  If a gate is open, leave it blocked, report its run ID and chart in a distinct workspace and session. Never use chart answers for the gate or reuse the run as a child.
+  For a child, read the landed chart, check target eligibility per `fr-wayfinding`, then run `fr epic check <slug> --ready S<n>` in isolation before questions. Stop on failure.
+  Put `epic: <slug>#S<n>` in the new spec's front matter and cite implemented decisions as `epic:<slug>#D<n>`. Never rewrite frozen specs.
 - **Standalone invocation only:** also start the run cursor now —
   `fr run start fr-goal --branch <feature-branch> --driver standalone`, or
   `fr run adopt <plan-dir|spec>` when work already exists on disk — so
