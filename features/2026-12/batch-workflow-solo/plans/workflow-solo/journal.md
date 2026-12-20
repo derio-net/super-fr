@@ -35,3 +35,157 @@ The operator authorized the stable engine only for this running fr-goal@1. Befor
 ### frozen-reader-pin · discovery · The old conversion oracle intentionally discards the version (phase 1)
 
 The bounded tier caught a change to the frozen old-layout reader. Restored its released behavior and unchanged hash assertion. The current layout preserves versioned identities; the historical oracle is not a live reader.
+
+<!-- fr:journal kind=review scope=plan id=initial-contracts-review created=2026-12-20T17:16:35+00:00 phase=1 -->
+### initial-contracts-review · review · SoloContractsReview at 4fb6885 raised eight in-scope findings, p1-r1 through p1-r8 (phase 1)
+
+SoloContractsReview returned the IDs and scope as plain lines, not the required fenced receipt. Keep the original IDs in each title below, with distinct journal keys for the first round; no other review is credited with them. Recommended errors, security and tests are already included. The frozen conversion oracle and pin stay byte-identical to the released versions.
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r1 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### initial-contracts-r1 · finding [open] (reviewer: in scope) · p1-r1 | in | Whole-group resolution can bypass a selected member stop and leave its attempt open. (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r2 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### initial-contracts-r2 · finding [open] (reviewer: in scope) · p1-r2 | in | Supersede bypasses standalone plan prerequisite proof when no plan exists. (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r3 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### initial-contracts-r3 · finding [open] (reviewer: in scope) · p1-r3 | in | A conflicting recorded workflow silently loses its verification default. (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r4 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### initial-contracts-r4 · finding [open] (reviewer: in scope) · p1-r4 | in | Schema reshape credits completed work without checking its actual emitted inputs. (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r5 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### initial-contracts-r5 · finding [open] (reviewer: in scope) · p1-r5 | in | Document inference credits unsupported prerequisite evidence and outputs. (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r6 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### initial-contracts-r6 · finding [open] (reviewer: in scope) · p1-r6 | in | Schema-2 CLI steps accept evidence and outputs execution never verifies. (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r7 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### initial-contracts-r7 · finding [open] (reviewer: in scope) · p1-r7 | in | Pickup exits with a closeout error after successful non-delivery completion. (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r8 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### initial-contracts-r8 · finding [open] (reviewer: in scope) · p1-r8 | in | Carried old-layout cursors lose their workflow version before verification lookup. (phase 1)
+
+<!-- fr:journal kind=review scope=plan id=reviewed-solo-contracts created=2026-12-20T17:16:35+00:00 phase=1 -->
+### reviewed-solo-contracts · review · SoloContractsFinal independently reviewed 04240235 and raised p1b-r1 through p1b-r10 in scope (phase 1)
+
+Verified each against source. Applied corrections in the same workspace. After the earlier import mismatches and worker failures, the single-worker importlib tier passed 558 tests; serial compatibility comparison passed 200. First review fixes passed 223 checks and second round 287 including conversion, migrated input validation, the released oracle, separate context and supersession. These are advisory; tests: ci remains the suite gate.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r1 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### p1b-r1 · finding [open] (reviewer: in scope) · Preview placement could trigger a straggler fold before migration preview detection (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r2 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### p1b-r2 · finding [open] (reviewer: in scope) · Resolving a structural group can bypass its members on a whole-group stop (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r3 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### p1b-r3 · finding [open] (reviewer: in scope) · Selecting before supersession carries real evidence accepts an already-done target (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r4 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### p1b-r4 · finding [open] (reviewer: in scope) · An outstanding phase stop can become unreachable after a plan change (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r5 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### p1b-r5 · finding [open] (reviewer: in scope) · Phase review selection skips ownership of the required spec (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r6 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### p1b-r6 · finding [open] (reviewer: in scope) · Document-only review adoption loses completed phase progress (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r7 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### p1b-r7 · finding [open] (reviewer: in scope) · Repeated flat loop keys select the wrong review window and omit flat implementers (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r8 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### p1b-r8 · finding [open] (reviewer: in scope) · Declaration retries can lose the original debug journal (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r9 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### p1b-r9 · finding [open] (reviewer: in scope) · Frozen v13 reader omitted original merge target validation (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r10 created=2026-12-20T17:16:35+00:00 phase=1 state=open review_scope=in -->
+### p1b-r10 · finding [open] (reviewer: in scope) · Future run stamps with familiar fields can supply merged defaults (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r1-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=initial-contracts-r1 -->
+### initial-contracts-r1-resolved · finding [fixed] · resolves initial-contracts-r1: p1-r1 | in | Whole-group resolution can bypass a selected member stop and leave its attempt open. (phase 1)
+
+Reject a whole-group return before mutation while a member stop is selected. Exercised unchanged member attempt, stop and cursor.
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r2-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=initial-contracts-r2 -->
+### initial-contracts-r2-resolved · finding [fixed] · resolves initial-contracts-r2: p1-r2 | in | Supersede bypasses standalone plan prerequisite proof when no plan exists. (phase 1)
+
+The standalone plan path rejects supersession both with and without --yes, leaving no cursor.
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r3-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=initial-contracts-r3 -->
+### initial-contracts-r3-resolved · finding [fixed] · resolves initial-contracts-r3: p1-r3 | in | A conflicting recorded workflow silently loses its verification default. (phase 1)
+
+Distinguish a missing custom shape from an incompatible definition. run_exit now reports the conflicting contract as a verification error.
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r4-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=initial-contracts-r4 -->
+### initial-contracts-r4-resolved · finding [fixed] · resolves initial-contracts-r4: p1-r4 | in | Schema reshape credits completed work without checking its actual emitted inputs. (phase 1)
+
+Reshape checks live ownership of the retained emissions and inputs before returning even a preview. Both modes refused missing spec and missing plan without changing the cursor.
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r5-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=initial-contracts-r5 -->
+### initial-contracts-r5-resolved · finding [fixed] · resolves initial-contracts-r5: p1-r5 | in | Document inference credits unsupported prerequisite evidence and outputs. (phase 1)
+
+Infer only the proven authoring artifact and supported review evidence. Extra report and test obligations refuse preview.
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r6-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=initial-contracts-r6 -->
+### initial-contracts-r6-resolved · finding [fixed] · resolves initial-contracts-r6: p1-r6 | in | Schema-2 CLI steps accept evidence and outputs execution never verifies. (phase 1)
+
+A schema-2 command cannot declare emits or evidence, checked at workflow check and run start.
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r7-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=initial-contracts-r7 -->
+### initial-contracts-r7-resolved · finding [fixed] · resolves initial-contracts-r7: p1-r7 | in | Pickup exits with a closeout error after successful non-delivery completion. (phase 1)
+
+Pickup now finishes a terminal handoff without asking for nonexistent delivery, verified with a two-command workflow.
+
+<!-- fr:journal kind=finding scope=plan id=initial-contracts-r8-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=initial-contracts-r8 -->
+### initial-contracts-r8-resolved · finding [fixed] · resolves initial-contracts-r8: p1-r8 | in | Carried old-layout cursors lose their workflow version before verification lookup. (phase 1)
+
+Preserve recorded verification on carried runs at conversion comparison, outside the frozen oracle. Exercised the moved @1 workflow against a different schema-2 default.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r1-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=p1b-r1 -->
+### p1b-r1-resolved · finding [fixed] · resolves p1b-r1: Preview placement could trigger a straggler fold before migration preview detection (phase 1)
+
+Classify both previews at CLI entry, sharing option recognition with the migration trigger. Both refused missing inputs without invoking placement repair.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r2-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=p1b-r2 -->
+### p1b-r2-resolved · finding [fixed] · resolves p1b-r2: Resolving a structural group can bypass its members on a whole-group stop (phase 1)
+
+Refuse direct completion of schema-2 structural groups and any selected group. Exercised a whole-group stop with outstanding work.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r3-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=p1b-r3 -->
+### p1b-r3-resolved · finding [fixed] · resolves p1b-r3: Selecting before supersession carries real evidence accepts an already-done target (phase 1)
+
+Select on the final carried state. Superseding an already completed member refused without altering either cursor.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r4-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=p1b-r4 -->
+### p1b-r4-resolved · finding [fixed] · resolves p1b-r4: An outstanding phase stop can become unreachable after a plan change (phase 1)
+
+Revalidate phase membership and eligibility at dispatch and resolve, holding a retagged stop on both paths.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r5-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=p1b-r5 -->
+### p1b-r5-resolved · finding [fixed] · resolves p1b-r5: Phase review selection skips ownership of the required spec (phase 1)
+
+Check the union of declared group and review inputs for live ownership. A deleted spec cannot authorize the review.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r6-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=p1b-r6 -->
+### p1b-r6-resolved · finding [fixed] · resolves p1b-r6: Document-only review adoption loses completed phase progress (phase 1)
+
+Refuse progressed plans at both document entries, directing the operator to progress-aware ordinary adoption.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r7-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=p1b-r7 -->
+### p1b-r7-resolved · finding [fixed] · resolves p1b-r7: Repeated flat loop keys select the wrong review window and omit flat implementers (phase 1)
+
+Prefer the cursor owner for colliding phase keys and exclude writers by owner and unit. Exercised distinct windows and self-review refusal.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r8-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=p1b-r8 -->
+### p1b-r8-resolved · finding [fixed] · resolves p1b-r8: Declaration retries can lose the original debug journal (phase 1)
+
+Retain the original journal on failed and successful declaration completion and refuse replacement.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r9-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=p1b-r9 -->
+### p1b-r9-resolved · finding [fixed] · resolves p1b-r9: Frozen v13 reader omitted original merge target validation (phase 1)
+
+Restored frozen target validation. HEAD, fully qualified refs and traversal all refuse before stamping.
+
+<!-- fr:journal kind=finding scope=plan id=p1b-r10-resolved created=2026-12-20T17:16:35+00:00 phase=1 state=fixed resolves=p1b-r10 -->
+### p1b-r10-resolved · finding [fixed] · resolves p1b-r10: Future run stamps with familiar fields can supply merged defaults (phase 1)
+
+Validate the stamp before extracting workflow identity. A future cursor leaves the dependent walk owed.

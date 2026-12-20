@@ -73,11 +73,19 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-20T16:49:17+00:00'
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           session: 09295f0e-81a8-43f1-b2a2-91e8032f52a3
+          returned: '2026-12-20T17:16:50+00:00'
+          outcome: done
+        evidence:
+          review: reviewed-solo-contracts
+          reviewer: SoloContractsFinal
+          visual: none
+          findings: initial-contracts-r1,initial-contracts-r2,initial-contracts-r3,initial-contracts-r4,initial-contracts-r5,initial-contracts-r6,initial-contracts-r7,initial-contracts-r8,p1b-r1,p1b-r2,p1b-r3,p1b-r4,p1b-r5,p1b-r6,p1b-r7,p1b-r8,p1b-r9,p1b-r10
   journal-check:
     state: pending
   lens-review:
