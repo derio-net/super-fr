@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-workflow-solo
 base: 6b77a9753d72f0ce2ead453dde5e02f9ce0f50e8
+heads:
+- 085bad7b10d1eed35119e6dcea4944a15c8e89f2
