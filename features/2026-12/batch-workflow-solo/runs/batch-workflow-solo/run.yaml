@@ -145,15 +145,20 @@ steps:
           visual: none
           findings: p3-r1,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6,p3-r7,p3-r8,p3-r9,p3-r10,p3-r11,p3-r12,p3-r13
       phase/4/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-20T19:47:16+00:00'
           agent: SoloDebug
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           tier: hard
           bound: openai-codex/gpt-6.3-astra
           session: 09295f0e-81a8-43f1-b2a2-91e8032f52a3
+          returned: '2026-12-20T20:47:27+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:

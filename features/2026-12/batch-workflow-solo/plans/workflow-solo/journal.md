@@ -481,3 +481,44 @@ Withhold success until confirmation and distinguish committed publication waits 
 ### p3-r13-resolved · finding [fixed] · resolves p3-r13: Plain status and idle detection bypass pending publication holds exposed by the JSON unit. (phase 3)
 
 Plain status and the idle check consult the same publication wait as the JSON handoff.
+
+<!-- fr:journal kind=decision scope=plan id=p4-debug-cutover created=2026-12-20T20:47:12+00:00 phase=4 -->
+### p4-debug-cutover · decision · A scope crosses the debug cutover once, including missing placement tips (phase 4)
+
+A private first observation survives a failed write but gives no credit. Publish the entire scope snapshot on the existing state ref with a lease and CAS. Only a later read of the original unchanged blob at the current ref can corroborate an already delivered @1 tuple. Never add a later repo or replace a missing pin. Recheck carried claims before crediting them. A scope without a durable ref cannot confer this exception.
+
+<!-- fr:journal kind=decision scope=plan id=p4-debug-pre-proof created=2026-12-20T20:47:12+00:00 phase=4 -->
+### p4-debug-pre-proof · decision · Tie human checks to the delivery attempt and the reviewed declaration (phase 4)
+
+Use the owned tester-results history and latest matching outcome per step. A protected host receipt is required at delivery, not copied into a queue reader. There the accepted ticket, reviewed input, product tree, recorded result transition and derived proof must agree. No pre-merge tester label is created.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-debug-evidence created=2026-12-20T20:47:12+00:00 phase=4 -->
+### p4-debug-evidence · discovery · Installed debug scenario and synthetic cutover controls exercised in isolation (phase 4)
+
+The final focused run passed 131 cases, including installed solo-debug, declaration and human proof, lease/CAS, restart, carry, changed tuple and prose controls. Ruff passed on the 46 touched Python files and mypy on 31 source files. No live collection or reclassification. The shipped workflow remains @1 for the planned phase-five cutover.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-frozen-carrier created=2026-12-20T20:47:12+00:00 phase=4 -->
+### p4-frozen-carrier · discovery · The conversion oracle predates the followup kind (phase 4)
+
+Fourteen bounded conversion failures shared one cause: the old layout cannot name the new
+carrier. The reader now uses the historical plan for an @1 cursor when that kind is absent;
+a new contract still refuses. No change to the frozen oracle. All 114 focused cases passed,
+including the conversion comparisons, old layout, injected reader and installed debug case.
+A later bounded run caught a conflict-test fixture missing the CI lookup's recovery keyword.
+Restored that test's path to the conflict refusal; 138 targeted tests passed. The final
+one-worker bounded tier passed 1205 with 444 skipped (443 by deadline). CI owes the suite.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t1 created=2026-12-20T20:47:12+00:00 phase=4 -->
+### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
+
+Reused canonical operation ordering, environment policy and ticket identity; centralized the validated declaration and pinned work reader.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t2 created=2026-12-20T20:47:12+00:00 phase=4 -->
+### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
+
+Shared the mutation guard across previews and the result fold across local delivery and remote corroboration; host confirmation remains local.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t3 created=2026-12-20T20:47:12+00:00 phase=4 -->
+### no-refactor-p4-t3 · discovery · no-refactor-because P4.T3 (phase 4)
+
+Kept the legacy and typed checks behind the same cursor reader and the existing facts-25 attribution rule, without changing scheduling or relationship data.
