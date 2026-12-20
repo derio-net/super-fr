@@ -32,7 +32,14 @@ steps:
           reviewer: SoloSpecFinal
           findings: first-review-s1,first-review-s2,first-review-s3,first-review-s4,first-review-s5,first-review-s6,first-review-s7,first-review-s8,first-review-s9,first-review-s10,first-review-s11,first-review-s12,s13,s14,s15,s16,s17,s18,s19
   plan:
-    state: pending
+    state: running
+    at: '2026-12-20T16:03:08+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-20T16:03:08+00:00'
+          harness: omp
+          session: 09295f0e-81a8-43f1-b2a2-91e8032f52a3
   plan-review:
     state: pending
   implement:
