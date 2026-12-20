@@ -75,9 +75,15 @@ def _yaml_problem(exc: yaml.YAMLError | ValueError | OverflowError, text: str) -
         return f"{problem} (line {mark.line + 1}, column {mark.column + 1})"
     first = (str(exc).strip().splitlines() or [""])[0]
     if isinstance(exc, ReaderError):
-        # The reader reports a character offset instead of a problem mark.
-        line = text.count("\n", 0, exc.position) + 1
-        column = exc.position - text.rfind("\n", 0, exc.position)
+        # ReaderError has only a character offset. Count as PyYAML's Reader.forward
+        # does, after read_text has normalised CR and CRLF to LF.
+        line = column = 1
+        for i in range(exc.position):
+            if text[i] in "\n\x85\u2028\u2029":
+                line += 1
+                column = 1
+            elif text[i] != "\ufeff":
+                column += 1
         return f"{first} (line {line}, column {column})"
     return first
 
@@ -93,10 +99,15 @@ def load_models(path: Path) -> ModelsConfig:
     except OSError as exc:
         raise ModelsError(f"{path}: cannot read: {exc.strerror or exc}") from exc
     try:
-        raw = yaml.safe_load(text) or {}
+        raw = yaml.safe_load(text)
+    except (KeyError, IndexError, AttributeError) as exc:
+        # PyYAML's !!bool, !!int and !!timestamp constructors respectively leak
+        # these exceptions for invalid explicit tags, without a problem mark.
+        raise ModelsError(f"{path}: not valid YAML: invalid tagged scalar") from exc
     except (yaml.YAMLError, ValueError, OverflowError) as exc:
         # PyYAML can propagate scalar conversion errors (dates and Unicode escapes).
         raise ModelsError(f"{path}: not valid YAML: {_yaml_problem(exc, text)}") from exc
+    raw = raw or {}
     if not isinstance(raw, dict):
         raise ModelsError(f"{path}: top level must be a harness→tier→model mapping")
     out: ModelsConfig = {}

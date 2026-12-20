@@ -503,6 +503,14 @@ BROKEN_BINDINGS = [
     pytest.param(
         b"claude-code:\n  \x00", ("unacceptable character", "(line 2, column 3)"), id="nul"
     ),
+    pytest.param(
+        "a:\x85b:\u2028c:\u2029\ufeff  \x00".encode(),
+        ("unacceptable character", "(line 4, column 3)"),
+        id="unicode-position",
+    ),
+    pytest.param(b"claude-code: !!bool maybe", ("invalid tagged scalar",), id="bool"),
+    pytest.param(b'claude-code: !!int ""', ("invalid tagged scalar",), id="int"),
+    pytest.param(b"claude-code: !!timestamp invalid", ("invalid tagged scalar",), id="timestamp"),
     pytest.param(b'claude-code: "\\U00110000"', ("not valid YAML", "chr"), id="escape"),
     pytest.param(b'claude-code: "\\UFFFFFFFF"', ("not valid YAML:",), id="overflow"),
     pytest.param(b"claude-code: 2026-02-30", ("not valid YAML", "day"), id="date"),
