@@ -34,13 +34,21 @@ steps:
           reviewer: EarlyMergeReview
           findings: explicit-closure,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6
   deliver:
-    state: running
-    at: '2026-12-20T08:51:04+00:00'
+    state: done
+    at: '2026-12-20T09:08:36+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2134
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-20T08:51:04+00:00'
           harness: omp
           session: 01a29289-90d4-75dc-a86d-965e53891931
+          returned: '2026-12-20T09:07:42+00:00'
+          outcome: done
+        evidence:
+          tests: ci:15c96cc14fe6ccb69f685ca221069bfb512ff46c+7505b2f546ef0aa46cdd5306b306079192dd8e86;tree=f4c2b0af3743904e91ce21ea5e49e374a3cfe6bf9fa4dfb8fdd3820e0cf2ac3a
+          docs: 7505b2f546ef0aa46cdd5306b306079192dd8e86:4659ede6b621df30942e1d07d7a88c2d00153303d75d0fdd26652d603dbf31f8
+          settle: fix/fix:clean/green@15c96cc14fe6ccb69f685ca221069bfb512ff46c
 fr_version: 10.1.1
 pr: https://github.com/derio-net/super-fr/pull/2134
