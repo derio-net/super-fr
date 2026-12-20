@@ -34,14 +34,22 @@ steps:
           reviewer: ArchReview
           findings: fixed-input,d-r1,project-scope
   deliver:
-    state: running
-    at: '2026-12-20T15:21:01+00:00'
+    state: done
+    at: '2026-12-20T15:35:53+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2139
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-20T15:21:01+00:00'
           harness: omp
           session: 38c32056-d47a-49e4-8ddd-99b54dd52ac5
+          returned: '2026-12-20T15:34:57+00:00'
+          outcome: done
+        evidence:
+          tests: ci:f0df87954dec43b666a04ed4def238e417c80998+6b77a9753d72f0ce2ead453dde5e02f9ce0f50e8;tree=c22734cb948e9140fe1def3cc849f55b1d764d0146c24cd4828deb1a6eccc26d
+          docs: 6b77a9753d72f0ce2ead453dde5e02f9ce0f50e8:34b7c2f1473976baa95e2ed2eea461a0ef98dbe18750c66550324a69f3a081e1
+          settle: managed
 fr_version: 10.1.1
 issue: 2137
 pr: https://github.com/derio-net/super-fr/pull/2139
