@@ -1,0 +1,47 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-quiet-config-trust
+repo: derio-net/super-fr
+rows:
+  - id: quiet-owner-authority
+    capability: placement
+    acceptance: A personal or active organization owner can inspect, grant and revoke
+      trust for one quiet configuration commit on this machine; non-owners, other repositories
+      and protected or uncertain policies cannot use it.
+    origin:
+    - spec:2026-12-quiet-config-trust#R1
+    - spec:2026-12-quiet-config-trust#R2
+    - spec:2026-12-quiet-config-trust#R3
+    - spec:2026-12-quiet-config-trust#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/quiet-config-trust.sh
+  - id: quiet-owner-consumers
+    capability: placement
+    acceptance: Profiles and guarded commands use only the authorized tip; a changed
+      tip, owner, visibility, policy or revocation stops owner access even in the same
+      process, without granting dispatch, state routing or label writes.
+    origin:
+    - spec:2026-12-quiet-config-trust#R4
+    - spec:2026-12-quiet-config-trust#R5
+    - spec:2026-12-quiet-config-trust#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/quiet-config-trust.sh
+amendments:
+  - row: s1-executable-config-protection
+    op: reword
+    base: 0
+    acceptance: Under quiet and stealth fr refuses or degrades executable configuration
+      without enforced review, except under quiet for a currently eligible private repository
+      and the exact configuration commit its verified owner explicitly authorized.
+    why: 2142 adds one explicit quiet owner exception; enforcement remains the default
+      and mandatory under stealth.

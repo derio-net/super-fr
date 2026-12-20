@@ -1,0 +1,14 @@
+schema_version: 2
+run: 2026-12-quiet-config-trust
+captures:
+- host: h-6273747c
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-20T17:04:00+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 01a284a2-1579-7650-952d-a69d7cd8c7b6
+    unavailable: reader failed
+  - session: 01a2945c-fba6-77b9-a9c7-a860ee168f1d
+    unavailable: reader failed
