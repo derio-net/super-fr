@@ -63,7 +63,11 @@ with it. For a run that holds a tester gate instance, the close-out brief also n
 
 The cursor is a git-tracked file, `docs/fr/runs/<run-id>.yaml`, a sibling of the
 journals. That path is the repo placement's. Under the quiet and stealth placements, the
-cursor sits below the feature root. It is archived with the plan it produced.
+cursor sits below the feature root. After merge it is frozen. If only the last
+`deliver` was pending or running when the branch landed, `fr archive --branch`
+can record that the run closed without verified delivery. `fr pickup --run`
+then reports that fact instead of a normal brief. The step is **not** `done`;
+neither the cursor nor its evidence changes.
 
 fr writes the cursor to a temporary file and then replaces the old file with it. If a write
 fails, the last cursor stays as it was. Each `fr run` command records the cursor that it read.

@@ -482,10 +482,7 @@ class CarryPush:
 
     def remote_tips(self, root: Path, remote: str, branch: str) -> tuple[str | None, str | None]:
         """Read both destinations together. A fetch mirror is not proof of a push."""
-        fetch = _git(root, "remote", "get-url", remote).splitlines()
-        push = _git(root, "remote", "get-url", "--push", "--all", remote).splitlines()
-        if len(push) != 1 or push != fetch:
-            raise PushRefusedError("cannot confirm publication from a different fetch URL")
+        _same_destination(root, remote)
         code_ref, fr_ref = f"refs/heads/{branch}", f"refs/heads/{QUIET_BRANCH}"
         listed = _git(root, "ls-remote", "--heads", remote, code_ref, fr_ref)
         refs = {}
@@ -526,6 +523,13 @@ class CarryPush:
             raise PushRefusedError("only one destination matches; inspect both remote refs")
 
 
+def _same_destination(root: Path, remote: str) -> None:
+    fetch = _git(root, "remote", "get-url", remote).splitlines()
+    push = _git(root, "remote", "get-url", "--push", "--all", remote).splitlines()
+    if len(push) != 1 or push != fetch:
+        raise PushRefusedError("cannot confirm publication from a different fetch URL")
+
+
 def atomic_push(
     root: Path,
     fr_root: Path,
@@ -535,6 +539,7 @@ def atomic_push(
     code: bool,
     record: Callable[[], str | None] | None = None,
     carry: CarryPush | None = None,
+    expected_fr: str | None = None,
 ) -> list[str]:
     """Quiet's push (R23): the feature branch and `fr` in ONE `git push --atomic` when
     code moved, `fr` alone when only bookkeeping did. When `fr` is rejected because
@@ -546,6 +551,8 @@ def atomic_push(
     fails, the record names something that never landed, so it is taken back off `fr`
     before the refusal is raised (gh#1433).
 
+    A record derived from an exact placement snapshot sets *expected_fr*. Never
+    replay that decision onto a different tip: the caller must read its inputs again.
     Held under the fr worktree's lock (p3-r8): every workspace of the repo shares it."""
     from fr.placement.quiet import fr_worktree_lock
     from fr.settings import SettingsError
@@ -564,7 +571,9 @@ def atomic_push(
                     raise PushRefusedError(f"fr moved while recording the pushed head: {tip}")
                 carry.record = tip
             try:
-                return _atomic_push(root, fr_root, remote, branch, code=code, carry=carry)
+                return _atomic_push(
+                    root, fr_root, remote, branch, code=code, carry=carry, expected_fr=expected_fr
+                )
             except BaseException as e:
                 if subject is not None and carry is None:
                     _take_back(fr_root, subject, e)
@@ -593,7 +602,14 @@ def _take_back(fr_root: Path, subject: str, cause: BaseException) -> None:
 
 
 def _atomic_push(
-    root: Path, fr_root: Path, remote: str, branch: str, *, code: bool, carry: CarryPush | None
+    root: Path,
+    fr_root: Path,
+    remote: str,
+    branch: str,
+    *,
+    code: bool,
+    carry: CarryPush | None,
+    expected_fr: str | None = None,
 ) -> list[str]:
     from fr.git_policy import vouch
 
@@ -603,9 +619,22 @@ def _atomic_push(
     if _sha(root, f"refs/heads/{QUIET_BRANCH}") is not None:
         vouch.fetch(root, remote)
     for _ in range(MAX_PUSH_ATTEMPTS):
+        if (
+            expected_fr is not None
+            and _sha(root, f"refs/remotes/{remote}/{QUIET_BRANCH}") != expected_fr
+        ):
+            raise PushRefusedError("the placement tip changed; recheck the record before retrying")
         pending = fr_pending(root, remote)
         tip = vouch.vet(fr_root, remote) if pending else None
         names = ([branch] if code else []) + ([QUIET_BRANCH] if tip else [])
+        if expected_fr is not None:
+            # fetch deliberately tolerates an absent destination for a first
+            # push. A snapshot-based archive must never create that branch.
+            _same_destination(root, remote)
+            ref = f"refs/heads/{QUIET_BRANCH}"
+            destination = _git(root, "ls-remote", "--heads", remote, ref).split()
+            if destination != [expected_fr, ref]:
+                raise PushRefusedError("placement branch missing or changed; retry archive")
         if not names:
             return []
         if carry:
@@ -693,7 +722,7 @@ def _atomic_push(
             fr_root, ["merge-base", "--is-ancestor", tracking, "HEAD"]
         ).returncode == 1  # fmt: skip
         moved = remote_fr != tracking or beside
-        if tip is None or listed.returncode != 0 or not moved:
+        if expected_fr is not None or tip is None or listed.returncode != 0 or not moved:
             raise PushRefusedError(f"`git {' '.join(argv)}` failed: {detail}")
         # t8-9: vet what the replay would carry against origin/fr as it is now, before anything
         # moves; a refusal leaves the local branch exactly as it was.

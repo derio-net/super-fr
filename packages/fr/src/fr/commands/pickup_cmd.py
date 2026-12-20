@@ -84,6 +84,32 @@ def pickup_command(
         except RunStateError as e:
             err_console.print(f"[red]{escape(str(e))}[/red]")
             raise typer.Exit(2) from e
+        if run_state.cursor == "deliver" or "deliver" in run_state.steps:
+            from fr.artifacts.layout import layout_for
+            from fr.closeout import archive_branch_command
+            from fr.placement.merged import merged_features
+            from fr.run.early_merge import Snapshots, archive_target
+
+            layout = layout_for(repo_root, read_only=True)
+            home = layout.home_of(path) if not layout.archives else None
+            if home is not None and (identity := layout.id_of(path)):
+                merges = merged_features(layout, repo_root)
+                feature = merges.get(home.feature)
+                if feature is not None:
+                    result = Snapshots(repo_root, layout, [feature]).closure(
+                        merges, feature, identity[1]
+                    )
+                    if result:
+                        note, recorded = result
+                        if not recorded:
+                            typer.echo(
+                                f"{note.notice()} To close the run explicitly: "
+                                f"{archive_branch_command(archive_target(layout, note))}",
+                                err=True,
+                            )
+                            raise typer.Exit(2)
+                        typer.echo(f"Closed after merge: {note.notice()}")
+                        return
         try:
             if devops_gated(repo_root, run_state):  # spec 2026-10-22-fr-ops R16
                 brief = devops_brief(repo_root, run_state)

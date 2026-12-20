@@ -1117,7 +1117,7 @@ def _rollback(wt: Path, old: str, files: Sequence[Path]) -> None:
     restore_files(wt, files)
 
 
-def _push(wt: Path, ref: StealthRef) -> None:
+def _push(wt: Path, ref: StealthRef, *, expected_tip: str | None = None) -> None:
     """Push HEAD to the tracking branch compare-and-swap, and only as a fast-forward of
     the tip fr last saw (a HEAD beside that tip is replayed onto it first, p4-r1); on a
     lost race fetch, replay this commit on the new tip (features' paths are disjoint)
@@ -1127,6 +1127,8 @@ def _push(wt: Path, ref: StealthRef) -> None:
 
     for _ in range(_PUSH_ATTEMPTS):
         old = _git(wt, "rev-parse", "--verify", "--quiet", _remote_ref(ref)).stdout.strip()
+        if expected_tip is not None and (old != expected_tip or not _is_ancestor(wt, old, "HEAD")):
+            raise StealthPushError("tracking tip changed; recheck the archive before retrying")
         if old and not _is_ancestor(wt, old, "HEAD") and not _replay(wt, old):
             # p4-r1: the lease alone would force HEAD over a tip it does not descend from
             raise StealthPushError(
@@ -1146,6 +1148,8 @@ def _push(wt: Path, ref: StealthRef) -> None:
         if landed:
             _git(wt, "update-ref", _remote_ref(ref), head)
             return
+        if expected_tip is not None:
+            raise StealthPushError("tracking tip changed; recheck the archive before retrying")
         try:
             _fetch(wt, ref)
         except SettingsError as e:
@@ -1190,6 +1194,7 @@ def commit_and_push(
     *,
     target_remote: str | None,
     target_root: Path | None = None,
+    expected_tip: str | None = None,
 ) -> CommitOutcome:
     """R24: commit *files* in the tracking worktree *wt*, then push that commit
     compare-and-swap. A push that does not land rolls the worktree back to its bytes
@@ -1218,7 +1223,10 @@ def commit_and_push(
         if not outcome.committed:
             return outcome
         try:
-            _push(wt, ref)
+            if expected_tip is None:
+                _push(wt, ref)
+            else:
+                _push(wt, ref, expected_tip=expected_tip)
         except BaseException:
             _rollback(wt, old, files)
             raise

@@ -1369,7 +1369,9 @@ You report the merge and open that new session. There, `fr pickup --run
 builds the brief from nothing but that file and the artifacts it names:
 branch, PR, spec and plan paths, and the closeout steps as exact commands. It
 does so because the new session inherits none of the delivering one's memory.
-It refuses, exit 2, a run whose delivery is not actually done.
+It refuses an unfinished delivery with exit 2. Under quiet or stealth, if the
+branch landed before delivery finished, it can instead report an explicit
+after-merge closure (below). That is a notice, not a delivery or gate brief.
 
 The brief opens with `fr isolation verify-merge --branch <b>`. That command
 resolves the remote's own default branch itself (no flag needed). It freshly
@@ -1845,6 +1847,25 @@ verified (and the pull request, for a forge merge), to
 pushes (under stealth, on the tracking branch, compare-and-swap). Run again, it
 writes nothing, except that it pushes a record whose earlier push the remote refused. It
 works for a branch deleted after its merge.
+
+If the branch landed with only the final `deliver` pending or running, run
+`fr archive --branch <branch>` **even if you already archived it**. It appends
+a `merged_before_deliver` note for each eligible run. `fr status` stops listing
+that run as owed, and `fr pickup --run <id>` reports that delivery was not
+verified. A converted run's original id still works. The note applies only to
+the matching landing and unchanged frozen cursor. A missing recorded head,
+an unfinished prerequisite, a blocked or failed delivery, or a workflow that
+no longer matches the cursor prevents this recovery. The cursor stays as it
+was. This supplies no test or review evidence, passes no gate and does not
+replace feature close-out.
+
+If a branch name was reused, follow the exact command printed by pickup:
+`--branch` can take the older feature's id when no branch claims that name.
+Archive needs the forge to confirm a squash or rebase by PR, head and merge
+commit. Status reads the pushed records offline; a note is an administrative
+record, not independently verifiable proof. Resolve dirty or conflicting records
+before retrying. An operator step cleared without asking counts only with its
+recorded reason; it never becomes an operator answer.
 
 `fr archive <plan>` and
 `fr archive --all` refuse, naming `--branch`.
