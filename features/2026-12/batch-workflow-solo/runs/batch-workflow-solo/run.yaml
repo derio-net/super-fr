@@ -52,7 +52,7 @@ steps:
       self-review passed
   implement:
     state: running
-    at: '2026-12-20T16:49:17+00:00'
+    at: '2026-12-20T17:16:55+00:00'
     members:
     - implement-phase
     - review-phase
@@ -86,6 +86,15 @@ steps:
           reviewer: SoloContractsFinal
           visual: none
           findings: initial-contracts-r1,initial-contracts-r2,initial-contracts-r3,initial-contracts-r4,initial-contracts-r5,initial-contracts-r6,initial-contracts-r7,initial-contracts-r8,p1b-r1,p1b-r2,p1b-r3,p1b-r4,p1b-r5,p1b-r6,p1b-r7,p1b-r8,p1b-r9,p1b-r10
+      phase/2/implement-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-20T17:16:55+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: omp
+          tier: hard
+          bound: openai-codex/gpt-6.3-astra
+          session: 09295f0e-81a8-43f1-b2a2-91e8032f52a3
   journal-check:
     state: pending
   lens-review:
