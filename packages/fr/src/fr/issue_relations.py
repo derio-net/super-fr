@@ -15,6 +15,9 @@ class IssueState(enum.Enum):
 
 _REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
+# Optional fields of a bulk issue record. Missing means unread; null parent means no parent.
+NATIVE_ISSUE_FIELDS = ("nativeParent", "nativeChildCount")
+
 
 @dataclass(frozen=True, order=True)
 class QualifiedIssue:

@@ -48,9 +48,8 @@ def _record(kind: str) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def test_the_schema_is_17_and_reads_1_to_it() -> None:
-    assert JUDGEMENTS_SCHEMA == 17
-    assert JUDGEMENTS_READS == tuple(range(1, 18))
+def test_schema_17_queue_events_remain_readable() -> None:
+    assert 17 in JUDGEMENTS_READS
     assert any(n == 17 for n, _ in _EVENT_SCHEMAS)
 
 
@@ -104,7 +103,7 @@ def test_a_write_of_another_section_rewrites_a_16_files_queues_as_17(tmp_path: P
     path.write_text(yaml.safe_dump({"schema": 16, "queues": [_record("archive")]}), "utf-8")
     save_batches(path, [], read=[])
     text = path.read_text("utf-8")
-    assert "\nschema: 17\n" in f"\n{text}"
+    assert f"\nschema: {JUDGEMENTS_SCHEMA}\n" in f"\n{text}"
     assert "kind: archive" not in text and "was: archive" in text
     loaded = load_judgements(path)
     assert loaded.queues[0].events[0].entry.kind == "legacy"  # type: ignore[union-attr]

@@ -55,7 +55,10 @@ def derive_stage(issue: Issue, prs: Iterable[PullRequest]) -> Stage:
     """The stage of *issue* given the PRs that name it; the most advanced PR wins."""
     if issue.state == "closed":
         return "closed"
-    from_prs = [s for s in map(pr_stage, prs) if s is not None]
+    outstanding = issue.native is not None and issue.native.unfinished
+    from_prs = [
+        s for s in map(pr_stage, prs) if s is not None and not (outstanding and s == "merged")
+    ]
     if from_prs:
         return min(from_prs, key=STAGES.index)
     if FR_IN_PROGRESS.name in issue.labels:

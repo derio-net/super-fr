@@ -17,7 +17,13 @@ from pathlib import Path
 from typing import Any, Final, Literal, NamedTuple, Protocol
 from urllib.parse import parse_qs, urlsplit
 
-from fr.issue_relations import ChildState, CloseVerdict, QualifiedIssue, child_close_verdict
+from fr.issue_relations import (
+    ChildState,
+    CloseVerdict,
+    IssueState,
+    QualifiedIssue,
+    child_close_verdict,
+)
 from fr.triage.timestamps import parse_aware
 
 FORGE_PARITY_ISSUE = "gh#611"
@@ -297,6 +303,12 @@ def run_cli(
 
 
 class GhClient(Protocol):
+    def read_issue_children(
+        self, repo: str, number: int
+    ) -> tuple[IssueState, tuple[ChildState, ...]]:
+        """The parent's state and exhaustive child list from the same read."""
+        ...
+
     def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
         """Every direct child, including closed issues and issues in other repositories.
 
@@ -699,6 +711,8 @@ class GhClient(Protocol):
         keeps only issues carrying all of them."""
         ...
 
+    def issue_association(self, repo: str, number: int) -> str: ...
+
     def issue_associations(self, repo: str, state: str, limit: int) -> dict[int, str]:
         """Each issue's author association (`OWNER`, `MEMBER`, `NONE`, ...) by number, for
         the issues of *state* (spec 2026-11-17-triage-intake R1). glab and tea raise
@@ -745,10 +759,11 @@ class GhClient(Protocol):
         included, `(True, None)` (spec 2026-10-12-quota-pacing R8). Never raises."""
         ...
 
-    def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
+    def view_issue_record(self, repo: str, number: int, *, native: bool = False) -> dict[str, Any]:
         """The RAW issue record (on GitHub, `gh issue view --json
         ISSUE_VIEW_FIELDS`: title, url, label objects…) — distinct from the
-        projected `view_issue` that observe, apply and the bridge rely on."""
+        projected `view_issue` that observe, apply and the bridge rely on.
+        `native` asks for any available parent and child count hints too."""
         ...
 
     def default_branch(self, *, cwd: Path, run: CommandRunner | None = None) -> str | None:
@@ -816,6 +831,11 @@ class UnsupportedBatchOps:
 
     def _unsupported(self, op: str) -> UnsupportedForgeOperation:
         return UnsupportedForgeOperation(op, self.backend)
+
+    def read_issue_children(
+        self, repo: str, number: int
+    ) -> tuple[IssueState, tuple[ChildState, ...]]:
+        raise self._unsupported("read_issue_children")
 
     def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
         raise self._unsupported("list_sub_issues")
@@ -944,6 +964,9 @@ class UnsupportedBatchOps:
     ) -> list[dict[str, Any]]:
         raise self._unsupported("list_issues")
 
+    def issue_association(self, repo: str, number: int) -> str:
+        raise self._unsupported("issue_association")
+
     def issue_associations(self, repo: str, state: str, limit: int) -> dict[int, str]:
         raise self._unsupported("issue_associations")
 
@@ -974,7 +997,7 @@ class UnsupportedBatchOps:
     def probe(self, path: str, etag: str | None) -> tuple[bool, str | None]:
         raise self._unsupported("probe")
 
-    def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
+    def view_issue_record(self, repo: str, number: int, *, native: bool = False) -> dict[str, Any]:
         raise self._unsupported("view_issue_record")
 
     def repo_visibility(self, repo: str) -> str:

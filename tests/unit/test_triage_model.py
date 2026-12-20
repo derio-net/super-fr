@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 from fr.triage.errors import TriageError
 from fr.triage.model import (
+    FACTS_SCHEMA,
+    JUDGEMENTS_SCHEMA,
     Judgements,
     Scope,
     issue_key,
@@ -113,10 +115,11 @@ def test_an_unknown_cx_is_refused(tmp_path: Path) -> None:
         load_judgements(path)
 
 
-def test_schema_18_in_judgements_is_refused_naming_the_file(tmp_path: Path) -> None:
-    """Schemas 2 to 17 load (batches to gates-and-queue's one entry kind); the next is
-    refused."""
-    path = _write(tmp_path / "judgements.yaml", JUDGEMENTS_YAML.replace("schema: 1", "schema: 18"))
+def test_newer_judgements_are_refused_naming_the_file(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path / "judgements.yaml",
+        JUDGEMENTS_YAML.replace("schema: 1", f"schema: {JUDGEMENTS_SCHEMA + 1}"),
+    )
 
     with pytest.raises(TriageError, match=str(path)) as exc:
         load_judgements(path)
@@ -369,14 +372,14 @@ def test_one_key_in_both_duplicate_fields_is_refused(tmp_path: Path) -> None:
 def test_the_facts_schema_is_pinned_here_once_and_read_back_to_3() -> None:
     """gh#1300: the ONE pin of the facts stamp. Every other test names `FACTS_SCHEMA`;
     a bump edits this line, the constant and its comment in `model.py`, nothing else."""
-    from fr.triage.model import FACTS_READS, FACTS_SCHEMA, Facts
+    from fr.triage.model import FACTS_READS, Facts
 
-    assert FACTS_SCHEMA == 25
+    assert FACTS_SCHEMA == 26
     assert FACTS_READS == tuple(range(3, FACTS_SCHEMA + 1))
     assert Facts.model_fields["schema_"].default == FACTS_SCHEMA
 
 
-@pytest.mark.parametrize("schema", [2, 26])
+@pytest.mark.parametrize("schema", [2, FACTS_SCHEMA + 1])
 def test_a_facts_stamp_outside_the_reads_is_refused(schema: int) -> None:
     from fr.triage.model import Facts
 
@@ -472,9 +475,9 @@ def _released_batch(schema: int) -> dict[str, object]:
 
 
 def test_a_claims_released_event_loads_in_schema_6() -> None:
-    from fr.triage.model import JUDGEMENTS_READS, JUDGEMENTS_SCHEMA, Judgements
+    from fr.triage.model import JUDGEMENTS_READS, Judgements
 
-    assert JUDGEMENTS_SCHEMA == 17 and JUDGEMENTS_READS == tuple(range(1, 18))
+    assert 6 in JUDGEMENTS_READS
     j = Judgements.model_validate(_released_batch(6))
     assert j.batches[0].events[0].kind == "claims_released"
 

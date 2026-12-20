@@ -22,6 +22,7 @@ from typing import Annotated, Any, Final, Literal, NamedTuple
 
 import yaml
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -29,12 +30,15 @@ from pydantic import (
     StrictInt,
     ValidationError,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
 from fr.config.space import PRODUCT_TRIAGE_STATE
+from fr.epic.index import index_data
 from fr.gates import PRE_MERGE_GATE, PRE_MERGE_NOT_WRITTEN, Gate, read_old_gate
 from fr.isolation.types import _home
+from fr.issue_relations import QualifiedIssue
 from fr.triage.errors import NewerStateSchema, TriageError
 from fr.triage.stage import Stage, derive_stage
 
@@ -128,9 +132,11 @@ from fr.triage.stage import Stage, derive_stage
 # until the next collect.
 # 25 adds CursorPosition.planless_debug, the placement evidence for one delivered debug
 # fix. Older facts carry no evidence; their missing-plan holds stand until a fresh read.
-FACTS_SCHEMA: Final[int] = 25
+# 26 adds native parent evidence and trusted epic indexes; earlier facts have neither.
+FACTS_SCHEMA: Final[int] = 26
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
-# The version this fr WRITES: every engine write stamps 17 (2026-12-09-gates-and-queue R29: a
+# 18 allows a ranked feature to name an epic instead of a list of members.
+# 17 (2026-12-09-gates-and-queue R29: a
 # queue entry is a batch or an operator's PR; the close-out, archive, export and housekeeping
 # kinds of a file stamped 16 or lower are read through `fr.triage.legacy` as `legacy`; 16 was
 # the `queue_trusted` event,
@@ -150,7 +156,7 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[17] = 17
+JUDGEMENTS_SCHEMA: Literal[18] = 18
 JUDGEMENTS_READS: tuple[int, ...] = tuple(range(1, JUDGEMENTS_SCHEMA + 1))
 
 ScopeKind = Literal["repo", "org", "group"]
@@ -448,6 +454,42 @@ class IssueClaim(_Strict):
     created_at: str  # the comment's; R4 orders by it
 
 
+def _qualified_key(ref: str) -> str:
+    return str(QualifiedIssue.parse(ref))
+
+
+QualifiedKey = Annotated[str, AfterValidator(_qualified_key)]
+RelatedState = Literal["open", "closed", "unknown"]
+
+
+class NativeParent(_Strict):
+    """Native membership, not index rows. An empty incomplete list proves nothing."""
+
+    state: RelatedState
+    complete: bool
+    children: dict[QualifiedKey, RelatedState] = {}
+
+    @property
+    def unfinished(self) -> bool:
+        return not self.complete or any(state != "closed" for state in self.children.values())
+
+
+class EpicSubFeature(_Strict):
+    id: str
+    issue: str | None
+    needs: list[str]
+
+
+class EpicIndex(_Strict):
+    slug: str
+    sub_features: list[EpicSubFeature]
+
+    @model_validator(mode="after")
+    def _valid_index(self) -> EpicIndex:
+        index_data(self.model_dump(), self.slug)
+        return self
+
+
 class Issue(_Strict):
     repo: str  # OWNER/REPO
     number: int
@@ -479,6 +521,7 @@ class Issue(_Strict):
     admit_digest: str | None = None
     admit_read: bool = False
     admit_unread: str | None = None
+    native: NativeParent | None = None
 
     @property
     def key(self) -> str:
@@ -937,6 +980,19 @@ class Facts(_Strict):
     # `triage.state_repo` (spec 2026-11-19 R20, schema 19): read for a one-repo scope by an
     # explicit collect, carried by the loops; `fr triage check` compares it with the record.
     state_repo_declared: dict[str, str] = {}
+    # Parent evidence for issues outside the issue list (e.g. a closed parent of an open child).
+    other_parents: dict[QualifiedKey, NativeParent] = {}
+    epics: dict[QualifiedKey, EpicIndex] = {}
+
+    def native_parents(self) -> dict[str, NativeParent]:
+        return {
+            **self.other_parents,
+            **{
+                str(QualifiedIssue(i.repo, i.number)): i.native
+                for i in self.issues
+                if i.native is not None
+            },
+        }
 
     def collected_prs(self, repo: str | None = None) -> list[PullRequest]:
         """Every PR collect filed, of every state: top-level `prs`, each issue's `prs`,
@@ -980,6 +1036,14 @@ class Facts(_Strict):
         reader cannot hold it, so a schema-3 file naming it is refused."""
         if self.kind == "group" and self.schema_ < 4:
             raise ValueError("`kind: group` needs schema 4")
+        return self
+
+    @model_validator(mode="after")
+    def _relationships_need_schema_26(self) -> Facts:
+        if self.schema_ < 26 and (
+            self.other_parents or self.epics or any(i.native is not None for i in self.issues)
+        ):
+            raise ValueError("epic relationships need facts schema 26")
         return self
 
     @model_validator(mode="after")
@@ -1081,6 +1145,7 @@ class Feature(_Strict):
     rank: int
     title: str
     ids: list[str] = []
+    epic: str | None = None
     why: str = ""
     start: str = ""  # how to start it, e.g. `/fr-goal ...`; shown, never run
 
@@ -1088,6 +1153,28 @@ class Feature(_Strict):
     @classmethod
     def _ids_are_keys(cls, v: list[str]) -> list[str]:
         return _keys(v, "feature ids")
+
+    @field_validator("epic")
+    @classmethod
+    def _epic_is_a_key(cls, v: str | None) -> str:
+        if v is None or not KEY_RE.fullmatch(v) or "#0" in v:
+            raise ValueError("feature epic must be '<repo-name>#<positive number>'")
+        int(v.partition("#")[2])  # Refuse numbers that cannot be read at collection time.
+        return normalize_key(v)
+
+    @model_validator(mode="after")
+    def _one_membership_source(self) -> Feature:
+        if self.epic is not None and "ids" in self.model_fields_set:
+            raise ValueError("a feature may name epic or ids, not both")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _write_membership_source(
+        self, handler: Callable[[Feature], dict[str, Any]]
+    ) -> dict[str, Any]:
+        data = handler(self)
+        data.pop("epic" if self.epic is None else "ids", None)
+        return data
 
 
 class Pattern(_Strict):
@@ -2055,7 +2142,7 @@ class Export(_Strict):
 class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
-    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] = Field(
+    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] = Field(
         1, alias="schema"
     )
     ranked_at: date | None = None
@@ -2063,7 +2150,7 @@ class Judgements(_Strict):
     issues: dict[str, Judgement] = {}
     patterns: list[Pattern] = []
     batches: list[Batch] = []
-    features: list[Feature] = []  # ranked groups (wave-driver R9); any schema
+    features: list[Feature] = []  # manually listed groups at any stamp, epic groups from 18
     exports: list[Export] = []  # the driver's per-wave state exports; schema 4
     closeouts: list[CollectedCloseout] = []  # collected close-out start markers; schema 10
     queues: list[QueueRecord] = []  # the wave merge queues (wave-merge-queue R24); schema 13
@@ -2152,6 +2239,12 @@ class Judgements(_Strict):
             unjudged = [k for k in batch.ids if k not in self.issues]
             if unjudged:
                 raise ValueError(f"batch {batch.id!r}: members {unjudged} are not judged")
+        return self
+
+    @model_validator(mode="after")
+    def _epic_features_need_schema_18(self) -> Judgements:
+        if self.schema_ < 18 and any(f.epic is not None for f in self.features):
+            raise ValueError("ranked epic features need judgements schema 18")
         return self
 
     @model_validator(mode="after")

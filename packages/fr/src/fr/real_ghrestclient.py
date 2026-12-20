@@ -52,7 +52,7 @@ from fr.ghclient import (
     run_cli,
     split_response,
 )
-from fr.issue_relations import ChildState, QualifiedIssue
+from fr.issue_relations import NATIVE_ISSUE_FIELDS, ChildState, IssueState, QualifiedIssue
 from fr.labels import LabelDef
 
 GhRun = Callable[[list[str]], str]
@@ -704,22 +704,46 @@ class RealGhRestClient:
 
     # ---- GhClient: issues ----
 
-    def _related_issue(self, raw: dict[str, Any]) -> ChildState:
+    def _issue_api_prefix(self) -> str:
+        host = (self.relationship_host or self._web_host).lower()
+        if host == GITHUB_HOST or host.endswith(".ghe.com"):
+            return f"https://api.{host}/repos/"
+        return f"https://{host}/api/v3/repos/"
+
+    def _native_hints(self, raw: dict[str, Any]) -> dict[str, Any]:
+        hints: dict[str, Any] = {}
+        summary = raw.get("sub_issues_summary")
+        count = summary.get("total") if isinstance(summary, dict) else None
+        if type(count) is int and count >= 0:
+            hints["nativeChildCount"] = count
+        parent = raw.get("parent_issue_url")
+        if parent is None:
+            if "parent_issue_url" in raw:
+                hints["nativeParent"] = None
+        elif isinstance(parent, str):
+            prefix = self._issue_api_prefix()
+            if parent.lower().startswith(prefix):
+                repo, sep, number = parent[len(prefix) :].partition("/issues/")
+                if sep:
+                    try:
+                        hints["nativeParent"] = str(QualifiedIssue.parse(f"{repo}#{number}"))
+                    except ValueError:
+                        pass  # malformed native data is unread
+        return hints
+
+    def _related_issue(self, raw: dict[str, Any], *, allow_unknown: bool = False) -> ChildState:
         # The issues API also returns PRs. Never reinterpret one as a childless issue.
         if not isinstance(raw, dict) or "pull_request" in raw:
             raise GhError("GitHub did not return an issue")
         url = raw["repository_url"]
-        host = (self.relationship_host or self._web_host).lower()
-        if host == GITHUB_HOST or host.endswith(".ghe.com"):
-            prefix = f"https://api.{host}/repos/"
-        else:
-            prefix = f"https://{host}/api/v3/repos/"
+        prefix = self._issue_api_prefix()
         if not isinstance(url, str) or not url.lower().startswith(prefix):
-            raise GhError(f"GitHub returned an invalid issue repository on {host}")
+            raise GhError("GitHub returned an invalid issue repository URL")
         issue = _gh.related_issue(url[len(prefix) :], raw["number"])
         if raw["url"] != f"{url}/issues/{issue.number}":
             raise GhError(f"{issue}: inconsistent issue URL")
-        return ChildState(issue, _gh.related_state(raw["state"]))
+        state = _gh.child_state(raw.get("state"), allow_unknown=allow_unknown)
+        return ChildState(issue, state)
 
     def _native_issue(self, issue: QualifiedIssue) -> dict[str, Any]:
         raw = self._api(f"repos/{issue.repo}/issues/{issue.number}")
@@ -728,6 +752,16 @@ class RealGhRestClient:
         return raw
 
     def list_sub_issues(self, repo: str, number: int) -> tuple[ChildState, ...]:
+        return self._children(repo, number, allow_unknown=False)[1]
+
+    def read_issue_children(
+        self, repo: str, number: int
+    ) -> tuple[IssueState, tuple[ChildState, ...]]:
+        return self._children(repo, number, allow_unknown=True)
+
+    def _children(
+        self, repo: str, number: int, *, allow_unknown: bool
+    ) -> tuple[IssueState, tuple[ChildState, ...]]:
         issue = QualifiedIssue(repo, number)
         with _gh.relationship_response(issue):
             raw = self._native_issue(issue)
@@ -739,12 +773,12 @@ class RealGhRestClient:
                 if not isinstance(items, list) or len(items) > self.PER_PAGE:
                     raise GhError(f"{issue}: invalid sub-issue page")
                 for item in items:
-                    child = self._related_issue(item)
+                    child = self._related_issue(item, allow_unknown=allow_unknown)
                     if item.get("parent_issue_url", raw["url"]) != raw["url"]:
                         raise GhError(f"{child.identity}: inconsistent parent issue")
                     children.add(child)
                 if len(items) < self.PER_PAGE:
-                    return children.finish()
+                    return _gh.related_state(raw["state"]), children.finish()
                 page += 1
 
     def _parent_of(self, issue: QualifiedIssue, expected_url: str | None) -> QualifiedIssue | None:
@@ -799,7 +833,7 @@ class RealGhRestClient:
         """The issue author's association with the repo, as `RealGhClient.issue_association`."""
         return str(self._api(f"repos/{repo}/issues/{number}").get("author_association") or "")
 
-    def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
+    def view_issue_record(self, repo: str, number: int, *, native: bool = False) -> dict[str, Any]:
         raw = self._api(f"repos/{repo}/issues/{number}")
         if (
             not isinstance(raw, dict)
@@ -810,7 +844,11 @@ class RealGhRestClient:
         if type(raw.get("number")) is not int or raw["number"] != number:
             raise GhError(f"{repo}#{number}: missing or mismatched issue number")
         try:
-            return _project(_issue_record(raw), _gh.ISSUE_VIEW_FIELDS)
+            record = _project(_issue_record(raw), _gh.ISSUE_VIEW_FIELDS)
+            if native:
+                record.update(self._native_hints(raw))
+                record["authorAssociation"] = _upper(raw.get("author_association"))
+            return record
         except (KeyError, AttributeError, TypeError, ValueError) as exc:
             raise GhError(f"{repo}#{number}: malformed issue record") from exc
 
@@ -828,7 +866,14 @@ class RealGhRestClient:
             limit=limit,
             keep=lambda i: "pull_request" not in i,
         )
-        return [_project(_issue_record(i), fields or _gh.ISSUE_LIST_FIELDS) for i in raw]
+        requested = (fields or _gh.ISSUE_LIST_FIELDS).split(",")
+        native = set(requested).intersection(NATIVE_ISSUE_FIELDS)
+        ordinary = ",".join(f for f in requested if f not in native)
+        records = [_project(_issue_record(i), ordinary) for i in raw]
+        if native:
+            for record, issue in zip(records, raw, strict=True):
+                record.update({k: v for k, v in self._native_hints(issue).items() if k in native})
+        return records
 
     def issue_associations(self, repo: str, state: str, limit: int) -> dict[int, str]:
         raw = self._paged(
