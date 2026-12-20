@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-triage
 workflow: fr-goal@1
 branch: feat/batch-epic-triage
 started: '2026-12-20T15:01:49+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -12,17 +12,25 @@ steps:
     emitted:
       spec: spec.md
   spec-review:
-    state: running
-    at: '2026-12-20T15:32:08+00:00'
+    state: done
+    at: '2026-12-20T15:38:07+00:00'
     units:
       step/spec-review:
         attempts:
         - dispatched: '2026-12-20T15:32:08+00:00'
+          agent: EpicSpec
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           tier: hard
           bound: openai-codex/gpt-6.3-astra
           session: cc112d41-1830-4383-968f-776678fc9ea6
+          returned: '2026-12-20T15:37:56+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: EpicSpec
+          findings: s1,s2,s3,s4
   plan:
     state: pending
   plan-review:

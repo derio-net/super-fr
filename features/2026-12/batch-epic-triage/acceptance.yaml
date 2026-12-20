@@ -7,6 +7,20 @@ schema_version: 2
 feature: 2026-12-batch-epic-triage
 repo: derio-net/super-fr
 rows:
+  - id: triage-reopened-parent
+    capability: Triage
+    acceptance: Expanding PR history from 200 to 1000 does not mark a reopened parent
+      as settled while children remain open, even though its past closing PR is still
+      visible.
+    origin:
+    - spec:2026-12-batch-epic-triage#R18a
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/epics.sh
+    issues:
+    - derio-net/super-fr#2083
 amendments:
   - row: epic-triage
     op: reword
