@@ -12,7 +12,17 @@ steps:
     emitted:
       spec: spec.md
   spec-review:
-    state: pending
+    state: running
+    at: '2026-12-20T17:04:17+00:00'
+    units:
+      step/spec-review:
+        attempts:
+        - dispatched: '2026-12-20T17:04:17+00:00'
+          agent_type: super-fr:fr-spec-reviewer
+          harness: omp
+          tier: hard
+          bound: openai-codex/gpt-6.3-astra
+          session: 01a2945c-fba6-77b9-a9c7-a860ee168f1d
   plan:
     state: pending
   plan-review:
