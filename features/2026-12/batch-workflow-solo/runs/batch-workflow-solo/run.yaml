@@ -131,11 +131,19 @@ steps:
         evidence:
           visual: none
       phase/3/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-20T19:20:20+00:00'
           harness: omp
+          model: openai-codex/gpt-6.3-astra
           session: 09295f0e-81a8-43f1-b2a2-91e8032f52a3
+          returned: '2026-12-20T19:47:09+00:00'
+          outcome: done
+        evidence:
+          review: reviewed-boundaries
+          reviewer: PublicationReview
+          visual: none
+          findings: p3-r1,p3-r2,p3-r3,p3-r4,p3-r5,p3-r6,p3-r7,p3-r8,p3-r9,p3-r10,p3-r11,p3-r12,p3-r13
   journal-check:
     state: pending
   lens-review:

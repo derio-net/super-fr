@@ -367,3 +367,117 @@ The focused placement, policy and tripwire selection passed 85 tests. The final 
 ### p3-first-creation · discovery · A stealth target directory need not exist before the first write (phase 3)
 
 The first bounded check reported two plan creation failures. Lock and publish from the tracking checkout rather than the target subtree. After correction 59 placement and ticket tests passed and the one-worker bounded tier passed 871, leaving 314 to the deadline. CI remains the suite witness.
+
+<!-- fr:journal kind=review scope=plan id=reviewed-boundaries created=2026-12-20T19:46:52+00:00 phase=3 -->
+### reviewed-boundaries · review · Independent review raised thirteen publication and proof findings (phase 3)
+
+PublicationReview inspected 5523304bc..ea53844c and callers. Findings p3-r1 through p3-r13 were all in scope. Corrected recovery, proof, consent and reporting paths. Devcontainer regression selection including installed solo-boundaries, solo-tickets and solo-ci passed 299 tests with one skip. Bounded tier before review passed 871, leaving 314 to CI by deadline. No live client walk or forge approval was used.
+
+<!-- fr:journal kind=decision scope=plan id=stable-snapshot created=2026-12-20T19:46:52+00:00 phase=3 -->
+### stable-snapshot · decision · Keep existing run bookkeeping at v13 through base checkout updates (phase 3)
+
+The operator authorized the read-only 10.1.1 source snapshot of 6b77a975 instead of the moving checkout. Preflight checks the same package digest, snapshot identity, real harness pin, linked workspace, feature, issue, run, record and migration state before each command. Candidate commands remain in disposable devcontainer fixtures. This is not walk authorization.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · A hard stop after saving the result cursor but before its commit lets a later advance enter dependent work. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · Recovering a rejected failed-command publication can execute the command a second time. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · An intervening ordinary quiet write can strand the owner's unpublished boundary behind a newer shared tip. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · Accepted journal edits can be recorded by digest without including their bytes in the boundary commit. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · CI accepts mutable PR base associations and insufficiently identified workflow results as tested-base proof. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · Publication recovery releases stale proof without rechecking applicable base and CI gates. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r7 · finding [open] (reviewer: in scope) · Unobserved failed or incomplete suite logs without an exit marker can pass and be reused. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r8 · finding [open] (reviewer: in scope) · Draft creation followed by tracking rejection leaves a live PR that the run cannot safely record or recover. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r9 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r9 · finding [open] (reviewer: in scope) · Stealth push consent remains usable after the delivery attempt was abandoned or replaced. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r10 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r10 · finding [open] (reviewer: in scope) · Already-published receipts inherited through a main merge are misclassified as foreign pending boundaries. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r11 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r11 · finding [open] (reviewer: in scope) · Local-proof delivery requires unsupported GitHub-specific PR reads on GitLab and Tea. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r12 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r12 · finding [open] (reviewer: in scope) · Flag delivery can print premature success while committed record publication failures claim nothing was applied. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r13 created=2026-12-20T19:46:52+00:00 phase=3 state=open review_scope=in -->
+### p3-r13 · finding [open] (reviewer: in scope) · Plain status and idle detection bypass pending publication holds exposed by the JSON unit. (phase 3)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: A hard stop after saving the result cursor but before its commit lets a later advance enter dependent work. (phase 3)
+
+Compare the working cursor to its placement commit and hold an uncommitted transition for inspection before advancing.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: Recovering a rejected failed-command publication can execute the command a second time. (phase 3)
+
+A recovered failure publishes once and stops. A distinct advance is needed to retry the command.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: An intervening ordinary quiet write can strand the owner's unpublished boundary behind a newer shared tip. (phase 3)
+
+Reserve pending shared receipts under the same writer lock before first and subsequent quiet writes.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: Accepted journal edits can be recorded by digest without including their bytes in the boundary commit. (phase 3)
+
+Require journal changes through the record writer and require edited inputs to be emitted by the return.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: CI accepts mutable PR base associations and insufficiently identified workflow results as tested-base proof. (phase 3)
+
+Check merge parents and timing against the head and pinned base with sole PR association and parent workflow completion.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: Publication recovery releases stale proof without rechecking applicable base and CI gates. (phase 3)
+
+Revalidate the exact committed suite or gate proof before recovery. Pending remains exit 75 and invalid proof holds publication.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r7 -->
+### p3-r7-resolved · finding [fixed] · resolves p3-r7: Unobserved failed or incomplete suite logs without an exit marker can pass and be reused. (phase 3)
+
+Unobserved schema 2 logs require terminal exit=0. Partial or failed logs cannot qualify.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r8 -->
+### p3-r8-resolved · finding [fixed] · resolves p3-r8: Draft creation followed by tracking rejection leaves a live PR that the run cannot safely record or recover. (phase 3)
+
+Persist the exact approved intent before creation and recover only a corroborated open draft without another forge write.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r9-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r9 -->
+### p3-r9-resolved · finding [fixed] · resolves p3-r9: Stealth push consent remains usable after the delivery attempt was abandoned or replaced. (phase 3)
+
+Require an open eligible ticket and bind push consent to its revision. Abandonment and replacement invalidate the old answer.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r10-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r10 -->
+### p3-r10-resolved · finding [fixed] · resolves p3-r10: Already-published receipts inherited through a main merge are misclassified as foreign pending boundaries. (phase 3)
+
+Exclude published product ancestry but keep explicit unconfirmed markers subject to payload validation.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r11-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r11 -->
+### p3-r11-resolved · finding [fixed] · resolves p3-r11: Local-proof delivery requires unsupported GitHub-specific PR reads on GitLab and Tea. (phase 3)
+
+Native GitLab and Tea reads verify the actual open PR for local proof without invoking the GitHub CI adapter.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r12-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r12 -->
+### p3-r12-resolved · finding [fixed] · resolves p3-r12: Flag delivery can print premature success while committed record publication failures claim nothing was applied. (phase 3)
+
+Withhold success until confirmation and distinguish committed publication waits from refused writes in both return paths.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r13-resolved created=2026-12-20T19:46:52+00:00 phase=3 state=fixed resolves=p3-r13 -->
+### p3-r13-resolved · finding [fixed] · resolves p3-r13: Plain status and idle detection bypass pending publication holds exposed by the JSON unit. (phase 3)
+
+Plain status and the idle check consult the same publication wait as the JSON handoff.
