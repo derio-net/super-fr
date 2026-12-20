@@ -482,10 +482,7 @@ class CarryPush:
 
     def remote_tips(self, root: Path, remote: str, branch: str) -> tuple[str | None, str | None]:
         """Read both destinations together. A fetch mirror is not proof of a push."""
-        fetch = _git(root, "remote", "get-url", remote).splitlines()
-        push = _git(root, "remote", "get-url", "--push", "--all", remote).splitlines()
-        if len(push) != 1 or push != fetch:
-            raise PushRefusedError("cannot confirm publication from a different fetch URL")
+        _same_destination(root, remote)
         code_ref, fr_ref = f"refs/heads/{branch}", f"refs/heads/{QUIET_BRANCH}"
         listed = _git(root, "ls-remote", "--heads", remote, code_ref, fr_ref)
         refs = {}
@@ -524,6 +521,13 @@ class CarryPush:
             self.publication = "refused"
         else:
             raise PushRefusedError("only one destination matches; inspect both remote refs")
+
+
+def _same_destination(root: Path, remote: str) -> None:
+    fetch = _git(root, "remote", "get-url", remote).splitlines()
+    push = _git(root, "remote", "get-url", "--push", "--all", remote).splitlines()
+    if len(push) != 1 or push != fetch:
+        raise PushRefusedError("cannot confirm publication from a different fetch URL")
 
 
 def atomic_push(
@@ -623,6 +627,14 @@ def _atomic_push(
         pending = fr_pending(root, remote)
         tip = vouch.vet(fr_root, remote) if pending else None
         names = ([branch] if code else []) + ([QUIET_BRANCH] if tip else [])
+        if expected_fr is not None:
+            # fetch deliberately tolerates an absent destination for a first
+            # push. A snapshot-based archive must never create that branch.
+            _same_destination(root, remote)
+            ref = f"refs/heads/{QUIET_BRANCH}"
+            destination = _git(root, "ls-remote", "--heads", remote, ref).split()
+            if destination != [expected_fr, ref]:
+                raise PushRefusedError("placement branch missing or changed; retry archive")
         if not names:
             return []
         if carry:

@@ -259,6 +259,7 @@ def test_archive_rechecks_squash_record(
     sha = p.merge("a", squash=True)
     tick()
     append_record(p.feature_root("a"), sha, (head,), pr=7)
+    append_record(p.feature_root("a"), sha, (), closeout=True)
     p.fr_commit("a")
     assert _archive(p).exit_code == 2
     for tip in (sha, head):
@@ -267,6 +268,8 @@ def test_archive_rechecks_squash_record(
         result = _archive(p)
         assert result.exit_code == (0 if tip == head else 2), result.output
     assert _fr(p.root, "pickup", "--run", p.feature_id("a")).exit_code == 0
+    assert _owed(p) == []
+    assert read_cache(p.feature_root("a"))[0][-1].closeout
 
 
 def test_flow_ledger_dirty_note_and_stale_cache(clean_quiet: CleanProduct) -> None:
@@ -480,6 +483,29 @@ def test_competing_remote_write_is_not_replayed(
     assert git(other, "rev-parse", f"origin/{branch}") == git(other, "rev-parse", "HEAD")
     assert "state: pending" in git(other, "show", f"origin/{branch}:{rel}")
     assert not (p.wt / record).exists()
+
+
+def test_archive_does_not_recreate_deleted_placement(
+    clean_quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import archive_cmd
+
+    p = clean_quiet
+    _seed(p)
+    p.merge("a")
+    tick()
+    origin = Path(git(p.root, "remote", "get-url", "origin").strip())
+    commit = archive_cmd._commit_merged_record
+
+    def delete(*args, **kwargs):
+        git(origin, "update-ref", "-d", "refs/heads/fr")
+        return commit(*args, **kwargs)
+
+    monkeypatch.setattr(archive_cmd, "_commit_merged_record", delete)
+    result = _archive(p)
+    assert result.exit_code == 2 and "missing or changed" in result.output, result.output
+    assert not git(p.wt, "ls-remote", "--heads", "origin", "refs/heads/fr").strip()
+    assert not p.after("a", "merged").exists()
 
 
 @pytest.mark.parametrize("change", ["none", "newline", "deleted"])
