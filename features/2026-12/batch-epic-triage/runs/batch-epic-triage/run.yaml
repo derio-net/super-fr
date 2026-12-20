@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-triage
 workflow: fr-goal@1
 branch: feat/batch-epic-triage
 started: '2026-12-20T15:01:49+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -45,7 +45,11 @@ steps:
           returned: '2026-12-20T15:39:19+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: done
+    at: '2026-12-20T15:40:30+00:00'
+    exit: 0
+    stdout: |
+      self-review passed
   implement:
     state: pending
     members:
