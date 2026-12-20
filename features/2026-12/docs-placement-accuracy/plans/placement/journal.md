@@ -243,3 +243,48 @@ Fixed in c0cba144a6; pinned by test_lenses_reset.py::test_an_undecodable_file_is
 ### p2-r5-resolved · finding [fixed] · resolves p2-r5: fr lenses reset had no stealth tree-path test and no writer-error exit test (phase 2)
 
 Fixed in c0cba144a6; pinned by test_lenses_reset.py::test_stealth_reads_and_proposes_the_file_below_the_target_dir and ::test_a_writer_that_fails_is_refused_with_exit_2_and_proposes_nothing (fetch, tip, propose).
+
+<!-- fr:journal kind=decision scope=plan id=p3-config-files-named-in-their-space created=2026-12-20T23:36:11+00:00 phase=3 -->
+### p3-config-files-named-in-their-space · decision · A guide that tells the reader to set a key in a `.fr/` file names the configuration space at that mention (phase 3)
+
+`.fr/triage.yaml`, `.fr/profiles.yaml`, `.fr/settings.yaml` and `.fr/verifications/*.yaml`
+live on `fr-config` under quiet (`fr.config.migrate.QUIET_FILES` and `quiet_carries`,
+`fr.config.space.SPACE_FILES`). The `placement` check does not flag a bare `.fr/` name, so
+each guide that sends the reader to edit one (cloud-setup, herdr-control-sessions,
+merge-protection, ops, gate-backfill, tester-gate, verification-strategies) now says at
+that mention that the file is in the configuration space, `fr-config` under quiet.
+
+<!-- fr:journal kind=decision scope=plan id=p3-repo-only-lifecycle-qualified-in-place created=2026-12-20T23:36:11+00:00 phase=3 -->
+### p3-repo-only-lifecycle-qualified-in-place · decision · The ops and tester guides keep their `repo` stage descriptions and say so where quiet and stealth differ (phase 3)
+
+ops.md and tester-gate.md already had an "Under quiet and stealth" section, but the stage
+tables, the instance walkers, "What the stage trusts", "When the default branch moved" and
+"Where do the records go?" stated the archive, the housekeeping PR and evidence on the ops
+branch as the only truth, contradicting that section. Each now says it describes `repo`
+and points at the quiet/stealth section (close-out on the artifact branch, no housekeeping
+PR: `fr.ops.placement_writes`, `fr.closeout.close_out`), rather than duplicating it.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-driver-serves-quiet-and-stealth-only created=2026-12-20T23:36:11+00:00 phase=3 -->
+### p3-driver-serves-quiet-and-stealth-only · discovery · The wave driver and queue refuse a `repo`-placement repo, which merge-protection.md did not say (phase 3)
+
+`fr.triage.placement_gate.SERVED` is `{quiet, stealth}`; the pass, dispatch, adopt and
+`fr triage queue add` refuse a repo read as `repo`, naming `fr placement move --to quiet`.
+merge-protection.md's "What the wave driver does with it" now says so. Other guides that
+mention the driver (cloud-setup, herdr-control-sessions) were left to #2143's scope apart
+from where they name a configuration file.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-site-build created=2026-12-20T23:36:11+00:00 phase=3 -->
+### p3-site-build · discovery · The site builds in the devcontainer with blog-craft at the pinned ref; the two first-use sections render (phase 3)
+
+blog-craft cloned from github.com/derio-net/blog-craft at `.github/blog-craft.ref`
+(3b0c7d0) into the container's /tmp; `uv run --isolated --no-project --with markdown
+--with pyyaml python scripts/build-site.py /tmp/site --blog-craft /tmp/blog-craft` built 37
+pages, exit 0. guides/docs-currency.html's "Adopt it in your repo" leads with quiet
+(`.fr/docs.yaml` on `fr-config`, changed by a pull request into it); guides/epics.html's
+"The file" leads with quiet and stealth (`epics/<slug>/` with `epic.md`, `journal.md`,
+`closed.yaml`), then `repo` with its archive move.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-12-20T23:36:11+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+Prose corrections to thirteen Markdown pages, each a local qualification of one statement; no code, and no repeated text worth folding into a shared section.
