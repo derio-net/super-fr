@@ -394,3 +394,13 @@ Findings:
 - CI on demand: 'most pushes only record fr's progress', and the reused lane's 'full tree includes the records'; both hold only under repo
 
 Changed: Adds the quiet/stealth-only rule and names .fr/triage.yaml on fr-config; the CI-progress and merge-tree sentences are qualified to repo.
+
+<!-- fr:journal kind=discovery scope=spec id=page-omp created=2026-12-20T23:34:49+00:00 -->
+### page-omp · discovery · docs/omp.md: no-placement-claims
+
+Phase 3 audit.
+
+Findings:
+- none
+
+Changed: Nothing.
