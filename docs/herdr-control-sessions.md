@@ -8,7 +8,7 @@ covers:
   - packages/fr/src/fr/triage/batch*.py
   - packages/fr/src/fr/triage/wave_driver*.py
   - packages/fr/src/fr/commands/triage_batch_cmd.py
-reviewed: 2026-12-20 still true; the driver's typed lifecycle reads change no session handling; 2026-12-19 a repo with retired workflow release mode cannot start or replace sessions; the session controls are unchanged
+reviewed: 2026-12-20 the driver's typed lifecycle reads change no session handling; dispatch checks quiet configuration and rejects malformed model bindings before runner startup; session controls are unchanged; 2026-12-19 a repo with retired workflow release mode cannot start or replace sessions
 ---
 
 # Herdr control sessions

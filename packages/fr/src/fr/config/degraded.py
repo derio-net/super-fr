@@ -5,7 +5,8 @@ p4-degraded-not-lockout).
 Under quiet and stealth three more kinds are executable or trust configuration: the repo's
 workflow shapes (a `kind: cli` step's argv), its verification strategies (install and
 scenario commands) and the profile declarations. When the configuration branch is not
-enforced (`fr.config.protection`), none of them refuses the command:
+enforced (`fr.config.protection`) and there is no independently authorized owner
+snapshot under quiet (`fr.config.trust`), none of them refuses the command:
 
 - a repo workflow shape or strategy is ignored, and the SHIPPED one of the same name is
   used (`usable_bytes` answers None), with the reason said once;
@@ -68,16 +69,24 @@ def usable_bytes(root: Path, path: Path, what: str) -> bytes | None:
     fetched tip's bytes when the configuration branch is enforced; None when it is not, when
     the file is not on the tip (the checkout's copy is not reviewed), or when *path* is an
     old path in the product. A failed fetch or protection read refuses (`ProtectionError`)."""
-    from fr.config import protection
-    from fr.config.space import _REPO, _in_space_checkout, config_space
+    from fr.config import protection, trust
+    from fr.config.space import _REPO, config_space
 
     space = config_space(Path(root))
     if space.placement == _REPO:
-        return Path(path).read_bytes()
-    if not _in_space_checkout(space, path):
+        return path.read_bytes() if path.is_file() else None
+    if not path.is_relative_to(space.dir):
+        if not path.is_file():
+            return None
         _say(f"ignoring {path} ({what}): {_old_path_reason(space)}; the shipped one is used")
         return None
-    below = Path(path).resolve().relative_to(space.dir.resolve()).as_posix()
+    below = path.relative_to(space.dir).as_posix()
+    grant = trust.snapshot(space)
+    if grant is not None:
+        text = trust.read(space, grant.sha, below)
+        return text.encode() if text is not None else None
+    if not path.is_file():
+        return None
     try:
         answer = protection.protection_of(space)
     except protection.ProtectionReadError as exc:
@@ -95,6 +104,25 @@ def usable_bytes(root: Path, path: Path, what: str) -> bytes | None:
         )
         return None
     return text.encode()
+
+
+def manifest_listing(root: Path, repo_dir: Path, shipped: list[Path]) -> list[tuple[str, Path]]:
+    """An owner grant makes the authorized tree, not the checkout, the repo inventory."""
+    from fr import _shipped
+    from fr.config import protection, trust
+    from fr.config.space import config_space
+
+    space = config_space(root)
+    if not repo_dir.is_relative_to(space.dir) or (grant := trust.snapshot(space)) is None:
+        return _shipped.listing(repo_dir, shipped)
+    prefix = space.tree_path(repo_dir.relative_to(space.dir).as_posix()) + "/"
+    names = protection._git_out(
+        root, "--no-replace-objects", "ls-tree", "-z", "--name-only", grant.sha, "--", prefix
+    )
+    if names is None:
+        raise protection.UncheckedTipError(f"cannot list {prefix} at {grant.sha}")
+    repo_names = {Path(name).stem for name in names.split("\0") if name.endswith(".yaml")}
+    return _shipped.listing(repo_dir, shipped, repo_names=repo_names)
 
 
 def degrade_profiles(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
@@ -142,13 +170,22 @@ def read_profiles(space: ConfigSpace, cfg: Path, *, unknown_ok: bool = False) ->
     when the tip cannot be fetched or protection cannot be read, instead of refusing."""
     import yaml
 
-    from fr.config import protection
-    from fr.config.space import PROFILES, _in_space_checkout, branch_fetched
+    from fr.config import protection, trust
+    from fr.config.space import PROFILES, branch_fetched
 
     what = "read the profile declarations (secrets, ops, services)"
     unknown: str | None = None
-    in_space = _in_space_checkout(space, cfg)
+    in_space = cfg == space.file(PROFILES)
     if in_space:
+        try:
+            grant = trust.snapshot(space)
+            if grant is not None:
+                text = trust.read(space, grant.sha, PROFILES)
+                return None if text is None else yaml.safe_load(text) or {}
+        except protection.ProtectionError as exc:
+            if not unknown_ok:
+                raise
+            unknown = str(exc)
         known = branch_fetched(space)
         try:
             protection.fetch_tip(space, what)
@@ -188,7 +225,6 @@ def read_profiles(space: ConfigSpace, cfg: Path, *, unknown_ok: bool = False) ->
     elif unknown is not None:
         reason = f"protection unknown ({unknown})"
     else:
-        token = _BUILDING_CLIENT.set(True)
         try:
             answer = protection.protection_of(space)
         except protection.ProtectionReadError as exc:
@@ -196,8 +232,6 @@ def read_profiles(space: ConfigSpace, cfg: Path, *, unknown_ok: bool = False) ->
                 raise protection.ProtectionReadError(f"fr will not {what}: {exc}") from exc
             answer = None
             reason = f"protection unknown ({exc})"
-        finally:
-            _BUILDING_CLIENT.reset(token)
         if isinstance(answer, protection.Enforced):
             return data
         if isinstance(answer, protection.NotEnforced):

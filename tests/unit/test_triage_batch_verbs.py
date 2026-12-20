@@ -29,6 +29,7 @@ from fr.triage.batch import (
 from fr.triage.check import classify
 from fr.triage.errors import TriageError
 from fr.triage.model import (
+    JUDGEMENTS_SCHEMA,
     Batch,
     Facts,
     Issue,
@@ -189,7 +190,7 @@ def test_create_writes_the_batch_at_the_current_schema(tmp_path: Path) -> None:
         ["super-fr#577", "super-fr#575"],
         "minor",
     )
-    assert _raw(tmp_path)["schema"] == 17
+    assert _raw(tmp_path)["schema"] == JUDGEMENTS_SCHEMA
 
 
 def test_create_stores_only_the_launch_values_given(tmp_path: Path) -> None:

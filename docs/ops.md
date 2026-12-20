@@ -139,12 +139,14 @@ command from that section.
 ## Identities and the probe environment
 
 `.fr/ops.yaml` runs commands, so it is executable configuration. Under the `quiet` and
-`stealth` placements it lives on the configuration branch. There the file is read only when
-the forge enforces a pull-request rule on that branch. That rule is a ruleset that requires
+`stealth` placements it lives on the configuration branch. By default fr requires
+the forge to enforce a pull-request rule on that branch. That rule is a ruleset that requires
 at least one approving review. A push after the approval must not keep it. So set the rule to
 dismiss stale approvals on push, or to require approval of the most recent push. The rule
 also blocks force-pushes and deletion. Keep the bypass
-list of that ruleset empty, because fr cannot see it. Without the rule, each `fr ops`
+list of that ruleset empty, because fr cannot see it. Under quiet, an eligible
+[owner grant](merge-protection.md#trust-one-quiet-configuration-commit) can authorize
+one exact configuration commit, **not** the separate ops trust below. Without either, each `fr ops`
 command that needs the file refuses and gives the fix. The file is read at the fetched tip
 of the branch, never from the local checkout.
 

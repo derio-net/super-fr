@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from fr.artifacts.paths import ArtifactSpace
 
 settings_app = typer.Typer(
-    help="Per-repo feature settings: init, show, paths, check.",
+    help="Per-repo feature settings: init, show, paths, check, trust.",
     no_args_is_help=True,
 )
 
@@ -426,6 +426,25 @@ def init_stealth(root: Path, text: str) -> str:
         f"pushed {target}/{stealth.TARGET_SETTINGS} to {cref.text}{also}: start a run with "
         f"`fr isolation up --stealth {ref.text}` (stealth is chosen per run)"
     )
+
+
+@settings_app.command("trust")
+def trust_cmd(
+    grant: bool = typer.Option(False, "--grant", help="Authorize exactly the reviewed commit."),
+    expect: str | None = typer.Option(None, "--expect", help="Full fr-config SHA, with --grant."),
+    revoke: bool = typer.Option(False, "--revoke", help="Remove this user's grant offline."),
+) -> None:
+    """Inspect or manage the github.com owner's local grant for quiet configuration."""
+    from fr.config.trust import manage
+
+    try:
+        if (grant and revoke) or grant != (expect is not None):
+            raise SettingsError(
+                "use `fr settings trust`, `--grant --expect <full SHA>` or `--revoke`"
+            )
+        typer.echo(manage(resolve_repo_root(), expect=expect, revoke=revoke))
+    except SettingsError as exc:
+        raise _refuse(exc) from exc
 
 
 @settings_app.command("show")

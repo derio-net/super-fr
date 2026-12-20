@@ -11,6 +11,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 caps="$here/../../../../fixtures/github_rest/rules"
 [ -n "${FAKE_GH_LOG:-}" ] && printf '%s\n' "$*" >> "$FAKE_GH_LOG"
 [ "${1:-}" = api ] && [ "${2:-}" = -i ] && set -- api "${@:3}"
+[ "${1:-}" = api ] && [ "${2:-}" = --hostname ] && [ "${3:-}" = github.com ] && set -- api "${@:4}"
 if [ "${1:-}" = api ] && [ "${2:-}" = repos/example-org/demo/rules/branches/fr-config ]; then
   case "${FAKE_RULES:-}" in
     approved) cat "$caps/pull-request-approved-dismiss-stale.json"; exit 0 ;;

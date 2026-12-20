@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from fr.issue_relations import ChildState
 from fr.triage.errors import ForgeError
 from fr.triage.model import Scope
 
@@ -108,7 +109,9 @@ class FakeForge:
         gated_failing: dict[str, str] | None = None,
         associations: dict[str, dict[int, str]] | None = None,
         associations_failing: dict[str, str] | None = None,
+        sub_issues: dict[tuple[str, int], tuple[ChildState, ...] | Exception] | None = None,
     ) -> None:
+        self.sub_issues = sub_issues or {}
         # repo -> {issue number: author association} `issue_associations` answers; a repo in
         # `associations_failing` raises its message (triage-intake R1). Counted apart from
         # `calls`, like the visibility reads: the call-sequence assertions predate it.
@@ -192,6 +195,16 @@ class FakeForge:
         # Unscripted: the captured records carry no association (`gh issue list --json` has
         # no such field), so every issue reads as the repo's own, as a maintainer's would.
         return {int(i["number"]): "OWNER" for i in self.issues.get(repo, [])}
+
+    def issue_association(self, *, repo: str, number: int) -> str:
+        return self.associations.get(repo, {}).get(number, "NONE")
+
+    def list_sub_issues(self, *, repo: str, number: int) -> tuple[ChildState, ...]:
+        self.calls.append(("list_sub_issues", {"repo": repo, "number": number}))
+        rows = self.sub_issues[(repo, number)]
+        if isinstance(rows, Exception):
+            raise rows
+        return rows
 
     def list_prs(self, *, repo: str, state: str, limit: int) -> list[dict[str, Any]]:
         self.calls.append(("list_prs", {"repo": repo, "state": state, "limit": limit}))

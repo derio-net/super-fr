@@ -439,11 +439,15 @@ def check_config_fresh(
     def _shape(c: TriageConfig | None) -> object:  # values, not pydantic's fields-set
         return c.model_dump(by_alias=True) if c is not None else None
 
+    from fr.triage.config_trust import check_fresh
+
     if _shape(current) != _shape(collected):
         raise TriageError(
             f"the collected {TRIAGE_CONFIG_PATH} is not the one on the default branch now; "
             "re-collect with `fr triage collect` first"
         )
+    if collected is not None:
+        check_fresh(collected)
     return ignored
 
 

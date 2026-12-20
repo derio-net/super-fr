@@ -16,7 +16,7 @@ covers:
   - docs/verification-strategies.md
   - docs/exit-gates-release-walk.md
   - docs/gate-backfill.md
-reviewed: 2026-12-20 a schema-2 run publishes its obligations at delivery; passes name run, landing and digest, and a shared instance label moves only on the complete join (spec 2026-12-batch-workflow-solo §D); 2026-12-19 backfill still applies the same gates when checking a sibling worktree; train-only release advice, tag checks and retired hold removal (quiet cleanup R35)
+reviewed: 2026-12-20 a schema-2 run publishes its obligations at delivery; passes name run, landing and digest, and a shared instance label moves only on the complete join (spec 2026-12-batch-workflow-solo §D); trusting a quiet configuration commit changes which strategy is available, not the order of gate selection or who can pass a gate; 2026-12-19 backfill still applies the same gates when checking a sibling worktree; train-only release advice, tag checks and retired hold removal (quiet cleanup R35)
 ---
 
 ## What work cannot finish in the pull request?

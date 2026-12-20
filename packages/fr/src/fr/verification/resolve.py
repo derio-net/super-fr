@@ -66,6 +66,16 @@ def resolve_strategy(
         raise StrategyError(
             f"{path}: manifest names itself {manifest.verification!r}, but its file is {name!r}"
         )
+    if repo_root is not None:
+        from fr.config.space import config_space
+
+        if config_space(repo_root).placement == "quiet":
+            import hashlib
+
+            manifest._quiet_identity = (
+                _label(path.parent, repo_root),
+                hashlib.sha256(data).hexdigest(),
+            )
     return manifest
 
 
@@ -74,6 +84,14 @@ def resolved_strategy_path(
 ) -> Path:
     """The file `resolve_strategy` reads for `name` — or `StrategyError`
     naming every searched path."""
+    return _resolved(name, repo_root, shipped_root=shipped_root)[0]
+
+
+def _resolved(
+    name: str, repo_root: Path | None, *, shipped_root: Path | None
+) -> tuple[Path, bytes]:
+    from fr.config.degraded import usable_bytes
+
     if name == RESERVED:
         raise StrategyError(f"{RESERVED!r} is reserved: it means no strategy, it never resolves")
 
@@ -85,8 +103,12 @@ def resolved_strategy_path(
         else [d / f"{name}.yaml" for d in shipped]
     )
     for path in candidates:
-        if path.is_file() and _strategy_bytes(name, path, repo_root) is not None:
-            return path
+        if repo_root is not None and path.parent == repo_dir:
+            data = usable_bytes(repo_root, path, f"use verification strategy {name!r}")
+            if data is not None:
+                return path, data
+        elif path.is_file():
+            return path, path.read_bytes()
 
     searched = " and ".join(str(p) for p in candidates)
     raise StrategyError(f"unknown verification strategy {name!r} — searched {searched}")
@@ -105,27 +127,6 @@ def strategy_identity(
     return _label(path.parent, repo_root), hashlib.sha256(data).hexdigest()
 
 
-def _resolved(
-    name: str, repo_root: Path | None, *, shipped_root: Path | None
-) -> tuple[Path, bytes]:
-    path = resolved_strategy_path(name, repo_root, shipped_root=shipped_root)
-    data = _strategy_bytes(name, path, repo_root)
-    assert data is not None  # resolved_strategy_path took only a usable candidate
-    return path, data
-
-
-def _strategy_bytes(name: str, path: Path, repo_root: Path | None) -> bytes | None:
-    """*path*'s bytes; a repo strategy through `fr.config.degraded.usable_bytes`: its
-    install and scenario argv are executable configuration (R7), so under quiet and stealth
-    they come from the protected branch's reviewed tip, or None (the shipped strategy is
-    used) while that branch is not protected (review p4-r3)."""
-    if repo_root is None or path.parent != repo_verifications_dir(repo_root):
-        return path.read_bytes()
-    from fr.config.degraded import usable_bytes
-
-    return usable_bytes(repo_root, path, f"use verification strategy {name!r}")
-
-
 def _label(directory: Path, repo_root: Path) -> str:
     if directory == repo_verifications_dir(repo_root):
         return "repo"
@@ -142,8 +143,11 @@ def list_strategies(repo_root: Path, *, shipped_root: Path | None = None) -> lis
     The label is where `resolve_strategy` would take it from: `repo`, `env`,
     `wheel` or `marketplace`.
     """
+    from fr.config.degraded import manifest_listing
+
     shipped = shipped_verification_dirs(shipped_root)
+    repo_dir = repo_verifications_dir(repo_root)
     return [
         (name, _label(directory, repo_root))
-        for name, directory in _shipped.listing(repo_verifications_dir(repo_root), shipped)
+        for name, directory in manifest_listing(repo_root, repo_dir, shipped)
     ]

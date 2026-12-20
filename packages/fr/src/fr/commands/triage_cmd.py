@@ -667,6 +667,7 @@ def collect_into(
         scope,
         now=datetime.now(UTC),
         judged=judged,
+        ranked_epics=(f.epic for f in loaded.features if f.epic is not None) if loaded else (),
         batch_branches=branches,
         known_batch_prs=previous.batch_prs if previous else [],
         pr_limit=pr_limit,
@@ -1048,6 +1049,23 @@ def check_command(
             f"  {_pr_line(pr)}",
             soft_wrap=True,
         )
+    console.print(
+        "[bold]closed parents with open children[/bold] "
+        f"({len(result.closed_parents_with_open_children)})"
+    )
+    for parent, children in result.closed_parents_with_open_children.items():
+        console.print(f"  {parent}: {', '.join(children)}", markup=False)
+    console.print(
+        "[bold]parents with all children closed[/bold] "
+        f"({len(result.parents_with_all_children_closed)})"
+    )
+    for parent in result.parents_with_all_children_closed:
+        console.print(f"  {parent}", markup=False)
+    console.print(
+        f"[bold]open epics without a feature[/bold] ({len(result.open_epics_without_feature)})"
+    )
+    for parent in result.open_epics_without_feature:
+        console.print(f"  {parent}", markup=False)
     console.print(f"[bold]settled[/bold] ({len(result.settled)}) — judged, now closed or merged")
     for i in result.settled:
         console.print(f"  {escape(i.key)}  {i.stage}  {escape(i.title)}", soft_wrap=True)

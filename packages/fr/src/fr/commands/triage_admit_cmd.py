@@ -116,7 +116,7 @@ def admit_command(
         )
     forge = ClientForge(client)
     try:
-        raw = forge.view_issue(repo=repo, number=number)
+        raw = forge.issue_text(repo=repo, number=number)
         config, _ = read_config_lenient(forge, repo)
         viewer = forge.viewer_login() or None
     except TriageError as exc:
@@ -178,7 +178,7 @@ def admit_command(
     if digest_opt is None:
         _fail(f"--yes needs --digest: the current digest of {key} is {digest}; preview it first")
     try:  # read again just before the write: an edit since the preview is never pinned
-        live = forge.view_issue(repo=repo, number=number)
+        live = forge.issue_text(repo=repo, number=number)
         current, _ = live_admission(forge, repo, number, live, pr_authors)
     except TriageError as exc:
         _fail(f"{repo}#{number}: {exc}")

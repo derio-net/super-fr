@@ -17,7 +17,10 @@ reviewed: 2026-12-19 unchanged trust rules; the preflight reads the intended che
 # Protecting quiet history without blocking writers
 
 Under quiet, features share the `fr` branch. It is a working log, unlike `fr-config`,
-where changes go through review. A PR per update would interrupt ordinary bookkeeping.
+where fr proposes changes by PR. A PR per update would interrupt ordinary bookkeeping.
+Even enforced history protection on `fr` cannot authorize executable configuration.
+A [local owner grant](merge-protection.md#trust-one-quiet-configuration-commit)
+covers only one `fr-config` commit, never the `fr` log or its writers.
 **Proposal (#2006): protect the branch history, not every edit.** The command applies
 no policy. Adoption needs a separate operator decision.
 

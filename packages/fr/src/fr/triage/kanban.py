@@ -48,6 +48,7 @@ from fr.triage.batch_drive import (
 from fr.triage.batch_drive_types import CONFLICTING, Action, LivePr
 from fr.triage.claims import expired, from_issue_claim, held_line, held_map
 from fr.triage.components import stamp_text
+from fr.triage.epics import EpicRelationships, UnmetNeed
 from fr.triage.handback_rules import conflict_at, held_archive_conflict
 from fr.triage.lanes import gated_pr_lane, lane_of, live_stops, unlisted_gated_prs
 from fr.triage.merge_stops import MergeStop, archive_stop_key, live_stop
@@ -347,6 +348,7 @@ class Card:
     # Who the card waits for (spec 2026-11-27-board-session-state R1): derived after the column
     wait: Wait | None = None
     repo: str | None = None  # the batch's repo: the lane owners a card names are its repo's
+    epic_warnings: tuple[UnmetNeed, ...] = ()
 
     @property
     def front(self) -> Literal["batch", "closeout"]:
@@ -956,8 +958,16 @@ def build_board(
         )
         for b in batches
     ]
-    if overlaps:
-        cards = [replace(c, overlaps=overlaps.get(c.batch.id, ())) for c in cards]
+    warnings = EpicRelationships(facts).batch_warnings(batches)
+    if overlaps or warnings:
+        cards = [
+            replace(
+                c,
+                overlaps=(overlaps or {}).get(c.batch.id, ()),
+                epic_warnings=warnings.get(c.batch.id, ()),
+            )
+            for c in cards
+        ]
     cards.sort(key=lambda c: (c.batch.wave is None, c.batch.wave or 0, c.batch.id))
     gated_cards: dict[str, list[GatedCard]] = {}
     for g in unlisted_gated_prs(batches, facts, live):

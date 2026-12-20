@@ -19,7 +19,7 @@ covers:
   - packages/fr/src/fr/commands/triage_origins_cmd.py
   - packages/fr/src/fr/commands/triage_kanban_cmd.py
   - packages/fr/src/fr/commands/triage_drive_loop.py
-reviewed: 2026-12-20 the driver settles an ops-pre release against the run's reviewed obligations and reads a dependency's and a close-out's typed obligations from the PR's trusted markers (spec 2026-12-batch-workflow-solo §D); 2026-12-19 checkout status probes leave sibling indexes untouched; check reports retired and unstated release modes (quiet cleanup R35)
+reviewed: 2026-12-20 the driver settles an ops-pre release against the run's reviewed obligations and reads a dependency's and a close-out's typed obligations from the PR's trusted markers (spec 2026-12-batch-workflow-solo §D); ranked epic groups and read-only order warnings; 2026-12-19 checkout status probes leave sibling indexes untouched; check reports retired and unstated release modes (quiet cleanup R35)
 ---
 
 For the checks on a queue slot, including how quiet CI identifies each contributing
@@ -67,7 +67,7 @@ scope's state directory (`~/.cache/fr/triage/example-org--example-repo/`; `colle
 the path), and you create it on the first run:
 
 ```yaml
-schema: 12
+schema: 18
 ranked_at: 2026-11-11
 tiers:
   - {n: 1, title: "Data loss", description: "Work destroyed with no prompt or salvage."}
@@ -147,6 +147,17 @@ picks another). A scope is `owner--repo` for `--repo`, or the owner for `--org`;
 `--repo A/B,C/D` is a group. The directory is its own git repository. It holds the objects
 of the scope's state branch and the remote it pushes to, so fr syncs the state with no
 product clone. A repo's `.fr/` holds configuration only, never triage state.
+
+Under quiet, `collect` can read guarded `.fr/triage.yaml` values such as `pr_authors`,
+`queue` and `post_merge` at the exact commit of a current
+[owner grant](../merge-protection.md#trust-one-quiet-configuration-commit).
+These values are available to the collecting process for that pass only. The driver
+can use them after reloading its facts, but `facts.json` omits them: a separate
+command cannot inherit trusted authors or commands from a previous grant. Where
+the grant supplied trusted authors, saved facts also omit claims, closed-issue
+settlements and admissions, and withhold text that needed that trust. The refusal
+for retired `queue.release: workflow` is kept even in saved facts.
+The setting `triage.state_repo` still needs real protection.
 
 | File | Written by | Holds |
 |---|---|---|
@@ -253,7 +264,9 @@ It always exits 0 and prints sets, not verdicts:
   request is ready. `check` compares the lists of every batch that is dispatched or has an open
   pull request. A file one plan names exactly and the other names by a pattern counts as
   shared. Two patterns never count, because they would flag almost every pair. Files the repo
-  generates, files every batch bumps, and batches ordered with `after` are left out. It is
+  generates, files every batch bumps, and batches ordered with `after` are left out.
+  Standalone reports can still show generated and version files if the exclusions
+  came only from an owner grant: those settings are not saved in facts. It is
   advice only: it reads the branches your local clone already has, never fetches, and changes
   nothing. `check` reads only the clone you run it in, so it compares only the batches of that
   clone's repo. The Batches page does the same when you run `fr triage batches` yourself, and
@@ -264,6 +277,28 @@ It always exits 0 and prints sets, not verdicts:
 - **stale dispatch**, **awaiting live**, **unplaced**, **duplicate candidates**: batches
   that went quiet, issues waiting on a post-merge walk, issues in no batch, and pairs the
   engine proposes as duplicates. A proposal is not a verdict: you judge every group.
+
+For a ranked feature backed by a [GitHub epic](../epics.md#read-relationships-on-the-triage-board),
+use `epic: "example-repo#1189"` in `features`, instead of `ids`. Keep the rank, title,
+why and start. Membership comes from native children when the board is read, including
+children not listed in the epic index. A missing parent or an incomplete child list says
+`epic not collected`, not zero children. Recollect if your facts predate schema 26.
+
+`check` reports a closed parent with open children, a parent whose complete nonempty child list
+is all closed, and an open trusted epic without a ranked feature. Old merged PRs stay in the
+history but do not settle an open parent whose children are outstanding or unread.
+
+An index from an identified, trusted author supplies order, not membership.
+If only a local owner grant qualifies the author, the index lasts for that pass.
+Neither saved facts nor a partial refresh carries it forward. Native children and
+their states remain, even for parents outside the issue list. An index from the
+viewer or a verified owner, member or collaborator keeps its independent authority.
+
+The board warns when an open batch member has a direct indexed need that is open,
+including an unbatched need. An explicit `after` naming a batch that holds the
+prerequisite covers the warning;
+an earlier wave alone does not. This advice does not schedule work, change readiness or
+replace the independent rules for closing a parent.
 
 You triage open pull requests in the same loop. Each carries an intent anchor, the thing
 that says what the PR is for: the issue it closes, a spec, a debug journal, or none. You mark
@@ -298,6 +333,12 @@ fr-debugging run for a batch created or edited with `--skill debug`) and one pul
 `drive`, `replace` and `focus` (`closeout`, `defer` and `requeue` are gone, and `queue-retry` is now `fr triage queue retry`). `dispatch`, `merge` and `cancel` write to the
 forge only with `--yes`; without it they print the plan. A `cancel` of a batch that was never
 dispatched labels and comments nothing, needs no clone, and only releases the claims of this scope.
+
+`dispatch` reads the target repo's model bindings and your user bindings before starting
+the runner. A missing `models.yaml` supplies no bindings. An unreadable file, invalid UTF-8
+or malformed YAML stops dispatch with exit 2. The message names the file and problem,
+including the YAML line and column when available. Fix the file and retry; the batch has
+not been marked in progress.
 
 `create` and `edit` check proposed members against the forge. Use a child instead of
 an issue with native children (even closed ones) or a trusted [epic index](../epics.md).
