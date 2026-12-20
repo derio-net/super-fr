@@ -108,6 +108,13 @@ steps:
           findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8,l-security-r1,l-security-r2,l-security-r3,l-security-r4,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4
           lenses: docs-accuracy=29:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;errors=28:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-errors-r8;security=10:l-security-r1,l-security-r2,l-security-r3,l-security-r4;tests=42:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-20T18:05:01+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-20T18:05:01+00:00'
+          harness: omp
+          session: 01a2945c-fba6-77b9-a9c7-a860ee168f1d
 fr_version: 11.0.0rc1
 issue: 2142
