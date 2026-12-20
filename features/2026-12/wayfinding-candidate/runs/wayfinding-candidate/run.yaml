@@ -63,6 +63,7 @@ steps:
         state: running
         attempts:
         - dispatched: '2026-12-20T15:13:50+00:00'
+          agent: ChartAuthor
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
