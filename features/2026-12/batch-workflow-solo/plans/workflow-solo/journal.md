@@ -522,3 +522,32 @@ Shared the mutation guard across previews and the result fold across local deliv
 ### no-refactor-p4-t3 · discovery · no-refactor-because P4.T3 (phase 4)
 
 Kept the legacy and typed checks behind the same cursor reader and the existing facts-25 attribution rule, without changing scheduling or relationship data.
+
+<!-- fr:journal kind=review scope=plan id=reviewed-planless created=2026-12-20T21:56:49+00:00 phase=4 -->
+### reviewed-planless · review · Independent review raised three planless findings, p4-r1 through p4-r3 (phase 4)
+
+PlanlessReview (anthropic/claude-opus-5-5, the operator's m1 pin) inspected 092697ea..a4c7d288 and its callers. All three findings were in scope and are fixed with tests. The cutover, stub preview, tester-results receipts, tester-pre, prose aliases and queue corroboration held up. Two fixture regressions from phase 4 surfaced while verifying (a new required ledger argument, a deliver settings fixture without placement) and were fixed. 296 targeted tests passed, including the installed solo-debug scenario.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-12-20T21:56:49+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · An unreadable planned ops carrier is reported as an unreadable gate remap, so the ledger raises and deliver refuses instead of holding both gates. (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2 created=2026-12-20T21:56:49+00:00 phase=4 state=open review_scope=in -->
+### p4-r2 · finding [open] (reviewer: in scope) · With gates off, a fix declaring only pre-merge human checks is refused although they bear no gate. (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3 created=2026-12-20T21:56:49+00:00 phase=4 state=open review_scope=in -->
+### p4-r3 · finding [open] (reviewer: in scope) · Deliver tells an fr-debugging@1 run to use reshape --reopen-debug, which refuses @1. (phase 4)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-12-20T21:56:49+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: An unreadable planned ops carrier is reported as an unreadable gate remap, so the ledger raises and deliver refuses instead of holding both gates. (phase 4)
+
+An unreadable source sets promotion_unknown and holds both gates, leaving remap_problem for real exit remaps. The exit test asserts remap_problem is None.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2-resolved created=2026-12-20T21:56:49+00:00 phase=4 state=fixed resolves=p4-r2 -->
+### p4-r2-resolved · finding [fixed] · resolves p4-r2: With gates off, a fix declaring only pre-merge human checks is refused although they bear no gate. (phase 4)
+
+Policy refuses only gate-bearing work when gates are off. A pre-merge-only tester declaration passes; mixed work is still refused.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3-resolved created=2026-12-20T21:56:49+00:00 phase=4 state=fixed resolves=p4-r3 -->
+### p4-r3-resolved · finding [fixed] · resolves p4-r3: Deliver tells an fr-debugging@1 run to use reshape --reopen-debug, which refuses @1. (phase 4)
+
+after_merge_carrier names plain reshape for @1 and --reopen-debug for @2. Tested at the deliver gate for @1 and directly for every version.
