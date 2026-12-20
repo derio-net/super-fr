@@ -15,7 +15,7 @@ from pathlib import Path
 from fr.docs.check import Finding, check
 from fr.docs.load import DocsEnvError, changed_paths, load_pages, tracked_files
 from fr.docs.model import DocsConfig, Page
-from fr.docs.placement import placement_findings
+from fr.docs.placement import placement_findings, tracked_roots
 
 
 @dataclass(frozen=True)
@@ -44,6 +44,7 @@ def evaluate(root: Path, config: DocsConfig, base: str | None, placement: str) -
         )
     changed = None if base is None else changed_paths(root, base)
     findings = check(pages, errors, tracked, changed, config.must_cover)
+    own = tracked_roots(tracked)
     for page in pages:
-        findings += placement_findings(page.path, page.text, placement, tracked)
+        findings += placement_findings(page.path, page.text, placement, own)
     return Outcome(pages, findings, changed)

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS, OLD_ARTIFACT_ROOT
-from fr.docs.placement import placement_findings
+from fr.docs.placement import placement_findings, tracked_roots
 
 ACC = KIND_DIRS["acceptance"]
 PLANS = f"{ARTIFACT_ROOT}/plans/x.yaml"
@@ -17,7 +17,7 @@ def found(
 ) -> list[tuple[int, str]]:
     """`(line, path)` of each finding for a page `FRONT + body` (lines count from the file)."""
     out = []
-    for f in placement_findings("docs/p.md", FRONT + body, placement, tracked):
+    for f in placement_findings("docs/p.md", FRONT + body, placement, tracked_roots(tracked)):
         assert f.kind == "placement" and f.page == "docs/p.md"
         assert f.message.startswith(f"docs/p.md:{f.message.split(':')[1]}: ")
         out.append((int(f.message.split(":")[1]), f.paths[0]))
@@ -45,7 +45,7 @@ def test_an_unqualified_unit_naming_a_repo_root_is_reported(root: str, shape: st
 
 
 def test_the_message_names_page_line_path_placement_and_both_fixes() -> None:
-    (f,) = placement_findings("docs/p.md", FRONT + f"See {PLANS}.\n", "quiet", ())
+    (f,) = placement_findings("docs/p.md", FRONT + f"See {PLANS}.\n", "quiet", frozenset())
     assert f.message.startswith(f"docs/p.md:{L1}: names {PLANS}, which exists only under ")
     assert "repo placement" in f.message and "this repo is quiet" in f.message
     assert "say which placement it belongs to" in f.message
@@ -195,7 +195,7 @@ def test_front_matter_and_comments_are_not_read_and_keep_line_numbers() -> None:
         f"---\ntitle: {PLANS}\ncovers:\n  - {PLANS}\nreviewed: 2026-12-20 x\n---\n"
         f"<!-- {PLANS}\nstill a comment {PLANS} -->\nSee {PLANS} <!-- quiet -->.\n"
     )
-    got = placement_findings("docs/p.md", text, "quiet", ())
+    got = placement_findings("docs/p.md", text, "quiet", frozenset())
     assert [(f.message.split(":")[1], f.paths) for f in got] == [("9", (PLANS,))]
 
 
@@ -207,3 +207,76 @@ def test_a_comment_line_splits_blocks_like_a_blank_line() -> None:
 def test_a_comment_inside_a_fence_is_read() -> None:
     body = f"```\n<!-- {PLANS} -->\n```\n"
     assert found(body) == [(L1 + 1, PLANS)]
+
+
+# --- review p1-r1 .. p1-r4: list structure and the imperative "commit" ---
+
+
+def test_a_fence_and_its_explanation_inside_an_item_keep_the_list_open() -> None:
+    """p1-r1: the indented line after an item's fence continues that item, so the next
+    sibling item keeps the list's lead-in."""
+    body = (
+        "Under `repo`:\n\n1. Run:\n\n   ```\n   fr x\n   ```\n\n"
+        f"   It prints.\n2. Plans are in {PLANS}.\n"
+    )
+    assert found(body) == []
+
+
+def test_an_indented_quote_inside_an_item_keeps_the_list_open() -> None:
+    """p1-r1: a quote indented inside an item does not end the list."""
+    body = f"Under `repo`:\n\n- Run it.\n\n  > a note\n\n- Plans are in {PLANS}.\n"
+    assert found(body) == []
+
+
+def test_a_continuation_after_an_items_fence_is_still_reported_when_unqualified() -> None:
+    body = f"Steps:\n\n1. Run:\n\n   ```\n   fr x\n   ```\n\n   It writes {PLANS}.\n"
+    assert found(body) == [(L1 + 8, PLANS)]
+
+
+def test_a_nested_list_is_qualified_by_the_item_that_introduces_it() -> None:
+    """p1-r2: R5's "paragraph that introduces its list" is the parent item for a nested list."""
+    body = f"Where:\n\n- Under quiet:\n  - {PLANS}\n- Under nothing:\n  - {PLANS}\n"
+    assert found(body) == [(L1 + 5, PLANS)]
+
+
+@pytest.mark.parametrize(
+    "noun",
+    [
+        "The `.fr/ci.yaml` change rides the commit the queue builds.\n",
+        "`.fr/ci.yaml` is part of the commit it makes.\n",
+    ],
+)
+def test_the_noun_commit_followed_by_a_clause_is_not_an_instruction(noun: str) -> None:
+    """p1-r3."""
+    assert found(noun) == []
+
+
+@pytest.mark.parametrize(
+    "imperative",
+    [
+        "Write `.fr/ci.yaml`. Commit it.\n",
+        "- Write `.fr/ci.yaml`\n- Commit it\n",
+        "Write `.fr/ci.yaml` and commit.\n",
+        "Remember to commit `.fr/ci.yaml`.\n",
+    ],
+)
+def test_commit_in_imperative_position_is_an_instruction(imperative: str) -> None:
+    """p1-r3: "commit" opening a sentence or an item, or after then, and or to."""
+    assert [p for _, p in found(imperative)] == [".fr/ci.yaml"]
+
+
+def test_a_list_item_never_introduces_the_table_after_it() -> None:
+    """p1-r4: only a paragraph introduces a table."""
+    body = f"Intro.\n\n- under quiet the plans\n\n| a | {ARTIFACT_ROOT}/x |\n"
+    assert found(body) == [(L1 + 4, f"{ARTIFACT_ROOT}/x")]
+
+
+def test_a_thematic_break_ends_what_introduces_the_list_after_it() -> None:
+    """p1-r4: a rule resets the lead-in, so the next list is not the previous list's."""
+    body = f"- quiet\n\n---\n\n- {ARTIFACT_ROOT}/x\n"
+    assert found(body) == [(L1 + 4, f"{ARTIFACT_ROOT}/x")]
+
+
+def test_tracked_roots_names_the_roots_the_product_tracks() -> None:
+    tracked = (f"{ARTIFACT_ROOT}/index.md", f"{ACC}.md", "README.md")
+    assert tracked_roots(tracked) == frozenset({ARTIFACT_ROOT})

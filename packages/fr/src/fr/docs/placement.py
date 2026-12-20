@@ -73,13 +73,15 @@ CONFIG_FILE: Final = re.compile(r"(?<![\w./\-])\.fr/[\w.\-/]*")
 """A path in the configuration space (R6)."""
 
 COMMIT: Final = re.compile(
-    r"(?i:\bgit\s+(?:add|commit)\b"
-    r"|\bcommit\s+(?:it|them|both|the|this|these|those|your|each|every|all)\b"
-    r"|\bcommit\s+[`.])"
+    r"\bgit\s+(?:add|commit)\b"
+    r"|\bcommit\s+`?\.fr/"
+    r"|(?:^\s*(?:[-*+]\s+|\d{1,9}[.)]\s+)?|[.:;!?]\s+|\b(?:then|and|to)\s+)commit\b",
+    re.IGNORECASE | re.MULTILINE,
 )
-"""Telling the reader to add or commit a file (R6): `git add`, `git commit`, or "commit"
-used as a verb with its object ("commit it", "commit `.fr/x`"), never the noun ("at the
-built commit", "a commit that nothing pushes")."""
+"""Telling the reader to add or commit a file (R6): `git add`, `git commit`, "commit
+`.fr/x`", or "commit" in imperative position (opening a line, a list item or a sentence, or
+after then, and or to). The noun is never read: "at the built commit", "the commit it
+makes", "rides the commit the queue builds"."""
 
 FIXES: Final = (
     "say which placement it belongs to in this {unit} or a heading above it, or name where "
@@ -103,7 +105,8 @@ class _Unit:
     introducer: _Unit | None
     lines: list[tuple[int, str]] = field(default_factory=list)
     block: int = 0
-    """Units of one list share a block (R6); every other unit is a block of its own."""
+    """Units of one list (its nested lists and indented blocks included) share a block
+    (R6); every other unit is a block of its own."""
 
     def text(self) -> str:
         return "\n".join(t for _, t in self.lines)
@@ -123,18 +126,33 @@ class _Unit:
             return True
         if self.introducer is None:
             return False
-        if self.kind == "fence":  # a fence is qualified when its lead-in is
+        if self.kind == "fence" or self.introducer.kind == "item":
+            # a fence is qualified when its lead-in is; a nested list (or a block inside an
+            # item) when the item that introduces it is, its own lead-in included
             return self.introducer.qualified()
         return self.introducer.names_qualifier()
 
 
-def placement_findings(
-    page: str, text: str, placement: str, tracked: Sequence[str]
-) -> list[Finding]:
-    """`placement` findings for *page* in a repo on *placement*; none under `repo` (R7)."""
+@dataclass
+class _Level:
+    """One open list: its items' indent, what introduces it, and its latest item."""
+
+    indent: int
+    intro: _Unit | None
+    item: _Unit | None = None
+
+
+def tracked_roots(tracked: Sequence[str]) -> frozenset[str]:
+    """The `REPO_ROOTS` under which the product tracks files: the repo's own content, never
+    reported (R5). Read once per evaluation, whatever the number of pages."""
+    return frozenset(r for r in REPO_ROOTS if any(t.startswith(f"{r}/") for t in tracked))
+
+
+def placement_findings(page: str, text: str, placement: str, own: frozenset[str]) -> list[Finding]:
+    """`placement` findings for *page* in a repo on *placement*; none under `repo` (R7).
+    *own* is `tracked_roots` of the product's tracked files."""
     if placement == REPO:
         return []
-    own = {r for r in REPO_ROOTS if any(t.startswith(f"{r}/") for t in tracked)}
     units = _units(_blanked(text.splitlines()))
     seen: set[tuple[int, str]] = set()
     out: list[tuple[int, str, str]] = []
@@ -253,13 +271,15 @@ def _blanked(lines: list[str]) -> list[str]:
 
 def _units(lines: list[str]) -> list[_Unit]:
     """The Markdown units of *lines*, each with the headings above it and its introducer:
-    the paragraph before its list or table, or the unit before its fence."""
+    the paragraph before its list or table, the item that opens a nested list or holds an
+    indented block, or the unit before its fence. A list stays open across an indented
+    fence, quote, table or continuation inside one of its items."""
     units: list[_Unit] = []
     chain: list[tuple[int, str]] = []
     current: _Unit | None = None  # the unit a following line may continue
-    last: _Unit | None = None  # the last unit since the last heading
-    list_intro: _Unit | None = None
-    list_block: int | None = None  # the block of the list in progress, None outside one
+    last: _Unit | None = None  # the last unit since the last heading or rule
+    lists: list[_Level] = []  # the open lists, outermost first
+    list_block = 0  # the block every unit of the open lists shares
     blank = False
     fence: str | None = None
     blocks = 0
@@ -275,7 +295,15 @@ def _units(lines: list[str]) -> list[_Unit]:
         return unit
 
     def lead_in() -> _Unit | None:
-        return last if last is not None and last.kind in ("paragraph", "item") else None
+        """Only a paragraph introduces a top-level list or table (R5)."""
+        return last if last is not None and last.kind == "paragraph" else None
+
+    def enclosing(indent: int) -> _Unit | None:
+        """The deepest open item a line indented by *indent* sits inside."""
+        for level in reversed(lists):
+            if level.item is not None and level.indent < indent:
+                return level.item
+        return None
 
     for number, line in enumerate(lines, start=1):
         if fence is not None:
@@ -295,21 +323,25 @@ def _units(lines: list[str]) -> list[_Unit]:
             level = len(heading["level"])
             chain = [h for h in chain if h[0] < level] + [(level, heading["text"] or "")]
             current = last = None
-            list_intro = list_block = None
+            lists.clear()
             blank = False
             continue
         if _RULE.match(line):
-            current = None
-            list_intro = list_block = None
+            current = last = None
+            lists.clear()
             blank = False
             continue
-        indented = len(line) - len(line.lstrip()) >= 2
+        indent = len(line) - len(line.lstrip())
+        inner = enclosing(indent) if lists and indent >= 2 else None  # inside an open item
+        lists_kept = inner is not None
         opened = _FENCE.match(line)
         if opened is not None:
             introducer = last if last is not None and last.kind != "fence" else None
-            if not (list_block is not None and indented):
-                list_intro = list_block = None
-            start("fence", introducer).lines.append((number, line))
+            if not lists_kept:
+                lists.clear()
+            start("fence", introducer, list_block if lists_kept else None).lines.append(
+                (number, line)
+            )
             fence = opened["mark"]
             blank = False
             continue
@@ -317,27 +349,37 @@ def _units(lines: list[str]) -> list[_Unit]:
             if current is not None and current.kind == "row" and not blank:
                 row = start("row", current.introducer, current.block)
             else:
-                row = start("row", lead_in())
+                row = start("row", inner if lists_kept else lead_in())
             row.lines.append((number, line))
-            list_intro = list_block = None
+            if not lists_kept:
+                lists.clear()
         elif _QUOTE.match(line):
             if current is not None and current.kind == "quote" and not blank:
                 current.lines.append((number, line))
             else:
-                start("quote", None).lines.append((number, line))
-                list_intro = list_block = None
+                start("quote", inner).lines.append((number, line))
+                if not lists_kept:
+                    lists.clear()
         elif _ITEM.match(line):
-            if list_block is None:
-                list_intro = lead_in()
+            if not lists:
                 blocks += 1
                 list_block = blocks
-            start("item", list_intro, list_block).lines.append((number, line))
+                lists.append(_Level(indent, lead_in()))
+            elif indent > lists[-1].indent and lists[-1].item is not None:
+                lists.append(_Level(indent, lists[-1].item))  # a nested list
+            else:
+                while len(lists) > 1 and lists[-1].indent > indent:
+                    lists.pop()
+            open_list = lists[-1]
+            open_list.item = start("item", open_list.intro, list_block)
+            open_list.item.lines.append((number, line))
         elif current is not None and not blank and current.kind in ("paragraph", "item", "quote"):
             current.lines.append((number, line))
-        elif current is not None and current.kind == "item" and blank and indented:
-            current.lines.append((number, line))
+        elif inner is not None:  # an indented continuation of an item, after a blank or a block
+            inner.lines.append((number, line))
+            current = last = inner
         else:
             start("paragraph", None).lines.append((number, line))
-            list_intro = list_block = None
+            lists.clear()
         blank = False
     return units

@@ -143,3 +143,25 @@ def test_an_unreadable_placement_is_an_environment_error(
     verdict = docs_witness("docs", plain, announce=False)
     assert verdict.witness is None
     assert any("cannot tell where" in say.text for say in verdict.refusal)
+
+
+def test_evaluate_reads_the_tracked_roots_once_however_many_pages(
+    plain: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p1-r5: the tracked-root set is computed once per evaluation, not per page."""
+    import fr.docs.gate
+    import fr.docs.placement
+
+    for name in ("b.md", "c.md"):
+        (plain / "docs" / name).write_text(UNQUALIFIED)
+    git(plain, "add", "-A")
+    git(plain, "commit", "-qm", "pages")
+    calls: list[int] = []
+
+    def counted(tracked: object) -> frozenset[str]:
+        calls.append(1)
+        return fr.docs.placement.tracked_roots(tracked)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(fr.docs.gate, "tracked_roots", counted)
+    outcome = evaluate(plain, DocsConfig(pages=["docs/*.md"]), None, "quiet")
+    assert len(outcome.findings) == 3 and calls == [1]
