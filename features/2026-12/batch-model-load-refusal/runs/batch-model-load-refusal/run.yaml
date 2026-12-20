@@ -34,14 +34,22 @@ steps:
           reviewer: BindingReadReview
           findings: malformed-models,d-r1,d-r2,d-r3,d-r4
   deliver:
-    state: running
-    at: '2026-12-20T15:30:51+00:00'
+    state: done
+    at: '2026-12-20T17:13:58+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2138
     units:
       step/deliver:
         attempts:
         - dispatched: '2026-12-20T15:30:51+00:00'
           harness: omp
           session: 34807b01-fffd-4df9-ac73-31560be8b788
+          returned: '2026-12-20T17:12:57+00:00'
+          outcome: done
+        evidence:
+          tests: ci:22ccbd4dca91cf9adc42768658316e31efbd8fe7+6b77a9753d72f0ce2ead453dde5e02f9ce0f50e8;tree=ec059354c8a444c89a30b5eb6de35a156d66c19a3ebf1ee2ca5c3d5dbd89147f
+          docs: 6b77a9753d72f0ce2ead453dde5e02f9ce0f50e8:845b267fe75482342aa9be3590dddb12c12922163da6e1d730ffcee5b3943d0c
+          settle: managed
 fr_version: 10.1.1
 issue: 2136
 pr: https://github.com/derio-net/super-fr/pull/2138
