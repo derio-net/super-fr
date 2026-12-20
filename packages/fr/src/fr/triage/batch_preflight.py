@@ -16,11 +16,18 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 from fr.ghclient import UnsupportedForgeOperation
-from fr.models import default_models_path, load_models, repo_models_path, resolved_config
+from fr.models import (
+    ModelsError,
+    default_models_path,
+    load_models,
+    repo_models_path,
+    resolved_config,
+)
 from fr.services import ServicesError
 from fr.triage.batch import batch_item_id, batch_workflow
 from fr.triage.claim_sync import ClaimOp, execute
 from fr.triage.claims import held_line, held_map, held_members
+from fr.triage.errors import ConfigError
 from fr.triage.intake import NOT_COLLECTED, rejected_members, rejection_line
 from fr.triage.model import DispatchEvent, normalize_key
 
@@ -56,8 +63,11 @@ def _orchestrator(repo_root: Path | None) -> Callable[[str], str | None]:
     §A): the ORCHESTRATOR tier binding for a harness, repo-over-user, read from
     *repo_root*'s own `.fr/models.yaml` (the checkout the run will
     work in, not the dispatcher's cwd) when one is known."""
-    repo_cfg = load_models(repo_models_path(repo_root)) if repo_root else {}
-    user_cfg = load_models(default_models_path())
+    try:
+        repo_cfg = load_models(repo_models_path(repo_root)) if repo_root else {}
+        user_cfg = load_models(default_models_path())
+    except ModelsError as exc:
+        raise ConfigError(str(exc)) from exc
     config = resolved_config(repo_cfg=repo_cfg, user_cfg=user_cfg)
 
     def resolve(harness: str) -> str | None:

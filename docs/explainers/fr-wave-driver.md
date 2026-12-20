@@ -528,6 +528,11 @@ A looping driver sorts every failure into one of two kinds.
 `--once`, a run without `--yes` and the cloud entry `fr triage drive pass` keep their exit
 codes for every failure.
 
+A malformed `models.yaml` in the target repo or your user configuration stops a batch
+launch with exit 2. The driver names the file and problem, including the YAML line and
+column when available. Fix the file before resuming. A wave claim can already exist,
+but the failed launch starts no runner and adds no dispatch marker.
+
 A pass can also meet state that a newer fr wrote: a `facts.json` or `judgements.yaml` whose
 schema number is higher than this fr reads. Trying again cannot help, so the driver does not
 retry and does not treat it as a transient failure. If a newer fr is already installed on this
