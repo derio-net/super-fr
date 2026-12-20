@@ -53,8 +53,9 @@ steps:
     emits: [report]
 ```
 
-Use `station: engine` for a `cli` command or a group that iterates over phases. Give
-each member its own station. A workflow that needs continuity can name a `coordinator`
+Use `station: engine` for a `cli` command or a group that iterates over phases. A CLI
+records its command result only. Put `evidence` and `emits` on the agent responsible
+for them. Give each member its own station. A workflow that needs continuity can name a `coordinator`
 with a `station` and a `reason`. The driver then leaves a handoff at every boundary.
 It gains no authority to answer questions or approve changes.
 

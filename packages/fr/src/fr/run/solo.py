@@ -26,7 +26,9 @@ def selector(step: str | None, phase: int | None, member: str | None) -> StopAft
 def check_target(shape: WorkflowManifest, stop: StopAfter) -> Step:
     step = next((s for s in shape.steps if s.id == stop.step), None)
     if step is None:
-        raise RunStateError(f"--stop-after {stop.step!r} is not a top-level step of {shape.workflow}")
+        raise RunStateError(
+            f"--stop-after {stop.step!r} is not a top-level step of {shape.workflow}"
+        )
     if stop.member is not None and not any(m.id == stop.member for m in step.steps):
         raise RunStateError(f"{stop.member!r} is not a member of {step.id!r}")
     return step
@@ -46,18 +48,20 @@ def require_inputs(root: Path, state: RunState, step: Step) -> None:
         "fr-debugging",
     }:
         return
+    require_owned(root, state, step.id, required)
+
+
+def require_owned(root: Path, state: RunState, context: str, required: tuple[str, ...]) -> None:
+    """A retained artifact must still resolve to exactly one live input of this feature."""
     layout = layout_for(root, read_only=True)
     for name in required:
-        refs = {
-            r.emitted[name] for r in state.steps.values()
-            if r.emitted and name in r.emitted
-        }
+        refs = {r.emitted[name] for r in state.steps.values() if r.emitted and name in r.emitted}
         if len(refs) != 1:
-            raise RunStateError(f"{step.id} needs one unambiguous emitted {name}")
+            raise RunStateError(f"{context} needs one unambiguous emitted {name}")
         path = layout.emitted(next(iter(refs)))
         kind = "journal-debug" if name == "debug" else name
         if path.is_symlink() or path.resolve() not in held_here(layout, kind).values():
-            raise RunStateError(f"{step.id}: missing or unowned {name}")
+            raise RunStateError(f"{context}: missing or unowned {name}")
 
 
 def select(
@@ -93,7 +97,9 @@ def select(
         if stop.member is not None:
             agentic, _ = group_phases(root, state)
             if stop.phase not in agentic:
-                raise RunStateError(f"phase {stop.phase} is not an agentic phase in the emitted plan")
+                raise RunStateError(
+                    f"phase {stop.phase} is not an agentic phase in the emitted plan"
+                )
             key = f"phase/{stop.phase}/{stop.member}"
             if units.unit_state(record, key) == "done":
                 raise RunStateError(f"{key} is already done")
@@ -104,7 +110,9 @@ def select(
                     None,
                 )
                 if state.cursor != step.id or key != next_key:
-                    raise RunStateError(f"{key}: review is not next; prerequisite work is still owed")
+                    raise RunStateError(
+                        f"{key}: review is not next; prerequisite work is still owed"
+                    )
     return state.model_copy(
         update={
             "stop_after": stop,
@@ -125,9 +133,13 @@ def boundary(
 ) -> RunState:
     """Called on the successor, before saving it. The group has no separate attempt."""
     stop = state.stop_after
-    hit = stop is not None and step == stop.step and (
-        (stop.member is None and state.steps[step].state == "done")
-        or (stop.member is not None and stop.member == member and stop.phase == phase)
+    hit = (
+        stop is not None
+        and step == stop.step
+        and (
+            (stop.member is None and state.steps[step].state == "done")
+            or (stop.member is not None and stop.member == member and stop.phase == phase)
+        )
     )
     if not hit and shape.coordinator is None:
         return state
@@ -143,7 +155,9 @@ def boundary(
             for item in state.steps.values()
             for kind, value in (item.emitted or {}).items()
         ),
-        open_decisions=(f"run:{state.run}#{state.cursor}",) if gate_pending(current, record) else (),
+        open_decisions=(f"run:{state.run}#{state.cursor}",)
+        if gate_pending(current, record)
+        else (),
         next_action="complete" if complete else next_unit or state.cursor,
     )
     return state.model_copy(

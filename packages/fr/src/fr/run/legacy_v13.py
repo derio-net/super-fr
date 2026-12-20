@@ -13,7 +13,9 @@ class AttemptV13(_Frozen):
     dispatched: str
     agent: str | None = None
     agent_type: str | None = None
-    harness: Literal["claude-code", "opencode", "hermes", "omp", "codex", "copilot-cli"] | None = None
+    harness: Literal["claude-code", "opencode", "hermes", "omp", "codex", "copilot-cli"] | None = (
+        None
+    )
     model: str | None = None
     tier: str | None = None
     bound: str | None = None
@@ -26,7 +28,10 @@ class AttemptV13(_Frozen):
     def _claims(self) -> Self:
         if (self.returned is None) != (self.outcome is None):
             raise ValueError("a return needs its outcome")
-        if self.synthesized and self.model_dump(exclude_none=True).keys() - {"dispatched", "synthesized"}:
+        if self.synthesized and self.model_dump(exclude_none=True).keys() - {
+            "dispatched",
+            "synthesized",
+        }:
             raise ValueError("a synthesized attempt has no identity or outcome")
         return self
 

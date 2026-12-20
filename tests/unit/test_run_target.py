@@ -137,7 +137,9 @@ def test_migration_finishes_stamp_for_already_v12_body(tmp_path: Path) -> None:
     report = run_migrations(root, dry_run=False)
     assert report.failed == ()
     after = load_run_state(root, "r1")
-    assert after.schema_version == current_run_schema_version() and after.base_branch == "management"
+    assert (
+        after.schema_version == current_run_schema_version() and after.base_branch == "management"
+    )
 
 
 def test_target_uses_pr_destination_origin_not_checkout_default_remote(tmp_path: Path) -> None:

@@ -187,7 +187,7 @@ from fr.run.provenance import refuse_gate_flags as _refuse_gate_flags
 from fr.run.provenance import refuse_missing_emits as _refuse_missing_emits
 from fr.run.reshape import ReshapeError, diff_ids, reshape_current
 from fr.run.steps import complete_step as _complete_step
-from fr.run.steps import derive_run_id, new_run_id
+from fr.run.steps import derive_run_id, new_run_id, phase_member
 from fr.run.steps import emitted_plan as _emitted_plan
 from fr.run.steps import expected_group_items as _expected_group_items
 from fr.run.steps import find_step as _find_step
@@ -195,7 +195,6 @@ from fr.run.steps import group_done_line as _group_done_line
 from fr.run.steps import group_phases as _group_phases
 from fr.run.steps import item_phase as _item_phase
 from fr.run.steps import manual_items as _manual_items
-from fr.run.steps import phase_member
 from fr.run.steps import phase_tier as _phase_tier
 from fr.run.steps import rebind_shape as _rebind_shape
 from fr.run.steps import rebound as _rebound
@@ -1520,7 +1519,9 @@ def reshape_cmd(
     yes: bool = typer.Option(
         False, "--yes", help="Write the reshaped cursor (default: preview the diff only)."
     ),
-    reopen_debug: bool = typer.Option(False, "--reopen-debug", help="Reopen declaration and review."),
+    reopen_debug: bool = typer.Option(
+        False, "--reopen-debug", help="Reopen declaration and review."
+    ),
 ) -> None:
     """Move a drifted cursor onto the shape's current step list.
 
@@ -1535,7 +1536,8 @@ def reshape_cmd(
     try:
         state = (
             _load_or_exit(repo_root, run_id)
-            if yes else load_run_state(repo_root, run_id, read_only=True)
+            if yes
+            else load_run_state(repo_root, run_id, read_only=True)
         )
         new = reshape_current(repo_root, state, reopen_debug=reopen_debug)
     except (RunStateError, WorkflowError, ReshapeError) as e:
@@ -2547,8 +2549,12 @@ def _resolve_member(
     if pending is None and not _leftovers_generated(repo_root, updated, group).phase:
         updated = _complete_step(updated, manifest, group.id, "done", emitted=merged_emitted)
     updated = solo.boundary(
-        updated, manifest, group.id, member=member.id,
-        phase=_item_phase(item) if item else None, next_unit=pending,
+        updated,
+        manifest,
+        group.id,
+        member=member.id,
+        phase=_item_phase(item) if item else None,
+        next_unit=pending,
     )
     _save_run_state(repo_root, updated)
     if updated.steps[group.id].state == "done":
@@ -2846,6 +2852,9 @@ def _resolve_body(
         if state.paused:
             raise RunStateError(solo.pause_message(state))
         step, parent = _find_step(manifest, step_id)
+        stop = state.stop_after
+        if stop and stop.member and stop.step == step_id and parent is None:
+            raise RunStateError(f"resolve the selected member {stop.member}, not group {step_id}")
         # A member validates against its own declared emits, falling back to
         # the group's; a top-level step always validates against its own —
         # even when it declares none, so `--emitted` on a non-emitting step

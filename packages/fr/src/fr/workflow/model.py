@@ -173,7 +173,9 @@ class WorkflowManifest(BaseModel):
     @model_validator(mode="after")
     def _execution(self) -> Self:
         if self.schema_version == 1 and self.model_fields_set & {
-            "staffing", "coordinator", "continuation"
+            "staffing",
+            "coordinator",
+            "continuation",
         }:
             raise ValueError("staffing, coordinator and continuation require schema 2")
         for group in self.steps:
@@ -205,6 +207,8 @@ def _execution_problem(step: Step, *, member: bool) -> str | None:
         if step.kind == "cli":
             if not (step.run or "").strip() or step.steps:
                 return "CLI steps require a nonblank command and no members"
+            if step.evidence or step.emits:
+                return "CLI steps record command results only; move evidence and emits to an agent"
         elif step.run is not None or step.evidence:
             return "groups cannot run commands or own evidence"
     elif step.station == "engine" or step.run is not None:

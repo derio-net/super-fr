@@ -77,7 +77,9 @@ def test_a_v12_cursor_is_stamped_current_and_its_body_is_untouched(tmp_path: Pat
 
     assert report.failed == (), report.failed
     assert read_version("run", cursor) == current_run_schema_version()
-    assert cursor.read_text() == V12.replace("schema_version: 12", f"schema_version: {current_run_schema_version()}")
+    assert cursor.read_text() == V12.replace(
+        "schema_version: 12", f"schema_version: {current_run_schema_version()}"
+    )
 
 
 def test_a_cursor_that_does_not_read_as_v12_is_refused_byte_identical(tmp_path: Path) -> None:
@@ -99,7 +101,9 @@ def test_a_body_already_wholly_v13_lets_the_runner_finish_the_stamp(tmp_path: Pa
 
     assert report.failed == (), report.failed
     assert read_version("run", cursor) == current_run_schema_version()
-    assert cursor.read_text() == V13_OMP.replace("schema_version: 13", f"schema_version: {current_run_schema_version()}")
+    assert cursor.read_text() == V13_OMP.replace(
+        "schema_version: 13", f"schema_version: {current_run_schema_version()}"
+    )
 
 
 def test_an_fr_that_knows_only_twelve_reports_a_newer_fr_for_an_omp_cursor(

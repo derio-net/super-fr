@@ -121,6 +121,10 @@ def discover_names(repo_root: Path, shipped_dir: Path | None = None) -> list[str
     return sorted(names)
 
 
+class UnknownWorkflowError(WorkflowError):
+    """No definition was found, as distinct from an incompatible definition."""
+
+
 def recorded_workflow(
     workflow: str, repo_root: Path, *, shipped_root: Path | None = None
 ) -> WorkflowManifest:
@@ -180,7 +184,7 @@ def resolve_workflow(
             return parse_manifest(path.read_text())
 
     searched = " and ".join(str(p) for p in candidates)
-    raise WorkflowError(f"unknown workflow shape {name!r} — searched {searched}")
+    raise UnknownWorkflowError(f"unknown workflow shape {name!r} — searched {searched}")
 
 
 def workflow_for_plan(

@@ -1,7 +1,5 @@
 """A shipped upgrade does not rebind an in-flight cursor or credit new work."""
 
-from pathlib import Path
-
 import pytest
 import yaml
 from fr.run.model import Attempt, RunState, RunStateError, StepRecord, UnitRecord, parse_run_state
@@ -15,10 +13,16 @@ from tests.unit.shipped_env import defaults_root
 
 def _legacy() -> RunState:
     return RunState(
-        run="r", branch="fix/x", started="then", workflow="fr-debugging@1", cursor="deliver",
+        run="r",
+        branch="fix/x",
+        started="then",
+        workflow="fr-debugging@1",
+        cursor="deliver",
         steps={
             "debug": StepRecord(state="done", emitted={"debug": "history.md"}),
-            "review": StepRecord(state="done", units={"step/review": UnitRecord(evidence={"reviewer": "child"})}),
+            "review": StepRecord(
+                state="done", units={"step/review": UnitRecord(evidence={"reviewer": "child"})}
+            ),
             "deliver": StepRecord(state="pending"),
         },
     )
@@ -47,8 +51,51 @@ def test_old_run_takes_its_own_verification_and_refuses_ambiguous_override(tmp_p
     override.write_text(yaml.safe_dump(data))
     with pytest.raises((RunStateError, WorkflowError), match="restore"):
         resolve_manifest_checked_schema(tmp_path, state)
+    from fr.verification.exit import run_exit
+    from fr.verification.spec_section import SectionError
+
+    with pytest.raises(SectionError, match="restore"):
+        run_exit(tmp_path, state)
     override.write_text("workflow: fr-debugging\nschema: 1\nunit: run\nverification: client-live\n")
     assert raw_shape_default(tmp_path, state) == "client-live"
+
+
+@pytest.mark.parametrize("missing", ["spec", "plan"])
+def test_reshape_requires_owned_prefix_inputs(tmp_path, missing):
+    from fr.run.model import save_run_state
+    from fr.workflow.resolve import recorded_workflow
+
+    from tests.unit.test_run_adopt import _commit_all, _write_plan, _write_spec
+    from tests.unit.test_run_cli import _invoke, _repo, _write_shape
+    from tests.unit.test_run_reshape import _state
+
+    root, shipped = _repo(tmp_path), tmp_path / "shipped"
+    old = recorded_workflow("fr-goal@1", root)
+    data = old.model_dump(mode="json", by_alias=True, exclude_none=True)
+    data.update(schema=2, continuation="delivery")
+    for step in data["steps"]:
+        step["station"] = "engine" if step["kind"] == "cli" or step["steps"] else "developer"
+        if step["steps"]:
+            for key in ("agent", "tier"):
+                step.pop(key, None)
+            for member in step["steps"]:
+                member["station"] = "developer"
+    _write_shape(shipped, "fr-goal", yaml.safe_dump(data))
+    spec = _write_spec(root)
+    plan = _write_plan(root, phases=1)
+    state = _state(old, cursor="plan-review")
+    state.steps["spec-review"] = StepRecord(state="done")
+    state.steps["brainstorm"] = StepRecord(state="done", emitted={"spec": spec})
+    state.steps["plan"] = StepRecord(state="done", emitted={"plan": str(plan.relative_to(root))})
+    path = save_run_state(root, state)
+    _commit_all(root)
+    original = path.read_bytes()
+    target = root / spec if missing == "spec" else plan
+    target.rename(target.with_name("lost"))
+    for extra in ([], ["--yes"]):
+        out = _invoke(root, shipped, ["run", "reshape", state.run, *extra])
+        assert out.exit_code == 2 and f"missing or unowned {missing}" in out.output, out.output
+        assert path.read_bytes() == original
 
 
 def test_reopen_preserves_fix_and_history_without_granting_review(tmp_path, monkeypatch):
@@ -89,9 +136,10 @@ def test_unsafe_transitions_do_not_transfer_proof(tmp_path, monkeypatch, drift):
     elif drift == "gate":
         data["steps"][0]["gate"] = "operator"
     elif drift == "open":
-        state.steps["deliver"] = StepRecord(state="running", units={
-            "step/deliver": UnitRecord(attempts=(Attempt(dispatched="now"),))
-        })
+        state.steps["deliver"] = StepRecord(
+            state="running",
+            units={"step/deliver": UnitRecord(attempts=(Attempt(dispatched="now"),))},
+        )
     elif drift == "order":
         data["steps"].reverse()
     else:

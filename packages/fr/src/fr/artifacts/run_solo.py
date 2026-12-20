@@ -22,7 +22,10 @@ def check_source(path: Path) -> None:
 
 MIGRATIONS.register(
     SchemaMigration(
-        kind="run", from_version=13, to_version=14, fn=check_source,
+        kind="run",
+        from_version=13,
+        to_version=14,
+        fn=check_source,
         description="run cursor: optional solo stops, handoff and reshape history; stamp only",
     )
 )

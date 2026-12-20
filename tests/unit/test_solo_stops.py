@@ -11,8 +11,13 @@ from tests.unit.record_support import snapshot
 from tests.unit.spec_review_support import spec_review_evidence
 from tests.unit.test_run_adopt import _commit_all, _write_plan, _write_spec
 from tests.unit.test_run_cli import (
-    _GROUPED_SHAPE, _brief_of, _invoke, _repo, _started_grouped_with_plan,
-    _walk_grouped_with_plan, _write_shape,
+    _GROUPED_SHAPE,
+    _brief_of,
+    _invoke,
+    _repo,
+    _started_grouped_with_plan,
+    _walk_grouped_with_plan,
+    _write_shape,
 )
 
 CLI = """workflow: solo
@@ -28,7 +33,11 @@ steps:
 def test_cli_pause_is_durable_and_terminal_stop_does_not_pause(tmp_path: Path):
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
     _write_shape(shipped, "solo", CLI)
-    start = _invoke(root, shipped, ["run", "start", "solo", "--branch", "b", "--run-id", "r", "--stop-after", "edit/one"])
+    start = _invoke(
+        root,
+        shipped,
+        ["run", "start", "solo", "--branch", "b", "--run-id", "r", "--stop-after", "edit/one"],
+    )
     assert start.exit_code == 0, start.output
     for _ in range(2):
         result = _invoke(root, shipped, ["run", "advance", "r"])
@@ -38,14 +47,22 @@ def test_cli_pause_is_durable_and_terminal_stop_does_not_pause(tmp_path: Path):
     assert run.paused and run.cursor == "check" and run.steps["check"].state == "pending"
     assert units.attempts(run.steps["edit/one"], "step/edit/one")[0].outcome == "done"
     pickup = _invoke(root, shipped, ["pickup", "--run", "r"])
-    assert "editor" in pickup.output and "Consistency" in pickup.output and "--continue" in pickup.output
+    assert (
+        "editor" in pickup.output
+        and "Consistency" in pickup.output
+        and "--continue" in pickup.output
+    )
     idle = _invoke(root, shipped, ["run", "check", "r", "--idle"])
     assert idle.exit_code == 0 and "paused" in idle.output
-    refused = _invoke(root, shipped, ["run", "advance", "r", "--continue", "--stop-after", "edit/one"])
+    refused = _invoke(
+        root, shipped, ["run", "advance", "r", "--continue", "--stop-after", "edit/one"]
+    )
     assert refused.exit_code == 2 and load_run_state(root, "r").paused
     result = _invoke(root, shipped, ["run", "advance", "r", "--continue", "--stop-after", "check"])
     assert result.exit_code == 0 and (root / "second").exists(), result.output
     assert not load_run_state(root, "r").paused
+    pickup = _invoke(root, shipped, ["pickup", "--run", "r"])
+    assert pickup.exit_code == 0 and "Next: complete" in pickup.output, pickup.output
 
 
 def test_member_stop_validates_phase_and_suspends_before_next_member(tmp_path: Path):
@@ -53,27 +70,48 @@ def test_member_stop_validates_phase_and_suspends_before_next_member(tmp_path: P
     _write_shape(shipped, "grouped", _GROUPED_SHAPE)
     _started_grouped_with_plan(root, shipped)
     args = ["run", "advance", "r1", "--stop-after", "implement"]
-    for wrong in [["--stop-member", "code"], ["--stop-phase", "1"], ["--stop-phase", "2", "--stop-member", "code"], ["--stop-phase", "1", "--stop-member", "wrong"]]:
+    for wrong in [
+        ["--stop-member", "code"],
+        ["--stop-phase", "1"],
+        ["--stop-phase", "2", "--stop-member", "code"],
+        ["--stop-phase", "1", "--stop-member", "wrong"],
+    ]:
         assert _invoke(root, shipped, args + wrong).exit_code == 2
     result = _invoke(root, shipped, args + ["--stop-phase", "1", "--stop-member", "code"])
     assert result.exit_code == 0, result.output
-    result = _invoke(root, shipped, ["run", "resolve", "r1", "--step", "code", "--item", "phase/1", "--state", "done"])
+    before = load_run_state(root, "r1")
+    refused = _invoke(
+        root, shipped, ["run", "resolve", "r1", "--step", "implement", "--state", "done"]
+    )
+    assert refused.exit_code == 2 and "selected member" in refused.output, refused.output
+    assert load_run_state(root, "r1") == before
+    result = _invoke(
+        root,
+        shipped,
+        ["run", "resolve", "r1", "--step", "code", "--item", "phase/1", "--state", "done"],
+    )
     assert result.exit_code == 0, result.output
     assert "paused" in _invoke(root, shipped, args[:3]).output
     record = load_run_state(root, "r1").steps["implement"]
     assert not units.attempts(record, "phase/1/peer-review")
-    assert _brief_of(_invoke(root, shipped, args[:3] + ["--continue"]).output)["step"] == "peer-review"
+    assert (
+        _brief_of(_invoke(root, shipped, args[:3] + ["--continue"]).output)["step"] == "peer-review"
+    )
 
 
 def test_flat_solo_iteration_opens_and_closes_a_phase_attempt(tmp_path: Path):
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
-    _write_shape(shipped, "grouped", """workflow: grouped
+    _write_shape(
+        shipped,
+        "grouped",
+        """workflow: grouped
 schema: 2
 unit: run
 steps:
   - {id: plan, kind: agent, station: architect, skill: plan, emits: [plan]}
   - {id: edit, kind: agent, station: developer, skill: edit, for_each: phase, needs: [plan]}
-""")
+""",
+    )
     _walk_grouped_with_plan(root, shipped)
     first = _invoke(root, shipped, ["run", "advance", "r1"])
     assert _brief_of(first.output)["item"] == "phase/1"
@@ -86,7 +124,10 @@ steps:
     assert units.attempts(record, "phase/1")[0].outcome == "done"
 
 
-@pytest.mark.parametrize(("shape", "stop"), [("fr-goal", "spec-review"), ("fr-goal-light", "spec-plan-review"), ("fr-goal", "plan-review")])
+@pytest.mark.parametrize(
+    ("shape", "stop"),
+    [("fr-goal", "spec-review"), ("fr-goal-light", "spec-plan-review"), ("fr-goal", "plan-review")],
+)
 def test_document_preview_rechecks_inputs_without_inventing_review(tmp_path: Path, shape, stop):
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
     shipped.mkdir()
@@ -119,7 +160,9 @@ def test_plan_check_cannot_infer_a_prerequisite_review(tmp_path: Path):
     _write_spec(root)
     plan = _write_plan(root, phases=1)
     _commit_all(root)
-    out = _invoke(root, shipped, ["run", "adopt", str(plan), "--stop-after", "plan-review", "--preview"])
+    out = _invoke(
+        root, shipped, ["run", "adopt", str(plan), "--stop-after", "plan-review", "--preview"]
+    )
     assert out.exit_code == 2 and "spec-review" in out.output, out.output
 
 
@@ -127,10 +170,23 @@ def test_plan_check_cannot_infer_a_prerequisite_review(tmp_path: Path):
 def test_standalone_selects_design_or_plan_before_any_work(tmp_path: Path, target: str) -> None:
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
     shipped.mkdir()
-    result = _invoke(root, shipped, [
-        "run", "start", "fr-goal", "--branch", "b", "--run-id", "r",
-        "--driver", "standalone", "--stop-after", target,
-    ])
+    result = _invoke(
+        root,
+        shipped,
+        [
+            "run",
+            "start",
+            "fr-goal",
+            "--branch",
+            "b",
+            "--run-id",
+            "r",
+            "--driver",
+            "standalone",
+            "--stop-after",
+            target,
+        ],
+    )
     assert result.exit_code == 0, result.output
     state = load_run_state(root, "r")
     assert state.driver == "standalone" and state.stop_after.step == target
@@ -140,20 +196,64 @@ def test_standalone_selects_design_or_plan_before_any_work(tmp_path: Path, targe
 def test_selecting_a_review_does_not_authorise_its_prerequisites(tmp_path: Path) -> None:
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
     shipped.mkdir()
-    start = _invoke(root, shipped, ["run", "start", "fr-debugging", "--branch", "b", "--run-id", "r"])
+    start = _invoke(
+        root, shipped, ["run", "start", "fr-debugging", "--branch", "b", "--run-id", "r"]
+    )
     assert start.exit_code == 0, start.output
     result = _invoke(root, shipped, ["run", "advance", "r", "--stop-after", "review"])
     assert result.exit_code == 2 and "debug" in result.output
     assert load_run_state(root, "r").steps["debug"].state == "pending"
 
 
-def test_no_cursor_cannot_skip_spec_review_to_write_a_plan(tmp_path: Path) -> None:
+@pytest.mark.parametrize("extra", [[], ["--supersede"], ["--supersede", "--yes"]])
+def test_no_cursor_cannot_skip_spec_review_to_write_a_plan(tmp_path: Path, extra) -> None:
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
     shipped.mkdir()
     spec = _write_spec(root)
     _commit_all(root)
-    out = _invoke(root, shipped, ["run", "adopt", str(root / spec), "--stop-after", "plan"])
-    assert out.exit_code == 2 and "spec-review" in out.output, out.output
+    before = snapshot(root)
+    out = _invoke(root, shipped, ["run", "adopt", str(root / spec), "--stop-after", "plan", *extra])
+    assert out.exit_code == 2 and ("--supersede" if extra else "spec-review") in out.output, (
+        out.output
+    )
+    assert snapshot(root) == before
+
+
+@pytest.mark.parametrize(
+    ("author", "review"),
+    [("spec, report", "review, reviewer, findings"), ("spec", "review, reviewer, findings, tests")],
+)
+def test_documents_cannot_prove_extra_obligations(tmp_path: Path, author: str, review: str) -> None:
+    root, shipped = _repo(tmp_path), tmp_path / "shipped"
+    _write_shape(
+        shipped,
+        "extra",
+        f"""workflow: extra
+schema: 1
+unit: run
+steps:
+  - {{id: brainstorm, kind: agent, emits: [{author}]}}
+  - {{id: spec-review, kind: agent, emits: [journal:spec], evidence: [{review}]}}
+  - {{id: plan, kind: agent, emits: [plan]}}
+  - {{id: plan-review, kind: cli, run: echo check}}
+""",
+    )
+    spec = _write_spec(root)
+    plan = _write_plan(root, phases=1)
+    spec_review_evidence(root, spec)
+    _commit_all(root)
+    args = [
+        "run",
+        "adopt",
+        str(plan),
+        "--workflow",
+        "extra",
+        "--stop-after",
+        "plan-review",
+        "--preview",
+    ]
+    refused = _invoke(root, shipped, args)
+    assert refused.exit_code == 2 and "does not prove" in refused.output, refused.output
 
 
 def test_phase_review_requires_completed_implementation(tmp_path: Path) -> None:
@@ -165,9 +265,21 @@ def test_phase_review_requires_completed_implementation(tmp_path: Path) -> None:
     refused = _invoke(root, shipped, args + selector)
     assert refused.exit_code == 2 and "not next" in refused.output, refused.output
     assert _brief_of(_invoke(root, shipped, args).output)["step"] == "code"
-    result = _invoke(root, shipped, [
-        "run", "resolve", "r1", "--step", "code", "--item", "phase/1", "--state", "done",
-    ])
+    result = _invoke(
+        root,
+        shipped,
+        [
+            "run",
+            "resolve",
+            "r1",
+            "--step",
+            "code",
+            "--item",
+            "phase/1",
+            "--state",
+            "done",
+        ],
+    )
     assert result.exit_code == 0, result.output
     issued = _invoke(root, shipped, args + selector)
     assert _brief_of(issued.output)["step"] == "review-phase"
@@ -199,14 +311,27 @@ def test_incompatible_rebind_cannot_discard_the_selected_stop(tmp_path: Path) ->
 
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
     shipped.mkdir()
-    result = _invoke(root, shipped, [
-        "run", "start", "fr-goal", "--branch", "b", "--run-id", "r",
-        "--stop-after", "spec-review",
-    ])
+    result = _invoke(
+        root,
+        shipped,
+        [
+            "run",
+            "start",
+            "fr-goal",
+            "--branch",
+            "b",
+            "--run-id",
+            "r",
+            "--stop-after",
+            "spec-review",
+        ],
+    )
     assert result.exit_code == 0, result.output
     state = load_run_state(root, "r")
     with pytest.raises(RunStateError, match="spec-review"):
-        rebind_shape(state, resolve_manifest_for_state(root, state), "brainstorm", "fr-goal-light", root)
+        rebind_shape(
+            state, resolve_manifest_for_state(root, state), "brainstorm", "fr-goal-light", root
+        )
 
 
 def test_preview_is_not_a_migration_trigger(tmp_path: Path, monkeypatch) -> None:
@@ -224,8 +349,17 @@ def test_preview_is_not_a_migration_trigger(tmp_path: Path, monkeypatch) -> None
     _commit_all(root)
     monkeypatch.delenv("FR_SKIP_MIGRATION", raising=False)
     before = snapshot(root)
-    result = _invoke(root, shipped, [
-        "run", "adopt", str(root / spec), "--stop-after", "spec-review", "--preview",
-    ])
+    result = _invoke(
+        root,
+        shipped,
+        [
+            "run",
+            "adopt",
+            str(root / spec),
+            "--stop-after",
+            "spec-review",
+            "--preview",
+        ],
+    )
     assert result.exit_code == 2 and "migrate" in result.output, result.output
     assert snapshot(root) == before

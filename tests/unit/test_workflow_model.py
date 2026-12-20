@@ -194,11 +194,18 @@ def test_solo_group_does_not_inherit_the_member_station() -> None:
     assert group.role == "engine" and group.steps[0].role == "copy-editor"
 
 
-@pytest.mark.parametrize("change", [
-    "staffing: stations", "coordinator: {station: editor}", "coordinator: {reason: why}",
-    "coordinator: {station: engine, reason: no}", "coordinator: {station: ed, reason: ' '}",
-    "coordinator: {station: Editor, reason: why}", "continuation: merge",
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "staffing: stations",
+        "coordinator: {station: editor}",
+        "coordinator: {reason: why}",
+        "coordinator: {station: engine, reason: no}",
+        "coordinator: {station: ed, reason: ' '}",
+        "coordinator: {station: Editor, reason: why}",
+        "continuation: merge",
+    ],
+)
 def test_bad_staffing_or_coordinator(change: str) -> None:
     with pytest.raises(WorkflowError):
         parse_manifest(SOLO + change)

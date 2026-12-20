@@ -104,6 +104,27 @@ def show(repo: Path, built: Built, path: str) -> str:
     return git(repo, "show", f"{built.sha}:{path}") + "\n"
 
 
+def test_a_carried_run_keeps_its_original_verification_default(repo: Path, monkeypatch) -> None:
+    from fr.placement.convert_check import _ComparisonLayout
+    from fr.workflow.resolve import recorded_workflow
+
+    from tests.unit.shipped_env import defaults_root
+
+    old_tree = old_layout(repo)
+    layout = _ComparisonLayout(old_tree.root, None, repo, "quiet")
+    merged = layout.as_merged(merged_features(layout, repo))
+    shapes = merged.shapes_elsewhere(f"moved__{world.B}")
+    shipped = repo / "shipped"
+    shipped.mkdir()
+    (shipped / "fr-goal.yaml").write_text(
+        "workflow: fr-goal\nschema: 2\nunit: run\nverification: client-live\n"
+    )
+    monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(defaults_root(shipped, "workflows")))
+    assert recorded_workflow("fr-goal", repo).verification == "client-live"
+    assert shapes == ["fr-goal@1"]
+    assert recorded_workflow(shapes[0], repo).verification == "candidate"
+
+
 def test_a_whole_conversion_has_no_difference(repo: Path) -> None:
     said = asked(repo, made(repo))
     assert said.problems == () and said.expected == ()

@@ -35,22 +35,29 @@ def _manifest(text: str):
     return parse_manifest(text)
 
 
-@pytest.mark.parametrize("step", [
-    "kind: cli, station: engine, run: echo, for_each: phase",
-    "kind: cli, station: engine, run: echo, skill: x",
-    "kind: cli, station: engine, run: echo, tier: hard",
-    "kind: cli, station: editor, run: echo",
-    "kind: agent, station: engine, agent: reader",
-    "kind: agent, station: editor, skill: x, run: echo",
-    "kind: agent, station: editor, agent: ' '",
-    "kind: agent, station: bad_role, agent: x",
-    "kind: agent, agent: x",
-    "kind: agent, station: ed, skill: x, emits: [pr]",
-    "kind: agent, station: ed, skill: x, gate: operator, for_each: phase",
-    "kind: agent, station: engine, for_each: phase, steps: [{id: b, kind: agent, agent: x}]",
-    "kind: agent, station: engine, for_each: phase, steps: [{id: b, kind: cli, station: engine, run: echo}]",
-    "kind: agent, station: engine, for_each: phase, steps: [{id: b, kind: agent, station: ed, agent: x, gate: operator}]",
-])
+@pytest.mark.parametrize(
+    "step",
+    [
+        "kind: cli, station: engine, run: echo, for_each: phase",
+        "kind: cli, station: engine, run: echo, skill: x",
+        "kind: cli, station: engine, run: echo, tier: hard",
+        "kind: cli, station: engine, run: echo, evidence: [review]",
+        "kind: cli, station: engine, run: echo, emits: [report]",
+        "kind: cli, station: editor, run: echo",
+        "kind: agent, station: engine, agent: reader",
+        "kind: agent, station: editor, skill: x, run: echo",
+        "kind: agent, station: editor, agent: ' '",
+        "kind: agent, station: bad_role, agent: x",
+        "kind: agent, agent: x",
+        "kind: agent, station: ed, skill: x, emits: [pr]",
+        "kind: agent, station: ed, skill: x, gate: operator, for_each: phase",
+        "kind: agent, station: engine, for_each: phase, steps: [{id: b, kind: agent, agent: x}]",
+        "kind: agent, station: engine, for_each: phase, "
+        "steps: [{id: b, kind: cli, station: engine, run: echo}]",
+        "kind: agent, station: engine, for_each: phase, "
+        "steps: [{id: b, kind: agent, station: ed, agent: x, gate: operator}]",
+    ],
+)
 def test_solo_invalid_execution_refused_at_check_and_before_isolation(
     tmp_path: Path, step: str
 ) -> None:
@@ -60,7 +67,10 @@ def test_solo_invalid_execution_refused_at_check_and_before_isolation(
     (shipped / "solo.yaml").write_text(
         f"workflow: solo\nschema: 2\nunit: run\nsteps: [{{id: a, {step}}}]\n"
     )
-    for args, code in [(["workflow", "check", "solo"], 1), (["run", "start", "solo", "--branch", "b"], 2)]:
+    for args, code in [
+        (["workflow", "check", "solo"], 1),
+        (["run", "start", "solo", "--branch", "b"], 2),
+    ]:
         result = _invoke(None, repo, shipped, args)
         assert result.exit_code == code, result.output
         assert "workflow" in result.output and "isolation" not in result.output

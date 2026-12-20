@@ -16,8 +16,8 @@ from fr.journal.model import (
     unauthorized_fixes,
 )
 from fr.run.adopt import (
-    Adoption,
     AdoptError,
+    Adoption,
     _adopted_run_id,
     _observe,
     build_run_state,
@@ -26,6 +26,7 @@ from fr.run.adopt import (
 from fr.run.model import RunState, StopAfter
 from fr.run.running import runs_on_branch
 from fr.run.solo import check_target, select
+from fr.workflow.artifacts import emitted_artifacts
 from fr.workflow.model import WorkflowManifest
 
 
@@ -36,9 +37,13 @@ def _require_review(path: Path, review: str) -> None:
         entries = parse_journal(path.read_text(encoding="utf-8"))
     except JournalParseError as e:
         raise AdoptError(f"{review}: cannot read {path}: {e}") from e
-    if not any(
-        e.kind == "review" and e.scope == "spec" and (e.step or e.id) == review for e in entries
-    ) or "open" in effective_finding_states(entries).values() or unauthorized_fixes(entries):
+    if (
+        not any(
+            e.kind == "review" and e.scope == "spec" and (e.step or e.id) == review for e in entries
+        )
+        or "open" in effective_finding_states(entries).values()
+        or unauthorized_fixes(entries)
+    ):
         raise AdoptError(f"{review} is not proven by a review and closed findings in {path}")
 
 
@@ -77,7 +82,11 @@ def infer_review(
     if not spec_rel:
         raise AdoptError(f"{stop.step} needs the owned spec")
     spec = layout.emitted(spec_rel)
-    if not spec.is_file() or spec.is_symlink() or spec.resolve() not in held_here(layout, "spec").values():
+    if (
+        not spec.is_file()
+        or spec.is_symlink()
+        or spec.resolve() not in held_here(layout, "spec").values()
+    ):
         raise AdoptError(f"{spec_rel} is not a live, owned spec")
     if not layout.archives and layout.home_of(target) != layout.home_of(spec):
         raise AdoptError("the plan and spec must have the same owner")
@@ -96,7 +105,7 @@ def infer_review(
         raise AdoptError("the spec journal cannot be a link")
     if journal.exists():
         inputs["journal:spec"] = journal
-    prefix = shape.steps[:shape.steps.index(requested)]
+    prefix = shape.steps[: shape.steps.index(requested)]
     prior = [s.id for s in prefix]
     allowed = {
         "spec-review": [["brainstorm"]],
@@ -112,11 +121,17 @@ def infer_review(
     for step in prefix:
         if step.kind != "agent" or step.iterates or (step.gate and step.id != "brainstorm"):
             raise AdoptError(f"cannot infer {step.id} from a document")
+        outputs = emitted_artifacts(step.emits)
         if step.id in ("spec-review", "spec-plan-review"):
+            if outputs or set(step.evidence) - {"review", "reviewer", "findings"}:
+                raise AdoptError(
+                    f"{step.id}: the journal does not prove all required outputs and evidence"
+                )
             _require_review(journal, step.id)
         else:
             required = "spec" if step.id == "brainstorm" else "plan"
-            if required not in step.emits or set(step.evidence) - {"single-phase"}:
+            allowed_evidence = {"single-phase"} if step.id == "plan" else set()
+            if outputs != (required,) or set(step.evidence) - allowed_evidence:
                 raise AdoptError(f"{step.id}: the {required} does not prove its prerequisites")
             if "single-phase" in step.evidence and (
                 not plan or sum(p.phase.tag != "manual" for p in plan.phases) != 1
@@ -126,9 +141,12 @@ def infer_review(
     if unreadable:
         raise AdoptError(f"cannot disambiguate runs: {unreadable[0][0]} is unreadable")
     applicable = [
-        r.run for r in runs if any(
+        r.run
+        for r in runs
+        if any(
             layout.emitted(value) in (spec, target)
-            for record in r.steps.values() for name, value in (record.emitted or {}).items()
+            for record in r.steps.values()
+            for name, value in (record.emitted or {}).items()
             if name in ("spec", "plan")
         )
     ]
@@ -146,8 +164,11 @@ def infer_review(
     if layout.path("run", rid).exists():
         raise AdoptError(f"run {rid} already exists")
     state = build_run_state(
-        shape, Adoption(stop.step, spec=spec_rel, plan=plan_rel), run_id=rid,
-        branch=branch, started=dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat(),
+        shape,
+        Adoption(stop.step, spec=spec_rel, plan=plan_rel),
+        run_id=rid,
+        branch=branch,
+        started=dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat(),
     )
     digest = hashlib.sha256(shape.model_dump_json().encode())
     for value in (branch, rid, stop.step, spec_rel, plan_rel or ""):

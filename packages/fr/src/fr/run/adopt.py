@@ -1109,11 +1109,14 @@ def adopt_run(
     except WorkflowError as e:
         raise AdoptError(str(e)) from e
 
-    if stop_after and (document or (stop_after.step == "plan" and not supersede)):
+    if stop_after and (document or stop_after.step == "plan"):
         from fr.run.document_review import infer_review
 
         if supersede or take_over or pr_url or (preview and expect is not None):
-            raise AdoptError("document review takes only the review inputs and --preview or --expect")
+            raise AdoptError(
+                "standalone plan or review cannot combine --supersede, --take-over, "
+                "a PR or both --preview and --expect"
+            )
         refuse_disabled(name, repo_root)
         if errors := check_workflow(manifest, repo_root):
             raise AdoptError(f"invalid workflow: {errors[0]}")
@@ -1125,7 +1128,9 @@ def adopt_run(
             raise AdoptError(f"cannot read review inputs: {e}") from e
         if preview:
             if notes is not None:
-                notes.append(f"preview: {state.run} next: {state.cursor}; adopt with --expect {revision}")
+                notes.append(
+                    f"preview: {state.run} next: {state.cursor}; adopt with --expect {revision}"
+                )
         elif document and expect != revision:
             raise AdoptError("review inputs not previewed or changed; repeat with --preview")
         else:
@@ -1178,7 +1183,9 @@ def adopt_run(
     if old_state is not None:
         if name == old_state.workflow.partition("@")[0]:
             try:
-                manifest = recorded_workflow(old_state.workflow, repo_root, shipped_root=shipped_root)
+                manifest = recorded_workflow(
+                    old_state.workflow, repo_root, shipped_root=shipped_root
+                )
             except WorkflowError as e:
                 raise AdoptError(str(e)) from e
         elif not old_state.workflow.endswith(f"@{manifest.schema_version}"):
@@ -1247,7 +1254,9 @@ def adopt_run(
         carried=lambda n: _open_carried(repo_root, plan_rel, n) if plan_rel else [],
     )
     if old_state and (old_state.stop_after or old_state.paused or old_state.reshape_history):
-        raise AdoptError("supersession would lose a stop or reshape history; resume the existing run")
+        raise AdoptError(
+            "supersession would lose a stop or reshape history; resume the existing run"
+        )
     if stop_after:
         state = solo.select(repo_root, manifest, state, stop_after, entering=True)
     if old_id is None or old_state is None:

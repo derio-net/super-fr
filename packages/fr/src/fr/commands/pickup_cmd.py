@@ -114,7 +114,11 @@ def pickup_command(
             from fr.run.solo import handoff_text
 
             typer.echo(handoff_text(run_state))
-            if run_state.paused or run_state.steps[run_state.cursor].state != "done":
+            if (
+                run_state.paused
+                or run_state.steps[run_state.cursor].state != "done"
+                or "deliver" not in run_state.steps
+            ):
                 return
         try:
             if devops_gated(repo_root, run_state):  # spec 2026-10-22-fr-ops R16
