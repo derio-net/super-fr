@@ -342,3 +342,28 @@ Retain the issued projection terms and compare the applicable code revision and 
 ### p2-r16-resolved · finding [fixed] · resolves p2-r16: Public handoffs expose raw emitted prose and embedded host paths instead of logical references. (phase 2)
 
 Use opaque output references in handoffs and redact embedded paths from projected free text.
+
+<!-- fr:journal kind=decision scope=plan id=p3-receipt-owner created=2026-12-20T19:19:59+00:00 phase=3 -->
+### p3-receipt-owner · decision · The containing commit is the publication receipt (phase 3)
+
+A checked return owns an exact path set. Its boundary trailer identifies the ticket, attempt and return, with a separate digest of the result. The containing commit supplies the git identity; the cursor never tries to name its own commit. A failed command completion leaves its committed intent open for inspection.
+
+<!-- fr:journal kind=decision scope=plan id=p3-confirm-before-continuing created=2026-12-20T19:19:59+00:00 phase=3 -->
+### p3-confirm-before-continuing · decision · A fetched tracking ref alone is not acknowledgement (phase 3)
+
+A git push can advance a local remote-tracking ref before the process reports a failure. Remember which receipt is awaiting acknowledgement in the writer's git directory. Check it against fetched content before consuming approval or continuing a chain. A run's approval is outside its payload and binds one request, including the actual heads and destinations.
+
+<!-- fr:journal kind=decision scope=plan id=p3-test-proof created=2026-12-20T19:19:59+00:00 phase=3 -->
+### p3-test-proof · decision · A green check belongs to the tested code and base (phase 3)
+
+Schema 2 uses one test-witness path for records and flags. Reuse rechecks code and base, and CI reuse asks the forge again. A local suite result cannot stand in for the actual open PR at delivery. The settlement gate, not the local log, decides how to handle conflicts on a managed PR.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-focused-checks created=2026-12-20T19:19:59+00:00 phase=3 -->
+### p3-focused-checks · discovery · Placement faults and proof outcomes exercised in isolation (phase 3)
+
+The focused placement, policy and tripwire selection passed 85 tests. The final boundary and proof selection passed 24, including installed solo-boundaries, solo-ci and solo-tickets and scenario registration. Pending tests preserved cursor and record bytes, a lost push acknowledgement did not rerun work, and a changed payload held. Ruff and scoped mypy passed. These checks are advisory, not suite evidence.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-first-creation created=2026-12-20T19:19:59+00:00 phase=3 -->
+### p3-first-creation · discovery · A stealth target directory need not exist before the first write (phase 3)
+
+The first bounded check reported two plan creation failures. Lock and publish from the tracking checkout rather than the target subtree. After correction 59 placement and ticket tests passed and the one-worker bounded tier passed 871, leaving 314 to the deadline. CI remains the suite witness.
