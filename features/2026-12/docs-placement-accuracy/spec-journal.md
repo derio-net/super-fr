@@ -382,3 +382,15 @@ Findings:
 - 42: set the runner in the repo's .fr/triage.yaml, without its configuration space (config/migrate.py:54)
 
 Changed: That sentence says the file is on fr-config under quiet and is changed by a pull request into that branch.
+
+<!-- fr:journal kind=discovery scope=spec id=page-merge-protection created=2026-12-20T23:34:33+00:00 -->
+### page-merge-protection · discovery · docs/merge-protection.md: corrected
+
+Phase 3 audit.
+
+Findings:
+- 'What the wave driver does with it' does not say the driver refuses a repo under the repo placement (triage/placement_gate.py:1-33 SERVED={quiet,stealth})
+- 327/367/498: .fr/triage.yaml not located
+- CI on demand: 'most pushes only record fr's progress', and the reused lane's 'full tree includes the records'; both hold only under repo
+
+Changed: Adds the quiet/stealth-only rule and names .fr/triage.yaml on fr-config; the CI-progress and merge-tree sentences are qualified to repo.
