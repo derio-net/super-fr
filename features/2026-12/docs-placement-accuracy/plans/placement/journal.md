@@ -1,2 +1,72 @@
 <!-- fr:journal-schema=6 -->
 # Journal: 2026-12-docs-placement-accuracy--placement
+
+<!-- fr:journal kind=decision scope=plan id=p1-commit-is-a-verb created=2026-12-20T22:39:13+00:00 phase=1 -->
+### p1-commit-is-a-verb · decision · R6 reads "commit" only as a verb with its object (phase 1)
+
+`fr.docs.placement.COMMIT` matches `git add`, `git commit`, and "commit" followed by its
+object ("commit it", "commit the ...", "commit `.fr/x`"), never the noun. Matching every
+"commit" reported four pages that only mention a commit ("at the built commit", "the one
+commit named in", "a commit that nothing pushes") next to a `.fr/` path. Pinned by
+`test_a_config_file_named_without_telling_the_reader_to_commit_it` and
+`test_each_way_of_telling_the_reader_to_commit`.
+
+<!-- fr:journal kind=decision scope=plan id=p1-r6-introducer created=2026-12-20T22:39:13+00:00 phase=1 -->
+### p1-r6-introducer · decision · R6 counts the list's introducing paragraph and a fence's qualified lead-in (phase 1)
+
+R6 says "neither it nor its heading". The scan also accepts the paragraph that introduces
+the list and, for a fence, a qualified lead-in, the same units R5 accepts, so one
+sentence such as "Under the repo placement:" qualifies both a path and a `git add` in the
+steps below it. A nested list item is qualified by the list's introducing paragraph, not
+by its parent item, as R5 is written.
+
+<!-- fr:journal kind=discovery scope=plan id=p1-docs-yaml-reaches-fr-config created=2026-12-20T22:39:13+00:00 phase=1 -->
+### p1-docs-yaml-reaches-fr-config · discovery · How `.fr/docs.yaml` reaches fr-config under quiet (phase 1)
+
+No fr verb writes `.fr/docs.yaml`. Under quiet fr ignores a product copy and says so
+(`fr: ignoring the product checkout's .fr/ under quiet: docs.yaml`). A change reaches
+`fr-config` by a pull request into that branch (`fr.config.change`, docs/merge-protection.md).
+`fr migrate artifacts --yes` moves a product copy only once the default branch has
+committed it (observed: "fr moves only what the default branch has committed; land the
+change there first"), proposing it to `fr-config` as a pull request when the branch exists
+without the file (`fr.config.migrate`, case 3), and drops the product copy on a later run once
+the branch holds the same bytes (case 2). Under stealth the pull request goes to the
+tracking repo's `<branch>-config`. docs/docs-currency.md now says exactly this.
+
+<!-- fr:journal kind=discovery scope=plan id=p1-placement-findings-baseline created=2026-12-20T22:39:13+00:00 phase=1 -->
+### p1-placement-findings-baseline · discovery · 34 placement findings on 14 pages remain for phases 3-5 (phase 1)
+
+After phase 1, `fr docs check --base origin/main` reports no stale page and 34 `placement`
+findings: docs/epics.md 3, docs/explainers/01-fr-goal.md 6, fr-acceptance.md 4,
+fr-brainstorming-and-plan.md 4, fr-debugging.md 1, fr-dispatch.md 2, fr-isolation.md 1,
+fr-progress.md 2, docs/gate-backfill.md 2, docs/ops.md 3,
+docs/reference/acceptance-matrix.md 2, plan-model.md 2, workflow-shapes.md 1,
+docs/tester-gate.md 1. The full output is outside the repo at
+~/.cache/fr/docs-placement-accuracy-phase1-findings.txt. docs/docs-currency.md is clean.
+
+<!-- fr:journal kind=discovery scope=plan id=p1-cli-help-and-stamps created=2026-12-20T22:39:13+00:00 phase=1 -->
+### p1-cli-help-and-stamps · discovery · The check's help string and two reference pages changed with the code (phase 1)
+
+`fr docs check`'s help now names placement advice, and the CLI tree was regenerated with
+`scripts/sync-readme.py`. Its hand-written row in docs/reference/cli.md says the same.
+docs/reference/workflow-shapes.md covers `fr/run/**`, so the `docs_witness` change made it
+stale; its stamp now says it is still true. Phase 5 still audits both pages whole.
+
+<!-- fr:journal kind=discovery scope=plan id=p1-fast-tier-oom created=2026-12-20T22:39:13+00:00 phase=1 -->
+### p1-fast-tier-oom · discovery · The declared fast tier's `-n 4` workers are OOM-killed in this devcontainer (phase 1)
+
+The devcontainer has 1.9 GiB and no swap, with about 1.4 GiB in use before pytest starts.
+Three runs of the declared fast tier with `-n 4` (and one with `-n 2`) lost workers
+("node down: Not properly terminated"); the cgroup's `oom_kill` count rose from 24 to 43,
+and the replacement workers then fail collection with "import file mismatch". No test
+assertion failed. The same selection run with `-n 0` passed: 1611 passed, 6 skipped, exit 0.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p1-t4 created=2026-12-20T22:39:13+00:00 phase=1 -->
+### no-refactor-p1-t4 · discovery · no-refactor-because P1.T4 (phase 1)
+
+The task adds one scenario script and its test. Its fr-config write repeats the plumbing quiet_clone uses for triage.yaml; making quiet_clone take any file would touch every queue scenario that calls it, which is outside this phase.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p1-t5 created=2026-12-20T22:39:13+00:00 phase=1 -->
+### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
+
+Docs and rule text only, plus the mirrors and the CLI tree the sync scripts regenerate; there is no code in the task to clean.
