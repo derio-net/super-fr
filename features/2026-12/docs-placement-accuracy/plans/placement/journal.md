@@ -182,3 +182,64 @@ reset.py is one pure function and a dumper; the command reuses writer_for, link_
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 Skill, agent and docs text plus the generated mirrors, the agents kind's version bump by the documented procedure, and regenerated README/CLI blocks: no code to clean.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-20T23:18:05+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · R12's reset would break test_writing_standards_docs.py, which pinned the repo's own docs-accuracy definition on origin/fr-config (phase 2)
+
+Reviewer ReviewPhase2Lens tagged this in scope: this change is wrong or incomplete here. Evidence: tests/unit/test_writing_standards_docs.py:186-198 at c31a3ab9ff.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-20T23:18:05+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · .claude/rules/explainers-currency.md still described the old repo-defined docs-accuracy lens (phase 2)
+
+Reviewer ReviewPhase2Lens tagged this in scope: this change is wrong or incomplete here. Evidence: .claude/rules/explainers-currency.md:108-113,156-158 at c31a3ab9ff.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-20T23:18:05+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · docs/explainers/01-fr-goal.md said the review-lenses guide has four shipped texts (phase 2)
+
+Reviewer ReviewPhase2Lens tagged this in scope: this change is wrong or incomplete here. Evidence: docs/explainers/01-fr-goal.md:1142 at c31a3ab9ff.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-20T23:18:05+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · An unreadable .fr/lenses.yaml under repo gave a traceback and exit 1 from fr lenses reset, not exit 2 (phase 2)
+
+Reviewer ReviewPhase2Lens tagged this in scope: this change is wrong or incomplete here. Evidence: packages/fr/src/fr/commands/lenses_cmd.py:201,206 at c31a3ab9ff.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-20T23:18:05+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · fr lenses reset had no stealth tree-path test and no writer-error exit test (phase 2)
+
+Reviewer ReviewPhase2Lens tagged this in scope: this change is wrong or incomplete here. Evidence: tests/unit/test_lenses_reset.py at c31a3ab9ff.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-12-20T23:18:05+00:00 phase=2 -->
+### review-p2 · review · Phase 2 review: 5 in-scope findings, all fixed (phase 2)
+
+The dispatched reviewer ReviewPhase2Lens (anthropic/claude-opus-5-5) reviewed f6951cd308..c31a3ab9ff against spec R10-R13 and plan phase 2.
+
+Found correct: the R10 lens text and its wheel copy, R11 under repo, quiet and stealth (fetched-tip base, refusals, key order, comments, empty mapping), the security base check, READ_ONLY_COMMANDS reasoning, the agents-kind bump, and the R13 texts.
+
+Raised p2-r1..p2-r5, all in scope. Each was verified against the code and fixed (ea22c36435, 61c732585f, f686e60964, c0cba144a6), with tests for the code fixes.
+
+Fast tier after the fixes (-n 0): 1956 passed, 715 skipped, exit 0.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-20T23:18:05+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: R12's reset would break test_writing_standards_docs.py, which pinned the repo's own docs-accuracy definition on origin/fr-config (phase 2)
+
+Fixed in ea22c36435; pinned by test_writing_standards_docs.py::test_the_docs_accuracy_lens_is_required_for_every_published_page, which checks the rule and the effective lens both on fr-config as it is and with reset_config applied.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-20T23:18:05+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: .claude/rules/explainers-currency.md still described the old repo-defined docs-accuracy lens (phase 2)
+
+Fixed in 61c732585f; the rule now describes the shipped lens and the path rule, and the OpenCode mirror is regenerated.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-20T23:18:05+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: docs/explainers/01-fr-goal.md said the review-lenses guide has four shipped texts (phase 2)
+
+Fixed in f686e60964; the page now says five texts, and its stamp is updated.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-20T23:18:05+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: An unreadable .fr/lenses.yaml under repo gave a traceback and exit 1 from fr lenses reset, not exit 2 (phase 2)
+
+Fixed in c0cba144a6; pinned by test_lenses_reset.py::test_an_undecodable_file_is_refused_with_exit_2_not_a_traceback and ::test_a_file_it_cannot_write_is_refused_with_exit_2.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-20T23:18:05+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: fr lenses reset had no stealth tree-path test and no writer-error exit test (phase 2)
+
+Fixed in c0cba144a6; pinned by test_lenses_reset.py::test_stealth_reads_and_proposes_the_file_below_the_target_dir and ::test_a_writer_that_fails_is_refused_with_exit_2_and_proposes_nothing (fetch, tip, propose).
