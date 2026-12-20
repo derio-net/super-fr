@@ -372,3 +372,13 @@ Findings:
 - 294: 'reads .fr/settings.yaml on its default branch'; it reads fr-config when that branch holds a quiet switch (settings/remote.py:75-85, config/space.py:519)
 
 Changed: Each claim is qualified per placement, and the settings read is corrected to fr-config.
+
+<!-- fr:journal kind=discovery scope=spec id=page-herdr-control-sessions created=2026-12-20T23:34:18+00:00 -->
+### page-herdr-control-sessions · discovery · docs/herdr-control-sessions.md: corrected
+
+Phase 3 audit.
+
+Findings:
+- 42: set the runner in the repo's .fr/triage.yaml, without its configuration space (config/migrate.py:54)
+
+Changed: That sentence says the file is on fr-config under quiet and is changed by a pull request into that branch.
