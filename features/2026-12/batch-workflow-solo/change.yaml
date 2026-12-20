@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: Drive workflows with solo station roles, resumable step commits and reviewed operations and tester checks for planless fixes.
