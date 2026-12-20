@@ -58,15 +58,20 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-20T15:40:35+00:00'
           agent: EpicTriagePhase
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: openai-codex/gpt-6.2-sol
           tier: standard
           bound: openai-codex/gpt-6.2-sol
           session: cc112d41-1830-4383-968f-776678fc9ea6
+          returned: '2026-12-20T16:20:41+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
