@@ -34,7 +34,7 @@ Every step id follows `P<n>.T<n>.S<n>` (phase, task, step). The renderer / obser
 
 ## Procedure
 
-**Epic child.** For `epic: <slug>#S<n>`, read the landed chart and decisions, check target eligibility per `fr-wayfinding` and run `fr epic check <slug> --ready S<n>` in isolation before questions or plan edits. Stop on failure.
+**Epic child.** For `epic: <slug>#S<n>`, read the landed chart and decisions, check target eligibility per `fr-wayfinding` and run `fr epic check <slug> --ready S<n>` in isolation before questions or planning (stealth with parent: add `--offline`; require local proof). Stop on failure.
 Plan only the linked spec and the decisions it cites. Never rewrite a frozen spec.
 
 1. Read context (recent commits, existing plans, spec file).
