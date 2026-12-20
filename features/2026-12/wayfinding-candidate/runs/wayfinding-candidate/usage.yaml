@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-wayfinding-candidate
+captures:
+- host: h-203d497e
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-20T15:03:32+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 01a293f4-93fe-72bc-a83f-9569ae62c730
+    unavailable: reader failed

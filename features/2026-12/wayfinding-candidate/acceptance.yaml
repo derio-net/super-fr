@@ -1,0 +1,45 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-wayfinding-candidate
+repo: derio-net/super-fr
+rows:
+  - id: wayfinding-decision-trail
+    capability: Epics
+    acceptance: An operator can recover a chart from imported decisions without passing
+      them off as fresh answers, follow a replacement by stable ID, and distinguish
+      a ready child from one still blocked.
+    origin:
+    - spec:2026-12-wayfinding-candidate#R1
+    - spec:2026-12-wayfinding-candidate#R2
+    - spec:2026-12-wayfinding-candidate#R3
+    - spec:2026-12-wayfinding-candidate#R4
+    - spec:2026-12-wayfinding-candidate#R5
+    - spec:2026-12-wayfinding-candidate#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/wayfinding.sh
+amendments:
+  - row: epic-wayfinding-skill
+    op: set-status
+    base: 1
+    status: not-implemented
+    notes: Offline authoring and neutral packaging pending.
+    verify: candidate
+    scenario: tests/scenarios/wayfinding.sh
+    why: W2 contributes the chart and child handoff, not triage collection.
+  - row: epic-forge-live
+    op: set-status
+    base: 1
+    status: walk-owed
+    notes: No real epic, publication or live triage action in this candidate.
+    issues:
+    - derio-net/super-fr#1658
+    - derio-net/super-fr#2084
+    verify: live
+    why: The released-build chart and publication walk remains separate from W2.

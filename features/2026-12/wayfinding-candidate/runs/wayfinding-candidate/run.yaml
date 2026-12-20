@@ -1,16 +1,19 @@
 schema_version: 13
 run: 2026-12-wayfinding-candidate
-workflow: fr-goal@1
+workflow: fr-goal-light@1
 branch: feat/wayfinding-candidate
 started: '2026-12-20T14:58:07+00:00'
-cursor: brainstorm
+cursor: plan
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-20T14:58:34+00:00'
-  spec-review:
-    state: pending
+    state: done
+    at: '2026-12-20T15:03:31+00:00'
+    answered_by: agent
+    emitted:
+      spec: spec.md
   plan:
+    state: pending
+  spec-plan-review:
     state: pending
   plan-review:
     state: pending
