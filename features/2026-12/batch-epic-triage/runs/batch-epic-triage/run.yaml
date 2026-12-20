@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-triage
 workflow: fr-goal@1
 branch: feat/batch-epic-triage
 started: '2026-12-20T15:01:49+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -88,7 +88,10 @@ steps:
           visual: none
           findings: first-view-trust,first-unread-child,first-link-conflict,first-actionable,first-zero,board-legacy-keys,board-unknown,invalid-index,bounded-hints,current-state,active-history,p1b-r1,p1b-r2,p1b-r3,p1b-r4,p1b-r5
   journal-check:
-    state: pending
+    state: done
+    at: '2026-12-20T16:43:48+00:00'
+    exit: 0
+    stdout: ''
   lens-review:
     state: pending
   deliver:
