@@ -262,13 +262,23 @@ def obligations(
     from fr.verification.exit import run_plan, run_plan_dir
 
     at = layout or layout_for(root, read_only=True)
-    path = declaration_path(at, state.run)
+    try:
+        path = declaration_path(at, state.run)
+    except KeyError as exc:
+        # The frozen pre-conversion layout has no such kind. Its planned runs
+        # can only have a plan; a new contract must never infer absence here.
+        if exc.args != ("followup",):
+            raise
+        if not state.workflow.endswith("@1"):
+            raise ValueError(f"{state.run}: layout cannot read followup") from exc
+        path = None
     if state.workflow == DEBUG:
+        assert path is not None
         result = pinned(state, path.read_bytes().decode(), reviewed=reviewed, tree=tree)
         assert result.declaration
         result.declaration.policy(root)
         return replace(result, source=path)
-    if path.exists():
+    if path is not None and path.exists():
         raise ValueError(f"{state.run}: unexpected followup beside planned or legacy work")
     plan = run_plan_dir(root, state, layout=at)
     if plan is None:
