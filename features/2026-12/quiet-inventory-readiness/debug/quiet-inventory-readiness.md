@@ -15,3 +15,8 @@ Same offline harness, synthetic GitHub answers. (a) private GitHub.com repo whos
 ### ruled-out-subject · ruled-out · Recognising a slot by its release subject or a landed parent alone
 
 Rejected: a subject, branch name or landed parent can be forged or coincidental (issue's own constraint, operator direction). Evidence must come from the queue record AND the forge together.
+
+<!-- fr:journal kind=ruled-out scope=debug id=ruled-out-global-train created=2026-12-21T20:19:48+00:00 -->
+### ruled-out-global-train · ruled-out · Requiring no later train or build anywhere in the record
+
+Rejected (operator direction): the observed bug is exactly a 3-slot train followed by several completed slot-1-only trains; a global 'no later train' rule would keep slot 2 held. Only incompatible later use or loss of the SAME slot, or an open/uncertain train, holds it.
