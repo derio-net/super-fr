@@ -766,3 +766,464 @@ close_out holds per undischarged declared post-merge tester step at the feature 
 ### detached-status-wait-resolved · finding [fixed] · resolves detached-status-wait: fr run status on a schema-2 run from a detached checkout reported uncommitted cursor bytes for a snapshot copy. (phase 5)
 
 publication.waiting returns None for a snapshot copy. test_a_schema_2_run_read_from_a_detached_checkout_waits_on_no_publication fails without the fix.
+
+<!-- fr:journal kind=review scope=plan id=reviewed-lenses created=2026-12-21T07:12:12+00:00 -->
+### reviewed-lenses · review · Lens reviews raised 41 findings (40 in scope, 1 out); an earlier unattributed batch added 16 more
+
+LensDocs2, LensErrors2, LensSecurity2, LensSimplicity2 and LensTests2 (anthropic/claude-opus-5-5, the operator's m1 pin, one dispatch each) reviewed e4ab39b9..ddd23c9e. A later fix renamed commands/run_ticket.py, which the errors and simplicity returns named, so those two lenses were reviewed again over e4ab39b9..fc24e012 by LensErrors3 and LensSimplicity3, whose returns are the evidence for them; their nine new findings were fixed by LensFixFinal. The earlier two returns' findings stay recorded and fixed under prior-errors-r* and prior-simplicity-r* (no current return names them). An earlier batch of the same five lenses, dispatched together and so unattributable as evidence, is kept as history; its findings not raised again are recorded as lens-batch-* below. Every finding was verified against the code and fixed: LensFixCore (correctness, product 74d9775d), LensFixRefine (simplicity, tests, three gaps round 1 left, ed77f7b0), LensFixDocs (docs, help, skill and mirrors, fc24e012); the shape was corrected on fr at 76063061. Checks: ruff and mypy clean (716 files), five sync checks clean, docs 37 current; the fixers' unit runs 5679/5686, 7146/7153 and 8829/8831 with every failure passing on re-run; 8 installed scenarios passed after each round. Decisions taken: under stealth no obligations marker is posted (R7) and the post-merge gates hold instead of delivery; a run with more than one published digest reads unknown unless the reader holds the run's own source, and fr edits its own marker in place on re-delivery (no released fr posted one).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-devops-gate.md previewed fr ops gate --run for a planless fix without --gate ops-pre, and gave no post-merge route
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · ops.md stage 2 gave the ops-pre marker without run= and obligations=
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · workflow-shapes.md said reviewer is the station of every review; plan-review is engine
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · tester-gate.md did not describe the planless post-merge walk and kept a stale reviewed stamp
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-21T07:12:12+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: out of scope) · shape.md named workflow/check.py, which the diff does not change
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r1 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-errors-r1 · finding [open] (reviewer: in scope) · publication.waiting dropped the cause of every read failure, and fr pr create hid a pending-boundary reason
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r2 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-errors-r2 · finding [open] (reviewer: in scope) · Obligations were published only after a successful label sync, so labels off or an unlabelling forge left them unpublished while deliver warned
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r3 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-errors-r3 · finding [open] (reviewer: in scope) · A failed create_pr after the draft intent was saved became a permanent uncertain hold naming no intent file
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r4 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-errors-r4 · finding [open] (reviewer: in scope) · Unreadable ticket inputs were not named with their cause, and the reshape advice could be wrong
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r5 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-errors-r5 · finding [open] (reviewer: in scope) · debug_cutover recorded a failed first tip read as None silently, and confirmed() hid every error
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r6 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-errors-r6 · finding [open] (reviewer: in scope) · A trusted obligations marker that failed to parse read as no marker instead of unknown
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r7 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-errors-r7 · finding [open] (reviewer: in scope) · fr run dod swallowed forge errors and reported steps owed instead of exiting 2
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r8 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-errors-r8 · finding [open] (reviewer: in scope) · proof_recovery.revalidate reported a forge outage as pending CI (exit 75)
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r9 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-errors-r9 · finding [open] (reviewer: in scope) · shape.md named workflow/check.py as carrying schema 2
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · A later same-run obligations marker could weaken a run's obligations in every reader; passes compared only the digest
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · publish_obligations posted without checking that readers trust the posting account
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-security-r3 · finding [open] (reviewer: in scope) · OpsSource checked the pin on one read and parsed and trusted other reads
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-security-r4 · finding [open] (reviewer: in scope) · shape.md listed workflow/check.py as changed
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r1 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-simplicity-r1 · finding [open] (reviewer: in scope) · fr-debugging@2 was spelled in six modules and planless defined four times
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r2 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-simplicity-r2 · finding [open] (reviewer: in scope) · tickets special-cased fr-debugging@2 to add followup instead of the manifest declaring it
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r3 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-simplicity-r3 · finding [open] (reviewer: in scope) · solo.require_inputs hard-coded an inputs table that duplicated and diverged from manifest needs
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r4 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-simplicity-r4 · finding [open] (reviewer: in scope) · Workflow-name and document-review step-id sets were re-listed in four modules
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r5 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-simplicity-r5 · finding [open] (reviewer: in scope) · Control flow compared human-readable blocker and wake strings
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r6 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-simplicity-r6 · finding [open] (reviewer: in scope) · tickets.decide and Decision.issue could not be followed in one pass
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r7 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### prior-simplicity-r7 · finding [open] (reviewer: in scope) · tester/pre.py and tester/post.py each declared the same Prompt protocol
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · With labels off, sync_exit_labels returned before publishing obligations; tests called the publisher directly
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · Planless op and tester evidence was tested only under repo; after-merge routing and quiet trust trees never ran
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · The product-changed retry guard had no test; the existing one passed through another refusal
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · Publication recovery refusals had no tests, and a placement move ignored pending boundaries
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · post_ready ordered against earlier landings by label only, so a removed label dropped a typed hold
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · The @1 resolution test asserted only schema_version and not the frozen graph
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · The delivered shape named workflow/check.py as changed
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-simplicity-r8 · finding [open] (reviewer: in scope) · The schema-2 test was a raw endswith('@2') string at 30 sites in 22 modules
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-simplicity-r9 · finding [open] (reviewer: in scope) · document_review.infer_review did everything in 133 lines and imported adopt.py's private helpers
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r10 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-simplicity-r10 · finding [open] (reviewer: in scope) · Content digests were hand-rolled in three places beside ticket_inputs' helpers
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r11 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-simplicity-r11 · finding [open] (reviewer: in scope) · draft.py sniffed GitLab URLs to accept a Draft title prefix the adapter should strip
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-errors-r10 · finding [open] (reviewer: in scope) · ops gate run_binding reported an unpublished or untrusted marker as a changed declaration, without digests
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-errors-r11 · finding [open] (reviewer: in scope) · plan_table.before_create dropped unreadable cursors' causes, named no open tickets and merged three spec refusals
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r12 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-errors-r12 · finding [open] (reviewer: in scope) · Publication refusals named no keys, owners or destination, and reconcile advised a retry for causes it cannot fix
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r13 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-errors-r13 · finding [open] (reviewer: in scope) · returns.transition and check_supersession dropped the drift detail and called unreadable inputs changed
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r14 created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### l-errors-r14 · finding [open] (reviewer: in scope) · An unreadable, too-open or foreign receipt read as absent and the walk was asked for again
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-gate-unread created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-gate-unread · finding [open] (reviewer: in scope) · gate pass read any failed comment read as nothing typed and moved the label without the complete join
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-tester-receipt created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-tester-receipt · finding [open] (reviewer: in scope) · A planless post-merge tester pass took journal outcomes with no human receipt
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-walk-lenient created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-walk-lenient · finding [open] (reviewer: in scope) · The post-merge walker read the journal leniently and appended to a corrupt one
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-refusal-detail created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-refusal-detail · finding [open] (reviewer: in scope) · Input-changed and CI-proof refusals did not name what changed
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-drift-check created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-drift-check · finding [open] (reviewer: in scope) · The input and contract drift comparison was written four times
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-run-ticket-name created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-run-ticket-name · finding [open] (reviewer: in scope) · commands/run_ticket.py held no ticket logic and chose behaviour by keyword names
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-first-publication-test created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-first-publication-test · finding [open] (reviewer: in scope) · The comments-off first-publication refusal had no test
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-stale-fix-test created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-stale-fix-test · finding [open] (reviewer: in scope) · tester-pre's stale-fix refusal had no test
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-refusal-table-test created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-refusal-table-test · finding [open] (reviewer: in scope) · The invalid-execution table asserted only the exit code for 16 cases
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-weak-assertions created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-weak-assertions · finding [open] (reviewer: in scope) · Two tests asserted no success or no reason
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-lifecycle-unread-test created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-lifecycle-unread-test · finding [open] (reviewer: in scope) · release_forge lifecycleUnread had no test
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-docs-revision-claim created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-docs-revision-claim · finding [open] (reviewer: in scope) · 01-fr-goal.md said claims take only --ticket
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-docs-skill-marker created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-docs-skill-marker · finding [open] (reviewer: in scope) · The fr-devops-gate skill's ops-pre marker lacked run= and obligations=
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-docs-checker-name created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-docs-checker-name · finding [open] (reviewer: in scope) · fr-exit-gates.md named release_forge.py as the release checker
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-docs-cli-help created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-docs-cli-help · finding [open] (reviewer: in scope) · fr ops stub and fr tester help was stale
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-docs-plan-model created=2026-12-21T07:12:12+00:00 state=open review_scope=in -->
+### lens-batch-docs-plan-model · finding [open] (reviewer: in scope) · plan-model.md said --revision only when the brief names one
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-devops-gate.md previewed fr ops gate --run for a planless fix without --gate ops-pre, and gave no post-merge route
+
+fr-devops-gate.md gives --gate ops-pre and the post-merge route (fr ops apply --run --phase post-merge, fr gate pass --run). fc24e012.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: ops.md stage 2 gave the ops-pre marker without run= and obligations=
+
+ops.md stage 2 marker ends run=<run> obligations=<digest>; a planless section gives the route and post_ready's checks. fc24e012.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: workflow-shapes.md said reviewer is the station of every review; plan-review is engine
+
+workflow-shapes.md: reviewer for agent reviews, engine for commands including plan-review. fc24e012.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: tester-gate.md did not describe the planless post-merge walk and kept a stale reviewed stamp
+
+tester-gate.md describes the planless post-merge walk and its host receipt; reviewed stamp updated. fc24e012.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: shape.md named workflow/check.py, which the diff does not change
+
+shape.md corrected against the diff on fr at 76063061.
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r1-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-errors-r1 -->
+### prior-errors-r1-resolved · finding [fixed] · resolves prior-errors-r1: publication.waiting dropped the cause of every read failure, and fr pr create hid a pending-boundary reason
+
+waiting keeps the cause without the checkout path; fr pr create shows the pending reason. test_an_unreadable_publication_names_its_cause_without_the_checkout. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r2-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-errors-r2 -->
+### prior-errors-r2-resolved · finding [fixed] · resolves prior-errors-r2: Obligations were published only after a successful label sync, so labels off or an unlabelling forge left them unpublished while deliver warned
+
+Obligations publish independent of labels; unpublishable obligations of an owing run hold delivery (stealth: none posted, post-merge gates hold). test_an_owing_run_publishes_its_obligations_with_labels_off_and_the_driver_holds, test_an_owing_run_whose_obligations_cannot_be_published_holds_delivery. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r3-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-errors-r3 -->
+### prior-errors-r3-resolved · finding [fixed] · resolves prior-errors-r3: A failed create_pr after the draft intent was saved became a permanent uncertain hold naming no intent file
+
+Refusals name the intent file and release it after inspection; a corrupt intent reads unreadable. test_a_refused_create_names_its_intent_which_releases_it_after_inspection. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r4-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-errors-r4 -->
+### prior-errors-r4-resolved · finding [fixed] · resolves prior-errors-r4: Unreadable ticket inputs were not named with their cause, and the reshape advice could be wrong
+
+ticket_inputs.cause carries the cause without the checkout; the followup advice is the error's own. test_solo_tickets. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r5-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-errors-r5 -->
+### prior-errors-r5-resolved · finding [fixed] · resolves prior-errors-r5: debug_cutover recorded a failed first tip read as None silently, and confirmed() hid every error
+
+remember returns and triage prints what it could not read (first collection only, so no post-cutover credit); confirmed raises with the cause. test_debug_cutover. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r6-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-errors-r6 -->
+### prior-errors-r6-resolved · finding [fixed] · resolves prior-errors-r6: A trusted obligations marker that failed to parse read as no marker instead of unknown
+
+A trusted marker that fails to parse is unknown in both readers. test_a_later_or_garbled_marker_cannot_weaken_a_runs_obligations. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r7-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-errors-r7 -->
+### prior-errors-r7-resolved · finding [fixed] · resolves prior-errors-r7: fr run dod swallowed forge errors and reported steps owed instead of exiting 2
+
+fr run dod raises DodError (exit 2) on an unreadable forge; DoD landing test. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r8-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-errors-r8 -->
+### prior-errors-r8-resolved · finding [fixed] · resolves prior-errors-r8: proof_recovery.revalidate reported a forge outage as pending CI (exit 75)
+
+A forge failure during revalidation refuses naming the forge. test_a_forge_outage_while_revalidating_a_proof_is_not_pending_ci. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=prior-errors-r9-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-errors-r9 -->
+### prior-errors-r9-resolved · finding [fixed] · resolves prior-errors-r9: shape.md named workflow/check.py as carrying schema 2
+
+shape.md corrected on fr at 76063061.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: A later same-run obligations marker could weaken a run's obligations in every reader; passes compared only the digest
+
+Two markers for one run that disagree, or more than one digest without the run's source, read unknown and hold in fr and release_forge.py; source-holding readers compare the whole owed set; fr edits its own marker in place. Tests in test_lifecycle_joins, test_release_forge, test_planless_post_merge. 74d9775d, ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: publish_obligations posted without checking that readers trust the posting account
+
+publish_obligations refuses unless fr's posting account is a trusted writer. test_obligations_are_never_posted_as_an_account_the_readers_ignore. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-security-r3 -->
+### l-security-r3-resolved · finding [fixed] · resolves l-security-r3: OpsSource checked the pin on one read and parsed and trusted other reads
+
+OpsSource keeps the checked bytes for load and trust_tree and rechecks the file. test_the_ops_loaded_and_trusted_are_the_bytes_the_pin_checked. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-security-r4 -->
+### l-security-r4-resolved · finding [fixed] · resolves l-security-r4: shape.md listed workflow/check.py as changed
+
+shape.md corrected on fr at 76063061.
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r1-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-simplicity-r1 -->
+### prior-simplicity-r1-resolved · finding [fixed] · resolves prior-simplicity-r1: fr-debugging@2 was spelled in six modules and planless defined four times
+
+followup.is_debug and is_planless are the one definition; the literal lives in one constant. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r2-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-simplicity-r2 -->
+### prior-simplicity-r2-resolved · finding [fixed] · resolves prior-simplicity-r2: tickets special-cased fr-debugging@2 to add followup instead of the manifest declaring it
+
+Shipped fr-debugging.yaml: debug emits followup, review and deliver need it; special cases removed; reshape compatibility allows the added need; frozen v1 unchanged. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r3-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-simplicity-r3 -->
+### prior-simplicity-r3-resolved · finding [fixed] · resolves prior-simplicity-r3: solo.require_inputs hard-coded an inputs table that duplicated and diverged from manifest needs
+
+require_inputs reads the step's needs. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r4-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-simplicity-r4 -->
+### prior-simplicity-r4-resolved · finding [fixed] · resolves prior-simplicity-r4: Workflow-name and document-review step-id sets were re-listed in four modules
+
+SPEC_REVIEWS, DOCUMENT_REVIEWS in workflow/model.py and FROZEN_V1 in workflow/resolve.py. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r5-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-simplicity-r5 -->
+### prior-simplicity-r5-resolved · finding [fixed] · resolves prior-simplicity-r5: Control flow compared human-readable blocker and wake strings
+
+Named WAKE_* constants and Decision.stale/ineligible replace string comparisons. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r6-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-simplicity-r6 -->
+### prior-simplicity-r6-resolved · finding [fixed] · resolves prior-simplicity-r6: tickets.decide and Decision.issue could not be followed in one pass
+
+decide split into _requirements, _blockers, _next_action; Decision.effect() replaces the chain. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=prior-simplicity-r7-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=prior-simplicity-r7 -->
+### prior-simplicity-r7-resolved · finding [fixed] · resolves prior-simplicity-r7: tester/pre.py and tester/post.py each declared the same Prompt protocol
+
+One Prompt protocol in tester.pre. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: With labels off, sync_exit_labels returned before publishing obligations; tests called the publisher directly
+
+Same fix as prior-errors-r2, tested through deliver_label_sync and the driver's dependency and close-out joins. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: Planless op and tester evidence was tested only under repo; after-merge routing and quiet trust trees never ran
+
+Tests for quiet after-merge routing of planless op records and the quiet trust tree. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: The product-changed retry guard had no test; the existing one passed through another refusal
+
+Product-changed refusal tested under repo (real file change) and quiet. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: Publication recovery refusals had no tests, and a placement move ignored pending boundaries
+
+tests/unit/test_solo_publication_recovery.py covers the seven refusals; placement move refuses while a boundary is pending (move.pending_boundaries). ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: post_ready ordered against earlier landings by label only, so a removed label dropped a typed hold
+
+post_ready holds on every earlier landing's typed obligations on the default branch; typed-earlier case. 74d9775d, ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: The @1 resolution test asserted only schema_version and not the frozen graph
+
+@1 must equal the frozen definition and @2 the shipped one exactly. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: The delivered shape named workflow/check.py as changed
+
+shape.md corrected on fr at 76063061.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-simplicity-r8 -->
+### l-simplicity-r8-resolved · finding [fixed] · resolves l-simplicity-r8: The schema-2 test was a raw endswith('@2') string at 30 sites in 22 modules
+
+run.model.workflow_schema(state) reads the schema at every site; deliver uses is_debug. test_workflow_schema_is_the_number_after_the_last_at. c298113f.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-simplicity-r9 -->
+### l-simplicity-r9-resolved · finding [fixed] · resolves l-simplicity-r9: document_review.infer_review did everything in 133 lines and imported adopt.py's private helpers
+
+infer_review split into _requested_step, _review_inputs, _prove_prefix, _refuse_existing_runs, _revision with PROVABLE_PREFIXES; adopt's helpers public as observe_target and adopted_run_id. c298113f.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r10-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-simplicity-r10 -->
+### l-simplicity-r10-resolved · finding [fixed] · resolves l-simplicity-r10: Content digests were hand-rolled in three places beside ticket_inputs' helpers
+
+ticket_inputs.content_digest is the one helper; bytes and digest values unchanged, proven by the existing pin, receipt and obligations tests. c298113f.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r11-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-simplicity-r11 -->
+### l-simplicity-r11-resolved · finding [fixed] · resolves l-simplicity-r11: draft.py sniffed GitLab URLs to accept a Draft title prefix the adapter should strip
+
+The glab adapter strips the draft prefix when draft is true; draft.py no longer reads the URL. test_real_glabclient, test_solo_draft_recovery. c298113f.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-errors-r10 -->
+### l-errors-r10-resolved · finding [fixed] · resolves l-errors-r10: ops gate run_binding reported an unpublished or untrusted marker as a changed declaration, without digests
+
+run_binding separates a missing or untrusted marker, unreadable obligations and a changed digest (both digests named). test_a_marker_never_published_asks_for_delivery_not_a_second_review. c298113f.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-errors-r11 -->
+### l-errors-r11-resolved · finding [fixed] · resolves l-errors-r11: plan_table.before_create dropped unreadable cursors' causes, named no open tickets and merged three spec refusals
+
+before_create names unreadable cursors with causes, the open tickets, a missing --spec, and the three spec refusals with the drift. tests/unit/test_solo_refusal_causes.py. c298113f.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r12-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-errors-r12 -->
+### l-errors-r12-resolved · finding [fixed] · resolves l-errors-r12: Publication refusals named no keys, owners or destination, and reconcile advised a retry for causes it cannot fix
+
+Multiple boundaries listed with owners; the missing receipt names boundary, remote and branch; reconcile states the cause before naming fr run advance. test_solo_publication_recovery. c298113f.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r13-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-errors-r13 -->
+### l-errors-r13-resolved · finding [fixed] · resolves l-errors-r13: returns.transition and check_supersession dropped the drift detail and called unreadable inputs changed
+
+Drift.reason() and ticket_inputs.moved carry what moved; unreadable is called unreadable. test_solo_refusal_causes. c298113f.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r14-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=l-errors-r14 -->
+### l-errors-r14-resolved · finding [fixed] · resolves l-errors-r14: An unreadable, too-open or foreign receipt read as absent and the walk was asked for again
+
+receipt_problem names the path and why a receipt is rejected; a rejected one is not asked to be walked again. test_a_rejected_receipt_names_its_path_and_why_instead_of_asking_for_a_walk. c298113f.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-gate-unread-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-gate-unread -->
+### lens-batch-gate-unread-resolved · finding [fixed] · resolves lens-batch-gate-unread: gate pass read any failed comment read as nothing typed and moved the label without the complete join
+
+Only a declared-unsupported comments operation reads as nothing typed; any other failure refuses. test_a_gate_pass_holds_on_comments_it_could_not_read. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-tester-receipt-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-tester-receipt -->
+### lens-batch-tester-receipt-resolved · finding [fixed] · resolves lens-batch-tester-receipt: A planless post-merge tester pass took journal outcomes with no human receipt
+
+The post-merge walker writes a private host receipt on human confirmation; fr gate pass for a planless tester instance requires it. test_a_journal_entry_without_this_hosts_receipt_passes_nothing. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-walk-lenient-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-walk-lenient -->
+### lens-batch-walk-lenient-resolved · finding [fixed] · resolves lens-batch-walk-lenient: The post-merge walker read the journal leniently and appended to a corrupt one
+
+Strict journal read before asking or appending. test_the_walker_refuses_a_journal_it_cannot_read. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-refusal-detail-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-refusal-detail -->
+### lens-batch-refusal-detail-resolved · finding [fixed] · resolves lens-batch-refusal-detail: Input-changed and CI-proof refusals did not name what changed
+
+returns.permit and CI-proof refusals name old and new values. test_a_returned_ci_proof_that_moved_names_what_moved. 74d9775d.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-drift-check-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-drift-check -->
+### lens-batch-drift-check-resolved · finding [fixed] · resolves lens-batch-drift-check: The input and contract drift comparison was written four times
+
+Inputs.drift() owns the comparison for decide, transition, authorize and refresh_gate. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-run-ticket-name-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-run-ticket-name -->
+### lens-batch-run-ticket-name-resolved · finding [fixed] · resolves lens-batch-run-ticket-name: commands/run_ticket.py held no ticket logic and chose behaviour by keyword names
+
+Renamed to commands/run_lock.py; adopt names its no-lock condition. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-first-publication-test-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-first-publication-test -->
+### lens-batch-first-publication-test-resolved · finding [fixed] · resolves lens-batch-first-publication-test: The comments-off first-publication refusal had no test
+
+First-publication refusal tested. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-stale-fix-test-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-stale-fix-test -->
+### lens-batch-stale-fix-test-resolved · finding [fixed] · resolves lens-batch-stale-fix-test: tester-pre's stale-fix refusal had no test
+
+tester-pre stale-fix refusal tested. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-refusal-table-test-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-refusal-table-test -->
+### lens-batch-refusal-table-test-resolved · finding [fixed] · resolves lens-batch-refusal-table-test: The invalid-execution table asserted only the exit code for 16 cases
+
+Each of the 16 cases asserts its own reason. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-weak-assertions-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-weak-assertions -->
+### lens-batch-weak-assertions-resolved · finding [fixed] · resolves lens-batch-weak-assertions: Two tests asserted no success or no reason
+
+Both tests assert success and the reason. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-lifecycle-unread-test-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-lifecycle-unread-test -->
+### lens-batch-lifecycle-unread-test-resolved · finding [fixed] · resolves lens-batch-lifecycle-unread-test: release_forge lifecycleUnread had no test
+
+lifecycleUnread and ClientReleaseForge's raise tested. ed77f7b0.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-docs-revision-claim-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-docs-revision-claim -->
+### lens-batch-docs-revision-claim-resolved · finding [fixed] · resolves lens-batch-docs-revision-claim: 01-fr-goal.md said claims take only --ticket
+
+01-fr-goal.md asks for --ticket and --revision. fc24e012.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-docs-skill-marker-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-docs-skill-marker -->
+### lens-batch-docs-skill-marker-resolved · finding [fixed] · resolves lens-batch-docs-skill-marker: The fr-devops-gate skill's ops-pre marker lacked run= and obligations=
+
+Skill marker updated; OpenCode and Hermes mirrors regenerated. fc24e012.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-docs-checker-name-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-docs-checker-name -->
+### lens-batch-docs-checker-name-resolved · finding [fixed] · resolves lens-batch-docs-checker-name: fr-exit-gates.md named release_forge.py as the release checker
+
+fr-exit-gates.md names scripts/release_check.py. fc24e012.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-docs-cli-help-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-docs-cli-help -->
+### lens-batch-docs-cli-help-resolved · finding [fixed] · resolves lens-batch-docs-cli-help: fr ops stub and fr tester help was stale
+
+Help strings changed in source; README and cli.md regenerated. fc24e012.
+
+<!-- fr:journal kind=finding scope=plan id=lens-batch-docs-plan-model-resolved created=2026-12-21T07:12:12+00:00 state=fixed resolves=lens-batch-docs-plan-model -->
+### lens-batch-docs-plan-model-resolved · finding [fixed] · resolves lens-batch-docs-plan-model: plan-model.md said --revision only when the brief names one
+
+plan-model.md: both --ticket and --revision required. fc24e012.

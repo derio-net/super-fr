@@ -3,7 +3,7 @@ run: 2026-12-batch-workflow-solo
 workflow: fr-goal@1
 branch: feat/batch-workflow-solo
 started: '2026-12-20T15:02:34+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -244,14 +244,22 @@ steps:
     exit: 0
     stdout: ''
   lens-review:
-    state: running
-    at: '2026-12-21T03:12:50+00:00'
+    state: done
+    at: '2026-12-21T07:12:21+00:00'
     units:
       step/lens-review:
         attempts:
         - dispatched: '2026-12-21T03:12:50+00:00'
           harness: omp
+          model: anthropic/claude-opus-5-5
           session: 09295f0e-81a8-43f1-b2a2-91e8032f52a3
+          returned: '2026-12-21T07:12:20+00:00'
+          outcome: done
+        evidence:
+          review: reviewed-lenses
+          reviewer: docs-accuracy=LensDocs2,errors=LensErrors3,security=LensSecurity2,simplicity=LensSimplicity3,tests=LensTests2
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-security-r1,l-security-r2,l-security-r3,l-security-r4,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-simplicity-r8,l-simplicity-r9,l-simplicity-r10,l-simplicity-r11,l-errors-r10,l-errors-r11,l-errors-r12,l-errors-r13,l-errors-r14
+          lenses: docs-accuracy=22:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;errors=17:l-errors-r10,l-errors-r11,l-errors-r12,l-errors-r13,l-errors-r14;security=34:l-security-r1,l-security-r2,l-security-r3,l-security-r4;simplicity=19:l-simplicity-r8,l-simplicity-r9,l-simplicity-r10,l-simplicity-r11;tests=33:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7
   deliver:
     state: pending
 fr_version: 10.1.1
