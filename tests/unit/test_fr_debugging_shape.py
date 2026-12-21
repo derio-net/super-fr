@@ -19,7 +19,7 @@ from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
 from fr.workflow.check import check_workflow
 from fr.workflow.resolve import resolve_workflow
 
-from tests.integration.test_fr_goal_shape import SHIPPED_WORKFLOWS_DIR, _fr, _workspace
+from tests.integration.test_fr_goal_shape import SHIPPED_WORKFLOWS_DIR, _workspace
 from tests.unit.record_support import write_record
 
 pytestmark = pytest.mark.own_artifacts
@@ -28,6 +28,22 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 RUN = "r1"
 SLUG = "2026-11-25-broken-thing"
 JOURNAL_REL = f"{ARTIFACT_ROOT}/journals/debug/{SLUG}.md"
+
+
+def _fr(root: Path, argv: list[str]):
+    """These tests pin the legacy `fr-debugging@1` engine a recorded cursor keeps (the
+    shipped default is schema 2, driven in `test_solo_debug.py`): the run starts on the
+    frozen version-1 definition."""
+    import os
+
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    from tests.unit.shipped_env import legacy_defaults
+
+    shipped = legacy_defaults(root.parent)
+    env = {**os.environ, "FR_REPO_ROOT": str(root), "FR_SHIPPED_DEFAULTS_DIR": str(shipped)}
+    return CliRunner().invoke(app, argv, env=env)
 
 
 def _git(root: Path, *args: str) -> None:
@@ -279,9 +295,7 @@ def test_deliver_gates_pass_with_tests_docs_and_settle_only(tmp_path: Path) -> N
     assert "d-r1" in body
 
 
-def test_deliver_is_refused_end_to_end_while_an_out_of_scope_finding_is_open(
-    tmp_path: Path,
-) -> None:
+def _refused_over_an_open_leftover(tmp_path: Path) -> tuple[Path, str]:
     root = _started(tmp_path)
     _debug_done(root)
     _fr(root, ["run", "advance", RUN])
@@ -311,10 +325,43 @@ def test_deliver_is_refused_end_to_end_while_an_out_of_scope_finding_is_open(
             "--evidence", "tests=suite.log",
         ],
     )  # fmt: skip
-    text = out.output.replace("\n", " ")
     assert out.exit_code != 0
+    return root, out.output.replace("\n", " ")
+
+
+def test_deliver_is_refused_end_to_end_while_an_out_of_scope_finding_is_open(
+    tmp_path: Path,
+) -> None:
+    _root, text = _refused_over_an_open_leftover(tmp_path)
     assert "d-r2" in text
     assert "fr journal file --scope debug" in text
+
+
+def test_filing_the_leftover_at_an_open_deliver_lets_the_deliver_pass_its_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # spec 2026-12-batch-workflow-solo §C: the deliver reads the debug journal, and the
+    # filing the refusal names is fr's own append, a transition of that deliver's attempt.
+    from fr import archive_followups
+    from fr.commands import journal_cmd
+
+    from tests.unit.fakes import FakeGhClient
+
+    root, text = _refused_over_an_open_leftover(tmp_path)
+    assert "fr journal file --scope debug" in text
+    monkeypatch.setattr(journal_cmd, "_make_gh_client", FakeGhClient)
+    monkeypatch.setattr(archive_followups, "owed_identity", lambda root: ("o/r", None))
+    filed = _fr(root, ["journal", "file", "--scope", "debug", "--slug", SLUG, "--id", "d-r2"])
+    assert filed.exit_code == 0, filed.output
+    out = _fr(
+        root,
+        [
+            "run", "resolve", RUN, "--step", "deliver", "--state", "done",
+            "--emitted", "pr=https://example.com/o/r/pull/1",
+            "--evidence", "tests=suite.log",
+        ],
+    )  # fmt: skip
+    assert "cannot read the PR" in out.output, out.output
 
 
 def test_a_plain_deliver_resolve_is_refused_over_a_leftover_in_a_shape_with_no_lens_step(

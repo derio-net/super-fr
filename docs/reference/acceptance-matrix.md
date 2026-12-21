@@ -34,6 +34,10 @@ in which the default branch's history added them. Every reader (`check`, `status
 self-review, the PR body, close-out) reads that fold. Two features that edit their own
 fragments no longer touch the same file.
 
+When a merged row takes its verification strategy from a run, the run's recorded
+workflow version matters. Installing new workflow defaults does not reassign the
+row to a different gate.
+
 Under quiet and stealth, a feature counts as
 merged when its code branch merged. The proof is a head of its own on the default branch, past
 the `base` that its `feature.yaml` records. For a squash or rebase merge, the proof is the forge's merged pull
@@ -274,6 +278,11 @@ The per-PR gate that `init` scaffolds under `repo` is
 runs `fr debt issue`, which keeps one "Technical debt" issue up to date. Its Acceptance
 section lists the rows still owed. Rows can also name a verification strategy and a walk
 scenario. The [verification strategies guide](../verification-strategies.md) covers them.
+
+A schema-2 record can write the first fragment without scaffolding. Under
+`repo`, `fr acceptance init` refuses while a gate, review or delivery ticket
+pins the product code. Run it before the gate for CI and rule files, or put
+the rows in the gate record.
 
 ## Pins in the scaffolded CI
 

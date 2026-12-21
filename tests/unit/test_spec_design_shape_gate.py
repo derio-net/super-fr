@@ -12,7 +12,16 @@ from fr.record.model import RECORD_SCHEMA_VERSION
 from fr.run.model import load_run_state
 from fr.shape import TWO_FORMS
 
-from tests.unit.record_support import RUN, commit_all, fr, head, snapshot, write_record
+from tests.unit.record_support import (
+    RUN,
+    commit_all,
+    fr,
+    head,
+    issued_ticket,
+    reissue,
+    snapshot,
+    write_record,
+)
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -112,7 +121,8 @@ def test_spec_review_refuses_a_spec_that_lost_its_design_shape(tmp_path: Path) -
     root = _at_spec_review(tmp_path)
     (root / SPEC_REL).write_text(NO_SECTION)
     commit_all(root, "the section went missing")
-    record = write_record(root, _spec_review_record())
+    reissue(root)  # a changed spec is reviewed by a new attempt (2026-12-batch-workflow-solo §C)
+    record = write_record(root, _spec_review_record(ticket=issued_ticket(root, "spec-review")))
     commit_all(root, "spec-review record")
     _assert_refused_unchanged(root, record, step="spec-review")
     assert load_run_state(root, RUN).steps["spec-review"].state == "running"
@@ -126,9 +136,12 @@ def test_spec_plan_review_on_the_light_shape_refuses_the_same_way(tmp_path: Path
     evidence = spec_review_evidence(root, SPEC_REL)
     (root / SPEC_REL).write_text(PROSE_SECTION)
     commit_all(root, "the section became prose")
+    reissue(root)  # a changed spec is reviewed by a new attempt (2026-12-batch-workflow-solo §C)
+    ticket = issued_ticket(root, "spec-plan-review")
+    assert ticket
     sha, files = head(root), snapshot(root)
     out = fr(root, ["run", "resolve", RUN, "--step", "spec-plan-review", "--state", "done",
-                    *evidence])  # fmt: skip
+                    "--ticket", ticket, *evidence])  # fmt: skip
     assert out.exit_code == 2, out.output
     flat = _flat(out.output)
     assert "spec-plan-review" in flat and SPEC_REL in flat and _flat(TWO_FORMS) in flat

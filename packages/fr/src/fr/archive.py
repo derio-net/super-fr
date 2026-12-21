@@ -908,6 +908,10 @@ def _archive_shape(repo_root: Path, run_id: str) -> None:
     from fr.shape import shape_path
 
     _archive_beside_cursor(repo_root, run_id, shape_path(repo_root, run_id))
+    from fr.artifacts.layout import layout_for
+
+    for kind in ("followup", "tester-results"):
+        _archive_beside_cursor(repo_root, run_id, layout_for(repo_root).path(kind, run_id))
 
 
 def _archive_beside_cursor(repo_root: Path, run_id: str, src: Path) -> None:

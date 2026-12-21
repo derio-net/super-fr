@@ -12,12 +12,29 @@ covers:
   - plugins/super-fr/skills/fr-brainstorming/SKILL.md
   - plugins/super-fr/skills/fr-plan/SKILL.md
   - plugins/super-fr/skills/fr-execute/SKILL.md
+  - plugins/super-fr/skills/fr-review/SKILL.md
   - packages/fr/src/fr/commands/plan_cmd.py
   - packages/fr/src/fr/commands/pickup_cmd.py
 reviewed: 2026-12-21 the worked example leads with quiet, where the spec is `spec.md` in the feature's directory, and the plan is created, reviewed and picked up below `$FR_PLANS_DIR`; the `repo` paths follow (docs-placement-accuracy); 2026-12-21 still true; the skills name the fifth shipped lens, docs-accuracy, in their lens note (docs-placement-accuracy R13), which this page does not list; 2026-12-17 merged main into gates-and-queue, keeping the notes of both sides and checking the text against the merged code; 2026-12-16 still true; the skill names ops-post where it named devops, a gate this page does not name (gates-and-queue R29a); 2026-12-15 still true; omp-harness phase 6 adds omp sentences to the harness clauses of the skills this page covers and changes none of the behaviour it describes; 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-01 still true; the skill adds one sentence that a spec command under a rollout, after-merge or deploy heading is refused and the step belongs in ops.yaml (post-merge-steps R2, R7); 2026-11-30 a new spec is stamped `fr_schema` 3, the kind the environments and `[gate@env]` grammar needs (tester-gate-walker R1, R2); 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8), and an id may carry one lowercase letter (R9a), and a multi-paragraph requirement folds into one cell with `<br>`; 2026-11-28 still true; fr-plan now asks a step that proves a gated row to name it with a rows pointer, and self-review warns about a gated row no step names (ops-gate-truth R16), neither of which this page details; 2026-11-27 still true; run-verdict slice 2 re-points an import to fr/run/steps.py, no behaviour change (#1519); 2026-11-27 still true, import-only change (plan_ops split); 2026-11-24 the spec carries a `## Design shape`, drawn with fr-show-me (show-me-visuals R7, R14); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-14 still true after VK support was removed; fr-execute's PR-format note names runners, not VK
 ---
 
 <!-- site:illustration up-paperwork -->
+
+## How can I ask for just a review?
+
+Use **fr-review** when the next thing owed is a review. Ask for the spec, the
+light workflow's combined spec and plan, a mechanical plan check, a completed
+phase or an existing debug fix. You get that review and a handoff, not an
+implementation or a PR. If a prerequisite is missing or the review is already
+done, the skill stops rather than doing other work. It uses one applicable run.
+Without a run, only a document can enter: [preview its adoption first](../reference/workflow-shapes.md).
+
+A standalone brainstorm can stop at the design or include its independent
+review. A standalone plan can stop at the plan or include its mechanical check.
+The pause survives a new session. Read `fr pickup --run <id> --json` before
+continuing. The next agent keeps the ticket from its own template, never the
+previous agent's. A missing skill or missing dispatch capability is a reason to
+stop, not permission to do the review yourself.
 
 ## Why write the idea down twice?
 
@@ -126,6 +143,17 @@ a run closed after merge without verified delivery rather than giving it a
 normal handoff.
 
 ## What does fr-brainstorming add?
+
+A schema-2 brainstorm can record the first acceptance rows without running
+`fr acceptance init`. Cite this repo's requirements as `spec:<slug>#R1`, not
+with the checkout directory's name. If you want CI scaffolding under `repo`,
+run `fr acceptance init` before opening the gate.
+
+To stop at the design, use `fr run start fr-goal --branch <branch> --driver standalone
+--stop-after brainstorm`. Choose `spec-review` instead if you want an independent
+review first. `fr pickup --run <id>` shows the handoff. Only `fr run advance <id>
+--continue` resumes the run. See [workflow shapes](../reference/workflow-shapes.md)
+for selecting a later stop or reviewing a document without a cursor.
 
 It is the ordinary brainstorming discipline (understand the goal, explore, propose
 approaches, refine) with one change: **isolation comes before everything**, even a

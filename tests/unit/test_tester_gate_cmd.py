@@ -42,6 +42,8 @@ def test_refuses_a_non_interactive_context(
     gate_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(tester_cmd, "_interactive", lambda: False)
+    preview = _gate("--run", "run-1")
+    assert preview.exit_code == 0 and "PR #5" in preview.output
     result = _gate("--run", "run-1", "--yes")
     assert result.exit_code == 2
     assert "terminal" in result.output

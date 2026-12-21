@@ -1171,7 +1171,9 @@ def collect_facts_counted(
     in_facts = {(p.repo, p.number) for p in [*linked_prs_all(out), *unlinked, *batch_prs]}
     judged_prs = [p for p in judged_prs if (p.repo, p.number) not in in_facts]
     every = [*linked_prs_all(out), *unlinked, *batch_prs, *judged_prs]
-    ledger = _ledger_reads(forge, every, ledger_branches, collected, cursor_at, known_labels or {})
+    ledger = _ledger_reads(
+        forge, every, ledger_branches, collected, cursor_at, known_labels or {}, keep
+    )
     if ledger:
         out = [i.model_copy(update={"prs": [ledger.get((p.repo, p.number), p) for p in i.prs]})
                for i in out]  # fmt: skip
@@ -1279,6 +1281,7 @@ def _ledger_reads(
     collected: Sequence[str],
     cursor_at: CursorReader | None,
     known: Mapping[tuple[str, int], list[str]],
+    carried: frozenset[str],
 ) -> dict[tuple[str, int], PullRequest]:
     """(repo, number) -> the PR with its gate-ledger labels (merged) or its cursor
     position (open), for every PR of a *branches* entry this pass read (§D Facts). One
@@ -1288,7 +1291,17 @@ def _ledger_reads(
     out: dict[tuple[str, int], PullRequest] = {}
     for pr in prs:
         key = (pr.repo, pr.number)
-        if key in out or not any(
+        if key in out:
+            continue
+        if pr.repo in carried and pr.cursor and pr.cursor.planless_debug:
+            # Even facts-25 can come from an older client. Recheck the exact claim
+            # against the placement, not the forge. Never upgrade a carried verdict.
+            checked = cursor_at(pr) if cursor_at else None
+            if not checked or checked.read != "read" or checked.position != pr.cursor:
+                held = pr.cursor.model_copy(update={"planless_debug": None})
+                out[key] = pr.model_copy(update={"cursor": held})
+            continue
+        if not any(
             pr.repo == r and pr.head_ref == b and _created_since(pr, at) for r, b, at in wanted
         ):
             continue

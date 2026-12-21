@@ -34,6 +34,7 @@ from fr.triage.batch import (
 )
 from fr.triage.batch_closeout import UNREAD_CLONE, UNREAD_PLACEMENT
 from fr.triage.batch_drive import (
+    LANDED,
     STALE_CLOSEOUT,
     GateLedger,
     Snapshot,
@@ -324,8 +325,10 @@ class SnapshotMixin(DriverState):
             since=since,
             since_unread=since_unread,
             vouch=self._gate_vouch(facts),  # t8-a2: a pass counts only when vouched
+            typed=self._gate_typed(facts),  # §D: typed obligations, whatever the labels say
         )  # R36a
         final_envs, envs_unread = self._final_envs(read_repos, refused)  # R36b, p8-r4
+        lifecycles = self._lifecycles(facts, judgements.batches, stages)  # §D typed joins
         return Snapshot(
             gated_merged=gated_merged,
             gated_unread=gated_unread,
@@ -344,6 +347,8 @@ class SnapshotMixin(DriverState):
             max_inflight=self.max_inflight,
             merged_at=merged_at,
             dep_labels=merged_labels(judgements.batches, stages, facts),
+            dep_lifecycle=lifecycles[0],
+            closeout_lifecycle=lifecycles[1],
             released=frozenset(released),
             archives=archives,
             existing=existing,
@@ -382,6 +387,48 @@ class SnapshotMixin(DriverState):
             **queue_reads,
             **claim_plan,
         )
+
+    def _lifecycles(
+        self, facts: Facts, batches: Any, stages: Mapping[str, str]
+    ) -> tuple[dict[str, str | None], dict[str, str | None]]:
+        """`(dependency, close-out)`: what a landed batch's typed obligations still owe (spec
+        2026-12-batch-workflow-solo §D), read from its PR's trusted markers at its landing,
+        for an `after` on it (every `ops-post` instance) and for its close-out (every
+        post-merge instance); "" when none, None when the read failed. Only a merged batch
+        another one waits on, or one not closed out yet, is read."""
+        from fr.verification.lifecycle import closeout_why, ops_dependency_why
+
+        waited = {d for b in batches for d in b.after}
+        dep: dict[str, str | None] = {}
+        close: dict[str, str | None] = {}
+        for b in batches:
+            open_ = stages.get(b.id) in LANDED and closeout_event(b) is None
+            if not (b.id in waited and stages.get(b.id) == "merged") and not open_:
+                continue
+            life = self._lifecycle_of(facts, b)
+            if b.id in waited:
+                dep[b.id] = None if life is None else ops_dependency_why(*life)
+            if open_:
+                close[b.id] = None if life is None else closeout_why(*life)
+        return dep, close
+
+    def _lifecycle_of(self, facts: Facts, b: Batch) -> tuple[Any, str] | None:
+        """`(lifecycle, landing)` of *b*'s merged PR; None when a read failed or a PR with
+        typed obligations has no readable landing (unknown, never "met")."""
+        from fr.verification.lifecycle import Lifecycle
+
+        pr = batch_pr(b, facts)
+        if pr is None:
+            return Lifecycle({}, (), ()), ""
+        try:
+            client = self.client(facts, pr.repo)
+            life = self.pr_lifecycle(facts, pr.repo, pr.number)
+            landing = pr.head_oid if life.typed else ""
+            if life.typed and not landing:
+                landing = str(client.pr_view(pr.repo, pr.number).get("head_oid") or "")
+        except Exception:  # noqa: BLE001 — unread is never "met"
+            return None
+        return (life, landing) if landing or not life.typed else None
 
     def _ledgers(
         self,

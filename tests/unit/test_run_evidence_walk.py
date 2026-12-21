@@ -70,9 +70,8 @@ def test_a_passing_log_on_head_covering_every_owed_row_is_accepted(
 @pytest.fixture(autouse=True)
 def _no_tests_offer(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests exercise `walk`; `tests` is another witness with its own tests."""
-    # The name `_verified_evidence` reads (fr.run.evidence.suite.verify_tests_log, imported).
     monkeypatch.setattr(
-        run_cmd, "_verify_tests_log", lambda key, log, root, *, opened: Verdict("t@0")
+        "fr.run.evidence.suite.verify_tests_log", lambda key, log, root, **kwargs: Verdict("t@0")
     )
 
 

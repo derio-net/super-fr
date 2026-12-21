@@ -209,7 +209,11 @@ class FakeClient:
 
     def pr_view(self, repo: str, number: int) -> dict[str, Any]:
         self.calls.append(("pr_view", number))
-        return {"state": "MERGED", "labels": self._labels[number]}
+        return {"state": "MERGED", "labels": self._labels[number], "head_oid": f"{number:040x}"}
+
+    def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
+        """No typed obligation was published on these PRs (§D)."""
+        return []
 
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
         """Every label added by `operator`, a writer (review t8-a2)."""
@@ -580,8 +584,13 @@ def test_the_client_forge_verifies_an_ops_pre_pass_by_its_adder_and_marker() -> 
         repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
     )
     assert status.waiting == ()
+
+    class Headless(FakeClient):
+        def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+            return {"state": "MERGED", "labels": self._labels[number]}
+
     with pytest.raises(OpsPreUnreadError):  # no head and no label events read: unknown
-        ClientReleaseForge(FakeClient([], labels), REPO, 100).ops_pre_verified(9)  # type: ignore[arg-type]
+        ClientReleaseForge(Headless([], labels), REPO, 100).ops_pre_verified(9)  # type: ignore[arg-type]
 
 
 # -- environments that hold a final (spec 2026-12-09-gates-and-queue R36a, R36b) --------

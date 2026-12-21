@@ -14,7 +14,7 @@ from fr.run.model import StepRecord, load_run_state
 from fr.shape import TWO_FORMS, deliver_shape_refusal, shape_path
 
 from tests.unit.lens_repo import lens_repo
-from tests.unit.record_support import RUN, commit_all
+from tests.unit.record_support import RUN, commit_all, reissue
 from tests.unit.test_deliver_pr_body import _at_deliver, _body, _deliver, live
 
 pytestmark = pytest.mark.own_artifacts
@@ -123,9 +123,13 @@ def _shape_file(root: Path) -> Path:
     return shape_path(root, RUN)
 
 
-def _commit(root: Path, message: str) -> None:
-    """Commit, then rewrite the suite log so `deliver` does not refuse it as stale."""
+def _commit(root: Path, message: str, *, again: bool = True) -> None:
+    """Commit, brief `deliver` again over the changed tree (spec 2026-12-batch-workflow-solo
+    §C: an issued attempt's code tree is immutable), then rewrite the suite log so `deliver`
+    does not refuse it as stale."""
     commit_all(root, message)
+    if again:
+        reissue(root)
     (root / "suite.log").write_text("n passed\n")
 
 
@@ -156,11 +160,14 @@ def test_deliver_refuses_an_invalid_shape_file(tmp_path: Path, live: dict[str, s
 def test_deliver_refuses_an_unreadable_spec(tmp_path: Path, live: dict[str, str]) -> None:
     root = _at_deliver(tmp_path)
     (root / SPEC_REL).unlink()
-    _commit(root, "spec gone")
+    _commit(root, "spec gone", again=False)
     live["body"] = "never read"
     _rec, out = _deliver(root)
     assert out.exit_code == 2, out.output
-    assert SPEC_REL in out.output and "cannot be read" in out.output
+    # The issued attempt's inputs are checked first and name the unreadable one (spec
+    # 2026-12-batch-workflow-solo §C); the shape gate's own wording is pinned above.
+    assert "unreadable or unowned spec" in out.output
+    assert load_run_state(root, RUN).steps["deliver"].state == "running"
 
 
 def test_the_delivered_body_carries_the_shape_file(tmp_path: Path, live: dict[str, str]) -> None:

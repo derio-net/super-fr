@@ -32,6 +32,9 @@ __all__ = [
     "git",
     "head",
     "implement_record",
+    "issued_ticket",
+    "keep_suite_log_out",
+    "reissue",
     "resolve_empty_lens_review",
     "snapshot",
     "started_run",
@@ -141,20 +144,23 @@ def _plan(root: Path) -> None:
     )
 
 
-def _build_started_run(directory: Path) -> dict[str, object]:
+def _build_started_run(
+    directory: Path, *, branch: str = "feat/rec", verification: str = ""
+) -> dict[str, object]:
     """Build the template: a workspace whose run `r1` has just briefed
     `implement-phase phase/1`; returns that brief."""
-    root = _workspace(directory, "feat/rec")
+    root = _workspace(directory, branch)
     (root / "docs").mkdir(parents=True, exist_ok=True)
     (root / "docs" / "spec.md").write_text(
         "# spec\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|------|------|------|------------|\n"
+        + (f"\n## Verification\n\n{verification}\n" if verification else "")
     )
     _plan(root)
     commit_all(root, "spec and plan")
     # plan-review's advance goes on to brief implement-phase phase/1 (R5).
-    brief = _drive_to_implement(root, RUN, "feat/rec", "docs/spec.md", PLAN_REL)
+    brief = _drive_to_implement(root, RUN, branch, "docs/spec.md", PLAN_REL)
     assert (brief["step"], brief["item"]) == ("implement-phase", "phase/1"), brief
     commit_all(root, "cursor")
     # the self-check: a template built wrong fails here, naming itself (review p2-r1)
@@ -202,6 +208,37 @@ def implement_record(**overrides: object) -> dict[str, object]:
     }
     record.update(overrides)
     return {k: v for k, v in record.items() if v is not None}
+
+
+def issued_ticket(root: Path, owner: str, key: str | None = None) -> str | None:
+    """The ticket of *owner*'s open attempt at *key* (`step/<owner>` by default): a record
+    for a reissued unit names it (spec 2026-12-batch-workflow-solo §C, R5)."""
+    from fr.run import units
+    from fr.run.model import load_run_state
+
+    record = load_run_state(root, RUN).steps[owner]
+    attempt = units.open_attempt(record, key or f"step/{owner}")
+    return attempt.ticket.id if attempt and attempt.ticket else None
+
+
+def keep_suite_log_out(root: Path, log: str = "suite.log") -> None:
+    """The suite log is the suite's output, never committed code: keep `commit_all` from
+    sweeping it into the code tree an open attempt was issued for (spec
+    2026-12-batch-workflow-solo §C: an issued attempt's code tree is immutable)."""
+    exclude = Path(git(root, "rev-parse", "--git-path", "info/exclude").strip())
+    exclude = exclude if exclude.is_absolute() else root / exclude
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    with exclude.open("a") as f:
+        f.write(f"/{log}\n")
+
+
+def reissue(root: Path) -> None:
+    """Abandon the open attempt and brief it again over what the test changed under it: an
+    issued attempt's inputs and code tree are immutable, so a change made while it was open
+    is taken up by a new ticket (spec 2026-12-batch-workflow-solo §A, §C)."""
+    out = fr(root, ["run", "advance", RUN, "--redispatch"])
+    assert out.exit_code == 0, out.output
+    commit_all(root, "reissued")
 
 
 def write_record(root: Path, data: dict[str, object], name: str | None = None) -> Path:

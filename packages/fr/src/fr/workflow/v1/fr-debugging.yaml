@@ -1,0 +1,25 @@
+workflow: fr-debugging
+schema: 1
+description: Debug a failure to a reviewed fix-PR, with a run cursor.
+unit: run
+requires: [git, tests, scm]
+verification: candidate
+steps:
+  - id: debug
+    kind: agent
+    skill: super-fr:fr-debugging
+    emits: [debug, journal:debug]
+  - id: review
+    kind: agent
+    skill:
+      - superpowers:requesting-code-review
+      - superpowers:receiving-code-review
+    needs: [debug]
+    emits: [journal:debug]
+    evidence: [review, reviewer, findings]
+  - id: deliver
+    kind: agent
+    skill: superpowers:verification-before-completion
+    needs: [debug]
+    emits: [pr]
+    evidence: [tests, docs, settle]

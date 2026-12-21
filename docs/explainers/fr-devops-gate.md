@@ -15,12 +15,23 @@ covers:
   - packages/fr/src/fr/commands/gate_cmd.py
   - packages/fr/src/fr/run/dod.py
   - packages/fr/src/fr/commands/dod_cmd.py
-reviewed: 2026-12-21 the stage table, the evidence branch, the queue and the `.fr/triage.yaml` location, the ask paragraph, "What if the default branch moves", the archive lines and the PR-head rule say they describe `repo` where quiet and stealth differ; the quiet section says the ops branch is pushed only at stage 8 for a code PR (docs-placement-accuracy); 2026-12-19 the last-gate release message names the queue, not the retired release workflow; operations and evidence steps are unchanged
+reviewed: 2026-12-21 the stage table, the evidence branch, the queue and the `.fr/triage.yaml` location, the ask paragraph, "What if the default branch moves", the archive lines and the PR-head rule say they describe `repo` where quiet and stealth differ; the quiet section says the ops branch is pushed only at stage 8 for a code PR (docs-placement-accuracy); 2026-12-20 a schema-2 run's ops-pre marker names the run and its reviewed obligations digest, which must be the ones its delivery published; fr gate pass binds a post-merge pass to run, landing and digest (spec 2026-12-batch-workflow-solo §D); 2026-12-19 the last-gate release message names the queue, not the retired release workflow; operations and evidence steps are unchanged
 ---
 
 <!-- site:illustration pendants -->
 
 ## Why can a delivered PR still have work left?
+
+A fix without a plan can still declare manual operations. Read its
+reviewed `followup` in the full record. For such a run, `fr ops gate`
+serves only the pre-merge unit: preview `fr ops gate --run <id> --gate
+ops-pre` without a terminal; the preview creates no workspace, runs no
+probes and grants no trust. Any other unit is refused. After the merge,
+its post-merge ops run with `fr ops apply --run <id> --phase post-merge`
+in an ops workspace, and the instance passes with `fr gate pass --run
+<id>`. Those ops wait until the PR merged at a head its ops-pre pass
+covers and no PR that landed earlier still owes post-merge ops in the
+same instance, by its label or its published obligations. Changes still need an operator at a terminal.
 
 The DevOps stage is one of two post-merge gates. [Exit gates](fr-exit-gates.md) explains how a run gets a gate and how gates hold the release.
 

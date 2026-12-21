@@ -132,6 +132,11 @@ resolve_record() {
   local step="$1" item="$2" body="$3" name="$1" itemline=""
   if [ "$item" != "-" ]; then name="${step}__${item/\//-}"; itemline="item: $item"; fi
   local record="${ART}/runs/r1.records/$name.yaml"
+  # The record names the ticket the last brief issued: a unit briefed again (the lens review
+  # after the run returned) returns only with it (spec 2026-12-batch-workflow-solo §C).
+  local ticket
+  ticket="$(brief_ticket "$out")" && [ "$ticket" != None ] && itemline="${itemline:+$itemline
+}ticket: $ticket"
   mkdir -p "$(dirname "$record")"
   printf 'schema_version: %s\nrun: r1\nstep: %s\n%s\noutcome: done\n%s\n' \
     "$RECORD_VERSION" "$step" "$itemline" "$body" > "$record"

@@ -7,7 +7,7 @@ covers:
   - packages/fr/src/fr/cli.py
   - packages/fr/src/fr/commands/*.py
   - scripts/sync-readme.py
-reviewed: 2026-12-21 the report, init scaffold and validator-wrapper help lines say where each placement puts the file or refuses (review p5-r1..r3); 2026-12-21 the `fr archive` row and the help lines of archive, acceptance init, init scaffold and agents, journal add, run cost, usage backfill and debt archive-pr say which placement they describe; `settings init --stealth` names the `<branch>-config` destination (docs-placement-accuracy); 2026-12-21 the tree gains `fr lenses reset`, and the `lenses` group says it writes configuration (docs-placement-accuracy R11, R13); 2026-12-20 `fr docs check` also fails a page that gives the `repo` layout unqualified in a quiet or stealth repo (its help and the row above say so; docs-placement-accuracy); 2026-12-20 triage check adds parent and epic diagnostics without changing commands or flags (#2083); isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-19 acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-21 the report, init scaffold and validator-wrapper help lines say where each placement puts the file or refuses (review p5-r1..r3); 2026-12-21 the `fr archive` row and the help lines of archive, acceptance init, init scaffold and agents, journal add, run cost, usage backfill and debt archive-pr say which placement they describe; `settings init --stealth` names the `<branch>-config` destination (docs-placement-accuracy); 2026-12-21 the tree gains `fr lenses reset`, and the `lenses` group says it writes configuration (docs-placement-accuracy R11, R13); 2026-12-20 `fr docs check` also fails a page that gives the `repo` layout unqualified in a quiet or stealth repo (its help and the row above say so; docs-placement-accuracy); 2026-12-20 triage check adds parent and epic diagnostics without changing commands or flags (#2083); isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-20 fr ops trust, status, apply, attest and prove take --run; fr gate pass binds a schema-2 run's pass (spec 2026-12-batch-workflow-solo §D); triage check adds parent and epic diagnostics without changing commands or flags (#2083); isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-19 acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
 ---
 
 # The fr command line
@@ -305,10 +305,10 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr ops secret`: Read a value live and pass it to COMMAND on stdin; never to stdout.
   - `fr ops clip`: Put a value on the clipboard.
   - `fr ops scratch`: Run COMMAND, then --cleanup on success, failure, Ctrl-C or SIGTERM.
-  - `fr ops stub`: Propose an op stub per ops-post command step of the plan's spec.
+  - `fr ops stub`: Propose an op stub per ops-post command step of a plan's spec, or with --run preview a planless fix's checklist.
   - `fr ops gate`: The DevOps stage, in 8 recorded stages.
-- `fr tester`: The tester gate: walk a delivered run's post-merge tester steps.
-  - `fr tester gate`: Walk the next held tester gate instance of a delivered run.
+- `fr tester`: The tester gate: walk a delivered run's post-merge tester steps, or a planless fix's pre-merge ones.
+  - `fr tester gate`: Walk the next held tester gate instance of a delivered run, or with --phase pre-merge a planless fix's pre-merge steps.
 - `fr release`: Release gating: what still waits on a post-merge gate since the last final.
   - `fr release status`: List every PR merged since the last final tag that still waits on a post-merge gate.
   - `fr release protection`: Judge a branch's rules: exit 0 when they enforce an approved-pull-request rule, 1 if not.

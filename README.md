@@ -71,6 +71,7 @@ its own. Each name links to the page that covers it.
 | [`fr-origins`](https://derio-net.github.io/super-fr/fr-triage.html) | super-fr | Classify where a repo's recent bugs came from and which process change would have prevented them. |
 | [`fr-plan`](https://derio-net.github.io/super-fr/fr-brainstorming-and-plan.html) | super-fr | Turn a spec into a phase-by-phase plan that tooling can track and an agent can execute. |
 | [`fr-progress`](https://derio-net.github.io/super-fr/fr-progress.html) | super-fr | Report what is in progress, what drifted and what is ready to archive. |
+| [`fr-review`](https://derio-net.github.io/super-fr/fr-brainstorming-and-plan.html) | super-fr | Run the next outstanding spec, plan, phase or fix review, then stop without starting the next step. |
 | [`fr-show-me`](https://derio-net.github.io/super-fr/fr-show-me.html) | super-fr | Draw a change as a tree, a structure-diff or a diagram, for a spec, a PR or a question. |
 | [`fr-triage`](https://derio-net.github.io/super-fr/fr-triage.html) | super-fr | Rank a repo's or an org's open issues, group them into batches and drive the batches to merged PRs. |
 <!-- /generated:skills -->
@@ -120,7 +121,7 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 | `fr epic` | Epics: a charted design with decisions and sub-features (create, check, status, render, publish, close, edit, save). |
 | `fr gate` | Post-merge gates: record that a gate passed on its PR (the gate ledger). |
 | `fr ops` | Manual operations of a plan: check, apply, attest, prove. |
-| `fr tester` | The tester gate: walk a delivered run's post-merge tester steps. |
+| `fr tester` | The tester gate: walk a delivered run's post-merge tester steps, or a planless fix's pre-merge ones. |
 | `fr release` | Release gating: what still waits on a post-merge gate since the last final. |
 | `fr closeout` | Close-out: one outcome per spec Test Plan step, and a feature's close-out. |
 | `fr pr` | Pull requests fr opens (always drafts). |

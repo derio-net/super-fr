@@ -295,6 +295,22 @@ def _composed(
     return f"{subject}\n\nSquashed by fr push (git.history: squash-unpushed) from:\n{folded}\n"
 
 
+_COMPOSED = "fr push: squash-unpushed"
+
+
+def composed_from(root: Path, branch: str, product: str) -> bool:
+    """Did our own last squash replace a line containing this local product?"""
+    log = run_git(root, ["reflog", "show", "-2", "--format=%H %gs", f"refs/heads/{branch}"])
+    entries = log.stdout.splitlines()
+    if log.returncode or len(entries) != 2 or entries[0] != f"{_sha(root, 'HEAD')} {_COMPOSED}":
+        return False
+    old = entries[1].partition(" ")[0]
+    return (
+        not run_git(root, ["merge-base", "--is-ancestor", product, old]).returncode
+        and not run_git(root, ["diff", "--quiet", old, "HEAD", "--"]).returncode
+    )
+
+
 def squash(
     root: Path,
     settings: Settings,
@@ -352,7 +368,11 @@ def squash(
         return new
 
     for c in commits:
-        if len(c.parents) > 1 or is_migration(settings, c):
+        if (
+            len(c.parents) > 1
+            or is_migration(settings, c)
+            or fr_commit_kind(c.message) == "boundary"
+        ):
             parent = flush(parent)
             if c.parents[0] == parent:
                 parent = c.sha
@@ -381,7 +401,7 @@ def squash(
         root,
         "update-ref",
         "-m",
-        "fr push: squash-unpushed",
+        _COMPOSED,
         f"refs/heads/{branch}",
         parent,
         head,
@@ -626,6 +646,18 @@ def _atomic_push(
             raise PushRefusedError("the placement tip changed; recheck the record before retrying")
         pending = fr_pending(root, remote)
         tip = vouch.vet(fr_root, remote) if pending else None
+        from fr.git_policy.boundaries import SENDING, protect
+
+        sending = SENDING.get()
+        if tip or sending:
+            if not tip:
+                raise PushRefusedError("no pending boundary; reconcile publication first")
+            protect(fr_root, f"refs/remotes/{remote}/{QUIET_BRANCH}", tip, code=code)
+        else:
+            from fr.git_policy.boundaries import marker
+
+            if marker(fr_root).exists():
+                raise PushRefusedError("unconfirmed boundary; resume its owning run first")
         names = ([branch] if code else []) + ([QUIET_BRANCH] if tip else [])
         if expected_fr is not None:
             # fetch deliberately tolerates an absent destination for a first
@@ -669,7 +701,8 @@ def _atomic_push(
                         raise PushRefusedError("the destination lost the carried metadata")
                 elif observed == carry.product or placed == expected:
                     raise PushRefusedError("the destination does not hold the expected pair")
-        product = f"{carry.product}:refs/heads/{branch}" if carry else branch
+        bound = carry.product if carry else sending.product if sending else None
+        product = f"{bound}:refs/heads/{branch}" if bound else branch
         specs = ([product] if code else []) + ([f"{tip}:refs/heads/{QUIET_BRANCH}"] if tip else [])
         argv = (
             ["push", "--atomic", "-u", remote, *specs]

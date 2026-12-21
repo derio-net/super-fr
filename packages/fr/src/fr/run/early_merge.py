@@ -194,7 +194,9 @@ class Snapshots:
     def prerequisites(self, fid: str, frozen: str, state: RunState) -> None:
         try:
             validate_run_id(state.run)
-            manifest = resolve_manifest_for_state(self.root, state)
+            # Retiring a merged run delivers nothing, so R9a's declaration gate
+            # on an unfinished legacy debug deliver does not apply here.
+            manifest = resolve_manifest_for_state(self.root, state, reconciling=True)
         except StepDriftError as exc:
             raise SettingsError(f"{state.run}: frozen steps do not match {state.workflow}") from exc
         except (RunStateError, WorkflowError) as exc:

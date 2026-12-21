@@ -39,7 +39,7 @@ from fr.run.telemetry import answered_rounds_since as answered_rounds_since  # t
 
 RequestKind = Literal["push", "pr", "leftovers"]
 """`leftovers`: the run-leftovers budget ask (spec 2026-12-01-run-leftovers-phase R12)."""
-ApprovalScope = Literal["spec", "debug"]
+ApprovalScope = Literal["spec", "debug", "run"]
 
 
 @dataclass(frozen=True)
@@ -73,6 +73,8 @@ class RemoteWriteRequest:
     scope: ApprovalScope
     slug: str
     """The journal the approval goes in (`ApprovalJournal`)."""
+    binding: str | None = None
+    targets: tuple[str, ...] = ()
 
     def journal_command(self) -> str:
         what = "push" if self.kind == "push" else "PR creation"
@@ -89,6 +91,13 @@ class RemoteWriteRequest:
             else f"open a draft PR for {self.branch}"
         )
         setting = "git.push" if self.kind == "push" else "git.pr"
+        if self.scope == "run":
+            return (
+                f"Run {self.slug}: {setting}: ask. Request {self.id}: {what}; "
+                f"destinations: {', '.join(self.targets)}. Ask the operator with this id "
+                f"and options {approval_label(self.id)!r} and 'Decline'. Retry from this "
+                "session; only that exact recorded answer approves this payload."
+            )
         return "\n".join(
             [
                 f"fr asks before it writes to the remote ({setting}: ask): request {self.id}.",
@@ -140,6 +149,7 @@ def _approved(repo_root: Path, request: RemoteWriteRequest) -> bool:
         read_journal,
     )
 
+    assert request.scope != "run"  # run decisions are verified directly against the transcript
     try:
         entries, _ = read_journal(repo_root, request.scope, request.slug)
     except (OSError, JournalParseError) as e:
@@ -191,12 +201,14 @@ def require_approval(
     git_dir: Path,
     still_current: bool,
     env: Mapping[str, str] | None = None,
+    binding: str | None = None,
+    targets: tuple[str, ...] = (),
 ) -> RemoteWriteRequest:
     """The approved request, or `AskRefusedError` (after printing a new request when
     there was none, or it went stale). *still_current* says whether a stored push
     request still covers HEAD (the caller checked the commits after it). *journal* is
     where the approval goes, or why the branch has none (a refusal)."""
-    from fr.journal.model import journal_now, journal_stamp_as_utc
+    from fr.journal.model import journal_now
 
     env = os.environ if env is None else env
     if isinstance(journal, str):
@@ -206,25 +218,75 @@ def require_approval(
         )
     path = _store(git_dir, kind, branch)
     request = _load(path)
+    if journal.scope == "run" and (not binding or not targets):
+        raise AskRefusedError("run approval needs the exact content and destinations")
     if (
         request is None
+        or request.kind != kind
+        or request.branch != branch
+        or request.binding != binding
+        or (binding is not None and (request.head != head or tuple(request.targets) != targets))
         or not still_current
         or (request.scope, request.slug) != (journal.scope, journal.slug)
     ):
         request = RemoteWriteRequest(
             kind=kind,
-            id=request_id(kind, branch, head),
+            id=request_id(kind, branch, binding or head),
             branch=branch,
             head=head,
             at=journal_now(),
             scope=journal.scope,
             slug=journal.slug,
+            binding=binding,
+            targets=targets,
         )
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(asdict(request)))
         raise AskRefusedError(request.text())
-    if not _approved(repo_root, request):
+    if journal.scope != "run" and not _approved(repo_root, request):
         raise AskRefusedError(request.text())
+    _verify_answer(request, env)
+    if journal.scope == "run":
+        # Before any journal exists, keep the run's decision off the approved tree.
+        decision = _run_decision(git_dir, journal.slug, request.id)
+        decision.parent.mkdir(parents=True, exist_ok=True)
+        decision.write_text(json.dumps({**asdict(request), "answer": approval_label(request.id)}))
+    return request
+
+
+def _run_decision(git_dir: Path, run: str, identity: str) -> Path:
+    return git_dir / "fr" / "decisions" / _safe(run) / f"{_safe(identity)}.json"
+
+
+def decided(git_dir: Path, run: str, kind: RequestKind, branch: str, binding: str) -> bool:
+    """Corroborate a past effect only. Never authorize a new write from a saved answer."""
+    identity = request_id(kind, branch, binding)
+    try:
+        decision = json.loads(_run_decision(git_dir, run, identity).read_text())
+    except OSError, ValueError:
+        return False
+    return (
+        isinstance(decision, dict)
+        and decision.get("answer") == approval_label(identity)
+        and decision.get("scope") == "run"
+        and decision.get("slug") == run
+        and decision.get("binding") == binding
+        and decision.get("id") == identity
+        and decision.get("kind") == kind
+        and decision.get("branch") == branch
+    )
+
+
+def consume_run_approval(git_dir: Path, branch: str, run: str) -> None:
+    request = stored(git_dir, "push", branch)
+    if request and request.scope == "run" and request.slug == run:
+        consume(git_dir, "push", branch)
+
+
+def _verify_answer(request: RemoteWriteRequest, env: Mapping[str, str]) -> RemoteWriteRequest:
+    from fr.journal.model import journal_stamp_as_utc
+
+    kind = request.kind
     rounds = answered_rounds_since(env, journal_stamp_as_utc(request.at))
     if rounds is not None:
         asked = [r for r in rounds if any(request.id in q for q in r.question_texts)]

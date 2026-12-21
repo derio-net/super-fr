@@ -24,7 +24,7 @@ from fr.git import GitUnavailableError
 from fr.harness.detect import detect_harness
 from fr.harness.model import HarnessError
 from fr.run.evidence import refusal
-from fr.run.model import RunState
+from fr.run.model import RunState, workflow_schema
 from fr.run.unobserved import note_unobserved, why_tests_unobservable, why_unobservable
 from fr.run.verdict import RunRefusal, Say, Verdict
 
@@ -44,7 +44,9 @@ def wrote_before(
     )
 
 
-def verify_tests_log(key: str, log: str, repo_root: Path, *, opened: str | None) -> Verdict[str]:
+def verify_tests_log(
+    key: str, log: str, repo_root: Path, *, opened: str | None, check_exit: bool = False
+) -> Verdict[str]:
     """`log` is a suite the ORCHESTRATOR ran during this unit — or a refusal.
     Returns the recorded witness, `<path>@<sha256[:12]>`.
 
@@ -60,7 +62,7 @@ def verify_tests_log(key: str, log: str, repo_root: Path, *, opened: str | None)
 
     warnings: list[Say] = []
     try:
-        path, data = read_suite_log(key, log, repo_root)
+        path, data = read_suite_log(key, log, repo_root, check_exit=check_exit)
     except RunRefusal as r:
         return Verdict(None, refusal=r.lines, exit_code=r.exit_code)
     modified = _dt.datetime.fromtimestamp(path.stat().st_mtime, tz=_dt.UTC)
@@ -101,6 +103,8 @@ def verify_tests_log(key: str, log: str, repo_root: Path, *, opened: str | None)
             warnings=tuple(warnings),
         )
     if windows is None:
+        if check_exit and (failure := _unobserved_exit(key, data)):
+            return failure
         opened_at = parse_timestamp(opened)
         if opened_at is not None and modified < opened_at:
             return Verdict(
@@ -155,7 +159,9 @@ def refuse_stale_suite_log(key: str, log: str, path: Path, repo_root: Path) -> N
         )
 
 
-def read_suite_log(key: str, log: str, repo_root: Path) -> tuple[Path, bytes]:
+def read_suite_log(
+    key: str, log: str, repo_root: Path, *, check_exit: bool = False
+) -> tuple[Path, bytes]:
     """`(resolved path, bytes)` of a named suite log — or `RunRefusal` when it sits
     in a run's records dir or is missing or empty. The checks every `tests=`
     log meets, whoever wrote it (`deliver`'s and a phase unit's alike)."""
@@ -209,7 +215,26 @@ def read_suite_log(key: str, log: str, repo_root: Path) -> tuple[Path, bytes]:
                 "`tests: ci`.[/red]"
             )
         )
+    if check_exit:
+        # A detached suite records its own status. A failed exit is never
+        # rescued by a transcript we could not read or by a later successful tail.
+        for match in re.finditer(rb"(?m)^exit=(-?\d+)[ \t\r]*$", data):
+            if match[1] != b"0":
+                raise RunRefusal(refusal(f"{key}: suite reported exit={match[1].decode()}"))
     return path, data
+
+
+def _unobserved_exit(key: str, data: bytes) -> Verdict[str] | None:
+    """With no successful observed command, only a terminal success can close the unit."""
+    if re.search(rb"(?m)^exit=0[ \t\r\n]*\Z", data):
+        return None
+    return Verdict(
+        None,
+        refusal=refusal(
+            f"{key}: no observed successful suite command; the full suite log must end "
+            "with exit=0 (append the suite's actual exit status)."
+        ),
+    )
 
 
 def log_witness(path: Path, data: bytes, repo_root: Path) -> str:
@@ -273,6 +298,47 @@ TESTS_CI = "ci"
 log (spec 2026-10-07-cloud-triage R22, §I; `fr.run.ci_evidence`)."""
 
 
+def tests_witness(
+    key: str,
+    log: str,
+    root: Path,
+    state: RunState,
+    *,
+    done: bool,
+    phase: bool,
+    opened: str | None,
+    holder: str | None,
+) -> Verdict[str]:
+    """The test claim of a record or flag return. A failure never vouches for a tree."""
+    from fr.run.ci_evidence import CiEvidenceRefused, proof_base
+    from fr.run.code_tree import code_tree
+    from fr.run.evidence.ci import ci_tests_witness
+
+    solo = workflow_schema(state) == 2
+    if log == TESTS_CI:
+        expected = (state.base_branch or "") if solo else None
+        return ci_tests_witness(key, root, done=done, expected_base=expected)
+    if phase:
+        result = verify_phase_tests_log(
+            key, log, root, opened=opened, holder=holder, record_tree=done, check_exit=solo and done
+        )
+    elif log == TESTS_REUSE:
+        return reuse_tests_witness(key, root, state)
+    else:
+        result = verify_tests_log(key, log, root, opened=opened, check_exit=solo and done)
+    if not solo or not done or result.witness is None:
+        return result
+    try:
+        base = proof_base(root, state.base_branch or "")
+        path, _, tree = result.witness.partition(TREE_SEP)
+        witness = f"{path};base={base}{TREE_SEP}{tree or code_tree(root)}"
+    except (GitUnavailableError, CiEvidenceRefused) as exc:
+        return Verdict(
+            None, refusal=refusal(f"{key}: tests: {escape(str(exc))}"), warnings=result.warnings
+        )
+    return Verdict(witness, warnings=result.warnings)
+
+
 def latest_tests_witness(state: RunState) -> tuple[str, str] | None:
     """`(unit key, witness)` of the most recently resolved `done` unit whose
     `tests` evidence carries a code tree (a phase unit's,
@@ -317,7 +383,8 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
         )
     unit, witness = latest
     recorded = witness.rpartition(TREE_SEP)[2]
-    own_log = own_log_path(repo_root, witness.rpartition(TREE_SEP)[0])
+    log = witness.rpartition(TREE_SEP)[0]
+    own_log = own_log_path(repo_root, log.partition(";base=")[0])
     try:
         dirty = [p for p in dirty_code_paths(repo_root) if p != own_log]
         same = code_tree(repo_root) == recorded and not dirty
@@ -344,6 +411,29 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
                 "run the full suite yourself into a log and name it.[/red]"
             ),
         )
+    if workflow_schema(state) == 2:
+        from fr.run.ci_evidence import CiEvidenceRefused, proof_base
+        from fr.run.evidence.ci import ci_tests_witness
+
+        if witness.startswith("ci:"):
+            current = ci_tests_witness(
+                key, repo_root, done=True, expected_base=state.base_branch or ""
+            )
+            if current.witness is None:
+                return current
+            if current.witness != witness:
+                return Verdict(
+                    None, refusal=refusal(f"{key}: CI revision or base changed; offer tests=ci")
+                )
+            return current
+        try:
+            base = proof_base(repo_root, state.base_branch or "")
+        except CiEvidenceRefused as exc:
+            return Verdict(None, refusal=refusal(f"{key}: tests: reuse — {escape(str(exc))}"))
+        if log.rpartition(";base=")[2] != base:
+            return Verdict(
+                None, refusal=refusal(f"{key}: tests: reuse — base changed; rerun the suite")
+            )
     reused = f"{REUSED_PREFIX}{unit}:{witness}"
     if "tests" not in unit_evidence(state, unit).get(UNOBSERVED, "").split(","):
         return Verdict(reused)
@@ -371,6 +461,8 @@ def local_stamp_witness(repo_root: Path, tests: str | None) -> tuple[str, str] |
     is no local run of the suite."""
     from fr.run.code_tree import code_tree, dirty_code_paths
 
+    if tests and ";base=" in tests and not tests.startswith(REUSED_PREFIX):
+        tests = tests.partition(";base=")[0]
     if tests is not None and tests.startswith(REUSED_PREFIX):
         log, sep, tree = tests.rpartition(TREE_SEP)
         if not sep or not tree:
@@ -434,6 +526,7 @@ def verify_phase_tests_log(
     opened: str | None,
     holder: str | None,
     record_tree: bool = True,
+    check_exit: bool = False,
 ) -> Verdict[str]:
     """A phase unit's own suite log (spec 2026-09-29-fr-goal-light-path §D,
     R6) — or a refusal. Returns `<shown>@<sha256[:12]>;tree=<code-tree>`.
@@ -463,7 +556,7 @@ def verify_phase_tests_log(
 
     warnings: list[Say] = []
     try:
-        path, data = read_suite_log(key, log, repo_root)
+        path, data = read_suite_log(key, log, repo_root, check_exit=check_exit)
     except RunRefusal as r:
         return Verdict(None, refusal=r.lines, exit_code=r.exit_code)
     modified = _dt.datetime.fromtimestamp(path.stat().st_mtime, tz=_dt.UTC)
@@ -496,6 +589,8 @@ def verify_phase_tests_log(
                 warnings=tuple(warnings),
             )
     else:
+        if check_exit and (failure := _unobserved_exit(key, data)):
+            return failure
         opened_at = parse_timestamp(opened)
         if opened_at is not None and modified < opened_at:
             return Verdict(

@@ -71,7 +71,12 @@ run_fr out plan create --slug s --target-repo derio-net/s
 require_exit 0 "$out"
 run_fr out journal add --scope plan --slug s --kind discovery --title t --body b --global
 require_exit 0 "$out"
-run_fr out run start fr-goal --branch feat/s
+# This run pushes code before its delivery, which a schema-2 run under stealth never does
+# (spec 2026-12-batch-workflow-solo R7): it starts on the frozen version-1 shape a recorded
+# `@1` run keeps, whose pushes ask as before.
+v1="$(mktemp -d)/v1"
+v1_defaults "$v1"
+FR_SHIPPED_DEFAULTS_DIR="$v1" run_fr out run start fr-goal --branch feat/s
 require_exit 0 "$out"
 # The cursor through brainstorm (7.0.0rc3 live walk): the brief carries a record template in
 # the tracking clone, and the spec written at FR_SPEC_FILE resolves by its absolute path and
@@ -139,9 +144,28 @@ expect_grep "^$F/runs/s/heads.json$" \
 
 # Whole runs under stealth (debug journal 2026-11-13-placement-plan-paths): a
 # fr-goal-light run and a two-phase fr-goal run through every step, each closed out from
-# the target's base clone; nothing of either reaches the target's remote.
-walk_fake_forge
-WALK_STATE="$track main local--origin/"
+# the target's base clone; nothing of either reaches the target's remote but the code and
+# the draft. Both on the shipped schema 2, delivered through the github-shaped origin and
+# the stateful fake forge (review p5-r7): no product push before deliver, the first one on
+# its consent, a ticketed draft on its own, and no label or comment on the target. The
+# github.com origin is another target, so the tracking branches get a copy of its stealth
+# settings under its own directory, as for the squash policy above (`settings init` would
+# open a configuration PR on the tracking repo, which is no forge).
+cd "$target" || fail "cd $target"
+walk_github_forge "$origin"
+gtid=github.com--derio-net--origin
+git -C "$policy" fetch -q origin && git -C "$policy" switch -q main \
+  && git -C "$policy" reset -q --hard origin/main || fail "refresh the tracking clone"
+if [ -f "$policy/local--origin/settings.yaml" ]; then
+  mkdir -p "$policy/$gtid" && cp "$policy/local--origin/settings.yaml" "$policy/$gtid/" \
+    && git -C "$policy" add -A && git -C "$policy" commit -qm "github target" \
+    && git -C "$policy" push -q origin main || fail "copy the old settings for the github target"
+fi
+git -C "$policy" switch -q main-config && git -C "$policy" reset -q --hard origin/main-config \
+  && mkdir -p "$policy/$gtid/.fr" && cp "$policy/local--origin/.fr/settings.yaml" "$policy/$gtid/.fr/" \
+  && git -C "$policy" add -A && git -C "$policy" commit -qm "github target" \
+  && git -C "$policy" push -q origin main-config || fail "copy the settings for the github target"
+WALK_STATE="$track main $gtid/"
 for b in feat/sl feat/sf; do
   cd "$target" || fail "cd $target"
   run_fr out isolation up --branch "$b" --stealth "$track@main"
@@ -162,6 +186,7 @@ for ref in main feat/sl feat/sf; do
   [ -z "$fr_paths" ] || fail "origin $ref carries fr paths after the walks: $fr_paths"
 done
 cd "$wt" || fail "cd $wt"
+walk_local_origin
 
 # Another host: a fresh HOME and a fresh clone of the target resume from the tracking repo.
 host_one="$HOME"

@@ -70,6 +70,7 @@ in this session counts (spec 2026-10-14 R12)."""
 
 if TYPE_CHECKING:
     from fr.artifacts.commit import CommitOutcome
+    from fr.run.returns import Permit
 
 __all__ = [
     "ApplyOutcome",
@@ -140,6 +141,11 @@ class RecordTarget:
     """The verb's own checks, re-run on the tip each attempt builds on when the record
     goes to the shared epic root (spec 2026-12-09-epics-off-repo R5): a refusal they
     return is the record's refusal, and nothing is written."""
+    closing: bool = False
+    """`fr journal resolve` and `fr journal file`: the record only closes or files
+    entries already journaled, so an open attempt that reads the journal without
+    emitting it takes the append as a same-attempt transition (`fr.run.returns.
+    journal_update`, spec 2026-12-batch-workflow-solo §C)."""
 
 
 @dataclass
@@ -152,6 +158,7 @@ class ApplyOutcome:
     written: tuple[Path, ...] = ()
     entries: tuple[JournalEntry, ...] = ()
     notices: tuple[str, ...] = ()
+    replayed: bool = False
 
 
 # --- the in-memory overlay ---------------------------------------------------
@@ -183,18 +190,6 @@ class _Overlay:
                 continue
             path.parent.mkdir(parents=True, exist_ok=True)
             write_text_atomic(path, text)
-
-
-def _restore(before: dict[Path, bytes | None]) -> None:
-    for path, data in before.items():
-        if data is None:
-            if path.is_file():
-                path.unlink()
-            continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(f".{path.name}.fr-restore")
-        tmp.write_bytes(data)
-        tmp.replace(path)
 
 
 # --- the run side: what a record for this step may carry, and where ---------
@@ -245,6 +240,10 @@ def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Con
         raise RecordRefusedError(f"{record.step}: record has no `outcome` (done|failed|blocked)")
     try:
         state = load_run_state(repo_root, run_id)
+        if state.paused:
+            from fr.run.solo import pause_message
+
+            raise RecordRefusedError(pause_message(state))
         manifest = resolve_manifest_for_state(repo_root, state)
         step, parent = find_step(manifest, record.step)
     except (RunStateError, WorkflowError, AdoptError) as e:
@@ -661,6 +660,25 @@ def _journal_writes(
     if text is not None:
         overlay.put(path, text)
     return new, counts, notices
+
+
+def _check_spec_correction(record: StepRecord) -> None:
+    """Only a fix from this review can change the spec the reviewer received."""
+    from fr.run.review_return import SPEC_FINDING_ID_RE
+
+    if "spec" in record.emitted or record.outcome != "done":
+        raise RecordRefusedError("spec:edit requires a successful return and no replacement spec")
+    fixed = {r.id for r in record.resolves if r.state == "fixed"}
+    if not any(
+        item.kind == "finding"
+        and item.resolves is None
+        and item.review_scope == "in"
+        and item.id in fixed
+        and item.id is not None
+        and SPEC_FINDING_ID_RE.fullmatch(item.id)
+        for item in record.journal
+    ):
+        raise RecordRefusedError("spec:edit requires a fixed in-scope finding from this review")
 
 
 def _check_reviewer_ids(ctx: _Context, record: StepRecord) -> None:
@@ -1368,6 +1386,7 @@ def _acceptance_writes(
     origins: Mapping[str, tuple[str, ...]] | None = None,
     links: frozenset[str] = frozenset(),
     ledger: Any = None,
+    ticketed: bool = False,
 ) -> tuple[dict[str, int], list[str]]:
     """The record's `acceptance:` entries as fragment writes (spec 2026-11-04 R16):
     a new row into the fragment of its one origin spec (or `features[id]`); a row
@@ -1418,8 +1437,9 @@ def _acceptance_writes(
             f"an `after-merge/` directory holds amendments only (R6): {ledger.feature} has "
             "merged, so a new row is added on a feature's own branch"
         )
-    if not (outside or layout.path("acceptance-fragment").is_dir()):
-        # Under quiet and stealth a feature's own fragment is made by its first row.
+    # A ticket owns the fragment, never the CI, rule or gitignore files that
+    # `acceptance init` scaffolds. The overlay creates the directory on commit.
+    if not (outside or ticketed or layout.path("acceptance-fragment").is_dir()):
         raise RecordRefusedError(
             f"no {FRAGMENTS_DIR}/ (run `fr acceptance init` to scaffold acceptance)"
         )
@@ -1760,6 +1780,9 @@ def _short_head(repo_root: Path) -> str | None:
 
 
 def _is_tracked(repo_root: Path, path: Path) -> bool:
+    from fr.artifacts.paths import artifact_root
+
+    repo_root = artifact_root(repo_root)
     done = subprocess.run(
         git_argv(repo_root, "-C", str(repo_root), "ls-files", "--error-unmatch", "--", str(path)),
         env=git_env(),
@@ -1781,6 +1804,97 @@ def apply_record(
     target: RecordTarget | None = None,
     record_file: Path | None = None,
 ) -> ApplyOutcome:
+    from fr.placement.quiet import run_lock
+    from fr.run import returns
+    from fr.run.model import RunStateError, load_run_state
+    from fr.run.publication import PublicationPendingError, reconcile
+    from fr.run.steps import resolve_manifest_for_state
+    from fr.run.ticket_inputs import digest
+    from fr.workflow.model import WorkflowError
+
+    if target is not None:
+        _check_drops(record, target.acceptance_drops, run_id)
+    if run_id is None:
+        if record.ticket or record.edits:
+            raise RecordRefusedError("tickets require a run")
+        if (
+            target
+            and target.journal_scope in {"plan", "spec", "debug"}
+            and target.journal_file
+            and (repo_root / ".git").exists()
+        ):
+            with run_lock(repo_root, writing=True):
+                try:
+                    return _apply_record(
+                        repo_root,
+                        None,
+                        record,
+                        target=target,
+                        record_file=record_file,
+                        journal_locked=True,
+                    )
+                except (RunStateError, WorkflowError) as error:
+                    raise RecordRefusedError(str(error)) from error
+        return _apply_record(repo_root, run_id, record, target=target, record_file=record_file)
+    with run_lock(repo_root):
+        try:
+            state = load_run_state(repo_root, run_id)
+            if not record.step:
+                raise RecordRefusedError("record names no `step`")
+            if record.ticket and record.run != run_id:
+                raise RecordRefusedError("ticketed record must name the issued run")
+            request = digest(record.model_dump(mode="json"))
+            if returns.replay(state, record.ticket, request):
+                reconcile(repo_root, state)
+                return ApplyOutcome(
+                    line=f"{record.step}: already recorded ({request})", replayed=True
+                )
+            shape = resolve_manifest_for_state(repo_root, state)
+            permit = returns.authorize(
+                repo_root,
+                state,
+                shape,
+                record.step,
+                record.item,
+                record.ticket,
+                request,
+                record.edits,
+            )
+            if permit and record.edits:
+                from fr.artifacts.layout import layout_for
+                from fr.run.evidence.emitted import repo_relative_artifact
+
+                layout = layout_for(repo_root)
+                for name in record.edits:
+                    emitted = record.emitted.get(name)
+                    if name == "spec" and permit.corrected_spec is not None:
+                        _check_spec_correction(record)
+                        continue
+                    if (
+                        not emitted
+                        or layout.emitted(repo_relative_artifact(name, emitted, repo_root))
+                        != permit.files[name].path
+                    ):
+                        raise RecordRefusedError(f"{name}: emit the edited input in this record")
+            return _apply_record(
+                repo_root, run_id, record, target=target, record_file=record_file, permit=permit
+            )
+        except PublicationPendingError:
+            raise
+        except (RunStateError, WorkflowError) as error:
+            raise RecordRefusedError(str(error)) from error
+
+
+def _apply_record(
+    repo_root: Path,
+    run_id: str | None,
+    record: StepRecord,
+    *,
+    target: RecordTarget | None = None,
+    record_file: Path | None = None,
+    permit: Permit | None = None,
+    journal_locked: bool = False,
+) -> ApplyOutcome:
     """Validate, build in memory, write atomically, gate, commit once.
 
     `run_id` names the run whose step `record` resolves; `None` is a verb's
@@ -1789,9 +1903,11 @@ def apply_record(
     disk changed) or `typer.Exit` from one of `fr run resolve`'s own gates
     (every byte restored first).
     """
+    from fr.run.model import workflow_schema
+    from fr.run.writes import restore as _restore
+
     target = target or RecordTarget()
     state: Any = None
-    _check_drops(record, target.acceptance_drops, run_id)
     if run_id is not None:
         if record.run is not None and record.run != run_id:
             raise RecordRefusedError(f"record is for run {record.run!r}, not {run_id!r}")
@@ -1816,11 +1932,45 @@ def apply_record(
 
     overlay = _Overlay()
     counts: dict[str, int] = {}
+    if record.followup is not None:
+        from fr.artifacts.layout import layout_for
+        from fr.run.followup import DEBUG, declaration_path, is_debug
+        from fr.run.ticket_inputs import content_digest
+        from fr.settings import SettingsError
+
+        if (
+            not permit
+            or not state
+            or not is_debug(state)
+            or record.step != "debug"
+            or record.outcome != "done"
+        ):
+            raise RecordRefusedError(f"followup belongs only to a successful {DEBUG} debug record")
+        try:
+            from fr.artifacts.clean_layout import unlinked
+            from fr.journal.model import journal_write_path
+
+            record.followup.policy(repo_root)
+            layout = layout_for(repo_root)
+            if ctx.scope != "debug" or not ctx.slug:
+                raise ValueError("followup requires an owned debug journal")
+            unlinked(layout.root, journal_write_path(repo_root, "debug", ctx.slug))
+            path = declaration_path(layout, state.run)
+            if path.exists() and not state.declaration_only:
+                raise ValueError("unexpected followup; only debug resolve creates it")
+            text = record.followup.dump()
+            from dataclasses import replace
+
+            permit = replace(permit, followup=content_digest(text))
+            overlay.put(path, text)
+        except (ValueError, SettingsError, OSError) as exc:
+            raise RecordRefusedError(str(exc)) from exc
     entries, journal_counts, journal_notices = _journal_writes(ctx, record, overlay, repo_root)
     counts.update(journal_counts)
     counts.update(_plan_writes(ctx, record, overlay))
     ledger = (target.ledger or _ledger_target(repo_root, record, ctx.feature)
               if run_id is None else None)  # fmt: skip
+    strict = state is not None and workflow_schema(state) == 2
     row_counts, row_lines = _acceptance_writes(
         record,
         overlay,
@@ -1832,11 +1982,14 @@ def apply_record(
         origins=target.acceptance_origins,
         links=target.acceptance_links,
         ledger=ledger,
+        ticketed=strict and permit is not None,
     )
     counts.update(row_counts)
     notices = (*journal_notices, *row_lines)
 
     commit_paths = [p for p, text in overlay.writes.items() if text is not None]
+    if permit and permit.corrected_spec is not None:
+        commit_paths.append(permit.corrected_spec)
     commit_paths += [
         p for p, text in overlay.writes.items() if text is None and _is_tracked(repo_root, p)
     ]
@@ -1864,6 +2017,19 @@ def apply_record(
             notices=notices,
         )
     if run_id is None:
+        if journal_locked and ctx.scope and ctx.journal_file in overlay.writes and ctx.journal_file:
+            from fr.run.model import save_run_state
+            from fr.run.returns import journal_update
+
+            updated = journal_update(
+                repo_root,
+                ctx.scope,
+                ctx.journal_file,
+                overlay.writes,
+                closing=target is not None and target.closing,
+            )
+            if updated is not None:
+                commit_paths.append(save_run_state(repo_root, updated))
         overlay.write()
         outcome = _commit(repo_root, commit_paths, target.message or "chore(fr): record")
         return ApplyOutcome(
@@ -1888,6 +2054,15 @@ def apply_record(
     # the cursor and the usage capture included, is remembered before it moves,
     # and restored on ANY exit unless a commit already landed — a restore after
     # a commit would leave a tree that disagrees with HEAD.
+    if strict and permit and record.outcome != "done":
+        from dataclasses import replace
+
+        permit = replace(
+            permit,
+            refusal=record.outcome,
+            reason=record.reason,
+            reported=dict(record.evidence) or None,
+        )
     guard = ResolveGuard()
     record_bytes: bytes | None = None
     tracked_record = False
@@ -1896,14 +2071,18 @@ def apply_record(
         tracked_record = _is_tracked(repo_root, record_file)
 
     def drop_tracked_record() -> list[Path]:
-        if not tracked_record or record_file is None or not record_file.is_file():
+        if record_file is None or record_bytes is None or not (tracked_record or strict):
             return []
+        if not record_file.is_file() or record_file.read_bytes() != record_bytes:
+            raise RecordRefusedError("record changed during resolution")
         guard.originals.setdefault(record_file, record_bytes)
         record_file.unlink()
-        return [record_file]
+        return [record_file] if tracked_record else []
 
     guard.before_commit = drop_tracked_record
     try:
+        if permit:
+            permit.prepare(overlay.writes)
         overlay.write()
         result = run_cmd.resolve_in_process(
             repo_root,
@@ -1914,19 +2093,20 @@ def apply_record(
             evidence=dict(record.evidence),
             emitted=dict(record.emitted),
             no_questions=record.no_questions,
-            reason=record.reason,
+            reason=None if strict and record.outcome != "done" else record.reason,
             questions=record.questions,
             also_commit=commit_paths,
             guard=guard,
             visual=record.visual,
             shape=record.shape,
             record_rows=_record_rows(repo_root, record, record_file),
+            permit=permit,
         )
     except BaseException:
         if not guard.landed:
             _restore({**guard.originals, **before})
         raise
-    if record_bytes is not None and not tracked_record and record_file is not None:
+    if not strict and record_bytes is not None and not tracked_record and record_file is not None:
         record_file.unlink(missing_ok=True)  # every write landed and every gate passed
     word = record.outcome if record.outcome != "blocked" else "blocked (resolved failed)"
     subject = " ".join(x for x in (record.step, record.item, word) if x)

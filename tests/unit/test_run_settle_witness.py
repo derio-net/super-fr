@@ -11,8 +11,8 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ghclient import UnsupportedForgeOperation
 from fr.run.model import load_run_state
 
-from tests.unit.record_support import RUN, commit_all, fr, git, write_record
-from tests.unit.test_deliver_pr_body import PR, _at_deliver, live
+from tests.unit.record_support import RUN, fr, git, write_record
+from tests.unit.test_deliver_pr_body import PR, _at_deliver, _build_at_deliver, live
 from tests.unit.test_forge_quiet_pr_body import _land_policy
 
 __all__ = ["live"]
@@ -78,8 +78,15 @@ class Forge:
 
 
 @pytest.fixture
-def at_deliver(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    root = _at_deliver(tmp_path)
+def at_deliver(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> Path:
+    # The reviewed product and the run's branch are fixed before dispatch.
+    if hasattr(request, "param"):
+        _build_at_deliver(tmp_path, **request.param)
+        root = tmp_path / "workspace"
+    else:
+        root = _at_deliver(tmp_path)
     monkeypatch.setattr("fr.settle.witness.origin_slug", lambda _root: REPO)
     monkeypatch.setattr("fr.settle.target.ci_none", lambda _root: False)
     return root
@@ -108,13 +115,6 @@ def _witness(root: Path) -> str | None:
 
 def _cursor(root: Path) -> bytes:
     return (root / ARTIFACT_ROOT / "runs" / f"{RUN}.yaml").read_bytes()
-
-
-def _settle_line(root: Path, *lines: str) -> None:
-    spec = root / "docs" / "spec.md"
-    spec.write_text(spec.read_text() + "\n## Verification\n\n" + "\n".join(lines) + "\n")
-    commit_all(root, "settle override")
-    (root / "suite.log").write_text("n passed\n")
 
 
 def test_fix_and_a_clean_green_pr_records_the_witness(
@@ -173,6 +173,9 @@ def test_report_records_the_states(at_deliver: Path, monkeypatch: pytest.MonkeyP
     assert _witness(at_deliver) == f"report/report:clean/red@{HEAD}"
 
 
+@pytest.mark.parametrize(
+    "at_deliver", [{"verification": "settle.ci: report — the runners are down"}], indirect=True
+)
 def test_a_spec_override_relaxes_the_witness(
     at_deliver: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -182,7 +185,6 @@ def test_a_spec_override_relaxes_the_witness(
     Under `tests: ci` it cannot be shown, because settle reads the same gate set as the
     `tests` witness, so a red gate check refuses there whatever the settle modes, and a
     red check outside that set is ignored by both."""
-    _settle_line(at_deliver, "settle.ci: report — the runners are down")
     _use(monkeypatch, Forge(checks=[{"name": "ci-ok", "bucket": "fail"}]))
 
     out = _deliver(at_deliver)
@@ -204,10 +206,10 @@ def test_both_keys_off_records_off_and_reads_nothing(
     assert forge.ops == []
 
 
+@pytest.mark.parametrize("at_deliver", [{"branch": "feat/batch-x"}], indirect=True)
 def test_a_managed_branch_records_managed(
     at_deliver: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    git(at_deliver, "checkout", "-q", "-b", "feat/batch-x")
     forge = _use(monkeypatch, Forge(mergeable="CONFLICTING", merge_state="DIRTY"))
 
     out = _deliver(at_deliver)
@@ -324,14 +326,16 @@ def test_no_open_pr_names_its_own_remedy(at_deliver: Path, monkeypatch: pytest.M
     assert "record an override" not in out.output
 
 
+@pytest.mark.parametrize(
+    "at_deliver", [{"verification": "settle.conflicts: off — the base is frozen"}], indirect=True
+)
 def test_tests_ci_still_refuses_a_conflicting_pr_with_conflicts_off(
     at_deliver: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from fr.run import ci_evidence
 
-    _settle_line(at_deliver, "settle.conflicts: off — the base is frozen")
     monkeypatch.setattr(ci_evidence, "_check_services", lambda _root: None)
-    monkeypatch.setattr(ci_evidence, "_check_pushed", lambda _root: ("feat/rec", HEAD))
+    monkeypatch.setattr(ci_evidence, "_check_pushed", lambda _root, *, recovery: ("feat/rec", HEAD))
     forge = _use(monkeypatch, Forge(mergeable="CONFLICTING", merge_state="DIRTY"))
     monkeypatch.setattr("fr._hosts.origin_slug", lambda _root: REPO)
     monkeypatch.setattr("fr.hostclient.client_for", lambda _root: forge)

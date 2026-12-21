@@ -21,6 +21,7 @@ import yaml
 
 from fr.gates import is_instance, read_old_gate
 from fr.verification.exit import kind_rank
+from fr.workflow.model import SPEC_REVIEWS
 
 if TYPE_CHECKING:
     from fr.journal.model import JournalEntry
@@ -41,7 +42,6 @@ __all__ = [
 ]
 
 BASELINE_ID = "exit-baseline"
-_FALLBACK_STEPS = ("spec-review", "spec-plan-review")
 _BLOCK = re.compile(r"```yaml\n(.*?)```", re.DOTALL)
 
 
@@ -178,14 +178,14 @@ def spec_review_steps(repo_root: Path, state: RunState) -> tuple[str, ...]:
 
         manifest = resolve_manifest_checked_schema(repo_root, state)
     except Exception:  # noqa: BLE001 — a manifest we cannot read falls back to the known ids
-        return _FALLBACK_STEPS
+        return SPEC_REVIEWS
     found = [
         s.id
         for top in manifest.steps
         for s in (top, *top.steps)
         if s.agent is not None and s.agent.rsplit(":", 1)[-1] == "fr-spec-reviewer"
     ]
-    return tuple(found) or _FALLBACK_STEPS
+    return tuple(found) or SPEC_REVIEWS
 
 
 def review_record(

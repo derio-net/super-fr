@@ -49,7 +49,9 @@ class ReleaseForge(Protocol):
     # Optional: `ops_pre_verified(number) -> bool`, whether PR *number*'s `ops-pre` pass
     # is verified (R29c), and `vouched_passes(number) -> Sequence[str]`, the post-merge pass
     # labels a write-access, non-bot account added (review t8-a2). A forge without one
-    # leaves those passes unverified (held).
+    # leaves those passes unverified (held). `lifecycle_waits(number) -> Sequence[str]`: the
+    # post-merge instances a schema-2 run's published obligations still owe at the PR's
+    # landing (spec 2026-12-batch-workflow-solo §D), held whatever the labels say.
 
 
 class GateStateUnknownError(Exception):
@@ -90,6 +92,19 @@ def _verified_pass(forge: ReleaseForge, number: int, labels: list[str]) -> list[
             f"PR #{number}'s ops-pre pass could not be verified: {exc}"
         ) from exc
     return labels if ok else [n for n in labels if n not in PRE_PASS_LABELS]
+
+
+def _lifecycle_waits(forge: ReleaseForge, number: int) -> tuple[str, ...]:
+    """What `lifecycle_waits` names for PR *number*; a failed read is unknown, never none."""
+    read = getattr(forge, "lifecycle_waits", None)
+    if read is None:
+        return ()
+    try:
+        return tuple(read(number))
+    except Exception as exc:  # noqa: BLE001 — unreadable is unknown, never "passed"
+        raise GateStateUnknownError(
+            f"PR #{number}'s typed obligations could not be read: {exc}"
+        ) from exc
 
 
 @dataclass(frozen=True)
@@ -182,11 +197,14 @@ def release_status(
         # R29a, #1833 (`release_holds`): an unpassed ops-pre, a held instance, a malformed
         # hold; R29c (review p3-r4): an ops-pre pass counts only once verified
         gates = release_holds(_verified_pass(forge, number, labels))
+        typed = _lifecycle_waits(forge, number)  # §D: owed whatever the labels say
+        gates = (*gates, *(g for g in typed if g not in gates))
         if not gates:
             continue
         rows = owed_rows(str(pr.get("headRefName") or ""))
         # R36b: an early ops-pre and a malformed hold always hold; a held instance by its env
-        final = tuple(g for g in gates if g not in held_gates(labels) or holds_final(g, final_envs))
+        instances = held_gates(labels) | set(typed)
+        final = tuple(g for g in gates if g not in instances or holds_final(g, final_envs))
         (waiting if final else closeout).append(
             Waiting(
                 number=number,

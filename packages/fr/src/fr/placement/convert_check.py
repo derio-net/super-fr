@@ -48,7 +48,7 @@ from fr.artifacts.clean_index import (
     one_reading,
 )
 from fr.artifacts.clean_layout import AmbiguousIdError, CleanLayout, clean_over
-from fr.artifacts.layout import FEATURE_FILE, Layout
+from fr.artifacts.layout import FEATURE_FILE, Layout, emitted_specs
 from fr.artifacts.view import FileProblem, ViewUnreachable, _git
 from fr.gates import POST_MERGE_GATES
 from fr.placement import unconverted
@@ -60,6 +60,7 @@ from fr.placement.old_layout import (
     MERGE_RECORDS,
     MOVED,
     OldLayout,
+    _OldAsMerged,
     old_id_of,
 )
 from fr.settings import SettingsError
@@ -130,6 +131,30 @@ def _tree(repo: Path, commit: str, base: str) -> dict[str, tuple[str, str]]:
     return out
 
 
+class _CarriedWorkflows(_OldAsMerged):
+    """Keep the original cursor's version at the comparison boundary.
+
+    The frozen reader returns names for carried runs. A name alone would now
+    select today's verification strategy rather than the one the move carried.
+    """
+
+    def shapes_elsewhere(self, feature: str) -> list[str | None]:
+        if self.layout._moved(feature) is None:
+            return []
+        names = {
+            name.removesuffix("-design")
+            for kind in ("spec", "spec-archived")
+            for name in self.layout.held(kind, feature=feature)
+        }
+        runs = (emitted_specs(text) for group in self.layout._carried().values() for text in group)
+        return [shape for shape, specs in runs if names & specs]
+
+
+class _ComparisonLayout(OldLayout):
+    def as_merged(self, view: MergedView) -> _CarriedWorkflows:
+        return _CarriedWorkflows(self)
+
+
 def check(
     repo: Path,
     tip: str,
@@ -144,7 +169,7 @@ def check(
     against that commit. *product* is the checkout whose default branch says what merged."""
     was = unconverted._copy(repo, tip, base, tip)
     top = unconverted._copy(repo, made.sha, base, made.sha)
-    old = OldLayout(was, None, product, placement)
+    old = _ComparisonLayout(was, None, product, placement)
     work = _Check(
         repo,
         tip,

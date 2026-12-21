@@ -44,7 +44,7 @@ from fr.triage.batch_preflight import _with_runner as _with_runner
 from fr.triage.ci_rerun import gates_for, read_verdict
 from fr.triage.drive_errors import DriverRefusal, classify
 from fr.triage.errors import TriageError
-from fr.triage.gated_merged import Vouch
+from fr.triage.gated_merged import Typed, Vouch
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import (
     Batch,
@@ -377,6 +377,18 @@ class ReadsMixin(DriverState):
             return ops_pre_pass.vouched_passes(self.client(facts, repo), repo, number, labels)
 
         return vouch
+
+    def _gate_typed(self, facts: Facts) -> Typed:
+        """The waiting list's typed reader (spec 2026-12-batch-workflow-solo §D): what a merged
+        PR's schema-2 runs still owe at its landing, through the reader `fr release status`
+        uses (`fr.triage.ops_pre_pass.typed_waits`) on the repo's client; a failed read
+        raises, and the repo is then unread with its reason."""
+        from fr.triage import ops_pre_pass
+
+        def typed(repo: str, number: int) -> Sequence[str]:
+            return ops_pre_pass.typed_waits(self.client(facts, repo), repo, number)
+
+        return typed
 
     def _final_envs(
         self, repos: set[str], skip: Mapping[str, str] | None = None

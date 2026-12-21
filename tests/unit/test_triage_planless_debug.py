@@ -57,7 +57,11 @@ def _debug(run: str) -> dict[str, Any]:
 
 
 def _collect(
-    product: CleanProduct, *, previous: Facts | None = None, linked: bool = False
+    product: CleanProduct,
+    *,
+    previous: Facts | None = None,
+    linked: bool = False,
+    cutover: str | None = "current",
 ) -> Facts:
     checkout = Checkout(product.root)
     pr = {
@@ -103,7 +107,9 @@ def _collect(
         now=NOW,
         batch_branches=branches,
         ledger_branches=branches,
-        cursor_at=lambda p: read_cursor(checkout, p),
+        cursor_at=lambda p: read_cursor(
+            checkout, p, cutover=checkout.view().tip() if cutover == "current" else cutover
+        ),
         only=[] if previous else None,
         previous=previous,
     )
@@ -184,6 +190,102 @@ def _delivered(product: CleanProduct) -> dict[str, Any]:
     return doc
 
 
+def test_typed_delivery_needs_reviewed_absence_at_this_head(clean_quiet, tmp_path, monkeypatch):
+    from fr.run.code_tree import code_tree
+    from fr.run.model import current_run_schema_version
+    from fr.run.ticket_inputs import content_digest, digest
+    from fr.run.tickets import execution, ticket_id
+    from fr.workflow.model import parse_manifest
+
+    from tests.unit.test_solo_reshape import _upgrade
+
+    product = clean_quiet
+    doc = _delivered(product)
+    _, data = _upgrade(tmp_path, monkeypatch)
+    contract = execution(parse_manifest(yaml.safe_dump(data)))
+    doc.update(
+        workflow="fr-debugging@2", schema_version=current_run_schema_version(), execution=contract
+    )
+    head = Checkout(product.root).rev_parse(f"origin/{BRANCH}")
+    declaration = "schema_version: 1\nnone: Copy only\n"
+    token = content_digest(declaration)
+    for step, evidence in (
+        ("debug", {"followup": token}),
+        ("review", {"review": "review", "reviewer": "child", "findings": "none"}),
+        ("deliver", {"tester-pre": "none:" + token}),
+    ):
+        ticket = dict(
+            id=ticket_id(
+                REPO, doc["run"], doc["run"], step, f"step/{step}", 1, "before", digest(contract)
+            ),
+            number=1,
+            contract=digest(contract),
+            space="quiet",
+            repo=REPO,
+            feature=doc["run"],
+            station="reviewer" if step == "review" else "developer",
+            terms={"step": step},
+            effect="agent",
+            product_head=head,
+            changes=[],
+            references={"followup": "followup:" + doc["run"]} if step != "debug" else {},
+            inputs={"followup": token} if step != "debug" else {},
+            code_tree=code_tree(product.root, head),
+            predecessor="before",
+            revision="issued",
+            receipt="accepted",
+        )
+        doc["steps"][step]["units"] = {
+            f"step/{step}": {
+                "evidence": evidence,
+                "attempts": [
+                    {
+                        "dispatched": AT.isoformat(),
+                        "returned": NOW.isoformat(),
+                        "outcome": "done",
+                        "ticket": ticket,
+                    }
+                ],
+            }
+        }
+    product.write(
+        "a", {"runs/a/run.yaml": yaml.safe_dump(doc), "runs/a/followup.yaml": declaration}
+    )
+    facts = _collect(product, cutover=None)
+    assert _queue(facts).readiness["a"].admits, facts.batch_prs[0].cursor
+    assert not _queue(facts, skill="goal").readiness["a"].admits
+    assert not _queue(facts, labels=("gate:ops-pre",)).readiness["a"].admits
+    product.write("a", {"runs/a/followup.yaml": declaration.replace("Copy", "Amended")})
+    assert not _queue(_collect(product, cutover=None)).readiness["a"].admits
+    doc["steps"]["review"]["units"]["step/review"]["evidence"].pop("reviewer")
+    product.write(
+        "a", {"runs/a/run.yaml": yaml.safe_dump(doc), "runs/a/followup.yaml": declaration}
+    )
+    assert not _queue(_collect(product, cutover=None)).readiness["a"].admits
+
+
+def test_cutover_requires_the_same_delivery_then_and_now(clean_quiet: CleanProduct) -> None:
+    product = clean_quiet
+    doc = _delivered(product)
+    view = Checkout(product.root).view
+    delivered = view().tip()
+    doc["steps"]["deliver"]["state"] = "running"
+    product.write("a", {"runs/a/run.yaml": yaml.safe_dump(doc)})
+    unfinished = view().tip()
+    doc["steps"]["deliver"]["state"] = "done"
+    doc["steps"]["deliver"]["emitted"]["pr"] = URL + "1"
+    product.write("a", {"runs/a/run.yaml": yaml.safe_dump(doc)})
+    other_pr = view().tip()
+    doc["steps"]["deliver"]["emitted"]["pr"] = URL
+    product.write("a", {"runs/a/run.yaml": yaml.safe_dump(doc)})
+    assert _queue(_collect(product, cutover=delivered)).readiness["a"].admits
+    older = Facts.model_validate(_collect(product, cutover=delivered).to_json())
+    for missing in (None, unfinished, other_pr, "0" * 40):
+        assert not _queue(_collect(product, cutover=missing)).readiness["a"].admits
+        carried = _collect(product, previous=older, cutover=missing)
+        assert not _queue(carried).readiness["a"].admits
+
+
 def test_a_carried_proof_cannot_clear_a_different_plan_verdict(clean_quiet: CleanProduct) -> None:
     _delivered(clean_quiet)
     raw = _collect(clean_quiet).to_json()
@@ -228,7 +330,7 @@ def test_same_step_names_do_not_establish_the_workflow(
     steps[0] = steps[0].model_copy(update={"emits": ("spec",)})
     steps[-1] = steps[-1].model_copy(update={"emits": ("journal:plan",)})
     changed = shape.model_copy(update={"steps": tuple(steps)})
-    monkeypatch.setattr(resolve, "resolve_workflow", lambda name, root: changed)
+    monkeypatch.setattr(resolve, "recorded_workflow", lambda name, root: changed)
     assert not _queue(_collect(clean_quiet)).readiness["a"].admits
 
 

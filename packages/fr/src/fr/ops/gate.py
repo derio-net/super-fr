@@ -44,6 +44,7 @@ from fr.git_policy.writer import RemoteWrite, RemoteWriteGate, RemoteWriteRefuse
 from fr.hostclient import FORGE_ERRORS
 from fr.journal.model import (
     JournalEntry,
+    JournalScope,
     append_journal_entry,
     journal_now,
 )
@@ -284,16 +285,22 @@ class AuditLog(Protocol):
 
 class JournalLedger:
     """The `gate-stage-<n>` decisions written to the ops workspace's plan journal (live, or
-    archived once stage 8 moved it). AUDIT ONLY: the workspace is cut from the PR, so
-    anything it carries is PR-controlled and is never read back (p4-gate-state-host-side).
-    The stage state is `HostGateState`."""
+    archived once stage 8 moved it), or for a planless run (*scope* `debug`) to its debug
+    journal. AUDIT ONLY: the workspace is cut from the PR, so anything it carries is
+    PR-controlled and is never read back (p4-gate-state-host-side). The stage state is
+    `HostGateState`."""
 
-    def __init__(self, root: Path, slug: str) -> None:
+    def __init__(self, root: Path, slug: str, scope: JournalScope = "plan") -> None:
         self.root = root
         self.slug = slug
+        self.scope: JournalScope = scope
 
     def record(self, n: int, title: str, body: str) -> None:
-        path = placement_writes.ops_journal(self.root, self.slug)
+        path = (
+            placement_writes.ops_journal(self.root, self.slug)
+            if self.scope == "plan"
+            else placement_writes.debug_ops_journal(self.root, self.slug)
+        )
         text = path.read_text() if path.is_file() else ""
         sid, k = f"{STAGE_PREFIX}{n}", 1
         while f"id={sid} " in text:  # a retried stage writes a second audit line
@@ -301,7 +308,7 @@ class JournalLedger:
             sid = f"{STAGE_PREFIX}{n}-{k}"
         entry = JournalEntry(
             kind="decision",
-            scope="plan",
+            scope=self.scope,
             id=sid,
             created=journal_now(),
             title=title,
@@ -619,12 +626,16 @@ def own_remote(gate: Gate, tree: OpsTree, remote: str) -> bool:
 
 @dataclass(frozen=True)
 class GateTarget:
-    """What the command resolved: the run, its PR, its plan and the ops profile."""
+    """What the command resolved: the run, its PR, its plan and the ops profile. A planless
+    debug run (spec 2026-12-batch-workflow-solo §D) has no plan (*plan_rel* None): its ops
+    are the declaration it pinned, read through `fr.ops.source`, and its evidence is in its
+    debug journal (*debug_journal*, the journal's layout name). Only its `ops-pre` unit runs
+    here; every stage that reads a plan asks `plan` and refuses one."""
 
     run: RunState
     repo: str  # OWNER/REPO
     pr: int
-    plan_rel: str  # docs/fr/plans/<slug>
+    plan_rel: str | None  # docs/fr/plans/<slug>; None for a planless run
     profile: str
     primary: Path  # the base checkout `fr isolation …` is told about (`--repo`)
     # Under quiet and stealth (spec 2026-12-01-gate-blockers-shared R11-R13): where the run
@@ -635,6 +646,11 @@ class GateTarget:
     stealth_ref: Any = None
     # the feature's directory in the artifact space; None under repo
     feature_root: Path | None = None
+    debug_journal: str | None = None  # a planless run's debug journal (its layout name)
+
+    def __post_init__(self) -> None:
+        if self.plan_rel is None and not self.debug_journal:
+            raise ValueError(f"run {self.run.run} has no plan and names no debug journal")
 
     @property
     def feature_branch(self) -> str:
@@ -642,8 +658,36 @@ class GateTarget:
         return self.owner_branch or self.run.branch
 
     @property
+    def planless(self) -> bool:
+        return self.plan_rel is None
+
+    @property
+    def plan(self) -> str:
+        """The run's plan directory; a stage that needs one refuses a planless run (exit 2)."""
+        if self.plan_rel is None:
+            raise StageFailed(
+                f"run {self.run.run} has no plan: only its ops-pre unit runs in the DevOps "
+                f"stage (`fr ops gate --run {self.run.run} --gate ops-pre`); nothing done",
+                code=2,
+            )
+        return self.plan_rel
+
+    @property
     def slug(self) -> str:
-        return Path(self.plan_rel).name
+        """The plan's name, or a planless run's id: what names the ops branch and commits."""
+        return Path(self.plan_rel).name if self.plan_rel is not None else self.run.run
+
+    @property
+    def evidence(self) -> tuple[JournalScope, str]:
+        """The journal the run's op evidence and the stage's audit go to: `(scope, name)`."""
+        if self.plan_rel is not None:
+            return "plan", self.slug
+        assert self.debug_journal is not None  # __post_init__
+        return "debug", self.debug_journal
+
+    def source_args(self) -> list[str]:
+        """What names the op source to an `fr ops` call besides a plan directory: the run."""
+        return ["--run", self.run.run]
 
     @property
     def feature(self) -> str:
@@ -666,7 +710,7 @@ class Gate:
     prompt: GatePrompt
     say: Callable[[str], None]
     state: GateState
-    audit_factory: Callable[[Path, str], AuditLog] = JournalLedger
+    audit_factory: Callable[[Path, str, JournalScope], AuditLog] = JournalLedger
     # The gate instance the stage being run walks (stages 4-6 a devops one, stage 7 a tester
     # one; spec 2026-11-29-tester-gate-walker R7); None outside the walk: the unscoped one.
     instance: str | None = None
@@ -864,9 +908,16 @@ class Gate:
         stealth, so trust, status and apply load one directory; `plan_rel` under repo."""
         t = self.target
         if t.placement == "repo":
-            return t.plan_rel
+            return t.plan
         workspace = (tree if tree is not None else self.tree()).path
         return str(ops_placement.plan_dir(t, workspace))
+
+    def source_args(self, tree: OpsTree | None = None) -> list[str]:
+        """The op source every `fr ops` call of the stage names: `--plan <dir>` (`plan_arg`),
+        or a planless run's `--run <id>`, whose call checks the run's pin itself."""
+        if self.target.planless:
+            return self.target.source_args()
+        return ["--plan", self.plan_arg(tree)]
 
     def exec_args(self, *argv: str) -> list[str]:
         t = self.target
@@ -877,11 +928,11 @@ class Gate:
         """R19: the grant is made on the HOST, at the operator's terminal (`fr ops trust`
         says "already trusted" and writes nothing when it holds), never in the container,
         which sees the store read-only."""
-        plan = self.plan_arg(tree)
-        code, _ = tree.fr(["ops", "trust", "--plan", plan], terminal=True)
+        source = self.source_args(tree)
+        code, _ = tree.fr(["ops", "trust", *source], terminal=True)
         if code != 0:
             raise StageFailed(
-                f"the op set is not trusted (`fr ops trust --plan {plan}` "
+                f"the op set is not trusted (`fr ops trust {shlex.join(source)}` "
                 f"exited {code}); no probe ran"
             )
 
@@ -921,7 +972,8 @@ class Gate:
         3 on as the ops branch was, and the ops branch is never committed or pushed (R14)."""
         name = STAGE_BY_NUMBER[n].name
         what = "done" if done else "pushed, not done"
-        self.audit_factory(tree.path, self.target.slug).record(
+        scope, journal = self.target.evidence
+        self.audit_factory(tree.path, journal, scope).record(
             n, f"DevOps stage {n} {what}: {name}", body
         )
         message = f"chore(ops): {self.target.slug} DevOps stage {n} — {name}"
@@ -962,13 +1014,40 @@ def _ops(gate: Gate, tree: OpsTree, phase: str, instance: str | None = None) -> 
 
     env = GateInstance.parse(instance).env if instance is not None else None
     try:
-        every = load_ops(ops_placement.plan_dir(gate.target, tree.path), tree.path).ops
+        if gate.target.planless:
+            every = _run_source(gate, tree).load().ops
+        else:
+            every = load_ops(ops_placement.plan_dir(gate.target, tree.path), tree.path).ops
         chosen = [
             lo for lo in every if lo.op.phase == phase and (instance is None or lo.op.env == env)
         ]
         return order(chosen, known={lo.op.id for lo in every})
     except (OpsLoadError, OrderError) as exc:
         raise StageFailed(f"the plan's ops cannot be read: {exc}") from exc
+
+
+def _run_source(gate: Gate, tree: OpsTree) -> Any:
+    """A planless run's op source in the ops workspace (`fr.ops.source.run_source`), held to
+    the run the command located on the host: the declaration it reads must be the one THAT
+    run pinned, whatever cursor the PR-controlled workspace carries (exit 2 otherwise)."""
+    from fr.ops.source import SourceError, run_source
+
+    t = gate.target
+    try:
+        return run_source(tree.path, t.run.run, state=t.run)
+    except SourceError as exc:
+        raise StageFailed(f"run {t.run.run}'s ops cannot be read: {exc}", code=2) from exc
+
+
+def _evidence(gate: Gate, tree: OpsTree) -> Any:
+    """The op evidence port of the run's evidence journal in the ops workspace: the plan's,
+    or a planless run's debug journal (its `after-merge/` part included)."""
+    from fr.ops.evidence import JournalEvidence
+
+    if gate.target.planless:
+        source = _run_source(gate, tree)
+        return JournalEvidence(tree.path, source.key, source.journals())
+    return JournalEvidence(tree.path, gate.target.slug)
 
 
 def head_entry_ids(tree: OpsTree, head: str, scope: str, slug: str) -> set[str]:
@@ -997,35 +1076,33 @@ def head_entry_ids(tree: OpsTree, head: str, scope: str, slug: str) -> set[str]:
 def _closed(
     lo: LoadedOp,
     row: Mapping[str, Any] | None,
+    gate: Gate,
     tree: OpsTree,
-    slug: str,
     at_head: set[str],
 ) -> str | None:
     """The op's closing label, or None (R15, p4-r2): its LIVE status row must read DONE or
     N/A; a closure that comes from the journal (an attestation, a proof, a recorded n/a)
     counts only when its entry was added on the ops branch, never one the PR carries."""
-    from fr.ops.evidence import JournalEvidence
-
     if row is None or str(row.get("state")) not in CLOSED_STATES:
         return None
     label = str(row.get("label") or row.get("state"))
     how = str(row.get("how") or "")
     from_journal = how in ("attested", "proof") or "recorded" in label
     if from_journal:
-        ev = JournalEvidence(tree.path, slug).latest(lo.op.id, runbook=False)
+        ev = _evidence(gate, tree).latest(lo.op.id, runbook=False)
         if ev is None or ev.entry_id in at_head:
             return None
     return label
 
 
-def _recorded_here(lo: LoadedOp, tree: OpsTree, slug: str, at_head: set[str]) -> bool:
+def _recorded_here(lo: LoadedOp, gate: Gate, tree: OpsTree, at_head: set[str]) -> bool:
     """Whether the op's closure is already recorded on the ops branch. A closure the live
     status observed but nobody recorded (a check that passes on its own) still goes through
     `fr ops apply --yes`, which records it once (R7) and runs nothing: otherwise the gate
     pass reads the op as 'never checked' and refuses (gh#1293)."""
-    from fr.ops.evidence import JournalEvidence, recorded_close
+    from fr.ops.evidence import recorded_close
 
-    ev = JournalEvidence(tree.path, slug).latest(lo.op.id, runbook=False)
+    ev = _evidence(gate, tree).latest(lo.op.id, runbook=False)
     return ev is not None and ev.entry_id not in at_head and recorded_close(lo, ev) is not None
 
 
@@ -1046,7 +1123,7 @@ def _unclosed(
     out = []
     for lo in ops:
         row = rows.get(lo.op.id)
-        if _closed(lo, row, tree, gate.target.slug, excluded(lo.op.id)) is None:
+        if _closed(lo, row, gate, tree, excluded(lo.op.id)) is None:
             live = str(row.get("label") or row.get("state")) if row else "not reported"
             out.append(f"{lo.op.id}: {live}")
     return out
@@ -1054,7 +1131,7 @@ def _unclosed(
 
 def _status_rows(gate: Gate, phase: str) -> dict[str, Mapping[str, Any]]:
     code, out = gate.host.fr(
-        gate.exec_args("ops", "status", "--plan", gate.plan_arg(), "--phase", phase, "--json")
+        gate.exec_args("ops", "status", *gate.source_args(), "--phase", phase, "--json")
     )
     if code not in STATUS_OK_CODES:
         raise StageFailed(f"`fr ops status --phase {phase}` in the ops workspace exited {code}")
@@ -1093,7 +1170,7 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
         # the branch, run over commits that the remote lacks, and those would be the gate's
         message = f"chore(ops): {t.slug} records before op {lo.op.id}"
         placement_writes.keep_partial(gate, message, push=True)
-        argv = gate.exec_args("ops", "apply", lo.op.id, "--plan", gate.plan_arg(tree), *flags)
+        argv = gate.exec_args("ops", "apply", lo.op.id, *gate.source_args(tree), *flags)
         code, out = gate.host.fr(argv, terminal=lo.op.interactive)
         if out.strip():
             gate.say(strip_control(out.rstrip()))
@@ -1104,8 +1181,8 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
     for lo in ops:
         op = lo.op
         skip = excluded(op.id)
-        closed = _closed(lo, rows.get(op.id), tree, t.slug, skip) is not None
-        if closed and _recorded_here(lo, tree, t.slug, skip):
+        closed = _closed(lo, rows.get(op.id), gate, tree, skip) is not None
+        if closed and _recorded_here(lo, gate, tree, skip):
             continue
         # a closed one too: `fr ops apply` refuses an op while one it needs is open
         if needs := [n for n in op.needs if n in left_open or n in not_run]:
@@ -1129,14 +1206,14 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
     still_open = {
         lo.op.id
         for lo in ops
-        if _closed(lo, rows.get(lo.op.id), tree, t.slug, excluded(lo.op.id)) is None
+        if _closed(lo, rows.get(lo.op.id), gate, tree, excluded(lo.op.id)) is None
     }
     for lo in ops:  # closed by what ran after it was looked at: recorded, or stage 6 holds it
         if lo.op.id in still_open or lo.op.id not in {*left_open, *not_run}:
             continue
         if still_open.intersection(lo.op.needs):  # recorded by the run that closes its need
             continue
-        if _recorded_here(lo, tree, t.slug, excluded(lo.op.id)):
+        if _recorded_here(lo, gate, tree, excluded(lo.op.id)):
             continue
         if (code := fr_apply(lo, ["--yes"])) != 0:
             raise StageFailed(f"op {lo.op.id}: `fr ops apply {lo.op.id}` exited {code}")
@@ -1184,7 +1261,7 @@ def _closes(
         )
 
     def record(verb: str, note: str) -> str:
-        argv = gate.exec_args("ops", verb, op.id, "--plan", gate.plan_arg(tree), "--note", note)
+        argv = gate.exec_args("ops", verb, op.id, *gate.source_args(tree), "--note", note)
         return f"`fr {shlex.join(argv)}`"
 
     if op.is_proof:
@@ -1205,7 +1282,7 @@ def _head_paths(t: GateTarget, spec_rel: str) -> list[str]:
     converted to the clean layout keeps that name in the cursor while the spec's directory
     lists it under its new one (spec 2026-12-12-fr-branch-layout), so the spec is asked for by
     name, and the copy holds it where the check reads it."""
-    paths = [repo_rel("spec"), t.plan_rel, repo_rel("acceptance-fragment"), SPACE_DIR]
+    paths = [repo_rel("spec"), t.plan, repo_rel("acceptance-fragment"), SPACE_DIR]
     return paths if spec_rel.rstrip("/") == repo_rel("spec") else [*paths, spec_rel]
 
 
@@ -1259,7 +1336,7 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
 
     t = gate.target
     spec_rel = run_spec(t.run)
-    if spec_rel is None:
+    if spec_rel is None or t.planless:  # a planless run's declaration was reviewed with the fix
         return
     where = f"{gate.default} at {ref[:12]} (PR #{t.pr} merged)" if merged else f"PR #{t.pr}'s head"
     co = ops_placement.artifact_checkout(gate)
@@ -1295,7 +1372,7 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
             scratch = gate.host.materialise(ref, _head_paths(t, spec_rel))
         repo = t.repo.rsplit("/", 1)[-1]
         gates = exit_for_spec(scratch, spec_rel, repo=repo, matrix=matrix).gates
-        gap = ops_gap(scratch, spec_rel, scratch / t.plan_rel, gates)
+        gap = ops_gap(scratch, spec_rel, scratch / t.plan, gates)
     except TestPlanHeadingError as e:
         # A near-miss heading hides every ops-post step: refuse, never "not checked" (#1315).
         raise StageFailed(f"{where}: {e}", code=2) from e
@@ -1501,15 +1578,92 @@ def add_queue_label(gate: Gate, label: LabelDef, *, readd: str | None = None) ->
         raise StageFailed(f"the forge refused the label {label.name} on PR #{t.pr}: {exc}") from exc
 
 
-def write_release_marker(gate: Gate, head: str, patch_id: str) -> None:
+def write_release_marker(
+    gate: Gate, head: str, patch_id: str, binding: tuple[str, str] | None = None
+) -> None:
     """Write (or update in place) the marker comment on the PR naming what stage 2 verified
-    (R26): the head and patch-id the driver records the release at."""
+    (R26): the head and patch-id the driver records the release at, and for a schema-2 run
+    the run and reviewed obligations digest (*binding*) it verified them for. A bound marker
+    replaces only its own run's, an unbound one only an unbound one (another run on the PR
+    keeps its release)."""
     from fr.triage.approval import RELEASE_MARKER_PREFIX, release_marker
+    from fr.verification.lifecycle import parse_release
 
-    _write_marker(gate, RELEASE_MARKER_PREFIX, release_marker(head, patch_id))
+    run, digest = binding if binding is not None else (None, None)
+
+    def same(body: str) -> bool:
+        found = parse_release(body)
+        if run is None:  # unbound: any marker of its form no run is bound to, as before
+            return found is None or found.run is None
+        return found is not None and found.run == run
+
+    _write_marker(gate, RELEASE_MARKER_PREFIX, release_marker(head, patch_id, run, digest), same)
 
 
-def _write_marker(gate: Gate, prefix: str, body: str) -> None:
+def run_binding(gate: Gate, tree: OpsTree) -> tuple[str, str] | None:
+    """`(run, digest)` a schema-2 run's `ops-pre` pass is bound to (spec
+    2026-12-batch-workflow-solo §D): the reviewed obligations as the run reads them now,
+    which must be the ones its delivery published on the PR. None for a schema-1 run.
+    `StageFailed` (exit 2) when they cannot be read or differ: a changed declaration at an
+    unchanged head is reviewed and delivered again before anything passes."""
+    from fr.run.model import workflow_schema
+    from fr.settings import SettingsError
+    from fr.triage.approval import marker_writer, read_lifecycle_markers
+    from fr.triage.label_trust import TrustReader
+    from fr.verification.exit import run_exit
+    from fr.verification.lifecycle import run_owed
+
+    t = gate.target
+    if workflow_schema(t.run) != 2:
+        return None
+    try:
+        owed = run_owed(tree.path, t.run, run_exit(tree.path, t.run).gates)
+        comments = gate.forge.list_issue_comments(t.repo, t.pr)
+    except (ValueError, OSError, SettingsError) as exc:
+        raise StageFailed(
+            f"run {t.run.run}'s typed obligations cannot be read: {exc}", code=2
+        ) from exc
+    except Exception as exc:  # noqa: BLE001 — the forge's refusal is the operator's to read
+        raise StageFailed(f"cannot read the comments of PR #{t.pr}: {exc}") from exc
+    try:
+        life = read_lifecycle_markers(
+            comments,
+            marker_writer(TrustReader(gate.forge, t.repo)),
+            lambda name: owed if name == t.run.run else None,
+        )
+    except ValueError as exc:  # ObligationsUnknownError: unknown holds
+        raise StageFailed(f"PR #{t.pr}: {exc}; nothing passed", code=2) from exc
+    published = life.owed.get(t.run.run)
+    if published is None and t.placement == "stealth":
+        from fr.verification.lifecycle import stealth_unpublished
+
+        raise StageFailed(stealth_unpublished(t.run.run, t.pr), code=2)
+    if owed is None:
+        raise StageFailed(f"run {t.run.run} reads no typed obligations; nothing passed", code=2)
+    if published is None:
+        raise StageFailed(
+            f"PR #{t.pr} carries no obligations marker for run {t.run.run} from an account "
+            "with write access: its delivery never published one, or the account that posted "
+            "it is not trusted. A missing marker is no changed declaration, so it owes no second "
+            "review: deliver the run as an account with write access (its deliver step "
+            "publishes the marker); nothing passed",
+            code=2,
+        )
+    if published != owed:
+        same = published.digest == owed.digest
+        raise StageFailed(
+            f"run {t.run.run}'s reviewed obligations (digest {owed.digest}) are not the ones "
+            f"published on PR #{t.pr} (digest {published.digest}"
+            + (", naming other obligations)" if same else ")")
+            + ": review and deliver the changed declaration again; nothing passed",
+            code=2,
+        )
+    return t.run.run, owed.digest
+
+
+def _write_marker(
+    gate: Gate, prefix: str, body: str, same: Callable[[str], bool] | None = None
+) -> None:
     """Post *body*, or edit in place the last comment that is its own form (it starts with
     *prefix*), from a trusted author (l-security-r3: never overwrite a stranger's comment)
     AND written by fr itself: its own `viewer_login`, or, when that cannot be read, an author
@@ -1547,6 +1701,7 @@ def _write_marker(gate: Gate, prefix: str, body: str) -> None:
             c for c in gate.forge.list_issue_comments(t.repo, t.pr)
             if str(c.get("body") or "").lstrip().startswith(prefix) and c.get("id")
             and trusted_author(c, frozenset()) and written_by_fr(c)
+            and (same is None or same(str(c.get("body") or "")))
         ]  # fmt: skip
         if mine:
             try:
@@ -1561,19 +1716,29 @@ def _write_marker(gate: Gate, prefix: str, body: str) -> None:
         raise StageFailed(f"the forge refused the marker on PR #{t.pr}: {exc}") from exc
 
 
-def _release_marker_now(gate: Gate) -> tuple[str, str] | None:
+def _release_marker_now(
+    gate: Gate, binding: tuple[str, str] | None = None
+) -> tuple[str, str] | None:
     """The release marker on the PR now, counted only from a write-permission author
-    (release-app-hardening-2 R2), read through `GateForge`."""
-    from fr.triage.approval import marker_writer, read_release_marker
+    (release-app-hardening-2 R2), read through `GateForge`; for a schema-2 run (*binding*)
+    the latest one bound to that run and digest, else none."""
+    from fr.triage.approval import marker_writer, read_lifecycle_markers, read_release_marker
     from fr.triage.label_trust import TrustReader
 
     t = gate.target
     try:
+        comments = gate.forge.list_issue_comments(t.repo, t.pr)
+        writer = marker_writer(TrustReader(gate.forge, t.repo))
+        if binding is not None:
+            mine = [r for r in read_lifecycle_markers(comments, writer).releases
+                    if r.run == binding[0]]  # fmt: skip
+            if not mine or mine[-1].digest != binding[1]:
+                return None
+            return mine[-1].head, mine[-1].patch
         return read_release_marker(
-            gate.forge.list_issue_comments(t.repo, t.pr),
-            marker_writer(TrustReader(gate.forge, t.repo)),
+            comments, writer,
             lambda line: gate.say(f"PR #{t.pr} not released by its marker: {line}"),
-        )
+        )  # fmt: skip
     except Exception:  # noqa: BLE001 — unreadable: not marked
         return None
 
@@ -1624,9 +1789,10 @@ def stage_2(gate: Gate) -> None:
         )
     names = {str(n) for n in view.get("labels") or ()}
     has_label = OPS_PRE_PASSED.name in names
+    binding = run_binding(gate, tree)  # §D: a schema-2 pass names its reviewed obligations
     # p1-r2: a label someone without write permission added is no pass, whatever marker
     untrusted = queue_label_untrusted(gate, OPS_PRE_PASSED) if has_label else None
-    if has_label and untrusted is None and _release_marker_now(gate) == (head, patch_id):
+    if has_label and untrusted is None and _release_marker_now(gate, binding) == (head, patch_id):
         if not queued:
             gate.say(NO_QUEUE.format(repo=t.repo, default=gate.default, pr=t.pr))
         return  # already passed: the queue has it, or has not read the label yet
@@ -1639,7 +1805,7 @@ def stage_2(gate: Gate) -> None:
     )
     if not gate.prompt.confirm(text):  # its own confirmation, --yes or not
         raise StageFailed(f"the ops-pre pass of PR #{t.pr} was not confirmed; nothing passed")
-    write_release_marker(gate, head, patch_id)  # first: the label then implies a marker
+    write_release_marker(gate, head, patch_id, binding)  # first: the label implies a marker
     if not has_label or untrusted is not None:
         add_queue_label(gate, OPS_PRE_PASSED, readd=untrusted)
     if not queued:
@@ -1647,8 +1813,7 @@ def stage_2(gate: Gate) -> None:
         return
     gate.say(
         f"PR #{t.pr} passed ops-pre ({OPS_PRE_PASSED.name} at {head[:12]}): the merge queue "
-        f"lands it, then `fr ops gate --run {t.run.run} --gate ops-post` runs its post-merge "
-        "ops"
+        f"lands it, then its post-merge ops run: {after_merge(t)}"
     )
 
 
@@ -1669,12 +1834,13 @@ def _has_pre_merge_op_at_pin(gate: Gate, tree: OpsTree) -> bool:
     if pin is None:
         raise ops_placement.missing_pin(gate)
     t = gate.target
-    scratch = co.materialise(pin, [t.plan_rel])
+    plan_rel = t.plan
+    scratch = co.materialise(pin, [plan_rel])
     try:
-        plan = scratch / t.plan_rel
+        plan = scratch / plan_rel
         if not plan.is_dir():
             raise StageFailed(
-                f"the run's plan {t.plan_rel} is not on the artifact branch at {pin[:12]} (the "
+                f"the run's plan {plan_rel} is not on the artifact branch at {pin[:12]} (the "
                 "artifact pin), so whether it has a pre-merge op cannot be told; nothing rebased",
                 code=2,
             )
@@ -1823,7 +1989,7 @@ def stage_3(gate: Gate) -> None:
     gate.trust(tree)  # the tree moved: the grant must cover the merged revision
     code, out = gate.host.fr(
         gate.exec_args(
-            "ops", "status", "--plan", gate.plan_arg(tree), "--phase", "post-merge", "--ready"
+            "ops", "status", *gate.source_args(tree), "--phase", "post-merge", "--ready"
         )  # fmt: skip
     )
     if out.strip():
@@ -1914,8 +2080,7 @@ def _ask_step(gate: Gate, tree: OpsTree, step: Any, kind: str | None, instance: 
 
 
 def _step_row(gate: Gate, op_id: str) -> Mapping[str, Any]:
-    plan = gate.plan_arg()
-    code, out = gate.host.fr(gate.exec_args("ops", "status", op_id, "--plan", plan, "--json"))
+    code, out = gate.host.fr(gate.exec_args("ops", "status", op_id, *gate.source_args(), "--json"))
     if code not in STATUS_OK_CODES:
         raise StageFailed(f"`fr ops status {op_id}` in the ops workspace exited {code}: {out}")
     try:
@@ -2503,7 +2668,7 @@ def archive_and_publish(
     if (co := ops_placement.artifact_checkout(gate)) is not None:
         return placement_writes.archive_record(gate, tree, co, hk.scope)  # R14: no PR
     held: list[str] = []
-    if (tree.path / t.plan_rel).is_dir():
+    if (tree.path / t.plan).is_dir():
         argv = ["archive", "--branch", t.feature, *archive_issue_args(tree.path, t.run)]
         code, out = tree.fr(argv)
         if out.strip():
@@ -2515,7 +2680,7 @@ def archive_and_publish(
         # "nothing to archive": the branch carries no artifact to move, which is no hold (a
         # rerun would change nothing)
         nothing = not lines and "nothing to archive" in out
-        if (tree.path / t.plan_rel).is_dir() and not nothing:
+        if (tree.path / t.plan).is_dir() and not nothing:
             held = lines or ["held: the plan directory is still in place"]
             gate.say("archive held:")
             for line in held:
@@ -2597,7 +2762,7 @@ def stage_8(gate: Gate) -> None:
     if held:
         archived = "archive held (" + "; ".join(held) + ")"
     else:
-        archived = "nothing to archive" if (tree.path / t.plan_rel).is_dir() else "archived"
+        archived = "nothing to archive" if (tree.path / t.plan).is_dir() else "archived"
     gate.finish(tree, 8, f"{archived}; housekeeping PR from {t.ops_branch}")
 
 
@@ -2940,11 +3105,21 @@ def run_pre_unit(gate: Gate) -> GateResult:
         return GateResult(False, tuple(progress.ran), s.number, why, exc.code)
     progress.ran.append(s.number)
     t = gate.target
-    gate.say(
-        f"ops-pre passed; the merge queue lands PR #{t.pr}. After the merge: "
-        f"fr ops gate --run {t.run} --gate {OPS}"
-    )
+    gate.say(f"ops-pre passed; the merge queue lands PR #{t.pr}. After the merge: {after_merge(t)}")
     return GateResult(True, tuple(progress.ran))
+
+
+def after_merge(t: GateTarget) -> str:
+    """What runs a run's post-merge ops once its PR merged: the DevOps stage's ops-post unit,
+    or for a planless run (no plan for stages 3-8 to read) its pinned ops in an ops
+    workspace, then the gate pass that folds their evidence."""
+    if not t.planless:
+        return f"fr ops gate --run {t.run.run} --gate {OPS}"
+    return (
+        f"fr ops apply --run {t.run.run} --phase post-merge in an ops workspace, then "
+        f"fr gate pass --pr {t.pr} --gate {OPS}[@<env>] --run {t.run.run} --notes <what "
+        "passed it> --yes for each ops-post instance it owes"
+    )
 
 
 def run_post_unit(gate: Gate, instance: str) -> GateResult:

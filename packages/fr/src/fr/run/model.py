@@ -42,6 +42,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.emitted import kept, named
 from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import KIND_DIRS
+from fr.workflow.model import Coordinator
 
 StepState = Literal["pending", "running", "done", "failed", "blocked"]
 """A step's lifecycle in run state — distinct from `fr.item_state.ItemState`
@@ -75,6 +76,68 @@ dispatch is never coming back", recorded while the step itself goes back to
 `running` for a fresh attempt."""
 
 
+class Transition(BaseModel):
+    """The predecessor of a change made by the holder, never a new issue."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    predecessor: str
+    event: Literal["claim", "evidence", "human", "plan-table", "journal"]
+    results: dict[str, str]
+
+
+class Ticket(BaseModel):
+    """An issue, its audited changes, and the digest of the accepted request."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    id: str
+    number: int
+    contract: str
+    space: str
+    repo: str
+    feature: str
+    station: str
+    terms: dict[str, Any]
+    references: dict[str, str]
+    prior_evidence: dict[str, str] | None = None
+    effect: Literal["agent", "gate", "command"]
+    inputs: dict[str, str]
+    product_head: str
+    code_tree: str
+    changes: tuple[str, ...]
+    predecessor: str
+    revision: str
+    transitions: tuple[Transition, ...] = ()
+    receipt: str | None = None
+    results: dict[str, str] | None = None
+    refusal: Literal["blocked", "failed"] | None = None
+    reason: str | None = None
+    reported: dict[str, str] | None = None
+
+    @property
+    def pins_product(self) -> bool:
+        """Review and delivery proof cover code, not later bookkeeping commits."""
+        return (
+            self.effect == "gate"
+            or self.station == "reviewer"
+            or "reviewer" in self.terms["evidence"]
+            or self.terms["step"] == "deliver"
+        )
+
+    def product_changed(self, tree: str) -> bool:
+        return tree != self.code_tree and self.pins_product
+
+    @property
+    def expected_inputs(self) -> dict[str, str]:
+        """Apply only the changes made by checked artifact writers."""
+        if not self.transitions:
+            return self.inputs
+        expected = self.inputs.copy()
+        for change in self.transitions:
+            if change.event in ("plan-table", "journal"):
+                expected.update(change.results)
+        return expected
+
+
 class Attempt(BaseModel):
     """One attempt to hold a unit — `DispatchRecord` plus `session` (spec
     `2026-09-20-unit-record-unification-design.md` §4.A).
@@ -99,6 +162,7 @@ class Attempt(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     dispatched: str
+    ticket: Ticket | None = None
     agent: str | None = None
     agent_type: str | None = None
     harness: str | None = None
@@ -191,6 +255,7 @@ class Attempt(BaseModel):
             claimed = [
                 name
                 for name in (
+                    "ticket",
                     "agent",
                     "agent_type",
                     "harness",
@@ -363,11 +428,44 @@ def current_run_schema_version() -> int:
     return artifact_kind("run").current_version
 
 
+class StopAfter(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+    step: str
+    phase: int | None = None
+    member: str | None = None
+
+    @model_validator(mode="after")
+    def _paired(self) -> StopAfter:
+        if (self.phase is None) != (self.member is None) or (
+            self.phase is not None and self.phase < 1
+        ):
+            raise ValueError("a member stop needs a positive phase and member together")
+        return self
+
+
+class Handoff(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    result: str
+    coordinator: Coordinator | None = None
+    artifacts: tuple[str, ...]
+    open_decisions: tuple[str, ...]
+    next_action: str
+
+
+class ShapeHistory(BaseModel):
+    """Prior position and proof, never a source of executable workflow instructions."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    workflow: str
+    cursor: str
+    steps: dict[str, StepRecord]
+
+
 class RunState(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    _read_from: tuple[Path, str] | None = PrivateAttr(default=None)
-    """`(resolved path, run as read)` of the cursor `read_run_state` read this state from (None:
+    _read_from: tuple[Path, str, str | None] | None = PrivateAttr(default=None)
+    """`(resolved path, run as read, digest)` of the cursor `read_run_state` read (None:
     built or parsed from text). Never serialized, so the cursor's shape is unchanged;
     `model_copy` carries it, and equality ignores it. While the state still calls itself the
     run its file said, the save refuses to write it anywhere but that file (#2055): a cursor
@@ -404,6 +502,13 @@ class RunState(BaseModel):
     started: str  # ISO 8601; kept as a string for round-trip stability
     cursor: str  # the step id currently active (running/blocked) or next-up
     steps: dict[str, StepRecord]
+    reshape_history: tuple[ShapeHistory, ...] | None = None
+    execution: dict[str, str] | None = None
+    missing_capability: str | None = None
+    stop_after: StopAfter | None = None
+    paused: Literal[True] | None = None
+    handoff: Handoff | None = None
+    declaration_only: Literal[True] | None = None
     driver: Literal["standalone"] | None = None
     """Who drives the run (gh#761): absent when the pipeline (`/fr-goal`)
     does; `standalone` when standalone fr-brainstorming started the cursor.
@@ -441,6 +546,15 @@ class RunState(BaseModel):
             if why is not None or value == "HEAD" or value.startswith("refs/"):
                 raise ValueError(f"invalid merge target {value!r}: {why or 'use a branch name'}")
         return value
+
+
+def workflow_schema(state: RunState) -> int | None:
+    """The schema version of *state*'s workflow, the number after `@` (`fr-goal@2` -> 2).
+
+    The one reader of it: schema 2 is the typed (solo) shape, schema 1 the frozen one.
+    None when `workflow` carries no numeric version."""
+    _, at, version = state.workflow.rpartition("@")
+    return int(version) if at and version.isdigit() else None
 
 
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -647,6 +761,11 @@ def _emitted_below_the_new_root(raw: dict[str, Any]) -> None:
 
 def _each_emitted(raw: dict[str, Any], change: Callable[[str, str], str]) -> None:
     """Give each step's `emitted` path to *change*, with its key, and keep what it returns."""
+    history = raw.get("reshape_history")
+    if isinstance(history, list):
+        for prior in history:
+            if isinstance(prior, dict) and "reshape_history" not in prior:
+                _each_emitted(prior, change)
     steps = raw.get("steps")
     if not isinstance(steps, dict):
         return
@@ -759,12 +878,15 @@ def save_run_state(repo_root: Path, state: RunState) -> Path:
                 "written: fix the cursor's run: field (or its file name), then run this command "
                 "again."
             )
-        if key in _OBSERVED:
+        # A second reader (including a hook or sibling in this process) must not
+        # move the predecessor of an already checked attempt to the new bytes.
+        pinned = origin is not None and origin[:2] == (key, state.run) and state.execution
+        if pinned or key in _OBSERVED:
             try:
                 current: str | None = path.read_text()
             except FileNotFoundError:
                 current = None
-            if _digest(current) != _OBSERVED[key]:
+            if _digest(current) != (origin[2] if pinned and origin else _OBSERVED[key]):
                 what = "was removed" if current is None else "changed on disk"
                 raise RunStateConflictError(
                     f"run {state.run}: the cursor {what} after this command read it — "
@@ -773,6 +895,7 @@ def save_run_state(repo_root: Path, state: RunState) -> Path:
                 )
         write_text_atomic(path, text)
     _OBSERVED[key] = _digest(text)
+    state._read_from = (key, state.run, _OBSERVED[key])
     return path
 
 
@@ -782,11 +905,11 @@ def read_run_state(path: Path) -> RunState:
     text = Path(path).read_text()
     state = parse_run_state(text)
     _OBSERVED[_observed_key(path)] = _digest(text)
-    state._read_from = (_observed_key(path), state.run)
+    state._read_from = (_observed_key(path), state.run, _OBSERVED[_observed_key(path)])
     return state
 
 
-def load_run_state(repo_root: Path, run_id: str) -> RunState:
+def load_run_state(repo_root: Path, run_id: str, *, read_only: bool = False) -> RunState:
     """Read + parse the run state for `run_id`. Raises `RunStateError` if absent, and when
     the cursor's `run:` is no name of its file (`fr.run.cursors.refuse_misnamed`, #2055): a
     state that calls itself another run would be saved over that run's cursor. A converted
@@ -794,7 +917,7 @@ def load_run_state(repo_root: Path, run_id: str) -> RunState:
     from fr.run import cursors
     from fr.settings import SettingsError
 
-    layout = layout_for(repo_root)
+    layout = layout_for(repo_root, read_only=read_only)
     path = layout.path("run", run_id)
     if not path.is_file():
         raise RunStateError(f"no run state at {path}")

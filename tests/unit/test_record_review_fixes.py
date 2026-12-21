@@ -26,6 +26,7 @@ from tests.unit.record_support import (
     git,
     head,
     implement_record,
+    keep_suite_log_out,
     snapshot,
     started_run,
     write_record,
@@ -131,14 +132,15 @@ def test_a_crash_at_the_commit_restores_everything_and_a_retry_converges(
     assert not record.exists()
 
 
-def test_a_retry_heals_a_half_applied_tree_instead_of_wedging(
+def test_a_half_applied_tree_holds_until_restored_then_a_retry_converges(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A kill between the writes and the commit runs no restore at all: the
-    journal and plan carry the record, the cursor does not. Re-applying the
-    same record is a no-op for what already landed."""
+    journal and plan carry the record, the cursor does not. The issued attempt's inputs
+    changed outside it, so the retry holds and names its remedy (spec
+    2026-12-batch-workflow-solo §C: reject any other input drift; restore owned bytes);
+    once restored, the same record converges on a clean apply."""
     from fr.commands import run_cmd
-    from fr.record import apply as engine
 
     clean = _clean_apply(tmp_path)
     (tmp_path / "half").mkdir()
@@ -150,14 +152,23 @@ def test_a_retry_heals_a_half_applied_tree_instead_of_wedging(
         raise KeyboardInterrupt
 
     with monkeypatch.context() as m:
-        m.setattr(engine, "_restore", lambda *_a: None)
+        # The engine restores through `fr.run.writes.restore` (the step boundary's writer).
+        m.setattr("fr.run.writes.restore", lambda *_a: None)
         m.setattr(run_cmd, "resolve_in_process", die)
         _crash(root, record)
     assert "d-p1" in journal_path(root, "plan", SLUG).read_text(), "not half-applied"
     assert record.exists()
+    files, before = snapshot(root), head(root)
 
+    held = _resolve(root, record)
+
+    assert held.exit_code == 2, held.output
+    flat = " ".join(held.output.split())
+    assert "input changed outside this attempt: plan (" in flat, flat  # names it
+    assert "; restore or abandon" in flat
+    assert snapshot(root) == files and head(root) == before, "a held retry writes nothing"
+    git(root, "checkout", "--", ".")  # restore: the half-applied writes were never committed
     out = _resolve(root, record)
-
     assert out.exit_code == 0, out.output
     assert _world(root) == clean
 
@@ -166,7 +177,6 @@ def test_a_retry_whose_entry_changed_still_refuses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from fr.commands import run_cmd
-    from fr.record import apply as engine
 
     root = started_run(tmp_path)
     record = write_record(root, implement_record())
@@ -176,7 +186,7 @@ def test_a_retry_whose_entry_changed_still_refuses(
         raise KeyboardInterrupt
 
     with monkeypatch.context() as m:
-        m.setattr(engine, "_restore", lambda *_a: None)
+        m.setattr("fr.run.writes.restore", lambda *_a: None)
         m.setattr(run_cmd, "resolve_in_process", die)
         _crash(root, record)
     journal = [
@@ -187,7 +197,12 @@ def test_a_retry_whose_entry_changed_still_refuses(
     out = _resolve(root, record)
 
     assert out.exit_code == 2, out.output
-    assert "d-p1" in out.output and "already exists" in out.output
+    # The half-applied journal is drift outside the issued attempt (spec
+    # 2026-12-batch-workflow-solo §C): held before any entry is compared, nothing written.
+    flat = " ".join(out.output.split())
+    assert "input changed outside this attempt: plan (" in flat, flat
+    text = journal_path(root, "plan", SLUG).read_text()
+    assert "a different why" not in text and text.count("id=d-p1 ") == 1
 
 
 def test_a_raise_after_a_commit_landed_leaves_the_tree_equal_to_head(
@@ -200,6 +215,7 @@ def test_a_raise_after_a_commit_landed_leaves_the_tree_equal_to_head(
     from fr.record.pr_body import REQUIRED_SECTIONS
 
     root = _at_deliver(tmp_path)
+    keep_suite_log_out(root)  # the commit below holds the record, not the suite's output
     body = "\n".join(REQUIRED_SECTIONS)
     monkeypatch.setattr(fr_gh, "view_pr_body", lambda ref, *, cwd=None: body)
     data = {
@@ -218,7 +234,7 @@ def test_a_raise_after_a_commit_landed_leaves_the_tree_equal_to_head(
 
     assert out.exit_code != 0, out.output
     assert git(root, "status", "--porcelain", "--", "docs").strip() == ""
-    assert load_run_state(root, RUN).steps["deliver"].state == "done"
+    assert load_run_state(root, RUN).steps["deliver"].state == "done", out.output
     assert not rec.exists()
 
 

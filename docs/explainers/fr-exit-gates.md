@@ -16,7 +16,7 @@ covers:
   - docs/verification-strategies.md
   - docs/exit-gates-release-walk.md
   - docs/gate-backfill.md
-reviewed: 2026-12-21 the gate remap file is in the configuration space; under quiet `fr gate pass --yes` also records the pass in the feature's `after-merge/gate-passes.yaml` on `fr`, so "passing needs no commit" is the `repo` case; the driver serves only quiet and stealth repos and reads the merged rows; the covered guides changed only where they say which placement a path or step means (docs-placement-accuracy); 2026-12-20 trusting a quiet configuration commit changes which strategy is available, not the order of gate selection or who can pass a gate
+reviewed: 2026-12-21 the gate remap file is in the configuration space; under quiet `fr gate pass --yes` also records the pass in the feature's `after-merge/gate-passes.yaml` on `fr`, so "passing needs no commit" is the `repo` case; the driver serves only quiet and stealth repos and reads the merged rows; the covered guides changed only where they say which placement a path or step means (docs-placement-accuracy); 2026-12-20 trusting a quiet configuration commit changes which strategy is available, not the order of gate selection or who can pass a gate; 2026-12-20 a schema-2 run publishes its obligations at delivery; passes name run, landing and digest, and a shared instance label moves only on the complete join (spec 2026-12-batch-workflow-solo §D); trusting a quiet configuration commit changes which strategy is available, not the order of gate selection or who can pass a gate; 2026-12-19 backfill still applies the same gates when checking a sibling worktree; train-only release advice, tag checks and retired hold removal (quiet cleanup R35)
 ---
 
 ## What work cannot finish in the pull request?
@@ -122,6 +122,32 @@ releases it: change the label to a correct one. The board names such a label. Un
 `repo` placement nothing about a gate lives in a file in the repo, so passing one needs no
 commit. Under quiet, `fr gate pass --yes` also appends the pass to the feature's
 `after-merge/gate-passes.yaml` on the `fr` branch and pushes it; the label stays the ledger.
+
+A run on a `schema: 2` workflow also publishes what it owes. At delivery fr comments an
+obligations marker on the pull request: the run, a digest of the reviewed obligations,
+whether `ops-pre` is owed, and each post-merge instance. Removing a label does not remove
+what the marker says is owed. Each pass of that run names the run and the digest. A
+post-merge pass also names the landing, which is the merged head. A pass for another run,
+another landing or an older declaration does not count, and neither does a pass without
+these names. When two runs on one pull request both owe `tester@prod`, the label changes
+to passed only after both runs have passed it. Until then `fr gate pass` records the first
+pass and names the run that still owes it. A delivered declaration that changes at the
+same head voids the `ops-pre` pass. The queue, `fr release status` and the release checker
+(`scripts/release_check.py`, which reads them through `scripts/release_forge.py`) read the
+same markers, and count a marker only from an account with write access.
+
+fr publishes the obligations marker whether or not labels are on. When it cannot publish it
+while the run owes something (no forge to ask, the PR not found, comments turned off, or an
+account the readers do not trust), or cannot read what the run owes, delivery holds. Under
+the stealth placement fr posts no marker, so a typed pass of that run cannot be bound and
+its post-merge gates hold. A later delivery edits fr's own marker for the run in place, so
+the run keeps one digest on the pull request. A marker the readers cannot parse, a later
+marker that names the same run and digest with other obligations, or a run whose markers
+name a second digest that its source cannot confirm, reads as unknown: the
+queue, the release checker and `fr gate pass` then hold. `fr gate pass` also holds when it
+cannot read the pull request's comments. A post-merge tester pass of a planless fix needs
+the private receipt this host recorded when a human confirmed each step: a journal entry
+alone passes nothing.
 
 ## Who passes a gate?
 

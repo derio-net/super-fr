@@ -105,14 +105,16 @@ def writes(command: str) -> bool:
 
 
 @contextmanager
-def running(command: str, checkout: Callable[[], Path | None]) -> Iterator[None]:
+def running(
+    command: str, checkout: Callable[[], Path | None], *, preview: bool = False
+) -> Iterator[None]:
     """*command* (`run start`) in the checkout that *checkout* names: refused when it writes and
     the branch may not be written, and reading when that is all it does there. *checkout* is
     asked only for a command whose answer depends on the branch; None is a directory that is
     gone, which the command refuses in its own words."""
     if command == PATHS:
         yield
-    elif command in READS:
+    elif preview or command in READS:
         from fr.artifacts.clean_index import one_reading
 
         with reading(), one_reading():

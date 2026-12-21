@@ -8,7 +8,7 @@
 # origin; after `fr push` origin's `fr` holds exactly the files listed here; what is recorded
 # after the merge is all in `after-merge/`, and the files that merged are byte for byte what
 # they were at the merge. A second branch of the same name gets a directory of its own. Nothing
-# reaches a forge.
+# reaches a forge: the run's PR is the walk's stateful fake forge's (`walk_github_forge`).
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -47,7 +47,7 @@ grep -qx 'branch: feat/widget' <(git --git-dir="$origin" show "fr:$F/feature.yam
 
 run_fr out change add --bump minor --summary "a widget"
 require_exit 0 "$out"
-walk_fake_forge
+walk_github_forge "$origin"
 WALK_STATE="$origin fr "
 walk_run fr-goal feat/widget widget 2
 [ "$RUN" = "$month-widget" ] || fail "the run's id is $RUN"

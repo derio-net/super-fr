@@ -43,7 +43,7 @@ draft PR) for `fr:in-progress`; take the PR out of draft for `fr:pr-ready`.
 
 ## Procedure
 
-1. **Get phase scope:**
+1. **Get phase scope:** keep the issued run, step, item and ticket verbatim. Never reuse a previous attempt's record. Load the brief's skills in order; hold on any missing capability. Return to the one driver in this workspace; never resolve on its behalf.
    ```bash
    fr pickup <plan-dir> --phase N
    ```

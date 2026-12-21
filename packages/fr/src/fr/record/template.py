@@ -47,6 +47,7 @@ def render_template(
     evidence: list[str],
     emitted: list[str],
     resolve: str,
+    ticket: str | None = None,
     gated: bool = False,
     journal: str | None = None,
 ) -> str:
@@ -72,6 +73,8 @@ def render_template(
     ]
     if item is not None:
         lines.append(f"item: {item}")
+    if ticket:
+        lines.append(f"ticket: {ticket}")
     lines.append("outcome: done            # done | failed | blocked")
     if gated:
         lines.append(
@@ -110,7 +113,7 @@ def render_template(
         lines.append("acceptance: []")
         lines.append(
             "#   - {id: <row>, capability: <c>, acceptance: <statement>, "
-            "origin: [<repo>:<path>], status: not-implemented}"
+            "origin: ['spec:<slug>#R1'], status: not-implemented}"
         )
         lines.append(
             "#     a row may name its verification: verify: <strategy|none> "
@@ -247,12 +250,21 @@ def record_brief(
     if item is not None:
         resolve += f" --item {item}"
     resolve += f" --record {rel}"
+    from fr.run import units
+    from fr.run.liveness import flat_unit_key
+    from fr.run.model import workflow_schema
+
+    key = f"{item}/{step.id}" if item and group and group.steps else item or flat_unit_key(step.id)
+    owner = state.steps.get(group.id if group else step.id)
+    attempt = units.open_attempt(owner, key) if owner else None
+    ticket = attempt.ticket.id if attempt and attempt.ticket else None
     template = render_template(
         run=state.run,
         step=step.id,
         item=item,
         allowed=allowed,
         tick_ids=ticks,
+        ticket=ticket,
         refactor_tasks=gaps,
         evidence=_owed_evidence(repo_root, state, step),
         emitted=[n for n in _EMITTED_NAMES if n in emits],
@@ -260,10 +272,40 @@ def record_brief(
         gated=step.gate == "operator",
         journal=journal_scope(emits),
     )
+    if attempt and attempt.ticket and "spec:edit" in attempt.ticket.terms["emits"]:
+        before = attempt.ticket.expected_inputs["spec"]
+        template += (
+            "# Driver only: correct a fixed in-scope finding in place; omit emitted.spec.\n"
+            f"# edits: {{spec: {{before: {before}, after: <new SHA-256>}}}}\n"
+        )
+    elif ticket and "spec" in emits and "spec" in step.needs:
+        template += "# edits: {spec: {before: <issued digest>, after: <result digest>}}\n"
+    if ticket and workflow_schema(state) == 2 and "acceptance" in allowed:
+        template += "# The first row creates its fragment. Do not run acceptance init mid-ticket.\n"
+    from fr.run.followup import is_debug
+
+    if is_debug(state) and step.id == "debug":
+        template += (
+            "\n# Required: ask about operations and human checks before resolving.\n"
+            "# followup: {schema_version: 1, none: <why no work remains>}\n"
+            "# Or: followup: {schema_version: 1, environments: [...], ops: [...], tester: [...]}\n"
+        )
     progress: str | None = None
     if path.is_file():
         try:
-            progress = f"record in progress: {in_progress_summary(load_record(path))} — {rel}"
+            pending = load_record(path)
+            if (
+                ticket
+                and ticket != pending.ticket
+                and (
+                    pending.ticket
+                    or workflow_schema(state) == 2
+                    or (attempt and attempt.ticket and attempt.ticket.number > 1)
+                )
+            ):
+                progress = f"Different attempt: do not reuse, retag or submit this record — {rel}"
+            else:
+                progress = f"record in progress: {in_progress_summary(pending)} — {rel}"
         except RecordError as e:
             progress = f"record in progress but unreadable ({e}) — {rel}"
     return RecordBrief(path=rel, template=template, in_progress=progress)

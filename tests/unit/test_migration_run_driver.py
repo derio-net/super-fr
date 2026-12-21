@@ -11,7 +11,7 @@ from pathlib import Path
 
 from fr.artifacts import MIGRATIONS, run_migrations
 from fr.artifacts.paths import ARTIFACT_ROOT
-from fr.artifacts.registry import read_version
+from fr.artifacts.registry import ARTIFACT_KINDS, read_version
 from fr.run.model import parse_run_state
 
 V7 = (
@@ -31,12 +31,7 @@ def _seed(root: Path, text: str) -> Path:
 def test_the_hop_is_registered_and_moves_seven_to_eight() -> None:
     chain = MIGRATIONS.chain("run", 7)
     assert [(m.from_version, m.to_version) for m in chain] == [
-        (7, 8),
-        (8, 9),
-        (9, 10),
-        (10, 11),
-        (11, 12),
-        (12, 13),
+        (v, v + 1) for v in range(7, ARTIFACT_KINDS["run"].current_version)
     ]
 
 
@@ -48,8 +43,9 @@ def test_a_v7_cursor_is_stamped_eight_and_its_body_is_untouched(tmp_path: Path) 
     assert report.failed == (), report.failed
     # The chain carries on through 8 -> 9 (`run_bound_model`) and 9 -> 10
     # (`run_fr_version`), stamp-only too.
-    assert read_version("run", cursor) == 13
-    assert cursor.read_text() == V7.replace("schema_version: 7", "schema_version: 13")
+    version = ARTIFACT_KINDS["run"].current_version
+    assert read_version("run", cursor) == version
+    assert cursor.read_text() == V7.replace("schema_version: 7", f"schema_version: {version}")
     assert parse_run_state(cursor.read_text()).driver is None
 
 

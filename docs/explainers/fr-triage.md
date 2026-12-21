@@ -19,7 +19,7 @@ covers:
   - packages/fr/src/fr/commands/triage_origins_cmd.py
   - packages/fr/src/fr/commands/triage_kanban_cmd.py
   - packages/fr/src/fr/commands/triage_drive_loop.py
-reviewed: 2026-12-21 the `.fr/triage.yaml` and `.fr/settings.yaml` keys the page sends you to (`queue:`, `lane_owners`, `triage.state_repo`) are in the repo's configuration space, on `fr-config` under quiet (docs-placement-accuracy); 2026-12-20 ranked epic groups and read-only order warnings
+reviewed: 2026-12-21 the `.fr/triage.yaml` and `.fr/settings.yaml` keys the page sends you to (`queue:`, `lane_owners`, `triage.state_repo`) are in the repo's configuration space, on `fr-config` under quiet (docs-placement-accuracy); 2026-12-20 ranked epic groups and read-only order warnings; 2026-12-20 the driver settles an ops-pre release against the run's reviewed obligations and reads a dependency's and a close-out's typed obligations from the PR's trusted markers (spec 2026-12-batch-workflow-solo §D); ranked epic groups and read-only order warnings; 2026-12-19 checkout status probes leave sibling indexes untouched; check reports retired and unstated release modes (quiet cleanup R35)
 ---
 
 For the checks on a queue slot, including how quiet CI identifies each contributing
@@ -133,6 +133,14 @@ another scope or an independent batch close-out can still hold it. Neither the m
 nor inventory performs reconciliation.
 
 ## Which files hold the state, and who writes them?
+
+The first collection under the new debug rules fixes one cutover for the
+whole scope. `debug-cutover.yaml` on the state branch records which
+placement tips were readable then. A legacy planless debug fix needs the
+same delivered run, branch, PR and head there and now, and an independent
+debug dispatch. A missing clone or later addition gets no retrospective
+credit. Until the writer publishes that snapshot, the queue holds the fix.
+An explicit operations hold still applies.
 
 Everything lives in the scope's state directory, `~/.cache/fr/triage/<scope>/` (`--dir`
 picks another). A scope is `owner--repo` for `--repo`, or the owner for `--org`;
@@ -315,6 +323,10 @@ it `delivers`, `partial`, `drift` or `unanchored` with one line. It is shallow b
 Quote every title and note in the YAML: an unquoted `: ` breaks the file.
 
 ## What are batches and the driver?
+
+A driver checking an older batch reads its recorded workflow version. Installing a
+newer default does not change what an earlier run delivered. A run paused after a
+review still owes delivery.
 
 A **batch** is a group of judged issues delivered as one [fr-goal](01-fr-goal.md) run (an
 fr-debugging run for a batch created or edited with `--skill debug`) and one pull request. The `fr triage batch` verbs are `list`, `create`, `edit`, `cancel`,

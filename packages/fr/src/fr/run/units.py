@@ -55,7 +55,9 @@ __all__ = [
     "evidence_of",
     "fan_out_states",
     "last_attempt",
+    "next_attempt_number",
     "open_attempt",
+    "retire_failed_evidence",
     "unit_keys",
     "unit_record",
     "unit_state",
@@ -175,6 +177,34 @@ def attempts(record: StepRecord, key: str) -> tuple[UnitAttempt, ...]:
     from a plan on disk was genuinely never dispatched."""
     unit = (record.units or {}).get(key)
     return () if unit is None else tuple(unit.attempts)
+
+
+def next_attempt_number(state: RunState, owner: str, key: str) -> int:
+    """Reshape may reopen a unit; retained prefixes are not new attempts."""
+    high = 0
+    for records in (state.steps, *(history.steps for history in state.reshape_history or ())):
+        if owner in records:
+            prior = attempts(records[owner], key)
+            if prior:
+                last = prior[-1].ticket
+                high = max(high, len(prior), last.number if last else 0)
+    return high + 1
+
+
+def retire_failed_evidence(record: StepRecord, key: str) -> StepRecord:
+    """On retry keep a failed ticket's proof with its owner, never as current proof."""
+    unit = unit_record(record, key)
+    if not unit or not unit.evidence or len(unit.attempts) < 2:
+        return record
+    previous = unit.attempts[-2]
+    if previous.outcome != "failed" or not previous.ticket:
+        return record
+    archived = previous.ticket.model_copy(update={"prior_evidence": unit.evidence})
+    old = previous.model_copy(update={"ticket": archived})
+    history = (*unit.attempts[:-2], old, unit.attempts[-1])
+    return with_unit_record(
+        record, key, unit.model_copy(update={"evidence": None, "attempts": history})
+    )
 
 
 def open_attempt(record: StepRecord, key: str) -> UnitAttempt | None:
@@ -332,6 +362,11 @@ def fan_out_states(state: RunState) -> dict[str, str]:
 
 
 def _owner(state: RunState, key: str) -> str | None:
+    # Flat loops share phase/N keys. The cursor owns the current evidence
+    # window, even if an earlier loop already closed the same phase.
+    current = state.steps.get(state.cursor)
+    if current and key in (current.units or {}):
+        return state.cursor
     for step_id, record in state.steps.items():
         if key in (record.units or {}):
             return step_id

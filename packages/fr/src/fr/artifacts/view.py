@@ -72,6 +72,9 @@ def _registry_kind(view_kind: str, key: str) -> tuple[str, str] | None:
     registered kind stamps (a plan's other files, a spec's attachments)."""
     suffix = ".md" if key.endswith(".md") else ".yaml"
     if view_kind == "run":
+        for kind in ("followup", "tester-results"):
+            if key.endswith(f".{kind}.yml"):
+                return kind, ".yml"
         if suffix != ".yaml":  # a shape file or a rendered PR body: stamped by no kind
             return None
         return ("record" if ".records/" in key else "run", suffix)
@@ -91,7 +94,14 @@ def registry_kinds() -> frozenset[str]:
     """Every registry kind a read across features migrates in memory (`_as_current`): what
     `_registry_kind` names for any view kind. A hop of one of them must run in memory
     (`runner.migrate_text`), held by `tests/unit/test_migrate_text.py`."""
-    probes = ("a.yaml", "a.md", "p/_meta.yaml", "r.records/s.yaml")
+    probes = (
+        "a.yaml",
+        "a.md",
+        "p/_meta.yaml",
+        "r.records/s.yaml",
+        "a.followup.yml",
+        "a.tester-results.yml",
+    )
     return frozenset(
         known[0]
         for view_kind in paths.KIND_DIRS

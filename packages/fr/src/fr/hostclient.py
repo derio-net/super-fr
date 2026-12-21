@@ -38,6 +38,10 @@ ForgeErrorKind = Literal["rate_limit", "info", "warn", "unknown"]
 _KINDS = frozenset(get_args(ForgeErrorKind))
 
 
+class PrIdentityError(GhError):
+    """The forge answered but did not identify one same-repository open PR."""
+
+
 class NativeIssueError(GhError):
     """A native GitHub relationship is incomplete or prevents closing an issue."""
 
