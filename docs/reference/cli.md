@@ -184,7 +184,7 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr run adopt`: Give in-flight work a run cursor, inferred from artifacts that exist.
   - `fr run target`: Record the merge target before lens review, preserving the existing run.
   - `fr run status`: Print the cursor, every step's state, who is holding each dispatched unit, since when, and whether it has returned.
-  - `fr run cost`: Print what a run cost, per step and per model, from its usage file (under repo `docs/fr/usage/<run>.yaml`, then `implemented/usage/`; under quiet and stealth the feature's `after-merge/usage/<run>.yaml`, then the run's own `usage.yaml`).
+  - `fr run cost`: Print what a run cost, per step and per model, from its usage file (repo: `docs/fr/usage/<run>.yaml`, then `implemented/usage/`; quiet and stealth: the feature's `after-merge/usage/<run>.yaml`, then the run's own `usage.yaml`).
   - `fr run advance`: Advance the cursor by one step.
   - `fr run resolve`: Record the outcome of an `agent` step, or answer a step's operator gate.
   - `fr run claim`: Put the orchestrator's reported identity onto the dispatch for a unit.
