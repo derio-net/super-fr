@@ -30472,6 +30472,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-21T18:25:31.562325Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -39468,6 +39475,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-21T18:25:36.930153Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -40580,6 +40594,8 @@ batches:
     pr: 2141
     head: 68e5f938bf4b87b5daa220a90a0a727ea7a77a29
     patch_id: 06889ec934dcb6b257532e095c71154b9e02cf0b
+  - kind: post_merge
+    at: '2026-12-21T18:25:15.823247Z'
 - id: model-load-refusal
   title: Handle malformed bindings before batch dispatch
   ids:
@@ -44355,6 +44371,14 @@ queues:
       sha: 6f08437be51953b6ca181f2cd0856daaf0e0a609
       kind: rc
       version: 11.0.0-rc.5
+  - kind: queue_land
+    at: '2026-12-21T18:24:25.758255Z'
+    main: 6f08437be51953b6ca181f2cd0856daaf0e0a609
+    entries:
+    - batch: workflow-solo
+  - kind: train_end
+    at: '2026-12-21T18:25:21.670012Z'
+    detail: 'the train ends: landed workflow-solo'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
