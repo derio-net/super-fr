@@ -227,7 +227,59 @@ steps:
           reviewer: InventoryFixReview5
           findings: fix-readiness,d-r1,d-r2,d-r3,d-r4
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-21T21:41:21+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-21T21:41:21+00:00'
+          ticket:
+            id: 4ef9581ff1683d7c63009229bcb067acdae3f3fdc2f5fd41293d9e326177d96d
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-quiet-inventory-readiness
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-quiet-inventory-readiness--quiet-inventory-readiness
+              followup: followup:2026-12-quiet-inventory-readiness
+            effect: agent
+            inputs:
+              debug: 8203748510eea6aef1958f2307f904769e117fe80b6b9ba8a9a088f324ec7787
+              followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
+            product_head: 3c7b071cb33957bfbd9ea8dfcb9d07c03adeb249
+            code_tree: b39ee20f94253939ec5d0e8400f980eba450c39c68e29f722e4a5ffde5e2ff0c
+            changes: []
+            predecessor: a8de809260f96fb8313bfc8718996257a907c64dc455230d5854382258a14999
+            revision: f4ba0c4ffeda50e7dab57d2234f7d45e535d16a5e139572a98fdc1099eb98b6c
+            transitions: []
+          harness: omp
+          session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
