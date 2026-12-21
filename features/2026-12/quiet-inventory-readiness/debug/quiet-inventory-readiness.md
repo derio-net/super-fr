@@ -10,3 +10,8 @@ Offline synthetic forge (tests/unit/fixtures/adopt_quiet/offline.py): quiet repo
 ### repro-2159 · repro · Inventory collapses plan notice, unrelated histories and missing trees into unreadable
 
 Same offline harness, synthetic GitHub answers. (a) private GitHub.com repo whose fr-config rules read answers GitHub's exact HTTP 403 upgrade-or-public notice: base prints `unreadable`, exit 1. (b) branch compare answering HTTP 404 'No common ancestor': whole repo `unreadable`. (c) size 0, default branch present, default tip tree 404: `unreadable` with no code, nothing distinguishes it from emptiness or denial. Cause: `get()` raised one undifferentiated `unreadable` for every non-2xx answer.
+
+<!-- fr:journal kind=ruled-out scope=debug id=ruled-out-subject created=2026-12-21T20:19:27+00:00 -->
+### ruled-out-subject · ruled-out · Recognising a slot by its release subject or a landed parent alone
+
+Rejected: a subject, branch name or landed parent can be forged or coincidental (issue's own constraint, operator direction). Evidence must come from the queue record AND the forge together.
