@@ -105,9 +105,15 @@ rows:
     - spec:2026-12-batch-workflow-solo#R12
     - spec:2026-12-batch-workflow-solo#R13
     - spec:2026-12-batch-workflow-solo#R14
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_lifecycle_joins.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_solo_lifecycle
+    status: ci
+    notes: Installed solo-lifecycle scenario and lifecycle join/driver, planless ops
+      and close-out unit tests pass in CI run 50798609533 on 8ecb7541; candidate walk
+      20261221T124226Z row ok.
     verify: candidate
     scenario: tests/scenarios/solo-lifecycle.sh
   - id: solo-live-handoff
