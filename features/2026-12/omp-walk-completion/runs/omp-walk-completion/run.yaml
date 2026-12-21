@@ -1,4 +1,4 @@
-schema_version: 13
+schema_version: 14
 run: 2026-12-omp-walk-completion
 workflow: fr-debugging@1
 branch: fix/omp-walk-completion
