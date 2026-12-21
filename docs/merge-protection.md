@@ -321,32 +321,37 @@ An unreadable row names a fixed code, in redacted output too:
 A repository is left out as empty only when it lists no branch and GitHub answers
 that its Git repository is empty. A size of zero or a missing tree is never enough.
 
-Two answers are facts, not failures, and both are matched exactly. On a private
-repository on GitHub.com, GitHub answers a branch-rules read with an HTTP 403 that
-asks to upgrade the plan or make the repository public. The row then shows
-`rules-plan` (the effective rules of `fr-config` or the default branch) or
-`protection-plan` (classic protection of the default branch; the branch must also
-say it is unprotected). No rule applies there, so the row also shows
-`missing-rule`. That is never protection, and an owner's personal grant from
-`fr settings trust` does not change it. `--yes` refuses such a repository with
-`rules-plan` before any step, because the rule it would end with cannot be
-written. The same notice on another host or a public repository, any other 403
-and any 404 stay unreadable. A branch whose comparison with the default branch
-answers HTTP 404 with no common ancestor is held as `unrelated-history`: nothing
-can be said about its pending work.
+Two answers are facts, not failures, and the script matches both exactly. A
+private repository on GitHub.com may answer a branch-rules read with an HTTP 403.
+That answer asks you to upgrade the plan or make the repository public. The row
+then shows `rules-plan` for the effective rules of `fr-config` or the default
+branch. It shows `protection-plan` for classic protection of the default branch.
+The branch itself must then also say it is unprotected. No rule applies there, so
+the row also shows `missing-rule`. That is never protection. An owner's personal
+grant from `fr settings trust` does not change it. `--yes` refuses such a
+repository with `rules-plan` before any step. The rule it would end with cannot be
+written there. The same notice on another host or a public repository stays
+unreadable, as does any other 403 or 404. A branch may share no commit with the
+default branch: GitHub's comparison then answers HTTP 404 with no common ancestor.
+The script holds such a branch as `unrelated-history`, since its pending work is
+unknown.
 
 A retained queue slot (`fr-queue/<scope>/slot-<k>`) that the default branch
 holds is idle. A release train builds each slot on the combination of the slot
-before it, not on that slot's release commit, so the earlier slots of a landed
-train keep their release commits. Such a slot is not held only when every copy of
-the scope's `fr-triage/<scope>` state that the inventory finds is readable and says:
-no train is open, the slot's last use built that release, the train that built it
-landed the slot's entry and then ended, and nothing lost or used the slot since.
-GitHub must agree too: the default branch holds the recorded combination and
-lacks only the slot's tip. That tip is the queue's release commit on that
-combination at the recorded version. It changes only paths the release that the
-train landed also changed. Every other slot is held as `queue`. The inventory
-never deletes a slot.
+before it. It does not build on that slot's release commit. So the earlier slots
+of a landed train keep their release commits. The script stops holding such a
+slot only when all of these hold:
+
+- Every copy of the scope's `fr-triage/<scope>` state that it finds is readable.
+- Every copy says that no train is open.
+- The slot's last use built that release commit.
+- The train that built it landed the slot's entry and then ended.
+- Nothing lost or used the slot since.
+- The default branch holds the recorded combination and lacks only the slot's tip.
+- That tip is the queue's release commit on that combination, at the recorded version.
+- The tip changes only paths that the train's landed release also changed.
+
+Every other slot is held as `queue`. The inventory never deletes a slot.
 
 `--yes` asks **which repositories** to select; there is no implicit “all”. Off
 a terminal, name the organizations and use `--only owner/repo,owner/other`.
