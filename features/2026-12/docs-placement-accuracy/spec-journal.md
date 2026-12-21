@@ -540,3 +540,18 @@ Findings:
 - 86, 98-100: plan create, self-review and pickup examples used docs/fr/plans paths, with quiet as an afterthought (plan_ops.py:293-296, clean_layout.py:956-978)
 
 Changed: The worked example now leads with quiet ($FR_SPEC_FILE, --slug webhook-rate-limit, $FR_PLANS_DIR/…), followed by the repo fence. Stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-debugging created=2026-12-21T00:23:17+00:00 -->
+### page-explainers-fr-debugging · discovery · docs/explainers/fr-debugging.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- 47: 'the fix's pull request carries a cursor' is true only under repo
+- 116-126: the housekeeping PR in the ask paragraph is repo-only
+- 134: debug journal path given only for repo (FR_DEBUG_JOURNALS_DIR)
+- 160: .fr/docs.yaml not located
+- 182-185: unpushed journal commits were said to leave the PR without its review record; under quiet they are on fr and pushed by fr push
+- 219: the journals/debug note is repo-only
+
+Changed: Each qualified, quiet first. Stamp updated.
