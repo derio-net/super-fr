@@ -176,7 +176,59 @@ steps:
           reviewer: InventoryFixReview2
           findings: fix-readiness,d-r1
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-21T20:43:21+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-21T20:43:21+00:00'
+          ticket:
+            id: 1e4ee0f70eaea40504b2e95bbcc335dd5a60515df4acb11b4dfa5ae1fea837ad
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-quiet-inventory-readiness
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-quiet-inventory-readiness--quiet-inventory-readiness
+              followup: followup:2026-12-quiet-inventory-readiness
+            effect: agent
+            inputs:
+              debug: b16e09c90ecc6480c4dfd3dae4830c98a69873468e89a7025fb52371319df473
+              followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
+            product_head: d5e0f1b4d5293d6164fe5ad3c2be2b4405a763cd
+            code_tree: 2ccc218c62154674428742a2749822afb86221217a017a100d2df6fc24289022
+            changes: []
+            predecessor: 2df7ed4b924f633b0222dd1ded7b7259e90b35b7d764c1c9f4c19748842cb870
+            revision: 523f34405c3ddb4f3adf7ae8551181a9136f484ed11b497c24cea5315aae636d
+            transitions: []
+          harness: omp
+          session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
