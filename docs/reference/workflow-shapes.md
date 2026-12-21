@@ -62,8 +62,8 @@ with it. For a run that holds a tester gate instance, the close-out brief also n
 `fr tester gate --run <id>`, which walks the tester steps and rows at your terminal.
 
 The cursor is a git-tracked file. Under the quiet and stealth placements it is
-`runs/<run>/run.yaml` below the feature's directory on the placement branch
-(`fr settings paths` prints the directory as `FR_RUNS_DIR`), and after merge it is frozen.
+`runs/<run>/run.yaml` below the feature's directory on the placement branch, and after
+merge it is frozen. `fr settings paths` prints the directory as `FR_RUNS_DIR`.
 Under `repo` it is `docs/fr/runs/<run-id>.yaml`, a sibling of the journals. If only the last
 `deliver` was pending or running when the branch landed, `fr archive --branch`
 can record that the run closed without verified delivery. `fr pickup --run`
@@ -163,13 +163,14 @@ It is also why `fr run start fr-goal` works on a machine with no plugin clone at
 installed" is a broken installation, not a clean result.
 
 To change a shape for one repo, copy the shipped file to `.fr/workflows/` in the
-configuration space and edit it: under quiet and stealth that is a pull request to the
-configuration branch, under `repo` a change in the product checkout. Run
+configuration space and edit it. Under quiet and stealth that is a pull request to the
+configuration branch. Under `repo` it is a change in the product checkout. Run
 `fr workflow check <name>` before you rely on it.
 
-Before fr 9.2, a repo that still has its override in the product checkout at
-`docs/superpowers/workflows/`, the `repo` layout from before the artifact root was
-renamed, keeps it until `fr migrate artifacts --yes` moves it. <!-- fr-paths-fallback -->
+Before fr 9.2, a repo may still keep its override in the product checkout, at
+`docs/superpowers/workflows/`. <!-- fr-paths-fallback -->
+That is the `repo` layout from before the artifact root was renamed. The override stays
+there until `fr migrate artifacts --yes` moves it.
 Each command prints a notice until then. From fr 9.2 the command exits 2 and names
 `fr migrate artifacts --yes`.
 

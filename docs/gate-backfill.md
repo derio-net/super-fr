@@ -16,8 +16,8 @@ some examples: a row that still waits for a live walk, and a manual phase that n
 Others are an owed Test Plan step, and an issue closed with its ask unmet. `fr gate backfill` finds them, and finds the
 PR that delivered each one. It puts them where the gate ledger and the triage board look: a
 `gate:<g>` label on the merged PR and one `fr:owed` tracker issue. It runs per repo, from that
-repo's checkout. A repo can keep its artifacts off its product branches: on the `fr` branch
-under the quiet placement, or on a branch of a tracking repo under stealth. Then it reads the
+repo's checkout. A repo can keep its artifacts off its product branches. Under the quiet
+placement they are on the `fr` branch; under stealth, on a branch of a tracking repo. Then it reads the
 specs, plans, journals and runs of every feature there, not only those of this checkout.
 
 <!-- site:illustration up-archive -->
@@ -115,8 +115,8 @@ write depends on the placement:
   on it, run from a product checkout, is refused, and nothing is written. Do not run it in
   the placement worktree either: there it would commit into the frozen part, unpushed. A
   `plan:` key of a merged feature is then discharged only when its `owed` journal entry is
-  resolved `fixed` with `fr journal resolve` (the tracker prints that command when such an
-  entry exists). Without one, the phase stays unticked and the key stays owed: the `--tick`
+  resolved `fixed` with `fr journal resolve`. The tracker prints that command when such an
+  entry exists. Without one, the phase stays unticked and the key stays owed: the `--tick`
   lines printed for it are refused the same way. A printed
   `<plan-dir>` names another feature's plan that has not merged: run the line in that
   feature's workspace, as its note says.
@@ -291,8 +291,8 @@ a forge that cannot do an operation. The exit code is 1 when any entry failed.
 
 ## Tracking `none` and the repo's forge settings
 
-Under `tracking: {type: none}` in `.fr/profiles.yaml` (in the repo's configuration space: the
-`fr-config` branch under quiet, the product under `repo`), `--yes` writes only the PR gate
+`.fr/profiles.yaml` is in the repo's configuration space: the `fr-config` branch under quiet,
+the product under `repo`. Under its `tracking: {type: none}`, `--yes` writes only the PR gate
 labels: no tracker, no comment, no `fr:awaiting-live`. The plan file and summary still list every
 owed item. An unreadable services declaration stops the command before any write.
 

@@ -20,17 +20,17 @@ you can trust the row. The skill that drives it is [fr-acceptance](../explainers
 
 Each row belongs to the feature that created it. The row lives in that feature's
 **fragment**. Under the quiet and stealth placements the fragment is the `acceptance.yaml`
-in the feature's own directory on the placement branch (the `fr` branch under quiet, the
-tracking repo's branch under stealth), and the default branch holds no fragment. Under
+in the feature's own directory on the placement branch. That is the `fr` branch under quiet
+and the tracking repo's branch under stealth. The default branch holds no fragment. Under
 `repo` it is `docs/acceptance/features/<spec-slug>.yaml` on the product branch. A fragment
 names its feature (`feature:`), the repo (`repo: <org>/<repo>`) and its rows. The rows that
-cite no single spec, such as those born from a debug journal, are the legacy rows:
-`repo/legacy-acceptance.yaml` on the placement branch under quiet and stealth, `legacy.yaml`
-beside the fragments under `repo`.
+cite no single spec, such as those born from a debug journal, are the legacy rows. Under
+quiet and stealth they are in `repo/legacy-acceptance.yaml` on the placement branch. Under
+`repo` they are in `legacy.yaml` beside the fragments.
 
-The matrix you read is never stored. fr **folds** every fragment: under quiet and stealth
-in the order that the features merged (below), under `repo` in the order that the default
-branch's history added them. Every reader (`check`, `status`, `fr debt`, plan
+The matrix you read is never stored. fr **folds** every fragment. Under quiet and stealth
+it folds them in the order that the features merged (below). Under `repo` it uses the order
+in which the default branch's history added them. Every reader (`check`, `status`, `fr debt`, plan
 self-review, the PR body, close-out) reads that fold. Two features that edit their own
 fragments no longer touch the same file.
 
@@ -127,8 +127,8 @@ hold does not resolve. An origin can use the whole file stem, `spec:<slug>-desig
 the same spec, and fr stores it as `spec:<slug>#R<n>` in that spec's fragment. Code keeps
 its path form, `<repo>:<path>#<test>`.
 
-A repo can turn the matrix off with `artifacts.acceptance: off` in `.fr/settings.yaml`, in
-its configuration space (on `fr-config` under quiet; `fr settings show` names the file).
+A repo can turn the matrix off with `artifacts.acceptance: off` in `.fr/settings.yaml`. That
+file is in its configuration space: on `fr-config` under quiet, and `fr settings show` names it.
 fr then writes no rows, reports or matrix CI. `fr acceptance add` and
 `set-status` stop and name the setting. `check`, `status`, `fr debt` and the session-start
 nag say "disabled by repo setting" and report no debt.
@@ -136,7 +136,7 @@ nag say "disabled by repo setting" and report no debt.
 ### Older layouts (the `repo` placement)
 
 The single matrix file and the `-design` fragment names below are the `repo` placement's
-product files from earlier fr versions; a quiet or stealth repo never has them.
+product files from earlier fr versions. A quiet or stealth repo never has them.
 
 `fr migrate artifacts --yes` migrates a repo that still has the single
 `docs/acceptance/matrix.yaml` of earlier fr versions. It splits the rows by origin spec,
@@ -259,8 +259,8 @@ Logical names, former paths and archived references work both with a local `fr`
 worktree and in detached CI. A Python test name links to its line in the linked file.
 
 Reports are never committed. Under quiet the report goes to the `fr` worktree, below the
-feature's directory from a workspace; under stealth it goes to the tracking clone, below
-the feature's directory there; `fr acceptance report` prints the path either way. Under
+feature's directory from a workspace. Under stealth it goes to the tracking clone, below
+the feature's directory there. `fr acceptance report` prints the path either way. Under
 `repo` it goes to `docs/acceptance/report.html`, which git ignores. Under the `repo`
 placement, the CI that `fr acceptance init` scaffolds
 shows the report as a job summary (GitHub,
@@ -326,7 +326,7 @@ permission. If GitHub does not accept the push for this reason, `fr push` names 
 ## Credentials of the weekly debt job
 
 The debt job of the scaffolded pipeline (under `repo`) needs a token that can push a branch
-and open a pull request: its `fr debt archive-pr` step pushes the branch that archives
+and open a pull request. Its `fr debt archive-pr` step pushes the branch that archives
 long-merged plans. Under quiet and stealth nothing is archived by pull request, so that
 command prints `skipped:` and pushes nothing. Set the secret
 or variable `FR_DEBT_TOKEN`. `fr debt archive-pr` uses it for its Git calls. It passes the

@@ -372,9 +372,9 @@ and the stage finds the run there (see "Under quiet and stealth" below).
 
 The skill `fr-devops-gate` holds the judgement it needs from you.
 
-The table describes the stages under the `repo` placement, where the stage commits its
-evidence on the ops branch and stage 8 archives the run. Under quiet and stealth, stage 3
-resets the ops branch rather than rebasing it, and stage 8 closes the feature out with no
+The table describes the stages under the `repo` placement. There the stage commits its
+evidence on the ops branch, and stage 8 archives the run. Under quiet and stealth, stage 3
+resets the ops branch rather than rebasing it. Stage 8 then closes the feature out with no
 housekeeping PR (see "Under quiet and stealth" below).
 
 | Stage | |
@@ -539,11 +539,11 @@ close anything:
 - **An op** closes only by its live status row (DONE or N/A). A closure can come from
   the journal (an attestation, a proof, a recorded N/A). Under the `repo` placement it
   counts only when its entry was added on the ops branch after the recorded head. Under
-  quiet and stealth the journal is on the artifact branch, and an entry counts only when it
-  was added after the artifact pin: what the pin already holds never counts. A closure that
+  quiet and stealth the journal is on the artifact branch. An entry counts only when it was
+  added after the artifact pin: what the pin already holds never counts. A closure that
   the PR already carries never counts.
-- **A Test Plan outcome** counts the same way: one the PR carries, or under quiet and
-  stealth one the artifact pin holds, is asked for again.
+- **A Test Plan outcome** counts the same way. One that the PR carries is asked for again.
+  Under quiet and stealth, so is one that the artifact pin holds.
 
 - **The default branch** comes from the forge's repo metadata, never from the PR's base ref.
   The stage cross-checks it with the base clone's `origin/HEAD`, and stops when they disagree.
@@ -583,7 +583,7 @@ stay valid.
 ### When the default branch moved
 
 This section describes the `repo` placement. Under quiet and stealth, stages 4 to 7 compare
-with the fetched tip of the artifact branch instead, and merge nothing into the ops branch
+with the fetched tip of the artifact branch instead. They merge nothing into the ops branch
 (see "Refresh" under "Under quiet and stealth" above).
 
 Under `repo`, stages 4, 5, 6 and 7 first fetch `origin/<default>` and compare the ops workspace with it.

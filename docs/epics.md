@@ -32,8 +32,8 @@ state is "archived". Under quiet and stealth it is "closed out".
 Where an epic lives depends on the repo's placement (`fr settings show` names it):
 
 - **Quiet and stealth.** Every epic is a directory in the **epic root**, `epics/` at the top
-  of the placement branch: the `fr` branch under quiet, and `<target-dir>/epics/` on the
-  tracking repo's branch under stealth. The epic `<slug>` is `epics/<slug>/`. It holds the
+  of the placement branch. Under quiet that is the `fr` branch. Under stealth it is
+  `<target-dir>/epics/` on the tracking repo's branch. The epic `<slug>` is `epics/<slug>/`. It holds the
   epic file `epic.md`, its journal `journal.md` and, once the epic is closed, its closed
   record `closed.yaml`. A closed epic stays where it is: nothing moves it to an archive.
   `fr settings paths` prints the epic root as `FR_EPICS_DIR`. Change an epic only through
@@ -135,8 +135,8 @@ epic: payments-rework#S1
 
 The key is optional. No spec version moves. The epic names no spec, because a spec's dated
 slug does not exist when you write the epic. `fr epic status` finds the spec by reading
-every spec for the key: under `repo` every live and archived spec, under quiet and stealth
-the spec of every feature on the placement branch. An archived or merged spec never gets
+every spec for the key. Under `repo` it reads every live and archived spec. Under quiet and
+stealth it reads the spec of every feature on the placement branch. An archived or merged spec never gets
 the key added.
 
 `fr epic check` refuses a key that is not `<slug>#S<n>`, and a live spec whose key names an
@@ -284,8 +284,8 @@ It exits 0 when the epic is clean and 2 for an unknown epic or `--ready` with no
 
 `check --ready S<n>` adds the order rule. It exits 1 while a sub-feature that S<n> needs is
 not delivered, or while an open question blocks S<n>. A sub-feature is delivered when its
-issue is closed. With no issue, it is delivered when the spec that names it is archived under
-`repo`, or closed out under quiet and stealth (see "Delivered" below). With
+issue is closed. With no issue, it is delivered when the spec that names it is archived
+under `repo`. Under quiet and stealth, that spec must be closed out (see "Delivered" below). With
 `--offline`, an issue cannot be read. The check then refuses, and says so, for each needed
 sub-feature that has an issue.
 

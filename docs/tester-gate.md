@@ -304,8 +304,8 @@ You walk it with the two walkers in turn:
 3. `fr ops gate --run <id> --yes` walks `ops-post@prod` and runs stage 7 for `tester@prod`. At
    stage 8 it only pushes the ops branch. Then it hands off again.
 4. `fr tester gate --run <id> --yes` walks step 4 and passes `tester@prod`. It is the last held
-   instance, so it archives the run and opens the housekeeping PR under `repo`, or closes the
-   feature out under quiet and stealth.
+   instance. Under `repo` it archives the run and opens the housekeeping PR. Under quiet and
+   stealth it closes the feature out.
 
 A hand-off is not a failure: both commands exit 0 when they hand off.
 
@@ -321,7 +321,7 @@ artifact branch, as "Under quiet and stealth" above says.) The evidence branch i
   default branch.
 
 Both walkers push the branch with one shared lease. Under `repo`, the walker that passes the
-last held instance runs `fr archive --branch <feature>` and opens the housekeeping PR; under
+last held instance runs `fr archive --branch <feature>` and opens the housekeeping PR. Under
 quiet and stealth it closes the feature out. A walker that is not last opens no PR and names
 the next walker.
 

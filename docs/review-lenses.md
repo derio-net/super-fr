@@ -77,11 +77,12 @@ ordinary finding.
 
     - a claim that the code does not bear out: commands and options, defaults, file paths,
       behaviour, the order of steps;
-    - statements in different sections of one page that contradict each other or the code:
-      the opening, the adoption steps, the examples, the diagrams, the lifecycle, and what the
-      page says about CI and fetch;
+    - statements in different sections of one page that contradict each other or the code.
+      They can sit in the opening, the adoption steps, the examples, the diagrams, the
+      lifecycle, or what the page says about CI and fetch;
     - path advice that holds under one placement only (repo, quiet or stealth) and does not
-      say so, such as where an artifact or a `.fr/` file lives, or an instruction to commit one.
+      say so. Examples are where an artifact or a `.fr/` file lives, or an instruction to
+      commit one.
 
     Each one comes with the page line and the code's file and line. `fr docs check` finds the
     plainest case of the last problem by itself (see [docs currency](docs-currency.md)); the
@@ -254,8 +255,8 @@ Without `--yes` it prints the file it would write. The file is written out again
 its comments are not kept, and the preview says so. When no key is left, the file is an empty
 mapping. With `--yes`:
 
-- under `quiet` and `stealth`, fr fetches the configuration branch, builds the new file from
-  that branch's fetched tip (never from a local worktree), and opens the
+- under `quiet` and `stealth`, fr fetches the configuration branch. It builds the new file
+  from that branch's fetched tip, never from a local worktree. Then it opens the
   configuration-change pull request to it. With no configuration branch it refuses, and names
   `fr migrate artifacts --yes` to create one;
 - under the `repo` placement, fr rewrites `.fr/lenses.yaml` in the checkout. Commit it on a

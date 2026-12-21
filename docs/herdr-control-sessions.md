@@ -39,9 +39,9 @@ and the delivered run, even when you adopted the session on a branch you named y
 herdr-core is the newer herdr. Its CLI is `hc`. The `herdr-core` runner starts each batch
 session in an hc terminal. It takes the same harnesses as the `herdr` runner.
 
-To choose it, set `defaults.launch.runner: herdr-core` in the repo's `.fr/triage.yaml`, which
-is in its configuration space (the `fr-config` branch under quiet, changed by a pull request
-into that branch). To
+To choose it, set `defaults.launch.runner: herdr-core` in the repo's `.fr/triage.yaml`. That
+file is in its configuration space: under quiet, the `fr-config` branch, changed by a pull
+request into that branch. To
 choose it for one batch, add `--to herdr-core` to `fr triage batch dispatch`. Dispatch and
 drive use the batch's `launch.runner` or `--to`. They do not read the environment to choose
 the runner. Run dispatch and drive in an hc terminal. The runner needs `hc` on `PATH` and

@@ -86,9 +86,9 @@ A repo can remap a kind's gate in `.fr/triage.yaml`, in its configuration space
 The same section can declare the spec's environments, once, in order:
 `environments: staging, prod`. A `gate:` line may then name an instance of a post-merge
 gate, `<gate>@<env>`, such as `gate: tester@prod`. An environment the line does not declare,
-or one on a gate that is not post-merge, is an error that names the line. When the repo lists
-its environments (`environments:` in `.fr/settings.yaml`, in its configuration space), the
-line must name listed ones, or
+or one on a gate that is not post-merge, is an error that names the line. The repo can list
+its environments (`environments:` in `.fr/settings.yaml`, in its configuration space). Then
+the line must name listed ones, or
 the `brainstorm` step refuses the spec. A Test Plan step
 names its instance with a tag, `[ops-post@staging]`, and a step may point at probes with
 `(probe: <id>, …)`, declared in the plan's `probes.yaml`. See

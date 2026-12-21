@@ -16,7 +16,7 @@ reviewed: 2026-12-21 where a plan lives, its folder, id and journal under quiet 
 A plan is the written answer to "what will we build, in what order, and how will we know
 each part is done". Where it lives depends on the repo's placement (`fr settings show`
 names it). Under quiet it lives on the repo's `fr` branch, in the feature's directory,
-and fr commits and pushes it there; under stealth it lives in the same layout on the
+and fr commits and pushes it there. Under stealth it lives in the same layout on the
 tracking repo's branch. `fr settings paths` prints the directory as `FR_PLANS_DIR`. Under
 `repo` it lives in the same repo as the code it changes, under `docs/fr/plans/`, so it is
 reviewed, branched and merged like code.

@@ -51,8 +51,8 @@ entry-point group. So to add a runner, you do not edit `fr-dispatch`.
 `.fr/profiles.yaml` can declare three services: `forge:`, `ci:` and
 `tracking:`, each with a `type` and optionally a `host`. `fr services` (add `--json` for
 machines) prints what fr resolved and from where. The file is in the repo's configuration
-space: the `fr-config` branch under quiet, where you add them by a pull request (see
-[fr-init](../explainers/fr-init.md)), and the product checkout under `repo`, where
+space. Under quiet that is the `fr-config` branch, where you add them by a pull request (see
+[fr-init](../explainers/fr-init.md)). Under `repo` it is the product checkout, where
 `fr init scaffold --ci ... --tracking ...` writes them.
 
 `auto` detects them, and a detection with no clear result exits 2 and names the

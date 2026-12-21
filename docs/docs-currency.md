@@ -41,22 +41,21 @@ depends on the repo's placement (`fr settings show` names it):
 - **Quiet.** The file is `.fr/docs.yaml` on the `fr-config` branch, never on the product
   branch: under quiet fr ignores a product copy and says so. A change reaches `fr-config` by
   a pull request into that branch. Cut a branch from `origin/fr-config`, add the file below
-  its `.fr/`, push it, and open a pull request whose base is `fr-config`. A repo whose default
-  branch already holds the file moves it with `fr migrate artifacts --yes`, which proposes it
-  to `fr-config` as such a pull request, and drops the product copy when run again after that
-  pull request merged.
+  its `.fr/`, push it, and open a pull request whose base is `fr-config`. If the default
+  branch already holds the file, `fr migrate artifacts --yes` proposes it to `fr-config` in
+  such a pull request. Run it again after that pull request merges, and it removes the
+  product copy.
 - **Stealth.** The file is `<target-dir>/.fr/docs.yaml` on the tracking repo's
-  `<branch>-config` branch, and a change reaches it by a pull request into that branch of the
-  tracking repo.
+  `<branch>-config` branch. A change reaches it by a pull request into that branch.
 - **`repo`.** The file is `.fr/docs.yaml` in the repo itself, committed with the pages.
 
 Then:
 
 1. Write `.fr/docs.yaml` with a `pages` list (next section), where your placement keeps it.
 2. Give one page front matter with `covers` and `reviewed` (the section after).
-3. Commit the page on the product branch with `git add`. The check reads tracked files only:
-   a new page or a new covered file does not exist for it until you add it. Under `repo`, add
-   `.fr/docs.yaml` in the same commit; under quiet and stealth it reaches the configuration
+3. Commit the page on the product branch with `git add`. The check reads tracked files only.
+   A new page or covered file does not exist for it until you add it. Under `repo`, add
+   `.fr/docs.yaml` in the same commit. Under quiet and stealth, it reaches the configuration
    branch by its own pull request (above).
 4. Run `fr docs check`. On a feature branch it compares with the default branch; fix what it
    names.
@@ -64,8 +63,8 @@ Then:
 
 ## The config
 
-`.fr/docs.yaml` sits in the repo's configuration space: the `fr-config` branch under the quiet
-placement, the tracking repo's `<branch>-config` branch under stealth, and the repo itself under
+`.fr/docs.yaml` sits in the repo's configuration space. That is the `fr-config` branch under
+quiet, the tracking repo's `<branch>-config` branch under stealth, and the repo itself under
 `repo`. CI has only the fetched branch, and the check reads the file from there. It takes two
 keys, both lists of path globs relative to the repo root:
 
@@ -145,29 +144,34 @@ only the structural checks (`bad-page`, `dead-glob`, `uncovered`, and `placement
 
 ## Placement advice in a quiet or stealth repo
 
-Under quiet and stealth, fr's artifacts are not where the `repo` layout puts them: they are on
-the `fr` branch, or in the tracking repo, and the configuration is on the configuration branch.
+Under quiet and stealth, fr's artifacts are not where the `repo` layout puts them. They are on
+the `fr` branch or in the tracking repo, and the configuration is on the configuration branch.
 A page that gives the `repo` layout as the only truth misleads a reader of such a repo. So under
-those two placements `fr docs check` reads the text of every page, in both modes (against a base
-and structure only), and reports a `placement` finding (exit 1) for:
+those two placements `fr docs check` reads the text of every page. It does so in both modes,
+against a base and structure only. It reports a `placement` finding (exit 1) for:
 
 - a path below `docs/fr/`, `docs/superpowers/` or `docs/acceptance/` in a unit that does not
   say which placement it means. A unit is a paragraph, one list item with its continuation
   lines, one table row, or a block quote. The root is followed by `/` or ends the path, so
   `docs/fr-writer-trust.md`, `docs/acceptance.md` and `mydocs/fr/x` are other paths;
-- a list, paragraph or fenced block that tells the reader to `git add` or commit a `.fr/` file
-  when neither it nor a heading above it says which configuration space holds the file.
+- a list, paragraph or fenced block that tells the reader to `git add` or commit a `.fr/`
+  file. It is reported when neither the block nor a heading above it says which configuration
+  space holds the file.
 
 A unit is qualified when it, the paragraph that introduces its list or table, or a heading
-above it names a placement (`repo` in backticks or as "repo placement", quiet, stealth), the
-word placement, the configuration space or configuration branch, `fr-config`, `fr settings
-paths` or a variable that command prints (`FR_PLANS_DIR`, `FR_RUNS_DIR`, ...). A fenced block
-is qualified by the unit that introduces it, or by a comment line in it (`#`, `//` or
-`<!-- -->`) that carries a qualifier; a command line in it, `fr settings init --quiet` for
-example, never qualifies it. Front matter and HTML comments outside fences are not read. A root
-under which the product tracks files is the repo's own content (a French-language `docs/fr/`,
-say), so it is not reported. Under `repo` the check reports no `placement` finding: that layout
-is the truth there.
+above it names one of these:
+
+- a placement: `repo` in backticks or as "repo placement", quiet or stealth;
+- the word placement, the configuration space or the configuration branch;
+- `fr-config`, `fr settings paths`, or a variable that command prints (`FR_PLANS_DIR`,
+  `FR_RUNS_DIR`, ...).
+
+A fenced block is qualified by the unit that introduces it. A comment line in it (`#`, `//`
+or `<!-- -->`) that carries a qualifier also qualifies it. A command line in it, such as
+`fr settings init --quiet`, never does. Front matter and HTML comments outside fences are not
+read. A root under which the product tracks files is the repo's own content (a French-language
+`docs/fr/`, say), so it is not reported. Under `repo` the check reports no `placement`
+finding: that layout is the truth there.
 
 Each finding names the page and line, the path, and the two fixes:
 
@@ -179,10 +183,10 @@ Each finding names the page and line, the path, and the two fixes:
 There is no allowlist, baseline or per-line exemption. An unreadable placement is an
 environment error (exit 2), never a pass.
 
-**After an upgrade.** An existing quiet or stealth repo whose pages give `repo`-layout advice
-unqualified fails `fr docs check` once it runs an fr with this finding: on any pull request, in
-CI and in `deliver`, until those pages are qualified. Run `fr docs check` once after upgrading
-and fix what it names.
+**After an upgrade.** An existing quiet or stealth repo may have pages that give `repo`-layout
+advice unqualified. Once it runs an fr with this finding, `fr docs check` fails on any pull
+request, in CI and in `deliver`. It fails until those pages are qualified. Run `fr docs check`
+once after upgrading and fix what it names.
 
 ## The stamp: when the page is still true
 
@@ -237,8 +241,8 @@ The pages you read are Markdown sources only. No rendered HTML is committed. A p
 default branch can touch a page, the config, the build script or the renderer pin. On each such
 push, `.github/workflows/pages.yml` runs `scripts/build-site.py`, which:
 
-1. reads `.fr/docs.yaml`, from `origin/fr-config` since this repo is quiet (it shares no code
-   with `fr`, so the deploy needs no `fr` to build pages);
+1. reads `.fr/docs.yaml` from `origin/fr-config`, since this repo is quiet. The script shares
+   no code with `fr`, so the deploy needs no `fr` to build pages;
 2. renders each page with the `blog-craft` renderer, in the broadsheet style with embedded fonts.
    The build uses the renderer at the one commit named in `.github/blog-craft.ref`.
    The front page is the one exception: `docs/explainers/index.md` carries `layout: landing`.

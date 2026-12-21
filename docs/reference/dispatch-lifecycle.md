@@ -49,9 +49,9 @@ The runner's dedup snapshot is the second check: before a handover, `tick` asks 
 already holds. If the runner cannot answer, `tick` hands over no phase in that tick,
 writes no label, and reports each phase as a failure. The next tick asks again.
 
-All of this is what the defaults give you. A repo's forge settings (`.fr/settings.yaml`
-in its configuration space: on `fr-config` under quiet, on its default branch under
-`repo`; `fr settings show`) can switch writes off by kind:
+All of this is what the defaults give you. A repo's forge settings can switch writes off by
+kind. They are in `.fr/settings.yaml`, on `fr-config` under quiet and on the default branch
+under `repo` (`fr settings show`):
 
 - **`forge.labels: off`**: `tick` writes none of these labels, and not `fr:synced`
   either. The runner's dedup snapshot is then the only thing that stops a second handover
@@ -150,9 +150,9 @@ background reading.
 
 ## The optional plan profile
 
-A repo can add `.fr/plan-config.yaml`, in its configuration space (on `fr-config` under
-quiet; `fr settings paths` prints it as `FR_PLAN_CONFIG_FILE`), to set the plan filename
-pattern, the required headers and the allowed status values. Only
+A repo can add `.fr/plan-config.yaml` to set the plan filename pattern, the required headers
+and the allowed status values. The file is in its configuration space: on `fr-config` under
+quiet, and `fr settings paths` prints it as `FR_PLAN_CONFIG_FILE`. Only
 `scripts/validate-plans.sh` reads it.
 The script falls back to defaults when the file is absent, so a repo works without one.
 Before fr 9.2 it also reads the older `plan-config.yaml` below the previous artifact root while the new
