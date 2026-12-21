@@ -3,7 +3,7 @@ run: 2026-12-omp-walk-completion
 workflow: fr-debugging@1
 branch: fix/omp-walk-completion
 started: '2026-12-21T13:52:06+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -18,14 +18,20 @@ steps:
           returned: '2026-12-21T14:05:47+00:00'
           outcome: done
   review:
-    state: running
-    at: '2026-12-21T14:05:54+00:00'
+    state: done
+    at: '2026-12-21T14:11:37+00:00'
     units:
       step/review:
         attempts:
         - dispatched: '2026-12-21T14:05:54+00:00'
           harness: omp
           session: 01a298de-731a-7093-a8f3-0c218a4f235c
+          returned: '2026-12-21T14:11:37+00:00'
+          outcome: done
+        evidence:
+          review: review-1
+          reviewer: Review2155
+          findings: fix-1,d-r1
   deliver:
     state: pending
 fr_version: 11.0.0rc4

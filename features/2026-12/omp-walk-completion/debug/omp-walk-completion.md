@@ -39,3 +39,26 @@ The ack had `async.state: running` and no `trace.status`. No evidence or transcr
 ### d-r1 · finding [open] (reviewer: in scope) · async-bash.jsonl fixture leaks the operator's home path/username base64-encoded in trace.units[].syntax on lines 3-4, contrary to the README's redaction claim
 
 Reviewer Review2155: the readable script/command fields were rewritten to /opt/fr but the raw parse buffer `trace.units[].syntax` of the acknowledgement and the job_result still decodes to the unredacted pin path. No test reads `syntax`.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-21T14:11:35+00:00 -->
+### review-1 · review · Independent review (Review2155, anthropic/claude-opus-5-5) of the #2155 fix: one in-scope finding (d-r1)
+
+Reviewer Review2155 read the diff of the fix against f71445081f and its consumers
+(observed.py `_calls`/`_call_windows`/`walks_run`, evidence/walk.py `walk_provenance`,
+telemetry `orchestrator_ran_since`/`orchestrator_wrote_since`, usage/readers/omp.py) and ran
+test_run_observed_omp_async/omp/omp_ask, test_usage_omp and test_run_evidence_walk (220 passed).
+Join and every fail-closed branch confirmed; no way found for an unproven end, another call or
+another session to be credited; foreground, ask, task/dispatch and usage unaffected; walk
+allowlist, explicit-zero, slack and unit-opened checks intact.
+Raised d-r1 (in): the fixture leaked the operator's home path base64-encoded in
+trace.units[].syntax.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-21T14:11:35+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: async-bash.jsonl fixture leaks the operator's home path/username base64-encoded in trace.units[].syntax on lines 3-4, contrary to the README's redaction claim
+
+The extractor now drops every `trace.units[].syntax` (omp's raw parse buffer) and asserts that no
+quoted base64 string decodes to a host path; the fixture was regenerated from the same captured
+records and the README row says what was dropped. The leaking commit was never pushed: the branch
+was re-committed from f71445081f (fix 659e5b61f1, docs 184906f07d; omp_store.py and the tests are
+byte-identical to 5064f4c752), and `git log -p f71445081f..HEAD` holds no host path or `syntax`
+key. The touched omp/walk tests pass (268 passed).
