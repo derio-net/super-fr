@@ -723,3 +723,23 @@ Findings:
 - Debt-job credentials: archive-pr's push is repo-only; under quiet/stealth it prints skipped: (debt_cmd.py:530-540)
 
 Changed: Opening of 'Where the rows live' puts quiet/stealth first, then repo, and covers legacy rows and fold order. The after-merge paragraph and the logical slugs say which placement they mean. The settings key names its configuration space and moved above a new '### Older layouts (the `repo` placement)' heading that holds the matrix.yaml and -design migrations. The init/report fence comments, reports, gate, pins and debt-token paragraphs are qualified. Reviewed stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-reference-cli created=2026-12-21T01:00:38+00:00 -->
+### page-reference-cli · discovery · docs/reference/cli.md: corrected
+
+Phase 5 audit.
+
+Findings:
+- ':40 `fr archive` row: move plans and specs under implemented/; under quiet/stealth nothing moves, and only --branch runs (archive_cmd.py:1364-1371)'
+- generated `fr archive`: same claim, from the cli.py:144 help string
+- generated `fr acceptance init`: 'Scaffold matrix + CI workflow...'; nothing is scaffolded under quiet/stealth (acceptance_cmd.py:1279-1313)
+- generated `fr init scaffold`: 'Write and commit ... (.fr/profiles.yaml)'; under quiet nothing is committed (scaffold.py:721-737) and the entry goes to .devcontainer/fr-profiles.yaml until fr-config holds .fr/profiles.yaml, then it refuses (scaffold.py:759-782); refused under stealth. <profile> also rendered as a raw HTML tag
+- generated `fr init agents`: 'and commit them'; nothing is committed under quiet (scaffold.py:740-746); refused under stealth
+- generated `fr journal add`: docs/fr/journals/<slug>.md; under quiet/stealth a journal is a file in the feature's or epic's directory (clean_layout.py:100-114)
+- generated `fr run cost`: docs/fr/usage/<run>.yaml then implemented/usage/; under quiet/stealth it reads after-merge/usage then the run's own usage.yaml (usage/file.py:216-226)
+- generated `fr usage backfill`: implemented/usage/<run>.yaml; under quiet/stealth it writes after-merge/usage/<run>.yaml (usage/backfill.py:89-115)
+- generated `fr debt archive-pr`: opens the archive PR; under quiet/stealth it skips (debt_cmd.py:530-540)
+- `fr settings init --stealth` option help (Main's item): said it writes 'on the stealth tracking branch <repo>@<branch>'; init_stealth writes <target-dir>/.fr/settings.yaml on the tracking repo's <branch>-config (settings_cmd.py:357-417, config/space.py:426-454), and stealth is chosen per run
+- `fr status` (p4 discovery): its repo-only docstring is overridden by the cli.py:141 help=, so it reaches neither --help nor the tree; no change
+
+Changed: Help text only, in cli.py and the acceptance, init (scaffold, agents), journal, run, usage, debt and settings command modules, then regenerated with scripts/sync-readme.py (README's `fr archive` cell too; --check is in sync). The `fr archive` table row now puts repo first and then quiet/stealth --branch. Reviewed stamp updated. No test asserted the old texts.
