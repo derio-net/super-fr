@@ -840,3 +840,28 @@ d10438bffe and eaa95a21b6: the same fix as l-tests-r1; this reviewer's example i
 ### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: the shape file says docs/*.md (9 of 13), but the feature diff changes 10 of the 13 guides
 
 shape.md now counts 10 of 13 guides; the correction was committed to fr through the operator's lock-protected checkpoint, as the R3a spec edit was.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9-resolved-2 created=2026-12-21T01:37:52+00:00 phase=4 state=open resolves=p4-r9 tracked_by=https://github.com/derio-net/super-fr/issues/2147 -->
+### p4-r9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2147] · resolves p4-r9: under quiet, fr init scaffold writes .devcontainer/fr-profiles.yaml, which located() ignores while fr-config is fetched (scaffold.py:772-775, config/space.py:631-633) (phase 4)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2147.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10-resolved-2 created=2026-12-21T01:37:52+00:00 phase=4 state=open resolves=p4-r10 tracked_by=https://github.com/derio-net/super-fr/issues/2148 -->
+### p4-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2148] · resolves p4-r10: quiet close-out brief says to file findings by hand and run fr archive --branch (run/closeout.py:398-411), never naming fr closeout feature, which files them (closeout.py:1592-1600) (phase 4)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2148.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4-resolved-2 created=2026-12-21T01:37:52+00:00 phase=5 state=open resolves=p5-r4 tracked_by=https://github.com/derio-net/super-fr/issues/2149 -->
+### p5-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2149] · resolves p5-r4: `fr status` docstring names docs/fr/plans/ but cli.py:141 help= hides it from every reader (phase 5)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2149.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5-resolved-2 created=2026-12-21T01:37:52+00:00 phase=5 state=open resolves=p5-r5 tracked_by=https://github.com/derio-net/super-fr/issues/2150 -->
+### p5-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2150] · resolves p5-r5: `acceptance report --out` and `add --feature` option help still name repo paths; not on any page, untouched here (phase 5)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2150.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6-resolved-2 created=2026-12-21T01:37:52+00:00 phase=5 state=open resolves=p5-r6 tracked_by=https://github.com/derio-net/super-fr/issues/2151 -->
+### p5-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2151] · resolves p5-r6: README:47-48 says close-out "archives the plan"; README prose is not a docs.yaml page (phase 5)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2151.
