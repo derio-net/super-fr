@@ -12,3 +12,8 @@ Reproduced on omp 19.8.6 in this session with a harmless `sleep 66; echo shape-p
 3. at command end a `custom/job_result` with data.toolCallId and toolName equal to the call's, `data.result.details.async = {state: completed, jobId (same), type: bash}`, `data.result.details.trace.status = 0` (integer) and a later top-level ISO `timestamp`.
 
 `fr.run.omp_store.OmpFile.tool_items` builds the bash ToolItem from (2) only: `_item` reads its trace (no status -> exit_code None) and `ended` = the ack's timestamp. `observed._call_windows` drops every call whose exit_code is not 0, so a long walk yields no window: `walk_provenance` says "no command of yours ran it". The same holds for `tests=` (`wrote_windows`).
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-1 created=2026-12-21T13:56:22+00:00 -->
+### rc-1 · root-cause · omp_store builds a backgrounded bash call from its launch acknowledgement and never joins its job_result
+
+`OmpFile.tool_items` pairs each toolCall with the last `toolResult` of its id (`_results`) and `_item` reads exit status and end time from that result alone. For a non-PTY bash call omp backgrounds after 60 s, that result is the acknowledgement (`details.async.state: running`, no `trace.status`), so the item has `exit_code=None` and `ended` = acknowledgement time; the command's real end (`custom/job_result`, same toolCallId, toolName and async.jobId, `state: completed`, integer `trace.status`) is read only for `task` children (`_job_statuses`). The observed gate rightly requires an explicit 0 and a log mtime inside the call window, so every long walk or suite is refused. Foreground PTY results carry no `trace.status` at all and must stay uncredited (separate concern).
