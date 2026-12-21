@@ -563,3 +563,104 @@ Existing behaviour of fr init scaffold under quiet (isolation/scaffold.py:772-77
 ### p4-r10-resolved · finding [out-of-scope] · resolves p4-r10: quiet close-out brief says to file findings by hand and run fr archive --branch (run/closeout.py:398-411), never naming fr closeout feature, which files them (closeout.py:1592-1600) (phase 4)
 
 Existing close-out brief text in run/closeout.py:398-411, not caused by this change. 01-fr-goal.md now describes both paths. Changing the brief is a code change outside this docs workstream, filed at deliver.
+
+<!-- fr:journal kind=decision scope=plan id=p5-help-strings-name-the-placement created=2026-12-21T01:02:22+00:00 phase=5 -->
+### p5-help-strings-name-the-placement · decision · Eight help lines in the generated CLI tree say which placement their path, move or commit holds for, and `settings init --stealth` names `<branch>-config` (phase 5)
+
+R3: the false claims of `docs/reference/cli.md`'s generated tree were fixed in their source,
+text only, then regenerated with `scripts/sync-readme.py` (README's `fr archive` cell too):
+
+- `fr archive` (`cli.py` help=): moved plans to `implemented/` with no placement; under quiet
+  and stealth it refuses without `--branch`, and `--branch` records `merged:` and moves nothing
+  (`commands/archive_cmd.py:1364-1371`, `_record_merged`).
+- `fr acceptance init`: "Scaffold matrix + CI workflow ..."; under quiet and stealth
+  `_init_quiet` scaffolds nothing (`commands/acceptance_cmd.py:1279-1313`).
+- `fr init scaffold`: "Write and commit ... (.fr/profiles.yaml)"; under quiet nothing is committed
+  (`isolation/scaffold.py:721-737`) and the entry goes to `.devcontainer/fr-profiles.yaml` until
+  `fr-config` holds `.fr/profiles.yaml`, then it refuses (`scaffold.py:759-782`); stealth refuses
+  (`commands/init_cmd.py` `_refuse_under_stealth`). The paths are now code-formatted, so
+  `<profile>` no longer renders as a raw HTML tag on the site.
+- `fr init agents`: "and commit them"; `commit_paths` commits nothing under quiet
+  (`scaffold.py:740-746`), and stealth refuses.
+- `fr journal add`: `docs/fr/journals/<slug>.md`; under quiet and stealth a journal is a file of
+  the feature's (or epic's) directory (`artifacts/clean_layout.py:100-114,337-347`).
+- `fr run cost`: `docs/fr/usage/<run>.yaml`, then `implemented/usage/`; under quiet and stealth
+  the after-merge file, then the run's own `usage.yaml` (`usage/file.py:216-226`).
+- `fr usage backfill`: `implemented/usage/<run>.yaml`; under quiet and stealth the merged
+  feature's `after-merge/usage/<run>.yaml` (`usage/backfill.py:89-115`).
+- `fr debt archive-pr`: under quiet and stealth it prints `skipped:` and exits 0
+  (`commands/debt_cmd.py:530-540`).
+- `fr settings init --stealth` (option help, not in the tree; Main's added item): it wrote
+  "on the stealth tracking branch <repo>@<branch>"; `init_stealth` writes
+  `<target-dir>/.fr/settings.yaml` on the tracking repo's `<branch>-config`
+  (`commands/settings_cmd.py:357-417`, `config/space.py:426-454`), and stealth is chosen per run.
+
+No test asserted any of the old texts.
+
+<!-- fr:journal kind=decision scope=plan id=p5-acceptance-old-layouts-heading created=2026-12-21T01:02:22+00:00 phase=5 -->
+### p5-acceptance-old-layouts-heading · decision · acceptance-matrix.md keeps the old matrix and `-design` fragment migrations under a `repo` heading, and moves the settings key above it (phase 5)
+
+The single `docs/acceptance/matrix.yaml` and the `<slug>-design.yaml` fragments are product files
+of the `repo` layout from earlier fr versions. Five paragraphs describe migrating them; one
+`### Older layouts (the `repo` placement)` heading qualifies them all instead of five inline
+qualifiers. The `artifacts.acceptance: off` paragraph, which holds for every placement, moved
+above the heading and names its configuration space.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-status-help-not-in-tree created=2026-12-21T01:02:22+00:00 phase=5 -->
+### p5-status-help-not-in-tree · discovery · `fr status`'s repo-only docstring reaches neither `--help` nor the CLI tree (judges p4-status-help-repo-only) (phase 5)
+
+`cli.py:141` registers `status` with `help="Read-only plan report (allowlist-safe; never mutates)."`,
+which typer shows instead of the docstring at `commands/status_cmd.py:331-340` (sweeps
+`docs/fr/plans/`, prints `fr archive <plan-dir>`). The generated tree carries the help= line, which is
+true under every placement, so R3 owes no change; the docstring is dead text a reader of the code sees.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-option-help-repo-paths created=2026-12-21T01:02:22+00:00 phase=5 -->
+### p5-option-help-repo-paths · discovery · Two option helps outside the generated sections still give the `repo` path only (phase 5)
+
+`fr acceptance report --out` says the default is `docs/acceptance/report.html` (`commands/acceptance_cmd.py:248-253`),
+though under quiet the report lands below the feature's directory in the `fr` worktree
+(`acceptance_cmd.py:279-284`). `fr acceptance add --feature` names the fragment as
+`docs/acceptance/features/<feature>.yaml` (`acceptance_cmd.py:1193-1196`). Neither reaches
+`docs/reference/cli.md` or the README (the tree takes a command's first help paragraph only), so R3
+does not cover them; left for the phase reviewer to judge.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-readme-prose-archives created=2026-12-21T01:02:22+00:00 phase=5 -->
+### p5-readme-prose-archives · discovery · README's quick-start says the close-out "archives the plan", the `repo` case; README is not a docs page (phase 5)
+
+`README.md:47-48` ("the close-out, which archives the plan and removes the workspace") is prose
+outside the generated blocks, and README is not among `.fr/docs.yaml`'s pages, so neither the check
+nor this phase covers it. Under quiet and stealth a close-out records the merge and moves nothing
+(`commands/archive_cmd.py:1364-1371`, `fr closeout feature`).
+
+<!-- fr:journal kind=discovery scope=plan id=p5-site-build created=2026-12-21T01:02:22+00:00 phase=5 -->
+### p5-site-build · discovery · The site builds 37 pages; the changed reference pages render (phase 5)
+
+`uv run --isolated --no-project --with markdown --with pyyaml python scripts/build-site.py /tmp/site
+--blog-craft /tmp/blog-craft` in the devcontainer: 37 pages, exit 0. Read as text:
+reference/plan-model.html (placement-first opening and the folder section), acceptance-matrix.html
+(fragment, fold, Older layouts heading, init comment, pins, debt token), components.html,
+dispatch-lifecycle.html, workflow-shapes.html and cli.html (the `fr archive` row and the nine help
+lines; `fr init scaffold` now renders `<code>.devcontainer/&lt;profile&gt;/</code>`).
+
+<!-- fr:journal kind=finding scope=plan id=p5-lenses-reset-unclassified created=2026-12-21T01:02:22+00:00 phase=5 state=fixed review_scope=in -->
+### p5-lenses-reset-unclassified · finding [fixed] (reviewer: in scope) · `fr lenses reset` (phase 2) was in neither READS nor the writers, so the fast tier's test_every_command_is_a_decision failed (phase 5)
+
+`tests/unit/test_unconverted_refusal.py::test_every_command_is_a_decision` (from main's
+fr-branch-layout R19) makes every command a decision in `fr.placement.modes`. `lenses reset`
+was unlisted, so `writes("lenses reset")` was true and the test's `WRITES` set did not hold it.
+It writes only `.fr/lenses.yaml`: in the checkout under `repo`, or through the configuration
+branch's change PR under quiet and stealth (`commands/lenses_cmd.py:263-266`), never the placement
+branch, like `repos sync` and `settings init`. b5bc4fe6af lists it in `READS` with that reason;
+the module's tests and the lenses tests pass (52 passed).
+
+<!-- fr:journal kind=discovery scope=plan id=p5-docs-check-clean created=2026-12-21T01:02:22+00:00 phase=5 -->
+### p5-docs-check-clean · discovery · `fr docs check --base origin/main`: 37 pages current, exit 0 (phase 5)
+
+No placement, stale or structure finding remains on any page after commits ff90174467,
+ea64f9f8d8, c487d926d7 and b5bc4fe6af. The change fragment is recorded with `fr change add
+--bump minor` (features/2026-12/docs-placement-accuracy/change.yaml on `fr`).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t2 created=2026-12-21T01:02:22+00:00 phase=5 -->
+### no-refactor-p5-t2 · discovery · no-refactor-because P5.T2 (phase 5)
+
+Prose and help-text corrections, each a local qualification where the statement stands; the help strings stay one docstring or help= each, with no repeated text to fold.
