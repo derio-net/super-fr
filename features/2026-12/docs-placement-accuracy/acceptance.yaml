@@ -46,8 +46,12 @@ rows:
     - spec:2026-12-docs-placement-accuracy#R13
     - spec:2026-12-docs-placement-accuracy#R14
     levels: {}
-    status: not-implemented
-    notes: ''
+    status: ci
+    notes: All 37 pages corrected in phases 3-5. CI's docs-check job runs fr docs check,
+      whose placement finding fails any page that gives repo-layout advice without naming
+      its placement (exit 0 on 170957f456). site-build renders the guides, and the rendered
+      first-use lines of guides/docs-currency.html, guides/epics.html, index.html and
+      explainers/fr-init.html were read.
     verify: none
   - id: docs-accuracy-lens-shipped
     capability: review-lenses
