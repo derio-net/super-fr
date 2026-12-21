@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'fr-adopt-quiet: a completed release train''s superseded slots no longer block the inventory; GitHub''s plan notice on branch rules, unrelated histories and missing trees get fixed reason codes instead of ''unreadable'''
