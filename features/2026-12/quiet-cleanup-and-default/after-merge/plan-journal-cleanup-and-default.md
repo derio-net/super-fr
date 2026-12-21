@@ -5,3 +5,9 @@
 ### op-trust-1 · decision · op-trust: the operator trusted this op set (audit only; never read back)
 
 sha256: e6cba9994aacdbf2787d432672cccb71d81906862c2a4ca64f66558fb83f65cf
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-1 created=2026-12-21T05:46:01+00:00 -->
+### gate-stage-1 · decision · DevOps stage 1 done: pre-merge ops
+
+head: c4ab07c319a87d57deb4e819883ad0e0f87c3caf
+pre-merge ops closed on chore/ops-2026-12-quiet-cleanup-and-default--cleanup-and-default
