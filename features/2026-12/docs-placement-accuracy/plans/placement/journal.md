@@ -865,3 +865,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2150.
 ### p5-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2151] · resolves p5-r6: README:47-48 says close-out "archives the plan"; README prose is not a docs.yaml page (phase 5)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2151.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved-2 created=2026-12-21T04:41:22+00:00 state=fixed resolves=p3-r7 answered_by=operator -->
+### p3-r7-resolved-2 · finding [fixed] · resolves p3-r7: origin/main moved: the merge conflicts, and main's new quiet-config text needs the R14 check
+
+The operator answered the deliver question (omp ask, this session): mark fixed. Merge bb86f583fc took in origin/main with both sides kept, and the R14 check of main's new quiet-config and epics text found nothing to correct.
