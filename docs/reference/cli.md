@@ -304,10 +304,10 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr ops secret`: Read a value live and pass it to COMMAND on stdin; never to stdout.
   - `fr ops clip`: Put a value on the clipboard.
   - `fr ops scratch`: Run COMMAND, then --cleanup on success, failure, Ctrl-C or SIGTERM.
-  - `fr ops stub`: Propose an op stub per ops-post command step of the plan's spec.
+  - `fr ops stub`: Propose an op stub per ops-post command step of a plan's spec, or with --run preview a planless fix's checklist.
   - `fr ops gate`: The DevOps stage, in 8 recorded stages.
-- `fr tester`: The tester gate: walk a delivered run's post-merge tester steps.
-  - `fr tester gate`: Walk the next held tester gate instance of a delivered run.
+- `fr tester`: The tester gate: walk a delivered run's post-merge tester steps, or a planless fix's pre-merge ones.
+  - `fr tester gate`: Walk the next held tester gate instance of a delivered run, or with --phase pre-merge a planless fix's pre-merge steps.
 - `fr release`: Release gating: what still waits on a post-merge gate since the last final.
   - `fr release status`: List every PR merged since the last final tag that still waits on a post-merge gate.
   - `fr release protection`: Judge a branch's rules: exit 0 when they enforce an approved-pull-request rule, 1 if not.

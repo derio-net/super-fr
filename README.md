@@ -121,7 +121,7 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 | `fr epic` | Epics: a charted design with decisions and sub-features (create, check, status, render, publish, close, edit, save). |
 | `fr gate` | Post-merge gates: record that a gate passed on its PR (the gate ledger). |
 | `fr ops` | Manual operations of a plan: check, apply, attest, prove. |
-| `fr tester` | The tester gate: walk a delivered run's post-merge tester steps. |
+| `fr tester` | The tester gate: walk a delivered run's post-merge tester steps, or a planless fix's pre-merge ones. |
 | `fr release` | Release gating: what still waits on a post-merge gate since the last final. |
 | `fr closeout` | Close-out: one outcome per spec Test Plan step, and a feature's close-out. |
 | `fr pr` | Pull requests fr opens (always drafts). |

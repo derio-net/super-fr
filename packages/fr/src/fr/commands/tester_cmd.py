@@ -26,7 +26,8 @@ from fr.commands.ops_gate_cmd import (
 )
 
 tester_app = typer.Typer(
-    help="The tester gate: walk a delivered run's post-merge tester steps.",
+    help="The tester gate: walk a delivered run's post-merge tester steps, or a planless "
+    "fix's pre-merge ones.",
     no_args_is_help=True,
 )
 
@@ -119,7 +120,8 @@ def gate(
         ),
     ] = None,
 ) -> None:
-    """Walk the next held tester gate instance of a delivered run.
+    """Walk the next held tester gate instance of a delivered run, or with --phase
+    pre-merge a planless fix's pre-merge steps.
 
     A walk asks each step, then each row, passes the instance and publishes the evidence.
     Runs on the harness host at a terminal, from the base clone; previews without --yes.

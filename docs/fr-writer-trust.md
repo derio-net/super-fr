@@ -9,6 +9,7 @@ covers:
   - scripts/check-fr-history.py
   - packages/fr/src/fr/git_policy/push.py
   - packages/fr/src/fr/git_policy/vouch.py
+  - packages/fr/src/fr/placement/move.py
   - packages/fr/src/fr/placement/move_write.py
   - scripts/changes.py
 reviewed: 2026-12-19 unchanged trust rules; the preflight reads the intended checkout without refreshing its index
@@ -106,7 +107,11 @@ git bundle create /safe/location/fr-before.bundle refs/remotes/origin/fr
 git bundle verify /safe/location/fr-before.bundle
 ```
 
-Finish any placement move first. Even a repository with configuration alone uses
+Finish any placement move first. A new move refuses while any checkout it would carry
+holds a run's committed boundary that is not yet published, or an interrupted
+publication: the move would take it somewhere the run never published to. It names
+each checkout; finish each with `fr run advance <run>` there first. A checkout fr
+cannot read is named too. Even a repository with configuration alone uses
 the move: `fr-config` gets its settings and carried files, and `fr` starts with
 the placement README. If a move stops before publication, a retry verifies its
 copy again. A checkpoint that disagrees with the retained copy cannot authorize

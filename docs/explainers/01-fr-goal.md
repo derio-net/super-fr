@@ -416,8 +416,10 @@ its run record goes to the archive with it.
 ### Who is holding this phase right now?
 
 `fr run status <id> --json` shows the unit the driver can issue or is waiting
-for. On a schema-2 run, give the child its `ticket`, keep it in the return
-record and include `--ticket <ticket>` on claims, including abandonment.
+for. On a schema-2 run, give the child its `ticket` and the ticket's
+`revision`, keep them in the return record and include `--ticket <ticket>
+--revision <revision>` on claims, including abandonment. A claim missing
+either, or naming a stale revision, is refused.
 The driver loads ordered skills and dispatches named agents in the same
 workspace. It never substitutes itself for a child or reviewer. A coordinator
 keeps the result, outstanding decisions and next action together across sessions;

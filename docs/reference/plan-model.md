@@ -62,9 +62,10 @@ through the commands, not by hand, so that the ticks, the spec's plan table and 
 cursor stay in agreement.
 
 Under a run on a schema-2 workflow, the spec's plan table belongs to the run's open
-planning ticket. `create --spec` then takes that ticket's identity (`--ticket`, and
-`--revision` when the brief names one). It refuses unless exactly one planning ticket is
-open on the branch, the spec is the one the ticket was issued with, and the spec has not
+planning ticket. `create --spec` then takes that ticket's identity: both `--ticket` and
+`--revision`, as the brief issued them. It refuses a missing or stale pair, and it refuses
+unless exactly one planning ticket is open on the branch, the spec is the one the ticket was
+issued with, and the spec has not
 changed since. The run's cursor is written in the same commit as the plan folder and the
 spec. Without an open planning ticket, `create` works as before.
 

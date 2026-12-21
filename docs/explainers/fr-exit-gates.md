@@ -130,8 +130,21 @@ these names. When two runs on one pull request both owe `tester@prod`, the label
 to passed only after both runs have passed it. Until then `fr gate pass` records the first
 pass and names the run that still owes it. A delivered declaration that changes at the
 same head voids the `ops-pre` pass. The queue, `fr release status` and the release checker
-(`scripts/release_forge.py`) read the same markers, and count a marker only from an
-account with write access.
+(`scripts/release_check.py`, which reads them through `scripts/release_forge.py`) read the
+same markers, and count a marker only from an account with write access.
+
+fr publishes the obligations marker whether or not labels are on. When it cannot publish it
+while the run owes something (no forge to ask, the PR not found, comments turned off, or an
+account the readers do not trust), or cannot read what the run owes, delivery holds. Under
+the stealth placement fr posts no marker, so a typed pass of that run cannot be bound and
+its post-merge gates hold. A later delivery edits fr's own marker for the run in place, so
+the run keeps one digest on the pull request. A marker the readers cannot parse, a later
+marker that names the same run and digest with other obligations, or a run whose markers
+name a second digest that its source cannot confirm, reads as unknown: the
+queue, the release checker and `fr gate pass` then hold. `fr gate pass` also holds when it
+cannot read the pull request's comments. A post-merge tester pass of a planless fix needs
+the private receipt this host recorded when a human confirmed each step: a journal entry
+alone passes nothing.
 
 ## Who passes a gate?
 

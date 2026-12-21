@@ -789,11 +789,14 @@ def stub(
     run: Annotated[str | None, typer.Option("--run", help="Preview a debug fix checklist.")] = None,
     yes: Annotated[bool, typer.Option("--yes", help="Write ops.yaml and the spec edits.")] = False,
 ) -> None:
-    """Propose an op stub per ops-post command step of the plan's spec (R11).
+    """Propose an op stub per ops-post command step of a plan's spec, or with --run
+    preview a planless fix's checklist.
 
-    Prints the stubs and the `(op: step-<n>)` pointers and writes nothing; `--yes`
-    writes `ops.yaml` (at the ops kind's current schema_version) and the spec. Each
-    stub's `check:` is `TODO`: replace it with a real probe."""
+    With --plan: prints the stubs and the `(op: step-<n>)` pointers and writes nothing;
+    `--yes` writes `ops.yaml` (at the ops kind's current schema_version) and the spec. Each
+    stub's `check:` is `TODO`: replace it with a real probe (R11). With --run: a read-only
+    checklist of the debug run's cause and fixed findings, for its `followup` declaration;
+    it takes neither --plan nor --yes."""
     import yaml
 
     from fr.ops.load import OPS_FILE, OpsLoadError, load_ops, ops_none
