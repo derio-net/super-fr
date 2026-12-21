@@ -61,7 +61,60 @@ steps:
         evidence:
           followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
   review:
-    state: pending
+    state: running
+    at: '2026-12-21T20:26:43+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2026-12-21T20:26:43+00:00'
+          ticket:
+            id: c1c4ab15999a68a4e26171a546c0f19ec8aa79f7852d20e0752f6c536439813f
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-quiet-inventory-readiness
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-quiet-inventory-readiness--quiet-inventory-readiness
+              followup: followup:2026-12-quiet-inventory-readiness
+            effect: agent
+            inputs:
+              debug: f16b451fd8df0a2bb80c9f0c5f249e83cf52681ecf10c3edc4e4c41a9ebab895
+              followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
+            product_head: 7145bf32b6e723af05b65f4367e6d05ba5577e9e
+            code_tree: 92342d8d96473ca3353a895c90148f5055dac96e45e27bb8cb952bf1b4d673be
+            changes: []
+            predecessor: 00d014a2e5760d26776b8257c00813aaaeb28aa5272f950dc6b78e07ed988a90
+            revision: 8c0d29d8f69cab2b834d6f6d626c2cbbb0382084ac42ca9f628aa3c16bedfe00
+            transitions: []
+          harness: omp
+          session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
   deliver:
     state: pending
 execution:
