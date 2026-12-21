@@ -86,7 +86,7 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 |---|---|
 | `fr apply` | Render + observe + diff + apply for a plan. |
 | `fr status` | Read-only plan report (allowlist-safe; never mutates). |
-| `fr archive` | Move finished plans (and specs) to implemented/. |
+| `fr archive` | Move finished plans (and specs) to implemented/ under repo; under quiet and stealth, --branch records a merged branch and moves nothing. |
 | `fr undispatch` | Close a plan's tracking Issues and null the fields. |
 | `fr pickup` | Output phase scope (markdown) for an agent. |
 | `fr repair` | Normalize stale plan/spec refs + strip dead plan-config keys (dry-run; --yes to write). |

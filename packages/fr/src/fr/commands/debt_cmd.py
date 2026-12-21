@@ -517,7 +517,8 @@ def archive_pr_cmd(
     ] = False,
     stale_days: Annotated[int | None, typer.Option("--stale-days")] = None,
 ) -> None:
-    """Open or refresh the one draft PR archiving long-merged plans (R12)."""
+    """Open or refresh the one draft PR archiving long-merged plans under repo; under
+    quiet and stealth nothing is archived by PR, so it skips (R12)."""
     import os
 
     from fr.archive import merge_evidence

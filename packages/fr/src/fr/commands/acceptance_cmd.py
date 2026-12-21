@@ -1328,7 +1328,8 @@ def init_cmd(
         ".gitlab-ci.yml is shared, print the job to paste instead.",
     ),
 ) -> None:
-    """Scaffold matrix + CI workflow + backfill rule + gitignore (idempotent).
+    """Scaffold the fragments directory, CI workflow, backfill rule and gitignore under
+    repo; under quiet and stealth there is nothing to scaffold (idempotent).
 
     The CI workflow is written only when the repo already has CI for its
     backend, or with `--with-ci` (gh#775)."""

@@ -90,9 +90,12 @@ def scaffold(
         "existing ops profile stays one; --no-ops removes it.",
     ),
 ) -> None:
-    """Write and commit .devcontainer/<profile>/ and its entry in the profile
-    declarations (.fr/profiles.yaml), plus host secrets placeholders. The commit is
-    what lets `fr isolation up` see the profile; pass --no-commit to write only."""
+    """Write .devcontainer/<profile>/, its entry in the profile declarations and host
+    secrets placeholders: under repo the entry goes to .fr/profiles.yaml and both are
+    committed; under quiet nothing is committed, and the entry goes to the product's
+    .devcontainer/fr-profiles.yaml until fr-config holds .fr/profiles.yaml, then it
+    refuses; under stealth it refuses. The commit is what lets `fr isolation up` see the
+    profile; pass --no-commit to write only."""
     if backend is not None and backend not in ("github", "gitlab", "gitea"):
         typer.echo(
             f"error: --backend must be one of github, gitlab, gitea; got {backend!r}", err=True
@@ -173,7 +176,8 @@ def agents_cmd(
         False, "--no-commit", help="Write the files only; do not commit them."
     ),
 ) -> None:
-    """Render fr's two dispatched agents into .claude/agents/ and commit them.
+    """Render fr's two dispatched agents into .claude/agents/ and commit them under repo
+    (under quiet they are left for you to commit; refused under stealth).
 
     The files are the stamped `agents` artifact. A Claude Code cloud session can then
     dispatch fr-spec-reviewer and fr-phase-executor from its first turn. Idempotent."""

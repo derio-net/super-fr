@@ -1985,8 +1985,9 @@ def cost_cmd(
     ),
 ) -> None:
     """Print what a run cost, per step and per model, from its usage file
-    (`docs/fr/usage/<run>.yaml`, then `implemented/usage/`) — spec
-    `2026-09-25-lean-cost-aware-process-design.md` §5.B.4.
+    (under repo `docs/fr/usage/<run>.yaml`, then `implemented/usage/`; under quiet and
+    stealth the feature's `after-merge/usage/<run>.yaml`, then the run's own `usage.yaml`)
+    — spec `2026-09-25-lean-cost-aware-process-design.md` §5.B.4.
 
     Read-only. Works on any checkout that has the file, including one that
     never ran the run. A figure nobody could observe prints as `—`, never `0`.
