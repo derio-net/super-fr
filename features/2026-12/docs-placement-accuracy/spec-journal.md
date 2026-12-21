@@ -473,3 +473,8 @@ Also (p3-r3, p3-r4): the git.pr ask paragraph, op-closure and outcome bullets qu
 ### page-tester-gate-2 · discovery · docs/tester-gate.md: corrected (after the phase-3 review)
 
 Also (p3-r5): the exit table has its own section with both placements' exit-1 causes. This supersedes the disposition page-tester-gate.
+
+<!-- fr:journal kind=discovery scope=spec id=page-merge-protection-2 created=2026-12-21T00:00:17+00:00 -->
+### page-merge-protection-2 · discovery · docs/merge-protection.md: corrected (after the phase-3 review)
+
+Also (p3-r6): issue intake locates .fr/triage.yaml on fr-config under quiet; the earlier disposition overstated line 498 as fixed. This supersedes the disposition page-merge-protection.
