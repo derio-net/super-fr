@@ -6,9 +6,54 @@ started: '2026-12-21T20:06:49+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-21T21:24:51+00:00'
     emitted:
       debug: debug/quiet-inventory-readiness.md
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-21T21:24:51+00:00'
+          ticket:
+            id: 33472744c484cbafe6899c907fa130d2f3dd720705db3d784c33998bbe552d5d
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-quiet-inventory-readiness
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: cb08cae3f930775741ecafbc442465d6bea1498c
+            code_tree: 42e23acbe742932ee144c909de87f4ddef920e62a4a830bbfe7a7a65dec90104
+            changes: []
+            predecessor: 1582cd380b2650041959a948a76a634dd5e95244056dfba5104fc3ebcc3c815a
+            revision: dbe94d63180587fabe4df00de9e53b9cf027cafbb626b7fd4ab6f82155d4aa87
+            transitions: []
+          harness: omp
+          session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
   review:
     state: pending
   deliver:
