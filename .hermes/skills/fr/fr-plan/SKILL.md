@@ -41,7 +41,7 @@ number). The renderer / observer / diff / apply chain depends on this shape.
 2. Confirm scope. Decompose if too large.
 3. Propose 2-3 approaches with tradeoffs. Recommend one.
 4. Present plan structure section by section, get approval.
-5. Scaffold the plan folder (under quiet or stealth, `--spec "$FR_SPEC_FILE"`):
+5. Scaffold the plan folder (under quiet or stealth, `--spec "$FR_SPEC_FILE"`; on a ticket, add `--ticket <ticket> --revision <revision>` from the planning brief):
    ```bash
    fr plan create --slug <YYYY-MM-DD-slug> --target-repo <owner/repo> \
        --spec docs/fr/specs/<spec-file>.md \
@@ -117,4 +117,4 @@ rework plan — do not reopen the parent.
 
 ## Integration
 
-Upstream: brainstorming hands off via fr-plan-override. Downstream: `fr apply` for GitHub-side work; `executing-plans` for the agent loop.
+Standalone: with no run, preview `fr run adopt <spec> --stop-after plan --preview`, then replace `--preview` with the printed `--expect <digest>`. Reuse the sole applicable run at plan: `fr run advance <id> --stop-after plan` (`--continue` only to leave a pause). Refuse ambiguity or missing prerequisites. For a checked plan, after the planning pause use `fr run advance <id> --continue --stop-after plan-review` only when that check is next. On light, first stop at `spec-plan-review` and obtain its independent review. Relay the handoff; do not start implementation. For a check alone use `fr-review`. Upstream: fr-plan-override. Downstream: `fr apply` for GitHub-side work; `executing-plans` for the agent loop.

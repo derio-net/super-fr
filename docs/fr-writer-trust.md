@@ -9,6 +9,7 @@ covers:
   - scripts/check-fr-history.py
   - packages/fr/src/fr/git_policy/push.py
   - packages/fr/src/fr/git_policy/vouch.py
+  - packages/fr/src/fr/placement/move.py
   - packages/fr/src/fr/placement/move_write.py
   - scripts/changes.py
 reviewed: 2026-12-19 unchanged trust rules; the preflight reads the intended checkout without refreshing its index
@@ -67,6 +68,12 @@ from another feature. Ancestors stay reachable. The latest contents need not be 
 `fr push` vets pending commits locally and sends the exact vetted metadata tip. A
 different client need not perform those checks. Administrators can change the rules.
 
+Prefer quiet for a schema 2 workflow: a step that changes only state publishes `fr`
+alone without requesting product CI. With changed code, the two branches move
+together. If a boundary waits for permission or the remote refuses the pair,
+other features cannot push it for you. Resume the owning run with `fr run advance`
+in its original workspace before pushing other work.
+
 A product repository's commit hooks are not a guard on `fr` or `fr-config`.
 Linked worktrees share the default hooks directory. These branches lack the
 product files those hooks expect. For its own placement commits, fr skips hooks
@@ -100,7 +107,11 @@ git bundle create /safe/location/fr-before.bundle refs/remotes/origin/fr
 git bundle verify /safe/location/fr-before.bundle
 ```
 
-Finish any placement move first. Even a repository with configuration alone uses
+Finish any placement move first. A new move refuses while any checkout it would carry
+holds an unpublished committed boundary of a run, or an interrupted publication. The
+move would take it somewhere the run never published to. It names
+each checkout; finish each with `fr run advance <run>` there first. A checkout fr
+cannot read is named too. Even a repository with configuration alone uses
 the move: `fr-config` gets its settings and carried files, and `fr` starts with
 the placement README. If a move stops before publication, a retry verifies its
 copy again. A checkpoint that disagrees with the retained copy cannot authorize

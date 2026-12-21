@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from fr.triage.claim_sync import ClaimEnv, SyncResult
     from fr.triage.code_identity import CodeIdentity, IdentityUnread
     from fr.triage.driver import Driver
-    from fr.triage.gated_merged import Vouch
+    from fr.triage.gated_merged import Typed, Vouch
     from fr.triage.gitseam import Checkout, GitError
     from fr.triage.label_trust import TrustReader
     from fr.triage.ledger import LedgerRead
@@ -63,6 +63,7 @@ if TYPE_CHECKING:
     from fr.triage.quota import Pace
     from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, SinglePass
     from fr.triage.wave_queue import QueueAction, QueuePlan
+    from fr.verification.lifecycle import Lifecycle
 
 SessionKind = Literal["closer", "inspector", "messenger", "restarter"]
 
@@ -251,6 +252,8 @@ class DriverState(Protocol):
 
     def trust(self, facts: Facts, repo: str) -> TrustReader: ...
 
+    def pr_lifecycle(self, facts: Facts, repo: str, number: int) -> Lifecycle: ...
+
     def _marker_ignored(self, repo: str, number: int) -> Callable[[str], None]: ...
 
     def path_of(self, repo: str) -> Path | None: ...
@@ -292,6 +295,8 @@ class DriverState(Protocol):
     ) -> tuple[dict[str, str | None], dict[str, str]]: ...
 
     def _gate_vouch(self, facts: Facts) -> Vouch: ...
+
+    def _gate_typed(self, facts: Facts) -> Typed: ...
 
     def _quiet(self, repo: str) -> bool: ...
 

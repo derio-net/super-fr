@@ -15,6 +15,7 @@ from typing import Any
 from fr.labels import PRE_PASS_LABELS
 from fr.triage.approval import (
     marker_writer,
+    read_lifecycle_markers,
     read_release_marker,
     settle_release,
 )
@@ -71,6 +72,7 @@ from fr.triage.wave_driver_execute import _GATE_WRITE_FAILURES
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError
 from fr.triage.wave_queue import QueueAction, QueuePlan
+from fr.verification.lifecycle import ObligationsUnknownError
 
 
 class QueueMixin(DriverState):
@@ -523,14 +525,22 @@ class QueueMixin(DriverState):
             # the unit's marker names what it verified (R29c); an unreadable comment list is a
             # failed forge read (l-errors-r6), never "no marker"
             trust = self.trust(facts, where)
+            comments = self.ports.read_comments(client, where, pr.number)
             marker = read_release_marker(
-                self.ports.read_comments(client, where, pr.number), marker_writer(trust),
-                self._marker_ignored(where, pr.number),
+                comments, marker_writer(trust), self._marker_ignored(where, pr.number),
             )  # fmt: skip
+            # a schema-2 run's release names the run and its reviewed obligations (§D);
+            # obligations that cannot be read are unknown, which releases nothing
+            try:
+                life = read_lifecycle_markers(comments, marker_writer(trust))
+            except ObligationsUnknownError as exc:
+                self.ports.say(f"{where}#{pr.number} is not released: {exc}")
+                continue
             if settle_release(
                 client, partial(writer, where), where, ref,
                 pr.number, mine, view, self.ports.say, now=self.ports.now(), dry_run=not self.yes,
                 patch_id_of=self._patch_id_of(facts, where), marker=marker, trust=trust,
+                life=life,
             ):  # fmt: skip
                 released.add(e.batch.id)
         return frozenset(released)

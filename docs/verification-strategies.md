@@ -5,7 +5,7 @@ tldr: |
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/verification/**
-reviewed: 2026-12-21 `.fr/triage.yaml`, `.fr/settings.yaml` and the example strategy file are named as files of the configuration space (docs-placement-accuracy); 2026-12-19 the environments rule is unchanged; the hint now names fr-config under quiet and explicit repo initialization otherwise
+reviewed: 2026-12-21 `.fr/triage.yaml`, `.fr/settings.yaml` and the example strategy file are named as files of the configuration space (docs-placement-accuracy); 2026-12-20 still true; the gate-pass marker gains run, landing and obligations for a schema-2 run (fr.verification.lifecycle), no strategy change; 2026-12-19 the environments rule is unchanged; the hint now names fr-config under quiet and explicit repo initialization otherwise
 ---
 
 # Verification strategies
@@ -15,6 +15,12 @@ A run's spec names one in its `## Verification` section. `fr verification walk`
 runs the pre-merge ones. `deliver` does not finish a run whose walk is owed
 and not there. This page is for the person who writes a strategy, or makes a repo
 usable by one.
+
+A planless debug fix declares verification in its reviewed `followup`.
+Checks before merge are part of delivery, not post-merge labels. Each
+post-merge step adds `tester` or `tester@<environment>` to the exit.
+Operations remain separate: `ops-pre` is always unscoped. An unreadable
+declaration is not proof that no gates are owed.
 
 <!-- site:illustration up-gate -->
 
@@ -31,6 +37,10 @@ usable by one.
 from; `fr verification check <name>` (or `--all`) validates manifests.
 
 ## Resolution order
+
+When the default comes from a workflow, fr uses the version the run started with.
+For example, `fr-goal@1` keeps its schema 1 default after a newer shape ships.
+A conflicting repo override must be reconciled, not treated as the older version.
 
 A strategy name resolves in this order, and the first hit wins. A repo file replaces a
 shipped one wholesale (fields are not merged):

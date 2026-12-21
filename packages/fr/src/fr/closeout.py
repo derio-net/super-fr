@@ -17,9 +17,10 @@ one source of truth per layout, per AGENTS.md's artifact-versioning rule.
 
 from __future__ import annotations
 
+import functools
 import shlex
 import tempfile
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path, PurePosixPath
@@ -52,6 +53,7 @@ if TYPE_CHECKING:
     from fr.journal.model import JournalEntry
     from fr.parser import Plan
     from fr.placement.merged import MergedFeature, MergedPr
+    from fr.run.model import RunState
 
 ArtifactKind = Literal["plan", "spec", "journal", "run", "usage"]
 
@@ -991,9 +993,64 @@ def _run_spec(
     return (spec if "/" in spec else repo_rel("spec", spec.removesuffix(".md"))), None
 
 
-def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str) -> _Reading:
+def _merged_landing(
+    merged: MergedFeature, forge: CloseOutForge | None, branch: str, forge_why: str
+) -> tuple[str, str]:
+    """`(landing, why not)`: the head the feature's PR merged at, which a planless run's
+    post-merge tester outcomes must name (`fr gate pass` binds them to it). The forge's merged
+    PR of *branch* that entered at the feature's merge (or is the one it records), else the one
+    head a forge or recorded merge names; `(UNLANDED, why)` when it cannot be told."""
+    from fr.hostclient import FORGE_ERRORS
+    from fr.tester.post import UNLANDED
+
+    if forge is not None:
+        unread: tuple[type[Exception], ...] = (*FORGE_ERRORS, OSError, ValueError)
+        try:
+            prs = forge.merged_prs(branch)
+        except unread as e:
+            return UNLANDED, f"the merged PRs of {branch} cannot be read: {e}"
+        hit = next((p for p in prs if p.merge_commit == merged.sha or p.number == merged.pr), None)
+        if hit is not None and hit.head:
+            return hit.head, ""
+    if merged.how in ("forge", "record") and len(merged.heads) == 1:
+        return merged.heads[0], ""
+    why = f" (no forge to ask: {forge_why})" if forge is None and forge_why else ""
+    return UNLANDED, f"the head {branch}'s PR merged at cannot be told{why}"
+
+
+def _planless_post_holds(
+    root: Path, state: RunState, selector: str, landing: Callable[[], tuple[str, str]]
+) -> list[Hold]:
+    """One hold per declared post-merge tester step of planless *state* with no latest bound
+    outcome `ran` or `na` for the feature's merged landing (R13, `fr.tester.post`); one hold
+    when its declaration or journal cannot be read: unknown is never none."""
+    from fr.journal.model import JournalParseError
+    from fr.tester.post import PostWalkError, undischarged_post
+
+    head, why = landing()
+    try:
+        owed = undischarged_post(root, state, head)
+    except (PostWalkError, JournalParseError, OSError) as e:
+        return [Hold(f"run {state.run}'s post-merge tester steps cannot be read: {e}")]
+    at = f"the landing {head[:12]}" if head else f"its landing ({why})"
+    command = (f"fr tester gate {selector} --yes",)
+    return [
+        Hold(f"run {state.run}: {item.what} has no outcome for {at}: {item.why}", command)
+        for item in owed
+    ]
+
+
+def _read_feature(
+    product_root: Path,
+    view: ArtifactView,
+    branch: str,
+    fid: str,
+    landing: Callable[[], tuple[str, str]],
+) -> _Reading:
     """Every run of *branch*'s feature, read through the view: a hold per Test Plan step
-    with no recorded outcome (and per thing that cannot be read: fail closed), and the
+    with no recorded outcome, per declared post-merge tester step of a planless run with no
+    outcome for *landing* (read once, when asked: `_merged_landing`), and per thing that
+    cannot be read (fail closed), and the
     out-of-scope findings of each run's spec and plan journals (R11), each naming its
     journal below *froot*, where the write-back goes.
 
@@ -1013,7 +1070,8 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
     from fr.archive_followups import ends_of
     from fr.artifacts.view import unsafe_path
     from fr.journal.model import JournalParseError, spec_journal_slug
-    from fr.run.model import RunStateError, validate_run_id
+    from fr.run.followup import is_planless
+    from fr.run.model import RunState, RunStateError, validate_run_id
     from fr.settings import disabled
     from fr.spec import TestPlanHeadingError, test_plan_steps
 
@@ -1070,6 +1128,8 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
                     emitted[key] = _emitted(str(value))
         marks[-1] = (run_id, marks[-1][1])
         _named_by_run(layout, fid, emitted, run_id, out)
+        if isinstance(state, RunState) and is_planless(state):
+            out.holds += _planless_post_holds(product_root, state, selector, landing)
         journals: list[tuple[str, str]] = []
         plan: tuple[str, str] | None = None
         if "plan" in emitted:
@@ -1600,7 +1660,8 @@ def close_out(
     It first reads the close-out's own `merged:` record (`closeout: true`; `fr archive
     --branch` writes one without it) and returns `already` when it agrees with the merge:
     no commit, no forge write (a record committed but never pushed is pushed). A step with
-    no recorded outcome, or anything it cannot read, returns `held` with one `Hold` per
+    no recorded outcome (a planless run's declared post-merge tester step: none bound to the
+    head its PR merged at), or anything it cannot read, returns `held` with one `Hold` per
     reason and nothing recorded on the placement branch (R9). The filing, the second read
     of the record and the writes run under the placement's lock, so two close-outs record
     and file once. `CloseOutRefused` for the `repo` placement, a feature id that is no
@@ -1659,7 +1720,8 @@ def _close_out(root: Path, feature: str, forge: CloseOutForge | None, forge_why:
     if merged is None:
         why = f" (no forge to ask: {forge_why})" if forge is None and forge_why else ""
         raise CloseOutRefused(f"cannot close out {fid}: {mview.no_merge(branch)}{why}")
-    reading = _read_feature(root, view, branch, fid)
+    landing = functools.cache(functools.partial(_merged_landing, merged, forge, branch, forge_why))
+    reading = _read_feature(root, view, branch, fid, landing)
     if not reading.holds and reading.owed:
         if (hold := _link_owed_rows(root, space, fid, branch, reading)) is not None:
             reading.holds.append(hold)

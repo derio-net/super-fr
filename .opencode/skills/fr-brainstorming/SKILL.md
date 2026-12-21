@@ -43,8 +43,8 @@ fr isolation up --branch <feature-branch> [--profile <name>]
   read/edit files in the worktree, run every command through
   `fr isolation exec -- ...`.
 - **Standalone invocation only:** also start the run cursor now —
-  `fr run start fr-goal --branch <feature-branch> --driver standalone`, or
-  `fr run adopt <plan-dir|spec>` when work already exists on disk — so
+  `fr run start fr-goal --branch <feature-branch> --driver standalone --stop-after brainstorm`
+  (use `--stop-after spec-review` for a reviewed design); reuse the sole applicable run, selecting that stop on advance before dispatch. For existing documents use `fr-review`'s preview and adoption guard; never infer a skipped brainstorm. This is so
   `implement`'s `needs: [spec, plan]` later refuses to advance past a plan
   that was never written (#436 instance 1). Then, **before the first
   question**, run `fr run advance <run-id>`: the `brainstorm` gate opens only
@@ -52,7 +52,7 @@ fr isolation up --branch <feature-branch> [--profile <name>]
   while the gate is closed. `--driver standalone` lifts fr-goal's two-round
   cap (you ask one question per turn); one answered question is still owed.
   **Under fr-goal, skip this entirely** — that
-  pipeline already started the run, and a second `fr run start` exits 2. It
+  pipeline's run already exists, and a second `fr run start` exits 2. It
   also exits 2 (naming the run) if this branch already has one: resume with
   `fr run advance <id>`. Refused over stale artifacts? Run
   `fr migrate artifacts --yes` and retry — `fr run start` is not exempt.
@@ -88,10 +88,10 @@ It is what the questions settled: a requirement the spec does not state is not
 built, and a spec defect is fixed in the spec. The Test Plan heading is exactly `## Test Plan` — unnumbered, no suffix, even when every other section is numbered: fr reads that line alone, and refuses a near-miss such as `## 6. Test Plan (post-merge)` (`fr validate artifacts`, `fr plan self-review`, archive, close-out). The spec also carries `## Design shape`, drawn with `fr-show-me`'s views: a shape block, meaning at least one fenced block (usually the Design's files as an annotated structure-diff) or the one line `none — <reason>` when no picture helps; the `brainstorm` resolve and every spec review refuse a spec without a valid one. A post-merge step is never spec or PR-body prose: those resolves also refuse a command under a rollout, after-merge or deploy heading; a step a human runs after merge is an op in the plan's `ops.yaml` (`docs/ops.md`), and one that changes only the wave driver's own state is the driver's. **Standalone:** resolve the cursor §0 started with its step **Where the files go (quiet and stealth).** Under the default `repo` placement fr's artifacts live in the checkout, at the `docs/fr/…` paths named here. Under quiet or stealth they do not: run `fr settings paths --shell` in the workspace and use its answers — `FR_FEATURE`, `FR_FEATURE_DIR`, `FR_SPEC_FILE`, `FR_PLANS_DIR`, `FR_ARTIFACT_ROOT` and the rest — for every path a skill names below `docs/fr/`. They point into the repo's `fr` worktree (quiet) or the tracking clone (stealth), the two places outside the workspace where the edit gate lets you write. A file you write by hand there (the spec) is committed in that checkout, never in the product worktree, where `fr push` refuses it. An empty per-feature answer (`FR_FEATURE`, `FR_FEATURE_DIR`, `FR_SPEC_FILE`, the plan, run and debug directories) means the branch has no feature yet: start the run (`fr run start`, which creates it), ask again, and never write into a directory you made by hand. fr's own commands (`fr plan create`, `fr journal add`, `fr run …`) already follow the placement.
 record — `emitted: {spec: <path>}`, each answer a `decision` in `journal:`,
 the brief from §1, each §3 row in `acceptance:` — in ONE `fr run
-resolve <run-id> --step brainstorm --record <file>`, then `fr run advance
-<run-id>` for everything after (the cursor is a gate, not a file on disk:
-`implement`'s `needs: [spec, plan]` refuses work that never wrote one). Hand
-off to `fr-plan` (fr-plan-override routes `writing-plans` there); the
+resolve <run-id> --step brainstorm --record <file>` with the issued ticket unchanged.
+For a reviewed design, receive the independent spec review per fr-goal §2, then stop.
+At the standalone pause relay the result, open decisions and next action, not an automatic advance.
+Hand off to `fr-plan` only when requested (fr-plan-override routes `writing-plans` there); the
 isolation workspace stays up — cleanup belongs to whoever finishes the run
 (`fr isolation down` after the PR merges).
 
@@ -99,10 +99,10 @@ isolation workspace stays up — cleanup belongs to whoever finishes the run
 
 One acceptance row per requirement, or per closely related group of
 requirements — an `acceptance:` entry of the brainstorm record (`status:
-not-implemented`, `origin: [<repo>:<new-spec-path>#R<n>]`, `verify:
+not-implemented`, `origin: ['spec:<slug>#R<n>']` for this repo, `verify:
 live` when only a live run can prove it, or any strategy the §1 question settled), or with no run
-`fr acceptance add --origin <repo>:<spec>#R<n> …` (run `fr acceptance init`
-first if the repo has no matrix; it commits what it writes). A requirement that changes a row an earlier feature merged is an amendment of that row, never a new row or an in-place edit: an `acceptance:` entry `{row, op, why, …}` (or `fr acceptance amend`, see `fr-acceptance`). A row states what the product does, never how the pipeline runs ("delivered in one phase", "a browser check was done"): a process directive is not a row, and a level ref into `docs/fr/` is refused. A UI row also carries `visual`: states and interactions, limits included (ask about any the design leaves unstated). **The brainstorm ENDS by presenting the
+`fr acceptance add --origin 'spec:<slug>#R<n>' …`. A schema-2 ticket creates the first fragment with the rows. Never scaffold during that ticket; it changes the product and invalidates the operator answers. Outside a run, run `fr acceptance init`
+first if the repo has no matrix; it commits what it writes. A requirement that changes a row an earlier feature merged is an amendment of that row, never a new row or an in-place edit: an `acceptance:` entry `{row, op, why, …}` (or `fr acceptance amend`, see `fr-acceptance`). A row states what the product does, never how the pipeline runs ("delivered in one phase", "a browser check was done"): a process directive is not a row, and a level ref into `docs/fr/` is refused. A UI row also carries `visual`: states and interactions, limits included (ask about any the design leaves unstated). **The brainstorm ENDS by presenting the
 rows to the operator with a one-line defense each** — the business claim,
 the target verification level, why it is business-level not implementation
 detail. Silent row creation is not acceptance-of-scope; the presentation is.

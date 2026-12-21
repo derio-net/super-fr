@@ -257,10 +257,11 @@ load_paths() { local p; p="$(fr settings paths --shell 2>/dev/null)" || fail "fr
 load_paths
 run_fr out run advance "$FR_FEATURE"
 require_exit 0 "$out"
+ticket="$(brief_ticket "$out")" || fail "the brainstorm brief names no ticket"
 printf '# W\n\n## Design shape\n\nnone — a scenario fixture\n\n## Verification\n\nstrategy: mine\n' \
   > "$FR_SPEC_FILE"
 run_fr out run resolve "$FR_FEATURE" --step brainstorm --state done --answered-by agent \
-  --emitted spec="$FR_SPEC_FILE"
+  --ticket "$ticket" --emitted spec="$FR_SPEC_FILE"
 require_exit 0 "$out"
 mkdir -p tests/scenarios && printf '#!/bin/sh\n' > tests/scenarios/w.sh && chmod +x tests/scenarios/w.sh
 run_fr out acceptance init

@@ -731,8 +731,7 @@ def test_resolve_refuses_a_cli_step_pointing_at_advance_instead(tmp_path: Path) 
 def test_resolve_never_invokes_a_model_either(tmp_path: Path, monkeypatch) -> None:
     import fr.commands.run_cmd as run_cmd
 
-    def _boom(*args, **kwargs):
-        raise AssertionError("fr run resolve must never execute anything")
+    _boom = _boom_but_git("fr run resolve must never execute a model or command")
 
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
@@ -1154,6 +1153,9 @@ def test_the_dispatch_brief_is_exhaustive_of_steps_agent_relevant_fields(tmp_pat
     # (spec 2026-10-06-model-binding-churn R6), and `commit_templates` the repo's
     # commit subject templates (spec 2026-11-04-repo-feature-settings R14).
     assert set(brief) == step_fields | {
+        "unit",
+        "staffing",
+        "station_defaulted",
         "run",
         "workflow",
         "step",
@@ -2195,7 +2197,10 @@ def test_a_shape_whose_schema_version_moved_is_refused(tmp_path: Path) -> None:
     cursor was never computed for."""
     repo, shipped = _started_two_step(tmp_path)
     assert load_run_state(repo, "r1").workflow == "cli-only@1"
-    _write_shape(shipped, "cli-only", _CLI_ONLY_SHAPE.replace("schema: 1", "schema: 2"))
+    upgraded = _CLI_ONLY_SHAPE.replace("schema: 1", "schema: 2").replace(
+        "kind: cli", "kind: cli\n    station: engine"
+    )
+    _write_shape(shipped, "cli-only", upgraded)
 
     result = _invoke(repo, shipped, ["run", "advance", "r1"])
 
@@ -2418,8 +2423,17 @@ def _walk_grouped_with_plan(
         if phase_tier is not None:
             header.insert(header.index("  tag: agentic") + 1, f"  tier: {phase_tier}")
         phase_yaml.write_text("\n".join(header))
+    # Match plan creation: the review member consumes the seeded plan journal.
+    from fr.journal.model import journal_header, journal_path
+
+    journal = journal_path(repo, "plan", slug)
+    if not journal.exists():
+        journal.parent.mkdir(parents=True, exist_ok=True)
+        journal.write_text(journal_header(slug))
     _invoke(repo, shipped, ["run", "start", "grouped", "--branch", "b", "--run-id", "r1"])
-    _invoke(repo, shipped, ["run", "advance", "r1"])  # plan running + brief
+    issued = _invoke(repo, shipped, ["run", "advance", "r1"])
+    brief = _brief_of(issued.output)
+    ticket_flags = ["--ticket", brief["unit"]["ticket"]] if brief["workflow"].endswith("@2") else []
     result = _invoke(
         repo,
         shipped,
@@ -2433,6 +2447,7 @@ def _walk_grouped_with_plan(
             "done",
             "--emitted",
             f"plan={ARTIFACT_ROOT}/plans/{slug}",
+            *ticket_flags,
         ],
     )
     assert result.exit_code == 0, result.output
@@ -5084,7 +5099,7 @@ def test_resolve_after_an_abandon_leaves_the_closed_record_alone(tmp_path: Path)
         ["run", "resolve", "r1", "--step", "code", "--item", "phase/1", "--state", "done"],
     )
 
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 2 and "no matching open ticket" in result.output, result.output
     records = _dispatch_of(repo, "implement", "phase/1/code")
     assert len(records) == 1
     assert records[0] == before
@@ -5500,22 +5515,20 @@ _SHIPPED_FR_GOAL = (
 )
 
 
-_BACKDATED = "2026-01-01T00:00:00+00:00"
+_V1_FR_GOAL = Path(__file__).resolve().parents[2] / "packages/fr/src/fr/workflow/v1/fr-goal.yaml"
+"""The frozen `fr-goal@1` definition (spec 2026-12-batch-workflow-solo §B)."""
 
 
-def _backdate(repo: Path, step_id: str) -> str:
-    """Rewind a step record's `at` so a refresh is observable.
+def _advance_backdated(repo: Path, shipped: Path, step_id: str) -> str:
+    """Issue a real ticket with an old timestamp. Never edit a sealed cursor."""
+    from unittest.mock import patch
 
-    `_now()` has second resolution, so two `advance`s in one test run land on
-    the same timestamp far more often than not — asserting "`at` moved" would
-    be a coin flip. Backdating makes the claim deterministic.
-    """
-    from fr.run.model import save_run_state
-
-    state = load_run_state(repo, "r1")
-    record = state.steps[step_id].model_copy(update={"at": _BACKDATED})
-    save_run_state(repo, state.model_copy(update={"steps": {**state.steps, step_id: record}}))
-    return _BACKDATED
+    stale = "2026-01-01T00:00:00+00:00"
+    with patch("fr.commands.run_cmd._now", return_value=stale):
+        issued = _invoke(repo, shipped, ["run", "advance", "r1"])
+    assert issued.exit_code == 0, issued.output
+    assert load_run_state(repo, "r1").steps[step_id].at == stale
+    return stale
 
 
 def _drive_the_group(repo: Path, shipped: Path) -> list[str]:
@@ -5588,16 +5601,19 @@ def _build_at_implement(directory: Path) -> dict[str, object]:
 
 
 def _walk_to_implement(repo: Path, shipped: Path):
-    """Drive the REAL shipped `fr-goal` manifest to its `implement` group, and
-    return the advance that ran `plan-review` and briefed `phase/1/implement-phase`.
+    """Drive the REAL `fr-goal` manifest to its `implement` group, and return the
+    advance that ran `plan-review` and briefed `phase/1/implement-phase`.
 
     #501 is a message about `fr-goal`'s own ids (`phase/1/implement-phase`,
-    workflow `'fr-goal'`), so the fixture is the shipped file itself rather
-    than a convenient stand-in — this is the walking skeleton's proof that
-    the CLI harness reaches the real runtime.
+    workflow `'fr-goal'`), so the fixture is a real definition rather than a
+    convenient stand-in. The tests that start here drive the legacy `fr-goal@1`
+    contract (tokenless resolves, #496 manual phases, #499's refusal, the #500
+    session binding): the frozen version-1 definition a recorded `@1` cursor keeps
+    resolving to, since the shipped default is schema 2 (spec
+    2026-12-batch-workflow-solo; its contract is `test_shipped_solo_contract.py`).
     """
     shipped.mkdir(parents=True, exist_ok=True)
-    shutil.copy(_SHIPPED_FR_GOAL, shipped / "fr-goal.yaml")
+    shutil.copy(_V1_FR_GOAL, shipped / "fr-goal.yaml")
 
     spec_rel = f"{ARTIFACT_ROOT}/specs/2026-09-20-fixture-design.md"
     (repo / spec_rel).parent.mkdir(parents=True, exist_ok=True)
@@ -6295,9 +6311,6 @@ def test_advance_still_briefs_a_blocked_gated_agent_step(tmp_path: Path) -> None
     assert load_run_state(repo, "r1").steps["brainstorm"].state == "blocked"
 
 
-_BACKDATED = "2026-01-01T00:00:00+00:00"
-
-
 def test_redispatch_re_emits_the_brief_for_the_outstanding_unit_only(tmp_path: Path) -> None:
     """`--redispatch` is the deliberate escape for a genuinely lost agent. It
     re-briefs the unit that IS outstanding — never a different one, and never
@@ -6336,8 +6349,7 @@ def test_redispatch_refreshes_the_dispatch_time_and_that_units_snapshot(
     _write_shape(shipped, "grouped", _GROUPED_SHAPE)
     _started_grouped_with_plan(repo, shipped)
     _seed_journal(repo, shipped)
-    _invoke(repo, shipped, ["run", "advance", "r1"])  # dispatches phase/1/code
-    stale = _backdate(repo, "implement")
+    stale = _advance_backdated(repo, shipped, "implement")
 
     result = _invoke(repo, shipped, ["run", "advance", "r1", "--redispatch"])
 
@@ -6387,8 +6399,7 @@ def test_redispatch_re_briefs_a_running_top_level_step(tmp_path: Path) -> None:
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "agentic", _AGENT_SHAPE)
     _invoke(repo, shipped, ["run", "start", "agentic", "--branch", "b", "--run-id", "r1"])
-    _invoke(repo, shipped, ["run", "advance", "r1"])
-    stale = _backdate(repo, "plan")
+    stale = _advance_backdated(repo, shipped, "plan")
 
     result = _invoke(repo, shipped, ["run", "advance", "r1", "--redispatch"])
 
@@ -6770,10 +6781,23 @@ def test_commit_subject_of_a_grouped_member_advance_claim_and_resolve(tmp_path: 
 
     res = _invoke(repo, shipped, ["run", "advance", "r1", "--redispatch"])
     assert res.exit_code == 0, res.output
+    ticket = _brief_of(res.output)["unit"]["ticket"]
     res = _invoke(
         repo,
         shipped,
-        ["run", "resolve", "r1", "--step", "code", "--item", "phase/1", "--state", "done"],
+        [
+            "run",
+            "resolve",
+            "r1",
+            "--step",
+            "code",
+            "--item",
+            "phase/1",
+            "--state",
+            "done",
+            "--ticket",
+            ticket,
+        ],
     )
     assert res.exit_code == 0, res.output
     assert _subject(repo) == "chore(fr): run r1 — resolve code phase/1 done"
@@ -7148,6 +7172,10 @@ def _grouped_oi_repo(tmp_path: Path, journal: str | None) -> tuple[Path, Path]:
 
 
 _MEMBER_BRIEF_KEYS = {
+    "unit",
+    "station",
+    "staffing",
+    "station_defaulted",
     "commit_templates",  # spec 2026-11-04-repo-feature-settings R14
     "run",
     "workflow",

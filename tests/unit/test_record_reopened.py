@@ -27,18 +27,21 @@ questions: {rounds: 2, trigger: design-risk, reason: B vs C changes the store}
 """
 
 
-def test_the_record_kind_is_at_version_thirteen() -> None:
-    assert RECORD_SCHEMA_VERSION == 13
-    assert artifact_kind("record").current_version == 13
-
-
-def test_the_record_chain_from_one_reaches_thirteen_hop_by_hop() -> None:
+def test_the_record_chain_from_one_reaches_current_hop_by_hop() -> None:
     chain = MIGRATIONS.chain("record", PRE_FRAMEWORK_VERSION)
-    assert [s.to_version for s in chain] == list(range(2, 14))
-    assert [s.from_version for s in chain] == list(range(1, 13))
+    assert [s.to_version for s in chain] == list(range(2, RECORD_SCHEMA_VERSION + 1))
+    assert [s.from_version for s in chain] == list(range(1, RECORD_SCHEMA_VERSION))
     hop = MIGRATIONS.chain("record", 12)[0]
     assert (hop.from_version, hop.to_version) == (12, 13)
     assert hop.fn.__module__ == "fr.artifacts.record_reopened"
+
+
+@pytest.mark.parametrize("forbidden", ["ticket: forged", "edits: {}"])
+def test_a_pre_ticket_record_cannot_arrive_already_bound(tmp_path: Path, forbidden: str) -> None:
+    text = _V12.replace("schema_version: 12", "schema_version: 13") + forbidden + "\n"
+    path = write_record(tmp_path, text, stem="brainstorm")
+    report = run_migrations(tmp_path, dry_run=False)
+    assert not report.ok and path.read_text() == text
 
 
 def test_the_trigger_validates() -> None:
@@ -52,8 +55,10 @@ def test_a_v12_record_is_stamped_with_no_body_rewrite(tmp_path: Path) -> None:
     report = run_migrations(tmp_path, dry_run=False)
 
     assert report.ok, report.failed
-    assert path.read_text() == _V12.replace("schema_version: 12\n", "schema_version: 13\n")
-    assert parse_record(path.read_text()).schema_version == 13
+    assert path.read_text() == _V12.replace(
+        "schema_version: 12\n", f"schema_version: {RECORD_SCHEMA_VERSION}\n"
+    )
+    assert parse_record(path.read_text()).ticket is None
 
 
 def test_a_v12_record_carrying_the_new_trigger_is_refused_and_left_alone(
@@ -90,12 +95,14 @@ def test_a_v12_record_carrying_a_lens_item_is_stamped(tmp_path: Path) -> None:
     report = run_migrations(tmp_path, dry_run=False)
 
     assert report.ok, report.failed
-    assert path.read_text() == text.replace("schema_version: 12\n", "schema_version: 13\n")
+    assert path.read_text() == text.replace(
+        "schema_version: 12\n", f"schema_version: {RECORD_SCHEMA_VERSION}\n"
+    )
 
 
 def test_the_validator_accepts_the_new_trigger(tmp_path: Path) -> None:
     data = yaml.safe_load(_V12)
-    data["schema_version"] = 13
+    data["schema_version"] = RECORD_SCHEMA_VERSION
     data["questions"]["trigger"] = "answer-reopened-scope"
     path = write_record(tmp_path, yaml.safe_dump(data), stem="brainstorm")
     assert artifact_kind("record").validate(path) == []

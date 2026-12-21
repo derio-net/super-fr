@@ -333,6 +333,33 @@ def test_supersede_with_no_existing_run_is_a_plain_adopt(tmp_path: Path, repo_ro
     assert find_run_for_plan(repo, Path(f"{ARTIFACT_ROOT}/plans") / PLAN_SLUG) == "new-run"
 
 
+def test_supersede_cannot_stop_at_an_already_completed_member(
+    tmp_path: Path, repo_root: Path
+) -> None:
+    repo, shipped, plan = _old_run(tmp_path, repo_root, hold=False)
+    state = load_run_state(repo, "old-run")
+    state.steps["implement"] = units.with_unit_state(
+        state.steps["implement"], "phase/2/implement-phase", "done"
+    )
+    save_run_state(repo, state)
+    _commit_all(repo)
+    before = _snapshot(repo)
+    result = _supersede(
+        repo,
+        shipped,
+        plan,
+        "--yes",
+        "--stop-after",
+        "implement",
+        "--stop-phase",
+        "2",
+        "--stop-member",
+        "implement-phase",
+    )
+    assert result.exit_code == 2 and "already done" in result.output, result.output
+    assert _snapshot(repo) == before
+
+
 def test_supersede_preview_lists_the_closed_holds_and_writes_nothing(
     tmp_path: Path, repo_root: Path
 ) -> None:
@@ -400,6 +427,7 @@ def test_supersede_refuses_an_old_cursor_the_current_model_cannot_parse(
     # wrote, which `find_run_for_plan` still recognises but this model refuses
     data = _yaml.safe_load(path.read_text())
     data["schema_version"] = 4
+    data.pop("execution")  # v4 predates the execution contract
     for record in data["steps"].values():
         units_map = record.pop("units", None) or {}
         if units_map:

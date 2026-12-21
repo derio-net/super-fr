@@ -38,7 +38,8 @@ def _member(name: str) -> Any:
 
 
 MEMBER = _member("implement-phase")
-GROUP = SimpleNamespace(id="implement", steps=[MEMBER])
+# `iterates`: a Step property `expected_group_items` reads (spec 2026-12-batch-workflow-solo §A).
+GROUP = SimpleNamespace(id="implement", steps=[MEMBER], iterates=True)
 FLAT = _member("plan")
 PLANNED: Any = SimpleNamespace(steps={"plan": SimpleNamespace(emitted={"plan": "p"})})
 UNPLANNED: Any = SimpleNamespace(steps={})
@@ -78,7 +79,9 @@ def _drift(mp: pytest.MonkeyPatch, module: ModuleType, *, members: list[str] | N
             _member("b"),
         ],
     )
-    mp.setattr(module, "resolve_workflow", lambda _name, _root: declared)
+    # The cursor's identity resolves by its recorded version (spec 2026-12-batch-workflow-solo
+    # §B: `resolve_manifest_checked_schema` reads `recorded_workflow`).
+    mp.setattr(module, "recorded_workflow", lambda _name, _root: declared)
 
 
 def _drifted_state(*, same_ids: bool) -> Any:

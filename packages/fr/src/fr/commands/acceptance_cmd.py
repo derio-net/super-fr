@@ -1347,6 +1347,28 @@ def init_cmd(
     _refuse_if_off(root, "`fr acceptance init` scaffolds no matrix, report or CI")
     if _init_quiet(root, refresh_ci=refresh_ci):
         return
+    from fr.run.liveness import open_attempts
+    from fr.run.model import workflow_schema
+    from fr.run.running import runs_on_branch
+
+    runs, unreadable = runs_on_branch(root)
+    if unreadable:
+        err_console.print(f"cannot check open tickets: {unreadable[0][1]}", markup=False)
+        raise typer.Exit(2)
+    for state in runs:
+        if workflow_schema(state) != 2:
+            continue
+        for _, key, attempt in open_attempts(state):
+            ticket = attempt.ticket
+            if ticket and ticket.pins_product:
+                err_console.print(
+                    f"{state.run} {key}: acceptance init would change the issued product. "
+                    "Run init outside this ticket for optional CI and rules. "
+                    "A brainstorm record can create the first rows directly.",
+                    markup=False,
+                    soft_wrap=True,
+                )
+                raise typer.Exit(2)
     try:
         org, repo = resolve_identity(Matrix(), root)
     except AcceptanceError as e:

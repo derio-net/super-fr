@@ -25,7 +25,8 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Collection, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
@@ -1111,11 +1112,14 @@ def _fast_forward_linked(root: Path, path: Path, branch: str, tracking: str) -> 
     if not (path / ".git").exists():
         return
     _check_owner(root, path, branch)
-    if _git(path, "rev-parse", "--verify", "--quiet", tracking).returncode != 0:
+    fetched = _git(path, "rev-parse", "--verify", "--quiet", tracking)
+    if fetched.returncode != 0 or fetched.stdout == _git(path, "rev-parse", "HEAD").stdout:
         return
-    behind = _git(path, "merge-base", "--is-ancestor", "HEAD", tracking)
+    tip = fetched.stdout.strip()
+    behind = _git(path, "merge-base", "--is-ancestor", "HEAD", tip)
     if behind.returncode == 0:
-        done = _git(path, "merge", "--ff-only", "--quiet", tracking)
+        with quiet_writer(path) if branch == QUIET_BRANCH else nullcontext():
+            done = _git(path, "merge", "--ff-only", "--quiet", tip)
         if done.returncode != 0:  # lens review l-errors-r10: never left behind silently
             why = (done.stderr or done.stdout or "git merge failed").strip().splitlines()
             print(
@@ -1326,11 +1330,38 @@ def _fr_git_dir(fr_root: Path) -> Path:
     return Path(done.stdout.strip())
 
 
+_RUN_LOCK: ContextVar[tuple[int, Path] | None] = ContextVar("fr_run_lock", default=None)
+_WRITER: ContextVar[tuple[int, Path] | None] = ContextVar("fr_quiet_writer", default=None)
+
+
 @contextmanager
-def fr_worktree_lock(fr_root: Path) -> Iterator[None]:
-    """Hold the fr worktree's exclusive lock (review p3-r8), waiting a bounded
-    `LOCK_WAIT_SECONDS` for another fr command to release it, then refusing, named."""
-    path = _fr_git_dir(fr_root) / LOCK_NAME
+def run_lock(root: Path, *, writing: bool = False) -> Iterator[None]:
+    """Take the same lock as commit/replay, before even reading the attempt.
+
+    An ordinary writer without a receipt to reconcile requests the writer
+    guard up front. Only this transaction's inner commit may borrow the lock.
+    A fork with the same context variables takes its own lock.
+    """
+    checkout = paths.space_for(root).checkout
+    # Recovery needs the lock even while an earlier boundary is pending. Writes
+    # inside the transaction must still pass the ordinary writer check below.
+    with _exclusive(checkout) as git_dir:
+        token = _RUN_LOCK.set((os.getpid(), git_dir))
+        try:
+            with fr_worktree_lock(checkout) if writing else nullcontext():
+                yield
+        finally:
+            _RUN_LOCK.reset(token)
+
+
+@contextmanager
+def _exclusive(fr_root: Path) -> Iterator[Path]:
+    """Hold the worktree lock, including across a run's receipt reconciliation."""
+    git_dir = _fr_git_dir(fr_root)
+    if _RUN_LOCK.get() == (os.getpid(), git_dir):
+        yield git_dir
+        return
+    path = git_dir / LOCK_NAME
     with path.open("a") as handle:
         deadline = time.monotonic() + LOCK_WAIT_SECONDS
         while True:
@@ -1346,9 +1377,50 @@ def fr_worktree_lock(fr_root: Path) -> Iterator[None]:
                     ) from None
                 time.sleep(_LOCK_POLL_S)
         try:
-            yield
+            yield git_dir
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+@contextmanager
+def fr_worktree_lock(fr_root: Path) -> Iterator[None]:
+    """Serialize shared writers and reserve an unpublished tip for its owner.
+
+    Check *before* any record callback, including those that bypass commit_paths.
+    The owner's atomic push checks the exact receipt and pair after vetting and
+    after every replay. It may send the tip but never append to it.
+    """
+    with _exclusive(fr_root):
+        if not (fr_root / ".git").is_file() or head_branch(fr_root) != QUIET_BRANCH:
+            yield
+            return
+        from fr.git_policy.boundaries import SENDING, protect
+        from fr.git_policy.push import PushRefusedError
+
+        if SENDING.get() is None:
+            try:
+                protect(fr_root, paths.MEMORY_REF, "HEAD", code=False)
+            except (PushRefusedError, OSError, UnicodeError) as e:
+                raise SettingsError(f"placement quiet: {e}") from e
+        token = _WRITER.set((os.getpid(), fr_root.resolve()))
+        try:
+            yield
+        finally:
+            _WRITER.reset(token)
+
+
+@contextmanager
+def quiet_writer(fr_root: Path) -> Iterator[None]:
+    """A direct commit or fast-forward may be inside an already guarded writer."""
+    from fr.git_policy.boundaries import SENDING
+
+    if SENDING.get() is not None:
+        raise SettingsError("cannot append to a pending boundary during publication")
+    if _WRITER.get() == (os.getpid(), fr_root.resolve()):
+        yield
+    else:
+        with fr_worktree_lock(fr_root):
+            yield
 
 
 def fr_worktree_problem(fr_root: Path, *, dirty: bool = True) -> str | None:
@@ -1717,6 +1789,8 @@ def write_branch_file(
                         f"placement quiet: cannot commit {rel} on `{branch}`: "
                         f"{(done.stderr or done.stdout).strip()}"
                     )
+            _publish(root, branch, tracking, remote, created, rel, net, push)
+        return
     _publish(root, branch, tracking, remote, created, rel, net, push)
 
 

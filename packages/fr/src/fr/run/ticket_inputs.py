@@ -1,0 +1,345 @@
+"""Logical, content-addressed inputs for one unit. No checkout path goes on the wire."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from fr._hosts import redact_url
+from fr.artifacts.layout import Layout, held_here, layout_for
+from fr.artifacts.view import ArtifactView, view_for
+from fr.git import GitUnavailableError, git_answer
+from fr.run.code_tree import code_tree
+from fr.run.model import RunState, RunStateError, Ticket, dump_run_state, workflow_schema
+from fr.settings import SettingsError
+from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
+
+
+def cause(exc: BaseException, *roots: Path) -> str:
+    """*exc*'s text, for a blocker a unit exports off this host: each of *roots* (a checkout,
+    an artifact root) shown as `<checkout>`, the rest made safe (`fr.reason_text`)."""
+    from fr.reason_text import safe_reason
+
+    text = str(exc)
+    for root in roots:
+        text = text.replace(str(root), "<checkout>")
+    return safe_reason(text)
+
+
+def content_digest(data: bytes | str) -> str:
+    """The one content digest a run's records pin, publish and compare: the sha256 of *data*
+    (a str as its UTF-8 bytes), in hex. Each caller owns which bytes it covers."""
+    return hashlib.sha256(data.encode() if isinstance(data, str) else data).hexdigest()
+
+
+def digest(value: Any) -> str:
+    """*value*'s canonical (sorted, compact) JSON, digested."""
+    return content_digest(json.dumps(value, sort_keys=True, separators=(",", ":")))
+
+
+def revision(
+    path: Path, writes: Mapping[Path, str | None] | None = None, *, exclude: Path | None = None
+) -> str:
+    if path.is_symlink():
+        raise RunStateError("linked input")
+    if writes and path in writes:
+        text = writes[path]
+        if text is None:
+            raise RunStateError("an input cannot be deleted")
+        return content_digest(text)
+    if path.is_file():
+        return content_digest(path.read_bytes())
+    if not path.is_dir():
+        raise RunStateError("missing input")
+    files = {}
+    for child in path.rglob("*"):
+        if child.is_symlink():
+            raise RunStateError("linked input")
+        if child != exclude and child.is_file():
+            files[child.relative_to(path).as_posix()] = revision(child)
+    if writes:
+        for target, text in writes.items():
+            if target != exclude and target.is_relative_to(path):
+                name = target.relative_to(path).as_posix()
+                if text is None:
+                    files.pop(name, None)
+                else:
+                    files[name] = content_digest(text)
+    if not files:
+        raise RunStateError("empty input")
+    return digest(files)
+
+
+@dataclass(frozen=True)
+class Input:
+    kind: str
+    name: str
+    path: Path
+    revision: str
+    exclude: Path | None = None
+
+    def read(self, writes: Mapping[Path, str | None] | None = None) -> str:
+        return revision(self.path, writes, exclude=self.exclude)
+
+    def matches(self, view: ArtifactView, tip: str, branch: str) -> bool:
+        if self.kind == "plan":
+            files = view.files("plan", branch=branch, commit=tip, below=self.name)
+            return (
+                digest(
+                    {name.partition("/")[2]: content_digest(text) for name, text in files.items()}
+                )
+                == self.revision
+            )
+        name = self.path.name if view.placement == "repo" else f"{self.name}{self.path.suffix}"
+        kind = "run" if self.kind == "followup" and view.placement == "repo" else self.kind
+        text = view.show(kind, name, branch=branch, commit=tip)
+        return text is not None and content_digest(text) == self.revision
+
+
+def artifact(layout: Layout, name: str, value: str, *, legacy: bool) -> Input:
+    kind = "journal-debug" if name == "debug" else name
+    path = layout.emitted(value)
+    if name == "debug" and not legacy:
+        from fr.artifacts.clean_layout import unlinked
+
+        unlinked(layout.root, path)
+    if path.is_symlink() or not path.resolve().is_relative_to(layout.root.resolve()):
+        raise RunStateError(f"unowned {name}")
+    identity = layout.id_of(path)
+    if not identity or identity[0] != kind or held_here(layout, kind).get(identity[1]) != path:
+        if not (legacy and layout.archives):
+            raise RunStateError(f"unowned {name}")
+        return Input(kind, digest(value), path, revision(path))
+    exclude = layout.path("journal-plans", identity[1]) if kind == "plan" else None
+    return Input(kind, identity[1], path, revision(path, exclude=exclude), exclude)
+
+
+def _journal(layout: Layout, scope: str, value: str) -> Input:
+    from fr.journal.model import journal_kinds, spec_journal_slug
+
+    source = artifact(layout, scope, value, legacy=False)
+    if scope == "debug":
+        return source
+    kind = journal_kinds(scope)[0]
+    slug = spec_journal_slug(source.name) if scope == "spec" else source.name
+    path = layout.path(kind, slug)
+    if held_here(layout, kind).get(slug) != path:
+        raise RunStateError(f"unowned journal:{scope}")
+    return Input(kind, slug, path, revision(path))
+
+
+@dataclass(frozen=True)
+class Drift:
+    """How the inputs read now differ from what a ticket was issued over. The one comparison
+    a decision, a transition, a return and a gate refresh make: *problems*, inputs that could
+    not be read; *source*, another placement, feature or logical input identity; *product*,
+    other product code; *inputs*, each input whose revision moved, `name (old -> new)`."""
+
+    problems: tuple[str, ...]
+    source: bool
+    product: bool
+    inputs: tuple[str, ...]
+
+    def __bool__(self) -> bool:
+        return bool(self.problems or self.source or self.product or self.inputs)
+
+    def reason(self) -> str:
+        """Each difference, named, for the refusal that holds on it. An input that could not
+        be read is said as unreadable first: its revision then reads as moved to `none`."""
+        parts = [f"unreadable: {', '.join(self.problems)}"] if self.problems else []
+        if self.source:
+            parts.append("placement, feature or logical input identity changed")
+        if self.product:
+            parts.append("product code changed")
+        if self.inputs:
+            parts.append(f"moved: {', '.join(self.inputs)}")
+        return "; ".join(parts)
+
+
+def moved(want: Mapping[str, str], have: Mapping[str, str]) -> tuple[str, ...]:
+    """Each input whose revision differs, as `name (old -> new)`."""
+    return tuple(
+        f"{n} ({(want.get(n) or 'none')[:12]} -> {(have.get(n) or 'none')[:12]})"
+        for n in sorted(want.keys() | have.keys())
+        if want.get(n) != have.get(n)
+    )
+
+
+@dataclass(frozen=True)
+class Inputs:
+    layout: Layout
+    repo: str
+    feature: str
+    head: str
+    tree: str
+    revisions: dict[str, str]
+    files: dict[str, Input]
+    problems: tuple[str, ...]
+
+    def references(self) -> dict[str, str]:
+        return {k: f"{k}:{v.name}" for k, v in self.files.items()}
+
+    def same_source(self, ticket: Ticket) -> bool:
+        return (ticket.space, ticket.repo, ticket.feature) == (
+            self.layout.placement,
+            self.repo,
+            self.feature,
+        ) and ticket.references == self.references()
+
+    def product_changed(self, ticket: Ticket) -> bool:
+        return ticket.product_changed(self.tree)
+
+    def drift(self, ticket: Ticket, expected: Mapping[str, str] | None = None) -> Drift:
+        """This read against *ticket*, whose inputs are *expected* (default: as issued)."""
+        want = ticket.expected_inputs if expected is None else expected
+        return Drift(
+            self.problems,
+            not self.same_source(ticket),
+            self.product_changed(ticket),
+            moved(want, self.revisions),
+        )
+
+    def publication(self, root: Path, state: RunState, ticket: Ticket | None) -> dict[str, Any]:
+        """The fetched feature branch for product, not origin/HEAD. Placement is separate."""
+        branch = f"refs/remotes/origin/{state.branch}"
+        result: dict[str, Any] = {
+            "remote_ready": False,
+            "placement_commit": None,
+            "product_reachable": False,
+            "publication": "local only",
+        }
+        try:
+            remote = git_answer(root, "rev-parse", "--verify", "--quiet", f"{branch}^{{commit}}")
+            product = remote.stdout.strip() if not remote.returncode else None
+            head = ticket.product_head if ticket else self.head
+            result["product_reachable"] = bool(
+                product
+                and product == self.head
+                and (
+                    head == product
+                    or git_answer(root, "merge-base", "--is-ancestor", head, product).returncode
+                    == 0
+                )
+            )
+            if self.layout.archives:
+                if not product:
+                    return result
+                view = ArtifactView("repo", root, branch, "")
+                tip = product
+            else:
+                view = view_for(root)
+                tip = view.tip()
+            result["placement_commit"] = tip
+            fid = view.feature_of(state.branch, commit=tip)
+            if fid != ("" if self.layout.archives else self.feature):
+                return {**result, "publication": "feature not published"}
+            path = self.layout.path("run", state.run)
+            identity = self.layout.id_of(path)
+            if identity is None or not view.names_run(
+                identity[1], state.run, feature=fid, commit=tip
+            ):
+                return {**result, "publication": "unverified cursor owner"}
+            text = view.show("run", f"{identity[1]}.yaml", branch=state.branch, commit=tip)
+            if text != dump_run_state(state):
+                return {**result, "publication": "cursor not published"}
+            for name, entry in self.files.items():
+                if not entry.matches(view, tip, state.branch):
+                    return {**result, "publication": f"{name} not published"}
+            if result["product_reachable"] and not self.problems:
+                result.update(remote_ready=True, publication="published")
+        except (SettingsError, GitUnavailableError, OSError, UnicodeError) as exc:
+            why = cause(exc, root, self.layout.root)
+            result["publication"] = f"unreadable placement or product ref: {why}"
+        return result
+
+
+def collect(root: Path, state: RunState, needs: tuple[str, ...]) -> Inputs:
+    layout = layout_for(root, read_only=True)
+    problems: list[str] = []
+    if not layout.archives:
+        home = layout.home_of(layout.path("run", state.run))
+        if not home or home.after_merge or home.feature != layout.own:
+            problems.append("unowned feature or cursor")
+    if git_answer(root, "branch", "--show-current").stdout.strip() != state.branch:
+        problems.append("wrong product branch")
+    head = git_answer(root, "rev-parse", "--verify", "HEAD").stdout.strip()
+    if not head:
+        raise RunStateError("unreadable product HEAD")
+    origin = git_answer(root, "remote", "get-url", "origin")
+    # The origin may include a password or itself be a local path. Export neither.
+    url = origin.stdout.strip()
+    if origin.returncode or ":" not in url or url.startswith("file:"):
+        # A local repository may move while the ticket is open. A host path is
+        # neither its identity nor an input. Use the root of its product history.
+        first = git_answer(root, "rev-list", "--max-parents=0", "--first-parent", head)
+        if first.returncode or not first.stdout.strip():
+            raise RunStateError("unreadable local product history")
+        repo = digest(first.stdout.strip())
+    else:
+        repo = digest(redact_url(url))
+    revisions = {}
+    files = {}
+    tree = code_tree(root, head)
+    for name in needs:
+        if name == "followup":
+            from fr.run.followup import obligations
+
+            # The declaration is reviewed once its review step is done: what a later step
+            # takes is the reviewed pin, what review itself takes is the recorded one.
+            review = state.steps.get("review")
+            try:
+                source = obligations(
+                    root,
+                    state,
+                    layout=layout,
+                    reviewed=review is not None and review.state == "done",
+                    tree=tree,
+                )
+                if source.source is None or source.digest is None:
+                    raise ValueError(f"{state.run}: no recorded followup declaration")
+                files[name] = Input(name, state.run, source.source, source.digest)
+                revisions[name] = source.digest
+            except (ValueError, SettingsError, OSError) as exc:  # the text names its remedy
+                problems.append(
+                    f"unreadable followup or stale review: {cause(exc, root, layout.root)}"
+                )
+            continue
+        scope = name.removeprefix("journal:")
+        refs = {
+            step.emitted[scope]
+            for step in state.steps.values()
+            if step.emitted and scope in step.emitted
+        }
+        if scope not in REPO_TRACKED_ARTIFACTS:
+            # Non-file tokens (reports, journal output, etc.) may be witnessed only by
+            # their producer's record. Do not treat their value as a path or print it.
+            if refs:
+                revisions[name] = digest(sorted(refs))
+            continue
+        try:
+            if len(refs) != 1:
+                raise RunStateError(f"no unique {name}")
+            value = next(iter(refs))
+            entry = (
+                _journal(layout, scope, value)
+                if scope != name
+                else artifact(layout, name, value, legacy=workflow_schema(state) == 1)
+            )
+            files[name] = entry
+            revisions[name] = entry.revision
+        except (OSError, ValueError, SettingsError, RunStateError) as exc:
+            problems.append(f"unreadable or unowned {name}: {cause(exc, root, layout.root)}")
+    return Inputs(
+        layout,
+        repo,
+        layout.own or digest((repo, state.branch)),
+        head,
+        tree,
+        revisions,
+        files,
+        tuple(problems),
+    )

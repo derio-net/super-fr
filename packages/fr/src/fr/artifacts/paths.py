@@ -246,6 +246,15 @@ class ArtifactSpace:
     """Why fr writes nothing here (the branch is not in the clean layout, spec
     2026-12-12-fr-branch-layout R19): raised by whoever asks for a place in it."""
 
+    @property
+    def checkout(self) -> Path:
+        """Git checkout to lock and publish, even before the first target file exists."""
+        if self.placement == STEALTH:
+            from fr.placement.stealth import tracking_root
+
+            return tracking_root(self)
+        return self.root
+
     def usable(self) -> ArtifactSpace:
         """This space, or `SettingsError` saying why nothing is written in it."""
         if self.refused is not None:
@@ -617,10 +626,11 @@ def _refuse_a_lost_marker(root: Path) -> None:
 
 def sticky_refusal(recorded: str, current: str, source: str) -> SettingsError:
     """R23 "sticky": the placement a workspace recorded and the one the switch now names
-    disagree. The one wording `space_for` and every other sticky check share."""
-    from fr.settings import SettingsError
+    disagree. The one wording `space_for` and every other sticky check share; a drift,
+    whose remedy is `fr placement migrate-branch`."""
+    from fr.placement.drift import DriftError
 
-    return SettingsError(
+    return DriftError(
         f"{source}: this workspace was set up under placement: {recorded}, but the "
         f"switch (origin/fr-config, or the old origin/fr) now says placement: {current} (the "
         "branch was deleted or renamed, or its settings changed). fr will not move a live "

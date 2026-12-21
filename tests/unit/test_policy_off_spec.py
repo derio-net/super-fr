@@ -160,7 +160,14 @@ def test_every_problem_is_reported_at_once(repo: Path) -> None:
 def test_p2_r5_resolve_refuses_the_spec_at_spec_review(
     tmp_path: Path, setting: str, section: str, named: str
 ) -> None:
-    from tests.unit.record_support import fr, git, write_record
+    from tests.unit.record_support import (
+        commit_all,
+        fr,
+        git,
+        issued_ticket,
+        reissue,
+        write_record,
+    )
     from tests.unit.test_record_apply import (
         RUN,
         _at_spec_review,
@@ -173,7 +180,11 @@ def test_p2_r5_resolve_refuses_the_spec_at_spec_review(
     git(root, "fetch", "-q", "origin")
     spec = root / "docs" / "spec.md"
     spec.write_text(spec.read_text() + section)
-    rec = write_record(root, _spec_review_record())
+    commit_all(root, "the spec under review")
+    # An issued attempt's inputs are immutable: the review of the changed spec is a new
+    # attempt (spec 2026-12-batch-workflow-solo §C).
+    reissue(root)
+    rec = write_record(root, _spec_review_record(ticket=issued_ticket(root, "spec-review")))
     before = rec.read_bytes()
     out = _resolve(root, rec, step="spec-review", item=None)
     assert out.exit_code == 2, out.output

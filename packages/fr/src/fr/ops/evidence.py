@@ -168,28 +168,37 @@ def record_op(
     reason: str | None = None,
     attested_by: str | None = None,
     created: str | None = None,
+    journal: Path | None = None,
+    read: Sequence[Path] = (),
 ) -> JournalEntry:
     """Append one `op` entry to the plan's journal and return it. Refuses a plan
     that does not exist (R7: a runbook op's evidence needs a named plan). The
     reason goes through `sanitise_reason` once more, with the repo's
-    `env_passthrough` values, so no write path can record one unsanitised."""
-    if not layout_for(repo_root, read_only=True).path("plan", plan_slug).is_dir():
-        raise ValueError(f"no plan {plan_slug!r} to record op {op!r} against")
+    `env_passthrough` values, so no write path can record one unsanitised.
+
+    *journal*: a planless run's evidence file (`fr.ops.source.OpsSource.journal`), its debug
+    journal or that journal's `after-merge/` part, with *read* every part of it; *plan_slug*
+    then names the debug journal, and the entry is of scope `debug`."""
     from fr.ops.placement_writes import ops_journal
 
-    path = ops_journal(repo_root, plan_slug)
+    if journal is None:
+        if not layout_for(repo_root, read_only=True).path("plan", plan_slug).is_dir():
+            raise ValueError(f"no plan {plan_slug!r} to record op {op!r} against")
+        path = ops_journal(repo_root, plan_slug)
+        read = journal_files(repo_root, "plan", plan_slug)
+    else:
+        path = journal
     if reason:
         # the operator's note, not a probe's output (p3-r8)
         typed = result in ("attested", "proof")
         reason = sanitise_reason(reason, _config_secrets(repo_root), typed=typed) or WITHHELD
-    taken = {e.id for p in (*journal_files(repo_root, "plan", plan_slug), path)
-             for e in entries_at(p)}  # fmt: skip
+    taken = {e.id for p in (*read, path) for e in entries_at(p)}
     n = 1
     while f"op-{op}-{n}" in taken:
         n += 1
     entry = JournalEntry(
         kind="op",
-        scope="plan",
+        scope="plan" if journal is None else "debug",
         id=f"op-{op}-{n}",
         created=created or journal_now(),
         title=f"op {op}: {result}",

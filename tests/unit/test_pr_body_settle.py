@@ -80,13 +80,14 @@ def test_deliver_refuses_a_malformed_override_and_keeps_the_cursor(
     tmp_path: Path, live: dict[str, str]
 ) -> None:
     """l-tests-r3: the run's spec `settle.ci: report` with no reason refuses `deliver`."""
-    from tests.unit.record_support import RUN, commit_all
+    from tests.unit.record_support import RUN, commit_all, reissue
     from tests.unit.test_deliver_pr_body import _at_deliver, _deliver
 
     root = _at_deliver(tmp_path)
     spec = root / "docs" / "spec.md"
     spec.write_text(spec.read_text() + "\n## Verification\n\nsettle.ci: report\n")
     commit_all(root, "bad override")
+    reissue(root)  # the spec changed under the open deliver (spec 2026-12-batch-workflow-solo §C)
     (root / "suite.log").write_text("n passed\n")
     cursor = root / ARTIFACT_ROOT / "runs" / f"{RUN}.yaml"
     before = cursor.read_bytes()

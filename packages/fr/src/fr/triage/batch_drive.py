@@ -157,7 +157,12 @@ def is_gated(batch: Batch, snap: Snapshot) -> bool:
     predicate the driver's step 2 and the board's views read; labels never read are no
     evidence, so such a batch is not gated."""
     ledger = snap.ledgers.get(batch.id)
-    return snap.stages.get(batch.id) in LANDED and ledger is not None and gate_held(ledger.labels)
+    typed = snap.closeout_lifecycle.get(batch.id, "") != ""  # §D: owed, or unread (None)
+    return (
+        snap.stages.get(batch.id) in LANDED
+        and ledger is not None
+        and (gate_held(ledger.labels) or typed)
+    )
 
 
 def fact_ledgers(
@@ -224,6 +229,10 @@ class Snapshot:
     # merged batch id -> its PR's labels, None unread (gates-and-queue R29e: `after` waits
     # for `ops-post`); a batch absent here is judged as carrying no gate
     dep_labels: Mapping[str, tuple[str, ...] | None] = field(default_factory=dict)
+    # spec 2026-12-batch-workflow-solo §D: what a landed batch's typed obligations still owe
+    # ("" none, None unread), for an `after` on it and for its close-out (`_lifecycles`)
+    dep_lifecycle: Mapping[str, str | None] = field(default_factory=dict)
+    closeout_lifecycle: Mapping[str, str | None] = field(default_factory=dict)
     archives: Mapping[str, tuple[LivePr, ...]] = field(default_factory=dict)  # repo -> PRs
     existing: frozenset[str] = frozenset()  # runner item ids live now
     # What was reported already: a head sha whose CI failed, or a `ForeignPr.key`.
@@ -1293,7 +1302,11 @@ def drive_pass(snap: Snapshot) -> Pass:
             actions.append(Action("blocked", batch.id, f"waits on {'; '.join(dead)}"))
             continue
         if any(
-            not meets_dependency(stages.get(d), labels=snap.dep_labels.get(d, ()))
+            not meets_dependency(
+                stages.get(d),
+                labels=snap.dep_labels.get(d, ()),
+                lifecycle=snap.dep_lifecycle.get(d, ""),
+            )
             for d in batch.after
         ):
             pending += 1

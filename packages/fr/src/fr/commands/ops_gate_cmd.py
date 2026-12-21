@@ -27,6 +27,11 @@ def _refuse(message: str) -> NoReturn:
     raise typer.Exit(code=2)
 
 
+def gate_mutation(yes: bool, artifact_pin: str | None, exception: object | None) -> bool:
+    """Both walkers can preview without a terminal, never pin or change ordering/state."""
+    return yes or artifact_pin is not None or exception is not None
+
+
 def _interactive() -> bool:
     """An operator at a terminal (the artifact gate's predicate); a seam for tests."""
     from fr.artifacts.trigger import is_interactive
@@ -507,7 +512,7 @@ def gate(
 
     if before is not None and (not why or not why.strip()):
         _refuse("--before needs --why: a skip of the landing order is recorded with its reason")
-    if not _interactive():
+    if gate_mutation(yes, artifact_pin, before) and not _interactive():
         _refuse(
             "the DevOps stage runs only at a terminal (no terminal on stdin and stdout, or "
             "CI is set); nothing done"
@@ -528,8 +533,9 @@ def gate(
     if pr is None:
         _refuse(f"run {run} recorded no PR: deliver it first")
     plan_rel = emitted.get("plan")
-    if not plan_rel:
-        _refuse(f"run {run} recorded no plan")
+    debug_journal = (
+        None if plan_rel else _planless_journal(root, state, unit, artifact_pin is not None)
+    )
     repo, host = resolve_target(None, None, root)
     chosen = _profile(root, profile)
     if unit is not None:
@@ -546,6 +552,7 @@ def gate(
         owner_branch=located.feature_branch,
         stealth_ref=located.stealth_ref,
         feature_root=located.feature_root,
+        debug_journal=debug_journal,
     )
     prompt = _prompt()
     g = engine.Gate(
@@ -566,15 +573,45 @@ def gate(
     if unit is None:  # every unit the whole-stage run reaches is one the profile serves
         g.serves = _served_by(profiles, chosen)
     if not yes:
+        from fr.hostclient import FORGE_ERRORS
+
         try:
             lines = engine.preview(g)
         except engine.StageFailed as exc:  # an unread label set, a refused read: named
             _refuse(exc.why)
+        except FORGE_ERRORS as exc:  # the forge could not be read: named, never a traceback
+            _refuse(f"cannot read PR #{pr} of {repo} on {host}: {exc}; nothing done")
         for line in lines:
             typer.echo(line)
         return
     result = engine.run(g) if unit is None else engine.run(g, unit)
     raise typer.Exit(code=result.code)
+
+
+def _planless_journal(root: Path, state: Any, unit: str | None, pin_only: bool) -> str:
+    """The debug journal of a run that recorded no plan, for its `ops-pre` unit (spec
+    2026-12-batch-workflow-solo §D: the existing pre unit serves a planless fix's pinned
+    operations). Refuses (exit 2) a run that is no planless fix, a pin that does not hold,
+    and every other unit: stages 3-8 read a plan, and a planless run's post-merge ops run
+    through `fr ops apply --run` and pass through `fr gate pass`."""
+    from fr.ops.source import SourceError, run_source
+    from fr.run.followup import is_debug
+
+    if not is_debug(state):
+        _refuse(f"run {state.run} recorded no plan")
+    if unit != "ops-pre" and not pin_only:
+        _refuse(
+            f"run {state.run} has no plan: `fr ops gate` serves only its pre-merge unit "
+            f"(`fr ops gate --run {state.run} --gate ops-pre`). After the merge its post-merge "
+            f"ops run with `fr ops apply --run {state.run} --phase post-merge` in an ops "
+            f"workspace, and pass with `fr gate pass --run {state.run}`"
+        )
+    try:
+        source = run_source(root, state.run, state=state)
+    except SourceError as exc:
+        _refuse(str(exc))
+    assert source.journal_name is not None  # a planless source names its debug journal
+    return source.journal_name
 
 
 def _landing_order(g: Any) -> Callable[[str], list[tuple[int, tuple[str, ...]]]]:

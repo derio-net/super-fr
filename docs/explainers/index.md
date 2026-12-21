@@ -38,7 +38,7 @@ covers:
   - packages/fr/src/fr/commands/gate_cmd.py
   - packages/fr/src/fr/triage/batch_drive.py
   - scripts/release_forge.py
-reviewed: 2026-12-21 the wave-of-batches label is shortened to "post_merge, one commit" to fit its panel, and the isolation-boundary figure says every code edit lands in the worktree, since fr's records do not under quiet (review p4-r6, p4-r7); 2026-12-21 still true; the terminal lines, the flow and the guarantees name no place for fr's files, and the wave-of-batches figure now says the driver's close-out is one fr commit, not an archive (docs-placement-accuracy); 2026-12-19 the queue makes releases and the guarded workflow only checks and tags
+reviewed: 2026-12-21 still true; first rows and spec corrections stay on the original gate and review tickets. The wave-of-batches label is shortened to "post_merge, one commit" to fit its panel, and the isolation-boundary figure says every code edit lands in the worktree, since fr's records do not under quiet (review p4-r6, p4-r7); 2026-12-21 still true; the terminal lines, the flow and the guarantees name no place for fr's files, and the wave-of-batches figure now says the driver's close-out is one fr commit, not an archive (docs-placement-accuracy); 2026-12-20 still true; the pages it lists now describe the schema-2 defaults and qualified passes; 2026-12-19 the queue makes releases and the guarded workflow only checks and tags
 writing_standard: none
 ---
 
@@ -81,7 +81,7 @@ Start with a single goal. Each of the four sections below is one reason the pull
 
 **What you gain.** Your intent is pinned down before the build, so nothing downstream has to guess it.
 
-**How.** You answer one question round sized to the feature, and a second follows only when announced up front or when you ask. The result is a spec with numbered requirements, then a plan cut into phases whose steps have ids, so progress is a fact on disk.
+**How.** You answer one question round sized to the feature, and a second follows only when announced up front or when you ask. The result is a spec with numbered requirements, then a plan cut into phases whose steps have ids, so progress is a fact on disk. To stop after just the next review, use the fr-review skill: it leaves a handoff, not an instruction to start implementing.
 
 [From an idea to a plan](fr-brainstorming-and-plan.md)
 

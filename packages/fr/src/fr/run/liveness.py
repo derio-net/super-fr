@@ -155,6 +155,7 @@ def open_attempts(state: RunState) -> list[tuple[str, str, UnitAttempt]]:
 # ---------------------------------------------------------------------------
 
 IdleReason = Literal[
+    "paused",
     "idle",
     "gate",
     "manual",
@@ -212,6 +213,12 @@ def is_idle(
     refusals — a held run is healthy, and should be reported as such whatever
     else is true of it.
     """
+    if state.paused:
+        from fr.run.solo import pause_message
+
+        return _stop("paused", pause_message(state))
+    if state.missing_capability:
+        return _stop("not-advanceable", state.missing_capability)
     step = next((s for s in manifest.steps if s.id == state.cursor), None)
     record = state.steps.get(state.cursor)
     if step is None or record is None:
@@ -250,7 +257,7 @@ def is_idle(
     # asks: a `running` unit with no witness at all is refused there (ALREADY
     # RUNNING), so it is not advanceable here.
     if step.kind == "agent":
-        if step.steps:
+        if step.iterates:
             running = sorted(k for k, v in units.unit_states(record).items() if v == "running")
         else:
             running = [flat_unit_key(step.id)] if record.state == "running" else []

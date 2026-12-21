@@ -171,6 +171,19 @@ class ExecuteMixin(DriverState):
                 self.scope, self.target, only=paced.only, after_write=after_write,
                 cursor_at=reader, anchor_views=self.view_of_repo,
             ) or {}  # fmt: skip
+        if self.leased:
+            from fr.triage.debug_cutover import publish
+            from fr.triage.scope_config import scope_id
+
+            try:
+                publish(
+                    self.target,
+                    scope_id(self.scope),
+                    self.lease_check,
+                    lambda: self.ports.push_now(self.scope, self.target),
+                )
+            except TriageError as exc:
+                raise ForgeReadError(str(exc), code=2) from exc
         for repo, keys in sorted(ignored.items()):
             self._report_once(
                 f"ignored\0{repo}\0{','.join(keys)}",
@@ -753,10 +766,16 @@ class ExecuteMixin(DriverState):
         if off is not None:
             return f"PR #{action.pr}: gate:{action.gate} not passed: {off}", True
         comments_off = self.ledger_off(facts, repo, "comments")
+        client = self.client(facts, repo)
+        try:  # §D: a typed instance passes only through its walker, bound to its run
+            life = self.pr_lifecycle(facts, repo, action.pr)
+        except _GATE_WRITE_FAILURES + (ValueError,) as exc:  # unread or unknown obligations
+            self.failed_write = True  # (`ObligationsUnknownError`, a ValueError): no pass
+            return f"gate pass not tried, retried next pass: {exc}", False
         try:
             pass_gate(
-                self.client(facts, repo), repo, action.pr, action.gate, why=why,
-                comment=comments_off is None, envs=action.envs, run=action.run,
+                client, repo, action.pr, action.gate, why=why,
+                comment=comments_off is None, envs=action.envs, run=action.run, life=life,
             )  # fmt: skip
         except GateOrderRefused as exc:  # R6: an earlier instance still holds; nothing written
             # Review p2-r2: a refusal did nothing, so it is no progress, and it is shown once

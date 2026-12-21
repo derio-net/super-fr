@@ -40,6 +40,7 @@ from pydantic import (
 from fr.acceptance.model import Visual, Walk, check_issue_refs, check_status, check_verify
 from fr.artifacts.paths import KIND_DIRS
 from fr.journal.model import FindingState, JournalKind, ReviewScope
+from fr.run.followup import Followup
 from fr.run.model import AnsweredBy
 from fr.workflow.artifacts import ALWAYS_RECORD_SECTIONS, record_sections
 
@@ -66,7 +67,7 @@ __all__ = [
     "records_dir",
 ]
 
-RECORD_SCHEMA_VERSION = 13
+RECORD_SCHEMA_VERSION = 14
 """Bumped 1 -> 2 for `questions` (spec
 `2026-09-26-dynamic-brainstorm-question-rounds-design.md` §3.B) — a shape
 change under `.claude/rules/artifact-versioning.md`. Migration:
@@ -377,11 +378,19 @@ class QuestionRounds(_Strict):
         return self
 
 
+class OwnedEdit(_Strict):
+    before: StrictStr
+    after: StrictStr
+
+
 class StepRecord(_Strict):
     """The §5.C.1 record. Every section is optional; which ones a step may
     carry is `allowed_sections`' business, not the model's."""
 
     schema_version: int = RECORD_SCHEMA_VERSION
+    ticket: StrictStr | None = None
+    edits: dict[StrictStr, OwnedEdit] = {}
+    followup: Followup | None = None
     run: StrictStr | None = None
     step: StrictStr | None = None
     item: StrictStr | None = None
@@ -493,7 +502,9 @@ def _problems(e: ValidationError) -> str:
 def parse_record(text: str, where: str = "record") -> StepRecord:
     """Parse and validate a record, or raise `RecordError` naming every problem."""
     try:
-        data = yaml.safe_load(text)
+        from fr.yamlio import StrictLoader
+
+        data = yaml.load(text, Loader=StrictLoader)  # noqa: S506
     except yaml.YAMLError as e:
         raise RecordError(f"{where}: not valid YAML: {e}") from e
     if data is None:

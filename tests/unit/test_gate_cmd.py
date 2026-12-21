@@ -1136,7 +1136,11 @@ def held_row(monkeypatch: pytest.MonkeyPatch) -> None:
     """A run resolves whose tester gate holds one row with no walk and nothing else."""
     from fr.ops import holds
 
-    monkeypatch.setattr(gate_cmd, "_run_for", lambda root, run, head: type("S", (), {"run": "r1"}))
+    monkeypatch.setattr(
+        gate_cmd,
+        "_run_for",
+        lambda root, run, head: type("S", (), {"run": "r1", "workflow": "fr-goal@1"}),
+    )
     monkeypatch.setattr(gate_cmd, "_run_envs", lambda state, scoped: ())
     monkeypatch.setattr(
         holds,

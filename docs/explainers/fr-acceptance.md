@@ -48,6 +48,9 @@ After that, the CI gate keeps all of it honest.
 
 ## How honest is each status?
 
+Pausing a run at a design or review does not satisfy a row. Its verification
+requirements still apply, using the workflow version recorded for that run.
+
 Statuses move explicitly, with a reason, never silently:
 
 | Status | Meaning |
@@ -220,6 +223,10 @@ quiet, fr records the pass in the feature's `after-merge/` folder, and the link 
 there. Under stealth, fr refuses `fr gate pass --yes`, so there is no owed pass to read.
 
 ## How do you backfill a repo that has no matrix?
+
+For a new design, a schema-2 brainstorm writes its first rows directly.
+Under `repo`, run the optional scaffold before the gate opens, not while it
+holds your answers. Its CI files and rules change the code the ticket names.
 
 1. `fr acceptance init`: under quiet and stealth there is nothing to scaffold, and it says
     so. The first `fr acceptance add` makes the feature's `acceptance.yaml`, and fr writes

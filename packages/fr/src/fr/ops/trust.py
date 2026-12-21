@@ -27,6 +27,7 @@ import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from fr.artifacts.layout import layout_for, repo_rel
 from fr.journal.model import (
@@ -209,7 +210,11 @@ def is_trust_excluded(path: str, mode: str | None = None) -> bool:
             return len(parts) == 5 and parts[3] in _JOURNAL_SCOPES and parts[4].endswith(".md")
         if parts[2] == "runs":
             if len(parts) == 4:
-                return parts[3].endswith((".yaml", ".pr-body.md", ".shape.md"))
+                # A planless run's human results are evidence its walker writes; its
+                # declaration (`.followup.yml`) is not: an edit to it asks for trust again.
+                return parts[3].endswith(
+                    (".yaml", ".pr-body.md", ".shape.md", ".tester-results.yml")
+                )
             if len(parts) == 5 and parts[3].endswith(".records"):
                 return parts[4].endswith(".yaml") or parts[4] == "pr-body.md"
     return False
@@ -398,8 +403,11 @@ def load_trust(repo_root: Path, plan_slug: str) -> Trusted | None:
 
 def _names_of_plan(repo_root: Path, plan_slug: str) -> list[str]:
     from fr.artifacts.paths import AmbiguousArtifactError
+    from fr.ops.source import RUN_KEY_PREFIX
     from fr.settings import SettingsError
 
+    if plan_slug.startswith(RUN_KEY_PREFIX):
+        return [plan_slug]  # a run's grant: no plan of that name was ever kept
     try:
         known = layout_for(repo_root, read_only=True).known_as("plan", plan_slug)
     except AmbiguousArtifactError:
@@ -483,6 +491,37 @@ def grant_trust(
         from fr.ops.placement_writes import ops_journal
 
         path = ops_journal(root, plan_slug)
+    return _record_grant(root, plan_slug, path, "plan", fp, tree)
+
+
+def grant_source_trust(
+    repo_root: Path,
+    key: str,
+    journal: Path,
+    fp: Mapping[str, str],
+    *,
+    tree: Mapping[str, str] | None = None,
+) -> JournalEntry:
+    """Store the grant for a planless run's pinned declaration (`fr.ops.source`), keyed by
+    the run, and audit it in that run's debug journal (or its `after-merge/` part)."""
+    from fr.ops.source import RUN_KEY_PREFIX
+
+    if not key.startswith(RUN_KEY_PREFIX) or Path(key).name != key or "/" in key:
+        raise ValueError(f"invalid run source key {key!r}")
+    return _record_grant(repo_root.resolve(), key, journal, "debug", fp, tree)
+
+
+def _record_grant(
+    root: Path,
+    slug: str,
+    path: Path,
+    scope: Literal["plan", "debug"],
+    fp: Mapping[str, str],
+    tree: Mapping[str, str] | None,
+) -> JournalEntry:
+    """Append the audit entry to *path*, then store the grant privately; a store that fails
+    takes the entry back."""
+    plan_slug = slug
     prior_text = path.read_text() if path.is_file() else None
     prior = parse_journal(prior_text) if prior_text is not None else []
     now = journal_now()
@@ -495,7 +534,7 @@ def grant_trust(
     taken = [int(m.group(1)) for e in prior if (m := OP_TRUST_ID_RE.match(e.id))]
     entry = JournalEntry(
         kind="decision",
-        scope="plan",
+        scope=scope,
         id=f"op-trust-{max(taken, default=0) + 1}",
         created=now,
         title="op-trust: the operator trusted this op set (audit only; never read back)",

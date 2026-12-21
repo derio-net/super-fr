@@ -26,7 +26,7 @@ from fr.run.evidence import refusal
 from fr.run.evidence.derived import derived_refusal_lines
 from fr.run.evidence.target import EvidenceTarget
 from fr.run.historical import HISTORICAL_REVIEWER
-from fr.run.model import RunState
+from fr.run.model import RunState, workflow_schema
 from fr.run.steps import emitted_plan
 from fr.run.unobserved import note_unobserved, why_unobservable
 from fr.run.verdict import RunRefusal, Say, Warn
@@ -131,15 +131,23 @@ def verify_reviewer(
     from fr.run.brief import PHASE_EXECUTOR_AGENT
 
     phase = target.phase
+    if workflow_schema(state) == 2 and target.feature:
+        from fr.run.staffing import independent
+
+        independent(state, key, agent_id)
+        holder = units.open_attempt(state.steps[state.cursor], key)
+        if holder:
+            expected_agent = holder.agent_type
     # The review unit's own holders are reviewers by construction: a reviewer
     # that claims the unit it reviews is not an implementer, and counting it
     # here would refuse the very reviewer the step dispatched.
     implementers = (
         {
             a.agent
-            for record in state.steps.values()
-            for unit_key in (record.units or {})
-            if unit_key.startswith(f"phase/{phase}/") and unit_key != key
+            for owner, record in state.steps.items()
+            for unit_key in units.unit_keys(record)
+            if (unit_key == f"phase/{phase}" or unit_key.startswith(f"phase/{phase}/"))
+            and (owner, unit_key) != (state.cursor, key)
             for a in units.attempts(record, unit_key)
             if a.agent_type is not None and a.agent is not None
         }

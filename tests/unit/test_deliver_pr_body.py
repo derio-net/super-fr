@@ -17,6 +17,7 @@ from tests.unit.record_support import (
     fr,
     git,
     implement_record,
+    issued_ticket,
     resolve_empty_lens_review,
     snapshot,
     started_run,
@@ -35,8 +36,14 @@ def _at_deliver(tmp_path: Path) -> Path:
     return tmp_path / "workspace"
 
 
-def _build_at_deliver(tmp_path: Path) -> None:
-    root = started_run(tmp_path)
+def _build_at_deliver(tmp_path: Path, **inputs: str) -> None:
+    if inputs:
+        from tests.unit.record_support import _build_started_run
+
+        _build_started_run(tmp_path, **inputs)
+        root = tmp_path / "workspace"
+    else:
+        root = started_run(tmp_path)
     impl = implement_record(
         journal=[
             {"kind": "finding", "id": "p1-f1", "title": "edge case", "review_scope": "in"},
@@ -102,11 +109,14 @@ def account_seeded_row(root: Path) -> None:
     assert out.exit_code == 0, out.output
 
 
-def _deliver(root: Path):
+def _deliver(root: Path, *, ticket: str | None = None):
     data = {
         "run": RUN, "step": "deliver", "outcome": "done",
         "emitted": {"pr": PR}, "evidence": {"tests": "suite.log"},
     }  # fmt: skip
+    # A record names the ticket of the attempt it answers (spec 2026-12-batch-workflow-solo
+    # §C), the one open now unless the caller names another.
+    data["ticket"] = ticket if ticket is not None else issued_ticket(root, "deliver")
     rec = write_record(root, data)
     return rec, fr(root, ["run", "resolve", RUN, "--step", "deliver", "--record", str(rec)])
 
@@ -278,15 +288,21 @@ def test_the_body_renders_post_merge_rows_and_tests_and_no_input_section(
 
 def _mark_historical(root: Path) -> None:
     """Phase 1's review as adoption infers one: `reviewer=historical`."""
-    from fr.run import units
+    from fr.run import tickets, units
     from fr.run.model import save_run_state
 
     state = load_run_state(root, RUN)
     record = units.with_evidence(
         state.steps["implement"], "phase/1/review-phase", {"reviewer": "historical"}
     )
-    save_run_state(root, state.model_copy(update={"steps": {**state.steps, "implement": record}}))
-    commit_all(root, "historical review")
+    # Model adoption before delivery was issued. A later hand edit to this cursor
+    # would correctly fail the ticket check before the live body was even read.
+    state = state.model_copy(update={"steps": {**state.steps, "implement": record}})
+    attempt = units.open_attempt(state.steps["deliver"], "step/deliver")
+    assert attempt and attempt.ticket
+    issued = tickets.sealed(state, "step/deliver", attempt, attempt.ticket)
+    cursor = save_run_state(root, issued)
+    git(root, "commit", "-qm", "historical review", "--only", "--", str(cursor))
 
 
 def test_the_body_lists_historical_reviews_when_a_unit_carries_one(tmp_path: Path) -> None:

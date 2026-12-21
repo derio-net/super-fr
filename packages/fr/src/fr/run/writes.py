@@ -17,8 +17,11 @@ from __future__ import annotations
 
 import datetime as _dt
 import functools
+import io
 import os
+import sys
 from collections.abc import Callable
+from contextlib import nullcontext, redirect_stdout
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,7 +29,28 @@ from typing import Any, TypeVar, cast
 
 from fr.artifacts.commit import CommitOutcome
 from fr.records_commit import commit_records
-from fr.run.model import RunState, run_path, save_run_state
+from fr.run import boundary
+from fr.run.model import (
+    RunState,
+    RunStateConflictError,
+    RunStateError,
+    Ticket,
+    dump_run_state,
+    run_path,
+    save_run_state,
+    workflow_schema,
+)
+
+
+def restore(before: dict[Path, bytes | None]) -> None:
+    for path, data in before.items():
+        if data is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(f".{path.name}.fr-restore")
+            tmp.write_bytes(data)
+            tmp.replace(path)
 
 
 @dataclass
@@ -64,6 +88,8 @@ class RunWrites:
     # engine reports it in its one line (spec 2026-09-25 §5.C.2.4).
     last_outcome: CommitOutcome | None = None
     guard: ResolveGuard | None = None
+    returning: tuple[Ticket, str, str] | None = None
+    strict: bool = False
     # p3-r10: the step-record engine prints its own one line naming the
     # commit, so `commit_records`' "fr: committed …" echo would be a second.
     quiet: bool = False
@@ -104,6 +130,47 @@ class RunWrites:
         pending — a caller deciding whether to print "push it" (p4-r1) must
         tell "nothing to commit" from "committed" from "refused".
         """
+        if not self.paths:
+            return None
+        guard = self.guard
+        if self.strict and guard:
+            from fr.artifacts.paths import space_for
+
+            root = next(iter(self.paths))
+            checkout = space_for(root).checkout
+            parent = boundary.head(checkout)
+            try:
+                result = self._commit()
+                if not result or not (
+                    result.committed or (result.unchanged and not self.returning)
+                ):
+                    raise RunStateError(
+                        f"run not committed: {result.reason if result else 'no result'}"
+                    )
+            except BaseException:
+                self.paths.clear()
+                # A signal or failed acknowledgement can interrupt commit_records
+                # after git moved HEAD but before it returned the CommitOutcome.
+                if not guard.landed and boundary.head(checkout) != parent:
+                    guard.landed = True
+                if not guard.landed:
+                    if self.last:
+                        cursor = run_path(root, self.last.run)
+                        if (
+                            not cursor.is_file()
+                            or cursor.read_bytes() != dump_run_state(self.last).encode()
+                        ):
+                            # Never overwrite the winner of a concurrent replacement.
+                            guard.originals.pop(cursor, None)
+                    restore(guard.originals)
+                    guard.originals.clear()
+                raise
+            self.guard = ResolveGuard()
+            self.returning = None
+            return result
+        return self._commit()
+
+    def _commit(self) -> CommitOutcome | None:
         guard = self.guard
         if guard is not None and not guard.prepared and self.paths:
             guard.prepared = True
@@ -116,9 +183,19 @@ class RunWrites:
             pending[root] += self._stealth_head(root)
         outcome: CommitOutcome | None = None
         for root, paths in pending.items():
-            outcome = commit_records(root, paths, self.message(), quiet=self.quiet)
+            message = self.message()
+            receipt = None
+            if self.returning and self.last:
+                assert guard
+                receipt = boundary.prepare(root, self.last, self.returning, paths, guard.originals)
+                message += receipt.trailers()
+            outcome = commit_records(root, paths, message, quiet=self.quiet or self.strict)
             if guard is not None and outcome.committed:
                 guard.landed = True
+                if receipt and self.last:
+                    from fr.run.publication import reconcile
+
+                    reconcile(root, self.last, receipt)
         if outcome is not None:
             self.last_outcome = outcome
         return outcome
@@ -158,6 +235,12 @@ def remember(path: Path) -> None:
         writes.remember(path)
 
 
+def note_outputs(root: Path, emitted: dict[str, str]) -> None:
+    if (writes := RUN_WRITES.get()) and writes.returning:
+        for path in boundary.outputs(root, emitted):
+            writes.note(root, path)
+
+
 def note_subject(*, step: str, item: str | None, outcome: str) -> None:
     """Name the unit this command acted on in its commit subject (p3-r1)."""
     writes = RUN_WRITES.get()
@@ -191,6 +274,25 @@ def note_loaded(repo_root: Path, state: RunState) -> None:
     if writes is not None and writes.loaded_cursor is None:
         refuse(repo_root, [run_path(repo_root, state.run)])
         writes.loaded_cursor = state.cursor
+        if workflow_schema(state) == 2:
+            from fr.run.publication import reconcile, waiting
+
+            if writes.verb in {"advance", "resolve"}:
+                recovered = reconcile(repo_root, state)
+                if (
+                    recovered
+                    and writes.verb == "advance"
+                    and state.steps[state.cursor].state == "failed"
+                ):
+                    raise RunStateError(
+                        f"{state.cursor}: published the failed result without repeating work; "
+                        "advance again to retry the step"
+                    )
+            elif reason := waiting(repo_root, state):
+                raise RunStateError(reason)
+            writes.strict = True
+            if writes.guard is None:
+                writes.guard = ResolveGuard()
 
 
 _Cmd = TypeVar("_Cmd", bound=Callable[..., None])
@@ -220,13 +322,27 @@ def commits_run_writes(
                 outcome=outcome(kwargs) if outcome is not None else None,
             )
             token = RUN_WRITES.set(writes)
+            # A flag return prints its result before this decorator captures usage.
+            # Do not let that line escape before the whole transaction has landed.
+            held = io.StringIO() if verb in ("resolve", "claim") else None
             try:
-                fn(*args, **kwargs)
-                if after is not None:
-                    after(writes, kwargs)
+                with redirect_stdout(held) if held is not None else nullcontext():
+                    fn(*args, **kwargs)
+                    if after is not None:
+                        after(writes, kwargs)
+            except BaseException:
+                if writes.strict and writes.guard:
+                    writes.paths.clear()
+                    if not writes.guard.landed:
+                        restore(writes.guard.originals)
+                if held is not None and not writes.strict:
+                    sys.stdout.write(held.getvalue())
+                raise
             finally:
                 RUN_WRITES.reset(token)
                 writes.commit()
+            if held is not None:
+                sys.stdout.write(held.getvalue())
 
         return cast(_Cmd, wrapper)
 
@@ -267,7 +383,13 @@ def save_run_state_noted(repo_root: Path, state: RunState) -> Path:
 
     `RunStateConflictError` propagates: the CLI wrapper turns it into exit 2.
     """
-    remember(run_path(repo_root, state.run))
-    path = save_run_state(repo_root, state)
+    path = run_path(repo_root, state.run)
+    remember(path)
+    try:
+        save_run_state(repo_root, state)
+    except RunStateConflictError:
+        if (writes := RUN_WRITES.get()) and writes.guard:
+            writes.guard.originals.pop(path, None)
+        raise
     note_record_write(repo_root, path, state)
     return path

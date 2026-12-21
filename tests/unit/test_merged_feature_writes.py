@@ -20,12 +20,29 @@ from typer.testing import CliRunner
 
 from tests.unit.settings_repo import feature_id_of, git
 from tests.unit.stealth_repo import approved_asks, stealth_home
-from tests.unit.test_feature_ownership import HERE, ID, PLAN, SPEC, Shop, quiet, shop
+from tests.unit.test_feature_ownership import (
+    HERE,
+    ID,
+    PLAN,
+    SPEC,
+    STEALTH_PUSHED,
+    Shop,
+    make_shop,
+    quiet,
+)
 from tests.unit.test_unconverted_refusal import WRITES
 
-__all__ = ["approved_asks", "quiet", "shop", "stealth_home"]
+__all__ = ["approved_asks", "quiet", "stealth_home"]
 
 pytestmark = pytest.mark.usefixtures("approved_asks")
+
+
+@pytest.fixture(params=["quiet", STEALTH_PUSHED])
+def shop(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Shop:
+    """The shop of `test_feature_ownership`: the merged feature `fr push`ed its run's work
+    before the merge, so under stealth its run is an `@1` one (`STEALTH_PUSHED`)."""
+    return make_shop(request.param, tmp_path, monkeypatch)
+
 
 ROWS = {f"{HERE}/acceptance.yaml": f"""schema_version: 1
 feature: {ID}

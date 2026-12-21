@@ -166,6 +166,29 @@ def test_fr_push_refuses_a_drifted_branch(
     assert not git(root, "ls-remote", "origin", "refs/heads/feat/live").strip()
 
 
+def test_a_serialized_command_turns_only_a_drift_into_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from fr.commands.run_lock import _serialized
+    from fr.placement.drift import DriftError
+    from fr.settings import SettingsError
+
+    def raising(error: Exception):  # noqa: ANN202
+        def command() -> None:
+            raise error
+
+        return _serialized(command, lambda: tmp_path, standalone=True)
+
+    with pytest.raises(typer.Exit) as e:
+        raising(DriftError("drifted: run `fr placement migrate-branch`"))()
+    assert e.value.exit_code == 2
+    assert "fr placement migrate-branch" in capsys.readouterr().err
+    other = SettingsError("settings.yaml: unreadable")
+    with pytest.raises(SettingsError) as raised:
+        raising(other)()
+    assert raised.value is other
+
+
 def test_deliver_refuses_a_drifted_branch(tmp_path: Path) -> None:
     from fr.run.deliver import deliver_placement_gate
     from fr.run.verdict import RunRefusal

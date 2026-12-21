@@ -103,9 +103,19 @@ def _quiet(tmp_path: Path) -> Shop:
     return Shop(product, tmp_path / "origin.git", "fr", "")
 
 
+STEALTH_PUSHED = pytest.param("stealth", marks=pytest.mark.legacy_workflows)
+"""The stealth shop of a test whose feature `fr push`es before any delivery: only an `@1`
+run's history does (a schema-2 run pushes the product under stealth during delivery alone,
+`test_solo_publication`)."""
+
+
 @pytest.fixture(params=["quiet", "stealth"])
 def shop(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Shop:
-    if request.param == "quiet":
+    return make_shop(request.param, tmp_path, monkeypatch)
+
+
+def make_shop(kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Shop:
+    if kind == "quiet":
         made = _quiet(tmp_path)
     else:
         from fr.placement import stealth
@@ -227,6 +237,7 @@ def _given_up(shop: Shop, tmp_path: Path) -> Path:
     return shop.on("feat/other")
 
 
+@pytest.mark.parametrize("shop", ["quiet", STEALTH_PUSHED], indirect=True)
 def test_a_feature_given_up_is_taken_over_and_starts_again(shop: Shop, tmp_path: Path) -> None:
     other = _given_up(shop, tmp_path)
     (shop.product / "later.txt").write_text("l\n")

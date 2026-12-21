@@ -39,13 +39,16 @@ def _patch(mp: pytest.MonkeyPatch, dotted: str, value: object) -> None:
     mp.setattr(importlib.import_module(module), attr, value)
 
 
-STATE: Any = SimpleNamespace(run="r1", branch="feat/x", pr=None, steps={})
-ASK_STATE: Any = SimpleNamespace(run="r1", branch="feat/x", pr="https://example.com/o/r/pull/7")
+STATE: Any = SimpleNamespace(run="r1", branch="feat/x", workflow="fr-goal@1", pr=None, steps={})
+ASK_STATE: Any = SimpleNamespace(
+    run="r1", branch="feat/x", workflow="fr-goal@1", pr="https://example.com/o/r/pull/7"
+)
 
 
 def _settings(*, pr: str = "auto", pr_body: str = "full") -> Any:
     return SimpleNamespace(
         settings=SimpleNamespace(
+            placement="repo",
             git=SimpleNamespace(pr=pr),
             forge=SimpleNamespace(
                 pr_body=pr_body,

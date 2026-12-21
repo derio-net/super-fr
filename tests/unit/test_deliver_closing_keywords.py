@@ -621,9 +621,10 @@ def _really_held(tmp_path: Path, row_id: str) -> Path:
     )
 
     from tests.unit.acceptance_helpers import write_matrix_fragments
-    from tests.unit.record_support import commit_all
+    from tests.unit.record_support import commit_all, keep_suite_log_out, reissue
 
     root = _at_deliver(tmp_path)
+    keep_suite_log_out(root)
 
     def git(*args: str) -> None:
         subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
@@ -661,6 +662,10 @@ def _really_held(tmp_path: Path, row_id: str) -> Path:
         f"    levels: {{}}\n    status: walk-owed\n    issues: ['{HELD_REF}']\n",
     )
     commit_all(root, "an owed entry filed and discharged, and the row that holds it")
+    # The origin moved under the open deliver: a new attempt pins the repository it
+    # delivers to (spec 2026-12-batch-workflow-solo §C), and the suite runs after it opens.
+    reissue(root)
+    (root / "suite.log").write_text("n passed\n")
     return root
 
 

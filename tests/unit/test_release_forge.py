@@ -171,7 +171,11 @@ def test_the_merged_pr_read_uses_the_workflow_token(
     assert isinstance(env, dict) and env["GH_TOKEN"] == "workflow-token"
 
 
-def test_the_forge_read_counts_only_landed_prs_including_a_closed_landing(tmp_path: Path) -> None:
+def test_the_forge_read_counts_only_landed_prs_including_a_closed_landing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # every merged PR's comments are read for typed obligations (§D), which names the repo
+    monkeypatch.setenv("GITHUB_REPOSITORY", "derio-net/example")
     _git(tmp_path, "init", "-q", "-b", "main")
     _git(tmp_path, "commit", "--allow-empty", "-qm", "base")
     _git(tmp_path, "tag", "v4.23.0")
@@ -191,6 +195,61 @@ def test_the_forge_read_counts_only_landed_prs_including_a_closed_landing(tmp_pa
     )
     assert [p["number"] for p in prs] == [9, 10]
     assert prs[0]["mergedAt"] == _git(tmp_path, "log", "-1", "--format=%cI", "HEAD^").strip()
+
+
+def test_an_unpassed_typed_ops_pre_waits_whatever_the_labels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p5-r6: a schema-2 run owing `ops-pre` merged by hand after its label was removed,
+    never passed: the merged-PR read names `ops-pre` among the PR's typed waits."""
+    from fr.verification.lifecycle import Owed, owed_marker, release_marker
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "derio-net/example")
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "commit", "--allow-empty", "-qm", "base")
+    merged, digest = "9" * 40, "a" * 64
+    pr = {"number": 9, "state": "MERGED", "mergedAt": "2026-12-20T00:00:00Z",
+          "headRefOid": merged, "labels": []}  # fmt: skip
+    owed = {"body": owed_marker(Owed("r1", digest, True, ())), "user": {"login": "op"}}
+    for comments, waits in (
+        ([owed], ["ops-pre"]),
+        (
+            [
+                owed,
+                {"body": release_marker(merged, "2" * 40, "r1", digest), "user": {"login": "op"}},
+            ],
+            None,
+        ),  # fmt: skip
+    ):
+        answers = {"list": [pr], "/comments": [comments], "/permission": {"permission": "write"}}
+        _, _, prs = release_forge.merged_facts(
+            tmp_path, release_forge.Commands(gh_read=_gh_answers(answers))
+        )
+        assert prs[0].get("lifecycleWaits") == waits
+
+
+def test_comments_that_cannot_be_read_leave_the_typed_obligations_unknown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """lens-batch-lifecycle-unread-test: a merged PR whose comments the checker cannot read
+    carries `lifecycleUnread` (never "nothing owed"), and `fr release status --from-json`
+    turns that record into an unknown gate state, which holds the release."""
+    from fr.commands.release_cmd import FactsReleaseForge
+    from fr.release_status import GateStateUnknownError, release_status
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "derio-net/example")
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "commit", "--allow-empty", "-qm", "base")
+    pr = {"number": 9, "state": "MERGED", "mergedAt": "2026-12-20T00:00:00Z",
+          "headRefOid": "9" * 40, "labels": []}  # fmt: skip
+    answers = {"list": [pr], "/permission": {"permission": "write"}}  # no comments answer
+    _, _, prs = release_forge.merged_facts(
+        tmp_path, release_forge.Commands(gh_read=_gh_answers(answers))
+    )
+    assert "no such read" in prs[0]["lifecycleUnread"] and "lifecycleWaits" not in prs[0]
+    with pytest.raises(GateStateUnknownError, match="#9's typed obligations could not be read"):
+        release_status(repo="derio-net/example", last_final="v1.0.0", since=None,
+                       forge=FactsReleaseForge(prs), owed_rows=lambda b: {})  # fmt: skip
 
 
 def test_a_capped_merged_pull_request_read_is_unknown(tmp_path: Path) -> None:

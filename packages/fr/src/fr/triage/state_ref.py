@@ -66,6 +66,7 @@ REF_FILES: tuple[str, ...] = (
     "merge-stops.json",
     "lease.yaml",
     "scope-durable.yaml",
+    "debug-cutover.yaml",
     "requests.yaml",
     "sessions.yaml",
     "rehomes.yaml",
@@ -442,6 +443,7 @@ def push_state(
             not landed
             and judgements_only is None
             and expected_old is not None
+            and "debug-cutover.yaml" not in candidate
             and not gitseam.remote_ref(cwd, remote_repo, ref)
         ):
             # The remote no longer has the ref at all (p3-r4): the base is stale, not a sign

@@ -265,6 +265,42 @@ def asks_for_dry_run(
 ) -> bool:
     """Previews fail closed on stale trees, never exempting the command group."""
     tokens = sys.argv[1:] if argv is None else argv
+    if invoked_subcommand in ("ops", "tester"):
+        args = iter(tokens)
+        if next((t for t in args if t != "--"), None) != invoked_subcommand:
+            return False
+        verb = next((t for t in args if t != "--"), None)
+        if verb == "gate" or (verb == "stub" and invoked_subcommand == "ops"):
+            return not any(
+                t.partition("=")[0] in {"--yes", "--artifact-pin", "--before", "--reset-step"}
+                for t in args
+            )
+        return False
+    if invoked_subcommand == "run":
+        args = iter(tokens)
+        if next((t for t in args if t != "--"), None) != "run":
+            return False
+        verb = next((t for t in args if t != "--"), None)
+        flags = set()
+        for token in args:
+            if token == "--":
+                break
+            if token in {
+                "--expect",
+                "--stop-after",
+                "--stop-phase",
+                "--stop-member",
+                "--branch",
+                "--run-id",
+                "--workflow",
+                "--pr",
+            }:
+                next(args, None)  # a flag spelling can itself be the option value
+            else:
+                flags.add(token)
+        return (verb == "adopt" and "--preview" in flags) or (
+            verb == "reshape" and "--yes" not in flags
+        )
     if invoked_subcommand == "epic":
         # Root, group and verb each consume their own option terminator. Only
         # --yes in the verb's options can authorize a real publication.

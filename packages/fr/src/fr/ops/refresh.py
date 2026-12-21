@@ -237,7 +237,7 @@ def refresh(gate: Gate, tree: OpsTree, stage: int) -> None:
             # the default branch names a runbook the workspace does not (l-tests-r4)
             shutil.rmtree(scratch, ignore_errors=True)
             scratch = gate.host.materialise(sha, [*paths, *more])
-        d = drift(tree.path, scratch, t.plan_rel, spec_rel)
+        d = drift(tree.path, scratch, t.plan, spec_rel)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     if not d.differs:
@@ -357,14 +357,14 @@ def leave_removed_artifacts(gate: Gate, tree: OpsTree, branch: str) -> bool:
 
     t = gate.target
     old = tree.head()
-    if not tree.list_files(old, t.plan_rel):
+    if not tree.list_files(old, t.plan):
         return False
     ref = f"origin/{gate.default}"
     try:
         # against the default branch, never the carried head: what an open code PR carries
         # is the branch's own change too. The call fetches.
         committed, _ = tree.product_changes(gate.default)
-        if tree.list_files(ref, t.plan_rel):
+        if tree.list_files(ref, t.plan):
             return False  # not removed yet: the byte-equal copy is the plan (`plan_dir`)
         mine = [
             f for f in committed
@@ -374,7 +374,7 @@ def leave_removed_artifacts(gate: Gate, tree: OpsTree, branch: str) -> bool:
             tree.take_files_of(ref, f"chore(ops): take the files of {ref}")
     except Exception as exc:  # noqa: BLE001 — git's own words
         raise StageFailed(
-            f"cannot bring {branch}, which still holds {t.plan_rel}, to {ref}: {exc}; "
+            f"cannot bring {branch}, which still holds {t.plan}, to {ref}: {exc}; "
             f"if a change is uncommitted in {tree.path}, commit or remove it, then re-run",
             code=2,
         ) from exc
@@ -413,7 +413,7 @@ def refresh_artifact(gate: Gate, tree: OpsTree, stage: int, co: ArtifactCheckout
     if tip == seen:
         return
     spec_rel = run_spec(t.run)
-    d = _artifact_drift(co, tree, t.plan_rel, spec_rel, seen, tip)
+    d = _artifact_drift(co, tree, t.plan, spec_rel, seen, tip)
     if not d.differs:
         return
     confirmed: Drift | None = None
@@ -437,7 +437,7 @@ def refresh_artifact(gate: Gate, tree: OpsTree, stage: int, co: ArtifactCheckout
         # another fr command moved the shared checkout past it: what the stage now reads
         # is *head*, so that is diffed (and asked about when it changed more) and recorded
         tip = head
-        d = _artifact_drift(co, tree, t.plan_rel, spec_rel, seen, tip)
+        d = _artifact_drift(co, tree, t.plan, spec_rel, seen, tip)
     else:
         raise StageFailed(
             f"the artifact checkout {co.toplevel} keeps moving while the run's ops are "

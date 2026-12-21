@@ -77,7 +77,7 @@ def test_full_searches_above_the_marker_only_and_minimal_the_whole_body() -> Non
 
 # -- deliver (R4) --------------------------------------------------------------------------
 
-STATE: Any = SimpleNamespace(run="r1", branch="feat/x", pr=None, steps={})
+STATE: Any = SimpleNamespace(run="r1", branch="feat/x", workflow="fr-goal@1", pr=None, steps={})
 
 
 def _deliver(mp: pytest.MonkeyPatch, tmp_path: Path, live: str) -> None:
@@ -103,6 +103,31 @@ def test_deliver_refuses_a_live_body_with_an_after_merge_section(
     text = " ".join(say.text for say in raised.value.lines)
     for part in ("## After merge (operator)", "ops.yaml", "## Manual operations", "EDIT-PR"):
         assert part in text, part
+
+
+@pytest.mark.parametrize("heading", ["After merging", "After the merge", "Once merged"])
+def test_handwritten_debug_step_names_the_declaration(monkeypatch, tmp_path, heading):
+    """p4-r3: an @1 fix is sent to the plain reshape, which accepts @1."""
+    monkeypatch.setattr(STATE, "workflow", "fr-debugging@1")
+    with pytest.raises(RunRefusal) as raised:
+        _deliver(monkeypatch, tmp_path, _body(f"## {heading}\nRun x", _sections()))
+    text = " ".join(say.text for say in raised.value.lines)
+    assert heading in text and "followup" in text and "ops.yaml" not in text
+    assert "fr run reshape r1`" in text and "--reopen-debug" not in text
+
+
+@pytest.mark.parametrize(
+    ("workflow", "route"),
+    [
+        ("fr-debugging@1", "`fr run reshape r1`"),
+        ("fr-debugging@2", "`fr run reshape r1 --reopen-debug`"),
+        ("fr-goal@1", "the plan's ops.yaml"),
+    ],
+)
+def test_after_merge_carrier_names_a_route_the_version_accepts(workflow, route):
+    from fr.run.deliver import after_merge_carrier
+
+    assert route in after_merge_carrier(SimpleNamespace(run="r1", workflow=workflow))
 
 
 def test_deliver_passes_the_same_body_without_it(

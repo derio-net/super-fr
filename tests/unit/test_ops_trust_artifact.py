@@ -80,11 +80,12 @@ def _fingerprint(
 ) -> tuple[dict[str, str], dict[str, str]]:
     from fr.commands import ops_cmd
     from fr.ops.load import load_ops, load_ops_config
+    from fr.ops.source import plan_source
 
     monkeypatch.setattr("fr.ops.trust.dirty_paths", lambda root: [])
     opset = load_ops(plan_dir, product)
     return ops_cmd._current_fingerprint(
-        "trust", opset.ops, load_ops_config(product), product, plan_dir
+        "trust", opset.ops, load_ops_config(product), product, plan_source(product, plan_dir)
     )
 
 

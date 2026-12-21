@@ -22,7 +22,7 @@ from rich.markup import escape
 
 from fr.artifacts.layout import layout_for
 from fr.run.historical import HISTORICAL_HEADING, historical_review_lines, historical_reviews
-from fr.run.model import AnsweredBy, RunState
+from fr.run.model import AnsweredBy, RunState, workflow_schema
 from fr.run.verdict import RunRefusal, Say, Warn
 from fr.run.writes import note_record_write, now, remember
 from fr.shape import shown_path
@@ -204,12 +204,30 @@ def same_pr(recorded: str, pr: str) -> bool:
     return number.isdigit() and recorded.rstrip("/").rsplit("/", 1)[-1] == number
 
 
+def after_merge_carrier(state: RunState) -> str:
+    """Where a post-merge step belongs, as a route the run's version accepts (p4-r3)."""
+    from fr.run.followup import DEBUG, is_debug
+
+    if state.workflow == "fr-debugging@1":
+        return (
+            f"the reviewed debug followup (preview `fr run reshape {state.run}`, "
+            f"then declare it on {DEBUG})"
+        )
+    if is_debug(state):
+        return f"the reviewed debug followup (`fr run reshape {state.run} --reopen-debug`)"
+    return "the plan's ops.yaml"
+
+
 def deliver_pr_ask_gate(repo_root: Path, state: RunState, pr: str | None) -> None:
     """Under `git.pr: ask` (spec 2026-11-04-repo-feature-settings R12), `deliver`
     accepts only the PR `fr pr create` opened: the one the cursor recorded."""
+    from fr.artifacts.paths import STEALTH
     from fr.settings import load_settings
 
-    if load_settings(repo_root).settings.git.pr != "ask":
+    settings = load_settings(repo_root).settings
+    if settings.git.pr != "ask" and not (
+        workflow_schema(state) == 2 and settings.placement == STEALTH
+    ):
         return
     if state.pr is None:
         raise RunRefusal(
@@ -308,7 +326,21 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
     # read the PR, and a gate that cannot read it never passes (gh#742).
     try:
         client = client_for(repo_root)
-        live = client.pr_body(ref, cwd=repo_root)
+        if workflow_schema(state) == 2:
+            from fr.run.ci_evidence import CiEvidenceRefused, delivery_pr
+
+            try:
+                identity = delivery_pr(repo_root, client, state.base_branch or "", state.branch)
+            except CiEvidenceRefused as error:
+                raise RunRefusal((Say(f"refused: {error}", markup=False),)) from error
+            actual = identity["url"]
+            if not pr or not same_pr(actual, pr):
+                raise RunRefusal(
+                    (Say(f"refused: deliver the open PR for this branch: {actual}", markup=False),)
+                )
+            live = identity["body"]
+        else:
+            live = client.pr_body(ref, cwd=repo_root)
     except FORGE_ERRORS as e:
         # R12: fr's skills open every PR through `fr pr create` (always a draft).
         create = f"fr pr create --title <title> --body-file {rel}"
@@ -331,11 +363,12 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
     if handwritten := handwritten_after_merge(live, minimal=minimal):  # post-merge-steps R4
         edit = pr_command(repo_root, "edit", ref=ref, body=rel)
         lines = "\n".join(f"  {line}" for line in handwritten)
+        carrier = after_merge_carrier(state)
         raise RunRefusal(
             (
                 Say(
                     "refused: the PR body carries a hand-written after-merge section:\n"
-                    f"{lines}\nA step someone runs after merge belongs in the plan's ops.yaml, "
+                    f"{lines}\nA step someone runs after merge belongs in {carrier}, "
                     "whose ops fr renders under `## Manual operations`. Move it there, remove "
                     f"the section (`{edit}`), and resolve again",
                     markup=False,

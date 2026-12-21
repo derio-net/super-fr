@@ -35,7 +35,7 @@ from fr.run.verdict import RunRefusal, Say, Warn
 from fr.run.writes import now
 from fr.workflow.check import check_workflow
 from fr.workflow.model import Step, WorkflowError, WorkflowManifest
-from fr.workflow.resolve import resolve_workflow
+from fr.workflow.resolve import recorded_workflow, resolve_workflow
 
 if TYPE_CHECKING:
     from fr.artifacts.layout import Layout
@@ -134,20 +134,22 @@ def split_member_id(manifest: WorkflowManifest, step_id: str) -> tuple[str, str]
     """
     if "/" not in step_id:
         return None
-    item, _, tail = step_id.rpartition("/")
     for step in manifest.steps:
-        if step.for_each and any(member.id == tail for member in step.steps):
-            return item, tail
+        for member in step.steps:
+            item, separator, _ = step_id.rpartition(f"/{member.id}")
+            if separator:
+                return item, member.id
     return None
 
 
 def find_step(manifest: WorkflowManifest, step_id: str) -> tuple[Step, Step | None]:
     """`(step, parent-group)` for a top-level OR member id — members share the
     flattened id space `check_workflow` validates, so resolving one must find
-    them too. Parent is `None` for a top-level step."""
+    them too. A schema 2 flat loop is its own fan-out owner; a non-iterating
+    step has no parent."""
     for step in manifest.steps:
         if step.id == step_id:
-            return step, None
+            return step, step if step.iterates and not step.steps else None
         for member in step.steps:
             if member.id == step_id:
                 return member, step
@@ -200,7 +202,7 @@ def unit_key(
                 (Say(f"[red]{parent.id}: {escape(str(e))}[/red]", soft_wrap=True),)
             ) from e
         expected = expected_group_items(parent, agentic)
-        key = f"{item}/{step.id}"
+        key = f"{item}/{step.id}" if parent.steps else item
         if key not in expected:
             # #496 (spec §3.D.3): a manual phase gets its own message BEFORE
             # the generic one. "not a phase member — expected phase/<n> for
@@ -360,7 +362,17 @@ def expected_group_items(group: Step, phases: list[int]) -> list[str]:
     expected key at all, so it is neither dispatchable, resolvable, nor
     countable towards the group's completion.
     """
+    if group.iterates and not group.steps:
+        return [f"phase/{n}" for n in phases]
     return [f"phase/{n}/{m.id}" for n in phases for m in group.steps]
+
+
+def phase_member(group: Step, key: str) -> tuple[str, Step]:
+    """Recover a known unit's item and executing step, treating the step id as opaque."""
+    if not group.steps:
+        return key, group
+    prefix, number, name = key.split("/", 2)
+    return f"{prefix}/{number}", next(m for m in group.steps if m.id == name)
 
 
 class StepDriftError(RunStateError):
@@ -368,7 +380,9 @@ class StepDriftError(RunStateError):
     refusal a read-only command downgrades to a warning (`resolve_manifest_for_read`)."""
 
 
-def resolve_manifest_for_state(repo_root: Path, state: RunState) -> WorkflowManifest:
+def resolve_manifest_for_state(
+    repo_root: Path, state: RunState, *, reconciling: bool = False
+) -> WorkflowManifest:
     """The manifest this run was started against — name AND schema version.
 
     `state.workflow` is `"<name>@<schema>"`. The suffix used to be sliced off
@@ -379,19 +393,23 @@ def resolve_manifest_for_state(repo_root: Path, state: RunState) -> WorkflowMani
     """
     manifest = resolve_manifest_checked_schema(repo_root, state)
     check_step_drift(state, manifest)
+    if (
+        not reconciling
+        and state.workflow == "fr-debugging@1"
+        and state.cursor == "deliver"
+        and state.steps["deliver"].state != "done"
+        and resolve_workflow(manifest.workflow, repo_root).schema_version == 2
+    ):
+        raise RunStateError(
+            f"this fix needs a declaration and fresh review; preview `fr run reshape {state.run}`"
+        )
     return manifest
 
 
 def resolve_manifest_checked_schema(repo_root: Path, state: RunState) -> WorkflowManifest:
-    name, _, recorded_schema = state.workflow.partition("@")
-    manifest = resolve_workflow(name, repo_root)
-    if recorded_schema and str(manifest.schema_version) != recorded_schema:
-        raise RunStateError(
-            f"run {state.run!r} was started against {state.workflow!r}, but "
-            f"{name!r} now declares schema {manifest.schema_version}. A shape's "
-            "schema version changes its step grammar; start a new run rather "
-            "than advancing this one against a different one."
-        )
+    manifest = recorded_workflow(state.workflow, repo_root)
+    if manifest.schema_version == 2 and (errors := check_workflow(manifest, repo_root)):
+        raise RunStateError(f"invalid workflow {state.workflow}: {errors[0]}")
     return manifest
 
 
@@ -446,13 +464,14 @@ def check_step_drift(state: RunState, manifest: WorkflowManifest) -> None:
             "a step list; start a new run rather than advancing this one against a "
             "list it was never computed for." + reshape_hint(state)
         )
+    if list(state.steps) != [step.id for step in manifest.steps]:
+        raise StepDriftError(f"run {state.run!r}: step order changed." + reshape_hint(state))
     for step in manifest.steps:
-        if not step.steps:
-            continue
         record = state.steps.get(step.id)
         recorded_members = record.members if record is not None else None
-        if recorded_members is None:
+        if recorded_members is None and manifest.schema_version == 1:
             continue  # pre-nesting run file: top-level ids match, members unknowable
+        recorded_members = recorded_members or []
         current_members = [m.id for m in step.steps]
         if recorded_members != current_members:
             added, removed = diff_ids(recorded_members, current_members)
@@ -523,9 +542,26 @@ def rebind_shape(
             f"shape: {target!r} refused — it begins with {begins!r}, not {step_id!r}; "
             "a run rebinds only onto a shape that begins with the step being resolved."
         )
+    if state.stop_after:
+        from fr.run.solo import check_target
+
+        check_target(rebound, state.stop_after)
+    if rebound.schema_version != manifest.schema_version:
+        raise RunStateError("cross-schema rebind refused; use `fr run reshape` first")
+    from fr.run.tickets import execution
+
+    def first_terms(shape: WorkflowManifest) -> dict[str, str]:
+        return {
+            k: v
+            for k, v in execution(shape).items()
+            if k.startswith("0.") or k in {"unit", "staffing", "coordinator", "requires"}
+        }
+
     errors = check_workflow(rebound, repo_root)
     if errors:
         raise RunStateError(f"shape: {target!r} refused — not a valid workflow: {errors[0]}")
+    if first_terms(manifest) != first_terms(rebound):
+        raise RunStateError("shape: first step has different execution terms or prerequisites")
     from fr.workflow.available import refuse_disabled
 
     try:
@@ -544,9 +580,15 @@ def rebound(state: RunState, rebound: WorkflowManifest, step_id: str) -> RunStat
         s.id: StepRecord(state="pending", members=[m.id for m in s.steps] or None)
         for s in rebound.steps
     }
+    from fr.run.tickets import execution
+
     steps[step_id] = state.steps[step_id]
     return state.model_copy(
-        update={"workflow": f"{rebound.workflow}@{rebound.schema_version}", "steps": steps}
+        update={
+            "workflow": f"{rebound.workflow}@{rebound.schema_version}",
+            "steps": steps,
+            "execution": execution(rebound),
+        }
     )
 
 
@@ -602,6 +644,11 @@ def complete_step(
     that finally executes the step.
     """
     prior = state.steps.get(step_id)
+    if state.declaration_only and step_id == "debug" and prior and prior.emitted:
+        original = prior.emitted.get("debug")
+        if emitted and emitted.get("debug", original) != original:
+            raise RunStateError("declaration-only work cannot replace the original debug journal")
+        emitted = {**prior.emitted, **(emitted or {})}
     # The successor is the PRIOR record with the fields completion decides
     # overwritten — never a record rebuilt from a list of fields to keep.
     # Finding f7 is why: this used to be `StepRecord(state=…, gate=prior.gate,
@@ -631,6 +678,9 @@ def complete_step(
         next_id = next_step_id(manifest, step_id)
         if next_id is not None:
             new_state = new_state.model_copy(update={"cursor": next_id})
+        from fr.run.solo import boundary
+
+        new_state = boundary(new_state, manifest, step_id)
     return new_state
 
 

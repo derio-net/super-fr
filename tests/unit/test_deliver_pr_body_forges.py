@@ -16,7 +16,15 @@ from pathlib import Path
 import pytest
 from fr.run.model import load_run_state
 
-from tests.unit.record_support import RUN, commit_all, fr, suite_ran_last, write_record
+from tests.unit.record_support import (
+    RUN,
+    commit_all,
+    fr,
+    issued_ticket,
+    reissue,
+    suite_ran_last,
+    write_record,
+)
 from tests.unit.test_deliver_pr_body import _at_deliver, _body
 
 pytestmark = pytest.mark.own_artifacts
@@ -40,6 +48,7 @@ def _deliver(root: Path, pr: str):
     data = {
         "run": RUN, "step": "deliver", "outcome": "done",
         "emitted": {"pr": pr}, "evidence": {"tests": "suite.log"},
+        "ticket": issued_ticket(root, "deliver"),
     }  # fmt: skip
     rec = write_record(root, data)
     return fr(root, ["run", "resolve", RUN, "--step", "deliver", "--record", str(rec)])
@@ -54,6 +63,7 @@ def _checkout(tmp_path: Path, backend: str) -> Path:
     profiles.parent.mkdir(parents=True, exist_ok=True)
     profiles.write_text(f"backend: {backend}\n")
     commit_all(root, f"declare {backend}")
+    reissue(root)  # the declaration changed the code tree under the open deliver
     suite_ran_last(root)
     return root
 

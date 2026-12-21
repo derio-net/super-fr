@@ -1,7 +1,12 @@
 # The shipped `fr-debugging` shape (spec 2026-11-24-batch-merge-readiness §E,
 # R10, R11): the minimum cursor a debug run needs so its fix-PR's head carries
-# a `deliver` step the batch driver can read (R1). Three steps, no stations and
-# no staffing — those stay with super-fr#1655.
+# a `deliver` step the batch driver can read (R1). Three steps; schema 2 (spec
+# 2026-12-batch-workflow-solo) gives each its station and hands the delivered fix to the
+# existing lifecycle owners (`continuation: delivery`). `debug` records the typed
+# `followup` declaration (operations, human checks, or a reason there are none) in its step
+# record (`emits: [followup]`); `review` and `deliver` take it as an input (`needs`), so
+# review checks it with the fix and delivery carries the reviewed digest. A
+# `fr-debugging@1` cursor keeps its frozen definition.
 #
 # `debug` emits the debug journal's path as the `debug` artifact (a file that
 # must exist, like `spec` and `plan`); every later reader — record entries, the
@@ -13,7 +18,8 @@
 # suite log, the docs-currency witness and the PR-settle witness: nothing that
 # needs a plan (no `proportionality`).
 workflow: fr-debugging
-schema: 1
+schema: 2
+continuation: delivery
 description: Debug a failure to a reviewed fix-PR, with a run cursor.
 
 unit: run
@@ -22,22 +28,25 @@ verification: candidate
 
 steps:
   - id: debug
+    station: developer
     kind: agent
     skill: super-fr:fr-debugging
-    emits: [debug, journal:debug]
+    emits: [debug, journal:debug, followup]
 
   - id: review
+    station: reviewer
     kind: agent
     skill:
       - superpowers:requesting-code-review
       - superpowers:receiving-code-review
-    needs: [debug]
+    needs: [debug, followup]
     emits: [journal:debug]
     evidence: [review, reviewer, findings]
 
   - id: deliver
+    station: developer
     kind: agent
     skill: superpowers:verification-before-completion
-    needs: [debug]
+    needs: [debug, followup]
     emits: [pr]
     evidence: [tests, docs, settle]

@@ -244,6 +244,13 @@ def test_the_install_refuses_a_source_without_the_package(
 def test_every_scenario_script_has_a_test_here() -> None:
     on_disk = {p.stem for p in SCENARIOS.glob("*.sh") if not p.name.startswith("_")}
     here = {
+        "solo-manifests",
+        "solo-tickets",
+        "solo-debug",
+        "solo-lifecycle",
+        "solo-boundaries",
+        "solo-ci",
+        "solo-live-handoff",
         "omp-parity",
         "herdr-omp",
         "herdr-core-dispatch",
@@ -371,6 +378,43 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "run-found-anywhere",
     }
     assert on_disk == here
+
+
+def test_solo_tickets(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-tickets", installed, tmp_path)
+
+
+def test_solo_debug(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-debug", installed, tmp_path)
+
+
+@pytest.mark.shipped_defaults  # it drives the shipped schema-2 fr-debugging shape
+def test_solo_lifecycle(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-lifecycle", installed, tmp_path)
+
+
+def test_solo_boundaries(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-boundaries", installed, tmp_path)
+
+
+def test_solo_ci(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-ci", installed, tmp_path)
+
+
+def test_solo_live_handoff_requires_operator() -> None:
+    result = subprocess.run(
+        ["bash", str(SCENARIOS / "solo-live-handoff.sh")],
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 3 and "walk still owed" in result.stderr
+
+
+def test_solo_manifests(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-manifests", installed, tmp_path)
 
 
 def test_config_homes(installed: Path, tmp_path: Path) -> None:

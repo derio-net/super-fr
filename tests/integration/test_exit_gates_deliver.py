@@ -21,6 +21,8 @@ from tests.unit.record_support import (
     commit_all,
     fr,
     implement_record,
+    keep_suite_log_out,
+    reissue,
     resolve_empty_lens_review,
     started_run,
     write_record,
@@ -93,6 +95,7 @@ def _at_deliver_with_leftovers(tmp_path: Path) -> Path:
     assert out.exit_code == 0, out.output
     resolve_empty_lens_review(root)  # no lens added, no path rule: an empty set
     commit_all(root, "at deliver")
+    keep_suite_log_out(root)
     (root / "suite.log").write_text("n passed\n")
     return root
 
@@ -161,6 +164,7 @@ def test_p3_r9_under_tracking_none_an_unfiled_out_of_scope_finding_delivers_and_
     )
     assert row.exit_code == 0, row.output
     commit_all(root, "tracking none")
+    reissue(root)  # the profile changed the code tree under the open deliver (§C)
     (root / "suite.log").write_text("n passed\n")
 
     live["body"] = "not yet"

@@ -501,7 +501,7 @@ def _check_services(repo_root: Path) -> None:
         )
 
 
-def _check_pushed(repo_root: Path) -> tuple[str, str]:
+def _check_pushed(repo_root: Path, *, recovery: bool = False) -> tuple[str, str]:
     """§I step 2: `(branch, head)` when HEAD is the remote branch's head and no
     code path is uncommitted."""
     from fr.run.code_tree import dirty_code_paths
@@ -520,6 +520,21 @@ def _check_pushed(repo_root: Path) -> tuple[str, str]:
         )
     listed = _git(repo_root, "ls-remote", "origin", f"refs/heads/{branch}").split()
     remote = listed[0] if listed else ""
+    # A rejected repo publication has one more local commit: the receipt itself.
+    # Check the PR at its still-pushed parent, never a different product revision.
+    if (
+        recovery
+        and remote
+        and remote != head
+        and _git(repo_root, "rev-parse", "HEAD^").strip() == remote
+    ):
+        from fr.run.code_tree import code_tree
+
+        try:
+            if code_tree(repo_root, remote) == code_tree(repo_root):
+                return branch, remote
+        except GitUnavailableError as exc:
+            raise CiEvidenceRefused(f"cannot compare the published product tree: {exc}") from exc
     if remote != head:
         where = f"origin/{branch} is {remote[:12]}" if remote else f"origin has no {branch}"
         raise CiEvidenceRefused(
@@ -529,18 +544,35 @@ def _check_pushed(repo_root: Path) -> tuple[str, str]:
     return branch, head
 
 
-def _open_pr(client: Any, repo: str, branch: str) -> tuple[int, str, str]:
+def _open_pr(
+    client: Any, repo: str, branch: str, *, head: str | None = None
+) -> tuple[int, str, str]:
     """§I step 4: `(number, checks page URL, base branch)` of the branch's open
-    PR, refused when none or conflicting. Reads no file list (p2-r7). Only a PR whose head
+    PR, refused when none or conflicting. Only a PR whose head
     is in this repo: a fork's PR on the same branch name is not the branch's (l-security-r2)."""
-    found = client.open_pr_in_repo(repo, branch)
+    from fr.ghclient import open_pr_identity
+    from fr.hostclient import PrIdentityError
+
+    try:
+        found = (
+            open_pr_identity(client, repo, branch)
+            if head is not None
+            else client.open_pr_in_repo(repo, branch)
+        )
+    except PrIdentityError as exc:
+        raise CiEvidenceRefused(str(exc)) from exc
     if not found:
         raise CiEvidenceRefused(
             f"tests: ci — no open pull request for {branch} in {repo}; CI runs on a pull "
             "request, so open one (a draft is enough)."
         )
     number = int(found["number"])
-    view = client.pr_view(repo, number)
+    view = found if head is not None else client.pr_view(repo, number)
+    if head is not None:
+        if view.get("head_oid") != head:
+            raise CiEvidenceRefused(f"PR #{number} does not have the pushed head {branch}@{head}")
+        if not view.get("sole_head"):
+            raise CiEvidenceRefused(f"PR #{number} does not uniquely own CI for head {branch}")
     mergeable = str(view.get("mergeable") or "UNKNOWN")
     if mergeable == "CONFLICTING":
         raise CiEvidenceRefused(
@@ -569,7 +601,7 @@ def _gate_names(repo_root: Path, client: Any, repo: str, base: str) -> list[str]
 
 
 def _ci_sha(
-    repo_root: Path, client: Any, repo: str, gates: list[str]
+    repo_root: Path, client: Any, repo: str, gates: list[str], head: str, *, bound: bool
 ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]], bool]:
     """§I step 3: `(ci sha, its checks, every check on the walked commits, pending)` —
     the first of HEAD's first-parent ancestors (HEAD first, at most `WALK_LIMIT`) whose
@@ -585,9 +617,14 @@ def _ci_sha(
     walked: list[dict[str, Any]] = []
     try:
         tree = code_tree(repo_root)
-        revs = _git(
-            repo_root, "rev-list", "--first-parent", f"--max-count={WALK_LIMIT}", "HEAD"
-        ).split()
+        # The live merge ref only proves the current head, never a similar ancestor.
+        revs = (
+            [head]
+            if bound
+            else _git(
+                repo_root, "rev-list", "--first-parent", f"--max-count={WALK_LIMIT}", head
+            ).split()
+        )
         for rev in revs:
             if code_tree(repo_root, rev) != tree:
                 break
@@ -598,7 +635,10 @@ def _ci_sha(
             # Only an unfinished check RUN (a workflow job) says CI is going: a commit
             # status a third-party integration leaves pending for good would hold the
             # walk forever (review p1-r3).
-            if any(not _finished(c) and c.get("workflow") for c in checks):
+            if any(
+                (not _finished(c) or (bound and _run_going(c))) and c.get("workflow")
+                for c in checks
+            ):
                 return rev, checks, walked, True
     except GitUnavailableError as e:
         raise CiEvidenceRefused(f"tests: ci — git could not answer: {e}") from e
@@ -722,12 +762,156 @@ def _failed_deferral(repo_root: Path, checks: list[dict[str, Any]]) -> str:
     return f": {deferral_failed_line(label, run)}, then resolve again."
 
 
+def proof_base(root: Path, expected: str, *, actual: str | None = None) -> str:
+    """Bind schema-2 proof to the base whose gates we read. Never accept a stale fetch."""
+    from fr.git import GitRefusal, remote_default_ref, remote_name
+
+    remote = remote_name(root)
+    if remote is None and actual is None:
+        return "local"
+    if isinstance(remote, GitRefusal):
+        raise CiEvidenceRefused(remote.reason)
+    if not remote or (actual is not None and remote != "origin"):
+        raise CiEvidenceRefused("cannot verify the product base against origin")
+    if not expected:
+        ref = remote_default_ref(root)
+        if not isinstance(ref, str):
+            raise CiEvidenceRefused(f"cannot identify {remote}'s default base; fetch it first")
+        expected = ref.removeprefix(f"{remote}/")
+    if actual is not None and actual != expected:
+        raise CiEvidenceRefused(f"PR base {actual!r} is not the run's base {expected!r}")
+    fetched = _git(root, "rev-parse", "--verify", f"refs/remotes/{remote}/{expected}").strip()
+    live = _git(root, "ls-remote", remote, f"refs/heads/{expected}").split()
+    if not live or live[0] != fetched:
+        raise CiEvidenceRefused(
+            f"base {remote}/{expected} changed or disappeared; fetch and recheck"
+        )
+    return fetched
+
+
+def delivery_pr(
+    root: Path, client: Any, expected: str, branch: str, *, recovery: bool = False
+) -> dict[str, Any]:
+    """The actual pushed PR and its body, independently of CI and conflict policy."""
+    from fr._hosts import origin_slug
+    from fr.ghclient import open_pr_identity
+
+    repo = origin_slug(root)
+    current, head = _check_pushed(root, recovery=recovery)
+    if not repo or current != branch:
+        raise CiEvidenceRefused(f"cannot identify the pushed PR for {branch}")
+    found = open_pr_identity(client, repo, branch)
+    if not found or found.get("head_oid") != head:
+        raise CiEvidenceRefused(f"no open PR with the pushed head {branch}@{head}")
+    proof_base(root, expected, actual=found.get("base_ref") or "")
+    return found
+
+
+def _gate_proof(
+    root: Path,
+    number: int,
+    head: str,
+    base: str,
+    pinned: str,
+    by_gate: dict[str, list[dict[str, Any]]],
+) -> str:
+    """Bind the gate to GitHub's immutable merge commit, not the PR's live base.
+
+    As for the queue merge-ref proof, only the sole PR for this branch qualifies.
+    The original run creation time (not a rerun's) must postdate the merge ref
+    whose exact parents we checked. A base push or retarget rebuilds that ref.
+    """
+    from fr.run.ticket_inputs import digest
+    from fr.triage.queue_trust import _ran_on_the_parent
+    from fr.triage.timestamps import parse_aware
+
+    ref = f"refs/pull/{number}/merge"
+    listing = _git(root, "ls-remote", "origin", ref).split()
+    if not listing:
+        raise CiEvidenceRefused(f"PR #{number} has no merge ref proving the tested base")
+    merge = listing[0]
+    _git(root, "fetch", "--no-tags", "--no-write-fetch-head", "origin", ref)
+    fields = _git(root, "show", "-s", "--format=%cI %P", merge).split()
+    if fields[1:] != [pinned, head] or (created := parse_aware(fields[0])) is None:
+        raise CiEvidenceRefused(f"PR #{number} merge does not prove base {pinned} and head {head}")
+    runs = []
+    for name, results in by_gate.items():
+        for result in results:
+            if (
+                result.get("base_sha") != pinned
+                or not _ran_on_the_parent(result, created, number, base)
+                or not result.get("run_attempt")
+            ):
+                raise CiEvidenceRefused(
+                    f"tests: ci — {name} did not verify PR #{number} against base {pinned}"
+                )
+            runs.append((name, result["run_id"], result["run_attempt"]))
+    return f"{merge}.{digest((number, sorted(runs)))}"
+
+
+def _confirmed_proof(
+    root: Path,
+    client: Any,
+    repo: str,
+    pr: int,
+    gates: list[str],
+    original: str,
+    head: str,
+    pinned: str,
+) -> None:
+    """A lost acknowledgement put the receipt on the PR already. Its own gates
+    passed, but the committed proof on its parent must still stand as issued."""
+    from fr.run.code_tree import code_tree
+    from fr.run.ticket_inputs import digest
+
+    tested, _, rest = original.removeprefix("ci:").partition("+")
+    base, _, identity = rest.partition(";proof=")
+    expected = identity.partition(";tree=")[0].partition(".")[2]
+    if not expected:
+        raise CiEvidenceRefused("the returned CI proof names no gate runs")
+    if base != pinned:
+        raise CiEvidenceRefused(f"the returned CI proof's base changed: {base} -> {pinned}")
+    parent = _git(root, "rev-parse", "HEAD^").strip()
+    if tested != parent:
+        raise CiEvidenceRefused(
+            f"the returned CI proof tested {tested[:12]}, not the receipt's parent {parent[:12]}"
+        )
+    now = _git(root, "rev-parse", "HEAD").strip()
+    if head != now:
+        raise CiEvidenceRefused(f"the returned CI head changed: {head[:12]} -> {now[:12]}")
+    if code_tree(root, tested) != code_tree(root, head):
+        raise CiEvidenceRefused(
+            f"the receipt commit {head[:12]} changes product code over the tested {tested[:12]}"
+        )
+    runs = []
+    for check in client.commit_checks(repo, tested):
+        if check.get("name") not in gates:
+            continue
+        if not _finished(check) or _run_going(check):
+            raise CiPending(tested, "waiting for the returned proof's workflow")
+        if (
+            check.get("conclusion") != "success"
+            or check.get("run_status") != "completed"
+            or check.get("run_conclusion") != "success"
+        ):
+            raise CiEvidenceRefused("the returned CI proof no longer passed")
+        runs.append((check["name"], check.get("run_id"), check.get("run_attempt")))
+    if (now_proof := digest((pr, sorted(runs)))) != expected:
+        raise CiEvidenceRefused(
+            f"the returned CI proof was replaced: its gate runs now give {now_proof[:12]}, "
+            f"the recorded proof is {expected[:12]} (runs: "
+            f"{', '.join(f'{n} {i}/{a}' for n, i, a in sorted(runs)) or 'none'})"
+        )
+
+
 def verify_ci(
     repo_root: Path,
     client: Any = None,
     *,
     now: Callable[[], float] = time.time,
     request: Callable[..., Any] | None = None,
+    expected_base: str | None = None,
+    recovery: str | None = None,
 ) -> str:
     """The `tests: ci` witness for a `done` resolve, or raise (§I steps 1-6).
 
@@ -739,7 +923,7 @@ def verify_ci(
     from fr.run.code_tree import code_tree
 
     _check_services(repo_root)
-    branch, head = _check_pushed(repo_root)
+    branch, head = _check_pushed(repo_root, recovery=recovery is not None)
     repo = origin_slug(repo_root)
     if not repo:
         raise CiEvidenceRefused("tests: ci — cannot tell the GitHub repo (no `origin` remote)")
@@ -747,9 +931,18 @@ def verify_ci(
         from fr.hostclient import client_for
 
         client = client_for(repo_root)
-    pr, checks_page, base = _open_pr(client, repo, branch)
+    pr, checks_page, base = _open_pr(
+        client, repo, branch, head=head if expected_base is not None else None
+    )
+    pinned = (
+        proof_base(repo_root, expected_base, actual=base) if expected_base is not None else None
+    )
+    if recovery and (recorded := recovery.partition("+")[2].partition(";")[0]) != pinned:
+        raise CiEvidenceRefused(f"the returned CI proof's base changed: {recorded} -> {pinned}")
     gates = _gate_names(repo_root, client, repo, base)
-    ci_sha, checks, walked, ci_running = _ci_sha(repo_root, client, repo, gates)
+    ci_sha, checks, walked, ci_running = _ci_sha(
+        repo_root, client, repo, gates, head, bound=pinned is not None
+    )
     if ci_running:
         raise CiPending(
             ci_sha,
@@ -788,6 +981,8 @@ def verify_ci(
 
         head_checks = client.commit_checks(repo, head)
         if deferred_runs(head_checks, gates):
+            if recovery:
+                raise CiEvidenceRefused(absent_line)
             _request_or_refuse(
                 repo_root, client, pr, head, gates, absent_line, request,
                 what="never reported: a deferred ci.yml run was cancelled before they ran",
@@ -838,6 +1033,8 @@ def verify_ci(
     # one: beside a green check of another workflow it would otherwise wait on nothing.
     stranded = [g for g, cs in by_gate.items() if any(_superseded(c) for c in cs)]
     if stranded and not unfinished and not rerunning:
+        if recovery:
+            raise CiEvidenceRefused("tests: ci — the returned gates were superseded")
         if ci_sha != head and now() - _committed_at(repo_root) < NO_CI_WAIT_SECONDS:
             # HEAD's own CI has not reported yet: the cancelled gate belongs to an older
             # commit of this tree, and HEAD's run may still replace it (R3).
@@ -882,9 +1079,33 @@ def verify_ci(
             f"tests: ci — gate check(s) {', '.join(absent)} absent on {ci_sha[:12]}: "
             "CI finished without reporting them."
         )
+    proof = ""
+    if pinned is not None:
+        for name, results in by_gate.items():
+            for result in results:
+                if _run_going(result):
+                    raise CiPending(ci_sha, f"waiting for {name}'s workflow to complete")
+                if is_superseded(str(result.get("run_conclusion") or "")):
+                    raise CiEvidenceRefused(f"tests: ci — {name} belongs to a superseded run")
+                if (
+                    result.get("run_status") != "completed"
+                    or result.get("run_conclusion") != "success"
+                ):
+                    raise CiEvidenceRefused(f"tests: ci — {name} has no successful workflow")
+        proof = ";proof=" + _gate_proof(repo_root, pr, head, base, pinned, by_gate)
+        if _check_pushed(repo_root, recovery=recovery is not None) != (branch, head):
+            raise CiEvidenceRefused("tests: ci — product head changed while reading checks")
+        if proof_base(repo_root, expected_base or "", actual=base) != pinned:
+            raise CiEvidenceRefused("tests: ci — base changed while reading checks")
     base_sha = next((c.get("base_sha") for g in gates for c in by_gate[g] if c.get("base_sha")), "")
     try:
         tree = code_tree(repo_root)
     except GitUnavailableError as e:
         raise CiEvidenceRefused(f"tests: ci — git could not answer: {e}") from e
-    return f"ci:{ci_sha}+{base_sha or UNKNOWN_BASE};tree={tree}"
+    if recovery and pinned and not recovery.startswith(f"ci:{ci_sha}+"):
+        try:
+            _confirmed_proof(repo_root, client, repo, pr, gates, recovery, head, pinned)
+        except GitUnavailableError as exc:
+            raise CiEvidenceRefused(f"cannot compare the published product tree: {exc}") from exc
+        return recovery
+    return f"ci:{ci_sha}+{base_sha or UNKNOWN_BASE}{proof};tree={tree}"

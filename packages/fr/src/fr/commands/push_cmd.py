@@ -20,10 +20,11 @@ from rich.console import Console
 from rich.markup import escape
 
 from fr.commands.common import resolve_repo_root
+from fr.commands.run_lock import serialized
 
 if TYPE_CHECKING:
     from fr.git_policy.ask import ApprovalJournal
-    from fr.run.model import RunState
+    from fr.run.model import RunState, Ticket
 
 err_console = Console(stderr=True)
 console = Console()
@@ -195,6 +196,31 @@ def _code_pending(rng: object) -> bool:
     return bool(getattr(rng, "commits", ())) or getattr(rng, "remote_sha", None) is None
 
 
+def _delivery_ticket(root: Path, state: RunState) -> Ticket:
+    """A running step survives abandonment. Only its live delivery agent can publish."""
+    from fr.git_policy.push import PushRefusedError
+    from fr.run import steps, tickets, units
+    from fr.run.publication import waiting
+
+    if reason := waiting(root, state):
+        raise PushRefusedError(reason)
+    decision = tickets.decide(root, state, steps.resolve_manifest_for_state(root, state))
+    attempt = units.open_attempt(state.steps[state.cursor], decision.key)
+    ticket = attempt.ticket if attempt else None
+    if (
+        not ticket
+        or ticket.effect != "agent"
+        or decision.terms["ticket"] != ticket.id
+        or decision.terms["wake"] != tickets.WAKE_RETURN
+    ):
+        raise PushRefusedError(
+            "under stealth, a product push needs a current delivery ticket; "
+            "inspect fr run status before retrying"
+        )
+    return ticket
+
+
+@serialized
 def push_cmd(
     set_aside: Annotated[
         str | None,
@@ -211,8 +237,9 @@ def push_cmd(
         _set_aside(set_aside)
         return
     from fr.artifacts.commit import on_default_branch
-    from fr.artifacts.paths import STEALTH, outside_repo
-    from fr.git_policy.ask import AskRefusedError, consume, require_approval
+    from fr.artifacts.paths import QUIET, STEALTH, outside_repo, space_for
+    from fr.git_policy.ask import ApprovalJournal, AskRefusedError, consume, require_approval
+    from fr.git_policy.boundaries import outgoing
     from fr.git_policy.product import push_product_branch, refuse_stealth_content
     from fr.git_policy.push import (
         PushRefusedError,
@@ -224,6 +251,8 @@ def push_cmd(
     )
     from fr.git_policy.templates import run_issue
     from fr.placement.drift import refuse
+    from fr.run.model import workflow_schema
+    from fr.run.ticket_inputs import digest
     from fr.settings import SettingsError, load_settings
 
     repo_root = resolve_repo_root()
@@ -237,7 +266,15 @@ def push_cmd(
         refuse_closed_pr(repo_root)
         issue = run_issue(repo_root)
         rng = unpushed(repo_root, remote, branch)
-        if outside_repo(repo_root) == STEALTH and not push_moves_remote(repo_root, remote, branch):
+        placement = outside_repo(repo_root)
+        if placement != STEALTH:
+            target = "fr" if placement == QUIET else branch
+            pending = outgoing(space_for(repo_root).root, f"refs/remotes/{remote}/{target}")
+            if pending:
+                raise PushRefusedError(
+                    f"pending boundary {pending[-1][1].key}: use fr run advance in its workspace"
+                )
+        if placement == STEALTH and not push_moves_remote(repo_root, remote, branch):
             # alacarte R9: stealth asks only for a push that changes the target, decided
             # from the remote itself (l-security-r1, l-errors-r5).
             console.print(f"nothing to push to {remote}", soft_wrap=True)
@@ -247,7 +284,19 @@ def push_cmd(
         refuse_stealth_content(repo_root, remote, branch)
         # R14 and R13 are the product branch's: `fr` is never subject-checked or squashed.
         check_subjects(settings, rng.commits, issue)
-        if settings.git.push == "ask":
+        solo = (
+            [s for s in branch_runs(repo_root) if workflow_schema(s) == 2]
+            if placement == STEALTH
+            else []
+        )
+        if solo and (
+            len(solo) != 1
+            or solo[0].cursor != "deliver"
+            or solo[0].steps["deliver"].state != "running"
+        ):
+            raise PushRefusedError("under stealth, authorize a product push only during delivery")
+        ticket = _delivery_ticket(repo_root, solo[0]) if solo else None
+        if settings.git.push == "ask" and not solo:
             require_approval(
                 repo_root,
                 kind="push",
@@ -271,8 +320,31 @@ def push_cmd(
         # R8 (run-state-ci-cost): after the refusals and the approval, before the push, so
         # the push's own run sees the request label and is not deferred.
         code = _code_pending(rng)
-        request_ci_before_push(repo_root, branch, moves_head=code)
-        pushed = push_product_branch(repo_root, remote, branch, code=code)
+        if ticket:
+            from fr.git_policy.push import _git, _same_destination
+
+            state = solo[0]
+            _same_destination(repo_root, remote)
+            branch, head, git_dir = branch_context(repo_root)
+            url = _git(repo_root, "remote", "get-url", "--push", remote)
+            require_approval(
+                repo_root,
+                kind="push",
+                branch=branch,
+                head=head,
+                journal=ApprovalJournal("run", state.run),
+                git_dir=git_dir,
+                still_current=True,
+                binding=digest(
+                    (state.run, ticket.id, ticket.revision, branch, head, url, rng.remote_sha)
+                ),
+                targets=(branch,),
+            )
+        if placement != STEALTH and (placement != QUIET or code):
+            request_ci_before_push(repo_root, branch, moves_head=code)
+        pushed = push_product_branch(
+            repo_root, remote, branch, code=code, rev=head if solo else None
+        )
         if settings.git.push == "ask":
             consume(git_dir, "push", branch)
     except (SettingsError, PushRefusedError, AskRefusedError) as e:

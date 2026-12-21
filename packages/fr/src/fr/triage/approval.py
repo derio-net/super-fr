@@ -85,6 +85,8 @@ from fr.triage.model import (
     QueueReleaseEvent,
     UpdateEvent,
 )
+from fr.verification.lifecycle import RELEASE_RE, Lifecycle, Source, unbound_pre
+from fr.verification.lifecycle import release_marker as lifecycle_release_marker
 
 
 @dataclass(frozen=True)
@@ -561,19 +563,19 @@ def settle_entry_approval(
 
 RELEASE_MARKER_PREFIX = "<!-- fr:gate-pass ops-pre"
 OLD_RELEASE_MARKER_PREFIX = "<!-- fr-queue:release"
-_RELEASE_MARKER = re.compile(
-    r"<!-- (?:fr:gate-pass ops-pre|fr-queue:release) head=(?P<head>[0-9a-f]+) "
-    r"patch-id=(?P<patch>[0-9a-f]*) -->"
-)
+_RELEASE_MARKER = RELEASE_RE  # a schema-2 run's marker also names the run and its digest
 VOID_MARKER_PREFIX = "<!-- fr-queue:approval-voided"
 _VOID_MARKER = re.compile(r"<!-- fr-queue:approval-voided head=(?P<head>\S+) -->")
 
 
-def release_marker(head: str, patch_id: str) -> str:
+def release_marker(
+    head: str, patch_id: str, run: str | None = None, digest: str | None = None
+) -> str:
     """The comment the pre-merge unit writes on the PR whose `ops-pre` it passes (R29c): the
-    head and patch-id it verified, which the driver records the pass at (never a live head).
+    head and patch-id it verified, which the driver records the pass at (never a live head),
+    and for a schema-2 run the run and the reviewed obligations it verified them for.
     An old `<!-- fr-queue:release head=… patch-id=… -->` is read as the same marker."""
-    return f"{RELEASE_MARKER_PREFIX} head={head} patch-id={patch_id} -->"
+    return lifecycle_release_marker(head, patch_id, run, digest)
 
 
 Writer = Callable[[str], Trust]
@@ -679,6 +681,24 @@ def read_release_marker(
     return (found[-1]["head"], found[-1]["patch"]) if found else None
 
 
+def read_lifecycle_markers(
+    comments: Sequence[dict[str, Any]], writer: Writer, source: Source | None = None
+) -> Lifecycle:
+    """`fr.verification.lifecycle.read_lifecycle` over the comments a repo owner, member or
+    collaborator wrote who holds write permission (*writer*): the one trust rule every
+    marker reader keeps (release-app-hardening-2 R2). *source*: the obligations of the runs
+    whose own source this reader can read (`fr.verification.lifecycle.Source`)."""
+    from fr.triage.claims import trusted_author
+    from fr.verification.lifecycle import read_lifecycle
+
+    def trusted(c: Mapping[str, object]) -> bool:
+        return trusted_author(c, frozenset()) and isinstance(
+            writer(str(c.get("author") or "")), Trusted
+        )
+
+    return read_lifecycle(comments, trusted, source)
+
+
 def _pass_label(view: Mapping[str, Any]) -> str | None:
     """The `ops-pre` pass label on the PR in *view*, the new one before an old
     `fr-queue:release`; None when it carries neither."""
@@ -701,6 +721,7 @@ def settle_release(
     patch_id_of: PatchIdOf | None = None,
     marker: tuple[str, str] | None = None,
     trust: TrustReader | None = None,
+    life: Lifecycle | None = None,
 ) -> bool:
     """Settle the pre-merge unit's `gate:ops-pre-passed` label (or an old `fr-queue:release`)
     on the open PR in *view* into a `queue_release` (R29c, as `approved-fr` is settled):
@@ -719,7 +740,13 @@ def settle_release(
     patch-id keeps a recorded release only at the head it was recorded at. A new release is
     recorded only when *trust* (default: a reader over *client*) reads the label's adder as
     holding write permission (release-app-hardening-2 R1). Nothing is written under
-    *dry_run*."""
+    *dry_run*.
+
+    *life* is what the PR's trusted comments publish (`fr.verification.lifecycle`): when a
+    schema-2 run published typed obligations owing `ops-pre`, the release must also name
+    that run and its current obligations digest (spec 2026-12-batch-workflow-solo §D). A
+    declaration changed at the same head (a new digest) voids a recorded release, and no
+    earlier release or label stands in for it."""
     label = _pass_label(view)
     if label is None:
         return False
@@ -727,6 +754,17 @@ def settle_release(
     patch_id = patch_id_of(number, head) if patch_id_of is not None else None
     last = events[-1] if events else None
     live = last if last is not None and not last.voided else None
+    if life is not None and (unbound := unbound_pre(life, head, patch_id)):
+        why = (f"no ops-pre release names run(s) {', '.join(unbound)} and their reviewed "
+               "obligations")  # fmt: skip
+        if live is not None and not dry_run and _labels_off(client, repo) is None:
+            client.edit_issue_labels(repo, number, add=frozenset(), remove=frozenset({label}))
+            record(QueueReleaseEvent(kind="queue_release", at=now, entry=entry, head=head,
+                                     patch_id=live.patch_id, voided=True))  # fmt: skip
+            say(f"ops-pre pass of {entry_key(entry)} voided: {why}; gate:ops-pre holds it")
+        else:
+            say(f"{entry_key(entry)} is not released: {why}; run `fr ops gate --gate ops-pre`")
+        return False
     if live is not None:
         if patch_id is None:
             return head == live.head  # cannot read the diff: only the recorded head stands
@@ -772,8 +810,8 @@ def settle_release(
             "--gate ops-pre` again")  # fmt: skip
         return False
     trust = TrustReader(client, repo) if trust is None else trust
-    if (why := untrusted_label(trust, number, label)) is not None:
-        say(f"ops-pre pass of {entry_key(entry)} not recorded: {why}; gate:ops-pre holds it")
+    if (distrust := untrusted_label(trust, number, label)) is not None:
+        say(f"ops-pre pass of {entry_key(entry)} not recorded: {distrust}; gate:ops-pre holds it")
         return False
     if dry_run:
         say(f"would record the release of {entry_key(entry)} at {head[:12]}")

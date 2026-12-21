@@ -106,7 +106,9 @@ class Walk:
         run = feature_id_of("widget")
         record = Path(self.paths()["FR_FEATURE_DIR"]) / "runs/widget/records" / f"{step}.yaml"
         record.parent.mkdir(parents=True, exist_ok=True)
-        head = f"schema_version: 13\nrun: {run}\nstep: {step}\noutcome: done\n"
+        from fr.record.model import RECORD_SCHEMA_VERSION
+
+        head = f"schema_version: {RECORD_SCHEMA_VERSION}\nrun: {run}\nstep: {step}\noutcome: done\n"
         record.write_text(head + text)
         self.fr("run", "resolve", run, "--step", step, "--record", str(record))
 
@@ -130,6 +132,92 @@ def walk(
         at = (track, "main", "local--origin/")
     monkeypatch.chdir(state.worktree)
     yield Walk(product, state.worktree, *at, shipped=shipped)
+
+
+def test_remote_ticket_needs_both_placement_and_product(walk: Walk) -> None:
+    import json
+
+    run = feature_id_of("widget")
+    walk.fr("run", "start", "tiny", "--branch", BRANCH)
+
+    def unit():
+        return json.loads(walk.fr("run", "status", run, "--json"))["unit"]
+
+    local = unit()
+    assert not local["remote_ready"] and not local["product_reachable"]
+    assert local["feature"] == run and local["space"] in ("quiet", "stealth")
+    (walk.worktree / "seed").write_text("first product revision")
+    git(walk.worktree, "add", "seed")
+    git(walk.worktree, "commit", "-qm", "feat(widget): seed")
+    walk.fr("push")
+    published = unit()
+    assert published["remote_ready"], (published["publication"], published["product_reachable"])
+    assert published["placement_commit"] == git(walk.remote, "rev-parse", walk.ref).strip()
+    (walk.worktree / "one").write_text("unpushed code")
+    git(walk.worktree, "add", "one")
+    git(walk.worktree, "commit", "-m", "more code")
+    changed = unit()
+    assert not changed["product_reachable"] and not changed["remote_ready"]
+
+
+def test_published_plan_and_journal_are_independently_pinned(walk: Walk) -> None:
+    import json
+
+    run = feature_id_of("widget")
+    (walk.shipped / "tiny.yaml").write_text(
+        SHAPE.replace("id: plan\n", "id: plan\n    needs: [spec]\n").replace(
+            "id: deliver\n", "id: finish\n    needs: [plan, journal:plan]\n"
+        )
+    )
+    walk.fr("run", "start", "tiny", "--branch", BRANCH)
+    walk.fr("run", "advance", run)
+    spec = Path(walk.paths()["FR_SPEC_FILE"])
+    spec.write_text(SPEC)
+    walk.resolve(
+        "design",
+        f"journal:\n  - {{kind: decision, id: d1, title: scope}}\nemitted: {{spec: {spec}}}\n",
+    )
+
+    def unit():
+        return json.loads(walk.fr("run", "status", run, "--json"))["unit"]
+
+    issued = unit()
+    args = [
+        "plan",
+        "create",
+        "--slug",
+        "widget",
+        "--target-repo",
+        "derio-net/widget",
+        "--spec",
+        str(spec),
+        "--ticket",
+        issued["ticket"],
+        "--revision",
+    ]
+    walk.fr(*args, "stale", code=2)
+    assert "Implementation Plans" not in spec.read_text()
+    walk.fr(*args, issued["revision"])
+    assert "Implementation Plans" in spec.read_text()
+    assert unit()["revision"] != issued["revision"]
+    plan = Path(walk.paths()["FR_PLANS_DIR"]) / "widget"
+    walk.resolve(
+        "plan",
+        "journal:\n  - {kind: decision, id: d2, title: one phase, global: true}\n"
+        f"emitted: {{plan: {plan}}}\n",
+    )
+    (walk.worktree / "seed").write_text("product")
+    git(walk.worktree, "add", "seed")
+    git(walk.worktree, "commit", "-qm", "feat(widget): seed")
+    walk.fr("push")
+    published = unit()
+    assert set(published["inputs"]) == {"plan", "journal:plan"}
+    assert published["publication"] == "published", published
+    journal = plan / "journal.md"
+    journal.write_text(journal.read_text() + "\nchanged\n")
+    assert "changed inputs" in unit()["blockers"]
+    journal.unlink()
+    assert any(b.startswith("unreadable or unowned journal:plan: ") for b in unit()["blockers"])
 
 
 def test_a_whole_feature_is_where_the_clean_layout_has_it(walk: Walk) -> None:

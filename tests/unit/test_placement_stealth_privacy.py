@@ -165,6 +165,9 @@ def _fr(root: Path, *argv: str):
     return CliRunner().invoke(app, list(argv), env={**os.environ, "FR_REPO_ROOT": str(root)})
 
 
+# These two push and open the PR right after `run start`, outside any delivery: an `@1` run's
+# flow. A schema-2 run does both only during delivery (`test_solo_publication`).
+@pytest.mark.legacy_workflows
 def test_pr_create_opens_one_minimal_draft_and_nothing_else(
     ws: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -196,6 +199,7 @@ def test_pr_create_opens_one_minimal_draft_and_nothing_else(
     assert "pull/7" in cursor
 
 
+@pytest.mark.legacy_workflows
 def test_push_sends_the_code_only(ws: tuple[Path, Path, Path]) -> None:
     root, track, origin = ws
     assert _fr(root, "run", "start", "fr-goal", "--branch", "feat/s").exit_code == 0

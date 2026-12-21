@@ -6,7 +6,9 @@ flat step and one grouped member build, is driven with faked inputs and printed 
 `run_cmd`'s adapters (`_refusals`, `_say`) onto a recording console (colour on, so a lost
 `style` shows), then compared byte for byte, with its exit code and returned value, against the
 capture in `tests/fixtures/run_verdict/brief/`. The capture was taken once from `run_cmd`'s own
-functions before the move; it is never regenerated from the code under test.
+functions before the move; it is never regenerated from the code under test. Keys a later
+contract added were written in by hand: a dispatch record's `ticket` and a brief's `staffing`,
+`station` and `station_defaulted` (spec 2026-12-batch-workflow-solo R2, R5).
 """
 
 from __future__ import annotations
@@ -61,10 +63,19 @@ def _held(attempt: Attempt, key: str = "phase/1/implement") -> StepRecord:
     return units.with_attempt_appended(StepRecord(state="running"), key, attempt)
 
 
+# `declaration_only`: RunState's reshape marker (spec 2026-12-batch-workflow-solo §B), unset.
 STATE: Any = SimpleNamespace(
-    run="r1", workflow="fr-goal@1", branch="feat/x", issue=7, steps={}, cursor="plan"
+    run="r1",
+    workflow="fr-goal@1",
+    branch="feat/x",
+    issue=7,
+    steps={},
+    cursor="plan",
+    declaration_only=None,
 )
-STEP_STATE: Any = SimpleNamespace(run="r1", workflow="fr-goal@1", branch="feat/x", issue=None)
+STEP_STATE: Any = SimpleNamespace(
+    run="r1", workflow="fr-goal@1", branch="feat/x", issue=None, declaration_only=None
+)
 FLAT = Step(id="plan", kind="agent", skill="fr-plan", emits=("plan",), tier="standard")
 TESTED = Step(id="deliver", kind="agent", evidence=("tests",))
 GROUP = Step(

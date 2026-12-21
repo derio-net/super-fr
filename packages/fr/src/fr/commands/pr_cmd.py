@@ -20,6 +20,7 @@ from rich.markup import escape
 
 from fr._hosts import origin_slug
 from fr.commands.common import resolve_repo_root
+from fr.commands.run_lock import serialized
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.settle import poll as _settle_poll
 
@@ -116,7 +117,10 @@ def _request_ci_after_create(repo_root: Path, runs: list[Any], made: dict[str, A
 
 
 @pr_app.command("create")
+@serialized
 def create_cmd(
+    ticket: str | None = typer.Option(None, "--ticket"),
+    revision: str | None = typer.Option(None, "--revision"),
     title: str = typer.Option(..., "--title", help="The PR title."),
     body_file: Path = typer.Option(..., "--body-file", help="A file holding the PR body."),
     base: str | None = typer.Option(
@@ -128,7 +132,8 @@ def create_cmd(
     from fr.git_policy.ask import AskRefusedError, consume, require_approval
     from fr.git_policy.push import PushRefusedError
     from fr.records_commit import commit_records
-    from fr.run.model import RunStateConflictError, run_path, save_run_state
+    from fr.run.model import RunStateConflictError, run_path, save_run_state, workflow_schema
+    from fr.run.returns import before_pr, with_pr
     from fr.settings import SettingsError, load_settings
 
     repo_root = resolve_repo_root()
@@ -144,6 +149,10 @@ def create_cmd(
         # No run is an fr-debugging session (p4-r5): nothing to record the PR on.
         state = runs[0] if runs else None
         _refuse_recorded_pr(repo_root, state.pr if state is not None else None)
+        if state is not None:
+            before_pr(repo_root, state, ticket, revision)
+        elif ticket or revision:
+            raise PushRefusedError("no run owns that ticket")
         try:
             body = body_file.read_text()
         except (OSError, UnicodeDecodeError) as e:
@@ -161,7 +170,8 @@ def create_cmd(
                     "pass a plain summary instead"
                 )
         _refuse_fr_naming_under_stealth(repo_root, title, body)
-        if settings.git.pr == "ask":
+        solo = state if state and workflow_schema(state) == 2 else None
+        if settings.git.pr == "ask" and not solo:
             require_approval(
                 repo_root,
                 kind="pr",
@@ -187,24 +197,81 @@ def create_cmd(
                 "the PR must use the target reviewed by this run"
             )
         target = base or recorded_target or _default_branch(repo_root)
-        try:
-            made = client_for(repo_root).create_pr(
-                repo, head=branch, base=target, title=title, body=body, draft=True
+        if solo:
+            from fr.git_policy.draft import open_draft
+            from fr.git_policy.push import _git
+            from fr.run.publication import waiting
+
+            if solo.cursor != "deliver":
+                raise PushRefusedError(
+                    f"open the draft during delivery after publication (run {solo.run} is at "
+                    f"{solo.cursor})"
+                )
+            if why := waiting(repo_root, solo):
+                raise PushRefusedError(f"open the draft during delivery after publication: {why}")
+            pushed = _git(
+                repo_root, "ls-remote", "--heads", "origin", f"refs/heads/{branch}"
+            ).split()
+            if not pushed or pushed[0] != head:
+                raise PushRefusedError(
+                    "publish the current product head with fr push before opening a draft"
+                )
+            assert ticket and revision  # before_pr verified both against the live attempt
+            made, intent = open_draft(
+                repo_root,
+                git_dir,
+                client_for(repo_root),
+                repo=repo,
+                run=solo.run,
+                ticket=ticket,
+                revision=revision,
+                branch=branch,
+                head=head,
+                target=target,
+                title=title,
+                body=body,
+                approval=settings.git.pr == "ask",
             )
-        except FORGE_ERRORS as e:
-            raise PushRefusedError(f"the forge refused to open the PR: {e}") from e
-        if settings.git.pr == "ask":
-            consume(git_dir, "pr", branch)
+        else:
+            try:
+                made = client_for(repo_root).create_pr(
+                    repo, head=branch, base=target, title=title, body=body, draft=True
+                )
+            except FORGE_ERRORS as e:
+                raise PushRefusedError(f"the forge refused to open the PR: {e}") from e
+            if settings.git.pr == "ask":
+                consume(git_dir, "pr", branch)
     except (SettingsError, PushRefusedError, AskRefusedError) as e:
         err_console.print(escape(f"fr pr create: {e}"), soft_wrap=True)
         raise typer.Exit(2) from e
     url = str(made["url"])
-    _request_ci_after_create(repo_root, [state] if state is not None else [], made)
+    from fr.artifacts.paths import STEALTH, outside_repo
+
+    if outside_repo(repo_root) != STEALTH:
+        _request_ci_after_create(repo_root, [state] if state is not None else [], made)
     if state is None:
         console.print(f"opened draft PR {url} (this branch has no run to record it on)")
         return
+    if solo:
+        from fr.run.writes import ResolveGuard, RunWrites
+
+        writes = RunWrites(verb="pr create", strict=True, guard=ResolveGuard())
+        try:
+            writes.remember(run_path(repo_root, state.run))
+            writes.last = with_pr(repo_root, state, url)
+            writes.note(repo_root, save_run_state(repo_root, writes.last))
+            writes.commit()
+        except BaseException:
+            typer.echo(
+                f"Draft {url} exists; retry the identical fr pr create to reconcile its recording.",
+                err=True,
+            )
+            raise
+        intent.unlink()
+        console.print(f"draft PR {url} recorded on run {state.run}")
+        return
     try:
-        save_run_state(repo_root, state.model_copy(update={"pr": url}))
+        save_run_state(repo_root, with_pr(repo_root, state, url))
     except RunStateConflictError as e:
         # super-fr#1511: the PR is open; only recording it on the cursor refused.
         err_console.print(

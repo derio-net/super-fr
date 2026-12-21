@@ -49,8 +49,15 @@
 # provenance, units and evidence forward, and marks a phase whose plan
 # journal already holds its review `reviewer=historical` instead of
 # re-dispatching it. Never move the run file aside by hand.
+#
+# Schema 2 (spec 2026-12-batch-workflow-solo): every step names its station (a logical
+# role, never a harness or a grant), solo staffing is the default, and `continuation:
+# delivery` hands a delivered PR to the existing lifecycle owners (ops-pre, the merge
+# queue, ops-post and tester per instance, close-out). A cursor started on the earlier
+# shape keeps reading the frozen version-1 definition it recorded (`fr-goal@1`).
 workflow: fr-goal
-schema: 1
+schema: 2
+continuation: delivery
 description: TDD feature delivery, goal to reviewed PR.
 
 unit: run
@@ -59,12 +66,14 @@ verification: candidate
 
 steps:
   - id: brainstorm
+    station: product-owner
     kind: agent
     skill: super-fr:fr-brainstorming
     gate: operator
     emits: [spec, journal:spec, acceptance]
 
   - id: spec-review
+    station: reviewer
     kind: agent
     # gh#593 option 2 (2026-09-24 spec §E): the spec is reviewed by a
     # dispatched, read-only `fr-spec-reviewer` — a context separate from the
@@ -85,25 +94,27 @@ steps:
     agent: super-fr:fr-spec-reviewer
     tier: hard
     needs: [spec]
-    emits: [journal:spec, acceptance]
+    emits: [journal:spec, acceptance, "spec:edit"]
     evidence: [review, reviewer, findings]
 
   - id: plan
+    station: architect
     kind: agent
     skill: super-fr:fr-plan
     needs: [spec]
     emits: [plan, journal:plan]
 
   - id: plan-review
+    station: engine
     kind: cli
     run: fr plan self-review {{ artifacts.plan }}
+    needs: [spec, plan]
 
   - id: implement
+    station: engine
     kind: agent
-    agent: super-fr:fr-phase-executor
     needs: [spec, plan]
     for_each: phase
-    tier: from_phase
     emits: [journal:plan]
     # Leftovers (spec 2026-12-01-run-leftovers-phase R6-R9): before this group
     # completes, fr reads the run's journals for leftovers -- an `in` finding, or
@@ -113,6 +124,7 @@ steps:
     # 2x the plan's estimate it asks the operator once (`Grow` or `Hand off`).
     steps:
       - id: implement-phase
+        station: developer
         kind: agent
         agent: super-fr:fr-phase-executor
         needs: [spec, plan]
@@ -126,6 +138,7 @@ steps:
         # unit opened. No such row: `visual=none`.
         evidence: [visual]
       - id: review-phase
+        station: reviewer
         kind: agent
         # Two disciplines, in order — a review is REQUESTED and then RECEIVED.
         # Naming only the first left what happens to a review's findings
@@ -190,6 +203,7 @@ steps:
         evidence: [review, reviewer, findings, visual]
 
   - id: journal-check
+    station: engine
     kind: cli
     # `journal:plan` as well as `plan`: the gate reads the plan for which
     # phases are complete AND the plan journal for which were reviewed.
@@ -202,6 +216,7 @@ steps:
     # leftover (spec 2026-12-01-run-leftovers-phase R3).
 
   - id: lens-review
+    station: reviewer
     kind: agent
     # Review lenses (spec 2026-11-12-review-lenses §3.C, R8-R11): one review of
     # the feature's WHOLE diff per lens in its set — every lens an agent added
@@ -250,6 +265,7 @@ steps:
     # dropped). A second lens review's leftovers are refused at `deliver`.
 
   - id: deliver
+    station: developer
     kind: agent
     skill: superpowers:verification-before-completion
     needs: [spec, plan]

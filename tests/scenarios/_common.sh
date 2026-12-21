@@ -104,6 +104,16 @@ candidate_python() {
   printf '%s\n' "$(dirname "$exe")/python"
 }
 
+# brief_unit <advance output> [<key>]: a field (default `ticket`) of the unit a schema-2 `fr run
+# advance` briefed: its return names the issued ticket, and a ticketed writer its `revision`
+# too (spec 2026-12-batch-workflow-solo §C).
+brief_unit() {
+  printf '%s\n' "$1" | "$(candidate_python)" -c 'import json,sys
+print(json.loads([line for line in sys.stdin if line.startswith("{")][-1])["unit"][sys.argv[1]])' \
+    "${2:-ticket}" || fail "no unit ${2:-ticket} in the brief: $1"
+}
+brief_ticket() { brief_unit "$1" ticket; }
+
 # matrix_fragment [<feature>]: stdin is a document in the RETIRED matrix shape
 # (`schema_version`/`org`/`repo`, then `rows:` LAST); writes its rows, byte for
 # byte, as the acceptance fragment docs/acceptance/features/<feature>.yaml

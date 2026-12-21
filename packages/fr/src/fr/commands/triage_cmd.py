@@ -696,7 +696,18 @@ def collect_into(
             declared, settle = None, False
         if declared is not None:
             facts = facts.model_copy(update={"state_repo_declared": {scope.target: declared}})
+    from fr.triage import debug_cutover
+
     target_dir.mkdir(parents=True, exist_ok=True)
+    sid = scope_id(scope)
+    unobserved = debug_cutover.remember(
+        target_dir,
+        sid,
+        (repo for repo in facts.collected if repo not in stats.carried_repos),
+        debug_cutover.placement(anchor_views, workspace),
+    )
+    if unobserved:
+        err_console.print(f"warning: legacy debug cutover not observed: {unobserved}", markup=False)
     out = target_dir / "facts.json"
     out.write_text(
         json.dumps(facts.to_json(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
@@ -705,6 +716,15 @@ def collect_into(
         after_write(facts, stats.carried_repos)
     if settle:
         _settle_state_repo(target_dir, facts, workspace=workspace)
+        try:
+            debug_cutover.settle(
+                target_dir,
+                sid,
+                lambda: push_now(scope, target_dir),
+                lambda identity: release_now(scope, target_dir, identity),
+            )
+        except TriageError as exc:
+            err_console.print(f"warning: no legacy debug credit: {exc}", markup=False)
     elif load_durable(target_dir).state_repo is None:
         err_console.print(f"warning: {NO_STATE_REPO}", markup=False, soft_wrap=True)
     return facts, out, stats

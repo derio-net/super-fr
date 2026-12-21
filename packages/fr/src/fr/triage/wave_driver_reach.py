@@ -46,6 +46,7 @@ from fr.triage.privacy import VisibilityUnreadable
 from fr.triage.runview import placement_tip
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_ports import DriverPorts, DriverState, RunnerLike
+from fr.verification.lifecycle import Lifecycle
 
 
 @dataclass(frozen=True)
@@ -182,7 +183,17 @@ class ReachMixin(DriverState):
         if tip is not None and key in self._cursors:
             return self._cursors[key]
         opened = clone
-        got = answer_at(pr, (lambda: opened or self._reader(pr.repo)) if has_clone else None)
+        from fr.triage.debug_cutover import confirmed
+
+        def cutover() -> str | None:
+            if not self.leased:
+                return None
+            self.lease_check()
+            return confirmed(self.target, scope_id(self.scope), pr.repo)
+
+        got = answer_at(
+            pr, (lambda: opened or self._reader(pr.repo)) if has_clone else None, cutover=cutover
+        )
         if got.read == "unread":
             said = f"{pr.repo}#{pr.number}: run cursor not read: {got.detail}"
             self._report_once(f"cursor\0{pr.repo}\0{pr.head_oid}", said)
@@ -202,6 +213,14 @@ class ReachMixin(DriverState):
     def trust(self, facts: Facts, repo: str) -> TrustReader:
         """The pass's one label-trust reader for *repo* (release-app-hardening-2 R1-R3)."""
         return self._trust.setdefault(repo, TrustReader(self.client(facts, repo), repo))
+
+    def pr_lifecycle(self, facts: Facts, repo: str, number: int) -> Lifecycle:
+        """The typed obligations and passes trusted writers left on PR #*number* (§D).
+        A failed forge read raises; it is never read as "nothing owed"."""
+        from fr.triage.approval import marker_writer, read_lifecycle_markers
+
+        comments = self.ports.read_comments(self.client(facts, repo), repo, number)
+        return read_lifecycle_markers(comments, marker_writer(self.trust(facts, repo)))
 
     def group_of(self, batch: Batch) -> str:
         """The runner group of *batch*'s sessions: its CURRENT wave's workspace."""
