@@ -103,7 +103,7 @@ A stale shared epic needs the whole migration, without `--path`.
 - `fr services`: Read-only: the resolved forge / ci / tracking services.
 - `fr acceptance`: Acceptance matrix: business-level acceptance tests × verification levels.
   - `fr acceptance check`: The gate: refs resolve, staleness, exit 2 on failing rows.
-  - `fr acceptance report`: Render the report from the folded matrix and print its path: a git-ignored file in the checkout under repo, a file in the fr worktree under quiet and in the tracking clone under stealth.
+  - `fr acceptance report`: Render the report from the folded matrix and print its path.
   - `fr acceptance comment`: Keep ONE comment on a PR carrying the Markdown report (forge.report_comment: on).
   - `fr acceptance pages-check`: Exit 0 when a Pages site for the report would be no wider than the repo, 1 when not.
   - `fr acceptance status`: Terminal nag: counts by status + the open acceptance debt rows.
@@ -143,16 +143,16 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr isolation verify-merge`: Verify a merged branch's changes actually reached the base branch.
   - `fr isolation gc`: Reconcile isolation workspaces host-wide.
 - `fr init`: Repo initialization: devcontainer profile scaffolding (driven by fr-init).
-  - `fr init scaffold`: Write `.devcontainer/<profile>/`, its entry in the profile declarations and host secrets placeholders: under repo the entry goes to `.fr/profiles.yaml` and both are committed; under quiet nothing is committed, and the entry goes to the product's `.devcontainer/fr-profiles.yaml`, which fr ignores while fr-config exists (carry it to `.fr/profiles.yaml` on fr-config by a pull request; once fr-config holds that file, it refuses); under stealth it refuses.
-  - `fr init agents`: Render fr's two dispatched agents into .claude/agents/ and commit them under repo (under quiet they are left for you to commit; refused under stealth).
-  - `fr init validator-wrapper`: Write scripts/validate-plans.sh (0755) and stage it (refused under stealth) — the harness-neutral remedy every isolation guard names when a plan repo is missing the wrapper.
+  - `fr init scaffold`: Write `.devcontainer/<profile>/`, its profile declaration entry and host secrets placeholders.
+  - `fr init agents`: Render fr's two dispatched agents into .claude/agents/.
+  - `fr init validator-wrapper`: Write scripts/validate-plans.sh (0755) and stage it; refused under stealth.
 - `fr cloud`: Claude Code cloud sessions: check the environment, print its setup script.
   - `fr cloud doctor`: Print every cloud prerequisite and its state; exits 1 when any fails.
   - `fr cloud setup-script`: Print the cloud environment setup script (paste it into the environment's Setup script; new sessions run it).
 - `fr repos`: Instrument locally-checked-out repos (driven by the operator's collection).
   - `fr repos sync`: Write .fr/plan-config.yaml into each checked-out repo (a pull request to the configuration branch under quiet and stealth).
 - `fr journal`: Scope-keyed durable run-state (spec\|plan\|debug\|epic): add / render / check.
-  - `fr journal add`: Append one entry to a journal: ``docs/fr/journals/<scope dir>/<slug>.md`` under repo, a file in the feature's (or epic's) directory on the placement branch under quiet and stealth.
+  - `fr journal add`: Append one entry to a journal.
   - `fr journal resolve`: Append a resolution record closing one finding.
   - `fr journal file`: File leftovers as issues before `deliver`.
   - `fr journal render`: Emit journal entries as Markdown (fail-open: missing/bad file → nothing).
@@ -184,7 +184,7 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr run adopt`: Give in-flight work a run cursor, inferred from artifacts that exist.
   - `fr run target`: Record the merge target before lens review, preserving the existing run.
   - `fr run status`: Print the cursor, every step's state, who is holding each dispatched unit, since when, and whether it has returned.
-  - `fr run cost`: Print what a run cost, per step and per model, from its usage file (repo: `docs/fr/usage/<run>.yaml`, then `implemented/usage/`; quiet and stealth: the feature's `after-merge/usage/<run>.yaml`, then the run's own `usage.yaml`).
+  - `fr run cost`: Print what a run cost, per step and per model, from its usage file.
   - `fr run advance`: Advance the cursor by one step.
   - `fr run resolve`: Record the outcome of an `agent` step, or answer a step's operator gate.
   - `fr run claim`: Put the orchestrator's reported identity onto the dispatch for a unit.

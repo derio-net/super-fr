@@ -90,13 +90,13 @@ def scaffold(
         "existing ops profile stays one; --no-ops removes it.",
     ),
 ) -> None:
-    """Write `.devcontainer/<profile>/`, its entry in the profile declarations and host
-    secrets placeholders: under repo the entry goes to `.fr/profiles.yaml` and both are
-    committed; under quiet nothing is committed, and the entry goes to the product's
-    `.devcontainer/fr-profiles.yaml`, which fr ignores while fr-config exists (carry it to
+    """Write `.devcontainer/<profile>/`, its profile declaration entry and host secrets
+    placeholders. Under repo the entry goes to `.fr/profiles.yaml`, and both are committed.
+    Under quiet nothing is committed. The entry goes to the product's
+    `.devcontainer/fr-profiles.yaml`, which fr ignores while fr-config exists. Carry it to
     `.fr/profiles.yaml` on fr-config by a pull request; once fr-config holds that file, it
-    refuses); under stealth it refuses. Under repo the commit is what lets
-    `fr isolation up` see the profile; pass --no-commit to write only."""
+    refuses. Under stealth it refuses. Under repo the commit is what lets `fr isolation up`
+    see the profile; pass --no-commit to write only."""
     if backend is not None and backend not in ("github", "gitlab", "gitea"):
         typer.echo(
             f"error: --backend must be one of github, gitlab, gitea; got {backend!r}", err=True
@@ -177,8 +177,8 @@ def agents_cmd(
         False, "--no-commit", help="Write the files only; do not commit them."
     ),
 ) -> None:
-    """Render fr's two dispatched agents into .claude/agents/ and commit them under repo
-    (under quiet they are left for you to commit; refused under stealth).
+    """Render fr's two dispatched agents into .claude/agents/. Under repo they are
+    committed, under quiet they are left for you to commit, and under stealth it refuses.
 
     The files are the stamped `agents` artifact. A Claude Code cloud session can then
     dispatch fr-spec-reviewer and fr-phase-executor from its first turn. Idempotent."""
@@ -206,7 +206,7 @@ def agents_cmd(
 def validator_wrapper_cmd(
     repo: Path = typer.Option(Path("."), help="Repo root (default: cwd)."),
 ) -> None:
-    """Write scripts/validate-plans.sh (0755) and stage it (refused under stealth) — the
+    """Write scripts/validate-plans.sh (0755) and stage it; refused under stealth. It is the
     harness-neutral remedy every isolation guard names when a plan repo is missing the
     wrapper. Idempotent; refuses (exit 2) rather than overwrite a foreign file there."""
     _refuse_under_stealth(repo, "fr init validator-wrapper", "scripts/validate-plans.sh")

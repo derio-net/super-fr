@@ -257,9 +257,9 @@ def report_cmd(
         False, "--open", help="Open the written report in the browser (this machine only)."
     ),
 ) -> None:
-    """Render the report from the folded matrix and print its path: a git-ignored file
-    in the checkout under repo, a file in the fr worktree under quiet and in the tracking
-    clone under stealth.
+    """Render the report from the folded matrix and print its path. Under repo the file is
+    git-ignored in the checkout. Under quiet it is in the fr worktree, and under stealth in
+    the tracking clone.
 
     Reports are derived, never committed (spec 2026-11-04 R20): this writes
     `docs/acceptance/report.html` (or `report.md`), in the checkout under repo and below
