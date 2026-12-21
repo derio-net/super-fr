@@ -478,3 +478,29 @@ Also (p3-r5): the exit table has its own section with both placements' exit-1 ca
 ### page-merge-protection-2 · discovery · docs/merge-protection.md: corrected (after the phase-3 review)
 
 Also (p3-r6): issue intake locates .fr/triage.yaml on fr-config under quiet; the earlier disposition overstated line 498 as fixed. This supersedes the disposition page-merge-protection.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-01-fr-goal created=2026-12-21T00:22:19+00:00 -->
+### page-explainers-01-fr-goal · discovery · docs/explainers/01-fr-goal.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- tldr and line 76: the run record was said to be on the feature branch and in the PR; under quiet it is on fr (fr settings paths: FR_RUNS_DIR)
+- 282-288: the .fr/ space was described as 'usually the repository itself', repo first (config/space.py:59)
+- 318, 346, 557: run, records and usage paths named only for repo (artifacts/clean_layout.py:103-110)
+- 403-407: the record was said to reach the PR and the archive; under quiet nothing moves
+- 699-713: the record was said to be written inside the workspace
+- 793: the spec file name was given only as -design.md; under quiet it is spec.md (clean_layout.py:91)
+- 900-905 and 2141: the manual-phase note and the spec-and-plan PR were described only for repo
+- 1013 and 1179: .fr/lenses.yaml and .fr/candidate-install were not located (config/space.py:68)
+- 1033 and 1494: shape and pr-body file names given only for repo (artifacts/layout.py:326-327)
+- 1103: 'the PR shows the sequence of steps' is true only under repo
+- 1341 and 1358-1407: ops stage 8 and the close-out brief described only the repo housekeeping flow (run/closeout.py:397-412)
+- 1443-1462: inputs table rows gave repo paths, and repo settings came first
+- 1465-1478: 'one committed file read from the default branch' is the repo case; quiet reads fr-config
+- 1519-1540: the housekeeping PR in the ask paragraph exists only under repo
+- 1558-1567: R3a gaps: no 'no fr/fr-config branch' condition, --quiet and per-run stealth not stated (settings/initialize.py:116-121, commands/settings_cmd.py:158-164)
+- 1633-1641: the page said fr ops gate and fr debt archive-pr refuse under quiet; ops gate works and archive-pr skips with exit 0 (commands/debt_cmd.py:532-539, isolation/rename.py:131-138)
+- 2146: 'the same record is in the pull request' is true only under repo
+
+Changed: Each statement above now names its placement, quiet first, and states the R3a defaults. I added a paragraph describing the quiet close-out brief and replaced the inputs-table rows and the settings intro. Reviewed stamp updated.
