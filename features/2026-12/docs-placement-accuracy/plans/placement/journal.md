@@ -447,3 +447,119 @@ reaches the generated CLI tree in docs/reference/cli.md is phase 5's to judge (R
 ### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
 
 Prose corrections to fifteen explainer pages and one figure, each a local qualification of a statement where it stands; no code, and no repeated text worth folding into a shared section.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-12-21T00:40:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · fr-init.md:53-55, 01-fr-goal.md:1609-1611, fr-isolation.md:258-259 say `fr settings init --stealth` chooses the placement; code writes a target settings file and stealth is always per run (settings/lo (phase 4)
+
+Reviewer ReviewPhase4Explainers: fr-init.md:53-55, 01-fr-goal.md:1609-1611, fr-isolation.md:258-259 say `fr settings init --stealth` chooses the placement; code writes a target settings file and stealth is always per run (settings/load.py:290-297)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2 created=2026-12-21T00:40:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r2 · finding [open] (reviewer: in scope) · 01-fr-goal.md:424,1199-1200,2210-2211 say the PR body links the run record under quiet; it links spec and plan _meta.yaml only (record/pr_body.py:2095-2155) (phase 4)
+
+Reviewer ReviewPhase4Explainers: 01-fr-goal.md:424,1199-1200,2210-2211 say the PR body links the run record under quiet; it links spec and plan _meta.yaml only (record/pr_body.py:2095-2155)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3 created=2026-12-21T00:40:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r3 · finding [open] (reviewer: in scope) · fr-acceptance.md:301-303 gives $FR_ARTIFACT_ROOT/docs/acceptance/report.html; from a workspace the report lands under the feature dir (paths.py:258-276, acceptance_cmd.py:279) (phase 4)
+
+Reviewer ReviewPhase4Explainers: fr-acceptance.md:301-303 gives $FR_ARTIFACT_ROOT/docs/acceptance/report.html; from a workspace the report lands under the feature dir (paths.py:258-276, acceptance_cmd.py:279)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4 created=2026-12-21T00:40:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r4 · finding [open] (reviewer: in scope) · fr-debugging.md:48-50 says a batch driver reads the run "under repo from the pull request"; the batch engine refuses repo (triage/placement_gate.py:44-55) (phase 4)
+
+Reviewer ReviewPhase4Explainers: fr-debugging.md:48-50 says a batch driver reads the run "under repo from the pull request"; the batch engine refuses repo (triage/placement_gate.py:44-55)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5 created=2026-12-21T00:40:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r5 · finding [open] (reviewer: in scope) · fr-wave-driver.md deletions are true but silently settle #2143 r13/r14 against the spec's "does not claim"; record it on #2143 and the PR; line 98 "wave's close-out stays last" left behind (phase 4)
+
+Reviewer ReviewPhase4Explainers: fr-wave-driver.md deletions are true but silently settle #2143 r13/r14 against the spec's "does not claim"; record it on #2143 and the PR; line 98 "wave's close-out stays last" left behind
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6 created=2026-12-21T00:40:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r6 · finding [open] (reviewer: in scope) · wave-of-batches.svg:48 label "post_merge, one fr commit" (~188 px mono at 12.5 px from x=274) overruns its panel edge at x=460; shorten it (phase 4)
+
+Reviewer ReviewPhase4Explainers: wave-of-batches.svg:48 label "post_merge, one fr commit" (~188 px mono at 12.5 px from x=274) overruns its panel edge at x=460; shorten it
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7 created=2026-12-21T00:40:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r7 · finding [open] (reviewer: in scope) · index.md's isolation-boundary figure says "every edit lands here" in the worktree; under quiet spec/plan edits land in the fr worktree; disposition missed it (phase 4)
+
+Reviewer ReviewPhase4Explainers: index.md's isolation-boundary figure says "every edit lands here" in the worktree; under quiet spec/plan edits land in the fr worktree; disposition missed it
+
+<!-- fr:journal kind=finding scope=plan id=p4-r8 created=2026-12-21T00:40:54+00:00 phase=4 state=open review_scope=in -->
+### p4-r8 · finding [open] (reviewer: in scope) · fr-progress.md:49-51 says the merge is recorded on the `fr` branch under quiet and stealth; stealth records on the tracking branch (phase 4)
+
+Reviewer ReviewPhase4Explainers: fr-progress.md:49-51 says the merge is recorded on the `fr` branch under quiet and stealth; stealth records on the tracking branch
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9 created=2026-12-21T00:40:54+00:00 phase=4 state=open review_scope=out -->
+### p4-r9 · finding [open] (reviewer: out of scope) · under quiet, fr init scaffold writes .devcontainer/fr-profiles.yaml, which located() ignores while fr-config is fetched (scaffold.py:772-775, config/space.py:631-633) (phase 4)
+
+Reviewer ReviewPhase4Explainers: under quiet, fr init scaffold writes .devcontainer/fr-profiles.yaml, which located() ignores while fr-config is fetched (scaffold.py:772-775, config/space.py:631-633)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10 created=2026-12-21T00:40:54+00:00 phase=4 state=open review_scope=out -->
+### p4-r10 · finding [open] (reviewer: out of scope) · quiet close-out brief says to file findings by hand and run fr archive --branch (run/closeout.py:398-411), never naming fr closeout feature, which files them (closeout.py:1592-1600) (phase 4)
+
+Reviewer ReviewPhase4Explainers: quiet close-out brief says to file findings by hand and run fr archive --branch (run/closeout.py:398-411), never naming fr closeout feature, which files them (closeout.py:1592-1600)
+
+<!-- fr:journal kind=decision scope=plan id=p4-overlap-2143 created=2026-12-21T00:40:54+00:00 phase=4 -->
+### p4-overlap-2143 · decision · fr-wave-driver.md's removed collected-close-out paragraphs settle #2143's l-docs-accuracy-r13 and r14 text; r12 stays with #2143 (phase 4)
+
+The three removed paragraphs described the retired collected close-out (repo's path) and contradicted the page's own section 3 and triage/batch_closeout.py:59-70 / closeout.py:1592-1630. Removing them is a placement correction. They are the passages #2143 lists as l-docs-accuracy-r13 and r14. This change does not claim #2143's closure; its owner decides. Line 98 ('the wave's close-out stays last', #2143 r12) is untouched here.
+
+<!-- fr:journal kind=review scope=plan id=review-p4 created=2026-12-21T00:40:54+00:00 phase=4 -->
+### review-p4 · review · Phase 4 review: 8 in-scope findings fixed or recorded, 2 out of scope (phase 4)
+
+The dispatched reviewer ReviewPhase4Explainers (anthropic/claude-opus-5-5) reviewed d0a2b5a57d against spec R1-R4, R3a and R14, reading each changed explainer in full.
+
+It confirmed: the fr-init R3a list, scaffold, run/usage/shape names, close-out brief, archive-pr, rename, gate pass, hooks, acceptance init, the driver's placement gate, R14 kept, and that the deletion is true to the code.
+
+It raised p4-r1..r8 (in scope) and p4-r9, r10 (out of scope: existing code defects the executor noted). All seven in-scope text fixes are in f607dde85e, and p4-r5 is recorded as decision p4-overlap-2143.
+
+Afterwards: no placement or stale finding on the explainers; site build 37 pages; fast tier (-n 0) 2386 passed, exit 0.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-12-21T00:40:54+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: fr-init.md:53-55, 01-fr-goal.md:1609-1611, fr-isolation.md:258-259 say `fr settings init --stealth` chooses the placement; code writes a target settings file and stealth is always per run (settings/lo (phase 4)
+
+f607dde85e: fr-init.md has a separate Stealth item, and 01-fr-goal.md and fr-isolation.md say --stealth only writes a stealth target's settings and that stealth is chosen per run (settings_cmd.py:357-363, settings/load.py:290-297). Spec R3a is reworded to match.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2-resolved created=2026-12-21T00:40:54+00:00 phase=4 state=fixed resolves=p4-r2 -->
+### p4-r2-resolved · finding [fixed] · resolves p4-r2: 01-fr-goal.md:424,1199-1200,2210-2211 say the PR body links the run record under quiet; it links spec and plan _meta.yaml only (record/pr_body.py:2095-2155) (phase 4)
+
+f607dde85e: 01-fr-goal.md now puts the run record in $FR_RUNS_DIR/<run>/, beside the spec and plan the PR body links (pr_body.py:2095-2155).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3-resolved created=2026-12-21T00:40:54+00:00 phase=4 state=fixed resolves=p4-r3 -->
+### p4-r3-resolved · finding [fixed] · resolves p4-r3: fr-acceptance.md:301-303 gives $FR_ARTIFACT_ROOT/docs/acceptance/report.html; from a workspace the report lands under the feature dir (paths.py:258-276, acceptance_cmd.py:279) (phase 4)
+
+f607dde85e: fr-acceptance.md now gives both report paths and says the command prints the path (paths.py:258-276, acceptance_cmd.py:279-280).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4-resolved created=2026-12-21T00:40:54+00:00 phase=4 state=fixed resolves=p4-r4 -->
+### p4-r4-resolved · finding [fixed] · resolves p4-r4: fr-debugging.md:48-50 says a batch driver reads the run "under repo from the pull request"; the batch engine refuses repo (triage/placement_gate.py:44-55) (phase 4)
+
+f607dde85e: fr-debugging.md drops the repo clause; the driver serves quiet and stealth only (placement_gate.py:44-55).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5-resolved created=2026-12-21T00:40:54+00:00 phase=4 state=fixed resolves=p4-r5 -->
+### p4-r5-resolved · finding [fixed] · resolves p4-r5: fr-wave-driver.md deletions are true but silently settle #2143 r13/r14 against the spec's "does not claim"; record it on #2143 and the PR; line 98 "wave's close-out stays last" left behind (phase 4)
+
+Recorded rather than reworked: the deletion is kept as a true placement correction. Decision p4-overlap-2143 (this record) and the PR body name #2143's l-docs-accuracy-r13 and r14 as settled by these paragraphs' removal, without claiming #2143's closure. fr-wave-driver.md:98 (#2143 r12) is left to #2143 untouched, and the operator's orchestrator is told so the #2143 owner can update its line references.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6-resolved created=2026-12-21T00:40:54+00:00 phase=4 state=fixed resolves=p4-r6 -->
+### p4-r6-resolved · finding [fixed] · resolves p4-r6: wave-of-batches.svg:48 label "post_merge, one fr commit" (~188 px mono at 12.5 px from x=274) overruns its panel edge at x=460; shorten it (phase 4)
+
+f607dde85e: the wave-of-batches labels are shortened (wide 'post_merge, one commit'; narrow 'post_merge, then one commit'). test_build_site passes.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7-resolved created=2026-12-21T00:40:54+00:00 phase=4 state=fixed resolves=p4-r7 -->
+### p4-r7-resolved · finding [fixed] · resolves p4-r7: index.md's isolation-boundary figure says "every edit lands here" in the worktree; under quiet spec/plan edits land in the fr worktree; disposition missed it (phase 4)
+
+f607dde85e: the isolation-boundary svgs say 'every code edit lands', in the text and the <title>.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r8-resolved created=2026-12-21T00:40:54+00:00 phase=4 state=fixed resolves=p4-r8 -->
+### p4-r8-resolved · finding [fixed] · resolves p4-r8: fr-progress.md:49-51 says the merge is recorded on the `fr` branch under quiet and stealth; stealth records on the tracking branch (phase 4)
+
+f607dde85e: fr-progress.md says the merge is recorded on the placement branch (fr under quiet, the tracking branch under stealth) (placement/ledger.py:188-192).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9-resolved created=2026-12-21T00:40:54+00:00 phase=4 state=open resolves=p4-r9 out_of_scope=true -->
+### p4-r9-resolved · finding [out-of-scope] · resolves p4-r9: under quiet, fr init scaffold writes .devcontainer/fr-profiles.yaml, which located() ignores while fr-config is fetched (scaffold.py:772-775, config/space.py:631-633) (phase 4)
+
+Existing behaviour of fr init scaffold under quiet (isolation/scaffold.py:772-775, config/space.py:631-633), not caused by this docs change. fr-init.md now documents it truthfully. The code fix is a separate change, filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10-resolved created=2026-12-21T00:40:54+00:00 phase=4 state=open resolves=p4-r10 out_of_scope=true -->
+### p4-r10-resolved · finding [out-of-scope] · resolves p4-r10: quiet close-out brief says to file findings by hand and run fr archive --branch (run/closeout.py:398-411), never naming fr closeout feature, which files them (closeout.py:1592-1600) (phase 4)
+
+Existing close-out brief text in run/closeout.py:398-411, not caused by this change. 01-fr-goal.md now describes both paths. Changing the brief is a code change outside this docs workstream, filed at deliver.
