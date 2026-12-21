@@ -331,12 +331,11 @@ the row also shows `missing-rule`. That is never protection. An owner's personal
 grant from `fr settings trust` does not change it. `--yes` refuses such a
 repository with `rules-plan` before any step. The rule it would end with cannot be
 written there. The same notice on another host or a public repository stays
-unreadable, as does any other 403. A 404 on classic protection means there is
-none, if the branch confirms that classic protection is off. Any other 404 stays
-unreadable. A branch may share no commit with the default branch: GitHub's
-comparison then answers HTTP 404 with no common ancestor.
-The script holds such a branch as `unrelated-history`, since its pending work is
-unknown.
+unreadable, as does any other 403. A branch may share no commit with the default
+branch: GitHub's comparison then answers HTTP 404 with no common ancestor. The
+script holds such a branch as `unrelated-history`, since its pending work is
+unknown. A 404 on classic protection means there is none, if the branch confirms
+that classic protection is off. Any other 404 stays unreadable.
 
 A retained queue slot (`fr-queue/<scope>/slot-<k>`) that the default branch
 holds is idle. A release train builds each slot on the combination of the slot
