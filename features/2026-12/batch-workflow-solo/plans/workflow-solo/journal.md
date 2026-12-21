@@ -681,3 +681,88 @@ Joins live once in fr.verification.lifecycle; fr release status and the waiting 
 ### no-refactor-p5-t3 · discovery · no-refactor-because P5.T3 (phase 5)
 
 The installed path is checked, not rebuilt: the placement walks start on the frozen version-1 shapes the recorded @1 runs keep, solo-lifecycle walks the shipped schema 2, and the only shared scenario helpers added are brief_unit/brief_ticket and v1_defaults.
+
+<!-- fr:journal kind=review scope=plan id=reviewed-lifecycle created=2026-12-21T03:12:11+00:00 phase=5 -->
+### reviewed-lifecycle · review · Independent review raised eight lifecycle findings, p5-r1 through p5-r8 (phase 5)
+
+LifecycleReview (anthropic/claude-opus-5-5, the operator's m1 pin) reviewed b1738e9a..2880b409 (phase 5 core) and 8779abe5..e6938c9f (CI-regression fixes). All eight findings were in scope and are fixed with tests by SoloP5Fix (r1-r6, r8) and SoloWalkFix (r7). Its judgement on the three known concerns: resolving a finding during an open deliver and creating the forge issue before the journal write are not caused by this change; the v1-only placement walks were r7. Verifying the fixes found two more defects this feature introduced, recorded below as orchestrator notes and fixed. CI on e6938c9f had 27 failing tests and site-build; all fixed. Final local checks: ruff and mypy clean (716 files), docs 37 current, 483 + 1221 unit tests and 13 installed scenarios passed. CI on the pushed head is the suite evidence.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1 created=2026-12-21T03:12:11+00:00 phase=5 state=open review_scope=in -->
+### p5-r1 · finding [open] (reviewer: in scope) · A planless run post-merge tester obligation passes via fr gate pass with no recorded outcome; the post-merge walker refused planless runs. (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2 created=2026-12-21T03:12:11+00:00 phase=5 state=open review_scope=in -->
+### p5-r2 · finding [open] (reviewer: in scope) · The planless ops-post route ran ops before merge and without merge-head or landing-order checks. (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3 created=2026-12-21T03:12:11+00:00 phase=5 state=open review_scope=in -->
+### p5-r3 · finding [open] (reviewer: in scope) · fr gate pass refused or short-circuited when the shared gate label was removed or hand-moved, so a typed obligation could not be discharged. (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4 created=2026-12-21T03:12:11+00:00 phase=5 state=open review_scope=in -->
+### p5-r4 · finding [open] (reviewer: in scope) · publish_obligations never replaced an earlier marker when a redelivered declaration owed nothing, so stale obligations held forever. (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5 created=2026-12-21T03:12:11+00:00 phase=5 state=open review_scope=in -->
+### p5-r5 · finding [open] (reviewer: in scope) · publish_obligations deduplicated against any earlier identical marker, so A then B then A left B latest and every pass was refused. (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6 created=2026-12-21T03:12:11+00:00 phase=5 state=open review_scope=in -->
+### p5-r6 · finding [open] (reviewer: in scope) · A typed ops-pre owed with no bound release was not a release wait in fr release status or release_forge.py once its label was removed. (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r7 created=2026-12-21T03:12:11+00:00 phase=5 state=open review_scope=in -->
+### p5-r7 · finding [open] (reviewer: in scope) · Installed placement walks ran frozen v1, so no installed scenario walked shipped schema-2 delivery with a PR check. (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r8 created=2026-12-21T03:12:11+00:00 phase=5 state=open review_scope=in -->
+### p5-r8 · finding [open] (reviewer: in scope) · release_forge.py named a nonexistent test file as the agreement guard. (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=closeout-planless-outcomes created=2026-12-21T03:12:11+00:00 phase=5 state=open review_scope=in -->
+### closeout-planless-outcomes · finding [open] (reviewer: in scope) · A hand-run fr closeout feature did not wait for a planless run post-merge tester outcomes (R13), and the DoD reported an earlier landing outcome as discharged. (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=detached-status-wait created=2026-12-21T03:12:11+00:00 phase=5 state=open review_scope=in -->
+### detached-status-wait · finding [open] (reviewer: in scope) · fr run status on a schema-2 run from a detached checkout reported uncommitted cursor bytes for a snapshot copy. (phase 5)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1-resolved created=2026-12-21T03:12:11+00:00 phase=5 state=fixed resolves=p5-r1 -->
+### p5-r1-resolved · finding [fixed] · resolves p5-r1: A planless run post-merge tester obligation passes via fr gate pass with no recorded outcome; the post-merge walker refused planless runs. (phase 5)
+
+fr/tester/post.py: planless post-merge tester outcomes are discovery entries bound to run, instance, step, landing and digest; gate_items requires a latest bound ran/na; fr tester gate --run walks planless runs. tests/unit/test_planless_post_merge.py covers the review input and five forged outcomes.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2-resolved created=2026-12-21T03:12:11+00:00 phase=5 state=fixed resolves=p5-r2 -->
+### p5-r2-resolved · finding [fixed] · resolves p5-r2: The planless ops-post route ran ops before merge and without merge-head or landing-order checks. (phase 5)
+
+fr/ops/post_ready.py: fr ops apply/attest/prove --run refuse a planless post-merge op until merged, published obligations match, any owed ops-pre is released for the digest at the merged head, and no earlier landing holds an ordering instance. Tested before merge and per refusal.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3-resolved created=2026-12-21T03:12:11+00:00 phase=5 state=fixed resolves=p5-r3 -->
+### p5-r3-resolved · finding [fixed] · resolves p5-r3: fr gate pass refused or short-circuited when the shared gate label was removed or hand-moved, so a typed obligation could not be discharged. (phase 5)
+
+fr gate pass skips the label gate for a schema-2 run still owing the instance; pass_gate sets -passed only on the complete join. Tested with the label removed and hand-moved.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4-resolved created=2026-12-21T03:12:11+00:00 phase=5 state=fixed resolves=p5-r4 -->
+### p5-r4-resolved · finding [fixed] · resolves p5-r4: publish_obligations never replaced an earlier marker when a redelivered declaration owed nothing, so stale obligations held forever. (phase 5)
+
+publish_obligations replaces an earlier marker with pre=no post=none when redelivery owes nothing; holds delivery if comments are off. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5-resolved created=2026-12-21T03:12:11+00:00 phase=5 state=fixed resolves=p5-r5 -->
+### p5-r5-resolved · finding [fixed] · resolves p5-r5: publish_obligations deduplicated against any earlier identical marker, so A then B then A left B latest and every pass was refused. (phase 5)
+
+Dedupe compares only with this run latest trusted marker. A then B then A posts three times. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6-resolved created=2026-12-21T03:12:11+00:00 phase=5 state=fixed resolves=p5-r6 -->
+### p5-r6-resolved · finding [fixed] · resolves p5-r6: A typed ops-pre owed with no bound release was not a release wait in fr release status or release_forge.py once its label was removed. (phase 5)
+
+release status and release_forge.py hold ops-pre while a run owes it with no release for its digest at the merged head. Five agreement cases in test_lifecycle_joins plus merged_facts wiring.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r7-resolved created=2026-12-21T03:12:11+00:00 phase=5 state=fixed resolves=p5-r7 -->
+### p5-r7-resolved · finding [fixed] · resolves p5-r7: Installed placement walks ran frozen v1, so no installed scenario walked shipped schema-2 delivery with a PR check. (phase 5)
+
+Quiet and stealth placement walks run shipped schema-2 fr-goal through delivery against a stateful fake gh with a github-shaped origin served by a fake ssh; quiet atomic publication and stealth no-early-push asserted. 11 scenarios passed.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r8-resolved created=2026-12-21T03:12:11+00:00 phase=5 state=fixed resolves=p5-r8 -->
+### p5-r8-resolved · finding [fixed] · resolves p5-r8: release_forge.py named a nonexistent test file as the agreement guard. (phase 5)
+
+release_forge.py names tests/unit/test_lifecycle_joins.py.
+
+<!-- fr:journal kind=finding scope=plan id=closeout-planless-outcomes-resolved created=2026-12-21T03:12:11+00:00 phase=5 state=fixed resolves=closeout-planless-outcomes -->
+### closeout-planless-outcomes-resolved · finding [fixed] · resolves closeout-planless-outcomes: A hand-run fr closeout feature did not wait for a planless run post-merge tester outcomes (R13), and the DoD reported an earlier landing outcome as discharged. (phase 5)
+
+close_out holds per undischarged declared post-merge tester step at the feature merged landing (unreadable inputs hold); DoD takes the merged head as landing and reports owed without one. tests/unit/test_closeout_planless_post.py (8) and a DoD test.
+
+<!-- fr:journal kind=finding scope=plan id=detached-status-wait-resolved created=2026-12-21T03:12:11+00:00 phase=5 state=fixed resolves=detached-status-wait -->
+### detached-status-wait-resolved · finding [fixed] · resolves detached-status-wait: fr run status on a schema-2 run from a detached checkout reported uncommitted cursor bytes for a snapshot copy. (phase 5)
+
+publication.waiting returns None for a snapshot copy. test_a_schema_2_run_read_from_a_detached_checkout_waits_on_no_publication fails without the fix.

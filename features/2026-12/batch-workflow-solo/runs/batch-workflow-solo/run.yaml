@@ -3,7 +3,7 @@ run: 2026-12-batch-workflow-solo
 workflow: fr-goal@1
 branch: feat/batch-workflow-solo
 started: '2026-12-20T15:02:34+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -51,8 +51,8 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: running
-    at: '2026-12-21T01:32:55+00:00'
+    state: done
+    at: '2026-12-21T03:12:27+00:00'
     members:
     - implement-phase
     - review-phase
@@ -225,11 +225,19 @@ steps:
         evidence:
           visual: none
       phase/5/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-21T01:32:55+00:00'
           harness: omp
+          model: anthropic/claude-opus-5-5
           session: 09295f0e-81a8-43f1-b2a2-91e8032f52a3
+          returned: '2026-12-21T03:12:27+00:00'
+          outcome: done
+        evidence:
+          review: reviewed-lifecycle
+          reviewer: LifecycleReview
+          visual: none
+          findings: p5-ci-defects,p5-gate-planless,p5-flip-fallout,p5-unverified,p5-pre-existing-failures,p5-debug-deliver-filing,p5-group-resolve-issued,p5-settings-catch-wide,p5-r1,p5-r2,p5-r3,p5-r4,p5-r5,p5-r6,p5-r7,p5-r8,closeout-planless-outcomes,detached-status-wait
   journal-check:
     state: pending
   lens-review:
