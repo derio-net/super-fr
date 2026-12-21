@@ -247,6 +247,8 @@ def test_quiet_builds_from_the_fetched_tip_and_proposes_it(
     assert path == ".fr/lenses.yaml"
     assert text == reset_config(CONFIG, "docs-accuracy", SHIPPED)
     assert "docs-accuracy" in message
+    # its subject went through the template seam, which adds fr's trailer (R14)
+    assert message.rstrip("\n").splitlines()[-1] == "Fr-Commit: bookkeeping"
     assert "https://example.com/pr/7" in r.output
     assert (quiet / ".fr" / "lenses.yaml").read_text() == "disable: [tests]\n"
     assert (repo / ".fr" / "lenses.yaml").read_text() == CONFIG

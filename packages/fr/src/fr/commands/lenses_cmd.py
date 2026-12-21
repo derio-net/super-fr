@@ -220,6 +220,7 @@ def _reset_on_branch(root: Any, space: ConfigSpace, lens_id: str, *, yes: bool) 
     """Quiet and stealth: from the configuration branch's FETCHED tip, never the local
     worktree, proposed through fr's configuration-change pull request."""
     from fr.config import migrate
+    from fr.git_policy.templates import fr_message
 
     tree_path = space.tree_path(REPO_CONFIG_REL.as_posix())
     try:
@@ -234,9 +235,10 @@ def _reset_on_branch(root: Any, space: ConfigSpace, lens_id: str, *, yes: bool) 
         if not yes:
             _preview(f"propose {tree_path} on {space.ref}", new)
             return
-        opened = writer.propose(
-            tree_path, new, f"chore(fr): reset the {lens_id} lens to the shipped text"
+        message = fr_message(
+            root, f"chore(fr): reset the {lens_id} lens to the shipped text", of_run=False
         )
+        opened = writer.propose(tree_path, new, message)
     except (SettingsError, LensError) as e:
         raise _refuse(str(e)) from e
     typer.echo(f"fr lenses reset: proposed {tree_path} on {space.ref} ({_NOT_KEPT}): {opened}")
