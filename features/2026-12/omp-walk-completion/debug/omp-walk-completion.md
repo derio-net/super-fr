@@ -34,3 +34,8 @@ Native reader over this session file, `verify_walk` (deliver's walk witness) on 
 - f71445081 `fr/run`: the call ended 14:04:35.298Z (the ack), exit None; `orchestrator_ran_since` -> `[]`; refused "no command of yours ran it" (the #2155 symptom).
 - fix 5064f4c752: began 14:03:35.277Z, ended 14:04:41.926Z (its job_result), exit 0; one window; the log mtime lies after the ack and before the completion; witness `20261221T140441Z.log@ed5e19a9c6ae`.
 The ack had `async.state: running` and no `trace.status`. No evidence or transcript was edited; only windows, stamps and verdicts were printed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-21T14:09:54+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · async-bash.jsonl fixture leaks the operator's home path/username base64-encoded in trace.units[].syntax on lines 3-4, contrary to the README's redaction claim
+
+Reviewer Review2155: the readable script/command fields were rewritten to /opt/fr but the raw parse buffer `trace.units[].syntax` of the acknowledgement and the job_result still decodes to the unredacted pin path. No test reads `syntax`.
