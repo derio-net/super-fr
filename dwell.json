@@ -20,11 +20,11 @@
       "truncated": false
     },
     "workflow-solo": {
-      "column": "pr-open",
-      "column_since": "2026-12-20T15:50:31.073953Z",
+      "column": "needs-reviewer",
+      "column_since": "2026-12-21T13:23:06.066619Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-21T12:10:32.177711Z",
+      "wait": "you",
+      "wait_since": "2026-12-21T13:23:06.066619Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -81,6 +81,13 @@
           "wait": "queue",
           "start": "2026-12-21T09:09:48.095306Z",
           "end": "2026-12-21T12:10:32.177711Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-21T12:10:32.177711Z",
+          "end": "2026-12-21T13:23:06.066619Z",
           "first_seen": false
         }
       ],
