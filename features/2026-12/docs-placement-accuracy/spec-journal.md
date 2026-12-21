@@ -625,3 +625,16 @@ Findings:
 - 405: a forced down preserving records under docs/fr/ is repo-only (isolation/preserve.py:73-75)
 
 Changed: Each corrected and qualified; the table reordered quiet first. Stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-progress created=2026-12-21T00:24:45+00:00 -->
+### page-explainers-fr-progress · discovery · docs/explainers/fr-progress.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- 37-46: 'merged only when every agentic phase is on the default branch' is the repo rule; under quiet a plan merges with its feature's branch (closeout.py:249-256)
+- 57: fr status example given only with a docs/fr/plans path
+- 92: hand-edit heading and text named only docs/fr/
+- 113-140: the archive section treated repo as 'the default placement'; git mv and staging are repo-only
+
+Changed: Quiet first in each, plus fr closeout feature; heading renamed (no inbound anchors). Stamp updated.
