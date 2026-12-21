@@ -5,3 +5,8 @@
 ### repro-2158 · repro · Inventory holds a completed train's superseded release slot
 
 Offline synthetic forge (tests/unit/fixtures/adopt_quiet/offline.py): quiet repo whose queue record has a 3-slot release train landing slot 3, then one-slot trains; slot 2 keeps its provisional release (one commit on its landed combination). Base script `--redacted example-one` prints `quiet without-app blocked queue`, summary blocked=1, exit 1. Cause: `inspect` holds every `fr-queue/` tip the default branch does not contain.
+
+<!-- fr:journal kind=repro scope=debug id=repro-2159 created=2026-12-21T20:19:10+00:00 -->
+### repro-2159 · repro · Inventory collapses plan notice, unrelated histories and missing trees into unreadable
+
+Same offline harness, synthetic GitHub answers. (a) private GitHub.com repo whose fr-config rules read answers GitHub's exact HTTP 403 upgrade-or-public notice: base prints `unreadable`, exit 1. (b) branch compare answering HTTP 404 'No common ancestor': whole repo `unreadable`. (c) size 0, default branch present, default tip tree 404: `unreadable` with no code, nothing distinguishes it from emptiness or denial. Cause: `get()` raised one undifferentiated `unreadable` for every non-2xx answer.
