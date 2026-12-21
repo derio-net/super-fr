@@ -16,7 +16,7 @@ covers:
   - packages/fr-cncd/src/**
   - packages/fr-herdr/src/fr_herdr/runner.py
   - packages/fr-claude-cloud/src/**
-reviewed: 2026-12-19 a first assignment must open with the header naming the pinned commit; the pin also binds each phase's tracker and the runner for the whole plan; quiet dispatch is pinned (D28); apply proposes a dispatch pin on fr-config, discovery and every tick verify it afresh, runners get the pinned bytes; 2026-12-16 herdr-core-runner, a fourth adapter, herdr-core, starts whole-run sessions in hc terminals; 2026-12-15 still true after omp readers (validate_model accepts omp provider/id; the dispatch flow is unchanged); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-08 still true; the dispatch skill names the archive by the command that resolves it, not by a path (metadata-off-product-branch R19); 2026-12-01 still true after restart-fresh-sessions phase 1 (the restart summary gains two defaulted fields, lost names and unreadable ages; the runner protocol is otherwise unchanged); 2026-11-30 still true after herdr-restart-truth (a restart failure reason names its recovery; the runner protocol is unchanged); 2026-11-30 still true after batch-driver-truth phase 3 (herdr messages the agent pane and a restart restores the name; the runner protocol is unchanged); 2026-11-27 board-session-state adds the optional SessionActivity protocol, described above; 2026-11-27 still true, import-only change (plan_ops split); 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-19 the dedup failure reason (#1499) and the cncd symlink refusal (#1501); 2026-11-15 no shipped tick caller; preflight reasons; issues stranded on the removed VK runner
+reviewed: 2026-12-21 the worked example names the plan by its id under quiet first and by its folder under `repo`; the tracking writeback, the archive hint, the settings file and "needs the plan and spec merged first" say which placement they mean (docs-placement-accuracy); 2026-12-19 a first assignment must open with the header naming the pinned commit; the pin also binds each phase's tracker and the runner for the whole plan; quiet dispatch is pinned (D28); apply proposes a dispatch pin on fr-config, discovery and every tick verify it afresh, runners get the pinned bytes; 2026-12-16 herdr-core-runner, a fourth adapter, herdr-core, starts whole-run sessions in hc terminals; 2026-12-15 still true after omp readers (validate_model accepts omp provider/id; the dispatch flow is unchanged); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-08 still true; the dispatch skill names the archive by the command that resolves it, not by a path (metadata-off-product-branch R19); 2026-12-01 still true after restart-fresh-sessions phase 1 (the restart summary gains two defaulted fields, lost names and unreadable ages; the runner protocol is otherwise unchanged); 2026-11-30 still true after herdr-restart-truth (a restart failure reason names its recovery; the runner protocol is unchanged); 2026-11-30 still true after batch-driver-truth phase 3 (herdr messages the agent pane and a restart restores the name; the runner protocol is unchanged); 2026-11-27 board-session-state adds the optional SessionActivity protocol, described above; 2026-11-27 still true, import-only change (plan_ops split); 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-19 the dedup failure reason (#1499) and the cncd symlink refusal (#1501); 2026-11-15 no shipped tick caller; preflight reasons; issues stranded on the removed VK runner
 ---
 
 <!-- site:illustration up-robots -->
@@ -42,13 +42,24 @@ workspace. Dispatch is for phase-sized work handed to someone or something else.
 
 ## A worked example
 
+In a quiet repository, name the plan by its id, or by its folder below `$FR_PLANS_DIR`
+(`fr settings paths --shell`):
+
+```bash
+fr status 2026-11-webhook-limiter--implement
+fr apply  2026-11-webhook-limiter--implement
+```
+
+Under the `repo` placement, name it by its folder on your branch:
+
 ```bash
 fr status docs/fr/plans/2026-11-11-webhook-limiter
 fr apply  docs/fr/plans/2026-11-11-webhook-limiter
 ```
 
 `fr status` is the read-only audit. A locally complete plan shows "would refuse create":
-it is done, so archive it instead of dispatching it. `fr apply` with no flag is a **dry
+it is done, so close it out (under `repo`, archive it) instead of dispatching it. `fr apply`
+with no flag is a **dry
 run**. It lists what it would do: ensure labels, create an issue, edit labels, edit a
 body, set a state. Read the preview, then act.
 
@@ -63,10 +74,10 @@ fr apply docs/fr/plans/2026-11-11-webhook-limiter --to cncd --yes
 runner name against the registered runners, and enforces the reachability gate. It also
 refuses a runner that does not take phases, before it calls the forge (see "Which runners
 are there?" below). `--yes` applies.
-Afterwards fr prints the URLs of the issues it created. It stages the `tracking_issue`
-line into each affected phase file.
+Afterwards fr prints the URLs of the issues it created. Under `repo` it stages the
+`tracking_issue` line into each affected phase file.
 
-Commit and push that change, and name the issue URLs in the
+Under `repo`, commit and push that change, and name the issue URLs in the
 commit body. Then the runner's checkout can see them, and you have a trail if a dispatch
 turns out to be wrong.
 
@@ -195,7 +206,8 @@ The issue then moves through labels that fr derives from what GitHub shows:
 A `[manual]` phase closes once its completion records a time and a note, with no PR. That
 is why `fr apply` is safe to run before a PR merges: it can only set `pr-ready` then.
 
-A repo can opt out of these writes in its `.fr/settings.yaml`. Under `forge.issues: off`
+A repo can opt out of these writes in its `.fr/settings.yaml`, in its configuration space
+(on `fr-config` under quiet). Under `forge.issues: off`
 or `forge.labels: off`, `fr apply --yes` refuses with exit 2, and the dry run warns that
 it would. Under `forge.issues: off`, `fr undispatch --yes` refuses with exit 2 too. The
 bridge skips each kind of write (labels or issues) that is off for the repo. See
@@ -221,7 +233,7 @@ bridge skips each kind of write (labels or issues) that is off for the repo. See
 | Exit | Meaning | What to do |
 |---|---|---|
 | 0 | success, or nothing to change | relay any issue URLs |
-| 2 | usage error, completion-guard refusal, legacy layout, or (quiet) a dispatch pin proposed or refused | read the message; `fr archive` a finished plan, `--force` to override, `fr migrate dirs --yes` for the layout; under quiet, get the pin pull request reviewed and merged, then fetch and rerun |
+| 2 | usage error, completion-guard refusal, legacy layout, or (quiet) a dispatch pin proposed or refused | read the message; a finished plan is archived (`fr archive`, under `repo`) or closed out (under quiet), `--force` to override, `fr migrate dirs --yes` for the layout; under quiet, get the pin pull request reviewed and merged, then fetch and rerun |
 | 4 | forge CLI or network failure | check the forge CLI's auth and retry |
 | 5 | the plan failed to parse | inspect the plan files |
 
@@ -301,7 +313,8 @@ reading the screen of each idle Claude pane; a runner without it simply reports 
 
 - A runner's bridge never creates issues (only `fr apply --yes` does, at an operator's
   command), and never implements work itself.
-- Dispatch needs the plan and spec merged first. That is a feature: the runner works from
+- Dispatch needs the plan and spec published first: merged to the default branch under
+  `repo`, pushed to `fr` and pinned under quiet. That is a feature: the runner works from
   its own checkout.
 - Operating a runner is not queueing to it, and neither is implementing the phase. See
   [fr-brainstorming-and-plan](fr-brainstorming-and-plan.md) for what the executor does.

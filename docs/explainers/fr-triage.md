@@ -19,7 +19,7 @@ covers:
   - packages/fr/src/fr/commands/triage_origins_cmd.py
   - packages/fr/src/fr/commands/triage_kanban_cmd.py
   - packages/fr/src/fr/commands/triage_drive_loop.py
-reviewed: 2026-12-20 ranked epic groups and read-only order warnings
+reviewed: 2026-12-21 the `.fr/triage.yaml` and `.fr/settings.yaml` keys the page sends you to (`queue:`, `lane_owners`, `triage.state_repo`) are in the repo's configuration space, on `fr-config` under quiet (docs-placement-accuracy); 2026-12-20 ranked epic groups and read-only order warnings
 ---
 
 For the checks on a queue slot, including how quiet CI identifies each contributing
@@ -202,7 +202,8 @@ pass ends as a failed pass and an import stops.
 The state branch lives in a repo that fr picks once per scope. A scope first collected from a
 stealth workspace uses its tracking repo. Otherwise a scope of one repo uses that repo, and fr
 asks for any other scope. A one-repo scope can name its own: `triage.state_repo:
-<owner>/<repo>` in that repo's `.fr/settings.yaml`, which then declares `schema: 2`. fr uses
+<owner>/<repo>` in that repo's `.fr/settings.yaml` (in its configuration space: on
+`fr-config` under quiet), which then declares `schema: 2`. fr uses
 it only when the scope records no state repo yet. When the two differ, `fr triage check`
 lists the mismatch. The privacy guard still refuses to push a private issue to a public repo. When the state
 repo is public and a repo of the scope is not, the guard also reads every file the push or
@@ -353,7 +354,7 @@ may run at the same time; a batch names the wave it belongs to, or the batch it 
 `after`. The driver merges ready pull requests through one merge queue per repo: it tests each
 ready pull request on top of the ones ahead of it, in the order they became ready, and lands
 the tested result. A pull request that changes a file one ahead of it also changes waits behind
-the others (fr-wave-driver says how, and how a trial merge hands it back early). A repo needs a `queue:` block in `.fr/triage.yaml`; without one the driver
+the others (fr-wave-driver says how, and how a trial merge hands it back early). A repo needs a `queue:` block in `.fr/triage.yaml`, in its configuration space (on `fr-config` under quiet); without one the driver
 holds every merge and says so under Needs you now. The driver also closes out what has landed
 and dispatches what may start. Merging a batch pull request needs the operator's `approved-fr`
 label, added by an account with write permission on the repo, which holds while the pull request's own diff stays the same. A block of changes moved
@@ -390,7 +391,7 @@ Each card names the one party it waits for, as a pill: `you` (with the lane's ro
 `background` (an idle session with background shells, monitors or subagents running, read from
 the herdr runner), `ci`, `queue` (the driver or merge queue acts next) or `dependency`. Only a
 Done card waits for no one. The wait never moves a card: the column comes first. A repo may
-name who owns each Needs-you lane in `.fr/triage.yaml`:
+name who owns each Needs-you lane in `.fr/triage.yaml`, in its configuration space:
 
 ```yaml
 lane_owners: {developer: [alice], reviewer: [bob, carol], tester: [], devops: []}
