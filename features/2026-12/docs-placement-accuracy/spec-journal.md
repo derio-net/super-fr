@@ -598,3 +598,16 @@ Findings:
 - 130-140: 'walked on the default branch', and the driver's placement not stated (triage/placement_gate.py)
 
 Changed: Each qualified; the stamp records the stale guides as placement-only changes.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-init created=2026-12-21T00:24:16+00:00 -->
+### page-explainers-fr-init · discovery · docs/explainers/fr-init.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- 33-41: R3a defaults incomplete: the fresh-origin conditions, --quiet, --stealth and per-run stealth were missing (settings/initialize.py:90-216)
+- 60-70: the worked example said scaffold commits both and adds to .fr/profiles.yaml; under quiet it commits nothing, refuses once fr-config holds the file, and otherwise writes .devcontainer/fr-profiles.yaml, which fr ignores (isolation/scaffold.py:721-782, config/space.py:617-634)
+- 113-117: the hand-back led with repo
+- tldr 'commits'; profiles.yaml location unstated
+
+Changed: The placement section is now an R3a list. The worked example and the hand-back lead with quiet. Stamp updated.
