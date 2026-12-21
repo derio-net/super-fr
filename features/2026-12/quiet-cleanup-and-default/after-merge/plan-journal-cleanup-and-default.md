@@ -16,3 +16,11 @@ pre-merge ops closed on chore/ops-2026-12-quiet-cleanup-and-default--cleanup-and
 ### gate-stage-3 · decision · DevOps stage 3 done: verify-merge, rebase, ready
 
 merge verified; chore/ops-2026-12-quiet-cleanup-and-default--cleanup-and-default reset to main; ready
+
+<!-- fr:journal kind=op scope=plan id=op-org-rollout-listing-1 created=2026-12-21T05:54:24+00:00 -->
+### op-org-rollout-listing-1 · op · op org-rollout-listing: failed
+
+op: org-rollout-listing
+result: failed
+reason: exit 127
+phase: post-merge
