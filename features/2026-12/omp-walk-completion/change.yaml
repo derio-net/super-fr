@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'omp: a non-PTY bash call that runs past 60 s (a long walk or suite) is witnessed from its own completed job_result, so deliver no longer refuses its log as run by no command of yours'
