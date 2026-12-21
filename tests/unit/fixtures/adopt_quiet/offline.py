@@ -26,18 +26,44 @@ RULES = [
 ]
 
 
+FREE_PLAN = "Upgrade to GitHub Pro or make this repository public to enable this feature."
+# GitHub's failed answers as `gh api` reports them: its stderr line and the body on stdout.
+FAILS = {
+    "plan": (FREE_PLAN, "403"),
+    "plan-variant": ("Upgrade to GitHub Pro or make this repository public", "403"),
+    "forbidden": ("Resource not accessible by integration", "403"),
+    "sso": ("Resource protected by organization SAML enforcement.", "403"),
+    "rate": ("API rate limit exceeded for user ID 1.", "403"),
+    "secondary": ("You have exceeded a secondary limit.", "429"),
+    "unrelated": ("No common ancestor between main and feature/private.", "404"),
+    "notfound": ("Not Found", "404"),
+    "empty": ("Git Repository is empty.", "409"),
+}
+
+
+class GhFailError(Exception):
+    def __init__(self, kind):
+        message, status = FAILS[kind]
+        self.stdout = json.dumps({"message": message, "status": status})
+        self.stderr = f"gh: {message} (HTTP {status}) {HOME}/private-branch"
+
+
 def oid(text):
     return hashlib.sha256(text.encode()).hexdigest()[:40]
 
 
 def meta(name, row):
+    host = "github.com" if row.get("dotcom") else "example.invalid"
     return dict(
         full_name=name,
         archived=row.get("archived", False),
         default_branch="main",
-        html_url=f"https://example.invalid/{name}",
-        clone_url=f"https://example.invalid/{name}.git",
+        html_url=f"https://{host}/{name}",
+        clone_url=f"https://{host}/{name}.git",
         id=int(oid(name)[:8], 16),
+        private=not row.get("public", False),
+        visibility="public" if row.get("public") else "private",
+        size=row.get("size", 1),
     )
 
 
@@ -75,12 +101,29 @@ def api(world, path):
     path = "/".join(rest)
     if row.get("unreadable"):
         raise OSError("private-read-error")
+    key = path
+    if path.startswith("compare/"):
+        if path.removeprefix("compare/") in row.get("compares", {}):
+            return row["compares"][path.removeprefix("compare/")]
+        key = "compare:" + next(b for b, sha in heads(row).items() if path.endswith(sha))
+    elif path.startswith("git/trees/"):
+        found = [b for b, sha in heads(row).items() if path.endswith(sha)]
+        key = "tree:" + found[0] if found else path
+    if key in row.get("fail", {}):
+        raise GhFailError(row["fail"][key])
     if not path:
         return meta(name, row)
     if path == "branches":
+        if row.get("empty"):
+            return [[]]
         return pages(
             [dict(name=b, protected=False, commit={"sha": sha}) for b, sha in heads(row).items()]
         )
+    if path == "commits":
+        return [{"sha": heads(row)["main"]}]
+    if path == "branches/main":
+        protected = row.get("main_protected", False)
+        return {"name": "main", "protected": protected, "protection": {"enabled": protected}}
     if path.startswith("git/commits/"):
         return {"sha": path.split("/")[-1], "parents": [{"sha": row["parent"]}]}
     if path.startswith("git/trees/"):
@@ -136,7 +179,8 @@ def api(world, path):
     if path == "rules/branches/fr-config":
         return pages(row.get("rules", RULES))
     if path == "branches/main/protection":
-        return {"required_pull_request_reviews": {"required_approving_review_count": 0}}
+        count = row.get("classic_reviews", 0)
+        return {"required_pull_request_reviews": {"required_approving_review_count": count}}
     if path == "actions/variables":
         variables = [{"name": "FR_CONFIG_APP_ID", "value": "123"}] if row.get("app") else []
         return [{"total_count": len(variables), "variables": variables}]
@@ -337,6 +381,10 @@ def run(cmd, **kwargs):
             out = json.dumps(api(world, cmd[-1]))
         except OSError as exc:
             return subprocess.CompletedProcess(cmd, 1, "", f"{exc} {HOME}/private-branch")
+        except GhFailError as exc:
+            # `--slurp` writes every page, the error page too, inside one JSON array.
+            body = f"[{exc.stdout}]" if "--slurp" in cmd else exc.stdout
+            return subprocess.CompletedProcess(cmd, 1, body, exc.stderr)
         return subprocess.CompletedProcess(cmd, 0, out, "")
     if cmd[0] == "bash" and cmd[3:] == ["--check"] and world[cmd[2]].get("app_unreadable"):
         return subprocess.CompletedProcess(cmd, 1, "", "could not check: a read failed")

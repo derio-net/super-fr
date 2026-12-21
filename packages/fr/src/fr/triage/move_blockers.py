@@ -15,7 +15,8 @@ repo is in flight there.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import yaml
@@ -26,6 +27,12 @@ from fr.triage.batch_drive import collected_under_way
 from fr.triage.errors import TriageError
 from fr.triage.model import (
     Judgements,
+    QueueBuiltEvent,
+    QueueLandEvent,
+    QueueReleaseTrainEvent,
+    QueueSlotLostEvent,
+    QueueTrainEndEvent,
+    QueueTrainOpenEvent,
     Scope,
     legacy_state_dir,
     load_judgements,
@@ -76,6 +83,96 @@ def judged(judgements: Judgements, repo: str) -> list[str]:
                 f"in its scope preview fr triage reconcile-closeout --item {marker.item} "
                 "with --repo or --org"
             )
+    return out
+
+
+SLOT_BRANCH = re.compile(r"fr-queue/(s-[0-9a-f]{8})/slot-([1-9][0-9]{0,3})")
+"""A queue slot branch as `fr.triage.queue_exec.slot_ref` names it, without `refs/heads/`."""
+_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def superseded_slots(
+    judgements: Judgements, repo: str, scope: str, slots: Mapping[str, str]
+) -> dict[str, dict[str, str]]:
+    """The queue's own claim (gh#2158) about each slot branch of *slots* (branch -> tip) that
+    a completed train left behind: the slot's tip is the provisional release commit of a
+    combination that landed, and the next slot was built on that combination, not on its
+    release. Only a claim: whoever can push the state branch can write it, so the caller
+    corroborates every field on the forge before it stops holding the slot.
+
+    For each branch of *scope* (`fr-queue/<scope>/slot-<k>`) whose evidence holds in the
+    latest queue record of *repo* in *scope*, the answer names `combo` (the combination the
+    release sits on), `version` (the recorded release's), `landed` (the release commit the
+    train landed) and `landed_combo` (the combination under it). The evidence: no train is
+    open and nothing was built outside a train; the slot's last use is a `queue_built`
+    whose release is the tip; nothing lost or reused the slot since; a `queue_land` before
+    that train's `train_end` names the build's entry and lands the release of a build of the
+    same train. Any other shape, and any later use of the same slot, is no claim."""
+    want = repo.lower()
+    mine = [r for r in judgements.queues if r.repo.lower() == want and r.scope == scope]
+    if not mine:
+        return {}
+    events = mine[-1].events
+    trains = [
+        i
+        for i, e in enumerate(events)
+        if isinstance(e, QueueTrainOpenEvent | QueueReleaseTrainEvent | QueueTrainEndEvent)
+    ]
+    if not trains or not isinstance(events[trains[-1]], QueueTrainEndEvent):
+        return {}  # a train is open, or none ever closed: the queue is active or unknown
+    if any(isinstance(e, QueueBuiltEvent) for e in events[trains[-1] + 1 :]):
+        return {}  # a build outside any train: uncertain queue work
+    out: dict[str, dict[str, str]] = {}
+    for branch, tip in slots.items():
+        m = SLOT_BRANCH.fullmatch(branch)
+        if m is None or m[1] != scope or not _SHA.fullmatch(tip):
+            continue
+        slot = int(m[2])
+        uses = [
+            i
+            for i, e in enumerate(events)
+            if isinstance(e, QueueBuiltEvent | QueueReleaseTrainEvent | QueueSlotLostEvent)
+            and e.slot == slot
+        ]
+        if not uses:
+            continue
+        at = uses[-1]
+        built = events[at]
+        if (
+            not isinstance(built, QueueBuiltEvent)
+            or built.release is None
+            or built.release.sha != tip
+            or built.sha == tip
+        ):
+            continue
+        end = next(j for j in trains if j > at)  # the last train event is an end
+        if not isinstance(events[end], QueueTrainEndEvent):
+            continue  # its train was closed again before it ended
+        start = max((j for j in trains if j < at), default=-1)
+        if start < 0 or not isinstance(events[start], QueueTrainOpenEvent):
+            continue  # built outside a train
+        lands = [
+            e
+            for e in events[at + 1 : end]
+            if isinstance(e, QueueLandEvent) and built.entry in e.entries
+        ]
+        if len(lands) != 1:
+            continue
+        under = [
+            e.sha
+            for e in events[start + 1 : end]
+            if isinstance(e, QueueBuiltEvent)
+            and e.release is not None
+            and e.release.sha == lands[0].main
+        ]
+        if len(under) != 1 or not all(_SHA.fullmatch(s) for s in (built.sha, lands[0].main)):
+            continue
+        out[branch] = {
+            "combo": built.sha,
+            "version": built.release.version,
+            "landed": lands[0].main,
+            "landed_combo": under[0],
+        }
     return out
 
 

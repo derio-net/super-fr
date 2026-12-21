@@ -25,6 +25,17 @@ WORKFLOW = ".github/workflows/fr-config-change.yml"
 REMOVE = "chore/fr-placement-move-to-quiet"
 CONFIG_HEADS = ("fr-config-change/", "fr-config-proposal/")
 PROFILE = re.compile(r"\.devcontainer/[^./][^/]*/devcontainer\.json")
+SLOT = re.compile(r"fr-queue/(s-[0-9a-f]{8})/slot-([1-9][0-9]{0,3})")
+QUEUE_TRAILER = "fr-queue-v1: "
+# GitHub's exact answers, matched in full on the one route each belongs to (gh#2159).
+# fr.real_ghrestclient.FREE_PLAN_RULESETS_NOTICE plus GitHub's ending; a test pins the two.
+FREE_PLAN = "Upgrade to GitHub Pro or make this repository public to enable this feature."
+EMPTY = "Git Repository is empty."
+UNRELATED = re.compile(r"No common ancestor between \S.* and \S.*\.")
+# The fixed codes an unreadable row may print; anything else prints `unreadable`.
+UNREADABLE = frozenset(
+    {"rate-limited", "sso", "forbidden", "not-found", "tree-missing", "default-missing"}
+)
 
 
 class RefusalError(Exception):
@@ -125,7 +136,7 @@ def environment():
     }
 
 
-def get(path, *, paged=False, classic=False):
+def get(path, *, paged=False, classic=False, listed=False):
     args = ["--paginate", "--slurp"] if paged else []
     done = subprocess.run(
         ["gh", "api", *args, path],
@@ -140,10 +151,78 @@ def get(path, *, paged=False, classic=False):
         return None
     if done.returncode:
         LOG.error("gh read %s: %s", path, done.stderr)
-        raise RefusalError("unreadable")
+        raise RefusalError(failure(path, done))
     answer = json.loads(done.stdout)
-    require((isinstance(answer, list) and answer) if paged else isinstance(answer, dict))
+    if paged:
+        require(isinstance(answer, list) and answer)
+    else:
+        require(isinstance(answer, list if listed else dict))
     return answer
+
+
+def failure(path, done):
+    """A fixed code for a failed read. Only GitHub's exact answer on its own route is a
+    fact; every other refusal stays a refusal (a 403 is never the plan's, a 404 never
+    unrelated histories or emptiness, by its status alone)."""
+    stderr = done.stderr or ""
+    try:
+        body = json.loads(done.stdout) if done.stdout else None
+    except ValueError:
+        body = None
+    if isinstance(body, list) and len(body) == 1:
+        body = body[0]  # `--paginate --slurp` writes even an error page inside an array
+    message = body.get("message") if isinstance(body, dict) else None
+    status = body.get("status") if isinstance(body, dict) else None
+    said = stderr + " " + (message if isinstance(message, str) else "")
+    if "(HTTP 429)" in stderr or "rate limit" in said.lower():
+        return "rate-limited"
+    if "(HTTP 403)" in stderr:
+        if (
+            status == "403"
+            and message == FREE_PLAN
+            and ("/rules/branches/" in path or path.endswith("/protection"))
+        ):
+            return "plan-notice"
+        return "sso" if "SAML" in said or "SSO" in said else "forbidden"
+    if "(HTTP 404)" in stderr:
+        if (
+            status == "404"
+            and "/compare/" in path
+            and isinstance(message, str)
+            and UNRELATED.fullmatch(message)
+        ):
+            return "unrelated-history"
+        return "not-found"
+    if "(HTTP 409)" in stderr and status == "409" and message == EMPTY and "/commits?" in path:
+        return "empty"
+    return "unreadable"
+
+
+def private_dotcom(meta):
+    """GitHub's plan notice is a fact only for a private repository on GitHub.com."""
+    return (
+        meta.get("private") is True
+        and meta.get("visibility") == "private"
+        and meta.get("html_url") == "https://github.com/" + meta.get("full_name", "")
+    )
+
+
+def plan_notice(row, exc, code, branch):
+    """Record that GitHub's plan offers no *code* policy here, or re-raise *exc*."""
+    if str(exc) != "plan-notice":
+        raise exc
+    require(private_dotcom(row.meta), "forbidden")
+    row.limits.append((code, branch))
+
+
+def compare(repo, base, head):
+    """GitHub's compare of *base*...*head*, or None for its exact no-common-ancestor answer."""
+    try:
+        return get(f"repos/{repo}/compare/{base}...{head}")
+    except RefusalError as exc:
+        if str(exc) == "unrelated-history":
+            return None
+        raise
 
 
 def listing(path):
@@ -185,8 +264,14 @@ def blob(repo, files, name):
     return data.decode()
 
 
-def rules(repo, branch):
-    result = listing(f"repos/{repo}/rules/branches/{quote(branch, safe='')}")
+def rules(row, branch):
+    try:
+        result = listing(f"repos/{row.name}/rules/branches/{quote(branch, safe='')}")
+    except RefusalError as exc:
+        # GitHub enforces no ruleset on a private GitHub.com repository on this plan: no
+        # rule applies, and none can be written. Never protection (gh#2159).
+        plan_notice(row, exc, "rules-plan", branch)
+        return []
     for rule in result:
         if text(rule["type"]) == "pull_request":
             params = rule["parameters"]
@@ -200,10 +285,16 @@ def rules(repo, branch):
     return result
 
 
-def review_required(repo, default):
-    effective = rules(repo, default)
-    branch = f"repos/{repo}/branches/{quote(default, safe='')}"
-    classic = get(branch + "/protection", classic=True)
+def review_required(row, default):
+    effective = rules(row, default)
+    branch = f"repos/{row.name}/branches/{quote(default, safe='')}"
+    try:
+        classic = get(branch + "/protection", classic=True)
+    except RefusalError as exc:
+        # Classic protection is read and judged on its own: the plan's notice on its own
+        # route, then the branch itself must say it is unprotected.
+        plan_notice(row, exc, "protection-plan", default)
+        classic = None
     if classic is None:
         details = get(branch)
         require(
@@ -254,9 +345,13 @@ class Snapshot:
     protected: bool = False
     app: bool = False
     review: bool = False
+    reason: str = ""
+    limits: list = field(default_factory=list)
 
     def describe(self, redacted):
         parts = [self.state]
+        if self.reason and self.reason != self.state:
+            parts.append(self.reason)
         if self.refs:
             if self.state == "repo":
                 parts.append("move" if self.inputs else "init")
@@ -267,6 +362,9 @@ class Snapshot:
                 parts.append("review-required")
             if self.state != "quiet":
                 parts.append("native-preflight")
+            for code in dict.fromkeys(code for code, _ in self.limits):
+                details = [detail for c, detail in self.limits if c == code]
+                parts.append(code if redacted else f"{code}:{details!r}")
             if self.blocked:
                 parts.append("blocked")
                 parts.extend(
@@ -296,13 +394,120 @@ def add_busy(row, reason):
     row.blocked.append((code, reason))
 
 
+def landed_release(row, default_tip, landed, under):
+    """The paths the release a train landed changed: one commit on its combination, held
+    by the default branch. Empty when the forge does not say exactly that."""
+    held = compare(row.name, landed, default_tip)
+    diff = compare(row.name, under, landed)
+    if held is None or diff is None or held["status"] not in ("identical", "ahead"):
+        return set()
+    commits = rows(diff["commits"])
+    if not (
+        diff["status"] == "ahead"
+        and diff["ahead_by"] == 1
+        and len(commits) == 1
+        and commits[0]["sha"] == landed
+        and [p["sha"] for p in rows(commits[0]["parents"])] == [under]
+    ):
+        return set()
+    return changed_paths(diff)
+
+
+def changed_paths(diff):
+    files = rows(diff["files"])
+    require(len(files) < 300)  # GitHub caps compare at 300 files
+    return {text(f["filename"]) for f in files} | {
+        text(f["previous_filename"]) for f in files if "previous_filename" in f
+    }
+
+
+def lone_release(diff, tip, claim, landed_paths):
+    """The forge's own account of a retained slot (gh#2158): the default branch holds the
+    recorded combination and lacks exactly one commit of the slot, the tip, which is the
+    queue's release commit on that combination at the recorded version and changes only
+    paths the train's landed release changed too. Anything else may be product work."""
+    combo = oid(claim["combo"])
+    commits = rows(diff["commits"])
+    if not (
+        diff["status"] == "diverged"
+        and diff["ahead_by"] == 1
+        and diff["total_commits"] == 1
+        and len(commits) == 1
+        and commits[0]["sha"] == tip
+        and [p["sha"] for p in rows(commits[0]["parents"])] == [combo]
+        and diff["merge_base_commit"]["sha"] == combo
+    ):
+        return False
+    lines = commits[0]["commit"]["message"].rstrip("\n").split("\n")
+    identity = json.dumps({"previous": combo, "only": False}, separators=(",", ":"))
+    marks = [line for line in lines if line.strip().lower().startswith("fr-queue-v")]
+    return (
+        lines[0] == "release: v" + text(claim["version"])
+        and marks == [QUEUE_TRAILER + identity]
+        and lines[-1] == marks[0]
+        and bool(landed_paths)
+        and changed_paths(diff) <= landed_paths
+    )
+
+
+def settle_slots(row, judge, slots, state_repos):
+    """Hold every divergent slot but those a completed train left behind, as the scope's
+    every readable state copy claims and the forge corroborates (gh#2158)."""
+    default_tip = row.refs[row.meta["default_branch"]]
+    cleared = set()
+    landed = {}
+    scopes = {}
+    for branch, (tip, _) in slots.items():
+        if match := SLOT.fullmatch(branch):
+            scopes.setdefault(match[1], {})[branch] = tip
+    for scope, mine in scopes.items():
+        claims = []
+        for remote in dict.fromkeys([row.name, *state_repos]):
+            try:
+                require(re.fullmatch(SLUG, remote))
+                refs = row.refs if remote.lower() == row.name.lower() else branches(remote)
+                if "fr-triage/" + scope not in refs:
+                    continue
+                state = blob(remote, tree(remote, refs["fr-triage/" + scope]), "judgements.yaml")
+                require(state is not None)
+                claims.append(judge(row.name, state=state, scope=scope, slots=mine)["superseded"])
+            except READ_ERRORS:
+                claims.append({})  # an unreadable copy may say the slot is in use
+        for branch, claim in (claims[0] if claims else {}).items():
+            if branch not in mine or any(c.get(branch) != claim for c in claims):
+                continue  # conflicting copies are no evidence
+            try:
+                key = (oid(claim["landed"]), oid(claim["landed_combo"]))
+                if key not in landed:
+                    landed[key] = landed_release(row, default_tip, *key)
+                if lone_release(slots[branch][1], mine[branch], claim, landed[key]):
+                    cleared.add(branch)
+            except READ_ERRORS:
+                continue
+    row.blocked.extend(("queue", branch) for branch in slots if branch not in cleared)
+
+
 def inspect(meta, judge):
     name = meta["full_name"]
     require(type(meta["archived"]) is bool and type(meta["id"]) is int)
     default = text(meta["default_branch"])
     refs = branches(name)
-    require(default not in ("fr", "fr-config", REMOVE) and default in refs)
-    main = tree(name, refs[default])
+    if not refs:
+        # Demonstrably empty only by GitHub's own answer that no commit exists; a size of
+        # zero or a missing tree is not (gh#2159).
+        try:
+            get(f"repos/{name}/commits?per_page=1", listed=True)
+        except RefusalError as exc:
+            if str(exc) == "empty":
+                return None
+            raise
+        raise RefusalError("default-missing")
+    require(default not in ("fr", "fr-config", REMOVE))
+    require(default in refs, "default-missing")
+    try:
+        main = tree(name, refs[default])
+    except RefusalError as exc:
+        raise RefusalError("tree-missing" if str(exc) == "not-found" else str(exc)) from exc
     enabled = any(PROFILE.fullmatch(p) or p.startswith(judge.plans) for p in main)
     if not enabled and not {"fr-config", "fr"}.intersection(refs):
         return None
@@ -326,6 +531,7 @@ def inspect(meta, judge):
             )
         )
     changed = {}
+    slots = {}
     for branch, sha in refs.items():
         if branch in (default, "fr", "fr-config", REMOVE) or branch.startswith(
             ("fr-triage/", *CONFIG_HEADS)
@@ -333,20 +539,23 @@ def inspect(meta, judge):
             continue
         if sha == refs[default]:
             continue
-        if branch.startswith("fr-queue/"):
-            # A retained slot the default branch already holds is idle and reusable; any
-            # other slot is a train being built or landed, or cannot be told apart from one.
-            compare = get(f"repos/{name}/compare/{refs[default]}...{sha}")
-            if compare.get("status") not in ("identical", "behind"):
-                row.blocked.append(("queue", branch))
+        diff = compare(name, refs[default], sha)
+        if diff is None:
+            # Histories that share no commit: nothing can be said about pending work on it.
+            row.blocked.append(("unrelated-history", branch))
             continue
-        diff = get(f"repos/{name}/compare/{refs[default]}...{sha}")
+        if branch.startswith("fr-queue/"):
+            # A retained slot the default branch already holds is idle and reusable. Any
+            # other slot is held unless a completed train provably left it (settle_slots).
+            if diff.get("status") not in ("identical", "behind"):
+                slots[branch] = (sha, diff)
+            continue
         files = rows(diff["files"])
         require(len(files) < 300)  # GitHub caps compare at 300, even when commits paginate.
         changed[branch] = [text(f["filename"]) for f in files if text(f["status"]) != "removed"]
     row.pulls = listing(f"repos/{name}/pulls?state=open")
     heads = [text(pr["head"]["ref"]) for pr in row.pulls]
-    config_rules = rules(name, "fr-config") if "fr-config" in refs else []
+    config_rules = rules(row, "fr-config") if "fr-config" in refs else []
     row.switch = blob(name, config, SWITCH)
     answer = judge(
         name,
@@ -368,10 +577,13 @@ def inspect(meta, judge):
         return None
     if meta["archived"]:
         return Snapshot(name, "archived") if row.quiet else None
+    if slots:
+        settle_slots(row, judge, slots, answer["state_repos"])
     row.inputs = {p: main[p] for p in answer["inputs"]}
     require(all(mode in ("100644", "100755") for mode, _ in row.inputs.values()))
-    row.protected = answer["protected"]
-    row.review = review_required(name, default)
+    # An unavailable policy is never protection, whatever any personal grant says.
+    row.protected = answer["protected"] and not row.limits
+    row.review = review_required(row, default)
     app_id = has_app_id(name)
     row.app = WORKFLOW in main and app_id
     if (WORKFLOW in main) != app_id or (not row.app and "fr-config-app-workflow" in refs):
@@ -406,6 +618,12 @@ def inspect(meta, judge):
     return row
 
 
+def unreadable(exc):
+    """The fixed code an operator acts on; never the forge's or a reader's own words."""
+    code = str(exc) if isinstance(exc, RefusalError) else ""
+    return code if code in UNREADABLE else "unreadable"
+
+
 def inventory(orgs, judge):
     found = {}
     errors = 0
@@ -415,15 +633,15 @@ def inventory(orgs, judge):
             names = [text(repo["full_name"]) for repo in repos]
             require(len(set(n.lower() for n in names)) == len(names))
             require(all(re.fullmatch(SLUG, n) and n.split("/")[0].lower() == org for n in names))
-        except READ_ERRORS:
-            found[org] = Snapshot(org, "unreadable")
+        except READ_ERRORS as exc:
+            found[org] = Snapshot(org, "unreadable", reason=unreadable(exc))
             errors += 1
             continue
         for name, metadata in zip(names, repos):
             try:
                 row = inspect(metadata, judge)
-            except READ_ERRORS:
-                row = Snapshot(name, "unreadable")
+            except READ_ERRORS as exc:
+                row = Snapshot(name, "unreadable", reason=unreadable(exc))
             if row:
                 found[name.lower()] = row
     return found, errors
@@ -986,6 +1204,9 @@ class Adoption:
     def apply(self):
         require(self.row.refs, self.row.state)
         row = self.row if self.row.blocked else self.fresh()
+        # GitHub's plan offers no rule this rollout could write here: refuse before any
+        # step, so an ineligible repository is never left half adopted (gh#2159).
+        require(not row.limits, "rules-plan")
         new = not self.path.exists()
         require(
             not self.directory.is_symlink()

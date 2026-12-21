@@ -16,7 +16,7 @@ covers:
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-21 issue intake's `pr_authors` file is located on `fr-config` under quiet (review p3-r6); the driver serves only a quiet or stealth repo; `.fr/triage.yaml` is on `fr-config` under quiet; fr's progress commits reach a draft only under `repo`, and the merge tree holds fr's records only there (docs-placement-accuracy); 2026-12-19 configuration proposals still use their own index even from a hook; fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35); the standalone move's PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-21 the inventory's fixed unreadable codes, GitHub's plan notice on branch rules and classic protection, unrelated histories, proven emptiness, and the release slots a completed train leaves (gh#2158, gh#2159); issue intake's `pr_authors` file is located on `fr-config` under quiet (review p3-r6); the driver serves only a quiet or stealth repo; `.fr/triage.yaml` is on `fr-config` under quiet; fr's progress commits reach a draft only under `repo`, and the merge tree holds fr's records only there (docs-placement-accuracy); 2026-12-19 configuration proposals still use their own index even from a hook; fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35); the standalone move's PR hint under git.pr ask (p4-r15)
 ---
 
 # Merge protection for `main`
@@ -305,6 +305,55 @@ presence means the workflow and repository variable are visible, not that the
 app's credentials were tested.
 The inventory exits nonzero if any listing or repository is unreadable, or any
 repository is blocked. Resolve these before using the inventory as proof.
+
+An unreadable row names a fixed code, in redacted output too:
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `rate-limited` | GitHub's rate limit (HTTP 429, or a rate-limit 403) | wait for the quota, then run again |
+| `sso` | the organization's SAML single sign-on refused the login | authorize the login for that organization |
+| `forbidden` | any other HTTP 403 | grant the login read access to what the table above lists |
+| `not-found` | an HTTP 404 the codes below do not explain | check the repository and the login's access |
+| `tree-missing` | the default branch exists but its tree answers HTTP 404 | check content access; this is not proof that the repository is empty |
+| `default-missing` | no branch is the default branch | fix the default branch |
+| `unreadable` | any other failed or malformed answer | consult the private log of an `--yes` run |
+
+A repository is left out as empty only when it lists no branch and GitHub answers
+that its Git repository is empty. A size of zero or a missing tree is never enough.
+
+Two answers are facts, not failures, and the script matches both exactly. A
+private repository on GitHub.com may answer a branch-rules read with an HTTP 403.
+That answer asks you to upgrade the plan or make the repository public. The row
+then shows `rules-plan` for the effective rules of `fr-config` or the default
+branch. It shows `protection-plan` for classic protection of the default branch.
+The branch itself must then also say it is unprotected. No rule applies there, so
+the row also shows `missing-rule`. That is never protection. An owner's personal
+grant from `fr settings trust` does not change it. `--yes` refuses such a
+repository with `rules-plan` before any step. The rule it would end with cannot be
+written there. The same notice on another host or a public repository stays
+unreadable, as does any other 403. A branch may share no commit with the default
+branch: GitHub's comparison then answers HTTP 404 with no common ancestor. The
+script holds such a branch as `unrelated-history`, since its pending work is
+unknown. A 404 on classic protection means there is none, if the branch confirms
+that classic protection is off. Any other 404 stays unreadable.
+
+A retained queue slot (`fr-queue/<scope>/slot-<k>`) that the default branch
+holds is idle. A release train builds each slot on the combination of the slot
+before it. It does not build on that slot's release commit. So the earlier slots
+of a landed train keep their release commits. The script stops holding such a
+slot only when all of these hold:
+
+- Every copy of the scope's `fr-triage/<scope>` state that it finds is readable.
+- Every copy states the same facts, the next four items.
+- No train is open.
+- The slot's last use built that release commit.
+- The train that built it landed the slot's entry and then ended.
+- Nothing lost or used the slot since.
+- The default branch holds the recorded combination and lacks only the slot's tip.
+- That tip is the queue's release commit on that combination, at the recorded version.
+- The tip changes only paths that the train's landed release also changed.
+
+Every other slot is held as `queue`. The inventory never deletes a slot.
 
 `--yes` asks **which repositories** to select; there is no implicit “all”. Off
 a terminal, name the organizations and use `--only owner/repo,owner/other`.
