@@ -661,3 +661,20 @@ Findings:
 - 401: lane_owners in .fr/triage.yaml not located
 
 Changed: Configuration space named at each place that sends the reader to set a key.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-wave-driver created=2026-12-21T00:25:30+00:00 -->
+### page-explainers-fr-wave-driver · discovery · docs/explainers/fr-wave-driver.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- stale: covered docs/cloud-setup.md changed in phase 3
+- 38: 'You archive each finished run' (the driver serves quiet and stealth only; triage/placement_gate.py)
+- .fr/triage.yaml and .fr/settings.yaml mentions not located
+- 448-453: close-out waits for the wave; contradicts §3 (triage/batch_closeout.py:59-70)
+- 455-461: a migration 'before it archives'; fr.closeout runs none
+- 463-469: a close-out session reopened over a late PR; no revive code remains
+- 486: 'the wave's close-out leaves it out'
+- figure wave-of-batches*.svg: 'post_merge, archive'
+
+Changed: One configuration-space paragraph near the top. The three collected-close-out statements removed; post_merge restart sentences kept. Tidies wording and SVG figure text fixed. Queue-entry wording left to
