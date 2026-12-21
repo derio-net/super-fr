@@ -25,3 +25,8 @@ Rejected (operator direction): the observed bug is exactly a 3-slot train follow
 ### root-cause · root-cause · Two missing distinctions in fr-adopt-quiet's reads
 
 #2158: `inspect` treated slot ancestry as the only evidence, but a release train builds slot k+1 on slot k's combination, not its release, so every earlier provisional release stays divergent after the train lands. #2159: `get()` mapped every failed `gh api` read to one `unreadable` code, so GitHub's exact plan notice on rules routes, its exact no-common-ancestor compare answer and its empty-repository commits answer could not be told from denial, SSO, rate limits or a missing tree.
+
+<!-- fr:journal kind=finding scope=debug id=fix-readiness created=2026-12-21T20:23:17+00:00 state=fixed -->
+### fix-readiness · finding [fixed] · Inventory tells completed release slots, plan limits, unrelated histories and missing trees apart
+
+c88d22ffa9 (scripts/fr-adopt-quiet.py; fr.triage.move_blockers.superseded_slots via placement_cmd's reader; docs/merge-protection.md) and 29fe5b4d70 (tests/unit/test_fr_adopt_quiet_readiness.py, offline fixture). Failing-first: base script exits 1 with 'blocked queue' / 'unreadable' on each synthetic case; fixed script exits 0 for the 3-slot + two 1-slot train sequence (normal and redacted) and names rules-plan, protection-plan, unrelated-history, tree-missing and the other fixed codes. Held: open train, slot reuse/loss/release-only reuse, unlanded entry, tampered release sha, extra product commit or path, unmarked commit, unreadable or conflicting state copy. --yes refuses a plan-limited repo with rules-plan before any write.
