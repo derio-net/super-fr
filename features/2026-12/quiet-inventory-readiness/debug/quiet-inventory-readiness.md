@@ -66,3 +66,44 @@ CI site-build (ste standard, max 25 words) failed the new inventory paragraphs. 
 splits them into shorter sentences and a list with the same content; the pinned blog-craft
 checker passes all 36 pages locally and CI is green at cb08cae3f9. The declaration is
 unchanged: followup none, as the operator answered.
+
+<!-- fr:journal kind=review scope=debug id=review-2 created=2026-12-21T21:40:59+00:00 -->
+### review-2 · review · Renewed independent review (anthropic/claude-opus-5-5) at 3c7b071cb3
+
+The docs-only commit cb08cae3f9 (writing standard) made review-1 stale; debug was reopened
+for its declaration and the review renewed. Reviewer InventoryFixReview3 at cb08cae3f9
+raised d-r2 and d-r3 (docs vs code); InventoryFixReview4 at 2de2f5a7a6 confirmed both and
+raised d-r4. Final fresh dispatch InventoryFixReview5 at 3c7b071cb3: d-r2, d-r3, d-r4
+fixed, no new finding, code paths re-checked (slot claim, forge corroboration, plan notice
+scope, refusal before write, emptiness, redaction), 16 readiness tests pass in the
+devcontainer.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-21T21:40:59+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · merge-protection.md said any other 404 is unreadable, but a classic-protection 404 means none while the branch confirms it is off
+
+Raised against cb08cae3f9 (docs/merge-protection.md vs scripts/fr-adopt-quiet.py get(classic=True) and review_required).
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-21T21:40:59+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · merge-protection.md list no longer said every state copy must state the same facts
+
+Raised against cb08cae3f9 (docs vs settle_slots' identical-claim rule).
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-21T21:40:59+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · merge-protection.md said any other 404 stays unreadable right before the compare no-common-ancestor hold
+
+Raised against 2de2f5a7a6 (docs vs failure()/compare()/inspect unrelated-history hold).
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-21T21:40:59+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: merge-protection.md said any other 404 is unreadable, but a classic-protection 404 means none while the branch confirms it is off
+
+2de2f5a7a6 states the classic-protection 404 exactly (none only if the branch confirms classic protection is off); confirmed by InventoryFixReview5.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-21T21:40:59+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: merge-protection.md list no longer said every state copy must state the same facts
+
+2de2f5a7a6 adds "Every copy states the same facts, the next four items"; confirmed by InventoryFixReview5.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-21T21:40:59+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: merge-protection.md said any other 404 stays unreadable right before the compare no-common-ancestor hold
+
+3c7b071cb3 moves the unrelated-history sentences before "Any other 404 stays unreadable"; confirmed by InventoryFixReview5. Pinned writing-standard checker and fr docs check pass.
