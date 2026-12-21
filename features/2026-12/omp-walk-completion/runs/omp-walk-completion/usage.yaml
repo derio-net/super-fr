@@ -1,0 +1,14 @@
+schema_version: 2
+run: 2026-12-omp-walk-completion
+captures:
+- host: h-06fa3c65
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-21T14:05:49+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 01a284a2-1579-7650-952d-a69d7cd8c7b6
+    unavailable: reader failed
+  - session: 01a298de-731a-7093-a8f3-0c218a4f235c
+    unavailable: reader failed
