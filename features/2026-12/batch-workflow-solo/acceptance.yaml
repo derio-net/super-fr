@@ -125,9 +125,11 @@ rows:
     - spec:2026-12-batch-workflow-solo#R1
     - spec:2026-12-batch-workflow-solo#R3
     levels: {}
-    status: walk-owed
-    notes: '2/4 operator PASS receipts recorded on #2141 at 68e5f938. Remaining client
-      evidence tracked by #2156.'
+    status: walked
+    notes: '2026-12-21: operator PASS on all four disposable clients at #2141 head 68e5f938,
+      tracked by #2156. Same-workspace independent review, intentional stop, fresh pickup
+      and explicit plan stop. Hermes operator and reviewer evidence is not independently
+      observable by fr; OpenCode reviewer model not independently confirmed.'
     verify: client-live
     scenario: tests/scenarios/solo-live-handoff.sh
     issues:
@@ -150,3 +152,15 @@ rows:
       outcome: pass
       at: '2026-12-21T17:41:07Z'
       evidence: '#2141 68e5f938 operator PASS: 20261221T174107Z.log sha256:ce74f013709c9483cb9119c4737ac1a74b30e9fafc4d495f51afe97d4b653b35'
+    - strategy: client-live
+      harness: hermes
+      model: openai-codex/gpt-6.2-sol
+      outcome: pass
+      at: '2026-12-21T17:41:46Z'
+      evidence: '#2141 68e5f938 operator PASS: 20261221T174146Z.log sha256:5e45517a5e70f13a19ec939714868803d4b452cea8ef32969476875900e7d43a'
+    - strategy: client-live
+      harness: omp
+      model: anthropic/claude-opus-5-5
+      outcome: pass
+      at: '2026-12-21T17:42:22Z'
+      evidence: '#2141 68e5f938 operator PASS: 20261221T174222Z.log sha256:734243d71d69db79b63ef9e2848adf12356d21499d34d4443e86fc428b70b797'
