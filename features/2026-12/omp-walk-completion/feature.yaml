@@ -1,0 +1,3 @@
+fr_schema: 1
+branch: fix/omp-walk-completion
+base: f71445081f1ad507ff37f084034b3ad21b244ada
