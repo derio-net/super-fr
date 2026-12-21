@@ -585,3 +585,16 @@ Findings:
 - 304: 'needs the plan and spec merged first' is the repo case
 
 Changed: Quiet fence by plan id, then the repo fence; the other statements qualified. Stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-exit-gates created=2026-12-21T00:24:02+00:00 -->
+### page-explainers-fr-exit-gates · discovery · docs/explainers/fr-exit-gates.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- stale: covered guides gate-backfill.md and verification-strategies.md changed in phase 3
+- 84: .fr/triage.yaml remap not located
+- 126: 'passing needs no commit' is false under quiet, where fr gate pass appends to after-merge/gate-passes.yaml and pushes it (commands/gate_cmd.py:724-765)
+- 130-140: 'walked on the default branch', and the driver's placement not stated (triage/placement_gate.py)
+
+Changed: Each qualified; the stamp records the stale guides as placement-only changes.
