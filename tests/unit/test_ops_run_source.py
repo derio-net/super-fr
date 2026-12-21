@@ -82,6 +82,14 @@ def test_pre_and_post_ops_run_from_the_pinned_declaration(fix, monkeypatch) -> N
     assert "enable" in status.output and "deploy" in status.output, status.output
     proved = cli("ops", "prove", "enable", "--run", "r", "--note", "flag is on")
     assert proved.exit_code == 0, proved.output
+    early = cli("ops", "apply", "deploy", "--run", "r", "--yes")  # review p5-r2: not merged
+    assert early.exit_code == 2 and "only once it merged" in early.output, early.output
+    assert not (root.parent / "deployed").exists()
+    # the merge, its ops-pre pass and the landing order are `test_planless_post_merge.py`'s;
+    # here the pinned post-merge op runs once they hold
+    from fr.commands import ops_cmd
+
+    monkeypatch.setattr(ops_cmd, "_require_post_merge_ready", lambda *a: None)
     applied = cli("ops", "apply", "deploy", "--run", "r", "--yes")
     assert applied.exit_code == 0, applied.output
     journal = _debug_journal(root)

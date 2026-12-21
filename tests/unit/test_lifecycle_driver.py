@@ -8,7 +8,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from fr.triage import wave_driver_snapshot
+from fr.triage import wave_driver_reach, wave_driver_snapshot
 from fr.triage.batch_drive import drive_pass, is_gated
 from fr.triage.label_trust import TrustReader
 from fr.verification.labels import Qualifier, gate_pass_comment
@@ -58,6 +58,7 @@ class Driver:
 
     _lifecycles = wave_driver_snapshot.SnapshotMixin._lifecycles
     _lifecycle_of = wave_driver_snapshot.SnapshotMixin._lifecycle_of
+    pr_lifecycle = wave_driver_reach.ReachMixin.pr_lifecycle
 
     def __init__(self, client: Client) -> None:
         self._client = client

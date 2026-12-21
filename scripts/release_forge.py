@@ -10,6 +10,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import NoReturn
 
@@ -260,7 +261,7 @@ _OPS_PRE_MARKER_RE = re.compile(
 )
 # `fr.verification.lifecycle`'s grammar, read here independently (spec
 # 2026-12-batch-workflow-solo §D): a schema-2 run's published obligations, and its qualified
-# post-merge passes. `tests/unit/test_lifecycle_release_agreement.py` holds both readers equal.
+# post-merge passes. `tests/unit/test_lifecycle_joins.py` holds both readers equal.
 _OWED_RE = re.compile(
     rf"<!-- fr:obligations run=(?P<run>{_RUN}) digest=(?P<digest>{_DIGEST}) "
     r"pre=(?P<pre>yes|no) post=(?P<post>\S+) -->"
@@ -330,6 +331,26 @@ def lifecycle_waits_of(
             if (i, run, landing, digest) not in passes
         }  # fmt: skip
     )
+
+
+def pre_unreleased(
+    owed: dict[str, tuple[str, bool, tuple[str, ...]]],
+    releases: list[tuple[str, str, str | None, str | None]],
+    merged: str,
+    follows: Callable[[str, str], bool],
+) -> bool:
+    """Whether a run owing `ops-pre` has no latest release for its current digest at the
+    *merged* head, or at a head *merged* follows (`fr.triage.ops_pre_pass._pre_unreleased`,
+    review p5-r6): an unpassed typed pre-merge op holds a release whatever the labels say."""
+    for run, (digest, pre, _) in owed.items():
+        if not pre:
+            continue
+        mine = [r for r in releases if r[2] == run]
+        if not mine or mine[-1][3] != digest:
+            return True
+        if mine[-1][0] != merged and not follows(mine[-1][0], merged):
+            return True
+    return False
 
 
 def _pre_bound(
@@ -603,11 +624,14 @@ def merged_facts(
             pages = _gh_json(cmds, ["api", "--paginate", "--slurp",
                                     f"repos/{slug}/issues/{p['number']}/comments"])  # fmt: skip
             comments = [c for page in pages or [] for c in (page or [])]  # type: ignore[union-attr]
-            owed, passes, _ = lifecycle_read(cmds, slug, comments, seen)
-        except (ValueError, TypeError, AttributeError) as exc:
+            owed, passes, releases = lifecycle_read(cmds, slug, comments, seen)
+            merged = str(p.get("headRefOid") or "")
+            waits = lifecycle_waits_of(owed, passes, merged)
+            if pre_unreleased(owed, releases, merged, partial(_clean_succession, repo)):
+                waits = sorted({*waits, "ops-pre"})
+        except (ValueError, TypeError, AttributeError, ReleaseError, GateStateUnknownError) as exc:
             p["lifecycleUnread"] = _safe_reason(exc)
             continue
-        waits = lifecycle_waits_of(owed, passes, str(p.get("headRefOid") or ""))
         if waits:
             p["lifecycleWaits"] = waits
     return tag, since, prs

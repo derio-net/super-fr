@@ -197,6 +197,37 @@ def test_the_forge_read_counts_only_landed_prs_including_a_closed_landing(
     assert prs[0]["mergedAt"] == _git(tmp_path, "log", "-1", "--format=%cI", "HEAD^").strip()
 
 
+def test_an_unpassed_typed_ops_pre_waits_whatever_the_labels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p5-r6: a schema-2 run owing `ops-pre` merged by hand after its label was removed,
+    never passed: the merged-PR read names `ops-pre` among the PR's typed waits."""
+    from fr.verification.lifecycle import Owed, owed_marker, release_marker
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "derio-net/example")
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "commit", "--allow-empty", "-qm", "base")
+    merged, digest = "9" * 40, "a" * 64
+    pr = {"number": 9, "state": "MERGED", "mergedAt": "2026-12-20T00:00:00Z",
+          "headRefOid": merged, "labels": []}  # fmt: skip
+    owed = {"body": owed_marker(Owed("r1", digest, True, ())), "user": {"login": "op"}}
+    for comments, waits in (
+        ([owed], ["ops-pre"]),
+        (
+            [
+                owed,
+                {"body": release_marker(merged, "2" * 40, "r1", digest), "user": {"login": "op"}},
+            ],
+            None,
+        ),  # fmt: skip
+    ):
+        answers = {"list": [pr], "/comments": [comments], "/permission": {"permission": "write"}}
+        _, _, prs = release_forge.merged_facts(
+            tmp_path, release_forge.Commands(gh_read=_gh_answers(answers))
+        )
+        assert prs[0].get("lifecycleWaits") == waits
+
+
 def test_a_capped_merged_pull_request_read_is_unknown(tmp_path: Path) -> None:
     _git(tmp_path, "init", "-q", "-b", "main")
     prs = [{"number": n} for n in range(release_forge.MERGED_PR_LIMIT)]

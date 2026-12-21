@@ -116,7 +116,8 @@ GATED: dict[str, str] = {
     "fr/src/fr/verification/labels.py::sync_exit_labels": "ledger_block(labels)",
     "fr/src/fr/verification/labels.py::publish_obligations":
         "only caller sync_exit_labels (ledger_block labels); ledger_block(comments) refuses "
-        "while something is owed (spec 2026-12-batch-workflow-solo §D)",
+        "while something is owed or an earlier marker must be replaced "
+        "(spec 2026-12-batch-workflow-solo §D)",
     "fr/src/fr/verification/labels.py::pass_gate":
         "callers: gate_cmd._forge_policy (ledger_block labels refuses, comments decides "
         "`comment=`); ExecuteMixin._pass_gate (WaveDriver.ledger_off labels, comments)",

@@ -1,0 +1,266 @@
+"""A planless fix after its merge (spec 2026-12-batch-workflow-solo §D, R12, R13; review p5-r1,
+p5-r2, p5-r3): its post-merge tester steps are walked and recorded bound to the run, the
+landing and the reviewed obligations before `fr gate pass` passes their instance; a removed or
+hand-moved gate label never stops that pass; and its post-merge ops run only once the PR
+merged at the head its obligations bind, after every earlier landing's.
+
+The run is a real delivered schema-2 debug run (`test_solo_debug._delivering`); the forge is
+`FakeGhClient`, carrying the obligations marker the run's delivery published."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.cli import app
+from fr.commands import gate_cmd
+from typer.testing import CliRunner
+
+from tests.unit.fakes import FakeGhClient
+from tests.unit.test_ops_run_source import _commit
+from tests.unit.test_solo_debug import _delivering
+
+REPO = "derio-net/super-fr"
+LAND = "c" * 40
+TESTER = {
+    "schema_version": 1,
+    "tester": [
+        {"id": "inspect", "phase": "post-merge", "action": "Inspect it", "expect": "All ready"}
+    ],
+}
+OPS = {
+    "schema_version": 1,
+    "ops": [
+        {
+            "id": "deploy",
+            "phase": "post-merge",
+            "summary": "Deploy it",
+            "check": "test -f ../deployed",
+            "apply": "touch ../deployed",
+        }
+    ],
+}
+
+
+def _forge(root: Path, labels: list[str]) -> FakeGhClient:
+    """PR #5, merged at `LAND`, carrying the obligations marker run `r`'s delivery posts."""
+    from fr.run.model import load_run_state
+    from fr.verification.exit import run_exit
+    from fr.verification.lifecycle import owed_marker, run_owed
+
+    state = load_run_state(root, "r")
+    owed = run_owed(root, state, run_exit(root, state).gates)
+    assert owed is not None
+    fake = FakeGhClient()
+    fake.comment_association = "OWNER"
+    fake.prs[(REPO, 5)] = {
+        "state": "MERGED", "draft": False, "head_ref": "b", "base_ref": "main", "head_oid": LAND,
+        "mergeable": "UNKNOWN", "title": "t", "body": "b", "labels": list(labels),
+    }  # fmt: skip
+    fake.comment_pr(REPO, 5, owed_marker(owed))
+    return fake
+
+
+@pytest.fixture()
+def tester(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Any]:
+    root, cli = _delivering(tmp_path, monkeypatch, TESTER)
+    _commit(root)
+    return root, cli
+
+
+def _gate_pass(fake: FakeGhClient, monkeypatch: pytest.MonkeyPatch, *args: str) -> Any:
+    monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: fake)
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: None)
+    argv = ["gate", "pass", "--repo", REPO, "--pr", "5", "--gate", "tester", "--run", "r",
+            "--notes", "walked", *args]  # fmt: skip
+    return CliRunner().invoke(app, argv)
+
+
+class Prompt:
+    def __init__(self, *answers: str) -> None:
+        self.answers = list(answers)
+
+    def ask(self, text: str) -> str:
+        return self.answers.pop(0)
+
+    def confirm(self, text: str) -> bool:
+        return True
+
+
+def _walk(root: Path, fake: FakeGhClient, monkeypatch: pytest.MonkeyPatch, *answers: str) -> Any:
+    from fr.run.model import load_run_state
+    from fr.tester.post import PostWalk, walk
+
+    said: list[str] = []
+    passes: list[list[str]] = []
+
+    def gate_pass(argv: list[str]) -> int:
+        passes.append(argv)
+        return int(_gate_pass(fake, monkeypatch, "--yes").exit_code)
+
+    w = PostWalk(root=root, state=load_run_state(root, "r"), repo=REPO, pr=5, forge=fake,
+                 prompt=Prompt(*answers) if answers else None, say=said.append,
+                 gate_pass=gate_pass)  # fmt: skip
+    return walk(w), said, passes
+
+
+def _passed(fake: FakeGhClient) -> bool:
+    return any(c[0] == "edit_pr_labels" and "gate:tester-passed" in c[1]["add"] for c in fake.calls)
+
+
+def test_a_planless_tester_instance_does_not_pass_without_its_recorded_outcome(
+    tester: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, _ = tester
+    fake = _forge(root, ["gate:tester"])
+    refused = _gate_pass(fake, monkeypatch, "--yes")
+    assert refused.exit_code == 2, refused.output
+    assert "tester step inspect (tester): no recorded outcome" in refused.output
+    assert not _passed(fake)
+
+
+def test_the_merged_walker_records_the_outcome_and_passes_the_instance(
+    tester: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, _ = tester
+    fake = _forge(root, ["gate:tester"])
+    code, said, _ = _walk(root, fake, monkeypatch)  # a preview records nothing
+    assert code == 0 and any("nothing done" in s for s in said), said
+    assert _gate_pass(fake, monkeypatch, "--yes").exit_code == 2
+    code, said, passes = _walk(root, fake, monkeypatch, "ran all replicas ready")
+    assert code == 0, said
+    assert passes and passes[0][:2] == ["gate", "pass"]
+    assert _passed(fake)
+    passed = [c[1]["body"] for c in fake.calls if c[0] == "comment_pr"][-1]
+    assert f"run=r landing={LAND}" in passed, passed
+
+
+@pytest.mark.parametrize(
+    "stray",
+    [
+        "landing=" + "d" * 40,  # another landing
+        "instance=tester@prod",  # a sibling instance
+        "run=other",  # another run
+        "obligations=" + "0" * 64,  # another declaration
+        "outcome=owed",  # recorded, but not done
+    ],
+)
+def test_an_outcome_for_another_landing_instance_run_or_declaration_discharges_nothing(
+    tester: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch, stray: str
+) -> None:
+    from fr.journal.model import JournalEntry, append_journal_entry, journal_now
+    from fr.ops.source import run_source
+    from fr.tester.post import Outcome, binding_line
+
+    root, _ = tester
+    fake = _forge(root, ["gate:tester"])
+    source = run_source(root, "r")
+    assert source.digest is not None and source.journal_name is not None
+    line = binding_line(Outcome("r", "tester", "inspect", LAND, source.digest, "ran"))
+    key = stray.split("=", 1)[0]
+    line = " ".join(stray if part.startswith(f"{key}=") else part for part in line.split())
+    append_journal_entry(source.journal(), source.journal_name, JournalEntry(
+        kind="discovery", scope="debug", id="tester-inspect", created=journal_now(),
+        title="forged", body=f"{line}\nit is fine",
+    ))  # fmt: skip
+    _commit(root)
+    refused = _gate_pass(fake, monkeypatch, "--yes")
+    assert refused.exit_code == 2, refused.output
+    assert not _passed(fake)
+
+
+@pytest.mark.parametrize("labels", [[], ["gate:tester-passed"]], ids=["removed", "hand-moved"])
+def test_a_removed_or_hand_moved_label_does_not_stop_the_typed_pass(
+    tester: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch, labels: list[str]
+) -> None:
+    root, _ = tester
+    fake = _forge(root, labels)
+    code, said, _ = _walk(root, fake, monkeypatch, "ran all replicas ready")
+    assert code == 0, said
+    comments = [c[1]["body"] for c in fake.calls if c[0] == "comment_pr"]
+    assert any(f"run=r landing={LAND}" in b for b in comments), comments
+    (edit,) = [c[1] for c in fake.calls if c[0] == "edit_pr_labels"]
+    assert edit["add"] == frozenset({"gate:tester-passed"}) and edit["remove"] == frozenset()
+
+
+def test_a_planless_runs_post_merge_op_does_not_run_before_its_merge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import ops_cmd
+
+    from tests.unit.test_ops_run_source import Prompt as OpsPrompt
+
+    root, cli = _delivering(tmp_path, monkeypatch, OPS)
+    _commit(root)
+    monkeypatch.setenv("FR_OPS_TRUST_DIR", str(tmp_path / "trust"))
+    monkeypatch.setattr("fr.ops.profile.in_ops_profile", lambda *a, **k: True)
+    monkeypatch.setattr(ops_cmd, "_prompt", OpsPrompt)
+    monkeypatch.setattr(ops_cmd, "_interactive", lambda: True)
+    monkeypatch.setattr("typer.confirm", lambda *a, **k: True)
+    assert cli("ops", "trust", "--run", "r").exit_code == 0
+    _commit(root)
+    for verb in (("apply", "deploy", "--yes"), ("attest", "deploy", "--note", "done")):
+        refused = cli("ops", *verb, "--run", "r")
+        assert refused.exit_code == 2, (verb, refused.output)
+        assert "post-merge ops run only once it merged" in refused.output, refused.output
+    assert not (root.parent / "deployed").exists()
+
+
+class OrderForge(FakeGhClient):
+    """`FakeGhClient` with the merged PRs that hold an `ops-post` label (R29d's read)."""
+
+    def __init__(self, held: list[dict[str, Any]]) -> None:
+        super().__init__()
+        self.held = held
+
+    def list_label_names(self, repo: str, prefix: str) -> list[str]:
+        return sorted({n for p in self.held for n in p["labels"] if n.startswith(prefix)})
+
+    def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
+        return [p for p in self.held if label in p["labels"]]
+
+
+def _ready(root: Path, fake: Any, state: Any) -> str | None:
+    from dataclasses import replace
+
+    from fr.ops.post_ready import refusal
+    from fr.ops.source import run_source
+
+    source = replace(run_source(root, "r"), run=state)
+    log = ["fix: b (#5)", "feat: a (#3)"]  # newest first: #3 landed before #5
+    return refusal(source, source.load().ops, connect=lambda: (fake, REPO),
+                   subjects=lambda: log, follows=lambda verified, merged: False)  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("case", "why"),
+    [
+        ("open", "is not merged"),
+        ("earlier", "waits for the post-merge ops of PRs that landed earlier: PR #3"),
+        ("unreleased", "without an ops-pre pass"),
+        ("ready", None),
+    ],
+)
+def test_post_merge_ops_wait_for_the_merge_and_earlier_landings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str, why: str | None
+) -> None:
+    from fr.run.model import load_run_state
+
+    from tests.unit.test_ops_run_source import OPS as WITH_PRE
+
+    root, _ = _delivering(tmp_path, monkeypatch, WITH_PRE if case == "unreleased" else OPS)
+    _commit(root)
+    state = load_run_state(root, "r")
+    deliver = state.steps["deliver"].model_copy(update={"emitted": {"pr": "5"}})
+    delivered = state.model_copy(update={"steps": {**state.steps, "deliver": deliver}})
+    held = [{"number": 3, "labels": ["gate:ops-post"]}] if case == "earlier" else []
+    fake = OrderForge(held)
+    plain = _forge(root, [])
+    fake.prs, fake.issue_comments, fake.comment_association = (
+        plain.prs, plain.issue_comments, "OWNER",
+    )  # fmt: skip
+    if case == "open":
+        fake.prs[(REPO, 5)]["state"] = "OPEN"
+    got = _ready(root, fake, delivered)
+    assert (got is None) if why is None else (got is not None and why in got), got

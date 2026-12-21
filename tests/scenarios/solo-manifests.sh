@@ -22,16 +22,24 @@ for name in ("fr-goal", "fr-goal-light", "fr-debugging"):
     assert old.schema_version == 1 and old.steps[-1].id == "deliver"
 PY
 shape=.fr/workflows/solo-walk.yaml
+# Each step commits the code it changed: an executed unit ends at its own commit, and fr
+# refuses to return one over uncommitted product changes (spec 2026-12-batch-workflow-solo R6).
 cat > "$shape" <<'YAML'
 workflow: solo-walk
 schema: 2
 unit: run
 coordinator: {station: editor, reason: Keep the terminology consistent}
 steps:
-  - {id: edit, kind: cli, station: engine, run: 'echo first >> work'}
-  - {id: publish, kind: cli, station: engine, run: 'echo second >> work'}
+  - id: edit
+    kind: cli
+    station: engine
+    run: 'echo first >> work && git add work && git -c user.name=s -c user.email=s@example.org commit -qm "chore(walk): first"'
+  - id: publish
+    kind: cli
+    station: engine
+    run: 'echo second >> work && git add work && git -c user.name=s -c user.email=s@example.org commit -qm "chore(walk): second"'
 YAML
-git add "$shape" && git_ci commit -qm workflow || fail "scenario shape"
+git add "$shape" && git_ci commit -qm "chore(walk): the workflow" || fail "scenario shape"
 run_fr out run start solo-walk --branch feat/walk --run-id chapters --stop-after edit
 require_exit 0 "$out"
 for invocation in 1 2; do

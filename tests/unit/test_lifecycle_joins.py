@@ -26,6 +26,8 @@ from fr.verification.lifecycle import (
     unbound_pre,
 )
 
+pytestmark = pytest.mark.own_artifacts  # loads this checkout's scripts/release_forge.py
+
 A, B = "a" * 64, "b" * 64
 LAND = "c" * 40
 
@@ -246,3 +248,132 @@ def test_release_checker_binds_pre_like_fr() -> None:
         assert forge._pre_bound(owed, releases, head, patch) == (
             unbound_pre(_life(*comments), head, patch) == ()
         )
+
+
+# -- publishing the obligations (review p5-r4, p5-r5) --------------------------------------
+
+
+class Comments:
+    """A PR's comments as the forge lists them, written by `maintainer`, a member with write
+    permission; records what is posted."""
+
+    def __init__(self) -> None:
+        self.comments: list[dict[str, Any]] = []
+        self.posted: list[str] = []
+
+    def list_issue_comments(self, repo: str, pr: int) -> list[dict[str, Any]]:
+        return list(self.comments)
+
+    def comment_pr(self, repo: str, pr: int, body: str) -> None:
+        self.posted.append(body)
+        self.comments.append({"author": "maintainer", "association": "MEMBER", "body": body})
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        return "write" if login == "maintainer" else "read"
+
+
+def _publish(
+    monkeypatch: pytest.MonkeyPatch, forge: Comments, owed: Owed, off: str | None = None
+) -> None:
+    from types import SimpleNamespace
+
+    from fr.verification.labels import publish_obligations
+
+    monkeypatch.setattr("fr.verification.lifecycle.run_owed", lambda *a: owed)
+    monkeypatch.setattr("fr.settings.ledger_block", lambda root, kind: off)
+    publish_obligations(Path("."), SimpleNamespace(run=owed.run), (), forge, "o/r", 1)  # type: ignore[arg-type]
+
+
+def _latest(forge: Comments) -> Owed | None:
+    from fr.triage.approval import marker_writer, read_lifecycle_markers
+    from fr.triage.label_trust import TrustReader
+
+    life = read_lifecycle_markers(forge.comments, marker_writer(TrustReader(forge, "o/r")))
+    return life.owed.get("r1")
+
+
+def test_a_declaration_changed_back_is_published_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    forge = Comments()
+    first, second = Owed("r1", A, False, ("tester@prod",)), Owed("r1", B, True, ())
+    for owed in (first, second, first):  # A -> B -> A: every reader takes the last marker
+        _publish(monkeypatch, forge, owed)
+        assert _latest(forge) == owed
+    assert len(forge.posted) == 3
+    _publish(monkeypatch, forge, first)  # the latest already says it: nothing posted
+    assert len(forge.posted) == 3
+
+
+def test_a_redelivery_that_owes_nothing_replaces_the_earlier_obligations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    forge = Comments()
+    _publish(monkeypatch, forge, Owed("r1", B, False, ()))  # nothing owed, nothing published
+    assert forge.posted == []
+    _publish(monkeypatch, forge, Owed("r1", A, True, ("tester@prod",)))
+    nothing = Owed("r1", B, False, ())
+    _publish(monkeypatch, forge, nothing)
+    assert forge.posted[-1].startswith(owed_marker(nothing)) and "post=none" in forge.posted[-1]
+    life = _life(*({"author": "maintainer", "body": b} for b in forge.posted))
+    assert missing_post(life, LAND) == {} and unbound_pre(life, LAND, None) == ()
+    _publish(monkeypatch, forge, nothing)
+    assert len(forge.posted) == 2
+
+
+def test_stale_obligations_that_cannot_be_replaced_hold_delivery(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.verification.labels import LabelSyncError
+
+    forge = Comments()
+    _publish(monkeypatch, forge, Owed("r1", A, False, ("tester",)))
+    with pytest.raises(LabelSyncError, match="cannot be replaced"):
+        _publish(monkeypatch, forge, Owed("r1", B, False, ()), off="forge.comments is off")
+
+
+# -- an unpassed typed ops-pre holds a release (review p5-r6) ------------------------------
+
+MERGED, PATCH = "9" * 40, "2" * 40
+
+
+class ReleaseClient(Comments):
+    """One merged PR, #9, at `MERGED`, no label at all: what holds it is its comments."""
+
+    def list_prs(self, repo: str, state: str, limit: int) -> list[dict[str, Any]]:
+        return [{"number": 9, "title": "t", "url": "u", "mergedAt": "2026-12-20T00:00:00Z",
+                 "headRefName": "fix/x"}]  # fmt: skip
+
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        return {"state": "MERGED", "labels": [], "head_oid": MERGED}
+
+
+def _member(body: str) -> dict[str, Any]:
+    return {"author": "maintainer", "association": "MEMBER", "body": body}
+
+
+@pytest.mark.parametrize(
+    ("releases", "follows", "held"),
+    [
+        ([], False, True),  # never passed, its label removed
+        ([release_marker(MERGED, PATCH, "r1", B)], False, True),  # for another declaration
+        ([release_marker("1" * 40, PATCH, "r1", A)], False, True),  # another head, a diff change
+        ([release_marker("1" * 40, PATCH, "r1", A)], True, False),  # a clean succession
+        ([release_marker(MERGED, PATCH, "r1", A)], False, False),  # passed at the merged head
+    ],
+)
+def test_an_unpassed_typed_ops_pre_holds_the_release_whatever_the_labels(
+    releases: list[str], follows: bool, held: bool
+) -> None:
+    from fr.commands.release_cmd import ClientReleaseForge
+    from fr.release_status import release_status
+
+    client = ReleaseClient()
+    client.comments = [_member(owed_marker(Owed("r1", A, True, ()))), *map(_member, releases)]
+    reader = ClientReleaseForge(client, "o/r", 100, follows=lambda v, m: follows)  # type: ignore[arg-type]
+    status = release_status(repo="o/r", last_final=None, since=None, forge=reader,
+                            owed_rows=lambda branch: {})  # fmt: skip
+    assert [w.gates for w in status.waiting] == ([("ops-pre",)] if held else [])
+    # the release checker reads the same comments to the same answer
+    checker = _release_forge()
+    as_api = [{"body": c["body"], "user": {"login": "maintainer"}} for c in client.comments]
+    owed, _, read = checker.lifecycle_read(None, "o/r", as_api, {"maintainer": True})
+    assert checker.pre_unreleased(owed, read, MERGED, lambda v, m: follows) is held

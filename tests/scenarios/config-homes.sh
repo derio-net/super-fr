@@ -302,9 +302,10 @@ for rules in free-plan approved; do
   run_fr out run advance "$FR_FEATURE"
   require_exit 0 "$out"
   expect_grep '"step": "brainstorm"' "$out" "the run advances to brainstorm"
+  ticket="$(brief_ticket "$out")" || fail "the brainstorm brief names no ticket"
   printf '# Q\n\n## Design shape\n\nnone — a scenario fixture\n\n## Verification\n\nstrategy: candidate\n' > "$FR_SPEC_FILE"
   run_fr out run resolve "$FR_FEATURE" --step brainstorm --state done --answered-by agent \
-    --emitted spec="$FR_SPEC_FILE"
+    --ticket "$ticket" --emitted spec="$FR_SPEC_FILE"
   require_exit 0 "$out"
 done
 cursor="$FR_FEATURE_DIR/runs/q-approved/run.yaml" approved="$FR_FEATURE"

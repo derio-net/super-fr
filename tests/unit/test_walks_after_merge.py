@@ -757,11 +757,13 @@ def test_passing_a_gate_forgets_what_was_read_under_the_old_label(
 
     from fr.triage import wave_driver_execute as execute
     from fr.triage.batch_drive_types import Action
+    from fr.verification.lifecycle import Lifecycle
 
     monkeypatch.setattr(execute, "pass_gate", lambda *a, **kw: None)
     driver = SimpleNamespace(
         _ledger_rows={("t/t", "x", "b"): None}, client=lambda *a: None,
         ledger_off=lambda *a: None, forge_off=lambda *a: "trackers are off",
+        pr_lifecycle=lambda *a: Lifecycle({}, (), ()),  # an untyped PR: no markers
     )  # fmt: skip
     ledger._FOLDS[("x",)] = None  # type: ignore[assignment]
     action = Action("gate-pass", "b", "pass: walked", pr=1, gate="tester")

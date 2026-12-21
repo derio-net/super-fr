@@ -415,7 +415,6 @@ class SnapshotMixin(DriverState):
     def _lifecycle_of(self, facts: Facts, b: Batch) -> tuple[Any, str] | None:
         """`(lifecycle, landing)` of *b*'s merged PR; None when a read failed or a PR with
         typed obligations has no readable landing (unknown, never "met")."""
-        from fr.triage.approval import marker_writer, read_lifecycle_markers
         from fr.verification.lifecycle import Lifecycle
 
         pr = batch_pr(b, facts)
@@ -423,10 +422,7 @@ class SnapshotMixin(DriverState):
             return Lifecycle({}, (), ()), ""
         try:
             client = self.client(facts, pr.repo)
-            life = read_lifecycle_markers(
-                self.ports.read_comments(client, pr.repo, pr.number),
-                marker_writer(self.trust(facts, pr.repo)),
-            )
+            life = self.pr_lifecycle(facts, pr.repo, pr.number)
             landing = pr.head_oid if life.typed else ""
             if life.typed and not landing:
                 landing = str(client.pr_view(pr.repo, pr.number).get("head_oid") or "")

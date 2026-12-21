@@ -185,6 +185,7 @@ def gate_items(
     exclude_op_entries: Callable[[str], Set[str]] | None = None,
     exit_: Exit | None = None,
     layout: Layout | None = None,
+    landing: str | None = None,
 ) -> list[GateItem]:
     """Every thing `state`'s *gate* owns, discharged or not (R10). *gate* is an instance
     (spec 2026-11-29-tester-gate-walker R6): each plan op (ops-post only) whose `env` is the
@@ -198,7 +199,9 @@ def gate_items(
     every row is judged head-free (`row_walked`: its status never counts). *exit_*: the
     run's exit when the caller already holds it, instead of a second `run_exit` (spec
     2026-12-01-gate-blockers-shared R1). *layout*: where the run's artifacts are (default: the
-    checkout's own). Raises
+    checkout's own). A planless debug run's tester instance owns its declared post-merge
+    tester steps (`fr.tester.post`, review p5-r1); *landing*, the PR's merged head when the
+    caller read it, is the one their outcomes must name. Raises
     `fr.ops.load.OpsLoadError` when the plan's ops cannot be read."""
     from fr.verification.exit import run_exit
 
@@ -208,6 +211,13 @@ def gate_items(
     if instance.gate == OPS:
         env = instance.env
         out = _op_items(repo_root, state, lambda op: op.env == env, exclude_op_entries, layout)
+    elif instance.gate == "tester" and _planless(state):
+        from fr.tester.post import PostWalkError, post_items
+
+        try:  # unknown is never an empty set (R13): an unreadable pin holds the gate
+            out = post_items(repo_root, state, gate, landing=landing)
+        except PostWalkError as exc:
+            raise AcceptanceError(str(exc)) from exc
     exit_ = exit_ if exit_ is not None else run_exit(repo_root, state, layout=layout)
     spec_problem = _spec_journal_problem(repo_root, state, layout)
     for step, kind in _gated_steps(
@@ -235,6 +245,14 @@ def gate_items(
             why = f"walked; it counts everywhere once gate:{gate}-passed is on the PR"
         out.append(GateItem(f"row {row.id} ({gate})", done, why))
     return out
+
+
+def _planless(state: RunState) -> bool:
+    """A schema-2 debug run, whose follow-up work its reviewed declaration carries."""
+    from fr.run.followup import DEBUG
+    from fr.verification.exit import run_plan
+
+    return state.workflow == DEBUG and run_plan(state) is None
 
 
 def pre_merge_op_items(

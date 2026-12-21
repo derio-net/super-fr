@@ -288,6 +288,54 @@ def _require_trust(verb: str, sel: Selection, runbook: bool) -> None:
     )
 
 
+def _post_merge_forge(root: Path) -> tuple[Any, str]:
+    """The forge client and `OWNER/REPO` of the checkout at *root*'s origin; a seam for tests.
+    Raises `OSError` when no origin names the repo."""
+    from fr import _hosts
+    from fr.hostclient import client_for_url
+
+    repo = _hosts.origin_slug(root)
+    if repo is None:
+        raise OSError("no `origin` remote here names the PR's repo")
+    host = _hosts.origin_hostname(root) or "github.com"
+    return client_for_url(f"https://{host}/{repo}"), repo
+
+
+def _require_post_merge_ready(verb: str, sel: Selection, ops: Sequence[LoadedOp]) -> None:
+    """Review p5-r2: a planless run's post-merge op runs (or closes) only once its PR merged at
+    the head its obligations bind and no earlier landing holds its `ops-post` instance
+    (`fr.ops.post_ready`). Refuses (exit 2) naming why; a read that fails refuses too."""
+    from fr.ghclient import UnsupportedForgeOperation
+    from fr.git import remote_default_ref
+    from fr.hostclient import FORGE_ERRORS
+    from fr.ops.order import OrderReadError
+    from fr.ops.post_ready import post_instances, refusal
+    from fr.triage.gitseam import Checkout, GitError, git
+
+    if sel.source.plan_dir is not None or sel.source.run is None or not post_instances(ops):
+        return
+
+    def subjects() -> list[str]:
+        default = remote_default_ref(sel.root)
+        if not isinstance(default, str):
+            raise GitError("the default branch of this checkout cannot be read")
+        return git(["log", "--first-parent", "--format=%s", default], sel.root).splitlines()
+
+    def follows(verified: str, merged: str) -> bool:
+        return Checkout.at(sel.root).landed_succession(verified, merged)
+
+    unread: tuple[type[Exception], ...] = (
+        *FORGE_ERRORS, UnsupportedForgeOperation, GitError, OrderReadError, OSError,
+    )  # fmt: skip
+    try:
+        why = refusal(sel.source, ops, connect=lambda: _post_merge_forge(sel.root),
+                      subjects=subjects, follows=follows)  # fmt: skip
+    except unread as exc:
+        why = f"whether its post-merge ops may run cannot be read ({exc}); nothing ran"
+    if why is not None:
+        _refuse(why, verb)
+
+
 def _require_ops_profile(verb: str, plan: Path | None, run: str | None = None) -> None:
     """`apply`, `attest`, `prove` and `seal` refuse (exit 2) outside an ops profile (R6), printing
     the ops-workspace route."""
@@ -457,6 +505,7 @@ def apply(
     if plan is None and any(lo.runbook for lo in sel.ordered):
         _refuse("a runbook op's evidence needs a named plan: pass --plan <dir>", "apply")
     _require_trust("apply", sel, runbook)
+    _require_post_merge_ready("apply", sel, sel.ordered)
 
     runner, identities, journal = _runners(sel)
     try:
@@ -546,6 +595,7 @@ def _close_by_word(
     if lo.runbook and plan is None:
         _refuse("a runbook op's evidence needs a named plan: pass --plan <dir>", verb)
     _require_trust(verb, sel, runbook)
+    _require_post_merge_ready(verb, sel, [lo])
     runner, identities, journal = _runners(sel)
     close = prove_op if verb == "prove" else attest_op
     try:

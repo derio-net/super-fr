@@ -186,21 +186,26 @@ def publish_obligations(
     repo_root: Path, state: RunState, gates: Iterable[str], gh: GhClient, repo: str, number: int
 ) -> None:
     """Post a schema-2 run's obligations marker on its PR (spec 2026-12-batch-workflow-solo
-    §D), once per digest: the record every lifecycle reader joins passes against, which a
-    removed label cannot erase. A run that owes nothing posts nothing. Raises
-    `LabelSyncError` when the source cannot be read, or the repo turned the forge's comments
-    off while something is owed: the obligations would be unpublished, so delivery holds."""
+    §D) unless this run's latest trusted marker, the one every lifecycle reader joins passes
+    against, already says the same: a removed label cannot erase it. A run that owes nothing
+    posts nothing, unless an earlier delivery published obligations, which `pre=no
+    post=none` then replaces. Raises `LabelSyncError` when the source cannot be read, or the
+    repo turned the forge's comments off while something is owed or an earlier marker must
+    be replaced: the published obligations would be wrong, so delivery holds."""
     from fr.settings import SettingsError, ledger_block
-    from fr.verification.lifecycle import owed_marker, parse_owed, run_owed
+    from fr.triage.approval import marker_writer, read_lifecycle_markers
+    from fr.triage.label_trust import TrustReader
+    from fr.verification.lifecycle import owed_marker, run_owed
 
     try:
         owed = run_owed(repo_root, state, gates)
     except (ValueError, OSError, SettingsError) as e:
         raise LabelSyncError(f"the run's typed obligations cannot be read: {e}") from e
-    if owed is None or not (owed.pre or owed.post):
+    if owed is None:
         return
+    owes = owed.pre or bool(owed.post)
     off = ledger_block(repo_root, "comments")
-    if off is not None:
+    if off is not None and owes:
         raise LabelSyncError(
             f"run {state.run} owes {', '.join(('ops-pre',) * owed.pre + owed.post)}, and {off}: "
             "its obligations cannot be published, so nothing can pass them"
@@ -208,12 +213,16 @@ def publish_obligations(
     body = f"{owed_marker(owed)}\nTyped obligations of run `{state.run}`: nothing passes them "
     body += "but a pass bound to this run and digest."
     try:
-        me = gh.viewer_login()
-        if any(
-            c.get("author") == me and parse_owed(str(c.get("body") or "")) == owed
-            for c in gh.list_issue_comments(repo, number)
-        ):
+        comments = gh.list_issue_comments(repo, number)
+        life = read_lifecycle_markers(comments, marker_writer(TrustReader(gh, repo)))
+        latest = life.owed.get(state.run)  # what every reader takes for this run
+        if latest == owed or (not owes and (latest is None or not (latest.pre or latest.post))):
             return
+        if off is not None:
+            raise LabelSyncError(
+                f"run {state.run} now owes nothing, and {off}: its earlier obligations cannot "
+                "be replaced, so they would hold the PR"
+            )
         gh.comment_pr(repo, number, body)
     except UnsupportedForgeOperation as e:
         raise LabelSyncError(f"the obligations of run {state.run} were not published: {e}") from e
@@ -444,7 +453,9 @@ def pass_gate(
         return left
     passed = LabelDef(passed_name, GATE_PASSED_LABEL_COLOR, f"The {gate} gate passed")
     client.ensure_labels(repo, [passed])
-    client.edit_pr_labels(repo, pr, add=frozenset({passed.name}), remove=frozenset({held}))
+    # a typed pass may find the hold already removed or moved by hand (review p5-r3)
+    remove = frozenset({held}) if held in labels or not (life and life.typed) else frozenset()
+    client.edit_pr_labels(repo, pr, add=frozenset({passed.name}), remove=remove)
     return ()
 
 

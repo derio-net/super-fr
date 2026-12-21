@@ -230,13 +230,15 @@ def _workflow_defaults(
     marks itself `legacy_workflows` and gets the frozen version-1 definitions a recorded `@1`
     cursor keeps resolving to; a test that reads the shipped tree as it is (a contract test)
     marks itself `shipped_defaults`, which drops any `FR_SHIPPED_DEFAULTS_DIR` the host set."""
-    from tests.unit.shipped_env import legacy_defaults
-
     if request.node.get_closest_marker("shipped_defaults") is not None:
         monkeypatch.delenv("FR_SHIPPED_DEFAULTS_DIR", raising=False)
         return
     if request.node.get_closest_marker("legacy_workflows") is None:
         return
+    # Imported only for a marked test: a session that copies this conftest alone (the
+    # `--fr-scope` sessions `test_fr_scope.py` runs) has no `tests/unit` helpers.
+    from tests.unit.shipped_env import legacy_defaults
+
     monkeypatch.setenv(
         "FR_SHIPPED_DEFAULTS_DIR", str(legacy_defaults(tmp_path_factory.getbasetemp()))
     )

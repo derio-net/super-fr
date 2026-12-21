@@ -143,8 +143,11 @@ def test_a_group_whose_members_changed_refuses_when_it_holds_units() -> None:
 
 def test_a_schema_mismatch_refuses() -> None:
     manifest = _manifest()
-    state = _state(manifest).model_copy(update={"workflow": "fr-goal@2"})
-    assert str(manifest.schema_version) != "2"
+    # The shipped `fr-goal` is schema 2 (spec 2026-12-batch-workflow-solo), so a
+    # cursor recorded at 1 is the mismatch; with no frozen source to transition
+    # from, a plain reshape still refuses it.
+    state = _state(manifest).model_copy(update={"workflow": "fr-goal@1"})
+    assert str(manifest.schema_version) != "1"
     with pytest.raises(ReshapeError, match=r"schema.*fr run adopt <plan-dir> --supersede"):
         reshape(state, manifest)
 

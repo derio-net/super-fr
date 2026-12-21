@@ -11,7 +11,7 @@ with `--yes`. Registered as the `tester` group in `fr.cli`.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, Any, NoReturn
 
 import typer
 
@@ -41,6 +41,52 @@ def _interactive() -> bool:
     from fr.artifacts.trigger import is_interactive
 
     return is_interactive()
+
+
+def _planless(
+    root: Path, state: Any, pr: int, yes: bool, pin: str | None, reset: int | None
+) -> NoReturn:
+    """The post-merge walk of a debug run with no plan (review p5-r1, `fr.tester.post`): its
+    declared post-merge tester steps, recorded in its debug journal's `after-merge/` part,
+    then the pass bound to the run. Under `repo` the record is committed in this checkout,
+    so it never runs on the default branch."""
+    from fr.artifacts import paths
+    from fr.commands.gate_cmd import resolve_target
+    from fr.git import git_answer, remote_default_ref
+    from fr.hostclient import FORGE_ERRORS
+    from fr.run.followup import DEBUG
+    from fr.tester.post import PostWalk, PostWalkError, walk
+
+    if state.workflow != DEBUG:
+        _refuse(f"run {state.run} recorded no plan")
+    if pin is not None or reset is not None:
+        _refuse(f"run {state.run} has no plan: its walk keeps no pin and no step state")
+    if yes and paths.outside_repo(root) is None:
+        branch = git_answer(root, "branch", "--show-current").stdout.strip()
+        default = remote_default_ref(root)
+        if not branch or (isinstance(default, str) and default.split("/", 1)[-1] == branch):
+            _refuse(
+                "under the repo placement the outcomes are committed in this checkout: run it "
+                f"in a workspace of its own (`fr isolation up --branch chore/archive-{state.run}`)"
+            )
+    repo, host = resolve_target(None, None, root)
+
+    def gate_pass(argv: list[str]) -> int:
+        code, out = HostCheckout(root).fr(argv)
+        if out.strip():
+            typer.echo(out.rstrip())
+        return code
+
+    forge = _forge(f"https://{host}/{repo}")
+    prompt = _prompt() if yes else None
+    w = PostWalk(root=root, state=state, repo=repo, pr=pr, forge=forge, prompt=prompt,
+                 say=typer.echo, gate_pass=gate_pass)  # fmt: skip
+    refused: tuple[type[Exception], ...] = (PostWalkError, *FORGE_ERRORS)
+    try:
+        code = walk(w)
+    except refused as exc:
+        _refuse(str(exc))
+    raise typer.Exit(code)
 
 
 @tester_app.command("gate")
@@ -133,7 +179,7 @@ def gate(
         _refuse(f"run {run} recorded no PR: deliver it first")
     plan_rel = emitted.get("plan")
     if not plan_rel:
-        _refuse(f"run {run} recorded no plan")
+        _planless(root, state, pr, yes, artifact_pin, reset_step)
     repo, host = resolve_target(None, None, root)
     target = ops_engine.GateTarget(
         run=state,

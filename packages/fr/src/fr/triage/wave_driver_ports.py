@@ -63,6 +63,7 @@ if TYPE_CHECKING:
     from fr.triage.quota import Pace
     from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, SinglePass
     from fr.triage.wave_queue import QueueAction, QueuePlan
+    from fr.verification.lifecycle import Lifecycle
 
 SessionKind = Literal["closer", "inspector", "messenger", "restarter"]
 
@@ -250,6 +251,8 @@ class DriverState(Protocol):
     def client(self, facts: Facts, repo: str) -> GhClient: ...
 
     def trust(self, facts: Facts, repo: str) -> TrustReader: ...
+
+    def pr_lifecycle(self, facts: Facts, repo: str, number: int) -> Lifecycle: ...
 
     def _marker_ignored(self, repo: str, number: int) -> Callable[[str], None]: ...
 

@@ -176,13 +176,16 @@ def _devops_evidence(
     return False, state
 
 
-def _refuse_on_blockers(root: Path, state: RunState, gate: str, walks: str = "ran") -> None:
+def _refuse_on_blockers(
+    root: Path, state: RunState, gate: str, walks: str = "ran", landing: str | None = None
+) -> None:
     """R11 (spec 2026-11-27-ops-gate-truth): refuse, listing them, while `gate_blockers`
     for *state*'s *gate* (an instance: only its own items, tester-gate-walker R6) is not
     empty. A pass whose walks are owed (*walks*, spec 2026-12-03 R7) is held only by what is
-    not a walk: an op; its rows and Test Plan steps stay owed, tracked by its tracker."""
+    not a walk: an op; its rows and Test Plan steps stay owed, tracked by its tracker.
+    *landing*: the PR's merged head, which a planless run's tester outcomes must name."""
     from fr.acceptance.model import AcceptanceError
-    from fr.ops.holds import gate_blockers, gate_items
+    from fr.ops.holds import gate_items
     from fr.ops.load import OpsLoadError
     from fr.ops.testplan import TestPlanInstanceError
     from fr.settings import SettingsError
@@ -190,11 +193,9 @@ def _refuse_on_blockers(root: Path, state: RunState, gate: str, walks: str = "ra
     from fr.verification.spec_section import SectionError
 
     try:
-        if walks == "owed":
-            blockers = [i.line for i in gate_items(root, state, gate) if not i.discharged
-                        and i.what.startswith("op ")]  # fmt: skip
-        else:
-            blockers = gate_blockers(root, state, gate)
+        items = gate_items(root, state, gate, landing=landing)
+        blockers = [i.line for i in items if not i.discharged
+                    and (walks != "owed" or i.what.startswith("op "))]  # fmt: skip
     except OpsLoadError as exc:
         _refuse(f"run {state.run}: the plan's ops cannot be read: {exc}")
     # never a traceback, never "nothing held" (#1315; #1880: the driver's read catches both)
@@ -223,7 +224,7 @@ def _refuse_on_blockers(root: Path, state: RunState, gate: str, walks: str = "ra
 
 
 def _tester_evidence(
-    run: str | None, head_ref: str, gate: str, walks: str = "ran"
+    run: str | None, head_ref: str, gate: str, walks: str = "ran", landing: str | None = None
 ) -> RunState | None:
     """R11: the tester pass refuses on the run's `gate_blockers` for the instance *gate*;
     with no checkout or no run resolving, it behaves as it did before (a row-only pass by
@@ -235,7 +236,7 @@ def _tester_evidence(
         return None
     state = _run_for(root, run, head_ref)
     if state is not None:
-        _refuse_on_blockers(root, state, gate, walks)
+        _refuse_on_blockers(root, state, gate, walks, landing)
     return state
 
 
@@ -246,6 +247,7 @@ def _run_envs(state: RunState | None, scoped: list[str]) -> tuple[str, ...] | No
     be read, refuses (exit 2) naming the label: its order cannot be checked."""
     from fr.acceptance.model import archive_twin
     from fr.requirements import run_spec
+    from fr.run.followup import DEBUG
     from fr.settings import SettingsError
     from fr.settings.load import read_at_default
     from fr.verification.spec_section import SectionError, parse_section
@@ -261,6 +263,16 @@ def _run_envs(state: RunState | None, scoped: list[str]) -> tuple[str, ...] | No
             )
         return None
     spec = run_spec(state)
+    if spec is None and state.workflow == DEBUG:  # a planless fix: its reviewed declaration's
+        from fr.verification.exit import run_exit
+
+        try:
+            return run_exit(root, state).envs
+        except (SettingsError, SectionError, ValueError, OSError) as exc:
+            if scoped:
+                _refuse(f"the PR carries {label}, and run {state.run}'s declaration cannot be "
+                        f"read: {exc}")  # fmt: skip
+            return ()
     rels = [r for r in ((spec, archive_twin(spec)) if spec else ()) if r]
     try:
         text = next((t for rel in rels if (t := read_at_default(root, rel))), None)
@@ -616,7 +628,11 @@ def pass_command(
         return
     # R29b: an old hold and a new pass cancel; an old label is the instance it now names
     is_held, is_passed = gate in held_gates(labels), gate in passed_gates(labels)
-    if not is_held and is_passed:
+    # §D (review p5-r3): a schema-2 run that still owes this instance by its published
+    # obligations passes it whatever the labels say; a removed or hand-moved label erases no
+    # obligation, so it must not block the one pass that discharges it
+    owes = not is_held and _typed_owes(client, repo, pr, gate, run, view, walks)
+    if not owes and not is_held and is_passed:
         # R12's retry: the gate already passed, so only the tracker close is owed. But only
         # when fr passed it (p3-r3): a label set by hand proves nothing was recorded.
         # Under forge.comments off no pass leaves a comment, so there is none to ask for.
@@ -631,7 +647,7 @@ def pass_command(
         elif report.errors:
             raise typer.Exit(code=1)
         return
-    if not is_held:
+    if not owes and not is_held:
         have = ", ".join(sorted(n for n in labels if n.startswith("gate:"))) or "no gate label"
         _refuse(f"PR #{pr} of {repo} does not carry {held} ({have}): nothing to pass")
     head_ref = str(view.get("head_ref") or "")
@@ -648,7 +664,7 @@ def pass_command(
         if escaped:
             notes = f"{notes} (passed with {NO_RUN_EVIDENCE}: no run's op evidence was folded)"
     else:
-        pr_run = _tester_evidence(run, head_ref, gate, walks)
+        pr_run = _tester_evidence(run, head_ref, gate, walks, str(view.get("head_oid") or ""))
     # R6, R6a: the order check, here before any write and again in `pass_gate`
     scoped = sorted(g for g in held_gates(labels) | {gate} if GateInstance.parse(g).env)
     envs = _run_envs(pr_run, scoped)
@@ -708,6 +724,23 @@ def pass_command(
         typer.echo("nothing done; re-run with --yes to act")
     elif report.errors or ledger_failed:  # gh#1389: the pass stands, the rest is still owed
         raise typer.Exit(code=1)
+
+
+def _typed_owes(
+    client: Any, repo: str, pr: int, gate: str, run: str | None, view: dict[str, Any], walks: str
+) -> bool:
+    """Whether the schema-2 run resolving here (`--run`, else the PR's head ref) still owes
+    *gate* at the PR's landing by the obligations it published: its pass is then bound to it
+    (`_typed_pass`, which refuses an instance the run does not owe). False for any other run,
+    or none."""
+    from fr.verification.lifecycle import instance_owers
+
+    root = _repo_root()
+    state = _run_for(root, run, str(view.get("head_ref") or "")) if root is not None else None
+    if state is None or not state.workflow.endswith("@2"):
+        return False
+    life, qualifier = _typed_pass(client, repo, pr, gate, state, view, walks=walks)
+    return qualifier is not None and qualifier.run in instance_owers(life, gate, qualifier.landing)
 
 
 def _typed_pass(

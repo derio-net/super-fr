@@ -12,7 +12,10 @@ from fr.workflow.check import check_workflow
 from fr.workflow.model import Step, WorkflowManifest, parse_manifest
 from fr.workflow.resolve import recorded_workflow
 
-pytestmark = pytest.mark.shipped_defaults  # the shipped tree itself, whatever the host set
+pytestmark = [  # the shipped tree itself, whatever the host set
+    pytest.mark.shipped_defaults,
+    pytest.mark.own_artifacts,
+]
 
 REPO = Path(__file__).resolve().parents[2]
 SHIPPED = REPO / "plugins/super-fr/defaults/workflows"

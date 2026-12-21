@@ -87,10 +87,11 @@ class ClientReleaseForge:
         return vouched_passes(self.client, self.repo, number, labels)
 
     def lifecycle_waits(self, number: int) -> tuple[str, ...]:
-        """The post-merge instances the PR's typed obligations still owe (§D)."""
+        """What the PR's typed obligations still owe (§D): the post-merge instances, and
+        `ops-pre` while a run owing it has no release at the merged head (review p5-r6)."""
         from fr.triage.ops_pre_pass import typed_waits
 
-        return typed_waits(self.client, self.repo, number)
+        return typed_waits(self.client, self.repo, number, follows=self.follows)
 
 
 class FactsReleaseForge:
