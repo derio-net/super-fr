@@ -551,3 +551,133 @@ Policy refuses only gate-bearing work when gates are off. A pre-merge-only teste
 ### p4-r3-resolved · finding [fixed] · resolves p4-r3: Deliver tells an fr-debugging@1 run to use reshape --reopen-debug, which refuses @1. (phase 4)
 
 after_merge_carrier names plain reshape for @1 and --reopen-debug for @2. Tested at the deliver gate for @1 and directly for every version.
+
+<!-- fr:journal kind=decision scope=plan id=p5-obligations-marker created=2026-12-21T01:32:35+00:00 phase=5 -->
+### p5-obligations-marker · decision · A schema-2 run publishes its typed obligations as a trusted PR marker at delivery (phase 5)
+
+sync_exit_labels posts `<!-- fr:obligations run= digest= pre= post= -->` once per digest; passes name run, landing (merged head) and digest; the last marker per run counts, so a same-head declaration change voids earlier passes. Comments off while something is owed holds delivery (LabelSyncError).
+
+<!-- fr:journal kind=decision scope=plan id=p5-legacy-suite-pin created=2026-12-21T01:32:35+00:00 phase=5 -->
+### p5-legacy-suite-pin · decision · Legacy @1 engine tests opt in with `legacy_workflows`; no blanket pin (phase 5)
+
+tests/conftest.py `_workflow_defaults` pins FR_SHIPPED_DEFAULTS_DIR to the frozen v1 definitions only for a test marked `legacy_workflows`; `shipped_defaults` drops any host override. Every other test runs on the shipped schema-2 defaults. Fixtures that drive the tokenless @1 contract name the frozen file explicitly (test_run_cli `_V1_FR_GOAL`, test_fr_goal_shape `_fr`). Tests that push under stealth outside delivery are marked (`STEALTH_PUSHED`).
+
+<!-- fr:journal kind=decision scope=plan id=p5-planless-pre-unit created=2026-12-21T01:32:35+00:00 phase=5 -->
+### p5-planless-pre-unit · decision · The DevOps gate serves a planless fix's ops-pre unit only (phase 5)
+
+`fr ops gate --run <id> --gate ops-pre` reads the pinned followup through fr.ops.source, held to the host-located run's pin. It uses the same trust, head, confirmation and bound marker rules, with evidence and audit in the debug journal. Every other unit of a planless run refuses and names the route: `fr ops apply --run --phase post-merge`, then `fr gate pass --run`. fr.ops.holds now holds that pass on the pinned ops.
+
+<!-- fr:journal kind=decision scope=plan id=p5-ci-fallout-contract created=2026-12-21T01:32:35+00:00 phase=5 -->
+### p5-ci-fallout-contract · decision · Tests that changed an issued attempt's inputs or code tree reissue it, never bypass it (phase 5)
+
+The CI failures of run 50685178917 mostly came from fixtures that committed code, edited a spec or plan, or appended to a needed journal while a unit was open, which the phase 2-3 ticket contract (spec §C, p2-r4) now refuses. Fixtures abandon and reissue the unit (`record_support.reissue`, `fr run advance --redispatch`) and answer with the issued ticket (`record_support.issued_ticket`). Journal writes while a review is open go through `fr journal add`. The suite log is kept out of commits (`keep_suite_log_out`). A half-applied tree after a kill now holds with "restore or abandon" and converges once restored. No legacy marker and no blanket pin were added.
+
+<!-- fr:journal kind=finding scope=plan id=p5-ci-defects created=2026-12-21T01:32:35+00:00 phase=5 state=open review_scope=in -->
+### p5-ci-defects · finding [open] (reviewer: in scope) · Three product defects found by the CI fallout (phase 5)
+
+(1) `fr push` and every serialized command crashed with a traceback on a drifted workspace, because the run lock resolves the placement before the command's own drift refusal; `run_ticket._serialized` now refuses SettingsError with exit 2 naming the remedy. (2) `fr journal add --scope debug` during a debug review left the `debug` input drifted, because `returns.journal_update` only knew `journal:debug`; it now records the transition for the `debug` input too (fr-debugging@1 flag returns). (3) The schema-2 draft path (`git_policy.draft.open_draft`) and the obligations marker (`verification.labels.publish_obligations`) were missing from the write-site registry and the forge-write gate list; both are declared. Also mypy: `leftovers._recorded_choice` narrows the request scope.
+
+<!-- fr:journal kind=finding scope=plan id=p5-gate-planless created=2026-12-21T01:32:35+00:00 phase=5 state=open review_scope=in -->
+### p5-gate-planless · finding [open] (reviewer: in scope) · fr ops gate still refuses a planless run (recorded no plan), so ops-pre of a debug fix cannot be passed by the existing pre unit (phase 5)
+
+GateTarget/plan_rel/artifact pin and stage 8 assume a plan; needs the OpsSource route.
+
+<!-- fr:journal kind=finding scope=plan id=p5-flip-fallout created=2026-12-21T01:32:35+00:00 phase=5 state=open review_scope=in -->
+### p5-flip-fallout · finding [open] (reviewer: in scope) · 30 focused tests still fail after the schema-2 flip (phase 5)
+
+test_run_cli (at_implement template, composite ids), test_run_adopt, test_config_degraded, test_policy_off_spec, test_record_review_fixes, test_spec_design_shape_gate, test_unconverted_refusal, test_workflow_resolve, test_solo_stops, test_fr_goal_shape::test_implement_step_is_the_only_for_each_phase_step and test_shipped_solo_contract (needs pytestmark shipped_defaults). Causes: tests copying the canonical shipped yaml, @2 cursors resolved under the legacy env pin, and resolve order.
+
+<!-- fr:journal kind=finding scope=plan id=p5-unverified created=2026-12-21T01:32:35+00:00 phase=5 state=open review_scope=in -->
+### p5-unverified · finding [open] (reviewer: in scope) · ruff, mypy, solo-lifecycle.sh and the driver/close-out join wiring are unverified (phase 5)
+
+No lint/typecheck run; scenario not executed; wave_driver_snapshot `_lifecycles` and is_gated closeout_lifecycle have no dedicated test; gated_merged (train waits) still label-only.
+
+<!-- fr:journal kind=finding scope=plan id=p5-pre-existing-failures created=2026-12-21T01:32:35+00:00 phase=5 state=open review_scope=in -->
+### p5-pre-existing-failures · finding [open] (reviewer: in scope) · 14 unit tests and 7 installed scenarios still failed after the CI fixture pass (phase 5)
+
+Counts at 97d6041f, against the CI failure list of run 50685178917: 1250 passed and 14 failed in the unit modules (test_run_evidence_historical 9, test_run_suite_reuse 2, test_run_leftovers_phase 2, test_run_leftovers_hardening 1); of the eight installed scenarios only solo-lifecycle passed (cutover-rehearsal, fr-branch-clean-layout, placement-move-clean-layout, placement-quiet, placement-stealth, review-lenses-accumulate and run-leftovers failed). Earlier, at b1738e9a, 36 run-module tests failed on the phase 2-4 ticket and input-drift contracts; those were fixed at 97d6041f.
+
+<!-- fr:journal kind=finding scope=plan id=p5-debug-deliver-filing created=2026-12-21T01:32:35+00:00 phase=5 state=open review_scope=in -->
+### p5-debug-deliver-filing · finding [open] (reviewer: in scope) · Filing or resolving a leftover during an open fr-debugging deliver was refused or held as input drift (phase 5)
+
+`deliver` needs `debug`, the debug journal itself, so `fr journal file` / `fr journal resolve` on it, the documented way to file out-of-scope findings at delivery, was refused by `returns.journal_update` (deliver does not emit the journal) or, without that, held the deliver on input drift. Same for fr-debugging@1 and @2.
+
+<!-- fr:journal kind=finding scope=plan id=p5-group-resolve-issued created=2026-12-21T01:32:35+00:00 phase=5 state=open review_scope=in -->
+### p5-group-resolve-issued · finding [open] (reviewer: in scope) · A legacy whole-group resolve stranded an issued member attempt (phase 5)
+
+`fr run resolve <run> --step implement --state done` on a schema-1 group while a member (phase/1/review-phase) held an issued ticket marked the unit done and left the attempt open under a cursor its seal no longer matched, so the next advance refused with "cursor differs from the issued revision".
+
+<!-- fr:journal kind=finding scope=plan id=p5-settings-catch-wide created=2026-12-21T01:32:35+00:00 phase=5 state=open review_scope=in -->
+### p5-settings-catch-wide · finding [open] (reviewer: in scope) · The serialized commands turned every SettingsError into exit 2 with the placement hint (phase 5)
+
+97d6041f caught SettingsError in `run_ticket._serialized` to stop the placement-drift traceback, which also swallowed every unrelated settings error under the drift remedy.
+
+<!-- fr:journal kind=decision scope=plan id=p5-walks-on-v1 created=2026-12-21T01:32:35+00:00 phase=5 -->
+### p5-walks-on-v1 · decision · The placement walks run on the frozen version-1 shapes; schema 2 is walked by solo-* (phase 5)
+
+A schema-2 deliver verifies the pushed PR on the forge (§C) and a stealth schema-2 run pushes product only during delivery (R7). The placement-quiet/stealth, cutover and clean-layout walks have local-path origins, which name no forge repository, and push code early by design, so `walk_run` and the stealth run start on the candidate's frozen version-1 shapes (`v1_defaults`), the engine a recorded @1 run keeps. placement-quiet's first run stays on schema 2 through brainstorm, with its issued ticket. Every other scenario fixture change follows the issued-attempt contract: reissue after changing an input, name the reissued ticket, abandon before a reshape, an `exit=` suite log, cursors at run version 14, and supersession refusing ticketed proof (a pre-ticket cursor is carried).
+
+<!-- fr:journal kind=discovery scope=plan id=p5-ci-fallout-remaining created=2026-12-21T01:32:35+00:00 phase=5 -->
+### p5-ci-fallout-remaining · discovery · CI fallout still open after the fixture pass (14 unit tests, 7 scenarios) (phase 5)
+
+Over the CI failure modules plus every changed test module, release status and forge: 1250 passed, 14 failed, 120 skipped (3 worker crashes from an overlapping run passed on re-run). Still red: test_run_evidence_historical (9, "cursor differs from the issued revision": fixtures hand-write review evidence into the cursor), test_run_suite_reuse (2), test_run_leftovers_phase (2: a hand-reopened group leaves lens-review's attempt open; a whole-group resolve with review-phase open reports a cursor mismatch, possibly a product defect in the leftovers path), test_run_leftovers_hardening (1, review-phase input drift). Installed scenarios: solo-lifecycle passes; cutover-rehearsal, fr-branch-clean-layout, placement-move-clean-layout, placement-quiet, placement-stealth, review-lenses-accumulate and run-leftovers fail (not diagnosed).
+
+<!-- fr:journal kind=discovery scope=plan id=p5-bounded-tier-final created=2026-12-21T01:32:35+00:00 phase=5 -->
+### p5-bounded-tier-final · discovery · The final one-worker bounded tier crashed a worker; both affected modules pass serially (phase 5)
+
+At e6938c9f the bounded tier (-n 1, importlib, 240 s deadline) ran 413: 411 passed and 2 failed. One worker crashed in test_placement_clean_tree[stealth], and test_ops_pr_body::test_deliver_never_refuses_on_open_ops then failed reading a missing pr-body on the other worker. Both modules passed serially in full (13 passed), and the second test passed alone. Earlier rounds saw the same container worker crashes. The phase reviewer is told; CI runs the whole suite as evidence.
+
+<!-- fr:journal kind=finding scope=plan id=p5-debug-deliver-filing-resolved created=2026-12-21T01:32:35+00:00 phase=5 state=fixed resolves=p5-debug-deliver-filing -->
+### p5-debug-deliver-filing-resolved · finding [fixed] · resolves p5-debug-deliver-filing: Filing or resolving a leftover during an open fr-debugging deliver was refused or held as input drift (phase 5)
+
+`fr journal resolve` and `fr journal file` mark their record `closing`; `journal_update` accepts such an append to an input the open attempt reads without emitting it, on any schema, only at the issued preimage (wake not "restore or abandon", the append extends the file) and records it as a `journal` transition of that attempt. Tests: test_solo_debug (schema 2: file and resolve, then deliver resolves; a foreign edit still holds and the verb refuses) and test_fr_debugging_shape (@1: filing lets deliver pass its gates).
+
+<!-- fr:journal kind=finding scope=plan id=p5-group-resolve-issued-resolved created=2026-12-21T01:32:35+00:00 phase=5 state=fixed resolves=p5-group-resolve-issued -->
+### p5-group-resolve-issued-resolved · finding [fixed] · resolves p5-group-resolve-issued: A legacy whole-group resolve stranded an issued member attempt (phase 5)
+
+`returns.refuse_group_over_issued` refuses a whole-group resolve while a member's issued attempt is open (return or abandon it first). test_run_leftovers_phase asserts the refusal, then abandons and resolves the group.
+
+<!-- fr:journal kind=finding scope=plan id=p5-settings-catch-wide-resolved created=2026-12-21T01:32:35+00:00 phase=5 state=fixed resolves=p5-settings-catch-wide -->
+### p5-settings-catch-wide-resolved · finding [fixed] · resolves p5-settings-catch-wide: The serialized commands turned every SettingsError into exit 2 with the placement hint (phase 5)
+
+`sticky_refusal` raises `DriftError` (a SettingsError) and `_serialized` catches only DriftError; any other SettingsError propagates as before. test_a_serialized_command_turns_only_a_drift_into_exit_2 tests both; test_fr_push_refuses_a_drifted_branch still passes.
+
+<!-- fr:journal kind=finding scope=plan id=p5-pre-existing-failures-resolved created=2026-12-21T01:32:35+00:00 phase=5 state=fixed resolves=p5-pre-existing-failures -->
+### p5-pre-existing-failures-resolved · finding [fixed] · resolves p5-pre-existing-failures: 14 unit tests and 7 installed scenarios still failed after the CI fixture pass (phase 5)
+
+test_run_evidence_historical: the historical review is journaled and the cursor retimed before the review is issued, then sealed at its briefing time. test_run_suite_reuse: the retry names its reissued ticket; the code fix reissues the deliver. test_run_leftovers_*: resolve without advancing past the group, abandon before a group resolve, reissue after the carried marker. The seven scenarios are fixed (decision p5-walks-on-v1). All 61 modules plus the 8 scenarios: 1921 passed, 120 skipped, 0 failed.
+
+<!-- fr:journal kind=finding scope=plan id=p5-flip-fallout-resolved created=2026-12-21T01:32:35+00:00 phase=5 state=fixed resolves=p5-flip-fallout -->
+### p5-flip-fallout-resolved · finding [fixed] · resolves p5-flip-fallout: 30 focused tests still fail after the schema-2 flip (phase 5)
+
+Every module it named passes: those in the CI list ran with it (1921 passed, 120 skipped), and test_run_cli, test_config_degraded, test_workflow_resolve, test_fr_goal_shape and test_shipped_solo_contract ran beside the lifecycle, gated-window, journal-file, import-direction and artifact-path tripwire modules (463 passed). The fixes are in p5-ci-fallout-contract and 97d6041f.
+
+<!-- fr:journal kind=finding scope=plan id=p5-unverified-resolved created=2026-12-21T01:32:35+00:00 phase=5 state=fixed resolves=p5-unverified -->
+### p5-unverified-resolved · finding [fixed] · resolves p5-unverified: ruff, mypy, solo-lifecycle.sh and the driver/close-out join wiring are unverified (phase 5)
+
+ruff format/check clean, mypy clean over 714 files, solo-lifecycle passes installed, test_lifecycle_driver covers `_lifecycles` and `is_gated`, test_gated_window covers the typed waits of gated_merged (both in the 463-passed run).
+
+<!-- fr:journal kind=finding scope=plan id=p5-ci-defects-resolved created=2026-12-21T01:32:35+00:00 phase=5 state=fixed resolves=p5-ci-defects -->
+### p5-ci-defects-resolved · finding [fixed] · resolves p5-ci-defects: Three product defects found by the CI fallout (phase 5)
+
+run_ticket refuses SettingsError (test_placement_drift passes), journal_update covers the debug input (test_run_review_return_resolve 28 passed), sites.py and the forge-write gate list declare both new write sites (tripwires 57 passed with test_unconverted_refusal).
+
+<!-- fr:journal kind=finding scope=plan id=p5-gate-planless-resolved created=2026-12-21T01:32:35+00:00 phase=5 state=fixed resolves=p5-gate-planless -->
+### p5-gate-planless-resolved · finding [fixed] · resolves p5-gate-planless: fr ops gate still refuses a planless run (recorded no plan), so ops-pre of a debug fix cannot be passed by the existing pre unit (phase 5)
+
+GateTarget takes plan_rel None with a debug journal. Stages 1-2 read ops, evidence, exclusions, pins and the audit through the run source. Covered by tests/unit/test_ops_gate_planless.py (9 passed): pin, PR-head evidence, changed published digest, unit refusals and gate items.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t1 created=2026-12-21T01:32:35+00:00 phase=5 -->
+### no-refactor-p5-t1 · discovery · no-refactor-because P5.T1 (phase 5)
+
+Plan and run sources share one OpsSource (fr.ops.source): fr ops verbs, the DevOps gate's ops-pre unit (GateTarget.evidence/source_args) and fr.ops.holds' gate items all read a planless run's pinned declaration through it.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t2 created=2026-12-21T01:32:35+00:00 phase=5 -->
+### no-refactor-p5-t2 · discovery · no-refactor-because P5.T2 (phase 5)
+
+Joins live once in fr.verification.lifecycle; fr release status and the waiting list share fr.triage.ops_pre_pass.typed_waits; release_forge.py keeps an independent copy held equal by test_lifecycle_joins.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t3 created=2026-12-21T01:32:35+00:00 phase=5 -->
+### no-refactor-p5-t3 · discovery · no-refactor-because P5.T3 (phase 5)
+
+The installed path is checked, not rebuilt: the placement walks start on the frozen version-1 shapes the recorded @1 runs keep, solo-lifecycle walks the shipped schema 2, and the only shared scenario helpers added are brief_unit/brief_ticket and v1_defaults.
