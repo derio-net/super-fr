@@ -294,8 +294,10 @@ def lifecycle_read(
     run -> (digest, pre owed, post instances) from the latest obligations marker per run;
     the qualified passes as (instance, run, landing, digest); the release markers as (head,
     patch-id, run, digest), oldest first. A trusted obligations marker that does not parse,
-    or one naming a run and digest an earlier one named with other obligations, raises
-    `ValueError`: the obligations are unknown, never none."""
+    one naming a run and digest an earlier one named with other obligations, or a run whose
+    markers name more than one digest raises `ValueError`: the obligations are unknown, never
+    none (this reader cannot read a run's source, so it cannot tell a later delivery from a
+    fabricated marker that owes less)."""
     owed: dict[str, tuple[str, bool, tuple[str, ...]]] = {}
     by_digest: dict[tuple[str, str], tuple[str, bool, tuple[str, ...]]] = {}
     passes: set[tuple[str, str, str, str]] = set()
@@ -329,6 +331,13 @@ def lifecycle_read(
             passes.add((p["gate"], p["run"], p["landing"], p["digest"]))
         if r is not None:
             releases.append((r["head"], r["patch"], r["run"], r["digest"]))
+    for run in owed:
+        digests = [d for r_, d in by_digest if r_ == run]
+        if len(digests) > 1:
+            raise ValueError(
+                f"run {run} published obligations under {len(digests)} digests: which is its "
+                "delivery's cannot be told without its source: unknown"
+            )
     return owed, passes, releases
 
 

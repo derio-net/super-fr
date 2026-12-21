@@ -166,6 +166,11 @@ def test_a_declaration_changed_at_the_same_head_passes_nothing(stage) -> None:
     gate, *_ = _gate(root, cli, forge)
     result = run(gate, "ops-pre")
     assert not result.ok and result.failed == 1, result
+    # lens-batch-weak-assertions: refused for the changed pin, not for some other failure: the
+    # stage's trust step fails, and that step's own refusal names the changed declaration
+    assert "the op set is not trusted (`fr ops trust --run r` exited 2)" in result.why, result
+    trust = cli("ops", "trust", "--run", "r")
+    assert trust.exit_code == 2 and "missing or changed followup" in trust.output, trust.output
     assert not any(c[0] in ("labels", "comment") for c in forge.calls)
 
 

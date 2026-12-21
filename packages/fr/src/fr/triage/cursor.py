@@ -193,10 +193,9 @@ def _planless_debug(
     """Corroborate the shipped, flat debug workflow on the placement, never a PR tree.
     A name alone is not a workflow: a repo may replace the whole shape under that name.
     Even a complete match is only evidence for `batch_pr`, not a gate decision."""
-    if (
-        doc.get("workflow") not in ("fr-debugging@1", "fr-debugging@2")
-        or doc.get("cursor") != DELIVER
-    ):
+    from fr.run.followup import DEBUG, is_debug
+
+    if doc.get("workflow") not in ("fr-debugging@1", DEBUG) or doc.get("cursor") != DELIVER:
         return None
 
     from pydantic import ValidationError
@@ -284,19 +283,21 @@ def _planless_debug(
         shape = recorded_workflow(state.workflow, view.product)
     except WorkflowError, OSError, UnicodeError:
         return None
+    # The shipped schema-2 debug step also records the typed declaration (`followup`).
+    debug_emits = ("debug", "journal:debug", *(("followup",) if is_debug(state) else ()))
     if (
         f"{shape.workflow}@{shape.schema_version}" != state.workflow
         or shape.unit != "run"
         or tuple((s.id, s.emits) for s in shape.steps)
         != (
-            ("debug", ("debug", "journal:debug")),
+            ("debug", debug_emits),
             ("review", ("journal:debug",)),
             (DELIVER, ("pr",)),
         )
         or any(s.kind != "agent" or s.steps or s.for_each or s.gate for s in shape.steps)
     ):
         return None
-    if state.workflow == "fr-debugging@2":
+    if is_debug(state):
         from fr.git import GitUnavailableError
         from fr.run.code_tree import code_tree
         from fr.run.followup import delivered

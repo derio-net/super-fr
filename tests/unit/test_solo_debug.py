@@ -115,10 +115,11 @@ schema: 2
 unit: run
 continuation: delivery
 steps:
-  - {id: debug, station: developer, kind: agent, skill: debug, emits: [debug, journal:debug]}
-  - {id: review, station: reviewer, kind: agent, skill: review, needs: [debug],
+  - {id: debug, station: developer, kind: agent, skill: debug,
+     emits: [debug, journal:debug, followup]}
+  - {id: review, station: reviewer, kind: agent, skill: review, needs: [debug, followup],
      emits: [journal:debug], evidence: [review, reviewer, findings]}
-  - {id: deliver, station: developer, kind: agent, skill: deliver, needs: [debug],
+  - {id: deliver, station: developer, kind: agent, skill: deliver, needs: [debug, followup],
      emits: [pr], evidence: [tests, docs, settle]}
 """
 
@@ -239,7 +240,8 @@ def test_explicit_absence_is_reviewed_and_cannot_be_substituted(tmp_path, monkey
 # A deliver that opens no PR and owes no suite, docs or settle evidence: what is under
 # test is its debug-journal input, which every deliver of this shape reads the same way.
 _PLAIN_DELIVER = SHAPE.replace(
-    "needs: [debug],\n     emits: [pr], evidence: [tests, docs, settle]}", "needs: [debug]}"
+    "needs: [debug, followup],\n     emits: [pr], evidence: [tests, docs, settle]}",
+    "needs: [debug, followup]}",
 ).replace("continuation: delivery\n", "")
 
 
@@ -402,3 +404,13 @@ def test_pre_requires_a_live_human_and_receipt(tmp_path, monkeypatch):
         witness(root, state, source)
     (root / "edit").write_text("different code")
     assert cli(*args, "--yes").exit_code == 2
+    # lens-batch-stale-fix-test: the changed fix committed, so the clean-tree check passes; the
+    # recorded results were for another fix, which a changed fix must renew
+    from tests.unit.settings_repo import git
+
+    git(root, "add", "edit")
+    git(root, "commit", "-qm", "fix: a different fix")
+    with pytest.raises(ValueError, match="stale fix"):
+        witness(root, load_run_state(root, "r"), source)
+    renewed = cli(*args, "--yes")
+    assert renewed.exit_code == 2 and "stale independent review" in renewed.output, renewed.output

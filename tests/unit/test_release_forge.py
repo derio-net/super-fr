@@ -228,6 +228,30 @@ def test_an_unpassed_typed_ops_pre_waits_whatever_the_labels(
         assert prs[0].get("lifecycleWaits") == waits
 
 
+def test_comments_that_cannot_be_read_leave_the_typed_obligations_unknown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """lens-batch-lifecycle-unread-test: a merged PR whose comments the checker cannot read
+    carries `lifecycleUnread` (never "nothing owed"), and `fr release status --from-json`
+    turns that record into an unknown gate state, which holds the release."""
+    from fr.commands.release_cmd import FactsReleaseForge
+    from fr.release_status import GateStateUnknownError, release_status
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "derio-net/example")
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "commit", "--allow-empty", "-qm", "base")
+    pr = {"number": 9, "state": "MERGED", "mergedAt": "2026-12-20T00:00:00Z",
+          "headRefOid": "9" * 40, "labels": []}  # fmt: skip
+    answers = {"list": [pr], "/permission": {"permission": "write"}}  # no comments answer
+    _, _, prs = release_forge.merged_facts(
+        tmp_path, release_forge.Commands(gh_read=_gh_answers(answers))
+    )
+    assert "no such read" in prs[0]["lifecycleUnread"] and "lifecycleWaits" not in prs[0]
+    with pytest.raises(GateStateUnknownError, match="#9's typed obligations could not be read"):
+        release_status(repo="derio-net/example", last_final="v1.0.0", since=None,
+                       forge=FactsReleaseForge(prs), owed_rows=lambda b: {})  # fmt: skip
+
+
 def test_a_capped_merged_pull_request_read_is_unknown(tmp_path: Path) -> None:
     _git(tmp_path, "init", "-q", "-b", "main")
     prs = [{"number": n} for n in range(release_forge.MERGED_PR_LIMIT)]

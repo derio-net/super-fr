@@ -82,7 +82,15 @@ assert instance_owers(life, "tester@prod", LAND) == ("r2",), "one pass of two"
 assert ops_dependency_why(life, LAND), "ops-post still owed"
 life = read(*owed, passed("tester@prod", "r1", A), passed("tester@prod", "r2", B), passed("ops-post", "r1", A))
 assert not closeout_why(life, LAND) and not ops_dependency_why(life, LAND), "complete join"
-stale = read(*owed, c(release_marker("1" * 40, "2" * 40, "r1", A)), c(owed_marker(Owed("r1", B, True, ()))))
+later = Owed("r1", B, True, ())
+redelivered = [*owed, c(release_marker("1" * 40, "2" * 40, "r1", A)), c(owed_marker(later))]
+stale = read_lifecycle(redelivered, lambda x: x["author"] == "maintainer", {"r1": later}.get)
 assert unbound_pre(stale, "1" * 40, None) == ("r1",), "a same-head declaration change voids"
+try:  # without the run's source, two digests for one run are unknown, never the later one
+    read(*redelivered)
+except ValueError:
+    pass
+else:
+    raise AssertionError("two digests read without the run's source")
 PY
 echo 'ok: solo-lifecycle'

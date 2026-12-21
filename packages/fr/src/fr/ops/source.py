@@ -145,7 +145,7 @@ def run_source(root: Path, run_id: str, *, state: RunState | None = None) -> Ops
     run as the caller already located it (the DevOps stage's host-side read), whose pin then
     decides, never a cursor the checkout at *root* carries."""
     from fr.artifacts.layout import layout_for
-    from fr.run.followup import DEBUG, declaration_path, pinned
+    from fr.run.followup import declaration_path, is_debug, pinned
     from fr.run.model import RunStateError, parse_run_state, validate_run_id
     from fr.settings import SettingsError
     from fr.verification.exit import run_plan_dir
@@ -159,7 +159,7 @@ def run_source(root: Path, run_id: str, *, state: RunState | None = None) -> Ops
         raise SourceError(f"run {run_id}: its cursor cannot be read: {exc}") from exc
     if state.run != run_id:
         raise SourceError(f"run {run_id}: the run given is {state.run}")
-    if state.workflow != DEBUG:
+    if not is_debug(state):
         plan_dir = run_plan_dir(root, state, layout=layout)
         if plan_dir is None:
             raise SourceError(f"run {run_id} names no plan and no declaration: no ops to read")

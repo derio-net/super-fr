@@ -20,7 +20,7 @@ from rich.console import Console
 from rich.markup import escape
 
 from fr.commands.common import resolve_repo_root
-from fr.commands.run_ticket import serialized
+from fr.commands.run_lock import serialized
 
 if TYPE_CHECKING:
     from fr.git_policy.ask import ApprovalJournal
@@ -211,7 +211,7 @@ def _delivery_ticket(root: Path, state: RunState) -> Ticket:
         not ticket
         or ticket.effect != "agent"
         or decision.terms["ticket"] != ticket.id
-        or decision.terms["wake"] != "return or abandon"
+        or decision.terms["wake"] != tickets.WAKE_RETURN
     ):
         raise PushRefusedError(
             "under stealth, a product push needs a current delivery ticket; "

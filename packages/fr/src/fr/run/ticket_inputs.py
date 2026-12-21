@@ -131,6 +131,22 @@ def _journal(layout: Layout, scope: str, value: str) -> Input:
 
 
 @dataclass(frozen=True)
+class Drift:
+    """How the inputs read now differ from what a ticket was issued over. The one comparison
+    a decision, a transition, a return and a gate refresh make: *problems*, inputs that could
+    not be read; *source*, another placement, feature or logical input identity; *product*,
+    other product code; *inputs*, each input whose revision moved, `name (old -> new)`."""
+
+    problems: tuple[str, ...]
+    source: bool
+    product: bool
+    inputs: tuple[str, ...]
+
+    def __bool__(self) -> bool:
+        return bool(self.problems or self.source or self.product or self.inputs)
+
+
+@dataclass(frozen=True)
 class Inputs:
     layout: Layout
     repo: str
@@ -153,6 +169,18 @@ class Inputs:
 
     def product_changed(self, ticket: Ticket) -> bool:
         return ticket.product_changed(self.tree)
+
+    def drift(self, ticket: Ticket, expected: Mapping[str, str] | None = None) -> Drift:
+        """This read against *ticket*, whose inputs are *expected* (default: as issued)."""
+        want = ticket.expected_inputs if expected is None else expected
+        moved = tuple(
+            f"{n} ({(want.get(n) or 'none')[:12]} -> {(self.revisions.get(n) or 'none')[:12]})"
+            for n in sorted(want.keys() | self.revisions.keys())
+            if want.get(n) != self.revisions.get(n)
+        )
+        return Drift(
+            self.problems, not self.same_source(ticket), self.product_changed(ticket), moved
+        )
 
     def publication(self, root: Path, state: RunState, ticket: Ticket | None) -> dict[str, Any]:
         """The fetched feature branch for product, not origin/HEAD. Placement is separate."""
@@ -236,14 +264,22 @@ def collect(root: Path, state: RunState, needs: tuple[str, ...]) -> Inputs:
     files = {}
     tree = code_tree(root, head)
     for name in needs:
-        if name == "followup" and state.workflow == "fr-debugging@2":
+        if name == "followup":
             from fr.run.followup import obligations
 
+            # The declaration is reviewed once its review step is done: what a later step
+            # takes is the reviewed pin, what review itself takes is the recorded one.
+            review = state.steps.get("review")
             try:
                 source = obligations(
-                    root, state, layout=layout, reviewed=state.cursor == "deliver", tree=tree
+                    root,
+                    state,
+                    layout=layout,
+                    reviewed=review is not None and review.state == "done",
+                    tree=tree,
                 )
-                assert source.source and source.digest
+                if source.source is None or source.digest is None:
+                    raise ValueError(f"{state.run}: no recorded followup declaration")
                 files[name] = Input(name, state.run, source.source, source.digest)
                 revisions[name] = source.digest
             except (ValueError, SettingsError, OSError) as exc:  # the text names its remedy

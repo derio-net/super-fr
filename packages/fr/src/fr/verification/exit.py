@@ -176,10 +176,10 @@ def _promote(exit_: Exit, repo_root: Path, state: RunState, layout: Layout | Non
     `ops-pre` for a pre-merge op, and for a post-merge op `ops-post@<env>` per environment,
     the unscoped `ops-post` for one with none (spec 2026-12-09-gates-and-queue R29a,
     2026-11-29-tester-gate-walker R2a)."""
-    from fr.run.followup import DEBUG, obligations
+    from fr.run.followup import is_debug, obligations
     from fr.settings import SettingsError, disabled
 
-    if state.workflow != DEBUG and (not run_plan(state) or disabled(repo_root, "gates")):
+    if not is_debug(state) and (not run_plan(state) or disabled(repo_root, "gates")):
         return exit_
     try:
         source = obligations(repo_root, state, layout=layout, reviewed=state.cursor == "deliver")

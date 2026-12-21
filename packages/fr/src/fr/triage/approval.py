@@ -85,7 +85,7 @@ from fr.triage.model import (
     QueueReleaseEvent,
     UpdateEvent,
 )
-from fr.verification.lifecycle import RELEASE_RE, Lifecycle, unbound_pre
+from fr.verification.lifecycle import RELEASE_RE, Lifecycle, Source, unbound_pre
 from fr.verification.lifecycle import release_marker as lifecycle_release_marker
 
 
@@ -681,10 +681,13 @@ def read_release_marker(
     return (found[-1]["head"], found[-1]["patch"]) if found else None
 
 
-def read_lifecycle_markers(comments: Sequence[dict[str, Any]], writer: Writer) -> Lifecycle:
+def read_lifecycle_markers(
+    comments: Sequence[dict[str, Any]], writer: Writer, source: Source | None = None
+) -> Lifecycle:
     """`fr.verification.lifecycle.read_lifecycle` over the comments a repo owner, member or
     collaborator wrote who holds write permission (*writer*): the one trust rule every
-    marker reader keeps (release-app-hardening-2 R2)."""
+    marker reader keeps (release-app-hardening-2 R2). *source*: the obligations of the runs
+    whose own source this reader can read (`fr.verification.lifecycle.Source`)."""
     from fr.triage.claims import trusted_author
     from fr.verification.lifecycle import read_lifecycle
 
@@ -693,7 +696,7 @@ def read_lifecycle_markers(comments: Sequence[dict[str, Any]], writer: Writer) -
             writer(str(c.get("author") or "")), Trusted
         )
 
-    return read_lifecycle(comments, trusted)
+    return read_lifecycle(comments, trusted, source)
 
 
 def _pass_label(view: Mapping[str, Any]) -> str | None:

@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from fr.ops.source import OpsSource
     from fr.run.followup import Followup, HumanStep
     from fr.run.model import RunState
+    from fr.tester.pre import Prompt
 
 ENTRY_PREFIX = "tester-"
 DISCHARGING = ("ran", "na")
@@ -78,14 +79,6 @@ def parse_binding(body: str) -> Outcome | None:
     if m is None:
         return None
     return Outcome(m["run"], m["instance"], m["step"], m["landing"], m["digest"], m["outcome"])
-
-
-def is_planless(state: RunState) -> bool:
-    """A schema-2 debug run, whose follow-up work its reviewed declaration carries."""
-    from fr.run.followup import DEBUG
-    from fr.verification.exit import run_plan
-
-    return state.workflow == DEBUG and run_plan(state) is None
 
 
 def merged_head(view: Mapping[str, Any]) -> str | None:
@@ -287,11 +280,6 @@ def _items(
             )
         )
     return out
-
-
-class Prompt(Protocol):
-    def ask(self, text: str) -> str: ...
-    def confirm(self, text: str) -> bool: ...
 
 
 class PostForge(Protocol):

@@ -591,9 +591,9 @@ def _planless_journal(root: Path, state: Any, unit: str | None, pin_only: bool) 
     and every other unit: stages 3-8 read a plan, and a planless run's post-merge ops run
     through `fr ops apply --run` and pass through `fr gate pass`."""
     from fr.ops.source import SourceError, run_source
-    from fr.run.followup import DEBUG
+    from fr.run.followup import is_debug
 
-    if state.workflow != DEBUG:
+    if not is_debug(state):
         _refuse(f"run {state.run} recorded no plan")
     if unit != "ops-pre" and not pin_only:
         _refuse(

@@ -1070,10 +1070,10 @@ def _read_feature(
     from fr.archive_followups import ends_of
     from fr.artifacts.view import unsafe_path
     from fr.journal.model import JournalParseError, spec_journal_slug
+    from fr.run.followup import is_planless
     from fr.run.model import RunState, RunStateError, validate_run_id
     from fr.settings import disabled
     from fr.spec import TestPlanHeadingError, test_plan_steps
-    from fr.tester.post import is_planless
 
     out = _Reading()
     layout = layout_for(product_root, read_only=True)

@@ -47,7 +47,7 @@ from fr.bindings.wording import (
     substitution_line,
 )
 from fr.commands.common import models_errors_exit, resolve_repo_root
-from fr.commands.run_ticket import serialized
+from fr.commands.run_lock import serialized, serialized_unless
 from fr.git import GitUnavailableError, git_answer
 from fr.harness import HARNESSES
 from fr.harness.detect import detect_harness
@@ -1572,7 +1572,7 @@ def _is_tracked(repo_root: Path, path: Path) -> bool:
 
 
 @run_app.command("adopt")
-@serialized
+@serialized_unless(lambda kw: bool(kw.get("preview") or kw.get("supersede") and not kw.get("yes")))
 @_commits_run_writes("adopt")
 def adopt_cmd(
     preview: bool = typer.Option(False, "--preview"),

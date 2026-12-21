@@ -159,13 +159,22 @@ def test_changed_boundary_bytes_cannot_ride_the_old_request(tmp_path):
     assert not git(wt, "ls-remote", "--heads", "origin", "feat/book")
 
 
-def test_changed_product_does_not_ride_retry(tmp_path):
-    wt, run = workspace(tmp_path)
+@pytest.mark.parametrize("placement", ["repo", "quiet"])
+def test_changed_product_does_not_ride_retry(tmp_path, placement):
+    """l-tests-r3: the recorded product is what publishes. Under repo the code tree decides
+    (a changed file), under quiet the head itself (even an empty commit moves it); either
+    refuses naming the guard, and nothing is published or run."""
+    wt, run = workspace(tmp_path, placement)
     hook = reject(tmp_path / "origin.git")
     assert advance(run).exit_code == 2
     hook.unlink()
+    if placement == "repo":
+        (wt / "book.txt").write_text("a different revision\n")
+        git(wt, "add", "book.txt")
     git(wt, "commit", "--allow-empty", "-qm", "fix(book): different revision")
-    assert advance(run).exit_code == 2
+    result = advance(run)
+    assert result.exit_code == 2, (result.exception, result.output)
+    assert "product changed; restore the recorded revision" in result.output, result.output
     assert not (wt.parent / "second").exists()
     assert not git(wt, "ls-remote", "--heads", "origin", "feat/book")
 

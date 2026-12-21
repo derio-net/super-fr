@@ -1092,8 +1092,9 @@ def adopt_run(
     from fr.run import solo
     from fr.workflow.available import refuse_disabled
     from fr.workflow.check import check_workflow
+    from fr.workflow.model import DOCUMENT_REVIEWS
 
-    document = stop_after is not None and stop_after.step in solo.DOCUMENT_REVIEWS
+    document = stop_after is not None and stop_after.step in DOCUMENT_REVIEWS
     if (preview or expect is not None) and not (
         document or stop_after and stop_after.step == "plan"
     ):

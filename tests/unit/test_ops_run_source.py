@@ -10,7 +10,10 @@ from pathlib import Path
 
 import pytest
 
+from tests.unit.clean_product import CleanProduct, clean_quiet
 from tests.unit.test_solo_debug import _delivering
+
+__all__ = ["clean_quiet"]
 
 OPS = {
     "schema_version": 1,
@@ -178,8 +181,77 @@ def test_only_this_runs_own_journal_is_evidence(fix, monkeypatch) -> None:
     )
     append_journal_entry(root / repo_rel("journal-debug", "other"), "other", foreign)
     _commit(root)
-    rows = cli("ops", "status", "enable", "--run", "r", "--json")
-    assert '"label": "DONE' not in rows.output, rows.output
+
+    def enable() -> dict:
+        import json
+
+        result = cli("ops", "status", "enable", "--run", "r", "--json")
+        assert result.exit_code in (0, 1) and "Traceback" not in result.output, result.output
+        (row,) = [r for r in json.loads(result.stdout) if r["op"] == "enable"]
+        return row
+
+    # lens-batch-weak-assertions: the status read succeeds and names the op, still open
+    assert enable()["state"] != "DONE", enable()
+    assert cli("ops", "prove", "enable", "--run", "r", "--note", "on").exit_code == 0
+    _commit(root)
+    assert enable()["state"] == "DONE"  # this run's own evidence does count
+
+
+def test_planless_records_go_to_the_after_merge_part_under_quiet(
+    clean_quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r2: under quiet, a planless run's op evidence goes to its debug journal on the
+    `fr` branch before its feature merged, and to that journal's `after-merge/` part after
+    (`debug_ops_journal`), which `OpsSource.journals` reads after the live part."""
+    from fr.artifacts.layout import layout_for
+    from fr.ops.placement_writes import debug_ops_journal
+
+    product = clean_quiet
+    product.feature("a")
+    product.write("a", {"debug/a.md": "# Debug journal\n"})
+    journal = product.feature_root("a") / "debug" / "a.md"
+    layout = layout_for(product.root)
+    found = layout.id_of(journal)
+    assert found is not None and found[0] == "journal-debug", found
+    name = found[1]
+    assert journal.resolve().is_relative_to(product.space.root.resolve())  # off the product
+    assert debug_ops_journal(product.root, name).resolve() == journal.resolve()
+    monkeypatch.setattr("fr.placement.ledger.known_merged", lambda root, fid: True)
+    after = debug_ops_journal(product.root, name)
+    assert after == layout.after_merge(product.feature_id("a"), "journal-debug", name)
+    assert after.resolve() != journal.resolve()
+    parts = [p.resolve() for p in layout.journal_parts("journal-debug", name)]
+    assert parts[0] == journal.resolve() and after.resolve() in parts[1:]
+
+
+def test_a_quiet_trust_tree_holds_the_checked_declaration(
+    clean_quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r2: under quiet the run source's trust tree is built on the placement branch
+    (`trust._placement`), from the text the pin checked, beside the configuration space's
+    `.fr/ops.yaml` (its protected-tip read is `fr.ops.trust`'s own, stubbed here); a changed
+    carrier refuses."""
+    from fr.ops import trust
+    from fr.ops.source import OpsSource, SourceError
+    from fr.run.followup import fingerprint
+
+    product = clean_quiet
+    product.feature("a")
+    text = "schema_version: 1\nnone: Copy only\n"
+    product.write("a", {"followup.yaml": text})
+    carrier = product.feature_root("a") / "followup.yaml"
+    source = OpsSource(root=product.root, key="run--r", carrier=carrier,
+                       digest=fingerprint(text), declaration=text)  # fmt: skip
+    assert trust._placement(product.root) == "quiet"
+    monkeypatch.setattr(trust, "_ops_config", lambda root: ("fr-config/.fr/ops.yaml", b"ops"))
+    tree = source.trust_tree()
+    assert tree == {
+        f"{trust.ARTIFACT_PREFIX}followup": trust._blob(text.encode()),
+        f"{trust.ARTIFACT_PREFIX}fr-config/.fr/ops.yaml": trust._blob(b"ops"),
+    }
+    carrier.write_text(text + "# changed\n")
+    with pytest.raises(SourceError, match="followup changed"):
+        source.trust_tree()
 
 
 def test_run_and_plan_are_one_source_each(fix) -> None:

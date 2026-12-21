@@ -19,7 +19,14 @@ from fr.isolation.where import require_harness_host
 from fr.placement.quiet import run_lock
 from fr.run import returns, units, writes
 from fr.run.code_tree import code_tree, dirty_code_paths
-from fr.run.followup import DEBUG, Obligations, Text, declaration_path, fingerprint, obligations
+from fr.run.followup import (
+    Obligations,
+    Text,
+    declaration_path,
+    fingerprint,
+    is_debug,
+    obligations,
+)
 from fr.run.model import RunState, Ticket, load_run_state
 from fr.yamlio import StrictLoader
 
@@ -78,7 +85,7 @@ def _receipt(root: Path, ticket: Ticket) -> Path:
 def _ticket(state: RunState) -> Ticket:
     record = state.steps.get("deliver")
     attempt = units.open_attempt(record, "step/deliver") if record else None
-    if state.workflow != DEBUG or state.cursor != "deliver" or not attempt or not attempt.ticket:
+    if not is_debug(state) or state.cursor != "deliver" or not attempt or not attempt.ticket:
         raise ValueError("tester-pre needs an active debug deliver attempt")
     return attempt.ticket
 

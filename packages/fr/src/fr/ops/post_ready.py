@@ -10,8 +10,9 @@ and names the merged head or a head the merged head follows by a clean successio
 unpassed ops-pre never lets its post-merge ops run); and no PR that landed earlier still holds
 an `ops-post` instance that orders against these ops' instances (R29d), by its label or by the
 typed obligations its runs published (a removed label erases none). Typed obligations are
-read for the PRs landed since the last final tag (every landed PR when there is none), the
-window the release readers read them in. Any read failing raises: unknown is never "ready".
+read for every PR the default branch's first-parent log shows landed earlier: a final tag
+proves only that the instances holding a final passed, so an instance at another environment
+can still be owed from before it. Any read failing raises: unknown is never "ready".
 """
 
 from __future__ import annotations
@@ -52,15 +53,18 @@ def _typed_earlier(
     forge: ReadyForge, repo: str, pr: int, subjects: Sequence[str], trusted: Any
 ) -> dict[int, frozenset[str]]:
     """PR -> the post-merge instances its typed obligations still owe at its landing, for each
-    PR the first-parent *subjects* (newest first) show landed before *pr*; none when *pr* is
-    not among them (it landed before the window). A read failing raises."""
+    PR the first-parent *subjects* (newest first) show landed before *pr*. A *pr* not among
+    them, or a read failing, raises: its place in the landing order is unknown."""
     from fr.ops.order import OrderReadError, landed
     from fr.triage.approval import read_lifecycle_markers
     from fr.verification.lifecycle import missing_post
 
     order = landed(subjects)
     if pr not in order:
-        return {}
+        raise OrderReadError(
+            f"PR #{pr} is not on the default branch's first-parent log; which PRs landed "
+            "before it cannot be told"
+        )
     out: dict[int, frozenset[str]] = {}
     for n in order[: order.index(pr)]:
         life = read_lifecycle_markers(forge.list_issue_comments(repo, n), trusted)
@@ -81,15 +85,14 @@ def refusal(
     *,
     connect: Callable[[], tuple[ReadyForge, str]],
     subjects: Callable[[], Sequence[str]],
-    since_final: Callable[[], Sequence[str]],
     follows: Callable[[str, str], bool],
 ) -> str | None:
     """Why the post-merge ops among *ops* of the planless run *source* names may not run, or
     None (also for a plan's source and for no post-merge op). *connect*: the forge and the
     PR's `OWNER/REPO`, asked only once a PR is recorded; *subjects*: the default branch's
-    first-parent subjects, newest first, and *since_final* those since the last final tag
-    (all of them with none); *follows(verified, merged)*: a clean succession. Raises
-    `ObligationsUnknownError` (a `ValueError`) when published obligations cannot be read."""
+    first-parent subjects, newest first; *follows(verified, merged)*: a clean succession.
+    Raises `ObligationsUnknownError` (a `ValueError`) when published obligations cannot be
+    read."""
     from fr.ops.gate import pr_number
     from fr.ops.order import earlier_open, orders_against
     from fr.settings import SettingsError
@@ -137,7 +140,7 @@ def refusal(
                 f"PR #{pr} merged at {merged[:12]} without an ops-pre pass of run {run}'s "
                 "declaration at that head: its post-merge ops do not run; nothing ran"
             )
-    typed = _typed_earlier(forge, repo, pr, since_final(), trusted)
+    typed = _typed_earlier(forge, repo, pr, subjects(), trusted)
     for instance in instances:
         held = {n: set(i) for n, i in earlier_open(repo, pr, instance, forge=forge, git=subjects)}
         for n, owed in typed.items():

@@ -204,7 +204,7 @@ def gate_items(
     caller read it, is the one their outcomes must name (`fr.tester.post.UNLANDED`: the caller
     knows no merged head, so none discharges). Raises
     `fr.ops.load.OpsLoadError` when the plan's ops cannot be read."""
-    from fr.tester.post import is_planless
+    from fr.run.followup import is_planless
     from fr.verification.exit import run_exit
 
     gate = read_old_gate(gate)  # R29b: a caller may still hold the old name
@@ -278,7 +278,7 @@ def _op_items(
     from fr.ops.evidence import JournalEvidence, recorded_close, recorded_state
     from fr.ops.load import LoadedOp, load_ops
     from fr.ops.source import SourceError, run_source
-    from fr.run.followup import DEBUG
+    from fr.run.followup import is_debug
     from fr.verification.exit import run_plan, run_plan_dir
 
     plan_dir = run_plan_dir(repo_root, state, layout=layout)
@@ -292,7 +292,7 @@ def _op_items(
             f"run {state.run}'s plan {run_plan(state)} is not here, live or archived, so "
             "which ops its gate holds cannot be told"
         )
-    elif state.workflow == DEBUG:
+    elif is_debug(state):
         try:  # unknown is never an empty set (R13): an unreadable pin holds the gate
             source = run_source(repo_root, state.run, state=state)
             ops = source.load().ops

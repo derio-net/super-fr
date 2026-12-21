@@ -6,9 +6,8 @@ from fr.artifacts.layout import held_here, layout_for
 from fr.run import units
 from fr.run.liveness import gate_pending, open_attempts
 from fr.run.model import Handoff, RunState, RunStateError, StopAfter
-from fr.workflow.model import Step, WorkflowManifest
-
-DOCUMENT_REVIEWS = frozenset({"spec-review", "spec-plan-review", "plan-review"})
+from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
+from fr.workflow.model import DOCUMENT_REVIEWS, Step, WorkflowManifest
 
 
 def selector(step: str | None, phase: int | None, member: str | None) -> StopAfter | None:
@@ -35,21 +34,11 @@ def check_target(shape: WorkflowManifest, stop: StopAfter) -> Step:
 
 
 def require_inputs(root: Path, state: RunState, step: Step) -> None:
-    """An entry selector is not permission to reconstruct absent inputs."""
-    required = {
-        "spec-review": ("spec",),
-        "plan": ("spec",),
-        "spec-plan-review": ("spec", "plan"),
-        "plan-review": ("plan", "spec"),
-        "review": ("debug",),
-    }.get(step.id)
-    if not required or state.workflow.partition("@")[0] not in {
-        "fr-goal",
-        "fr-goal-light",
-        "fr-debugging",
-    }:
-        return
-    require_owned(root, state, step.id, required)
+    """An entry selector is not permission to reconstruct absent inputs: every file the step
+    `needs` must still resolve to one live input of this feature."""
+    required = REPO_TRACKED_ARTIFACTS.intersection(step.needs)
+    if required:
+        require_owned(root, state, step.id, tuple(sorted(required)))
 
 
 def require_owned(root: Path, state: RunState, context: str, required: tuple[str, ...]) -> None:
@@ -80,8 +69,6 @@ def check_member_stop(
     if units.unit_state(state.steps[group.id], key) == "done":
         raise RunStateError(f"{key} is already done")
     if stop.member == "review-phase":
-        from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
-
         required = REPO_TRACKED_ARTIFACTS.intersection((*group.needs, *member.needs))
         if required:
             require_owned(root, state, key, tuple(sorted(required)))

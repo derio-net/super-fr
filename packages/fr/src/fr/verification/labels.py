@@ -239,7 +239,12 @@ def publish_obligations(
     from fr.settings import SettingsError, ledger_block
     from fr.triage.approval import marker_writer, read_lifecycle_markers
     from fr.triage.label_trust import Trusted, TrustReader, self_trusted
-    from fr.verification.lifecycle import ObligationsUnknownError, owed_marker, run_owed
+    from fr.verification.lifecycle import (
+        ObligationsUnknownError,
+        owed_marker,
+        parse_owed,
+        run_owed,
+    )
 
     try:
         owed = run_owed(repo_root, state, gates)
@@ -259,7 +264,10 @@ def publish_obligations(
     try:
         comments = gh.list_issue_comments(repo, number)
         reader = TrustReader(gh, repo)
-        life = read_lifecycle_markers(comments, marker_writer(reader))
+        # this run's own source decides its markers; another run's say what they say
+        life = read_lifecycle_markers(
+            comments, marker_writer(reader), lambda name: owed if name == state.run else None
+        )
         latest = life.owed.get(state.run)  # what every reader takes for this run
         if latest == owed or (not owes and (latest is None or not (latest.pre or latest.post))):
             return
@@ -276,7 +284,17 @@ def publish_obligations(
                 f"the obligations of run {state.run} were not published: the account fr posts "
                 f"as is not one the readers trust ({verdict.line()})"
             )
-        gh.comment_pr(repo, number, body)
+        # A later delivery replaces this run's own latest marker in place, so the PR keeps one
+        # digest for the run: a second would hold every reader that cannot read its source.
+        ours = [
+            c
+            for c in comments
+            if (o := parse_owed(str(c.get("body") or ""))) is not None and o.run == state.run
+        ]
+        if ours and ours[-1].get("id") and ours[-1].get("author") == gh.viewer_login():
+            gh.edit_issue_comment(repo, int(str(ours[-1]["id"])), body)
+        else:
+            gh.comment_pr(repo, number, body)
     except ObligationsUnknownError as e:
         raise LabelSyncError(f"the obligations published on PR #{number}: {e}") from e
     except UnsupportedForgeOperation as e:

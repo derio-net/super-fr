@@ -124,6 +124,11 @@ class UnknownWorkflowError(WorkflowError):
     """No definition was found, as distinct from an incompatible definition."""
 
 
+FROZEN_V1 = frozenset({"fr-goal", "fr-goal-light", "fr-debugging"})
+"""The shipped shapes whose `@1` cursors resolve to the frozen version-1 definition
+packaged in `fr.workflow.v1`, never the current schema-2 default."""
+
+
 def recorded_workflow(
     workflow: str, repo_root: Path, *, shipped_root: Path | None = None
 ) -> WorkflowManifest:
@@ -153,7 +158,7 @@ def resolve_workflow(
     """
     repo_dir = repo_workflows_dir(repo_root)
     shipped = shipped_workflow_dirs(shipped_root)
-    frozen = recorded == "1" and name in {"fr-goal", "fr-goal-light", "fr-debugging"}
+    frozen = recorded == "1" and name in FROZEN_V1
     candidates = _shipped.lookup_candidates(name, repo_dir, [] if frozen else shipped)
 
     for path in candidates:

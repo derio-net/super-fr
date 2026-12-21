@@ -15,9 +15,9 @@ schema: 2
 unit: run
 continuation: delivery
 steps:
-  - {id: debug, station: developer, kind: agent, skill: debug, emits: [debug, journal:debug]}
-  - {id: review, station: reviewer, kind: agent, skill: review, needs: [debug], emits: [journal:debug], evidence: [review, reviewer, findings]}
-  - {id: deliver, station: developer, kind: agent, skill: deliver, needs: [debug], emits: [pr], evidence: [tests, docs, settle]}
+  - {id: debug, station: developer, kind: agent, skill: debug, emits: [debug, journal:debug, followup]}
+  - {id: review, station: reviewer, kind: agent, skill: review, needs: [debug, followup], emits: [journal:debug], evidence: [review, reviewer, findings]}
+  - {id: deliver, station: developer, kind: agent, skill: deliver, needs: [debug, followup], emits: [pr], evidence: [tests, docs, settle]}
 YAML
 git add .fr && git_ci commit -qm 'test(debug): add shape' || fail 'commit fixture'
 run_fr out run start fr-debugging --branch feat/walk --run-id fix

@@ -75,12 +75,39 @@ def test_no_unqualified_or_foreign_pass_credits_an_obligation(stray: dict[str, A
 
 
 def test_a_later_declaration_voids_passes_bound_to_the_old_one() -> None:
-    life = _life(
+    later = Owed("r1", B, False, ("ops-post",))
+    comments = [
         _owed("r1", A, False, "ops-post"),
         _pass("ops-post", "r1", A),
         _owed("r1", B, False, "ops-post"),
+    ]
+    life = read_lifecycle(
+        comments,
+        lambda c: c.get("author") == "maintainer",
+        lambda run: later if run == "r1" else None,  # the run's own source says the later one
     )
     assert ops_dependency_why(life, LAND).startswith("its post-merge ops are owed: ops-post (r1)")
+
+
+def test_a_fabricated_later_digest_owing_less_holds_every_reader_without_the_source() -> None:
+    """Gap (a) of round 1: a write-access account posts a new digest for a run with fewer
+    obligations. A reader that cannot read the run's source (the driver, the queue, the release
+    checker) cannot tell it from a later delivery: unknown, which holds. A reader that reads the
+    source accepts only the digest the source says, never the fabricated one."""
+    from fr.verification.lifecycle import ObligationsUnknownError
+
+    delivered = _owed("r1", A, True, "ops-post@prod")
+    fabricated = _owed("r1", B, False)  # a new digest, nothing owed
+    with pytest.raises(ObligationsUnknownError, match="2 digests"):
+        _life(delivered, fabricated)
+    as_api = [{"body": c["body"], "user": {"login": "maintainer"}} for c in [delivered, fabricated]]
+    with pytest.raises(ValueError, match="2 digests"):
+        _release_forge().lifecycle_read(None, "o/r", as_api, {"maintainer": True})
+    own = Owed("r1", A, True, ("ops-post@prod",))
+    with pytest.raises(ObligationsUnknownError):
+        read_lifecycle([delivered, fabricated], lambda c: True, lambda run: own)
+    one = read_lifecycle([delivered], lambda c: True, lambda run: None)
+    assert one.owed["r1"] == own  # one digest needs no source
 
 
 def test_tester_alone_is_no_ops_dependency_but_holds_closeout() -> None:
@@ -124,7 +151,11 @@ def test_a_later_or_garbled_marker_cannot_weaken_a_runs_obligations() -> None:
     for stranger in (weaker, garbled):
         life = _life(owed, {**stranger, "author": "drive-by"})
         assert life.owed["r1"] == Owed("r1", A, True, ("ops-post@prod",))
-    assert _life(owed, _owed("r1", B, False)).owed["r1"] == Owed("r1", B, False, ())
+    newer = Owed("r1", B, False, ())
+    replaced = read_lifecycle(
+        [owed, _owed("r1", B, False)], lambda c: c.get("author") == "maintainer", {"r1": newer}.get
+    )
+    assert replaced.owed["r1"] == newer  # a new declaration the run's source says replaces
 
 
 def test_a_gate_pass_holds_on_comments_it_could_not_read() -> None:
@@ -160,6 +191,31 @@ def test_a_gate_pass_holds_on_comments_it_could_not_read() -> None:
         assert stopped.value.exit_code == 2
 
 
+def test_a_stealth_runs_typed_pass_says_stealth_publishes_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Gap (c) of round 1: under stealth no obligations reach the target, so the refusal says
+    the gate holds for that reason, never "deliver it again" (which would publish nothing)."""
+    from types import SimpleNamespace
+
+    import typer
+    from fr.commands import gate_cmd
+
+    run = SimpleNamespace(run="r1", workflow="fr-debugging@2")
+    monkeypatch.setattr(gate_cmd, "_repo_root", lambda: tmp_path)
+    monkeypatch.setattr("fr.verification.exit.run_exit", lambda *a: SimpleNamespace(gates=()))
+    monkeypatch.setattr(
+        "fr.verification.lifecycle.run_owed", lambda *a: Owed("r1", A, False, ("tester@prod",))
+    )
+    for stealth, said in ((True, "stealth placement"), (False, "deliver it again")):
+        monkeypatch.setattr("fr.placement.forge_guard.in_stealth", lambda root, s=stealth: s)
+        with pytest.raises(typer.Exit) as stopped:
+            gate_cmd._typed_pass(Comments(), "o/r", 1, "tester@prod", run, {}, walks="ran")
+        err = capsys.readouterr().err
+        assert stopped.value.exit_code == 2 and said in err, err
+        assert ("deliver it again" in err) is not stealth
+
+
 def test_pre_release_is_bound_to_run_and_reviewed_digest() -> None:
     owed = _owed("r1", A, True)
     stale = {"author": "maintainer", "body": release_marker("1" * 40, "2" * 40, "r1", B)}
@@ -168,8 +224,13 @@ def test_pre_release_is_bound_to_run_and_reviewed_digest() -> None:
     assert unbound_pre(_life(owed, plain), "1" * 40, None) == ("r1",)
     assert unbound_pre(_life(owed, stale), "1" * 40, None) == ("r1",)
     assert unbound_pre(_life(owed, bound), "1" * 40, None) == ()
-    # the same head, a new declaration published: the earlier release is void
-    redelivered = _life(owed, bound, _owed("r1", B, True))
+    # the same head, a new declaration published (its source says so): the earlier release is
+    # void
+    redelivered = read_lifecycle(
+        [owed, bound, _owed("r1", B, True)],
+        lambda c: c.get("author") == "maintainer",
+        {"r1": Owed("r1", B, True, ())}.get,
+    )
     assert unbound_pre(redelivered, "1" * 40, None) == ("r1",)
     # only the head the unit verified, or the same diff, counts
     assert unbound_pre(_life(owed, bound), "9" * 40, "2" * 40) == ()
@@ -264,7 +325,7 @@ def _release_forge() -> Any:
             _pass("tester@prod", "r1"),
             _pass("ops-post@stage", "r1"),
         ],  # fmt: skip
-        [
+        [  # two digests for one run: unknown to both, neither reads the run's source
             _owed("r1", A, False, "ops-post"),
             _pass("ops-post", "r1"),
             _owed("r1", B, False, "ops-post"),
@@ -276,13 +337,23 @@ def _release_forge() -> Any:
     ],
 )
 def test_release_checker_and_fr_agree_on_partial_and_complete_sets(comments) -> None:
+    from fr.verification.lifecycle import ObligationsUnknownError
+
     forge = _release_forge()
     as_api = [{"body": c["body"], "user": {"login": c["author"]}} for c in comments]
     seen = {"maintainer": True, "drive-by": False}
-    owed, passes, _ = forge.lifecycle_read(None, "o/r", as_api, seen)
-    theirs = forge.lifecycle_waits_of(owed, passes, LAND)
-    life = _life(*comments)
-    ours = sorted({i for left in missing_post(life, LAND).values() for i in left})
+    theirs: object = "unknown"
+    ours: object = "unknown"
+    try:
+        owed, passes, _ = forge.lifecycle_read(None, "o/r", as_api, seen)
+        theirs = forge.lifecycle_waits_of(owed, passes, LAND)
+    except ValueError:
+        pass
+    try:
+        life = _life(*comments)
+        ours = sorted({i for left in missing_post(life, LAND).values() for i in left})
+    except ObligationsUnknownError:
+        pass
     assert theirs == ours
 
 
@@ -295,17 +366,23 @@ def test_release_checker_binds_pre_like_fr() -> None:
             _owed("r1", A, True),
             {"author": "maintainer", "body": release_marker(head, patch, "r1", A)},
         ],
-        [
-            _owed("r1", A, True),
-            {"author": "maintainer", "body": release_marker(head, patch, "r1", A)},
-            _owed("r1", B, True),
-        ],  # fmt: skip
     ):
         as_api = [{"body": c["body"], "user": {"login": c["author"]}} for c in comments]
         owed, _, releases = forge.lifecycle_read(None, "o/r", as_api, {"maintainer": True})
         assert forge._pre_bound(owed, releases, head, patch) == (
             unbound_pre(_life(*comments), head, patch) == ()
         )
+    # a redelivered declaration: two digests, which neither reader can tell apart unaided
+    redelivered = [
+        _owed("r1", A, True),
+        {"author": "maintainer", "body": release_marker(head, patch, "r1", A)},
+        _owed("r1", B, True),
+    ]
+    as_api = [{"body": c["body"], "user": {"login": c["author"]}} for c in redelivered]
+    with pytest.raises(ValueError, match="2 digests"):
+        forge.lifecycle_read(None, "o/r", as_api, {"maintainer": True})
+    with pytest.raises(ValueError, match="2 digests"):
+        _life(*redelivered)
 
 
 # -- publishing the obligations (review p5-r4, p5-r5) --------------------------------------
@@ -318,17 +395,26 @@ class Comments:
     def __init__(self, viewer: str = "maintainer") -> None:
         self.comments: list[dict[str, Any]] = []
         self.posted: list[str] = []
+        self.edited: list[str] = []
         self.viewer = viewer
 
     def viewer_login(self) -> str:
         return self.viewer
 
     def list_issue_comments(self, repo: str, pr: int) -> list[dict[str, Any]]:
-        return list(self.comments)
+        return [dict(c) for c in self.comments]
 
     def comment_pr(self, repo: str, pr: int, body: str) -> None:
         self.posted.append(body)
-        self.comments.append({"author": "maintainer", "association": "MEMBER", "body": body})
+        self.comments.append(
+            {"id": len(self.comments) + 1, "author": self.viewer, "association": "MEMBER",
+             "body": body}
+        )  # fmt: skip
+
+    def edit_issue_comment(self, repo: str, comment_id: int, body: str) -> None:
+        self.edited.append(body)
+        (target,) = [c for c in self.comments if c["id"] == comment_id]
+        target["body"] = body
 
     def repo_permission(self, repo: str, login: str) -> str:
         return "write" if login == "maintainer" else "read"
@@ -355,14 +441,16 @@ def _latest(forge: Comments) -> Owed | None:
 
 
 def test_a_declaration_changed_back_is_published_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A later delivery replaces the run's own marker in place: every reader, those that
+    cannot read the run's source included, reads one digest for the run, the latest."""
     forge = Comments()
     first, second = Owed("r1", A, False, ("tester@prod",)), Owed("r1", B, True, ())
     for owed in (first, second, first):  # A -> B -> A: every reader takes the last marker
         _publish(monkeypatch, forge, owed)
         assert _latest(forge) == owed
-    assert len(forge.posted) == 3
-    _publish(monkeypatch, forge, first)  # the latest already says it: nothing posted
-    assert len(forge.posted) == 3
+    assert len(forge.posted) == 1 and len(forge.edited) == 2 and len(forge.comments) == 1
+    _publish(monkeypatch, forge, first)  # the latest already says it: nothing written
+    assert len(forge.posted) == 1 and len(forge.edited) == 2
 
 
 def test_a_redelivery_that_owes_nothing_replaces_the_earlier_obligations(
@@ -374,11 +462,11 @@ def test_a_redelivery_that_owes_nothing_replaces_the_earlier_obligations(
     _publish(monkeypatch, forge, Owed("r1", A, True, ("tester@prod",)))
     nothing = Owed("r1", B, False, ())
     _publish(monkeypatch, forge, nothing)
-    assert forge.posted[-1].startswith(owed_marker(nothing)) and "post=none" in forge.posted[-1]
-    life = _life(*({"author": "maintainer", "body": b} for b in forge.posted))
+    assert forge.edited[-1].startswith(owed_marker(nothing)) and "post=none" in forge.edited[-1]
+    life = _life(*({"author": "maintainer", "body": c["body"]} for c in forge.comments))
     assert missing_post(life, LAND) == {} and unbound_pre(life, LAND, None) == ()
     _publish(monkeypatch, forge, nothing)
-    assert len(forge.posted) == 2
+    assert len(forge.posted) == 1 and len(forge.edited) == 1
 
 
 def test_obligations_are_never_posted_as_an_account_the_readers_ignore(
@@ -393,6 +481,22 @@ def test_obligations_are_never_posted_as_an_account_the_readers_ignore(
         with pytest.raises(LabelSyncError, match="not one the readers trust"):
             _publish(monkeypatch, forge, Owed("r1", A, True, ()))
         assert forge.posted == []
+
+
+def test_owed_obligations_with_comments_off_hold_their_first_publication(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """lens-batch-first-publication-test: a run that owes something, on a repo whose forge
+    comments are off, cannot publish its first marker: delivery holds, nothing is written. A
+    run that owes nothing and has published nothing has nothing to publish and holds nothing."""
+    from fr.verification.labels import LabelSyncError
+
+    forge = Comments()
+    with pytest.raises(LabelSyncError, match="obligations cannot be published"):
+        _publish(monkeypatch, forge, Owed("r1", A, True, ("tester",)), off="forge.comments is off")
+    assert forge.posted == [] and forge.edited == []
+    _publish(monkeypatch, forge, Owed("r1", B, False, ()), off="forge.comments is off")
+    assert forge.posted == [] and forge.edited == []
 
 
 def test_stale_obligations_that_cannot_be_replaced_hold_delivery(

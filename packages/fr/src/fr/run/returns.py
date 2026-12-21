@@ -35,9 +35,9 @@ def current(
     if not abandon:
         shape = steps.resolve_manifest_for_state(root, state)
         if ticket.contract != digest(fields := tickets.execution(shape)):
-            changes = sorted(k for k in fields if fields[k] != (state.execution or {}).get(k))
+            changes = tickets.contract_changes(state, fields)
             raise RunStateError(
-                f"{key}: changed contract ({', '.join(changes)}); restore or abandon"
+                f"{key}: changed contract ({', '.join(changes)}); {tickets.WAKE_RESTORE}"
             )
     return ticket
 
@@ -63,13 +63,7 @@ def transition(
         raise RunStateError(f"{key}: stale {event} predecessor")
     shape = steps.resolve_manifest_for_state(root, state)
     decision = tickets.decide(root, state, shape)
-    if (
-        decision.key != key
-        or decision.inputs.problems
-        or not decision.inputs.same_source(ticket)
-        or decision.inputs.revisions != ticket.expected_inputs
-        or decision.inputs.product_changed(ticket)
-    ):
+    if decision.key != key or decision.inputs.drift(ticket):
         raise RunStateError(f"{key}: inputs changed before {event}")
     original = units.open_attempt(state.steps[state.cursor], key)
     if original is None or ticket.effect == "command":
@@ -135,7 +129,7 @@ def before_pr(root: Path, state: RunState, token: str | None, revision: str | No
         require_revision(state, attempt.ticket, token, revision)
         current(root, state, owner, key, token)
         decision = tickets.decide(root, state, steps.resolve_manifest_for_state(root, state))
-        if decision.key != key or decision.terms["wake"] == "restore or abandon":
+        if decision.key != key or decision.stale:
             raise RunStateError("cannot publish over changed delivery inputs")
         return
     if (
@@ -215,7 +209,7 @@ def journal_update(
                 or (shape.schema_version != 1 or ticket.number != 1 if emits else not closing)
                 or owner != state.cursor
                 or decision.key != key
-                or decision.terms["wake"] == "restore or abandon"
+                or decision.stale
                 or after is None
                 or (not emits and not after.startswith(path.read_text() if path.is_file() else ""))
             ):
@@ -358,11 +352,12 @@ def authorize(
     if decision.key != key or decision.step.id != step_id or decision.item != item:
         raise RunStateError(f"{key}: not the issued unit")
     data = decision.inputs
-    if data.problems:
-        raise RunStateError(", ".join(data.problems))
-    if not data.same_source(ticket):
+    drift = data.drift(ticket)
+    if drift.problems:
+        raise RunStateError(", ".join(drift.problems))
+    if drift.source:
         raise RunStateError(f"{key}: placement, feature or logical input identity changed")
-    if data.product_changed(ticket):
+    if drift.product:
         raise RunStateError(f"{key}: issued product code changed; abandon and reissue")
     expected = ticket.expected_inputs
     if edits:
@@ -379,14 +374,9 @@ def authorize(
                 f"{name}: edit is not owned by this ticket or has the wrong preimage"
             )
         expected[name] = change.after
-    if expected != data.revisions:
-        changed = ", ".join(
-            f"{n} ({(expected.get(n) or 'none')[:12]} -> {(data.revisions.get(n) or 'none')[:12]})"
-            for n in sorted(expected.keys() | data.revisions.keys())
-            if expected.get(n) != data.revisions.get(n)
-        )
+    if moved := data.drift(ticket, expected).inputs:
         raise RunStateError(
-            f"{key}: input changed outside this attempt: {changed}; restore or abandon"
+            f"{key}: input changed outside this attempt: {', '.join(moved)}; {tickets.WAKE_RESTORE}"
         )
     return Permit(
         owner.id,

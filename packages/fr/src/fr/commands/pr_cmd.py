@@ -20,7 +20,7 @@ from rich.markup import escape
 
 from fr._hosts import origin_slug
 from fr.commands.common import resolve_repo_root
-from fr.commands.run_ticket import serialized
+from fr.commands.run_lock import serialized
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.settle import poll as _settle_poll
 

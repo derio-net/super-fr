@@ -323,17 +323,19 @@ class OrderForge(FakeGhClient):
         return [p for p in self.held if label in p["labels"]]
 
 
-def _ready(root: Path, fake: Any, state: Any) -> str | None:
+def _ready(
+    root: Path, fake: Any, state: Any, log: tuple[str, ...] = ("fix: b (#5)", "feat: a (#3)")
+) -> str | None:
     from dataclasses import replace
 
     from fr.ops.post_ready import refusal
     from fr.ops.source import run_source
 
     source = replace(run_source(root, "r"), run=state)
-    log = ["fix: b (#5)", "feat: a (#3)"]  # newest first: #3 landed before #5
+    # newest first: #3 landed before #5; the whole first-parent log, no tag window (gap (b)
+    # of round 1: a typed ops-post from before the last final tag can still be owed)
     return refusal(source, source.load().ops, connect=lambda: (fake, REPO),
-                   subjects=lambda: log, since_final=lambda: log,
-                   follows=lambda verified, merged: False)  # fmt: skip
+                   subjects=lambda: log, follows=lambda verified, merged: False)  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -385,3 +387,8 @@ def test_post_merge_ops_wait_for_the_merge_and_earlier_landings(
         marker["body"] = owed_marker(replace(published, post=()))
     got = _ready(root, fake, delivered)
     assert (got is None) if why is None else (got is not None and why in got), got
+    if case == "typed-earlier":  # a log that does not show #5 cannot say what landed first
+        from fr.ops.order import OrderReadError
+
+        with pytest.raises(OrderReadError, match="first-parent log"):
+            _ready(root, fake, delivered, ("feat: a (#3)",))

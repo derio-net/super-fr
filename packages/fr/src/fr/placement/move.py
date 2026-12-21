@@ -370,15 +370,12 @@ def _quiet_tip(root: Path) -> str:
 # --- workspaces: the precondition, and the placement a workspace records ------------------
 
 
-def dirty_workspaces(root: Path) -> list[str]:
-    """Every workspace of the repo (and the checkout fr runs in) with uncommitted work,
-    and fr's own clones a move writes through (review pr1431-n2): quiet's `fr` worktree,
-    whose index the copy resets, and every stealth tracking clone of this repo."""
+def _places(root: Path) -> list[tuple[Path, str | None]]:
+    """Every checkout a move reads or writes through, once each: the checkout fr runs in,
+    every workspace of the repo, quiet's `fr` worktree and every stealth tracking clone."""
     from fr.isolation.types import list_states
     from fr.placement import quiet, stealth
 
-    seen: set[Path] = set()
-    out: list[str] = []
     places: list[tuple[Path, str | None]] = [
         (Path(root), None),
         *((s.worktree, s.branch) for s in list_states(Path(root))),
@@ -389,13 +386,49 @@ def dirty_workspaces(root: Path) -> list[str]:
         places += [
             (p, "tracking clone") for p in sorted(frwt.parent.glob(f"{stealth.WORKTREE_PREFIX}*"))
         ]
+    seen: set[Path] = set()
+    out: list[tuple[Path, str | None]] = []
     for where, branch in places:
         if not where.is_dir() or not (where / ".git").exists():
             continue
         real = where.resolve()
-        if real in seen:
-            continue
-        seen.add(real)
+        if real not in seen:
+            seen.add(real)
+            out.append((where, branch))
+    return out
+
+
+def pending_boundaries(root: Path) -> list[str]:
+    """Every checkout of `_places` holding a run's boundary that is committed and not yet
+    published (`fr.git_policy.boundaries.outgoing` against its own branch on origin), or an
+    interrupted publication: a move would carry it to a destination the run never published
+    to, so it waits until `fr run advance <run>` has published it. A checkout that cannot be
+    read is reported too: fr cannot tell that nothing waits there."""
+    from fr.git_policy import boundaries
+    from fr.git_policy.push import PushRefusedError
+
+    out: list[str] = []
+    for where, label in _places(root):
+        try:
+            branch = _git(where, "branch", "--show-current").decode().strip()
+            pending = boundaries.outgoing(where, f"refs/remotes/origin/{branch or 'HEAD'}")
+            if pending or boundaries.marker(where).exists():
+                keys = ", ".join(r.key for _, r in pending) or "an interrupted publication"
+                out.append(
+                    f"{where}{f' ({label})' if label else ''}: boundary {keys} is not "
+                    "published; finish it with `fr run advance <run>` first"
+                )
+        except (MoveError, PushRefusedError, OSError, subprocess.TimeoutExpired) as exc:
+            out.append(f"{where}: whether a boundary waits to publish cannot be read: {exc}")
+    return out
+
+
+def dirty_workspaces(root: Path) -> list[str]:
+    """Every workspace of the repo (and the checkout fr runs in) with uncommitted work,
+    and fr's own clones a move writes through (review pr1431-n2): quiet's `fr` worktree,
+    whose index the copy resets, and every stealth tracking clone of this repo."""
+    out: list[str] = []
+    for where, branch in _places(root):
         try:
             status = (
                 _git(where, "status", "--porcelain", "--untracked-files=normal").decode().rstrip()
@@ -1955,6 +1988,12 @@ def move(
         raise MoveError(
             "fr placement move: refused while a workspace has uncommitted work (R27); commit "
             "or discard it first:\n  " + "\n  ".join(dirty)
+        )
+    if not state_path(root).is_file() and (pending := pending_boundaries(root)):
+        raise MoveError(
+            "fr placement move: refused while a run's boundary waits to publish (the move "
+            "would strand it at a destination it was never published to); nothing was "
+            "written:\n  " + "\n  ".join(pending)
         )
     if run is None:
         busy = blockers(root, forge=forge, queue=queue, emit=emit)

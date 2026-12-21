@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fr.git import GitUnavailableError
 from fr.run import liveness, solo, steps, units
@@ -16,6 +16,22 @@ from fr.run.ticket_inputs import digest as digest
 from fr.settings import SettingsError
 from fr.workflow.artifacts import IMPLIED_INPUTS_BY_UNIT
 from fr.workflow.model import Step, WorkflowError, WorkflowManifest
+
+# A unit's `wake`: the observable condition it waits for, part of the projected unit. Control
+# flow compares these names, never the text of a blocker.
+WAKE_RESTORE = "restore or abandon"
+"""The held unit's inputs, contract, cursor or code moved since it was issued."""
+WAKE_REPAIR = "repair"
+"""Nothing is held, and an input, capability or selection must be repaired before issue."""
+WAKE_CONTINUE = "explicit continue"
+WAKE_OPERATOR = "operator response"
+WAKE_INSPECT = "inspect command effect"
+WAKE_RETURN = "return or abandon"
+WAKE_REPAIR_PLAN = "repair plan"
+WAKE_PUBLICATION = "publication"
+ISSUABLE_WAKES = frozenset({WAKE_OPERATOR, WAKE_RETURN, WAKE_RESTORE})
+"""The waits a new attempt may still be issued over: each names the held unit itself."""
+INELIGIBLE = "held phase no longer eligible"
 
 
 def execution(shape: WorkflowManifest) -> dict[str, str]:
@@ -91,12 +107,10 @@ def before_advance(root: Path, state: RunState, shape: WorkflowManifest, redispa
         if issued.effect == "command":
             raise RunStateError("uncertain command effect; inspect before recovery")
         decision = decide(root, state, shape)
-        if decision.key != key or "held phase no longer eligible" in decision.terms["blockers"]:
-            raise RunStateError(
-                f"{key}: held phase no longer eligible; restore the plan or abandon"
-            )
-        if not redispatch and decision.terms["wake"] == "restore or abandon":
-            raise RunStateError(", ".join(decision.terms["blockers"]) + "; restore or abandon")
+        if decision.key != key or decision.ineligible:
+            raise RunStateError(f"{key}: {INELIGIBLE}; restore the plan or abandon")
+        if not redispatch and decision.stale:
+            raise RunStateError(", ".join(decision.terms["blockers"]) + f"; {WAKE_RESTORE}")
 
 
 def public(value: Any) -> Any:
@@ -126,6 +140,19 @@ class Decision:
     execution: dict[str, str]
     changes: tuple[str, ...]
     terms: dict[str, Any]
+    ineligible: bool = False
+    """The held phase is no longer one the plan in force selects."""
+
+    @property
+    def stale(self) -> bool:
+        """The held unit's inputs, contract, cursor or code moved since it was issued."""
+        return bool(self.terms["wake"] == WAKE_RESTORE)
+
+    def effect(self, previous: RunState) -> Literal["gate", "command", "agent"]:
+        """What an issued attempt does: clear a pending gate, run a command, or dispatch."""
+        if liveness.gate_pending(self.owner, previous.steps[self.owner.id]):
+            return "gate"
+        return "command" if self.step.kind == "cli" else "agent"
 
     def issue(self, state: RunState, previous: RunState) -> RunState:
         if previous.missing_capability or "order" in self.changes:
@@ -134,11 +161,7 @@ class Decision:
             )
         attempt = units.open_attempt(state.steps[self.owner.id], self.key)
         assert attempt is not None
-        if self.terms["blockers"] and self.terms["wake"] not in {
-            "operator response",
-            "return or abandon",
-            "restore or abandon",
-        }:
+        if self.terms["blockers"] and self.terms["wake"] not in ISSUABLE_WAKES:
             raise RunStateError(", ".join(self.terms["blockers"]))
         if self.inputs.problems:
             raise RunStateError(", ".join(self.inputs.problems))
@@ -188,11 +211,7 @@ class Decision:
                     )
                 }
             ),
-            effect="gate"
-            if liveness.gate_pending(self.owner, previous.steps[self.owner.id])
-            else "command"
-            if self.step.kind == "cli"
-            else "agent",
+            effect=self.effect(previous),
             inputs=self.inputs.revisions,
             product_head=self.inputs.head,
             code_tree=self.inputs.tree,
@@ -226,34 +245,46 @@ def next_unit(root: Path, state: RunState, owner: Step) -> tuple[Step, str, str 
     return member, key, item
 
 
-def decide(
-    root: Path, state: RunState, shape: WorkflowManifest, *, remote: bool = False
-) -> Decision:
-    owner = steps.step_by_id(shape, state.cursor)
-    record = state.steps[owner.id]
-    step, key, item = next_unit(root, state, owner)
+def contract_changes(state: RunState, fields: dict[str, str]) -> tuple[str, ...]:
+    """The execution fields (`execution`) that differ from those *state* recorded."""
+    old = state.execution or fields
+    return tuple(sorted(k for k in old.keys() | fields.keys() if old.get(k) != fields.get(k)))
+
+
+def _requirements(
+    state: RunState, shape: WorkflowManifest, owner: Step, step: Step
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """What the unit takes (its `needs`, and a phase loop's plan), and which of those a legacy
+    spec or phase shape receives from its runner rather than a producing step: those have no
+    cursor blob to authenticate."""
     requirements = tuple(
         dict.fromkeys((*owner.needs, *step.needs, *(("plan",) if owner.iterates else ())))
     )
-    if state.workflow == "fr-debugging@2" and step.id in ("review", "deliver"):
-        requirements = tuple(dict.fromkeys((*requirements, "debug", "followup")))
-    # Legacy spec and phase shapes receive their implied inputs from a runner,
-    # not from a producing step. They have no cursor blob to authenticate.
     external = IMPLIED_INPUTS_BY_UNIT[shape.unit] if shape.schema_version == 1 else ()
     supplied = tuple(
         name
         for name in requirements
         if name in external and not any(name in (rec.emitted or {}) for rec in state.steps.values())
     )
-    inputs = collect(root, state, tuple(n for n in requirements if n not in supplied))
-    fields = execution(shape)
-    old = state.execution or fields
-    changes = tuple(sorted(k for k in old.keys() | fields.keys() if old.get(k) != fields.get(k)))
-    running = (units.unit_state(record, key) if item else record.state) == "running"
-    held = liveness.hold_on(record, key, running=running)
-    attempt = held.holder if held else None
+    return requirements, supplied
+
+
+def _blockers(
+    root: Path,
+    state: RunState,
+    owner: Step,
+    key: str,
+    inputs: Inputs,
+    attempt: Attempt | None,
+    changes: tuple[str, ...],
+    contract: str,
+) -> tuple[list[str], bool]:
+    """Why the unit cannot go on as it stands, in reporting order, and whether a held phase
+    fell out of the plan in force (`INELIGIBLE`)."""
+    record = state.steps[owner.id]
     ticket = attempt.ticket if attempt else None
     blockers = list(inputs.problems)
+    ineligible = False
     if owner.iterates:
         if (
             ticket
@@ -261,8 +292,9 @@ def decide(
             and ticket.inputs.get("plan") != inputs.revisions["plan"]
         ):
             phases, _ = steps.group_phases(root, state)
-            if key not in steps.expected_group_items(owner, phases):
-                blockers.append("held phase no longer eligible")
+            ineligible = key not in steps.expected_group_items(owner, phases)
+            if ineligible:
+                blockers.append(INELIGIBLE)
         if record.state != "running" and manual_placement_errors(root, state)[1]:
             blockers.append("mis-placed manual phase")
     if state.stop_after and state.stop_after.step == state.cursor:
@@ -274,21 +306,6 @@ def decide(
         blockers.append(state.missing_capability)
     if "order" in changes:
         blockers.append("workflow order changed; reshape before dispatch")
-    review = step.role == "reviewer" or "reviewer" in step.evidence
-    action = (
-        "engine"
-        if step.kind == "cli" or not key
-        else "dispatch"
-        if step.agent or review
-        else "driver"
-    )
-    executor = action
-    wake = None
-    phase = steps.item_phase(item) if item else None
-    tier = effective_tier(step, owner)
-    if phase and not ticket:
-        tier = dispatch_tier(root, state, tier, phase)
-    contract = digest(fields)
     if ticket and attempt:
         try:
             verify_cursor(root, state, key, attempt)
@@ -296,25 +313,75 @@ def decide(
             blockers.append(f"unexpected cursor revision: {cause(error, root)}")
         if ticket.contract != contract:
             blockers.append("changed contract: " + ", ".join(changes))
-        if not inputs.same_source(ticket) or ticket.expected_inputs != inputs.revisions:
+        drift = inputs.drift(ticket)
+        if drift.source or drift.inputs:
             blockers.append("changed inputs")
-        if inputs.product_changed(ticket):
+        if drift.product:
             blockers.append("changed product code")
+    return blockers, ineligible
+
+
+def _next_action(
+    state: RunState,
+    shape: WorkflowManifest,
+    owner: Step,
+    step: Step,
+    key: str,
+    held: bool,
+    issued: bool,
+    blockers: list[str],
+) -> tuple[str, str, str | None]:
+    """`(action, executor, wake)`: who acts on the unit and, while it waits, on what. A wait
+    that names the unit itself (a pause, a pending gate, a held attempt) joins *blockers*."""
+    record = state.steps[owner.id]
+    if step.kind == "cli" or not key:
+        executor = "engine"
+    elif step.agent or step.role == "reviewer" or "reviewer" in step.evidence:
+        executor = "dispatch"
+    else:
+        executor = "driver"
+    action, wake = executor, None
     if blockers:
-        wake = "restore or abandon" if ticket else "repair"
+        wake = WAKE_RESTORE if issued else WAKE_REPAIR
     elif state.paused:
         blockers.append("paused")
-        wake = "explicit continue"
+        wake = WAKE_CONTINUE
     elif record.state == "done" and owner.id == shape.steps[-1].id:
         action = "complete"
     elif liveness.gate_pending(owner, record):
         blockers.append(owner.id)
-        wake = "operator response"
+        wake = WAKE_OPERATOR
     elif held:
         blockers.append(key)
-        wake = "inspect command effect" if step.kind == "cli" else "return or abandon"
+        wake = WAKE_INSPECT if step.kind == "cli" else WAKE_RETURN
     if blockers:
         action = "wait"
+    return action, executor, wake
+
+
+def decide(
+    root: Path, state: RunState, shape: WorkflowManifest, *, remote: bool = False
+) -> Decision:
+    owner = steps.step_by_id(shape, state.cursor)
+    record = state.steps[owner.id]
+    step, key, item = next_unit(root, state, owner)
+    requirements, supplied = _requirements(state, shape, owner, step)
+    inputs = collect(root, state, tuple(n for n in requirements if n not in supplied))
+    fields = execution(shape)
+    changes = contract_changes(state, fields)
+    contract = digest(fields)
+    running = (units.unit_state(record, key) if item else record.state) == "running"
+    held = liveness.hold_on(record, key, running=running)
+    attempt = held.holder if held else None
+    ticket = attempt.ticket if attempt else None
+    blockers, ineligible = _blockers(root, state, owner, key, inputs, attempt, changes, contract)
+    action, executor, wake = _next_action(
+        state, shape, owner, step, key, bool(held), ticket is not None, blockers
+    )
+    phase = steps.item_phase(item) if item else None
+    tier = effective_tier(step, owner)
+    if phase and not ticket:
+        tier = dispatch_tier(root, state, tier, phase)
     terms = {
         "version": 1,
         "space": inputs.layout.placement,
@@ -374,7 +441,7 @@ def decide(
             terms["remote_ready"] = False
         if supplied:
             terms["publication"] = "external inputs: " + ", ".join(supplied)
-    return Decision(owner, step, key, item, inputs, fields, changes, terms)
+    return Decision(owner, step, key, item, inputs, fields, changes, terms, ineligible)
 
 
 def capability(
@@ -449,14 +516,7 @@ def refresh_gate(root: Path, state: RunState, shape: WorkflowManifest) -> RunSta
     if not prior:
         return state
     inputs = collect(root, state, owner.needs)
-    if (
-        owner.gate
-        and prior.contract == digest(execution(shape))
-        and not inputs.problems
-        and inputs.same_source(prior)
-        and inputs.revisions == prior.expected_inputs
-        and not inputs.product_changed(prior)
-    ):
+    if owner.gate and prior.contract == digest(execution(shape)) and not inputs.drift(prior):
         return state
     if not owner.gate:
         raise RunStateError("approved gate removed; restore the workflow before proceeding")
@@ -491,7 +551,7 @@ def project(root: Path, run: str) -> dict[str, Any]:
                 "step": state.cursor,
                 "action": "wait",
                 "blockers": [f"unreadable plan or phase selection: {cause(error, root)}"],
-                "wake": "repair plan",
+                "wake": WAKE_REPAIR_PLAN,
                 "remote_ready": False,
             }
         from fr.run.publication import waiting
@@ -500,7 +560,7 @@ def project(root: Path, run: str) -> dict[str, Any]:
             terms.update(
                 action="wait",
                 blockers=[pending],
-                wake="publication",
+                wake=WAKE_PUBLICATION,
                 remote_ready=False,
                 publication=pending,
                 handoff=None,

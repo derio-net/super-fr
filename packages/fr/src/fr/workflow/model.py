@@ -25,6 +25,12 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 SUPPORTED_SCHEMAS = (1, 2)
+SPEC_REVIEWS = ("spec-review", "spec-plan-review")
+"""The shipped shapes' independent spec reviews: `spec-review` on fr-goal and
+`spec-plan-review` (spec and plan together) on fr-goal-light."""
+DOCUMENT_REVIEWS = frozenset({*SPEC_REVIEWS, "plan-review"})
+"""The reviews a document is entered at (`--stop-after`): the spec reviews and the
+mechanical plan check."""
 Station = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,62}$")]
 _LEGACY_ROLES = {
     "brainstorm": "product-owner",

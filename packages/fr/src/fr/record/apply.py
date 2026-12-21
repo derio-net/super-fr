@@ -1909,19 +1909,17 @@ def _apply_record(
     counts: dict[str, int] = {}
     if record.followup is not None:
         from fr.artifacts.layout import layout_for
-        from fr.run.followup import DEBUG, declaration_path, fingerprint
+        from fr.run.followup import DEBUG, declaration_path, fingerprint, is_debug
         from fr.settings import SettingsError
 
         if (
             not permit
             or not state
-            or state.workflow != DEBUG
+            or not is_debug(state)
             or record.step != "debug"
             or record.outcome != "done"
         ):
-            raise RecordRefusedError(
-                "followup belongs only to a successful fr-debugging@2 debug record"
-            )
+            raise RecordRefusedError(f"followup belongs only to a successful {DEBUG} debug record")
         try:
             from fr.artifacts.clean_layout import unlinked
             from fr.journal.model import journal_write_path

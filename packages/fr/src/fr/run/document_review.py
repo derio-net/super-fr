@@ -28,7 +28,7 @@ from fr.run.model import RunState, StopAfter
 from fr.run.running import runs_on_branch
 from fr.run.solo import check_target, select
 from fr.workflow.artifacts import emitted_artifacts
-from fr.workflow.model import WorkflowManifest
+from fr.workflow.model import SPEC_REVIEWS, WorkflowManifest
 
 
 def _require_review(path: Path, review: str) -> None:
@@ -127,7 +127,7 @@ def infer_review(
         if step.kind != "agent" or step.iterates or (step.gate and step.id != "brainstorm"):
             raise AdoptError(f"cannot infer {step.id} from a document")
         outputs = emitted_artifacts(step.emits)
-        if step.id in ("spec-review", "spec-plan-review"):
+        if step.id in SPEC_REVIEWS:
             if outputs or set(step.evidence) - {"review", "reviewer", "findings"}:
                 raise AdoptError(
                     f"{step.id}: the journal does not prove all required outputs and evidence"

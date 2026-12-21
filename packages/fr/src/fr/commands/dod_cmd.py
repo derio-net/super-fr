@@ -31,7 +31,8 @@ def _landing(repo_root: Path, state: RunState) -> str | None:
     from fr.hostclient import FORGE_ERRORS, client_for_url
     from fr.ops.gate import pr_number
     from fr.run.dod import DodError
-    from fr.tester.post import is_planless, merged_head
+    from fr.run.followup import is_planless
+    from fr.tester.post import merged_head
 
     if not is_planless(state):
         return None

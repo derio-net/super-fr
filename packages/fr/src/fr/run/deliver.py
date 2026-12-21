@@ -206,10 +206,12 @@ def same_pr(recorded: str, pr: str) -> bool:
 
 def after_merge_carrier(state: RunState) -> str:
     """Where a post-merge step belongs, as a route the run's version accepts (p4-r3)."""
+    from fr.run.followup import DEBUG
+
     if state.workflow == "fr-debugging@1":
         return (
             f"the reviewed debug followup (preview `fr run reshape {state.run}`, "
-            "then declare it on fr-debugging@2)"
+            f"then declare it on {DEBUG})"
         )
     if state.workflow.startswith("fr-debugging@"):
         return f"the reviewed debug followup (`fr run reshape {state.run} --reopen-debug`)"

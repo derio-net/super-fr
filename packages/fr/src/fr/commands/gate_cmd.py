@@ -244,7 +244,8 @@ def _require_tester_receipts(repo: str, gate: str, state: RunState | None, landi
     """A planless run's post-merge tester outcome discharges its step only with this host's
     private receipt of the human who confirmed it (`fr.tester.post.require_receipts`): a
     journal entry alone passes nothing. Refuses (exit 2) naming the steps and the walk."""
-    from fr.tester.post import PostWalkError, is_planless, require_receipts
+    from fr.run.followup import is_planless
+    from fr.tester.post import PostWalkError, require_receipts
 
     root = _repo_root()
     if state is None or root is None or GateInstance.parse(gate).gate != "tester":
@@ -266,7 +267,7 @@ def _run_envs(state: RunState | None, scoped: list[str]) -> tuple[str, ...] | No
     be read, refuses (exit 2) naming the label: its order cannot be checked."""
     from fr.acceptance.model import archive_twin
     from fr.requirements import run_spec
-    from fr.run.followup import DEBUG
+    from fr.run.followup import is_debug
     from fr.settings import SettingsError
     from fr.settings.load import read_at_default
     from fr.verification.spec_section import SectionError, parse_section
@@ -282,7 +283,7 @@ def _run_envs(state: RunState | None, scoped: list[str]) -> tuple[str, ...] | No
             )
         return None
     spec = run_spec(state)
-    if spec is None and state.workflow == DEBUG:  # a planless fix: its reviewed declaration's
+    if spec is None and is_debug(state):  # a planless fix: its reviewed declaration's
         from fr.verification.exit import run_exit
 
         try:
@@ -799,19 +800,30 @@ def _typed_pass(
             f"cannot read the comments of PR #{pr}, so whether a run's typed obligations still "
             f"owe {gate} is unknown: {exc}"
         )
+    root = _repo_root()
+    want = None
+    if run is not None and root is not None and typed:
+        try:
+            want = run_owed(root, run, run_exit(root, run).gates)
+        except (ValueError, OSError, SettingsError) as exc:
+            _refuse(f"run {run.run}'s typed obligations cannot be read: {exc}")
     try:
-        life = read_lifecycle_markers(comments, marker_writer(TrustReader(client, repo)))
+        life = read_lifecycle_markers(
+            comments,
+            marker_writer(TrustReader(client, repo)),
+            lambda name: want if run is not None and name == run.run else None,
+        )
     except ObligationsUnknownError as exc:
         _refuse(f"PR #{pr}: {exc}; nothing passes while they are")
-    root = _repo_root()
     if run is None or root is None or not typed:
         return life, None  # a legacy pass: `pass_gate` refuses it for a typed instance
-    try:
-        want = run_owed(root, run, run_exit(root, run).gates)
-    except (ValueError, OSError, SettingsError) as exc:
-        _refuse(f"run {run.run}'s typed obligations cannot be read: {exc}")
     published = life.owed.get(run.run)
     if want is None or published is None or published != want:
+        from fr.placement.forge_guard import in_stealth
+        from fr.verification.lifecycle import stealth_unpublished
+
+        if published is None and in_stealth(root):
+            _refuse(stealth_unpublished(run.run, pr))
         _refuse(
             f"run {run.run}'s reviewed obligations are not the ones published on PR #{pr} "
             "(deliver it again so its obligations marker names them): nothing passes them"

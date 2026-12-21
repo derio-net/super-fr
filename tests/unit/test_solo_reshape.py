@@ -34,6 +34,11 @@ def _upgrade(tmp_path, monkeypatch):
     data.update(schema=2, continuation="delivery")
     for step in data["steps"]:
         step["station"] = "reviewer" if step["id"] == "review" else "developer"
+        # what schema 2 declares beyond the frozen graph, as the shipped shape does
+        if step["id"] == "debug":
+            step["emits"] = [*step["emits"], "followup"]
+        else:
+            step["needs"] = [*step["needs"], "followup"]
     shipped = tmp_path / "shipped"
     shipped.mkdir()
     (shipped / "fr-debugging.yaml").write_text(yaml.safe_dump(data))

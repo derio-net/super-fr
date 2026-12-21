@@ -34,7 +34,7 @@ err_console = Console(stderr=True)
 
 
 def print_unit(root: Path, run: str) -> bool:
-    from fr.run.tickets import project
+    from fr.run.tickets import WAKE_PUBLICATION, project
 
     try:
         unit = project(root, run)
@@ -42,7 +42,7 @@ def print_unit(root: Path, run: str) -> bool:
         typer.echo(str(error), err=True)
         raise typer.Exit(2) from error
     typer.echo(json.dumps({"unit": unit}, sort_keys=True))
-    return bool(unit["wake"] == "publication")
+    return bool(unit["wake"] == WAKE_PUBLICATION)
 
 
 def pickup_command(

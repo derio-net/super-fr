@@ -8,7 +8,11 @@ never erases it, and a later delivery of the same run after a changed declaratio
 names its obligations, so two trusted markers of one run and one digest that disagree, or a
 trusted comment opening with the marker that does not parse, are unknown
 (`ObligationsUnknownError`), which every reader holds on; a reader that can read the run's
-source compares the whole published set with it, never the digest alone.
+source compares the whole published set with it, never the digest alone. A run whose markers
+name more than one digest is unknown too, unless the reader reads the run's own source and it
+says the latest: a later marker's digest and set are only text a write-access account posted,
+so a reader that cannot see the source cannot tell a later delivery from a fabricated one
+that owes less.
 
 Every pass of a schema-2 run is qualified: the `ops-pre` release marker names the run and the
 digest beside its head and patch-id, and a post-merge gate-pass marker names the run, the
@@ -97,13 +101,13 @@ def run_owed(repo_root: Path, state: RunState, gates: Iterable[str]) -> Owed | N
     import json
 
     from fr.ops.source import run_source
-    from fr.run.followup import DEBUG, obligations
+    from fr.run.followup import is_debug, obligations
 
     if not state.workflow.endswith("@2"):
         return None
     names = sorted(set(gates))
     digest: str | None
-    if state.workflow == DEBUG:
+    if is_debug(state):
         digest = obligations(repo_root, state, reviewed=True).digest
     else:
         has_ops = any(g == "ops-pre" or g.startswith(POST_MERGE_OPS_GATE) for g in names)
@@ -178,13 +182,19 @@ class Lifecycle:
 
 Comment = Mapping[str, object]
 Trusted = Callable[[Comment], bool]
+Source = Callable[[str], "Owed | None"]
+"""A run's obligations as its own source says them, when the reader can read that run's
+source; None when it cannot."""
 
 
-def read_lifecycle(comments: Sequence[Comment], trusted: Trusted) -> Lifecycle:
+def read_lifecycle(
+    comments: Sequence[Comment], trusted: Trusted, source: Source | None = None
+) -> Lifecycle:
     """The lifecycle markers of *comments* whose author *trusted* accepts, each at the start
     of its body (a quoted marker is none). *trusted* is asked only of a comment carrying one.
-    Raises `ObligationsUnknownError` for a trusted obligations marker that does not parse, or
-    one that names a run and digest an earlier one named with other obligations."""
+    Raises `ObligationsUnknownError` for a trusted obligations marker that does not parse, one
+    that names a run and digest an earlier one named with other obligations, or a run whose
+    markers name more than one digest when *source* cannot say the latest is that run's."""
     from fr.verification.labels import parse_gate_pass
 
     owed: dict[str, Owed] = {}
@@ -225,7 +235,27 @@ def read_lifecycle(comments: Sequence[Comment], trusted: Trusted) -> Lifecycle:
             )
         if found_release is not None:
             releases.append(found_release)
+    for run, latest in owed.items():
+        digests = [d for r, d in seen if r == run]
+        if len(digests) > 1 and (source is None or source(run) != latest):
+            raise ObligationsUnknownError(
+                f"run {run} published obligations under {len(digests)} digests "
+                f"({', '.join(d[:12] for d in digests)}), and this reader cannot tell from "
+                "the run's own source that the latest is its delivery's: check them from a "
+                f"checkout of the run (`fr run dod {run}`), then delete the obligations "
+                "comments that are not its delivery's"
+            )
     return Lifecycle(owed, tuple(passes), tuple(releases))
+
+
+def stealth_unpublished(run: str, pr: int) -> str:
+    """Why a typed pass of a stealth run holds (§D: missing trust holds where stealth forbids
+    the action): stealth publishes no obligations, so delivering again cannot help."""
+    return (
+        f"run {run} delivered under the stealth placement, which publishes no obligations on "
+        f"the target's PR #{pr} (its forge takes only the code and one draft PR): nothing can "
+        "pass them there, so the gate holds; delivering again publishes nothing under stealth"
+    )
 
 
 def missing_post(life: Lifecycle, landing: str) -> dict[str, tuple[str, ...]]:

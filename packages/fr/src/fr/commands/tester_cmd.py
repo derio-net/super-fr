@@ -54,10 +54,10 @@ def _planless(
     from fr.commands.gate_cmd import resolve_target
     from fr.git import git_answer, remote_default_ref
     from fr.hostclient import FORGE_ERRORS
-    from fr.run.followup import DEBUG
+    from fr.run.followup import is_debug
     from fr.tester.post import PostWalk, PostWalkError, walk
 
-    if state.workflow != DEBUG:
+    if not is_debug(state):
         _refuse(f"run {state.run} recorded no plan")
     if pin is not None or reset is not None:
         _refuse(f"run {state.run} has no plan: its walk keeps no pin and no step state")

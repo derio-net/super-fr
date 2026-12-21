@@ -26,7 +26,21 @@ if TYPE_CHECKING:
     from fr.workflow.model import Step
 
 DEBUG = "fr-debugging@2"
+"""The planless debug workflow: its `debug` step records the typed `followup` declaration."""
 Text = Annotated[StrictStr, Field(pattern=r"\S")]
+
+
+def is_debug(state: RunState) -> bool:
+    """A run of the planless debug workflow (`DEBUG`), at any step."""
+    return state.workflow == DEBUG
+
+
+def is_planless(state: RunState) -> bool:
+    """A debug run with no plan: its follow-up work is what its reviewed declaration carries.
+    The one definition of a planless run every reader asks."""
+    from fr.verification.exit import run_plan
+
+    return is_debug(state) and run_plan(state) is None
 
 
 class HumanStep(BaseModel):
@@ -184,7 +198,7 @@ def _accepted(state: RunState, step: str) -> Ticket:
 
 
 def pinned(state: RunState, text: str, *, reviewed: bool, tree: str | None = None) -> Obligations:
-    if state.workflow != DEBUG or any(
+    if not is_debug(state) or any(
         {"plan", "spec"} & (s.emitted or {}).keys() for s in state.steps.values()
     ):
         raise ValueError(f"{state.run}: mixed or foreign followup carrier")
@@ -272,7 +286,7 @@ def obligations(
         if not state.workflow.endswith("@1"):
             raise ValueError(f"{state.run}: layout cannot read followup") from exc
         path = None
-    if state.workflow == DEBUG:
+    if is_debug(state):
         assert path is not None
         result = pinned(state, path.read_bytes().decode(), reviewed=reviewed, tree=tree)
         assert result.declaration
@@ -300,7 +314,7 @@ def resolve_proof(
     permit: Permit | None,
 ) -> dict[str, str]:
     """The same checks for a flag return and a record, before an amendment or forge write."""
-    if outcome != "done" or state.workflow != DEBUG:
+    if outcome != "done" or not is_debug(state):
         return {}
     if state.steps[step.id].state == "done":
         raise RunStateError("cannot amend a reviewed fix; use fr run reshape --reopen-debug")

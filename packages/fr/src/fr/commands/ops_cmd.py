@@ -310,22 +310,17 @@ def _require_post_merge_ready(verb: str, sel: Selection, ops: Sequence[LoadedOp]
     from fr.hostclient import FORGE_ERRORS
     from fr.ops.order import OrderReadError
     from fr.ops.post_ready import post_instances, refusal
-    from fr.release_status import last_final_tag
     from fr.triage.gitseam import Checkout, GitError, git
     from fr.verification.lifecycle import ObligationsUnknownError
 
     if sel.source.plan_dir is not None or sel.source.run is None or not post_instances(ops):
         return
 
-    def subjects(since: str | None = None) -> list[str]:
+    def subjects() -> list[str]:
         default = remote_default_ref(sel.root)
         if not isinstance(default, str):
             raise GitError("the default branch of this checkout cannot be read")
-        span = f"refs/tags/{since}..{default}" if since else default
-        return git(["log", "--first-parent", "--format=%s", span], sel.root).splitlines()
-
-    def since_final() -> list[str]:
-        return subjects(last_final_tag(git(["tag", "--list", "v*"], sel.root).split()))
+        return git(["log", "--first-parent", "--format=%s", default], sel.root).splitlines()
 
     def follows(verified: str, merged: str) -> bool:
         return Checkout.at(sel.root).landed_succession(verified, merged)
@@ -336,7 +331,7 @@ def _require_post_merge_ready(verb: str, sel: Selection, ops: Sequence[LoadedOp]
     )  # fmt: skip
     try:
         why = refusal(sel.source, ops, connect=lambda: _post_merge_forge(sel.root),
-                      subjects=subjects, since_final=since_final, follows=follows)  # fmt: skip
+                      subjects=subjects, follows=follows)  # fmt: skip
     except unread as exc:
         why = f"whether its post-merge ops may run cannot be read ({exc}); nothing ran"
     if why is not None:

@@ -50,12 +50,43 @@ STATIONS = {
 }
 
 
+# What schema 2 declares beyond its version-1 graph, per step: the inputs its manifest now
+# names (`needs`, which the version-1 code supplied by name) and the record section the
+# debug step writes (`followup`).
+ADDED: dict[str, dict[str, dict[str, tuple[str, ...]]]] = {
+    "fr-goal": {"plan-review": {"needs": ("spec", "plan")}},
+    "fr-goal-light": {"plan-review": {"needs": ("spec", "plan")}},
+    "fr-debugging": {
+        "debug": {"emits": ("followup",)},
+        "review": {"needs": ("followup",)},
+        "deliver": {"needs": ("followup",)},
+    },
+}
+
+
 def _shape(path: Path) -> WorkflowManifest:
     return parse_manifest(path.read_text())
 
 
-def _graph(steps: tuple[Step, ...]) -> list[tuple[str, str, tuple[str, ...], str | None, list]]:
-    return [(s.id, s.kind, tuple(s.needs), s.for_each, _graph(s.steps)) for s in steps]
+def _graph(
+    steps: tuple[Step, ...], added: dict[str, dict[str, tuple[str, ...]]] | None = None
+) -> list[tuple[str, str, tuple[str, ...], str | None, list]]:
+    """Each step's id, kind, `needs`, iteration and members; without what *added* names."""
+    extra = added or {}
+    return [
+        (
+            s.id,
+            s.kind,
+            tuple(n for n in s.needs if n not in extra.get(s.id, {}).get("needs", ())),
+            s.for_each,
+            _graph(s.steps, added),
+        )
+        for s in steps
+    ]
+
+
+def _emits(step: Step, added: dict[str, dict[str, tuple[str, ...]]]) -> tuple[str, ...]:
+    return tuple(e for e in step.emits if e not in added.get(step.id, {}).get("emits", ()))
 
 
 def _walk(steps: tuple[Step, ...]):
@@ -70,10 +101,14 @@ def test_each_default_is_schema_two_with_the_graph_it_had(name: str) -> None:
     assert (shape.schema_version, shape.continuation, shape.staffing) == (2, "delivery", "solo")
     assert shape.coordinator is None  # solo by default: no coordinator without a reason
     assert frozen.schema_version == 1
-    assert _graph(shape.steps) == _graph(frozen.steps)
+    added = ADDED[name]
+    assert _graph(shape.steps, added) == _graph(frozen.steps)
+    for step in _walk(shape.steps):  # every declared addition is there, nothing else
+        for field, values in added.get(step.id, {}).items():
+            assert set(values) <= set(getattr(step, field)), (step.id, field)
     assert {s.id: s.station for s in _walk(shape.steps)} == STATIONS[name]
-    executing = {s.id: (s.agent, s.skills, s.emits, s.evidence, s.tier) for s in _walk(shape.steps)
-                 if not s.steps}  # fmt: skip
+    executing = {s.id: (s.agent, s.skills, _emits(s, added), s.evidence, s.tier)
+                 for s in _walk(shape.steps) if not s.steps}  # fmt: skip
     assert executing == {
         s.id: (s.agent, s.skills, s.emits, s.evidence, s.tier)
         for s in _walk(frozen.steps)
@@ -84,8 +119,12 @@ def test_each_default_is_schema_two_with_the_graph_it_had(name: str) -> None:
 
 @pytest.mark.parametrize("name", sorted(STATIONS))
 def test_a_version_one_cursor_reads_its_frozen_definition(name: str, tmp_path: Path) -> None:
-    assert recorded_workflow(f"{name}@1", tmp_path).schema_version == 1
-    assert recorded_workflow(f"{name}@2", tmp_path).schema_version == 2
+    """l-tests-r6: `@1` is the frozen packaged definition itself, whole, and `@2` the shipped
+    default; neither is merely some definition of that schema."""
+    frozen, shipped = _shape(FROZEN / f"{name}.yaml"), _shape(SHIPPED / f"{name}.yaml")
+    assert frozen != shipped
+    assert recorded_workflow(f"{name}@1", tmp_path) == frozen
+    assert recorded_workflow(f"{name}@2", tmp_path) == shipped
 
 
 def test_the_wheel_copy_is_the_canonical_default() -> None:

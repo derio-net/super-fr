@@ -1625,10 +1625,18 @@ def run_binding(gate: Gate, tree: OpsTree) -> tuple[str, str] | None:
     except Exception as exc:  # noqa: BLE001 — the forge's refusal is the operator's to read
         raise StageFailed(f"cannot read the comments of PR #{t.pr}: {exc}") from exc
     try:
-        life = read_lifecycle_markers(comments, marker_writer(TrustReader(gate.forge, t.repo)))
+        life = read_lifecycle_markers(
+            comments,
+            marker_writer(TrustReader(gate.forge, t.repo)),
+            lambda name: owed if name == t.run.run else None,
+        )
     except ValueError as exc:  # ObligationsUnknownError: unknown holds
         raise StageFailed(f"PR #{t.pr}: {exc}; nothing passed", code=2) from exc
     published = life.owed.get(t.run.run)
+    if published is None and t.placement == "stealth":
+        from fr.verification.lifecycle import stealth_unpublished
+
+        raise StageFailed(stealth_unpublished(t.run.run, t.pr), code=2)
     if owed is None or published is None or published != owed:
         raise StageFailed(
             f"run {t.run.run}'s reviewed obligations are not the ones published on PR #{t.pr}: "

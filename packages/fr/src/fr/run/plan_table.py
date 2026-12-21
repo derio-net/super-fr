@@ -75,11 +75,7 @@ def before_create(
     named = (root / spec).resolve()
     if not named.is_file():
         named = refs.resolve_spec_ref(str(spec), root).path or named
-    if (
-        not entry
-        or entry.path.resolve() != named.resolve()
-        or decision.terms["wake"] == "restore or abandon"
-    ):
+    if not entry or entry.path.resolve() != named.resolve() or decision.stale:
         raise RunStateError("plan create requires the issued spec at its expected revision")
     original = entry.path.read_text()
     if revision(entry.path, {entry.path: original}) != ticket.expected_inputs["spec"]:

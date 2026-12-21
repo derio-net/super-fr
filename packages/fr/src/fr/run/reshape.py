@@ -22,7 +22,7 @@ from fr.run.model import (
     current_run_schema_version,
 )
 from fr.run.solo import check_target, require_owned
-from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
+from fr.workflow.artifacts import RECORD_EMIT_TOKENS, REPO_TRACKED_ARTIFACTS
 from fr.workflow.check import check_workflow
 from fr.workflow.model import Step, WorkflowManifest
 from fr.workflow.resolve import recorded_workflow, resolve_workflow
@@ -80,10 +80,13 @@ def reshape_current(root: Path, state: RunState, *, reopen_debug: bool) -> RunSt
 
 
 def _compatible(before: Step, after: Step, *, completed: bool) -> None:
+    """A target step may need more than its source (an input it declares is checked when the
+    step is dispatched) and may declare a record section the completed work never wrote (a
+    later step that needs it refuses until it is recorded), never less or another output."""
     if (
         before.kind != after.kind
         or before.for_each != after.for_each
-        or before.needs != after.needs
+        or not set(before.needs) <= set(after.needs)
         or before.gate != after.gate
         or not set(before.emits) <= set(after.emits)
         or not set(before.evidence) <= set(after.evidence)
@@ -92,8 +95,9 @@ def _compatible(before: Step, after: Step, *, completed: bool) -> None:
         raise ReshapeError(
             f"{before.id}: incompatible inputs, outputs, gates, evidence or iteration"
         )
+    outputs = tuple(e for e in after.emits if e in before.emits or e not in RECORD_EMIT_TOKENS)
     if completed and (
-        before.emits != after.emits
+        before.emits != outputs
         or before.evidence != after.evidence
         or not before.steps
         and (
@@ -124,7 +128,9 @@ def _transition(
         raise ReshapeError("incompatible source or target; restore the recorded workflow")
     debug = source.workflow == "fr-debugging"
     if reopen and (not debug or source.schema_version != 2):
-        raise ReshapeError("--reopen-debug requires fr-debugging@2")
+        from fr.run.followup import DEBUG
+
+        raise ReshapeError(f"--reopen-debug requires {DEBUG}")
     if debug and (
         list(state.steps) != ["debug", "review", "deliver"]
         or [step.id for step in target.steps] != list(state.steps)

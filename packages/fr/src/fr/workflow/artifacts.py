@@ -85,12 +85,14 @@ def required_inputs(manifest: WorkflowManifest) -> frozenset[str]:
 # --- step records (spec 2026-09-25-lean-cost-aware-process §5.C.2.1) --------
 #
 # A step record's sections are allowed by what the step EMITS, literally, so a
-# repo-overridden manifest gets the same rules without code. Two tokens exist
-# only for this: neither names a file, and neither feeds a `needs`.
+# repo-overridden manifest gets the same rules without code. These tokens name no
+# file and no `--emitted` value: what the step writes is in its record.
 
-RECORD_EMIT_TOKENS = frozenset({"plan:ticks", "acceptance"})
+RECORD_EMIT_TOKENS = frozenset({"plan:ticks", "acceptance", "followup"})
 """`plan:ticks` — the step ticks plan steps (and justifies a missing refactor);
-`acceptance` — the step writes acceptance-matrix rows."""
+`acceptance` — the step writes acceptance-matrix rows; `followup` — the step records a
+planless run's typed follow-up declaration, which a later step `needs` as an input (its
+reviewed digest, `fr.run.ticket_inputs.collect`)."""
 
 ALWAYS_RECORD_SECTIONS = frozenset({"outcome", "evidence"})
 """Every step's record may say how it ended and what proves it."""

@@ -13,7 +13,7 @@ from fr import parse, refs
 from fr._urls import is_cross_repo_spec
 from fr.artifacts.paths import plan_id
 from fr.commands.common import plan_folder, require_migrated_layout
-from fr.commands.run_ticket import serialized_plan
+from fr.commands.run_lock import serialized_plan
 from fr.journal.model import journal_path
 from fr.parser import Plan, PlanSchemaError
 from fr.plan_errors import PlanEditError

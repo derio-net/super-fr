@@ -1,8 +1,10 @@
-"""Translate attempt refusals and hold the placement lock through the closing commit."""
+"""Hold the placement lock through a run command's closing commit, and turn an attempt's
+refusal into an exit: 2, or `CI_PENDING_EXIT` while CI evidence is still pending."""
 
 from collections.abc import Callable
 from functools import wraps
 from pathlib import Path
+from typing import Any
 
 import typer
 
@@ -14,9 +16,22 @@ from fr.run.model import RunStateError
 from fr.run.verdict import RunRefusal
 from fr.workflow.model import WorkflowError
 
+Unlocked = Callable[[dict[str, Any]], bool]
+"""Whether a call, by the options it was given, writes nothing (a preview): it then runs
+without the lock."""
+
 
 def serialized[**P](command: Callable[P, None]) -> Callable[P, None]:
     return _serialized(command, resolve_repo_root)
+
+
+def serialized_unless[**P](unlocked: Unlocked) -> Callable[[Callable[P, None]], Callable[P, None]]:
+    """`serialized`, but a call *unlocked* names runs as it is."""
+
+    def wrap(command: Callable[P, None]) -> Callable[P, None]:
+        return _serialized(command, resolve_repo_root, unlocked=unlocked)
+
+    return wrap
 
 
 def serialized_plan[**P](command: Callable[P, None]) -> Callable[P, None]:
@@ -25,14 +40,18 @@ def serialized_plan[**P](command: Callable[P, None]) -> Callable[P, None]:
 
 
 def _serialized[**P](
-    command: Callable[P, None], root: Callable[[], Path], *, standalone: bool = False
+    command: Callable[P, None],
+    root: Callable[[], Path],
+    *,
+    standalone: bool = False,
+    unlocked: Unlocked | None = None,
 ) -> Callable[P, None]:
     @wraps(command)
     def under_lock(*args: P.args, **kwargs: P.kwargs) -> None:
         from fr.placement.drift import DriftError
         from fr.placement.quiet import run_lock
 
-        if kwargs.get("preview") or (kwargs.get("supersede") and not kwargs.get("yes")):
+        if unlocked is not None and unlocked(kwargs):
             return command(*args, **kwargs)
         try:
             directory = root()

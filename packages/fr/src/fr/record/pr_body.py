@@ -2199,10 +2199,10 @@ def _cut_for_size(body: str, repo_root: Path, state: RunState) -> str:
 
 
 def _obligation_sections(root: Path, state: RunState) -> tuple[str, str, str]:
-    from fr.run.followup import DEBUG, obligations
+    from fr.run.followup import is_debug, obligations
     from fr.settings import SettingsError
 
-    if state.workflow != DEBUG:
+    if not is_debug(state):
         return (
             _pre_merge_owed(root, state),
             _post_merge_owed(root, state),

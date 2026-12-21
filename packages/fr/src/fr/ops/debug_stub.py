@@ -6,6 +6,7 @@ from fr.artifacts.clean_layout import unlinked
 from fr.artifacts.layout import layout_for
 from fr.journal.model import JournalParseError, effective_finding_states, parse_journal
 from fr.record.model import RecordError, load_record
+from fr.run.followup import DEBUG, is_debug
 from fr.run.model import RunStateError, load_run_state
 from fr.run.ticket_inputs import artifact
 from fr.run.units import open_attempt
@@ -15,8 +16,8 @@ from fr.settings import SettingsError
 def checklist(root: Path, run: str) -> list[str]:
     try:
         state = load_run_state(root, run, read_only=True)
-        if state.workflow != "fr-debugging@2":
-            raise ValueError("requires fr-debugging@2; preview fr run reshape for a legacy fix")
+        if not is_debug(state):
+            raise ValueError(f"requires {DEBUG}; preview fr run reshape for a legacy fix")
         at = layout_for(root, read_only=True)
         names = {
             step.emitted["debug"]

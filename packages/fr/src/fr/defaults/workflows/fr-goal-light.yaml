@@ -76,6 +76,7 @@ steps:
     station: engine
     kind: cli
     run: fr plan self-review {{ artifacts.plan }}
+    needs: [spec, plan]
 
   - id: implement
     station: engine

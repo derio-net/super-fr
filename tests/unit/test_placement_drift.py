@@ -169,7 +169,7 @@ def test_fr_push_refuses_a_drifted_branch(
 def test_a_serialized_command_turns_only_a_drift_into_exit_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from fr.commands.run_ticket import _serialized
+    from fr.commands.run_lock import _serialized
     from fr.placement.drift import DriftError
     from fr.settings import SettingsError
 
