@@ -504,3 +504,18 @@ Findings:
 - 2146: 'the same record is in the pull request' is true only under repo
 
 Changed: Each statement above now names its placement, quiet first, and states the R3a defaults. I added a paragraph describing the quiet close-out brief and replaced the inputs-table rows and the settings intro. Reviewed stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-acceptance created=2026-12-21T00:22:33+00:00 -->
+### page-explainers-fr-acceptance · discovery · docs/explainers/fr-acceptance.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- 32, 36: fragment path and old matrix.yaml given only for repo
+- 222: init said it scaffolds the fragments dir, CI and rule; under quiet it scaffolds nothing (commands/acceptance_cmd.py:1279-1311)
+- 296: report path given only for repo; under quiet it is written below the fr worktree (acceptance_cmd.py:275-280)
+- 305 and the pin sections: scaffolded-CI publishing and pins apply only under repo
+- 338: the weekly archive PR is repo-only (debt_cmd.py:532)
+- 388: .fr/settings.yaml was not located
+
+Changed: Quiet-first paths; init, report, CI and pin sections qualified as repo; configuration space named. Stamp updated.
