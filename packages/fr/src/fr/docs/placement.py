@@ -69,8 +69,8 @@ QUALIFIER: Final = re.compile(
 placement (so "repo placement" too), the configuration space or branch, `fr-config`,
 `fr settings paths` or a variable that command prints."""
 
-CONFIG_FILE: Final = re.compile(r"(?<![\w./\-])\.fr/[\w.\-/]*")
-"""A path in the configuration space (R6)."""
+CONFIG_FILE: Final = re.compile(r"(?:(?<![\w./\-])\./|(?<![\w./\-]))\.fr/[\w.\-/]*")
+"""A path in the configuration space (R6), spelled `.fr/<file>` or `./.fr/<file>`."""
 
 COMMIT: Final = re.compile(
     r"\bgit\s+(?:add|commit)\b"
@@ -79,9 +79,11 @@ COMMIT: Final = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 """Telling the reader to add or commit a file (R6): `git add`, `git commit`, "commit
-`.fr/x`", or "commit" in imperative position (opening a line, a list item or a sentence, or
+`.fr/x`", or "commit" in imperative position (opening a unit, a list item or a sentence, or
 after then, and or to). The noun is never read: "at the built commit", "the commit it
-makes", "rides the commit the queue builds"."""
+makes", "rides the commit the queue builds". It is matched against one line per unit (a
+unit's wrapped lines joined with spaces), so a noun that a wrap puts at a line start stays a
+noun."""
 
 FIXES: Final = (
     "say which placement it belongs to in this {unit} or a heading above it, or name where "
@@ -94,6 +96,11 @@ _HEADING = re.compile(r"^ {0,3}(?P<level>#{1,6})(?:\s+(?P<text>.*?))?\s*$")
 _RULE = re.compile(r"^ {0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$")
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d{1,9}[.)])(?:\s+|$)")
 _ROW = re.compile(r"^\s*\|")
+_DELIMITER = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$")
+"""A table's delimiter row (`--- | ---`, `|:--|--:|`): it makes the line above a header."""
+_SETEXT = re.compile(r"^ {0,3}(?P<mark>=+|-+)\s*$")
+"""A setext underline: it makes the paragraph above a heading (level 1 for `=`, 2 for `-`)."""
+_CODE_SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 _QUOTE = re.compile(r"^ {0,3}>")
 _FENCE_COMMENT = ("#", "//", "<!--")
 
@@ -207,7 +214,10 @@ def _uncommitted_config(units: list[_Unit]) -> list[tuple[int, str]]:
     found: list[tuple[int, str]] = []
     for members in blocks.values():
         lines = [(n, t) for u in members for n, t in u.lines]
-        body = "\n".join(t for _, t in lines)
+        body = "\n".join(
+            u.text() if u.kind == "fence" else " ".join(t.strip() for _, t in u.lines)
+            for u in members
+        )
         if not COMMIT.search(body) or not CONFIG_FILE.search(body):
             continue
         first = members[0]
@@ -229,9 +239,19 @@ def _fence_closes(mark: str, line: str) -> bool:
     return len(stripped) >= len(mark) and set(stripped) == {mark[0]}
 
 
+def _comment_start(text: str) -> int:
+    """Where an HTML comment opens in *text*, or -1: a `<!--` inside an inline code span is
+    text, never an opener (lens review l-errors-r1)."""
+    spans = [m.span() for m in _CODE_SPAN.finditer(text)]
+    for opener in re.finditer("<!--", text):
+        if not any(a <= opener.start() < b for a, b in spans):
+            return opener.start()
+    return -1
+
+
 def _blanked(lines: list[str]) -> list[str]:
-    """*lines* with the front matter and every HTML comment outside a fence blanked, each
-    blanked line kept as an empty one (R7)."""
+    """*lines* with the front matter and every HTML comment outside a fence and outside a
+    code span blanked, each blanked line kept as an empty one (R7)."""
     out = list(lines)
     if out and out[0].strip() == "---":
         end = next((i for i in range(1, len(out)) if out[i].strip() in ("---", "...")), None)
@@ -255,7 +275,7 @@ def _blanked(lines: list[str]) -> list[str]:
                 rest = rest[end + 3 :]
                 in_comment = False
                 continue
-            start = rest.find("<!--")
+            start = _comment_start(rest)
             if start < 0:
                 kept += rest
                 break
@@ -283,6 +303,7 @@ def _units(lines: list[str]) -> list[_Unit]:
     blank = False
     fence: str | None = None
     blocks = 0
+    paragraph_lead: _Unit | None = None  # the lead-in of the paragraph in progress
 
     def start(kind: str, introducer: _Unit | None, block: int | None = None) -> _Unit:
         nonlocal current, last, blocks
@@ -319,10 +340,42 @@ def _units(lines: list[str]) -> list[_Unit]:
                 current = None
             continue
         heading = _HEADING.match(line)
+        setext = _SETEXT.match(line)
+        if (
+            heading is None
+            and setext is not None
+            and not blank
+            and current is not None
+            and current.kind == "paragraph"
+            and units
+            and units[-1] is current
+        ):
+            units.pop()  # the paragraph is the heading's text, not a unit
+            heading_text = " ".join(t.strip() for _, t in current.lines)
+            level = 1 if setext["mark"][0] == "=" else 2
+            chain = [h for h in chain if h[0] < level] + [(level, heading_text)]
+            current = last = None
+            lists.clear()
+            blank = False
+            continue
         if heading is not None:
             level = len(heading["level"])
             chain = [h for h in chain if h[0] < level] + [(level, heading["text"] or "")]
             current = last = None
+            lists.clear()
+            blank = False
+            continue
+        if (
+            _DELIMITER.match(line)
+            and not blank
+            and current is not None
+            and current.kind == "paragraph"
+            and len(current.lines) == 1
+            and "|" in current.lines[0][1]
+        ):
+            current.kind = "row"  # a pipe-less table: its header row
+            current.introducer = paragraph_lead
+            start("row", paragraph_lead, current.block).lines.append((number, line))
             lists.clear()
             blank = False
             continue
@@ -345,7 +398,8 @@ def _units(lines: list[str]) -> list[_Unit]:
             fence = opened["mark"]
             blank = False
             continue
-        if _ROW.match(line):
+        in_table = current is not None and current.kind == "row" and not blank
+        if _ROW.match(line) or (in_table and "|" in line):
             if current is not None and current.kind == "row" and not blank:
                 row = start("row", current.introducer, current.block)
             else:
@@ -379,6 +433,7 @@ def _units(lines: list[str]) -> list[_Unit]:
             inner.lines.append((number, line))
             current = last = inner
         else:
+            paragraph_lead = lead_in()
             start("paragraph", None).lines.append((number, line))
             lists.clear()
         blank = False

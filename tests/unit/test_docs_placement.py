@@ -280,3 +280,50 @@ def test_a_thematic_break_ends_what_introduces_the_list_after_it() -> None:
 def test_tracked_roots_names_the_roots_the_product_tracks() -> None:
     tracked = (f"{ARTIFACT_ROOT}/index.md", f"{ACC}.md", "README.md")
     assert tracked_roots(tracked) == frozenset({ARTIFACT_ROOT})
+
+
+# --- lens review l-errors-r1, l-tests-r1 .. r3 ---
+
+
+def test_an_unclosed_comment_opener_in_a_code_span_hides_nothing() -> None:
+    """l-errors-r1: `<!--` inside a code span is text, so the page after it is still read."""
+    body = f"A marker starts with `<!--`.\n\nSee {PLANS}.\n"
+    assert found(body) == [(L1 + 2, PLANS)]
+
+
+def test_a_comment_after_a_code_span_on_the_same_line_is_still_blanked() -> None:
+    body = f"Use `a` here <!-- {PLANS} -->.\n"
+    assert found(body) == []
+
+
+def test_a_wrapped_noun_commit_at_a_line_start_is_not_an_instruction() -> None:
+    """l-tests-r1: a unit's lines are read as one sentence, so a wrapped noun is a noun."""
+    assert found("The `.fr/ci.yaml` change rides the\ncommit the queue builds.\n") == []
+
+
+def test_a_wrapped_imperative_commit_is_still_an_instruction() -> None:
+    assert found("Write `.fr/ci.yaml`.\nCommit it.\n") == [(L1, ".fr/ci.yaml")]
+
+
+@pytest.mark.parametrize("underline", ["===========", "-----------"])
+def test_a_setext_heading_qualifies_the_units_below_it(underline: str) -> None:
+    """l-tests-r2: a setext heading joins the heading chain like an ATX one."""
+    assert found(f"Under quiet\n{underline}\n\nSee {PLANS}.\n") == []
+    assert found(f"Elsewhere\n{underline}\n\nSee {PLANS}.\n") == [(L1 + 3, PLANS)]
+
+
+def test_each_row_of_a_pipeless_table_is_its_own_unit() -> None:
+    """l-tests-r2: a header row naming a placement does not qualify the other rows."""
+    body = f"Under quiet | x\n--- | ---\na | {ARTIFACT_ROOT}/x\n"
+    assert found(body) == [(L1 + 2, f"{ARTIFACT_ROOT}/x")]
+
+
+def test_the_paragraph_before_a_pipeless_table_introduces_it() -> None:
+    body = f"Under the repo placement:\n\nwhat | where\n--- | ---\nplans | {PLANS}\n"
+    assert found(body) == []
+
+
+def test_a_dot_slash_config_path_is_a_config_path() -> None:
+    """l-tests-r3: `./.fr/<file>` is the same file as `.fr/<file>`."""
+    body = "Then:\n\n```\ngit add ./.fr/docs.yaml\n```\n"
+    assert found(body) == [(L1 + 3, "./.fr/docs.yaml")]
