@@ -150,7 +150,13 @@ def _inventory(data: dict[str, Any]) -> dict[str, Any]:
     from fr.settings.model import Settings, parse_settings
     from fr.triage.errors import TriageError
     from fr.triage.model import parse_judgements
-    from fr.triage.move_blockers import busy, cache_dirs, cached_state_repos, judged
+    from fr.triage.move_blockers import (
+        busy,
+        cache_dirs,
+        cached_state_repos,
+        judged,
+        superseded_slots,
+    )
     from fr.yamlio import StrictLoader
 
     if "roots" in data:
@@ -160,9 +166,10 @@ def _inventory(data: dict[str, Any]) -> dict[str, Any]:
         try:
             doc = yaml.load(data["state"], Loader=StrictLoader)  # noqa: S506 - safe loader
             state = parse_judgements(doc, Path("judgements.yaml"))
-            return {"busy": judged(state, repo)}
+            claims = superseded_slots(state, repo, data.get("scope", ""), data.get("slots", {}))
+            return {"busy": judged(state, repo), "superseded": claims}
         except TriageError, yaml.YAMLError, ValueError:
-            return {"busy": ["state-unknown"]}
+            return {"busy": ["state-unknown"], "superseded": {}}
 
     def checked(text: str | None) -> Settings:
         try:

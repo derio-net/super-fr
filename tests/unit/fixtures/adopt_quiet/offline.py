@@ -31,13 +31,17 @@ def oid(text):
 
 
 def meta(name, row):
+    host = "github.com" if row.get("dotcom") else "example.invalid"
     return dict(
         full_name=name,
         archived=row.get("archived", False),
         default_branch="main",
-        html_url=f"https://example.invalid/{name}",
-        clone_url=f"https://example.invalid/{name}.git",
+        html_url=f"https://{host}/{name}",
+        clone_url=f"https://{host}/{name}.git",
         id=int(oid(name)[:8], 16),
+        private=not row.get("public", False),
+        visibility="public" if row.get("public") else "private",
+        size=row.get("size", 1),
     )
 
 
@@ -78,9 +82,16 @@ def api(world, path):
     if not path:
         return meta(name, row)
     if path == "branches":
+        if row.get("empty"):
+            return [[]]
         return pages(
             [dict(name=b, protected=False, commit={"sha": sha}) for b, sha in heads(row).items()]
         )
+    if path == "commits":
+        return [{"sha": heads(row)["main"]}]
+    if path == "branches/main":
+        protected = row.get("main_protected", False)
+        return {"name": "main", "protected": protected, "protection": {"enabled": protected}}
     if path.startswith("git/commits/"):
         return {"sha": path.split("/")[-1], "parents": [{"sha": row["parent"]}]}
     if path.startswith("git/trees/"):
@@ -136,7 +147,8 @@ def api(world, path):
     if path == "rules/branches/fr-config":
         return pages(row.get("rules", RULES))
     if path == "branches/main/protection":
-        return {"required_pull_request_reviews": {"required_approving_review_count": 0}}
+        count = row.get("classic_reviews", 0)
+        return {"required_pull_request_reviews": {"required_approving_review_count": count}}
     if path == "actions/variables":
         variables = [{"name": "FR_CONFIG_APP_ID", "value": "123"}] if row.get("app") else []
         return [{"total_count": len(variables), "variables": variables}]
