@@ -26,6 +26,28 @@ RULES = [
 ]
 
 
+FREE_PLAN = "Upgrade to GitHub Pro or make this repository public to enable this feature."
+# GitHub's failed answers as `gh api` reports them: its stderr line and the body on stdout.
+FAILS = {
+    "plan": (FREE_PLAN, "403"),
+    "plan-variant": ("Upgrade to GitHub Pro or make this repository public", "403"),
+    "forbidden": ("Resource not accessible by integration", "403"),
+    "sso": ("Resource protected by organization SAML enforcement.", "403"),
+    "rate": ("API rate limit exceeded for user ID 1.", "403"),
+    "secondary": ("You have exceeded a secondary limit.", "429"),
+    "unrelated": ("No common ancestor between main and feature/private.", "404"),
+    "notfound": ("Not Found", "404"),
+    "empty": ("Git Repository is empty.", "409"),
+}
+
+
+class GhFailError(Exception):
+    def __init__(self, kind):
+        message, status = FAILS[kind]
+        self.stdout = json.dumps({"message": message, "status": status})
+        self.stderr = f"gh: {message} (HTTP {status}) {HOME}/private-branch"
+
+
 def oid(text):
     return hashlib.sha256(text.encode()).hexdigest()[:40]
 
@@ -79,6 +101,16 @@ def api(world, path):
     path = "/".join(rest)
     if row.get("unreadable"):
         raise OSError("private-read-error")
+    key = path
+    if path.startswith("compare/"):
+        if path.removeprefix("compare/") in row.get("compares", {}):
+            return row["compares"][path.removeprefix("compare/")]
+        key = "compare:" + next(b for b, sha in heads(row).items() if path.endswith(sha))
+    elif path.startswith("git/trees/"):
+        found = [b for b, sha in heads(row).items() if path.endswith(sha)]
+        key = "tree:" + found[0] if found else path
+    if key in row.get("fail", {}):
+        raise GhFailError(row["fail"][key])
     if not path:
         return meta(name, row)
     if path == "branches":
@@ -349,6 +381,8 @@ def run(cmd, **kwargs):
             out = json.dumps(api(world, cmd[-1]))
         except OSError as exc:
             return subprocess.CompletedProcess(cmd, 1, "", f"{exc} {HOME}/private-branch")
+        except GhFailError as exc:
+            return subprocess.CompletedProcess(cmd, 1, exc.stdout, exc.stderr)
         return subprocess.CompletedProcess(cmd, 0, out, "")
     if cmd[0] == "bash" and cmd[3:] == ["--check"] and world[cmd[2]].get("app_unreadable"):
         return subprocess.CompletedProcess(cmd, 1, "", "could not check: a read failed")
