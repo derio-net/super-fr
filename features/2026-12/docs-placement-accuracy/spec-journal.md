@@ -705,3 +705,21 @@ Changed: Each qualified. Stamp updated.
 ### r3a-stealth-correction · decision · R3a corrected after review p4-r1: --stealth writes a stealth target's settings; stealth itself is chosen per run
 
 Phase-4 review p4-r1 found that R3a listed --stealth beside --repo and --quiet as a way to choose the placement. settings_cmd.py:120-124,357-417 shows that --stealth only writes a stealth target's settings on the tracking repo's <branch>-config, and settings/load.py:290-297 refuses stealth as a repo setting. R3a now reads: '--repo and --quiet choose explicitly; --stealth <repo>@<branch> writes a stealth target's settings on the tracking repo's <branch>-config; ...; stealth itself is always chosen per run, never by repo settings.' The corrected spec.md lands on fr through the operator's placement-lock-protected checkpoint (spec.md blob a1127f0a39), not a hand commit. The docs are verified against the corrected R3a.
+
+<!-- fr:journal kind=discovery scope=spec id=page-reference-acceptance-matrix created=2026-12-21T01:00:23+00:00 -->
+### page-reference-acceptance-matrix · discovery · docs/reference/acceptance-matrix.md: corrected
+
+Phase 5 audit.
+
+Findings:
+- :22 fragment given only as docs/acceptance/features/<slug>.yaml, and legacy.yaml unplaced; under quiet/stealth it is the feature's acceptance.yaml and repo/legacy-acceptance.yaml (clean_layout.py:133-134,337-347)
+- :26 fold 'in the order the default branch's history added them' is repo-only; quiet/stealth fold in merge order
+- :62 'after a feature merges its files are frozen / after-merge/acceptance.yaml' is the quiet/stealth layout, but the paragraph named no placement
+- :104-110 slug is the spec file name and only `fr archive` moves it, both repo-only; under quiet the slug is the feature id, <feature id>--<plan> for a plan
+- :123 docs/acceptance/matrix.yaml migration, plus the -design.yaml paragraphs, are repo-layout product files
+- :148 artifacts.acceptance in .fr/settings.yaml did not say it is in the configuration space (fr-config under quiet)
+- Commands fence: init scaffolds docs/acceptance/features/ and the workflow; under quiet/stealth `_init_quiet` scaffolds nothing (acceptance_cmd.py:1279-1313). report said 'git-ignored'; under quiet it lands in the fr worktree (acceptance_cmd.py:279-284)
+- Reports/per-PR gate/Pins sections said the CI is scaffolded with no placement; only under repo, and --refresh-ci is refused under quiet/stealth
+- Debt-job credentials: archive-pr's push is repo-only; under quiet/stealth it prints skipped: (debt_cmd.py:530-540)
+
+Changed: Opening of 'Where the rows live' puts quiet/stealth first, then repo, and covers legacy rows and fold order. The after-merge paragraph and the logical slugs say which placement they mean. The settings key names its configuration space and moved above a new '### Older layouts (the `repo` placement)' heading that holds the matrix.yaml and -design migrations. The init/report fence comments, reports, gate, pins and debt-token paragraphs are qualified. Reviewed stamp updated.
