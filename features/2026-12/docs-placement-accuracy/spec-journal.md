@@ -529,3 +529,14 @@ Findings:
 - 88, 94: backfill was said to cover 'archived runs'; under quiet it covers merged features' runs and writes to after-merge/ (usage/backfill.py:89-99)
 
 Changed: Table cell and paragraph now name both placements. Stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-brainstorming-and-plan created=2026-12-21T00:23:02+00:00 -->
+### page-explainers-fr-brainstorming-and-plan · discovery · docs/explainers/fr-brainstorming-and-plan.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- 56: spec given as <date>-…-design.md in the specs dir only
+- 86, 98-100: plan create, self-review and pickup examples used docs/fr/plans paths, with quiet as an afterthought (plan_ops.py:293-296, clean_layout.py:956-978)
+
+Changed: The worked example now leads with quiet ($FR_SPEC_FILE, --slug webhook-rate-limit, $FR_PLANS_DIR/…), followed by the repo fence. Stamp updated.
