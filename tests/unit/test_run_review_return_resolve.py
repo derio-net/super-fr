@@ -86,6 +86,29 @@ def _plan_journal(repo: Path, *entries: dict[str, object]) -> None:
         )
 
 
+def _journal_add(repo: Path, shipped: Path, slug: str, *entries: dict[str, object]) -> None:
+    """Entries a reviewer journals while its review is open, through `fr journal add`: the
+    one writer an issued attempt accepts for its own journal input (spec
+    2026-12-batch-workflow-solo §C: any other change to an issued input is drift)."""
+    from tests.unit.test_run_cli import _invoke
+
+    scope = "plan" if slug == PLAN else "debug"
+    for e in entries:
+        argv = ["journal", "add", "--scope", scope, "--slug", slug, "--kind", str(e["kind"])]
+        argv += ["--id", str(e["id"]), "--title", str(e["title"])]
+        for key, flag in (
+            ("phase", "--phase"),
+            ("state", "--state"),
+            ("review_scope", "--review-scope"),
+            ("resolves", "--resolves"),
+            ("body", "--body"),
+        ):
+            if e.get(key) not in (None, ""):
+                argv += [flag, str(e[key])]
+        out = _invoke(repo, shipped, argv)
+        assert out.exit_code == 0, out.output
+
+
 def _two_phase_plan(repo: Path) -> str:
     import shutil
 
@@ -201,7 +224,9 @@ def _review_evidence(repo: Path) -> dict[str, str]:
 def test_an_honest_review_with_a_helper_child_resolves(tmp_path: Path) -> None:
     """ses_gen2 is a helper: not named, no block — it owes nothing."""
     repo, shipped, opened = _at_phase_two_review(tmp_path)
-    _plan_journal(repo, *_finding("p2a-r1", "in"), *_finding("p2a-r2", "out", state="refuted"))
+    _journal_add(
+        repo, shipped, PLAN, *_finding("p2a-r1", "in"), *_finding("p2a-r2", "out", state="refuted")
+    )
     db = _review_window(tmp_path, opened)
 
     result = _phase_review(repo, shipped, opencode_env(db), "ses_gen1")
@@ -218,7 +243,9 @@ def test_the_pr_body_renders_the_review_phase_findings_with_their_resolution(
     from fr.record.pr_body import render_pr_body
 
     repo, shipped, opened = _at_phase_two_review(tmp_path)
-    _plan_journal(repo, *_finding("p2a-r1", "in"), *_finding("p2a-r2", "out", state="refuted"))
+    _journal_add(
+        repo, shipped, PLAN, *_finding("p2a-r1", "in"), *_finding("p2a-r2", "out", state="refuted")
+    )
     db = _review_window(tmp_path, opened)
     assert _phase_review(repo, shipped, opencode_env(db), "ses_gen1").exit_code == 0
 
@@ -232,7 +259,9 @@ def test_the_pr_body_renders_the_review_phase_findings_with_their_resolution(
 
 def test_a_named_reviewer_with_no_block_is_refused(tmp_path: Path) -> None:
     repo, shipped, opened = _at_phase_two_review(tmp_path)
-    _plan_journal(repo, *_finding("p2a-r1", "in"), *_finding("p2a-r2", "out", state="refuted"))
+    _journal_add(
+        repo, shipped, PLAN, *_finding("p2a-r1", "in"), *_finding("p2a-r2", "out", state="refuted")
+    )
     db = _review_window(tmp_path, opened)
 
     result = _phase_review(repo, shipped, opencode_env(db), "ses_gen2")
@@ -274,7 +303,9 @@ def test_every_returned_id_missing_from_the_journal_is_named(tmp_path: Path) -> 
 
 def test_an_id_returned_by_two_reviewers_is_refused(tmp_path: Path) -> None:
     repo, shipped, opened = _at_phase_two_review(tmp_path)
-    _plan_journal(repo, *_finding("p2a-r1", "in"), *_finding("p2a-r2", "out", state="refuted"))
+    _journal_add(
+        repo, shipped, PLAN, *_finding("p2a-r1", "in"), *_finding("p2a-r2", "out", state="refuted")
+    )
     db = _review_window(tmp_path, opened, {"ses_gen2": _block("p2a-r1 | in | same id")})
 
     result = _phase_review(repo, shipped, opencode_env(db), "ses_gen1")
@@ -285,7 +316,9 @@ def test_an_id_returned_by_two_reviewers_is_refused(tmp_path: Path) -> None:
 
 def test_a_finding_journaled_with_another_scope_is_refused(tmp_path: Path) -> None:
     repo, shipped, opened = _at_phase_two_review(tmp_path)
-    _plan_journal(repo, *_finding("p2a-r1", "out"), *_finding("p2a-r2", "out", state="refuted"))
+    _journal_add(
+        repo, shipped, PLAN, *_finding("p2a-r1", "out"), *_finding("p2a-r2", "out", state="refuted")
+    )
     db = _review_window(tmp_path, opened)
 
     result = _phase_review(repo, shipped, opencode_env(db), "ses_gen1")
@@ -298,7 +331,7 @@ def test_a_finding_journaled_with_another_scope_is_refused(tmp_path: Path) -> No
 def test_a_finding_against_another_phase_does_not_count(tmp_path: Path) -> None:
     repo, shipped, opened = _at_phase_two_review(tmp_path)
     p1 = [{**e, "phase": 1} for e in _finding("p2a-r1", "in")]
-    _plan_journal(repo, *p1, *_finding("p2a-r2", "out", state="refuted"))
+    _journal_add(repo, shipped, PLAN, *p1, *_finding("p2a-r2", "out", state="refuted"))
     db = _review_window(tmp_path, opened)
 
     result = _phase_review(repo, shipped, opencode_env(db), "ses_gen1")
@@ -420,7 +453,7 @@ def test_a_finding_filed_against_a_later_phase_counts(tmp_path: Path) -> None:
     EARLIER phase does not count (it could no longer gate anything)."""
     repo, shipped, opened = _at_phase_two_review(tmp_path)
     later = [{**e, "phase": 3} for e in _finding("p2a-r1", "in")]
-    _plan_journal(repo, *later, *_finding("p2a-r2", "out", state="refuted"))
+    _journal_add(repo, shipped, PLAN, *later, *_finding("p2a-r2", "out", state="refuted"))
     db = _review_window(tmp_path, opened)
 
     result = _phase_review(repo, shipped, opencode_env(db), "ses_gen1")
@@ -432,7 +465,9 @@ def test_a_resumed_reviewer_is_one_reviewer(tmp_path: Path) -> None:
     """Review p2-r1: sending the reviewer back (a second `task` call reusing
     its session) is one child, not two — no "returned by both X and X"."""
     repo, shipped, opened = _at_phase_two_review(tmp_path)
-    _plan_journal(repo, *_finding("p2a-r1", "in"), *_finding("p2a-r2", "out", state="refuted"))
+    _journal_add(
+        repo, shipped, PLAN, *_finding("p2a-r1", "in"), *_finding("p2a-r2", "out", state="refuted")
+    )
     db = with_resumed_child(_review_window(tmp_path, opened), "ses_gen1")
 
     result = _phase_review(repo, shipped, opencode_env(db), "ses_gen1")
@@ -514,19 +549,6 @@ def _at_the_debug_review(tmp_path: Path, root: Path) -> tuple[Path, Path, str]:
     return repo, shipped, attempt.dispatched
 
 
-def _debug_journal(repo: Path, *entries: dict[str, object]) -> None:
-    from fr.journal.model import JournalEntry, append_journal_entry, journal_path
-
-    from tests.unit.test_run_evidence_separate_context import _now_local
-
-    for e in entries:
-        append_journal_entry(
-            journal_path(repo, "debug", _DEBUG_SLUG),
-            _DEBUG_SLUG,
-            JournalEntry(scope="debug", **{"created": _now_local(), "body": "", **e}),  # type: ignore[arg-type]
-        )
-
-
 def _debug_review(repo: Path, shipped: Path, root: Path):
     from tests.unit.test_run_evidence_separate_context import _run
 
@@ -544,7 +566,7 @@ def test_a_debug_reviewer_returned_id_missing_from_the_debug_journal_is_refused(
     root = tmp_path / "projects"
     repo, shipped, opened = _at_the_debug_review(tmp_path, root)
     _reviewer_returned(root, opened, "Reviewed.\n\n```review-findings\nd-r1 | in | x\n```")
-    _debug_journal(repo, _D_REVIEW)
+    _journal_add(repo, shipped, _DEBUG_SLUG, _D_REVIEW)
 
     result = _debug_review(repo, shipped, root)
 
@@ -557,7 +579,7 @@ def test_a_debug_finding_journaled_with_the_other_tag_is_refused(tmp_path: Path)
     root = tmp_path / "projects"
     repo, shipped, opened = _at_the_debug_review(tmp_path, root)
     _reviewer_returned(root, opened, "Reviewed.\n\n```review-findings\nd-r1 | in | x\n```")
-    _debug_journal(repo, _D_REVIEW, *_flat_finding("d-r1", "out"))
+    _journal_add(repo, shipped, _DEBUG_SLUG, _D_REVIEW, *_flat_finding("d-r1", "out"))
 
     result = _debug_review(repo, shipped, root)
 
@@ -570,7 +592,7 @@ def test_a_debug_reviewer_whose_findings_are_journaled_resolves(tmp_path: Path) 
     root = tmp_path / "projects"
     repo, shipped, opened = _at_the_debug_review(tmp_path, root)
     _reviewer_returned(root, opened, "Reviewed.\n\n```review-findings\nd-r1 | in | x\n```")
-    _debug_journal(repo, _D_REVIEW, *_flat_finding("d-r1", "in"))
+    _journal_add(repo, shipped, _DEBUG_SLUG, _D_REVIEW, *_flat_finding("d-r1", "in"))
 
     result = _debug_review(repo, shipped, root)
 
@@ -585,7 +607,7 @@ def test_a_debug_reviewer_returning_phase_ids_is_refused_naming_the_grammar(
     root = tmp_path / "projects"
     repo, shipped, opened = _at_the_debug_review(tmp_path, root)
     _reviewer_returned(root, opened, "Reviewed.\n\n```review-findings\np1-r1 | in | x\n```")
-    _debug_journal(repo, _D_REVIEW)
+    _journal_add(repo, shipped, _DEBUG_SLUG, _D_REVIEW)
 
     result = _debug_review(repo, shipped, root)
 

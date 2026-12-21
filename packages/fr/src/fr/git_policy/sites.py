@@ -66,6 +66,12 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
     ("fr.commands.pr_cmd", "create_cmd"): Posture(
         "run-ask", "`fr pr create` asks under git.pr: ask through the run's journal"
     ),
+    ("fr.git_policy.draft", "open_draft"): Posture(
+        "run-ask",
+        "a schema-2 run's draft from `fr pr create`: under git.pr: ask the run-owned decision "
+        "bound to the exact payload approves its one create_pr (spec 2026-12-batch-workflow-solo "
+        "§C)",
+    ),
     ("fr.config.change", "_forge_open_pr"): Posture(
         "run-ask",
         "a configuration change's PR: `open_change` approves it under git.pr: ask before it "

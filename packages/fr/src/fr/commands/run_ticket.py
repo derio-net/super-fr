@@ -12,6 +12,7 @@ from fr.run.adopt import AdoptError
 from fr.run.ci_evidence import CI_PENDING_EXIT, CiPending
 from fr.run.model import RunStateError
 from fr.run.verdict import RunRefusal
+from fr.settings import SettingsError
 from fr.workflow.model import WorkflowError
 
 
@@ -56,7 +57,16 @@ def _serialized[**P](
         except CiPending as error:
             typer.echo(str(error), err=True)
             raise typer.Exit(CI_PENDING_EXIT) from error
-        except (RunStateError, WorkflowError, AdoptError, GitUnavailableError, RunRefusal) as error:
+        except (
+            RunStateError,
+            WorkflowError,
+            AdoptError,
+            GitUnavailableError,
+            RunRefusal,
+            # The lock resolves the placement first: a drifted or unservable workspace
+            # refuses naming its remedy (`fr placement migrate-branch`), never a traceback.
+            SettingsError,
+        ) as error:
             typer.echo(str(error), err=True)
             raise typer.Exit(2) from error
 

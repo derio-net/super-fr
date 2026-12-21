@@ -70,12 +70,17 @@ them: what a merged feature's `after-merge/` directory has beside `features/` (s
 `test_gate_cmd.py`), and a feature's own record in the clean layout (spec
 2026-12-12-fr-branch-layout R4; covered by `test_feature_kind.py`)."""
 
+RUN_CARRIER_KINDS = {"followup", "tester-results"}
+"""A planless fix's typed follow-up and its human pre-merge results, stamped files beside the
+run (spec 2026-12-batch-workflow-solo §D). Born at 1 with no migration; covered by
+`test_validate_artifacts.py`."""
+
 FEATURE_ROOT_KINDS = {"change-fragment"}
 """Kinds that live only below a quiet or stealth feature root (spec 2026-12-09-quiet-cutover
 R54): under `repo` the same release note is `.changes/<slug>.yaml`, no artifact. Born at 1
 with no migration; covered by `test_change_model.py` and `test_change_cmd.py`."""
 
-BORN_AFTER = {"epic", *LEDGER_KINDS, *FEATURE_ROOT_KINDS}
+BORN_AFTER = {"epic", *LEDGER_KINDS, *FEATURE_ROOT_KINDS, *RUN_CARRIER_KINDS}
 """Kinds registered after the resolver took the locators over: they never had a
 pre-resolver locator to keep (spec 2026-11-29-epics-architect R1)."""
 
@@ -86,7 +91,12 @@ pre-resolver locator to keep (spec 2026-11-29-epics-architect R1)."""
 def test_registry_covers_every_stamped_kind() -> None:
     assert (
         set(ARTIFACT_KINDS)
-        == EXPECTED_KINDS | MOVED_KINDS | CONTENT_KINDS | LEDGER_KINDS | FEATURE_ROOT_KINDS
+        == EXPECTED_KINDS
+        | MOVED_KINDS
+        | CONTENT_KINDS
+        | LEDGER_KINDS
+        | FEATURE_ROOT_KINDS
+        | RUN_CARRIER_KINDS
     )
 
 

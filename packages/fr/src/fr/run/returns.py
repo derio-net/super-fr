@@ -169,7 +169,10 @@ def journal_update(
     """
     from fr.run.running import runs_on_branch
 
-    name = f"journal:{scope}"
+    emitted = f"journal:{scope}"
+    # A debug review needs its journal as `debug` (the file `debug` emitted) and emits
+    # `journal:debug`: the same file under two names, both of which the verb may amend.
+    names = (emitted, "debug") if scope == "debug" else (emitted,)
     runs, unreadable = runs_on_branch(root)
     if unreadable:
         raise RunStateError("cannot determine which ticket owns the journal")
@@ -177,7 +180,8 @@ def journal_update(
     for state in runs:
         for owner, key, attempt in liveness.open_attempts(state):
             ticket = attempt.ticket
-            if not ticket or name not in ticket.inputs:
+            name = next((n for n in names if ticket and n in ticket.inputs), None)
+            if not ticket or name is None:
                 continue
             shape = steps.resolve_manifest_for_state(root, state)
             decision = tickets.decide(root, state, shape)
@@ -188,7 +192,7 @@ def journal_update(
                 updated
                 or shape.schema_version != 1
                 or ticket.number != 1
-                or name not in ticket.terms["emits"]
+                or emitted not in ticket.terms["emits"]
                 or owner != state.cursor
                 or decision.key != key
                 or decision.terms["wake"] == "restore or abandon"

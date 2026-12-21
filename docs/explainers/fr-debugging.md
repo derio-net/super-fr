@@ -18,10 +18,22 @@ reviewed: 2026-12-20 the skill names --run for a planless fix's declared ops and
 
 <!-- site:illustration up-bay -->
 
-For review alone, use `fr-review` on the existing debug run when `review`
-is next. The driver dispatches a new independent reviewer in the same
-workspace and stops at the handoff. It never adopts a fix from a document
-or continues to delivery without a request.
+## Why is "just try something" the expensive path?
+
+A fix applied without understanding the cause is a guess that happens to pass. The next
+guess lands on top of it. fr-debugging wraps the `superpowers:systematic-debugging`
+method, whose rule is: no fixes without a root cause. It adds the two things that make
+that rule survive a real session. The work happens **in isolation**, and the agent
+**writes the reasoning down as it goes**.
+
+You reach for it whenever debugging starts: a bug, a failing test, behaviour you did not
+expect, "why is X happening". It also fires when [fr-goal](01-fr-goal.md) hits a bug in
+the middle of building something.
+
+The skill owns *where* the debugging happens, and the autonomy contract. It deliberately
+does not restate *how*. It delegates the four phases (root cause, pattern, hypothesis,
+implementation), the red flags and the supporting techniques unchanged, because that
+skill evolves on its own.
 
 ## What else must happen for this fix?
 
@@ -56,22 +68,10 @@ minimal PR keeps them private. For a human check before delivery, preview
 `fr tester gate --run <id> --phase pre-merge` in the clean fix workspace
 and have the operator repeat it at a terminal with `--yes`.
 
-## Why is "just try something" the expensive path?
-
-A fix applied without understanding the cause is a guess that happens to pass. The next
-guess lands on top of it. fr-debugging wraps the `superpowers:systematic-debugging`
-method, whose rule is: no fixes without a root cause. It adds the two things that make
-that rule survive a real session. The work happens **in isolation**, and the agent
-**writes the reasoning down as it goes**.
-
-You reach for it whenever debugging starts: a bug, a failing test, behaviour you did not
-expect, "why is X happening". It also fires when [fr-goal](01-fr-goal.md) hits a bug in
-the middle of building something.
-
-The skill owns *where* the debugging happens, and the autonomy contract. It deliberately
-does not restate *how*. It delegates the four phases (root cause, pattern, hypothesis,
-implementation), the red flags and the supporting techniques unchanged, because that
-skill evolves on its own.
+For review alone, use `fr-review` on the existing debug run when `review`
+is next. The driver dispatches a new independent reviewer in the same
+workspace and stops at the handoff. It never adopts a fix from a document
+or continues to delivery without a request.
 
 ## A worked example
 

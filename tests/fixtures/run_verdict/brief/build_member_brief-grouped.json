@@ -24,6 +24,9 @@
   "resolved_tier": "standard",
   "run": "r1",
   "skill": null,
+  "staffing": "solo",
+  "station": "developer",
+  "station_defaulted": true,
   "step": "implement-phase",
   "steps": [],
   "tests": {

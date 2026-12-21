@@ -354,6 +354,7 @@ def _recorded_choice(
     from fr.git_policy import ask
     from fr.journal.model import journal_stamp_as_utc
 
+    assert request.scope != "run"  # `_new_request` records the choice in the spec journal
     try:
         entries, _ = read_journal(repo_root, request.scope, request.slug)
     except JournalParseError as e:

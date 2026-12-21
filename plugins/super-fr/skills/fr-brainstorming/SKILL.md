@@ -52,7 +52,7 @@ fr isolation up --branch <feature-branch> [--profile <name>]
   while the gate is closed. `--driver standalone` lifts fr-goal's two-round
   cap (you ask one question per turn); one answered question is still owed.
   **Under fr-goal, skip this entirely** — that
-  pipeline already started the run, and a second `fr run start` exits 2. It
+  pipeline's run already exists, and a second `fr run start` exits 2. It
   also exits 2 (naming the run) if this branch already has one: resume with
   `fr run advance <id>`. Refused over stale artifacts? Run
   `fr migrate artifacts --yes` and retry — `fr run start` is not exempt.

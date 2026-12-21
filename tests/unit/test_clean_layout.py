@@ -60,6 +60,11 @@ PATHS = {
     ("shape", F): "features/2026-12/quiet-cutover/runs/quiet-cutover/shape.md",
     ("pr-body", F): "features/2026-12/quiet-cutover/runs/quiet-cutover/pr-body.md",
     ("heads", F): "features/2026-12/quiet-cutover/runs/quiet-cutover/heads.json",
+    # A planless fix's carriers beside its run (spec 2026-12-batch-workflow-solo §D).
+    ("followup", F): "features/2026-12/quiet-cutover/runs/quiet-cutover/followup.yaml",
+    ("tester-results", F): (
+        "features/2026-12/quiet-cutover/runs/quiet-cutover/tester-results.yaml"
+    ),
     ("journal-debug", f"{F}--clobber"): "features/2026-12/quiet-cutover/debug/clobber.md",
     ("evidence", "walk/x.txt"): "features/2026-12/quiet-cutover/evidence/walk/x.txt",
     ("feature", F): "features/2026-12/quiet-cutover/feature.yaml",
@@ -71,6 +76,8 @@ AFTER = {
     ("journal-specs", F): "after-merge/spec-journal.md",
     ("journal-plans", f"{F}--cutover"): "after-merge/plan-journal-cutover.md",
     ("usage", F): "after-merge/usage/quiet-cutover.yaml",
+    # A planless run's op records after the merge (spec 2026-12-batch-workflow-solo §D).
+    ("journal-debug", f"{F}--clobber"): "after-merge/debug-journal-clobber.md",
 }
 OUTSIDE = {
     ("epic", "metadata"): "epics/metadata/epic.md",
@@ -518,7 +525,13 @@ def test_an_id_takes_back_the_path_it_made_for_every_kind(
     names = {
         **{k: fid for k in ("spec", "journal-specs", "acceptance-fragment", "change", "feature")},
         **{k: f"{fid}--plan-x" for k in ("plan", "journal-plans", "journal-debug")},
-        **{k: fid for k in ("run", "usage", "records", "shape", "pr-body", "heads")},
+        **{
+            k: fid
+            for k in (
+                *("run", "usage", "records", "shape", "pr-body", "heads"),
+                *("followup", "tester-results"),  # spec 2026-12-batch-workflow-solo §D
+            )
+        },
         "evidence": "a/b.txt",
     }
     assert set(names) == FEATURE_KINDS

@@ -10,7 +10,16 @@ from fr.journal.model import journal_path, parse_journal, spec_journal_slug
 from fr.verification import labels as labels_mod
 from fr.verification.labels import SyncOutcome
 
-from tests.unit.record_support import RUN, commit_all, fr, git, head, write_record
+from tests.unit.record_support import (
+    RUN,
+    commit_all,
+    fr,
+    git,
+    head,
+    issued_ticket,
+    reissue,
+    write_record,
+)
 from tests.unit.test_record_apply import _at_spec_review, _resolve, _spec_review_record
 
 pytestmark = pytest.mark.own_artifacts
@@ -44,10 +53,10 @@ def _at(tmp_path: Path, section: str | None = SECTION, *, past_review: bool = Fa
         with (root / SPEC).open("a") as f:
             f.write(section)
     commit_all(root, "spec section")
+    reissue(root)  # the spec changed under the open review
     if past_review:
-        out = _resolve(
-            root, write_record(root, _spec_review_record()), step="spec-review", item=None
-        )
+        record = _spec_review_record(ticket=issued_ticket(root, "spec-review"))
+        out = _resolve(root, write_record(root, record), step="spec-review", item=None)
         assert out.exit_code == 0, out.output
         commit_all(root, "after spec-review")
     return root

@@ -16,7 +16,7 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import parse_journal
 from fr.spec import declares_nothing_to_walk, test_plan_steps
 
-from tests.unit.record_support import commit_all, git, suite_ran_last
+from tests.unit.record_support import commit_all, git, reissue, suite_ran_last
 from tests.unit.test_deliver_local_stamp import _at_deliver, _deliver_twice, live
 
 __all__ = ["live"]
@@ -59,6 +59,7 @@ def test_deliver_records_not_applicable_for_a_step_with_nothing_to_walk(
         "2. Nothing to walk: the change is internal.\n"
     )
     commit_all(root, "test plan")
+    reissue(root)  # the spec changed under the open deliver (spec 2026-12-batch-workflow-solo §C)
     suite_ran_last(root)
 
     out = _deliver_twice(root, live)
@@ -88,6 +89,7 @@ def test_a_step_already_recorded_is_left_alone(tmp_path: Path, live: dict[str, s
                      body="Step: x\n\nEvidence: walked anyway"),
     )  # fmt: skip
     commit_all(root, "test plan")
+    reissue(root)  # the spec changed under the open deliver (spec 2026-12-batch-workflow-solo §C)
     suite_ran_last(root)
 
     out = _deliver_twice(root, live)

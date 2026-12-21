@@ -70,36 +70,11 @@ milestone review — runs autonomously.
 
 ## 3. Record — durable debug journal, flushed as you go
 
-**At cause confirmation on `fr-debugging@2`, ask the operator:** What must
-someone change or check before merge and after landing? In which environments,
-in what order, and what should the tester see? Preview `fr ops stub --run <id>`
-against the journal named by `emitted.debug`. Put `followup` in the debug record:
-`{schema_version: 1, none: <specific reason>}` or `schema_version: 1` with
-`environments`, typed `ops` and/or `tester` steps (`id`, `phase`, optional
-`env`, `action`, `expect`). No plan, runbook, or inferred absence. Include the
-declaration in the independent review. For a changed fix or declaration reconcile
-any holder, preview `fr run reshape <id> --reopen-debug`, then apply with `--yes`
-and renew review and verification. For unfinished legacy fixes preview the
-same-run transition without `--reopen-debug`. During delivery, before opening
-the PR, hand the human `fr tester gate --run <id> --phase pre-merge` to preview
-and repeat with `--yes` at their terminal. Never offer tester proof yourself.
-Declared ops run with `--run <id>` in place of `--plan` (`fr ops trust`, `status`,
-`apply`, `attest`, `prove`); each call refuses a declaration changed since review. After
-landing, each post-merge instance passes per run (`fr gate pass --gate <instance> --run
-<id>`, which the walkers call): the shared label moves only once every run owing it passed.
+**At cause confirmation on `fr-debugging@2`, ask the operator:** What must someone change or check before merge and after landing? In which environments, in what order, and what should the tester see? Preview `fr ops stub --run <id>` against the journal named by `emitted.debug`. Put `followup` in the debug record: `{schema_version: 1, none: <specific reason>}` or `schema_version: 1` with `environments`, typed `ops` and/or `tester` steps (`id`, `phase`, optional `env`, `action`, `expect`). No plan, runbook, or inferred absence. Include the declaration in the independent review. For a changed fix or declaration reconcile any holder, preview `fr run reshape <id> --reopen-debug`, then apply with `--yes` and renew review and verification. For unfinished legacy fixes preview the same-run transition without `--reopen-debug`. During delivery, before opening the PR, hand the human `fr tester gate --run <id> --phase pre-merge` to preview and repeat with `--yes` at their terminal. Never offer tester proof yourself. Declared ops run with `--run <id>` in place of `--plan` (`fr ops trust`, `status`, `apply`, `attest`, `prove`); each call refuses a declaration changed since review. After landing, each post-merge instance passes per run (`fr gate pass --gate <instance> --run <id>`, which the walkers call): the shared label moves only once every run owing it passed.
 
 Keep the issued unit's ticket verbatim. For a review-only request use `fr-review` on the existing debug cursor with `--stop-after review`, before dispatch. Never adopt a fix or implement it to reach that review. The one driver receives a fresh independent review in this workspace and relays the handoff; a standalone pause is not permission to deliver.
 
-Record the investigation to the `debug`-scope journal
-(`journals/debug/<YYYY-MM-DD-slug>.md`) via `fr journal add --scope debug`, appended
-**as you go** — not written up at the end. Continuous flush is the point: the
-rejected-hypotheses trail is the most compaction-vulnerable artifact here, so
-persist each verdict the moment you reach it. Each `fr journal add` is a one-entry
-step record (the engine `fr run resolve --record` uses): validated, one commit, one line
-back — so flushing costs one call per verdict. New debug journals live under
-`journals/debug/`; pre-existing `debugging/*.md` prose stays put (no migration). A bug
-fix does NOT enter the spec → plan pipeline, but the journal is durable and
-searchable:
+Record the investigation to the `debug`-scope journal (`journals/debug/<YYYY-MM-DD-slug>.md`) via `fr journal add --scope debug`, appended **as you go** — not written up at the end. Continuous flush is the point: the rejected-hypotheses trail is the most compaction-vulnerable artifact here, so persist each verdict the moment you reach it. Each `fr journal add` is a one-entry step record (the engine `fr run resolve --record` uses): validated, one commit, one line back — so flushing costs one call per verdict. New debug journals live under `journals/debug/`; pre-existing `debugging/*.md` prose stays put (no migration). A bug fix does NOT enter the spec → plan pipeline, but the journal is durable and searchable:
 
 - `--kind repro` — the failing behavior + exact repro steps, on reproduce.
 - `--kind hypothesis` / `ruled-out` — each hypothesis and its verdict as tested

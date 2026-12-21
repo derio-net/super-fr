@@ -243,9 +243,17 @@ def test_delivery_uses_native_pr_identity_without_batch_or_ci_reads(tmp_path, mo
         client = RealGlabClient()
         url = f"https://git.example.com/{REPO}/-/merge_requests/7"
         row = dict(
-            iid=7, source_project_id=5, target_project_id=5, source_branch=BRANCH,
-            target_branch="main", sha=head, web_url=url, state="opened",
-            draft=True, title="Fix", description="Evidence",
+            iid=7,
+            source_project_id=5,
+            target_project_id=5,
+            source_branch=BRANCH,
+            target_branch="main",
+            sha=head,
+            web_url=url,
+            state="opened",
+            draft=True,
+            title="Fix",
+            description="Evidence",
         )
         monkeypatch.setattr(
             client,
@@ -256,9 +264,14 @@ def test_delivery_uses_native_pr_identity_without_batch_or_ci_reads(tmp_path, mo
         client = RealTeaClient()
         url = f"https://git.example.com/{REPO}/pulls/7"
         row = dict(
-            number=7, head=dict(ref=BRANCH, sha=head, repo=dict(full_name=REPO)),
-            base=dict(ref="main"), html_url=url, state="open", draft=True,
-            title="Fix", body="Evidence",
+            number=7,
+            head=dict(ref=BRANCH, sha=head, repo=dict(full_name=REPO)),
+            base=dict(ref="main"),
+            html_url=url,
+            state="open",
+            draft=True,
+            title="Fix",
+            body="Evidence",
         )
         monkeypatch.setattr("fr.tea.api_pages", lambda endpoint: [row])
     actual = ci.delivery_pr(root, client, "main", BRANCH)
@@ -282,8 +295,17 @@ def test_rejected_return_does_not_release_local_proof_after_a_base_move(tmp_path
     log = tmp_path / "suite"
     log.write_text("passed\nexit=0\n")
     result = run(
-        "run", "resolve", "$run", "--step", "edit", "--ticket", wait(run)["ticket"],
-        "--state", "done", "--evidence", f"tests={log}",
+        "run",
+        "resolve",
+        "$run",
+        "--step",
+        "edit",
+        "--ticket",
+        wait(run)["ticket"],
+        "--state",
+        "done",
+        "--evidence",
+        f"tests={log}",
     )
     assert result.exit_code == 2 and "publication" in result.output, result.output
     hook.unlink()
@@ -317,8 +339,17 @@ def test_recovery_checks_the_issued_ci_run_before_publishing_its_receipt(tmp_pat
     monkeypatch.setattr("fr.hostclient.client_for", lambda root: client)
     hook = reject(tmp_path / "origin.git")
     result = run(
-        "run", "resolve", "$run", "--step", "edit", "--ticket", ticket,
-        "--state", "done", "--evidence", "tests=ci",
+        "run",
+        "resolve",
+        "$run",
+        "--step",
+        "edit",
+        "--ticket",
+        ticket,
+        "--state",
+        "done",
+        "--evidence",
+        "tests=ci",
     )
     assert result.exit_code == 2 and "publication" in result.output, result.output
     hook.unlink()

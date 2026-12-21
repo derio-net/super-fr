@@ -17,6 +17,7 @@ from tests.unit.record_support import (
     fr,
     git,
     implement_record,
+    issued_ticket,
     resolve_empty_lens_review,
     snapshot,
     started_run,
@@ -113,8 +114,9 @@ def _deliver(root: Path, *, ticket: str | None = None):
         "run": RUN, "step": "deliver", "outcome": "done",
         "emitted": {"pr": PR}, "evidence": {"tests": "suite.log"},
     }  # fmt: skip
-    if ticket is not None:  # a brief issued again (`--redispatch`) is answered by its ticket
-        data["ticket"] = ticket
+    # A record names the ticket of the attempt it answers (spec 2026-12-batch-workflow-solo
+    # §C), the one open now unless the caller names another.
+    data["ticket"] = ticket if ticket is not None else issued_ticket(root, "deliver")
     rec = write_record(root, data)
     return rec, fr(root, ["run", "resolve", RUN, "--step", "deliver", "--record", str(rec)])
 

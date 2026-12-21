@@ -237,6 +237,33 @@ probes:
     run: test -e tank
 """
 
+# A planless fix's carriers beside its run (spec 2026-12-batch-workflow-solo §D).
+GOOD_FOLLOWUP_REL = f"{ARTIFACT_ROOT}/runs/2019-03-04-feat-widget.followup.yml"
+GOOD_FOLLOWUP = (
+    f"schema_version: {ARTIFACT_KINDS['followup'].current_version}\n"  # built, never typed
+    + """tester:
+  - id: refill
+    phase: pre-merge
+    action: Refill the header tank
+    expect: The pump primes
+"""
+)
+GOOD_TESTER_RESULTS_REL = f"{ARTIFACT_ROOT}/runs/2019-03-04-feat-widget.tester-results.yml"
+GOOD_TESTER_RESULTS = (
+    f"schema_version: {ARTIFACT_KINDS['tester-results'].current_version}\n"  # built
+    + """results:
+  - run: 2019-03-04-feat-widget
+    step: refill
+    ticket: t-1
+    actor: operator
+    at: '2019-03-04T00:00:00+00:00'
+    outcome: ran
+    evidence: primed
+    tree: abc
+    declaration: def
+"""
+)
+
 FRAGMENT_REL = f"docs/acceptance/features/{PLAN_SLUG}.yaml"
 GOOD_FRAGMENT = (
     f"schema_version: {ARTIFACT_KINDS['acceptance-fragment'].current_version}\n"  # built
@@ -302,6 +329,8 @@ def seed_good_repo(root: Path) -> dict[str, Path]:
         "spec": _w(root, f"{ARTIFACT_ROOT}/specs/{PLAN_SLUG}-design.md", GOOD_SPEC),
         "epic": _w(root, GOOD_EPIC_REL, GOOD_EPIC),
         "change-fragment": _w(root, GOOD_CHANGE_REL, GOOD_CHANGE),
+        "followup": _w(root, GOOD_FOLLOWUP_REL, GOOD_FOLLOWUP),
+        "tester-results": _w(root, GOOD_TESTER_RESULTS_REL, GOOD_TESTER_RESULTS),
         "usage": _w(root, f"{ARTIFACT_ROOT}/usage/2019-03-04-feat-widget.yaml", GOOD_USAGE),
         "record": _w(root, GOOD_RECORD_REL, GOOD_RECORD),
         "profiles": _w(root, ".fr/profiles.yaml", GOOD_PROFILES),
@@ -438,6 +467,16 @@ MISSING_FIELD_CASES = {
         GOOD_CHANGE_REL,
         GOOD_CHANGE.replace("bump: patch\n", ""),
         "bump",
+    ),
+    "followup": (
+        GOOD_FOLLOWUP_REL,
+        GOOD_FOLLOWUP.replace("    expect: The pump primes\n", ""),
+        "expect",
+    ),
+    "tester-results": (
+        GOOD_TESTER_RESULTS_REL,
+        GOOD_TESTER_RESULTS.replace("    actor: operator\n", ""),
+        "actor",
     ),
     "usage": (
         f"{ARTIFACT_ROOT}/usage/2019-03-04-feat-widget.yaml",

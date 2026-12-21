@@ -8,7 +8,7 @@ covers:
   - packages/fr/src/fr/parser.py
   - packages/fr/src/fr/plan/**
   - packages/fr/src/fr/commands/plan_cmd.py
-reviewed: 2026-12-19 archived phase zero keeps its original step ids across placement moves
+reviewed: 2026-12-21 a schema-2 run's planning ticket owns the spec table edit of plan create (spec 2026-12-batch-workflow-solo); 2026-12-19 archived phase zero keeps its original step ids across placement moves
 ---
 
 # The plan model
@@ -60,6 +60,13 @@ fr pickup <plan-dir> --phase 2                                   # print one pha
 Run any of them with `--help` for the full flags. The skills drive these for you. Edit plans
 through the commands, not by hand, so that the ticks, the spec's plan table and the run
 cursor stay in agreement.
+
+Under a run on a schema-2 workflow, the spec's plan table belongs to the run's open
+planning ticket. `create --spec` then takes that ticket's identity (`--ticket`, and
+`--revision` when the brief names one). It refuses unless exactly one planning ticket is
+open on the branch, the spec is the one the ticket was issued with, and the spec has not
+changed since. The run's cursor is written in the same commit as the plan folder and the
+spec. Without an open planning ticket, `create` works as before.
 
 A repository can use the quiet placement. There, `create` writes the plan folder below this
 feature's directory in the `fr` worktree (`features/<month>/<name>/plans/<plan>/`).

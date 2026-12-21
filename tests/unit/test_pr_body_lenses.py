@@ -219,7 +219,9 @@ def test_a_bug_in_reading_the_shape_is_not_swallowed(
     """Only the workflow resolver's own errors are rendered; anything else propagates."""
     import fr.workflow.resolve as resolve
 
-    def boom(name: str, repo_root: Path) -> None:
+    def boom(
+        name: str, repo_root: Path, *, shipped_root: Path | None = None, recorded: str = ""
+    ) -> None:  # the resolver's signature since the recorded-version lookup (R4)
         raise RuntimeError("a bug")
 
     monkeypatch.setattr(resolve, "resolve_workflow", boom)
