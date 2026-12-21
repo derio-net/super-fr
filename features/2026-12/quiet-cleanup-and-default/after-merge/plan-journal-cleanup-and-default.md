@@ -32,3 +32,11 @@ op: org-rollout-listing
 result: failed
 reason: exit 1
 phase: post-merge
+
+<!-- fr:journal kind=op scope=plan id=op-org-rollout-listing-3 created=2026-12-21T19:50:33+00:00 -->
+### op-org-rollout-listing-3 · op · op org-rollout-listing: failed
+
+op: org-rollout-listing
+result: failed
+reason: exit 1
+phase: post-merge
