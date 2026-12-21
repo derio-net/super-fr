@@ -75,6 +75,24 @@ def test_it_refuses_a_non_interactive_context(gate_repo: Path, monkeypatch) -> N
         assert "terminal" in result.output
 
 
+def test_a_preview_names_a_forge_it_cannot_read(gate_repo: Path, monkeypatch) -> None:
+    """A preview off a terminal reads the forge: a refused host is a named refusal (exit 2),
+    never a traceback."""
+    from fr.gh import GhHostRefusedError
+    from fr.ops import gate as engine
+
+    def refused(g: Any) -> Any:
+        raise GhHostRefusedError("GitHub host 'localhost' is not one gh is logged into")
+
+    monkeypatch.setattr(ops_gate_cmd, "_interactive", lambda: False)
+    monkeypatch.setattr(engine, "preview", refused)
+    result = _gate("--run", "run-1")
+    assert result.exit_code == 2, result.output
+    assert "cannot read PR #5 of derio-net/super-fr" in result.output
+    assert "'localhost' is not one gh is logged into" in result.output
+    assert not isinstance(result.exception, GhHostRefusedError)
+
+
 def test_its_interactivity_is_the_artifact_gates_predicate(monkeypatch) -> None:
     monkeypatch.setattr("fr.artifacts.trigger.is_interactive", lambda: False)
     assert ops_gate_cmd._interactive() is False

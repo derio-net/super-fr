@@ -35,15 +35,15 @@ answer and confirm it separately. Give evidence for `ran`, or a reason
 for `na` (not applicable), `fail` or `owed`. Only `ran` and a confirmed
 `na` count. Delivery checks the latest answers against the committed fix,
 reviewed declaration and this host's receipt. Reconfirm on another host.
-Pre-merge checks alone don't create a post-merge tester label.
+Pre-merge checks alone do not create a post-merge tester label.
 
 After a planless fix merges, `fr tester gate --run <id>` walks the post-merge tester steps
 its reviewed `followup` declares, one instance (`tester` or `tester@<env>`) at a time. Each
-answer is recorded in the run's debug journal, in its `after-merge/` part, bound to the run,
-the instance, the step, the merged head and the digest of the reviewed obligations. After a
+answer is recorded in the `after-merge/` part of the run's debug journal. It is bound to the
+run, the instance, the step, the merged head and the digest of the reviewed obligations. After a
 human confirms an answer at the terminal, fr also writes a private receipt on this host,
 outside the checkout. `fr gate pass` passes a planless tester instance only when each `ran`
-or `na` answer has its receipt on this host: a journal entry alone passes nothing, and a step
+or `na` answer has its receipt on this host. A journal entry alone passes nothing, and a step
 recorded on another host is walked again here. Under `repo` the record is committed in the
 checkout, so `--yes` refuses on the default branch: run it in a workspace of its own
 (`fr isolation up --branch chore/archive-<id>`).

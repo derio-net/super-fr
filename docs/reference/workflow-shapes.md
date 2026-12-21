@@ -28,8 +28,8 @@ another shape. The shapes super-fr ships are in
 `/fr-debugging` keeps its three steps: `debug`, `review`, `deliver`. A fix needs no plan.
 Record the cause and fix in its debug journal. In the debug record, declare follow-up
 operations and tester steps, or give a reason why none are needed. The shape declares
-it: `debug` emits `followup`, and `review` and `deliver` list it in `needs`, so review
-checks that declaration alongside the fix and delivery carries its reviewed digest. A
+it: `debug` emits `followup`, and `review` and `deliver` list it in `needs`. So review
+checks that declaration alongside the fix, and delivery carries its reviewed digest. A
 human check due before merge must pass before
 delivery. A pre-merge operation holds the merge instead. After merge, each required
 environment needs its own pass.
@@ -56,13 +56,18 @@ steps:
 ```
 
 The three shipped shapes, `fr-goal`, `fr-goal-light` and `fr-debugging`, are `schema: 2`
-with `continuation: delivery`. Each step has its station: `product-owner` for brainstorm,
-`architect` for plan, `developer` for implementation, debug and delivery, `reviewer` for
-every agent review (spec, spec-and-plan, phase, lens and the debug review), and `engine`
-for the commands, which include `plan-review` (`fr plan self-review`), and the phase group.
-After delivery the run
-hands the pull request to the existing owners: `ops-pre`, the merge queue, `ops-post` and
-`tester` per instance, then the close-out. A run started on an earlier shape keeps the
+with `continuation: delivery`. Each step has its station:
+
+- `product-owner`: brainstorm.
+- `architect`: plan.
+- `developer`: implementation, debug and delivery.
+- `reviewer`: every agent review (spec, spec-and-plan, phase, lens and the debug review).
+- `engine`: the commands, which include `plan-review` (`fr plan self-review`), and the phase
+  group.
+
+After delivery the run hands the pull request to the existing owners: `ops-pre`, the merge
+queue, `ops-post` and `tester` per instance, then the close-out. A run started on an earlier
+shape keeps the
 frozen version-1 definition its cursor recorded (`fr-goal@1`).
 
 Use `station: engine` for a `cli` command or a group that iterates over phases. A CLI
@@ -160,7 +165,7 @@ If opening a draft loses its reply, retry the identical `fr pr create` from the
 same workspace. It checks the existing draft instead of opening another. If the
 draft cannot be matched, inspect it on the forge before proceeding. Each such refusal
 names the intent file fr keeps outside the checkout. Once the forge shows that no PR was
-made for the branch, delete that file to release the intent; a retry before then only reads
+made for the branch, delete that file to release the intent. A retry before then only reads
 the forge and never opens a second draft.
 
 For a unit that requires tests, use a fresh full-suite log or `tests=ci`. A fast

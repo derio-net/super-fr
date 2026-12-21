@@ -100,27 +100,30 @@ op id defined in both carriers is an error.
 
 A fix delivered through `fr-debugging` has no plan. Its ops are in the run's `followup`
 declaration, which the `debug` step records and the review checks with the fix. Name the
-run instead of a plan: `fr ops trust --run <id>`, `fr ops status --run <id>`, `fr ops apply
-<op> --run <id> --yes`, `fr ops attest` and `fr ops prove` take `--run` the same way. Each
-call checks that the declaration is still the one the run pinned: an edit to it after the
-fix was reviewed runs nothing, even at the same head, until the fix is reviewed again
-(`fr run reshape --reopen-debug`). A grant for a run is kept outside the checkout like a
-plan's, under the run's name, and it holds the declaration's digest, so a grant for one
-declaration never trusts another. The records go to the run's debug journal; once the fix
-has merged, they go to that journal's part in the feature's `after-merge/` directory, which
-holds only those records. `--runbook` needs a named plan.
+run instead of a plan: `fr ops trust`, `fr ops status`, `fr ops apply <op> --yes`, `fr ops
+attest` and `fr ops prove` all take `--run <id>`. Each call checks that the declaration is
+still the one the run pinned. If it changed after the fix was reviewed, nothing runs, even
+at the same head, until the fix is reviewed again (`fr run reshape --reopen-debug`). A grant
+for a run is kept outside the checkout like a plan's, under the run's name. It holds the
+declaration's digest, so a grant for one declaration never trusts another. The records go
+to the run's debug journal. Once the fix has merged, they go to that journal's part in the
+feature's `after-merge/` directory, which holds only those records. `--runbook` needs a
+named plan.
 
 `fr ops gate` serves such a run only its pre-merge unit: `fr ops gate --run <id> --gate
 ops-pre`. Any other unit, and a run with no `--gate`, is refused with the post-merge route.
 After the merge, run its post-merge ops in an ops workspace with `fr ops apply --run <id>
---phase post-merge --yes`, then pass the instance with `fr gate pass --run <id>`. Before a
-post-merge op runs, fr reads the forge and runs nothing unless all of these hold: the PR
-merged; the obligations its delivery published are the ones the run's pinned declaration
-gives; when they owe `ops-pre`, the run's latest ops-pre marker names that declaration's
-digest and the merged head, or a head the merged head follows by a clean succession; and no
-PR that landed earlier still holds an `ops-post` instance that orders against these ops,
-whether by its label or by the typed obligations its runs published. A removed label does
-not erase a typed obligation. A read that fails refuses.
+--phase post-merge --yes`. Then pass the instance with `fr gate pass --run <id>`. Before a
+post-merge op runs, fr reads the forge. It runs nothing unless all of these hold:
+
+- The PR merged.
+- The obligations its delivery published are the ones the run's pinned declaration gives.
+- When they owe `ops-pre`, the run's latest ops-pre marker names that declaration's digest.
+  It also names the merged head, or a head the merged head follows by a clean succession.
+- No PR that landed earlier still holds an `ops-post` instance that orders against these
+  ops. Its label counts, and so do the typed obligations its runs published.
+
+A removed label does not erase a typed obligation. A read that fails refuses.
 
 ### The repo runbook
 

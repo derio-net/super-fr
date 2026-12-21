@@ -74,10 +74,10 @@ cursor stay in agreement.
 
 Under a run on a schema-2 workflow, the spec's plan table belongs to the run's open
 planning ticket. `create --spec` then takes that ticket's identity: both `--ticket` and
-`--revision`, as the brief issued them. It refuses a missing or stale pair, and it refuses
-unless exactly one planning ticket is open on the branch, the spec is the one the ticket was
-issued with, and the spec has not
-changed since. The run's cursor is written in the same commit as the plan folder and the
+`--revision`, as the brief issued them. It refuses a missing or stale pair. It also refuses
+unless exactly one planning ticket is open on the branch. That ticket must have been issued
+with this spec, and the spec must be unchanged since. The run's cursor is written in the
+same commit as the plan folder and the
 spec. Without an open planning ticket, `create` works as before.
 
 Under the quiet placement, `create` writes the plan folder below this

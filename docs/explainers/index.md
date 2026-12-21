@@ -43,10 +43,6 @@ writing_standard: none
 ---
 
 ## How a run goes
-
-To stop after just the next review, use
-[fr-review](fr-brainstorming-and-plan.md). The driver leaves a handoff, not
-an instruction to start implementing.
 <!-- landing:flow -->
 
 <!-- site:figure run-pipeline -->
@@ -85,7 +81,7 @@ Start with a single goal. Each of the four sections below is one reason the pull
 
 **What you gain.** Your intent is pinned down before the build, so nothing downstream has to guess it.
 
-**How.** You answer one question round sized to the feature, and a second follows only when announced up front or when you ask. The result is a spec with numbered requirements, then a plan cut into phases whose steps have ids, so progress is a fact on disk.
+**How.** You answer one question round sized to the feature, and a second follows only when announced up front or when you ask. The result is a spec with numbered requirements, then a plan cut into phases whose steps have ids, so progress is a fact on disk. To stop after just the next review, use the fr-review skill: it leaves a handoff, not an instruction to start implementing.
 
 [From an idea to a plan](fr-brainstorming-and-plan.md)
 

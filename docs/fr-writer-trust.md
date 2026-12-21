@@ -108,8 +108,8 @@ git bundle verify /safe/location/fr-before.bundle
 ```
 
 Finish any placement move first. A new move refuses while any checkout it would carry
-holds a run's committed boundary that is not yet published, or an interrupted
-publication: the move would take it somewhere the run never published to. It names
+holds an unpublished committed boundary of a run, or an interrupted publication. The
+move would take it somewhere the run never published to. It names
 each checkout; finish each with `fr run advance <run>` there first. A checkout fr
 cannot read is named too. Even a repository with configuration alone uses
 the move: `fr-config` gets its settings and carried files, and `fr` starts with

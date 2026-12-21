@@ -573,10 +573,14 @@ def gate(
     if unit is None:  # every unit the whole-stage run reaches is one the profile serves
         g.serves = _served_by(profiles, chosen)
     if not yes:
+        from fr.hostclient import FORGE_ERRORS
+
         try:
             lines = engine.preview(g)
         except engine.StageFailed as exc:  # an unread label set, a refused read: named
             _refuse(exc.why)
+        except FORGE_ERRORS as exc:  # the forge could not be read: named, never a traceback
+            _refuse(f"cannot read PR #{pr} of {repo} on {host}: {exc}; nothing done")
         for line in lines:
             typer.echo(line)
         return
