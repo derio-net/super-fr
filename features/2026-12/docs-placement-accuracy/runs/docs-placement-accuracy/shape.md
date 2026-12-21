@@ -15,11 +15,15 @@
                                             #   acceptance init, debt archive-pr, settings init --stealth
 ~ README.md, docs/reference/cli.md (generated), .opencode/**, .hermes/**   # regenerated
 ~ plugins/super-fr/rules/docs-currency.md, .claude/rules/explainers-currency.md
-~ docs/*.md (9 of 13), docs/explainers/*.md (16 of 16), docs/reference/*.md (6 of 8)   # quiet first, then repo/stealth
+~ docs/*.md (10 of 13), docs/explainers/*.md (16 of 16), docs/reference/*.md (6 of 8)   # quiet first, then repo/stealth
 ~ scripts/site/figures/{wave-of-batches,isolation-boundary}*.svg   # placement-true labels
 + tests/unit/test_docs_placement.py, test_lenses_reset.py; scenarios docs-check-placement-advice.sh,
   lenses-reset-shipped.sh
 ```
+
+The scan's units: paragraph, list item (nested lists introduced by their item), table row (pipe or
+pipe-less), block quote, fence; ATX and setext headings qualify; front matter and comments outside
+fences and code spans are blanked line for line.
 
 ```text
 fr docs check (quiet|stealth repo)
