@@ -1,8 +1,11 @@
 """`fr lenses` — the review lenses a repo has (spec 2026-11-12-review-lenses R1-R3, R5, R7).
 
-Read-only: `lenses` is in `fr.artifacts.trigger.READ_ONLY_COMMANDS`. `check` exits 0 clean,
-1 problems; a lens-config error that stops `list`, `show` or `status`, or a shipped lookup
-that refuses (`check` too), is exit 2.
+`lenses` is in `fr.artifacts.trigger.READ_ONLY_COMMANDS`: it never writes a registered
+artifact. `list`, `show`, `check` and `status` write nothing; `reset` (spec
+2026-12-docs-placement-accuracy R11) writes configuration only, `.fr/lenses.yaml` in the
+checkout under `repo` or a pull request to the configuration branch under quiet and stealth.
+`check` exits 0 clean, 1 problems; a lens-config error that stops `list`, `show`, `status`
+or `reset`, a shipped lookup that refuses (`check` too), or a refused reset is exit 2.
 """
 
 from __future__ import annotations
@@ -12,14 +15,21 @@ from typing import Annotated, Any
 
 import typer
 
+from fr.artifacts.paths import REPO
 from fr.commands.common import resolve_repo_root
+from fr.config.space import ConfigSpace, config_space, link_problem
 from fr.lenses.accumulate import LensEntry, LensSet, lens_set
 from fr.lenses.check import check_config
-from fr.lenses.model import Lens, LensError
-from fr.lenses.resolve import effective_lenses
+from fr.lenses.model import Lens, LensError, read_text
+from fr.lenses.reset import reset_config
+from fr.lenses.resolve import REPO_CONFIG_REL, effective_lenses, shipped_lenses
+from fr.settings import SettingsError
 
 lenses_app = typer.Typer(
-    help="Review lenses: the angles a feature is reviewed from (read-only).",
+    help=(
+        "Review lenses: the angles a feature is reviewed from (read-only, but `reset` "
+        "writes configuration)."
+    ),
     no_args_is_help=True,
 )
 
@@ -160,3 +170,102 @@ def status_cmd(
         return
     for entry in found.lenses:
         typer.echo(_line(entry))
+
+
+_NOT_KEPT = "the file is re-rendered as YAML, so comments in it are not kept"
+
+
+def _refuse(message: str) -> typer.Exit:
+    typer.echo(f"fr lenses reset: {message}", err=True)
+    return typer.Exit(2)
+
+
+def _reset_text(text: str | None, lens_id: str) -> str:
+    try:
+        return reset_config(text, lens_id, shipped_lenses(), source=str(REPO_CONFIG_REL))
+    except LensError as e:
+        raise _refuse(str(e)) from e
+
+
+def _preview(where: str, text: str) -> None:
+    typer.echo(f"fr lenses reset: would {where} as:")
+    typer.echo(text.rstrip("\n"))
+    typer.echo(f"fr lenses reset: {_NOT_KEPT}. Run again with --yes to apply it.")
+
+
+def _reset_in_checkout(root: Any, space: ConfigSpace, lens_id: str, *, yes: bool) -> None:
+    path = space.file(REPO_CONFIG_REL.as_posix())
+    why = link_problem(root, path)
+    if why is not None:
+        raise _refuse(f"{why}: replace the link first")
+    try:
+        text = read_text(path, str(REPO_CONFIG_REL)) if path.is_file() else None
+    except LensError as e:
+        raise _refuse(str(e)) from e
+    new = _reset_text(text, lens_id)
+    if not yes:
+        _preview(f"write {REPO_CONFIG_REL}", new)
+        return
+    try:
+        path.write_text(new, encoding="utf-8")
+    except OSError as e:
+        raise _refuse(f"{REPO_CONFIG_REL}: cannot write: {e}") from e
+    typer.echo(
+        f"fr lenses reset: wrote {REPO_CONFIG_REL} without {lens_id!r} ({_NOT_KEPT}); "
+        "commit it on a branch and open a pull request"
+    )
+
+
+def _reset_on_branch(root: Any, space: ConfigSpace, lens_id: str, *, yes: bool) -> None:
+    """Quiet and stealth: from the configuration branch's FETCHED tip, never the local
+    worktree, proposed through fr's configuration-change pull request."""
+    from fr.config import migrate
+    from fr.git_policy.templates import fr_message
+
+    tree_path = space.tree_path(REPO_CONFIG_REL.as_posix())
+    try:
+        writer = migrate.writer_for(root)
+        writer.fetch()
+        if not writer.exists():
+            raise _refuse(
+                f"{space.placement}: there is no configuration branch yet; create it with "
+                "`fr migrate artifacts --yes` (or `fr settings init`), then run this again"
+            )
+        new = _reset_text(writer.tip(tree_path), lens_id)
+        if not yes:
+            _preview(f"propose {tree_path} on {space.ref}", new)
+            return
+        message = fr_message(
+            root, f"chore(fr): reset the {lens_id} lens to the shipped text", of_run=False
+        )
+        opened = writer.propose(tree_path, new, message)
+    except (SettingsError, LensError) as e:
+        raise _refuse(str(e)) from e
+    typer.echo(f"fr lenses reset: proposed {tree_path} on {space.ref} ({_NOT_KEPT}): {opened}")
+
+
+@lenses_app.command("reset")
+def reset_cmd(
+    lens_id: Annotated[str, typer.Argument(help="A shipped lens the repo defines.")],
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            help="Write the file (repo) or propose it (quiet, stealth). Default is a preview.",
+        ),
+    ] = False,
+) -> None:
+    """Drop the repo's own definition of a shipped lens, so the shipped text applies.
+
+    Every other key of .fr/lenses.yaml stays, in order; comments do not. Under repo the
+    checkout file is rewritten for you to commit; under quiet and stealth the new file is
+    built from the fetched configuration branch and proposed as a pull request to it."""
+    root = resolve_repo_root()
+    try:
+        space = config_space(root)
+    except SettingsError as e:
+        raise _refuse(f"cannot tell where {REPO_CONFIG_REL} lives: {e}") from e
+    if space.placement == REPO:
+        _reset_in_checkout(root, space, lens_id, yes=yes)
+    else:
+        _reset_on_branch(root, space, lens_id, yes=yes)

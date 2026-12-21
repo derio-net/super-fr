@@ -25,7 +25,7 @@
 <text x="24" y="448" class="fig-muted fig-small">green, approved, at its head</text>
 <rect x="10" y="466" width="340" height="48" rx="8" class="fig-panel"/>
 <text x="24" y="488" class="fig-ink fig-text">2 close out what merged</text>
-<text x="24" y="506" class="fig-muted fig-small">post_merge, then archive</text>
+<text x="24" y="506" class="fig-muted fig-small">post_merge, then one commit</text>
 <rect x="10" y="524" width="340" height="48" rx="8" class="fig-panel"/>
 <text x="24" y="546" class="fig-ink fig-text">3 dispatch the next</text>
 <text x="24" y="564" class="fig-muted fig-small">by wave, up to the cap</text>

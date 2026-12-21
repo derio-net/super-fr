@@ -42,6 +42,7 @@ READS: Final = frozenset(
         "init agents", "init scaffold", "init validator-wrapper",
         "journal check", "journal handoff", "journal render",
         "lenses check", "lenses list", "lenses show", "lenses status",
+        "lenses reset",  # Writes `.fr/lenses.yaml`: the checkout, or a configuration-branch PR.
         "models apply", "models check", "models get", "models resolve", "models set",
         "pickup",
         "plan proportionality", "plan rework-list", "plan self-review",

@@ -19,6 +19,15 @@ called workflow (`<repo>/<path>.yml`) is one.
   while the page did not, plus covers globs that match nothing and tracked files
   no page covers when the config asks for that. Exit 0 clean, 1 findings, 2 a
   usage or environment error. It reads only; it never writes.
+- In a repo on the quiet or stealth placement it also reports a `placement`
+  finding, on every run: a page that names a path of fr's `repo` layout in a
+  paragraph, list item, table row, block quote or code block that neither it, the
+  paragraph introducing it nor a heading above it qualifies with the placement it
+  means; or a list, paragraph or fenced block that tells the reader to commit a
+  `.fr/` file and neither it nor its heading says which configuration space holds
+  it. Fix it by saying which placement the path belongs to there, or by naming
+  where it lives under this placement (`fr settings paths` prints it). Under `repo`
+  there is no such finding.
 - `fr docs status` lists every page, what it covers and its stamp.
 
 ## Where it is enforced

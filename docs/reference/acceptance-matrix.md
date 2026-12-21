@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/acceptance/**
   - packages/fr/src/fr/commands/acceptance_cmd.py
-reviewed: 2026-12-16 still true; the fold also names the features it left out unread (`Effective.dropped`), which the ops-gap check refuses on, and no reader this page names changed (gates-and-queue R29h); 2026-12-15 still true; the quiet ops-gap check folds the pinned feature root over every merged feature's rows, so an amendment of another feature's row no longer refuses stage 1 (fix ops-gap-quiet-cross-feature-rows); 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 still true; one module now says where each of fr's files is, and no file moved (fr-branch-layout); 2026-12-13 still true; the fold reads git once for all the merged features instead of once for each, and gives the same rows (#2024); 2026-12-12 how fr numbers an amendment that waits for a label, and what a link keeps (walks-after-merge); 2026-12-12 still true; the scaffold reads its GitHub action pins from a file that Dependabot updates (quiet-tests-ci); 2026-12-12 the gate of a ledger row comes from its spec as merged, the gate's own check counts a walk that waits only for its label, and the pull request of a moved row (gate-after-move-to-quiet); 2026-12-11 still true; the fold's order is unchanged, fr placement move now dates a moved feature by the commit that introduced its newest amendment (move-verify-fold-order); quiet-cutover phase 2, the artifact root is docs/fr and a level ref below the old root docs/superpowers resolves below the new one (R48); the root's spelling in prose follows in phase 3; still true; 2026-12-09 epics-off-repo, an `epic:` ref resolves in the shared epic root under quiet and stealth, and the fold still reads a closed-out feature's fragments; still true; 2026-12-08 metadata-off-product-branch, a merged feature's later status change goes to its ledger root, and a gated walk there needs the passed label (R6); 2026-12-03 epics, `epic:` is a logical kind with checked anchors (read again after merging main with consumer-ci-pin); 2026-12-02 the consumer-pipeline kind (version from content), its migration, the check error, `fr acceptance repin`, the run-start repin and the push hint (consumer-ci-pin); 2026-11-29 a branch behind the default ref is checked only on the refs its own fragments hold, with one warning counting the rest (batch ci-evidence-truth R5-R7); batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a walked row needs a passing latest walk; `fr closeout outcome` walks the rows a step names; the close commands come from one place (ops-gate-truth R9, R10); 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9); 2026-11-25 the scaffolded GitLab debt job logs glab in before its fr commands (gh#1691); 2026-11-19 the scaffolded Gitea matrix job keeps no checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 scaffolded CI pins every action and fr by commit, the stale-pin warning, per-forge debt credentials (consumer-delivery); 2026-11-17 an origin-only reword keeps the row's statement, and the -design fragment repair (gh#1439, gh#1461); 2026-11-15 deliver refuses a stale fresh log and stamps a merged local row by amendment (gh#1454, gh#1462)
+reviewed: 2026-12-21 the report under stealth goes to the tracking clone, and the command prints the path (review p5-r1); 2026-12-21 the fragment, legacy rows, fold order, after-merge file, logical slugs, settings key, init, report, scaffolded CI, pins and debt-job token say which placement they mean, quiet first, and the old matrix and `-design` fragments sit under a `repo` heading (docs-placement-accuracy); 2026-12-16 still true; the fold also names the features it left out unread (`Effective.dropped`), which the ops-gap check refuses on, and no reader this page names changed (gates-and-queue R29h); 2026-12-15 still true; the quiet ops-gap check folds the pinned feature root over every merged feature's rows, so an amendment of another feature's row no longer refuses stage 1 (fix ops-gap-quiet-cross-feature-rows); 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 still true; one module now says where each of fr's files is, and no file moved (fr-branch-layout); 2026-12-13 still true; the fold reads git once for all the merged features instead of once for each, and gives the same rows (#2024); 2026-12-12 how fr numbers an amendment that waits for a label, and what a link keeps (walks-after-merge); 2026-12-12 still true; the scaffold reads its GitHub action pins from a file that Dependabot updates (quiet-tests-ci); 2026-12-12 the gate of a ledger row comes from its spec as merged, the gate's own check counts a walk that waits only for its label, and the pull request of a moved row (gate-after-move-to-quiet); 2026-12-11 still true; the fold's order is unchanged, fr placement move now dates a moved feature by the commit that introduced its newest amendment (move-verify-fold-order); quiet-cutover phase 2, the artifact root is docs/fr and a level ref below the old root docs/superpowers resolves below the new one (R48); the root's spelling in prose follows in phase 3; still true; 2026-12-09 epics-off-repo, an `epic:` ref resolves in the shared epic root under quiet and stealth, and the fold still reads a closed-out feature's fragments; still true; 2026-12-08 metadata-off-product-branch, a merged feature's later status change goes to its ledger root, and a gated walk there needs the passed label (R6); 2026-12-03 epics, `epic:` is a logical kind with checked anchors (read again after merging main with consumer-ci-pin); 2026-12-02 the consumer-pipeline kind (version from content), its migration, the check error, `fr acceptance repin`, the run-start repin and the push hint (consumer-ci-pin); 2026-11-29 a branch behind the default ref is checked only on the refs its own fragments hold, with one warning counting the rest (batch ci-evidence-truth R5-R7); batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a walked row needs a passing latest walk; `fr closeout outcome` walks the rows a step names; the close commands come from one place (ops-gate-truth R9, R10); 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9); 2026-11-25 the scaffolded GitLab debt job logs glab in before its fr commands (gh#1691); 2026-11-19 the scaffolded Gitea matrix job keeps no checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 scaffolded CI pins every action and fr by commit, the stale-pin warning, per-forge debt credentials (consumer-delivery); 2026-11-17 an origin-only reword keeps the row's statement, and the -design fragment repair (gh#1439, gh#1461); 2026-11-15 deliver refuses a stale fresh log and stamps a merged local row by amendment (gh#1454, gh#1462)
 ---
 
 # The acceptance matrix
@@ -19,12 +19,18 @@ you can trust the row. The skill that drives it is [fr-acceptance](../explainers
 ## Where the rows live
 
 Each row belongs to the feature that created it. The row lives in that feature's
-**fragment**, `docs/acceptance/features/<spec-slug>.yaml`. A fragment names its feature
-(the file stem), the repo (`repo: <org>/<repo>`) and its rows. `legacy.yaml` holds the
-rows that cite no single spec, such as those born from a debug journal.
+**fragment**. Under the quiet and stealth placements the fragment is the `acceptance.yaml`
+in the feature's own directory on the placement branch. That is the `fr` branch under quiet
+and the tracking repo's branch under stealth. The default branch holds no fragment. Under
+`repo` it is `docs/acceptance/features/<spec-slug>.yaml` on the product branch. A fragment
+names its feature (`feature:`), the repo (`repo: <org>/<repo>`) and its rows. The rows that
+cite no single spec, such as those born from a debug journal, are the legacy rows. Under
+quiet and stealth they are in `repo/legacy-acceptance.yaml` on the placement branch. Under
+`repo` they are in `legacy.yaml` beside the fragments.
 
-The matrix you read is never stored. fr **folds** every fragment, in the order that the
-default branch's history added them. Every reader (`check`, `status`, `fr debt`, plan
+The matrix you read is never stored. fr **folds** every fragment. Under quiet and stealth
+it folds them in the order that the features merged (below). Under `repo` it uses the order
+in which the default branch's history added them. Every reader (`check`, `status`, `fr debt`, plan
 self-review, the PR body, close-out) reads that fold. Two features that edit their own
 fragments no longer touch the same file.
 
@@ -32,8 +38,7 @@ When a merged row takes its verification strategy from a run, the run's recorded
 workflow version matters. Installing new workflow defaults does not reassign the
 row to a different gate.
 
-Under the quiet and stealth placements, the default branch holds no fragment. Each
-feature has one fragment, the `acceptance.yaml` in its own directory. A feature counts as
+Under quiet and stealth, a feature counts as
 merged when its code branch merged. The proof is a head of its own on the default branch, past
 the `base` that its `feature.yaml` records. For a squash or rebase merge, the proof is the forge's merged pull
 request.
@@ -64,7 +69,8 @@ branch holding the feature at that time. It cannot distinguish an authentic pair
 from one copied together from another branch. This is the existing placement
 trust boundary (#2006, #1971), not independent proof from the forge.
 
-After a feature merges, its files are frozen. A later status change for that feature
+Under quiet and stealth, after a feature merges, its files are frozen. A later status
+change for that feature
 goes to `after-merge/acceptance.yaml` in its directory.
 `fr acceptance set-status --feature <slug>` writes it there and pushes it, from any branch.
 For a feature that is not merged, the command refuses and names the feature's branch. That
@@ -115,13 +121,26 @@ reword amendment of the row exists. The
 origins of a merged row are history: for such a row, `--origin` stops with an error.
 
 Rows cite fr's own artifacts **logically**: `spec:<slug>#R<n>` for a spec requirement,
-`plan:<slug>` for a plan. The slug is the spec's file name without `-design.md`. So the
-slug is the same before and after `fr archive` moves the spec, and an archive never
+`plan:<slug>` for a plan. Under quiet and stealth a spec's slug is its feature's id (for
+example `2026-12-my-feature`) and a plan's is `<feature id>--<plan>`. Under `repo` the slug
+is the spec's file name without `-design.md`. So the slug does not change when a spec
+moves (`fr archive` moves it under `repo`), and a move never
 rewrites a row. `epic:<slug>#D<n>` and `epic:<slug>#S<n>` name an epic's decision or
 sub-feature. Unlike a spec anchor, an epic anchor is checked, and an id the epic does not
 hold does not resolve. An origin can use the whole file stem, `spec:<slug>-design#R<n>`. It names
 the same spec, and fr stores it as `spec:<slug>#R<n>` in that spec's fragment. Code keeps
 its path form, `<repo>:<path>#<test>`.
+
+A repo can turn the matrix off with `artifacts.acceptance: off` in `.fr/settings.yaml`. That
+file is in its configuration space: on `fr-config` under quiet, and `fr settings show` names it.
+fr then writes no rows, reports or matrix CI. `fr acceptance add` and
+`set-status` stop and name the setting. `check`, `status`, `fr debt` and the session-start
+nag say "disabled by repo setting" and report no debt.
+
+### Older layouts (the `repo` placement)
+
+The single matrix file and the `-design` fragment names below are the `repo` placement's
+product files from earlier fr versions. A quiet or stealth repo never has them.
 
 `fr migrate artifacts --yes` migrates a repo that still has the single
 `docs/acceptance/matrix.yaml` of earlier fr versions. It splits the rows by origin spec,
@@ -153,11 +172,6 @@ Until the branch that ran the repair merges, the default branch still holds
 `<slug>-design.yaml`. While your branch holds `<slug>.yaml` and not the `-design` file,
 `fr acceptance check` and `deliver` read the default branch's file as `<slug>.yaml`. So
 the rename is not an in-place edit of a merged row.
-
-A repo can turn the matrix off with `artifacts.acceptance: off` in `.fr/settings.yaml`
-(`fr settings show`). fr then writes no rows, reports or matrix CI. `fr acceptance add` and
-`set-status` stop and name the setting. `check`, `status`, `fr debt` and the session-start
-nag say "disabled by repo setting" and report no debt.
 
 ## Statuses
 
@@ -225,13 +239,13 @@ A pre-commit hook can invoke `fr acceptance check` directly. The hook's Git
 environment does not redirect the placement reads to the committing worktree.
 
 ```bash
-fr acceptance init                   # scaffold docs/acceptance/features/, the backfill rule and (with CI present) the workflow
+fr acceptance init                   # repo: scaffold docs/acceptance/features/, the backfill rule and (with CI present) the workflow; quiet and stealth: nothing to scaffold
 fr acceptance backfill               # print an inventory and the protocol for an existing repo
 fr acceptance add --id ... --capability ... --acceptance ... --origin spec:<slug>#R1 --status ...   # a row, in its spec's fragment
 fr acceptance set-status --id ... --status ... --notes "why"                 # move a row, with a reason
 fr acceptance check                  # refs, staleness, statuses; exit 2 on any failing row
 fr acceptance status                 # the open debt, briefly (a session-start hook shows it)
-fr acceptance report [--open]        # render the derived report locally (git-ignored, never committed; --format md)
+fr acceptance report [--open]        # render the derived report locally and print its path (never committed; --format md)
 fr acceptance pages-check            # exit 0 only if a Pages site would be no wider than the repo (fails closed)
 fr acceptance comment --pr N --yes   # keep one PR comment with the Markdown report (forge.report_comment: on)
 ```
@@ -248,19 +262,28 @@ the paths on the fetched `fr` branch, not an unpublished rename or a local conve
 Logical names, former paths and archived references work both with a local `fr`
 worktree and in detached CI. A Python test name links to its line in the linked file.
 
-Reports are never committed. The scaffolded CI shows the report as a job summary (GitHub,
+Reports are never committed. Under quiet the report goes to the `fr` worktree, below the
+feature's directory from a workspace. Under stealth it goes to the tracking clone, below
+the feature's directory there. `fr acceptance report` prints the path either way. Under
+`repo` it goes to `docs/acceptance/report.html`, which git ignores. Under the `repo`
+placement, the CI that `fr acceptance init` scaffolds
+shows the report as a job summary (GitHub,
 Gitea) or an exposed artifact (GitLab). It publishes the HTML on Pages only when
 `fr acceptance pages-check` proves that the site is no wider than the repo. The Pages job
-checks again before every deploy.
+checks again before every deploy. Under quiet and stealth `init` scaffolds no CI; a repo
+that moved to quiet keeps the workflow it already had.
 
-The per-PR gate is `.github/workflows/acceptance-report.yml`. On a weekly schedule, it also
+The per-PR gate that `init` scaffolds under `repo` is
+`.github/workflows/acceptance-report.yml`. On a weekly schedule, it also
 runs `fr debt issue`, which keeps one "Technical debt" issue up to date. Its Acceptance
 section lists the rows still owed. Rows can also name a verification strategy and a walk
 scenario. The [verification strategies guide](../verification-strategies.md) covers them.
 
 ## Pins in the scaffolded CI
 
-`fr acceptance init` pins these items in the pipeline:
+`fr acceptance init` scaffolds this pipeline under the `repo` placement only: under quiet
+and stealth it writes none, and `--refresh-ci` is refused. It pins these items in the
+pipeline:
 
 - Each action is a full commit SHA with a `# vX.Y.Z` comment.
 - The `fr` install line names the commit of the release tag of the `fr` that wrote it,
@@ -306,7 +329,10 @@ permission. If GitHub does not accept the push for this reason, `fr push` names 
 
 ## Credentials of the weekly debt job
 
-The debt job needs a token that can push a branch and open a pull request. Set the secret
+The debt job of the scaffolded pipeline (under `repo`) needs a token that can push a branch
+and open a pull request. Its `fr debt archive-pr` step pushes the branch that archives
+long-merged plans. Under quiet and stealth nothing is archived by pull request, so that
+command prints `skipped:` and pushes nothing. Set the secret
 or variable `FR_DEBT_TOKEN`. `fr debt archive-pr` uses it for its Git calls. It passes the
 token in the process environment. The token is never in a command line or in `.git/config`.
 Without it, the command uses the forge's own variable: `GH_TOKEN`, `GITLAB_TOKEN` or

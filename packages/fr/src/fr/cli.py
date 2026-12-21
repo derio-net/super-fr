@@ -147,9 +147,11 @@ app.command(name="apply", help="Render + observe + diff + apply for a plan.")(ap
 app.command(name="status", help="Read-only plan report (allowlist-safe; never mutates).")(
     status_command
 )
-app.command(name="archive", help="Move finished plans (and specs) to implemented/.")(
-    archive_command
-)
+app.command(
+    name="archive",
+    help="Move finished plans (and specs) to implemented/ under repo; under quiet and "
+    "stealth, --branch records a merged branch and moves nothing.",
+)(archive_command)
 app.command(name="undispatch", help="Close a plan's tracking Issues and null the fields.")(
     undispatch_command
 )

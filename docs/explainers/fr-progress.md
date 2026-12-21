@@ -14,7 +14,7 @@ covers:
   - packages/fr/src/fr/commands/spec_cmd.py
   - packages/fr/src/fr/commands/archive_cmd.py
   - packages/fr/src/fr/commands/repair_cmd.py
-reviewed: 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-08 metadata-off-product-branch phase 3, `fr status` lists the owed artifacts of every merged feature and prints `fr archive --branch <branch>` for a plan whose artifacts live on the fr branch; one sentence added; 2026-11-30 closeout-across-release phase 2, still true; the archive and journal command changes touch no step described here; 2026-11-28 still true; `fr repair` reads the old plan-config as a mover at every version (S1 follow-ups R3), no reader-visible change here; 2026-11-27 ci-hygiene retired the spec-status workflow; the sentence naming it is gone; 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-25 still true; `fr archive` and `fr repair` read the memory ref and the plan format through the configuration space (S1 R9), with no change a reader sees; 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 still true; the owed-followups batch only makes fr archive refuse unknown states (a symlinked live root, an unreadable default ref, an unreadable open-issue listing), which the page does not detail. 2026-11-16 owed-archive-side-effects phase 3, the page now describes `fr archive --dry-run` and its two refusals. 2026-11-15 phase 1, a refused archive writes nothing (page now says so); fr status's open count now includes local rows that are debt, which the page does not detail (spec 2026-11-14-acceptance-local-status)
+reviewed: 2026-12-21 under stealth the merge is recorded on the tracking branch (review p4-r8); 2026-12-21 the buckets, the one-plan example, the hand-edit preflight and the archive section lead with quiet, where a plan merges when its feature's branch did, is named by its id, and is recorded with `fr archive --branch` or closed out with `fr closeout feature`; the `git mv` archive is the `repo` case (docs-placement-accuracy); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-08 metadata-off-product-branch phase 3, `fr status` lists the owed artifacts of every merged feature and prints `fr archive --branch <branch>` for a plan whose artifacts live on the fr branch; one sentence added; 2026-11-30 closeout-across-release phase 2, still true; the archive and journal command changes touch no step described here; 2026-11-28 still true; `fr repair` reads the old plan-config as a mover at every version (S1 follow-ups R3), no reader-visible change here; 2026-11-27 ci-hygiene retired the spec-status workflow; the sentence naming it is gone; 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-25 still true; `fr archive` and `fr repair` read the memory ref and the plan format through the configuration space (S1 R9), with no change a reader sees; 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 still true; the owed-followups batch only makes fr archive refuse unknown states (a symlinked live root, an unreadable default ref, an unreadable open-issue listing), which the page does not detail. 2026-11-16 owed-archive-side-effects phase 3, the page now describes `fr archive --dry-run` and its two refusals. 2026-11-15 phase 1, a refused archive writes nothing (page now says so); fr status's open count now includes local rows that are debt, which the page does not detail (spec 2026-11-14-acceptance-local-status)
 ---
 
 <!-- site:illustration up-conveyor -->
@@ -46,15 +46,21 @@ default branch on the remote:
 - **complete locally but not yet on the default branch**;
 - **in progress**.
 
-A plan counts as merged only
+Under quiet and stealth a plan counts as merged when its feature's branch has merged into
+the default branch, and as archived once the merge is recorded on the placement branch
+(`fr` under quiet, the tracking branch under stealth), by
+`fr archive --branch <branch>`, the line the bucket prints, or by `fr closeout feature`.
+Under `repo` a plan counts as merged only
 when every agentic phase is complete *on the default branch*. Ticks that exist only on
 your machine never count. If you see `merge state unknown`, there is no remote-tracking
 default ref: try `git fetch` or `git remote set-head origin -a`.
 
-One plan in more detail:
+One plan in more detail, by its id under quiet (`fr status` lists it) or by its folder
+under `repo`:
 
 ```bash
-fr status docs/fr/plans/<slug>
+fr status <plan-id>                 # quiet and stealth
+fr status docs/fr/plans/<slug>      # repo
 ```
 
 That prints a per-phase table, any completion-guard refusals, drift warnings and an
@@ -86,9 +92,11 @@ machine form, where an empty diff means in sync. It is safe to run repeatedly.
 `--tick` is idempotent. `--complete-phase` refuses an agentic phase that still has
 unticked steps, and a manual phase needs `--note` saying what was done.
 
-## What do you run before you touch `docs/fr/` by hand?
+## What do you run before you touch fr's files by hand?
 
-Do not create, move or archive files under it yourself. In a repo you have not worked in,
+Do not create, move or archive fr's files yourself: under quiet the `fr` worktree
+(`$FR_ARTIFACT_ROOT` from `fr settings paths --shell`), under `repo` the `docs/fr/` tree.
+Change them through fr's commands. In a repo you have not worked in,
 run this in order (`status` only reads and takes no `--yes`; `repair` and `migrate`
 preview unless you pass `--yes`):
 
@@ -114,14 +122,16 @@ Archive preflights check each path in the worktree that holds it, without
 refreshing another worktree's index.
 
 When `fr status` lists a plan as merged but not archived, use the verb it printed. When the
-artifacts live on the `fr` branch, that verb is `fr archive --branch <branch>`. For a plan in
-the default placement it is:
+artifacts live on the `fr` branch (quiet and stealth), that verb is `fr archive --branch
+<branch>`: it records the merge on that branch and moves nothing. `fr closeout feature
+--feature <id>` does the whole close-out of a merged feature in one command. For a plan in
+the `repo` placement it is:
 
 ```bash
 fr archive docs/fr/plans/<name>
 ```
 
-The move is a gate-checked `git mv` into `docs/fr/implemented/plans/`. The gate
+Under `repo`, the move is a gate-checked `git mv` into `docs/fr/implemented/plans/`. The gate
 wants every phase complete: a dispatched phase by evidence on GitHub, an agentic one
 fully ticked and on the default branch, a manual one ticked locally. `--force` overrides
 for one plan. A refused archive of one plan changes nothing: it stages no move and records
@@ -129,7 +139,7 @@ no owed entry. Under `--all` or `--branch`, a run that refuses partway leaves th
 staged for earlier plans staged, but it runs no follow-up: it files no issue. The owning spec follows once every plan in its Implementation Plans table has reached the
 archive.
 
-fr stages the moves and does not commit them, so you commit them. `--branch <merged-branch>`
+Under `repo`, fr stages the moves and does not commit them, so you commit them. `--branch <merged-branch>`
 archives everything that branch added, and prints `held:` for anything not yet ready. The
 archive leaves acceptance rows alone: they cite a spec as `spec:<slug>`, which names it in
 either place.

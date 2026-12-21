@@ -9,7 +9,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/epic/**
   - packages/fr/src/fr/commands/epic_cmd.py
-reviewed: 2026-12-16 still true; the epic root records the sha of each commit it makes on fr so a push of fr vouches for it (fix/quiet-fr-writes), a detail the page does not describe; 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 epics under quiet and stealth, the epic root, edit and save, the closed record, the move
+reviewed: 2026-12-21 the file's first path now says where an epic, its journal and its closed record live under quiet and stealth (`epics/<slug>/` on the placement branch) and under `repo`, with the archive move for `repo` only; the journal, reference, spec-link, readiness and close sections say which placement they mean (docs-placement-accuracy); 2026-12-16 still true; the epic root records the sha of each commit it makes on fr so a push of fr vouches for it (fix/quiet-fr-writes), a detail the page does not describe; 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 epics under quiet and stealth, the epic root, edit and save, the closed record, the move
 ---
 
 # Epics: chart a big design before you build it
@@ -29,8 +29,21 @@ state is "archived". Under quiet and stealth it is "closed out".
 
 ## The file
 
-An epic lives at `docs/fr/epics/<slug>.md`. A finished epic moves to
-`docs/fr/implemented/epics/`. The slug has no date, because an epic lives for months.
+Where an epic lives depends on the repo's placement (`fr settings show` names it):
+
+- **Quiet and stealth.** Every epic is a directory in the **epic root**, `epics/` at the top
+  of the placement branch. Under quiet that is the `fr` branch. Under stealth it is
+  `<target-dir>/epics/` on the tracking repo's branch. The epic `<slug>` is `epics/<slug>/`. It holds the
+  epic file `epic.md`, its journal `journal.md` and, once the epic is closed, its closed
+  record `closed.yaml`. A closed epic stays where it is: nothing moves it to an archive.
+  `fr settings paths` prints the epic root as `FR_EPICS_DIR`. Change an epic only through
+  fr's commands, never by hand in the placement worktree (see "Epics under quiet and
+  stealth" below).
+- **`repo`.** The epic is the file `docs/fr/epics/<slug>.md` on your branch, and its journal
+  is `docs/fr/journals/epics/<slug>.md`. Closing the epic moves both to the archive,
+  `docs/fr/implemented/epics/` and `docs/fr/implemented/journals/epics/`.
+
+The slug has no date, because an epic lives for months.
 
 The file starts with front matter. `fr_schema` is the version stamp. `issue` is optional and
 names the epic's issue in this repo, written in full as `<owner>/<repo>#<n>`. Then comes a title, then six sections in this order:
@@ -83,8 +96,9 @@ files.
 
 ## Decisions and the journal
 
-Each epic has a journal at `docs/fr/journals/epics/<slug>.md`. The journal is the
-log. The file is the current truth.
+Each epic has a journal: `journal.md` beside `epic.md` in `epics/<slug>/` under quiet and
+stealth, and `docs/fr/journals/epics/<slug>.md` under `repo`. The journal is the log. The
+file is the current truth.
 
 Every row of `## Decisions` names, in its `Journal` cell, the id of a `decision` entry in that
 journal. The entry must be one of two kinds:
@@ -103,7 +117,8 @@ that no row names, and that no other entry supersedes, is an orphan, and the che
 
 An epic is a logical reference kind, like `spec:` and `plan:`:
 
-- `epic:<slug>` names the epic. It resolves live first, then archived.
+- `epic:<slug>` names the epic. Under `repo` it resolves live first, then archived. Under
+  quiet and stealth a closed epic is still in the epic root, so there is one place to look.
 - `epic:<slug>#D<n>` names a decision.
 - `epic:<slug>#S<n>` names a sub-feature.
 
@@ -120,7 +135,9 @@ epic: payments-rework#S1
 
 The key is optional. No spec version moves. The epic names no spec, because a spec's dated
 slug does not exist when you write the epic. `fr epic status` finds the spec by reading
-every live and archived spec for the key. An archived spec never gets the key added.
+every spec for the key. Under `repo` it reads every live and archived spec. Under quiet and
+stealth it reads the spec of every feature on the placement branch. An archived or merged spec never gets
+the key added.
 
 `fr epic check` refuses a key that is not `<slug>#S<n>`, and a live spec whose key names an
 epic that does not exist. It prints these problems once, on lines that start with `specs:`,
@@ -267,7 +284,8 @@ It exits 0 when the epic is clean and 2 for an unknown epic or `--ready` with no
 
 `check --ready S<n>` adds the order rule. It exits 1 while a sub-feature that S<n> needs is
 not delivered, or while an open question blocks S<n>. A sub-feature is delivered when its
-issue is closed. With no issue, it is delivered when the spec that names it is archived. With
+issue is closed. With no issue, it is delivered when the spec that names it is archived
+under `repo`. Under quiet and stealth, that spec must be closed out (see "Delivered" below). With
 `--offline`, an issue cannot be read. The check then refuses, and says so, for each needed
 sub-feature that has an issue.
 
@@ -282,7 +300,8 @@ cases:
   remote). Close the epic on a branch.
 - The epic file or its journal is not committed, or has changes that are not committed.
 
-If a move or the commit fails, `close` puts the files back. It moves both files or neither.
+Under `repo`, if a move or the commit fails, `close` puts the files back. It moves both files
+or neither.
 Under quiet and stealth, `close` moves no file (see below). With `--yes` it refuses while the
 epic file has a change that is not committed or not on the remote.
 

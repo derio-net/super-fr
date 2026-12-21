@@ -215,9 +215,10 @@ def test_every_version_bump_registers_its_re_render_hop() -> None:
     its return with a `review-findings` block (batch-ci-evidence-truth R10), and 8 when
     fr-spec-reviewer learned to flag post-merge operator prose (post-merge-steps R6), and 10 when
     fr-spec-reviewer read its paths through `fr settings paths --shell`, and 11 when
-    fr-phase-executor learned omp's clauses (omp-harness R20): every hop from 1 to the current
+    fr-phase-executor learned omp's clauses (omp-harness R20), and 12 when both learned the
+    shipped `docs-accuracy` lens (docs-placement-accuracy R13): every hop from 1 to the current
     version is registered, one version at a time."""
-    assert KIND.current_version == 11
+    assert KIND.current_version == 12
     chain = MIGRATIONS.chain("agents", 1)
     assert [m.to_version for m in chain] == list(range(2, KIND.current_version + 1))
     assert [m.from_version for m in chain] == list(range(1, KIND.current_version))

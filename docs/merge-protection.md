@@ -16,7 +16,7 @@ covers:
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-19 configuration proposals still use their own index even from a hook; fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35); the standalone move's PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-21 issue intake's `pr_authors` file is located on `fr-config` under quiet (review p3-r6); the driver serves only a quiet or stealth repo; `.fr/triage.yaml` is on `fr-config` under quiet; fr's progress commits reach a draft only under `repo`, and the merge tree holds fr's records only there (docs-placement-accuracy); 2026-12-19 configuration proposals still use their own index even from a hook; fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35); the standalone move's PR hint under git.pr ask (p4-r15)
 ---
 
 # Merge protection for `main`
@@ -371,7 +371,11 @@ arguments, branch tips, logs and raw terminal output out of tracked evidence.
 ## What the wave driver does with it
 
 The wave driver has its own merge queue, and it does not use a forge merge queue. A repo
-whose base branch rules include a forge merge queue is held, and the driver says so.
+whose base branch rules include a forge merge queue is held, and the driver says so. The
+driver serves only a repo whose placement is quiet or stealth: it refuses a repo under the
+`repo` placement and names `fr placement move --to quiet`. Its settings, `queue:` among them,
+are in `.fr/triage.yaml` in the repo's configuration space, the `fr-config` branch under
+quiet.
 
 With `queue.land: push` (the default), the driver lands each tested combination with one
 atomic `git push` straight to the default branch. The driver pushes with the driver host's
@@ -436,7 +440,7 @@ See spec `2026-11-19-wave-merge-queue-design.md` §D and R22.
 
 ## CI on demand
 
-A draft pull request gets many pushes before it is ready. Most of these pushes only
+A draft pull request gets many pushes before it is ready. Under the `repo` placement, most of these pushes only
 record fr's own progress. A full CI run on each push costs time and gives no new
 information. So CI can wait until fr asks for it.
 
@@ -529,8 +533,9 @@ these are true:
 - An earlier `full` or `light` run of this pull request, whose `ci-ok` passed and
   recorded the same code tree, is trusted.
 - That run tested the same pull request head sha as this run.
-- That run recorded the same full merge tree as this run. The full tree includes the
-  records, so a base that moved gives no `reused` lane.
+- That run recorded the same full merge tree as this run. The full tree includes all of the
+  base, fr's records too under the `repo` placement, so a base that moved gives no `reused`
+  lane.
 - The newest completed run on that head sha and merge tree is that green run. A newer
   red run is never hidden by an older green run. An unfinished run does not count.
 - A cancelled or skipped run does not count when it is the first try of that run. A
@@ -556,7 +561,8 @@ operator approved it. Spec: `2026-11-17-triage-intake`.
 
 An issue is eligible when at least one of these is true:
 
-- Its author is the user that ran `collect`, or a login in `pr_authors` of `.fr/triage.yaml`.
+- Its author is the user that ran `collect`, or a login in `pr_authors` of `.fr/triage.yaml`
+  (in the repo's configuration space: the `fr-config` branch under quiet).
 - Its author association is `OWNER`, `MEMBER` or `COLLABORATOR`.
 - It has the `ready-fr` label and an admit marker that a trusted account wrote. The
   marker's digest equals the digest of the issue's current title and body. `fr triage admit
