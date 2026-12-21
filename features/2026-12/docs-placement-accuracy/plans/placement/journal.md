@@ -664,3 +664,74 @@ ea64f9f8d8, c487d926d7 and b5bc4fe6af. The change fragment is recorded with `fr 
 ### no-refactor-p5-t2 · discovery · no-refactor-because P5.T2 (phase 5)
 
 Prose and help-text corrections, each a local qualification where the statement stands; the help strings stay one docstring or help= each, with no repeated text to fold.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1 created=2026-12-21T01:14:44+00:00 phase=5 state=open review_scope=in -->
+### p5-r1 · finding [open] (reviewer: in scope) · `fr acceptance report` help (acceptance_cmd.py:260, cli.md:106) says "to a file git ignores", false under quiet; contradicts acceptance-matrix.md:244,261 (which also omits stealth) (phase 5)
+
+Reviewer ReviewPhase5Reference: `fr acceptance report` help (acceptance_cmd.py:260, cli.md:106) says "to a file git ignores", false under quiet; contradicts acceptance-matrix.md:244,261 (which also omits stealth)
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2 created=2026-12-21T01:14:44+00:00 phase=5 state=open review_scope=in -->
+### p5-r2 · finding [open] (reviewer: in scope) · `fr init scaffold` help (init_cmd.py:93-98) points quiet users at `.devcontainer/fr-profiles.yaml`, which fr ignores while fr-config exists, and keeps the repo-only "commit lets isolation up see it" (phase 5)
+
+Reviewer ReviewPhase5Reference: `fr init scaffold` help (init_cmd.py:93-98) points quiet users at `.devcontainer/fr-profiles.yaml`, which fr ignores while fr-config exists, and keeps the repo-only "commit lets isolation up see it"
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3 created=2026-12-21T01:14:44+00:00 phase=5 state=open review_scope=in -->
+### p5-r3 · finding [open] (reviewer: in scope) · `fr init validator-wrapper` help (init_cmd.py:208, cli.md:148) omits that it is refused under stealth, unlike its edited siblings (phase 5)
+
+Reviewer ReviewPhase5Reference: `fr init validator-wrapper` help (init_cmd.py:208, cli.md:148) omits that it is refused under stealth, unlike its edited siblings
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4 created=2026-12-21T01:14:44+00:00 phase=5 state=open review_scope=out -->
+### p5-r4 · finding [open] (reviewer: out of scope) · `fr status` docstring names docs/fr/plans/ but cli.py:141 help= hides it from every reader (phase 5)
+
+Reviewer ReviewPhase5Reference: `fr status` docstring names docs/fr/plans/ but cli.py:141 help= hides it from every reader
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5 created=2026-12-21T01:14:44+00:00 phase=5 state=open review_scope=out -->
+### p5-r5 · finding [open] (reviewer: out of scope) · `acceptance report --out` and `add --feature` option help still name repo paths; not on any page, untouched here (phase 5)
+
+Reviewer ReviewPhase5Reference: `acceptance report --out` and `add --feature` option help still name repo paths; not on any page, untouched here
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6 created=2026-12-21T01:14:44+00:00 phase=5 state=open review_scope=out -->
+### p5-r6 · finding [open] (reviewer: out of scope) · README:47-48 says close-out "archives the plan"; README prose is not a docs.yaml page (phase 5)
+
+Reviewer ReviewPhase5Reference: README:47-48 says close-out "archives the plan"; README prose is not a docs.yaml page
+
+<!-- fr:journal kind=review scope=plan id=review-p5 created=2026-12-21T01:14:44+00:00 phase=5 -->
+### review-p5 · review · Phase 5 review: 3 in-scope findings fixed in ea98a73d8a, 3 out of scope (phase 5)
+
+Dispatched reviewer ReviewPhase5Reference (anthropic/claude-opus-5-5) reviewed f607dde85e..b5bc4fe6af against spec R1-R4, R3, the corrected R3a and R14.
+
+Verified: every changed help string and page claim against the code (archive, acceptance init, init scaffold/agents, journal add, run cost, usage backfill, debt archive-pr, settings init --stealth's <branch>-config destination); help edits change text only; fr lenses reset belongs in modes.READS; R14 holds.
+
+Raised p5-r1..r3 (in scope; fixed in ea98a73d8a) and p5-r4..r6 (out of scope).
+
+Afterwards: fr docs check reports 37 pages current, exit 0; sync-readme --check is in sync; fast tier (-n 0) 1836 passed, exit 0, plus the changed commands' tests, 138 passed.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1-resolved created=2026-12-21T01:14:44+00:00 phase=5 state=fixed resolves=p5-r1 -->
+### p5-r1-resolved · finding [fixed] · resolves p5-r1: `fr acceptance report` help (acceptance_cmd.py:260, cli.md:106) says "to a file git ignores", false under quiet; contradicts acceptance-matrix.md:244,261 (which also omits stealth) (phase 5)
+
+ea98a73d8a: the first line of fr acceptance report's help, its second paragraph and its --out help now say the file is git-ignored in the checkout under repo, in the fr worktree under quiet, and in the tracking clone under stealth (artifact_root -> space_for -> stealth_space), and that the command prints the path; acceptance-matrix.md:261 gives the stealth case; cli.md is regenerated.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2-resolved created=2026-12-21T01:14:44+00:00 phase=5 state=fixed resolves=p5-r2 -->
+### p5-r2-resolved · finding [fixed] · resolves p5-r2: `fr init scaffold` help (init_cmd.py:93-98) points quiet users at `.devcontainer/fr-profiles.yaml`, which fr ignores while fr-config exists, and keeps the repo-only "commit lets isolation up see it" (phase 5)
+
+ea98a73d8a: the fr init scaffold help now says fr ignores .devcontainer/fr-profiles.yaml while fr-config exists, that the entry is carried to fr-config's .fr/profiles.yaml by a pull request, and that 'the commit lets fr isolation up see it' is the repo case.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3-resolved created=2026-12-21T01:14:44+00:00 phase=5 state=fixed resolves=p5-r3 -->
+### p5-r3-resolved · finding [fixed] · resolves p5-r3: `fr init validator-wrapper` help (init_cmd.py:208, cli.md:148) omits that it is refused under stealth, unlike its edited siblings (phase 5)
+
+ea98a73d8a: the fr init validator-wrapper help now says it is refused under stealth.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4-resolved created=2026-12-21T01:14:44+00:00 phase=5 state=open resolves=p5-r4 out_of_scope=true -->
+### p5-r4-resolved · finding [out-of-scope] · resolves p5-r4: `fr status` docstring names docs/fr/plans/ but cli.py:141 help= hides it from every reader (phase 5)
+
+status_cmd.py's docstring is overridden by cli.py:141's help=, so no reader sees it; the text predates this change. Filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5-resolved created=2026-12-21T01:14:44+00:00 phase=5 state=open resolves=p5-r5 out_of_scope=true -->
+### p5-r5-resolved · finding [out-of-scope] · resolves p5-r5: `acceptance report --out` and `add --feature` option help still name repo paths; not on any page, untouched here (phase 5)
+
+The acceptance report --out help was qualified in ea98a73d8a as part of p5-r1. The add --feature option help predates this change and reaches no page. Filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6-resolved created=2026-12-21T01:14:44+00:00 phase=5 state=open resolves=p5-r6 out_of_scope=true -->
+### p5-r6-resolved · finding [out-of-scope] · resolves p5-r6: README:47-48 says close-out "archives the plan"; README prose is not a docs.yaml page (phase 5)
+
+README prose is neither a docs.yaml page nor generated text, and its wording predates this change. Filed at deliver.
