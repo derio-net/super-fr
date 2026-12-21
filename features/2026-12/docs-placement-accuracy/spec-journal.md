@@ -786,3 +786,16 @@ Findings:
 - none
 
 Changed: nothing
+
+<!-- fr:journal kind=discovery scope=spec id=page-reference-plan-model created=2026-12-21T01:01:49+00:00 -->
+### page-reference-plan-model · discovery · docs/reference/plan-model.md: corrected
+
+Phase 5 audit.
+
+Findings:
+- :18 'lives ... under docs/fr/plans/, so it is reviewed, branched and merged like code' is repo-only; under quiet it is on the fr branch in the feature's directory, under stealth on the tracking branch
+- :23 folder fence `docs/fr/plans/<slug>/` with dated slugs; under quiet/stealth it is plans/<name>/ in the feature dir, id <feature id>--<plan>, and it holds journal.md
+- tldr 'stored in the repo it changes' is false under stealth
+- `create` paragraph named quiet only; stealth commits in the tracking clone (records_commit.py StealthPushError path)
+
+Changed: Opening and tldr lead with placement (quiet, stealth, FR_PLANS_DIR, then repo). The folder section has a placement-first lead-in and a generic <plan folder>/ tree. The create paragraph adds stealth. Reviewed stamp updated.
