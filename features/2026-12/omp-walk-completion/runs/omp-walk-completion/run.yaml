@@ -33,5 +33,12 @@ steps:
           reviewer: Review2155
           findings: fix-1,d-r1
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-21T14:11:43+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-21T14:11:43+00:00'
+          harness: omp
+          session: 01a298de-731a-7093-a8f3-0c218a4f235c
 fr_version: 11.0.0rc4
