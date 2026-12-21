@@ -638,3 +638,14 @@ Findings:
 - 113-140: the archive section treated repo as 'the default placement'; git mv and staging are repo-only
 
 Changed: Quiet first in each, plus fr closeout feature; heading renamed (no inbound anchors). Stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-show-me created=2026-12-21T00:25:00+00:00 -->
+### page-explainers-fr-show-me · discovery · docs/explainers/fr-show-me.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- 69: shape file name led with repo
+- 80-81: 'fr archive moves the shape file' is repo-only
+
+Changed: Quiet first; under quiet nothing moves. Stamp updated.
