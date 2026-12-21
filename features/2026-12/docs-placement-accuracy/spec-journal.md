@@ -776,3 +776,13 @@ Findings:
 - none
 
 Changed: nothing: its only path claims (~/.hermes, .fr/isolation-allow in the working tree, the VERSION file) hold under every placement
+
+<!-- fr:journal kind=discovery scope=spec id=page-reference-install created=2026-12-21T01:01:35+00:00 -->
+### page-reference-install · discovery · docs/reference/install.md: no-placement-claims
+
+Phase 5 audit.
+
+Findings:
+- none
+
+Changed: nothing
