@@ -555,3 +555,19 @@ Findings:
 - 219: the journals/debug note is repo-only
 
 Changed: Each qualified, quiet first. Stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-devops-gate created=2026-12-21T00:23:32+00:00 -->
+### page-explainers-fr-devops-gate · discovery · docs/explainers/fr-devops-gate.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- 84-92: the stage table (rebase, archive, housekeeping PR) is repo-only and contradicted the page's quiet section
+- 87-95: 'evidence only to the ops branch'; .fr/triage.yaml location given with repo first; under repo no driver serves the queue (triage/placement_gate.py)
+- 96-101: the ask paragraph's housekeeping PR is repo-only
+- 103-139: the default-branch-moved section is repo-only
+- 258-262, 279-284: archive-held lines and 'tick on the ops branch' are repo-only
+- 341 vs 353: inside the quiet section, 'the ops branch is never pushed' contradicted stage 8's code PR push (ops/product_pr.py)
+- 382: 'archived journals' is repo-only (ops/gate.py:1351)
+
+Changed: Added a repo lead-in before the table and the default-branch section, and qualified the remaining statements. "Until stage 8 the ops branch is never pushed". Stamp updated.
