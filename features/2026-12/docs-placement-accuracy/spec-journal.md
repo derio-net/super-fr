@@ -819,3 +819,13 @@ Changed: The cursor path now puts quiet/stealth first (FR_RUNS_DIR), then repo. 
 owed_key: row:docs-accuracy-lens-shipped
 
 fr lenses reset docs-accuracy --yes proposed .fr/lenses.yaml on fr-config without this repo's own docs-accuracy definition. The proposal branch is fr-config-proposal/lenses-bfe99961a2, and the configuration app opens its pull request. fr-config's path rule still requires docs-accuracy. Once the definition is gone, any fr release that does not ship the lens (every release before this change) refuses the lens review of a docs change (fr.lenses.accumulate). So the operator merges that pull request only after a release that includes this change is installed wherever lens reviews run. Discharge: resolve this entry fixed once the pull request is merged after such a release.
+
+<!-- fr:journal kind=finding scope=spec id=fr-config-lens-reset-after-release-resolved created=2026-12-21T01:38:18+00:00 state=open resolves=fr-config-lens-reset-after-release filed_as=derio-net/super-fr#2153 -->
+### fr-config-lens-reset-after-release-resolved · finding [filed → derio-net/super-fr#2153] · resolves fr-config-lens-reset-after-release: Merge the fr-config pull request that drops this repo's docs-accuracy lens only after a released fr ships the lens
+
+Filed at deliver as derio-net/super-fr#2153; still owed until discharged.
+
+<!-- fr:journal kind=finding scope=spec id=s14-resolved-2 created=2026-12-21T01:38:18+00:00 state=open resolves=s14 tracked_by=https://github.com/derio-net/super-fr/issues/2152 -->
+### s14-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2152] · resolves s14: The repo notes still say epics are `repo`-only and live at docs/fr/epics/<slug>.md
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2152.
