@@ -143,7 +143,7 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr isolation verify-merge`: Verify a merged branch's changes actually reached the base branch.
   - `fr isolation gc`: Reconcile isolation workspaces host-wide.
 - `fr init`: Repo initialization: devcontainer profile scaffolding (driven by fr-init).
-  - `fr init scaffold`: Write .devcontainer/<profile>/, its entry in the profile declarations and host secrets placeholders: under repo the entry goes to .fr/profiles.yaml and both are committed; under quiet nothing is committed, and the entry goes to the product's .devcontainer/fr-profiles.yaml until fr-config holds .fr/profiles.yaml, then it refuses; under stealth it refuses.
+  - `fr init scaffold`: Write `.devcontainer/<profile>/`, its entry in the profile declarations and host secrets placeholders: under repo the entry goes to `.fr/profiles.yaml` and both are committed; under quiet nothing is committed, and the entry goes to the product's `.devcontainer/fr-profiles.yaml` until fr-config holds `.fr/profiles.yaml`, then it refuses; under stealth it refuses.
   - `fr init agents`: Render fr's two dispatched agents into .claude/agents/ and commit them under repo (under quiet they are left for you to commit; refused under stealth).
   - `fr init validator-wrapper`: Write scripts/validate-plans.sh (0755) and stage it — the harness-neutral remedy every isolation guard names when a plan repo is missing the wrapper.
 - `fr cloud`: Claude Code cloud sessions: check the environment, print its setup script.

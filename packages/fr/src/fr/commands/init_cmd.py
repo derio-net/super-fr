@@ -90,10 +90,10 @@ def scaffold(
         "existing ops profile stays one; --no-ops removes it.",
     ),
 ) -> None:
-    """Write .devcontainer/<profile>/, its entry in the profile declarations and host
-    secrets placeholders: under repo the entry goes to .fr/profiles.yaml and both are
+    """Write `.devcontainer/<profile>/`, its entry in the profile declarations and host
+    secrets placeholders: under repo the entry goes to `.fr/profiles.yaml` and both are
     committed; under quiet nothing is committed, and the entry goes to the product's
-    .devcontainer/fr-profiles.yaml until fr-config holds .fr/profiles.yaml, then it
+    `.devcontainer/fr-profiles.yaml` until fr-config holds `.fr/profiles.yaml`, then it
     refuses; under stealth it refuses. The commit is what lets `fr isolation up` see the
     profile; pass --no-commit to write only."""
     if backend is not None and backend not in ("github", "gitlab", "gitea"):
