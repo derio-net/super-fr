@@ -293,22 +293,38 @@ def lifecycle_read(
     """`(owed, passes, releases)` of *comments* written by a write-access, non-bot account:
     run -> (digest, pre owed, post instances) from the latest obligations marker per run;
     the qualified passes as (instance, run, landing, digest); the release markers as (head,
-    patch-id, run, digest), oldest first. A malformed obligations marker is none."""
+    patch-id, run, digest), oldest first. A trusted obligations marker that does not parse,
+    or one naming a run and digest an earlier one named with other obligations, raises
+    `ValueError`: the obligations are unknown, never none."""
     owed: dict[str, tuple[str, bool, tuple[str, ...]]] = {}
+    by_digest: dict[tuple[str, str], tuple[str, bool, tuple[str, ...]]] = {}
     passes: set[tuple[str, str, str, str]] = set()
     releases: list[tuple[str, str, str | None, str | None]] = []
     for c in comments:
         line = _first_line(c)
         o, p, r = _OWED_RE.fullmatch(line), _QUALIFIED_PASS_RE.fullmatch(line), None
+        claims_owed = line.startswith("<!-- fr:obligations ")
         if o is None and p is None:
             r = _OPS_PRE_MARKER_RE.match(line)
-        if (o is None and p is None and r is None) or not _writes(cmds, slug, _login(c), seen):
+        if (o is None and p is None and r is None and not claims_owed) or not _writes(
+            cmds, slug, _login(c), seen
+        ):
             continue
+        post = () if o is None or o["post"] == "none" else tuple(o["post"].split(","))
+        if claims_owed and (
+            o is None
+            or not all(_INSTANCE_RE.fullmatch(i) for i in post)
+            or len(set(post)) != len(post)
+        ):
+            raise ValueError(f"an obligations marker cannot be read: {_safe_reason(line, 200)}")
         if o is not None:
-            post = () if o["post"] == "none" else tuple(o["post"].split(","))
-            if all(_INSTANCE_RE.fullmatch(i) for i in post) and len(set(post)) == len(post):
-                owed.pop(o["run"], None)
-                owed[o["run"]] = (o["digest"], o["pre"] == "yes", post)
+            got = (o["digest"], o["pre"] == "yes", post)
+            if by_digest.setdefault((o["run"], o["digest"]), got) != got:
+                raise ValueError(
+                    f"run {o['run']}'s obligations markers for one digest disagree: unknown"
+                )
+            owed.pop(o["run"], None)
+            owed[o["run"]] = got
         if p is not None:
             passes.add((p["gate"], p["run"], p["landing"], p["digest"]))
         if r is not None:

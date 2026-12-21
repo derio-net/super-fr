@@ -150,3 +150,40 @@ def test_only_the_proven_draft_can_be_recorded_on_retry(tmp_path, monkeypatch, l
     assert git(tmp_path / "origin.git", "rev-parse", BRANCH).strip() == product
     assert sum(name == "create_pr" for name, _ in forge.calls) == 1
     assert ask.stored(gitdir, "pr", BRANCH) is None
+
+
+def test_a_refused_create_names_its_intent_which_releases_it_after_inspection(tmp_path):
+    """l-errors-r3: a create the forge refused leaves an intent every retry names, with how
+    to release it once the forge shows no PR; a corrupt intent is said as such, not as an
+    uncertain creation; with the intent released, the next create runs."""
+    from fr.git_policy.draft import open_draft
+    from fr.git_policy.push import PushRefusedError
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    git(root, "init", "-q")
+    git(root, "remote", "add", "origin", "https://example.invalid/derio-net/demo.git")
+    gitdir = root / ".git"
+    forge = FakeGhClient()
+    forge.fail_on_mutation = 0  # the forge refuses the first create
+
+    def create() -> dict:
+        made, _ = open_draft(
+            root, gitdir, forge, repo=REPO, run="r", ticket="t", revision="v", branch=BRANCH,
+            head="a" * 40, target="main", title="Book", body="Summary.", approval=False,
+        )  # fmt: skip
+        return made
+
+    intent = gitdir / "fr" / "drafts"
+    for expected in ("configured failure", "no matching open draft"):
+        with pytest.raises(PushRefusedError) as held:
+            create()
+        (path,) = intent.iterdir()
+        assert expected in str(held.value) and f"delete {path} to release" in str(held.value)
+    path.write_text("{not json")
+    with pytest.raises(PushRefusedError, match="cannot be read") as corrupt:
+        create()
+    assert "uncertain" not in str(corrupt.value) and str(path) in str(corrupt.value)
+    path.unlink()  # the operator saw no PR on the forge
+    assert create()["number"] > 0
+    assert sum(name == "create_pr" for name, _ in forge.calls) == 1

@@ -167,8 +167,10 @@ def waiting(root: Path, state: RunState) -> str | None:
         if pending:
             return f"publication pending for boundary {pending[-1][1].key}"
         return _local_code(root, state, dest)
-    except push.PushRefusedError, SettingsError, RunStateError, OSError, UnicodeError:
-        return "unreadable boundary publication; repair placement"
+    except (push.PushRefusedError, SettingsError, RunStateError, OSError, UnicodeError) as exc:
+        from fr.run.ticket_inputs import cause  # a unit exports this reason off the host
+
+        return f"unreadable boundary publication ({cause(exc, root)}); repair placement"
 
 
 def _fetch(dest: Destination) -> str | None:

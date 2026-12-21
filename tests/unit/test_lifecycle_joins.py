@@ -102,6 +102,64 @@ def test_marker_grammar_refuses_what_fr_never_writes() -> None:
         assert parse_owed(bad) is None
 
 
+def test_a_later_or_garbled_marker_cannot_weaken_a_runs_obligations() -> None:
+    """l-security-r1, l-errors-r6: a digest names its obligations, so a later same-digest
+    marker owing less, or a trusted marker that does not parse, is unknown in both readers
+    (never "nothing owed"); a stranger's is ignored; a new declaration still replaces."""
+    from fr.verification.lifecycle import ObligationsUnknownError
+
+    owed = _owed("r1", A, True, "ops-post@prod")
+    weaker = _owed("r1", A, False)  # the published digest, nothing owed
+    garbled = {
+        "author": "maintainer",
+        "body": f"<!-- fr:obligations run=r1 digest={A} pre=no post=bogus -->",
+    }
+    checker = _release_forge()
+    for comments in ([owed, weaker], [owed, garbled], [garbled]):
+        with pytest.raises(ObligationsUnknownError):
+            _life(*comments)
+        as_api = [{"body": c["body"], "user": {"login": c["author"]}} for c in comments]
+        with pytest.raises(ValueError, match="obligations"):
+            checker.lifecycle_read(None, "o/r", as_api, {"maintainer": True})
+    for stranger in (weaker, garbled):
+        life = _life(owed, {**stranger, "author": "drive-by"})
+        assert life.owed["r1"] == Owed("r1", A, True, ("ops-post@prod",))
+    assert _life(owed, _owed("r1", B, False)).owed["r1"] == Owed("r1", B, False, ())
+
+
+def test_a_gate_pass_holds_on_comments_it_could_not_read() -> None:
+    """Only a forge that declares it has no comments reads as nothing typed; a failed read,
+    or obligations that cannot be read, refuses the pass (exit 2) before any write."""
+    import typer
+    from fr.commands import gate_cmd
+    from fr.gh import GhError
+    from fr.ghclient import UnsupportedForgeOperation
+
+    class Broken:
+        def __init__(self, exc: Exception | None, comments: list[Any] | None = None) -> None:
+            self.exc, self.comments = exc, comments or []
+
+        def list_issue_comments(self, repo: str, pr: int) -> list[Any]:
+            if self.exc is not None:
+                raise self.exc
+            return self.comments
+
+        def repo_permission(self, repo: str, login: str) -> str:
+            return "write"
+
+    def typed_pass(client: Any) -> Any:
+        return gate_cmd._typed_pass(client, "o/r", 1, "tester@prod", None, {}, walks="ran")
+
+    unsupported = UnsupportedForgeOperation("list_issue_comments", "tea")
+    assert typed_pass(Broken(unsupported)) == (None, None)
+    garbled = {"author": "maintainer", "association": "MEMBER",
+               "body": f"<!-- fr:obligations run=r1 digest={A} pre=no post=bogus -->"}  # fmt: skip
+    for client in (Broken(GhError("HTTP 502")), Broken(None, [garbled])):
+        with pytest.raises(typer.Exit) as stopped:
+            typed_pass(client)
+        assert stopped.value.exit_code == 2
+
+
 def test_pre_release_is_bound_to_run_and_reviewed_digest() -> None:
     owed = _owed("r1", A, True)
     stale = {"author": "maintainer", "body": release_marker("1" * 40, "2" * 40, "r1", B)}
@@ -257,9 +315,13 @@ class Comments:
     """A PR's comments as the forge lists them, written by `maintainer`, a member with write
     permission; records what is posted."""
 
-    def __init__(self) -> None:
+    def __init__(self, viewer: str = "maintainer") -> None:
         self.comments: list[dict[str, Any]] = []
         self.posted: list[str] = []
+        self.viewer = viewer
+
+    def viewer_login(self) -> str:
+        return self.viewer
 
     def list_issue_comments(self, repo: str, pr: int) -> list[dict[str, Any]]:
         return list(self.comments)
@@ -317,6 +379,20 @@ def test_a_redelivery_that_owes_nothing_replaces_the_earlier_obligations(
     assert missing_post(life, LAND) == {} and unbound_pre(life, LAND, None) == ()
     _publish(monkeypatch, forge, nothing)
     assert len(forge.posted) == 2
+
+
+def test_obligations_are_never_posted_as_an_account_the_readers_ignore(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """l-security-r2: a marker from a bot or read-only account is read by no reader, which
+    would fall back to labels: delivery holds instead, nothing posted."""
+    from fr.verification.labels import LabelSyncError
+
+    for viewer in ("fr-app[bot]", "reader"):
+        forge = Comments(viewer)
+        with pytest.raises(LabelSyncError, match="not one the readers trust"):
+            _publish(monkeypatch, forge, Owed("r1", A, True, ()))
+        assert forge.posted == []
 
 
 def test_stale_obligations_that_cannot_be_replaced_hold_delivery(
@@ -377,3 +453,18 @@ def test_an_unpassed_typed_ops_pre_holds_the_release_whatever_the_labels(
     as_api = [{"body": c["body"], "user": {"login": "maintainer"}} for c in client.comments]
     owed, _, read = checker.lifecycle_read(None, "o/r", as_api, {"maintainer": True})
     assert checker.pre_unreleased(owed, read, MERGED, lambda v, m: follows) is held
+
+
+def test_obligations_that_cannot_be_read_make_the_release_state_unknown() -> None:
+    """A later same-digest marker that owes less is unknown to `fr release status` (and the
+    queue, through the same reader), never "nothing owed"."""
+    from fr.commands.release_cmd import ClientReleaseForge
+    from fr.release_status import GateStateUnknownError, release_status
+
+    client = ReleaseClient()
+    client.comments = [_member(owed_marker(Owed("r1", A, True, ()))),
+                       _member(owed_marker(Owed("r1", A, False, ())))]  # fmt: skip
+    reader = ClientReleaseForge(client, "o/r", 100, follows=lambda v, m: True)  # type: ignore[arg-type]
+    with pytest.raises(GateStateUnknownError, match="obligations markers .* disagree"):
+        release_status(repo="o/r", last_final=None, since=None, forge=reader,
+                       owed_rows=lambda branch: {})  # fmt: skip

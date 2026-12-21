@@ -19,6 +19,17 @@ from fr.settings import SettingsError
 from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
 
 
+def cause(exc: BaseException, *roots: Path) -> str:
+    """*exc*'s text, for a blocker a unit exports off this host: each of *roots* (a checkout,
+    an artifact root) shown as `<checkout>`, the rest made safe (`fr.reason_text`)."""
+    from fr.reason_text import safe_reason
+
+    text = str(exc)
+    for root in roots:
+        text = text.replace(str(root), "<checkout>")
+    return safe_reason(text)
+
+
 def digest(value: Any) -> str:
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
@@ -191,8 +202,9 @@ class Inputs:
                     return {**result, "publication": f"{name} not published"}
             if result["product_reachable"] and not self.problems:
                 result.update(remote_ready=True, publication="published")
-        except SettingsError, GitUnavailableError, OSError, UnicodeError:
-            result["publication"] = "unreadable placement or product ref"
+        except (SettingsError, GitUnavailableError, OSError, UnicodeError) as exc:
+            why = cause(exc, root, self.layout.root)
+            result["publication"] = f"unreadable placement or product ref: {why}"
         return result
 
 
@@ -234,8 +246,10 @@ def collect(root: Path, state: RunState, needs: tuple[str, ...]) -> Inputs:
                 assert source.source and source.digest
                 files[name] = Input(name, state.run, source.source, source.digest)
                 revisions[name] = source.digest
-            except ValueError, SettingsError, OSError:
-                problems.append("unreadable followup or stale review; reshape --reopen-debug")
+            except (ValueError, SettingsError, OSError) as exc:  # the text names its remedy
+                problems.append(
+                    f"unreadable followup or stale review: {cause(exc, root, layout.root)}"
+                )
             continue
         scope = name.removeprefix("journal:")
         refs = {
@@ -260,8 +274,8 @@ def collect(root: Path, state: RunState, needs: tuple[str, ...]) -> Inputs:
             )
             files[name] = entry
             revisions[name] = entry.revision
-        except OSError, ValueError, SettingsError, RunStateError:
-            problems.append(f"unreadable or unowned {name}")
+        except (OSError, ValueError, SettingsError, RunStateError) as exc:
+            problems.append(f"unreadable or unowned {name}: {cause(exc, root, layout.root)}")
     return Inputs(
         layout,
         repo,

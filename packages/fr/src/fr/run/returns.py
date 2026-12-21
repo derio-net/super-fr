@@ -380,7 +380,14 @@ def authorize(
             )
         expected[name] = change.after
     if expected != data.revisions:
-        raise RunStateError(f"{key}: input changed outside this attempt; restore or abandon")
+        changed = ", ".join(
+            f"{n} ({(expected.get(n) or 'none')[:12]} -> {(data.revisions.get(n) or 'none')[:12]})"
+            for n in sorted(expected.keys() | data.revisions.keys())
+            if expected.get(n) != data.revisions.get(n)
+        )
+        raise RunStateError(
+            f"{key}: input changed outside this attempt: {changed}; restore or abandon"
+        )
     return Permit(
         owner.id,
         key,

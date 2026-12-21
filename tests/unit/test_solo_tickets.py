@@ -164,7 +164,7 @@ def test_only_owned_input_edits_are_accepted(tmp_path):
     original = (root / spec).read_text()
     (root / spec).unlink()
     unavailable = status(run)
-    assert "unreadable or unowned spec" in unavailable["blockers"]
+    assert any(b.startswith("unreadable or unowned spec: ") for b in unavailable["blockers"])
     assert (
         run(
             "run",

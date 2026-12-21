@@ -136,20 +136,36 @@ def sync_exit_labels(
     that needs the labels treats as a failure. `ForgeUndeterminable` / `PrNotFound` say
     there is no forge or no open PR to label; any other forge failure, or an unreadable
     remap, raises `LabelSyncError`.
+
+    A schema-2 run's obligations marker (`publish_obligations`) is published whether or not
+    labels are on or the forge can label a PR: it is what the readers hold on. Where it
+    cannot be published (no forge to ask, or one that cannot find the PR) while the run owes
+    something, or what it owes cannot be read, this raises a plain `LabelSyncError`, never
+    `ForgeUndeterminable`, so delivery holds. Under the stealth placement the target takes no
+    comment (R7), so nothing is published there and nothing holds delivery for it; the
+    post-merge gates hold where stealth forbids their pass (§D).
     """
     from fr.acceptance.model import AcceptanceError
+    from fr.placement.forge_guard import in_stealth
     from fr.settings import ledger_block
     from fr.verification.exit import run_exit
     from fr.verification.spec_section import SectionError
 
     off = ledger_block(repo_root, "labels")
-    if off is not None:
+    typed = state.workflow.endswith("@2") and not in_stealth(repo_root)
+    if off is not None and not typed:
         return SyncOutcome(synced=False, off=off)
     try:
         gh = client if client is not None else client_for(repo_root)
         repo, number = _target(repo_root, state, pr, gh)
     except UnsupportedForgeOperation as e:
-        return SyncOutcome(synced=False, warning=f"PR labels not synced: {e}")
+        if typed:
+            _hold_unpublished(repo_root, state, str(e))
+        return SyncOutcome(synced=False, warning=f"PR labels not synced: {e}", off=off)
+    except ForgeUndeterminable as e:  # no PR found stays `PrNotFound`, which deliver refuses
+        if typed:
+            _hold_unpublished(repo_root, state, str(e))
+        raise
     except _FORGE_FAILURES as e:
         raise LabelSyncError(str(e)) from e
     try:
@@ -160,6 +176,9 @@ def sync_exit_labels(
             unknown=True,
             warning=f"PR labels not synced: the exit cannot be read: {e}",
         )
+    if off is not None:
+        publish_obligations(repo_root, state, exit_.gates, gh, repo, number)
+        return SyncOutcome(synced=False, off=off)
     if exit_.remap_problem:
         raise LabelSyncError(
             f"the gate remap is unreadable, so the exit is not known: {exit_.remap_problem}"
@@ -175,11 +194,36 @@ def sync_exit_labels(
         if add or remove:
             gh.edit_pr_labels(repo, number, add=add, remove=remove)
     except UnsupportedForgeOperation as e:
+        if typed:
+            publish_obligations(repo_root, state, exit_.gates, gh, repo, number)
         return SyncOutcome(synced=False, warning=f"PR labels not synced: {e}")
     except _FORGE_FAILURES as e:
         raise LabelSyncError(str(e)) from e
-    publish_obligations(repo_root, state, exit_.gates, gh, repo, number)
+    if typed:
+        publish_obligations(repo_root, state, exit_.gates, gh, repo, number)
     return SyncOutcome(synced=True, added=tuple(sorted(add)), removed=tuple(sorted(remove)))
+
+
+def _hold_unpublished(repo_root: Path, state: RunState, why: str) -> None:
+    """Raise `LabelSyncError` when schema-2 *state* owes typed obligations that cannot be
+    published (*why*: no forge to ask, or one that cannot find the PR), or cannot tell what
+    it owes: nothing could ever pass them. Returns for a run that owes nothing."""
+    from fr.settings import SettingsError
+    from fr.verification.exit import run_exit
+    from fr.verification.lifecycle import run_owed
+
+    try:
+        owed = run_owed(repo_root, state, run_exit(repo_root, state).gates)
+    except (ValueError, OSError, SettingsError) as e:
+        raise LabelSyncError(
+            f"run {state.run}'s typed obligations cannot be read ({e}), and {why}"
+        ) from e
+    if owed is not None and (owed.pre or owed.post):
+        owes = ", ".join(("ops-pre",) * owed.pre + owed.post)
+        raise LabelSyncError(
+            f"run {state.run} owes {owes}, and its obligations cannot be published: {why}; "
+            "nothing could pass them"
+        )
 
 
 def publish_obligations(
@@ -194,8 +238,8 @@ def publish_obligations(
     be replaced: the published obligations would be wrong, so delivery holds."""
     from fr.settings import SettingsError, ledger_block
     from fr.triage.approval import marker_writer, read_lifecycle_markers
-    from fr.triage.label_trust import TrustReader
-    from fr.verification.lifecycle import owed_marker, run_owed
+    from fr.triage.label_trust import Trusted, TrustReader, self_trusted
+    from fr.verification.lifecycle import ObligationsUnknownError, owed_marker, run_owed
 
     try:
         owed = run_owed(repo_root, state, gates)
@@ -214,7 +258,8 @@ def publish_obligations(
     body += "but a pass bound to this run and digest."
     try:
         comments = gh.list_issue_comments(repo, number)
-        life = read_lifecycle_markers(comments, marker_writer(TrustReader(gh, repo)))
+        reader = TrustReader(gh, repo)
+        life = read_lifecycle_markers(comments, marker_writer(reader))
         latest = life.owed.get(state.run)  # what every reader takes for this run
         if latest == owed or (not owes and (latest is None or not (latest.pre or latest.post))):
             return
@@ -223,7 +268,17 @@ def publish_obligations(
                 f"run {state.run} now owes nothing, and {off}: its earlier obligations cannot "
                 "be replaced, so they would hold the PR"
             )
+        # a marker from an account the readers do not trust is read by none of them: they
+        # would fall back to labels, so the marker would publish nothing
+        verdict = self_trusted(reader)
+        if not isinstance(verdict, Trusted):
+            raise LabelSyncError(
+                f"the obligations of run {state.run} were not published: the account fr posts "
+                f"as is not one the readers trust ({verdict.line()})"
+            )
         gh.comment_pr(repo, number, body)
+    except ObligationsUnknownError as e:
+        raise LabelSyncError(f"the obligations published on PR #{number}: {e}") from e
     except UnsupportedForgeOperation as e:
         raise LabelSyncError(f"the obligations of run {state.run} were not published: {e}") from e
     except _FORGE_FAILURES as e:

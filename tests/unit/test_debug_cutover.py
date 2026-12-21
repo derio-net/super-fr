@@ -15,7 +15,7 @@ __all__ = ["origin"]
 
 
 def test_first_collect_is_final_even_when_one_repo_was_missing(
-    tmp_path: Path, origin: Path
+    tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state = _state(_clone(tmp_path, "one", origin))
     write_durable(state, ScopeDurable(state_repo="o/r"))
@@ -26,7 +26,10 @@ def test_first_collect_is_final_even_when_one_repo_was_missing(
             raise TriageError("unreadable")
         return pin if repo == "o/r" else None
 
-    cutover.remember(state, SCOPE_ID, ["o/r", "o/missing", "o/unreadable"], read)
+    said = cutover.remember(state, SCOPE_ID, ["o/r", "o/missing", "o/unreadable"], read)
+    # l-errors-r5: the unreadable repo gets no credit, and the collect says so
+    assert said is not None and "o/unreadable (unreadable)" in said, said
+    assert "never gets legacy debug credit" in said and "o/missing" not in said
 
     def push() -> str:
         return state_ref.push_state(
@@ -52,6 +55,14 @@ def test_first_collect_is_final_even_when_one_repo_was_missing(
     assert cutover.confirmed(restart, SCOPE_ID, "o/r") == pin
     for other in ("o/missing", "o/unreadable", "o/added"):
         assert cutover.confirmed(restart, SCOPE_ID, other) is None
+
+    def broken(*_a: object) -> bytes:
+        raise OSError("io")
+
+    with monkeypatch.context() as m:  # a read that fails is unknown, with its cause
+        m.setattr(cutover.gitseam, "show_bytes", broken)
+        with pytest.raises(TriageError, match="debug cutover .* cannot be read: io"):
+            cutover.confirmed(restart, SCOPE_ID, "o/r")
     (state / cutover.FILE).unlink()
     push()
     assert cutover.confirmed(restart, SCOPE_ID, "o/r") is None

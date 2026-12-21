@@ -163,7 +163,9 @@ def test_a_half_applied_tree_holds_until_restored_then_a_retry_converges(
     held = _resolve(root, record)
 
     assert held.exit_code == 2, held.output
-    assert "input changed outside this attempt; restore or abandon" in held.output
+    flat = " ".join(held.output.split())
+    assert "input changed outside this attempt: plan (" in flat, flat  # names it
+    assert "; restore or abandon" in flat
     assert snapshot(root) == files and head(root) == before, "a held retry writes nothing"
     git(root, "checkout", "--", ".")  # restore: the half-applied writes were never committed
     out = _resolve(root, record)
@@ -197,7 +199,8 @@ def test_a_retry_whose_entry_changed_still_refuses(
     assert out.exit_code == 2, out.output
     # The half-applied journal is drift outside the issued attempt (spec
     # 2026-12-batch-workflow-solo §C): held before any entry is compared, nothing written.
-    assert "input changed outside this attempt; restore or abandon" in out.output
+    flat = " ".join(out.output.split())
+    assert "input changed outside this attempt: plan (" in flat, flat
     text = journal_path(root, "plan", SLUG).read_text()
     assert "a different why" not in text and text.count("id=d-p1 ") == 1
 

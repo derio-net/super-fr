@@ -2,7 +2,10 @@
 
 The caller holds the placement lock. Like the decision, the intent lives outside
 both commits: creating it must not change the ticket or the approved product head.
-Only a fresh intent may call create_pr. A retry can only read the forge.
+Only a fresh intent may call create_pr. A retry can only read the forge. Every refusal
+names the intent file: once the operator has seen on the forge that no draft was made
+(a create the forge refused, or one that never reached it), deleting that file releases it,
+and the next `fr pr create` creates afresh.
 """
 
 from __future__ import annotations
@@ -20,10 +23,14 @@ from fr.hostclient import FORGE_ERRORS
 from fr.run.ticket_inputs import digest
 
 _DRAFT_ERRORS = FORGE_ERRORS + (UnsupportedForgeOperation, OSError, ValidationError)
-_UNCERTAIN = (
-    "draft creation uncertain; inspect the forge and retry the identical fr pr create "
-    "to reconcile, not create again"
-)
+
+
+def _uncertain(path: Path, branch: str) -> str:
+    return (
+        f"draft creation uncertain (intent {path}); inspect the forge and retry the identical "
+        f"fr pr create to reconcile, not create again; once the forge shows no PR for {branch} "
+        f"was made, delete {path} to release the intent"
+    )
 
 
 class _Receipt(BaseModel):
@@ -64,11 +71,17 @@ def open_draft(
         (run, ticket, revision, origin, repo, branch, head, target, title, body, approval)
     )
     path = git_dir / "fr" / "drafts" / f"{digest(branch)}.json"
+    uncertain = _uncertain(path, branch)
     try:
         try:
             intent = _Intent.model_validate_json(path.read_bytes())
         except FileNotFoundError:
             intent = None
+        except (OSError, ValidationError) as error:
+            raise PushRefusedError(
+                f"the draft intent {path} cannot be read ({error}); inspect the forge for a PR "
+                f"from {branch}, then delete {path} and retry"
+            ) from error
         if intent is None:
             if approval:
                 ask.require_approval(
@@ -96,12 +109,12 @@ def open_draft(
             receipt = _Receipt.model_validate(made)
         else:
             if intent.binding != binding:
-                raise PushRefusedError(f"pending draft ticket or payload differs; {_UNCERTAIN}")
+                raise PushRefusedError(f"pending draft ticket or payload differs; {uncertain}")
             if approval and not ask.decided(git_dir, run, "pr", branch, binding):
-                raise PushRefusedError(f"no verified decision for the draft; {_UNCERTAIN}")
+                raise PushRefusedError(f"no verified decision for the draft; {uncertain}")
             found = open_pr_identity(client, repo, branch)
             if not found:
-                raise PushRefusedError(f"no matching open draft; {_UNCERTAIN}")
+                raise PushRefusedError(f"no matching open draft; {uncertain}")
             receipt = _Receipt.model_validate(found)
             # GitLab represents draft status with a prefix on the MR title.
             if (
@@ -120,11 +133,11 @@ def open_draft(
                     )
                 )
             ):
-                raise PushRefusedError(f"open PR differs from the intended draft; {_UNCERTAIN}")
+                raise PushRefusedError(f"open PR differs from the intended draft; {uncertain}")
         if not intent or not intent.receipt:
             _Intent(binding=binding, receipt=receipt).save(path)
         if approval:
             ask.consume(git_dir, "pr", branch)
         return receipt.model_dump(), path
     except _DRAFT_ERRORS as error:
-        raise PushRefusedError(f"{_UNCERTAIN}: {error}") from error
+        raise PushRefusedError(f"{uncertain}: {error}") from error

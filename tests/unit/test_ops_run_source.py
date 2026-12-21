@@ -118,6 +118,27 @@ def test_a_changed_declaration_at_the_same_head_runs_nothing(fix, monkeypatch) -
     assert not (root.parent / "elsewhere").exists()
 
 
+def test_the_ops_loaded_and_trusted_are_the_bytes_the_pin_checked(fix, monkeypatch) -> None:
+    """l-security-r3: a declaration swapped after the pin check (the window between the check
+    and the parse) is never what loads or what the trust tree fingerprints; the next check
+    of the file refuses it."""
+    from fr.ops import trust
+    from fr.ops.source import OpsSource, SourceError, run_source
+
+    root, _ = fix
+    source = run_source(root, "r")
+    assert source.carrier is not None and source.declaration is not None
+    pinned_blob = trust._blob(source.declaration.encode())
+    source.carrier.write_text(source.declaration.replace("touch ../deployed", "touch ../elsewhere"))
+    with monkeypatch.context() as m:  # the check passed; the swap lands before the parse
+        m.setattr(OpsSource, "check", lambda self: None)
+        (deploy,) = [lo.op for lo in source.load().ops if lo.op.id == "deploy"]
+        assert deploy.apply == "touch ../deployed"
+        assert source.trust_tree()[f"{trust.ARTIFACT_PREFIX}followup"] == pinned_blob
+    with pytest.raises(SourceError, match="followup changed"):
+        source.load()
+
+
 def test_a_fresh_host_or_another_runs_grant_is_no_trust(fix, monkeypatch, tmp_path) -> None:
     import json
 

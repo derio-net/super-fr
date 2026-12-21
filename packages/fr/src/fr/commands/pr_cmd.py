@@ -202,8 +202,13 @@ def create_cmd(
             from fr.git_policy.push import _git
             from fr.run.publication import waiting
 
-            if solo.cursor != "deliver" or waiting(repo_root, solo):
-                raise PushRefusedError("open the draft during delivery after publication")
+            if solo.cursor != "deliver":
+                raise PushRefusedError(
+                    f"open the draft during delivery after publication (run {solo.run} is at "
+                    f"{solo.cursor})"
+                )
+            if why := waiting(repo_root, solo):
+                raise PushRefusedError(f"open the draft during delivery after publication: {why}")
             pushed = _git(
                 repo_root, "ls-remote", "--heads", "origin", f"refs/heads/{branch}"
             ).split()

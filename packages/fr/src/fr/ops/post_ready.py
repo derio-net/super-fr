@@ -4,12 +4,14 @@
 `fr ops gate` serves a debug run with no plan only its pre unit, so its post-merge ops run
 through `fr ops apply --run` (and close through `attest`/`prove --run`). Before any of them
 runs, these hold them to the post unit's own checks, read from the forge, never from another
-host: the PR merged; the obligations it published are the declaration the run pinned; when
-they owe `ops-pre`, the run's latest release is for that declaration and names the merged
-head or a head the merged head follows by a clean succession (an unpassed ops-pre never
-lets its post-merge ops run); and no PR that landed earlier still holds an `ops-post`
-instance that orders against these ops' instances (R29d). Any read failing raises: unknown is
-never "ready".
+host: the PR merged; the obligations it published are, whole, the ones the run's pinned
+declaration gives; when they owe `ops-pre`, the run's latest release is for that declaration
+and names the merged head or a head the merged head follows by a clean succession (an
+unpassed ops-pre never lets its post-merge ops run); and no PR that landed earlier still holds
+an `ops-post` instance that orders against these ops' instances (R29d), by its label or by the
+typed obligations its runs published (a removed label erases none). Typed obligations are
+read for the PRs landed since the last final tag (every landed PR when there is none), the
+window the release readers read them in. Any read failing raises: unknown is never "ready".
 """
 
 from __future__ import annotations
@@ -46,22 +48,55 @@ def post_instances(ops: Sequence[LoadedOp]) -> list[str]:
     )
 
 
+def _typed_earlier(
+    forge: ReadyForge, repo: str, pr: int, subjects: Sequence[str], trusted: Any
+) -> dict[int, frozenset[str]]:
+    """PR -> the post-merge instances its typed obligations still owe at its landing, for each
+    PR the first-parent *subjects* (newest first) show landed before *pr*; none when *pr* is
+    not among them (it landed before the window). A read failing raises."""
+    from fr.ops.order import OrderReadError, landed
+    from fr.triage.approval import read_lifecycle_markers
+    from fr.verification.lifecycle import missing_post
+
+    order = landed(subjects)
+    if pr not in order:
+        return {}
+    out: dict[int, frozenset[str]] = {}
+    for n in order[: order.index(pr)]:
+        life = read_lifecycle_markers(forge.list_issue_comments(repo, n), trusted)
+        if not life.typed:
+            continue
+        landing = str(forge.pr_view(repo, n).get("head_oid") or "")
+        if not landing:
+            raise OrderReadError(f"PR #{n}'s merged head was not read, so what it owes is unknown")
+        left = frozenset(i for insts in missing_post(life, landing).values() for i in insts)
+        if left:
+            out[n] = left
+    return out
+
+
 def refusal(
     source: OpsSource,
     ops: Sequence[LoadedOp],
     *,
     connect: Callable[[], tuple[ReadyForge, str]],
     subjects: Callable[[], Sequence[str]],
+    since_final: Callable[[], Sequence[str]],
     follows: Callable[[str, str], bool],
 ) -> str | None:
     """Why the post-merge ops among *ops* of the planless run *source* names may not run, or
     None (also for a plan's source and for no post-merge op). *connect*: the forge and the
     PR's `OWNER/REPO`, asked only once a PR is recorded; *subjects*: the default branch's
-    first-parent subjects, newest first; *follows(verified, merged)*: a clean succession."""
+    first-parent subjects, newest first, and *since_final* those since the last final tag
+    (all of them with none); *follows(verified, merged)*: a clean succession. Raises
+    `ObligationsUnknownError` (a `ValueError`) when published obligations cannot be read."""
     from fr.ops.gate import pr_number
-    from fr.ops.order import earlier_open
+    from fr.ops.order import earlier_open, orders_against
+    from fr.settings import SettingsError
     from fr.triage.approval import marker_writer, read_lifecycle_markers
     from fr.triage.label_trust import TrustReader
+    from fr.verification.exit import run_exit
+    from fr.verification.lifecycle import run_owed
 
     instances = post_instances(ops)
     state = source.run
@@ -79,11 +114,14 @@ def refusal(
     merged = str(view.get("head_oid") or "")
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", merged):
         return f"PR #{pr}'s merged head was not read; nothing ran"
-    life = read_lifecycle_markers(
-        forge.list_issue_comments(repo, pr), marker_writer(TrustReader(forge, repo))
-    )
+    try:
+        want = run_owed(source.root, state, run_exit(source.root, state).gates)
+    except (ValueError, OSError, SettingsError) as exc:
+        return f"run {run}'s typed obligations cannot be read: {exc}; nothing ran"
+    trusted = marker_writer(TrustReader(forge, repo))
+    life = read_lifecycle_markers(forge.list_issue_comments(repo, pr), trusted)
     published = life.owed.get(run)
-    if published is None or published.digest != source.digest:
+    if published is None or published.digest != source.digest or published != want:
         return (
             f"run {run}'s pinned declaration is not the one its delivery published on PR #{pr}: "
             "nothing can pass its ops; nothing ran"
@@ -99,10 +137,15 @@ def refusal(
                 f"PR #{pr} merged at {merged[:12]} without an ops-pre pass of run {run}'s "
                 "declaration at that head: its post-merge ops do not run; nothing ran"
             )
+    typed = _typed_earlier(forge, repo, pr, since_final(), trusted)
     for instance in instances:
-        earlier = earlier_open(repo, pr, instance, forge=forge, git=subjects)
-        if earlier:
-            named = "; ".join(f"PR #{n} ({', '.join(i)})" for n, i in earlier)
+        held = {n: set(i) for n, i in earlier_open(repo, pr, instance, forge=forge, git=subjects)}
+        for n, owed in typed.items():
+            hits = {i for i in owed if orders_against(instance, i)}
+            if hits:
+                held.setdefault(n, set()).update(hits)
+        if held:
+            named = "; ".join(f"PR #{n} ({', '.join(sorted(i))})" for n, i in sorted(held.items()))
             return (
                 f"{instance} waits for the post-merge ops of PRs that landed earlier: {named}; "
                 "nothing ran"

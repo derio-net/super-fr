@@ -867,14 +867,22 @@ def _confirmed_proof(
     tested, _, rest = original.removeprefix("ci:").partition("+")
     base, _, identity = rest.partition(";proof=")
     expected = identity.partition(";tree=")[0].partition(".")[2]
-    if (
-        not expected
-        or base != pinned
-        or tested != _git(root, "rev-parse", "HEAD^").strip()
-        or head != _git(root, "rev-parse", "HEAD").strip()
-        or code_tree(root, tested) != code_tree(root, head)
-    ):
-        raise CiEvidenceRefused("the returned CI head or base changed")
+    if not expected:
+        raise CiEvidenceRefused("the returned CI proof names no gate runs")
+    if base != pinned:
+        raise CiEvidenceRefused(f"the returned CI proof's base changed: {base} -> {pinned}")
+    parent = _git(root, "rev-parse", "HEAD^").strip()
+    if tested != parent:
+        raise CiEvidenceRefused(
+            f"the returned CI proof tested {tested[:12]}, not the receipt's parent {parent[:12]}"
+        )
+    now = _git(root, "rev-parse", "HEAD").strip()
+    if head != now:
+        raise CiEvidenceRefused(f"the returned CI head changed: {head[:12]} -> {now[:12]}")
+    if code_tree(root, tested) != code_tree(root, head):
+        raise CiEvidenceRefused(
+            f"the receipt commit {head[:12]} changes product code over the tested {tested[:12]}"
+        )
     runs = []
     for check in client.commit_checks(repo, tested):
         if check.get("name") not in gates:
@@ -888,8 +896,12 @@ def _confirmed_proof(
         ):
             raise CiEvidenceRefused("the returned CI proof no longer passed")
         runs.append((check["name"], check.get("run_id"), check.get("run_attempt")))
-    if digest((pr, sorted(runs))) != expected:
-        raise CiEvidenceRefused("the returned CI proof was replaced")
+    if (now_proof := digest((pr, sorted(runs)))) != expected:
+        raise CiEvidenceRefused(
+            f"the returned CI proof was replaced: its gate runs now give {now_proof[:12]}, "
+            f"the recorded proof is {expected[:12]} (runs: "
+            f"{', '.join(f'{n} {i}/{a}' for n, i, a in sorted(runs)) or 'none'})"
+        )
 
 
 def verify_ci(
@@ -925,8 +937,8 @@ def verify_ci(
     pinned = (
         proof_base(repo_root, expected_base, actual=base) if expected_base is not None else None
     )
-    if recovery and recovery.partition("+")[2].partition(";")[0] != pinned:
-        raise CiEvidenceRefused("the returned CI proof's base changed")
+    if recovery and (recorded := recovery.partition("+")[2].partition(";")[0]) != pinned:
+        raise CiEvidenceRefused(f"the returned CI proof's base changed: {recorded} -> {pinned}")
     gates = _gate_names(repo_root, client, repo, base)
     ci_sha, checks, walked, ci_running = _ci_sha(
         repo_root, client, repo, gates, head, bound=pinned is not None

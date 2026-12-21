@@ -8,7 +8,7 @@ from fr.ghclient import HostRefusedError
 from fr.git import GitUnavailableError
 from fr.hostclient import FORGE_ERRORS, PrIdentityError, client_for
 from fr.run import ci_evidence, units
-from fr.run.ci_evidence import CiEvidenceRefused, CiPending
+from fr.run.ci_evidence import CiEvidenceRefused
 from fr.run.code_tree import code_tree, dirty_code_paths
 from fr.run.evidence.suite import FRESH_LOG_WITNESS, REUSED_PREFIX, TREE_SEP
 from fr.run.model import RunState
@@ -43,7 +43,9 @@ def _check(root: Path, state: RunState, witness: str, pr: str | None) -> None:
 
 
 def revalidate(root: Path, state: RunState, key: str) -> None:
-    """Raise CiPending (75) or CiEvidenceRefused (2). Never redo a completed effect."""
+    """Raise CiPending (75) while the returned proof's CI is still running, or
+    CiEvidenceRefused (2), which also names a forge that could not be read: an outage is
+    never pending CI. Never redo a completed effect."""
     for record in state.steps.values():
         for unit in units.unit_keys(record):
             attempts = units.attempts(record, unit)
@@ -70,6 +72,8 @@ def revalidate(root: Path, state: RunState, key: str) -> None:
             except (GitUnavailableError, HostRefusedError, PrIdentityError) as exc:
                 raise CiEvidenceRefused(f"{unit}: cannot revalidate tests: {exc}") from exc
             except FORGE_ERRORS as exc:
-                raise CiPending(ticket.product_head, f"cannot read the forge: {exc}") from exc
+                raise CiEvidenceRefused(
+                    f"{unit}: cannot read the forge to revalidate tests (not pending CI): {exc}"
+                ) from exc
             return
     raise CiEvidenceRefused("publication receipt does not identify a current returned unit")

@@ -75,29 +75,40 @@ def _original(target: Path, base: str) -> str | None:
 
 def remember(
     target: Path, sid: str, repos: Iterable[str], tip: Callable[[str], str | None]
-) -> None:
-    """Record the entire first collection or none of it. Never fill gaps later."""
+) -> str | None:
+    """Record the entire first collection or none of it. Never fill gaps later: a repo whose
+    tip cannot be read is recorded with none, so it never gets legacy debug credit (a later
+    tip would credit runs made after the cutover). Returns what failed, for the caller to
+    say: a read that failed is never silent."""
     if (target / FILE).exists() or (target / PENDING).exists():
-        return
+        return None
     with driver_state_lock(target, say=lambda _: None, what="observe debug cutover"):
         if contained(target, FILE).exists() or contained(target, PENDING).exists():
-            return
+            return None
         base = state_ref.read_base(target, ref=state_ref.ref_name(sid))
         if base:
             try:
                 if _original(target, base):
-                    return
-            except TriageError:
-                return  # never reseed a disappeared or unreadable scope
+                    return None
+            except TriageError as exc:  # never reseed a disappeared or unreadable scope
+                return f"the original debug cutover cannot be read: {exc}"
         tips = {}
+        unread = []
         for repo in repos:
             try:
                 sha = tip(repo)
-            except OSError, ValueError, TriageError, SettingsError:
+            except (OSError, ValueError, TriageError, SettingsError) as exc:
                 sha = None
+                unread.append(f"{repo} ({exc})")
             tips[repo.lower()] = sha if sha and re.fullmatch("[a-f0-9]{40}", sha) else None
         data = Cutover(schema_version=1, scope=sid, tips=tips)
         write_text_atomic(target / PENDING, yaml.safe_dump(data.model_dump()))
+    if unread:
+        return (
+            f"the placement tip of {', '.join(unread)} could not be read, so it is recorded "
+            "with none and never gets legacy debug credit"
+        )
+    return None
 
 
 def publish(
@@ -160,7 +171,8 @@ def settle(
 
 
 def confirmed(target: Path, sid: str, repo: str) -> str | None:
-    """An older client claim, a local draft and a stale reader give no credit."""
+    """An older client claim, a local draft and a stale reader give no credit (None). A
+    read that fails raises `TriageError` with its cause: unknown, never "no credit"."""
     try:
         path = contained(target, FILE)
         if not path.is_file():
@@ -179,5 +191,5 @@ def confirmed(target: Path, sid: str, repo: str) -> str | None:
         data = Cutover.model_validate(yaml.load(raw, Loader=StrictLoader))  # noqa: S506
         sha = data.tips.get(repo.lower())
         return sha if data.scope == sid and sha and re.fullmatch("[a-f0-9]{40}", sha) else None
-    except OSError, ValueError, TriageError, yaml.YAMLError:
-        return None
+    except (OSError, ValueError, TriageError, yaml.YAMLError) as exc:
+        raise TriageError(f"the debug cutover of scope {sid} cannot be read: {exc}") from exc

@@ -3,7 +3,9 @@ pinned declaration (spec 2026-12-batch-workflow-solo §D).
 
 A plan source is what `fr ops` always read. A run source reads the `followup` the debug step
 recorded and checks its pin on every call: the declaration's digest must be the one the run's
-accepted `debug` step recorded, so a changed declaration at an unchanged head never runs.
+accepted `debug` step recorded, so a changed declaration at an unchanged head never runs. The
+ops it loads and the trust tree it gives are parsed from the very text whose fingerprint was
+checked against the pin (`declaration`), never from a second read of the file.
 Its evidence is `op` entries in the run's own debug journal before the merge, and in that
 journal's `after-merge/` part afterward, read in that order. A trust grant for it is keyed by
 the run and holds the declaration's digest, so a grant for one declaration is never one for
@@ -32,8 +34,9 @@ class SourceError(ValueError):
 
 @dataclass(frozen=True)
 class OpsSource:
-    """One op set's origin. *plan_dir* for a plan; *run*, *carrier* and *digest* for a run's
-    declaration. *key* names its trust grant and its evidence journal header."""
+    """One op set's origin. *plan_dir* for a plan; *run*, *carrier*, *digest* and
+    *declaration* (the text read and checked against the pin) for a run's declaration. *key*
+    names its trust grant and its evidence journal header."""
 
     root: Path
     key: str
@@ -42,6 +45,7 @@ class OpsSource:
     carrier: Path | None = None
     digest: str | None = None
     journal_name: str | None = None
+    declaration: str | None = None
 
     @property
     def selector(self) -> str:
@@ -61,17 +65,20 @@ class OpsSource:
             return load_ops(self.plan_dir, self.root, runbook=runbook, ids=ids)
         if runbook:
             raise SourceError("a runbook op's evidence needs a named plan: pass --plan <dir>")
-        assert self.carrier is not None
+        assert self.carrier is not None and self.declaration is not None
         self.check()
-        loaded = parse_followup(self.carrier.read_text()).loaded(self.carrier)
+        loaded = parse_followup(self.declaration).loaded(self.carrier)
         return OpSet(tuple(lo for lo in loaded.ops if not ids or lo.op.id in ids))
 
     def check(self) -> None:
-        """Raise `SourceError` unless the declaration on disk is the one the run pinned."""
+        """Raise `SourceError` unless the declaration on disk, and the text this source holds,
+        are the one the run pinned."""
         from fr.run.followup import fingerprint
 
         if self.carrier is None:
             return
+        if self.declaration is None or fingerprint(self.declaration) != self.digest:
+            raise SourceError(f"{self.key}: the declaration held is not the pinned one")
         try:
             text = self.carrier.read_text()
         except OSError as exc:
@@ -93,8 +100,9 @@ class OpsSource:
 
         if self.plan_dir is not None:
             return trust.artifact_tree(self.root, self.plan_dir)
-        assert self.carrier is not None
-        out = {f"{trust.ARTIFACT_PREFIX}followup": trust._blob(self.carrier.read_bytes())}
+        assert self.carrier is not None and self.declaration is not None
+        self.check()
+        out = {f"{trust.ARTIFACT_PREFIX}followup": trust._blob(self.declaration.encode())}
         if trust._placement(self.root) is not None:
             config = trust._ops_config(self.root)
             if config is not None:
@@ -179,4 +187,5 @@ def run_source(root: Path, run_id: str, *, state: RunState | None = None) -> Ops
         carrier=carrier,
         digest=source.digest,
         journal_name=name[1],
+        declaration=text,
     )

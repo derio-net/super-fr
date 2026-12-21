@@ -13,6 +13,13 @@ carried cannot name the head that carries it, so it never discharges a step `fr 
 reads. Only `ran` and `na` discharge one; `owed` and `fail` keep it held. A reader that knows
 the PR has not merged, or cannot read the head it merged at, passes `UNLANDED`: then no outcome
 discharges a step (the Definition of Done, the close-out).
+
+A journal entry is no human receipt (as for the pre-merge results, `fr.tester.pre`): the walker
+records an outcome only after the human confirms it at a terminal, and then writes a private
+receipt of its binding line outside the checkout on this host. `fr gate pass` passes a planless
+tester instance only when each discharging outcome has its receipt here (`require_receipts`),
+so whoever can write the journal or its `after-merge/` part cannot pass the instance by hand;
+a step recorded on another host is walked again here.
 """
 
 from __future__ import annotations
@@ -130,6 +137,80 @@ def latest_outcomes(
     return latest
 
 
+def _receipt(root: Path, repo: str, o: Outcome) -> Path:
+    """Where this host keeps the receipt of outcome *o* on *repo*'s PR: private, at the user
+    level, never inside the checkout."""
+    from fr.artifacts.layout import layout_for
+    from fr.run.followup import fingerprint
+
+    home = Path.home() / ".local" / "state" / "fr" / "tester-post"
+    path = home / fingerprint(f"{repo}:{binding_line(o)}")
+    at = layout_for(root, read_only=True)
+    if any(path.resolve().is_relative_to(p.resolve()) for p in (root, at.root)):
+        raise PostWalkError("the tester receipt must be outside the checkout")
+    if home.is_symlink() or path.is_symlink():
+        raise PostWalkError("the tester receipt is a link")
+    return path
+
+
+def receipted(root: Path, repo: str, o: Outcome) -> bool:
+    """Whether this host holds a private receipt, owned by this user, for outcome *o*."""
+    import os
+
+    path = _receipt(root, repo, o)
+    try:
+        return (
+            path.is_file()
+            and not any(
+                p.stat().st_mode & 0o077 or p.stat().st_uid != os.getuid()
+                for p in (path, path.parent)
+            )
+            and path.read_text() == binding_line(o)
+        )
+    except OSError:
+        return False
+
+
+def _write_receipt(root: Path, repo: str, o: Outcome) -> None:
+    import os
+
+    from fr.artifacts.atomic import write_text_atomic
+
+    path = _receipt(root, repo, o)
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if path.parent.stat().st_uid != os.getuid() or path.parent.stat().st_mode & 0o077:
+        raise PostWalkError(f"the tester receipt directory {path.parent} must be private")
+    write_text_atomic(path, binding_line(o), mode=0o600)
+
+
+def require_receipts(root: Path, state: RunState, instance: str, landing: str, repo: str) -> None:
+    """Raise `PostWalkError` unless every post-merge step *instance* owns whose latest bound
+    outcome discharges it has this host's receipt: a journal entry alone passes nothing."""
+    from fr.journal.model import JournalParseError
+
+    source, declaration = _declared(root, state)
+    assert source.digest is not None
+    try:
+        latest = latest_outcomes(
+            source.journals() or [], state.run, instance, source.digest, landing, strict=True
+        )
+    except (OSError, JournalParseError) as exc:
+        raise PostWalkError(f"run {state.run}'s debug journal cannot be read: {exc}") from exc
+    bare = [
+        step.id
+        for step in post_steps(declaration, instance)
+        if (o := latest.get(step.id)) is not None
+        and o.outcome in DISCHARGING
+        and not receipted(root, repo, o)
+    ]
+    if bare:
+        raise PostWalkError(
+            f"{instance}: no receipt on this host of a human confirming step(s) "
+            f"{', '.join(bare)}; walk them here at a terminal: "
+            f"`fr tester gate --run {state.run} --yes`"
+        )
+
+
 def _declared(root: Path, state: RunState) -> tuple[OpsSource, Followup]:
     from fr.ops.source import SourceError, run_source
     from fr.run.followup import parse_followup
@@ -137,8 +218,8 @@ def _declared(root: Path, state: RunState) -> tuple[OpsSource, Followup]:
     try:
         source = run_source(root, state.run, state=state)
         source.check()
-        assert source.carrier is not None and source.digest is not None
-        return source, parse_followup(source.carrier.read_text())
+        assert source.declaration is not None and source.digest is not None
+        return source, parse_followup(source.declaration)
     except (SourceError, ValueError, OSError) as exc:
         raise PostWalkError(
             f"run {state.run}'s reviewed declaration cannot be read: {exc}"
@@ -242,12 +323,15 @@ def _instance(w: PostWalk, landing: str, digest: str) -> str | None:
     from fr.triage.label_trust import TrustReader
     from fr.verification.exit import run_exit
     from fr.verification.labels import walker_command
-    from fr.verification.lifecycle import missing_post
+    from fr.verification.lifecycle import ObligationsUnknownError, missing_post
 
     run = w.state.run
-    life = read_lifecycle_markers(
-        w.forge.list_issue_comments(w.repo, w.pr), marker_writer(TrustReader(w.forge, w.repo))
-    )
+    try:
+        life = read_lifecycle_markers(
+            w.forge.list_issue_comments(w.repo, w.pr), marker_writer(TrustReader(w.forge, w.repo))
+        )
+    except ObligationsUnknownError as exc:
+        raise PostWalkError(f"PR #{w.pr}: {exc}; nothing can pass them") from exc
     published = life.owed.get(run)
     if published is None or published.digest != digest:
         raise PostWalkError(
@@ -270,13 +354,26 @@ def _instance(w: PostWalk, landing: str, digest: str) -> str | None:
     return mine
 
 
+def _strict_entries(source: OpsSource) -> list[Any]:
+    """Every entry of *source*'s journal parts, read strictly: a part that exists but cannot
+    be read or parsed raises `PostWalkError`, never reads as no entries."""
+    from fr.journal.model import JournalParseError, parse_journal
+
+    try:
+        return [
+            e for p in source.journals() or [] if p.exists() for e in parse_journal(p.read_text())
+        ]
+    except (OSError, JournalParseError) as exc:
+        raise PostWalkError(f"the debug journal cannot be read, nothing recorded: {exc}") from exc
+
+
 def _record(w: PostWalk, source: OpsSource, o: Outcome, text: str) -> None:
-    from fr.journal.model import JournalEntry, append_journal_entry, entries_at, journal_now
+    from fr.journal.model import JournalEntry, append_journal_entry, journal_now
     from fr.ops.record_commit import recording
 
     assert source.journal_name is not None
     path = source.journal()
-    taken = {e.id for p in source.journals() or [] for e in entries_at(p)}
+    taken = {e.id for e in _strict_entries(source)}
     sid, k = f"{ENTRY_PREFIX}{o.step}", 1
     while sid in taken:
         k += 1
@@ -297,6 +394,7 @@ def _record(w: PostWalk, source: OpsSource, o: Outcome, text: str) -> None:
 
     with recording(w.root, source.key, path) as rec:
         rec.write(append, phase="post-merge")  # pushed at once under quiet
+    _write_receipt(w.root, w.repo, o)
 
 
 def walk(w: PostWalk) -> int:
@@ -304,6 +402,7 @@ def walk(w: PostWalk) -> int:
     answer, and pass the instance with `fr gate pass` once every step is discharged: 0 when
     passed or nothing is owed, 1 when something stays owed or was declined, 2 on a refusal
     (`PostWalkError`). Without a prompt, a preview that changes nothing."""
+    from fr.journal.model import JournalParseError
     from fr.ops.answers import TooManyMisses, ask_answer
 
     run = w.state.run
@@ -320,13 +419,21 @@ def walk(w: PostWalk) -> int:
         w.say(f"run {run} owes no tester instance on PR #{w.pr}; nothing to walk")
         return 0
     steps = post_steps(declaration, instance)
-    latest = latest_outcomes(source.journals() or [], run, instance, source.digest, landing)
+    try:
+        latest = latest_outcomes(
+            source.journals() or [], run, instance, source.digest, landing, strict=True
+        )
+    except (OSError, JournalParseError) as exc:
+        raise PostWalkError(f"run {run}'s debug journal cannot be read: {exc}") from exc
     w.say(f"Tester gate of run {run}: {instance} on PR #{w.pr}, landed at {landing[:12]}")
     open_steps = []
     for step in steps:
         o = latest.get(step.id)
-        done = o is not None and o.outcome in DISCHARGING
-        w.say(f"  {step.id}: {step.action} — expect {step.expect} [{o.outcome if o else 'none'}]")
+        done = o is not None and o.outcome in DISCHARGING and receipted(w.root, w.repo, o)
+        shown = o.outcome if o else "none"
+        if o is not None and o.outcome in DISCHARGING and not done:
+            shown += ", no receipt on this host"
+        w.say(f"  {step.id}: {step.action} — expect {step.expect} [{shown}]")
         if not done:
             open_steps.append(step)
     notes = f"Tester gate of run {run}: post-merge steps of {instance} recorded"
@@ -355,7 +462,11 @@ def walk(w: PostWalk) -> int:
         _record(w, source, o, said)
         latest[step.id] = o
     held = [
-        s.id for s in steps if latest.get(s.id) is None or latest[s.id].outcome not in DISCHARGING
+        s.id
+        for s in steps
+        if (o := latest.get(s.id)) is None
+        or o.outcome not in DISCHARGING
+        or not receipted(w.root, w.repo, o)
     ]
     if held:
         w.say(f"{instance} still owes {', '.join(held)}; no pass was run")

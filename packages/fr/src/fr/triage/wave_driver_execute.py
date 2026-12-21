@@ -769,8 +769,8 @@ class ExecuteMixin(DriverState):
         client = self.client(facts, repo)
         try:  # §D: a typed instance passes only through its walker, bound to its run
             life = self.pr_lifecycle(facts, repo, action.pr)
-        except _GATE_WRITE_FAILURES as exc:  # unread obligations are unknown: no pass
-            self.failed_write = True
+        except _GATE_WRITE_FAILURES + (ValueError,) as exc:  # unread or unknown obligations
+            self.failed_write = True  # (`ObligationsUnknownError`, a ValueError): no pass
             return f"gate pass not tried, retried next pass: {exc}", False
         try:
             pass_gate(

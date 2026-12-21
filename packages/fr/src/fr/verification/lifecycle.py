@@ -4,7 +4,11 @@ A schema-2 run's typed obligations are published on its PR once, at delivery, as
 obligations marker a write-access account wrote: the run, the digest of the reviewed
 obligations, whether `ops-pre` is owed and the post-merge instances owed. A removed label
 never erases it, and a later delivery of the same run after a changed declaration replaces it
-(the last marker per run counts), which voids every pass bound to the old digest.
+(the last marker per run counts), which voids every pass bound to the old digest. A digest
+names its obligations, so two trusted markers of one run and one digest that disagree, or a
+trusted comment opening with the marker that does not parse, are unknown
+(`ObligationsUnknownError`), which every reader holds on; a reader that can read the run's
+source compares the whole published set with it, never the digest alone.
 
 Every pass of a schema-2 run is qualified: the `ops-pre` release marker names the run and the
 digest beside its head and patch-id, and a post-merge gate-pass marker names the run, the
@@ -39,6 +43,10 @@ _OWED_RE = re.compile(
     rf"<!-- fr:obligations run=(?P<run>{_RUN}) digest=(?P<digest>{_DIGEST}) "
     rf"pre=(?P<pre>yes|no) post=(?P<post>\S+) -->"
 )
+
+
+class ObligationsUnknownError(ValueError):
+    """A PR's published obligations cannot be read: unknown, which holds (R13)."""
 
 
 @dataclass(frozen=True)
@@ -174,15 +182,24 @@ Trusted = Callable[[Comment], bool]
 
 def read_lifecycle(comments: Sequence[Comment], trusted: Trusted) -> Lifecycle:
     """The lifecycle markers of *comments* whose author *trusted* accepts, each at the start
-    of its body (a quoted marker is none). *trusted* is asked only of a comment carrying one."""
+    of its body (a quoted marker is none). *trusted* is asked only of a comment carrying one.
+    Raises `ObligationsUnknownError` for a trusted obligations marker that does not parse, or
+    one that names a run and digest an earlier one named with other obligations."""
     from fr.verification.labels import parse_gate_pass
 
     owed: dict[str, Owed] = {}
+    seen: dict[tuple[str, str], Owed] = {}
     passes: list[Pass] = []
     releases: list[Release] = []
     for c in comments:
         body = str(c.get("body") or "")
         found_owed = parse_owed(body)
+        if found_owed is None and body.lstrip().startswith(OWED_MARKER) and trusted(c):
+            first = body.lstrip().split("\n", 1)[0][:200]
+            raise ObligationsUnknownError(
+                f"a comment by {c.get('author') or '?'} opens with an obligations marker fr "
+                f"cannot read ({first!r}): the published obligations are unknown"
+            )
         found_pass = parse_gate_pass(body)
         if found_pass is not None and not found_pass.qualified:
             found_pass = None  # an unqualified pass credits no typed obligation
@@ -192,6 +209,13 @@ def read_lifecycle(comments: Sequence[Comment], trusted: Trusted) -> Lifecycle:
         if not trusted(c):
             continue
         if found_owed is not None:
+            earlier = seen.setdefault((found_owed.run, found_owed.digest), found_owed)
+            if earlier != found_owed:
+                raise ObligationsUnknownError(
+                    f"run {found_owed.run}'s obligations markers for digest "
+                    f"{found_owed.digest[:12]} disagree ({owed_marker(earlier)} then "
+                    f"{owed_marker(found_owed)}): the published obligations are unknown"
+                )
             owed.pop(found_owed.run, None)
             owed[found_owed.run] = found_owed
         if found_pass is not None:

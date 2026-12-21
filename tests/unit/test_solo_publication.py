@@ -312,3 +312,75 @@ def test_stealth_keeps_the_result_when_tracking_rejects_it(tmp_path, monkeypatch
     assert (wt.parent / "count").read_text() == "edited\n"
     assert git(track, "rev-parse", "main") == git(artifact_root(wt), "rev-parse", "HEAD")
     assert not git(wt, "ls-remote", "--heads", "origin", "feat/book")
+
+
+def test_an_unreadable_publication_names_its_cause_without_the_checkout(
+    tmp_path, monkeypatch
+) -> None:
+    """l-errors-r1: what could not be read is said (a unit exports it, so the checkout's path
+    is not), never only "repair placement"."""
+    from types import SimpleNamespace
+
+    from fr.run import publication
+    from fr.settings import SettingsError
+
+    def unreadable(root: Path, state: object, reading: bool = False) -> None:
+        raise SettingsError(f"{root}/.fr/settings.yaml: not YAML")
+
+    monkeypatch.setattr(publication, "destination", unreadable)
+    why = publication.waiting(tmp_path, SimpleNamespace(workflow="fr-goal@2"))  # type: ignore[arg-type]
+    assert why == (
+        "unreadable boundary publication (<checkout>/.fr/settings.yaml: not YAML); repair placement"
+    )
+
+
+def test_a_returned_ci_proof_that_moved_names_what_moved(tmp_path) -> None:
+    """lens-batch-refusal-detail: a changed base names the old and new base, and a replaced
+    proof names the proof its runs now give beside the recorded one."""
+    from fr.run.ci_evidence import CiEvidenceRefused, _confirmed_proof
+
+    root = make_repo(tmp_path)
+    git(root, "commit", "-q", "--allow-empty", "-m", "receipt")
+    tested = git(root, "rev-parse", "HEAD^").strip()
+    head = git(root, "rev-parse", "HEAD").strip()
+
+    class Checks:
+        def commit_checks(self, repo: str, sha: str) -> list[dict[str, object]]:
+            return [{"name": "ci", "status": "completed", "conclusion": "success",
+                     "run_status": "completed", "run_conclusion": "success",
+                     "run_id": 7, "run_attempt": 2}]  # fmt: skip
+
+    original = f"ci:{tested}+b1;proof=m.{'0' * 64}"
+    with pytest.raises(CiEvidenceRefused, match="base changed: b1 -> b2"):
+        _confirmed_proof(root, Checks(), "o/r", 1, ["ci"], original, head, "b2")
+    with pytest.raises(CiEvidenceRefused, match="was replaced: .* recorded proof is 000000000000"):
+        _confirmed_proof(root, Checks(), "o/r", 1, ["ci"], original, head, "b1")
+
+
+def test_a_forge_outage_while_revalidating_a_proof_is_not_pending_ci(monkeypatch) -> None:
+    """l-errors-r8: a forge that cannot be read refuses (exit 2) naming the forge; only CI
+    still running is pending (75)."""
+    from types import SimpleNamespace
+
+    from fr.run import proof_recovery, units
+    from fr.run.ci_evidence import CiEvidenceRefused
+    from fr.run.ticket_inputs import digest
+
+    from tests.unit.fakes import FakeGhError
+
+    terms = {"evidence": ["tests"], "emits": []}
+    ticket = SimpleNamespace(
+        id="t", number=1, refusal=None, effect="agent", terms=terms, product_head="h"
+    )
+    attempt = SimpleNamespace(ticket=ticket, outcome="done")
+    state = SimpleNamespace(steps={"deliver": SimpleNamespace(emitted={})}, pr=None)
+    monkeypatch.setattr(units, "unit_keys", lambda record: ["step/deliver"])
+    monkeypatch.setattr(units, "attempts", lambda record, unit: [attempt])
+    monkeypatch.setattr(units, "evidence_of", lambda record, unit: {"tests": "ci:w"})
+
+    def outage(*_a: object) -> None:
+        raise FakeGhError("HTTP 502")
+
+    monkeypatch.setattr(proof_recovery, "_check", outage)
+    with pytest.raises(CiEvidenceRefused, match="cannot read the forge .*HTTP 502"):
+        proof_recovery.revalidate(Path("."), state, digest(("t", 1, "return")))  # type: ignore[arg-type]

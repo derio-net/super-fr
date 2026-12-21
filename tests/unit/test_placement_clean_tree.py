@@ -217,7 +217,7 @@ def test_published_plan_and_journal_are_independently_pinned(walk: Walk) -> None
     journal.write_text(journal.read_text() + "\nchanged\n")
     assert "changed inputs" in unit()["blockers"]
     journal.unlink()
-    assert "unreadable or unowned journal:plan" in unit()["blockers"]
+    assert any(b.startswith("unreadable or unowned journal:plan: ") for b in unit()["blockers"])
 
 
 def test_a_whole_feature_is_where_the_clean_layout_has_it(walk: Walk) -> None:

@@ -17,7 +17,7 @@ from fr.cli import app
 from fr.commands import gate_cmd
 from typer.testing import CliRunner
 
-from tests.unit.fakes import FakeGhClient
+from tests.unit.fakes import FakeGhClient, FakeGhError
 from tests.unit.test_ops_run_source import _commit
 from tests.unit.test_solo_debug import _delivering
 
@@ -170,6 +170,53 @@ def test_an_outcome_for_another_landing_instance_run_or_declaration_discharges_n
     assert not _passed(fake)
 
 
+def test_a_journal_entry_without_this_hosts_receipt_passes_nothing(
+    tester: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """lens-batch-tester-receipt: an outcome bound to this run, instance, landing and
+    declaration, written to the journal by hand, is no human's: the pass refuses until the
+    step is walked and confirmed at a terminal here, which leaves this host's receipt."""
+    from fr.journal.model import JournalEntry, append_journal_entry, journal_now
+    from fr.ops.source import run_source
+    from fr.tester.post import Outcome, binding_line
+
+    root, _ = tester
+    fake = _forge(root, ["gate:tester"])
+    source = run_source(root, "r")
+    assert source.digest is not None and source.journal_name is not None
+    line = binding_line(Outcome("r", "tester", "inspect", LAND, source.digest, "ran"))
+    append_journal_entry(source.journal(), source.journal_name, JournalEntry(
+        kind="discovery", scope="debug", id="tester-inspect", created=journal_now(),
+        title="written by hand", body=f"{line}\nit is fine",
+    ))  # fmt: skip
+    _commit(root)
+    refused = _gate_pass(fake, monkeypatch, "--yes")
+    assert refused.exit_code == 2, refused.output
+    assert "no receipt on this host" in " ".join(refused.output.split()), refused.output
+    assert not _passed(fake)
+    code, said, _ = _walk(root, fake, monkeypatch, "ran all replicas ready")
+    assert code == 0 and any("no receipt on this host" in s for s in said), said
+    assert _passed(fake)
+
+
+def test_the_walker_refuses_a_journal_it_cannot_read(
+    tester: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """lens-batch-walk-lenient: an unparseable debug journal is never "no outcomes": the walk
+    refuses before asking or appending anything."""
+    from fr.ops.source import run_source
+    from fr.tester.post import PostWalkError
+
+    root, _ = tester
+    fake = _forge(root, ["gate:tester"])
+    journal = run_source(root, "r").journal()
+    before = journal.read_text() + "\n<!-- fr:journal garbled -->\n"
+    journal.write_text(before)
+    with pytest.raises(PostWalkError, match="cannot be read"):
+        _walk(root, fake, monkeypatch, "ran all replicas ready")
+    assert journal.read_text() == before and not _passed(fake)
+
+
 @pytest.mark.parametrize("labels", [[], ["gate:tester-passed"]], ids=["removed", "hand-moved"])
 def test_a_removed_or_hand_moved_label_does_not_stop_the_typed_pass(
     tester: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch, labels: list[str]
@@ -251,6 +298,15 @@ def test_the_dod_reports_an_outcome_from_an_earlier_landing_owed(
     assert item.discharged, item
     fake.prs[(REPO, 5)]["state"] = "OPEN"
     assert _landing(root, delivered) is None
+    # l-errors-r7: a forge that cannot be read is an unreadable input (exit 2), never "owed"
+    from fr.run.dod import DodError
+
+    def unreachable(repo: str, number: int) -> dict[str, Any]:
+        raise FakeGhError("HTTP 502")
+
+    monkeypatch.setattr(fake, "pr_view", unreachable)
+    with pytest.raises(DodError, match="HTTP 502"):
+        _landing(root, delivered)
 
 
 class OrderForge(FakeGhClient):
@@ -276,7 +332,8 @@ def _ready(root: Path, fake: Any, state: Any) -> str | None:
     source = replace(run_source(root, "r"), run=state)
     log = ["fix: b (#5)", "feat: a (#3)"]  # newest first: #3 landed before #5
     return refusal(source, source.load().ops, connect=lambda: (fake, REPO),
-                   subjects=lambda: log, follows=lambda verified, merged: False)  # fmt: skip
+                   subjects=lambda: log, since_final=lambda: log,
+                   follows=lambda verified, merged: False)  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -284,6 +341,10 @@ def _ready(root: Path, fake: Any, state: Any) -> str | None:
     [
         ("open", "is not merged"),
         ("earlier", "waits for the post-merge ops of PRs that landed earlier: PR #3"),
+        # l-tests-r5: an earlier typed landing whose label was removed still holds
+        ("typed-earlier", "waits for the post-merge ops of PRs that landed earlier: PR #3"),
+        # l-security-r1: the published digest with less owed is not the reviewed obligations
+        ("weakened", "pinned declaration is not the one its delivery published"),
         ("unreleased", "without an ops-pre pass"),
         ("ready", None),
     ],
@@ -308,5 +369,19 @@ def test_post_merge_ops_wait_for_the_merge_and_earlier_landings(
     )  # fmt: skip
     if case == "open":
         fake.prs[(REPO, 5)]["state"] = "OPEN"
+    if case == "typed-earlier":
+        from fr.verification.lifecycle import Owed, owed_marker
+
+        fake.prs[(REPO, 3)] = {**fake.prs[(REPO, 5)], "head_oid": "e" * 40, "labels": []}
+        fake.comment_pr(REPO, 3, owed_marker(Owed("other", "d" * 64, False, ("ops-post",))))
+    if case == "weakened":
+        from dataclasses import replace
+
+        from fr.verification.lifecycle import owed_marker, parse_owed
+
+        (marker,) = fake.issue_comments[(REPO, 5)]
+        published = parse_owed(marker["body"])
+        assert published is not None and published.post
+        marker["body"] = owed_marker(replace(published, post=()))
     got = _ready(root, fake, delivered)
     assert (got is None) if why is None else (got is not None and why in got), got

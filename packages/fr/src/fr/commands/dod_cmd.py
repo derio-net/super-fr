@@ -23,12 +23,14 @@ if TYPE_CHECKING:
 def _landing(repo_root: Path, state: RunState) -> str | None:
     """The head a planless run's PR merged at, read from the forge as `fr gate pass` reads
     it: its post-merge tester outcomes must name it. None for a planned run, a run with no
-    PR, no origin, a PR not merged, or a forge that cannot be read: those steps then read
-    owed, never discharged (spec 2026-12-batch-workflow-solo R13)."""
+    PR, no origin, or a PR not merged: those steps then read owed, never discharged (spec
+    2026-12-batch-workflow-solo R13). Raises `DodError` when the forge cannot be read: an
+    unreadable input, never "owed"."""
     from fr import _hosts
     from fr.commands.gate_cmd import resolve_target
     from fr.hostclient import FORGE_ERRORS, client_for_url
     from fr.ops.gate import pr_number
+    from fr.run.dod import DodError
     from fr.tester.post import is_planless, merged_head
 
     if not is_planless(state):
@@ -41,8 +43,8 @@ def _landing(repo_root: Path, state: RunState) -> str | None:
     unread: tuple[type[Exception], ...] = (*FORGE_ERRORS, OSError, ValueError)
     try:
         return merged_head(client_for_url(f"https://{host}/{repo}").pr_view(repo, pr))
-    except unread:
-        return None
+    except unread as exc:
+        raise DodError(f"PR #{pr} of {repo} on {host} cannot be read: {exc}") from exc
 
 
 @run_app.command("dod")
@@ -64,7 +66,8 @@ def dod_cmd(
     repo_root = resolve_repo_root()
     state = _load_or_exit(repo_root, run_id)
     try:
-        dod = definition_of_done(repo_root, state, landing=_landing(repo_root, state))
+        landing = _landing(repo_root, state)
+        dod = definition_of_done(repo_root, state, landing=landing)
     except DodError as exc:
         err_console.print(
             f"[red]run {escape(run_id)}: the Definition of Done cannot be read: "

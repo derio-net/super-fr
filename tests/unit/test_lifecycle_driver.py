@@ -130,6 +130,111 @@ def test_an_unread_pr_is_unknown_and_a_closed_out_batch_is_not_read() -> None:
     assert dep == {"m": None} and close == {}  # the `after` still reads it; the close-out is done
 
 
+# ------------------------------------------- delivery publishes them, labels or not
+
+
+class Delivering(Client):
+    """The PR delivery syncs: labels, and comments fr posts as `maintainer`. *labels*:
+    `None` while the forge can label a PR, else what it raises."""
+
+    def __init__(self, labels: Exception | None = None) -> None:
+        super().__init__([])
+        self.labels_fail = labels
+
+    def viewer_login(self) -> str:
+        return "maintainer"
+
+    def comment_pr(self, repo: str, number: int, body: str) -> None:
+        assert isinstance(self.comments, list)
+        self.comments.append(_comment(body))
+
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        if self.labels_fail is not None:
+            raise self.labels_fail
+        return {"head_oid": LANDING, "labels": []}
+
+    def ensure_labels(self, repo: str, labels: Any) -> None:
+        pass
+
+    def edit_pr_labels(self, repo: str, number: int, add: Any, remove: Any) -> None:
+        pass
+
+
+def _deliver(
+    monkeypatch: Any,
+    client: Delivering,
+    off: set[str],
+    origin: str | None,
+    *,
+    stealth: bool = False,
+) -> Any:
+    """`deliver`'s label sync of an owing schema-2 run, with the settings in *off* turned off
+    and *origin* the checkout's forge repo (None: no `origin` remote), under *stealth* or not."""
+    from pathlib import Path
+
+    from fr.run.deliver import deliver_label_sync
+
+    gates = frozenset({"ops-post@prod", "tester"})
+    exit_ = SimpleNamespace(gates=gates, kinds=frozenset(), remap_problem=None)
+    monkeypatch.setattr("fr.verification.exit.run_exit", lambda *a, **k: exit_)
+    monkeypatch.setattr(
+        "fr.verification.lifecycle.run_owed",
+        lambda *a: Owed("r1", DIGEST, False, ("ops-post@prod", "tester")),
+    )
+    monkeypatch.setattr(
+        "fr.settings.ledger_block",
+        lambda root, kind: f"forge.{kind} is off" if kind in off else None,
+    )
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: origin)
+    monkeypatch.setattr("fr.verification.labels.client_for", lambda root: client)
+    monkeypatch.setattr("fr.placement.forge_guard.in_stealth", lambda root=None: stealth)
+    state = SimpleNamespace(run="r1", workflow="fr-debugging@2", branch="fix/x")
+    warned: list[Any] = []
+    deliver_label_sync(Path("."), state, "10", "r1", "fr run resolve r1", warned.append)  # type: ignore[arg-type]
+    return warned
+
+
+def test_an_owing_run_publishes_its_obligations_with_labels_off_and_the_driver_holds(
+    monkeypatch: Any,
+) -> None:
+    """l-errors-r2, l-tests-r1: labels off, or a forge that cannot label a PR, still publish
+    the obligations marker, and the driver's dependency and close-out joins hold on it."""
+    from fr.ghclient import UnsupportedForgeOperation
+
+    for client, off in (
+        (Delivering(), {"labels"}),
+        (Delivering(UnsupportedForgeOperation("pr_view", "tea")), set()),
+    ):
+        _deliver(monkeypatch, client, off, "o/r")
+        assert isinstance(client.comments, list) and len(client.comments) == 1
+        f, jd = _world()
+        stages = {"m": "merged", "w": "proposed"}
+        dep, close = Driver(Client(client.comments))._lifecycles(f, jd.batches, stages)  # type: ignore[arg-type]
+        assert dep == {"m": "its post-merge ops are owed: ops-post@prod (r1) not passed"}
+        assert close == {"m": "post-merge passes are owed: ops-post@prod (r1), tester (r1)"}
+
+
+def test_an_owing_run_whose_obligations_cannot_be_published_holds_delivery(
+    monkeypatch: Any,
+) -> None:
+    """Comments off as well, or no forge to ask: delivery refuses (exit 2) naming why, and
+    nothing is posted, rather than delivering a run nothing could ever pass."""
+    import pytest
+    from fr.run.verdict import RunRefusal
+
+    for off, origin in (({"labels", "comments"}, "o/r"), (set(), None)):
+        client = Delivering()
+        with pytest.raises(RunRefusal) as held:
+            _deliver(monkeypatch, client, off, origin)
+        said = " ".join(line.text for line in held.value.lines)
+        assert "owes ops-post@prod, tester" in said and "cannot be published" in said, said
+        assert client.comments == []
+    # stealth: the target takes no comment (R7), so delivery neither posts nor holds on it
+    client = Delivering()
+    _deliver(monkeypatch, client, {"labels", "comments"}, "o/r", stealth=True)
+    assert client.comments == []
+
+
 # ------------------------------------------------------------- the pure pass reads them
 
 

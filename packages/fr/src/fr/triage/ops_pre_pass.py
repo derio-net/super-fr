@@ -19,7 +19,7 @@ from fr.labels import PRE_PASS_LABELS, post_merge_passes
 from fr.triage.approval import read_lifecycle_markers, read_release_marker
 from fr.triage.errors import TriageError
 from fr.triage.label_trust import Trust, Trusted, TrustReader, Unread, author_trusted, label_adder
-from fr.verification.lifecycle import Lifecycle, unbound_pre
+from fr.verification.lifecycle import Lifecycle, ObligationsUnknownError, unbound_pre
 
 Follows = Callable[[str, str], bool]
 """`follows(verified, merged)`: whether *merged* follows *verified* by a clean succession
@@ -69,7 +69,7 @@ def ops_pre_verified(
         return False
     # a schema-2 run's pass is bound to the run and its reviewed obligations (spec
     # 2026-12-batch-workflow-solo §D): a release for an older declaration passes nothing
-    if unbound_pre(read_lifecycle_markers(comments, _writer(trust)), marker[0], marker[1]):
+    if unbound_pre(_lifecycle(comments, trust, number), marker[0], marker[1]):
         return False
     verified = marker[0]
     if verified == merged_head:
@@ -126,7 +126,7 @@ def lifecycle_waits(
         comments = client.list_issue_comments(repo, number)
     except Exception as exc:  # noqa: BLE001 — any failed read is unknown, with its text
         raise OpsPreUnreadError(f"could not read the comments of PR #{number}: {exc}") from exc
-    life = read_lifecycle_markers(comments, _writer(trust))
+    life = _lifecycle(comments, trust, number)
     waits = {i for left in missing_post(life, merged_head).values() for i in left}
     if follows is not None and _pre_unreleased(life, number, merged_head, follows):
         waits.add("ops-pre")
@@ -167,6 +167,15 @@ def typed_waits(
     except Exception as exc:  # noqa: BLE001 — any failed read is unknown, with its text
         raise OpsPreUnreadError(f"could not read PR #{number}: {exc}") from exc
     return lifecycle_waits(client, repo, number, head, follows=follows)
+
+
+def _lifecycle(comments: Sequence[dict[str, Any]], trust: TrustReader, number: int) -> Lifecycle:
+    """What PR *number*'s trusted comments publish; `OpsPreUnreadError` when its obligations
+    cannot be read (unknown, never none)."""
+    try:
+        return read_lifecycle_markers(comments, _writer(trust))
+    except ObligationsUnknownError as exc:
+        raise OpsPreUnreadError(f"PR #{number}: {exc}") from exc
 
 
 def _writer(trust: TrustReader) -> Callable[[str], Trust]:

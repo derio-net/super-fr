@@ -11,7 +11,7 @@ from fr.run import liveness, solo, steps, units
 from fr.run.adopt import AdoptError
 from fr.run.brief import dispatch_tier, effective_tier, manual_placement_errors
 from fr.run.model import Attempt, RunState, RunStateError, Ticket, dump_run_state, load_run_state
-from fr.run.ticket_inputs import Inputs, collect
+from fr.run.ticket_inputs import Inputs, cause, collect
 from fr.run.ticket_inputs import digest as digest
 from fr.settings import SettingsError
 from fr.workflow.artifacts import IMPLIED_INPUTS_BY_UNIT
@@ -292,8 +292,8 @@ def decide(
     if ticket and attempt:
         try:
             verify_cursor(root, state, key, attempt)
-        except RunStateError:
-            blockers.append("unexpected cursor revision")
+        except RunStateError as error:
+            blockers.append(f"unexpected cursor revision: {cause(error, root)}")
         if ticket.contract != contract:
             blockers.append("changed contract: " + ", ".join(changes))
         if not inputs.same_source(ticket) or ticket.expected_inputs != inputs.revisions:
@@ -482,7 +482,7 @@ def project(root: Path, run: str) -> dict[str, Any]:
         state = refresh_gate(root, state, manifest)
         try:
             terms = decide(root, state, manifest, remote=True).terms
-        except AdoptError, RunStateError:
+        except (AdoptError, RunStateError) as error:
             if not steps.step_by_id(manifest, state.cursor).iterates:
                 raise
             return {
@@ -490,7 +490,7 @@ def project(root: Path, run: str) -> dict[str, Any]:
                 "run": state.run,
                 "step": state.cursor,
                 "action": "wait",
-                "blockers": ["unreadable plan or phase selection"],
+                "blockers": [f"unreadable plan or phase selection: {cause(error, root)}"],
                 "wake": "repair plan",
                 "remote_ready": False,
             }
@@ -516,5 +516,6 @@ def project(root: Path, run: str) -> dict[str, Any]:
         WorkflowError,
     ) as error:
         raise RunStateError(
-            f"{run}: unreadable cursor, placement, workflow or plan input; repair before dispatch"
+            f"{run}: unreadable cursor, placement, workflow or plan input "
+            f"({cause(error, root)}); repair before dispatch"
         ) from error

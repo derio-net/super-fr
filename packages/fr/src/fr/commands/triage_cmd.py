@@ -700,12 +700,14 @@ def collect_into(
 
     target_dir.mkdir(parents=True, exist_ok=True)
     sid = scope_id(scope)
-    debug_cutover.remember(
+    unobserved = debug_cutover.remember(
         target_dir,
         sid,
         (repo for repo in facts.collected if repo not in stats.carried_repos),
         debug_cutover.placement(anchor_views, workspace),
     )
+    if unobserved:
+        err_console.print(f"warning: legacy debug cutover not observed: {unobserved}", markup=False)
     out = target_dir / "facts.json"
     out.write_text(
         json.dumps(facts.to_json(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
