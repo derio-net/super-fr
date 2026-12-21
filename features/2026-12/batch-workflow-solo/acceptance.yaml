@@ -128,9 +128,11 @@ rows:
     status: walk-owed
     notes: Before merge, separately observe same-workspace dispatch, independent review,
       intentional stop and new-session pickup on Claude Code, OpenCode, Hermes and omp.
-      No live evidence claimed.
+      No live evidence claimed. The four pre-merge walks are tracked by derio-net/super-fr#2156.
     verify: client-live
     scenario: tests/scenarios/solo-live-handoff.sh
+    issues:
+    - derio-net/super-fr#2156
     harnesses:
     - claude
     - opencode
