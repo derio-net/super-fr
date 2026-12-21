@@ -331,8 +331,10 @@ the row also shows `missing-rule`. That is never protection. An owner's personal
 grant from `fr settings trust` does not change it. `--yes` refuses such a
 repository with `rules-plan` before any step. The rule it would end with cannot be
 written there. The same notice on another host or a public repository stays
-unreadable, as does any other 403 or 404. A branch may share no commit with the
-default branch: GitHub's comparison then answers HTTP 404 with no common ancestor.
+unreadable, as does any other 403. A 404 on classic protection means there is
+none, if the branch confirms that classic protection is off. Any other 404 stays
+unreadable. A branch may share no commit with the default branch: GitHub's
+comparison then answers HTTP 404 with no common ancestor.
 The script holds such a branch as `unrelated-history`, since its pending work is
 unknown.
 
@@ -343,7 +345,8 @@ of a landed train keep their release commits. The script stops holding such a
 slot only when all of these hold:
 
 - Every copy of the scope's `fr-triage/<scope>` state that it finds is readable.
-- Every copy says that no train is open.
+- Every copy states the same facts, the next four items.
+- No train is open.
 - The slot's last use built that release commit.
 - The train that built it landed the slot's entry and then ended.
 - Nothing lost or used the slot since.
