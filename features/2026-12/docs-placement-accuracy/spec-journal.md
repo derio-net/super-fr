@@ -689,3 +689,14 @@ Findings:
 - figure wave-of-batches (scripts/site/figures/wave-of-batches.svg:48, .narrow.svg:28): 'archive' as the driver's close-out
 
 Changed: Figure source corrected (shared with fr-wave-driver); index.md text unchanged except its stamp.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-why-fr created=2026-12-21T00:25:59+00:00 -->
+### page-explainers-why-fr · discovery · docs/explainers/why-fr.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- 62-63, 151: 'spec and plan stored in the repo' left their placement unstated (on fr under quiet)
+- 84-85: a front-loaded manual phase pausing after a spec-and-plan PR is repo-only
+
+Changed: Each qualified. Stamp updated.
