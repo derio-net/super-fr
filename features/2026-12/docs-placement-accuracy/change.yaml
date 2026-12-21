@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: fr docs check reports a placement finding in quiet and stealth repos (an existing repo whose pages give unqualified repo-layout paths fails it after upgrading); fr ships a docs-accuracy review lens; fr lenses reset drops a repo's own copy of a shipped lens
