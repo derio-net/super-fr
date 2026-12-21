@@ -227,8 +227,10 @@ steps:
           reviewer: InventoryFixReview5
           findings: fix-readiness,d-r1,d-r2,d-r3,d-r4
   deliver:
-    state: running
-    at: '2026-12-21T21:41:21+00:00'
+    state: done
+    at: '2026-12-21T21:58:45+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2160
     units:
       step/deliver:
         attempts:
@@ -278,8 +280,17 @@ steps:
             predecessor: a8de809260f96fb8313bfc8718996257a907c64dc455230d5854382258a14999
             revision: f4ba0c4ffeda50e7dab57d2234f7d45e535d16a5e139572a98fdc1099eb98b6c
             transitions: []
+            receipt: dc1b291684b7d1e15c849c6d87d243346d1a32d58c1b3de811ffd8e804b9548c
+            results: {}
           harness: omp
           session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
+          returned: '2026-12-21T21:57:47+00:00'
+          outcome: done
+        evidence:
+          tests: ci:3c7b071cb33957bfbd9ea8dfcb9d07c03adeb249+b302e07b86c826a4286d173d8a4016a69730e3cc;proof=5479c2f53d2be933e6ad4c001a27a47955e02b3c.117acb44aa933ac6b3522abc06ac2d6d19b986ff665fb7a6270894b3fa656ab7;tree=b39ee20f94253939ec5d0e8400f980eba450c39c68e29f722e4a5ffde5e2ff0c
+          docs: b302e07b86c826a4286d173d8a4016a69730e3cc:07b4b515802dda1b43fe263bfd03de8e6775018a79f2d391e45e1af5ab50147b
+          tester-pre: none:2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
+          settle: fix/fix:clean/green@3c7b071cb33957bfbd9ea8dfcb9d07c03adeb249
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
