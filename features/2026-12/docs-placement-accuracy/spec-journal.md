@@ -799,3 +799,16 @@ Findings:
 - `create` paragraph named quiet only; stealth commits in the tracking clone (records_commit.py StealthPushError path)
 
 Changed: Opening and tldr lead with placement (quiet, stealth, FR_PLANS_DIR, then repo). The folder section has a placement-first lead-in and a generic <plan folder>/ tree. The create paragraph adds stealth. Reviewed stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-reference-workflow-shapes created=2026-12-21T01:02:04+00:00 -->
+### page-reference-workflow-shapes · discovery · docs/reference/workflow-shapes.md: corrected
+
+Phase 5 audit.
+
+Findings:
+- :168 docs/superpowers/workflows/ override is the old repo layout in the product checkout
+- cursor paragraph led with the repo path docs/fr/runs/<run-id>.yaml; under quiet/stealth it is runs/<run>/run.yaml below the feature dir (clean_layout.py:102-110)
+- 'copy the shipped file to .fr/workflows/' did not say it is a configuration-branch PR under quiet/stealth
+- workflows.disabled in .fr/settings.yaml did not name the configuration space
+
+Changed: The cursor path now puts quiet/stealth first (FR_RUNS_DIR), then repo. The override copy says PR versus checkout. The old override is qualified as the repo layout. The disabled key names fr-config. Kept the meaning of the #2141/#2144 text. Reviewed stamp updated.
