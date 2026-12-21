@@ -611,3 +611,17 @@ Findings:
 - tldr 'commits'; profiles.yaml location unstated
 
 Changed: The placement section is now an R3a list. The worked example and the hand-back lead with quiet. Stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-isolation created=2026-12-21T00:24:31+00:00 -->
+### page-explainers-fr-isolation · discovery · docs/explainers/fr-isolation.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- 175-178: the hook was said to read the switch on origin/fr; it reads origin/fr-config:.fr/settings.yaml, and the old copy only before 9.2 (hooks/lib/fr-isolation-decision.sh:430-431, 491-526)
+- 184: fr settings paths is asked when either ref may exist
+- 270-278: the configuration table led with repo; R3a defaults incomplete
+- 361-366: 'scaffolding commits the profile' is repo-only
+- 405: a forced down preserving records under docs/fr/ is repo-only (isolation/preserve.py:73-75)
+
+Changed: Each corrected and qualified; the table reordered quiet first. Stamp updated.
