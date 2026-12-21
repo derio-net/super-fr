@@ -812,3 +812,10 @@ Findings:
 - workflows.disabled in .fr/settings.yaml did not name the configuration space
 
 Changed: The cursor path now puts quiet/stealth first (FR_RUNS_DIR), then repo. The override copy says PR versus checkout. The old override is qualified as the repo layout. The disabled key names fr-config. Kept the meaning of the #2141/#2144 text. Reviewed stamp updated.
+
+<!-- fr:journal kind=owed scope=spec id=fr-config-lens-reset-after-release created=2026-12-21T01:35:48+00:00 -->
+### fr-config-lens-reset-after-release · owed · Merge the fr-config pull request that drops this repo's docs-accuracy lens only after a released fr ships the lens
+
+owed_key: row:docs-accuracy-lens-shipped
+
+fr lenses reset docs-accuracy --yes proposed .fr/lenses.yaml on fr-config without this repo's own docs-accuracy definition. The proposal branch is fr-config-proposal/lenses-bfe99961a2, and the configuration app opens its pull request. fr-config's path rule still requires docs-accuracy. Once the definition is gone, any fr release that does not ship the lens (every release before this change) refuses the lens review of a docs change (fr.lenses.accumulate). So the operator merges that pull request only after a release that includes this change is installed wherever lens reviews run. Discharge: resolve this entry fixed once the pull request is merged after such a release.
