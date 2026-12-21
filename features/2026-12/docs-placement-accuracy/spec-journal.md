@@ -519,3 +519,13 @@ Findings:
 - 388: .fr/settings.yaml was not located
 
 Changed: Quiet-first paths; init, report, CI and pin sections qualified as repo; configuration space named. Stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-audit created=2026-12-21T00:22:48+00:00 -->
+### page-explainers-fr-audit · discovery · docs/explainers/fr-audit.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- 88, 94: backfill was said to cover 'archived runs'; under quiet it covers merged features' runs and writes to after-merge/ (usage/backfill.py:89-99)
+
+Changed: Table cell and paragraph now name both placements. Stamp updated.
