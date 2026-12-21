@@ -210,14 +210,15 @@ An executor on omp runs a long command with the bash tool's `timeout`, which is 
 this rule.
 
 omp moves a bash command that is not a PTY into the background after 60 seconds. The first
-result of the call only says that the command still runs, and it has no exit status. The end
-of the command is a later `job_result` record in the same session file. That record has the
-same call id, tool and job id, the state `completed` and an integer exit status. When fr checks
-that a walk or a suite log came from a command of yours, it uses this record as the end of the
-command. Anything else, such as no record, two records, another job id, a failed or cancelled
-job, or an exit status that is missing or is not an integer, means the command has no end.
-Then fr gives it no credit. A PTY command records no exit status, so fr never gives it credit.
-Run a walk without a PTY.
+result of the call only says that the command still runs. It has no exit status. The end of
+the command is a later `job_result` record in the same session file. That record has the same
+call id, tool and job id. It also has the state `completed` and an integer exit status.
+
+fr checks that a walk or a suite log came from a command of yours. For that check, it uses
+this record as the end of the command. A missing record, two records or another job id give
+the command no end. A failed or cancelled job does too, and so does an exit status that is not
+an integer. fr gives such a command no credit. A PTY command records no exit status, so fr
+never gives it credit. Run a walk without a PTY.
 
 ## herdr
 
