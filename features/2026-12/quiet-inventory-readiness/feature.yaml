@@ -1,0 +1,3 @@
+fr_schema: 1
+branch: fix/quiet-inventory-readiness
+base: b302e07b86c826a4286d173d8a4016a69730e3cc
