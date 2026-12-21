@@ -30500,6 +30500,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-21T18:51:18.819357Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -39524,6 +39531,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-21T18:51:24.015650Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -44433,6 +44447,34 @@ queues:
   - kind: queue_merged
     at: '2026-12-21T18:28:28.396511Z'
     main: 6f08437be51953b6ca181f2cd0856daaf0e0a609
+  - kind: approval
+    at: '2026-12-21T18:49:17.391060Z'
+    entry:
+      pr: 2157
+      kind: operator
+    head: 5eb038b32b334cfbcfa054df05fd14c3fc36db42
+    patch_id: ed0f41b151c26420f5f92c56fb6b2e3b5c78cf6a
+  - kind: train_open
+    at: '2026-12-21T18:49:53.433447Z'
+    base: 6f08437be51953b6ca181f2cd0856daaf0e0a609
+    members:
+    - pr: 2157
+      kind: operator
+  - kind: queue_built
+    at: '2026-12-21T18:51:06.153542Z'
+    slot: 1
+    sha: 2091536f6ecf4ccdba286818da074b7cf3866d11
+    entry:
+      pr: 2157
+      kind: operator
+    head: 5eb038b32b334cfbcfa054df05fd14c3fc36db42
+    patch_id: ed0f41b151c26420f5f92c56fb6b2e3b5c78cf6a
+    base: 6f08437be51953b6ca181f2cd0856daaf0e0a609
+    parent: 6f08437be51953b6ca181f2cd0856daaf0e0a609
+    release:
+      sha: b302e07b86c826a4286d173d8a4016a69730e3cc
+      kind: rc
+      version: 11.0.0-rc.6
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
