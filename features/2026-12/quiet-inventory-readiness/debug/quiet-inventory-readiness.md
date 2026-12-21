@@ -30,3 +30,31 @@ Rejected (operator direction): the observed bug is exactly a 3-slot train follow
 ### fix-readiness · finding [fixed] · Inventory tells completed release slots, plan limits, unrelated histories and missing trees apart
 
 c88d22ffa9 (scripts/fr-adopt-quiet.py; fr.triage.move_blockers.superseded_slots via placement_cmd's reader; docs/merge-protection.md) and 29fe5b4d70 (tests/unit/test_fr_adopt_quiet_readiness.py, offline fixture). Failing-first: base script exits 1 with 'blocked queue' / 'unreadable' on each synthetic case; fixed script exits 0 for the 3-slot + two 1-slot train sequence (normal and redacted) and names rules-plan, protection-plan, unrelated-history, tree-missing and the other fixed codes. Held: open train, slot reuse/loss/release-only reuse, unlanded entry, tampered release sha, extra product commit or path, unmarked commit, unreadable or conflicting state copy. --yes refuses a plan-limited repo with rules-plan before any write.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-21T20:43:00+00:00 -->
+### review-1 · review · Independent review (anthropic/claude-opus-5-5) of the
+
+Reviewer InventoryFixReview2 (fresh dispatch after the step was reissued at d5e0f1b4d5), read-only over `git diff origin/main...HEAD`; it re-lists the first attempt's d-r1 (InventoryFixReview at 7145bf32b6) as fixed and raised nothing new; ran the 16 readiness tests in the devcontainer.
+Raised one in-scope finding (d-r1). Confirmed: slot claim reads only the latest record of
+repo+scope, no claim with an open train or an outside-train build, last use of the same
+slot must be the release build, its train ended after exactly one landing naming the
+entry; forge corroboration (one ahead commit = tip, parent = combo = merge base, release
+subject and queue trailer, paths within the landed release); any unreadable or
+disagreeing state copy holds; plan refusal precedes any write; exact-match codes;
+redacted output prints fixed codes only; layering intact.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-21T20:43:00+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · Rules reads use --paginate --slurp, which wraps the 403 body in an array, so the plan notice was never matched; fixture hid it
+
+`listing()` reads branch rules with `gh api --paginate --slurp`; gh writes the error page
+inside a JSON array, so `failure()` saw a list and classified the plan notice as
+`forbidden`. The offline fixture returned the bare object, so tests passed regardless.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-21T20:43:00+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: Rules reads use --paginate --slurp, which wraps the 403 body in an array, so the plan notice was never matched; fixture hid it
+
+d5e0f1b4d5: `failure()` unwraps a one-element array before the exact match; the offline
+forge now wraps error bodies in an array whenever `--slurp` is passed. Proven failing
+first: with the unwrap disabled, test_the_plan_notice_is_no_protection_and_no_failure and
+test_a_plan_limited_repo_is_refused_before_any_write fail (2 failed, 14 passed); restored,
+58 passed (test_fr_adopt_quiet*.py) in the devcontainer.
