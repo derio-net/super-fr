@@ -119,3 +119,18 @@ def test_a_quiet_repo_fails_a_page_that_gives_the_repo_layout_unqualified(root: 
     git(root, "commit", "-qam", "qualified")
     code, out = _check()
     assert code == 0 and "placement" not in out, out
+
+
+def test_delivers_docs_witness_refuses_an_unqualified_page_in_a_quiet_repo(root: Path) -> None:
+    """Lens review l-tests-r4: `deliver`'s witness judges the pages by the placement
+    `load_config` read (R8), so it refuses the placement finding."""
+    from fr.run.evidence.derived import docs_witness
+
+    _put_config(root, CONFIG)
+    plans = f"{ARTIFACT_ROOT}/plans/x.yaml"
+    (root / "docs" / "a.md").write_text(PAGE + f"\nPlans live in {plans}.\n")
+    git(root, "commit", "-qam", "page")
+    verdict = docs_witness("docs", root, announce=False)
+    assert verdict.witness is None
+    text = "\n".join(say.text for say in verdict.refusal)
+    assert f"placement: docs/a.md:9: names {plans}" in text, text

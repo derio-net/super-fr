@@ -340,3 +340,35 @@ def test_quiet_refuses_an_id_the_tip_does_not_define(
     assert r.exit_code == 2
     assert "does not define" in r.output
     assert writer.proposed == []
+
+
+def test_a_symlinked_config_is_refused_and_nothing_is_written(repo: Path, tmp_path: Path) -> None:
+    """Lens review l-tests-r5: the write never follows a link out of the checkout."""
+    outside = tmp_path / "outside.yaml"
+    outside.write_text(CONFIG)
+    link = repo / ".fr" / "lenses.yaml"
+    link.unlink()
+    link.symlink_to(outside)
+
+    r = runner.invoke(app, ["lenses", "reset", "docs-accuracy", "--yes"])
+
+    assert r.exit_code == 2, r.output
+    assert "symlink" in r.output and "replace the link first" in r.output
+    assert outside.read_text() == CONFIG and link.is_symlink()
+
+
+def test_an_unreadable_placement_is_refused_and_nothing_is_written(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens review l-tests-r5: the placement cannot be read, so fr cannot tell where the file is."""
+
+    def unreadable(_root: Path) -> ConfigSpace:
+        raise SettingsError("origin/fr-config:.fr/settings.yaml: placement: [loud] is unknown")
+
+    monkeypatch.setattr(lenses_cmd, "config_space", unreadable)
+
+    r = runner.invoke(app, ["lenses", "reset", "docs-accuracy", "--yes"])
+
+    assert r.exit_code == 2, r.output
+    assert "cannot tell where .fr/lenses.yaml lives" in r.output and "loud" in r.output
+    assert (repo / ".fr" / "lenses.yaml").read_text() == CONFIG
