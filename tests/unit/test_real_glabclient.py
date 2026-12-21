@@ -647,3 +647,39 @@ class TestHostThreading:
         monkeypatch.setattr(_glab, helper, _spy)
         call(RealGlabClient(host="gl.corp.com"))
         assert seen == ["gl.corp.com"]
+
+
+@pytest.mark.parametrize(
+    ("title", "draft", "expected"),
+    [
+        ("Draft: fix the gate", True, "fix the gate"),
+        ("[Draft] fix the gate", True, "fix the gate"),
+        ("Draft: fix the gate", False, "Draft: fix the gate"),
+        ("fix the gate", True, "fix the gate"),
+    ],
+)
+def test_open_pr_identity_reports_a_draft_by_its_flag_and_the_title_fr_asked_for(
+    monkeypatch, title, draft, expected
+):
+    mr = {
+        "iid": 4,
+        "state": "opened",
+        "source_project_id": 7,
+        "target_project_id": 7,
+        "source_branch": "feat/x",
+        "web_url": "https://gl.corp.com/g/p/-/merge_requests/4",
+        "sha": "abc",
+        "target_branch": "main",
+        "draft": draft,
+        "title": title,
+        "description": "body",
+    }
+
+    def _run(args: list[str], **kwargs: object) -> str:
+        assert args[0] == "api"
+        return json.dumps([mr] if args[1].endswith("&page=1") else [])
+
+    monkeypatch.setattr(_glab, "_run_glab", _run)
+    found = RealGlabClient(host="gl.corp.com").open_pr_identity("g/p", "feat/x")
+    assert found is not None
+    assert (found["draft"], found["title"]) == (draft, expected)

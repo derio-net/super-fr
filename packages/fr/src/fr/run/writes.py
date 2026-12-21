@@ -38,6 +38,7 @@ from fr.run.model import (
     dump_run_state,
     run_path,
     save_run_state,
+    workflow_schema,
 )
 
 
@@ -273,7 +274,7 @@ def note_loaded(repo_root: Path, state: RunState) -> None:
     if writes is not None and writes.loaded_cursor is None:
         refuse(repo_root, [run_path(repo_root, state.run)])
         writes.loaded_cursor = state.cursor
-        if state.workflow.endswith("@2"):
+        if workflow_schema(state) == 2:
             from fr.run.publication import reconcile, waiting
 
             if writes.verb in {"advance", "resolve"}:

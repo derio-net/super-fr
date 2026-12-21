@@ -1606,6 +1606,7 @@ def run_binding(gate: Gate, tree: OpsTree) -> tuple[str, str] | None:
     which must be the ones its delivery published on the PR. None for a schema-1 run.
     `StageFailed` (exit 2) when they cannot be read or differ: a changed declaration at an
     unchanged head is reviewed and delivered again before anything passes."""
+    from fr.run.model import workflow_schema
     from fr.settings import SettingsError
     from fr.triage.approval import marker_writer, read_lifecycle_markers
     from fr.triage.label_trust import TrustReader
@@ -1613,7 +1614,7 @@ def run_binding(gate: Gate, tree: OpsTree) -> tuple[str, str] | None:
     from fr.verification.lifecycle import run_owed
 
     t = gate.target
-    if not t.run.workflow.endswith("@2"):
+    if workflow_schema(t.run) != 2:
         return None
     try:
         owed = run_owed(tree.path, t.run, run_exit(tree.path, t.run).gates)
@@ -1637,10 +1638,24 @@ def run_binding(gate: Gate, tree: OpsTree) -> tuple[str, str] | None:
         from fr.verification.lifecycle import stealth_unpublished
 
         raise StageFailed(stealth_unpublished(t.run.run, t.pr), code=2)
-    if owed is None or published is None or published != owed:
+    if owed is None:
+        raise StageFailed(f"run {t.run.run} reads no typed obligations; nothing passed", code=2)
+    if published is None:
         raise StageFailed(
-            f"run {t.run.run}'s reviewed obligations are not the ones published on PR #{t.pr}: "
-            "review and deliver the changed declaration again; nothing passed",
+            f"PR #{t.pr} carries no obligations marker for run {t.run.run} from an account "
+            "with write access: its delivery never published one, or the account that posted "
+            "it is not trusted. A missing marker is no changed declaration, so it owes no second "
+            "review: deliver the run as an account with write access (its deliver step "
+            "publishes the marker); nothing passed",
+            code=2,
+        )
+    if published != owed:
+        same = published.digest == owed.digest
+        raise StageFailed(
+            f"run {t.run.run}'s reviewed obligations (digest {owed.digest}) are not the ones "
+            f"published on PR #{t.pr} (digest {published.digest}"
+            + (", naming other obligations)" if same else ")")
+            + ": review and deliver the changed declaration again; nothing passed",
             code=2,
         )
     return t.run.run, owed.digest

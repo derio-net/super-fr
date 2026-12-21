@@ -627,3 +627,14 @@ def test_the_run_of_a_plan_is_found_through_an_old_root_cursor(tmp_path: Path) -
     assert run_plan_dir(tmp_path, parse_run_state(_OLD_ROOT_CURSOR)) == plan
     # The file's bytes are not rewritten by a read.
     assert (runs / "2026-12-07-cutover.yaml").read_text() == _OLD_ROOT_CURSOR
+
+
+@pytest.mark.parametrize(
+    ("workflow", "schema"),
+    [("fr-goal@1", 1), ("fr-debugging@2", 2), ("solo@12", 12), ("solo", None), ("solo@x", None)],
+)
+def test_workflow_schema_is_the_number_after_the_last_at(workflow, schema) -> None:
+    """l-simplicity-r8: `solo@12` is schema 12, never schema 2 by its last digit."""
+    from fr.run.model import workflow_schema
+
+    assert workflow_schema(_sample_state().model_copy(update={"workflow": workflow})) == schema

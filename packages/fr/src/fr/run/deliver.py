@@ -22,7 +22,7 @@ from rich.markup import escape
 
 from fr.artifacts.layout import layout_for
 from fr.run.historical import HISTORICAL_HEADING, historical_review_lines, historical_reviews
-from fr.run.model import AnsweredBy, RunState
+from fr.run.model import AnsweredBy, RunState, workflow_schema
 from fr.run.verdict import RunRefusal, Say, Warn
 from fr.run.writes import note_record_write, now, remember
 from fr.shape import shown_path
@@ -206,14 +206,14 @@ def same_pr(recorded: str, pr: str) -> bool:
 
 def after_merge_carrier(state: RunState) -> str:
     """Where a post-merge step belongs, as a route the run's version accepts (p4-r3)."""
-    from fr.run.followup import DEBUG
+    from fr.run.followup import DEBUG, is_debug
 
     if state.workflow == "fr-debugging@1":
         return (
             f"the reviewed debug followup (preview `fr run reshape {state.run}`, "
             f"then declare it on {DEBUG})"
         )
-    if state.workflow.startswith("fr-debugging@"):
+    if is_debug(state):
         return f"the reviewed debug followup (`fr run reshape {state.run} --reopen-debug`)"
     return "the plan's ops.yaml"
 
@@ -226,7 +226,7 @@ def deliver_pr_ask_gate(repo_root: Path, state: RunState, pr: str | None) -> Non
 
     settings = load_settings(repo_root).settings
     if settings.git.pr != "ask" and not (
-        state.workflow.endswith("@2") and settings.placement == STEALTH
+        workflow_schema(state) == 2 and settings.placement == STEALTH
     ):
         return
     if state.pr is None:
@@ -326,7 +326,7 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
     # read the PR, and a gate that cannot read it never passes (gh#742).
     try:
         client = client_for(repo_root)
-        if state.workflow.endswith("@2"):
+        if workflow_schema(state) == 2:
             from fr.run.ci_evidence import CiEvidenceRefused, delivery_pr
 
             try:

@@ -20,6 +20,7 @@ from fr.run.model import (
     ShapeHistory,
     StepRecord,
     current_run_schema_version,
+    workflow_schema,
 )
 from fr.run.solo import check_target, require_owned
 from fr.workflow.artifacts import RECORD_EMIT_TOKENS, REPO_TRACKED_ARTIFACTS
@@ -58,7 +59,7 @@ def reshape_current(root: Path, state: RunState, *, reopen_debug: bool) -> RunSt
     if errors := check_workflow(target, root):
         raise ReshapeError(f"invalid target: {errors[0]}")
     source = None
-    if (state.workflow.endswith("@1") and target.schema_version == 2) or reopen_debug:
+    if (workflow_schema(state) == 1 and target.schema_version == 2) or reopen_debug:
         source = recorded_workflow(state.workflow, root)
         if errors := check_workflow(source, root):
             raise ReshapeError(f"invalid source: {errors[0]}")

@@ -55,7 +55,11 @@ def before_create(
         return None
     runs, unreadable = running.runs_on_branch(root)
     if unreadable:
-        raise RunStateError("cannot determine which planning ticket owns the spec")
+        files = "; ".join(f"{path} ({why})" for path, why in unreadable)
+        raise RunStateError(
+            f"cannot determine which planning ticket owns the spec: unreadable run "
+            f"cursor(s): {files}"
+        )
     candidates = [
         (run, key, attempt)
         for run in runs
@@ -64,9 +68,15 @@ def before_create(
     ]
     if not candidates and not (token or predecessor):
         return None
-    if len(candidates) != 1 or spec is None:
-        raise RunStateError("spec table edit needs exactly one open planning ticket")
+    if len(candidates) != 1:
+        found = ", ".join(f"{run.run} {key}" for run, key, _ in candidates) or "none"
+        raise RunStateError(
+            f"spec table edit needs exactly one open planning ticket; found "
+            f"{len(candidates)}: {found}"
+        )
     state, key, attempt = candidates[0]
+    if spec is None:
+        raise RunStateError(f"plan create for planning ticket {key} names no spec: pass --spec")
     ticket = returns.current(root, state, state.cursor, key, token)
     assert ticket is not None
     returns.require_revision(state, ticket, token, predecessor)
@@ -75,8 +85,19 @@ def before_create(
     named = (root / spec).resolve()
     if not named.is_file():
         named = refs.resolve_spec_ref(str(spec), root).path or named
-    if not entry or entry.path.resolve() != named.resolve() or decision.stale:
-        raise RunStateError("plan create requires the issued spec at its expected revision")
+    if not entry:
+        raise RunStateError(f"planning ticket {key} was issued no spec")
+    if entry.path.resolve() != named.resolve():
+        raise RunStateError(
+            f"{spec} is not the spec planning ticket {key} was issued ({entry.name})"
+        )
+    if decision.stale:
+        blockers = ", ".join(decision.terms["blockers"])
+        raise RunStateError(
+            f"planning ticket {key} is stale ({blockers}; "
+            f"{decision.inputs.drift(ticket).reason() or 'no input moved'}): "
+            f"{tickets.WAKE_RESTORE}"
+        )
     original = entry.path.read_text()
     if revision(entry.path, {entry.path: original}) != ticket.expected_inputs["spec"]:
         raise RunStateError("spec changed before plan create")

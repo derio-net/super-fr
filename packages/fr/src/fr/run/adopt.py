@@ -863,7 +863,7 @@ def _check_live_plan_location(repo_root: Path, target: Path) -> None:
         )
 
 
-def _observe(
+def observe_target(
     repo_root: Path, target: Path, *, owned: bool = True
 ) -> tuple[Plan | None, str | None, str | None]:
     """`(plan, spec_rel, plan_rel)` for an adoption target.
@@ -979,7 +979,7 @@ def _clean(repo_root: Path) -> bool:
     return not layout_for(repo_root, read_only=True).archives
 
 
-def _adopted_run_id(
+def adopted_run_id(
     repo_root: Path,
     run_id: str | None,
     plan_rel: str | None,
@@ -1116,6 +1116,8 @@ def adopt_run(
         raise AdoptError(str(e)) from e
 
     if stop_after and (document or stop_after.step == "plan"):
+        # Lazy: document_review builds on this module's adoption pieces, so a top-level
+        # import here would be circular.
         from fr.run.document_review import infer_review
 
         if supersede or take_over or pr_url or (preview and expect is not None):
@@ -1153,7 +1155,7 @@ def adopt_run(
             )
         target = claimed.target
         _refuse_unreadable_cursor(repo_root, claimed.feature)
-    plan, spec_rel, plan_rel = _observe(repo_root, target, owned=move is None)
+    plan, spec_rel, plan_rel = observe_target(repo_root, target, owned=move is None)
 
     old_id: str | None = None
     old_state: RunState | None = None
@@ -1217,7 +1219,7 @@ def adopt_run(
         rid = (
             old_id
             if old_id is not None and _clean(repo_root) and run_id is None
-            else _adopted_run_id(
+            else adopted_run_id(
                 repo_root,
                 run_id,
                 plan_rel,

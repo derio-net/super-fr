@@ -544,6 +544,15 @@ class RunState(BaseModel):
         return value
 
 
+def workflow_schema(state: RunState) -> int | None:
+    """The schema version of *state*'s workflow, the number after `@` (`fr-goal@2` -> 2).
+
+    The one reader of it: schema 2 is the typed (solo) shape, schema 1 the frozen one.
+    None when `workflow` carries no numeric version."""
+    _, at, version = state.workflow.rpartition("@")
+    return int(version) if at and version.isdigit() else None
+
+
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 """What a run id may contain. Deliberately narrow (review r5-e1).
 

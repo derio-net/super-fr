@@ -132,7 +132,7 @@ def create_cmd(
     from fr.git_policy.ask import AskRefusedError, consume, require_approval
     from fr.git_policy.push import PushRefusedError
     from fr.records_commit import commit_records
-    from fr.run.model import RunStateConflictError, run_path, save_run_state
+    from fr.run.model import RunStateConflictError, run_path, save_run_state, workflow_schema
     from fr.run.returns import before_pr, with_pr
     from fr.settings import SettingsError, load_settings
 
@@ -170,7 +170,7 @@ def create_cmd(
                     "pass a plain summary instead"
                 )
         _refuse_fr_naming_under_stealth(repo_root, title, body)
-        solo = state if state and state.workflow.endswith("@2") else None
+        solo = state if state and workflow_schema(state) == 2 else None
         if settings.git.pr == "ask" and not solo:
             require_approval(
                 repo_root,

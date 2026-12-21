@@ -192,9 +192,8 @@ def _delivered(product: CleanProduct) -> dict[str, Any]:
 
 def test_typed_delivery_needs_reviewed_absence_at_this_head(clean_quiet, tmp_path, monkeypatch):
     from fr.run.code_tree import code_tree
-    from fr.run.followup import fingerprint
     from fr.run.model import current_run_schema_version
-    from fr.run.ticket_inputs import digest
+    from fr.run.ticket_inputs import content_digest, digest
     from fr.run.tickets import execution, ticket_id
     from fr.workflow.model import parse_manifest
 
@@ -209,7 +208,7 @@ def test_typed_delivery_needs_reviewed_absence_at_this_head(clean_quiet, tmp_pat
     )
     head = Checkout(product.root).rev_parse(f"origin/{BRANCH}")
     declaration = "schema_version: 1\nnone: Copy only\n"
-    token = fingerprint(declaration)
+    token = content_digest(declaration)
     for step, evidence in (
         ("debug", {"followup": token}),
         ("review", {"review": "review", "reviewer": "child", "findings": "none"}),

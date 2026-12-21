@@ -170,6 +170,30 @@ def test_an_outcome_for_another_landing_instance_run_or_declaration_discharges_n
     assert not _passed(fake)
 
 
+def test_a_rejected_receipt_names_its_path_and_why_instead_of_asking_for_a_walk(
+    tester: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r14: a receipt this host holds but cannot trust is said as rejected, with its
+    path and the reason, never as a walk nobody made."""
+    from fr.run.model import load_run_state
+    from fr.tester.post import PostWalkError, require_receipts
+
+    root, _ = tester
+    fake = _forge(root, ["gate:tester"])
+    code, said, _ = _walk(root, fake, monkeypatch, "ran all replicas ready")
+    assert code == 0, said
+    [receipt] = (Path.home() / ".local" / "state" / "fr" / "tester-post").iterdir()
+    receipt.chmod(0o644)
+    with pytest.raises(PostWalkError) as refused:
+        require_receipts(root, load_run_state(root, "r"), "tester", LAND, REPO)
+    why = str(refused.value)
+    assert f"{receipt} is open to other users (mode 644)" in why, why
+    assert "is rejected" in why and "no receipt on this host" not in why, why
+    receipt.unlink()
+    with pytest.raises(PostWalkError, match="no receipt on this host of a human confirming"):
+        require_receipts(root, load_run_state(root, "r"), "tester", LAND, REPO)
+
+
 def test_a_journal_entry_without_this_hosts_receipt_passes_nothing(
     tester: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:

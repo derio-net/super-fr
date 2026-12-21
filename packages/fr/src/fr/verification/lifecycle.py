@@ -97,13 +97,14 @@ def run_owed(repo_root: Path, state: RunState, gates: Iterable[str]) -> Owed | N
     reviewed source (the declaration a planless fix pinned; for a planned run its gates and
     its plan's ops). None for a schema-1 run, which keeps the label-only reading. Raises
     `ValueError` when the source cannot be read: never an empty obligation."""
-    import hashlib
     import json
 
     from fr.ops.source import run_source
     from fr.run.followup import is_debug, obligations
+    from fr.run.model import workflow_schema
+    from fr.run.ticket_inputs import content_digest
 
-    if not state.workflow.endswith("@2"):
+    if workflow_schema(state) != 2:
         return None
     names = sorted(set(gates))
     digest: str | None
@@ -113,8 +114,9 @@ def run_owed(repo_root: Path, state: RunState, gates: Iterable[str]) -> Owed | N
         has_ops = any(g == "ops-pre" or g.startswith(POST_MERGE_OPS_GATE) for g in names)
         source = run_source(repo_root, state.run) if has_ops else None
         ops = [lo.op.model_dump(mode="json") for lo in source.load().ops] if source else []
-        text = json.dumps({"gates": names, "ops": ops}, sort_keys=True)
-        digest = hashlib.sha256(text.encode()).hexdigest()
+        # json.dumps' default separators, not `digest`'s compact ones: published digests
+        # already name these bytes.
+        digest = content_digest(json.dumps({"gates": names, "ops": ops}, sort_keys=True))
     if digest is None:
         raise ValueError(f"run {state.run}: its obligations have no digest")
     return owed_from_gates(state.run, digest, names)

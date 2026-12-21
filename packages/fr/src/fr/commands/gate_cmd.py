@@ -754,11 +754,12 @@ def _typed_owes(
     *gate* at the PR's landing by the obligations it published: its pass is then bound to it
     (`_typed_pass`, which refuses an instance the run does not owe). False for any other run,
     or none."""
+    from fr.run.model import workflow_schema
     from fr.verification.lifecycle import instance_owers
 
     root = _repo_root()
     state = _run_for(root, run, str(view.get("head_ref") or "")) if root is not None else None
-    if state is None or not state.workflow.endswith("@2"):
+    if state is None or workflow_schema(state) != 2:
         return False
     life, qualifier = _typed_pass(client, repo, pr, gate, state, view, walks=walks)
     return qualifier is not None and qualifier.run in instance_owers(life, gate, qualifier.landing)
@@ -781,6 +782,7 @@ def _typed_pass(
     unpublished or changed, an instance it does not owe, and owed walks for a typed one.
     Only a forge that declares it has no comments reads as nothing typed for an untyped
     pass; any other failed read, or obligations that cannot be read, refuses."""
+    from fr.run.model import workflow_schema
     from fr.settings import SettingsError
     from fr.triage.approval import marker_writer, read_lifecycle_markers
     from fr.triage.label_trust import TrustReader
@@ -788,7 +790,7 @@ def _typed_pass(
     from fr.verification.labels import Qualifier
     from fr.verification.lifecycle import ObligationsUnknownError, run_owed
 
-    typed = run is not None and run.workflow.endswith("@2")
+    typed = run is not None and workflow_schema(run) == 2
     try:
         comments = client.list_issue_comments(repo, pr)
     except UnsupportedForgeOperation as exc:

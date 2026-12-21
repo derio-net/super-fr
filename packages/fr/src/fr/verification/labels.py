@@ -147,12 +147,13 @@ def sync_exit_labels(
     """
     from fr.acceptance.model import AcceptanceError
     from fr.placement.forge_guard import in_stealth
+    from fr.run.model import workflow_schema
     from fr.settings import ledger_block
     from fr.verification.exit import run_exit
     from fr.verification.spec_section import SectionError
 
     off = ledger_block(repo_root, "labels")
-    typed = state.workflow.endswith("@2") and not in_stealth(repo_root)
+    typed = workflow_schema(state) == 2 and not in_stealth(repo_root)
     if off is not None and not typed:
         return SyncOutcome(synced=False, off=off)
     try:

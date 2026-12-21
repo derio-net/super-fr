@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,7 +16,8 @@ from fr.gates import parse_envs
 from fr.ops.load import LoadedOp, OpSet
 from fr.ops.model import OP_ID_PATTERN, TODO_CHECK, Op, OpPhase
 from fr.run import units
-from fr.run.model import RunState, RunStateError, Ticket, validate_run_id
+from fr.run.model import RunState, RunStateError, Ticket, validate_run_id, workflow_schema
+from fr.run.ticket_inputs import content_digest
 from fr.settings import SettingsError, load_settings
 from fr.yamlio import StrictLoader
 
@@ -150,10 +150,6 @@ def declaration_path(layout: Layout, run: str, kind: str = "followup") -> Path:
         raise ValueError(f"{run}: unsafe {kind}: {exc}") from exc
 
 
-def fingerprint(text: str) -> str:
-    return hashlib.sha256(text.encode()).hexdigest()
-
-
 @dataclass(frozen=True)
 class Obligations:
     """One validated source at a caller-selected revision, or an explicit refusal."""
@@ -203,7 +199,7 @@ def pinned(state: RunState, text: str, *, reviewed: bool, tree: str | None = Non
     ):
         raise ValueError(f"{state.run}: mixed or foreign followup carrier")
     data = parse_followup(text)
-    digest = fingerprint(text)
+    digest = content_digest(text)
     fix = _accepted(state, "debug")
     debug = state.steps["debug"]
     if units.evidence_of(debug, "step/debug").get("followup") != digest:
@@ -283,7 +279,7 @@ def obligations(
         # can only have a plan; a new contract must never infer absence here.
         if exc.args != ("followup",):
             raise
-        if not state.workflow.endswith("@1"):
+        if workflow_schema(state) != 1:
             raise ValueError(f"{state.run}: layout cannot read followup") from exc
         path = None
     if is_debug(state):
@@ -327,7 +323,7 @@ def resolve_proof(
                 raise ValueError("debug requires followup in its step record")
             layout = layout_for(root)
             path = declaration_path(layout, state.run)
-            if fingerprint(path.read_bytes().decode()) != permit.followup:
+            if content_digest(path.read_bytes().decode()) != permit.followup:
                 raise ValueError("followup changed during debug resolve")
             journal = emitted.get("debug") or (state.steps["debug"].emitted or {}).get("debug")
             if not journal:

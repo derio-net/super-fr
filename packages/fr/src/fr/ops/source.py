@@ -73,17 +73,17 @@ class OpsSource:
     def check(self) -> None:
         """Raise `SourceError` unless the declaration on disk, and the text this source holds,
         are the one the run pinned."""
-        from fr.run.followup import fingerprint
+        from fr.run.ticket_inputs import content_digest
 
         if self.carrier is None:
             return
-        if self.declaration is None or fingerprint(self.declaration) != self.digest:
+        if self.declaration is None or content_digest(self.declaration) != self.digest:
             raise SourceError(f"{self.key}: the declaration held is not the pinned one")
         try:
             text = self.carrier.read_text()
         except OSError as exc:
             raise SourceError(f"{self.key}: the declaration cannot be read: {exc}") from exc
-        if fingerprint(text) != self.digest:
+        if content_digest(text) != self.digest:
             raise SourceError(
                 f"run {self.run.run if self.run else '?'}: the followup changed since the run "
                 "pinned it; review it again (fr run reshape --reopen-debug), nothing ran"

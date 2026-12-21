@@ -233,7 +233,7 @@ def test_a_quiet_trust_tree_holds_the_checked_declaration(
     carrier refuses."""
     from fr.ops import trust
     from fr.ops.source import OpsSource, SourceError
-    from fr.run.followup import fingerprint
+    from fr.run.ticket_inputs import content_digest
 
     product = clean_quiet
     product.feature("a")
@@ -241,7 +241,7 @@ def test_a_quiet_trust_tree_holds_the_checked_declaration(
     product.write("a", {"followup.yaml": text})
     carrier = product.feature_root("a") / "followup.yaml"
     source = OpsSource(root=product.root, key="run--r", carrier=carrier,
-                       digest=fingerprint(text), declaration=text)  # fmt: skip
+                       digest=content_digest(text), declaration=text)  # fmt: skip
     assert trust._placement(product.root) == "quiet"
     monkeypatch.setattr(trust, "_ops_config", lambda root: ("fr-config/.fr/ops.yaml", b"ops"))
     tree = source.trust_tree()

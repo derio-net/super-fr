@@ -23,7 +23,7 @@ from fr.run.closeout import (
     devops_brief,
     devops_gated,
 )
-from fr.run.model import RunStateError, load_run_state, run_path
+from fr.run.model import RunStateError, load_run_state, run_path, workflow_schema
 from fr.run.verdict import Say
 
 if TYPE_CHECKING:
@@ -131,7 +131,7 @@ def pickup_command(
                             raise typer.Exit(2)
                         typer.echo(f"Closed after merge: {note.notice()}")
                         return
-        if run_state.workflow.endswith("@2"):
+        if workflow_schema(run_state) == 2:
             if print_unit(repo_root, run):
                 return
             if not run_state.handoff and run_state.steps[run_state.cursor].state != "done":

@@ -179,7 +179,7 @@ def test_obligations_published_for_another_declaration_pass_nothing(stage) -> No
 
     from fr.verification.lifecycle import owed_marker, parse_owed
 
-    root, cli, forge, _ = stage
+    root, cli, forge, digest = stage
     _first_run(root, cli, forge)
     assert cli("ops", "prove", "enable", "--run", "r", "--note", "on").exit_code == 0
     published = parse_owed(forge.comments[0]["body"])
@@ -188,6 +188,22 @@ def test_obligations_published_for_another_declaration_pass_nothing(stage) -> No
     gate, *_ = _gate(root, cli, forge)
     result = run(gate, "ops-pre")
     assert result.failed == 2 and "not the ones published" in result.why, result.why
+    # l-errors-r10: both digests, the reviewed one first
+    assert f"(digest {digest})" in result.why and f"(digest {'0' * 64})" in result.why
+    assert not any(c[0] == "labels" for c in forge.calls)
+
+
+def test_a_marker_never_published_asks_for_delivery_not_a_second_review(stage) -> None:
+    """l-errors-r10: no trusted marker for the run is not a changed declaration."""
+    root, cli, forge, _ = stage
+    _first_run(root, cli, forge)
+    assert cli("ops", "prove", "enable", "--run", "r", "--note", "on").exit_code == 0
+    forge.comments.clear()
+    gate, *_ = _gate(root, cli, forge)
+    result = run(gate, "ops-pre")
+    assert result.failed == 2 and "carries no obligations marker for run r" in result.why
+    assert "never published one, or the account that posted it is not trusted" in result.why
+    assert "owes no second review" in result.why and "deliver the run" in result.why
     assert not any(c[0] == "labels" for c in forge.calls)
 
 

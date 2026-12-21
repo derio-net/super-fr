@@ -14,7 +14,7 @@ from fr.artifacts.layout import Layout, held_here, layout_for
 from fr.artifacts.view import ArtifactView, view_for
 from fr.git import GitUnavailableError, git_answer
 from fr.run.code_tree import code_tree
-from fr.run.model import RunState, RunStateError, Ticket, dump_run_state
+from fr.run.model import RunState, RunStateError, Ticket, dump_run_state, workflow_schema
 from fr.settings import SettingsError
 from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
 
@@ -30,10 +30,15 @@ def cause(exc: BaseException, *roots: Path) -> str:
     return safe_reason(text)
 
 
+def content_digest(data: bytes | str) -> str:
+    """The one content digest a run's records pin, publish and compare: the sha256 of *data*
+    (a str as its UTF-8 bytes), in hex. Each caller owns which bytes it covers."""
+    return hashlib.sha256(data.encode() if isinstance(data, str) else data).hexdigest()
+
+
 def digest(value: Any) -> str:
-    return hashlib.sha256(
-        json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
+    """*value*'s canonical (sorted, compact) JSON, digested."""
+    return content_digest(json.dumps(value, sort_keys=True, separators=(",", ":")))
 
 
 def revision(
@@ -45,9 +50,9 @@ def revision(
         text = writes[path]
         if text is None:
             raise RunStateError("an input cannot be deleted")
-        return hashlib.sha256(text.encode()).hexdigest()
+        return content_digest(text)
     if path.is_file():
-        return hashlib.sha256(path.read_bytes()).hexdigest()
+        return content_digest(path.read_bytes())
     if not path.is_dir():
         raise RunStateError("missing input")
     files = {}
@@ -63,7 +68,7 @@ def revision(
                 if text is None:
                     files.pop(name, None)
                 else:
-                    files[name] = hashlib.sha256(text.encode()).hexdigest()
+                    files[name] = content_digest(text)
     if not files:
         raise RunStateError("empty input")
     return digest(files)
@@ -85,17 +90,14 @@ class Input:
             files = view.files("plan", branch=branch, commit=tip, below=self.name)
             return (
                 digest(
-                    {
-                        name.partition("/")[2]: hashlib.sha256(text.encode()).hexdigest()
-                        for name, text in files.items()
-                    }
+                    {name.partition("/")[2]: content_digest(text) for name, text in files.items()}
                 )
                 == self.revision
             )
         name = self.path.name if view.placement == "repo" else f"{self.name}{self.path.suffix}"
         kind = "run" if self.kind == "followup" and view.placement == "repo" else self.kind
         text = view.show(kind, name, branch=branch, commit=tip)
-        return text is not None and hashlib.sha256(text.encode()).hexdigest() == self.revision
+        return text is not None and content_digest(text) == self.revision
 
 
 def artifact(layout: Layout, name: str, value: str, *, legacy: bool) -> Input:
@@ -145,6 +147,27 @@ class Drift:
     def __bool__(self) -> bool:
         return bool(self.problems or self.source or self.product or self.inputs)
 
+    def reason(self) -> str:
+        """Each difference, named, for the refusal that holds on it. An input that could not
+        be read is said as unreadable first: its revision then reads as moved to `none`."""
+        parts = [f"unreadable: {', '.join(self.problems)}"] if self.problems else []
+        if self.source:
+            parts.append("placement, feature or logical input identity changed")
+        if self.product:
+            parts.append("product code changed")
+        if self.inputs:
+            parts.append(f"moved: {', '.join(self.inputs)}")
+        return "; ".join(parts)
+
+
+def moved(want: Mapping[str, str], have: Mapping[str, str]) -> tuple[str, ...]:
+    """Each input whose revision differs, as `name (old -> new)`."""
+    return tuple(
+        f"{n} ({(want.get(n) or 'none')[:12]} -> {(have.get(n) or 'none')[:12]})"
+        for n in sorted(want.keys() | have.keys())
+        if want.get(n) != have.get(n)
+    )
+
 
 @dataclass(frozen=True)
 class Inputs:
@@ -173,13 +196,11 @@ class Inputs:
     def drift(self, ticket: Ticket, expected: Mapping[str, str] | None = None) -> Drift:
         """This read against *ticket*, whose inputs are *expected* (default: as issued)."""
         want = ticket.expected_inputs if expected is None else expected
-        moved = tuple(
-            f"{n} ({(want.get(n) or 'none')[:12]} -> {(self.revisions.get(n) or 'none')[:12]})"
-            for n in sorted(want.keys() | self.revisions.keys())
-            if want.get(n) != self.revisions.get(n)
-        )
         return Drift(
-            self.problems, not self.same_source(ticket), self.product_changed(ticket), moved
+            self.problems,
+            not self.same_source(ticket),
+            self.product_changed(ticket),
+            moved(want, self.revisions),
         )
 
     def publication(self, root: Path, state: RunState, ticket: Ticket | None) -> dict[str, Any]:
@@ -306,7 +327,7 @@ def collect(root: Path, state: RunState, needs: tuple[str, ...]) -> Inputs:
             entry = (
                 _journal(layout, scope, value)
                 if scope != name
-                else artifact(layout, name, value, legacy=state.workflow.endswith("@1"))
+                else artifact(layout, name, value, legacy=workflow_schema(state) == 1)
             )
             files[name] = entry
             revisions[name] = entry.revision

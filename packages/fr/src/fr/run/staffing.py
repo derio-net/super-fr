@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from fr.run import units
 from fr.run.evidence.review import dispatches_since, same_agent
 from fr.run.historical import HISTORICAL_REVIEWER
-from fr.run.model import RunState, RunStateError
+from fr.run.model import RunState, RunStateError, workflow_schema
 from fr.run.telemetry import run_session
 from fr.run.unobserved import note_unobserved
 from fr.workflow.model import Step
@@ -42,7 +42,7 @@ def validate(
     state: RunState, step: Step, key: str, offered: Mapping[str, str], holder: str | None
 ) -> str | None:
     """Check identity before the normal evidence gates; return an observation gap, if any."""
-    if not state.workflow.endswith("@2"):
+    if workflow_schema(state) != 2:
         return None
     attempt = units.open_attempt(state.steps[state.cursor], key)
     if not attempt:

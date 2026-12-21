@@ -251,6 +251,7 @@ def push_cmd(
     )
     from fr.git_policy.templates import run_issue
     from fr.placement.drift import refuse
+    from fr.run.model import workflow_schema
     from fr.run.ticket_inputs import digest
     from fr.settings import SettingsError, load_settings
 
@@ -284,7 +285,7 @@ def push_cmd(
         # R14 and R13 are the product branch's: `fr` is never subject-checked or squashed.
         check_subjects(settings, rng.commits, issue)
         solo = (
-            [s for s in branch_runs(repo_root) if s.workflow.endswith("@2")]
+            [s for s in branch_runs(repo_root) if workflow_schema(s) == 2]
             if placement == STEALTH
             else []
         )

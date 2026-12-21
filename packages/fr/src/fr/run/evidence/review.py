@@ -26,7 +26,7 @@ from fr.run.evidence import refusal
 from fr.run.evidence.derived import derived_refusal_lines
 from fr.run.evidence.target import EvidenceTarget
 from fr.run.historical import HISTORICAL_REVIEWER
-from fr.run.model import RunState
+from fr.run.model import RunState, workflow_schema
 from fr.run.steps import emitted_plan
 from fr.run.unobserved import note_unobserved, why_unobservable
 from fr.run.verdict import RunRefusal, Say, Warn
@@ -131,7 +131,7 @@ def verify_reviewer(
     from fr.run.brief import PHASE_EXECUTOR_AGENT
 
     phase = target.phase
-    if state.workflow.endswith("@2") and target.feature:
+    if workflow_schema(state) == 2 and target.feature:
         from fr.run.staffing import independent
 
         independent(state, key, agent_id)

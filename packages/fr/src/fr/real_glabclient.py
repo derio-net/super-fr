@@ -57,6 +57,10 @@ from fr.labels import LabelDef
 # which glab follows to that host past the trust gate (gh#1014 review).
 _MR_URL_RE = re.compile(r"^https://[^/]+/([^:@]+?)(?:/-)?/merge_requests/(\d+)/?$")
 
+# GitLab marks a draft MR by a title prefix; `draft: true` already says so, so the title fr
+# compares is the one it asked for (`glab mr create --draft` adds `Draft: `).
+_DRAFT_PREFIX_RE = re.compile(r"^(?:draft:|\[draft\]|\(draft\))\s*", re.IGNORECASE)
+
 # GitLab's contents endpoint REQUIRES `ref`; GitHub's equivalent does
 # not, which is why this adapter was written without one (gh-486).
 # HEAD is the server's own default branch, so one call works on a
@@ -434,7 +438,9 @@ class RealGlabClient(UnsupportedBatchOps):
                     "base_ref": mr["target_branch"],
                     "state": "OPEN",
                     "draft": mr["draft"],
-                    "title": mr["title"],
+                    "title": _DRAFT_PREFIX_RE.sub("", mr["title"], count=1)
+                    if mr["draft"]
+                    else mr["title"],
                     "body": mr["description"] or "",
                 }
             page += 1

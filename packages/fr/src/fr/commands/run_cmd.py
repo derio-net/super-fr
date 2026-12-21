@@ -125,6 +125,7 @@ from fr.run.model import (
     read_run_state,
     run_path,
     validate_run_id,
+    workflow_schema,
 )
 from fr.run.writes import RUN_WRITES as _RUN_WRITES
 from fr.run.writes import ResolveGuard, note_outputs, save_run_state_noted
@@ -344,7 +345,7 @@ def _closeout_handoff_lines(repo_root: Path, state: RunState, *, committed: bool
         sha = git_answer(artifact_root(repo_root), "rev-parse", "--short", "HEAD").stdout.strip()
     except GitUnavailableError:
         sha = None
-    if sha and not state.workflow.endswith("@2"):
+    if sha and workflow_schema(state) != 2:
         return [f"cursor committed as {sha} — push it (fr push) so the PR carries it", *closeout]
     return closeout
 
@@ -525,7 +526,7 @@ def _verified_evidence(
                 target=target,
                 opened=since,
                 expected_agent=step.agent
-                if target.phase is None or state.workflow.endswith("@2")
+                if target.phase is None or workflow_schema(state) == 2
                 else None,
                 warn=_say,
             )

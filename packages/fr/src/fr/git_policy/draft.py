@@ -116,7 +116,6 @@ def open_draft(
             if not found:
                 raise PushRefusedError(f"no matching open draft; {uncertain}")
             receipt = _Receipt.model_validate(found)
-            # GitLab represents draft status with a prefix on the MR title.
             if (
                 (intent.receipt and intent.receipt != receipt)
                 or found.get("state") != "OPEN"
@@ -125,13 +124,7 @@ def open_draft(
                 or found.get("head_oid") != head
                 or found.get("base_ref") != target
                 or found.get("body") != body
-                or not (
-                    found.get("title") == title
-                    or (
-                        "/-/merge_requests/" in receipt.url
-                        and found.get("title") == f"Draft: {title}"
-                    )
-                )
+                or found.get("title") != title
             ):
                 raise PushRefusedError(f"open PR differs from the intended draft; {uncertain}")
         if not intent or not intent.receipt:

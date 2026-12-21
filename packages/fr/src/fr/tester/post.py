@@ -134,10 +134,10 @@ def _receipt(root: Path, repo: str, o: Outcome) -> Path:
     """Where this host keeps the receipt of outcome *o* on *repo*'s PR: private, at the user
     level, never inside the checkout."""
     from fr.artifacts.layout import layout_for
-    from fr.run.followup import fingerprint
+    from fr.run.ticket_inputs import content_digest
 
     home = Path.home() / ".local" / "state" / "fr" / "tester-post"
-    path = home / fingerprint(f"{repo}:{binding_line(o)}")
+    path = home / content_digest(f"{repo}:{binding_line(o)}")
     at = layout_for(root, read_only=True)
     if any(path.resolve().is_relative_to(p.resolve()) for p in (root, at.root)):
         raise PostWalkError("the tester receipt must be outside the checkout")
@@ -146,22 +146,36 @@ def _receipt(root: Path, repo: str, o: Outcome) -> Path:
     return path
 
 
-def receipted(root: Path, repo: str, o: Outcome) -> bool:
-    """Whether this host holds a private receipt, owned by this user, for outcome *o*."""
+@dataclass(frozen=True)
+class ReceiptProblem:
+    """Why this host holds no usable receipt for an outcome: *absent* (never walked here),
+    or rejected for *why*, which names the receipt's path."""
+
+    absent: bool
+    why: str
+
+
+def receipt_problem(root: Path, repo: str, o: Outcome) -> ReceiptProblem | None:
+    """None when this host holds a private receipt, owned by this user, for outcome *o*."""
     import os
 
     path = _receipt(root, repo, o)
     try:
-        return (
-            path.is_file()
-            and not any(
-                p.stat().st_mode & 0o077 or p.stat().st_uid != os.getuid()
-                for p in (path, path.parent)
-            )
-            and path.read_text() == binding_line(o)
-        )
-    except OSError:
-        return False
+        if not path.is_file():
+            return ReceiptProblem(True, f"no receipt at {path}")
+        for p in (path, path.parent):
+            st = p.stat()
+            if st.st_uid != os.getuid():
+                return ReceiptProblem(False, f"{p} belongs to uid {st.st_uid}, not this user")
+            if st.st_mode & 0o077:
+                return ReceiptProblem(
+                    False, f"{p} is open to other users (mode {st.st_mode & 0o777:o})"
+                )
+        if path.read_text() != binding_line(o):
+            return ReceiptProblem(False, f"{path} records another outcome")
+    except OSError as exc:
+        return ReceiptProblem(False, f"{path} cannot be read: {exc}")
+    return None
 
 
 def _write_receipt(root: Path, repo: str, o: Outcome) -> None:
@@ -189,17 +203,25 @@ def require_receipts(root: Path, state: RunState, instance: str, landing: str, r
         )
     except (OSError, JournalParseError) as exc:
         raise PostWalkError(f"run {state.run}'s debug journal cannot be read: {exc}") from exc
-    bare = [
-        step.id
+    problems = {
+        step.id: problem
         for step in post_steps(declaration, instance)
         if (o := latest.get(step.id)) is not None
         and o.outcome in DISCHARGING
-        and not receipted(root, repo, o)
-    ]
-    if bare:
+        and (problem := receipt_problem(root, repo, o)) is not None
+    }
+    rejected = {s: p.why for s, p in problems.items() if not p.absent}
+    if rejected:
+        raise PostWalkError(
+            f"{instance}: this host's receipt of a human confirming step(s) "
+            f"{', '.join(rejected)} is rejected: {'; '.join(rejected.values())}. Make it this "
+            "user's and private (directory 0700, file 0600), or remove it and walk the step "
+            f"again: `fr tester gate --run {state.run} --yes`"
+        )
+    if problems:
         raise PostWalkError(
             f"{instance}: no receipt on this host of a human confirming step(s) "
-            f"{', '.join(bare)}; walk them here at a terminal: "
+            f"{', '.join(problems)}; walk them here at a terminal: "
             f"`fr tester gate --run {state.run} --yes`"
         )
 
@@ -417,10 +439,15 @@ def walk(w: PostWalk) -> int:
     open_steps = []
     for step in steps:
         o = latest.get(step.id)
-        done = o is not None and o.outcome in DISCHARGING and receipted(w.root, w.repo, o)
+        problem = (
+            receipt_problem(w.root, w.repo, o)
+            if o is not None and o.outcome in DISCHARGING
+            else None
+        )
+        done = o is not None and o.outcome in DISCHARGING and problem is None
         shown = o.outcome if o else "none"
-        if o is not None and o.outcome in DISCHARGING and not done:
-            shown += ", no receipt on this host"
+        if problem is not None:
+            shown += ", no receipt on this host" if problem.absent else f", {problem.why}"
         w.say(f"  {step.id}: {step.action} — expect {step.expect} [{shown}]")
         if not done:
             open_steps.append(step)
@@ -454,7 +481,7 @@ def walk(w: PostWalk) -> int:
         for s in steps
         if (o := latest.get(s.id)) is None
         or o.outcome not in DISCHARGING
-        or not receipted(w.root, w.repo, o)
+        or receipt_problem(w.root, w.repo, o) is not None
     ]
     if held:
         w.say(f"{instance} still owes {', '.join(held)}; no pass was run")

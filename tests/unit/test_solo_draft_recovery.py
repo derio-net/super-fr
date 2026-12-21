@@ -135,6 +135,13 @@ def test_only_the_proven_draft_can_be_recorded_on_retry(tmp_path, monkeypatch, l
         assert create().exit_code == 2
         forge.prs.clear()
     forge.prs[repo, number] = opened
+    # A forge's draft marker is its adapter's to strip (`open_pr_identity`): the shared check
+    # compares the title fr asked for, whatever host the URL names (l-simplicity-r11).
+    with monkeypatch.context() as patch:
+        patch.setitem(opened, "url", "https://gl.example/g/p/-/merge_requests/1")
+        patch.setitem(opened, "title", "Draft: Correction")
+        prefixed = create()
+        assert prefixed.exit_code == 2 and "differs" in prefixed.output, prefixed.output
     for field, value in (("head_oid", "0" * 40), ("body", "other"), ("draft", False)):
         with monkeypatch.context() as patch:
             patch.setitem(opened, field, value)

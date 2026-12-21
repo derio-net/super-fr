@@ -10,8 +10,16 @@ from fr.git import GitUnavailableError
 from fr.run import liveness, solo, steps, units
 from fr.run.adopt import AdoptError
 from fr.run.brief import dispatch_tier, effective_tier, manual_placement_errors
-from fr.run.model import Attempt, RunState, RunStateError, Ticket, dump_run_state, load_run_state
-from fr.run.ticket_inputs import Inputs, cause, collect
+from fr.run.model import (
+    Attempt,
+    RunState,
+    RunStateError,
+    Ticket,
+    dump_run_state,
+    load_run_state,
+    workflow_schema,
+)
+from fr.run.ticket_inputs import Inputs, cause, collect, moved
 from fr.run.ticket_inputs import digest as digest
 from fr.settings import SettingsError
 from fr.workflow.artifacts import IMPLIED_INPUTS_BY_UNIT
@@ -165,7 +173,7 @@ class Decision:
             raise RunStateError(", ".join(self.terms["blockers"]))
         if self.inputs.problems:
             raise RunStateError(", ".join(self.inputs.problems))
-        if state.workflow.endswith("@2"):
+        if workflow_schema(state) == 2:
             owner = state.steps[self.owner.id]
             fresh = units.retire_failed_evidence(owner, self.key)
             if owner is not fresh:
@@ -494,8 +502,13 @@ def check_supersession(root: Path, state: RunState, shape: WorkflowManifest) -> 
                         raise AdoptError("product changed since review; cannot transfer proof")
     if expected:
         inputs = collect(root, state, tuple(expected))
-        if inputs.problems or inputs.revisions != expected:
-            raise AdoptError("inputs changed; cannot transfer issued proof")
+        if inputs.problems:
+            raise AdoptError(
+                f"inputs cannot be read ({', '.join(inputs.problems)}); "
+                "cannot transfer issued proof"
+            )
+        if changed := moved(expected, inputs.revisions):
+            raise AdoptError(f"inputs changed ({', '.join(changed)}); cannot transfer issued proof")
 
 
 def refresh_gate(root: Path, state: RunState, shape: WorkflowManifest) -> RunState:

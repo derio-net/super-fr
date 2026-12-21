@@ -337,6 +337,8 @@ def _run_unit_problems(state: RunState) -> list[str]:
     migrated. A workflow with schema 2 dispatches the flat phase itself;
     a manual marker still never holds an attempt.
     """
+    from fr.run.model import workflow_schema
+
     problems: list[str] = []
     for step_id, record in state.steps.items():
         for key, unit in (record.units or {}).items():
@@ -364,7 +366,7 @@ def _run_unit_problems(state: RunState) -> list[str]:
                 if unit.state is None:
                     problems.append(f"{where} carries no `state`")
                 if attempts and (
-                    not state.workflow.endswith("@2") or unit.state == "manual" or record.members
+                    workflow_schema(state) != 2 or unit.state == "manual" or record.members
                 ):
                     problems.append(
                         f"{where} records {len(attempts)} attempts; only a schema-2 flat phase "

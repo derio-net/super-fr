@@ -23,11 +23,11 @@ from fr.run.followup import (
     Obligations,
     Text,
     declaration_path,
-    fingerprint,
     is_debug,
     obligations,
 )
 from fr.run.model import RunState, Ticket, load_run_state
+from fr.run.ticket_inputs import content_digest
 from fr.yamlio import StrictLoader
 
 
@@ -68,12 +68,12 @@ def _parse(text: str, run: str) -> tuple[str, tuple[Result, ...]]:
         raise ValueError(f"tester-results: {exc}") from exc
     if any(item.run != run for item in history.results):
         raise ValueError("foreign tester-results")
-    return fingerprint(text), history.results
+    return content_digest(text), history.results
 
 
 def _receipt(root: Path, ticket: Ticket) -> Path:
     home = Path.home() / ".local" / "state" / "fr" / "tester-pre"
-    path = home / fingerprint(f"{ticket.repo}:{ticket.feature}:{ticket.id}")
+    path = home / content_digest(f"{ticket.repo}:{ticket.feature}:{ticket.id}")
     at = layout_for(root, read_only=True)
     if any(path.resolve().is_relative_to(p.resolve()) for p in (root, at.root)):
         raise ValueError("tester receipt must be outside the checkout")
@@ -140,7 +140,7 @@ def result_proof(run: str, ticket: Ticket, source: Obligations, text: str | None
     assert source.declaration and source.digest
     if not source.declaration.pre:
         return "none:" + source.digest
-    if not text or fingerprint(text) != _recorded(ticket):
+    if not text or content_digest(text) != _recorded(ticket):
         raise ValueError("tester-pre: missing or changed results for this fix")
     value, history = _parse(text, run)
     latest = {
@@ -166,7 +166,7 @@ def _append(
         raise ValueError("tester-pre: competing results or changed attempt")
     data = Results(schema_version=1, results=(*prior, *results))
     text = yaml.safe_dump(data.model_dump(mode="json"), sort_keys=False)
-    digest = fingerprint(text)
+    digest = content_digest(text)
     attempt = units.open_attempt(current.steps["deliver"], "step/deliver")
     assert attempt
     changed = returns.transition(

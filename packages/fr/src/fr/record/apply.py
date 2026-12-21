@@ -1909,7 +1909,8 @@ def _apply_record(
     counts: dict[str, int] = {}
     if record.followup is not None:
         from fr.artifacts.layout import layout_for
-        from fr.run.followup import DEBUG, declaration_path, fingerprint, is_debug
+        from fr.run.followup import DEBUG, declaration_path, is_debug
+        from fr.run.ticket_inputs import content_digest
         from fr.settings import SettingsError
 
         if (
@@ -1935,7 +1936,7 @@ def _apply_record(
             text = record.followup.dump()
             from dataclasses import replace
 
-            permit = replace(permit, followup=fingerprint(text))
+            permit = replace(permit, followup=content_digest(text))
             overlay.put(path, text)
         except (ValueError, SettingsError, OSError) as exc:
             raise RecordRefusedError(str(exc)) from exc
@@ -2013,6 +2014,7 @@ def _apply_record(
         )
 
     from fr.commands import run_cmd
+    from fr.run.model import workflow_schema
     from fr.run.writes import ResolveGuard
 
     assert record.step is not None and record.outcome is not None
@@ -2024,7 +2026,7 @@ def _apply_record(
     # the cursor and the usage capture included, is remembered before it moves,
     # and restored on ANY exit unless a commit already landed — a restore after
     # a commit would leave a tree that disagrees with HEAD.
-    strict = state.workflow.endswith("@2")
+    strict = workflow_schema(state) == 2
     if strict and permit and record.outcome != "done":
         from dataclasses import replace
 

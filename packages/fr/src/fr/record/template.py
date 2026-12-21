@@ -257,6 +257,7 @@ def record_brief(
     resolve += f" --record {rel}"
     from fr.run import units
     from fr.run.liveness import flat_unit_key
+    from fr.run.model import workflow_schema
 
     key = f"{item}/{step.id}" if item and group and group.steps else item or flat_unit_key(step.id)
     owner = state.steps.get(group.id if group else step.id)
@@ -293,7 +294,7 @@ def record_brief(
                 and ticket != pending.ticket
                 and (
                     pending.ticket
-                    or state.workflow.endswith("@2")
+                    or workflow_schema(state) == 2
                     or (attempt and attempt.ticket and attempt.ticket.number > 1)
                 )
             ):

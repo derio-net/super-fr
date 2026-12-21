@@ -24,7 +24,7 @@ from fr.git import GitUnavailableError
 from fr.harness.detect import detect_harness
 from fr.harness.model import HarnessError
 from fr.run.evidence import refusal
-from fr.run.model import RunState
+from fr.run.model import RunState, workflow_schema
 from fr.run.unobserved import note_unobserved, why_tests_unobservable, why_unobservable
 from fr.run.verdict import RunRefusal, Say, Verdict
 
@@ -314,7 +314,7 @@ def tests_witness(
     from fr.run.code_tree import code_tree
     from fr.run.evidence.ci import ci_tests_witness
 
-    solo = state.workflow.endswith("@2")
+    solo = workflow_schema(state) == 2
     if log == TESTS_CI:
         expected = (state.base_branch or "") if solo else None
         return ci_tests_witness(key, root, done=done, expected_base=expected)
@@ -411,7 +411,7 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
                 "run the full suite yourself into a log and name it.[/red]"
             ),
         )
-    if state.workflow.endswith("@2"):
+    if workflow_schema(state) == 2:
         from fr.run.ci_evidence import CiEvidenceRefused, proof_base
         from fr.run.evidence.ci import ci_tests_witness
 

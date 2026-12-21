@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from fr.run import liveness, steps, tickets, units
-from fr.run.model import Attempt, RunState, RunStateError, Ticket, Transition
+from fr.run.model import Attempt, RunState, RunStateError, Ticket, Transition, workflow_schema
 from fr.run.ticket_inputs import Input, digest
 from fr.workflow.model import WorkflowManifest
 
@@ -21,12 +21,12 @@ def current(
 ) -> Ticket | None:
     attempt = units.open_attempt(state.steps[owner], key)
     if not attempt or not attempt.ticket:
-        if token or state.workflow.endswith("@2"):
+        if token or workflow_schema(state) == 2:
             raise RunStateError(f"{key}: no matching open ticket")
         return None  # a pre-ticket legacy dispatch
     if owner != state.cursor or (
         token != attempt.ticket.id
-        and (token or state.workflow.endswith("@2") or attempt.ticket.number > 1)
+        and (token or workflow_schema(state) == 2 or attempt.ticket.number > 1)
     ):
         raise RunStateError(f"{key}: missing or stale --ticket; use the issued identity")
     ticket = tickets.verify_cursor(root, state, key, attempt)
@@ -63,8 +63,11 @@ def transition(
         raise RunStateError(f"{key}: stale {event} predecessor")
     shape = steps.resolve_manifest_for_state(root, state)
     decision = tickets.decide(root, state, shape)
-    if decision.key != key or decision.inputs.drift(ticket):
-        raise RunStateError(f"{key}: inputs changed before {event}")
+    if decision.key != key:
+        raise RunStateError(f"{key}: not the unit fr issues now ({decision.key}) at {event}")
+    if drift := decision.inputs.drift(ticket):
+        what = "inputs cannot be read" if drift.problems else "inputs changed"
+        raise RunStateError(f"{key}: {what} before {event} ({drift.reason()})")
     original = units.open_attempt(state.steps[state.cursor], key)
     if original is None or ticket.effect == "command":
         raise RunStateError("not an open agent or gate")
@@ -112,7 +115,7 @@ def require_revision(
 ) -> None:
     if token == ticket.id and revision == ticket.revision:
         return
-    if state.workflow.endswith("@1") and not token and not revision and ticket.number == 1:
+    if workflow_schema(state) == 1 and not token and not revision and ticket.number == 1:
         return  # the original single-dispatch, legacy claim interface
     raise RunStateError("missing or stale --ticket and --revision; use the issued unit")
 
@@ -135,7 +138,7 @@ def before_pr(root: Path, state: RunState, token: str | None, revision: str | No
     if (
         token
         or revision
-        or state.workflow.endswith("@2")
+        or workflow_schema(state) == 2
         or any(
             a.ticket
             for rec in state.steps.values()

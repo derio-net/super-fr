@@ -17,7 +17,7 @@ from fr.git_policy.templates import run_issue
 from fr.placement import drift, stealth
 from fr.run.ci_evidence import CiEvidenceRefused
 from fr.run.code_tree import code_tree
-from fr.run.model import RunState, RunStateError, dump_run_state
+from fr.run.model import RunState, RunStateError, dump_run_state, workflow_schema
 from fr.run.ticket_inputs import digest
 from fr.settings import SettingsError, load_settings
 
@@ -153,7 +153,7 @@ def _uncommitted(dest: Destination, state: RunState) -> str | None:
 
 
 def waiting(root: Path, state: RunState) -> str | None:
-    if not state.workflow.endswith("@2"):
+    if workflow_schema(state) != 2:
         return None
     try:
         dest = destination(root, state, reading=True)
@@ -296,14 +296,17 @@ def _publish(root: Path, state: RunState, dest: Destination, commit: str, receip
             finally:
                 boundaries.SENDING.reset(token)
         if not _confirmed(root, state, dest, receipt, _fetch(dest), commit):
-            raise push.PushRefusedError("missing published receipt; inspect the destination")
+            raise push.PushRefusedError(
+                f"the push left no published receipt for boundary {receipt.key} on "
+                f"{remote} {dest.branch}; inspect that branch"
+            )
     ask.consume_run_approval(git_dir, state.branch, state.run)
     marker.unlink(missing_ok=True)
 
 
 def reconcile(root: Path, state: RunState, receipt: Receipt | None = None) -> bool:
     """True only when this call recovered an earlier publication."""
-    if not state.workflow.endswith("@2"):
+    if workflow_schema(state) != 2:
         return False
     key = receipt.key if receipt else ""
     try:
@@ -320,7 +323,15 @@ def reconcile(root: Path, state: RunState, receipt: Receipt | None = None) -> bo
             commit, result = pending[-1]
             key = result.key
             if len(pending) > 1:
-                raise push.PushRefusedError("multiple unpublished boundaries; inspect their owners")
+                ours = digest((state.branch, state.run))
+                named = ", ".join(
+                    f"{r.key} (owner {'this run' if r.owner == ours else r.owner[:12]})"
+                    for _, r in pending
+                )
+                raise push.PushRefusedError(
+                    f"multiple unpublished boundaries: {named}; inspect their owners, which "
+                    "publish one at a time"
+                )
             if receipt is None and result.owner == digest((state.branch, state.run)):
                 from fr.run.proof_recovery import revalidate
 
@@ -341,6 +352,8 @@ def reconcile(root: Path, state: RunState, receipt: Receipt | None = None) -> bo
         SettingsError,
         OSError,
     ) as exc:
+        # The cause carries its own remedy; a plain retry helps only a failed transfer.
         raise PublicationPendingError(
-            f"boundary {key}: publication pending; retry fr run advance {state.run}: {exc}"
+            f"boundary {key}: publication pending: {exc}. Once that is dealt with, "
+            f"fr run advance {state.run} publishes it"
         ) from exc

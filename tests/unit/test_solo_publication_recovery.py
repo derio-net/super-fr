@@ -57,9 +57,27 @@ def test_several_pending_boundaries_are_never_guessed_between(tmp_path, monkeypa
     monkeypatch.setattr(
         publication.Destination, "outstanding", lambda self: [(commit, receipt), (commit, second)]
     )
-    with pytest.raises(publication.PublicationPendingError, match="multiple unpublished"):
+    with pytest.raises(publication.PublicationPendingError, match="multiple unpublished") as e:
         publication.reconcile(wt, state)
+    # l-errors-r12: each boundary and its owner named; no blind retry advised, since none helps
+    why = str(e.value)
+    assert f"{receipt.key} (owner this run)" in why and f"{second.key} (owner this run)" in why
+    assert "Once that is dealt with" in why and "retry" not in why
     assert not git(wt, "ls-remote", "--heads", "origin", "feat/book")
+
+
+def test_a_push_that_leaves_no_receipt_names_the_boundary_and_its_destination(
+    tmp_path, monkeypatch
+):
+    """l-errors-r12: the refusal names the boundary and the branch to inspect."""
+    wt, run, hook, state, dest, commit, receipt = _pending(tmp_path)
+    hook.unlink()
+    monkeypatch.setattr(publication, "_confirmed", lambda *args: False)
+    result = advance(run)
+    said = " ".join(result.output.split())
+    assert result.exit_code == 2, said
+    assert f"no published receipt for boundary {receipt.key} on origin {dest.branch}" in said
+    assert "retry" not in said
 
 
 def test_a_remote_receipt_that_disagrees_and_a_vanished_destination_refuse(tmp_path):
