@@ -1,0 +1,9 @@
+schema_version: 2
+passes: []
+skips:
+- kind: order-skip
+  gate: ops-post
+  before: 372
+  why: GitLab and Gitea adapter verification is independent of the quiet placement
+    rollout and remains separately owed.
+  at: '2026-12-21T05:51:14Z'
