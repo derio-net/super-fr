@@ -369,3 +369,81 @@ Fixed in ec5a927123: merge-protection.md:503-504 now locates it in the configura
 ### p3-r7-resolved · finding [out-of-scope] · resolves p3-r7: origin/main moved: the merge conflicts, and main's new quiet-config text needs the R14 check (phase 3)
 
 Not caused by this change: main moved after this branch was cut. It was handled in this phase all the same: merge bb86f583fc took in origin/main with both sides kept (reviewed lines combined, generated blocks regenerated), and main's new owner-grant and epics text was checked under R14. It needed no correction.
+
+<!-- fr:journal kind=decision scope=plan id=p4-driver-pages-name-the-space-once created=2026-12-21T00:26:26+00:00 phase=4 -->
+### p4-driver-pages-name-the-space-once · decision · The wave-driver page says once, near its top, that every `.fr/` file it names is in the configuration space (phase 4)
+
+`fr.triage.placement_gate.SERVED` is `{quiet, stealth}`, so every `.fr/triage.yaml` and
+`.fr/settings.yaml` key fr-wave-driver.md names (`pr_authors`, `trust_merge_ref`,
+`mirrors`, `generated`, `queue.ci`, `environments`, `merge_method`) is on `fr-config`
+under quiet. One paragraph before the first figure says so instead of qualifying a
+dozen mentions; fr-triage.md, which is not driver-only, qualifies the three keys it
+sends the reader to set (`queue:`, `lane_owners`, `triage.state_repo`) where it names them.
+
+<!-- fr:journal kind=decision scope=plan id=p4-collected-closeout-text-removed created=2026-12-21T00:26:26+00:00 phase=4 -->
+### p4-collected-closeout-text-removed · decision · fr-wave-driver.md's close-out paragraphs that described the retired collected close-out are removed, not qualified (phase 4)
+
+The driver serves no `repo` repo, and its close-out is `quiet_closeout`, one in-process
+write with "no session, no branch, no pull request, no wave or repo to wait for"
+(`fr/triage/batch_closeout.py:59-70`). Three statements contradicted the page's own §3:
+a migration "before it archives" (`fr.closeout` runs no `fr migrate`), a close-out
+session that opens a late pull request which the driver reopens (no revive code
+remains), and a close-out that waits for every landed batch of the wave. They were
+removed; the `post_merge` restart sentences of the same paragraph stay. The Tidies
+item now says the close-out session it closes is one an older driver started
+(`fr/triage/batch_drive.py:1335-1349`). Queue-entry wording (`the wave's close-out
+stays last`) is #2143's and was left.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-commands-on-fr created=2026-12-21T00:26:26+00:00 phase=4 -->
+### p4-commands-on-fr · discovery · Under quiet `fr ops gate` writes on `fr`, `fr debt archive-pr` skips, and only a branch rename refuses (phase 4)
+
+01-fr-goal.md said `fr debt archive-pr`, `fr ops gate` and renaming a branch refuse under
+quiet. `fr ops gate` locates the run under any placement (`commands/ops_gate_cmd.py:422`,
+`fr.ops.placement_writes`); `fr debt archive-pr` prints `skipped:` and exits 0
+(`commands/debt_cmd.py:532-539`); only the rename refuses (`isolation/rename.py:131-138`).
+
+<!-- fr:journal kind=discovery scope=plan id=p4-site-build created=2026-12-21T00:26:26+00:00 phase=4 -->
+### p4-site-build · discovery · The site builds 37 pages with blog-craft at the pinned ref; the changed explainers render (phase 4)
+
+blog-craft at `.github/blog-craft.ref` (3b0c7d0) was still in the devcontainer's /tmp;
+`uv run --isolated --no-project --with markdown --with pyyaml python scripts/build-site.py
+/tmp/site --blog-craft /tmp/blog-craft` built 37 pages, exit 0. fr-init.html's "Where
+should fr put its records?" lists the R3a defaults; index.html and fr-wave-driver.html
+carry the corrected figure text "post_merge, one fr commit".
+
+<!-- fr:journal kind=discovery scope=plan id=p4-scaffold-quiet-profiles-ignored created=2026-12-21T00:26:26+00:00 phase=4 -->
+### p4-scaffold-quiet-profiles-ignored · discovery · Under quiet, `fr init scaffold` writes the profile declaration to `.devcontainer/fr-profiles.yaml`, which fr ignores while `fr-config` exists (phase 4)
+
+`isolation/scaffold.py:772-775` (`profiles_target`) returns the old product path
+`.devcontainer/fr-profiles.yaml` while `fr-config` lacks `.fr/profiles.yaml`, and
+`config/space.py:632-634` (`_locate`) ignores that old path whenever the configuration
+branch is fetched, which `fr settings init` guarantees. So on a fresh quiet repo the
+declaration scaffold writes is never read. fr-init.md now states this behaviour and the
+fix (carry the entry to `fr-config` by a pull request); the code is not this change's.
+
+
+(The executor noted this as outside this change; the phase reviewer judges it and raises it as a finding if it holds.)
+
+<!-- fr:journal kind=discovery scope=plan id=p4-quiet-closeout-brief-files-by-hand created=2026-12-21T00:26:26+00:00 phase=4 -->
+### p4-quiet-closeout-brief-files-by-hand · discovery · The quiet close-out brief tells the operator to file findings by hand and run `fr archive --branch`, though `fr closeout feature` files them and checks outcomes (phase 4)
+
+`run/closeout.py:397-412` prints, under quiet and stealth, "file each one yourself
+(`fr archive --issues` is not available under placement ...)" and `fr archive --branch`,
+which checks no outcome; `fr closeout feature` (`commands/closeout_cmd.py:307`) files
+the findings and holds on a missing outcome. The fr-goal skill's "Post-merge close-out"
+(`plugins/super-fr/skills/fr-goal/SKILL.md:120`) describes only the `repo` housekeeping
+flow. 01-fr-goal.md now describes the brief as printed and points at `fr closeout feature`.
+
+
+(The executor noted this as outside this change; the phase reviewer judges it and raises it as a finding if it holds.)
+
+<!-- fr:journal kind=discovery scope=plan id=p4-status-help-repo-only created=2026-12-21T00:26:26+00:00 phase=4 -->
+### p4-status-help-repo-only · discovery · `fr status`'s help says it sweeps docs/fr/plans/ and prints `fr archive <plan-dir>`, the `repo` case (phase 5) (phase 4)
+
+`commands/status_cmd.py:333-340`. The explainer is corrected; whether the help string
+reaches the generated CLI tree in docs/reference/cli.md is phase 5's to judge (R3).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t2 created=2026-12-21T00:26:26+00:00 phase=4 -->
+### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
+
+Prose corrections to fifteen explainer pages and one figure, each a local qualification of a statement where it stands; no code, and no repeated text worth folding into a shared section.
