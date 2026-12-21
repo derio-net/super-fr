@@ -678,3 +678,14 @@ Findings:
 - figure wave-of-batches*.svg: 'post_merge, archive'
 
 Changed: One configuration-space paragraph near the top. The three collected-close-out statements removed; post_merge restart sentences kept. Tidies wording and SVG figure text fixed. Queue-entry wording left to
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-index created=2026-12-21T00:25:44+00:00 -->
+### page-explainers-index · discovery · docs/explainers/index.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- terminal lines, flow and guarantees: no placement claims
+- figure wave-of-batches (scripts/site/figures/wave-of-batches.svg:48, .narrow.svg:28): 'archive' as the driver's close-out
+
+Changed: Figure source corrected (shared with fr-wave-driver); index.md text unchanged except its stamp.
