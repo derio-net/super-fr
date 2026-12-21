@@ -468,3 +468,8 @@ Also (p3-r2): the non-default merge target changes only the merge-base under qui
 ### page-ops-2 · discovery · docs/ops.md: corrected (after the phase-3 review)
 
 Also (p3-r3, p3-r4): the git.pr ask paragraph, op-closure and outcome bullets qualified (artifact branch after the artifact pin under quiet and stealth). This supersedes the disposition page-ops.
+
+<!-- fr:journal kind=discovery scope=spec id=page-tester-gate-2 created=2026-12-21T00:00:01+00:00 -->
+### page-tester-gate-2 · discovery · docs/tester-gate.md: corrected (after the phase-3 review)
+
+Also (p3-r5): the exit table has its own section with both placements' exit-1 causes. This supersedes the disposition page-tester-gate.
