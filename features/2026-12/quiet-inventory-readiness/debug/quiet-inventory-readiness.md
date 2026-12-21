@@ -58,3 +58,11 @@ forge now wraps error bodies in an array whenever `--slurp` is passed. Proven fa
 first: with the unwrap disabled, test_the_plan_notice_is_no_protection_and_no_failure and
 test_a_plan_limited_repo_is_refused_before_any_write fail (2 failed, 14 passed); restored,
 58 passed (test_fr_adopt_quiet*.py) in the devcontainer.
+
+<!-- fr:journal kind=discovery scope=debug id=docs-writing-standard created=2026-12-21T21:25:19+00:00 -->
+### docs-writing-standard · discovery · site-build's writing check failed five new long sentences in docs/merge-protection.md
+
+CI site-build (ste standard, max 25 words) failed the new inventory paragraphs. cb08cae3f9
+splits them into shorter sentences and a list with the same content; the pinned blog-craft
+checker passes all 36 pages locally and CI is green at cb08cae3f9. The declaration is
+unchanged: followup none, as the operator answered.

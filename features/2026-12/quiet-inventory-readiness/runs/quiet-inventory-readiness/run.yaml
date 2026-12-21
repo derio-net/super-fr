@@ -3,11 +3,11 @@ run: 2026-12-quiet-inventory-readiness
 workflow: fr-debugging@2
 branch: fix/quiet-inventory-readiness
 started: '2026-12-21T20:06:49+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-21T21:24:51+00:00'
+    state: done
+    at: '2026-12-21T21:25:21+00:00'
     emitted:
       debug: debug/quiet-inventory-readiness.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: 1582cd380b2650041959a948a76a634dd5e95244056dfba5104fc3ebcc3c815a
             revision: dbe94d63180587fabe4df00de9e53b9cf027cafbb626b7fd4ab6f82155d4aa87
             transitions: []
+            receipt: 350c4eeeae1018e5d0b66c624226542eb69b879096e1b973b4eb464ec25ef5d2
+            results: {}
           harness: omp
           session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
+          returned: '2026-12-21T21:25:21+00:00'
+          outcome: done
+        evidence:
+          followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
   review:
     state: pending
   deliver:
