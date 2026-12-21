@@ -20,6 +20,13 @@ a usage report can never disagree about what a session did. Measured on omp 19.6
   off exactly that and nothing else;
 - `task` returns at once (`Spawned agent `<AgentId>``); the child's completion is the
   parent's `custom` record `job_result` (omp-h5), not the task's tool result;
+- a non-PTY `bash` call still running after 60 s is backgrounded (omp 19.8.6, super-fr#2155,
+  `tests/fixtures/omp/sessions/async-bash.jsonl`): its `toolResult` is only the launch
+  acknowledgement (`details.async: {state: running, jobId, type: bash}`, no
+  `trace.status`), and the command's end is a later `custom` `job_result` naming the same
+  `toolCallId`, `toolName` and `async.jobId`, with `async.state: completed`, the exit in
+  `result.details.trace.status` and the end in its top-level `timestamp`. A foreground PTY
+  result records no `trace.status` at all, so it never has an exit code;
 - an operator round asked with the `ask` tool (omp 19.7.0, `tests/fixtures/omp/ask/`) is a
   `toolCall` whose `arguments` are `{i, html}` (the questions are an HTML form) and a
   `toolResult` whose `details.answers[]` holds `{name, question, answer}`: `question` is
@@ -72,6 +79,8 @@ _SPAWNED: Final = re.compile(r"Spawned agent `([^`]+)`")
 _COMPLETED: Final = "completed"
 """The one `job_result` status that counts as a child finished and returned (an
 allowlist: failed, cancelled, aborted, running and every unknown word do not)."""
+_RUNNING: Final = "running"
+"""The `details.async.state` of a backgrounded call's launch acknowledgement."""
 
 _HEADER_LINES: Final = 8
 _HEADER_BYTES: Final = 65536
@@ -256,7 +265,8 @@ class ToolItem:
     began: _dt.datetime | None
     ended: _dt.datetime | None
     status: str
-    """`completed`, `error` or `running` (no result recorded)."""
+    """`completed`, `error` or `running` (no result recorded, or a backgrounded `bash` call
+    whose end is not proven by its own `job_result`)."""
     exit_code: int | None
     output: str | None
     details: Mapping[str, Any] | None = None
@@ -305,8 +315,12 @@ class OmpFile:
         return value if isinstance(value, str) and value else None
 
     def _results(self) -> dict[str, dict[str, Any]]:
-        out: dict[str, dict[str, Any]] = {}
-        for record in self.records:
+        return {call_id: record for call_id, (_at, record) in self._placed_results().items()}
+
+    def _placed_results(self) -> dict[str, tuple[int, dict[str, Any]]]:
+        """Each call's (last) `toolResult` record and its position in the file."""
+        out: dict[str, tuple[int, dict[str, Any]]] = {}
+        for at, record in enumerate(self.records):
             message = record.get("message")
             if (
                 record.get("type") == "message"
@@ -314,7 +328,22 @@ class OmpFile:
                 and message.get("role") == "toolResult"
                 and isinstance(message.get("toolCallId"), str)
             ):
-                out[message["toolCallId"]] = record
+                out[message["toolCallId"]] = (at, record)
+        return out
+
+    def _job_results(self) -> dict[str, list[tuple[int, dict[str, Any]]]]:
+        """Every `custom` `job_result` record by the `toolCallId` it names, with its
+        position in the file (all of them: two for one call make neither its end)."""
+        out: dict[str, list[tuple[int, dict[str, Any]]]] = {}
+        for at, record in enumerate(self.records):
+            data = record.get("data")
+            if (
+                record.get("type") == "custom"
+                and record.get("customType") == "job_result"
+                and isinstance(data, Mapping)
+                and isinstance(data.get("toolCallId"), str)
+            ):
+                out.setdefault(data["toolCallId"], []).append((at, record))
         return out
 
     def _starts(self) -> dict[str, _dt.datetime]:
@@ -328,7 +357,7 @@ class OmpFile:
         return out
 
     def tool_items(self) -> list[ToolItem]:
-        results, starts = self._results(), self._starts()
+        results, starts, jobs = self._placed_results(), self._starts(), self._job_results()
         items: list[ToolItem] = []
         for record in self.records:
             message = record.get("message")
@@ -344,16 +373,14 @@ class OmpFile:
                     continue
                 raw = block.get("arguments")
                 arguments: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
-                result = results.get(call_id)
-                items.append(
-                    _item(
-                        name,
-                        call_id,
-                        arguments,
-                        starts.get(call_id) or parse_stamp(record.get("timestamp")),
-                        result,
+                placed = results.get(call_id)
+                began = starts.get(call_id) or parse_stamp(record.get("timestamp"))
+                if placed is not None and name == BASH_TOOL and _acknowledged(placed[1]):
+                    items.append(
+                        _joined(name, call_id, arguments, began, placed, jobs.get(call_id, []))
                     )
-                )
+                    continue
+                items.append(_item(name, call_id, arguments, began, placed[1] if placed else None))
         return items
 
     def user_messages(self) -> list[UserMessage]:
@@ -570,6 +597,95 @@ def _item(
         "error" if errored or (exit_code is not None and exit_code != 0) else "completed",
         exit_code,
         _text(body) or None,
+        details if isinstance(details, Mapping) else None,
+    )
+
+
+def _async_of(details: object) -> Mapping[str, Any] | None:
+    found = details.get("async") if isinstance(details, Mapping) else None
+    return found if isinstance(found, Mapping) else None
+
+
+def _acknowledged(result: Mapping[str, Any]) -> bool:
+    """Is this `toolResult` a backgrounded call's launch acknowledgement — one whose
+    `details` carry an `async` block? Its own fields never end the call (super-fr#2155)."""
+    message = result.get("message")
+    details = message.get("details") if isinstance(message, Mapping) else None
+    return isinstance(details, Mapping) and "async" in details
+
+
+def _joined(
+    name: str,
+    call_id: str,
+    arguments: Mapping[str, Any],
+    began: _dt.datetime | None,
+    placed: tuple[int, Mapping[str, Any]],
+    jobs: list[tuple[int, dict[str, Any]]],
+) -> ToolItem:
+    """A backgrounded `bash` call ended by its own `job_result` (super-fr#2155), or, when
+    that end is not proven, a call still `running` (no end, no exit code), which no gate
+    credits. Proven means every one of:
+
+    - the acknowledgement is not an error and says `async.state: running`, with a
+      non-empty `jobId` and `type` equal to the tool's name;
+    - exactly one `job_result` names this `toolCallId`, later in the file than the
+      acknowledgement, with the same `toolName`, `async.jobId` and `async.type`;
+    - that result says `async.state: completed`, is not an error, and holds an integer
+      (never a boolean) `trace.status`;
+    - the call's start, the acknowledgement and the result's top-level `timestamp` are
+      readable and in that order.
+    """
+    pending = ToolItem(name, call_id, arguments, began, None, _RUNNING, None, None)
+    ack_at, ack = placed
+    message = ack.get("message")
+    body: Mapping[str, Any] = message if isinstance(message, Mapping) else {}
+    ack_async = _async_of(body.get("details"))
+    job_id = ack_async.get("jobId") if ack_async else None
+    if (
+        ack_async is None
+        or body.get("isError") is True
+        or ack_async.get("state") != _RUNNING
+        or ack_async.get("type") != name
+        or not isinstance(job_id, str)
+        or not job_id
+        or len(jobs) != 1
+    ):
+        return pending
+    job_at, job = jobs[0]
+    data = job.get("data")
+    result = data.get("result") if isinstance(data, Mapping) else None
+    if not isinstance(data, Mapping) or not isinstance(result, Mapping):
+        return pending
+    details = result.get("details")
+    job_async = _async_of(details)
+    trace = details.get("trace") if isinstance(details, Mapping) else None
+    status = trace.get("status") if isinstance(trace, Mapping) else None
+    acked, ended = parse_stamp(ack.get("timestamp")), parse_stamp(job.get("timestamp"))
+    if (
+        job_at <= ack_at
+        or data.get("toolName") != name
+        or job_async is None
+        or job_async.get("state") != _COMPLETED
+        or job_async.get("jobId") != job_id
+        or job_async.get("type") != name
+        or result.get("isError") is True
+        or not isinstance(status, int)
+        or isinstance(status, bool)
+        or began is None
+        or acked is None
+        or ended is None
+        or not began <= acked <= ended
+    ):
+        return pending
+    return ToolItem(
+        name,
+        call_id,
+        arguments,
+        began,
+        ended,
+        "completed" if status == 0 else "error",
+        status,
+        _text(result) or None,
         details if isinstance(details, Mapping) else None,
     )
 
