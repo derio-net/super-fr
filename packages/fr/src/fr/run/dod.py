@@ -93,9 +93,14 @@ def definition_of_done(
     exclude_entries: Mapping[str, Set[str]] | None = None,
     exclude_manual_ticks: Set[int] = frozenset(),
     exclude_op_entries: Callable[[str], Set[str]] | None = None,
+    landing: str | None = None,
 ) -> DefinitionOfDone:
-    """The Definition of Done of *run* as *repo_root* records it (R17). The exclusions are
-    the DevOps stage's (R12, R20: what the pinned PR head carries discharges nothing):
+    """The Definition of Done of *run* as *repo_root* records it (R17). *landing*: the head
+    the run's PR merged at, which a planless run's post-merge tester outcomes must name, as
+    `fr gate pass` reads them; None when the PR is not merged or its merged head is not known,
+    and then none of them is discharged (spec 2026-12-batch-workflow-solo R13). The
+    exclusions are the DevOps stage's (R12, R20: what the pinned PR head carries discharges
+    nothing):
     *exclude_walks*, *exclude_outcomes* and *exclude_op_entries* pass to `gate_items`; a
     resolution record whose id is in *exclude_entries[scope]* does not close an owed entry
     of that journal; a `[manual]` phase in *exclude_manual_ticks* reads unticked. Raises
@@ -118,6 +123,7 @@ def definition_of_done(
             exclude_entries or {},
             exclude_manual_ticks,
             exclude_op_entries,
+            landing,
         )
     except (
         AcceptanceError,
@@ -141,9 +147,11 @@ def _derive(
     exclude_entries: Mapping[str, Set[str]],
     exclude_manual_ticks: Set[int],
     exclude_op_entries: Callable[[str], Set[str]] | None,
+    landing: str | None,
 ) -> DefinitionOfDone:
     from fr.gates import PRE_MERGE_GATE
     from fr.ops.holds import gate_items, pre_merge_op_items
+    from fr.tester.post import UNLANDED
     from fr.verification.exit import run_exit, run_plan_dir
 
     groups: list[DodGroup] = []
@@ -157,6 +165,7 @@ def _derive(
             exclude_walks=exclude_walks,
             exclude_outcomes=exclude_outcomes,
             exclude_op_entries=exclude_op_entries,
+            landing=landing or UNLANDED,
         )
         steps |= {i.step for i in items if i.step is not None}
         dod_items = tuple(DodItem(i.what, i.discharged, i.why) for i in items)

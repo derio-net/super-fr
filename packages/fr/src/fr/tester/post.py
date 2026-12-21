@@ -10,13 +10,15 @@ the step, the landing the step was walked for (the PR's merged head) and the dig
 reviewed obligations. Only the latest entry of a step bound to this run, instance and digest
 counts, and, where the reader knows the landing, to that landing: an outcome the PR itself
 carried cannot name the head that carries it, so it never discharges a step `fr gate pass`
-reads. Only `ran` and `na` discharge one; `owed` and `fail` keep it held.
+reads. Only `ran` and `na` discharge one; `owed` and `fail` keep it held. A reader that knows
+the PR has not merged, or cannot read the head it merged at, passes `UNLANDED`: then no outcome
+discharges a step (the Definition of Done, the close-out).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -29,6 +31,9 @@ if TYPE_CHECKING:
 
 ENTRY_PREFIX = "tester-"
 DISCHARGING = ("ran", "na")
+UNLANDED = ""
+"""The landing of a PR whose merged head is not known: no outcome names it."""
+_SHA_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _ANSWERS = ("ran", "na", "owed", "fail", "stop")
 _BINDING_RE = re.compile(
     r"^tester-outcome run=(?P<run>\S+) instance=(?P<instance>\S+) step=(?P<step>\S+) "
@@ -68,6 +73,23 @@ def parse_binding(body: str) -> Outcome | None:
     return Outcome(m["run"], m["instance"], m["step"], m["landing"], m["digest"], m["outcome"])
 
 
+def is_planless(state: RunState) -> bool:
+    """A schema-2 debug run, whose follow-up work its reviewed declaration carries."""
+    from fr.run.followup import DEBUG
+    from fr.verification.exit import run_plan
+
+    return state.workflow == DEBUG and run_plan(state) is None
+
+
+def merged_head(view: Mapping[str, Any]) -> str | None:
+    """The head a PR merged at, from its forge view (`pr_view`): the landing its outcomes and
+    its pass name. None when it is not merged or the head is not a commit id."""
+    if str(view.get("state") or "") != "MERGED":
+        return None
+    head = str(view.get("head_oid") or "")
+    return head if _SHA_RE.fullmatch(head) else None
+
+
 def post_steps(declaration: Followup, instance: str) -> tuple[HumanStep, ...]:
     """The post-merge tester steps *instance* owns, in declaration order."""
     from fr.gates import GateInstance
@@ -77,15 +99,24 @@ def post_steps(declaration: Followup, instance: str) -> tuple[HumanStep, ...]:
 
 
 def latest_outcomes(
-    journals: Sequence[Path], run: str, instance: str, digest: str, landing: str | None
+    journals: Sequence[Path],
+    run: str,
+    instance: str,
+    digest: str,
+    landing: str | None,
+    *,
+    strict: bool = False,
 ) -> dict[str, Outcome]:
     """Step id -> its latest outcome bound to *run*, *instance*, *digest* and, when given,
-    *landing*, over *journals* read in order (the journal, then its `after-merge/` part)."""
-    from fr.journal.model import entries_at
+    *landing*, over *journals* read in order (the journal, then its `after-merge/` part).
+    *strict*: a journal that exists but cannot be read or parsed raises (`OSError`,
+    `JournalParseError`) instead of reading as no entries."""
+    from fr.journal.model import entries_at, parse_journal
 
     latest: dict[str, Outcome] = {}
     for path in journals:
-        for e in entries_at(path):
+        read = parse_journal(path.read_text()) if strict and path.exists() else entries_at(path)
+        for e in read:
             if e.kind != "discovery" or not e.id.startswith(ENTRY_PREFIX) or e.resolves:
                 continue
             o = parse_binding(e.body)
@@ -118,18 +149,52 @@ def post_items(
     root: Path, state: RunState, instance: str, *, landing: str | None = None
 ) -> list[GateItem]:
     """One gate item per post-merge tester step *instance* owns, discharged only by its
-    latest bound outcome `ran` or `na`. Raises `PostWalkError` when the declaration cannot be
-    read: its steps are unknown, never none."""
-    from fr.ops.holds import GateItem
+    latest bound outcome `ran` or `na` (for *landing* when given; `UNLANDED`: none). Raises
+    `PostWalkError` when the declaration cannot be read: its steps are unknown, never none."""
+    source, declaration = _declared(root, state)
+    return _items(source, declaration, state.run, instance, landing)
+
+
+def undischarged_post(root: Path, state: RunState, landing: str) -> list[GateItem]:
+    """Every declared post-merge tester step of planless *state*, over all its instances in
+    declaration order, with no latest bound outcome `ran` or `na` for *landing* (`UNLANDED`:
+    every step): what still holds its feature's close-out (R13). Raises `PostWalkError` when
+    the declaration cannot be read and `fr.journal.model.JournalParseError` when a journal
+    cannot: never "nothing owed"."""
+    from fr.gates import GateInstance
 
     source, declaration = _declared(root, state)
+    instances = dict.fromkeys(
+        str(GateInstance("tester", s.env)) for s in declaration.tester if s.phase == "post-merge"
+    )
+    return [
+        item
+        for instance in instances
+        for item in _items(source, declaration, state.run, instance, landing, strict=True)
+        if not item.discharged
+    ]
+
+
+def _items(
+    source: OpsSource,
+    declaration: Followup,
+    run: str,
+    instance: str,
+    landing: str | None,
+    *,
+    strict: bool = False,
+) -> list[GateItem]:
+    from fr.ops.holds import GateItem
+
     assert source.digest is not None
     journals = source.journals() or []
-    latest = latest_outcomes(journals, state.run, instance, source.digest, landing)
+    latest = latest_outcomes(journals, run, instance, source.digest, landing, strict=strict)
     out = []
     for step in post_steps(declaration, instance):
         o = latest.get(step.id)
-        if o is None:
+        if landing == UNLANDED:
+            why = "the PR's merged head is not known, so no outcome is bound to its landing"
+        elif o is None:
             why = "no recorded outcome"
         else:
             why = f"recorded {o.outcome} at {o.landing[:12]}"
@@ -245,8 +310,8 @@ def walk(w: PostWalk) -> int:
     view = w.forge.pr_view(w.repo, w.pr)
     if str(view.get("state") or "") != "MERGED":
         raise PostWalkError(f"PR #{w.pr} is not merged: its post-merge steps wait for the merge")
-    landing = str(view.get("head_oid") or "")
-    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", landing):
+    landing = merged_head(view)
+    if landing is None:
         raise PostWalkError(f"PR #{w.pr}'s merged head was not read, so no landing is known")
     source, declaration = _declared(w.root, w.state)
     assert source.digest is not None

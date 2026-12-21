@@ -207,6 +207,52 @@ def test_a_planless_runs_post_merge_op_does_not_run_before_its_merge(
     assert not (root.parent / "deployed").exists()
 
 
+def _tester_items(root: Path, state: Any, landing: str | None) -> list[Any]:
+    from fr.run.dod import definition_of_done
+
+    dod = definition_of_done(root, state, landing=landing)
+    return [i for g in dod.groups for i in g.items if i.what.startswith("tester step")]
+
+
+def test_the_dod_reports_an_outcome_from_an_earlier_landing_owed(
+    tester: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R13: `fr run dod` reads the head the PR merged at, as `fr gate pass` does, so an
+    outcome recorded for an earlier landing is owed; with no merged head nothing discharges."""
+    from fr.commands.dod_cmd import _landing
+    from fr.journal.model import JournalEntry, append_journal_entry, journal_now
+    from fr.ops.source import run_source
+    from fr.run.model import load_run_state
+    from fr.tester.post import Outcome, binding_line
+
+    root, _ = tester
+    earlier = "d" * 40
+    source = run_source(root, "r")
+    assert source.digest is not None and source.journal_name is not None
+    line = binding_line(Outcome("r", "tester", "inspect", earlier, source.digest, "ran"))
+    append_journal_entry(source.journal(), source.journal_name, JournalEntry(
+        kind="discovery", scope="debug", id="tester-inspect", created=journal_now(),
+        title="tester step inspect: ran", body=f"{line}\nall ready",
+    ))  # fmt: skip
+    _commit(root)
+    state = load_run_state(root, "r")
+    deliver = state.steps["deliver"].model_copy(update={"emitted": {"pr": "5"}})
+    delivered = state.model_copy(update={"steps": {**state.steps, "deliver": deliver}})
+    fake = _forge(root, [])  # PR #5, merged at LAND
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: REPO)
+    monkeypatch.setattr("fr.hostclient.client_for_url", lambda url: fake)
+    landing = _landing(root, delivered)
+    assert landing == LAND
+    (item,) = _tester_items(root, delivered, landing)
+    assert not item.discharged and item.why.startswith("no recorded outcome"), item
+    (item,) = _tester_items(root, delivered, None)
+    assert not item.discharged and "merged head is not known" in item.why, item
+    (item,) = _tester_items(root, delivered, earlier)
+    assert item.discharged, item
+    fake.prs[(REPO, 5)]["state"] = "OPEN"
+    assert _landing(root, delivered) is None
+
+
 class OrderForge(FakeGhClient):
     """`FakeGhClient` with the merged PRs that hold an `ops-post` label (R29d's read)."""
 

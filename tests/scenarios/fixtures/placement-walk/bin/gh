@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""A fake `gh` for the placement walks (tests/scenarios/_placement_walk.sh, FR_FORGE_API=rest).
+
+One repository, $FAKE_REPO (`derio-net/<name>`), its git served from the bare repo
+$WALK_ORIGIN_BARE through the fake ssh beside this file. The forge is a small stateful
+world kept as JSON in $FAKE_FORGE, in the scenario's temp dir: the pull requests fr opens
+(by head, with their body, draft flag and labels), each PR's comments, the repo's labels
+and one operator ($FAKE_LOGIN, an admin). A PR's head sha is read live from the bare repo,
+so a push moves it; its base is `main`, mergeable and clean, with no check runs (the walk's
+repo has no CI). Every call is appended to $FAKE_GH_LOG; any route this world does not hold
+fails loudly, so a swallowed failure cannot pass for an answer.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+WORLD = Path(os.environ["FAKE_FORGE"])
+REPO = os.environ["FAKE_REPO"]
+LOGIN = os.environ.get("FAKE_LOGIN", "operator")
+WEB = f"https://github.com/{REPO}"
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def load() -> dict:
+    return json.loads(WORLD.read_text())
+
+
+def save(world: dict) -> None:
+    WORLD.write_text(json.dumps(world, indent=1))
+
+
+def out(payload: object) -> None:
+    print(json.dumps(payload))
+    sys.exit(0)
+
+
+def missing(what: str) -> None:
+    print(f"gh: Not Found (HTTP 404): {what}", file=sys.stderr)
+    sys.exit(1)
+
+
+def refuse(args: list[str]) -> None:
+    print(f"fake gh: no such route in the walk's forge ({' '.join(args)})", file=sys.stderr)
+    sys.exit(1)
+
+
+def git_sha(ref: str) -> str:
+    done = subprocess.run(
+        ["git", "--git-dir", os.environ["WALK_ORIGIN_BARE"], "rev-parse", "--verify", "-q", ref],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout.strip()
+
+
+def user() -> dict:
+    return {"login": LOGIN, "type": "User", "node_id": "U_operator", "id": 1}
+
+
+def pull(pr: dict) -> dict:
+    """A PR the scenario merged (`walk_forge_merged`) is closed with its merge commit."""
+    head = git_sha(f"refs/heads/{pr['head']}") or pr["head_at_open"]
+    repo = {"full_name": REPO, "id": 7}
+    merged = pr.get("merged_at")
+    return {
+        "number": pr["number"],
+        "html_url": f"{WEB}/pull/{pr['number']}",
+        "state": "closed" if merged else pr["state"],
+        "merged_at": merged,
+        "draft": pr["draft"],
+        "title": pr["title"],
+        "body": pr["body"],
+        "user": user(),
+        "created_at": pr["created_at"],
+        "updated_at": merged or pr["created_at"],
+        "head": {"ref": pr["head"], "sha": head, "repo": repo},
+        "base": {"ref": pr["base"], "sha": git_sha(f"refs/heads/{pr['base']}"), "repo": repo},
+        "labels": [{"name": n, "color": "ededed", "description": ""} for n in pr["labels"]],
+        "mergeable": None if merged else True,
+        "mergeable_state": "unknown" if merged else "clean",
+        "merge_commit_sha": pr.get("merge_commit"),
+    }
+
+
+def the_pr(world: dict, number: str) -> dict:
+    for pr in world["prs"]:
+        if str(pr["number"]) == number:
+            return pr
+    missing(f"pull {number}")
+    raise AssertionError  # unreachable: missing() exits
+
+
+def fields(args: list[str]) -> dict:
+    """`-f key=value` / `-F key=value` / `-f key[]=value` as one dict (lists for `[]`)."""
+    got: dict = {}
+    i = 0
+    while i < len(args):
+        if args[i] in ("-f", "-F", "--raw-field", "--field") and i + 1 < len(args):
+            key, _, value = args[i + 1].partition("=")
+            if key.endswith("[]"):
+                got.setdefault(key[:-2], []).append(value)
+            elif args[i] in ("-F", "--field") and value in ("true", "false"):
+                got[key] = value == "true"
+            elif args[i] in ("-F", "--field") and value.startswith("@"):
+                got[key] = Path(value[1:]).read_text()  # gh reads `@<file>` for a typed field
+            else:
+                got[key] = value
+            i += 2
+        else:
+            i += 1
+    return got
+
+
+def comment(world: dict, number: int, body: str) -> dict:
+    world["next_comment"] = world.get("next_comment", 100) + 1
+    cid = world["next_comment"]
+    record = {
+        "id": cid,
+        "html_url": f"{WEB}/pull/{number}#issuecomment-{cid}",
+        "body": body,
+        "user": user(),
+        "author_association": "OWNER",
+        "created_at": now(),
+    }
+    world["comments"].setdefault(str(number), []).append(record)
+    return record
+
+
+def main(argv: list[str]) -> None:
+    with open(os.environ.get("FAKE_GH_LOG", os.devnull), "a") as log:
+        log.write(" ".join(argv) + "\n")
+    if not argv or argv[0] != "api":
+        refuse(argv)
+    args = argv[1:]
+    method, route, i = "GET", "", 0
+    while i < len(args):
+        if args[i] in ("-X", "--method"):
+            method = args[i + 1].upper()
+        if args[i] in ("-X", "--method", "-H", "--header", "-f", "-F", "--raw-field", "--field",
+                       "--hostname", "--jq", "-q"):
+            i += 2
+            continue
+        if not args[i].startswith("-") and not route:
+            route = args[i]
+        i += 1
+    split = urlsplit(route)
+    query = {k: v[0] for k, v in parse_qs(split.query).items()}
+    if query.get("page", "1") != "1":
+        out([])  # every list here fits one page
+    parts = [unquote(p) for p in split.path.split("/")]
+    world = load()
+    if parts == ["user"]:
+        out(user())
+    if parts[:3] != ["repos", *REPO.split("/")]:
+        refuse(argv)
+    rest = parts[3:]
+    if not rest:
+        out(
+            {
+                "full_name": REPO,
+                "default_branch": "main",
+                "private": False,
+                "visibility": "public",
+                "has_issues": True,
+            }
+        )
+    if rest == ["pulls"] and method == "POST":
+        f = fields(args)
+        world["next_pr"] = world.get("next_pr", 0) + 1
+        pr = {
+            "number": world["next_pr"],
+            "head": f["head"],
+            "base": f["base"],
+            "title": f["title"],
+            "body": f.get("body", ""),
+            "draft": bool(f.get("draft", False)),
+            "state": "open",
+            "labels": [],
+            "head_at_open": git_sha(f"refs/heads/{f['head']}"),
+            "created_at": now(),
+        }
+        if not pr["head_at_open"]:
+            print(f"gh: Validation Failed (HTTP 422): no branch {f['head']}", file=sys.stderr)
+            sys.exit(1)
+        world["prs"].append(pr)
+        save(world)
+        out(pull(pr))
+    if rest == ["pulls"]:
+        head = query.get("head", "")
+        state = query.get("state", "open")
+        owner = REPO.split("/")[0]
+        found = [pull(pr) for pr in world["prs"] if not head or f"{owner}:{pr['head']}" == head]
+        out([p for p in found if state == "all" or p["state"] == state])
+    if len(rest) >= 2 and rest[0] == "pulls":
+        pr = the_pr(world, rest[1])
+        if len(rest) == 2 and method == "PATCH":
+            f = fields(args)
+            pr.update({k: f[k] for k in ("body", "title", "state") if k in f})
+            save(world)
+            out(pull(pr))
+        if len(rest) == 2:
+            out(pull(pr))
+        if rest[2:] == ["files"]:
+            names = subprocess.run(
+                ["git", "--git-dir", os.environ["WALK_ORIGIN_BARE"], "diff", "--name-status",
+                 f"refs/heads/{pr['base']}...refs/heads/{pr['head']}"],
+                capture_output=True, text=True, check=True,
+            ).stdout.split("\n")
+            kinds = {"A": "added", "M": "modified", "D": "removed"}
+            rows = [line.split("\t") for line in names if line.strip()]
+            out([{"filename": r[-1], "status": kinds.get(r[0][:1], "modified"),
+                  "additions": 1, "deletions": 0} for r in rows])
+        if rest[2:] == ["reviews"]:
+            out([])
+    if len(rest) >= 3 and rest[0] == "issues":
+        number = rest[1]
+        pr = the_pr(world, number)
+        if rest[2:] == ["comments"] and method == "POST":
+            record = comment(world, pr["number"], fields(args)["body"])
+            save(world)
+            out(record)
+        if rest[2:] == ["comments"]:
+            out(world["comments"].get(number, []))
+        if rest[2:] == ["labels"] and method == "POST":
+            for name in fields(args).get("labels", []):
+                if name not in world["labels"]:
+                    missing(f"label {name}")
+                if name not in pr["labels"]:
+                    pr["labels"].append(name)
+            save(world)
+            out([{"name": n} for n in pr["labels"]])
+        if rest[2] == "labels" and len(rest) == 4 and method == "DELETE":
+            if rest[3] not in pr["labels"]:
+                missing("Label does not exist")
+            pr["labels"].remove(rest[3])
+            save(world)
+            out([{"name": n} for n in pr["labels"]])
+        if rest[2:] == ["events"]:
+            out([])
+    if len(rest) == 2 and rest[0] == "issues":
+        pr = the_pr(world, rest[1])
+        record = pull(pr)
+        record["pull_request"] = {"url": record["html_url"]}
+        out(record)
+    if rest == ["labels"] and method == "POST":
+        name = fields(args)["name"]
+        if name in world["labels"]:
+            print("gh: Validation Failed (HTTP 422): already_exists", file=sys.stderr)
+            sys.exit(1)
+        world["labels"].append(name)
+        save(world)
+        out({"name": name})
+    if rest == ["labels"]:
+        out([{"name": n, "color": "ededed", "description": ""} for n in world["labels"]])
+    if len(rest) == 2 and rest[0] == "labels":
+        if rest[1] not in world["labels"]:
+            missing(f"label {rest[1]}")
+        out({"name": rest[1], "color": "ededed", "description": ""})
+    if len(rest) == 3 and rest[0] == "collaborators" and rest[2] == "permission":
+        if rest[1] != LOGIN:
+            missing(f"collaborator {rest[1]}")
+        out({"permission": "admin", "role_name": "admin", "user": user()})
+    if len(rest) == 3 and rest[0] == "commits" and rest[2] == "check-runs":
+        out({"total_count": 0, "check_runs": []})
+    if len(rest) == 3 and rest[0] == "commits" and rest[2] == "status":
+        out({"state": "pending", "statuses": [], "total_count": 0})
+    if rest == ["actions", "runs"]:
+        out({"total_count": 0, "workflow_runs": []})
+    if len(rest) == 2 and rest[0] == "branches":
+        out({"name": rest[1], "protected": False, "protection": {"enabled": False}})
+    if len(rest) == 3 and rest[:2] == ["rules", "branches"]:
+        out([])
+    refuse(argv)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

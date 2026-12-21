@@ -1,0 +1,14 @@
+#!/bin/sh
+# A local `ssh` for the placement walks (GIT_SSH_COMMAND): git runs
+# `ssh [options] <host> "<git-upload-pack|git-receive-pack> '<path>'"`, and this runs that
+# command against $WALK_ORIGIN_BARE instead, so an origin spelled
+# git@github.com:derio-net/<name>.git (the forge repository fr asks the fake `gh` about) is the
+# scenario's local bare repo. Unlike `url.<base>.insteadOf`, which `git remote get-url`
+# expands to the local path, the github.com url is what fr reads.
+for last; do :; done
+case "$last" in
+  "git-upload-pack '"*) exec git upload-pack "$WALK_ORIGIN_BARE" ;;
+  "git-receive-pack '"*) exec git receive-pack "$WALK_ORIGIN_BARE" ;;
+esac
+echo "fake ssh: no such command ($last)" >&2
+exit 128

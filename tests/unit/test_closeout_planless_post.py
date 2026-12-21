@@ -1,0 +1,177 @@
+"""A planless fix's close-out waits for its post-merge tester steps (spec
+2026-12-batch-workflow-solo R13, §D): `fr closeout feature` holds, one `Hold` per step, while a
+declared post-merge tester step of a merged schema-2 debug run has no latest outcome `ran` or
+`na` bound to the head its PR merged at, and while that head, the declaration or its journal
+cannot be read.
+
+The feature is a real quiet one (`test_closeout_quiet`), merged into main; its run cursor is a
+schema-2 debug run with no plan. The reviewed declaration's pin is `fr.tester.post._declared`'s
+(covered by `test_planless_post_merge`), stood in here so the outcomes are read from a journal
+this test writes."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.journal.model import JournalEntry, append_journal_entry
+from fr.placement.merged import MergedPr
+from fr.run.followup import parse_followup
+
+from tests.unit.clean_product import CleanProduct
+from tests.unit.settings_repo import git
+from tests.unit.test_closeout_quiet import CREATED, A, FakeForge, Side, merged, quiet
+
+__all__ = ["quiet"]
+
+LAND = "c" * 40
+DIGEST = "e" * 64
+DECLARATION = parse_followup(
+    "schema_version: 1\ntester:\n"
+    "  - {id: inspect, phase: post-merge, action: Inspect the rollout, expect: All ready}\n"
+)
+
+
+@dataclass(frozen=True)
+class _Source:
+    """The pinned source's two reads `fr.tester.post` makes: the digest and the journals."""
+
+    digest: str
+    journal: Path
+
+    def journals(self) -> list[Path]:
+        return [self.journal]
+
+
+class _MergedForge(FakeForge):
+    """The forge's merged PR #5 of the feature's branch, merged at main's tip from `LAND`."""
+
+    def __init__(self, product: CleanProduct) -> None:
+        super().__init__()
+        self.sha = git(product.root, "rev-parse", "origin/main").strip()
+
+    def merged_prs(self, branch: str) -> list[MergedPr]:
+        return [MergedPr(5, LAND, self.sha)]
+
+
+def _planless(product: CleanProduct) -> Path:
+    """Feature `a`, merged, whose one run is a delivered schema-2 debug run with no plan."""
+    froot = merged(product, merge=False)
+    Side(froot, "a").run.write_text(
+        f"run: {A}\nworkflow: fr-debugging@2\nbranch: feat/a\n"
+        "started: '2026-12-01T09:00:00Z'\ncursor: deliver\nsteps:\n  debug:\n"
+        "    state: done\n    emitted: {debug: journal-debug.md}\n  deliver: {state: done}\n"
+    )
+    product.fr_commit("a", "chore(fr): a planless run")
+    product.merge("a")
+    git(product.root, "fetch", "-q", "origin")
+    return froot
+
+
+@pytest.fixture
+def journal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Where the run's outcomes are read from, through the stood-in pinned source."""
+    path = tmp_path / "outcomes" / "journal-debug.md"
+    monkeypatch.setattr(
+        "fr.tester.post._declared", lambda root, state: (_Source(DIGEST, path), DECLARATION)
+    )
+    return path
+
+
+def _outcome(
+    journal: Path, landing: str, outcome: str = "ran", eid: str = "tester-inspect"
+) -> None:
+    from fr.tester.post import Outcome, binding_line
+
+    line = binding_line(Outcome(A, "tester", "inspect", landing, DIGEST, outcome))
+    append_journal_entry(journal, "bug", JournalEntry(
+        kind="discovery", scope="debug", id=eid, created=CREATED,
+        title=f"tester step inspect: {outcome}", body=f"{line}\nwalked",
+    ))  # fmt: skip
+
+
+def _close(product: CleanProduct, forge: Any) -> Any:
+    from fr.closeout import close_out
+
+    return close_out(product.root, feature=A, forge=forge)
+
+
+def test_a_planless_post_merge_step_holds_the_close_out_until_its_outcome_is_bound(
+    quiet: CleanProduct, journal: Path
+) -> None:
+    _planless(quiet)
+    forge = _MergedForge(quiet)
+    held = _close(quiet, forge)
+    assert held.state == "held", held
+    (hold,) = held.holds
+    assert "tester step inspect (tester)" in hold.reason, hold
+    assert f"the landing {LAND[:12]}" in hold.reason, hold
+    assert hold.commands == (f"fr tester gate --run {A} --yes",)
+    _outcome(journal, LAND)
+    assert _close(quiet, forge).state == "closed"
+
+
+@pytest.mark.parametrize(
+    ("landing", "outcome"),
+    [("d" * 40, "ran"), (LAND, "owed"), (LAND, "fail")],
+    ids=["another-landing", "owed", "failed"],
+)
+def test_an_outcome_for_another_landing_or_one_that_does_not_discharge_still_holds(
+    quiet: CleanProduct, journal: Path, landing: str, outcome: str
+) -> None:
+    _planless(quiet)
+    _outcome(journal, landing, outcome)
+    held = _close(quiet, _MergedForge(quiet))
+    assert held.state == "held", held
+    assert [h for h in held.holds if "tester step inspect" in h.reason], held
+
+
+def test_a_later_outcome_that_does_not_discharge_overrides_an_earlier_ran(
+    quiet: CleanProduct, journal: Path
+) -> None:
+    _planless(quiet)
+    _outcome(journal, LAND)
+    _outcome(journal, LAND, "fail", eid="tester-inspect-2")
+    assert _close(quiet, _MergedForge(quiet)).state == "held"
+
+
+def test_a_merged_head_that_cannot_be_told_holds_even_with_an_outcome(
+    quiet: CleanProduct, journal: Path
+) -> None:
+    _planless(quiet)
+    _outcome(journal, LAND)
+    held = _close(quiet, FakeForge())  # a git merge, and the forge names no PR
+    assert held.state == "held", held
+    (hold,) = held.holds
+    assert "tester step inspect" in hold.reason and "cannot be told" in hold.reason, hold
+
+
+def test_an_unreadable_declaration_holds(
+    quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.tester.post import PostWalkError
+
+    def unreadable(root: Path, state: Any) -> Any:
+        raise PostWalkError("its reviewed declaration cannot be read: gone")
+
+    _planless(quiet)
+    monkeypatch.setattr("fr.tester.post._declared", unreadable)
+    held = _close(quiet, _MergedForge(quiet))
+    assert held.state == "held", held
+    (hold,) = held.holds
+    assert "post-merge tester steps cannot be read" in hold.reason, hold
+
+
+def test_a_journal_that_does_not_parse_holds_even_with_a_bound_outcome(
+    quiet: CleanProduct, journal: Path
+) -> None:
+    _planless(quiet)
+    _outcome(journal, LAND)
+    text = journal.read_text()
+    journal.write_text(f"{text}\n{text}")  # the outcome's id twice: it does not parse
+    held = _close(quiet, _MergedForge(quiet))
+    assert held.state == "held", held
+    (hold,) = held.holds
+    assert "post-merge tester steps cannot be read" in hold.reason, hold

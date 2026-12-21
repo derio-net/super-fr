@@ -28,7 +28,8 @@
 # (validate skipping a closed-out root that holds a broken phase file, and failing on it once
 # the root is opened); `fr` holds the epic root (paths.EPIC_ROOT_DIR) and the README
 # (paths.README_FILE) and every archived feature at live paths with `closeout: true`; `fr run
-# adopt` leaves a cursor at `implement`; one fr-goal-light run (`walk_run`, the forge stubbed)
+# adopt` leaves a cursor at `implement`; one fr-goal-light run on the shipped schema 2
+# (`walk_run`, against the walk's stateful fake forge)
 # lands by merge and is closed out by the close-out its pickup brief names (`walk_closeout`:
 # `fr archive --branch`), and origin holds no `chore/archive-*`, `chore/closeout-*` or
 # `chore/triage-state-*` branch (R45).
@@ -557,10 +558,11 @@ fr_tip="$(git --git-dir="$origin" rev-parse fr)"
 expect_grep "^fr-commit: $fr_tip$" "$(git -C "$rel" log -1 --format=%B HEAD)" "the release records the fr commit it read"
 expect_grep 'adds the widget' "$(git -C "$rel" log -1 --format=%B HEAD)" "the notes are the fragment's"
 expect_grep 'from a fork' "$(git -C "$rel" log -1 --format=%B HEAD)" "the fork's PR counts through its own key"
-# (7) one run goes out, lands by merge and is closed out, the forge stubbed (the fake `gh` serves
-# the PR body back and refuses every other call), and the remote shows no housekeeping branch.
+# (7) one run goes out on the shipped schema 2, lands by merge and is closed out, the forge the
+# walk's stateful fake (the PR it opens, its body, labels and comments), and the remote shows no
+# housekeeping branch.
 cd "$base" || fail "cd $base"
-walk_fake_forge
+walk_github_forge "$origin"
 WALK_STATE="$origin fr "
 enter feat/batch
 WALK_HOOK=: walk_run fr-goal-light feat/batch batch 1

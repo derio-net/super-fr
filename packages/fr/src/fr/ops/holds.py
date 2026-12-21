@@ -201,8 +201,10 @@ def gate_items(
     2026-12-01-gate-blockers-shared R1). *layout*: where the run's artifacts are (default: the
     checkout's own). A planless debug run's tester instance owns its declared post-merge
     tester steps (`fr.tester.post`, review p5-r1); *landing*, the PR's merged head when the
-    caller read it, is the one their outcomes must name. Raises
+    caller read it, is the one their outcomes must name (`fr.tester.post.UNLANDED`: the caller
+    knows no merged head, so none discharges). Raises
     `fr.ops.load.OpsLoadError` when the plan's ops cannot be read."""
+    from fr.tester.post import is_planless
     from fr.verification.exit import run_exit
 
     gate = read_old_gate(gate)  # R29b: a caller may still hold the old name
@@ -211,7 +213,7 @@ def gate_items(
     if instance.gate == OPS:
         env = instance.env
         out = _op_items(repo_root, state, lambda op: op.env == env, exclude_op_entries, layout)
-    elif instance.gate == "tester" and _planless(state):
+    elif instance.gate == "tester" and is_planless(state):
         from fr.tester.post import PostWalkError, post_items
 
         try:  # unknown is never an empty set (R13): an unreadable pin holds the gate
@@ -245,14 +247,6 @@ def gate_items(
             why = f"walked; it counts everywhere once gate:{gate}-passed is on the PR"
         out.append(GateItem(f"row {row.id} ({gate})", done, why))
     return out
-
-
-def _planless(state: RunState) -> bool:
-    """A schema-2 debug run, whose follow-up work its reviewed declaration carries."""
-    from fr.run.followup import DEBUG
-    from fr.verification.exit import run_plan
-
-    return state.workflow == DEBUG and run_plan(state) is None
 
 
 def pre_merge_op_items(

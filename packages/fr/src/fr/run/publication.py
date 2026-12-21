@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fr.artifacts.commit import StealthPushError, on_default_branch
-from fr.artifacts.paths import QUIET, STEALTH, ArtifactSpace, read_space, space_for
+from fr.artifacts.paths import QUIET, STEALTH, ArtifactSpace, is_snapshot, read_space, space_for
 from fr.git import GitRefusal, remote_default_ref, remote_name
 from fr.git_policy import ask, boundaries, push
 from fr.git_policy.boundaries import Receipt
@@ -157,6 +157,10 @@ def waiting(root: Path, state: RunState) -> str | None:
         return None
     try:
         dest = destination(root, state, reading=True)
+        if is_snapshot(dest.space):
+            # A temporary copy of the pushed branch (a detached checkout reads one): no write
+            # of this checkout can be interrupted there, and none waits to publish from it.
+            return None
         if reason := _uncommitted(dest, state):
             return reason
         pending = dest.outstanding()

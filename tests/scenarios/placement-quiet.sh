@@ -129,8 +129,10 @@ expect_grep "^$F/acceptance.yaml$" \
 
 # Whole runs under quiet (debug journal 2026-11-13-placement-plan-paths): a fr-goal-light
 # run and a two-phase fr-goal run through every step, each closed out from the base clone.
-# The second amends the first's merged row.
-walk_fake_forge
+# The second amends the first's merged row. Both on the shipped schema 2, delivered through
+# the github-shaped origin and the stateful fake forge (review p5-r7): code and state in one
+# atomic push, a ticketed draft, deliver's PR check, its gate label and obligations marker.
+walk_github_forge "$origin"
 WALK_STATE="$origin fr "
 for b in feat/ql feat/qf; do
   cd "$base" || fail "cd $base"
@@ -152,6 +154,7 @@ for b in feat/ql feat/qf; do
   fi
 done
 cd "$wt" || fail "cd $wt"
+walk_local_origin
 
 # The switch deleted on origin's side only (review p3-r11): the local tracking refs still
 # say quiet, so only `run start`'s own fetch can notice, and it refuses, naming both. The

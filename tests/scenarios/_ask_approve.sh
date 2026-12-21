@@ -59,17 +59,26 @@ PY
 }
 
 # fr_approved <var> <fr args...>: like run_fr; when the command stops on an ask request,
-# approve it (journal line + transcript answer) and run it again as that session.
+# approve it (journal line + transcript answer) and run it again as that session. A
+# schema-2 run's request is the run's own decision (spec 2026-12-batch-workflow-solo §C):
+# it prints no journal line, and the transcript answer alone approves it. A request asked
+# before (a pending one) is answered the same way.
 fr_approved() {
   local __var="$1"; shift
-  local __out __rid __cmd
+  local __out __rid __cmd __journal=1
   __out="$(fr "$@" 2>&1)"; RC=$?
   __rid="$(printf '%s\n' "$__out" | sed -n 's/.*(git\.[a-z]*: ask): request \([^ ]*\)\.$/\1/p' | head -1)"
+  if [ -z "$__rid" ]; then
+    __journal=""
+    __rid="$(printf '%s\n' "$__out" | tr '\n' ' ' \
+      | sed -n -e 's/.*: git\.[a-z]*: ask\. Request \([^ :]*\): .*/\1/p' \
+        -e "s/.*request \([^ :]*\): fr cannot read the operator's answer .*/\1/p" | head -1)"
+  fi
   if [ "$RC" -eq 2 ] && [ -n "$__rid" ]; then
     __cmd="$(printf '%s\n' "$__out" | sed -n 's/^ *\(fr journal add .*\)$/\1/p' | head -1)"
-    [ -n "$__cmd" ] || fail "the request names no journal line: $__out"
+    [ -n "$__cmd" ] || [ -z "$__journal" ] || fail "the request names no journal line: $__out"
     ask_transcript "$__rid"
-    ( export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$ASK_SESSION" FR_TRANSCRIPT_ROOT="$ASK_ROOT"
+    [ -z "$__cmd" ] || ( export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$ASK_SESSION" FR_TRANSCRIPT_ROOT="$ASK_ROOT"
       eval "$__cmd" ) >/dev/null 2>&1 || fail "record the approval: $__cmd"
     __out="$(CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$ASK_SESSION" FR_TRANSCRIPT_ROOT="$ASK_ROOT" \
       fr "$@" 2>&1)"; RC=$?
