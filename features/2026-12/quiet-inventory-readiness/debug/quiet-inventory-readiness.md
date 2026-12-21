@@ -20,3 +20,8 @@ Rejected: a subject, branch name or landed parent can be forged or coincidental 
 ### ruled-out-global-train · ruled-out · Requiring no later train or build anywhere in the record
 
 Rejected (operator direction): the observed bug is exactly a 3-slot train followed by several completed slot-1-only trains; a global 'no later train' rule would keep slot 2 held. Only incompatible later use or loss of the SAME slot, or an open/uncertain train, holds it.
+
+<!-- fr:journal kind=root-cause scope=debug id=root-cause created=2026-12-21T20:20:03+00:00 -->
+### root-cause · root-cause · Two missing distinctions in fr-adopt-quiet's reads
+
+#2158: `inspect` treated slot ancestry as the only evidence, but a release train builds slot k+1 on slot k's combination, not its release, so every earlier provisional release stays divergent after the train lands. #2159: `get()` mapped every failed `gh api` read to one `unreadable` code, so GitHub's exact plan notice on rules routes, its exact no-common-ancestor compare answer and its empty-repository commits answer could not be told from denial, SSO, rate limits or a missing tree.
