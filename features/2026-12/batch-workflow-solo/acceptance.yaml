@@ -126,7 +126,7 @@ rows:
     - spec:2026-12-batch-workflow-solo#R3
     levels: {}
     status: walk-owed
-    notes: '1/4 operator PASS receipts recorded on #2141 at 68e5f938. Remaining client
+    notes: '2/4 operator PASS receipts recorded on #2141 at 68e5f938. Remaining client
       evidence tracked by #2156.'
     verify: client-live
     scenario: tests/scenarios/solo-live-handoff.sh
@@ -144,3 +144,9 @@ rows:
       outcome: pass
       at: '2026-12-21T17:40:29Z'
       evidence: '#2141 68e5f938 operator PASS: 20261221T174029Z.log sha256:a55a0ab26610b686b6e4af1dc430c7ff42671871316d3a067b051a773cb265ec'
+    - strategy: client-live
+      harness: opencode
+      model: github-copilot/claude-opus-5.5
+      outcome: pass
+      at: '2026-12-21T17:41:07Z'
+      evidence: '#2141 68e5f938 operator PASS: 20261221T174107Z.log sha256:ce74f013709c9483cb9119c4737ac1a74b30e9fafc4d495f51afe97d4b653b35'
