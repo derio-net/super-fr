@@ -61,7 +61,60 @@ steps:
         evidence:
           followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
   review:
-    state: pending
+    state: running
+    at: '2026-12-21T21:25:36+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2026-12-21T21:25:36+00:00'
+          ticket:
+            id: 3d1baf6531740475bbd38c82333180bdaf67f4d36fd3b856bb787d71df2ab9c8
+            number: 3
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-quiet-inventory-readiness
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-quiet-inventory-readiness--quiet-inventory-readiness
+              followup: followup:2026-12-quiet-inventory-readiness
+            effect: agent
+            inputs:
+              debug: 628bda4e47a9027c82676e7adc1477b548c0811c4a5b77d56244f706c5b5a136
+              followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
+            product_head: cb08cae3f930775741ecafbc442465d6bea1498c
+            code_tree: 42e23acbe742932ee144c909de87f4ddef920e62a4a830bbfe7a7a65dec90104
+            changes: []
+            predecessor: 9d3c7e8e22f7bac0330fdcdb19d11b3d0c9123164850dfce066774fdc47f63f8
+            revision: dc8ead8de19acde5f4a931a25ef4edb9909fb224659b708c1a81c387e3570e5a
+            transitions: []
+          harness: omp
+          session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
   deliver:
     state: pending
 reshape_history:
