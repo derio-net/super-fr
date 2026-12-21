@@ -754,3 +754,15 @@ Findings:
 - '`fr init scaffold --ci ... --tracking ...` writes them' is true only under repo; under quiet it writes .devcontainer/fr-profiles.yaml, which fr ignores while fr-config exists, and it refuses under stealth (scaffold.py:759-782)
 
 Changed: The forge requirement and the Services paragraph name the configuration space with quiet first (a PR to fr-config, link to fr-init), and keep scaffold for repo. Reviewed stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-reference-dispatch-lifecycle created=2026-12-21T01:01:06+00:00 -->
+### page-reference-dispatch-lifecycle · discovery · docs/reference/dispatch-lifecycle.md: corrected
+
+Phase 5 audit.
+
+Findings:
+- 'forge settings (.fr/settings.yaml on its default branch)': under quiet they are read at fr-config (settings/remote.py remote_settings_text, config.space.forge_ref)
+- .fr/plan-config.yaml was not placed in its configuration space (validate-plans.sh:66-83 reads FR_PLAN_CONFIG_FILE)
+- the repos sync --yes fence comment 'write plan-config.yaml in place' is repo-only; quiet/stealth open a PR
+
+Changed: The settings paragraph names fr-config under quiet and the default branch under repo. plan-config names its space and FR_PLAN_CONFIG_FILE. The fence comment covers both placements. Reviewed stamp updated.
