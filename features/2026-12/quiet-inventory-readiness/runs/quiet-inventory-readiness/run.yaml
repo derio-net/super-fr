@@ -3,238 +3,250 @@ run: 2026-12-quiet-inventory-readiness
 workflow: fr-debugging@2
 branch: fix/quiet-inventory-readiness
 started: '2026-12-21T20:06:49+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-21T20:26:27+00:00'
+    state: pending
     emitted:
       debug: debug/quiet-inventory-readiness.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-21T20:09:51+00:00'
-          ticket:
-            id: 713c34c2f648afde3bea4b6bfdaed500f15a4189b4692a48a265fa340b0beb51
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-quiet-inventory-readiness
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: b302e07b86c826a4286d173d8a4016a69730e3cc
-            code_tree: 38fdb08ea65a3c54e952bb51c36b49df2eb145f50ff76dbc20f2ec15b8f91494
-            changes: []
-            predecessor: c89cd37f79c92b66fe97ff42093643fc511a8ef17b3086df81e6f3e2719c383c
-            revision: 5e7a16c19db4809d4f7d5156002b9d8b1185954eaeed2d4e36223b4fd1ef5310
-            transitions: []
-            receipt: a9d0474ae68cd6619b8d8e0eea54a5be6ec7e1d5c9f6e067574c3e7ac6bb2cf1
-            results: {}
-          harness: omp
-          session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
-          returned: '2026-12-21T20:26:27+00:00'
-          outcome: done
-        evidence:
-          followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
   review:
-    state: done
-    at: '2026-12-21T20:43:02+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-21T20:26:43+00:00'
-          ticket:
-            id: c1c4ab15999a68a4e26171a546c0f19ec8aa79f7852d20e0752f6c536439813f
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-quiet-inventory-readiness
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-quiet-inventory-readiness--quiet-inventory-readiness
-              followup: followup:2026-12-quiet-inventory-readiness
-            effect: agent
-            inputs:
-              debug: f16b451fd8df0a2bb80c9f0c5f249e83cf52681ecf10c3edc4e4c41a9ebab895
-              followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
-            product_head: 7145bf32b6e723af05b65f4367e6d05ba5577e9e
-            code_tree: 92342d8d96473ca3353a895c90148f5055dac96e45e27bb8cb952bf1b4d673be
-            changes: []
-            predecessor: 00d014a2e5760d26776b8257c00813aaaeb28aa5272f950dc6b78e07ed988a90
-            revision: 8c0d29d8f69cab2b834d6f6d626c2cbbb0382084ac42ca9f628aa3c16bedfe00
-            transitions: []
-          harness: omp
-          session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
-          returned: '2026-12-21T20:36:09+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-21T20:36:24+00:00'
-          ticket:
-            id: a959e52bf9c763cd815c050e02c0e1f7d7ad102f9a7b3250be80237ac6c96213
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-quiet-inventory-readiness
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-quiet-inventory-readiness--quiet-inventory-readiness
-              followup: followup:2026-12-quiet-inventory-readiness
-            effect: agent
-            inputs:
-              debug: f16b451fd8df0a2bb80c9f0c5f249e83cf52681ecf10c3edc4e4c41a9ebab895
-              followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
-            product_head: d5e0f1b4d5293d6164fe5ad3c2be2b4405a763cd
-            code_tree: 2ccc218c62154674428742a2749822afb86221217a017a100d2df6fc24289022
-            changes: []
-            predecessor: b7e991e8493f2ea1ef1b3ccf8c81698237234fcbab5e0358e4193de78f36aacb
-            revision: e64fb8d500ffccc920c3bdc0fe4f1757de28f02a3a39de1119efafca430a67d5
-            transitions: []
-            receipt: 3bc7f2f20d89e037af7e59b86e2d7d75bebfceb794576d05fcd8fb65b181d259
-            results:
-              debug: b16e09c90ecc6480c4dfd3dae4830c98a69873468e89a7025fb52371319df473
-          harness: omp
-          session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
-          returned: '2026-12-21T20:43:02+00:00'
-          outcome: done
-        evidence:
-          review: review-1
-          reviewer: InventoryFixReview2
-          findings: fix-readiness,d-r1
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-21T20:43:21+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-21T20:43:21+00:00'
-          ticket:
-            id: 1e4ee0f70eaea40504b2e95bbcc335dd5a60515df4acb11b4dfa5ae1fea837ad
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-quiet-inventory-readiness
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-quiet-inventory-readiness--quiet-inventory-readiness
-              followup: followup:2026-12-quiet-inventory-readiness
-            effect: agent
-            inputs:
-              debug: b16e09c90ecc6480c4dfd3dae4830c98a69873468e89a7025fb52371319df473
-              followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
-            product_head: d5e0f1b4d5293d6164fe5ad3c2be2b4405a763cd
-            code_tree: 2ccc218c62154674428742a2749822afb86221217a017a100d2df6fc24289022
-            changes: []
-            predecessor: 2df7ed4b924f633b0222dd1ded7b7259e90b35b7d764c1c9f4c19748842cb870
-            revision: 495769ee8cfac9ca8c8ec300ca2f33c7f31fc4ea459653c5ba45f26de3c208c7
-            transitions:
-            - predecessor: 523f34405c3ddb4f3adf7ae8551181a9136f484ed11b497c24cea5315aae636d
-              event: evidence
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-21T20:26:27+00:00'
+      emitted:
+        debug: debug/quiet-inventory-readiness.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-21T20:09:51+00:00'
+            ticket:
+              id: 713c34c2f648afde3bea4b6bfdaed500f15a4189b4692a48a265fa340b0beb51
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-quiet-inventory-readiness
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: b302e07b86c826a4286d173d8a4016a69730e3cc
+              code_tree: 38fdb08ea65a3c54e952bb51c36b49df2eb145f50ff76dbc20f2ec15b8f91494
+              changes: []
+              predecessor: c89cd37f79c92b66fe97ff42093643fc511a8ef17b3086df81e6f3e2719c383c
+              revision: 5e7a16c19db4809d4f7d5156002b9d8b1185954eaeed2d4e36223b4fd1ef5310
+              transitions: []
+              receipt: a9d0474ae68cd6619b8d8e0eea54a5be6ec7e1d5c9f6e067574c3e7ac6bb2cf1
+              results: {}
+            harness: omp
+            session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
+            returned: '2026-12-21T20:26:27+00:00'
+            outcome: done
+          evidence:
+            followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
+    review:
+      state: done
+      at: '2026-12-21T20:43:02+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-21T20:26:43+00:00'
+            ticket:
+              id: c1c4ab15999a68a4e26171a546c0f19ec8aa79f7852d20e0752f6c536439813f
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-quiet-inventory-readiness
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-quiet-inventory-readiness--quiet-inventory-readiness
+                followup: followup:2026-12-quiet-inventory-readiness
+              effect: agent
+              inputs:
+                debug: f16b451fd8df0a2bb80c9f0c5f249e83cf52681ecf10c3edc4e4c41a9ebab895
+                followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
+              product_head: 7145bf32b6e723af05b65f4367e6d05ba5577e9e
+              code_tree: 92342d8d96473ca3353a895c90148f5055dac96e45e27bb8cb952bf1b4d673be
+              changes: []
+              predecessor: 00d014a2e5760d26776b8257c00813aaaeb28aa5272f950dc6b78e07ed988a90
+              revision: 8c0d29d8f69cab2b834d6f6d626c2cbbb0382084ac42ca9f628aa3c16bedfe00
+              transitions: []
+            harness: omp
+            session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
+            returned: '2026-12-21T20:36:09+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-21T20:36:24+00:00'
+            ticket:
+              id: a959e52bf9c763cd815c050e02c0e1f7d7ad102f9a7b3250be80237ac6c96213
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-quiet-inventory-readiness
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-quiet-inventory-readiness--quiet-inventory-readiness
+                followup: followup:2026-12-quiet-inventory-readiness
+              effect: agent
+              inputs:
+                debug: f16b451fd8df0a2bb80c9f0c5f249e83cf52681ecf10c3edc4e4c41a9ebab895
+                followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
+              product_head: d5e0f1b4d5293d6164fe5ad3c2be2b4405a763cd
+              code_tree: 2ccc218c62154674428742a2749822afb86221217a017a100d2df6fc24289022
+              changes: []
+              predecessor: b7e991e8493f2ea1ef1b3ccf8c81698237234fcbab5e0358e4193de78f36aacb
+              revision: e64fb8d500ffccc920c3bdc0fe4f1757de28f02a3a39de1119efafca430a67d5
+              transitions: []
+              receipt: 3bc7f2f20d89e037af7e59b86e2d7d75bebfceb794576d05fcd8fb65b181d259
               results:
-                pr: https://github.com/derio-net/super-fr/pull/2160
-          harness: omp
-          session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
-          returned: '2026-12-21T21:24:06+00:00'
-          outcome: abandoned
+                debug: b16e09c90ecc6480c4dfd3dae4830c98a69873468e89a7025fb52371319df473
+            harness: omp
+            session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
+            returned: '2026-12-21T20:43:02+00:00'
+            outcome: done
+          evidence:
+            review: review-1
+            reviewer: InventoryFixReview2
+            findings: fix-readiness,d-r1
+    deliver:
+      state: running
+      at: '2026-12-21T20:43:21+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-21T20:43:21+00:00'
+            ticket:
+              id: 1e4ee0f70eaea40504b2e95bbcc335dd5a60515df4acb11b4dfa5ae1fea837ad
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-quiet-inventory-readiness
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-quiet-inventory-readiness--quiet-inventory-readiness
+                followup: followup:2026-12-quiet-inventory-readiness
+              effect: agent
+              inputs:
+                debug: b16e09c90ecc6480c4dfd3dae4830c98a69873468e89a7025fb52371319df473
+                followup: 2f091b917a576a17556406cf6d7ad5b324e8f624a464176a2d66e787ce7d8a65
+              product_head: d5e0f1b4d5293d6164fe5ad3c2be2b4405a763cd
+              code_tree: 2ccc218c62154674428742a2749822afb86221217a017a100d2df6fc24289022
+              changes: []
+              predecessor: 2df7ed4b924f633b0222dd1ded7b7259e90b35b7d764c1c9f4c19748842cb870
+              revision: 495769ee8cfac9ca8c8ec300ca2f33c7f31fc4ea459653c5ba45f26de3c208c7
+              transitions:
+              - predecessor: 523f34405c3ddb4f3adf7ae8551181a9136f484ed11b497c24cea5315aae636d
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2160
+            harness: omp
+            session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
+            returned: '2026-12-21T21:24:06+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -281,5 +293,6 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.0.0rc6
 pr: https://github.com/derio-net/super-fr/pull/2160
