@@ -296,9 +296,17 @@ def test_a_comment_after_a_code_span_on_the_same_line_is_still_blanked() -> None
     assert found(body) == []
 
 
-def test_a_wrapped_noun_commit_at_a_line_start_is_not_an_instruction() -> None:
-    """l-tests-r1: a unit's lines are read as one sentence, so a wrapped noun is a noun."""
-    assert found("The `.fr/ci.yaml` change rides the\ncommit the queue builds.\n") == []
+@pytest.mark.parametrize(
+    "wrapped",
+    [
+        "The `.fr/ci.yaml` change rides the\ncommit the queue builds.\n",
+        "fr reads `.fr/ci.yaml` and the change rides one\ncommit on the queue branch.\n",
+    ],
+)
+def test_a_wrapped_noun_commit_at_a_line_start_is_not_an_instruction(wrapped: str) -> None:
+    """l-tests-r1, l-docs-accuracy-r1: a unit's lines are read as one sentence, so a wrapped
+    noun is a noun."""
+    assert found(wrapped) == []
 
 
 def test_a_wrapped_imperative_commit_is_still_an_instruction() -> None:
