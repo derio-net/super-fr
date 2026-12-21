@@ -7,7 +7,7 @@ covers:
   - packages/fr/src/fr/cli.py
   - packages/fr/src/fr/commands/*.py
   - scripts/sync-readme.py
-reviewed: 2026-12-20 triage check adds parent and epic diagnostics without changing commands or flags (#2083); isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-19 acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-21 the report, init scaffold and validator-wrapper help lines say where each placement puts the file or refuses (review p5-r1..r3); 2026-12-21 the `fr archive` row and the help lines of archive, acceptance init, init scaffold and agents, journal add, run cost, usage backfill and debt archive-pr say which placement they describe; `settings init --stealth` names the `<branch>-config` destination (docs-placement-accuracy); 2026-12-21 the tree gains `fr lenses reset`, and the `lenses` group says it writes configuration (docs-placement-accuracy R11, R13); 2026-12-20 `fr docs check` also fails a page that gives the `repo` layout unqualified in a quiet or stealth repo (its help and the row above say so; docs-placement-accuracy); 2026-12-20 triage check adds parent and epic diagnostics without changing commands or flags (#2083); isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-19 acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
 ---
 
 # The fr command line
@@ -38,8 +38,8 @@ This is not verified delivery, even if the feature was already archived.
 | `fr acceptance status` | The open acceptance debt in one screen. See [the acceptance matrix](acceptance-matrix.md). |
 | `fr debt issue` | Preview the Technical debt issue. In a quiet checkout on the default branch, fr checks the merged acceptance fragments against `origin` without creating a feature. |
 | `fr run status <run-id>` | Where a workflow run's cursor is. See [workflow shapes](workflow-shapes.md). |
-| `fr docs check` | Fail when code a page covers changed and the page did not. See [docs currency](../docs-currency.md). |
-| `fr archive` | Move finished plans and their specs under `implemented/`. |
+| `fr docs check` | Fail when code a page covers changed and the page did not, or, in a quiet or stealth repo, when a page gives the `repo` layout without saying which placement it means. See [docs currency](../docs-currency.md). |
+| `fr archive` | Under `repo`, move finished plans and their specs under `implemented/`. Under quiet and stealth nothing moves: `fr archive --branch <b>` records that a branch merged. |
 
 Some commands write to the forge or rewrite many files at once (`fr apply`, `fr repair`,
 `fr migrate`, `fr undispatch`, `fr repos sync`). They preview by default and say what they
@@ -94,7 +94,7 @@ A stale shared epic needs the whole migration, without `--path`.
 <!-- generated:cli-tree -->
 - `fr apply`: Render + observe + diff + apply for a plan.
 - `fr status`: Read-only plan report (allowlist-safe; never mutates).
-- `fr archive`: Move finished plans (and specs) to implemented/.
+- `fr archive`: Move finished plans (and specs) to implemented/ under repo; under quiet and stealth, --branch records a merged branch and moves nothing.
 - `fr undispatch`: Close a plan's tracking Issues and null the fields.
 - `fr pickup`: Output phase scope (markdown) for an agent.
 - `fr repair`: Normalize stale plan/spec refs + strip dead plan-config keys (dry-run; --yes to write).
@@ -103,7 +103,7 @@ A stale shared epic needs the whole migration, without `--path`.
 - `fr services`: Read-only: the resolved forge / ci / tracking services.
 - `fr acceptance`: Acceptance matrix: business-level acceptance tests × verification levels.
   - `fr acceptance check`: The gate: refs resolve, staleness, exit 2 on failing rows.
-  - `fr acceptance report`: Render the report from the folded matrix, to a file git ignores.
+  - `fr acceptance report`: Render the report from the folded matrix and print its path.
   - `fr acceptance comment`: Keep ONE comment on a PR carrying the Markdown report (forge.report_comment: on).
   - `fr acceptance pages-check`: Exit 0 when a Pages site for the report would be no wider than the repo, 1 when not.
   - `fr acceptance status`: Terminal nag: counts by status + the open acceptance debt rows.
@@ -111,7 +111,7 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr acceptance set-status`: Move an existing row's status, with a reason.
   - `fr acceptance amend`: Append an amendment of a row to this feature's fragment.
   - `fr acceptance add`: Insert a schema-validated row into the fragment of the feature that owns it.
-  - `fr acceptance init`: Scaffold matrix + CI workflow + backfill rule + gitignore (idempotent).
+  - `fr acceptance init`: Scaffold the fragments directory, CI workflow, backfill rule and gitignore under repo; under quiet and stealth there is nothing to scaffold (idempotent).
   - `fr acceptance repin`: Move the consumer pipeline's fr pin to this fr's release.
   - `fr acceptance backfill`: Emit the agent backfill protocol + deterministic inventory (markdown).
   - `fr acceptance digest`: Markdown for the upserted "Acceptance debt" issue (idempotence marker included; zero debt prints a closable body).
@@ -143,16 +143,16 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr isolation verify-merge`: Verify a merged branch's changes actually reached the base branch.
   - `fr isolation gc`: Reconcile isolation workspaces host-wide.
 - `fr init`: Repo initialization: devcontainer profile scaffolding (driven by fr-init).
-  - `fr init scaffold`: Write and commit .devcontainer/<profile>/ and its entry in the profile declarations (.fr/profiles.yaml), plus host secrets placeholders.
-  - `fr init agents`: Render fr's two dispatched agents into .claude/agents/ and commit them.
-  - `fr init validator-wrapper`: Write scripts/validate-plans.sh (0755) and stage it — the harness-neutral remedy every isolation guard names when a plan repo is missing the wrapper.
+  - `fr init scaffold`: Write `.devcontainer/<profile>/`, its profile declaration entry and host secrets placeholders.
+  - `fr init agents`: Render fr's two dispatched agents into .claude/agents/.
+  - `fr init validator-wrapper`: Write scripts/validate-plans.sh (0755) and stage it; refused under stealth.
 - `fr cloud`: Claude Code cloud sessions: check the environment, print its setup script.
   - `fr cloud doctor`: Print every cloud prerequisite and its state; exits 1 when any fails.
   - `fr cloud setup-script`: Print the cloud environment setup script (paste it into the environment's Setup script; new sessions run it).
 - `fr repos`: Instrument locally-checked-out repos (driven by the operator's collection).
   - `fr repos sync`: Write .fr/plan-config.yaml into each checked-out repo (a pull request to the configuration branch under quiet and stealth).
 - `fr journal`: Scope-keyed durable run-state (spec\|plan\|debug\|epic): add / render / check.
-  - `fr journal add`: Append one entry to ``docs/fr/journals/<slug>.md``.
+  - `fr journal add`: Append one entry to a journal.
   - `fr journal resolve`: Append a resolution record closing one finding.
   - `fr journal file`: File leftovers as issues before `deliver`.
   - `fr journal render`: Emit journal entries as Markdown (fail-open: missing/bad file → nothing).
@@ -184,7 +184,7 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr run adopt`: Give in-flight work a run cursor, inferred from artifacts that exist.
   - `fr run target`: Record the merge target before lens review, preserving the existing run.
   - `fr run status`: Print the cursor, every step's state, who is holding each dispatched unit, since when, and whether it has returned.
-  - `fr run cost`: Print what a run cost, per step and per model, from its usage file (`docs/fr/usage/<run>.yaml`, then `implemented/usage/`).
+  - `fr run cost`: Print what a run cost, per step and per model, from its usage file.
   - `fr run advance`: Advance the cursor by one step.
   - `fr run resolve`: Record the outcome of an `agent` step, or answer a step's operator gate.
   - `fr run claim`: Put the orchestrator's reported identity onto the dispatch for a unit.
@@ -256,11 +256,11 @@ A stale shared epic needs the whole migration, without `--path`.
 - `fr usage`: What harness sessions and runs cost, split by activity and step (read-only).
   - `fr usage collect`: Normalize sessions into the usage cache (`$HOME/.cache/fr/usage/`).
   - `fr usage report`: Render collected usage (reading live for any session not yet collected).
-  - `fr usage backfill`: Write `implemented/usage/<run>.yaml` for every archived run that has none.
+  - `fr usage backfill`: Write a usage file for every archived run that has none: `implemented/usage/<run>.yaml` under repo, the merged feature's `after-merge/usage/<run>.yaml` under quiet and stealth.
   - `fr usage compare`: Compare two sets of runs: phases, turns, main/subagent tokens, cost, review findings per phase and re-opened findings (read-only, deterministic).
 - `fr debt`: What this repo owes: acceptance, plans and owed actions (read-only).
   - `fr debt issue`: Keep the one open `<repo>: Technical debt` issue current.
-  - `fr debt archive-pr`: Open or refresh the one draft PR archiving long-merged plans.
+  - `fr debt archive-pr`: Open or refresh the one draft PR archiving long-merged plans under repo; under quiet and stealth nothing is archived by PR, so it skips.
 - `fr settings`: Per-repo feature settings: init, show, paths, check, trust.
   - `fr settings init`: Set up quiet on a fresh origin, or write product settings with --repo.
   - `fr settings trust`: Inspect or manage the github.com owner's local grant for quiet configuration.
@@ -273,13 +273,14 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr placement convert`: Convert the placement branch from the old layout to the clean one.
   - `fr placement migrate-branch`: Move this workspace branch's artifacts to the repo's current placement.
 - `fr docs`: Docs currency: pages must keep up with the code they cover (read-only).
-  - `fr docs check`: Fail when a covered path changed and its page did not (exit 1).
+  - `fr docs check`: Fail when a covered path changed and its page did not, or on placement advice (exit 1).
   - `fr docs status`: List every page with its covered globs and its `reviewed` stamp.
-- `fr lenses`: Review lenses: the angles a feature is reviewed from (read-only).
+- `fr lenses`: Review lenses: the angles a feature is reviewed from (read-only, but `reset` writes configuration).
   - `fr lenses list`: Print the effective lenses and where each comes from.
   - `fr lenses show`: Print one lens's instruction text.
   - `fr lenses check`: Fail (exit 1) when .fr/lenses.yaml has a problem.
   - `fr lenses status`: Print the feature's lens set.
+  - `fr lenses reset`: Drop the repo's own definition of a shipped lens, so the shipped text applies.
 - `fr change`: Change fragments: the bump and release note of a feature.
   - `fr change add`: Add or replace this feature's change fragment where the placement keeps it.
 - `fr epic`: Epics: a charted design with decisions and sub-features (create, check, status, render, publish, close, edit, save).

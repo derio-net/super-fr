@@ -14,7 +14,7 @@ covers:
   - plugins/super-fr/skills/fr-execute/SKILL.md
   - packages/fr/src/fr/commands/plan_cmd.py
   - packages/fr/src/fr/commands/pickup_cmd.py
-reviewed: 2026-12-17 merged main into gates-and-queue, keeping the notes of both sides and checking the text against the merged code; 2026-12-16 still true; the skill names ops-post where it named devops, a gate this page does not name (gates-and-queue R29a); 2026-12-15 still true; omp-harness phase 6 adds omp sentences to the harness clauses of the skills this page covers and changes none of the behaviour it describes; 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-01 still true; the skill adds one sentence that a spec command under a rollout, after-merge or deploy heading is refused and the step belongs in ops.yaml (post-merge-steps R2, R7); 2026-11-30 a new spec is stamped `fr_schema` 3, the kind the environments and `[gate@env]` grammar needs (tester-gate-walker R1, R2); 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8), and an id may carry one lowercase letter (R9a), and a multi-paragraph requirement folds into one cell with `<br>`; 2026-11-28 still true; fr-plan now asks a step that proves a gated row to name it with a rows pointer, and self-review warns about a gated row no step names (ops-gate-truth R16), neither of which this page details; 2026-11-27 still true; run-verdict slice 2 re-points an import to fr/run/steps.py, no behaviour change (#1519); 2026-11-27 still true, import-only change (plan_ops split); 2026-11-24 the spec carries a `## Design shape`, drawn with fr-show-me (show-me-visuals R7, R14); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-14 still true after VK support was removed; fr-execute's PR-format note names runners, not VK
+reviewed: 2026-12-21 the worked example leads with quiet, where the spec is `spec.md` in the feature's directory, and the plan is created, reviewed and picked up below `$FR_PLANS_DIR`; the `repo` paths follow (docs-placement-accuracy); 2026-12-21 still true; the skills name the fifth shipped lens, docs-accuracy, in their lens note (docs-placement-accuracy R13), which this page does not list; 2026-12-17 merged main into gates-and-queue, keeping the notes of both sides and checking the text against the merged code; 2026-12-16 still true; the skill names ops-post where it named devops, a gate this page does not name (gates-and-queue R29a); 2026-12-15 still true; omp-harness phase 6 adds omp sentences to the harness clauses of the skills this page covers and changes none of the behaviour it describes; 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-01 still true; the skill adds one sentence that a spec command under a rollout, after-merge or deploy heading is refused and the step belongs in ops.yaml (post-merge-steps R2, R7); 2026-11-30 a new spec is stamped `fr_schema` 3, the kind the environments and `[gate@env]` grammar needs (tester-gate-walker R1, R2); 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8), and an id may carry one lowercase letter (R9a), and a multi-paragraph requirement folds into one cell with `<br>`; 2026-11-28 still true; fr-plan now asks a step that proves a gated row to name it with a rows pointer, and self-review warns about a gated row no step names (ops-gate-truth R16), neither of which this page details; 2026-11-27 still true; run-verdict slice 2 re-points an import to fr/run/steps.py, no behaviour change (#1519); 2026-11-27 still true, import-only change (plan_ops split); 2026-11-24 the spec carries a `## Design shape`, drawn with fr-show-me (show-me-visuals R7, R14); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-14 still true after VK support was removed; fr-execute's PR-format note names runners, not VK
 ---
 
 <!-- site:illustration up-paperwork -->
@@ -53,8 +53,11 @@ fr isolation up --branch feat/webhook-rate-limit
 That is the first command, always. [fr-isolation](fr-isolation.md) creates a worktree
 outside your clone. So the exploration, the spec draft and the later build share one
 branch, and your checkout stays untouched. From inside it you brainstorm. The agent reads
-the code, asks what it cannot decide for you, and proposes approaches. It writes the result
-to the specs directory (`fr spec show <slug>` prints the path), as `<date>-webhook-rate-limit-design.md`.
+the code, asks what it cannot decide for you, and proposes approaches. It writes the
+result as the spec: in a quiet repository, `spec.md` in the feature's own directory on the
+`fr` branch (`$FR_SPEC_FILE` from `fr settings paths --shell`); under the `repo` placement,
+`<date>-webhook-rate-limit-design.md` in the specs directory. `fr spec show <slug>` prints
+the path under either.
 
 With the spec committed, the plan comes next. Describe the phases in a scratch file
 outside the repository (git would commit a draft inside it with the plan). A one-phase
@@ -78,6 +81,21 @@ plan is enough to start:
 
 `--prose-file` is the plan's narrative in Markdown. Leave it out, and fr writes a stub.
 
+In a quiet repository the plan folder sits below the feature's own directory on the `fr`
+branch, `$FR_PLANS_DIR/<plan>/`, and nothing lands on the feature branch. The slug is the
+plan's short name:
+
+```bash
+eval "$(fr settings paths --shell)"
+fr plan create --slug webhook-rate-limit \
+    --target-repo example-org/example-repo \
+    --spec "$FR_SPEC_FILE" \
+    --phases-file "$TMPDIR/phases.yaml"
+fr plan self-review "$FR_PLANS_DIR/webhook-rate-limit"
+```
+
+Under the `repo` placement the plan folder is `docs/fr/plans/<slug>/` on your branch:
+
 ```bash
 fr plan create --slug 2026-11-11-webhook-rate-limit \
     --target-repo example-org/example-repo \
@@ -86,19 +104,20 @@ fr plan create --slug 2026-11-11-webhook-rate-limit \
 fr plan self-review docs/fr/plans/2026-11-11-webhook-rate-limit
 ```
 
-`create` scaffolds `docs/fr/plans/<slug>/` and adds a row to the spec's
-`## Implementation Plans` table. In a quiet repository the same folder sits below the
-feature's own path on the `fr` branch instead, and nothing lands on the feature branch.
+`create` scaffolds the folder and adds a row to the spec's
+`## Implementation Plans` table.
 `self-review` lints what the schema cannot: a missing tier, a phase that cites no
 requirement, a step that tells an agent to dispatch another agent.
 
-An agent then takes phase 1:
+An agent then takes phase 1. In a quiet repository:
 
 ```bash
-fr pickup docs/fr/plans/2026-11-11-webhook-rate-limit --phase 1
-fr plan edit docs/fr/plans/2026-11-11-webhook-rate-limit --tick P1.T1.S1
-fr plan edit docs/fr/plans/2026-11-11-webhook-rate-limit --complete-phase 1
+fr pickup "$FR_PLANS_DIR/webhook-rate-limit" --phase 1
+fr plan edit "$FR_PLANS_DIR/webhook-rate-limit" --tick P1.T1.S1
+fr plan edit "$FR_PLANS_DIR/webhook-rate-limit" --complete-phase 1
 ```
+
+Under `repo`, give the same commands `docs/fr/plans/2026-11-11-webhook-rate-limit`.
 
 `pickup` prints the phase as Markdown: title, dependencies, tasks and steps, and the
 plan's prose. `--tick` marks a step done. `--complete-phase` closes the phase once every

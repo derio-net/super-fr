@@ -288,7 +288,8 @@ def test_quiet_readers_read_the_config_space_and_ignore_the_product(
     root, _ = _quiet_with_config(tmp_path, _home)
     _enforced(monkeypatch)
     docs = docs_config(root)
-    assert docs is not None and docs.pages == ["config.md"]
+    assert docs is not None and docs.config.pages == ["config.md"]
+    assert docs.placement == "quiet"
     assert lens_config(root).disable == ("errors",)
     assert load_ops_config(root).env_passthrough == ("CONFIG",)
     assert load_stale_days(root, None) == 9

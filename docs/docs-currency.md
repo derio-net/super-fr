@@ -3,8 +3,8 @@ title: "Docs currency: keep pages true to the code"
 tldr: |
   A page names the paths it describes, and a check fails any pull request that changes
   one of those paths without touching the page. This guide covers the config, the
-  front matter, the stamp, wiring the check into CI, and how this repo turns its pages
-  into a website.
+  front matter, the stamp, the placement finding, wiring the check into CI, and how this
+  repo turns its pages into a website.
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/docs/**
@@ -14,7 +14,7 @@ covers:
   - scripts/build-site.py
   - scripts/site/**
   - .github/workflows/pages.yml
-reviewed: 2026-12-16 the gate-ledger figures now draw ops-post; the page is still true (gates-and-queue); 2026-12-12 a bump of action pins alone makes no page stale, and a checkout without the `fr-config` worktree reads the config from the fetched branch (quiet-tests-ci); 2026-12-12 this repo's `.fr/docs.yaml` now lives on `fr-config`, so the page no longer covers it; page still true; 2026-11-29 batch gitea-ci, in CI the base falls back to the default branch the CI names before the well-known names; 2026-11-27 ci-hygiene added UV_PYTHON to pages.yml; page still true; 2026-11-25 `.fr/docs.yaml` is read from the configuration space (S1 R1, R2); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-15 owed-archive-side-effects phase 1, the default-branch helper moved to fr.git and docs.load wraps it; page unchanged. 2026-11-13 writing-standards-docs phase 1, explainers-currency now names each page group's writing standard; this page still defers authoring detail to that rule
+reviewed: 2026-12-20 the adoption steps lead with quiet (where `.fr/docs.yaml` lives under each placement and how a change reaches `fr-config`), and the new `placement` finding is documented, with what an upgrade does to an existing quiet or stealth repo (docs-placement-accuracy); 2026-12-16 the gate-ledger figures now draw ops-post; the page is still true (gates-and-queue); 2026-12-12 a bump of action pins alone makes no page stale, and a checkout without the `fr-config` worktree reads the config from the fetched branch (quiet-tests-ci); 2026-12-12 this repo's `.fr/docs.yaml` now lives on `fr-config`, so the page no longer covers it; page still true; 2026-11-29 batch gitea-ci, in CI the base falls back to the default branch the CI names before the well-known names; 2026-11-27 ci-hygiene added UV_PYTHON to pages.yml; page still true; 2026-11-25 `.fr/docs.yaml` is read from the configuration space (S1 R1, R2); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-15 owed-archive-side-effects phase 1, the default-branch helper moved to fr.git and docs.load wraps it; page unchanged. 2026-11-13 writing-standards-docs phase 1, explainers-currency now names each page group's writing standard; this page still defers authoring detail to that rule
 ---
 
 # Docs currency: keep pages true to the code
@@ -35,19 +35,38 @@ shallow clone it cannot tell whether the file is missing, so it exits 2.
 
 ## Adopt it in your repo
 
-1. Make `.fr/docs.yaml` with a `pages` list (next section).
+The pages are files of the product branch under every placement. Where `.fr/docs.yaml` lives
+depends on the repo's placement (`fr settings show` names it):
+
+- **Quiet.** The file is `.fr/docs.yaml` on the `fr-config` branch, never on the product
+  branch: under quiet fr ignores a product copy and says so. A change reaches `fr-config` by
+  a pull request into that branch. Cut a branch from `origin/fr-config`, add the file below
+  its `.fr/`, push it, and open a pull request whose base is `fr-config`. If the default
+  branch already holds the file, `fr migrate artifacts --yes` proposes it to `fr-config` in
+  such a pull request. Run it again after that pull request merges, and it removes the
+  product copy.
+- **Stealth.** The file is `<target-dir>/.fr/docs.yaml` on the tracking repo's
+  `<branch>-config` branch. A change reaches it by a pull request into that branch.
+- **`repo`.** The file is `.fr/docs.yaml` in the repo itself, committed with the pages.
+
+Then:
+
+1. Write `.fr/docs.yaml` with a `pages` list (next section), where your placement keeps it.
 2. Give one page front matter with `covers` and `reviewed` (the section after).
-3. `git add` both. The check reads tracked files only.
-   For the check, a new page or a new covered file does not exist until you add it.
+3. Commit the page on the product branch with `git add`. The check reads tracked files only.
+   A new page or covered file does not exist for it until you add it. Under `repo`, add
+   `.fr/docs.yaml` in the same commit. Under quiet and stealth, it reaches the configuration
+   branch by its own pull request (above).
 4. Run `fr docs check`. On a feature branch it compares with the default branch; fix what it
    names.
 5. Add the CI job from "Where it runs", so the check runs on every pull request.
 
 ## The config
 
-`.fr/docs.yaml` sits in the repo's configuration space. That is the repo itself, or the
-`fr-config` branch under the quiet placement, or the tracking repo's `<branch>-config`
-branch under stealth. CI has only the fetched branch, and the check reads the file from there. It takes two keys, both lists of path globs relative to the repo root:
+`.fr/docs.yaml` sits in the repo's configuration space. That is the `fr-config` branch under
+quiet, the tracking repo's `<branch>-config` branch under stealth, and the repo itself under
+`repo`. CI has only the fetched branch, and the check reads the file from there. It takes two
+keys, both lists of path globs relative to the repo root:
 
 ```yaml
 pages:
@@ -64,7 +83,7 @@ must_cover:
   and that no page covers. So a new skill without a page fails. It is optional.
 
 Globs are segment-aware: `*` and `?` stay inside one path segment, and `**` spans segments. So
-`docs/*.md` does not reach `docs/fr/x.md`, and `packages/fr/src/fr/docs/**` reaches
+`docs/*.md` does not reach `docs/guides/x.md`, and `packages/fr/src/fr/docs/**` reaches
 everything below that directory.
 
 ## The front matter
@@ -107,6 +126,7 @@ Exit 0 is clean, 1 is findings, 2 is a usage or environment error. It never writ
 | `dead-glob` | a `covers` glob matches no tracked file |
 | `bad-page` | the front matter is missing or unusable |
 | `uncovered` | a `must_cover` file that no page covers |
+| `placement` | in a quiet or stealth repo, a page gives the `repo` layout without saying which placement it means (next section) |
 
 A YAML file where only action pins moved does not make a page stale. A pin is a line
 `uses: <action>@<full commit SHA>`, and its comment can change only in a version. The action must
@@ -120,7 +140,53 @@ is none, it reads the default branch that the CI names for this checkout, when t
 exists as `origin/<name>`. Else it reads the first of `origin/main`, `master`, `trunk` or
 `develop` that exists. Sometimes there is no diff to
 judge: with no `--base` on the default branch itself, or when HEAD is the merge base. Then
-only the structural checks (`bad-page`, `dead-glob`, `uncovered`) run.
+only the structural checks (`bad-page`, `dead-glob`, `uncovered`, and `placement`) run.
+
+## Placement advice in a quiet or stealth repo
+
+Under quiet and stealth, fr's artifacts are not where the `repo` layout puts them. They are on
+the `fr` branch or in the tracking repo, and the configuration is on the configuration branch.
+A page that gives the `repo` layout as the only truth misleads a reader of such a repo. So under
+those two placements `fr docs check` reads the text of every page. It does so in both modes,
+against a base and structure only. It reports a `placement` finding (exit 1) for:
+
+- a path below `docs/fr/`, `docs/superpowers/` or `docs/acceptance/` in a unit that does not
+  say which placement it means. A unit is a paragraph, one list item with its continuation
+  lines, one table row, or a block quote. The root is followed by `/` or ends the path, so
+  `docs/fr-writer-trust.md`, `docs/acceptance.md` and `mydocs/fr/x` are other paths;
+- a list, paragraph or fenced block that tells the reader to `git add` or commit a `.fr/`
+  file. It is reported when neither the block nor a heading above it says which configuration
+  space holds the file.
+
+A unit is qualified when it, the paragraph that introduces its list or table, or a heading
+above it names one of these:
+
+- a placement: `repo` in backticks or as "repo placement", quiet or stealth;
+- the word placement, the configuration space or the configuration branch;
+- `fr-config`, `fr settings paths`, or a variable that command prints (`FR_PLANS_DIR`,
+  `FR_RUNS_DIR`, ...).
+
+A fenced block is qualified by the unit that introduces it. A comment line in it (`#`, `//`
+or `<!-- -->`) that carries a qualifier also qualifies it. A command line in it, such as
+`fr settings init --quiet`, never does. Front matter and HTML comments outside fences are not
+read. A root under which the product tracks files is the repo's own content (a French-language
+`docs/fr/`, say), so it is not reported. Under `repo` the check reports no `placement`
+finding: that layout is the truth there.
+
+Each finding names the page and line, the path, and the two fixes:
+
+- say which placement the path belongs to, in that unit or a heading above it ("Under the
+  `repo` placement, plans live in ..."); or
+- name where it lives under this repo's placement. `fr settings paths` prints the directories
+  (`--shell` for the variables).
+
+There is no allowlist, baseline or per-line exemption. An unreadable placement is an
+environment error (exit 2), never a pass.
+
+**After an upgrade.** An existing quiet or stealth repo may have pages that give `repo`-layout
+advice unqualified. Once it runs an fr with this finding, `fr docs check` fails on any pull
+request, in CI and in `deliver`. It fails until those pages are qualified. Run `fr docs check`
+once after upgrading and fix what it names.
 
 ## The stamp: when the page is still true
 
@@ -175,7 +241,8 @@ The pages you read are Markdown sources only. No rendered HTML is committed. A p
 default branch can touch a page, the config, the build script or the renderer pin. On each such
 push, `.github/workflows/pages.yml` runs `scripts/build-site.py`, which:
 
-1. reads `.fr/docs.yaml` (it shares no code with `fr`, so the deploy needs no `fr` to build pages);
+1. reads `.fr/docs.yaml` from `origin/fr-config`, since this repo is quiet. The script shares
+   no code with `fr`, so the deploy needs no `fr` to build pages;
 2. renders each page with the `blog-craft` renderer, in the broadsheet style with embedded fonts.
    The build uses the renderer at the one commit named in `.github/blog-craft.ref`.
    The front page is the one exception: `docs/explainers/index.md` carries `layout: landing`.

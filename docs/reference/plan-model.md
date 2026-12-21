@@ -1,27 +1,38 @@
 ---
 title: "The plan model"
 tldr: |
-  A plan is a folder of small YAML files, one per phase, stored in the repo it changes. This page is the shape of that folder and the rules about who delivers what.
+  A plan is a folder of small YAML files, one per phase, kept where the repo's placement keeps fr's artifacts. This page is the shape of that folder and the rules about who delivers what.
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/types.py
   - packages/fr/src/fr/parser.py
   - packages/fr/src/fr/plan/**
   - packages/fr/src/fr/commands/plan_cmd.py
-reviewed: 2026-12-19 archived phase zero keeps its original step ids across placement moves
+reviewed: 2026-12-21 where a plan lives, its folder, id and journal under quiet and stealth first, then `repo`; stealth's commit of `create` (docs-placement-accuracy); 2026-12-19 archived phase zero keeps its original step ids across placement moves
 ---
 
 # The plan model
 
 A plan is the written answer to "what will we build, in what order, and how will we know
-each part is done". It lives in the same repo as the code it changes, under
-`docs/fr/plans/`. So it is reviewed, branched and merged like code.
+each part is done". Where it lives depends on the repo's placement (`fr settings show`
+names it). Under quiet it lives on the repo's `fr` branch, in the feature's directory,
+and fr commits and pushes it there. Under stealth it lives in the same layout on the
+tracking repo's branch. `fr settings paths` prints the directory as `FR_PLANS_DIR`. Under
+`repo` it lives in the same repo as the code it changes, under `docs/fr/plans/`, so it is
+reviewed, branched and merged like code.
 
 ## One folder per plan
 
+Under quiet and stealth the plan folder is `plans/<name>/` in the feature's directory
+(`features/<YYYY-MM>/<name>/plans/<plan>/`), and the plan's id is `<feature id>--<plan>`.
+The folder also holds the plan's journal, `journal.md`. Under `repo` the folder is
+`docs/fr/plans/<slug>/`, by convention a slug that starts with a date (`YYYY-MM-DD-...`),
+and the journal is `docs/fr/journals/plans/<slug>.md`. Under every placement the folder
+holds:
+
 ```
-docs/fr/plans/<slug>/   # by convention the slug starts with a date, YYYY-MM-DD-...
-├── _meta.yaml    # plan (its slug), spec, target_repo, fr_version, created, schema_version
+<plan folder>/
+├── _meta.yaml    # plan (its id), spec, target_repo, fr_version, created, schema_version
 ├── _prose.md     # the human-readable narrative
 ├── 01.yaml       # phase 1: header, tasks, steps
 └── 02.yaml       # phase 2 ...
@@ -61,9 +72,10 @@ Run any of them with `--help` for the full flags. The skills drive these for you
 through the commands, not by hand, so that the ticks, the spec's plan table and the run
 cursor stay in agreement.
 
-A repository can use the quiet placement. There, `create` writes the plan folder below this
+Under the quiet placement, `create` writes the plan folder below this
 feature's directory in the `fr` worktree (`features/<month>/<name>/plans/<plan>/`).
-It commits the folder on the `fr` branch, not the feature branch. See the quiet section of
+It commits the folder on the `fr` branch, not the feature branch. Under stealth it commits
+it in the tracking clone, on the tracking repo's branch. See the quiet section of
 [the fr-goal explainer](../explainers/01-fr-goal.md).
 
 ## One plan, one repo, and when PRs split

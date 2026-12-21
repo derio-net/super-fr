@@ -207,7 +207,9 @@ def _has_cursor(repo: Path, run: str) -> bool:
 
 @usage_app.command("backfill")
 def backfill_cmd(repo: RepoOpt = None) -> None:
-    """Write `implemented/usage/<run>.yaml` for every archived run that has none.
+    """Write a usage file for every archived run that has none:
+    `implemented/usage/<run>.yaml` under repo, the merged feature's
+    `after-merge/usage/<run>.yaml` under quiet and stealth.
 
     It also prices an archived file's sessions that were still open when it was
     captured (spec §5.B.5, gh#756). It reads archived cursors and this host's

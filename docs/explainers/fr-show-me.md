@@ -12,7 +12,7 @@ standalone_style: broadsheet
 covers:
   - plugins/super-fr/skills/fr-show-me/SKILL.md
   - packages/fr/src/fr/shape.py
-reviewed: 2026-12-14 where the shape file is when the artifacts are off the product branch (fr-branch-layout); 2026-12-09 quiet-cutover phase 3, still true; the covered files changed only where they spell the artifact root, now docs/fr; 2026-11-27 still true; run-verdict slice 3 renames one function in the skill's call-tree example (deliver_pr_gate, now in fr/run/deliver.py), no behaviour change (#1519); 2026-11-24 new page for fr-show-me, the spec's design shape and the PR's shape of the change (#1641)
+reviewed: 2026-12-21 the shape file's name leads with quiet, and only under `repo` does `fr archive` move it (docs-placement-accuracy); 2026-12-14 where the shape file is when the artifacts are off the product branch (fr-branch-layout); 2026-12-09 quiet-cutover phase 3, still true; the covered files changed only where they spell the artifact root, now docs/fr; 2026-11-27 still true; run-verdict slice 3 renames one function in the skill's call-tree example (deliver_pr_gate, now in fr/run/deliver.py), no behaviour change (#1519); 2026-11-24 new page for fr-show-me, the spec's design shape and the PR's shape of the change (#1641)
 ---
 
 <!-- site:illustration up-crossplant -->
@@ -64,8 +64,9 @@ The spec reviewer then checks the drawing against the code and against the spec'
 Design section: a name that does not exist, or a drawing that the text contradicts, is a
 finding.
 
-**The run's shape file, `<run-id>.shape.md`** (`shape.md` in the run's own directory when fr's
-artifacts are off the product branch). It sits beside the run's cursor and shows
+**The run's shape file**: `shape.md` in the run's own directory when fr's artifacts are off
+the product branch (quiet and stealth), `<run-id>.shape.md` under `repo`. It sits beside the
+run's cursor and shows
 what the run delivered, not what the plan said. fr-goal writes and commits it before the last `review-phase` resolve, because that
 resolve builds the lens reviewers' brief and reads the file then. Each lens reviewer gets the file's path in its brief, reads it, and
 reports any place where it contradicts the diff. At `deliver`, fr renders the file into the
@@ -73,8 +74,9 @@ PR body as `## Shape of the change`, and refuses to deliver while the file is mi
 not a shape block. A run that started before design shapes existed shows "This run predates
 design shapes." instead.
 
-`fr archive` moves the shape file to the archive with the run's PR body, so the picture
-stays with the record of the change.
+The picture stays with the record of the change: under `repo`, `fr archive` moves the shape
+file to the archive with the run's PR body; under quiet and stealth nothing moves, and the
+file stays in the run's directory of the merged feature.
 
 ## On demand
 

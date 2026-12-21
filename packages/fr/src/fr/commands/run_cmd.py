@@ -1984,12 +1984,12 @@ def cost_cmd(
         "run's usage file (nothing is written).",
     ),
 ) -> None:
-    """Print what a run cost, per step and per model, from its usage file
-    (`docs/fr/usage/<run>.yaml`, then `implemented/usage/`) — spec
-    `2026-09-25-lean-cost-aware-process-design.md` §5.B.4.
+    """Print what a run cost, per step and per model, from its usage file. Under repo:
+    `docs/fr/usage/<run>.yaml`, then `implemented/usage/`. Under quiet and stealth: the
+    feature's `after-merge/usage/<run>.yaml`, then the run's own `usage.yaml`.
 
-    Read-only. Works on any checkout that has the file, including one that
-    never ran the run. A figure nobody could observe prints as `—`, never `0`.
+    Read-only (spec 2026-09-25 §5.B.4). Works on any checkout that has the file, including
+    one that never ran the run. A figure nobody could observe prints as `—`, never `0`.
     """
     from rich.table import Table
 

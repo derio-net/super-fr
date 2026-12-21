@@ -13,7 +13,7 @@ covers:
   - packages/fr/src/fr/usage/**
   - packages/fr/src/fr/commands/usage_cmd.py
   - packages/fr/src/fr/triage/architecture.py
-reviewed: 2026-12-15 omp reader added (omp session files, tokens and dollars from omp's own records); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 quiet-cutover phase 3, still true; the covered files changed only where they spell the artifact root, now docs/fr; 2026-12-09 still true; the OpenCode usage reader reads message items from `session_part` rows as well as inline content (opencode-dispatch-reader), no figure or behaviour this page states; 2026-12-08 metadata-off-product-branch phase 3, `fr usage compare` and `backfill` read every feature's runs when artifacts live on the fr branch; one sentence added; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-12 placement-resolver phase 2, artifact directories now come from fr.artifacts.paths; the paths and behaviour this page describes are unchanged; 2026-11-18 still true; the architecture page reads its file and directory from the triage page registry and states its render time (triage-pages-ux phase 1). 2026-11-12 placement-resolver phase 2, artifact directories now come from fr.artifacts.paths; the paths and behaviour this page describes are unchanged
+reviewed: 2026-12-21 `fr usage backfill` covers archived runs under `repo` and the runs of merged features under quiet and stealth, written to their `after-merge/` directory (docs-placement-accuracy); 2026-12-15 omp reader added (omp session files, tokens and dollars from omp's own records); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 quiet-cutover phase 3, still true; the covered files changed only where they spell the artifact root, now docs/fr; 2026-12-09 still true; the OpenCode usage reader reads message items from `session_part` rows as well as inline content (opencode-dispatch-reader), no figure or behaviour this page states; 2026-12-08 metadata-off-product-branch phase 3, `fr usage compare` and `backfill` read every feature's runs when artifacts live on the fr branch; one sentence added; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-12 placement-resolver phase 2, artifact directories now come from fr.artifacts.paths; the paths and behaviour this page describes are unchanged; 2026-11-18 still true; the architecture page reads its file and directory from the triage page registry and states its render time (triage-pages-ux phase 1). 2026-11-12 placement-resolver phase 2, artifact directories now come from fr.artifacts.paths; the paths and behaviour this page describes are unchanged
 ---
 
 <!-- site:illustration station-logbook -->
@@ -86,13 +86,13 @@ observe prints as `—`, never as zero.
 | `fr usage report --run <id> ... --format table` | the split, as a table |
 | `fr usage report --session <id> ... --format html -o <file>` | the same as one self-contained page |
 | `fr usage compare --before X --after Y` | two sets of runs, side by side |
-| `fr usage backfill` | writes the committed usage file for archived runs that have none |
+| `fr usage backfill` | writes the committed usage file for finished runs that have none: archived runs under `repo`, the runs of merged features under quiet and stealth |
 
 `collect` and `report` write only under the cache, except the page `report -o <file>`
 writes where you point it. `compare` reads committed files and writes nothing. Pass
 `--repo <path>` when the cursors live in another checkout. When the artifacts live on the `fr`
-branch, both read the runs of every feature, and `backfill` writes each new file below the
-feature that owns the run. These commands run on the
+branch, both read the runs of every feature, and `backfill` writes each new file in the
+`after-merge/` directory of the feature that owns the run. These commands run on the
 harness host: `fr isolation exec` refuses them inside a devcontainer.
 
 ## How do you read the split?

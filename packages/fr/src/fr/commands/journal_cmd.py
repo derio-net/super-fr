@@ -294,7 +294,9 @@ def add(
         "<scope>:<slug>#<entry id>.",
     ),
 ) -> None:
-    """Append one entry to ``docs/fr/journals/<slug>.md``."""
+    """Append one entry to a journal. Under repo it is
+    ``docs/fr/journals/<scope dir>/<slug>.md``. Under quiet and stealth it is a file in the
+    feature's (or epic's) directory on the placement branch."""
     _validate_scope(scope)
     if kind == "lens":
         # spec 2026-11-12-review-lenses §3.B: an addition fr ids itself, read

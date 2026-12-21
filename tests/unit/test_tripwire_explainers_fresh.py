@@ -45,9 +45,9 @@ def test_the_explainer_html_is_ignored() -> None:
 
 
 def test_every_configured_page_parses_with_fr_docs(own_config_root: Path) -> None:
-    config = load.load_config(own_config_root)
-    assert config is not None, ".fr/docs.yaml is missing"
-    pages, errors = load.load_pages(REPO_ROOT, config, _tracked())
+    loaded = load.load_config(own_config_root)
+    assert loaded is not None, ".fr/docs.yaml is missing"
+    pages, errors = load.load_pages(REPO_ROOT, loaded.config, _tracked())
     assert not errors, [f"{e.path}: {e.message}" for e in errors]
     paths = {p.path for p in pages}
     assert {

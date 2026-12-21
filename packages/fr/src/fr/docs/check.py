@@ -15,7 +15,9 @@ from fr.docs.model import Page, PageError
 
 @dataclass(frozen=True)
 class Finding:
-    """One thing wrong: `kind` is stale | dead-glob | bad-page | uncovered."""
+    """One thing wrong: `kind` is stale | dead-glob | bad-page | uncovered | placement (a
+    page that gives the `repo` layout unqualified in a quiet or stealth repo,
+    `fr.docs.placement`; `message` starts with `<page>:<line>:`)."""
 
     kind: str
     page: str

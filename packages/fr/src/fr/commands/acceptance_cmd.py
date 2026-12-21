@@ -249,18 +249,24 @@ def report_cmd(
         None,
         "--out",
         help=f"Output file (repo-relative). Default: {KIND_DIRS['acceptance']}/report.html "
-        "(report.md with --format md), both gitignored.",
+        "(report.md with --format md): in the checkout, git-ignored, under repo; below the "
+        "feature's directory in the fr worktree (quiet) or the tracking clone (stealth).",
     ),
     fmt: str = typer.Option("html", "--format", help="html | md."),
     open_it: bool = typer.Option(
         False, "--open", help="Open the written report in the browser (this machine only)."
     ),
 ) -> None:
-    """Render the report from the folded matrix, to a file git ignores.
+    """Render the report from the folded matrix and print its path. Under repo the file is
+    git-ignored in the checkout. Under quiet it is in the fr worktree, and under stealth in
+    the tracking clone.
 
     Reports are derived, never committed (spec 2026-11-04 R20): this writes
-    `docs/acceptance/report.html` (or `report.md`) and prints the path. CI publishes
-    the same render as a job summary, an exposed artifact or on Pages."""
+    `docs/acceptance/report.html` (or `report.md`), in the checkout under repo and below
+    the feature's directory on the placement branch's worktree under quiet and stealth
+    (from a checkout with no feature, below its root), and prints the path. Under repo the
+    CI `fr acceptance init` scaffolds publishes the same render as a job summary, an
+    exposed artifact or on Pages."""
     from fr.acceptance.report import REPORT_OUTPUTS, render_report
 
     if link_mode not in ("github", "local"):
@@ -1328,7 +1334,8 @@ def init_cmd(
         ".gitlab-ci.yml is shared, print the job to paste instead.",
     ),
 ) -> None:
-    """Scaffold matrix + CI workflow + backfill rule + gitignore (idempotent).
+    """Scaffold the fragments directory, CI workflow, backfill rule and gitignore under
+    repo; under quiet and stealth there is nothing to scaffold (idempotent).
 
     The CI workflow is written only when the repo already has CI for its
     backend, or with `--with-ci` (gh#775)."""

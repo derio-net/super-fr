@@ -2,14 +2,15 @@
 title: "fr tester gate: walk a merged run's tester steps"
 tldr: |
   After a run merges, its Tester gate holds the release until someone walks the tester steps.
-  fr tester gate asks you each step, records your answer, passes the gate and archives the run.
+  fr tester gate asks you each step, records your answer, passes the gate and closes the run out
+  (under the repo placement, it archives the run).
   Probes can show you evidence, but you decide every answer.
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/tester/**
   - packages/fr/src/fr/commands/tester_cmd.py
   - packages/fr/src/fr/gates.py
-reviewed: 2026-12-17 an older long tester hold passes in its own spelling; review p8-r1, p8-r2, the environments list is a mapping of name to holds_final, a spec naming an environment is refused when the repo lists none, and release status says the list is missing whenever it is; 2026-12-17 the repo lists its environments in `.fr/settings.yaml` (schema 4) and says whether each holds a final; an instance that does not holds the close-out only, an unlisted spec environment is refused at brainstorm, and `fr settings init` asks for them (gates-and-queue R36b); 2026-12-16 the devops gate is now ops-post in instances, tags and examples; an environment name has at most 29 characters (gates-and-queue R29a, R29b); 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 under quiet and stealth a workspace cut before the removal of fr's files takes the files of the default branch first (quiet-gate-ops); 2026-12-08 metadata-off-product-branch review p8-r1, p8-r3, after the merge outcomes and walks go to the ledger root, and a held close-out names each step and its command; 2026-12-08 metadata-off-product-branch R8, R8a, R9 phase 8, under quiet and stealth the last walker runs `fr closeout feature` after it pushes its evidence, and a held close-out leaves the walk to run again; 2026-12-01 lens l-docs-accuracy-r1, the gate asks before its first write whose setting asks (under git.pr ask alone, the housekeeping PR after the pushes); 2026-12-01 under git.push or git.pr ask the walker asks once before its first push (push-settings-gate R7); 2026-12-01 --artifact-pin applies on the ops branch only; a tester-only walk pins itself (lens l-docs-accuracy-r1); 2026-12-01 quiet gate workspaces may be devcontainers, stealth ones never; the lock limit across a container boundary stated (review p5b-r2); 2026-12-01 a gate workspace may be a devcontainer that mounts the artifact checkout at its host path (R13a); 2026-12-01 under quiet and stealth the walker acts - evidence and archive through the artifact branch, no housekeeping PR, the pin's limit stated (gate-blockers-shared R8, R14); 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
+reviewed: 2026-12-21 under git.pr ask alone the question is the housekeeping PR under `repo` only; under quiet and stealth there is none to ask about (docs-accuracy lens r2); 2026-12-21 the exit codes have their own section with both placements' exit-1 causes (review p3-r5); the tldr, the publish stage, the last walker, the example's last step and "Where do the records go?" say that the archive and the housekeeping PR are the `repo` placement's, and that quiet and stealth close the feature out on the artifact branch; `probes.yaml` and `.fr/settings.yaml` are located per placement (docs-placement-accuracy); 2026-12-17 an older long tester hold passes in its own spelling; review p8-r1, p8-r2, the environments list is a mapping of name to holds_final, a spec naming an environment is refused when the repo lists none, and release status says the list is missing whenever it is; 2026-12-17 the repo lists its environments in `.fr/settings.yaml` (schema 4) and says whether each holds a final; an instance that does not holds the close-out only, an unlisted spec environment is refused at brainstorm, and `fr settings init` asks for them (gates-and-queue R36b); 2026-12-16 the devops gate is now ops-post in instances, tags and examples; an environment name has at most 29 characters (gates-and-queue R29a, R29b); 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 under quiet and stealth a workspace cut before the removal of fr's files takes the files of the default branch first (quiet-gate-ops); 2026-12-08 metadata-off-product-branch review p8-r1, p8-r3, after the merge outcomes and walks go to the ledger root, and a held close-out names each step and its command; 2026-12-08 metadata-off-product-branch R8, R8a, R9 phase 8, under quiet and stealth the last walker runs `fr closeout feature` after it pushes its evidence, and a held close-out leaves the walk to run again; 2026-12-01 lens l-docs-accuracy-r1, the gate asks before its first write whose setting asks (under git.pr ask alone, the housekeeping PR after the pushes); 2026-12-01 under git.push or git.pr ask the walker asks once before its first push (push-settings-gate R7); 2026-12-01 --artifact-pin applies on the ops branch only; a tester-only walk pins itself (lens l-docs-accuracy-r1); 2026-12-01 quiet gate workspaces may be devcontainers, stealth ones never; the lock limit across a container boundary stated (review p5b-r2); 2026-12-01 a gate workspace may be a devcontainer that mounts the artifact checkout at its host path (R13a); 2026-12-01 under quiet and stealth the walker acts - evidence and archive through the artifact branch, no housekeeping PR, the pin's limit stated (gate-blockers-shared R8, R14); 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
 ---
 
 # `fr tester gate`: walk a merged run's tester steps
@@ -70,12 +71,14 @@ one push to the artifact branch, and no housekeeping PR. The close-out can be he
 example because a Test Plan step has no outcome. Then the walk exits 1. It names each held
 step and the command that records it. Run it again once the hold clears.
 
-The exit code tells you what happened:
+### What the exit code says
+
+The exit code tells you what happened, under every placement:
 
 | Exit | Meaning |
 |---|---|
 | 0 | The walk finished, or it handed off to the next walker |
-| 1 | The walk stopped before its end. You stopped it, something is still owed, you did not confirm the pass, the archive held, or a command failed (`fr gate pass`, `fr archive`, a record, or the housekeeping PR). A rerun resumes |
+| 1 | The walk stopped before its end. You stopped it, something is still owed, you did not confirm the pass, or a command failed (`fr gate pass` or a record). Under the `repo` placement it also means the archive held, or `fr archive` or the housekeeping PR failed. Under quiet and stealth it also means the close-out was held. A rerun resumes |
 | 2 | A refusal. The walk does nothing more. What it recorded before the refusal stays recorded. For example, a refused push or a refused `fr gate pass` comes after the outcomes are recorded |
 
 A PR label set that the forge does not return is a refusal. fr never reads it as no
@@ -93,18 +96,21 @@ The walker takes the next held tester instance and runs seven stages:
 | 4. steps | Asks each step that has no recorded outcome, and records your answer |
 | 5. rows | Asks about each acceptance row of the instance that is not walked yet |
 | 6. pass | Shows `fr gate pass --gate <instance>`, asks you to confirm, and runs it |
-| 7. publish | Commits, pushes the evidence branch, and opens the housekeeping PR when this is the last instance |
+| 7. publish | Commits, pushes the evidence branch, and, when this is the last instance, opens the housekeeping PR under `repo` or closes the feature out under quiet and stealth |
 
-When this is the last instance, `fr archive` runs before the push. `fr archive` exits 0 when
+Under the `repo` placement, when this is the last instance, `fr archive` runs before the push. `fr archive` exits 0 when
 it holds the plan, for example over an unticked manual phase. Then the walker pushes the
 evidence but opens no housekeeping PR. It lists each `held:` reason and exits with 1. The
 instance stays passed but not published. Clear the hold, then run the walker again. The
-rerun archives and opens the PR.
+rerun archives and opens the PR. Under quiet and stealth the last walker closes the feature
+out instead (see "Under quiet and stealth" above).
 
 When the repo sets `git.push: ask` or `git.pr: ask`, the walker asks you once. It asks
-before its first write whose setting is `ask`, and names the push and the housekeeping PR. Under
+before its first write whose setting is `ask`, and names the push and, under `repo`, the housekeeping PR. Under
 `git.push: ask` that write is its first push of the evidence branch. Under `git.pr: ask`
-alone it is the housekeeping PR, after the walker pushes the evidence branch. A declined
+alone, under the `repo` placement, it is the housekeeping PR, after the walker pushes the
+evidence branch. Under quiet and stealth the walker opens no housekeeping PR, so
+`git.pr: ask` alone asks nothing: the last walker closes the feature out instead. A declined
 question stops the walk before that write.
 
 The walker records each answer with `fr closeout outcome`, and each row walk with
@@ -153,7 +159,8 @@ after its tag:
 ```
 
 ```yaml
-# docs/fr/plans/<slug>/probes.yaml
+# probes.yaml in the plan folder: $FR_PLANS_DIR/<slug>/probes.yaml under quiet and stealth
+# (fr settings paths prints it); docs/fr/plans/<slug>/probes.yaml under the repo placement
 schema_version: 1
 probes:
   - id: deployed
@@ -239,7 +246,9 @@ name passes in its own spelling when its `-passed` label fits the limit of 50 ch
 (`gate:tester@<31 characters>-passed` does). When no label fits, fr does not pass it: a person
 with write access removes the hold and comments why.
 
-The repo lists its environments in `.fr/settings.yaml`, at `schema: 4`. The list maps each
+The repo lists its environments in `.fr/settings.yaml`, at `schema: 4`. The file is in the
+repo's configuration space: the `fr-config` branch under quiet, the tracking repo's
+`<branch>-config` branch under stealth, the product under `repo`. The list maps each
 name to whether a gate instance there holds a final release:
 
 ```yaml
@@ -295,23 +304,26 @@ You walk it with the two walkers in turn:
 3. `fr ops gate --run <id> --yes` walks `ops-post@prod` and runs stage 7 for `tester@prod`. At
    stage 8 it only pushes the ops branch. Then it hands off again.
 4. `fr tester gate --run <id> --yes` walks step 4 and passes `tester@prod`. It is the last held
-   instance, so it archives the run and opens the housekeeping PR.
+   instance. Under `repo` it archives the run and opens the housekeeping PR. Under quiet and
+   stealth it closes the feature out.
 
 A hand-off is not a failure: both commands exit 0 when they hand off.
 
 ## Where do the records go?
 
-All evidence goes on one **evidence branch** for the run, never on the PR head and never on
-the default branch:
+Under the `repo` placement, all evidence goes on one **evidence branch** for the run, never on
+the PR head and never on the default branch. (Under quiet and stealth the evidence goes on the
+artifact branch, as "Under quiet and stealth" above says.) The evidence branch is:
 
 - When the run has an ops-post instance, the branch is the DevOps stage's ops branch,
   `chore/ops-<slug>`. The tester walker needs that workspace up: run `fr ops gate` first.
 - Otherwise, the branch is `chore/archive-<plan-slug>`. The walker brings it up from the
   default branch.
 
-Both walkers push the branch with one shared lease. The walker that passes the last held
-instance runs `fr archive --branch <feature>` and opens the housekeeping PR. A walker that
-is not last opens no PR and names the next walker.
+Both walkers push the branch with one shared lease. Under `repo`, the walker that passes the
+last held instance runs `fr archive --branch <feature>` and opens the housekeeping PR. Under
+quiet and stealth it closes the feature out. A walker that is not last opens no PR and names
+the next walker.
 
 The walker keeps its own state in `~/.local/state/fr/tester-gate/`, outside every checkout.
 It holds each step's start time, each step's saved snapshots, and the instances the walker

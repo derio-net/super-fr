@@ -1,0 +1,16 @@
+lens: docs-accuracy
+title: Docs accuracy
+brief: |
+  Review every published page this change touches for whether what it says is true
+  of the code. Read each touched page in full, not only its changed lines: a page
+  can be wrong in a section the change did not edit. Look for:
+  - a claim that the code does not bear out: commands and options, defaults, file
+    paths, behaviour, the order of steps;
+  - statements in different sections of one page that contradict each other or the
+    code: the opening, the adoption steps, the examples, the diagrams, the lifecycle,
+    and what it says about CI and fetch;
+  - path advice that holds under one placement only (repo, quiet or stealth), such as
+    where an artifact or a `.fr/` file lives or telling the reader to commit one, and
+    does not say so.
+  Report each one with the page line and the code's file:line.
+  A problem you see outside this lens is still reported, as an ordinary finding.

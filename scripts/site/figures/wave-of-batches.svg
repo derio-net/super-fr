@@ -45,7 +45,7 @@
 <path d="M220 364 H280" class="fig-line" marker-end="url(#wave-of-batches--arrow)"/>
 <rect x="260" y="332" width="200" height="64" rx="8" class="fig-panel"/>
 <text x="274" y="359" class="fig-ink fig-text">close out merged</text>
-<text x="274" y="381" class="fig-muted fig-small">post_merge, archive</text>
+<text x="274" y="381" class="fig-muted fig-small">post_merge, one commit</text>
 <path d="M460 364 H520" class="fig-line" marker-end="url(#wave-of-batches--arrow)"/>
 <rect x="500" y="332" width="200" height="64" rx="8" class="fig-panel"/>
 <text x="514" y="359" class="fig-ink fig-text">dispatch the next</text>

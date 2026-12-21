@@ -120,8 +120,10 @@ def init_cmd(
     stealth: str | None = typer.Option(
         None,
         "--stealth",
-        help="Write this target's settings.yaml on the stealth tracking branch "
-        "<repo>@<branch> and push it compare-and-swap (refused if it exists).",
+        help="Write this target's `<target-dir>/.fr/settings.yaml` on the tracking repo's "
+        "`<branch>-config` branch, for <repo>@<branch>: pushed compare-and-swap, or a pull "
+        "request when that branch already exists (refused if the file exists). It does not "
+        "make the repo stealth: a run chooses stealth (`fr isolation up --stealth`).",
     ),
 ) -> None:
     """Set up quiet on a fresh origin, or write product settings with --repo.
