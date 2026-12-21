@@ -12,7 +12,7 @@ covers:
   - plugins/super-fr/skills/fr-init/SKILL.md
   - packages/fr/src/fr/commands/init_cmd.py
   - packages/fr/src/fr/commands/services_cmd.py
-reviewed: 2026-12-21 the placement section states the defaults of `fr settings init` (no settings reads as `repo`; quiet only on a fresh origin; product settings with no origin; `--quiet`, `--repo`, `--stealth` explicit; a repo with fr inputs moves with `fr placement move --to quiet`); the worked example and the hand-back lead with quiet, where scaffold commits nothing and the declarations are on `fr-config` (docs-placement-accuracy); 2026-12-19 settings init, not scaffold, sets up quiet on a fresh origin (R39); 2026-12-16 still true; omp-subagent-model says the fr-init interview uses omp's ask in an interactive session, which this page does not describe; 2026-12-15 still true; omp-harness phase 6 adds omp sentences to the harness clauses of the skills this page covers and changes none of the behaviour it describes; 2026-11-28 before fr 9.2 scaffold still adds to the old declarations file and from 9.2 it refuses and names the migration (S1 follow-ups R2); 2026-11-25 profile declarations move to `.fr/profiles.yaml` in the configuration space (S1 R9); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-13 init's writers refuse in a stealth workspace (placement-resolver p4-r3)
+reviewed: 2026-12-21 `fr settings init --stealth` only writes a stealth target's settings, and stealth is chosen per run (review p4-r1); 2026-12-21 the placement section states the defaults of `fr settings init` (no settings reads as `repo`; quiet only on a fresh origin; product settings with no origin; `--quiet`, `--repo`, `--stealth` explicit; a repo with fr inputs moves with `fr placement move --to quiet`); the worked example and the hand-back lead with quiet, where scaffold commits nothing and the declarations are on `fr-config` (docs-placement-accuracy); 2026-12-19 settings init, not scaffold, sets up quiet on a fresh origin (R39); 2026-12-16 still true; omp-subagent-model says the fr-init interview uses omp's ask in an interactive session, which this page does not describe; 2026-12-15 still true; omp-harness phase 6 adds omp sentences to the harness clauses of the skills this page covers and changes none of the behaviour it describes; 2026-11-28 before fr 9.2 scaffold still adds to the old declarations file and from 9.2 it refuses and names the migration (S1 follow-ups R2); 2026-11-25 profile declarations move to `.fr/profiles.yaml` in the configuration space (S1 R9); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-13 init's writers refuse in a stealth workspace (placement-resolver p4-r3)
 ---
 
 <!-- site:illustration crib -->
@@ -50,9 +50,12 @@ with no settings reads as `repo`: fr's records and configuration on the product 
   `.fr/settings.yaml` with `placement: quiet`, and the `fr` branch for records, and lists
   any remaining setup, such as the protection rule `fr-config` needs.
 - **No `origin`.** The same command writes product settings (`repo`) and says why.
-- **Explicitly.** `--quiet`, `--repo` (settings and records on the product branches) and
-  `--stealth <tracking-repo>@<branch>` choose the placement themselves. Otherwise stealth
-  is chosen per run, never by a repository setting.
+- **Explicitly.** `--quiet` and `--repo` (settings and records on the product branches)
+  choose the placement themselves.
+- **Stealth.** Stealth is chosen per run (`fr isolation up --stealth
+  <tracking-repo>@<branch>`, or fr-goal's `mode=stealth`), never by a repository setting.
+  `fr settings init --stealth <tracking-repo>@<branch>` only writes a stealth target's
+  settings file on the tracking repository's `<branch>-config` branch.
 - **An existing repository.** On a repository that already holds fr records or
   configuration, the unflagged command refuses. Placements do not change automatically:
   `fr placement move --to quiet` carries its fr settings, configuration and records.
