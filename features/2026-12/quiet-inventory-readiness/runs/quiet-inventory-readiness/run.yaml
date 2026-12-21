@@ -166,6 +166,8 @@ steps:
             transitions: []
           harness: omp
           session: 01a29a34-cc59-7652-9421-bdd1b86e91ae
+          returned: '2026-12-21T21:36:42+00:00'
+          outcome: abandoned
   deliver:
     state: pending
 reshape_history:
