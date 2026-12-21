@@ -571,3 +571,17 @@ Findings:
 - 382: 'archived journals' is repo-only (ops/gate.py:1351)
 
 Changed: Added a repo lead-in before the table and the default-branch section, and qualified the remaining statements. "Until stage 8 the ops branch is never pushed". Stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-dispatch created=2026-12-21T00:23:47+00:00 -->
+### page-explainers-fr-dispatch · discovery · docs/explainers/fr-dispatch.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- 46-47: the first worked example used docs/fr/plans before the quiet section (commands/common.py:71-91 resolves ids under quiet)
+- 49, 248: the archive hint is repo-only
+- 66-72: the staged tracking_issue writeback and its commit and push are repo-only
+- 181: .fr/settings.yaml not located
+- 304: 'needs the plan and spec merged first' is the repo case
+
+Changed: Quiet fence by plan id, then the repo fence; the other statements qualified. Stamp updated.
