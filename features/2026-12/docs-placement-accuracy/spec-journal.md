@@ -700,3 +700,8 @@ Findings:
 - 84-85: a front-loaded manual phase pausing after a spec-and-plan PR is repo-only
 
 Changed: Each qualified. Stamp updated.
+
+<!-- fr:journal kind=decision scope=spec id=r3a-stealth-correction created=2026-12-21T00:43:14+00:00 -->
+### r3a-stealth-correction · decision · R3a corrected after review p4-r1: --stealth writes a stealth target's settings; stealth itself is chosen per run
+
+Phase-4 review p4-r1 found that R3a listed --stealth beside --repo and --quiet as a way to choose the placement. settings_cmd.py:120-124,357-417 shows that --stealth only writes a stealth target's settings on the tracking repo's <branch>-config, and settings/load.py:290-297 refuses stealth as a repo setting. R3a now reads: '--repo and --quiet choose explicitly; --stealth <repo>@<branch> writes a stealth target's settings on the tracking repo's <branch>-config; ...; stealth itself is always chosen per run, never by repo settings.' The corrected spec.md lands on fr through the operator's placement-lock-protected checkpoint (spec.md blob a1127f0a39), not a hand commit. The docs are verified against the corrected R3a.
