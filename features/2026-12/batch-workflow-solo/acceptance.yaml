@@ -126,9 +126,8 @@ rows:
     - spec:2026-12-batch-workflow-solo#R3
     levels: {}
     status: walk-owed
-    notes: Before merge, separately observe same-workspace dispatch, independent review,
-      intentional stop and new-session pickup on Claude Code, OpenCode, Hermes and omp.
-      No live evidence claimed. The four pre-merge walks are tracked by derio-net/super-fr#2156.
+    notes: '1/4 operator PASS receipts recorded on #2141 at 68e5f938. Remaining client
+      evidence tracked by #2156.'
     verify: client-live
     scenario: tests/scenarios/solo-live-handoff.sh
     issues:
@@ -138,3 +137,10 @@ rows:
     - opencode
     - hermes
     - omp
+    walks:
+    - strategy: client-live
+      harness: claude
+      model: claude-opus-5-5
+      outcome: pass
+      at: '2026-12-21T17:40:29Z'
+      evidence: '#2141 68e5f938 operator PASS: 20261221T174029Z.log sha256:a55a0ab26610b686b6e4af1dc430c7ff42671871316d3a067b051a773cb265ec'
