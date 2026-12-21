@@ -743,3 +743,14 @@ Findings:
 - `fr status` (p4 discovery): its repo-only docstring is overridden by the cli.py:141 help=, so it reaches neither --help nor the tree; no change
 
 Changed: Help text only, in cli.py and the acceptance, init (scaffold, agents), journal, run, usage, debt and settings command modules, then regenerated with scripts/sync-readme.py (README's `fr archive` cell too; --check is in sync). The `fr archive` table row now puts repo first and then quiet/stealth --branch. Reviewed stamp updated. No test asserted the old texts.
+
+<!-- fr:journal kind=discovery scope=spec id=page-reference-components created=2026-12-21T01:00:52+00:00 -->
+### page-reference-components · discovery · docs/reference/components.md: corrected
+
+Phase 5 audit.
+
+Findings:
+- .fr/profiles.yaml was named twice without its configuration space (fr-config under quiet; config/space.py:557-614)
+- '`fr init scaffold --ci ... --tracking ...` writes them' is true only under repo; under quiet it writes .devcontainer/fr-profiles.yaml, which fr ignores while fr-config exists, and it refuses under stealth (scaffold.py:759-782)
+
+Changed: The forge requirement and the Services paragraph name the configuration space with quiet first (a PR to fr-config, link to fr-init), and keep scaffold for repo. Reviewed stamp updated.
