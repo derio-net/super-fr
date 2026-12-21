@@ -801,7 +801,9 @@ The reviewer checks the specification against the decisions you gave. It cites a
 line for every name the document relies on, and it looks for sections that
 disagree with each other. It checks every name in the design shape against the code
 and the drawing against the design text. It hands back a list of findings and changes
-nothing itself.
+nothing itself. The driver corrects the same spec on the review ticket and
+records the original and corrected digests. It need not restart the review
+to apply a finding.
 
 Nobody can mark the step done without that review on record. The record
 needs three things:

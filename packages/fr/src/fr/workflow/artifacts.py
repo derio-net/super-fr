@@ -88,8 +88,9 @@ def required_inputs(manifest: WorkflowManifest) -> frozenset[str]:
 # repo-overridden manifest gets the same rules without code. These tokens name no
 # file and no `--emitted` value: what the step writes is in its record.
 
-RECORD_EMIT_TOKENS = frozenset({"plan:ticks", "acceptance", "followup"})
-"""`plan:ticks` — the step ticks plan steps (and justifies a missing refactor);
+RECORD_EMIT_TOKENS = frozenset({"plan:ticks", "acceptance", "followup", "spec:edit"})
+"""`spec:edit` — the driver may correct the issued spec in place, not emit another spec;
+`plan:ticks` — the step ticks plan steps (and justifies a missing refactor);
 `acceptance` — the step writes acceptance-matrix rows; `followup` — the step records a
 planless run's typed follow-up declaration, which a later step `needs` as an input (its
 reviewed digest, `fr.run.ticket_inputs.collect`)."""

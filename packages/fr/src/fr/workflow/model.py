@@ -189,6 +189,8 @@ class WorkflowManifest(BaseModel):
                 if self.schema_version == 1:
                     if "station" in step.model_fields_set:
                         raise ValueError("station requires schema 2")
+                    if "spec:edit" in step.emits:
+                        raise ValueError("spec:edit requires schema 2")
                     continue
                 problem = _execution_problem(step, member=step is not group)
                 if problem:
@@ -202,6 +204,13 @@ def _execution_problem(step: Step, *, member: bool) -> str | None:
     """Check at the parse boundary, including every reload before execution."""
     if not step.id.strip() or step.station is None:
         return "a nonblank id and station are required"
+    if "spec:edit" in step.emits:
+        if "spec" not in step.needs or "spec" in step.emits:
+            return "spec:edit requires a spec input and cannot also emit a replacement spec"
+        if "journal:spec" not in step.emits or not {"review", "reviewer", "findings"}.issubset(
+            step.evidence
+        ):
+            return "spec:edit requires a spec journal and independent review evidence"
     if member or step.for_each:
         if step.kind == "cli" or step.gate:
             return "CLI steps and operator gates cannot iterate"

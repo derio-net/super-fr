@@ -74,12 +74,7 @@ def render_template(
     if item is not None:
         lines.append(f"item: {item}")
     if ticket:
-        lines.extend(
-            [
-                f"ticket: {ticket}",
-                "# edits: {spec: {before: <issued digest>, after: <result digest>}}",
-            ]
-        )
+        lines.append(f"ticket: {ticket}")
     lines.append("outcome: done            # done | failed | blocked")
     if gated:
         lines.append(
@@ -118,7 +113,7 @@ def render_template(
         lines.append("acceptance: []")
         lines.append(
             "#   - {id: <row>, capability: <c>, acceptance: <statement>, "
-            "origin: [<repo>:<path>], status: not-implemented}"
+            "origin: ['spec:<slug>#R1'], status: not-implemented}"
         )
         lines.append(
             "#     a row may name its verification: verify: <strategy|none> "
@@ -277,6 +272,16 @@ def record_brief(
         gated=step.gate == "operator",
         journal=journal_scope(emits),
     )
+    if attempt and attempt.ticket and "spec:edit" in attempt.ticket.terms["emits"]:
+        before = attempt.ticket.expected_inputs["spec"]
+        template += (
+            "# Driver only: correct a fixed in-scope finding in place; omit emitted.spec.\n"
+            f"# edits: {{spec: {{before: {before}, after: <new SHA-256>}}}}\n"
+        )
+    elif ticket and "spec" in emits and "spec" in step.needs:
+        template += "# edits: {spec: {before: <issued digest>, after: <result digest>}}\n"
+    if ticket and workflow_schema(state) == 2 and "acceptance" in allowed:
+        template += "# The first row creates its fragment. Do not run acceptance init mid-ticket.\n"
     from fr.run.followup import is_debug
 
     if is_debug(state) and step.id == "debug":

@@ -1,13 +1,19 @@
 """Standalone selection, resumption and proof without a prior cursor."""
 
+import hashlib
 import re
 from pathlib import Path
 
 import pytest
+import yaml
+from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.run import units
 from fr.run.model import load_run_state
 
+from tests.unit.acceptance_helpers import FRAGMENTS_REL
 from tests.unit.record_support import snapshot
+from tests.unit.requirements_support import DESIGN_SHAPE_SECTION, REQUIREMENTS_SECTION
+from tests.unit.settings_repo import git, make_repo
 from tests.unit.spec_review_support import spec_review_evidence
 from tests.unit.test_run_adopt import _commit_all, _write_plan, _write_spec
 from tests.unit.test_run_cli import (
@@ -28,6 +34,117 @@ steps:
   - {id: edit/one, kind: cli, station: engine, run: echo edited}
   - {id: check, kind: cli, station: engine, run: touch ../second}
 """
+
+
+def test_first_rows_and_review_correction_keep_the_issued_tickets(tmp_path: Path):
+    root = HostWorktreeTarget(make_repo(tmp_path)).up(profile=None, branch="feat/book").worktree
+    shipped = tmp_path / "shipped"
+    shipped.mkdir()
+
+    def run(*args, expected=0):
+        out = _invoke(root, shipped, list(args))
+        assert out.exit_code == expected, (out.output, out.exception)
+        return out.output
+
+    def resolve(brief, record, expected=0):
+        path = root / brief["record"]["path"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(yaml.safe_dump(record))
+        return run(
+            "run",
+            "resolve",
+            "r",
+            "--step",
+            record["step"],
+            "--record",
+            str(path),
+            "--no-advance",
+            expected=expected,
+        )
+
+    run(
+        "run",
+        "start",
+        "fr-goal",
+        "--branch",
+        "feat/book",
+        "--run-id",
+        "r",
+        "--driver",
+        "standalone",
+        "--stop-after",
+        "spec-review",
+    )
+    gate = _brief_of(run("run", "advance", "r"))
+    before = git(root, "rev-parse", "HEAD")
+    assert "brainstorm record" in run("acceptance", "init", expected=2)
+    assert git(root, "rev-parse", "HEAD") == before
+    assert not (root / FRAGMENTS_REL).exists()
+    spec = _write_spec(root)
+    path = root / spec
+    path.write_text(path.read_text() + REQUIREMENTS_SECTION + DESIGN_SHAPE_SECTION)
+    slug = path.stem.removesuffix("-design")
+    row = {
+        "id": "widget",
+        "capability": "Build",
+        "acceptance": "The widget is built.",
+        "status": "not-implemented",
+        "origin": [f"spec:{slug}#R1"],
+    }
+    record = yaml.safe_load(gate["record"]["template"])
+    record.update(emitted={"spec": spec}, acceptance=[row], evidence={"answered_by": "agent"})
+    resolve(gate, record)
+    fragment = yaml.safe_load((root / FRAGMENTS_REL / f"{slug}.yaml").read_text())
+    assert fragment["rows"][0]["origin"] == row["origin"]
+    assert not (root / ".gitignore").exists()
+    assert not (root / ".claude").exists()
+
+    review = _brief_of(run("run", "advance", "r"))
+    unit = review["unit"]
+    assert "issued product" in run("acceptance", "init", "--with-ci", expected=2)
+    assert not (root / ".github").exists()
+    record = yaml.safe_load(review["record"]["template"])
+    record["evidence"] = {"review": "checked", "reviewer": "spec-reviewer-1"}
+    record["journal"] = [
+        {"kind": "review", "id": "checked", "title": "Spec review", "body": "See s1."},
+        {"kind": "finding", "id": "s1", "review_scope": "in", "title": "Missing unit"},
+    ]
+    record["resolves"] = [{"id": "s1", "state": "fixed", "body": "Named the unit."}]
+    path.write_text(path.read_text().replace("widget is built", "widget is built in seconds"))
+    corrected = path.read_bytes()
+    after = hashlib.sha256(corrected).hexdigest()
+    assert "input changed" in resolve(review, record, expected=2)
+    change = {"before": "0" * 64, "after": after}
+    record["edits"] = {"spec": change}
+    assert "preimage" in resolve(review, record, expected=2)
+    change["before"] = unit["inputs"]["spec"]
+    path.write_bytes(corrected + b"third party edit\n")
+    assert "input changed" in resolve(review, record, expected=2)
+    path.write_bytes(corrected)
+    record["emitted"] = {"spec": spec}
+    assert "replacement spec" in resolve(review, record, expected=2)
+    del record["emitted"]
+    for refusal in (
+        {"journal": record["journal"][:1], "resolves": []},
+        {"journal": [record["journal"][0], dict(record["journal"][1], review_scope="out")]},
+        {"resolves": [dict(record["resolves"][0], id="s2")]},
+    ):
+        assert "fixed in-scope finding" in resolve(review, record | refusal, expected=2)
+    assert "successful return" in resolve(review, record | {"outcome": "blocked"}, expected=2)
+    assert "not owned" in resolve(review, record | {"edits": {"plan": change}}, expected=2)
+    resolve(review, record)
+    state = load_run_state(root, "r")
+    assert state.paused and state.cursor == "plan"
+    for step, issued in (("brainstorm", gate["unit"]), ("spec-review", unit)):
+        (attempt,) = units.attempts(state.steps[step], f"step/{step}")
+        assert attempt.ticket.id == issued["ticket"] and attempt.outcome == "done"
+    assert git(tmp_path / "origin.git", "show", f"feat/book:{spec}") == corrected.decode()
+    assert "paused" in run("run", "advance", "r")
+    planning = _brief_of(run("run", "advance", "r", "--continue"))
+    assert planning["unit"]["inputs"]["spec"] == after
+    plan_record = yaml.safe_load(planning["record"]["template"])
+    plan_record["edits"] = {"spec": {"before": after, "after": after}}
+    assert "not owned" in resolve(planning, plan_record, expected=2)
 
 
 def test_cli_pause_is_durable_and_terminal_stop_does_not_pause(tmp_path: Path):

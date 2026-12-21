@@ -69,7 +69,7 @@ steps:
     agent: super-fr:fr-spec-reviewer
     tier: hard
     needs: [spec, plan]
-    emits: [journal:spec, acceptance]
+    emits: [journal:spec, acceptance, "spec:edit"]
     evidence: [review, reviewer, findings]
 
   - id: plan-review

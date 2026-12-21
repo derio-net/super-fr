@@ -38,7 +38,7 @@ covers:
   - packages/fr/src/fr/commands/gate_cmd.py
   - packages/fr/src/fr/triage/batch_drive.py
   - scripts/release_forge.py
-reviewed: 2026-12-21 the wave-of-batches label is shortened to "post_merge, one commit" to fit its panel, and the isolation-boundary figure says every code edit lands in the worktree, since fr's records do not under quiet (review p4-r6, p4-r7); 2026-12-21 still true; the terminal lines, the flow and the guarantees name no place for fr's files, and the wave-of-batches figure now says the driver's close-out is one fr commit, not an archive (docs-placement-accuracy); 2026-12-20 still true; the pages it lists now describe the schema-2 defaults and qualified passes; 2026-12-19 the queue makes releases and the guarded workflow only checks and tags
+reviewed: 2026-12-21 still true; first rows and spec corrections stay on the original gate and review tickets. The wave-of-batches label is shortened to "post_merge, one commit" to fit its panel, and the isolation-boundary figure says every code edit lands in the worktree, since fr's records do not under quiet (review p4-r6, p4-r7); 2026-12-21 still true; the terminal lines, the flow and the guarantees name no place for fr's files, and the wave-of-batches figure now says the driver's close-out is one fr commit, not an archive (docs-placement-accuracy); 2026-12-20 still true; the pages it lists now describe the schema-2 defaults and qualified passes; 2026-12-19 the queue makes releases and the guarded workflow only checks and tags
 writing_standard: none
 ---
 

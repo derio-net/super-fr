@@ -51,11 +51,17 @@ STATIONS = {
 
 
 # What schema 2 declares beyond its version-1 graph, per step: the inputs its manifest now
-# names (`needs`, which the version-1 code supplied by name) and the record section the
-# debug step writes (`followup`).
+# names (`needs`, which the version-1 code supplied by name), the driver's optional
+# in-place spec correction and the debug step's follow-up declaration.
 ADDED: dict[str, dict[str, dict[str, tuple[str, ...]]]] = {
-    "fr-goal": {"plan-review": {"needs": ("spec", "plan")}},
-    "fr-goal-light": {"plan-review": {"needs": ("spec", "plan")}},
+    "fr-goal": {
+        "spec-review": {"emits": ("spec:edit",)},
+        "plan-review": {"needs": ("spec", "plan")},
+    },
+    "fr-goal-light": {
+        "spec-plan-review": {"emits": ("spec:edit",)},
+        "plan-review": {"needs": ("spec", "plan")},
+    },
     "fr-debugging": {
         "debug": {"emits": ("followup",)},
         "review": {"needs": ("followup",)},

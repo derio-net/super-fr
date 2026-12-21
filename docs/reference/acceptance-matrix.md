@@ -279,6 +279,11 @@ runs `fr debt issue`, which keeps one "Technical debt" issue up to date. Its Acc
 section lists the rows still owed. Rows can also name a verification strategy and a walk
 scenario. The [verification strategies guide](../verification-strategies.md) covers them.
 
+A schema-2 record can write the first fragment without scaffolding. Under
+`repo`, `fr acceptance init` refuses while a gate, review or delivery ticket
+pins the product code. Run it before the gate for CI and rule files, or put
+the rows in the gate record.
+
 ## Pins in the scaffolded CI
 
 `fr acceptance init` scaffolds this pipeline under the `repo` placement only: under quiet

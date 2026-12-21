@@ -662,6 +662,25 @@ def _journal_writes(
     return new, counts, notices
 
 
+def _check_spec_correction(record: StepRecord) -> None:
+    """Only a fix from this review can change the spec the reviewer received."""
+    from fr.run.review_return import SPEC_FINDING_ID_RE
+
+    if "spec" in record.emitted or record.outcome != "done":
+        raise RecordRefusedError("spec:edit requires a successful return and no replacement spec")
+    fixed = {r.id for r in record.resolves if r.state == "fixed"}
+    if not any(
+        item.kind == "finding"
+        and item.resolves is None
+        and item.review_scope == "in"
+        and item.id in fixed
+        and item.id is not None
+        and SPEC_FINDING_ID_RE.fullmatch(item.id)
+        for item in record.journal
+    ):
+        raise RecordRefusedError("spec:edit requires a fixed in-scope finding from this review")
+
+
 def _check_reviewer_ids(ctx: _Context, record: StepRecord) -> None:
     """Refuse a finding journaled under a reviewer grammar the record's step does not
     own (spec 2026-12-01-run-leftovers-phase R1a, closed at write time: review p1-r2).
@@ -1367,6 +1386,7 @@ def _acceptance_writes(
     origins: Mapping[str, tuple[str, ...]] | None = None,
     links: frozenset[str] = frozenset(),
     ledger: Any = None,
+    ticketed: bool = False,
 ) -> tuple[dict[str, int], list[str]]:
     """The record's `acceptance:` entries as fragment writes (spec 2026-11-04 R16):
     a new row into the fragment of its one origin spec (or `features[id]`); a row
@@ -1417,8 +1437,9 @@ def _acceptance_writes(
             f"an `after-merge/` directory holds amendments only (R6): {ledger.feature} has "
             "merged, so a new row is added on a feature's own branch"
         )
-    if not (outside or layout.path("acceptance-fragment").is_dir()):
-        # Under quiet and stealth a feature's own fragment is made by its first row.
+    # A ticket owns the fragment, never the CI, rule or gitignore files that
+    # `acceptance init` scaffolds. The overlay creates the directory on commit.
+    if not (outside or ticketed or layout.path("acceptance-fragment").is_dir()):
         raise RecordRefusedError(
             f"no {FRAGMENTS_DIR}/ (run `fr acceptance init` to scaffold acceptance)"
         )
@@ -1846,6 +1867,9 @@ def apply_record(
                 layout = layout_for(repo_root)
                 for name in record.edits:
                     emitted = record.emitted.get(name)
+                    if name == "spec" and permit.corrected_spec is not None:
+                        _check_spec_correction(record)
+                        continue
                     if (
                         not emitted
                         or layout.emitted(repo_relative_artifact(name, emitted, repo_root))
@@ -1879,6 +1903,7 @@ def _apply_record(
     disk changed) or `typer.Exit` from one of `fr run resolve`'s own gates
     (every byte restored first).
     """
+    from fr.run.model import workflow_schema
     from fr.run.writes import restore as _restore
 
     target = target or RecordTarget()
@@ -1945,6 +1970,7 @@ def _apply_record(
     counts.update(_plan_writes(ctx, record, overlay))
     ledger = (target.ledger or _ledger_target(repo_root, record, ctx.feature)
               if run_id is None else None)  # fmt: skip
+    strict = state is not None and workflow_schema(state) == 2
     row_counts, row_lines = _acceptance_writes(
         record,
         overlay,
@@ -1956,11 +1982,14 @@ def _apply_record(
         origins=target.acceptance_origins,
         links=target.acceptance_links,
         ledger=ledger,
+        ticketed=strict and permit is not None,
     )
     counts.update(row_counts)
     notices = (*journal_notices, *row_lines)
 
     commit_paths = [p for p, text in overlay.writes.items() if text is not None]
+    if permit and permit.corrected_spec is not None:
+        commit_paths.append(permit.corrected_spec)
     commit_paths += [
         p for p, text in overlay.writes.items() if text is None and _is_tracked(repo_root, p)
     ]
@@ -2014,7 +2043,6 @@ def _apply_record(
         )
 
     from fr.commands import run_cmd
-    from fr.run.model import workflow_schema
     from fr.run.writes import ResolveGuard
 
     assert record.step is not None and record.outcome is not None
@@ -2026,7 +2054,6 @@ def _apply_record(
     # the cursor and the usage capture included, is remembered before it moves,
     # and restored on ANY exit unless a commit already landed — a restore after
     # a commit would leave a tree that disagrees with HEAD.
-    strict = workflow_schema(state) == 2
     if strict and permit and record.outcome != "done":
         from dataclasses import replace
 

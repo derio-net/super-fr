@@ -69,8 +69,8 @@ flowchart TD
 5. **Adversarial review at every stage (agent).** The spec and every implementation
    slice face an independent adversarial review whose job is to find what is wrong. A
    deterministic self-review checks the plan against the spec (on the light path, the
-   spec reviewer reviews it too). The agent fixes every in-scope finding before the
-   work moves on, never leaving it to a human's patience later. A finding this change
+   spec reviewer reviews it too). The agent corrects the spec on the same review
+   ticket and fixes every in-scope finding before the work moves on. A finding this change
    did not cause becomes a tracked issue, listed in the PR.
 6. **Deliver one pull request (agent).** The whole feature arrives as a single,
    coherent PR. The agent pushes and opens it through fr (`fr push`, `fr pr create`), so the repo's

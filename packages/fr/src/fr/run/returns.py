@@ -306,6 +306,7 @@ class Permit:
         return tickets.replace(state, self.key, attempt.model_copy(update={"ticket": accepted}))
 
     overlay_results: dict[str, str]
+    corrected_spec: Path | None = None
     followup: str | None = None
     refusal: Literal["failed", "blocked"] | None = None
     reason: str | None = None
@@ -365,11 +366,14 @@ def authorize(
     expected = ticket.expected_inputs
     if edits:
         expected = expected.copy()
+    emits = step.emits or owner.emits
+    corrected_spec = None
     for name, change in edits.items():
         if name.startswith("journal:") or name == "debug":
             raise RunStateError(f"{name}: use journal entries, not direct journal edits")
+        in_place = name == "spec" and shape.schema_version == 2 and "spec:edit" in emits
         if (
-            name not in (step.emits or owner.emits)
+            (name not in emits and not in_place)
             or name not in data.files
             or expected.get(name) != change.before
         ):
@@ -377,6 +381,8 @@ def authorize(
                 f"{name}: edit is not owned by this ticket or has the wrong preimage"
             )
         expected[name] = change.after
+        if in_place:
+            corrected_spec = data.files[name].path
     if moved := data.drift(ticket, expected).inputs:
         raise RunStateError(
             f"{key}: input changed outside this attempt: {', '.join(moved)}; {tickets.WAKE_RESTORE}"
@@ -389,6 +395,7 @@ def authorize(
         data.revisions,
         data.files,
         {},
+        corrected_spec=corrected_spec,
     )
 
 

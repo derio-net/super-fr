@@ -144,6 +144,11 @@ normal handoff.
 
 ## What does fr-brainstorming add?
 
+A schema-2 brainstorm can record the first acceptance rows without running
+`fr acceptance init`. Cite this repo's requirements as `spec:<slug>#R1`, not
+with the checkout directory's name. If you want CI scaffolding under `repo`,
+run `fr acceptance init` before opening the gate.
+
 To stop at the design, use `fr run start fr-goal --branch <branch> --driver standalone
 --stop-after brainstorm`. Choose `spec-review` instead if you want an independent
 review first. `fr pickup --run <id>` shows the handoff. Only `fr run advance <id>

@@ -102,6 +102,12 @@ a replacement ticket to finish an old request. A late response cannot
 finish a replacement. For an input the step also emits, include
 `edits: {spec: {before: <issued digest>, after: <result digest>}}` when
 correcting the spec. A change to another input cannot be accepted as a correction.
+The shipped `spec-review` and light `spec-plan-review` steps declare `spec:edit`.
+The reviewer is read-only. The driver fixes the issued file and records its
+before and after SHA-256 digests on the same ticket. Do not supply `emitted.spec`:
+the ticket already identifies the file. The record must resolve an in-scope
+finding from this review as fixed. Omit `edits` if nothing changed. On the light
+path a plan correction still requires a new ticket and a fresh review.
 A changed workflow is checked before issuing new work. For a held ticket restore
 the issued terms or abandon the attempt before asking for a new one. Use
 `fr run reshape` for structural changes, not a second dispatch.

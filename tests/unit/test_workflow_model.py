@@ -237,6 +237,24 @@ def test_kind_must_be_cli_or_agent() -> None:
         parse_manifest(text)
 
 
+@pytest.mark.parametrize(
+    ("schema", "fields"),
+    [
+        (1, "needs: [spec], emits: [spec:edit]"),
+        (2, "station: reviewer, emits: [spec:edit]"),
+        (2, "station: reviewer, needs: [spec], emits: [spec, spec:edit]"),
+        (2, "station: reviewer, needs: [spec], emits: [spec:edit]"),
+    ],
+)
+def test_in_place_correction_requires_one_ticketed_spec_input(schema: int, fields: str) -> None:
+    text = (
+        f"workflow: x\nschema: {schema}\nunit: run\nsteps:\n"
+        f"  - {{id: review, kind: agent, skill: review, {fields}}}\n"
+    )
+    with pytest.raises(WorkflowError, match="spec:edit"):
+        parse_manifest(text)
+
+
 def test_description_defaults_to_empty_string() -> None:
     text = "workflow: x\nschema: 1\nunit: run\nsteps: []\n"
     manifest = parse_manifest(text)

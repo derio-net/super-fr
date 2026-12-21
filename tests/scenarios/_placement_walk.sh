@@ -189,17 +189,31 @@ EOF
 
   if [ "$shape" = fr-goal ]; then
     walk_expect spec-review
+    local before after product state_git state_ref state_prefix
+    product="$(git rev-parse HEAD)"
+    before="$(shasum -a 256 "$FR_SPEC_FILE" | cut -d' ' -f1)"
+    printf '\n## Units\n\nMeasurements use seconds.\n' >> "$FR_SPEC_FILE"
+    after="$(shasum -a 256 "$FR_SPEC_FILE" | cut -d' ' -f1)"
     walk_resolve "$run" spec-review <<EOF
 schema_version: 14
 run: $run
 step: spec-review
 outcome: done
 journal:
-  - {kind: review, id: spec-rev, title: independent spec review, body: no findings}
+  - {kind: review, id: spec-rev, title: independent spec review, body: See s1}
+  - {kind: finding, id: s1, review_scope: in, title: Missing units}
+resolves:
+  - {id: s1, state: fixed, body: Named seconds}
+edits:
+  spec: {before: "$before", after: "$after"}
 evidence:
   review: spec-rev
   reviewer: spec-reviewer-1
 EOF
+    [ "$(git rev-parse HEAD)" = "$product" ] || fail "spec correction changed product HEAD"
+    read -r state_git state_ref state_prefix <<<"$WALK_STATE"
+    git --git-dir="$state_git" show "$state_ref:${state_prefix}features/${run:0:7}/${run:8}/spec.md" \
+      | cmp - "$FR_SPEC_FILE" || fail "the placement did not publish the corrected spec"
   fi
 
   # plan: `fr plan create --spec $FR_SPEC_FILE`, and the real self-review passes a plan whose

@@ -113,14 +113,18 @@ class Ticket(BaseModel):
     reason: str | None = None
     reported: dict[str, str] | None = None
 
-    def product_changed(self, tree: str) -> bool:
+    @property
+    def pins_product(self) -> bool:
         """Review and delivery proof cover code, not later bookkeeping commits."""
-        return tree != self.code_tree and (
+        return (
             self.effect == "gate"
             or self.station == "reviewer"
             or "reviewer" in self.terms["evidence"]
             or self.terms["step"] == "deliver"
         )
+
+    def product_changed(self, tree: str) -> bool:
+        return tree != self.code_tree and self.pins_product
 
     @property
     def expected_inputs(self) -> dict[str, str]:
