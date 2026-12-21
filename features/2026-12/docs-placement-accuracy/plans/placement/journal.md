@@ -735,3 +735,108 @@ The acceptance report --out help was qualified in ea98a73d8a as part of p5-r1. T
 ### p5-r6-resolved · finding [out-of-scope] · resolves p5-r6: README:47-48 says close-out "archives the plan"; README prose is not a docs.yaml page (phase 5)
 
 README prose is neither a docs.yaml page nor generated text, and its wording predates this change. Filed at deliver.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-21T01:33:54+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · placement scan treats an unclosed `<!--` in a code span as a comment, so the rest of the page is never checked and passes silently
+
+Lens reviewer LensErrors: placement scan treats an unclosed `<!--` in a code span as a comment, so the rest of the page is never checked and passes silently
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-21T01:33:54+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · R6's COMMIT regex (MULTILINE ^ over newline-joined lines) reads a wrapped noun "commit" at a line start as an instruction, a false placement finding; the noun tests are single-line only
+
+Lens reviewer LensTests: R6's COMMIT regex (MULTILINE ^ over newline-joined lines) reads a wrapped noun "commit" at a line start as an instruction, a false placement finding; the noun tests are single-line only
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-21T01:33:54+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · The unit splitter misses setext headings (false finding under a qualifying heading) and pipe-less GFM table rows (one paragraph, a header qualifier covers every row); no test uses either form
+
+Lens reviewer LensTests: The unit splitter misses setext headings (false finding under a qualifying heading) and pipe-less GFM table rows (one paragraph, a header qualifier covers every row); no test uses either form
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-21T01:33:54+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · CONFIG_FILE's lookbehind skips `./.fr/<file>`, so `git add ./.fr/docs.yaml` gives no R6 finding; no test uses that spelling
+
+Lens reviewer LensTests: CONFIG_FILE's lookbehind skips `./.fr/<file>`, so `git add ./.fr/docs.yaml` gives no R6 finding; no test uses that spelling
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-21T01:33:54+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · No test makes deliver's docs_witness report a placement finding; the derived-verdict stub ignores the placement, so a wrong value passed by derived.py passes every test
+
+Lens reviewer LensTests: No test makes deliver's docs_witness report a placement finding; the derived-verdict stub ignores the placement, so a wrong value passed by derived.py passes every test
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-21T01:33:54+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · fr lenses reset's symlink refusal (the write-outside-the-checkout guard) and its unreadable-placement refusal have no test
+
+Lens reviewer LensTests: fr lenses reset's symlink refusal (the write-outside-the-checkout guard) and its unreadable-placement refusal have no test
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-21T01:33:54+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · placement.py COMMIT regex reads a hard-wrapped noun "commit" at line start as an instruction, so a true page gets a false `placement` finding (exit 1)
+
+Lens reviewer LensDocsAccuracy: placement.py COMMIT regex reads a hard-wrapped noun "commit" at line start as an instruction, so a true page gets a false `placement` finding (exit 1)
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-21T01:33:54+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · docs/tester-gate.md:110-111 still says the git.pr: ask write is the housekeeping PR, with no placement; under quiet and stealth there is none (tester/gate.py:497-529)
+
+Lens reviewer LensDocsAccuracy: docs/tester-gate.md:110-111 still says the git.pr: ask write is the housekeeping PR, with no placement; under quiet and stealth there is none (tester/gate.py:497-529)
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-21T01:33:54+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · the shipped docs-currency rule says the commit-a-.fr/-file finding covers table rows and block quotes; the code checks only paragraphs, list items and fences
+
+Lens reviewer LensDocsAccuracy: the shipped docs-currency rule says the commit-a-.fr/-file finding covers table rows and block quotes; the code checks only paragraphs, list items and fences
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-21T01:33:54+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · the shape file says docs/*.md (9 of 13), but the feature diff changes 10 of the 13 guides
+
+Lens reviewer LensDocsAccuracy: the shape file says docs/*.md (9 of 13), but the feature diff changes 10 of the 13 guides
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2026-12-21T01:33:54+00:00 -->
+### review-lenses · review · Lens review: security none; errors 1, tests 5, docs-accuracy 4, all in scope and fixed
+
+One dispatched reviewer per lens (anthropic/claude-opus-5-5), over e4ab39b9a8..HEAD plus the shape file. LensSecurity: none; reset's base and writes, placement scan input and exemptions are sound; the merge-early risk is handled by the owed entry at deliver. LensErrors: l-errors-r1. LensTests: l-tests-r1..r5. LensDocsAccuracy: l-docs-accuracy-r1..r4 (r1 duplicates l-tests-r1). All fixed with tests where code: d10438bffe, 72838e81f6, eaa95a21b6, 8290eef6ba; shape.md corrected. After: fr docs check 37 pages current (exit 0); fast tier (-n 0) 2147 passed, exit 0.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-21T01:33:54+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: placement scan treats an unclosed `<!--` in a code span as a comment, so the rest of the page is never checked and passes silently
+
+d10438bffe: `<!--` inside an inline code span no longer opens a comment; tests test_an_unclosed_comment_opener_in_a_code_span_hides_nothing and test_a_comment_after_a_code_span_on_the_same_line_is_still_blanked.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-21T01:33:54+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: R6's COMMIT regex (MULTILINE ^ over newline-joined lines) reads a wrapped noun "commit" at a line start as an instruction, a false placement finding; the noun tests are single-line only
+
+d10438bffe: a unit's wrapped lines are joined with spaces before the commit match; tests test_a_wrapped_noun_commit_at_a_line_start_is_not_an_instruction and test_a_wrapped_imperative_commit_is_still_an_instruction.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-21T01:33:54+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: The unit splitter misses setext headings (false finding under a qualifying heading) and pipe-less GFM table rows (one paragraph, a header qualifier covers every row); no test uses either form
+
+d10438bffe: setext headings join the heading chain, and pipe-less table rows are units; tests test_a_setext_heading_qualifies_the_units_below_it, test_each_row_of_a_pipeless_table_is_its_own_unit and test_the_paragraph_before_a_pipeless_table_introduces_it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-21T01:33:54+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: CONFIG_FILE's lookbehind skips `./.fr/<file>`, so `git add ./.fr/docs.yaml` gives no R6 finding; no test uses that spelling
+
+d10438bffe: CONFIG_FILE accepts a leading ./; test test_a_dot_slash_config_path_is_a_config_path.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-21T01:33:54+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: No test makes deliver's docs_witness report a placement finding; the derived-verdict stub ignores the placement, so a wrong value passed by derived.py passes every test
+
+72838e81f6: test_docs_quiet_config.py::test_delivers_docs_witness_refuses_an_unqualified_page_in_a_quiet_repo, shown to fail when derived.py passes 'repo'.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-21T01:33:54+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: fr lenses reset's symlink refusal (the write-outside-the-checkout guard) and its unreadable-placement refusal have no test
+
+72838e81f6: test_lenses_reset.py::test_a_symlinked_config_is_refused_and_nothing_is_written and ::test_an_unreadable_placement_is_refused_and_nothing_is_written, each shown to fail when its guard is removed.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-21T01:33:54+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: placement.py COMMIT regex reads a hard-wrapped noun "commit" at line start as an instruction, so a true page gets a false `placement` finding (exit 1)
+
+d10438bffe and eaa95a21b6: the same fix as l-tests-r1; this reviewer's example is in test_a_wrapped_noun_commit_at_a_line_start_is_not_an_instruction.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-21T01:33:54+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: docs/tester-gate.md:110-111 still says the git.pr: ask write is the housekeeping PR, with no placement; under quiet and stealth there is none (tester/gate.py:497-529)
+
+8290eef6ba: tester-gate.md gives the housekeeping PR as the repo case only; under quiet and stealth the last walker closes out (tester/gate.py:497-529).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-21T01:33:54+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: the shipped docs-currency rule says the commit-a-.fr/-file finding covers table rows and block quotes; the code checks only paragraphs, list items and fences
+
+8290eef6ba: the shipped rule now says the .fr/ commit finding covers a list, paragraph or fenced block; the mirrors are synced.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-21T01:33:54+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: the shape file says docs/*.md (9 of 13), but the feature diff changes 10 of the 13 guides
+
+shape.md now counts 10 of 13 guides; the correction was committed to fr through the operator's lock-protected checkpoint, as the R3a spec edit was.
