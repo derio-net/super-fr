@@ -766,3 +766,13 @@ Findings:
 - the repos sync --yes fence comment 'write plan-config.yaml in place' is repo-only; quiet/stealth open a PR
 
 Changed: The settings paragraph names fr-config under quiet and the default branch under repo. plan-config names its space and FR_PLAN_CONFIG_FILE. The fence comment covers both placements. Reviewed stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-reference-hermes created=2026-12-21T01:01:21+00:00 -->
+### page-reference-hermes · discovery · docs/reference/hermes.md: true-as-written
+
+Phase 5 audit.
+
+Findings:
+- none
+
+Changed: nothing: its only path claims (~/.hermes, .fr/isolation-allow in the working tree, the VERSION file) hold under every placement
