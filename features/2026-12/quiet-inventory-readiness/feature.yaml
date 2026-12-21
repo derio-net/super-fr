@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: fix/quiet-inventory-readiness
 base: b302e07b86c826a4286d173d8a4016a69730e3cc
+heads:
+- 7145bf32b6e723af05b65f4367e6d05ba5577e9e
