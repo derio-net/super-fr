@@ -24,3 +24,13 @@ Reproduced on omp 19.8.6 in this session with a harmless `sleep 66; echo shape-p
 Commit 5064f4c752. `OmpFile.tool_items` sends a `bash` call whose `toolResult` carries `details.async` to `_joined`, which ends it at its `job_result` only when: the ack is not an error, `async.state: running`, non-empty `jobId`, `type: bash`; exactly one `job_result` names the call id, later in the file, same `toolName`, `jobId` and `type`, `async.state: completed`, not an error, integer non-boolean `trace.status`; start <= ack <= completion, all readable aware stamps. Anything else stays `running` (no end, no exit), so nothing credits it. Foreground `_item`, PTY (no status) and `task` dispatch handling unchanged; `observed` (explicit 0, log inside window, command allowlist, unit opening) untouched.
 
 Failing test first: `tests/unit/test_run_observed_omp_async.py` over a captured omp 19.8.6 fixture (`tests/fixtures/omp/sessions/async-bash.jsonl`, redacted): 6 tests failed on f71445081's `omp_store.py` (the window/accept tests), all 34 pass with the fix — incl. 26 fail-closed controls (ids, tool, type, states, status absent/string/bool/float/nonzero, error results, duplicates, order, timing), a status-less PTY walk refused, and a `job_result` in another session file not crediting the main session.
+
+<!-- fr:journal kind=discovery scope=debug id=live-1 created=2026-12-21T14:05:26+00:00 -->
+### live-1 · discovery · Live: a real 66 s non-PTY omp walk is refused by f71445081's reader and witnessed by the fix
+
+Disposable fixture: a scratch git repo under /tmp (the shape of `tests.unit.test_verification_walk._repo`: fake `.fr/candidate-install`, `strategy: candidate` spec, one row whose scenario runs `sleep 65`, run `fr2155-live-walk`), no remote, nothing installed globally. Unit opened 14:03:32Z; this omp 19.8.6 session (non-PTY bash) ran exactly `cd <fixture> && fr verification walk --run fr2155-live-walk --model anthropic/claude-opus-5-5`: install, smoke, row ok, 66.65 s, log `20261221T140441Z.log` (mtime 14:04:41.828Z).
+
+Native reader over this session file, `verify_walk` (deliver's walk witness) on that log:
+- f71445081 `fr/run`: the call ended 14:04:35.298Z (the ack), exit None; `orchestrator_ran_since` -> `[]`; refused "no command of yours ran it" (the #2155 symptom).
+- fix 5064f4c752: began 14:03:35.277Z, ended 14:04:41.926Z (its job_result), exit 0; one window; the log mtime lies after the ack and before the completion; witness `20261221T140441Z.log@ed5e19a9c6ae`.
+The ack had `async.state: running` and no `trace.status`. No evidence or transcript was edited; only windows, stamps and verdicts were printed.
