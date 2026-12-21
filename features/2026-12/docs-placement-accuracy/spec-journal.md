@@ -649,3 +649,15 @@ Findings:
 - 80-81: 'fr archive moves the shape file' is repo-only
 
 Changed: Quiet first; under quiet nothing moves. Stamp updated.
+
+<!-- fr:journal kind=discovery scope=spec id=page-explainers-fr-triage created=2026-12-21T00:25:15+00:00 -->
+### page-explainers-fr-triage · discovery · docs/explainers/fr-triage.md: corrected
+
+Phase 4 audit.
+
+Findings:
+- 244: triage.state_repo in .fr/settings.yaml not located
+- 352: queue: in .fr/triage.yaml not located
+- 401: lane_owners in .fr/triage.yaml not located
+
+Changed: Configuration space named at each place that sends the reader to set a key.
