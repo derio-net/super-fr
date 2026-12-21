@@ -382,7 +382,9 @@ def run(cmd, **kwargs):
         except OSError as exc:
             return subprocess.CompletedProcess(cmd, 1, "", f"{exc} {HOME}/private-branch")
         except GhFailError as exc:
-            return subprocess.CompletedProcess(cmd, 1, exc.stdout, exc.stderr)
+            # `--slurp` writes every page, the error page too, inside one JSON array.
+            body = f"[{exc.stdout}]" if "--slurp" in cmd else exc.stdout
+            return subprocess.CompletedProcess(cmd, 1, body, exc.stderr)
         return subprocess.CompletedProcess(cmd, 0, out, "")
     if cmd[0] == "bash" and cmd[3:] == ["--check"] and world[cmd[2]].get("app_unreadable"):
         return subprocess.CompletedProcess(cmd, 1, "", "could not check: a read failed")

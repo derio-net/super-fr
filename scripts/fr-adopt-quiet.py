@@ -169,6 +169,8 @@ def failure(path, done):
         body = json.loads(done.stdout) if done.stdout else None
     except ValueError:
         body = None
+    if isinstance(body, list) and len(body) == 1:
+        body = body[0]  # `--paginate --slurp` writes even an error page inside an array
     message = body.get("message") if isinstance(body, dict) else None
     status = body.get("status") if isinstance(body, dict) else None
     said = stderr + " " + (message if isinstance(message, str) else "")
