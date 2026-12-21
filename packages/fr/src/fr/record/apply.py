@@ -141,6 +141,11 @@ class RecordTarget:
     """The verb's own checks, re-run on the tip each attempt builds on when the record
     goes to the shared epic root (spec 2026-12-09-epics-off-repo R5): a refusal they
     return is the record's refusal, and nothing is written."""
+    closing: bool = False
+    """`fr journal resolve` and `fr journal file`: the record only closes or files
+    entries already journaled, so an open attempt that reads the journal without
+    emitting it takes the append as a same-attempt transition (`fr.run.returns.
+    journal_update`, spec 2026-12-batch-workflow-solo §C)."""
 
 
 @dataclass
@@ -1988,7 +1993,13 @@ def _apply_record(
             from fr.run.model import save_run_state
             from fr.run.returns import journal_update
 
-            updated = journal_update(repo_root, ctx.scope, ctx.journal_file, overlay.writes)
+            updated = journal_update(
+                repo_root,
+                ctx.scope,
+                ctx.journal_file,
+                overlay.writes,
+                closing=target is not None and target.closing,
+            )
             if updated is not None:
                 commit_paths.append(save_run_state(repo_root, updated))
         overlay.write()

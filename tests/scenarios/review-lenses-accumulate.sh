@@ -85,6 +85,10 @@ with_lens_review() {  # the same shape once lens-review shipped
 flight_world "$flights/flight-a"
 run_fr out run advance f1
 require_exit 0 "$out"
+# A reshape moves no open attempt (spec 2026-12-batch-workflow-solo §B): the issued
+# implement attempt is abandoned while its shape still reads.
+run_fr out run claim f1 --step implement --abandoned
+require_exit 0 "$out"
 with_lens_review
 run_fr out run advance f1
 require_exit 2 "$out"
@@ -107,6 +111,29 @@ with_lens_review
 run_fr out run reshape f1 --yes
 require_exit 2 "$out"
 expect_grep 'fr run adopt <plan-dir> --supersede' "$out" "reshape at deliver names adopt --supersede"
+# Proof issued under the old shape never transfers to the changed one (spec
+# 2026-12-batch-workflow-solo §B, §C): this run's tickets refuse the supersession.
+run_fr out run adopt "$LENS_PLAN_REL" --supersede --workflow lens-flight --branch feat/walk \
+  --run-id f2 --yes
+require_exit 2 "$out"
+expect_grep 'cannot transfer issued proof' "$out" "issued proof is not carried to a changed shape"
+# The run an older fr started, before tickets existed, holds none: its units are carried.
+"$(candidate_python)" -P -c '
+from pathlib import Path
+from fr.run.model import load_run_state, save_run_state
+root = Path(".")
+state = load_run_state(root, "f1")
+steps = {}
+for name, record in state.steps.items():
+    units = {
+        key: unit.model_copy(
+            update={"attempts": tuple(a.model_copy(update={"ticket": None}) for a in unit.attempts)}
+        )
+        for key, unit in (record.units or {}).items()
+    }
+    steps[name] = record.model_copy(update={"units": units or record.units})
+save_run_state(root, state.model_copy(update={"steps": steps}))' || fail "write an older fr's cursor"
+git add -A docs && git_ci commit -qm "an older fr's cursor" || fail "cursor commit"
 run_fr out run adopt "$LENS_PLAN_REL" --supersede --workflow lens-flight --branch feat/walk \
   --run-id f2 --yes
 require_exit 0 "$out"

@@ -103,6 +103,16 @@ def transition(
     return tickets.sealed(state, key, attempt, updated)
 
 
+def refuse_group_over_issued(state: RunState, group: str) -> None:
+    """A whole-group resolve never closes, or strands, an issued member attempt (spec §C):
+    the member returns or is abandoned first, so no seal is left over a changed cursor."""
+    for owner, key, attempt in liveness.open_attempts(state):
+        if owner == group and attempt.ticket:
+            raise RunStateError(
+                f"{key}: return or abandon its issued attempt before resolving group {group}"
+            )
+
+
 def require_revision(
     state: RunState, ticket: Ticket, token: str | None, revision: str | None
 ) -> None:
@@ -160,12 +170,22 @@ def with_pr(root: Path, state: RunState, url: str) -> RunState:
 
 
 def journal_update(
-    root: Path, scope: str, path: Path, writes: Mapping[Path, str | None]
+    root: Path,
+    scope: str,
+    path: Path,
+    writes: Mapping[Path, str | None],
+    *,
+    closing: bool = False,
 ) -> RunState | None:
-    """A first-generation flag return can still use the one-entry journal verbs.
+    """A journal verb's append to an input of the open attempt, as a same-attempt transition.
 
-    Never adopt arbitrary journal contents: only the overlay built by the verb,
-    at the issued preimage, under the same lock as its cursor commit.
+    Two owners may append: a first-generation flag return through the one-entry
+    verbs of the journal its step emits, and, on any schema, the closing verbs
+    (`fr journal resolve`, `fr journal file`; *closing*) on a journal the attempt
+    reads without emitting it, so a deliver may file or resolve its leftovers
+    (spec §C). Never adopt arbitrary journal contents: only the overlay built by
+    the verb, appended to the issued preimage, under the same lock as its cursor
+    commit; an input that already drifted refuses.
     """
     from fr.run.running import runs_on_branch
 
@@ -188,14 +208,16 @@ def journal_update(
             entry = decision.inputs.files.get(name)
             if not entry or entry.path != path:
                 continue
+            emits = emitted in ticket.terms["emits"]
+            after = writes.get(path)
             if (
                 updated
-                or shape.schema_version != 1
-                or ticket.number != 1
-                or emitted not in ticket.terms["emits"]
+                or (shape.schema_version != 1 or ticket.number != 1 if emits else not closing)
                 or owner != state.cursor
                 or decision.key != key
                 or decision.terms["wake"] == "restore or abandon"
+                or after is None
+                or (not emits and not after.startswith(path.read_text() if path.is_file() else ""))
             ):
                 raise RunStateError(f"{name}: use the issued step record; cannot amend this input")
             tickets.verify_cursor(root, state, key, attempt)

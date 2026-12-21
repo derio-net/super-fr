@@ -737,7 +737,12 @@ def test_advance_over_a_finished_group_generates_the_phase(tmp_path: Path) -> No
     from tests.unit.record_support import PLAN_REL, SLUG, fr
 
     root = _at_review(tmp_path, leftover=False)
-    _record, out = _resolve_review(root)
+    record = _review_record(root)
+    _commit(root, "review record")
+    # Spec 2026-12-batch-workflow-solo §C: no unit is issued past the group, so the
+    # hand-reopened cursor below holds no attempt a seal would bind.
+    argv = [*STEP, "review-phase", "--item", "phase/1", "--record", str(record), "--no-advance"]
+    out = fr(root, argv)
     assert out.exit_code == 0, out.output
     state = _state(root)
     order = list(state.steps)
@@ -763,6 +768,14 @@ def test_a_whole_group_resolve_generates_instead_of_completing(tmp_path: Path) -
     from tests.unit.record_support import PLAN_REL, fr
 
     root = _at_review(tmp_path)
+    # Spec 2026-12-batch-workflow-solo §C: the whole-group resolve never closes or strands
+    # the issued review-phase attempt; it is abandoned first, then the group resolves.
+    refused = fr(root, [*STEP, "implement", "--state", "done"])
+    assert refused.exit_code == 2 and "phase/1/review-phase" in refused.output, refused.output
+    assert not (root / PLAN_REL / "02.yaml").exists()
+    claim = ["run", "claim", "r1", "--step", "review-phase", "--item", "phase/1", "--abandoned"]
+    abandoned = fr(root, claim)
+    assert abandoned.exit_code == 0, abandoned.output
 
     out = fr(root, [*STEP, "implement", "--state", "done"])
 

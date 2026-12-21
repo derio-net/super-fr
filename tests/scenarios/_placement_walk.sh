@@ -62,6 +62,14 @@ walk_resolve() {
   BRIEF="$out"
 }
 
+# v1_defaults <dir>: make <dir> a FR_SHIPPED_DEFAULTS_DIR whose workflows are the candidate's
+# frozen version-1 shapes, for a run started on the legacy engine a recorded `@1` run keeps.
+v1_defaults() {
+  mkdir -p "$1" && cp -R "$("$(candidate_python)" -c 'import fr.workflow, pathlib
+print(pathlib.Path(fr.workflow.__file__).parent / "v1")')" "$1/workflows" \
+    || fail "copy the frozen version-1 shapes"
+}
+
 # walk_run <shape> <branch> <slug> <phases>: from the feature workspace (cwd), a whole <shape>
 # run with a <phases>-phase plan, through deliver. <slug> names its rows and its code. Sets
 # RUN to the run's id, which is the feature's, and CURSOR to its file.
@@ -69,7 +77,12 @@ walk_run() {
   local shape="$1" branch="$2" slug="$3" phases="$4" n run ident repo_id rows splits plan
   WALK_TMP="$(mktemp -d)"   # scratch outside every checkout
   local tag="${slug//-/_}_"   # this run's own file names: a later branch holds the earlier's
-  run_fr out run start "$shape" --branch "$branch"
+  # The walk proves the placement, on the legacy engine a recorded `@1` run keeps: it starts
+  # on the frozen version-1 shape. A schema-2 deliver verifies the pushed PR on the forge
+  # (spec 2026-12-batch-workflow-solo §C), which this fixture's local-path origin cannot
+  # name; the solo-* scenarios walk schema 2.
+  v1_defaults "$WALK_TMP/v1-defaults"
+  FR_SHIPPED_DEFAULTS_DIR="$WALK_TMP/v1-defaults" run_fr out run start "$shape" --branch "$branch"
   require_exit 0 "$out"
   run_fr paths settings paths --shell
   require_exit 0 "$paths"
@@ -87,6 +100,7 @@ walk_run() {
   walk_brief "$run"
   walk_expect brainstorm
   CURSOR="$(dirname "$(dirname "$RECORD")")/run.yaml"
+  grep -q "^workflow: $shape@1\$" "$CURSOR" || fail "the walk's run is not on the version-1 shape"
   rows="" splits=""
   local cite
   for n in $(seq 1 "$phases"); do
@@ -261,15 +275,26 @@ EOF
     run_fr out verification set --run "$run" --row "$slug-r$n" --gate tester --reason "a live walk"
     require_exit 0 "$out"
   done
+  # The gate is written to the spec, an input of the open deliver: the deliver is issued
+  # again over it, and returns with that ticket (spec 2026-12-batch-workflow-solo §C).
+  run_fr BRIEF run advance "$run" --redispatch
+  require_exit 0 "$BRIEF"
+  walk_record_of "$BRIEF"
+  local ticket revision
+  ticket="$(brief_ticket "$BRIEF")" || fail "the reissued deliver names no ticket"
+  revision="$(brief_unit "$BRIEF" revision)" || fail "the reissued deliver names no revision"
   run_fr out acceptance check
   require_exit 0 "$out"
-  echo "$phases passed" > "$WALK_TMP/$run-suite.log"
+  # An unobserved suite log ends with the suite's exit status (spec 2026-12-batch-workflow-solo
+  # §C, p3-r7).
+  printf '%s passed\nexit=0\n' "$phases" > "$WALK_TMP/$run-suite.log"
   local deliver_record
   deliver_record="$(cat <<EOF
 schema_version: 14
 run: $run
 step: deliver
 outcome: done
+ticket: $ticket
 emitted:
   pr: https://github.com/derio-net/$repo_id/pull/1
 evidence:
@@ -292,11 +317,15 @@ EOF
     # ... then the PR, which asks for its own approval (R7): refused with a request
     # first, and past the ask once the operator approves it.
     printf '%s\n' 'A plain summary of the change.' > "$WALK_TMP/$run-pr-body.md"
-    run_fr out pr create --title "Walk the change" --body-file "$WALK_TMP/$run-pr-body.md"
+    # PR evidence names the open deliver's ticket and revision (spec 2026-12-batch-workflow-solo
+    # §C, p2-r5).
+    local pr_args=(--title "Walk the change" --body-file "$WALK_TMP/$run-pr-body.md"
+      --ticket "$ticket" --revision "$revision")
+    run_fr out pr create "${pr_args[@]}"
     require_exit 2 "$out"
     expect_grep 'git\.pr: ask' "$(printf '%s' "$out" | tr '\n' ' ')" \
       "under stealth fr pr create asks first"
-    fr_approved out pr create --title "Walk the change" --body-file "$WALK_TMP/$run-pr-body.md"
+    fr_approved out pr create "${pr_args[@]}"
     require_exit 2 "$out"
     # Past the approval it stops at the forge: this fixture's origin is a local path,
     # which names no forge repository. What it does once the forge answers (record the

@@ -390,7 +390,7 @@ def test_the_findings_witness_refuses_an_unparseable_carried_journal(tmp_path: P
     root = _at_review(tmp_path, leftover=False)
     from fr.journal.model import JournalEntry, append_journal_entry, journal_now, journal_path
 
-    from tests.unit.record_support import SLUG
+    from tests.unit.record_support import SLUG, issued_ticket, reissue
 
     path = journal_path(root, "debug", "dbg")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -400,10 +400,15 @@ def test_the_findings_witness_refuses_an_unparseable_carried_journal(tmp_path: P
         JournalEntry(kind="decision", scope="plan", id="leftovers-phase", created=journal_now(),
                      phase=1, title="phase 1 carries", body="Phase 1 carries:\n\n- debug/dbg/x"),
     )  # fmt: skip
+    _commit(root, "the carried marker")
+    # Spec 2026-12-batch-workflow-solo §C: the marker changed the open review's plan-journal
+    # input, so the review is issued again over it and returns with the new ticket.
+    reissue(root)
     review = write_record(
         root,
         {"schema_version": _record_version(), "run": RUN, "step": "review-phase",
          "item": "phase/1", "outcome": "done",
+         "ticket": issued_ticket(root, "implement", "phase/1/review-phase"),
          "journal": [{"kind": "review", "id": "r-p1", "title": "review", "body": "none"}],
          "evidence": {"review": "r-p1", "reviewer": "reviewer-1"}},
     )  # fmt: skip

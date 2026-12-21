@@ -123,7 +123,7 @@ steps:
 """
 
 
-def _delivering(tmp_path, monkeypatch, declaration=None):
+def _delivering(tmp_path, monkeypatch, declaration=None, *, shape=SHAPE, leftovers=()):
     import yaml
     from fr.artifacts.layout import repo_rel
     from fr.journal.model import append_journal_entry
@@ -141,7 +141,7 @@ def _delivering(tmp_path, monkeypatch, declaration=None):
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
     monkeypatch.chdir(root)
     monkeypatch.setenv("HOME", str(tmp_path / "user"))
-    _write_shape(shipped, "fr-debugging", SHAPE)
+    _write_shape(shipped, "fr-debugging", shape)
     from tests.unit.shipped_env import defaults_root
 
     monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(defaults_root(shipped, "workflows")))
@@ -180,7 +180,15 @@ def _delivering(tmp_path, monkeypatch, declaration=None):
         else:
             fields.update(
                 journal=[
-                    {"kind": "review", "id": "d-review", "title": "review", "body": "no findings"}
+                    {"kind": "review", "id": "d-review", "title": "review", "body": "no findings"},
+                    *(
+                        {"kind": "finding", "id": fid, "title": fid, "review_scope": "out"}
+                        for fid in leftovers
+                    ),
+                ],
+                resolves=[
+                    {"id": fid, "state": "out-of-scope", "body": "predates this fix"}
+                    for fid in leftovers
                 ],
                 evidence={"review": "d-review", "reviewer": "independent"},
             )
@@ -226,6 +234,92 @@ def test_explicit_absence_is_reviewed_and_cannot_be_substituted(tmp_path, monkey
         render_pr_body(root, state)
     brief = cli("pickup", "--run", "r", "--json")
     assert "followup" in brief.output and "unreadable" in brief.output, brief.output
+
+
+# A deliver that opens no PR and owes no suite, docs or settle evidence: what is under
+# test is its debug-journal input, which every deliver of this shape reads the same way.
+_PLAIN_DELIVER = SHAPE.replace(
+    "needs: [debug],\n     emits: [pr], evidence: [tests, docs, settle]}", "needs: [debug]}"
+).replace("continuation: delivery\n", "")
+
+
+def _filing_at_deliver(tmp_path, monkeypatch):
+    from fr import archive_followups
+    from fr.commands import journal_cmd
+
+    from tests.unit.fakes import FakeGhClient
+
+    root, cli = _delivering(
+        tmp_path,
+        monkeypatch,
+        {"schema_version": 1, "none": "Copy only"},
+        shape=_PLAIN_DELIVER,
+        leftovers=("d-r1", "d-r2"),
+    )
+    forge = FakeGhClient()
+    monkeypatch.setattr(journal_cmd, "_make_gh_client", lambda: forge)
+    monkeypatch.setattr(archive_followups, "owed_identity", lambda root: ("t/t", None))
+    return root, cli, forge
+
+
+def _deliver_decision(root):
+    from fr.run import steps, tickets
+    from fr.run.model import load_run_state
+
+    state = load_run_state(root, "r")
+    return state, tickets.decide(root, state, steps.resolve_manifest_for_state(root, state))
+
+
+def test_filing_and_resolving_at_a_debug_deliver_are_transitions_of_its_attempt(
+    tmp_path, monkeypatch
+):
+    """spec §C: deliver reads the debug journal; fr's own closing appends to it are
+    recorded as same-attempt transitions, so the documented leftover filing works."""
+    from fr.journal.model import effective_finding_states, journal_path, parse_journal
+    from fr.run import units
+    from fr.run.model import load_run_state
+
+    root, cli, forge = _filing_at_deliver(tmp_path, monkeypatch)
+    filed = cli("journal", "file", "--scope", "debug", "--slug", "bug", "--id", "d-r1")
+    assert filed.exit_code == 0, (filed.output, filed.exception)
+    assert [name for name, _ in forge.calls].count("create_issue") == 1
+    args = ("--scope", "debug", "--slug", "bug", "--id", "d-r2", "--state", "deferred")
+    resolved = cli("journal", "resolve", *args, "--tracked-by", "#9", "--note", "later")
+    assert resolved.exit_code == 0, (resolved.output, resolved.exception)
+    states = effective_finding_states(parse_journal(journal_path(root, "debug", "bug").read_text()))
+    assert states["d-r1"] == states["d-r2"] == "deferred"
+
+    state, decision = _deliver_decision(root)
+    assert decision.terms["wake"] != "restore or abandon", decision.terms["blockers"]
+    attempt = units.open_attempt(state.steps["deliver"], "step/deliver")
+    assert [t.event for t in attempt.ticket.transitions] == ["journal", "journal"]
+    ticket = attempt.ticket.id
+    done = cli("run", "resolve", "r", "--step", "deliver", "--ticket", ticket, "--state", "done")
+    assert done.exit_code == 0, (done.output, done.exception)
+    assert load_run_state(root, "r").steps["deliver"].state == "done"
+
+
+def test_a_foreign_edit_of_the_debug_journal_still_holds_the_deliver(tmp_path, monkeypatch):
+    from fr.journal.model import journal_path
+    from fr.run import units
+
+    root, cli, _forge = _filing_at_deliver(tmp_path, monkeypatch)
+    journal = journal_path(root, "debug", "bug")
+    filed = cli("journal", "file", "--scope", "debug", "--slug", "bug", "--id", "d-r1")
+    assert filed.exit_code == 0, filed.output
+    with journal.open("a") as handle:
+        handle.write("\nA hand-written line.\n")
+    state, decision = _deliver_decision(root)
+    assert decision.terms["wake"] == "restore or abandon"
+    assert "changed inputs" in decision.terms["blockers"]
+    before = journal.read_text()
+    args = ("--scope", "debug", "--slug", "bug", "--id", "d-r2", "--state", "deferred")
+    refused = cli("journal", "resolve", *args, "--tracked-by", "#9", "--note", "later")
+    assert refused.exit_code == 2 and "cannot amend this input" in refused.output, refused.output
+    assert journal.read_text() == before
+    ticket = units.open_attempt(state.steps["deliver"], "step/deliver").ticket.id
+    held = cli("run", "resolve", "r", "--step", "deliver", "--ticket", ticket, "--state", "done")
+    assert held.exit_code == 2 and "input changed outside this attempt" in held.output, held.output
 
 
 def test_pr_and_exit_show_actual_work_without_a_plan(tmp_path, monkeypatch):

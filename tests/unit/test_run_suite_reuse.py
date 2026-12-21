@@ -862,8 +862,11 @@ def test_a_retry_resolved_without_tests_drops_the_prior_witness(tmp_path: Path) 
     assert "tests" in _code_evidence(repo)
     retry = _invoke(repo, shipped, ["run", "advance", "r1"])
     assert retry.exit_code == 0, retry.output
+    # Spec 2026-12-batch-workflow-solo §C (p2-r8): a reissued attempt returns with its ticket.
+    attempt = units.open_attempt(load_run_state(repo, "r1").steps["implement"], "phase/1/code")
+    assert attempt is not None and attempt.ticket is not None
 
-    result = _invoke(repo, shipped, [*_CODE, "--agent", "impl-2"])
+    result = _invoke(repo, shipped, [*_CODE, "--agent", "impl-2", "--ticket", attempt.ticket.id])
 
     assert result.exit_code == 0, result.output
     assert "tests" not in _code_evidence(repo)
@@ -970,8 +973,15 @@ def test_reuse_is_refused_after_a_code_commit(tmp_path: Path) -> None:
     (repo / "src").mkdir(exist_ok=True)
     (repo / "src" / "fix.py").write_text("x = 2\n")
     _commit_all(repo, "fix: review")
+    # Spec 2026-12-batch-workflow-solo §C: the open deliver's code tree is immutable, so the
+    # fix is taken up by a reissued deliver; reuse then judges the tree that one holds.
+    redispatch = _invoke(repo, shipped, ["run", "advance", "r1", "--redispatch"])
+    assert redispatch.exit_code == 0, redispatch.output
+    attempt = units.open_attempt(load_run_state(repo, "r1").steps["deliver"], "step/deliver")
+    assert attempt is not None and attempt.ticket is not None
+    argv = ["run", "resolve", "r1", "--step", "deliver", "--state", "done", "--ticket"]
 
-    result = _deliver(repo, shipped, None, "s-c", "tests=reuse")
+    result = _invoke(repo, shipped, [*argv, attempt.ticket.id, "--evidence", "tests=reuse"])
 
     assert result.exit_code == 2, result.output
     out = _squash(result.output)

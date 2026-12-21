@@ -2846,6 +2846,8 @@ def _resolve_body(
         stop = state.stop_after
         if step.steps and (manifest.schema_version == 2 or (stop and stop.step == step_id)):
             raise RunStateError(f"resolve the selected member, not group {step_id}")
+        if step.steps:
+            returns.refuse_group_over_issued(state, step_id)
         # A member validates against its own declared emits, falling back to
         # the group's; a top-level step always validates against its own —
         # even when it declares none, so `--emitted` on a non-emitting step

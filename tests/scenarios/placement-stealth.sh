@@ -71,7 +71,12 @@ run_fr out plan create --slug s --target-repo derio-net/s
 require_exit 0 "$out"
 run_fr out journal add --scope plan --slug s --kind discovery --title t --body b --global
 require_exit 0 "$out"
-run_fr out run start fr-goal --branch feat/s
+# This run pushes code before its delivery, which a schema-2 run under stealth never does
+# (spec 2026-12-batch-workflow-solo R7): it starts on the frozen version-1 shape a recorded
+# `@1` run keeps, whose pushes ask as before.
+v1="$(mktemp -d)/v1"
+v1_defaults "$v1"
+FR_SHIPPED_DEFAULTS_DIR="$v1" run_fr out run start fr-goal --branch feat/s
 require_exit 0 "$out"
 # The cursor through brainstorm (7.0.0rc3 live walk): the brief carries a record template in
 # the tracking clone, and the spec written at FR_SPEC_FILE resolves by its absolute path and

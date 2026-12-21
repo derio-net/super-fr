@@ -12,7 +12,6 @@ from fr.run.adopt import AdoptError
 from fr.run.ci_evidence import CI_PENDING_EXIT, CiPending
 from fr.run.model import RunStateError
 from fr.run.verdict import RunRefusal
-from fr.settings import SettingsError
 from fr.workflow.model import WorkflowError
 
 
@@ -30,6 +29,7 @@ def _serialized[**P](
 ) -> Callable[P, None]:
     @wraps(command)
     def under_lock(*args: P.args, **kwargs: P.kwargs) -> None:
+        from fr.placement.drift import DriftError
         from fr.placement.quiet import run_lock
 
         if kwargs.get("preview") or (kwargs.get("supersede") and not kwargs.get("yes")):
@@ -63,9 +63,10 @@ def _serialized[**P](
             AdoptError,
             GitUnavailableError,
             RunRefusal,
-            # The lock resolves the placement first: a drifted or unservable workspace
-            # refuses naming its remedy (`fr placement migrate-branch`), never a traceback.
-            SettingsError,
+            # The lock resolves the placement first: a drifted workspace refuses naming its
+            # remedy (`fr placement migrate-branch`), never a traceback. Any other settings
+            # error keeps its own handling.
+            DriftError,
         ) as error:
             typer.echo(str(error), err=True)
             raise typer.Exit(2) from error

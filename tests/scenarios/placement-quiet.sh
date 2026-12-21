@@ -65,6 +65,7 @@ expect_grep "started run $run_id " "$out" "the first run of a feature has the fe
 # and is recorded by its place in the feature.
 run_fr out run advance "$run_id"
 require_exit 0 "$out"
+ticket="$(brief_ticket "$out")" || fail "the brainstorm brief names no ticket"
 refuse_grep '"record": null' "$out" "the brainstorm brief carries a record template"
 expect_grep "\"path\": \"/[^\"]*/\.cache/fr/worktrees/$repo/fr/$F/runs/q/records/brainstorm.yaml\"" \
   "$out" "the brief names the record below the feature path"
@@ -74,7 +75,7 @@ case "$FR_SPEC_FILE" in
 esac
 printf '# Q\n\n## Design shape\n\nnone — a scenario fixture\n' > "$FR_SPEC_FILE"
 run_fr out run resolve "$run_id" --step brainstorm --state done --answered-by agent \
-  --emitted "spec=$FR_SPEC_FILE"
+  --ticket "$ticket" --emitted "spec=$FR_SPEC_FILE"
 require_exit 0 "$out"
 grep -q 'spec: spec.md$' "$cursor" \
   || fail "the cursor does not record the spec by its place in the feature: $(cat "$cursor")"
