@@ -7,7 +7,7 @@ covers:
   - packages/fr/src/fr/cli.py
   - packages/fr/src/fr/commands/*.py
   - scripts/sync-readme.py
-reviewed: 2026-12-21 the `fr archive` row and the help lines of archive, acceptance init, init scaffold and agents, journal add, run cost, usage backfill and debt archive-pr say which placement they describe; `settings init --stealth` names the `<branch>-config` destination (docs-placement-accuracy); 2026-12-21 the tree gains `fr lenses reset`, and the `lenses` group says it writes configuration (docs-placement-accuracy R11, R13); 2026-12-20 `fr docs check` also fails a page that gives the `repo` layout unqualified in a quiet or stealth repo (its help and the row above say so; docs-placement-accuracy); 2026-12-20 triage check adds parent and epic diagnostics without changing commands or flags (#2083); isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-19 acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-21 the report, init scaffold and validator-wrapper help lines say where each placement puts the file or refuses (review p5-r1..r3); 2026-12-21 the `fr archive` row and the help lines of archive, acceptance init, init scaffold and agents, journal add, run cost, usage backfill and debt archive-pr say which placement they describe; `settings init --stealth` names the `<branch>-config` destination (docs-placement-accuracy); 2026-12-21 the tree gains `fr lenses reset`, and the `lenses` group says it writes configuration (docs-placement-accuracy R11, R13); 2026-12-20 `fr docs check` also fails a page that gives the `repo` layout unqualified in a quiet or stealth repo (its help and the row above say so; docs-placement-accuracy); 2026-12-20 triage check adds parent and epic diagnostics without changing commands or flags (#2083); isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-19 acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
 ---
 
 # The fr command line
@@ -103,7 +103,7 @@ A stale shared epic needs the whole migration, without `--path`.
 - `fr services`: Read-only: the resolved forge / ci / tracking services.
 - `fr acceptance`: Acceptance matrix: business-level acceptance tests × verification levels.
   - `fr acceptance check`: The gate: refs resolve, staleness, exit 2 on failing rows.
-  - `fr acceptance report`: Render the report from the folded matrix, to a file git ignores.
+  - `fr acceptance report`: Render the report from the folded matrix and print its path: a git-ignored file in the checkout under repo, a file in the fr worktree under quiet and in the tracking clone under stealth.
   - `fr acceptance comment`: Keep ONE comment on a PR carrying the Markdown report (forge.report_comment: on).
   - `fr acceptance pages-check`: Exit 0 when a Pages site for the report would be no wider than the repo, 1 when not.
   - `fr acceptance status`: Terminal nag: counts by status + the open acceptance debt rows.
@@ -143,9 +143,9 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr isolation verify-merge`: Verify a merged branch's changes actually reached the base branch.
   - `fr isolation gc`: Reconcile isolation workspaces host-wide.
 - `fr init`: Repo initialization: devcontainer profile scaffolding (driven by fr-init).
-  - `fr init scaffold`: Write `.devcontainer/<profile>/`, its entry in the profile declarations and host secrets placeholders: under repo the entry goes to `.fr/profiles.yaml` and both are committed; under quiet nothing is committed, and the entry goes to the product's `.devcontainer/fr-profiles.yaml` until fr-config holds `.fr/profiles.yaml`, then it refuses; under stealth it refuses.
+  - `fr init scaffold`: Write `.devcontainer/<profile>/`, its entry in the profile declarations and host secrets placeholders: under repo the entry goes to `.fr/profiles.yaml` and both are committed; under quiet nothing is committed, and the entry goes to the product's `.devcontainer/fr-profiles.yaml`, which fr ignores while fr-config exists (carry it to `.fr/profiles.yaml` on fr-config by a pull request; once fr-config holds that file, it refuses); under stealth it refuses.
   - `fr init agents`: Render fr's two dispatched agents into .claude/agents/ and commit them under repo (under quiet they are left for you to commit; refused under stealth).
-  - `fr init validator-wrapper`: Write scripts/validate-plans.sh (0755) and stage it — the harness-neutral remedy every isolation guard names when a plan repo is missing the wrapper.
+  - `fr init validator-wrapper`: Write scripts/validate-plans.sh (0755) and stage it (refused under stealth) — the harness-neutral remedy every isolation guard names when a plan repo is missing the wrapper.
 - `fr cloud`: Claude Code cloud sessions: check the environment, print its setup script.
   - `fr cloud doctor`: Print every cloud prerequisite and its state; exits 1 when any fails.
   - `fr cloud setup-script`: Print the cloud environment setup script (paste it into the environment's Setup script; new sessions run it).

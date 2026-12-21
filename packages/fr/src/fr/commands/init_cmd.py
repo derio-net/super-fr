@@ -93,9 +93,10 @@ def scaffold(
     """Write `.devcontainer/<profile>/`, its entry in the profile declarations and host
     secrets placeholders: under repo the entry goes to `.fr/profiles.yaml` and both are
     committed; under quiet nothing is committed, and the entry goes to the product's
-    `.devcontainer/fr-profiles.yaml` until fr-config holds `.fr/profiles.yaml`, then it
-    refuses; under stealth it refuses. The commit is what lets `fr isolation up` see the
-    profile; pass --no-commit to write only."""
+    `.devcontainer/fr-profiles.yaml`, which fr ignores while fr-config exists (carry it to
+    `.fr/profiles.yaml` on fr-config by a pull request; once fr-config holds that file, it
+    refuses); under stealth it refuses. Under repo the commit is what lets
+    `fr isolation up` see the profile; pass --no-commit to write only."""
     if backend is not None and backend not in ("github", "gitlab", "gitea"):
         typer.echo(
             f"error: --backend must be one of github, gitlab, gitea; got {backend!r}", err=True
@@ -205,9 +206,9 @@ def agents_cmd(
 def validator_wrapper_cmd(
     repo: Path = typer.Option(Path("."), help="Repo root (default: cwd)."),
 ) -> None:
-    """Write scripts/validate-plans.sh (0755) and stage it — the harness-neutral
-    remedy every isolation guard names when a plan repo is missing the wrapper.
-    Idempotent; refuses (exit 2) rather than overwrite a foreign file there."""
+    """Write scripts/validate-plans.sh (0755) and stage it (refused under stealth) — the
+    harness-neutral remedy every isolation guard names when a plan repo is missing the
+    wrapper. Idempotent; refuses (exit 2) rather than overwrite a foreign file there."""
     _refuse_under_stealth(repo, "fr init validator-wrapper", "scripts/validate-plans.sh")
     repo_root = repo.resolve()
     target = validator_wrapper_path(repo_root)
