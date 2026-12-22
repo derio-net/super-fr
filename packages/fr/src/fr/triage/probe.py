@@ -93,6 +93,23 @@ def closing_repos(facts: Facts | None, judgements: Judgements | None) -> set[str
     return out
 
 
+def releasing_repos(judgements: Judgements | None) -> set[str]:
+    """The repos whose latest queue record holds an open release-only train, or a release the
+    operator asked for that is not blocked (#2181): read every pass, since neither the slot's
+    CI nor the ask touches the repo's issue list."""
+    from fr.triage.wave_queue import replay
+
+    if judgements is None:
+        return set()
+    latest = {q.repo: q for q in judgements.queues}
+    return {
+        repo
+        for repo, record in latest.items()
+        if (rep := replay(record)).release_train is not None
+        or (rep.asked is not None and rep.blocked is None)
+    }
+
+
 def deadline_repos(
     facts: Facts | None, judgements: Judgements | None, since: datetime | None, now: datetime
 ) -> set[str]:

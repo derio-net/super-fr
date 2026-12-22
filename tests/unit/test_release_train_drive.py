@@ -125,7 +125,9 @@ def _rig(monkeypatch: Any, world: World, tmp_path: Path, *, passes: int, meter: 
 
 
 def _events(tmp_path: Path) -> list[str]:
-    return [e.kind for q in load_judgements(tmp_path / "judgements.yaml").queues for e in q.events]
+    """The queue events, less the read-back of a landing (`queue_merged`), which is no step."""
+    queues = load_judgements(tmp_path / "judgements.yaml").queues
+    return [e.kind for q in queues for e in q.events if e.kind != "queue_merged"]
 
 
 def test_the_drive_builds_waits_for_and_lands_an_owed_release_then_ends(

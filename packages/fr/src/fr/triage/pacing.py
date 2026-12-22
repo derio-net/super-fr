@@ -7,7 +7,7 @@ the same way on both. Pacing is an optimisation: whatever fails here fails open.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -136,7 +136,9 @@ class Pacer:
             pending=pending,
             probes=sum(len(p) for p in probes.values()),
             full=full,
-            closing=probe.closing_repos(facts, judgements),
+            closing=probe.closing_repos(facts, judgements)
+            | probe.releasing_repos(judgements)
+            | set(self.state.releasing),
             # the board starts no close-out and stamps no `planned_at` (review p1-r1)
             deadline=set()
             if board
@@ -164,14 +166,22 @@ class Pacer:
             state = replace(state, full_at=self._now())
         self._save(state)
 
-    def record_summary(self, summary: dict[str, int], *, digest: str, held: bool) -> None:
+    def record_summary(
+        self,
+        summary: dict[str, int],
+        *,
+        digest: str,
+        held: bool,
+        releasing: Iterable[str] = (),
+    ) -> None:
         """The planned pass's summary, which a quiet pass reports as its own (R9), the
-        judgements it planned on, and whether it held its dispatches for the quota: a pass
-        back above the floor after a held one is never quiet (p2-r3)."""
+        judgements it planned on, whether it held its dispatches for the quota (a pass back
+        above the floor after a held one is never quiet, p2-r3), and the repos whose release
+        it left unfinished (*releasing*), which the next pass reads."""
         self._save(
             replace(
                 self.state, summary=dict(summary), judgements_digest=digest, held_for_quota=held,
-                planned_at=self._planning_at or self._now(),
+                planned_at=self._planning_at or self._now(), releasing=tuple(sorted(releasing)),
             )
         )  # fmt: skip
 

@@ -1769,6 +1769,9 @@ class QueueExecutor:
         # review p2-r3: the lines of this `execute` that moved nothing (a trial's): they never
         # make a pass count as having acted
         self.quiet: set[str] = set()
+        # #2181: this `execute` built a release-only train, or could not build one that may be
+        # owed: work the plan, made before the release program was asked, could not count
+        self.releasing = False
         # rebuilt from the records at the start of each `execute`, kept current as it writes
         self._leases: dict[int, str | None] = {}
         self._tried: set[tuple[str, str]] = set()
@@ -2018,6 +2021,7 @@ class QueueExecutor:
         self._leases = slot_leases(records)
         self._tried, self._waits = tried(records), check_waits(records)
         self.quiet = set()
+        self.releasing = False
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
@@ -2033,6 +2037,7 @@ class QueueExecutor:
                 held = f"queue-held {action.repo}: {exc}"
                 self.quiet.add(held)
                 lines.append(held)
+                self.releasing = any(a.kind == "queue-release-train" for a in plan.actions)
                 break
             if action.kind == "queue-train":  # gates-and-queue R35b: the train is the queue's
                 members = [ref_of(k, record) for k in action.entries]
@@ -2061,6 +2066,8 @@ class QueueExecutor:
                 lines.append(f"{line}: {said}")
                 if said.startswith("no release"):
                     self.quiet.add(lines[-1])
+                else:
+                    self.releasing = True
             elif action.kind in ("queue-build", "queue-rebuild"):
                 if failed_tip is not None and action.base == failed_tip:
                     lines.append(f"{line}: not built, the landing it builds on did not land")

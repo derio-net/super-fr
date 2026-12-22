@@ -303,7 +303,7 @@ class QueuePlan:
     # batch id -> its readiness verdict (2026-11-24-batch-merge-readiness R4, R5), for every
     # batch of the repo with an open PR, placed in this plan's entry order; set by `plan_queue`
     readiness: Mapping[str, Readiness] = field(default_factory=dict)
-    # gates-and-queue R52: a release-only train is being tested: the driver's work, like an entry
+    # gates-and-queue R52: a release-only train is open: the driver's work, like an entry
     releasing: bool = False
 
 
@@ -1006,9 +1006,9 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
     actions: list[QueueAction] = [*_blocked_need(qs, rep), *_refused_need(qs, rep)]
     wave: int | None = None  # one continuous queue names no wave (gates-and-queue R28)
     if rep.release_train is not None:  # R52: nothing else is built while it runs
-        ending = _plan_release_train(rep, qs)
-        actions += ending
-        return replace(_tail(record, rep, qs, actions, entries), releasing=not ending)
+        actions += _plan_release_train(rep, qs)
+        # its landing or its end is a plan until it ran: the next pass sees what came of it
+        return replace(_tail(record, rep, qs, actions, entries), releasing=True)
     bare = rep.blocked is not None  # R53: a blocked release rides on no train
     held = hold_lineage(qs, entries)  # wave-queue-gaps R4, R5: never built, nor rebuilt
     actions += unread_files_warns(qs, entries, wave)  # review l-errors-r3: said once
