@@ -1,2 +1,0 @@
-bump: patch
-summary: "fr init scaffold no longer reports success under quiet for a profile declaration fr ignores: it writes nothing, exits 2 and prints the .fr/profiles.yaml to propose on fr-config and the devcontainer.json to commit; it also refuses to write the declarations through a symlink"

@@ -320,8 +320,8 @@ fr init scaffold --profile <name> --purpose "<line>" --ops --force   # an existi
 ```
 
 Under quiet, `fr init scaffold` writes nothing. It prints the `.fr/profiles.yaml` to propose
-on `fr-config` by a pull request, and the `devcontainer.json` to commit to the product, or the
-reason why it cannot ([fr-init](explainers/fr-init.md)). Under stealth it refuses.
+on `fr-config` by a pull request, and the `devcontainer.json` to commit to the product. When it
+cannot, it says what to fix first ([fr-init](explainers/fr-init.md)). Under stealth it refuses.
 
 `apply`, `attest`, `prove` and `seal` do not run outside one, and they print the route:
 `fr isolation up --profile <ops> --branch chore/ops-<slug> --base <ref>`, then
