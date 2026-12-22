@@ -184,6 +184,27 @@ def test_status_offline_prints_a_dash_for_the_issue_state(repo: Path) -> None:
     assert [r[:3] for r in rows] == [["S1", "first", "—"], ["S2", "second", "no"]]
 
 
+@pytest.mark.parametrize(
+    ("cursor", "why"),
+    [
+        (b"steps: [unclosed", "while parsing"),
+        (b"\xff\xfe", "can't decode"),
+        (b"", "no `steps` mapping"),
+        (b"run: broken\n", "no `steps` mapping"),
+    ],
+)
+def test_status_names_a_run_it_cannot_read(repo: Path, cursor: bytes, why: str) -> None:
+    write_epic(repo)
+    runs = repo / f"{ARTIFACT_ROOT}/runs"
+    runs.mkdir(parents=True)
+    (runs / "broken.yaml").write_bytes(cursor)
+    result = _invoke("status", "demo", "--offline")
+    assert result.exit_code == 0, result.output
+    assert "S1" in result.stdout and "cannot read run" not in result.stdout
+    [line] = [ln for ln in result.stderr.splitlines() if "cannot read run broken" in ln]
+    assert why in line and "a sub-feature shown without a run may have this one" in line
+
+
 def test_status_reads_the_forge_through_the_client(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

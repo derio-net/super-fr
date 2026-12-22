@@ -291,7 +291,8 @@ under `repo`. Under quiet and stealth, that spec must be closed out (see "Delive
 sub-feature that has an issue.
 
 `status` stores nothing. With `--offline` it prints `—` for a sub-feature that has an issue. A
-sub-feature with no issue shows `no issue`.
+sub-feature with no issue shows `no issue`. If fr cannot read a run file, `status` names the
+file and the reason on stderr. A sub-feature shown without a run may then have one.
 
 `close` refuses, with exit 2, while a sub-feature is not delivered, while a question is open,
 and for an epic with no sub-feature. Under `repo`, with `--yes` it also refuses in these
